@@ -185,3 +185,9 @@ let print_trace out =
   Printf.fprintf out "events generated: %i\n" buffer.count;
   Queue.iter print_event buffer.events;
   flush out
+
+let dump_trace () =
+  let tmp_filename, tmp = Filename.open_temp_file "tezos_lwt_trace" ".log" in
+  print_trace tmp;
+  close_out tmp;
+  tmp_filename

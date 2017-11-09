@@ -200,6 +200,11 @@ let run ?verbosity ?sandbox (config : Node_config_file.t) =
   lwt_log_notice "The Tezos node is now running!" >>= fun () ->
   Lwt_exit.termination_thread >>= fun x ->
   lwt_log_notice "Shutting down the Tezos node..." >>= fun () ->
+  (if Lwt_tracing.enabled then
+    let dump_file = Lwt_tracing.dump_trace () in
+    lwt_log_notice "Trace dumped to %s" dump_file
+   else
+     Lwt.return_unit) >>= fun () ->
   Node.shutdown node >>= fun () ->
   lwt_log_notice "Shutting down the RPC server..." >>= fun () ->
   Lwt_utils.may ~f:RPC_server.shutdown rpc >>= fun () ->

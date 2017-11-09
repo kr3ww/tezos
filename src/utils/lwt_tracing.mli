@@ -53,4 +53,7 @@ val set_length : int -> unit
 
 val print_trace : out_channel -> unit
 
+val dump_trace : unit -> string
+(** Dumps the trace in a file and returns the filename *)
+
 val enabled : bool
