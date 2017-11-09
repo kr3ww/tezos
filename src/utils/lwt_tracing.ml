@@ -6,8 +6,14 @@ type 'a u = {
   wakener : 'a Lwt.u;
 }
 
+type kind =
+  | Exn of exn
+  | Value
+
 type event = {
   name : string option;
+  kind : kind;
+  kind_name : string;
   backtrace : Printexc.raw_backtrace;
 }
 type log_buffer = {
@@ -57,37 +63,77 @@ module Overrider = struct
     (* We cannot factorize it out in a function because it would appear
        in the backtrace *)
     let backtrace = Printexc.get_callstack log_depth in
-    let event = { name = u.name; backtrace } in
+    let event = {
+      name = u.name;
+      kind = Value;
+      kind_name = "wakeup";
+      backtrace
+    } in
     push buffer event;
     Lwt.wakeup u.wakener v
 
   let wakeup_exn (u : 'a u) (exn : exn) =
     let backtrace = Printexc.get_callstack log_depth in
-    let event = { name = u.name; backtrace } in
+    let event = {
+      name = u.name;
+      kind = Exn exn;
+      kind_name = "wakeup_exn";
+      backtrace
+    } in
     push buffer event;
     Lwt.wakeup_exn u.wakener exn
 
   let wakeup_later (u : 'a u) (v : 'a) =
     let backtrace = Printexc.get_callstack log_depth in
-    let event = { name = u.name; backtrace } in
+    let event = {
+      name = u.name;
+      kind = Value;
+      kind_name = "wakeup_later";
+      backtrace
+    } in
     push buffer event;
     Lwt.wakeup_later u.wakener v
 
   let wakeup_later_exn (u : 'a u) (exn : exn) =
     let backtrace = Printexc.get_callstack log_depth in
-    let event = { name = u.name; backtrace } in
+    let event = {
+      name = u.name;
+      kind = Exn exn;
+      kind_name = "wakeup_later_exn";
+      backtrace
+    } in
     push buffer event;
     Lwt.wakeup_later_exn u.wakener exn
 
   let wakeup_result (u : 'a u) (result : 'a Lwt.result) =
     let backtrace = Printexc.get_callstack log_depth in
-    let event = { name = u.name; backtrace } in
+    let kind =
+      match result with
+      | Error exn -> Exn exn
+      | Ok _ -> Value
+    in
+    let event = {
+      name = u.name;
+      kind;
+      kind_name = "wakeup_result";
+      backtrace
+    } in
     push buffer event;
     Lwt.wakeup_result u.wakener result
 
   let wakeup_later_result (u : 'a u) (result : 'a Lwt.result) =
     let backtrace = Printexc.get_callstack log_depth in
-    let event = { name = u.name; backtrace } in
+    let kind =
+      match result with
+      | Error exn -> Exn exn
+      | Ok _ -> Value
+    in
+    let event = {
+      name = u.name;
+      kind;
+      kind_name = "wakeup_later_result";
+      backtrace
+    } in
     push buffer event;
     Lwt.wakeup_later_result u.wakener result
 
@@ -142,6 +188,7 @@ let set_length max_length =
   set_length buffer max_length
 
 let print_backtrace out backtrace =
+  let first_skipped = ref false in
   let print_slot slot =
     let loc = Printexc.Slot.location slot in
     match loc with
@@ -150,7 +197,7 @@ let print_backtrace out backtrace =
           output_string out "  unknown location\n"
     | Some l ->
         Printf.fprintf out
-          "  file \"%s\"%s, line %d, characters %d-%d\n"
+          "  File \"%s\"%s, line %d, characters %d-%d\n"
           l.filename
           (if Printexc.Slot.is_inline slot then " (inlined)" else "")
           l.line_number l.start_char l.end_char
@@ -158,13 +205,17 @@ let print_backtrace out backtrace =
 
   (* Iterate over inlined frames *)
   let rec iter_raw_backtrace_slot slot =
-    print_slot (Printexc.convert_raw_backtrace_slot slot);
+    (* We skip the first stack frame because that's the tracing function *)
+    if !first_skipped then
+      print_slot (Printexc.convert_raw_backtrace_slot slot)
+    else
+      first_skipped := true;
     match Printexc.get_raw_backtrace_next_slot slot with
     | None -> ()
     | Some slot -> iter_raw_backtrace_slot slot
   in
 
-  (* Iterate over stack frames *)
+  (* Iterate over stack frames. *)
   for i = 0 to Printexc.raw_backtrace_length backtrace - 1 do
     iter_raw_backtrace_slot (Printexc.get_raw_backtrace_slot backtrace i)
   done
@@ -173,12 +224,16 @@ let print_trace out =
   let print_event event =
     (match event.name with
      | None ->
-         output_string out "unnamed wakener\n"
+         output_string out "unnamed waiter\n"
      | Some name ->
          output_string out "waiter: ";
          output_string out name;
          output_char out '\n');
-    (* Printexc.print_raw_backtrace out ev.backtrace; *)
+    Printf.fprintf out "wakener: %s\n" event.kind_name;
+    (match event.kind with
+     | Exn exn ->
+         Printf.fprintf out "exception: %s\n" (Printexc.to_string exn)
+     | Value -> ());
     print_backtrace out event.backtrace;
     output_char out '\n';
   in
