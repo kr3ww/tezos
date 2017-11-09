@@ -19,6 +19,7 @@
         infinitly. This would avoid the real peer to talk with us. And
         this might also have an influence on its "score". *)
 
+open Lwt_tracing.Override
 open P2p_types
 
 include Logging.Make(struct let name = "p2p.connection" end)
@@ -501,7 +502,7 @@ let write { writer ; conn } msg =
 
 let write_sync { writer ; conn } msg =
   catch_closed_pipe begin fun () ->
-    let waiter, wakener = Lwt.wait () in
+    let waiter, wakener = Lwt.wait ~name:__LOC__ () in
     debug "Sending message to %a: %a"
       P2p_types.Peer_id.pp_short conn.info.peer_id (pp_json writer.encoding) msg ;
     Lwt.return (Writer.encode_message writer msg) >>=? fun buf ->
@@ -526,7 +527,7 @@ let rec split_bytes size bytes =
 let raw_write_sync { writer } bytes =
   let bytes = split_bytes writer.binary_chunks_size bytes in
   catch_closed_pipe begin fun () ->
-    let waiter, wakener = Lwt.wait () in
+    let waiter, wakener = Lwt.wait ~name:__LOC__ () in
     Lwt_pipe.push writer.messages (bytes, Some wakener) >>= fun () ->
     waiter
   end

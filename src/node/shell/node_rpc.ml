@@ -7,6 +7,7 @@
 (*                                                                        *)
 (**************************************************************************)
 
+open Lwt_tracing.Override
 open Utils
 open Logging.RPC
 
@@ -182,7 +183,7 @@ let create_delayed_stream
       | _ -> None in
     next, mem, insert, pop in
   let _block_watcher_worker =
-    let never_ending = fst (Lwt.wait ()) in
+    let never_ending = fst (Lwt.wait ~name:__LOC__ ()) in
     let rec worker_loop () =
       lwt_debug "WWW worker_loop" >>= fun () ->
       let time = Time.(add (now ()) (Int64.of_int ~-delay)) in

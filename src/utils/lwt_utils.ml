@@ -7,6 +7,7 @@
 (*                                                                        *)
 (**************************************************************************)
 
+open Lwt_tracing.Override
 module LC = Lwt_condition
 
 open Lwt.Infix
@@ -16,7 +17,7 @@ let may ~f = function
   | None -> Lwt.return_unit
   | Some x -> f x
 
-let never_ending = fst (Lwt.wait ())
+let never_ending = fst (Lwt.wait ~name:__LOC__ ())
 
 (* A non exception-based cancelation mechanism. Builds a [cancelation]
    thread to bind / pick on, awoken when a cancelation is requested by
@@ -154,7 +155,7 @@ module Idle_waiter = struct
 
   let rec task w f =
     if w.running_idle || w.prevent_tasks then
-      let t, u = Lwt.task () in
+      let t, u = Lwt.task ~name:__LOC__ () in
       w.pending_tasks <- u :: w.pending_tasks ;
       t >>= fun () -> task w f
     else begin
@@ -166,7 +167,7 @@ module Idle_waiter = struct
     end
 
   let when_idle w f =
-    let t, u = Lwt.task () in
+    let t, u = Lwt.task ~name:__LOC__ () in
     let canceled = ref false in
     Lwt.on_cancel t (fun () -> canceled := true) ;
     let f () =
@@ -204,7 +205,7 @@ let trigger () : (unit -> unit) * (unit -> unit Lwt.t) =
   let wait () =
     match !state with
     | Absent ->
-        let waiter, u = Lwt.wait () in
+        let waiter, u = Lwt.wait ~name:__LOC__ () in
         state := Waiting u;
         waiter
     | Present ->
@@ -233,7 +234,7 @@ let queue () : ('a -> unit) * (unit -> 'a list Lwt.t) =
   let wait () =
     match !state with
     | Absent ->
-        let waiter, u = Lwt.wait () in
+        let waiter, u = Lwt.wait ~name:__LOC__ () in
         state := Waiting u;
         waiter
     | Present r ->

@@ -8,6 +8,7 @@
 (**************************************************************************)
 
 module Canceler = Lwt_utils.Canceler
+open Lwt_tracing.Override
 
 module type DISTRIBUTED_DB = sig
 
@@ -216,7 +217,7 @@ end = struct
         | None ->
             match Memory_table.find s.memory k with
             | exception Not_found -> begin
-                let waiter, wakener = Lwt.wait () in
+                let waiter, wakener = Lwt.wait ~name:__LOC__ () in
                 Memory_table.add s.memory k
                   (Pending { wakener ; waiters =  1 ; param }) ;
                 Scheduler.request s.scheduler peer k ;

@@ -7,9 +7,10 @@
 (*                                                                        *)
 (**************************************************************************)
 
+open Lwt_tracing.Override
 exception Exit
 
-let termination_thread, exit_wakener = Lwt.wait ()
+let termination_thread, exit_wakener = Lwt.wait ~name:__LOC__ ()
 let exit x = Lwt.wakeup exit_wakener x; raise Exit
 
 let () =

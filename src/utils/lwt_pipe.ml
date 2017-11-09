@@ -7,6 +7,7 @@
 (*                                                                        *)
 (**************************************************************************)
 
+open Lwt_tracing.Override
 open Lwt.Infix
 
 type 'a t =
@@ -55,7 +56,7 @@ let wait_push q =
   match q.push_waiter with
   | Some (t, _) -> Lwt.protected t
   | None ->
-      let waiter, wakener = Lwt.wait () in
+      let waiter, wakener = Lwt.wait ~name:__LOC__ () in
       q.push_waiter <- Some (waiter, wakener) ;
       Lwt.protected waiter
 
@@ -63,7 +64,7 @@ let wait_pop q =
   match q.pop_waiter with
   | Some (t, _) -> Lwt.protected t
   | None ->
-      let waiter, wakener = Lwt.wait () in
+      let waiter, wakener = Lwt.wait ~name:__LOC__ () in
       q.pop_waiter <- Some (waiter, wakener) ;
       Lwt.protected waiter
 

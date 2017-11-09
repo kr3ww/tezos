@@ -7,6 +7,7 @@
 (*                                                                        *)
 (**************************************************************************)
 
+open Lwt_tracing.Override
 open Logging.Node.Prevalidator
 
 let list_pendings ?maintain_net_db  ~from_block ~to_block old_mempool =
@@ -399,7 +400,7 @@ let create
         (fun map op ->
            Operation_hash.Map.add (Operation.hash op) op map)
         Operation_hash.Map.empty raw_ops in
-    let wait, waker = Lwt.wait () in
+    let wait, waker = Lwt.wait ~name:__LOC__ () in
     push_to_worker (`Prevalidate (ops_map, waker, force));
     wait >>=? fun result ->
     return (ops, result) in
