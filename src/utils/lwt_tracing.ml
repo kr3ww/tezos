@@ -1,5 +1,5 @@
 
-let log_depth = 5 (* Must be larger than 1 to record anything useful *)
+let log_depth = 4 (* Must be larger than 1 to record anything useful *)
 
 type 'a u = {
   name : string option;
@@ -13,11 +13,13 @@ type event = {
 type log_buffer = {
   events : event Queue.t; (* Turn that into a ring buffer if it is too slow *)
   mutable max_length : int;
+  mutable count : int;
 }
 
 let buffer = {
   events = Queue.create ();
   max_length = 10000;
+  count = 0;
 }
 
 let clear buffer =
@@ -26,6 +28,7 @@ let clear buffer =
   done
 
 let push buffer event =
+  buffer.count <- buffer.count + 1;
   Queue.push event buffer.events;
   clear buffer
 
@@ -138,16 +141,47 @@ end
 let set_length max_length =
   set_length buffer max_length
 
+let print_backtrace out backtrace =
+  let print_slot slot =
+    let loc = Printexc.Slot.location slot in
+    match loc with
+    | None ->
+        if not (Printexc.Slot.is_raise slot) then
+          output_string out "  unknown location\n"
+    | Some l ->
+        Printf.fprintf out
+          "  file \"%s\"%s, line %d, characters %d-%d\n"
+          l.filename
+          (if Printexc.Slot.is_inline slot then " (inlined)" else "")
+          l.line_number l.start_char l.end_char
+  in
+
+  (* Iterate over inlined frames *)
+  let rec iter_raw_backtrace_slot slot =
+    print_slot (Printexc.convert_raw_backtrace_slot slot);
+    match Printexc.get_raw_backtrace_next_slot slot with
+    | None -> ()
+    | Some slot -> iter_raw_backtrace_slot slot
+  in
+
+  (* Iterate over stack frames *)
+  for i = 0 to Printexc.raw_backtrace_length backtrace - 1 do
+    iter_raw_backtrace_slot (Printexc.get_raw_backtrace_slot backtrace i)
+  done
+
 let print_trace out =
-  let print_event ev =
-    (match ev.name with
+  let print_event event =
+    (match event.name with
      | None ->
          output_string out "unnamed wakener\n"
      | Some name ->
-         output_string out "wakener: ";
+         output_string out "waiter: ";
          output_string out name;
          output_char out '\n');
-    Printexc.print_raw_backtrace out ev.backtrace
+    (* Printexc.print_raw_backtrace out ev.backtrace; *)
+    print_backtrace out event.backtrace;
+    output_char out '\n';
   in
+  Printf.fprintf out "events generated: %i\n" buffer.count;
   Queue.iter print_event buffer.events;
   flush out

@@ -52,3 +52,5 @@ val set_length : int -> unit
 (** Set the maximum number of recorded backtraces *)
 
 val print_trace : out_channel -> unit
+
+val enabled : bool
