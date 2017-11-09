@@ -1,0 +1,124 @@
+
+let log_depth = 5 (* Must be larger than 1 to record anything useful *)
+
+type 'a u = {
+  name : string option;
+  wakener : 'a Lwt.u;
+}
+
+type event = {
+  name : string option;
+  backtrace : Printexc.raw_backtrace;
+}
+type log_buffer = {
+  events : event Queue.t; (* Turn that into a ring buffer if it is too slow *)
+  mutable max_length : int;
+}
+
+let buffer = {
+  events = Queue.create ();
+  max_length = 10000;
+}
+
+let clear buffer =
+  while Queue.length buffer.events > buffer.max_length do
+    ignore (Queue.pop buffer.events : event)
+  done
+
+let push buffer event =
+  Queue.push event buffer.events;
+  clear buffer
+
+let set_length buffer max_length =
+  buffer.max_length <- max_length;
+  clear buffer
+
+module Overrider = struct
+  type nonrec 'a u = 'a u
+
+  let wait ?name () =
+    let wait, wakener = Lwt.wait () in
+    wait, { name; wakener }
+
+  let task ?name () =
+    let wait, wakener = Lwt.task () in
+    wait, { name; wakener }
+
+  let add_task_r _seq =
+    failwith "not implemented add_task_r"
+
+  let add_task_l _seq =
+    failwith "not implemented add_task_l"
+
+  let wakeup (u : 'a u) (v : 'a) =
+    (* We cannot factorize it out in a function because it would appear
+       in the backtrace *)
+    let backtrace = Printexc.get_callstack log_depth in
+    let event = { name = u.name; backtrace } in
+    push buffer event;
+    Lwt.wakeup u.wakener v
+
+  let wakeup_exn (u : 'a u) (exn : exn) =
+    let backtrace = Printexc.get_callstack log_depth in
+    let event = { name = u.name; backtrace } in
+    push buffer event;
+    Lwt.wakeup_exn u.wakener exn
+
+  let wakeup_later (u : 'a u) (v : 'a) =
+    let backtrace = Printexc.get_callstack log_depth in
+    let event = { name = u.name; backtrace } in
+    push buffer event;
+    Lwt.wakeup_later u.wakener v
+
+  let wakeup_later_exn (u : 'a u) (exn : exn) =
+    let backtrace = Printexc.get_callstack log_depth in
+    let event = { name = u.name; backtrace } in
+    push buffer event;
+    Lwt.wakeup_later_exn u.wakener exn
+
+  let wakeup_result (u : 'a u) (result : 'a Lwt.result) =
+    let backtrace = Printexc.get_callstack log_depth in
+    let event = { name = u.name; backtrace } in
+    push buffer event;
+    Lwt.wakeup_result u.wakener result
+
+  let wakeup_later_result (u : 'a u) (result : 'a Lwt.result) =
+    let backtrace = Printexc.get_callstack log_depth in
+    let event = { name = u.name; backtrace } in
+    push buffer event;
+    Lwt.wakeup_later_result u.wakener result
+
+  let waiter_of_wakener u = Lwt.waiter_of_wakener u.wakener
+
+end
+
+module Override = struct
+  type 'a x = 'a Lwt.u
+  module Lwt_with_renaming =
+    (Lwt : module type of Lwt
+     with type 'a u := 'a x
+      and type 'a t = 'a Lwt.t
+      and type 'a result = 'a Lwt.result
+      and type 'a key = 'a Lwt.key)
+  module Lwt = struct
+    include Lwt_with_renaming
+    include Overrider
+  end
+end
+
+let set_length max_length =
+  set_length buffer max_length
+
+let print_trace out =
+  let print_event ev =
+    (match ev.name with
+     | None ->
+         output_string out "unnamed wakener\n"
+     | Some name ->
+         output_string out "wakener: ";
+         output_string out name;
+         output_char out '\n');
+    Printexc.print_raw_backtrace out ev.backtrace
+  in
+  Queue.iter print_event buffer.events;
+  flush out
