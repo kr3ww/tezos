@@ -92,6 +92,22 @@ module Overrider = struct
 
 end
 
+let enabled =
+  match String.lowercase_ascii (Sys.getenv "LWT_TRACING") with
+  | exception _ -> true
+  | "no" | "off" -> false
+  | _ -> true
+
+module type Overrider = sig
+  include module type of Lwt (* type 'a u was redefined *)
+  with type 'a t = 'a Lwt.t
+   and type 'a result = 'a Lwt.result
+   and type 'a key = 'a Lwt.key
+
+  val wait : ?name:string -> unit -> 'a Lwt.t * 'a u
+  val task : ?name:string -> unit -> 'a t * 'a u
+end
+
 module Override = struct
   type 'a x = 'a Lwt.u
   module Lwt_with_renaming =
@@ -100,10 +116,23 @@ module Override = struct
       and type 'a t = 'a Lwt.t
       and type 'a result = 'a Lwt.result
       and type 'a key = 'a Lwt.key)
-  module Lwt = struct
+  module Tracing_Lwt : Overrider = struct
     include Lwt_with_renaming
     include Overrider
   end
+  module Default_Lwt : Overrider = struct
+    include Lwt
+    let wait ?name:_ = wait
+    let task ?name:_ = task
+  end
+  let tracing = (module Tracing_Lwt : Overrider)
+  let default = (module Default_Lwt : Overrider)
+  let overrider =
+    if enabled then
+      tracing
+    else
+      default
+  module Lwt = (val overrider)
 end
 
 let set_length max_length =
