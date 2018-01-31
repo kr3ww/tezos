@@ -3,7 +3,8 @@
 (executables
  ((names (test_context
           test_state
-          test_store))
+          test_store
+          test_locator))
   (libraries (tezos-base
               tezos-storage
               tezos-shell
@@ -21,7 +22,8 @@
  ((name buildtest)
   (deps (test_context.exe
          test_state.exe
-         test_store.exe))))
+         test_store.exe
+         test_locator.exe))))
 
 (alias
  ((name runtest_context)
@@ -36,10 +38,16 @@
   (action (run ${exe:test_store.exe}))))
 
 (alias
+ ((name runtest_locator)
+  (action (run ${exe:test_locator.exe}))))
+
+
+(alias
  ((name runtest)
   (deps ((alias runtest_context)
          (alias runtest_state)
-         (alias runtest_store)))))
+         (alias runtest_store)
+         (alias runtest_locator)))))
 
 (alias
  ((name runtest_indent)
