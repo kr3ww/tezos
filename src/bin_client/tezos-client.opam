@@ -13,6 +13,7 @@ depends: [
   "tezos-client-base"
   "tezos-client-genesis"
   "tezos-client-alpha"
+  "tezos-unix-signers"
   "tezos-node" { test }
 ]
 build: [
