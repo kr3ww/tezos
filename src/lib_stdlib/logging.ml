@@ -62,7 +62,7 @@ let next_tap : int ref = ref 0
 
 type tap = {
   id : tap_id ;
-  process : log_message -> unit ;
+  process : log_message -> unit Lwt.t ;
 }
 
 let taps : tap list ref = ref []
@@ -76,7 +76,7 @@ let tap process = let id = !next_tap in
 
 let untap x = taps := List.filter (fun tap -> tap.id <> x) !taps
 
-let call_taps v = List.iter (fun tap -> tap.process v) !taps
+let call_taps v = Lwt_list.iter_s (fun tap -> tap.process v) !taps
 
 module type SEMLOG = sig
 
@@ -110,6 +110,7 @@ let exn = Tag.def ~doc:"Exception which was detected" "exception" (fun f e -> Fo
 
 module Make_semantic(S : MESSAGE) : SEMLOG = struct
 
+  open Lwt.Infix
   include S
 
   type log_section += Section
@@ -124,21 +125,6 @@ module Make_semantic(S : MESSAGE) : SEMLOG = struct
     if level < Lwt_log_core.Section.level section then
       fun format ?(tags=Tag.empty) ->
         Format.ikfprintf
-          (fun _ -> call_taps { section = Section ; level ; text = None ; tags }; Lwt.return_unit)
-          Format.std_formatter
-          format
-    else
-      fun format ?(tags=Tag.empty) ->
-        Format.kasprintf
-          (fun text ->
-             call_taps { section = Section ; level ; text = Some text ; tags };
-             Lwt_log_core.log ~section ~level text)
-          format
-
-  let ign_log_f ~level =
-    if level < Lwt_log_core.Section.level section then
-      fun format ?(tags=Tag.empty) ->
-        Format.ikfprintf
           (fun _ -> call_taps { section = Section ; level ; text = None ; tags })
           Format.std_formatter
           format
@@ -146,7 +132,22 @@ module Make_semantic(S : MESSAGE) : SEMLOG = struct
       fun format ?(tags=Tag.empty) ->
         Format.kasprintf
           (fun text ->
-             call_taps { section = Section ; level ; text = Some text ; tags };
+             call_taps { section = Section ; level ; text = Some text ; tags } >>= fun () ->
+             Lwt_log_core.log ~section ~level text)
+          format
+
+  let ign_log_f ~level =
+    if level < Lwt_log_core.Section.level section then
+      fun format ?(tags=Tag.empty) ->
+        Format.ikfprintf
+          (fun _ -> ignore (call_taps { section = Section ; level ; text = None ; tags }))
+          Format.std_formatter
+          format
+    else
+      fun format ?(tags=Tag.empty) ->
+        Format.kasprintf
+          (fun text ->
+             ignore (call_taps { section = Section ; level ; text = Some text ; tags }) ;
              Lwt_log_core.ign_log ~section ~level text)
           format
 
@@ -193,6 +194,8 @@ let sections = ref []
 
 module Make_unregistered(S : MESSAGE) : LOG = struct
 
+  open Lwt.Infix
+
   let section = Lwt_log_core.Section.make S.name
   type log_section += Section
 
@@ -203,7 +206,7 @@ module Make_unregistered(S : MESSAGE) : LOG = struct
     else
       Format.kasprintf
         (fun msg ->
-           call_taps { section = Section ; level ; text = Some msg ; tags = Tag.empty };
+           call_taps { section = Section ; level ; text = Some msg ; tags = Tag.empty } >>= fun () ->
            Lwt_log_core.log ?exn ~section ?location ?logger ~level msg)
         format
 
@@ -214,7 +217,7 @@ module Make_unregistered(S : MESSAGE) : LOG = struct
     else
       Format.kasprintf
         (fun msg ->
-           call_taps { section = Section ; level ; text = Some msg ; tags = Tag.empty };
+           ignore (call_taps { section = Section ; level ; text = Some msg ; tags = Tag.empty }) ;
            Lwt_log_core.ign_log ?exn ~section ?location ?logger ~level msg)
         format
 

@@ -55,7 +55,7 @@ type tap_id
 (** Intercept events as they are logged.  All events will generate a call to
     your tap function, but `text` will only be included for events that
     actually print a message according to the active logging configuration.  *)
-val tap : (log_message -> unit) -> tap_id
+val tap : (log_message -> unit Lwt.t) -> tap_id
 
 (** Remove a previously set tap by supplying its tap_id.  Does nothing if
     the tap was removed already.  *)
