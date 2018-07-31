@@ -86,7 +86,7 @@ let fetch_step pipeline (step : Block_locator.step)  =
       -% t event "fetching_step_from_peer"
       -% a Block_hash.Logging.tag step.block
       -% a Block_hash.Logging.predecessor_tag step.predecessor
-      -% a (Tag.def ~doc:"" "" Block_locator.pp_step) step
+      -% a (Tag.def ~doc:"locator step" "step" Block_locator.pp_step) step
       -% a P2p_peer.Id.Logging.tag pipeline.peer_id) >>= fun () ->
   let rec fetch_loop acc hash cpt =
     Lwt_unix.yield () >>= fun () ->
