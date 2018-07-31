@@ -24,7 +24,7 @@
 (*****************************************************************************)
 
 include Blake2B.Make (Base58) (struct
-    let name = "Operation_hash"
+    let name = "operation_hash"
     let title = "A Tezos operation ID"
     let b58check_prefix = Base58.Prefix.operation_hash
     let size = None
