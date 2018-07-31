@@ -377,7 +377,8 @@ module Manpage = struct
   ]
 
   let debug =
-    let log_sections = String.concat " " (List.rev !Logging.sections) in
+    let log_sections =
+      String.concat " " (TzString.Set.elements !Logging.sections) in
     [
       `S "DEBUG" ;
       `P ("The environment variable $(b,TEZOS_LOG) is used to fine-tune \

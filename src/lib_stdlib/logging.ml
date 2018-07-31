@@ -103,7 +103,8 @@ module type SEMLOG = sig
 
 end
 
-let sections = ref []
+let sections = ref TzString.Set.empty
+let section_to_name = Hashtbl.create 13
 
 let event = Tag.def ~doc:"String identifier for the class of event being logged" "event" Format.pp_print_text
 let exn = Tag.def ~doc:"Exception which was detected" "exception" (fun f e -> Format.pp_print_text f (Printexc.to_string e))
@@ -117,7 +118,10 @@ module Make_semantic(S : MESSAGE) : SEMLOG = struct
 
   module Tag = Tag
 
-  let () = sections := S.name :: !sections
+  let () =
+    sections := TzString.Set.add S.name !sections ;
+    Hashtbl.replace section_to_name Section S.name
+
   let section = Lwt_log_core.Section.make S.name
 
 
@@ -190,8 +194,6 @@ module type LOG = sig
 
 end
 
-let sections = ref []
-
 module Make_unregistered(S : MESSAGE) : LOG = struct
 
   open Lwt.Infix
@@ -239,8 +241,10 @@ end
 
 module Make(S : MESSAGE) : LOG = struct
 
-  let () = sections := S.name :: !sections
   include Make_unregistered(S)
+  let () =
+    sections := TzString.Set.add S.name !sections ;
+    Hashtbl.replace section_to_name Section S.name
 
 end
 

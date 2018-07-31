@@ -127,4 +127,5 @@ module Make_semantic(S: MESSAGE) : SEMLOG
 type template = Lwt_log.template
 val default_template : template
 
-val sections: string list ref
+val sections: TzString.Set.t ref
+val section_to_name: (log_section, string) Hashtbl.t
