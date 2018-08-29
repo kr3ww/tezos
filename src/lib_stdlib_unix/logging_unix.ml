@@ -115,6 +115,7 @@ end
 
 type cfg = {
   output : Output.t ;
+  taps : Uri.t list ;
   default_level : Logging.level ;
   rules : string option ;
   template : Logging.template ;
@@ -122,9 +123,10 @@ type cfg = {
 
 let create_cfg
     ?(output = Output.Stderr)
+    ?(taps = [])
     ?(default_level = Logging.Notice)
     ?rules ?(template = Logging.default_template) () =
-  { output ; default_level ; rules ; template }
+  { output ; taps ; default_level ; rules ; template }
 
 let default_cfg = create_cfg ()
 
@@ -151,16 +153,21 @@ let level_encoding =
 
 let cfg_encoding =
   let open Data_encoding in
+  let uri_encoding =
+    Data_encoding.(conv Uri.to_string Uri.of_string string) in
   conv
-    (fun {output ; default_level ; rules ; template } ->
-       (output, default_level, rules, template))
-    (fun (output, default_level, rules, template) ->
-       { output ; default_level ; rules ; template })
-    (obj4
+    (fun {output ; taps ; default_level ; rules ; template } ->
+       (output, taps, default_level, rules, template))
+    (fun (output, taps, default_level, rules, template) ->
+       { output ; taps ; default_level ; rules ; template })
+    (obj5
        (dft "output"
           ~description: "Output for the logging function. Either 'stdout', \
                          'stderr' or the name of a log file ."
           Output.encoding default_cfg.output)
+       (dft "taps"
+          ~description: "URIs of logging plugins (taps) that leverage \
+                         Tezos' semantic logging" (list uri_encoding) [])
        (dft "level"
           ~description: "Verbosity level: one of 'fatal', 'error', 'warn',\
                          'notice', 'info', 'debug'."
@@ -178,7 +185,7 @@ let cfg_encoding =
                          http://ocsigen.org/lwt/dev/api/Lwt_log_core#2_Logtemplates."
           string default_cfg.template))
 
-let init ?(template = Logging.default_template) output =
+let init ?(template = Logging.default_template) ?(taps = []) output =
   let open Output in
   begin
     match output with
@@ -198,7 +205,7 @@ let init ?(template = Logging.default_template) output =
         Lwt_log.syslog ~template ~facility ()
   end >>= fun logger ->
   Lwt_log.default := logger ;
-  Lwt.return_unit
+  Lwt.return (List.map Logging.tap taps)
 
 let find_log_rules default =
   match Sys.(getenv_opt "TEZOS_LOG", getenv_opt "LWT_LOG") with
@@ -225,7 +232,15 @@ let init ?(cfg = default_cfg) () =
           Printf.ksprintf Lwt.fail_with
             "Incorrect log rules defined in %s" origin
   end >>= fun () ->
-  init ~template:cfg.template cfg.output
+  Taps.register_tap (module Influxdb) ;
+  let environment_taps =
+    match Sys.getenv_opt "TEZOS_TAPS" with
+    | None -> []
+    | Some taps ->
+        List.map Uri.of_string (TzString.split ';' taps) in
+  Taps.of_urls (environment_taps @ cfg.taps) >>=? fun taps ->
+  init ~taps ~template:cfg.template cfg.output >>= fun taps ->
+  return taps
 
 let close () =
   Lwt_log.close !Lwt_log.default

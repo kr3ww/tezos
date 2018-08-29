@@ -242,7 +242,7 @@ let run ?verbosity ?sandbox ?checkpoint (config : Node_config_file.t) =
     match verbosity with
     | None -> config.log
     | Some default_level -> { config.log with default_level } in
-  Logging_unix.init ~cfg:log_cfg () >>= fun () ->
+  Logging_unix.init ~cfg:log_cfg () >>= fun _tapids ->
   Updater.init (protocol_dir config.data_dir) ;
   lwt_log_notice "Starting the Tezos node..." >>= fun () ->
   init_node ?sandbox ?checkpoint config >>=? fun node ->

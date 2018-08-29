@@ -39,6 +39,7 @@ end
 
 type cfg = {
   output : Output.t ;
+  taps : Uri.t list ;
   default_level : Logging.level ;
   rules : string option ;
   template : Logging.template ;
@@ -48,6 +49,7 @@ val default_cfg : cfg
 
 val create_cfg :
   ?output:Output.t ->
+  ?taps:Uri.t list ->
   ?default_level:Logging.level ->
   ?rules:string ->
   ?template:Logging.template -> unit -> cfg
@@ -55,5 +57,5 @@ val create_cfg :
 val level_encoding : Logging.level Data_encoding.t
 val cfg_encoding : cfg Data_encoding.t
 
-val init: ?cfg:cfg -> unit -> unit Lwt.t
+val init: ?cfg:cfg -> unit -> Logging.tap_id list tzresult Lwt.t
 val close: unit -> unit Lwt.t

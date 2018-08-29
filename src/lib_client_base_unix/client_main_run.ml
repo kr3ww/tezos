@@ -61,7 +61,7 @@ let main select_commands =
                  (if Unix.isatty Unix.stdout then Ansi else Plain) Short) ;
   ignore Clic.(setup_formatter Format.err_formatter
                  (if Unix.isatty Unix.stderr then Ansi else Plain) Short) ;
-  Logging_unix.init () >>= fun () ->
+  Logging_unix.init () >>= fun _tapids ->
   Lwt.catch begin fun () -> begin
       Client_config.parse_config_args
         (new unix_full

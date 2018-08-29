@@ -3,8 +3,10 @@
  (public_name tezos-stdlib-unix)
  (flags (:standard -w -9-30
                    -open Tezos_base__TzPervasives
+                   -open Tezos_logger_backends
                    -safe-string))
  (libraries tezos-base
+            tezos-logger-backends
             lwt.unix
             ipaddr.unix
             str))
