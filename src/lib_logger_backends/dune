@@ -1,0 +1,16 @@
+(library
+ (name tezos_logger_backends)
+ (public_name tezos-logger-backends)
+ (libraries tezos-base
+            tezos-stdlib
+            ptime
+            fmt)
+ (flags (:standard -w -9+27-30-32-40@8
+                   -safe-string
+                   -open Tezos_base__TzPervasives
+                   -open Tezos_stdlib)))
+
+(alias
+ (name runtest_indent)
+ (deps (glob_files *.ml{,i}))
+ (action (run bash %{libexec:tezos-stdlib:test-ocp-indent.sh} %{deps})))
