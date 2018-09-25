@@ -84,7 +84,7 @@ module Scripts = struct
         ~output: (obj3
                     (req "storage" Script.expr_encoding)
                     (req "operations" (list Operation.internal_operation_encoding))
-                    (opt "big_map_diff" Contract.big_map_diff_encoding))
+                    (dft "big_maps_diffs" (list Contract.big_map_diff_encoding) []))
         RPC_path.(path / "run_code")
 
     let trace_code =
@@ -97,7 +97,7 @@ module Scripts = struct
                     (req "storage" Script.expr_encoding)
                     (req "operations" (list Operation.internal_operation_encoding))
                     (req "trace" trace_encoding)
-                    (opt "big_map_diff" Contract.big_map_diff_encoding))
+                    (dft "big_maps_diffs" (list Contract.big_map_diff_encoding) []))
         RPC_path.(path / "trace_code")
 
     let typecheck_code =
@@ -164,7 +164,7 @@ module Scripts = struct
         ~delegate: None
         ~spendable: false
         ~delegatable: false
-        ~script: (script, None) >>=? fun ctxt ->
+        ~script: (script, []) >>=? fun ctxt ->
       return (ctxt, dummy_contract) in
     register0 S.run_code begin fun ctxt ()
       (code, storage, parameter, amount) ->
@@ -178,8 +178,8 @@ module Scripts = struct
         ~payer:dummy_contract
         ~self:(dummy_contract, { storage ; code })
         ~amount ~parameter
-      >>=? fun { Script_interpreter.storage ; operations ; big_map_diff ; _ } ->
-      return (storage, operations, big_map_diff)
+      >>=? fun { Script_interpreter.storage ; operations ; big_maps_diffs ; _ } ->
+      return (storage, operations, big_maps_diffs)
     end ;
     register0 S.trace_code begin fun ctxt ()
       (code, storage, parameter, amount) ->
@@ -193,8 +193,8 @@ module Scripts = struct
         ~payer:dummy_contract
         ~self:(dummy_contract, { storage ; code })
         ~amount ~parameter
-      >>=? fun ({ Script_interpreter.storage ; operations ; big_map_diff ; _ }, trace) ->
-      return (storage, operations, trace, big_map_diff)
+      >>=? fun ({ Script_interpreter.storage ; operations ; big_maps_diffs ; _ }, trace) ->
+      return (storage, operations, trace, big_maps_diffs)
     end ;
     register0 S.typecheck_code begin fun ctxt () (expr, maybe_gas) ->
       let ctxt = match maybe_gas with

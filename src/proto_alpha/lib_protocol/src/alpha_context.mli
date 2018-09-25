@@ -581,14 +581,14 @@ module Contract : sig
     diff_key_hash : Script_expr_hash.t;
     diff_value : Script_repr.expr option;
   }
-  type big_map_diff = big_map_diff_item list
+  type big_map_diff = int * big_map_diff_item list
   val big_map_diff_encoding : big_map_diff Data_encoding.t
 
   val originate:
     context -> contract ->
     balance: Tez.t ->
     manager: public_key_hash ->
-    ?script: (Script.t * big_map_diff option) ->
+    ?script: (Script.t * big_map_diff list) ->
     delegate: public_key_hash option ->
     spendable: bool ->
     delegatable: bool -> context tzresult Lwt.t
@@ -605,7 +605,7 @@ module Contract : sig
 
   val update_script_storage:
     context -> contract ->
-    Script.expr -> big_map_diff option ->
+    Script.expr -> big_map_diff list ->
     context tzresult Lwt.t
 
   val used_storage_space: context -> t -> Z.t tzresult Lwt.t
@@ -618,9 +618,9 @@ module Contract : sig
 
   module Big_map : sig
     val mem:
-      context -> contract -> Script_expr_hash.t -> (context * bool) tzresult Lwt.t
+      context -> contract -> int -> Script_expr_hash.t -> (context * bool) tzresult Lwt.t
     val get_opt:
-      context -> contract -> Script_expr_hash.t -> (context * Script_repr.expr option) tzresult Lwt.t
+      context -> contract -> int -> Script_expr_hash.t -> (context * Script_repr.expr option) tzresult Lwt.t
   end
 
   (**/**)

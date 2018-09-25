@@ -171,7 +171,7 @@ let () =
     ~title: "Big map in unauthorized position (type error)"
     ~description:
       "When parsing script, a big_map type was found somewhere else \
-       than in the left component of the toplevel storage pair."
+       than as a toplevel component."
     (obj1
        (req "loc" location_encoding))
     (function Unexpected_big_map loc -> Some loc | _ -> None)
@@ -188,6 +188,31 @@ let () =
        (req "loc" location_encoding))
     (function Unexpected_operation loc -> Some loc | _ -> None)
     (fun loc -> Unexpected_operation loc) ;
+  (* Unexpected big_map id *)
+  register_error_kind
+    `Permanent
+    ~id:"michelson_v1.unexpected_bigmap_id"
+    ~title: "Big map id is not allowed"
+    ~description:
+      "When parsing script, a big_map with an unautorized id was found."
+    (obj2
+       (req "loc" location_encoding)
+       (req "bmid" uint8))
+    (function Unexpected_big_map_id (loc, id) -> Some (loc, id) | _ -> None)
+    (fun (loc, id) -> Unexpected_big_map_id (loc, id)) ;
+  (* Duplicate big_map id *)
+  register_error_kind
+    `Permanent
+    ~id:"michelson_v1.duplicate_bigmap_id"
+    ~title: "Big map ids must be unique"
+    ~description:
+      "When parsing script, a big_map with a duplicate id was encountered. \
+       Ids of big maps cannot appear twice in the storage type."
+    (obj2
+       (req "loc" location_encoding)
+       (req "bmid" uint8))
+    (function Duplicate_big_map_id (loc, id) -> Some (loc, id) | _ -> None)
+    (fun (loc, id) -> Duplicate_big_map_id (loc, id)) ;
   (* -- Value typing errors ---------------------- *)
   (* Unordered map keys *)
   register_error_kind

@@ -844,7 +844,7 @@ let rec interp
 
 and execute ?log ctxt mode ~source ~payer ~self script amount arg :
   (Script.expr * packed_internal_operation list * context *
-   Script_typed_ir.ex_big_map option) tzresult Lwt.t =
+   Script_typed_ir.ex_big_map list) tzresult Lwt.t =
   parse_script ctxt script
   >>=? fun ((Ex_script { code ; arg_type ; storage ; storage_type }), ctxt) ->
   trace
@@ -858,34 +858,24 @@ and execute ?log ctxt mode ~source ~payer ~self script amount arg :
   trace Cannot_serialize_storage
     (unparse_data ctxt mode storage_type sto) >>=? fun (storage, ctxt) ->
   return (Micheline.strip_locations storage, ops, ctxt,
-          Script_ir_translator.extract_big_map storage_type sto)
+          Script_ir_translator.extract_big_maps storage_type sto)
 
 type execution_result =
   { ctxt : context ;
     storage : Script.expr ;
-    big_map_diff : Contract.big_map_diff option ;
+    big_maps_diffs : Contract.big_map_diff list ;
     operations : packed_internal_operation list }
 
 let trace ctxt mode ~source ~payer ~self:(self, script) ~parameter ~amount =
   let log = ref [] in
   execute ~log ctxt mode ~source ~payer ~self script amount (Micheline.root parameter)
-  >>=? fun (storage, operations, ctxt, big_map) ->
-  begin match big_map with
-    | None -> return (None, ctxt)
-    | Some big_map ->
-        Script_ir_translator.diff_of_big_map ctxt mode big_map >>=? fun (big_map_diff, ctxt) ->
-        return (Some big_map_diff, ctxt)
-  end >>=? fun (big_map_diff, ctxt) ->
+  >>=? fun (storage, operations, ctxt, big_maps) ->
+  Script_ir_translator.diffs_of_big_maps ctxt mode big_maps >>=? fun (big_maps_diffs, ctxt) ->
   let trace = List.rev !log in
-  return ({ ctxt ; storage ; big_map_diff ; operations }, trace)
+  return ({ ctxt ; storage ; big_maps_diffs ; operations }, trace)
 
 let execute ctxt mode ~source ~payer ~self:(self, script) ~parameter ~amount =
   execute ctxt mode ~source ~payer ~self script amount (Micheline.root parameter)
-  >>=? fun (storage, operations, ctxt, big_map) ->
-  begin match big_map with
-    | None -> return (None, ctxt)
-    | Some big_map ->
-        Script_ir_translator.diff_of_big_map ctxt mode big_map >>=? fun (big_map_diff, ctxt) ->
-        return (Some big_map_diff, ctxt)
-  end >>=? fun (big_map_diff, ctxt) ->
-  return { ctxt ; storage ; big_map_diff ; operations }
+  >>=? fun (storage, operations, ctxt, big_maps) ->
+  Script_ir_translator.diffs_of_big_maps ctxt mode big_maps >>=? fun (big_maps_diffs, ctxt) ->
+  return { ctxt ; storage ; big_maps_diffs ; operations }

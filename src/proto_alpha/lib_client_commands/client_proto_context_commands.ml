@@ -140,7 +140,15 @@ let commands version () =
 
     command ~group ~desc: "Get the value associated to a key in the big map storage of a contract."
       no_options
-      (prefixes [ "get" ; "big" ; "map" ; "value" ; "for" ]
+      (prefixes [ "get" ; "big" ; "map" ]
+       @@ Clic.param ~name:"id" ~desc:"id of the big map"
+         (let int_param =
+            parameter
+              (fun _ s ->
+                 try return (int_of_string s)
+                 with _ -> failwith "Given an invalid integer literal: '%s'" s) in
+          int_param)
+       @@ prefixes [ "value" ; "for" ]
        @@ Clic.param ~name:"key" ~desc:"the key to look for"
          data_parameter
        @@ prefixes [ "of" ; "type" ]
@@ -149,10 +157,10 @@ let commands version () =
        @@ prefix "in"
        @@ ContractAlias.destination_param ~name:"src" ~desc:"source contract"
        @@ stop)
-      begin fun () key key_type (_, contract) (cctxt : Proto_alpha.full) ->
+      begin fun () bm_id key key_type (_, contract) (cctxt : Proto_alpha.full) ->
         get_big_map_value cctxt
           ~chain:`Main ~block:cctxt#block
-          contract (key.expanded, key_type.expanded) >>=? function
+          contract (bm_id, key.expanded, key_type.expanded) >>=? function
         | None ->
             cctxt#error "No value associated to this key."
         | Some value ->

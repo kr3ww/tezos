@@ -30,12 +30,15 @@ open Script_typed_ir
 open Script_tc_errors
 open Script_ir_annot
 
+module Int_set = Set.Make(Compare.Int)
+
 module Typecheck_costs = Michelson_v1_gas.Cost_of.Typechecking
 module Unparse_costs = Michelson_v1_gas.Cost_of.Unparse
 
 type ex_comparable_ty = Ex_comparable_ty : 'a comparable_ty -> ex_comparable_ty
 type ex_ty = Ex_ty : 'a ty -> ex_ty
 type ex_stack_ty = Ex_stack_ty : 'a stack_ty -> ex_stack_ty
+type ex_big_map_id = Ex_big_map_id : 'id big_map_id -> ex_big_map_id
 
 type tc_context =
   | Lambda : tc_context
@@ -98,7 +101,7 @@ let rec type_size : type t. t ty -> int =
         1 + comparable_type_size k
     | Map_t (k, v, _) ->
         1 + comparable_type_size k + type_size v
-    | Big_map_t (k, v, _) ->
+    | Big_map_t (_, k, v, _) ->
         1 + comparable_type_size k + type_size v
     | Contract_t (arg, _) ->
         1 + type_size arg
@@ -532,6 +535,32 @@ let map_size
   fun (module Box) ->
     Script_int.(abs (of_int (snd Box.boxed)))
 
+(* ---- Big map ids (un)parsing ---- *)
+
+let parse_big_map_id ctxt loc id =
+  Gas.consume ctxt (Typecheck_costs.z id) >>? fun ctxt ->
+  match Script_int.(to_int (of_zint id)) with
+  | Some 0 -> ok (Ex_big_map_id BigMapId0, ctxt)
+  | Some 1 -> ok (Ex_big_map_id BigMapId1, ctxt)
+  | Some 2 -> ok (Ex_big_map_id BigMapId2, ctxt)
+  | Some 3 -> ok (Ex_big_map_id BigMapId3, ctxt)
+  | Some id -> error (Unexpected_big_map_id (loc, id))
+  | None -> error (Unexpected_big_map_id (loc, -1))
+
+let big_map_id_to_int : type id. id big_map_id -> int
+  = function
+    | BigMapId0 -> 0
+    | BigMapId1 -> 1
+    | BigMapId2 -> 2
+    | BigMapId3 -> 3
+
+let unparse_big_map_id
+  : type id. context -> id big_map_id -> (Script.node * context) tzresult
+  = fun ctxt id ->
+    let zid = Z.of_int (big_map_id_to_int id) in
+    Gas.consume ctxt (Unparse_costs.z zid) >|? fun ctxt ->
+    Int (-1, zid), ctxt
+
 (* ---- Unparsing (Typed IR -> Untyped expressions) of types -----------------*)
 
 let ty_of_comparable_ty
@@ -623,10 +652,11 @@ let rec unparse_ty_no_lwt
         let ta = unparse_comparable_ty uta in
         unparse_ty_no_lwt ctxt utr >>? fun (tr, ctxt) ->
         return ctxt (T_map, [ ta; tr ], unparse_type_annot tname)
-    | Big_map_t (uta, utr, tname) ->
+    | Big_map_t (id, uta, utr, tname) ->
         let ta = unparse_comparable_ty uta in
         unparse_ty_no_lwt ctxt utr >>? fun (tr, ctxt) ->
-        return ctxt (T_big_map, [ ta; tr ], unparse_type_annot tname)
+        unparse_big_map_id ctxt id >>? fun (id, ctxt) ->
+        return ctxt (T_big_map, [ id; ta; tr ], unparse_type_annot tname)
 
 let unparse_ty ctxt ty = Lwt.return (unparse_ty_no_lwt ctxt ty)
 
@@ -679,7 +709,7 @@ let name_of_ty
     | List_t (_, tname) -> tname
     | Set_t (_, tname) -> tname
     | Map_t (_, _, tname) -> tname
-    | Big_map_t (_, _, tname) -> tname
+    | Big_map_t (_, _, _, tname) -> tname
 
 (* ---- Equality witnesses --------------------------------------------------*)
 
@@ -717,6 +747,17 @@ let record_inconsistent_type_annotations ctxt loc ta tb =
       serialize_ty_for_error ctxt tb >|? fun (tb, _ctxt) ->
       Inconsistent_type_annotations (loc, ta, tb))
 
+let big_map_id_eq
+  : type id1 id2. id1 big_map_id -> id2 big_map_id ->
+    (id1, id2) eq tzresult
+  = fun bmid1 bmid2 ->
+    match bmid1, bmid2 with
+    | BigMapId0, BigMapId0 -> Ok Eq
+    | BigMapId1, BigMapId1 -> Ok Eq
+    | BigMapId2, BigMapId2 -> Ok Eq
+    | BigMapId3, BigMapId3 -> Ok Eq
+    | _, _ -> error Bad_stack_length
+
 let rec ty_eq
   : type ta tb. context -> ta ty -> tb ty -> ((ta ty, tb ty) eq * context) tzresult
   = fun ctxt ta tb ->
@@ -744,10 +785,11 @@ let rec ty_eq
          ty_eq ctxt tar tbr >>? fun (Eq, ctxt) ->
          (ok Eq ctxt 2)) |>
         record_inconsistent ctxt ta tb
-    | Big_map_t (tal, tar, _), Big_map_t (tbl, tbr, _) ->
-        (comparable_ty_eq ctxt tal tbl >>? fun Eq ->
+    | Big_map_t (ida, tal, tar, _), Big_map_t (idb, tbl, tbr, _) ->
+        (big_map_id_eq ida idb >>? fun Eq ->
+         comparable_ty_eq ctxt tal tbl >>? fun Eq ->
          ty_eq ctxt tar tbr >>? fun (Eq, ctxt) ->
-         (ok Eq ctxt 2)) |>
+         (ok Eq ctxt 3)) |>
         record_inconsistent ctxt ta tb
     | Set_t (ea, _), Set_t (eb, _) ->
         (comparable_ty_eq ctxt ea eb >>? fun Eq ->
@@ -889,12 +931,13 @@ let merge_types :
           ty_eq ctxt tar value >>? fun (Eq, ctxt) ->
           merge_comparable_types tal tbl >|? fun tk ->
           Map_t (tk, value, tname), ctxt
-      | Big_map_t (tal, tar, tn1), Big_map_t (tbl, tbr, tn2) ->
+      | Big_map_t (ida, tal, tar, tn1), Big_map_t (idb, tbl, tbr, tn2) ->
+          big_map_id_eq ida idb >>? fun Eq ->
           merge_type_annot tn1 tn2 >>? fun tname ->
           help ctxt tar tbr >>? fun (value, ctxt) ->
           ty_eq ctxt tar value >>? fun (Eq, ctxt) ->
           merge_comparable_types tal tbl >|? fun tk ->
-          Big_map_t (tk, value, tname), ctxt
+          Big_map_t (ida, tk, value, tname), ctxt
       | Set_t (ea, tn1), Set_t (eb, tn2) ->
           merge_type_annot tn1 tn2 >>? fun tname ->
           merge_comparable_types ea eb >|? fun e ->
@@ -1160,9 +1203,7 @@ and parse_ty :
         Ex_ty (Map_t (ta, tr, ty_name)), ctxt
     | Prim (loc, T_big_map, args, annot)
       when allow_big_map ->
-        parse_big_map_ty ctxt loc args annot >>? fun (big_map_ty, ctxt) ->
-        Gas.consume ctxt (Typecheck_costs.type_ 2) >|? fun ctxt ->
-        big_map_ty, ctxt
+        parse_big_map_ty ctxt loc args annot
     | Prim (loc, T_big_map, _, _) ->
         error (Unexpected_big_map loc)
     | Prim (loc, (T_unit | T_signature
@@ -1187,36 +1228,47 @@ and parse_ty :
 and parse_big_map_ty ctxt big_map_loc args map_annot =
   Gas.consume ctxt Typecheck_costs.cycle >>? fun ctxt ->
   begin match args with
-    | [ key_ty ; value_ty ] ->
+    | [ Int (loc_id, id); key_ty ; value_ty ] ->
+        parse_big_map_id ctxt loc_id id >>? fun (Ex_big_map_id id, ctxt) ->
         parse_comparable_ty ctxt key_ty >>? fun (Ex_comparable_ty key_ty, ctxt) ->
         parse_ty ctxt ~allow_big_map:false ~allow_operation:false value_ty
         >>? fun (Ex_ty value_ty, ctxt) ->
-        parse_type_annot big_map_loc map_annot >|? fun map_name ->
-        let big_map_ty = Big_map_t (key_ty, value_ty, map_name) in
+        parse_type_annot big_map_loc map_annot >>? fun map_name ->
+        Gas.consume ctxt (Typecheck_costs.type_ 3) >|? fun ctxt ->
+        let big_map_ty = Big_map_t (id, key_ty, value_ty, map_name) in
         Ex_ty big_map_ty, ctxt
-    | args -> error @@ Invalid_arity (big_map_loc, T_big_map, 2, List.length args)
+    | args ->
+        error @@ Invalid_arity (big_map_loc, T_big_map, 3, List.length args)
   end
 
 and parse_storage_ty :
   context -> Script.node -> (ex_ty * context) tzresult
   = fun ctxt node ->
-    match node with
-    | Prim (loc, T_pair,
-            [ Prim (big_map_loc, T_big_map, args, map_annot) ; remaining_storage ],
-            storage_annot) ->
-        Gas.consume ctxt Typecheck_costs.cycle >>? fun ctxt ->
-        parse_big_map_ty ctxt big_map_loc args map_annot >>? fun (Ex_ty big_map_ty, ctxt) ->
-        parse_ty ctxt ~allow_big_map:false ~allow_operation:false remaining_storage
-        >>? fun (Ex_ty remaining_storage, ctxt) ->
-        parse_composed_type_annot loc storage_annot
-        >>? fun (ty_name, map_field, storage_field) ->
-        Gas.consume ctxt (Typecheck_costs.type_ 5) >|? fun ctxt ->
-        Ex_ty (Pair_t ((big_map_ty, map_field, None),
-                       (remaining_storage, storage_field, None),
-                       ty_name)),
-        ctxt
-    | _ ->
-        parse_ty ctxt ~allow_big_map:false ~allow_operation:false node
+    let rec parse ids ctxt node = match node with
+      | Prim (loc, T_big_map, args, annot) ->
+          parse_big_map_ty ctxt loc args annot >>? fun (big_map_ty, ctxt) ->
+          begin match big_map_ty with
+            | Ex_ty (Big_map_t (id, _, _, _)) ->
+                let id = big_map_id_to_int id in
+                if Int_set.mem id ids then
+                  error (Duplicate_big_map_id (loc, id))
+                else
+                  ok (big_map_ty, ctxt, Int_set.add id ids)
+            | _ -> assert false
+          end
+      | Prim (loc, T_pair, [ utl; utr ], annot) ->
+          extract_field_annot utl >>? fun (utl, left_field) ->
+          extract_field_annot utr >>? fun (utr, right_field) ->
+          parse ids ctxt utl >>? fun (Ex_ty tl, ctxt, ids) ->
+          parse ids ctxt utr >>? fun (Ex_ty tr, ctxt, ids) ->
+          parse_type_annot loc annot >>? fun ty_name ->
+          Gas.consume ctxt (Typecheck_costs.type_ 2) >|? fun ctxt ->
+          Ex_ty (Pair_t ((tl, left_field, None), (tr, right_field, None), ty_name)), ctxt, ids
+      | _ ->
+          parse_ty ctxt ~allow_big_map:false ~allow_operation:false node >|? fun (ty, ctxt) ->
+          (ty, ctxt, ids) in
+    parse Int_set.empty ctxt node >|? fun (ty, ctxt, _) ->
+    (ty, ctxt)
 
 let check_no_big_map_or_operation loc root =
   let rec check : type t. t ty -> unit tzresult = function
@@ -1561,10 +1613,10 @@ let rec parse_data
         parse_items ?type_logger loc ctxt expr tk tv vs (fun x -> x)
     | Map_t _, expr ->
         traced (fail (Invalid_kind (location expr, [ Seq_kind ], kind expr)))
-    | Big_map_t (tk, tv, _ty_name), (Seq (loc, vs) as expr) ->
+    | Big_map_t (bm_id, tk, tv, _ty_name), (Seq (loc, vs) as expr) ->
         parse_items ?type_logger loc ctxt expr tk tv vs (fun x -> Some x) >>|? fun (diff, ctxt) ->
-        ({ diff ; key_type = ty_of_comparable_ty tk ; value_type = tv }, ctxt)
-    | Big_map_t (_tk, _tv, _), expr ->
+        ({ diff ; bm_id; key_type = ty_of_comparable_ty tk ; value_type = tv }, ctxt)
+    | Big_map_t (_id, _tk, _tv, _), expr ->
         traced (fail (Invalid_kind (location expr, [ Seq_kind ], kind expr)))
 
 and parse_comparable_data
@@ -1954,13 +2006,13 @@ and parse_instr
         typed ctxt loc Map_size (Item_t (Nat_t None, rest, annot))
     (* big_map *)
     | Prim (loc, I_MEM, [], annot),
-      Item_t (set_key, Item_t (Big_map_t (map_key, _, _), rest, _), _) ->
+      Item_t (set_key, Item_t (Big_map_t (_, map_key, _, _), rest, _), _) ->
         let k = ty_of_comparable_ty map_key in
         check_item_ty ctxt set_key k loc I_MEM 1 2 >>=? fun (Eq, ctxt) ->
         parse_var_annot loc annot >>=? fun annot ->
         typed ctxt loc Big_map_mem (Item_t (Bool_t None, rest, annot))
     | Prim (loc, I_GET, [], annot),
-      Item_t (vk, Item_t (Big_map_t (ck, elt, _), rest, _), _) ->
+      Item_t (vk, Item_t (Big_map_t (_, ck, elt, _), rest, _), _) ->
         let k = ty_of_comparable_ty ck in
         check_item_ty ctxt vk k loc I_GET 1 2 >>=? fun (Eq, ctxt) ->
         parse_var_annot loc annot >>=? fun annot ->
@@ -1968,12 +2020,12 @@ and parse_instr
     | Prim (loc, I_UPDATE, [], annot),
       Item_t (set_key,
               Item_t (Option_t ((set_value, _), _, _),
-                      Item_t (Big_map_t (map_key, map_value, map_name), rest, map_annot), _), _) ->
+                      Item_t (Big_map_t (id, map_key, map_value, map_name), rest, map_annot), _), _) ->
         let k = ty_of_comparable_ty map_key in
         check_item_ty ctxt set_key k loc I_UPDATE 1 3 >>=? fun (Eq, ctxt) ->
         check_item_ty ctxt set_value map_value loc I_UPDATE 2 3 >>=? fun (Eq, ctxt) ->
         parse_var_annot loc annot ~default:map_annot >>=? fun annot ->
-        typed ctxt loc Big_map_update (Item_t (Big_map_t (map_key, map_value, map_name), rest, annot))
+        typed ctxt loc Big_map_update (Item_t (Big_map_t (id, map_key, map_value, map_name), rest, annot))
     (* control *)
     | Seq (loc, []),
       stack ->
@@ -3108,7 +3160,7 @@ let rec unparse_data
           ([], ctxt)
           (map_fold (fun k v acc -> (k, v) :: acc) map []) >>=? fun (items, ctxt) ->
         return (Micheline.Seq (-1, items), ctxt)
-    | Big_map_t (_kt, _kv, _), _map ->
+    | Big_map_t (_id, _kt, _kv, _), _map ->
         return (Micheline.Seq (-1, []), ctxt)
     | Lambda_t _, Lam (_, original_code) ->
         unparse_code ctxt mode (root original_code)
@@ -3176,21 +3228,21 @@ let hash_data ctxt typ data =
 
 (* ---------------- Big map -------------------------------------------------*)
 
-let big_map_mem ctxt contract key { diff ; key_type ; _ } =
+let big_map_mem ctxt contract key { bm_id ; diff ; key_type ; _ } =
   match map_get key diff with
   | None -> hash_data ctxt key_type key >>=? fun (hash, ctxt) ->
-      Alpha_context.Contract.Big_map.mem ctxt contract hash >>=? fun (ctxt, res) ->
+      Alpha_context.Contract.Big_map.mem ctxt contract (big_map_id_to_int bm_id) hash >>=? fun (ctxt, res) ->
       return (res, ctxt)
   | Some None -> return (false, ctxt)
   | Some (Some _) -> return (true, ctxt)
 
-let big_map_get ctxt contract key { diff ; key_type ; value_type } =
+let big_map_get ctxt contract key { bm_id ; diff ; key_type ; value_type } =
   match map_get key diff with
   | Some x -> return (x, ctxt)
   | None ->
       hash_data ctxt key_type key >>=? fun (hash, ctxt) ->
       Alpha_context.Contract.Big_map.get_opt
-        ctxt contract hash >>=? begin function
+        ctxt contract (big_map_id_to_int bm_id) hash >>=? begin function
         | (ctxt, None) -> return (None, ctxt)
         | (ctxt, Some value) ->
             parse_data ctxt value_type
@@ -3201,7 +3253,7 @@ let big_map_get ctxt contract key { diff ; key_type ; value_type } =
 let big_map_update key value ({ diff ; _ } as map) =
   { map with diff = map_set key value diff }
 
-let diff_of_big_map ctxt mode (Ex_bm { key_type ; value_type ; diff }) =
+let diff_of_big_map ctxt mode (Ex_bm { bm_id ; key_type ; value_type ; diff }) =
   Lwt.return (Gas.consume ctxt (Michelson_v1_gas.Cost_of.map_to_list diff)) >>=? fun ctxt ->
   let pairs = map_fold (fun key value acc -> (key, value) :: acc) diff [] in
   fold_left_s
@@ -3221,13 +3273,30 @@ let diff_of_big_map ctxt mode (Ex_bm { key_type ; value_type ; diff }) =
        end >>=? fun (diff_value, ctxt) ->
        let diff_item = Contract.{ diff_key ; diff_key_hash ; diff_value } in
        return (diff_item :: acc, ctxt))
-    ([], ctxt) pairs
+    ([], ctxt) pairs >>|? fun (diff, ctxt) ->
+  ((big_map_id_to_int bm_id, diff), ctxt)
 
-(* Get the big map from a contract's storage if one exists *)
-let extract_big_map : type a. a ty -> a -> ex_big_map option = fun ty x ->
-  match (ty, x) with
-  | Pair_t ((Big_map_t (_, _, _), _, _), _, _), (map, _) -> Some (Ex_bm map)
-  | _, _ -> None
+let diffs_of_big_maps ctxt mode big_maps =
+  fold_left_s (fun (acc, ctxt) bm ->
+      diff_of_big_map ctxt mode bm >>=? fun (diff, ctxt) ->
+      return (diff :: acc, ctxt)
+    ) ([], ctxt) big_maps >>=? fun (diffs, ctxt) ->
+  return (List.rev diffs, ctxt)
+
+(* Get the big maps from a contract's storage *)
+let extract_big_maps ty x =
+  let rec extract_big_maps
+    : type a. a ty -> a -> ex_big_map list -> ex_big_map list
+    = fun ty x acc ->
+      match (ty, x) with
+      | Big_map_t (_, _, _, _), _ -> Ex_bm x :: acc
+      | Pair_t ((ta, _, _), (tb, _, _), _), (a, b) ->
+          acc
+          |> extract_big_maps ta a
+          |> extract_big_maps tb b
+      | _, _ -> acc
+  in
+  List.rev @@ extract_big_maps ty x []
 
 let erase_big_map_initialization ctxt mode ({ code ; storage } : Script.t) =
   Script.force_decode ctxt code >>=? fun (code, ctxt) ->
@@ -3236,12 +3305,7 @@ let erase_big_map_initialization ctxt mode ({ code ; storage } : Script.t) =
   Lwt.return @@ parse_storage_ty ctxt storage_type >>=? fun (Ex_ty ty, ctxt) ->
   parse_data ctxt ty
     (Micheline.root storage) >>=? fun (storage, ctxt) ->
-  begin
-    match extract_big_map ty storage with
-    | None -> return (None, ctxt)
-    | Some bm -> diff_of_big_map ctxt mode bm >>=? fun (bm, ctxt) ->
-        return (Some bm, ctxt)
-  end >>=? fun (bm, ctxt) ->
+  diffs_of_big_maps ctxt mode (extract_big_maps ty storage) >>=? fun (big_maps, ctxt) ->
   unparse_data ctxt mode ty storage >>=? fun (storage, ctxt) ->
   return ({ code = Script.lazy_expr code ;
-            storage = Script.lazy_expr (Micheline.strip_locations storage) }, bm, ctxt)
+            storage = Script.lazy_expr (Micheline.strip_locations storage) }, big_maps, ctxt)

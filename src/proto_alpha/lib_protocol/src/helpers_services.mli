@@ -42,7 +42,7 @@ module Scripts : sig
     'a -> Script.expr -> (Script.expr * Script.expr * Tez.t) ->
     (Script.expr *
      packed_internal_operation list *
-     Contract.big_map_diff option) shell_tzresult Lwt.t
+     Contract.big_map_diff list) shell_tzresult Lwt.t
 
   val trace_code:
     'a #RPC_context.simple ->
@@ -51,7 +51,7 @@ module Scripts : sig
     (Script.expr *
      packed_internal_operation list *
      Script_interpreter.execution_trace *
-     Contract.big_map_diff option) shell_tzresult Lwt.t
+     Contract.big_map_diff list) shell_tzresult Lwt.t
 
   val typecheck_code:
     'a #RPC_context.simple ->

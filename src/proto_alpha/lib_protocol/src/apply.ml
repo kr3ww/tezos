@@ -395,7 +395,7 @@ let apply_manager_operation_content :
             let result =
               Transaction_result
                 { storage = None ;
-                  big_map_diff = None;
+                  big_maps_diffs = [];
                   balance_updates =
                     Delegate.cleanup_balance_updates
                       [ Contract source, Debited amount ;
@@ -421,9 +421,9 @@ let apply_manager_operation_content :
             Script_interpreter.execute
               ctxt mode
               ~source ~payer ~self:(destination, script) ~amount ~parameter
-            >>=? fun { ctxt ; storage ; big_map_diff ; operations } ->
+            >>=? fun { ctxt ; storage ; big_maps_diffs ; operations } ->
             Contract.update_script_storage
-              ctxt destination storage big_map_diff >>=? fun ctxt ->
+              ctxt destination storage big_maps_diffs >>=? fun ctxt ->
             Fees.record_paid_storage_space
               ctxt destination >>=? fun (ctxt, new_size, paid_storage_size_diff, fees) ->
             Contract.originated_from_current_nonce
@@ -432,7 +432,7 @@ let apply_manager_operation_content :
             let result =
               Transaction_result
                 { storage = Some storage ;
-                  big_map_diff;
+                  big_maps_diffs;
                   balance_updates =
                     Delegate.cleanup_balance_updates
                       [ Contract payer, Debited fees ;
@@ -454,8 +454,8 @@ let apply_manager_operation_content :
               Script.force_decode ctxt script.code >>=? fun (unparsed_code, ctxt) -> (* see [note] *)
               Lwt.return (Gas.consume ctxt (Script.deserialized_cost unparsed_code)) >>=? fun ctxt ->
               Script_ir_translator.parse_script ctxt script >>=? fun (_, ctxt) ->
-              Script_ir_translator.erase_big_map_initialization ctxt Optimized script >>=? fun (script, big_map_diff, ctxt) ->
-              return (Some (script, big_map_diff), ctxt)
+              Script_ir_translator.erase_big_map_initialization ctxt Optimized script >>=? fun (script, big_maps_diffs, ctxt) ->
+              return (Some (script, big_maps_diffs), ctxt)
         end >>=? fun (script, ctxt) ->
         spend ctxt source credit >>=? fun ctxt ->
         begin match preorigination with

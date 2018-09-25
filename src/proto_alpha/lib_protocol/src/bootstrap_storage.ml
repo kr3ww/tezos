@@ -44,7 +44,7 @@ let init_contract ~typecheck ctxt
     ~balance:amount
     ~prepaid_bootstrap_storage:true
     ~manager:Signature.Public_key_hash.zero
-    ~script:(script, None)
+    ~script:(script, [])
     ~delegate:(Some delegate)
     ~spendable:false
     ~delegatable:false >>=? fun ctxt ->

@@ -83,13 +83,13 @@ type big_map_diff_item = {
   diff_key_hash : Script_expr_hash.t;
   diff_value : Script_repr.expr option;
 }
-type big_map_diff = big_map_diff_item list
+type big_map_diff = int * big_map_diff_item list
 
 val big_map_diff_encoding : big_map_diff Data_encoding.t
 
 val update_script_storage:
   Raw_context.t -> Contract_repr.t ->
-  Script_repr.expr -> big_map_diff option ->
+  Script_repr.expr -> big_map_diff list ->
   Raw_context.t tzresult Lwt.t
 
 val credit:
@@ -112,7 +112,7 @@ val originate:
   Contract_repr.t ->
   balance:Tez_repr.t ->
   manager:Signature.Public_key_hash.t ->
-  ?script:(Script_repr.t * big_map_diff option) ->
+  ?script:(Script_repr.t * big_map_diff list) ->
   delegate:Signature.Public_key_hash.t option ->
   spendable:bool ->
   delegatable:bool ->
@@ -134,7 +134,7 @@ val set_paid_storage_space_and_return_fees_to_pay: Raw_context.t -> Contract_rep
 
 module Big_map : sig
   val mem :
-    Raw_context.t -> Contract_repr.t -> Script_expr_hash.t -> (Raw_context.t * bool) tzresult Lwt.t
+    Raw_context.t -> Contract_repr.t -> int -> Script_expr_hash.t -> (Raw_context.t * bool) tzresult Lwt.t
   val get_opt :
-    Raw_context.t -> Contract_repr.t -> Script_expr_hash.t -> (Raw_context.t * Script_repr.expr option) tzresult Lwt.t
+    Raw_context.t -> Contract_repr.t -> int -> Script_expr_hash.t -> (Raw_context.t * Script_repr.expr option) tzresult Lwt.t
 end

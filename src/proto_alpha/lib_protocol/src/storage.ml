@@ -238,7 +238,7 @@ module Contract = struct
         (Make_subcontext
            (Indexed_context.Raw_context)
            (struct let name = ["big_map"] end))
-        (Make_index(Script_expr_hash))
+        (Pair(Int_index)(Make_index(Script_expr_hash)))
         (struct
           type t = Script_repr.expr
           let encoding = Script_repr.expr_encoding

@@ -207,7 +207,7 @@ type big_map_diff_item = {
   diff_key_hash : Script_expr_hash.t;
   diff_value : Script_repr.expr option;
 }
-type big_map_diff = big_map_diff_item list
+type big_map_diff = int * big_map_diff_item list
 
 let big_map_diff_item_encoding =
   let open Data_encoding in
@@ -222,22 +222,25 @@ let big_map_diff_item_encoding =
 let big_map_diff_encoding =
   let open Data_encoding in
   def "contract.big_map_diff" @@
-  list big_map_diff_item_encoding
+  (obj2
+     (req "bmid" uint8)
+     (req "diff" (list big_map_diff_item_encoding)))
 
-let update_script_big_map c contract = function
-  | None -> return (c, Z.zero)
-  | Some diff ->
-      fold_left_s (fun (c, total) diff_item ->
-          match diff_item.diff_value with
-          | None ->
-              Storage.Contract.Big_map.remove (c, contract) diff_item.diff_key_hash
-              >>=? fun (c, freed) ->
-              return (c, Z.sub total (Z.of_int freed))
-          | Some v ->
-              Storage.Contract.Big_map.init_set (c, contract) diff_item.diff_key_hash v
-              >>=? fun (c, size_diff) ->
-              return (c, Z.add total (Z.of_int size_diff)))
-        (c, Z.zero) diff
+let update_script_one_big_map contract (c, total) (bm_id, diff) =
+  fold_left_s (fun (c, total) diff_item ->
+      match diff_item.diff_value with
+      | None ->
+          Storage.Contract.Big_map.remove (c, contract) (bm_id, diff_item.diff_key_hash)
+          >>=? fun (c, freed) ->
+          return (c, Z.sub total (Z.of_int freed))
+      | Some v ->
+          Storage.Contract.Big_map.init_set (c, contract) (bm_id, diff_item.diff_key_hash) v
+          >>=? fun (c, size_diff) ->
+          return (c, Z.add total (Z.of_int size_diff)))
+    (c, total) diff
+
+let update_script_big_maps c contract big_maps =
+  fold_left_s (update_script_one_big_map contract) (c, Z.zero) big_maps
 
 let create_base c
     ?(prepaid_bootstrap_storage=false) (* Free space for bootstrap contracts *)
@@ -258,11 +261,11 @@ let create_base c
   Storage.Contract.Delegatable.set c contract delegatable >>= fun c ->
   Storage.Contract.Counter.init c contract counter >>=? fun c ->
   (match script with
-   | Some ({ Script_repr.code ; storage }, big_map_diff) ->
+   | Some ({ Script_repr.code ; storage }, big_maps_diffs) ->
        Storage.Contract.Code.init c contract code >>=? fun (c, code_size) ->
        Storage.Contract.Storage.init c contract storage >>=? fun (c, storage_size) ->
-       update_script_big_map c contract big_map_diff >>=? fun (c, big_map_size) ->
-       let total_size = Z.add (Z.add (Z.of_int code_size) (Z.of_int storage_size)) big_map_size in
+       update_script_big_maps c contract big_maps_diffs >>=? fun (c, big_maps_size) ->
+       let total_size = Z.add (Z.add (Z.of_int code_size) (Z.of_int storage_size)) big_maps_size in
        assert Compare.Z.(total_size >= Z.zero) ;
        let prepaid_bootstrap_storage =
          if prepaid_bootstrap_storage then
@@ -439,12 +442,12 @@ let is_spendable c contract =
   | None ->
       Storage.Contract.Spendable.mem c contract >>= return
 
-let update_script_storage c contract storage big_map_diff =
+let update_script_storage c contract storage big_maps_diffs =
   let storage = Script_repr.lazy_expr storage in
-  update_script_big_map c contract big_map_diff >>=? fun (c, big_map_size_diff) ->
+  update_script_big_maps c contract big_maps_diffs >>=? fun (c, big_maps_size_diff) ->
   Storage.Contract.Storage.set c contract storage >>=? fun (c, size_diff) ->
   Storage.Contract.Used_storage_space.get c contract >>=? fun previous_size ->
-  let new_size = Z.add previous_size (Z.add big_map_size_diff (Z.of_int size_diff)) in
+  let new_size = Z.add previous_size (Z.add big_maps_size_diff (Z.of_int size_diff)) in
   Storage.Contract.Used_storage_space.set c contract new_size
 
 let spend_from_script c contract amount =
@@ -532,8 +535,8 @@ let set_paid_storage_space_and_return_fees_to_pay c contract new_storage_space =
     return (to_pay, c)
 
 module Big_map = struct
-  let mem ctxt contract key =
-    Storage.Contract.Big_map.mem (ctxt, contract) key
-  let get_opt ctxt contract key =
-    Storage.Contract.Big_map.get_option (ctxt, contract) key
+  let mem ctxt contract bm_id key =
+    Storage.Contract.Big_map.mem (ctxt, contract) (bm_id, key)
+  let get_opt ctxt contract bm_id key =
+    Storage.Contract.Big_map.get_option (ctxt, contract) (bm_id, key)
 end

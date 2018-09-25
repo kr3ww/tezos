@@ -51,9 +51,9 @@ module Cost_of : sig
   val map_update :
     'a -> 'b -> ('c, 'd) Script_typed_ir.map -> Gas.cost
   val map_size : Gas.cost
-  val big_map_mem : 'key -> ('key, 'value) Script_typed_ir.big_map -> Gas.cost
-  val big_map_get : 'key -> ('key, 'value) Script_typed_ir.big_map -> Gas.cost
-  val big_map_update : 'key -> 'value option -> ('key, 'value) Script_typed_ir.big_map -> Gas.cost
+  val big_map_mem : 'key -> ('id, 'key, 'value) Script_typed_ir.big_map -> Gas.cost
+  val big_map_get : 'key -> ('id, 'key, 'value) Script_typed_ir.big_map -> Gas.cost
+  val big_map_update : 'key -> 'value option -> ('id, 'key, 'value) Script_typed_ir.big_map -> Gas.cost
   val set_to_list : 'a Script_typed_ir.set -> Gas.cost
   val set_update : 'a -> bool -> 'a Script_typed_ir.set -> Gas.cost
   val set_mem : 'a -> 'a Script_typed_ir.set -> Gas.cost

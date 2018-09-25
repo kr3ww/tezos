@@ -51,44 +51,48 @@ let print_errors (cctxt : #Client_context.printer) errs ~show_source ~parsed =
   cctxt#error "error running script" >>= fun () ->
   return_unit
 
-let print_big_map_diff ppf = function
-  | None -> ()
-  | Some diff ->
-      Format.fprintf ppf
-        "@[<v 2>map diff:@,%a@]@,"
-        (Format.pp_print_list
-           ~pp_sep:Format.pp_print_space
-           (fun ppf Contract.{ diff_key ; diff_value ; _ } ->
-              Format.fprintf ppf "%s %a%a"
-                (match diff_value with
-                 | None -> "-"
-                 | Some _ -> "+")
-                print_expr diff_key
-                (fun ppf -> function
-                   | None -> ()
-                   | Some x -> Format.fprintf ppf "-> %a" print_expr x)
-                diff_value))
-        diff
+let print_big_map_diff ppf (bm_id, diff) =
+  Format.fprintf ppf
+    "@[<v 2>big map %d diff:@,%a@]@," bm_id
+    (Format.pp_print_list
+       ~pp_sep:Format.pp_print_space
+       (fun ppf Contract.{ diff_key ; diff_value ; _ } ->
+          Format.fprintf ppf "%s %a%a"
+            (match diff_value with
+             | None -> "-"
+             | Some _ -> "+")
+            print_expr diff_key
+            (fun ppf -> function
+               | None -> ()
+               | Some x -> Format.fprintf ppf "-> %a" print_expr x)
+            diff_value))
+    diff
+
+let print_big_maps_diffs ppf big_map_diffs =
+  Format.fprintf ppf
+    "@[<v 0>%a@]@,"
+    (Format.pp_print_list ~pp_sep:Format.pp_print_cut print_big_map_diff)
+    big_map_diffs
 
 let print_run_result (cctxt : #Client_context.printer) ~show_source ~parsed = function
-  | Ok (storage, operations, maybe_diff) ->
+  | Ok (storage, operations, diffs) ->
       cctxt#message "@[<v 0>@[<v 2>storage@,%a@]@,@[<v 2>emitted operations@,%a@]@,@[%a@]@]@."
         print_expr storage
         (Format.pp_print_list Operation_result.pp_internal_operation) operations
-        print_big_map_diff maybe_diff >>= fun () ->
+        print_big_maps_diffs diffs >>= fun () ->
       return_unit
   | Error errs ->
       print_errors cctxt errs ~show_source ~parsed
 
 let print_trace_result (cctxt : #Client_context.printer) ~show_source ~parsed =
   function
-  | Ok (storage, operations, trace, maybe_big_map_diff) ->
+  | Ok (storage, operations, trace, diffs) ->
       cctxt#message
         "@[<v 0>@[<v 2>storage@,%a@]@,\
          @[<v 2>emitted operations@,%a@]@,%a@[<v 2>@[<v 2>trace@,%a@]@]@."
         print_expr storage
         (Format.pp_print_list Operation_result.pp_internal_operation) operations
-        print_big_map_diff maybe_big_map_diff
+        print_big_maps_diffs diffs
         print_execution_trace trace >>= fun () ->
       return_unit
   | Error errs ->

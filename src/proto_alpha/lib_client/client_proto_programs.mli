@@ -41,7 +41,7 @@ val run :
   unit ->
   (Script.expr *
    packed_internal_operation list *
-   Contract.big_map_diff option) tzresult Lwt.t
+   Contract.big_map_diff list) tzresult Lwt.t
 
 val trace :
   #Proto_alpha.rpc_context ->
@@ -55,7 +55,7 @@ val trace :
   (Script.expr *
    packed_internal_operation list *
    Script_interpreter.execution_trace *
-   Contract.big_map_diff option) tzresult Lwt.t
+   Contract.big_map_diff list) tzresult Lwt.t
 
 val print_run_result :
   #Client_context.printer ->
@@ -63,7 +63,7 @@ val print_run_result :
   parsed:Michelson_v1_parser.parsed ->
   (Script_repr.expr *
    packed_internal_operation list *
-   Contract.big_map_diff option) tzresult -> unit tzresult Lwt.t
+   Contract.big_map_diff list) tzresult -> unit tzresult Lwt.t
 
 val print_trace_result :
   #Client_context.printer ->
@@ -72,7 +72,7 @@ val print_trace_result :
   (Script_repr.expr *
    packed_internal_operation list *
    Script_interpreter.execution_trace *
-   Contract.big_map_diff option)
+   Contract.big_map_diff list)
     tzresult -> unit tzresult Lwt.t
 
 val typecheck_data :

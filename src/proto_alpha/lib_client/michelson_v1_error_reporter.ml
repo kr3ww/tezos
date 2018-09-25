@@ -89,6 +89,8 @@ let collect_error_locations errs =
         | Duplicate_field (loc, _)
         | Unexpected_big_map loc
         | Unexpected_operation loc
+        | Unexpected_big_map_id (loc, _)
+        | Duplicate_big_map_id (loc, _)
         | Fail_not_in_tail_position loc
         | Undefined_binop (loc, _, _, _)
         | Undefined_unop (loc, _, _)
@@ -225,13 +227,23 @@ let report_errors ~details ~show_source ?parsed ppf errs =
         if rest <> [] then Format.fprintf ppf "@," ;
         print_trace locations rest
     | Alpha_environment.Ecoproto_error (Unexpected_big_map loc) :: rest ->
-        Format.fprintf ppf "%abig_map type only allowed on the left of the toplevel storage pair"
+        Format.fprintf ppf "%abig_map type only allowed as a toplevel component of storage"
           print_loc loc ;
         if rest <> [] then Format.fprintf ppf "@," ;
         print_trace locations rest
     | Alpha_environment.Ecoproto_error (Unexpected_operation loc) :: rest ->
         Format.fprintf ppf "%aoperation type forbidden in parameter, storage and constants"
           print_loc loc ;
+        if rest <> [] then Format.fprintf ppf "@," ;
+        print_trace locations rest
+    | Alpha_environment.Ecoproto_error (Unexpected_big_map_id (loc, id)) :: rest ->
+        Format.fprintf ppf "%abig_map id %d is not allowed"
+          print_loc loc id ;
+        if rest <> [] then Format.fprintf ppf "@," ;
+        print_trace locations rest
+    | Alpha_environment.Ecoproto_error (Duplicate_big_map_id (loc, id)) :: rest ->
+        Format.fprintf ppf "%abig_map id %d can only appear once"
+          print_loc loc id ;
         if rest <> [] then Format.fprintf ppf "@," ;
         print_trace locations rest
     | Alpha_environment.Ecoproto_error (Runtime_contract_error (contract, expr)) :: rest ->

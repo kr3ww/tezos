@@ -1,0 +1,29 @@
+# Add to big map 0 if even otherwise add to big map 1
+parameter (or (int %Add) (pair %Check bool int)) ;
+storage (pair (big_map %big0 0 int unit) (big_map %big1 1 int unit)) ;
+code { UNPAPAIR @% @% @%;
+       IF_LEFT
+         { RENAME @k ; DUP ; PUSH @two int 2 ; SWAP ; EDIV ;
+           IF_SOME
+             {
+               CDR @rem ; INT ;
+               IFEQ { # Add to big0
+                      UNIT ; SOME ; SWAP ; UPDATE
+                    }
+                    { # Add to big1
+                      SWAP ; DIP { UNIT ; SOME ; SWAP ; UPDATE }
+                    }
+             }
+             { FAIL } }
+         {
+           UNPAIR @in0 @k ;
+           IF
+             { # Look for in big0
+               DIP { DUP } ; MEM ; ASSERT
+             }
+             { # Look for in big1
+               SWAP ; DIP { DIP { DUP }; MEM ; ASSERT }
+             } ;
+         } ;
+       PAIR ; NIL operation ; PAIR
+     }

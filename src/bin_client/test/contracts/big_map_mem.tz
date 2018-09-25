@@ -1,5 +1,5 @@
 # Fails if the boolean does not match the membership criteria
 parameter (pair int bool) ;
-storage (pair (big_map int unit) unit) ;
-code { DUP ; DUP ; CADR ; DIP { CAAR ; DIP { CDAR ; DUP } ; MEM } ;
-       ASSERT_CMPEQ ; UNIT ; SWAP ; PAIR ; NIL operation ; PAIR }
+storage (big_map 0 int unit) ;
+code { DUP ; DUP ; CADR ; DIP { CAAR ; DIP { CDR ; DUP } ; MEM } ;
+       ASSERT_CMPEQ ; NIL operation ; PAIR }

@@ -129,9 +129,10 @@ module S = struct
 
   let big_map_get =
     RPC_service.post_service
-      ~description: "Access the value associated with a key in the big map storage  of the contract."
+      ~description: "Access the value associated with a key in a big map (identified by its integer id) storage of the contract."
       ~query: RPC_query.empty
-      ~input: (obj2
+      ~input: (obj3
+                 (req "id" uint8)
                  (req "key" Script.expr_encoding)
                  (req "type" Script.expr_encoding))
       ~output: (option Script.expr_encoding)
@@ -197,14 +198,14 @@ let register () =
           unparse_script ctxt Readable script >>=? fun (script, ctxt) ->
           Script.force_decode ctxt script.storage >>=? fun (storage, _ctxt) ->
           return_some storage) ;
-  register1 S.big_map_get (fun ctxt contract () (key, key_type) ->
+  register1 S.big_map_get (fun ctxt contract () (id, key, key_type) ->
       let open Script_ir_translator in
       let ctxt = Gas.set_unlimited ctxt in
       Lwt.return (parse_ty ctxt ~allow_big_map:false ~allow_operation:false (Micheline.root key_type))
       >>=? fun (Ex_ty key_type, ctxt) ->
       parse_data ctxt key_type (Micheline.root key) >>=? fun (key, ctxt) ->
       hash_data ctxt key_type key >>=? fun (key_hash, ctxt) ->
-      Contract.Big_map.get_opt ctxt contract key_hash >>=? fun (_ctxt, value) ->
+      Contract.Big_map.get_opt ctxt contract id key_hash >>=? fun (_ctxt, value) ->
       return value) ;
   register_field S.info (fun ctxt contract ->
       Contract.get_balance ctxt contract >>=? fun balance ->

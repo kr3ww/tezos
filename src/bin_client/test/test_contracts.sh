@@ -552,7 +552,7 @@ assert_fails $client transfer 0 from bootstrap1 to guestbook -arg '"Recoucou ?"'
 
 # Test for big maps
 init_with_transfer $contract_dir/big_map_mem.tz $key1\
-                   '(Pair { Elt 1 Unit ; Elt 2 Unit ; Elt 3 Unit } Unit)' \
+                   '{ Elt 1 Unit ; Elt 2 Unit ; Elt 3 Unit }' \
                    100 bootstrap1
 bake_after $client transfer 1 from bootstrap1 to big_map_mem -arg '(Pair 0 False)'
 assert_fails $client transfer 1 from bootstrap1 to big_map_mem -arg '(Pair 0 True)'
@@ -564,13 +564,28 @@ bake_after $client transfer 1 from bootstrap1 to big_map_mem -arg '(Pair 3 True)
 assert_fails $client transfer 1 from bootstrap1 to big_map_mem -arg '(Pair 3 False)'
 bake_after $client transfer 1 from bootstrap1 to big_map_mem -arg '(Pair 4 False)'
 assert_fails $client transfer 1 from bootstrap1 to big_map_mem -arg '(Pair 4 True)'
+
+init_with_transfer $contract_dir/big_map_multi.tz $key1\
+                   '(Pair { } { })' \
+                   100 bootstrap1
+bake_after $client transfer 1 from bootstrap1 to big_map_multi -arg '(Left 0)'
+bake_after $client transfer 1 from bootstrap1 to big_map_multi -arg '(Right (Pair True 0))'
+assert_fails $client transfer 1 from bootstrap1 to big_map_multi -arg '(Right (Pair False 0))'
+assert_fails $client transfer 1 from bootstrap1 to big_map_multi -arg '(Right (Pair True 3))'
+assert_fails $client transfer 1 from bootstrap1 to big_map_multi -arg '(Right (Pair False 3))'
+bake_after $client transfer 1 from bootstrap1 to big_map_multi -arg '(Left 3)'
+bake_after $client transfer 1 from bootstrap1 to big_map_multi -arg '(Right (Pair False 3))'
+assert_fails $client transfer 1 from bootstrap1 to big_map_multi -arg '(Right (Pair True 3))'
+assert_fails $client transfer 1 from bootstrap1 to big_map_multi -arg '(Right (Pair False 1))'
+
 assert_fails $client typecheck data '3' against type \
              '(int @aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)'
+
 $client typecheck data '3' against type \
         '(int @aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)'
 
 init_with_transfer $contract_dir/big_map_get_add.tz $key1\
-                   '(Pair { Elt 0 1 ; Elt 1 2 ; Elt 2 3 } Unit)' \
+                   '{ Elt 0 1 ; Elt 1 2 ; Elt 2 3 }' \
                    100 bootstrap1
 
 bake_after $client transfer 1 from bootstrap1 to big_map_get_add -arg '(Pair (Pair 200 (Some 2)) (Pair 200 (Some 2)))'

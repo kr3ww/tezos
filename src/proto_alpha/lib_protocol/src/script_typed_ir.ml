@@ -65,6 +65,17 @@ end
 
 type ('key, 'value) map = (module Boxed_map with type key = 'key and type value = 'value)
 
+type big_map_id0
+type big_map_id1
+type big_map_id2
+type big_map_id3
+
+type 'id big_map_id =
+  | BigMapId0 : big_map_id0 big_map_id
+  | BigMapId1 : big_map_id1 big_map_id
+  | BigMapId2 : big_map_id2 big_map_id
+  | BigMapId3 : big_map_id3 big_map_id
+
 type ('arg, 'storage) script =
   { code : (('arg, 'storage) pair, (packed_internal_operation list, 'storage) pair) lambda ;
     arg_type : 'arg ty ;
@@ -106,7 +117,7 @@ and 'ty ty =
   | List_t : 'v ty * type_annot option -> 'v list ty
   | Set_t : 'v comparable_ty * type_annot option -> 'v set ty
   | Map_t : 'k comparable_ty * 'v ty * type_annot option -> ('k, 'v) map ty
-  | Big_map_t : 'k comparable_ty * 'v ty * type_annot option -> ('k, 'v) big_map ty
+  | Big_map_t : 'id big_map_id * 'k comparable_ty * 'v ty * type_annot option -> ('id, 'k, 'v) big_map ty
   | Contract_t : 'arg ty * type_annot option -> 'arg typed_contract ty
   | Operation_t : type_annot option -> packed_internal_operation ty
 
@@ -114,9 +125,12 @@ and 'ty stack_ty =
   | Item_t : 'ty ty * 'rest stack_ty * var_annot option -> ('ty * 'rest) stack_ty
   | Empty_t : end_of_stack stack_ty
 
-and ('key, 'value) big_map = { diff : ('key, 'value option) map ;
-                               key_type : 'key ty ;
-                               value_type : 'value ty }
+and ('id, 'key, 'value) big_map = {
+  diff : ('key, 'value option) map ;
+  bm_id : 'id big_map_id;
+  key_type : 'key ty ;
+  value_type : 'value ty
+}
 
 (* ---- Instructions --------------------------------------------------------*)
 
@@ -196,11 +210,11 @@ and ('bef, 'aft) instr =
   | Map_size : (('a, 'b) map * 'rest, n num * 'rest) instr
   (* big maps *)
   | Big_map_mem :
-      ('a * (('a, 'v) big_map * 'rest), bool * 'rest) instr
+      ('a * (('id, 'a, 'v) big_map * 'rest), bool * 'rest) instr
   | Big_map_get :
-      ('a * (('a, 'v) big_map * 'rest), 'v option * 'rest) instr
+      ('a * (('id, 'a, 'v) big_map * 'rest), 'v option * 'rest) instr
   | Big_map_update :
-      ('key * ('value option * (('key, 'value) big_map * 'rest)), ('key, 'value) big_map * 'rest) instr
+      ('key * ('value option * (('id, 'key, 'value) big_map * 'rest)), ('id, 'key, 'value) big_map * 'rest) instr
   (* string operations *)
   | Concat_string :
       (string list * 'rest, string * 'rest) instr
@@ -398,4 +412,4 @@ and ('bef, 'aft) descr =
     aft : 'aft stack_ty ;
     instr : ('bef, 'aft)  instr }
 
-type ex_big_map = Ex_bm : ('key, 'value) big_map -> ex_big_map
+type ex_big_map = Ex_bm : ('big_map_id, 'key, 'value) big_map -> ex_big_map

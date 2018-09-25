@@ -39,7 +39,7 @@ type error += Cannot_serialize_storage
 type execution_result =
   { ctxt : context ;
     storage : Script.expr ;
-    big_map_diff : Contract.big_map_diff option ;
+    big_maps_diffs : Contract.big_map_diff list ;
     operations : packed_internal_operation list }
 
 val execute:

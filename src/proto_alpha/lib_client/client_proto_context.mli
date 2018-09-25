@@ -44,7 +44,7 @@ val get_big_map_value:
   chain:Shell_services.chain ->
   block:Shell_services.block ->
   Contract.t ->
-  (Script.expr * Script.expr) ->
+  (int * Script.expr * Script.expr) ->
   Script.expr option tzresult Lwt.t
 
 val get_script:

@@ -61,16 +61,16 @@ val map_size : ('a, 'b) Script_typed_ir.map -> Script_int.n Script_int.num
 
 val big_map_mem :
   context -> Contract.t -> 'key ->
-  ('key, 'value) Script_typed_ir.big_map ->
+  ('id, 'key, 'value) Script_typed_ir.big_map ->
   (bool * context) tzresult Lwt.t
 val big_map_get :
   context ->
   Contract.t -> 'key ->
-  ('key, 'value) Script_typed_ir.big_map ->
+  ('id, 'key, 'value) Script_typed_ir.big_map ->
   ('value option * context) tzresult Lwt.t
 val big_map_update :
-  'key -> 'value option -> ('key, 'value) Script_typed_ir.big_map ->
-  ('key, 'value) Script_typed_ir.big_map
+  'key -> 'value option -> ('id, 'key, 'value) Script_typed_ir.big_map ->
+  ('id, 'key, 'value) Script_typed_ir.big_map
 
 val ty_eq :
   context ->
@@ -124,13 +124,13 @@ val parse_contract_for_script :
 val pack_data : context -> 'a Script_typed_ir.ty -> 'a -> (MBytes.t * context) tzresult Lwt.t
 val hash_data : context -> 'a Script_typed_ir.ty -> 'a -> (Script_expr_hash.t * context) tzresult Lwt.t
 
-val extract_big_map :
-  'a Script_typed_ir.ty -> 'a -> Script_typed_ir.ex_big_map option
+val extract_big_maps :
+  'a Script_typed_ir.ty -> 'a -> Script_typed_ir.ex_big_map list
 
-val diff_of_big_map :
-  context -> unparsing_mode -> Script_typed_ir.ex_big_map ->
-  (Contract.big_map_diff * context) tzresult Lwt.t
+val diffs_of_big_maps :
+  context -> unparsing_mode -> Script_typed_ir.ex_big_map list ->
+  (Contract.big_map_diff list * context) tzresult Lwt.t
 
 val erase_big_map_initialization :
   context -> unparsing_mode -> Script.t ->
-  (Script.t * Contract.big_map_diff option * context) tzresult Lwt.t
+  (Script.t * Contract.big_map_diff list * context) tzresult Lwt.t
