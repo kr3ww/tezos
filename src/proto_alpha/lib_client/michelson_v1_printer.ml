@@ -78,6 +78,29 @@ let print_execution_trace ppf trace =
     ppf
     trace
 
+let print_big_map_diff ppf (bm_id, diff) =
+  Format.fprintf ppf
+    "@[<v 2>Big map %d diff:@,%a@]" bm_id
+    (Format.pp_print_list
+       ~pp_sep:Format.pp_print_cut
+       (fun ppf Contract.{ diff_key ; diff_value ; _ } ->
+          Format.fprintf ppf "%s %a%a"
+            (match diff_value with
+             | None -> "-"
+             | Some _ -> "+")
+            print_expr diff_key
+            (fun ppf -> function
+               | None -> ()
+               | Some x -> Format.fprintf ppf " -> %a" print_expr x)
+            diff_value))
+    diff
+
+let print_big_maps_diffs ppf big_map_diffs =
+  Format.fprintf ppf
+    "@[<v 0>%a@]"
+    (Format.pp_print_list ~pp_sep:Format.pp_print_cut print_big_map_diff)
+    (List.filter (fun (_, diff) -> diff <> []) big_map_diffs)
+
 let inject_types type_map parsed =
   let rec inject_expr = function
     | Seq (loc, items) ->

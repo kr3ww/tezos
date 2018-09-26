@@ -159,7 +159,7 @@ let pp_manager_operation_contents_and_result ppf
                                 internal_operation_results }) =
   let pp_transaction_result
       (Transaction_result { balance_updates ; consumed_gas ;
-                            storage ;
+                            storage ; big_maps_diffs ;
                             originated_contracts ;
                             storage_size ; paid_storage_size_diff }) =
     begin match originated_contracts with
@@ -174,6 +174,10 @@ let pp_manager_operation_contents_and_result ppf
           Format.fprintf ppf "@,@[<hv 2>Updated storage:@ %a@]"
             Michelson_v1_printer.print_expr expr
     end ;
+    begin if List.exists (fun (_, diff) -> diff <> []) big_maps_diffs then
+        Format.fprintf ppf "@,%a"
+          Michelson_v1_printer.print_big_maps_diffs big_maps_diffs;
+    end;
     begin if storage_size <> Z.zero then
         Format.fprintf ppf
           "@,Storage size: %s bytes"
