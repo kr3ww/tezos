@@ -50,7 +50,6 @@ module type T = sig
     mutable refusals : error list Operation_hash.Map.t ;
     mutable fetching : Operation_hash.Set.t ;
     mutable pending : Operation.t Operation_hash.Map.t ;
-    mutable mempool : Mempool.t ;
     mutable in_mempool : Operation_hash.Set.t ;
     mutable validation_result : error Preapply_result.t ;
     mutable validation_state : Prevalidation.t tzresult ;
@@ -105,7 +104,6 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
     mutable refusals : error list Operation_hash.Map.t ;
     mutable fetching : Operation_hash.Set.t ;
     mutable pending : Operation.t Operation_hash.Map.t ;
-    mutable mempool : Mempool.t ;
     mutable in_mempool : Operation_hash.Set.t ;
     mutable validation_result : error Preapply_result.t ;
     mutable validation_state : Prevalidation.t tzresult ;
@@ -389,7 +387,7 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
                 { advertised_mempool with known_valid = List.rev advertised_mempool.known_valid } ;
               Lwt.return_unit
     end >>= fun () ->
-    pv.mempool <-
+    let newmempool =
       { Mempool.known_valid =
           List.rev_map fst pv.validation_result.applied ;
         pending =
@@ -399,9 +397,10 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
           Operation_hash.Map.fold
             (fun k _ s -> Operation_hash.Set.add k s)
             pv.validation_result.branch_refused @@
-          Operation_hash.Set.empty } ;
+          Operation_hash.Set.empty }
+    in
     State.Current_mempool.set (Distributed_db.chain_state pv.chain_db)
-      ~head:(State.Block.hash pv.predecessor) pv.mempool >>= fun () ->
+      ~head:(State.Block.hash pv.predecessor) newmempool >>= fun () ->
     Lwt.return_unit
 
   let fetch_operation w pv ?peer oph =
@@ -571,7 +570,6 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
       pv.live_blocks <- new_live_blocks ;
       pv.live_operations <- new_live_operations ;
       pv.timestamp <- timestamp ;
-      pv.mempool <- { known_valid = [] ; pending = Operation_hash.Set.empty };
       pv.pending <- pending ;
       pv.in_mempool <- Operation_hash.Set.empty ;
       pv.validation_result <- validation_result ;
@@ -635,7 +633,6 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
       let pv =
         { limits ; chain_db ;
           predecessor ; timestamp ; live_blocks ; live_operations ;
-          mempool = { known_valid = [] ; pending = Operation_hash.Set.empty };
           refused = Ring.create limits.max_refused_operations ;
           refusals = Operation_hash.Map.empty ;
           fetching ;
