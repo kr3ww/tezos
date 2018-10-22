@@ -79,5 +79,6 @@ val preapply :
   predecessor:State.Block.t ->
   timestamp:Time.t ->
   protocol_data:MBytes.t ->
+  (module T) ->
   Operation.t list list ->
   (Block_header.shell_header * error Preapply_result.t list) tzresult Lwt.t

@@ -240,23 +240,10 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
 
 end
 
-let preapply ~predecessor ~timestamp ~protocol_data operations =
-  State.Block.context predecessor >>= fun predecessor_context ->
-  Context.get_protocol predecessor_context >>= fun protocol ->
-  begin
-    match Registered_protocol.get protocol with
-    | None ->
-        (* FIXME. *)
-        (* This should not happen: it should be handled in the validator. *)
-        failwith "Prevalidation: missing protocol '%a' for the current block."
-          Protocol_hash.pp_short protocol
-    | Some protocol ->
-        return protocol
-  end >>=? fun (module Proto) ->
-  let module Prevalidation = Make(Proto) in
+let preapply ~predecessor ~timestamp ~protocol_data (module PV : T) operations =
   let apply_operation_with_preapply_result preapp t op =
     let open Preapply_result in
-    Prevalidation.apply_operation t op >>= function
+    PV.apply_operation t op >>= function
     | Applied (t, _) ->
         let applied = (op.hash, op.raw) :: preapp.applied in
         Lwt.return ({ preapp with applied }, t)
@@ -282,13 +269,13 @@ let preapply ~predecessor ~timestamp ~protocol_data operations =
             preapp.refused in
         Lwt.return ({ preapp with refused }, t)
     | Duplicate | Outdated -> Lwt.return (preapp, t) in
-  Prevalidation.create
+  PV.create
     ~protocol_data ~predecessor ~timestamp () >>=? fun validation_state ->
   Lwt_list.fold_left_s
     (fun (acc_validation_result, acc_validation_state) operations ->
        Lwt_list.fold_left_s
          (fun (acc_validation_result, acc_validation_state) op ->
-            match Prevalidation.parse op with
+            match PV.parse op with
             | Error _ ->
                 (* FIXME *)
                 Lwt.return (acc_validation_result, acc_validation_state)
@@ -308,7 +295,7 @@ let preapply ~predecessor ~timestamp ~protocol_data operations =
              (List.map fst r.Preapply_result.applied)
          ) validation_result_list)
   in
-  Prevalidation.status validation_state >>=? fun { block_result ; _ } ->
+  PV.status validation_state >>=? fun { block_result ; _ } ->
   let pred_shell_header = State.Block.shell_header predecessor in
   let level = Int32.succ pred_shell_header.level in
   Block_validator.may_patch_protocol
