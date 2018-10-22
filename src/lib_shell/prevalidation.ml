@@ -79,6 +79,10 @@ module type T = sig
 
   val parse: Operation.t -> operation tzresult
 
+  val parse_list:
+    Operation.t list ->
+    operation list * (Operation.t * error list) list
+
   (** Creates a new prevalidation context w.r.t. the protocol associate to the
       predecessor block . When ?protocol_data is passed to this function, it will
       be used to create the new block *)
@@ -153,6 +157,22 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
     Proto.compare_operations
       { shell = op1.raw.shell ; protocol_data = op1.protocol_data }
       { shell = op2.raw.shell ; protocol_data = op2.protocol_data }
+
+  let parse_list ops =
+    let ops = List.map (fun op -> op, parse op) ops in
+    let invalid_ops =
+      List.filter_map
+        (function
+          | _, Ok _ -> None
+          | op, Error err -> Some (op, err))
+        ops
+    and parsed_ops =
+      List.filter_map
+        (function
+          | _, Ok parsed_op -> Some parsed_op
+          | _, Error _ -> None)
+        ops in
+    parsed_ops, invalid_ops
 
   let create ?protocol_data ~predecessor ~timestamp () =
     let { Block_header.shell =

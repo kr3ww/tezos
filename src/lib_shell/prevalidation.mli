@@ -43,6 +43,10 @@ module type T = sig
 
   val parse: Operation.t -> operation tzresult
 
+  val parse_list:
+    Operation.t list ->
+    operation list * (Operation.t * error list) list
+
   (** Creates a new prevalidation context w.r.t. the protocol associate to the
       predecessor block . When ?protocol_data is passed to this function, it will
       be used to create the new block *)
