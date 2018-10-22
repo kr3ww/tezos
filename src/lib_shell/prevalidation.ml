@@ -99,6 +99,7 @@ module type T = sig
     | Refused of error list
     | Duplicate
     | Outdated
+    | NotInBranch
 
   val apply_operation: t -> operation -> result Lwt.t
 
@@ -137,6 +138,7 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
     | Refused of error list
     | Duplicate
     | Outdated
+    | NotInBranch
 
   let parse (raw : Operation.t) =
     let hash = Operation.hash raw in
@@ -226,6 +228,7 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
 
   let apply_operation pv op =
     if Operation_hash.Set.mem op.hash pv.live_operations then
+      (* TODO : Check if the operation is associated to a known block then NotInBranch *)
       Lwt.return Outdated
     else
       Proto.apply_operation pv.state
@@ -288,7 +291,7 @@ let preapply ~predecessor ~timestamp ~protocol_data (module PV : T) operations =
             (op.raw, errors)
             preapp.refused in
         Lwt.return ({ preapp with refused }, t)
-    | Duplicate | Outdated -> Lwt.return (preapp, t) in
+    | Duplicate | Outdated | NotInBranch -> Lwt.return (preapp, t) in
   PV.create
     ~protocol_data ~predecessor ~timestamp () >>=? fun validation_state ->
   Lwt_list.fold_left_s

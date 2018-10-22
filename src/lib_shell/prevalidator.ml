@@ -329,37 +329,53 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
                        Prevalidation.apply_operation acc_validation_state op >>= function
                        | Applied (new_acc_validation_state, _) ->
                            notify_operation pv `Applied op.raw ;
-                           let new_mempool = Mempool.{ acc_mempool with known_valid = op.hash :: acc_mempool.known_valid } in
+                           let new_mempool = Mempool.{
+                               acc_mempool with
+                               known_valid = op.hash :: acc_mempool.known_valid } in
                            let applied = (op.hash, op.raw) :: acc_validation_result.applied in
                            Lwt.return ({ acc_validation_result with applied }, new_acc_validation_state, new_mempool)
                        | Branch_delayed errors ->
                            notify_operation pv `Branch_delayed op.raw ;
-                           let new_mempool = Mempool.{ acc_mempool with pending = Operation_hash.Set.add op.hash acc_mempool.pending } in
+                           let new_mempool = Mempool.{
+                               acc_mempool with
+                               pending = Operation_hash.Set.add op.hash acc_mempool.pending } in
                            let branch_delayed =
                              Operation_hash.Map.add
                                op.hash
                                (op.raw, errors)
                                acc_validation_result.branch_delayed in
-                           Lwt.return ({ acc_validation_result with branch_delayed }, acc_validation_state, new_mempool)
+                           Lwt.return (
+                             { acc_validation_result with branch_delayed },
+                             acc_validation_state, new_mempool)
                        | Branch_refused errors ->
                            notify_operation pv `Branch_refused op.raw ;
-                           let new_mempool = Mempool.{ acc_mempool with pending = Operation_hash.Set.add op.hash acc_mempool.pending } in
+                           let new_mempool = Mempool.{
+                               acc_mempool with
+                               pending = Operation_hash.Set.add op.hash acc_mempool.pending } in
                            let branch_refused =
                              Operation_hash.Map.add
                                op.hash
                                (op.raw, errors)
                                acc_validation_result.branch_refused in
-                           Lwt.return ({ acc_validation_result with branch_refused }, acc_validation_state, new_mempool)
+                           Lwt.return (
+                             { acc_validation_result with branch_refused },
+                             acc_validation_state, new_mempool)
                        | Refused errors ->
                            notify_operation pv `Refused op.raw ;
-                           let new_mempool = Mempool.{ acc_mempool with pending = Operation_hash.Set.add op.hash acc_mempool.pending } in
+                           let new_mempool = Mempool.{
+                               acc_mempool with
+                               pending = Operation_hash.Set.add op.hash acc_mempool.pending } in
                            let refused =
                              Operation_hash.Map.add
                                op.hash
                                (op.raw, errors)
                                acc_validation_result.refused in
-                           Lwt.return ({ acc_validation_result with refused }, acc_validation_state, new_mempool)
-                       | Duplicate | Outdated -> Lwt.return (acc_validation_result, acc_validation_state, acc_mempool))
+                           Lwt.return (
+                             { acc_validation_result with refused },
+                             acc_validation_state,
+                             new_mempool)
+                       | Duplicate | Outdated | NotInBranch -> Lwt.return (
+                           acc_validation_result, acc_validation_state, acc_mempool))
                 (pv.validation_result, state, Mempool.empty)
                 operations >>= fun (new_result, new_state, advertised_mempool) ->
               pv.validation_state <- Ok new_state ;
