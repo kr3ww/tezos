@@ -58,7 +58,7 @@ module type T = sig
        Operation.shell_header *
        Proto.operation_data
       ) Lwt_watcher.input;
-    mutable advertisement : [ `Pending of Mempool.t | `None ] ;
+    mutable advertisement : Mempool.t option ;
     mutable rpc_directory : types_state RPC_directory.t lazy_t ;
   }
   module Name: Worker.NAME with type t = name_t
@@ -112,7 +112,7 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
        Operation.shell_header *
        Proto.operation_data
       ) Lwt_watcher.input;
-    mutable advertisement : [ `Pending of Mempool.t | `None ] ;
+    mutable advertisement : Mempool.t option ;
     mutable rpc_directory : types_state RPC_directory.t lazy_t ;
   }
 
@@ -288,13 +288,13 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
 
   let advertise (w : worker) pv mempool =
     match pv.advertisement with
-    | `Pending { Mempool.known_valid ; pending } ->
+    | Some { Mempool.known_valid ; pending } ->
         pv.advertisement <-
-          `Pending
+          Some
             { known_valid = known_valid @ mempool.Mempool.known_valid ;
               pending = Operation_hash.Set.union pending mempool.pending }
-    | `None ->
-        pv.advertisement <- `Pending mempool ;
+    | None ->
+        pv.advertisement <- Some mempool ;
         Lwt.async (fun () ->
             Lwt_unix.sleep 0.01 >>= fun () ->
             Worker.push_request_now w Advertise ;
@@ -595,9 +595,9 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
 
     let on_advertise pv =
       match pv.advertisement with
-      | `None -> () (* should not happen *)
-      | `Pending mempool ->
-          pv.advertisement <- `None ;
+      | None -> () (* should not happen *)
+      | Some mempool ->
+          pv.advertisement <- None ;
           Distributed_db.Advertise.current_head pv.chain_db ~mempool pv.predecessor
 
     let on_request
@@ -657,7 +657,7 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
           validation_result ;
           validation_state ;
           operation_stream = Lwt_watcher.create_input () ;
-          advertisement = `None ;
+          advertisement = None ;
           rpc_directory = rpc_directory ;
         } in
       List.iter
