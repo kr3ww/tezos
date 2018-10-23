@@ -248,11 +248,13 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
     Lwt.return (new_mempool, live_blocks, live_operations)
 
   let already_handled pv oph =
-    Operation_hash.Map.mem oph pv.refusals
-    || Operation_hash.Map.mem oph pv.pending
-    || Operation_hash.Set.mem oph pv.fetching
-    || Operation_hash.Set.mem oph pv.live_operations
-    || Operation_hash.Set.mem oph pv.in_mempool
+    return (
+      Operation_hash.Map.mem oph pv.refusals
+      || Operation_hash.Map.mem oph pv.pending
+      || Operation_hash.Set.mem oph pv.fetching
+      || Operation_hash.Set.mem oph pv.live_operations
+      || Operation_hash.Set.mem oph pv.in_mempool
+    )
 
   let mempool_of_prevalidation_result (r : error Preapply_result.t) : Mempool.t =
     { Mempool.known_valid = List.map fst r.applied ;
@@ -532,15 +534,19 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
     let on_operation_arrived (pv : state) oph op =
       pv.fetching <- Operation_hash.Set.remove oph pv.fetching ;
       if not (Block_hash.Set.mem op.Operation.shell.branch pv.live_blocks) then begin
-        Distributed_db.Operation.clear_or_cancel pv.chain_db oph
+        Distributed_db.Operation.clear_or_cancel pv.chain_db oph;
+        return_unit
         (* TODO: put in a specific delayed map ? *)
-      end else if not (already_handled pv oph) (* prevent double inclusion on flush *) then begin
-        pv.pending <- Operation_hash.Map.add oph op pv.pending
-      end
+      end else
+        already_handled pv oph >>=? fun is_handled ->
+        if not is_handled then
+          pv.pending <- Operation_hash.Map.add oph op pv.pending ;
+        return_unit
 
     let on_inject pv op =
       let oph = Operation.hash op in
-      if already_handled pv oph then
+      already_handled pv oph >>=? fun is_handled ->
+      if is_handled then
         return_unit (* FIXME : is this an error ? *)
       else
         Lwt.return pv.validation_state >>=? fun validation_state ->
@@ -557,18 +563,19 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
       let all_ophs =
         List.fold_left
           (fun s oph -> Operation_hash.Set.add oph s)
-          mempool.Mempool.pending mempool.known_valid in
-      let to_fetch =
-        Operation_hash.Set.filter
-          (fun oph -> not (already_handled pv oph))
-          all_ophs in
+          mempool.Mempool.pending mempool.known_valid
+      in
+      filter_s
+        (fun oph -> already_handled pv oph >>=? fun is_handled ->
+          return (not is_handled)
+        ) (Operation_hash.Set.elements all_ophs) >>=? fun to_fetch ->
       pv.fetching <-
-        Operation_hash.Set.union
-          to_fetch
-          pv.fetching ;
-      Operation_hash.Set.iter
-        (fun oph -> Lwt.ignore_result (fetch_operation w pv ~peer oph))
-        to_fetch
+        List.fold_left (fun s oph -> Operation_hash.Set.add oph s)
+          pv.fetching to_fetch ;
+      List.iter (fun oph ->
+          Lwt.ignore_result (fetch_operation w pv ~peer oph))
+        to_fetch ;
+      return_unit
 
     let on_flush w pv predecessor =
       Lwt_watcher.shutdown_input pv.operation_stream;
@@ -613,13 +620,11 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
               on_flush w pv block >>=? fun () ->
               return (() : r)
           | Request.Notify (peer, mempool) ->
-              on_notify w pv peer mempool ;
-              return_unit
+              on_notify w pv peer mempool
           | Request.Inject op ->
               on_inject pv op
           | Request.Arrived (oph, op) ->
-              on_operation_arrived pv oph op ;
-              return_unit
+              on_operation_arrived pv oph op
           | Request.Advertise ->
               on_advertise pv ;
               return_unit
