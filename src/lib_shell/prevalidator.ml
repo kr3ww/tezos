@@ -248,11 +248,12 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
     Lwt.return (new_mempool, live_blocks, live_operations)
 
   let already_handled pv oph =
+    Lwt.return pv.validation_state >>=? fun state ->
     return (
       Operation_hash.Map.mem oph pv.refusals
       || Operation_hash.Map.mem oph pv.pending
       || Operation_hash.Set.mem oph pv.fetching
-      || Operation_hash.Set.mem oph pv.live_operations
+      || Prevalidation.in_live_operations state oph
       || Operation_hash.Set.mem oph pv.in_mempool
     )
 
