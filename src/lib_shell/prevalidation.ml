@@ -77,6 +77,9 @@ module type T = sig
   }
   val compare: operation -> operation -> int
 
+  val in_live_operations : t -> Operation_hash.t -> bool
+  val in_live_blocks : t -> Block_hash.t -> bool
+
   val parse: Operation.t -> operation tzresult
 
   val parse_list:
@@ -139,6 +142,12 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
     | Duplicate
     | Outdated
     | NotInBranch
+
+  let in_live_blocks { live_blocks } hash =
+    Block_hash.Set.mem hash live_blocks
+
+  let in_live_operations { live_operations } hash =
+    Operation_hash.Set.mem hash live_operations
 
   let parse (raw : Operation.t) =
     let hash = Operation.hash raw in

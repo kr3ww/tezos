@@ -41,6 +41,9 @@ module type T = sig
   }
   val compare: operation -> operation -> int
 
+  val in_live_operations : t -> Operation_hash.t -> bool
+  val in_live_blocks : t -> Block_hash.t -> bool
+
   val parse: Operation.t -> operation tzresult
 
   val parse_list:
