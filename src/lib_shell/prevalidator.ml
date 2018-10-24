@@ -44,8 +44,6 @@ module type T = sig
     limits : limits ;
     mutable predecessor : State.Block.t ;
     mutable timestamp : Time.t ;
-    mutable live_blocks : Block_hash.Set.t ;
-    mutable live_operations : Operation_hash.Set.t ;
     refused : Operation_hash.t Ring.t ;
     mutable refusals : error list Operation_hash.Map.t ;
     mutable fetching : Operation_hash.Set.t ;
@@ -69,12 +67,14 @@ module type T = sig
      and type Request.view = Request.view
      and type Types.state = types_state
   type worker = Worker.infinite Worker.queue Worker.t
+  (* this function is called when we change head to update the mempool *)
   val list_pendings:
     ?maintain_chain_db:Distributed_db.chain_db ->
+    Prevalidation.t ->
     from_block:State.Block.t ->
     to_block:State.Block.t ->
     Operation.t Operation_hash.Map.t ->
-    (Operation.t Operation_hash.Map.t * Block_hash.Set.t * Operation_hash.Set.t) Lwt.t
+    Operation.t Operation_hash.Map.t Lwt.t
 
   val worker: worker Lwt.t
 
@@ -98,8 +98,6 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
     limits : limits ;
     mutable predecessor : State.Block.t ;
     mutable timestamp : Time.t ;
-    mutable live_blocks : Block_hash.Set.t ; (* just a cache *)
-    mutable live_operations : Operation_hash.Set.t ; (* just a cache *)
     refused : Operation_hash.t Ring.t ;
     mutable refusals : error list Operation_hash.Map.t ;
     mutable fetching : Operation_hash.Set.t ;
@@ -194,7 +192,8 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
   let debug w =
     Format.kasprintf (fun msg -> Worker.record_event w (Debug msg))
 
-  let list_pendings ?maintain_chain_db  ~from_block ~to_block old_mempool =
+  let list_pendings ?maintain_chain_db validation_state
+      ~from_block ~to_block old_mempool =
     let rec pop_blocks ancestor block mempool =
       let hash = State.Block.hash block in
       if Block_hash.equal hash ancestor then
@@ -231,21 +230,18 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
       (State.Block.hash ancestor)
       from_block old_mempool >>= fun mempool ->
     Lwt_list.fold_left_s push_block mempool path >>= fun new_mempool ->
-    Chain_traversal.live_blocks
-      to_block
-      (State.Block.max_operations_ttl to_block)
-    >>= fun (live_blocks, live_operations) ->
     let new_mempool, outdated =
       Operation_hash.Map.partition
         (fun _oph op ->
-           Block_hash.Set.mem op.Operation.shell.branch live_blocks)
+           Prevalidation.in_live_blocks validation_state op.Operation.shell.branch
+        )
         new_mempool in
     Option.iter maintain_chain_db
       ~f:(fun chain_db ->
           Operation_hash.Map.iter
             (fun oph _op -> Distributed_db.Operation.clear_or_cancel chain_db oph)
             outdated) ;
-    Lwt.return (new_mempool, live_blocks, live_operations)
+    Lwt.return new_mempool
 
   let already_handled pv oph =
     Lwt.return pv.validation_state >>=? fun state ->
@@ -534,11 +530,13 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
 
     let on_operation_arrived (pv : state) oph op =
       pv.fetching <- Operation_hash.Set.remove oph pv.fetching ;
-      if not (Block_hash.Set.mem op.Operation.shell.branch pv.live_blocks) then begin
-        Distributed_db.Operation.clear_or_cancel pv.chain_db oph;
-        return_unit
-        (* TODO: put in a specific delayed map ? *)
-      end else
+      Lwt.return pv.validation_state >>=? fun state ->
+      let op_branch = op.Operation.shell.branch in
+      (* make sure the operation is neither duplicated, outdated or has been already
+         handled by the prevalidator *)
+      if not (Prevalidation.in_live_blocks state op_branch) then
+        return (Distributed_db.Operation.clear_or_cancel pv.chain_db oph)
+      else
         already_handled pv oph >>=? fun is_handled ->
         if not is_handled then
           pv.pending <- Operation_hash.Map.add oph op pv.pending ;
@@ -580,19 +578,19 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
 
     let on_flush w pv predecessor =
       Lwt_watcher.shutdown_input pv.operation_stream;
+      let timestamp = Time.now () in
+      Prevalidation.create ~predecessor ~timestamp () >>= fun validation_state ->
+      Lwt.return pv.validation_state >>=? fun state ->
       list_pendings
+        state
         ~maintain_chain_db:pv.chain_db
         ~from_block:pv.predecessor ~to_block:predecessor
         (Preapply_result.operations pv.validation_result)
-      >>= fun (pending, new_live_blocks, new_live_operations) ->
-      let timestamp = Time.now () in
-      Prevalidation.create ~predecessor ~timestamp () >>= fun validation_state ->
+      >>= fun pending ->
       let validation_result = Preapply_result.empty in
       debug w "%d operations were not washed by the flush"
         (Operation_hash.Map.cardinal pending) ;
       pv.predecessor <- predecessor ;
-      pv.live_blocks <- new_live_blocks ;
-      pv.live_operations <- new_live_operations ;
       pv.timestamp <- timestamp ;
       pv.pending <- pending ;
       pv.in_mempool <- Operation_hash.Set.empty ;
@@ -643,8 +641,7 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
     let on_launch w _ (limits, chain_db) =
       let chain_state = Distributed_db.chain_state chain_db in
       Chain.data chain_state >>= fun
-        { current_head = predecessor ; current_mempool = mempool ;
-          live_blocks ; live_operations } ->
+        { current_head = predecessor ; current_mempool = mempool } ->
       let timestamp = Time.now () in
       Prevalidation.create ~predecessor ~timestamp () >>= fun validation_state ->
       let validation_result = Preapply_result.empty in
@@ -654,7 +651,7 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
           Operation_hash.Set.empty mempool.known_valid in
       let pv =
         { limits ; chain_db ;
-          predecessor ; timestamp ; live_blocks ; live_operations ;
+          predecessor ; timestamp ;
           refused = Ring.create limits.max_refused_operations ;
           refusals = Operation_hash.Map.empty ;
           fetching ;
@@ -764,10 +761,11 @@ let pending ?block (t:t) =
   let ops = Preapply_result.operations pv.validation_result in
   match block with
   | Some to_block ->
-      Prevalidator.list_pendings
-        ~from_block:pv.predecessor ~to_block ops >>= fun (pending, _, _) ->
-      Lwt.return pending
-  | None -> Lwt.return ops
+      Lwt.return pv.validation_state >>=? fun state ->
+      Prevalidator.list_pendings state
+        ~from_block:pv.predecessor ~to_block ops >>= fun pending ->
+      return pending
+  | None -> return ops
 
 let timestamp (t:t) =
   let module Prevalidator: T = (val t) in
