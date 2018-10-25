@@ -332,7 +332,9 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
                                acc_mempool with
                                known_valid = op.hash :: acc_mempool.known_valid } in
                            let applied = (op.hash, op.raw) :: acc_validation_result.applied in
-                           Lwt.return ({ acc_validation_result with applied }, new_acc_validation_state, new_mempool)
+                           Lwt.return (
+                             { acc_validation_result with applied },
+                             new_acc_validation_state, new_mempool)
                        | Branch_delayed errors ->
                            notify_operation pv `Branch_delayed op.raw ;
                            let new_mempool = Mempool.{
@@ -373,7 +375,7 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
                              { acc_validation_result with refused },
                              acc_validation_state,
                              new_mempool)
-                       | Duplicate | Outdated | NotInBranch -> Lwt.return (
+                       | Duplicate | OutdatedOrNotInBranch -> Lwt.return (
                            acc_validation_result, acc_validation_state, acc_mempool))
                 (pv.validation_result, state, Mempool.empty)
                 operations >>= fun (new_result, new_state, advertised_mempool) ->
@@ -399,7 +401,8 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
                 pv.validation_result.refused ;
               pv.pending <- Operation_hash.Map.empty ;
               advertise w pv
-                { advertised_mempool with known_valid = List.rev advertised_mempool.known_valid } ;
+                { advertised_mempool with
+                  known_valid = List.rev advertised_mempool.known_valid } ;
               Lwt.return_unit
     end >>= fun () ->
     let newmempool =

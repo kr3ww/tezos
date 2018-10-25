@@ -101,8 +101,7 @@ module type T = sig
     | Branch_refused of error list
     | Refused of error list
     | Duplicate
-    | Outdated
-    | NotInBranch
+    | OutdatedOrNotInBranch
 
   val apply_operation: t -> operation -> result Lwt.t
 
@@ -140,8 +139,7 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
     | Branch_refused of error list
     | Refused of error list
     | Duplicate
-    | Outdated
-    | NotInBranch
+    | OutdatedOrNotInBranch
 
   let in_live_blocks { live_blocks } hash =
     Block_hash.Set.mem hash live_blocks
@@ -200,10 +198,6 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
     Context.reset_test_chain
       predecessor_context predecessor_hash
       timestamp >>= fun predecessor_context ->
-
-    Context.reset_test_chain
-      predecessor_context predecessor_hash
-      timestamp >>= fun predecessor_context ->
     begin
       match protocol_data with
       | None -> return_none
@@ -227,7 +221,6 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
       ?protocol_data
       ()
     >>=? fun state ->
-    (* FIXME arbitrary value, to be customisable *)
     return {
       state ;
       applied = [] ;
@@ -237,8 +230,9 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
 
   let apply_operation pv op =
     if Operation_hash.Set.mem op.hash pv.live_operations then
-      (* TODO : Check if the operation is associated to a known block then NotInBranch *)
-      Lwt.return Outdated
+      Lwt.return Duplicate
+    else if not(Block_hash.Set.mem op.raw.Operation.shell.branch pv.live_blocks) then
+      Lwt.return OutdatedOrNotInBranch
     else
       Proto.apply_operation pv.state
         { shell = op.raw.shell ; protocol_data = op.protocol_data } >|= function
@@ -300,7 +294,7 @@ let preapply ~predecessor ~timestamp ~protocol_data (module PV : T) operations =
             (op.raw, errors)
             preapp.refused in
         Lwt.return ({ preapp with refused }, t)
-    | Duplicate | Outdated | NotInBranch -> Lwt.return (preapp, t) in
+    | Duplicate | OutdatedOrNotInBranch -> Lwt.return (preapp, t) in
   PV.create
     ~protocol_data ~predecessor ~timestamp () >>=? fun validation_state ->
   Lwt_list.fold_left_s

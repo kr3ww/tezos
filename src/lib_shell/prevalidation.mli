@@ -67,9 +67,11 @@ module type T = sig
     | Refused of error list
 
     (* Shell Errors *)
-    | Duplicate (** The operation is already in the last <max_ttl> blocks or in the current mempool *)
-    | Outdated (** The operation is associated to a known block, but older than max_ttl *)
-    | NotInBranch (** The operation is associated to a unknwon block *)
+    | Duplicate
+    (** The operation is already in the last <max_ttl> blocks or in the current mempool *)
+    | OutdatedOrNotInBranch
+    (** The operation is associated to a known block, but older than max_ttl or
+        The operation is associated to a unknwon block *)
 
   val apply_operation: t -> operation -> result Lwt.t
 
