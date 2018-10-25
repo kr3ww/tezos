@@ -25,6 +25,20 @@
 
 open Validation_errors
 
+type error += Mismatch_Protocol
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"apply_operations"
+    ~title:"Mismatch Protocl"
+    ~description:"Prevalidation protocol and predecessor protocol are different"
+    ~pp:(fun ppf () ->
+        Format.fprintf ppf "Wrong protocol")
+    Data_encoding.empty
+    (function Mismatch_Protocol -> Some () | _ -> None)
+    (fun () -> Mismatch_Protocol)
+
 let rec apply_operations apply_operation state r max_ops ~sort ops =
   let open Preapply_result in
   Lwt_list.fold_left_s
@@ -124,7 +138,6 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
     raw: Operation.t ;
     protocol_data: Proto.operation_data ;
   }
-
 
   type t =
     { state : Proto.validation_state ;
@@ -266,7 +279,58 @@ module Make(Proto : Registered_protocol.T) : T with module Proto = Proto = struc
 
 end
 
+let create_new_shell_header
+    block_result validation_result_list predecessor timestamp =
+  let operations_hash =
+    Operation_list_list_hash.compute
+      (List.map (fun r ->
+           Operation_list_hash.compute
+             (List.map fst r.Preapply_result.applied)
+         ) validation_result_list)
+  in
+  let pred_shell_header = State.Block.shell_header predecessor in
+  let level = Int32.succ pred_shell_header.level in
+  Block_validator.may_patch_protocol
+    ~level block_result >>=? fun { fitness ; context ; message } ->
+  State.Block.protocol_hash predecessor >>= fun pred_protocol ->
+  Context.get_protocol context >>= fun protocol ->
+  let proto_level =
+    if Protocol_hash.equal protocol pred_protocol then
+      pred_shell_header.proto_level
+    else
+      ((pred_shell_header.proto_level + 1) mod 256) in
+  let shell_header = {
+    Block_header.level ;
+    proto_level ;
+    predecessor = State.Block.hash predecessor ;
+    timestamp ;
+    validation_passes = List.length validation_result_list ;
+    operations_hash ;
+    fitness ;
+    context = Context_hash.zero ; (* place holder *)
+  } in
+  begin
+    if Protocol_hash.equal protocol pred_protocol then
+      return (context, message)
+    else
+      match Registered_protocol.get protocol with
+      | None ->
+          fail (Block_validator_errors.Unavailable_protocol
+                  { block = State.Block.hash predecessor ; protocol })
+      | Some (module NewProto) ->
+          NewProto.init context shell_header >>=? fun { context ; message ; _ } ->
+          return (context, message)
+  end >>=? fun (context, message) ->
+  Context.hash ?message ~time:timestamp context >>= fun context ->
+  return { shell_header with context }
+
 let preapply ~predecessor ~timestamp ~protocol_data (module PV : T) operations =
+  State.Block.protocol_hash predecessor >>= fun pred_protocol ->
+  (* Check if the prevalidator protocol and the predecessor protocol agree *)
+  fail_unless
+    (Protocol_hash.equal PV.Proto.P.hash pred_protocol)
+    (Mismatch_Protocol) >>=? fun () ->
+
   let apply_operation_with_preapply_result preapp t op =
     let open Preapply_result in
     PV.apply_operation t op >>= function
@@ -294,9 +358,11 @@ let preapply ~predecessor ~timestamp ~protocol_data (module PV : T) operations =
             (op.raw, errors)
             preapp.refused in
         Lwt.return ({ preapp with refused }, t)
-    | Duplicate | OutdatedOrNotInBranch -> Lwt.return (preapp, t) in
-  PV.create
-    ~protocol_data ~predecessor ~timestamp () >>=? fun validation_state ->
+    | Duplicate | OutdatedOrNotInBranch -> Lwt.return (preapp, t)
+  in
+
+  (* create a new validation state, add all operations, get the final validation result *)
+  PV.create ~protocol_data ~predecessor ~timestamp () >>=? fun validation_state ->
   Lwt_list.fold_left_s
     (fun (acc_validation_result, acc_validation_state) operations ->
        Lwt_list.fold_left_s
@@ -314,46 +380,10 @@ let preapply ~predecessor ~timestamp ~protocol_data (module PV : T) operations =
        Lwt.return (acc_validation_result @ [new_validation_result], new_validation_state)
     ) ([], validation_state) operations
   >>= fun (validation_result_list, validation_state) ->
-  let operations_hash =
-    Operation_list_list_hash.compute
-      (List.map (fun r ->
-           Operation_list_hash.compute
-             (List.map fst r.Preapply_result.applied)
-         ) validation_result_list)
-  in
   PV.status validation_state >>=? fun { block_result ; _ } ->
-  let pred_shell_header = State.Block.shell_header predecessor in
-  let level = Int32.succ pred_shell_header.level in
-  Block_validator.may_patch_protocol
-    ~level block_result >>=? fun { fitness ; context ; message } ->
-  State.Block.protocol_hash predecessor >>= fun pred_protocol ->
-  Context.get_protocol context >>= fun protocol ->
-  let proto_level =
-    if Protocol_hash.equal protocol pred_protocol then
-      pred_shell_header.proto_level
-    else
-      ((pred_shell_header.proto_level + 1) mod 256) in
-  let shell_header : Block_header.shell_header = {
-    level ;
-    proto_level ;
-    predecessor = State.Block.hash predecessor ;
-    timestamp ;
-    validation_passes = List.length validation_result_list ;
-    operations_hash ;
-    fitness ;
-    context = Context_hash.zero ; (* place holder *)
-  } in
-  begin
-    if Protocol_hash.equal protocol pred_protocol then
-      return (context, message)
-    else
-      match Registered_protocol.get protocol with
-      | None ->
-          fail (Block_validator_errors.Unavailable_protocol
-                  { block = State.Block.hash predecessor ; protocol })
-      | Some (module NewProto) ->
-          NewProto.init context shell_header >>=? fun { context ; message ; _ } ->
-          return (context, message)
-  end >>=? fun (context, message) ->
-  Context.hash ?message ~time:timestamp context >>= fun context ->
-  return ({ shell_header with context }, validation_result_list)
+
+  create_new_shell_header
+    block_result validation_result_list
+    predecessor timestamp >>=? fun shell_header ->
+
+  return (shell_header, validation_result_list)
