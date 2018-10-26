@@ -96,15 +96,23 @@ module Make(Proto: Registered_protocol.T)(Arg: ARG): T = struct
   type types_state = {
     chain_db : Distributed_db.chain_db ;
     limits : limits ;
+
+    (* info about the current head *)
     mutable predecessor : State.Block.t ;
     mutable timestamp : Time.t ;
+
+    (* prevalidation cache *)
     refused : Operation_hash.t Ring.t ;
     mutable refusals : error list Operation_hash.Map.t ;
     mutable fetching : Operation_hash.Set.t ;
     mutable pending : Operation.t Operation_hash.Map.t ;
     mutable in_mempool : Operation_hash.Set.t ;
+
+    (* prevalidation state *)
     mutable validation_result : error Preapply_result.t ;
     mutable validation_state : Prevalidation.t tzresult ;
+
+    (* rpc *)
     mutable operation_stream :
       ([ `Applied | `Refused | `Branch_refused | `Branch_delayed ] *
        Operation.shell_header *
