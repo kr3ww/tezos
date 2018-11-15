@@ -301,7 +301,7 @@ let main () =
         (module Tezos_signer_backends.Unencrypted) ;
       Client_keys.register_signer
         (module Tezos_signer_backends.Ledger) ;
-      Logging_unix.init () >>= fun () ->
+      Logging_unix.init () >>= fun _tapid ->
       let module Remote_params = struct
         let authenticate pkhs payload =
           Client_keys.list_keys cctxt >>=? fun keys ->
