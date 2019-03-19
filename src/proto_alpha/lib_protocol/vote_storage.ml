@@ -54,19 +54,19 @@ let clear_proposals ctxt =
   Storage.Vote.Proposals.clear ctxt
 
 type ballots = {
-  yay: int32 ;
-  nay: int32 ;
+  yes: int32 ;
+  no: int32 ;
   pass: int32 ;
 }
 
 let ballots_encoding =
   let open Data_encoding in
   conv
-    (fun { yay ; nay ; pass } -> ( yay , nay , pass ))
-    (fun ( yay , nay , pass ) -> { yay ; nay ; pass })
+    (fun { yes ; no ; pass } -> ( yes , no , pass ))
+    (fun ( yes , no , pass ) -> { yes ; no ; pass })
   @@ obj3
-    (req "yay"  int32)
-    (req "nay"  int32)
+    (req "yes"  int32)
+    (req "no"  int32)
     (req "pass" int32)
 
 let has_recorded_ballot = Storage.Vote.Ballots.mem
@@ -81,11 +81,11 @@ let get_ballots ctxt =
         Lwt.return begin
           ballots >>? fun ballots ->
           match ballot with
-          | Yay  -> ok { ballots with yay = count ballots.yay }
-          | Nay  -> ok { ballots with nay = count ballots.nay }
+          | Yes  -> ok { ballots with yes = count ballots.yes }
+          | No  -> ok { ballots with no = count ballots.no }
           | Pass  -> ok { ballots with pass = count ballots.pass }
         end)
-    ~init:(ok { yay = 0l ; nay = 0l; pass = 0l })
+    ~init:(ok { yes = 0l ; no = 0l; pass = 0l })
 
 let get_ballot_list = Storage.Vote.Ballots.bindings
 
