@@ -27,11 +27,11 @@ open Proto_alpha
 open Test_utils
 
 (* missing stuff in Alpha_context.Vote *)
-let ballots_zero = Alpha_context.Vote.{ yay = 0l ; nay = 0l ; pass = 0l }
+let ballots_zero = Alpha_context.Vote.{ yes = 0l ; no = 0l ; pass = 0l }
 let ballots_equal b1 b2 =
-  Alpha_context.Vote.(b1.yay = b2.yay && b1.nay = b2.nay && b1.pass = b2.pass)
+  Alpha_context.Vote.(b1.yes = b2.yes && b1.no = b2.no && b1.pass = b2.pass)
 let ballots_pp ppf v = Alpha_context.Vote.(
-    Format.fprintf ppf "{ yay = %ld ; nay = %ld ; pass = %ld" v.yay v.nay v.pass)
+    Format.fprintf ppf "{ yes = %ld ; no = %ld ; pass = %ld" v.yes v.no v.pass)
 
 (* constantans and ratios used in voting:
    percent_mul denotes the percent multiplier
@@ -229,11 +229,11 @@ let test_successful_vote num_delegates () =
 
   (* unanimous vote: all delegates --active when p2 started-- vote *)
   map_s (fun del ->
-      Op.ballot (B b) del Protocol_hash.zero Vote.Yay)
+      Op.ballot (B b) del Protocol_hash.zero Vote.Yes)
     delegates_p2 >>=? fun operations ->
   Block.bake ~operations b >>=? fun b ->
 
-  Op.ballot (B b) del1 Protocol_hash.zero Vote.Nay >>=? fun op ->
+  Op.ballot (B b) del1 Protocol_hash.zero Vote.No >>=? fun op ->
   Block.bake ~operations:[op] b >>= fun res ->
   Assert.proto_error ~loc:__LOC__ res begin function
     | Amendment.Unauthorized_ballot -> true
@@ -243,12 +243,12 @@ let test_successful_vote num_delegates () =
   fold_left_s (fun v acc -> return Int32.(add v acc))
     0l rolls_p2 >>=? fun rolls_sum ->
 
-  (* # of Yays in ballots matches rolls of the delegate *)
+  (* # of Yes in ballots matches rolls of the delegate *)
   Context.Vote.get_ballots (B b) >>=? fun v ->
   Assert.equal ~loc:__LOC__ ballots_equal "Unexpected ballots" ballots_pp
-    v Vote.{ yay = rolls_sum ; nay = 0l ; pass = 0l } >>=? fun () ->
+    v Vote.{ yes = rolls_sum ; no = 0l ; pass = 0l } >>=? fun () ->
 
-  (* One Yay ballot per delegate *)
+  (* One Yes ballot per delegate *)
   Context.Vote.get_ballot_list (B b) >>=? begin function
     | [] -> failwith "%s - Unexpected empty ballot list" __LOC__
     | l ->
@@ -256,7 +256,7 @@ let test_successful_vote num_delegates () =
             Context.Contract.pkh delegate >>=? fun pkh ->
             match List.find_opt (fun (del,_) -> del = pkh) l with
             | None -> failwith "%s - Missing delegate" __LOC__
-            | Some (_, Vote.Yay) -> return_unit
+            | Some (_, Vote.Yes) -> return_unit
             | Some _ -> failwith "%s - Wrong ballot" __LOC__
           ) delegates_p2
   end >>=? fun () ->
@@ -331,19 +331,19 @@ let test_successful_vote num_delegates () =
 
   (* unanimous vote: all delegates --active when p4 started-- vote *)
   map_s (fun del ->
-      Op.ballot (B b) del Protocol_hash.zero Vote.Yay)
+      Op.ballot (B b) del Protocol_hash.zero Vote.Yes)
     delegates_p4 >>=? fun operations ->
   Block.bake ~operations b >>=? fun b ->
 
   fold_left_s (fun v acc -> return Int32.(add v acc))
     0l rolls_p4 >>=? fun rolls_sum ->
 
-  (* # of Yays in ballots matches rolls of the delegate *)
+  (* # of Yes in ballots matches rolls of the delegate *)
   Context.Vote.get_ballots (B b) >>=? fun v ->
   Assert.equal ~loc:__LOC__ ballots_equal "Unexpected ballots" ballots_pp
-    v Vote.{ yay = rolls_sum ; nay = 0l ; pass = 0l } >>=? fun () ->
+    v Vote.{ yes = rolls_sum ; no = 0l ; pass = 0l } >>=? fun () ->
 
-  (* One Yay ballot per delegate *)
+  (* One Yes ballot per delegate *)
   Context.Vote.get_ballot_list (B b) >>=? begin function
     | [] -> failwith "%s - Unexpected empty ballot list" __LOC__
     | l ->
@@ -351,7 +351,7 @@ let test_successful_vote num_delegates () =
             Context.Contract.pkh delegate >>=? fun pkh ->
             match List.find_opt (fun (del,_) -> del = pkh) l with
             | None -> failwith "%s - Missing delegate" __LOC__
-            | Some (_, Vote.Yay) -> return_unit
+            | Some (_, Vote.Yes) -> return_unit
             | Some _ -> failwith "%s - Wrong ballot" __LOC__
           ) delegates_p4
   end >>=? fun () ->
@@ -441,10 +441,10 @@ let test_not_enough_quorum_in_testing_vote num_delegates () =
   let voters_without_quorum = List.tl voters in
   get_rolls b voters_without_quorum __LOC__ >>=? fun voters_rolls_in_testing_vote ->
 
-  (* all voters_without_quorum vote, for yays;
-     no nays, so supermajority is satisfied *)
+  (* all voters_without_quorum vote, for yes;
+     no no, so supermajority is satisfied *)
   map_s (fun del ->
-      Op.ballot (B b) del Protocol_hash.zero Vote.Yay)
+      Op.ballot (B b) del Protocol_hash.zero Vote.Yes)
     voters_without_quorum >>=? fun operations ->
   Block.bake ~operations b >>=? fun b ->
 
@@ -504,10 +504,10 @@ let test_not_enough_quorum_in_promotion_vote num_delegates () =
 
   let open Alpha_context in
 
-  (* all voters vote, for yays;
-       no nays, so supermajority is satisfied *)
+  (* all voters vote, for yes;
+       no no, so supermajority is satisfied *)
   map_s (fun del ->
-      Op.ballot (B b) del Protocol_hash.zero Vote.Yay)
+      Op.ballot (B b) del Protocol_hash.zero Vote.Yes)
     voters >>=? fun operations ->
 
   Block.bake ~operations b >>=? fun b ->
@@ -539,10 +539,10 @@ let test_not_enough_quorum_in_promotion_vote num_delegates () =
   let voters_without_quorum = List.tl voters in
   get_rolls b voters_without_quorum __LOC__ >>=? fun voter_rolls ->
 
-  (* all voters_without_quorum vote, for yays;
-     no nays, so supermajority is satisfied *)
+  (* all voters_without_quorum vote, for yes;
+     no no, so supermajority is satisfied *)
   map_s (fun del ->
-      Op.ballot (B b) del Protocol_hash.zero Vote.Yay)
+      Op.ballot (B b) del Protocol_hash.zero Vote.Yes)
     voters_without_quorum >>=? fun operations ->
   Block.bake ~operations b >>=? fun b ->
 
@@ -695,25 +695,25 @@ let test_supermajority_in_testing_vote supermajority () =
      take a snapshot of the active delegates and their rolls from listings *)
   get_delegates_and_rolls_from_listings b >>=? fun (delegates_p2, _olls_p2) ->
 
-  (* supermajority means [num_yays / (num_yays + num_nays) >= s_num / s_den],
-     which is equivalent with [num_yays >= num_nays * s_num / (s_den - s_num)] *)
+  (* supermajority means [num_yes / (num_yes + num_no) >= s_num / s_den],
+     which is equivalent with [num_yes >= num_no * s_num / (s_den - s_num)] *)
   let num_delegates = List.length delegates_p2 in
-  let num_nays = num_delegates / 5 in (* any smaller number will do as well *)
-  let num_yays = num_nays * s_num / (s_den - s_num) in
+  let num_no = num_delegates / 5 in (* any smaller number will do as well *)
+  let num_yes = num_no * s_num / (s_den - s_num) in
   (* majority/minority vote depending on the [supermajority] parameter *)
-  let num_yays = if supermajority then num_yays else num_yays - 1 in
+  let num_yes = if supermajority then num_yes else num_yes - 1 in
 
   let open Alpha_context in
 
-  let nays_delegates, rest = List.split_n num_nays delegates_p2 in
-  let yays_delegates, _ = List.split_n num_yays rest in
+  let no_delegates, rest = List.split_n num_no delegates_p2 in
+  let yes_delegates, _ = List.split_n num_yes rest in
   map_s (fun del ->
-      Op.ballot (B b) del proposal Vote.Yay)
-    yays_delegates >>=? fun operations_yays ->
+      Op.ballot (B b) del proposal Vote.Yes)
+    yes_delegates >>=? fun operations_yes ->
   map_s (fun del ->
-      Op.ballot (B b) del proposal Vote.Nay)
-    nays_delegates >>=? fun operations_nays ->
-  let operations = operations_yays @ operations_nays in
+      Op.ballot (B b) del proposal Vote.No)
+    no_delegates >>=? fun operations_no ->
+  let operations = operations_yes @ operations_no in
 
   Block.bake ~operations b >>=? fun b ->
   Block.bake_n ((Int32.to_int blocks_per_voting_period)-1) b >>=? fun b ->
