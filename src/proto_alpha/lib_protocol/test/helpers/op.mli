@@ -107,7 +107,7 @@ val seed_nonce_revelation:
 val proposals : Context.t -> Contract.t -> Protocol_hash.t list ->
   Operation.packed tzresult Lwt.t
 
-(** Cast a vote yay, nay or pass *)
+(** Cast a vote yes, no or pass *)
 val ballot : Context.t ->
   Contract.t -> Protocol_hash.t -> Vote.ballot ->
   Operation.packed tzresult Lwt.t
