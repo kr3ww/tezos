@@ -25,5 +25,5 @@
 
 type proposal = Protocol_hash.t
 
-type ballot = Yay | Nay | Pass
+type ballot = Yes | No | Pass
 val ballot_encoding: ballot Data_encoding.t
