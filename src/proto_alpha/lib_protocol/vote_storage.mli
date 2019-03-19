@@ -38,8 +38,8 @@ val get_proposals:
 val clear_proposals: Raw_context.t -> Raw_context.t Lwt.t
 
 type ballots = {
-  yay: int32 ;
-  nay: int32 ;
+  yes: int32 ;
+  no: int32 ;
   pass: int32 ;
 }
 
