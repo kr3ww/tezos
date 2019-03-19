@@ -727,13 +727,13 @@ let commands version () =
                | Some hash -> return hash))
        @@ param
          ~name:"ballot"
-         ~desc:"the ballot value (yay, nay or pass)"
+         ~desc:"the ballot value (yes, no or pass)"
          (parameter
-            ~autocomplete: (fun _ -> return [ "yea" ; "nay" ; "pass" ])
+            ~autocomplete: (fun _ -> return [ "yes" ; "no" ; "pass" ])
             (fun _ s -> (* We should have [Vote.of_string]. *)
                match String.lowercase_ascii s with
-               | "yay" | "yea" -> return Vote.Yay
-               | "nay" -> return Vote.Nay
+               | "yes" -> return Vote.Yes
+               | "no" -> return Vote.No
                | "pass" -> return Vote.Pass
                | s -> failwith "Invalid ballot: '%s'" s))
        @@ stop)
@@ -791,7 +791,7 @@ let commands version () =
                                        Vote.ballots_encoding ballots_info.ballots)
               (Int32.to_float ballots_info.participation /. 100.)
               (Int32.to_float ballots_info.current_quorum /. 100.)
-              ballots_info.ballots.yay
+              ballots_info.ballots.yes
               ballots_info.supermajority
             >>= fun () -> return_unit
         | Testing -> print_proposal info.current_proposal >>= fun () ->
