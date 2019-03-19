@@ -53,11 +53,11 @@ Super-majority and Quorum
 
 Both voting periods work in the same way, only the subject of the
 vote differs.
-During a vote a delegate can cast a single Yea, Nay or Pass vote.
+During a vote a delegate can cast a single Yes, No or Pass vote.
 A vote is successful if it has super-majority and the participation
 reaches the current quorum.
 
-`Super-majority` means the Yeas are more than 8/10 of Yeas+Nays votes.
+`Super-majority` means the Yes are more than 8/10 of Yes+No votes.
 The `participation` is the ratio of all received votes, including
 passes, with respect to the number of possible votes. The `quorum`
 starts at 80% and at each vote it is updated using the old quorum and
@@ -99,7 +99,7 @@ periods, and only once per period.
      ballot: Vote_repr.ballot ; }
 
 Source and period are the same as above, while proposal is the
-currently selected proposal and ballot is one of ``Yea``, ``Nay`` or
+currently selected proposal and ballot is one of ``Yes``, ``No`` or
 ``Pass``.
 The pass vote allows a delegate to not influence a vote but still
 allowing it to reach quorum.
@@ -126,7 +126,7 @@ in the following samples::
   Current period: "testing_vote"
   Blocks remaining until end of period: 63
   Current proposal: PsNa6jTtsRfbGaNSoYXNTNM5A7c3Lji22Yf2ZhpFUjQFC17iZVp
-  Ballots: { "yay": 400, "nay": 0, "pass": 0 }
+  Ballots: { "yes": 400, "no": 0, "pass": 0 }
   Current participation 20.00%, necessary quorum 80.00%
   Current in favor 400, needed supermajority 320
 
@@ -166,7 +166,7 @@ Submit ballots
 During a voting period, being it a testing vote or a promotion vote,
 ballots can be submitted once with::
 
-    tezos-client submit ballot for <delegate> <proposal> <yay|nay|pass>
+    tezos-client submit ballot for <delegate> <proposal> <yes|no|pass>
 
 Other resources
 ~~~~~~~~~~~~~~~
