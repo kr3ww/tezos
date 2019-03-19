@@ -748,12 +748,12 @@ module Vote : sig
   val in_listings: context -> public_key_hash -> bool Lwt.t
   val get_listings : context -> (public_key_hash * int32) list Lwt.t
 
-  type ballot = Yay | Nay | Pass
+  type ballot = Yes | No | Pass
   val ballot_encoding : ballot Data_encoding.t
 
   type ballots = {
-    yay: int32 ;
-    nay: int32 ;
+    yes: int32 ;
+    no: int32 ;
     pass: int32 ;
   }
 
