@@ -130,16 +130,16 @@ echo The phase must be testing_vote...
     || { echo "strange current_proposal" ; exit 1 ; }
 
 echo Ballots 1
-$client submit ballot for bootstrap1 ${proto[1]} yay
-$client submit ballot for bootstrap2 ${proto[1]} yay
-$client submit ballot for bootstrap3 ${proto[1]} yay
-$client submit ballot for bootstrap4 ${proto[1]} yay
+$client submit ballot for bootstrap1 ${proto[1]} yes
+$client submit ballot for bootstrap2 ${proto[1]} yes
+$client submit ballot for bootstrap3 ${proto[1]} yes
+$client submit ballot for bootstrap4 ${proto[1]} yes
 
 bake # pos=1
 
 # They cannot change their mind.
 echo "Ballots 2 (should fail)"
-$client submit ballot for bootstrap1 ${proto[1]} yay \
+$client submit ballot for bootstrap1 ${proto[1]} yes \
     && { echo "submit ballot cannot be called twice" ; exit 1 ; }
 
 bake # pos=2
@@ -178,10 +178,10 @@ echo Testing should be done
 [ `get_ballot_list` = '[]' ] \
     || { echo "strange ballot_list" ; exit 1 ; }
 
-$client submit ballot for bootstrap1 ${proto[1]} yay
-$client submit ballot for bootstrap2 ${proto[1]} yay
-$client submit ballot for bootstrap3 ${proto[1]} yay
-$client submit ballot for bootstrap4 ${proto[1]} nay # not to promote
+$client submit ballot for bootstrap1 ${proto[1]} yes
+$client submit ballot for bootstrap2 ${proto[1]} yes
+$client submit ballot for bootstrap3 ${proto[1]} yes
+$client submit ballot for bootstrap4 ${proto[1]} no # not to promote
 
 bake # pos=1
 bake # pos=2
