@@ -450,9 +450,9 @@ let get_ballots_info
   Alpha_services.Voting.listings         cctxt cb >>=? fun listings ->
   let max_participation =
     List.fold_left (fun acc (_, w) -> Int32.add w acc) 0l listings in
-  let all_votes = Int32.(add (add ballots.yay ballots.nay) ballots.pass) in
+  let all_votes = Int32.(add (add ballots.yes ballots.no) ballots.pass) in
   let participation = Int32.(div (mul all_votes 100_00l) max_participation) in
-  let supermajority = Int32.(div (mul 8l (add ballots.yay ballots.nay)) 10l) in
+  let supermajority = Int32.(div (mul 8l (add ballots.yes ballots.no)) 10l) in
   return { current_quorum ;
            participation ;
            supermajority ;
