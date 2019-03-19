@@ -48,7 +48,7 @@ let check_approval_and_update_quorum ctxt =
   Vote.listing_size ctxt >>=? fun maximum_vote ->
   Vote.get_current_quorum ctxt >>=? fun expected_quorum ->
   (* FIXME check overflow ??? *)
-  let casted_vote = Int32.add ballots.yay ballots.nay in
+  let casted_vote = Int32.add ballots.yes ballots.no in
   let actual_vote = Int32.add casted_vote ballots.pass in
   let actual_quorum =
     Int32.div (Int32.mul actual_vote 100_00l) maximum_vote in
@@ -62,7 +62,7 @@ let check_approval_and_update_quorum ctxt =
   return
     (ctxt,
      Compare.Int32.(actual_quorum >= expected_quorum
-                    && ballots.yay >= supermajority))
+                    && ballots.yes >= supermajority))
 
 let start_new_voting_cycle ctxt =
   Vote.get_current_period_kind ctxt >>=? function
