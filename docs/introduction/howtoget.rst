@@ -176,3 +176,45 @@ Lastly you can also add Tezos binaries to your ``PATH`` variable,
 activate bash autocompletion and after reading the Disclaimer a few
 hundred times you are allowed to disable it with
 ``TEZOS_CLIENT_UNSAFE_DISABLE_DISCLAIMER=Y``.
+
+Troubleshooting(s)
+------------------
+
+One may encounter several small problems while compiling tezos from the source
+code.
+
+- On macOS/x86_64 encounter the error while running the `make test`.
+
+```
+Flextesa.accusing[2019-05-02T11:17:20Z]:
+  Not pausing
+    Last pause before the test will Kill 'Em All and Quit.
+    Error:
+      Process-error, wrong status: 'exited with 127': Non-zero exit status: netstat -nut command
+```
+
+This error can be resolved by checking if your machine has installed `setsid`.
+
+To install this command, simply install the package `util-linux`.
+One way to install is by using the `homebrew` command
+(to know how to install `homebrew`, please following this guide: `https://brew.sh/`).
+
+`brew install util-linux`
+
+because macOS provides the `uuid.h` header.
+
+If you need to have `util-linux` first in your `PATH` run:
+
+`echo 'export PATH="/usr/local/opt/util-linux/bin:$PATH"' >> ~/.bash_profile`
+
+`echo 'export PATH="/usr/local/opt/util-linux/sbin:$PATH"' >> ~/.bash_profile`
+
+For compilers to find `util-linux` you may need to set:
+
+`export LDFLAGS="-L/usr/local/opt/util-linux/lib"`
+
+`export CPPFLAGS="-I/usr/local/opt/util-linux/include"`
+
+For `pkg-config` to find `util-linux` you may need to set:
+
+`export PKG_CONFIG_PATH="/usr/local/opt/util-linux/lib/pkgconfig"`
