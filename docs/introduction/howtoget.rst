@@ -218,3 +218,38 @@ For compilers to find `util-linux` you may need to set:
 For `pkg-config` to find `util-linux` you may need to set:
 
 `export PKG_CONFIG_PATH="/usr/local/opt/util-linux/lib/pkgconfig"`
+
++
+
+```
+Flextesa.voting[2019-05-30T18:40:34-00:00]: Killing all processes.
+Flextesa.voting[2019-05-30T18:40:34-00:00]: Waiting for processes to all die.
+Flextesa.voting[2019-05-30T18:40:34-00:00]:
+
+ERROR:
+
+LWT-Exception:
+Unix.Unix_error(Unix.EMFILE, "open", "/tmp/flextesa-voting-demo/output/cmd-00130-1bdb028085d669dd771507debc3166d4-05166146/meta.log")
+```
+
+This error can be resolved by running the command: `ulimit -n 2048`.
+
++
+
+```
+Flextesa.voting[2019-05-30T18:43:04-00:00]: Waiting for processes to all die.
+Flextesa.voting[2019-05-30T18:43:04-00:00]:
+ERROR:
+Process-error, wrong status:
+'exited with 1':
+Non-zero exit status: Shell command: "cp -L -r '../../../install/default/lib/tezos-embedded-protocol-demo/raw' '/tmp/flextesa-voting-demo/protocol-winner'"
+out
+err
+| cp: the -H, -L, and -P options may not be specified with the -r option.
+```
+
+This error can be resolved by running the command:
+
+ ```
+ export PATH="/usr/local/opt/coreutils/libexec/gnubin:/usr/local/opt/util-linux/bin:/usr/local/opt/util-linux/sbin:$PATH"
+ ```
