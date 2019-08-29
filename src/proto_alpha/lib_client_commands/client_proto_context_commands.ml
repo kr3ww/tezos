@@ -800,7 +800,7 @@ let commands version () =
       end ;
 
     command ~group ~desc: "Submit a ballot"
-      (args1 dry_run_switch)
+      (args2 verbose_signing_switch dry_run_switch)
       (prefixes [ "submit" ; "ballot" ; "for" ]
        @@ ContractAlias.destination_param
          ~name: "delegate"
@@ -825,7 +825,9 @@ let commands version () =
                | "pass" -> return Vote.Pass
                | s -> failwith "Invalid ballot: '%s'" s))
        @@ stop)
-      begin fun dry_run (_name, source) proposal ballot (cctxt : Protocol_client_context.full) ->
+      begin fun
+        (verbose_signing, dry_run)
+        (_name, source) proposal ballot (cctxt : Protocol_client_context.full) ->
         get_period_info ~chain:cctxt#chain ~block:cctxt#block cctxt >>=? fun info ->
         begin match info.current_period_kind with
           | Testing_vote | Promotion_vote -> return_unit
@@ -835,7 +837,7 @@ let commands version () =
           cctxt ~chain:cctxt#chain ~block:cctxt#block
           source >>=? fun (_src_name, src_pkh, _src_pk, src_sk) ->
         submit_ballot cctxt ~chain:cctxt#chain ~block:cctxt#block ~src_sk src_pkh
-          ~dry_run proposal ballot >>=? fun _res ->
+          ~verbose_signing ~dry_run proposal ballot >>=? fun _res ->
         return_unit
       end ;
 
