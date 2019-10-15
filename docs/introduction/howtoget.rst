@@ -185,6 +185,34 @@ code.
 
 - On macOS/x86_64 encounter the error while running the `make test`.
 
+These problems arise due to small differences in the implementation of some Unix
+utilities. On macOS these problems can be resolved by installing the Linux versions
+of these utilities.
+
+We recommend to use `homebrew` to install these utilities. If you don't know what
+homebrew is, please check out `https://brew.sh` and follow the instructions there.
+
+You need to install `util-linux, `gnu-sed` and `coreutils` with
+
+`brew install util-linux gnu-sed coreutils`.
+
+By default these utilities are not in the first position in your `PATH`. You can run
+the below commands in order to add them to your current shell session, but for frequent
+development it is recommended to add them to your dotfiles, such as `~/.bash_profile`.
+
+```
+export PATH="/usr/local/opt/util-linux/bin:$PATH"
+
+export PATH="/usr/local/opt/util-linux/sbin:$PATH"
+
+export PATH="/usr/local/opt/gnu-sed/libexec/gnubin:$PATH"
+
+export PATH="/usr/local/opt/coreutils/libexec/gnubin:$PATH"
+```
+
+1. Problem
+~~~~~~~~~~
+
 ```
 Flextesa.accusing[2019-05-02T11:17:20Z]:
   Not pausing
@@ -193,33 +221,10 @@ Flextesa.accusing[2019-05-02T11:17:20Z]:
       Process-error, wrong status: 'exited with 127': Non-zero exit status: netstat -nut command
 ```
 
-This error can be resolved by checking if your machine has installed `setsid`.
+This problem is resolved by installing the above utilities.
 
-To install this command, simply install the package `util-linux`.
-One way to install is by using the `homebrew` command
-(to know how to install `homebrew`, please following this guide: `https://brew.sh/`).
-
-`brew install util-linux`
-
-because macOS provides the `uuid.h` header.
-
-If you need to have `util-linux` first in your `PATH` run:
-
-`echo 'export PATH="/usr/local/opt/util-linux/bin:$PATH"' >> ~/.bash_profile`
-
-`echo 'export PATH="/usr/local/opt/util-linux/sbin:$PATH"' >> ~/.bash_profile`
-
-For compilers to find `util-linux` you may need to set:
-
-`export LDFLAGS="-L/usr/local/opt/util-linux/lib"`
-
-`export CPPFLAGS="-I/usr/local/opt/util-linux/include"`
-
-For `pkg-config` to find `util-linux` you may need to set:
-
-`export PKG_CONFIG_PATH="/usr/local/opt/util-linux/lib/pkgconfig"`
-
-
+2. Problem
+~~~~~~~~~~
 
 ```
 Flextesa.voting[2019-05-30T18:40:34-00:00]: Killing all processes.
@@ -235,6 +240,9 @@ Unix.Unix_error(Unix.EMFILE, "open", "/tmp/flextesa-voting-demo/output/cmd-00130
 This error can be resolved by running the command: `ulimit -n 2048`.
 
 
+3. Problem
+~~~~~~~~~~
+
 ```
 Flextesa.voting[2019-05-30T18:43:04-00:00]: Waiting for processes to all die.
 Flextesa.voting[2019-05-30T18:43:04-00:00]:
@@ -247,8 +255,4 @@ err
 | cp: the -H, -L, and -P options may not be specified with the -r option.
 ```
 
-This error can be resolved by running the command:
-
- ```
- export PATH="/usr/local/opt/coreutils/libexec/gnubin:/usr/local/opt/util-linux/bin:/usr/local/opt/util-linux/sbin:$PATH"
- ```
+This problem is resolved by installing the above utilities.
