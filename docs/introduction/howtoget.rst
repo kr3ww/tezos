@@ -176,3 +176,83 @@ Lastly you can also add Tezos binaries to your ``PATH`` variable,
 activate bash autocompletion and after reading the Disclaimer a few
 hundred times you are allowed to disable it with
 ``TEZOS_CLIENT_UNSAFE_DISABLE_DISCLAIMER=Y``.
+
+Troubleshooting(s)
+------------------
+
+One may encounter several small problems while compiling tezos from the source
+code.
+
+- On macOS/x86_64 encounter the error while running the `make test`.
+
+These problems arise due to small differences in the implementation of some Unix
+utilities. On macOS these problems can be resolved by installing the Linux versions
+of these utilities.
+
+We recommend to use `homebrew` to install these utilities. If you don't know what
+homebrew is, please check out `https://brew.sh` and follow the instructions there.
+
+You need to install `util-linux, `gnu-sed` and `coreutils` with
+
+`brew install util-linux gnu-sed coreutils`.
+
+By default these utilities are not in the first position in your `PATH`. You can run
+the below commands in order to add them to your current shell session, but for frequent
+development it is recommended to add them to your dotfiles, such as `~/.bash_profile`.
+
+```
+export PATH="/usr/local/opt/util-linux/bin:$PATH"
+
+export PATH="/usr/local/opt/util-linux/sbin:$PATH"
+
+export PATH="/usr/local/opt/gnu-sed/libexec/gnubin:$PATH"
+
+export PATH="/usr/local/opt/coreutils/libexec/gnubin:$PATH"
+```
+
+1. Problem
+~~~~~~~~~~
+
+```
+Flextesa.accusing[2019-05-02T11:17:20Z]:
+  Not pausing
+    Last pause before the test will Kill 'Em All and Quit.
+    Error:
+      Process-error, wrong status: 'exited with 127': Non-zero exit status: netstat -nut command
+```
+
+This problem is resolved by installing the above utilities.
+
+2. Problem
+~~~~~~~~~~
+
+```
+Flextesa.voting[2019-05-30T18:40:34-00:00]: Killing all processes.
+Flextesa.voting[2019-05-30T18:40:34-00:00]: Waiting for processes to all die.
+Flextesa.voting[2019-05-30T18:40:34-00:00]:
+
+ERROR:
+
+LWT-Exception:
+Unix.Unix_error(Unix.EMFILE, "open", "/tmp/flextesa-voting-demo/output/cmd-00130-1bdb028085d669dd771507debc3166d4-05166146/meta.log")
+```
+
+This error can be resolved by running the command: `ulimit -n 2048`.
+
+
+3. Problem
+~~~~~~~~~~
+
+```
+Flextesa.voting[2019-05-30T18:43:04-00:00]: Waiting for processes to all die.
+Flextesa.voting[2019-05-30T18:43:04-00:00]:
+ERROR:
+Process-error, wrong status:
+'exited with 1':
+Non-zero exit status: Shell command: "cp -L -r '../../../install/default/lib/tezos-embedded-protocol-demo/raw' '/tmp/flextesa-voting-demo/protocol-winner'"
+out
+err
+| cp: the -H, -L, and -P options may not be specified with the -r option.
+```
+
+This problem is resolved by installing the above utilities.
