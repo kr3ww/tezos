@@ -7,6 +7,7 @@ import json
 import time
 import re
 import hashlib
+import subprocess
 import requests
 import ed25519
 import base58check
@@ -273,3 +274,33 @@ def sign_operation(encoded_operation: str, secret_key: str) -> str:
     sig_hex = sign(watermarked_operation, sender_sk_bin)
     signed_op = encoded_operation + sig_hex
     return signed_op
+
+
+def check_run_failure(code, pattern, mode='stderr'):
+    """Executes [code()] and expects the code to fail and raise
+    [subprocess.CalledProcessError]. If so, the [pattern] is searched
+    in stderr. If it is found, returns True; else returns False.
+    """
+    try:
+        code()
+        return False
+    except subprocess.CalledProcessError as exc:
+        print(exc)
+        stdout_output = exc.args[2]
+        stderr_output = exc.args[3]
+        data = []
+        if mode == 'stderr':
+            data = stderr_output.split('\n')
+        else:
+            data = stdout_output.split('\n')
+        for line in data:
+            if re.search(pattern, line):
+                return True
+        return False
+
+
+def check_typecheck_data_failure(client, data: str, typ: str) -> None:
+    def cmd():
+        client.typecheck_data(data, typ)
+
+    check_run_failure(cmd, 'ill-typed data')
