@@ -428,7 +428,13 @@ class TestBadAnnotation:
     def test_bad_annotation(self, client, session):
         name = 'bad_annot.tz'
         contract = session[name]
-        res = client.run_script(contract,
-                                'None',
-                                '0x05020000000e034f03420416000000042566ffff')
+
+        # This was produced by running "tezos-client hash data '{ UNIT
+        # ; PAIR ; CAR %faa }' of type 'lambda unit unit'" and
+        # replacing the two last bytes (that correspond to the two
+        # 'a's at the end of the annotation) by the 0xff byte which is
+        # not a valid UTF8-encoding of a string
+        parameter = '0x05020000000e034f03420416000000042566ffff'
+
+        res = client.run_script(contract, 'None', parameter)
         assert res.storage == 'None'
