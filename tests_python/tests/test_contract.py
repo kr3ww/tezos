@@ -405,3 +405,30 @@ class TestTypecheckingErrors:
             cmd,
             'primitive EMPTY_BIG_MAP expects 2 arguments but is given 1.'
         )
+
+
+BAD_ANNOT_TEST = '''
+parameter bytes;
+storage (option (lambda unit unit));
+code { CAR; UNPACK (lambda unit unit); NIL operation; PAIR}
+'''
+
+
+@pytest.mark.contract
+class TestBadAnnotation:
+
+    def test_write_contract_bad_annot(self, tmpdir, session):
+        name = 'bad_annot.tz'
+        contract = f'{tmpdir}/{name}'
+        script = BAD_ANNOT_TEST
+        with open(contract, 'w') as contract_file:
+            contract_file.write(script)
+            session[name] = contract
+
+    def test_bad_annotation(self, client, session):
+        name = 'bad_annot.tz'
+        contract = session[name]
+        res = client.run_script(contract,
+                                'None',
+                                '0x05020000000e034f03420416000000042566ffff')
+        assert res.storage == 'None'
