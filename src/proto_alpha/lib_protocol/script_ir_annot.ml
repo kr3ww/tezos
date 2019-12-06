@@ -178,8 +178,37 @@ let error_unexpected_annot loc annot =
 let fail_unexpected_annot loc annot =
   Lwt.return (error_unexpected_annot loc annot)
 
+let string_iter p s =
+  let rec aux i j s =
+    if Compare.Int.(i >= j) then ok ()
+    else p s.[i] >>? fun () -> aux (i + 1) j s
+  in
+  aux 0 (String.length s) s
+
+let rec iter p = function [] -> ok () | x :: l -> p x >>? fun () -> iter p l
+
+let check_char loc = function
+  | 'a' .. 'z'
+  | 'A' .. 'Z'
+  | '0' .. '9'
+  | '_'
+  | '@'
+  | '%'
+  | ':'
+  | '.'
+  | '$'
+  | '&'
+  | '!'
+  | '?' ->
+      ok ()
+  | _ ->
+      error (Unexpected_annotation loc)
+
 let parse_annots loc ?(allow_special_var = false)
     ?(allow_special_field = false) l =
+  (* check that all characters are valid*)
+  iter (string_iter (check_char loc)) l
+  >>? fun () ->
   (* allow emtpty annotations as wildcards but otherwise only accept
      annotations that start with [a-zA-Z_] *)
   let sub_or_wildcard ~specials wrap s acc =
