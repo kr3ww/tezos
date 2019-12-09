@@ -43,8 +43,11 @@ src/bin_client/test/LOG.*
 **/*.rej
 **/*.orig
 
+.idea
+
 ## Not in .gitignore
 
 .git
 .gitignore
 .gitlab-ci.yml
+
