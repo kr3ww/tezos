@@ -25,11 +25,12 @@
 (*****************************************************************************)
 
 open Node_logging
-open Genesis_chain
 
 type error += Non_private_sandbox of P2p_addr.t
 
 type error += RPC_Port_already_in_use of P2p_point.Id.t list
+
+type error += Invalid_sandbox_file of string
 
 let () =
   register_error_kind
@@ -63,29 +64,22 @@ let () =
         addrlist)
     Data_encoding.(obj1 (req "addrlist" (list P2p_point.Id.encoding)))
     (function RPC_Port_already_in_use addrlist -> Some addrlist | _ -> None)
-    (fun addrlist -> RPC_Port_already_in_use addrlist)
+    (fun addrlist -> RPC_Port_already_in_use addrlist) ;
+  register_error_kind
+    `Permanent
+    ~id:"main.run.invalid_sandbox_file"
+    ~title:"Invalid sandbox file"
+    ~description:"The provided sandbox file is not a valid sandbox JSON file."
+    ~pp:(fun ppf s ->
+      Format.fprintf ppf "The file '%s' is not a valid JSON sandbox file" s)
+    Data_encoding.(obj1 (req "sandbox_file" string))
+    (function Invalid_sandbox_file s -> Some s | _ -> None)
+    (fun s -> Invalid_sandbox_file s)
 
 let ( // ) = Filename.concat
 
 let init_node ?sandbox ?checkpoint ~singleprocess (config : Node_config_file.t)
     =
-  ( match sandbox with
-  | None ->
-      Lwt.return_none
-  | Some sandbox_param -> (
-    match sandbox_param with
-    | None ->
-        Lwt.return_none
-    | Some file -> (
-        Lwt_utils_unix.Json.read_file file
-        >>= function
-        | Error err ->
-            lwt_warn "Cannot parse sandbox parameters: %s" file
-            >>= fun () ->
-            lwt_debug "%a" pp_print_error err >>= fun () -> Lwt.return_none
-        | Ok json ->
-            Lwt.return_some json ) ) )
-  >>= fun sandbox_param ->
   (* TODO "WARN" when pow is below our expectation. *)
   ( match config.p2p.discovery_addr with
   | None ->
@@ -119,7 +113,8 @@ let init_node ?sandbox ?checkpoint ~singleprocess (config : Node_config_file.t)
   | (None, Some _) ->
       return_none
   | _ ->
-      Node_config_file.resolve_bootstrap_addrs config.p2p.bootstrap_peers
+      Node_config_file.resolve_bootstrap_addrs
+        (Node_config_file.bootstrap_peers config)
       >>= fun trusted_points ->
       Node_identity_file.read
         (config.data_dir // Node_data_version.default_identity_file_name)
@@ -139,31 +134,48 @@ let init_node ?sandbox ?checkpoint ~singleprocess (config : Node_config_file.t)
           greylisting_config = config.p2p.greylisting_config;
           identity;
           proof_of_work_target = Crypto_box.make_target config.p2p.expected_pow;
-          disable_mempool = config.p2p.disable_mempool;
-          trust_discovered_peers = sandbox_param <> None;
-          disable_testchain = config.p2p.disable_testchain;
+          trust_discovered_peers = sandbox <> None;
         }
       in
       return_some (p2p_config, config.p2p.limits) )
   >>=? fun p2p_config ->
-  let sandbox_parameters = sandbox_param in
-  let sandbox_param =
-    Option.map ~f:(fun p -> ("sandbox_parameter", p)) sandbox_param
+  Option.unopt_map
+    ~default:return_none
+    ~f:(fun filename ->
+      Lwt_utils_unix.Json.read_file filename
+      >>= function
+      | Error _err ->
+          fail (Invalid_sandbox_file filename)
+      | Ok json ->
+          return_some ("sandbox_parameter", json))
+    sandbox
+  >>=? fun sandbox_param ->
+  let genesis = config.blockchain_network.genesis in
+  let patch_context =
+    Some (Patch_context.patch_context genesis sandbox_param)
   in
   let node_config : Node.config =
     {
       genesis;
-      patch_context = Some (Patch_context.patch_context sandbox_param);
+      chain_name = config.blockchain_network.chain_name;
+      sandboxed_chain_name = config.blockchain_network.sandboxed_chain_name;
+      user_activated_upgrades =
+        config.blockchain_network.user_activated_upgrades;
+      user_activated_protocol_overrides =
+        config.blockchain_network.user_activated_protocol_overrides;
+      patch_context;
       store_root = Node_data_version.store_dir config.data_dir;
       context_root = Node_data_version.context_dir config.data_dir;
       protocol_root = Node_data_version.protocol_dir config.data_dir;
       p2p = p2p_config;
       checkpoint;
+      disable_testchain = config.p2p.disable_testchain;
+      disable_mempool = config.p2p.disable_mempool;
     }
   in
   Node.create
     ~sandboxed:(sandbox <> None)
-    ?sandbox_parameters
+    ?sandbox_parameters:(Option.map ~f:snd sandbox_param)
     ~singleprocess
     node_config
     config.shell.peer_validator_limits
@@ -379,7 +391,7 @@ module Term = struct
     in
     Arg.(
       value
-      & opt ~vopt:(Some None) (some (some string)) None
+      & opt (some non_dir_file) None
       & info
           ~docs:Node_shared_arg.Manpage.misc_section
           ~doc

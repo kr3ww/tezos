@@ -26,6 +26,22 @@
 
 [@@@ocaml.warning "-30"]
 
+type chain_name = Distributed_db_version.Name.t
+
+type blockchain_network = {
+  genesis : State.Chain.genesis;
+  chain_name : chain_name;
+  old_chain_name : chain_name option;
+  incompatible_chain_name : chain_name option;
+  sandboxed_chain_name : chain_name;
+  user_activated_upgrades : User_activated.upgrades;
+  user_activated_protocol_overrides : User_activated.protocol_overrides;
+  default_bootstrap_peers : string list;
+}
+
+(** List of built-in networks with their command-line name. *)
+val builtin_blockchain_networks : (string * blockchain_network) list
+
 type t = {
   data_dir : string;
   p2p : p2p;
@@ -33,11 +49,12 @@ type t = {
   log : Lwt_log_sink_unix.cfg;
   internal_events : Internal_event_unix.Configuration.t;
   shell : shell;
+  blockchain_network : blockchain_network;
 }
 
 and p2p = {
   expected_pow : float;
-  bootstrap_peers : string list;
+  bootstrap_peers : string list option;
   listen_addr : string option;
   discovery_addr : string option;
   private_mode : bool;
@@ -84,7 +101,7 @@ val update :
   ?binary_chunks_size:int ->
   ?peer_table_size:int ->
   ?expected_pow:float ->
-  ?bootstrap_peers:string list ->
+  ?bootstrap_peers:string list option ->
   ?listen_addr:string ->
   ?discovery_addr:string ->
   ?rpc_listen_addrs:string list ->
@@ -97,6 +114,7 @@ val update :
   ?log_output:Lwt_log_sink_unix.Output.t ->
   ?bootstrap_threshold:int ->
   ?history_mode:History_mode.t ->
+  ?network:blockchain_network ->
   t ->
   t tzresult Lwt.t
 
@@ -117,3 +135,7 @@ val resolve_bootstrap_addrs : string list -> (P2p_addr.t * int) list Lwt.t
 val encoding : t Data_encoding.t
 
 val check : t -> unit Lwt.t
+
+(** Return [p2p.bootstrap_peers] if not [None],
+    [network.default_bootstrap_peers] otherwise. *)
+val bootstrap_peers : t -> string list

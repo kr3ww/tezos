@@ -407,7 +407,7 @@ with ``by``.
 
 ::
 
-    { PUSH nat 5 ; ADD ; PUSH nat 10 ; SWAP ; MUL }
+    { PUSH nat 5 ; ADD ; PUSH nat 10 ; MUL }
     :: [ nat : [] -> nat : [] ]
        by { PUSH nat 5 ; ADD }
           :: [ nat : [] -> nat : [] ]
@@ -416,17 +416,13 @@ with ``by``.
                    by 5 :: nat
             and ADD
                 :: [ nat : nat : [] -> nat : [] ]
-      and { PUSH nat 10 ; SWAP ; MUL }
+      and { PUSH nat 10 ; MUL }
           :: [ nat : [] -> nat : [] ]
              by PUSH nat 10
                 :: [ nat : [] -> nat : nat : [] ]
                    by 10 :: nat
-            and { SWAP ; MUL }
+            and MUL
                 :: [ nat : nat : [] -> nat : [] ]
-                   by SWAP
-                      :: [ nat : nat : [] -> nat : nat : [] ]
-                  and MUL
-                      :: [ nat : nat : [] -> nat : [] ]
 
 Producing such a typing derivation can be done in a number of manners,
 such as unification or abstract interpretation. In the implementation of
@@ -572,6 +568,18 @@ Control structures
     > DIP code / x : S  =>  x : S'
         where    code / S  =>  S'
 
+- ``DIP n code``: Runs code protecting the ``n`` topmost elements of
+   the stack. In particular, ``DIP 0 code`` is equivalent to ``code``
+   and ``DIP 1 code`` is equivalent to ``DIP code``.
+
+::
+
+    :: 'a{1} : ... : 'a{n} : 'A   ->   'a{1} : ... : 'a{n} : 'B
+       iff   code :: [ 'A -> 'B ]
+
+    > DIP n code / x{1} : ... : x{n} : S  =>  x{1} : ... : x{n} : S'
+        where    code / S  =>  S'
+
 -  ``EXEC``: Execute a function from the stack.
 
 ::
@@ -603,6 +611,16 @@ Stack operations
 
     > DROP / _ : S  =>  S
 
+- ``DROP n``: Drop the `n` topmost elements of the stack. In
+  particular, ``DROP 0`` is a noop and ``DROP 1`` is equivalent to
+  ``DROP``.
+
+::
+
+   :: 'a{1} : ... : 'a{n} : 'A   ->   'A
+
+   > DROP n / x{1} : ... : x{n} : S  =>  S
+
 -  ``DUP``: Duplicate the top element of the stack.
 
 ::
@@ -618,6 +636,26 @@ Stack operations
     :: 'a : 'b : 'A   ->   'b : 'a : 'A
 
     > SWAP / x : y : S  =>  y : x : S
+
+- ``DIG n``: Take the element at depth ``n`` of the stack and move it
+  on top. The element on top of the stack is at depth ``0`` so that
+  ``DIG 0`` is a no-op and ``DIG 1`` is equivalent to ``SWAP``.
+
+::
+
+    :: 'a{1} : ... : 'a{n} : 'b : 'A   ->   'b : 'a{1} : ... : 'a{n} : 'A
+
+    > DIG n / x{1} : ... : x{n} : y : S  =>  y : x{1} : ... : x{n} : S
+
+- ``DUG n``: Place the element on top of the stack at depth ``n``. The
+  element on top of the stack is at depth ``0`` so that ``DUG 0`` is a
+  no-op and ``DUG 1`` is equivalent to ``SWAP``.
+
+::
+
+    :: 'b : 'a{1} : ... : 'a{n} : 'A   ->   'a{1} : ... : 'a{n} : 'b : 'A
+
+    > DUG n / y : x{1} : ... : x{n} : S  =>  x{1} : ... : x{n} : y : S
 
 -  ``PUSH 'a x``: Push a constant value of a given type onto the stack.
 
@@ -1256,7 +1294,7 @@ Operations on optional values
 
     :: 'S   ->   option 'a : 'S
 
-    > NONE / v : S  =>  None : S
+    > NONE / S  =>  None : S
 
 -  ``IF_NONE bt bf``: Inspect an optional value.
 
@@ -1880,18 +1918,14 @@ Syntactic Conveniences
 These macros are simply more convenient syntax for various common
 operations.
 
--  ``DII+P code``: A syntactic sugar for working deeper in the stack.
-
-::
-
-    > DII(\rest=I*)P code / S  =>  DIP (DI(\rest)P code) / S
-
--  ``DUU+P``: A syntactic sugar for duplicating the ``n``\ th element of
+-  ``DUP n``: A syntactic sugar for duplicating the ``n``\ th element of
    the stack.
 
 ::
 
-    > DUU(\rest=U*)P / S  =>  DIP (DU(\rest)P) ; SWAP / S
+    > DUP 1 / S  =>  DUP / S
+    > DUP 2 / S  =>  DIP (DUP) ; SWAP / S
+    > DUP (n+1) / S  =>  DIP n (DUP) ; DIG (n+1) / S
 
 -  ``P(\left=A|P(\left)(\right))(\right=I|P(\left)(\right))R``: A syntactic sugar
    for building nested pairs.
@@ -2009,7 +2043,7 @@ language can only be one of the five following constructs.
 4. The application of a primitive to a sequence of expressions.
 5. A sequence of expressions.
 
-This simple four cases notation is called Micheline.
+This simple five cases notation is called Micheline.
 
 The encoding of a Micheline source file must be UTF-8, and non-ASCII
 characters can only appear in comments and strings.
@@ -2272,6 +2306,8 @@ The instructions which do not accept any variable annotations are:
 
    DROP
    SWAP
+   DIG
+   DUG
    IF_NONE
    IF_LEFT
    IF_CONS
@@ -2463,8 +2499,11 @@ Syntax
 Primitive applications can receive one or many annotations.
 
 An annotation is a sequence of characters that matches the regular
-expression ``[@:%](|@|%|%%|[_a-zA-Z][_0-9a-zA-Z\.]*)``. They come after
-the primitive name and before its potential arguments.
+expression ``@%|@%%|%@|[@:%][_a-zA-Z][_0-9a-zA-Z\.%@]*``.
+Note however that ``@%``, ``@%%`` and ``%@`` are
+:ref:`special annotations <SpecialAnnotations>` and are not allowed everywhere.
+
+Annotations come after the primitive name and before its potential arguments.
 
 ::
 
@@ -2621,6 +2660,7 @@ type (which can be changed). For instance the annotated typing rule for
 
 Special annotations
 ~~~~~~~~~~~~~~~~~~~
+.. _SpecialAnnotations:
 
 The special variable annotations ``@%`` and ``@%%`` can be used on instructions
 ``CAR`` and ``CDR``. It means to use the accessed field name (if any) as
@@ -2635,8 +2675,8 @@ demonstrates their use for instruction ``CAR``.
    CAR @%%
    :: @p (pair ('a %fst) ('b %snd)) : 'S   ->   @p.fst 'a : 'S
 
-The special variable annotation ``%@`` can be used on instructions
-``PAIR``, ``SOME``, ``LEFT``, ``RIGHT``. It means to use the variable
+The special field annotation ``%@`` can be used on instructions
+``PAIR``, ``LEFT`` and ``RIGHT``. It means to use the variable
 name annotation in the stack as a field name for the constructed
 element. Two examples with ``PAIR`` follows, notice the special
 treatment of annotations with ``.``.
@@ -2879,7 +2919,7 @@ the address of the multisig contract and a counter that gets
 incremented at each successful call to the contract.
 
 The multisig commands of `Tezos command line client
-<https://tezos.gitlab.io/mainnet/api/cli-commands.html>`__ use this
+<https://tezos.gitlab.io/api/cli-commands.html>`__ use this
 smart contract. Moreover, `functional correctness of this contract has
 been verified
 <https://gitlab.com/nomadic-labs/mi-cho-coq/blob/master/src/contracts_coq/multisig.v>`__
@@ -3015,8 +3055,11 @@ Full grammar
     <instruction> ::=
       | { <instruction> ... }
       | DROP
+      | DROP <natural number constant>
       | DUP
       | SWAP
+      | DIG <natural number constant>
+      | DUG <natural number constant>
       | PUSH <type> <data>
       | SOME
       | NONE <type>
@@ -3046,6 +3089,7 @@ Full grammar
       | LAMBDA <type> <type> { <instruction> ... }
       | EXEC
       | DIP { <instruction> ... }
+      | DIP <natural number constant> { <instruction> ... }
       | FAILWITH
       | CAST
       | RENAME

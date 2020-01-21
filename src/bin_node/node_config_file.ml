@@ -38,6 +38,243 @@ let default_p2p_port = 9732
 
 let default_discovery_port = 10732
 
+type chain_name = Distributed_db_version.Name.t
+
+type blockchain_network = {
+  genesis : State.Chain.genesis;
+  chain_name : chain_name;
+  old_chain_name : chain_name option;
+  incompatible_chain_name : chain_name option;
+  sandboxed_chain_name : chain_name;
+  user_activated_upgrades : User_activated.upgrades;
+  user_activated_protocol_overrides : User_activated.protocol_overrides;
+  default_bootstrap_peers : string list;
+}
+
+let make_blockchain_network ~chain_name ?old_chain_name
+    ?incompatible_chain_name ~sandboxed_chain_name
+    ?(user_activated_upgrades = []) ?(user_activated_protocol_overrides = [])
+    ?(default_bootstrap_peers = []) genesis =
+  let of_string = Distributed_db_version.Name.of_string in
+  {
+    genesis;
+    chain_name = of_string chain_name;
+    old_chain_name = Option.map old_chain_name ~f:of_string;
+    incompatible_chain_name = Option.map incompatible_chain_name ~f:of_string;
+    sandboxed_chain_name = of_string sandboxed_chain_name;
+    user_activated_upgrades =
+      List.map
+        (fun (l, h) -> (l, Protocol_hash.of_b58check_exn h))
+        user_activated_upgrades;
+    user_activated_protocol_overrides =
+      List.map
+        (fun (a, b) ->
+          (Protocol_hash.of_b58check_exn a, Protocol_hash.of_b58check_exn b))
+        user_activated_protocol_overrides;
+    default_bootstrap_peers;
+  }
+
+let blockchain_network_mainnet =
+  make_blockchain_network
+    State.Chain.
+      {
+        time = Time.Protocol.of_notation_exn "2018-06-30T16:07:32Z";
+        block =
+          Block_hash.of_b58check_exn
+            "BLockGenesisGenesisGenesisGenesisGenesisf79b5d1CoW2";
+        protocol =
+          Protocol_hash.of_b58check_exn
+            "Ps9mPmXaRzmzk35gbAYNCAw6UXdE2qoABTHbN2oEEc1qM7CwT9P";
+      }
+    ~chain_name:"TEZOS_MAINNET"
+    ~old_chain_name:"TEZOS_BETANET_2018-06-30T16:07:32Z"
+    ~incompatible_chain_name:"INCOMPATIBLE"
+    ~sandboxed_chain_name:"SANDBOXED_TEZOS_MAINNET"
+    ~user_activated_upgrades:
+      [ (28082l, "PsYLVpVvgbLhAhoqAkMFUo6gudkJ9weNXhUYCiLDzcUpFpkk8Wt");
+        (204761l, "PsddFKi32cMJ2qPjf43Qv5GDWLDPZb3T3bF6fLKiF5HtvHNU7aP") ]
+    ~user_activated_protocol_overrides:
+      [ ( "PsBABY5HQTSkA4297zNHfsZNKtxULfL18y95qb3m53QJiXGmrbU",
+          "PsBabyM1eUXZseaJdmXFApDSBqj8YBfwELoxZHHW77EMcAbbwAS" ) ]
+    ~default_bootstrap_peers:["boot.tzbeta.net"]
+
+let blockchain_network_alphanet =
+  make_blockchain_network
+    State.Chain.
+      {
+        time = Time.Protocol.of_notation_exn "2018-11-30T15:30:56Z";
+        block =
+          Block_hash.of_b58check_exn
+            "BLockGenesisGenesisGenesisGenesisGenesisb83baZgbyZe";
+        protocol =
+          Protocol_hash.of_b58check_exn
+            "Ps6mwMrF2ER2s51cp9yYpjDcuzQjsc2yAz8bQsRgdaRxw4Fk95H";
+      }
+    ~chain_name:"TEZOS_ALPHANET_2018-11-30T15:30:56Z"
+    ~old_chain_name:"TEZOS_ALPHANET_2018-11-30T15:30:56Z"
+    ~incompatible_chain_name:"INCOMPATIBLE"
+    ~sandboxed_chain_name:"SANDBOXED_TEZOS_MAINNET"
+    ~default_bootstrap_peers:["boot.tzalpha.net"; "bootalpha.tzbeta.net"]
+
+let blockchain_network_zeronet =
+  make_blockchain_network
+    State.Chain.
+      {
+        time = Time.Protocol.of_notation_exn "2019-08-06T15:18:56Z";
+        block =
+          Block_hash.of_b58check_exn
+            "BLockGenesisGenesisGenesisGenesisGenesiscde8db4cX94";
+        protocol =
+          Protocol_hash.of_b58check_exn
+            "PtBMwNZT94N7gXKw4i273CKcSaBrrBnqnt3RATExNKr9KNX2USV";
+      }
+    ~chain_name:"TEZOS_ZERONET_2019-08-06T15:18:56Z"
+    ~sandboxed_chain_name:"SANDBOXED_TEZOS"
+    ~default_bootstrap_peers:["bootstrap.zeronet.fun"; "bootzero.tzbeta.net"]
+
+let blockchain_network_babylonnet =
+  make_blockchain_network
+    State.Chain.
+      {
+        time = Time.Protocol.of_notation_exn "2019-09-27T07:43:32Z";
+        block =
+          Block_hash.of_b58check_exn
+            "BLockGenesisGenesisGenesisGenesisGenesisd1f7bcGMoXy";
+        protocol =
+          Protocol_hash.of_b58check_exn
+            "PtBMwNZT94N7gXKw4i273CKcSaBrrBnqnt3RATExNKr9KNX2USV";
+      }
+    ~chain_name:"TEZOS_ALPHANET_BABYLON_2019-09-27T07:43:32Z"
+    ~sandboxed_chain_name:"SANDBOXED_TEZOS"
+    ~default_bootstrap_peers:
+      ["35.246.251.120"; "34.89.154.253"; "babylonnet.kaml.fr"; "tezaria.com"]
+
+let blockchain_network_carthagenet =
+  make_blockchain_network
+    State.Chain.
+      {
+        time = Time.Protocol.of_notation_exn "2019-11-28T13:02:13Z";
+        block =
+          Block_hash.of_b58check_exn
+            "BLockGenesisGenesisGenesisGenesisGenesisd6f5afWyME7";
+        protocol =
+          Protocol_hash.of_b58check_exn
+            "PtYuensgYBb3G3x1hLLbCmcav8ue8Kyd2khADcL5LsT5R1hcXex";
+      }
+    ~chain_name:"TEZOS_ALPHANET_CARTHAGE_2019-11-28T13:02:13Z"
+    ~sandboxed_chain_name:"SANDBOXED_TEZOS"
+    ~default_bootstrap_peers:
+      [ "tezaria.com";
+        "34.76.169.218";
+        "34.90.24.160";
+        "carthagenet.kaml.fr";
+        "104.248.136.94" ]
+
+let blockchain_network_sandbox =
+  make_blockchain_network
+    State.Chain.
+      {
+        time = Time.Protocol.of_notation_exn "2018-06-30T16:07:32Z";
+        block =
+          Block_hash.of_b58check_exn
+            "BLockGenesisGenesisGenesisGenesisGenesisf79b5d1CoW2";
+        protocol =
+          Protocol_hash.of_b58check_exn
+            "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im";
+      }
+    ~chain_name:"TEZOS"
+    ~sandboxed_chain_name:"SANDBOXED_TEZOS"
+
+let blockchain_network_encoding : blockchain_network Data_encoding.t =
+  let open Data_encoding in
+  conv
+    (fun { genesis;
+           chain_name;
+           old_chain_name;
+           incompatible_chain_name;
+           sandboxed_chain_name;
+           user_activated_upgrades;
+           user_activated_protocol_overrides;
+           default_bootstrap_peers } ->
+      ( genesis,
+        chain_name,
+        old_chain_name,
+        incompatible_chain_name,
+        sandboxed_chain_name,
+        user_activated_upgrades,
+        user_activated_protocol_overrides,
+        default_bootstrap_peers ))
+    (fun ( genesis,
+           chain_name,
+           old_chain_name,
+           incompatible_chain_name,
+           sandboxed_chain_name,
+           user_activated_upgrades,
+           user_activated_protocol_overrides,
+           default_bootstrap_peers ) ->
+      {
+        genesis;
+        chain_name;
+        old_chain_name;
+        incompatible_chain_name;
+        sandboxed_chain_name;
+        user_activated_upgrades;
+        user_activated_protocol_overrides;
+        default_bootstrap_peers;
+      })
+    (let chain = Distributed_db_version.Name.encoding in
+     obj8
+       (req "genesis" State.Chain.genesis_encoding)
+       (req "chain_name" chain)
+       (opt "old_chain_name" chain)
+       (opt "incompatible_chain_name" chain)
+       (req "sandboxed_chain_name" chain)
+       (dft "user_activated_upgrades" User_activated.upgrades_encoding [])
+       (dft
+          "user_activated_protocol_overrides"
+          User_activated.protocol_overrides_encoding
+          [])
+       (dft
+          "default_bootstrap_peers"
+          ~description:
+            "List of hosts to use if p2p.bootstrap_peers is unspecified."
+          (list string)
+          []))
+
+let builtin_blockchain_networks_with_tags =
+  [ (1, "sandbox", blockchain_network_sandbox);
+    (2, "zeronet", blockchain_network_zeronet);
+    (3, "alphanet", blockchain_network_alphanet);
+    (4, "mainnet", blockchain_network_mainnet);
+    (5, "babylonnet", blockchain_network_babylonnet);
+    (6, "carthagenet", blockchain_network_carthagenet) ]
+
+let builtin_blockchain_networks =
+  List.map
+    (fun (_, name, network) -> (name, network))
+    builtin_blockchain_networks_with_tags
+
+let sugared_blockchain_network_encoding : blockchain_network Data_encoding.t =
+  let open Data_encoding in
+  let builtin_encoding (tag, name, network) =
+    let constructor = String.capitalize_ascii name in
+    case
+      (Tag tag)
+      ~title:constructor
+      (constant constructor)
+      (fun _ -> None)
+      (fun () -> network)
+  in
+  union
+    ~tag_size:`Uint8
+    ( case
+        (Tag 0)
+        ~title:"Custom"
+        blockchain_network_encoding
+        (fun x -> Some x)
+        (fun x -> x)
+    :: List.map builtin_encoding builtin_blockchain_networks_with_tags )
+
 type t = {
   data_dir : string;
   p2p : p2p;
@@ -45,11 +282,12 @@ type t = {
   log : Lwt_log_sink_unix.cfg;
   internal_events : Internal_event_unix.Configuration.t;
   shell : shell;
+  blockchain_network : blockchain_network;
 }
 
 and p2p = {
   expected_pow : float;
-  bootstrap_peers : string list;
+  bootstrap_peers : string list option;
   listen_addr : string option;
   discovery_addr : string option;
   private_mode : bool;
@@ -107,7 +345,7 @@ let default_p2p_limits : P2p.limits =
 let default_p2p =
   {
     expected_pow = 26.;
-    bootstrap_peers = [];
+    bootstrap_peers = None;
     listen_addr = Some ("[::]:" ^ string_of_int default_p2p_port);
     discovery_addr = None;
     private_mode = false;
@@ -137,6 +375,7 @@ let default_config =
     log = Lwt_log_sink_unix.default_cfg;
     internal_events = Internal_event_unix.Configuration.default;
     shell = default_shell;
+    blockchain_network = blockchain_network_mainnet;
   }
 
 let limit : P2p.limits Data_encoding.t =
@@ -382,13 +621,12 @@ let p2p =
              zeroes are expected in the hash."
           float
           default_p2p.expected_pow)
-       (dft
+       (opt
           "bootstrap-peers"
           ~description:
             "List of hosts. Tezos can connect to both IPv6 and IPv4 hosts. If \
              the port is not specified, default port 9732 will be assumed."
-          (list string)
-          default_p2p.bootstrap_peers)
+          (list string))
        (opt
           "listen-addr"
           ~description:
@@ -684,11 +922,11 @@ let shell =
 let encoding =
   let open Data_encoding in
   conv
-    (fun {data_dir; rpc; p2p; log; internal_events; shell} ->
-      (data_dir, rpc, p2p, log, internal_events, shell))
-    (fun (data_dir, rpc, p2p, log, internal_events, shell) ->
-      {data_dir; rpc; p2p; log; internal_events; shell})
-    (obj6
+    (fun {data_dir; rpc; p2p; log; internal_events; shell; blockchain_network} ->
+      (data_dir, rpc, p2p, log, internal_events, shell, blockchain_network))
+    (fun (data_dir, rpc, p2p, log, internal_events, shell, blockchain_network) ->
+      {data_dir; rpc; p2p; log; internal_events; shell; blockchain_network})
+    (obj7
        (dft
           "data-dir"
           ~description:"Location of the data dir on disk."
@@ -715,14 +953,60 @@ let encoding =
           "shell"
           ~description:"Configuration of network parameters"
           shell
-          default_shell))
+          default_shell)
+       (dft
+          "network"
+          ~description:
+            "Configuration of which network/blockchain to connect to"
+          sugared_blockchain_network_encoding
+          blockchain_network_mainnet))
+
+(* Abstract version of [Json_encoding.Cannot_destruct]: first argument is the
+   string representation of the path, second argument is the error message
+   of the actual exception which was raised (as [Cannot_destruct] takes an [exn]
+   as second argument). *)
+type error += Invalid_content of string option * string
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"node_config_file.invalid_content"
+    ~title:"Invalid config file"
+    ~description:"Invalid content in node config file"
+    ~pp:(fun ppf (path, exn) ->
+      match path with
+      | Some path ->
+          Format.fprintf
+            ppf
+            "@[<hov>Invalid configuration file:@ at %s:@ %s@]"
+            path
+            exn
+      | None ->
+          Format.fprintf ppf "@[<hov>Invalid configuration file:@ %s@]" exn)
+    Data_encoding.(obj2 (req "path" (option string)) (req "error" string))
+    (function Invalid_content (p, e) -> Some (p, e) | _ -> None)
+    (fun (p, e) -> Invalid_content (p, e))
+
+let string_of_json_encoding_error exn =
+  Format.asprintf "%a" (Json_encoding.print_error ?print_unknown:None) exn
 
 let read fp =
   if Sys.file_exists fp then
     Lwt_utils_unix.Json.read_file fp
     >>=? fun json ->
-    try return (Data_encoding.Json.destruct encoding json)
-    with exn -> fail (Exn exn)
+    try return (Data_encoding.Json.destruct encoding json) with
+    | Json_encoding.Cannot_destruct (path, exn) ->
+        let path = Json_query.json_pointer_of_path path in
+        let exn = string_of_json_encoding_error exn in
+        fail (Invalid_content (Some path, exn))
+    | ( Json_encoding.Unexpected _
+      | Json_encoding.No_case_matched _
+      | Json_encoding.Bad_array_size _
+      | Json_encoding.Missing_field _
+      | Json_encoding.Unexpected_field _
+      | Json_encoding.Bad_schema _ ) as exn ->
+        let exn = string_of_json_encoding_error exn in
+        fail (Invalid_content (None, exn))
   else return default_config
 
 let write fp cfg =
@@ -738,7 +1022,7 @@ let update ?data_dir ?min_connections ?expected_connections ?max_connections
     ?expected_pow ?bootstrap_peers ?listen_addr ?discovery_addr
     ?(rpc_listen_addrs = []) ?(private_mode = false) ?(disable_mempool = false)
     ?(disable_testchain = false) ?(cors_origins = []) ?(cors_headers = [])
-    ?rpc_tls ?log_output ?bootstrap_threshold ?history_mode cfg =
+    ?rpc_tls ?log_output ?bootstrap_threshold ?history_mode ?network cfg =
   let data_dir = Option.unopt ~default:cfg.data_dir data_dir in
   Node_data_version.ensure_data_dir data_dir
   >>=? fun () ->
@@ -804,8 +1088,12 @@ let update ?data_dir ?min_connections ?expected_connections ?max_connections
       history_mode = Option.first_some history_mode cfg.shell.history_mode;
     }
   in
-  let internal_events = cfg.internal_events in
-  return {data_dir; p2p; rpc; log; internal_events; shell}
+  (* If --network is specified it overrides the "network" entry of the
+     configuration file, which itself defaults to mainnet. *)
+  let blockchain_network =
+    Option.unopt ~default:cfg.blockchain_network network
+  in
+  return {cfg with data_dir; p2p; rpc; log; shell; blockchain_network}
 
 let resolve_addr ~default_addr ?default_port ?(passive = false) peer =
   let (addr, port) = P2p_point.Id.parse_addr_port peer in
@@ -947,8 +1235,15 @@ let check_bootstrap_peer addr =
       | exn ->
           Lwt.fail exn)
 
+let bootstrap_peers config =
+  match config.p2p.bootstrap_peers with
+  | None ->
+      config.blockchain_network.default_bootstrap_peers
+  | Some peers ->
+      peers
+
 let check_bootstrap_peers config =
-  Lwt_list.iter_p check_bootstrap_peer config.p2p.bootstrap_peers
+  Lwt_list.iter_p check_bootstrap_peer (bootstrap_peers config)
 
 let fail fmt = Format.kasprintf (fun s -> prerr_endline s ; exit 1) fmt
 

@@ -7,14 +7,13 @@ dev-repo: "git+https://gitlab.com/tezos/tezos.git"
 license: "MIT"
 depends: [
   "tezos-tooling" { with-test }
-  "ocamlfind" { build }
   "dune" { >= "1.7" }
   "tezos-base"
   "tezos-embedded-protocol-alpha"
   "tezos-shell"
 ]
 build: [
-  ["jbuilder" "build" "-p" name "-j" jobs]
+  ["dune" "build" "-p" name "-j" jobs]
   ["dune" "runtest" "-p" name "-j" jobs] {with-test}
 ]
 synopsis: "Tezos/Protocol: mempool-filters"

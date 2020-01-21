@@ -27,20 +27,6 @@ let ( // ) = Filename.concat
 
 type t = string
 
-(* Data_version hitory:
- *  - 0.0.1 : original storage
- *  - 0.0.2 : never released
- *  - 0.0.3 : store upgrade (introducing history mode)
- *  - 0.0.4 : context upgrade (switching from LMDB to IRMIN v2) *)
-let data_version = "0.0.4"
-
-(* List of upgrade functions from each still supported previous
-   version to the current [data_version] above. If this list grows too
-   much, an idea would be to have triples (version, version,
-   converter), and to sequence them dynamically instead of
-   statically. *)
-let upgradable_data_version = []
-
 let store_dir data_dir = data_dir // "store"
 
 let context_dir data_dir = data_dir // "context"
@@ -57,13 +43,28 @@ let default_config_file_name = "config.json"
 
 let version_file_name = "version.json"
 
+(* Data_version hitory:
+ *  - 0.0.1 : original storage
+ *  - 0.0.2 : never released
+ *  - 0.0.3 : store upgrade (introducing history mode)
+ *  - 0.0.4 : context upgrade (switching from LMDB to IRMIN v2) *)
+let data_version = "0.0.4"
+
+(* List of upgrade functions from each still supported previous
+   version to the current [data_version] above. If this list grows too
+   much, an idea would be to have triples (version, version,
+   converter), and to sequence them dynamically instead of
+   statically. *)
+let upgradable_data_version =
+  [ ( "0.0.3",
+      fun ~data_dir ->
+        Context.upgrade_0_0_3 ~context_dir:(context_dir data_dir) ) ]
+
 let version_encoding = Data_encoding.(obj1 (req "version" string))
 
 type error += Invalid_data_dir_version of t * t
 
 type error += Invalid_data_dir of string
-
-type error += No_data_dir_version_file of string
 
 type error += Could_not_read_data_dir_version of string
 
@@ -88,7 +89,8 @@ let () =
     ~pp:(fun ppf (exp, got) ->
       Format.fprintf
         ppf
-        "Invalid data directory version '%s' (expected '%s')."
+        "Invalid data directory version '%s' (expected '%s').@,\
+         Your data directory is outdated and cannot be automatically upgraded."
         got
         exp)
     Data_encoding.(
@@ -114,20 +116,6 @@ let () =
     (fun path -> Could_not_read_data_dir_version path) ;
   register_error_kind
     `Permanent
-    ~id:"noDataDirVersionFile"
-    ~title:"Data directory version file does not exist"
-    ~description:"Data directory version file does not exist"
-    Data_encoding.(obj1 (req "version_path" string))
-    ~pp:(fun ppf path ->
-      Format.fprintf
-        ppf
-        "Expected to find data directory version file at '%s',  but the file \
-         does not exist."
-        path)
-    (function No_data_dir_version_file path -> Some path | _ -> None)
-    (fun path -> No_data_dir_version_file path) ;
-  register_error_kind
-    `Permanent
     ~id:"dataDirNeedsUpgrade"
     ~title:"The data directory needs to be upgraded"
     ~description:"The data directory needs to be upgraded"
@@ -150,42 +138,52 @@ let () =
 
 let version_file data_dir = Filename.concat data_dir version_file_name
 
-let check_data_dir_version data_dir =
-  let version_file = version_file data_dir in
-  Lwt_unix.file_exists version_file
-  >>= fun ex ->
-  fail_unless ex (No_data_dir_version_file version_file)
-  >>=? fun () ->
-  Lwt_utils_unix.Json.read_file version_file
-  |> trace (Could_not_read_data_dir_version version_file)
-  >>=? fun json ->
-  ( try return (Data_encoding.Json.destruct version_encoding json)
-    with
-    | Data_encoding.Json.Cannot_destruct _
-    | Data_encoding.Json.Unexpected _
-    | Data_encoding.Json.No_case_matched _
-    | Data_encoding.Json.Bad_array_size _
-    | Data_encoding.Json.Missing_field _
-    | Data_encoding.Json.Unexpected_field _
-    ->
-      fail (Could_not_read_data_dir_version version_file) )
-  >>=? fun version ->
-  if String.equal version data_version then return_none
-  else
-    match
-      List.find_opt
-        (fun (v, _) -> String.equal v version)
-        upgradable_data_version
-    with
-    | Some f ->
-        return_some f
-    | None ->
-        fail (Invalid_data_dir_version (data_version, version))
+let clean_directory files =
+  let to_delete =
+    Format.asprintf
+      "@[<v>%a@]"
+      (Format.pp_print_list ~pp_sep:Format.pp_print_cut Format.pp_print_string)
+      files
+  in
+  Format.sprintf "Please provide a clean directory by removing:@ %s" to_delete
 
 let write_version data_dir =
   Lwt_utils_unix.Json.write_file
     (version_file data_dir)
     (Data_encoding.Json.construct version_encoding data_version)
+
+let check_data_dir_version files data_dir =
+  let version_file = version_file data_dir in
+  Lwt_unix.file_exists version_file
+  >>= function
+  | false ->
+      fail (Invalid_data_dir (clean_directory files))
+  | true -> (
+      Lwt_utils_unix.Json.read_file version_file
+      |> trace (Could_not_read_data_dir_version version_file)
+      >>=? fun json ->
+      ( try return (Data_encoding.Json.destruct version_encoding json)
+        with
+        | Data_encoding.Json.Cannot_destruct _
+        | Data_encoding.Json.Unexpected _
+        | Data_encoding.Json.No_case_matched _
+        | Data_encoding.Json.Bad_array_size _
+        | Data_encoding.Json.Missing_field _
+        | Data_encoding.Json.Unexpected_field _
+        ->
+          fail (Could_not_read_data_dir_version version_file) )
+      >>=? fun version ->
+      if String.equal version data_version then return_none
+      else
+        match
+          List.find_opt
+            (fun (v, _) -> String.equal v version)
+            upgradable_data_version
+        with
+        | Some f ->
+            return_some f
+        | None ->
+            fail (Invalid_data_dir_version (data_version, version)) )
 
 let ensure_data_dir bare data_dir =
   let write_version () = write_version data_dir >>=? fun () -> return_none in
@@ -204,21 +202,9 @@ let ensure_data_dir bare data_dir =
           | [] ->
               write_version ()
           | files when bare ->
-              let to_delete =
-                Format.asprintf
-                  "@[<v>%a@]"
-                  (Format.pp_print_list
-                     ~pp_sep:Format.pp_print_cut
-                     Format.pp_print_string)
-                  files
-              in
-              fail
-                (Invalid_data_dir
-                   (Format.asprintf
-                      "Please provide a clean directory by deleting:@ %s"
-                      to_delete))
-          | _ ->
-              check_data_dir_version data_dir )
+              fail (Invalid_data_dir (clean_directory files))
+          | files ->
+              check_data_dir_version files data_dir )
       | false ->
           Lwt_utils_unix.create_dir ~perm:0o700 data_dir
           >>= fun () -> write_version ())
@@ -227,6 +213,32 @@ let ensure_data_dir bare data_dir =
           fail (Invalid_data_dir data_dir)
       | exc ->
           raise exc)
+
+let upgrade_data_dir data_dir =
+  ensure_data_dir false data_dir
+  >>=? function
+  | None ->
+      Format.printf "Node data dir is up-to-date.@." ;
+      return_unit
+  | Some (version, upgrade) -> (
+      Format.printf
+        "Upgrading node data dir from %s to %s...@.Please, do not interupt \
+         the process.@."
+        version
+        data_version ;
+      upgrade ~data_dir
+      >>= function
+      | Ok () ->
+          write_version data_dir
+          >>=? fun () ->
+          Format.printf "The node data dir is now up-to-date!@." ;
+          return_unit
+      | Error e ->
+          Format.printf
+            "%a@.Aborting upgrade. The storage was not upgraded.@."
+            Error_monad.pp_print_error
+            e ;
+          return_unit )
 
 let ensure_data_dir ?(bare = false) data_dir =
   ensure_data_dir bare data_dir

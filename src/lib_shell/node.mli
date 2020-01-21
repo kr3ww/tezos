@@ -29,12 +29,20 @@ type t
 
 type config = {
   genesis : State.Chain.genesis;
+  chain_name : Distributed_db_version.Name.t;
+  sandboxed_chain_name : Distributed_db_version.Name.t;
+  user_activated_upgrades : User_activated.upgrades;
+  user_activated_protocol_overrides : User_activated.protocol_overrides;
   store_root : string;
   context_root : string;
   protocol_root : string;
   patch_context : (Context.t -> Context.t Lwt.t) option;
   p2p : (P2p.config * P2p.limits) option;
   checkpoint : Block_header.t option;
+  disable_mempool : bool;
+      (** If [true], all non-empty mempools will be ignored. *)
+  disable_testchain : bool;
+      (** If [true], testchain related messages will be ignored. *)
 }
 
 and peer_validator_limits = {

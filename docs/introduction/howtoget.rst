@@ -24,23 +24,23 @@ architecture **x86_64**.
 Although we only officially support Linux, the script has been tested
 with success in the past on windows/mac/linux.
 
-The same script can be used to run Mainnet, Alphanet or Zeronet, it
+The same script can be used to run Mainnet, Babylonnet or Zeronet, it
 suffices to rename it as it downloads a different image based on its
 name.
-For example, to run Alphanet::
+For example, to run Babylonnet test network::
 
-    wget https://gitlab.com/tezos/tezos/raw/master/scripts/alphanet.sh
-    chmod +x alphanet.sh
+    wget -O babylonnet.sh https://gitlab.com/tezos/tezos/raw/babylonnet/scripts/alphanet.sh
+    chmod +x babylonnet.sh
 
 Alternatively, to run Mainnet::
 
     wget -O mainnet.sh https://gitlab.com/tezos/tezos/raw/master/scripts/alphanet.sh
     chmod +x mainnet.sh
 
-In the following we assume you are running Alphanet.
+In the following we assume you are running Babylonnet test network.
 You are now one step away from a working node::
 
-    ./alphanet.sh start
+    ./babylonnet.sh start
 
 This will download the right docker image for your chosen network, launch 3
 docker containers running the node, the baker and the endorser. Keep in mind
@@ -49,29 +49,31 @@ synchronize the chain. This can be *lengthy* on the first launch
 considering the chain takes up several gigabytes of data. See
 :ref:`how to use Tezos<howtouse>` for more details.
 
-Every call to ``alphanet.sh`` will check for updates of the node and
+Every call to ``babylonnet.sh`` will check for updates of the node and
 will fail if your node is not up-to-date. For updating the node, simply
 run::
 
-    ./alphanet.sh restart
+    ./babylonnet.sh restart
 
 If you prefer to temporarily disable automatic updates, you just have to
 set an environment variable::
 
     export TEZOS_ALPHANET_DO_NOT_PULL=yes
 
-See ``./alphanet.sh --help`` for more informations about the
-script. In particular see ``./alphanet.sh client --help`` or the
+See ``./babylonnet.sh --help`` for more informations about the
+script. In particular see ``./babylonnet.sh client --help`` or the
 :ref:`online manual<client_manual>` for more information about
 the client. Every command to the ``tezos-client`` can be equivalently
-executed using ``./alphanet.sh client``. Similary, ``tezos-admin-client``
-can be executed using ``./alphanet.sh admin-client``.
+executed using ``./babylonnet.sh client``. Similary, ``tezos-admin-client``
+can be executed using ``./babylonnet.sh admin-client``.
 
 
 Build from sources
 ------------------
 
-**TL;DR**: Typically you want to do::
+**TL;DR**: Typically you want to do:
+
+::
 
    sudo apt install -y rsync git m4 build-essential patch unzip bubblewrap wget pkg-config libgmp-dev libev-dev libhidapi-dev which
    wget https://github.com/ocaml/opam/releases/download/2.0.3/opam-2.0.3-x86_64-linux
@@ -79,7 +81,7 @@ Build from sources
    sudo chmod a+x /usr/local/bin/opam
    git clone https://gitlab.com/tezos/tezos.git
    cd tezos
-   git checkout alphanet
+   git checkout mainnet # or babylonnet or zeronet
    opam init --bare
    make build-deps
    eval $(opam env)
@@ -121,7 +123,7 @@ Tezos *git* repository is hosted at `GitLab
 which we don't use anymore and only mirrors what happens on GitLab.
 
 You also need to **choose the branch** of the network you want to connect
-to: *alphanet*, *zeronet* or *mainnet*.
+to: *babylonnet*, *zeronet* or *mainnet*.
 
 The *master* branch is where code is merged, but there is no test
 network using the master branch directly.

@@ -71,6 +71,8 @@ module type T = sig
 
   val status : t -> status tzresult Lwt.t
 
+  val validation_state : t -> Proto.validation_state
+
   val pp_result : Format.formatter -> result -> unit
 end
 
@@ -78,6 +80,8 @@ module Make (Proto : Registered_protocol.T) : T with module Proto = Proto
 
 (** Pre-apply creates a new block and returns it. *)
 val preapply :
+  user_activated_upgrades:User_activated.upgrades ->
+  user_activated_protocol_overrides:User_activated.protocol_overrides ->
   predecessor:State.Block.t ->
   timestamp:Time.Protocol.t ->
   protocol_data:Bytes.t ->

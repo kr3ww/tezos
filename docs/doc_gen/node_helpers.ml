@@ -40,12 +40,19 @@ let with_node f =
     let node_config : Node.config =
       {
         genesis;
+        chain_name = Distributed_db_version.Name.of_string "TEZOS_DOCGEN";
+        sandboxed_chain_name =
+          Distributed_db_version.Name.of_string "SANDBOXED_TEZOS_DOCGEN";
+        user_activated_upgrades = [];
+        user_activated_protocol_overrides = [];
         patch_context = None;
         store_root = dir / "store";
         context_root = dir / "context";
         protocol_root = dir / "protocol";
         p2p = None;
         checkpoint = None;
+        disable_mempool = true;
+        disable_testchain = true;
       }
     in
     Node.create

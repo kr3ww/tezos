@@ -1,18 +1,19 @@
 """ Utility functions to check time-dependent assertions in the tests.
-
 Assertions are retried to avoid using arbitrary time constants in test.
 """
-from typing import List  # pylint: disable=unused-import
+from typing import List, Callable  # pylint: disable=unused-import
 import json
 import time
 import re
 import hashlib
 import subprocess
+import os
 import requests
 import ed25519
 import base58check
 import pyblake2
 from client.client import Client
+from client.client_output import BakeForResult, RunScriptResult
 from . import constants
 
 
@@ -93,18 +94,19 @@ def synchronize(clients: List[Client], max_diff: int = 2) -> bool:
     return max(levels) - min(levels) <= max_diff
 
 
+def get_block_per_level(client: Client, level: int) -> str:
+    """ Return the block at a given level, level must be less or equal than
+        current head. If the level is higher than the current, it will fail"""
+    block = client.rpc('get', f'/chains/main/blocks/{level}')
+    return block
+
+
 def get_block_hash(client: Client, level: int) -> str:
     """Return block hash at given level, level must be less or equal
        than current head."""
-    cur = 'head'
-    while True:
-        block = client.rpc('get', f'/chains/main/blocks/{cur}')
-        assert level <= block['header']['level']
-        if block['header']['level'] == level:
-            block_hash = block['hash']
-            assert isinstance(block_hash, str)
-            return str(block)
-        cur = block['header']['predecessor']
+    block_hash = get_block_per_level(client, level)['hash']
+    assert isinstance(block_hash, str)
+    return str(block_hash)
 
 
 def all_blocks(client: Client) -> List[dict]:
@@ -152,11 +154,11 @@ def check_logs_counts(logs: List[str], pattern: str) -> int:
     return count
 
 
-def activate_alpha(client, parameters=None):
+def activate_alpha(client, parameters=None, timestamp=None,
+                   proto=constants.ALPHA):
     if parameters is None:
         parameters = constants.PARAMETERS
-    proto = constants.ALPHA
-    client.activate_protocol_json(proto, parameters)
+    client.activate_protocol_json(proto, parameters, timestamp=timestamp)
 
 
 def pprint(json_data: dict) -> None:
@@ -276,6 +278,10 @@ def sign_operation(encoded_operation: str, secret_key: str) -> str:
     return signed_op
 
 
+def mutez_of_tez(tez: float):
+    return int(tez*1000000)
+
+
 def check_run_failure(code, pattern, mode='stderr'):
     """Executes [code()] and expects the code to fail and raise
     [subprocess.CalledProcessError]. If so, the [pattern] is searched
@@ -285,7 +291,6 @@ def check_run_failure(code, pattern, mode='stderr'):
         code()
         return False
     except subprocess.CalledProcessError as exc:
-        print(exc)
         stdout_output = exc.args[2]
         stderr_output = exc.args[3]
         data = []
@@ -299,8 +304,63 @@ def check_run_failure(code, pattern, mode='stderr'):
         return False
 
 
+def assert_storage_contains(client: Client,
+                            contract: str,
+                            expected_storage: str) -> None:
+    actual_storage = client.get_storage(contract)
+    assert actual_storage == expected_storage
+
+
+def contract_name_of_file(contract_path: str) -> str:
+    return os.path.splitext(os.path.basename(contract_path))[0]
+
+
+def bake(client: Client) -> BakeForResult:
+    return client.bake('bootstrap1',
+                       ['--max-priority', '512',
+                        '--minimal-timestamp',
+                        '--minimal-fees', '0',
+                        '--minimal-nanotez-per-byte', '0',
+                        '--minimal-nanotez-per-gas-unit', '0'])
+
+
+def init_with_transfer(client: Client,
+                       contract: str,
+                       initial_storage: str,
+                       amount: float,
+                       sender: str):
+    client.originate(contract_name_of_file(contract), amount,
+                     sender, contract,
+                     ['-init', initial_storage, '--burn-cap', '10'])
+    bake(client)
+
+
+def assert_balance(client: Client,
+                   account: str,
+                   expected_balance: float) -> None:
+    actual_balance = client.get_balance(account)
+    assert actual_balance == expected_balance
+
+
+def assert_run_script_success(client: Client,
+                              contract: str,
+                              param: str,
+                              storage: str) -> RunScriptResult:
+    return client.run_script(contract, param, storage)
+
+
+def assert_run_script_failwith(client: Client,
+                               contract: str,
+                               param: str,
+                               storage: str) -> None:
+    def cmd():
+        client.run_script(contract, param, storage)
+
+    assert check_run_failure(cmd, r'script reached FAILWITH instruction')
+
+
 def check_typecheck_data_failure(client, data: str, typ: str) -> None:
     def cmd():
         client.typecheck_data(data, typ)
 
-    check_run_failure(cmd, 'ill-typed data')
+    return check_run_failure(cmd, 'ill-typed data')

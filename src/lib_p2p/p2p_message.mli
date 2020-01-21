@@ -45,17 +45,6 @@
          mechanism on an actual network. Is it the added complexity
          worth it, wouldn't it  be enough to rely on [Advertise]? *)
 
-type 'msg encoding =
-  | Encoding : {
-      tag : int;
-      title : string;
-      encoding : 'a Data_encoding.t;
-      wrap : 'a -> 'msg;
-      unwrap : 'msg -> 'a option;
-      max_length : int option;
-    }
-      -> 'msg encoding
-
 type 'msg t =
   | Bootstrap  (** Welcome message sent by a peer upon connection *)
   | Advertise of P2p_point.Id.t list
@@ -67,4 +56,4 @@ type 'msg t =
   | Message of 'msg  (** Generic upper-layer message *)
   | Disconnect  (** Ending of connection *)
 
-val encoding : 'a encoding list -> 'a t Data_encoding.t
+val encoding : 'a P2p_params.app_message_encoding list -> 'a t Data_encoding.t

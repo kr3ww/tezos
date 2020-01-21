@@ -7,12 +7,25 @@ active_protocol_directories := $(shell tr -- - _ < active_protocol_versions)
 current_opam_version := $(shell opam --version)
 include scripts/version.sh
 
+DOCKER_IMAGE_NAME := tezos
+DOCKER_IMAGE_VERSION := latest
+DOCKER_BUILD_IMAGE_NAME := $(DOCKER_IMAGE_NAME)_build
+DOCKER_BUILD_IMAGE_VERSION := latest
+DOCKER_BARE_IMAGE_NAME := $(DOCKER_IMAGE_NAME)-bare
+DOCKER_BARE_IMAGE_VERSION := latest
+DOCKER_DEBUG_IMAGE_NAME := $(DOCKER_IMAGE_NAME)-debug
+DOCKER_DEBUG_IMAGE_VERSION := latest
+DOCKER_DEPS_IMAGE_NAME := registry.gitlab.com/tezos/opam-repository
+DOCKER_DEPS_IMAGE_VERSION := ${opam_repository_tag}
+DOCKER_DEPS_MINIMAL_IMAGE_VERSION := minimal--${opam_repository_tag}
+
 ifeq ($(filter ${opam_version}.%,${current_opam_version}),)
 $(error Unexpected opam version (found: ${current_opam_version}, expected: ${opam_version}.*))
 endif
 
 current_ocaml_version := $(shell opam exec -- ocamlc -version)
 
+.PHONY: all
 all: generate_dune
 ifneq (${current_ocaml_version},${ocaml_version})
 	$(error Unexpected ocaml version (found: ${current_ocaml_version}, expected: ${ocaml_version}))
@@ -43,9 +56,10 @@ endif
 	   cp _build/default/src/proto_$$p/lib_parameters/sandbox-parameters.json sandbox-parameters.json ; \
 	 done
 
-PROTOCOLS := genesis alpha demo_noops
+PROTOCOLS := genesis genesis_alphanet genesis_babylonnet genesis_carthagenet alpha demo_noops 000_Ps9mPmXa 001_PtCJ7pwo 002_PsYLVpVv 003_PsddFKi3 004_Pt24m4xi 005_PsBABY5H 005_PsBabyM1 006_PsCARTHA
 DUNE_INCS=$(patsubst %,src/proto_%/lib_protocol/dune.inc, ${PROTOCOLS})
 
+.PHONY: generate_dune
 generate_dune: ${DUNE_INCS}
 
 ${DUNE_INCS}:: src/proto_%/lib_protocol/dune.inc: \
@@ -53,6 +67,7 @@ ${DUNE_INCS}:: src/proto_%/lib_protocol/dune.inc: \
 	dune build @$(dir $@)/runtest_dune_template --auto-promote
 	touch $@
 
+.PHONY: all.pkg
 all.pkg: generate_dune
 	@dune build \
 	    $(patsubst %.opam,%.install, $(shell find src vendors -name \*.opam -print))
@@ -65,6 +80,7 @@ $(addsuffix .test,${PACKAGES}): %.test:
 	@dune build \
 	    @$(patsubst %/$*.opam,%,$(shell find src vendors -name $*.opam))/runtest
 
+.PHONY: doc-html
 doc-html: all
 	@dune build @doc
 	@./tezos-client -protocol ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK man -verbosity 3 -format html | sed "s#${HOME}#\$$HOME#g" > docs/api/tezos-client.html
@@ -81,44 +97,99 @@ doc-html: all
 	@sed -e 's/@media only screen and (max-width: 95ex) {/@media only screen and (max-width: 744px) {/' $$(pwd)/docs/_build/api/odoc/_html/odoc.css > $$(pwd)/docs/_build/api/odoc/_html/odoc.css2
 	@mv $$(pwd)/docs/_build/api/odoc/_html/odoc.css2  $$(pwd)/docs/_build/api/odoc/_html/odoc.css
 
+.PHONY: dock-html-and-linkcheck
 doc-html-and-linkcheck: doc-html
 	@${MAKE} -C docs all
 
+.PHONY: build-sandbox
 build-sandbox:
 	@dune build src/bin_sandbox/main.exe
 	@cp _build/default/src/bin_sandbox/main.exe tezos-sandbox
 
+.PHONY: build-test
 build-test: build-sandbox
+	@dune build @check # here we build all the files required for merlin
 	@dune build @buildtest
 
+.PHONY: test
 test:
 	@dune runtest
 	@./scripts/check_opam_test.sh
 
+.PHONY: test-lint
 test-lint:
 	@dune build @runtest_lint
 	make -C tests_python lint_all
 	@src/tooling/lint.sh check_scripts
 
+.PHONY: fmt
 fmt:
 	@src/tooling/lint.sh format
 
+.PHONY: build-deps
 build-deps:
 	@./scripts/install_build_deps.sh
 
+.PHONY: build-dev-deps
 build-dev-deps:
 	@./scripts/install_build_deps.sh --dev
 
-docker-image:
-	@./scripts/create_docker_image.sh
+.PHONY: docker-image-build
+docker-image-build:
+	@docker build \
+		-t $(DOCKER_BUILD_IMAGE_NAME):$(DOCKER_BUILD_IMAGE_VERSION) \
+		-f build.Dockerfile \
+		--build-arg BASE_IMAGE=$(DOCKER_DEPS_IMAGE_NAME) \
+		--build-arg BASE_IMAGE_VERSION=$(DOCKER_DEPS_IMAGE_VERSION) \
+		.
 
+.PHONY: docker-image-debug
+docker-image-debug:
+	docker build \
+		-t $(DOCKER_DEBUG_IMAGE_NAME):$(DOCKER_DEBUG_IMAGE_VERSION) \
+		--build-arg BASE_IMAGE=$(DOCKER_DEPS_IMAGE_NAME) \
+		--build-arg BASE_IMAGE_VERSION=$(DOCKER_DEPS_MINIMAL_IMAGE_VERSION) \
+		--build-arg BUILD_IMAGE=$(DOCKER_BUILD_IMAGE_NAME) \
+		--build-arg BUILD_IMAGE_VERSION=$(DOCKER_BUILD_IMAGE_VERSION) \
+		--target=debug \
+		.
+
+.PHONY: docker-image-bare
+docker-image-bare:
+	@docker build \
+		-t $(DOCKER_BARE_IMAGE_NAME):$(DOCKER_BARE_IMAGE_VERSION) \
+		--build-arg=BASE_IMAGE=$(DOCKER_DEPS_IMAGE_NAME) \
+		--build-arg=BASE_IMAGE_VERSION=$(DOCKER_DEPS_MINIMAL_IMAGE_VERSION) \
+		--build-arg=BASE_IMAGE_VERSION_NON_MIN=$(DOCKER_DEPS_IMAGE_VERSION) \
+		--build-arg BUILD_IMAGE=$(DOCKER_BUILD_IMAGE_NAME) \
+		--build-arg BUILD_IMAGE_VERSION=$(DOCKER_BUILD_IMAGE_VERSION) \
+		--target=bare \
+		.
+
+.PHONY: docker-image-minimal
+docker-image-minimal:
+	@docker build \
+		-t $(DOCKER_IMAGE_NAME):$(DOCKER_IMAGE_VERSION) \
+		--build-arg=BASE_IMAGE=$(DOCKER_DEPS_IMAGE_NAME) \
+		--build-arg=BASE_IMAGE_VERSION=$(DOCKER_DEPS_MINIMAL_IMAGE_VERSION) \
+		--build-arg=BASE_IMAGE_VERSION_NON_MIN=$(DOCKER_DEPS_IMAGE_VERSION) \
+		--build-arg BUILD_IMAGE=$(DOCKER_BUILD_IMAGE_NAME) \
+		--build-arg BUILD_IMAGE_VERSION=$(DOCKER_BUILD_IMAGE_VERSION) \
+		.
+
+.PHONY: docker-image
+docker-image: docker-image-build docker-image-debug docker-image-bare docker-image-minimal
+
+.PHONY: install
 install:
 	@dune build @install
 	@dune install
 
+.PHONY: uninstall
 uninstall:
 	@dune uninstall
 
+.PHONY: clean
 clean:
 	@-dune clean
 	@-find . -name dune-project -delete
@@ -134,5 +205,3 @@ clean:
 	  $(foreach p, $(active_protocol_versions), tezos-baker-$(p) tezos-endorser-$(p) tezos-accuser-$(p) sandbox-parameters.json)
 	@-${MAKE} -C docs clean
 	@-rm -f docs/api/tezos-{baker,endorser,accuser}-alpha.html docs/api/tezos-{admin-,}client.html docs/api/tezos-signer.html
-
-.PHONY: all test build-deps docker-image clean

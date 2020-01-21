@@ -24,7 +24,7 @@
 (*****************************************************************************)
 
 include Tezos_stdlib
-include Tezos_error_monad
+module Error_monad = Tezos_error_monad.Error_monad
 include Tezos_rpc
 include Tezos_clic
 include Tezos_crypto
@@ -43,6 +43,7 @@ end
 
 module Time = Time
 module Fitness = Fitness
+module User_activated = User_activated
 module Block_header = Block_header
 module Operation = Operation
 module Protocol = Protocol

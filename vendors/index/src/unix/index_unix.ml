@@ -1,26 +1,29 @@
+(* The MIT License
+
+Copyright (c) 2019 Craig Ferguson <craig@tarides.com>
+                   Thomas Gazagnaire <thomas@tarides.com>
+                   Ioana Cristescu <ioana@tarides.com>
+                   Clément Pascutto <clement@tarides.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software. *)
+
+let src = Logs.Src.create "index_unix" ~doc:"Index_unix"
+
+module Log = (val Logs.src_log src : Logs.LOG)
+
 exception RO_not_allowed
 
 let current_version = "00000001"
 
-type stats = {
-  mutable bytes_read : int;
-  mutable nb_reads : int;
-  mutable bytes_written : int;
-  mutable nb_writes : int;
-}
-
-let fresh_stats () =
-  { bytes_read = 0; nb_reads = 0; bytes_written = 0; nb_writes = 0 }
-
-let stats = fresh_stats ()
-
-let reset_stats () =
-  stats.bytes_read <- 0;
-  stats.nb_reads <- 0;
-  stats.bytes_written <- 0;
-  stats.nb_writes <- 0
-
-let get_stats () = stats
+module Stats = Index.Stats
 
 module IO : Index.IO = struct
   let ( ++ ) = Int64.add
@@ -61,9 +64,8 @@ module IO : Index.IO = struct
     let really_write fd off buf =
       let rec aux fd_off buf_off len =
         let w = pwrite fd fd_off buf buf_off len in
-        if w = 0 then ()
-        else
-          (aux [@tailcall]) (fd_off ++ Int64.of_int w) (buf_off + w) (len - w)
+        if w = 0 || w = len then ()
+        else (aux [@tailcall]) (fd_off ++ Int64.of_int w) (buf_off + w) (len - w)
       in
       (aux [@tailcall]) off 0 (Bytes.length buf)
 
@@ -72,8 +74,7 @@ module IO : Index.IO = struct
         let r = pread fd fd_off buf buf_off len in
         if r = 0 then buf_off (* end of file *)
         else if r = len then buf_off + r
-        else
-          (aux [@tailcall]) (fd_off ++ Int64.of_int r) (buf_off + r) (len - r)
+        else (aux [@tailcall]) (fd_off ++ Int64.of_int r) (buf_off + r) (len - r)
       in
       (aux [@tailcall]) off 0 len
 
@@ -81,14 +82,12 @@ module IO : Index.IO = struct
       let buf = Bytes.unsafe_of_string buf in
       really_write t.fd off buf;
       t.cursor <- off ++ Int64.of_int (Bytes.length buf);
-      stats.bytes_written <- stats.bytes_written + Bytes.length buf;
-      stats.nb_writes <- succ stats.nb_writes
+      Stats.add_write (Bytes.length buf)
 
     let unsafe_read t ~off ~len buf =
       let n = really_read t.fd off len buf in
       t.cursor <- off ++ Int64.of_int n;
-      stats.bytes_read <- stats.bytes_read + n;
-      stats.nb_reads <- succ stats.nb_reads;
+      Stats.add_read n;
       n
 
     module Offset = struct
@@ -171,16 +170,7 @@ module IO : Index.IO = struct
     else (
       Raw.unsafe_write t.raw ~off:t.flushed buf;
       Raw.Offset.set t.raw offset;
-
-      (* concurrent append might happen so here t.offset might differ
-         from offset *)
-      if
-        not (t.flushed ++ Int64.of_int (String.length buf) = t.header ++ offset)
-      then
-        Fmt.failwith "sync error: %s flushed=%Ld buf=%Ld offset+header=%Ld\n%!"
-          t.file t.flushed
-          (Int64.of_int (String.length buf))
-          (offset ++ t.header);
+      assert (t.flushed ++ Int64.of_int (String.length buf) = t.header ++ offset);
       t.flushed <- offset ++ t.header )
 
   let name t = t.file
@@ -189,13 +179,16 @@ module IO : Index.IO = struct
     sync src;
     Unix.close dst.raw.fd;
     Unix.rename src.file dst.file;
+    Buffer.clear dst.buf;
     dst.header <- src.header;
     dst.fan_size <- src.fan_size;
     dst.offset <- src.offset;
     dst.flushed <- src.flushed;
     dst.raw <- src.raw
 
-  let close t = Unix.close t.raw.fd
+  let close t =
+    if not t.readonly then Buffer.clear t.buf;
+    Unix.close t.raw.fd
 
   let auto_flush_limit = 1_000_000L
 
@@ -218,9 +211,14 @@ module IO : Index.IO = struct
 
   let version t = t.version
 
-  let get_generation t = Raw.Generation.get t.raw
+  let get_generation t =
+    let i = Raw.Generation.get t.raw in
+    Log.debug (fun m -> m "get_generation: %Ld" i);
+    i
 
-  let set_generation t = Raw.Generation.set t.raw
+  let set_generation t i =
+    Log.debug (fun m -> m "set_generation: %Ld" i);
+    Raw.Generation.set t.raw i
 
   let get_fanout t = Raw.Fan.get t.raw
 
@@ -253,10 +251,10 @@ module IO : Index.IO = struct
     in
     (aux [@tailcall]) dirname (fun () -> ())
 
-  let clear t =
+  let clear ?(keep_generation = false) t =
     t.offset <- 0L;
     t.flushed <- t.header;
-    Raw.Generation.set t.raw 0L;
+    if not keep_generation then Raw.Generation.set t.raw 0L;
     Raw.Offset.set t.raw t.offset;
     Raw.Fan.set t.raw "";
     Buffer.clear t.buf
@@ -264,10 +262,7 @@ module IO : Index.IO = struct
   let buffers = Hashtbl.create 256
 
   let buffer file =
-    try
-      let buf = Hashtbl.find buffers file in
-      Buffer.clear buf;
-      buf
+    try Hashtbl.find buffers file
     with Not_found ->
       let buf = Buffer.create (4 * 1024) in
       Hashtbl.add buffers file buf;
@@ -318,7 +313,9 @@ module IO : Index.IO = struct
           let fan_size = Raw.Fan.get_size raw in
           v ~fan_size ~offset ~version raw
 
-  type lock = Unix.file_descr
+  type lock = { path : string; fd : Unix.file_descr }
+
+  exception Locked of string
 
   let unsafe_lock op f =
     mkdir (Filename.dirname f);
@@ -339,30 +336,57 @@ module IO : Index.IO = struct
         Unix.close fd;
         raise e
 
-  exception Locked
-
-  let err_rw_lock lock =
-    let ic = open_in lock in
+  let err_rw_lock path =
+    let ic = open_in path in
     let line = input_line ic in
     close_in ic;
     let pid = int_of_string line in
-    Fmt.epr
-      "Cannot lock %s: index is already opened in write mode by PID %d. \
-       Current PID is %d.\n\
-       %!"
-      lock pid (Unix.getpid ());
-    raise Locked
+    Log.err (fun l ->
+        l
+          "Cannot lock %s: index is already opened in write mode by PID %d. \
+           Current PID is %d."
+          path pid (Unix.getpid ()));
+    raise (Locked path)
 
   let lock path =
+    Log.debug (fun l -> l "Locking %s" path);
     match unsafe_lock Unix.F_TLOCK path with
-    | Some fd -> fd
+    | Some fd -> { path; fd }
     | None -> err_rw_lock path
 
-  let unlock fd = Unix.close fd
+  let unlock { path; fd } =
+    Log.debug (fun l -> l "Unlocking %s" path);
+    Unix.close fd
+
+  module Mutex = struct
+    include Mutex
+
+    let with_lock t f =
+      Mutex.lock t;
+      try
+        let ans = f () in
+        Mutex.unlock t;
+        ans
+      with e ->
+        Mutex.unlock t;
+        raise e
+  end
+
+  type async = Thread.t option
+
+  let async f = Some (Thread.create f ())
+
+  let yield = Thread.yield
+
+  let return () = None
+
+  let await t = match t with None -> () | Some t -> Thread.join t
 end
 
 module Make (K : Index.Key) (V : Index.Value) = Index.Make (K) (V) (IO)
 
 module Private = struct
   module IO = IO
+  module Make (K : Index.Key) (V : Index.Value) =
+    Index.Private.Make (K) (V) (IO)
 end

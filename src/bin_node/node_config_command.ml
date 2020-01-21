@@ -23,6 +23,10 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let () =
+  Prevalidator_filters.register (module Tezos_mempool_005_PsBabyM1.Filter) ;
+  Prevalidator_filters.register (module Tezos_mempool_006_PsCARTHA.Filter)
+
 (** Commands *)
 
 let show (args : Node_shared_arg.t) =

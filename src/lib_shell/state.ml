@@ -1129,8 +1129,8 @@ module Block = struct
     Shared.use b.chain_state.block_store (fun block_store ->
         predecessor_n block_store b.hash n)
 
-  let store ?(dont_enforce_context_hash = false) chain_state block_header
-      block_header_metadata operations operations_metadata
+  let store chain_state block_header block_header_metadata operations
+      operations_metadata
       ({context_hash; message; max_operations_ttl; last_allowed_fork_level} :
         Block_validation.validation_store) ~forking_testchain =
     let bytes = Block_header.to_bytes block_header in
@@ -1180,21 +1180,12 @@ module Block = struct
             (failure "State.Block.store: context hash not found in context")
           >>=? fun _ ->
           fail_unless
-            ( dont_enforce_context_hash
-            || Context_hash.equal block_header.shell.context commit )
+            (Context_hash.equal block_header.shell.context commit)
             (Inconsistent_hash (commit, block_header.shell.context))
           >>=? fun () ->
-          let header =
-            if dont_enforce_context_hash then
-              {
-                block_header with
-                shell = {block_header.shell with context = commit};
-              }
-            else block_header
-          in
           let contents =
             {
-              header;
+              header = block_header;
               Store.Block.message;
               max_operations_ttl;
               last_allowed_fork_level;
@@ -1240,10 +1231,40 @@ module Block = struct
                   hash)
           else Lwt.return_unit )
           >>= fun () ->
-          let block = {chain_state; hash; header} in
+          let block = {chain_state; hash; header = block_header} in
           Lwt_watcher.notify chain_state.block_watcher block ;
           Lwt_watcher.notify chain_state.global_state.block_watcher block ;
           return_some block)
+
+  let remove block =
+    let hash = block.hash in
+    let header = block.header in
+    protect (fun () ->
+        Shared.use block.chain_state.block_store (fun store ->
+            Store.Block.Contents.remove (store, hash)
+            >>= fun () ->
+            Store.Block.Operations.remove_all (store, hash)
+            >>= fun () ->
+            Store.Block.Operations_metadata.remove_all (store, hash)
+            >>= fun () ->
+            Store.Block.Operation_hashes.remove_all (store, hash)
+            >>= fun () ->
+            Shared.use block.chain_state.chain_data (fun chain_data ->
+                let store = chain_data.chain_data_store in
+                let predecessor = header.shell.predecessor in
+                Store.Chain_data.Known_heads.remove store hash
+                >>= fun () ->
+                Store.Chain_data.Known_heads.store store predecessor
+                >>= fun () ->
+                Store.Chain_data.In_main_branch.remove (store, hash)
+                >>= fun () ->
+                Store.Chain_data.Current_head.read_opt store
+                >>= function
+                | Some block_hash when block_hash = hash ->
+                    Store.Chain_data.Current_head.store store predecessor
+                | Some _ | None ->
+                    Lwt.return_unit)
+            >>= fun () -> return_unit))
 
   let store_invalid chain_state block_header errors =
     let bytes = Block_header.to_bytes block_header in
@@ -1351,7 +1372,18 @@ module Block = struct
     | Some context ->
         return context
     | None ->
-        failwith "State.Block.context failed to checkout context"
+        failwith
+          "State.Block.context failed to checkout context for block %a"
+          Block_hash.pp
+          block.hash
+
+  let context_exists {chain_state; hash; _} =
+    Shared.use chain_state.block_store (fun block_store ->
+        Store.Block.Contents.read_opt (block_store, hash))
+    >|= Option.unopt_assert ~loc:__POS__
+    >>= fun {context = commit; _} ->
+    Shared.use chain_state.context_index (fun context_index ->
+        Context.exists context_index commit)
 
   let protocol_hash block =
     context block >>=? fun context -> Context.get_protocol context >>= return

@@ -62,39 +62,15 @@
 
     Addresses or peers can be *greylisted*. As for banning, greylisting
     can be enforced via the API, but also dynamically when the peer isn't
-    able to authenticate. Eventually greylisted peers are whitelisted again. *)
+    able to authenticate. Eventually greylisted peers are whitelisted again.
 
-(** Most types of the P2p layer are parameterized by three types ['peer_meta],
-    ['conn_meta], [`msg]. The concrete types, and function operating on them,
-    are defined by the calling layer. *)
+    Many types used in the P2p layer are parameterized by three type parameters:
+    - ['msg]: type of messages exchanged between peers
+    - ['peer_meta]: type of the metadata associated with peers (score, etc.)
+    - ['conn_meta]: type of the metadata associated with connections
 
-(** Metadata for a peer. Typically contains information used to compute the
-    score of a peer. This is used to classify peers when choosing "good"
-    neighbors. *)
-type 'peer_meta peer_meta_config = {
-  peer_meta_encoding : 'peer_meta Data_encoding.t;
-      (** Encoding of the peer meta data. *)
-  peer_meta_initial : unit -> 'peer_meta;
-      (** Initial value for this peer meta-data *)
-  score : 'peer_meta -> float;  (** Score of a peer. *)
-}
-
-(* Metadata for a connection. *)
-type 'conn_meta conn_meta_config = {
-  conn_meta_encoding : 'conn_meta Data_encoding.t;
-  conn_meta_value : P2p_peer.Id.t -> 'conn_meta;
-  private_node : 'conn_meta -> bool;
-}
-
-(* Configuration for the application protocol. ['msg] represents
-   the type of the application level protocol *)
-type 'msg message_config = {
-  encoding : 'msg P2p_message.encoding list;  (** Encoding of the messages. *)
-  chain_name : Distributed_db_version.name;
-      (** Identifier for this P2p protocol when establishing session. *)
-  distributed_db_versions : Distributed_db_version.t list;
-      (** List of versions supported by this P2p protocol. *)
-}
+    The concrete types, and functions operating on them, are defined by the
+    calling layer, and passed to [P2p.create]. See module [P2p_params]. *)
 
 (** Network configuration *)
 type config = {
@@ -123,14 +99,8 @@ type config = {
   identity : P2p_identity.t;  (** Cryptographic identity of the peer. *)
   proof_of_work_target : Crypto_box.target;
       (** Expected level of proof of work of peers' identity. *)
-  disable_mempool : bool;
-      (** If [true], all non-empty mempools will be ignored. *)
-  (* TODO this option is unused in lib_p2p. Should be moved outside the lib. *)
   trust_discovered_peers : bool;
       (** If [true], peers discovered on the local network will be trusted. *)
-  disable_testchain : bool;
-      (** If [true], testchain related messages will be ignored. *)
-  (* TODO this option is unused in lib_p2p. Should be moved outside the lib. *)
   greylisting_config : P2p_point_state.Info.greylisting_config;
       (** The greylisting configuration. *)
 }
@@ -140,11 +110,11 @@ type limits = {
   connection_timeout : Time.System.Span.t;
       (** Maximum time allowed to the establishment of a connection. *)
   authentication_timeout : Time.System.Span.t;
-      (** Delay granted to a peer to perform authentication, in seconds. *)
+      (** Delay granted to a peer to perform authentication. *)
   greylist_timeout : Time.System.Span.t;
-      (** GC delay for the grelists tables, in seconds. *)
+      (** GC delay for the grelists tables. *)
   maintenance_idle_time : Time.System.Span.t;
-      (** How long to wait at most, in seconds, before running a maintenance loop. *)
+      (** How long to wait at most before running a maintenance loop. *)
   min_connections : int;
       (** Strict minimum number of connections (triggers an urgent maintenance) *)
   expected_connections : int;
@@ -174,17 +144,13 @@ type limits = {
       (** Optional limitation of internal hashtables (max, target) *)
   swap_linger : Time.System.Span.t;
       (** Peer swapping does not occur more than once during a timespan of
-      [swap_linger] seconds. *)
+      [swap_linger]. *)
   binary_chunks_size : int option;
       (** Size (in bytes) of binary blocks that are sent to other
       peers. Default value is 64 kB. Max value is 64kB. *)
 }
 
-(** Type of a P2P layer instance, parametrized by:
-    ['msg]: type of messages exchanged between peers
-    ['peer_meta]: type of the metadata associated with peers (score, etc.)
-    ['conn_meta]: type of the metadata associated with connection (ack_cfg)
-*)
+(** Type of a P2P layer instance *)
 type ('msg, 'peer_meta, 'conn_meta) t
 
 type ('msg, 'peer_meta, 'conn_meta) net = ('msg, 'peer_meta, 'conn_meta) t
@@ -195,11 +161,15 @@ val pool :
   ('msg, 'peer_meta, 'conn_meta) net ->
   ('msg, 'peer_meta, 'conn_meta) P2p_pool.t option
 
+val connect_handler :
+  ('msg, 'peer_meta, 'conn_meta) net ->
+  ('msg, 'peer_meta, 'conn_meta) P2p_connect_handler.t option
+
 (** A faked p2p layer, which do not initiate any connection
     nor open any listening socket *)
 val faked_network :
-  'msg message_config ->
-  'peer_meta peer_meta_config ->
+  'msg P2p_params.message_config ->
+  'peer_meta P2p_params.peer_meta_config ->
   'conn_meta ->
   ('msg, 'peer_meta, 'conn_meta) net
 
@@ -207,9 +177,9 @@ val faked_network :
 val create :
   config:config ->
   limits:limits ->
-  'peer_meta peer_meta_config ->
-  'conn_meta conn_meta_config ->
-  'msg message_config ->
+  'peer_meta P2p_params.peer_meta_config ->
+  'conn_meta P2p_params.conn_meta_config ->
+  'msg P2p_params.message_config ->
   ('msg, 'peer_meta, 'conn_meta) net tzresult Lwt.t
 
 val activate : ('msg, 'peer_meta, 'conn_meta) net -> unit
@@ -326,3 +296,7 @@ val on_new_connection :
 val greylist_addr : ('msg, 'peer_meta, 'conn_meta) net -> P2p_addr.t -> unit
 
 val greylist_peer : ('msg, 'peer_meta, 'conn_meta) net -> P2p_peer.Id.t -> unit
+
+val watcher :
+  ('msg, 'peer_meta, 'conn_meta) net ->
+  P2p_connection.P2p_event.t Lwt_stream.t * Lwt_watcher.stopper

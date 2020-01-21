@@ -117,6 +117,7 @@ class Sandbox:
                  config_client: bool = True,
                  use_tls: Tuple[str, str] = None,
                  snapshot: str = None,
+                 reconstruct: bool = False,
                  branch: str = "") -> None:
         """ Launches new node with given node_id and initializes client
 
@@ -167,6 +168,7 @@ class Sandbox:
             params = ['--connections', '3']
         if private:
             params = params + ['--private-mode']
+        params = params + ['--network=sandbox']
         peers_rpc = [self.p2p + p for p in peers]
         node_bin = self._wrap_path(NODE, branch)
         local_admin_client = self._wrap_path(CLIENT_ADMIN, branch)
@@ -180,15 +182,24 @@ class Sandbox:
             node.init_config()
         else:
             assert os.path.isfile(snapshot)
-            node.snapshot_import(snapshot)
+            sandboxed_import = [f'--sandbox', self.sandbox_file]
+            if reconstruct:
+                node.snapshot_import(snapshot,
+                                     ['--reconstruct', '--network=sandbox'] +
+                                     sandboxed_import)
+            else:
+                node.snapshot_import(snapshot,
+                                     ['--network=sandbox'] + sandboxed_import)
             node.init_id()
             node.init_config()
         node.run()
         client = Client(local_client, local_admin_client, rpc_port=rpc_node,
                         use_tls=bool(use_tls))
-        time.sleep(0.1)
-        # make sure node didn't fail at startup
-        assert node.poll() is None, 'Seems node failed at startup'
+
+        if not client.check_node_listening():
+            assert node.poll() is None, '# Node {node_id} failed at startup'
+            node.kill()
+            assert False, f"# Node {node_id} isn't responding to RPC"
 
         # don't wait for confirmation
         client.run(['-w', 'none', 'config', 'update'])
@@ -436,6 +447,7 @@ class SandboxMultiBranch(Sandbox):
                  config_client: bool = True,
                  use_tls: Tuple[str, str] = None,
                  snapshot: str = None,
+                 reconstruct: bool = False,
                  branch: str = "") -> None:
         assert not branch
         branch = self._branch_map[node_id]

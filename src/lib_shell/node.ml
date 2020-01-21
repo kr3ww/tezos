@@ -91,56 +91,47 @@ type t = {
   validator : Validator.t;
   mainchain_validator : Chain_validator.t;
   p2p : Distributed_db.p2p;
+  user_activated_upgrades : User_activated.upgrades;
+  user_activated_protocol_overrides : User_activated.protocol_overrides;
   (* For P2P RPCs *)
   shutdown : unit -> unit Lwt.t;
 }
 
-let peer_metadata_cfg : _ P2p.peer_meta_config =
+let peer_metadata_cfg : _ P2p_params.peer_meta_config =
   {
     peer_meta_encoding = Peer_metadata.encoding;
     peer_meta_initial = Peer_metadata.empty;
     score = Peer_metadata.score;
   }
 
-let connection_metadata_cfg cfg : _ P2p.conn_meta_config =
+let connection_metadata_cfg cfg : _ P2p_params.conn_meta_config =
   {
     conn_meta_encoding = Connection_metadata.encoding;
     private_node = (fun {private_node; _} -> private_node);
-    conn_meta_value = (fun _ -> cfg);
+    conn_meta_value = (fun () -> cfg);
   }
 
-let init_connection_metadata opt =
+let init_connection_metadata opt disable_mempool =
   let open Connection_metadata in
   match opt with
   | None ->
       {disable_mempool = false; private_node = false}
   | Some c ->
-      {
-        disable_mempool = c.P2p.disable_mempool;
-        private_node = c.P2p.private_mode;
-      }
+      {disable_mempool; private_node = c.P2p.private_mode}
 
-let init_p2p ?(sandboxed = false) p2p_params =
+let init_p2p chain_name p2p_params disable_mempool =
+  let message_cfg = Distributed_db_message.cfg chain_name in
   match p2p_params with
   | None ->
-      let c_meta = init_connection_metadata None in
+      let c_meta = init_connection_metadata None disable_mempool in
       Initialization_event.lwt_emit `P2p_layer_disabled
       >>= fun () ->
-      return
-        (P2p.faked_network Distributed_db_message.cfg peer_metadata_cfg c_meta)
+      return (P2p.faked_network message_cfg peer_metadata_cfg c_meta)
   | Some (config, limits) ->
-      let c_meta = init_connection_metadata (Some config) in
+      let c_meta = init_connection_metadata (Some config) disable_mempool in
       let conn_metadata_cfg = connection_metadata_cfg c_meta in
       Initialization_event.lwt_emit `Bootstrapping
       >>= fun () ->
-      let message_cfg =
-        if sandboxed then
-          {
-            Distributed_db_message.cfg with
-            chain_name = Distributed_db_version.sandboxed_chain_name;
-          }
-        else Distributed_db_message.cfg
-      in
       P2p.create
         ~config
         ~limits
@@ -153,12 +144,18 @@ let init_p2p ?(sandboxed = false) p2p_params =
 
 type config = {
   genesis : State.Chain.genesis;
+  chain_name : Distributed_db_version.Name.t;
+  sandboxed_chain_name : Distributed_db_version.Name.t;
+  user_activated_upgrades : User_activated.upgrades;
+  user_activated_protocol_overrides : User_activated.protocol_overrides;
   store_root : string;
   context_root : string;
   protocol_root : string;
   patch_context : (Context.t -> Context.t Lwt.t) option;
   p2p : (P2p.config * P2p.limits) option;
   checkpoint : Block_header.t option;
+  disable_mempool : bool;
+  disable_testchain : bool;
 }
 
 and peer_validator_limits = Peer_validator.limits = {
@@ -290,33 +287,73 @@ let store_known_protocols state =
                         -% t event "embedded_protocol_already_stored") ) ))
     embedded_protocols
 
+let check_and_fix_storage_consistency state =
+  State.Chain.all state
+  >>= fun chains ->
+  let rec check_block n chain_state block =
+    fail_unless (n > 0) Validation_errors.Bad_data_dir
+    >>=? fun () ->
+    State.Block.context_exists block
+    >>= fun is_context_known ->
+    if is_context_known then
+      (* Found a known context for the block: setting as consistent head *)
+      Chain.set_head chain_state block >>=? fun _ -> return_unit
+    else
+      (* Did not find a known context. Need to backtrack the head up *)
+      let header = State.Block.header block in
+      State.Block.read chain_state header.shell.predecessor
+      >>=? fun pred ->
+      check_block (n - 1) chain_state pred
+      >>=? fun () ->
+      (* Make sure to remove the block only after updating the head *)
+      State.Block.remove block
+  in
+  iter_s
+    (fun chain_state ->
+      Chain.head chain_state >>= fun block -> check_block 500 chain_state block)
+    chains
+
 let create ?(sandboxed = false) ?sandbox_parameters ~singleprocess
     { genesis;
+      chain_name;
+      sandboxed_chain_name;
+      user_activated_upgrades;
+      user_activated_protocol_overrides;
       store_root;
       context_root;
       protocol_root;
       patch_context;
       p2p = p2p_params;
+      disable_mempool;
+      disable_testchain;
       checkpoint } peer_validator_limits block_validator_limits
     prevalidator_limits chain_validator_limits history_mode =
   let (start_prevalidator, start_testchain) =
     match p2p_params with
-    | Some (config, _limits) ->
-        (not config.P2p.disable_mempool, not config.P2p.disable_testchain)
+    | Some _ ->
+        (not disable_mempool, not disable_testchain)
     | None ->
         (true, true)
   in
-  init_p2p ~sandboxed p2p_params
+  init_p2p
+    (if sandboxed then sandboxed_chain_name else chain_name)
+    p2p_params
+    disable_mempool
   >>=? fun p2p ->
   (let open Block_validator_process in
   if singleprocess then
     State.init ~store_root ~context_root ?history_mode ?patch_context genesis
     >>=? fun (state, mainchain_state, context_index, history_mode) ->
-    init (Internal context_index)
+    init
+      ~user_activated_upgrades
+      ~user_activated_protocol_overrides
+      (Internal context_index)
     >>=? fun validator_process ->
     return (validator_process, state, mainchain_state, history_mode)
   else
     init
+      ~user_activated_upgrades
+      ~user_activated_protocol_overrides
       (External
          {
            context_root;
@@ -340,6 +377,8 @@ let create ?(sandboxed = false) ?sandbox_parameters ~singleprocess
     >>=? fun (state, mainchain_state, _context_index, history_mode) ->
     return (validator_process, state, mainchain_state, history_mode))
   >>=? fun (validator_process, state, mainchain_state, history_mode) ->
+  check_and_fix_storage_consistency state
+  >>=? fun () ->
   may_update_checkpoint mainchain_state checkpoint history_mode
   >>=? fun () ->
   let distributed_db = Distributed_db.create state p2p in
@@ -387,7 +426,17 @@ let create ?(sandboxed = false) ?sandbox_parameters ~singleprocess
       Tag.DSL.(fun f -> f "Closing down the state..." -% t event "shutdown")
     >>= fun () -> State.close state
   in
-  return {state; distributed_db; validator; mainchain_validator; p2p; shutdown}
+  return
+    {
+      state;
+      distributed_db;
+      validator;
+      mainchain_validator;
+      p2p;
+      user_activated_upgrades;
+      user_activated_protocol_overrides;
+      shutdown;
+    }
 
 let shutdown node = node.shutdown ()
 
@@ -406,10 +455,20 @@ let build_rpc_directory node =
        node.validator
        node.mainchain_validator) ;
   merge (Injection_directory.build_rpc_directory node.validator) ;
-  merge (Chain_directory.build_rpc_directory node.validator) ;
+  merge
+    (Chain_directory.build_rpc_directory
+       ~user_activated_upgrades:node.user_activated_upgrades
+       ~user_activated_protocol_overrides:
+         node.user_activated_protocol_overrides
+       node.validator) ;
   merge (P2p_directory.build_rpc_directory node.p2p) ;
   merge (Worker_directory.build_rpc_directory node.state) ;
   merge (Stat_directory.rpc_directory ()) ;
+  merge
+    (Config_directory.build_rpc_directory
+       ~user_activated_upgrades:node.user_activated_upgrades
+       ~user_activated_protocol_overrides:
+         node.user_activated_protocol_overrides) ;
   register0 RPC_service.error_service (fun () () ->
       return (Data_encoding.Json.schema Error_monad.error_encoding)) ;
   RPC_directory.register_describe_directory_service

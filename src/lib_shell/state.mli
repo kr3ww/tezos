@@ -202,7 +202,6 @@ module Block : sig
     t option Lwt.t
 
   val store :
-    ?dont_enforce_context_hash:bool ->
     Chain.t ->
     Block_header.t ->
     Bytes.t ->
@@ -214,6 +213,11 @@ module Block : sig
 
   val store_invalid :
     Chain.t -> Block_header.t -> error list -> bool tzresult Lwt.t
+
+  (** [remove block] deletes every occurrence of [block] in the
+      different stores. If [block] is the current head, the head is
+      also backtracked to the [block] predecessor *)
+  val remove : t -> unit tzresult Lwt.t
 
   val compare : t -> t -> int
 
@@ -260,6 +264,8 @@ module Block : sig
   val context_opt : t -> Context.t option Lwt.t
 
   val context_exn : t -> Context.t Lwt.t
+
+  val context_exists : t -> bool Lwt.t
 
   val protocol_hash : t -> Protocol_hash.t tzresult Lwt.t
 

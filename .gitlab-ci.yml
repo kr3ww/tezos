@@ -1,12 +1,12 @@
 variables:
   ## Please update `scripts/version.sh` accordingly
-  build_deps_image_version: 92376e769e50f3e1483ce186dfa475a3ee58e109
+  build_deps_image_version: 060f4a470db0f20af1027b0f93533c37e995992e
   build_deps_image_name: registry.gitlab.com/tezos/opam-repository
   public_docker_image_name: docker.io/${CI_PROJECT_PATH}
   GIT_STRATEGY: fetch
-  GIT_DEPTH: 1
-  GET_SOURCES_ATTEMPTS: 2
-  ARTIFACT_DOWNLOAD_ATTEMPTS: 2
+  GIT_DEPTH: "1"
+  GET_SOURCES_ATTEMPTS: "2"
+  ARTIFACT_DOWNLOAD_ATTEMPTS: "2"
 
 stages:
   - doc
@@ -90,85 +90,160 @@ build:
     - build
   retry: 2
 
+# this section is updated using the script scripts/update_unit_test.sh
+##BEGIN_UNITEST##
+unit:src/proto_005_PsBabyM1/lib_client:
+  <<: *test_definition
+  script:
+    - dune build @src/proto_005_PsBabyM1/lib_client/runtest
+
+unit:src/proto_005_PsBabyM1/lib_protocol:
+  <<: *test_definition
+  script:
+    - dune build @src/proto_005_PsBabyM1/lib_protocol/runtest
+
+unit:src/proto_004_Pt24m4xi/lib_client:
+  <<: *test_definition
+  script:
+    - dune build @src/proto_004_Pt24m4xi/lib_client/runtest
+
 unit:stdlib:
   <<: *test_definition
   script:
     - dune build @src/lib_stdlib/runtest
-
-unit:stdlib_unix:
-  <<: *test_definition
-  script:
-    - dune build @src/lib_stdlib_unix/runtest
-
-unit:data_encoding:
-  <<: *test_definition
-  script:
-    - dune build @src/lib_data_encoding/runtest
 
 unit:storage:
   <<: *test_definition
   script:
     - dune build @src/lib_storage/runtest
 
-unit:crypto:
+unit:data_encoding:
   <<: *test_definition
   script:
-    - dune build @src/lib_crypto/runtest
+    - dune build @src/lib_data_encoding/runtest
+
+unit:error_monad:
+  <<: *test_definition
+  script:
+    - dune build @src/lib_error_monad/runtest
+
+unit:src/proto_003_PsddFKi3/lib_client:
+  <<: *test_definition
+  script:
+    - dune build @src/proto_003_PsddFKi3/lib_client/runtest
 
 unit:shell:
   <<: *test_definition
   script:
     - dune build @src/lib_shell/runtest
 
-unit:p2p:io-scheduler:
+unit:p2p:
   <<: *test_definition
   script:
-    - dune build @src/lib_p2p/runtest_p2p_io_scheduler_ipv4
+    - dune build @src/lib_p2p/runtest
 
-unit:p2p:socket:
+unit:src/proto_alpha/lib_client:
   <<: *test_definition
   script:
-    - dune build @src/lib_p2p/runtest_p2p_socket_ipv4
+    - dune build @src/proto_alpha/lib_client/runtest
 
-unit:p2p:pool:
-  <<: *test_definition
-  script:
-    - dune build @src/lib_p2p/runtest_p2p_pool_ipv4
-
-unit:proto_alpha:lib_protocol:
+unit:src/proto_alpha/lib_protocol:
   <<: *test_definition
   script:
     - dune build @src/proto_alpha/lib_protocol/runtest
 
-unit:proto_alpha:lib_client:
+unit:src/proto_006_PsCARTHA/lib_client:
   <<: *test_definition
   script:
-    - dune build @src/proto_alpha/lib_client/test/runtest
+    - dune build @src/proto_006_PsCARTHA/lib_client/runtest
 
-unit:p2p:peerset:
+unit:src/proto_006_PsCARTHA/lib_protocol:
   <<: *test_definition
   script:
-    - dune build @src/lib_p2p/runtest_p2p_peerset
+    - dune build @src/proto_006_PsCARTHA/lib_protocol/runtest
 
-unit:p2p:ipv6set:
+unit:signer_backends:
   <<: *test_definition
   script:
-    - dune build @src/lib_p2p/runtest_p2p_ipv6set
+    - dune build @src/lib_signer_backends/runtest
 
-unit:p2p:banned_peers:
+unit:signer_backends/unix:
   <<: *test_definition
   script:
-    - dune build @src/lib_p2p/runtest_p2p_banned_peers
-
-unit:validation:
-  <<: *test_definition
-  script:
-    - dune build @src/lib_validation/runtest
+    - dune build @src/lib_signer_backends/unix/runtest
 
 unit:micheline:
   <<: *test_definition
   script:
     - dune build @src/lib_micheline/runtest
+
+unit:protocol_environment:
+  <<: *test_definition
+  script:
+    - dune build @src/lib_protocol_environment/runtest
+
+unit:src/bin_client:
+  <<: *test_definition
+  script:
+    - dune build @src/bin_client/runtest
+
+unit:crypto:
+  <<: *test_definition
+  script:
+    - dune build @src/lib_crypto/runtest
+
+unit:ocplib-resto/lib_ezresto-directory:
+  <<: *test_definition
+  script:
+    - dune build @vendors/ocplib-resto/lib_ezresto-directory/runtest
+
+unit:ocplib-resto/lib_resto-directory:
+  <<: *test_definition
+  script:
+    - dune build @vendors/ocplib-resto/lib_resto-directory/runtest
+
+unit:ocaml-pbkdf:
+  <<: *test_definition
+  script:
+    - dune build @vendors/ocaml-pbkdf/runtest
+
+unit:ocaml-lmdb:
+  <<: *test_definition
+  script:
+    - dune build @vendors/ocaml-lmdb/runtest
+
+unit:ocaml-uecc:
+  <<: *test_definition
+  script:
+    - dune build @vendors/ocaml-uecc/runtest
+
+unit:ocaml-bip39:
+  <<: *test_definition
+  script:
+    - dune build @vendors/ocaml-bip39/runtest
+
+unit:ocaml-hacl:
+  <<: *test_definition
+  script:
+    - dune build @vendors/ocaml-hacl/runtest
+
+unit:ocaml-secp256k1:
+  <<: *test_definition
+  script:
+    - dune build @vendors/ocaml-secp256k1/runtest
+
+unit:ocaml-ledger-wallet:
+  <<: *test_definition
+  script:
+    - dune build @vendors/ocaml-ledger-wallet/runtest
+
+unit:ocaml-blake2:
+  <<: *test_definition
+  script:
+    - dune build @vendors/ocaml-blake2/runtest
+
+
+##END_UNITEST##
 
 ############################################################
 ## Stage: run shell integration tests                     ##
@@ -184,45 +259,10 @@ unit:micheline:
   tags:
     - gitlab-org
 
-integration:basic.sh:
-  <<: *integration_definition
-  script:
-    - dune build @src/bin_client/runtest_basic.sh
-
-integration:contracts.sh:
-  <<: *integration_definition
-  script:
-    - dune build @src/bin_client/runtest_contracts.sh
-
-integration:contracts_opcode.sh:
-  <<: *integration_definition
-  script:
-    - dune build @src/bin_client/runtest_contracts_opcode.sh
-
 integration:contracts_macros.sh:
   <<: *integration_definition
   script:
     - dune build @src/bin_client/runtest_contracts_macros.sh
-
-integration:contracts_mini_scenarios.sh:
-  <<: *integration_definition
-  script:
-    - dune build @src/bin_client/runtest_contracts_mini_scenarios.sh
-
-integration:multinode.sh:
-  <<: *integration_definition
-  script:
-    - dune build @src/bin_client/runtest_multinode.sh
-
-integration:inject.sh:
-  <<: *integration_definition
-  script:
-    - dune build @src/bin_client/runtest_injection.sh
-
-integration:voting.sh:
-  <<: *integration_definition
-  script:
-    - dune build @src/bin_client/runtest_voting.sh
 
 integration:proto:sandbox:
   <<: *integration_definition
@@ -268,109 +308,164 @@ integration:sandboxes:acc-endorsement:
 ## Stage: run python integration tests                    ##
 ############################################################
 
+# definition for the environment to run all integration tests
+.integration_template: &integration_python_definition
+  <<: *test_definition
+  dependencies:
+    - build
+  before_script:
+    - make
+    - mkdir tmp
+  after_script:
+    - tail -n +1 tmp/*
+  tags:
+    - gitlab-org
+
+# this section is updated using the script scripts/update_integration_test.sh
 ##BEGIN_INTEGRATION_PYTHON##
 integration:baker_endorser:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_baker_endorser.py
+    - pytest tests_python/tests/test_baker_endorser.py -s --log-dir=tmp
   stage: test
 
 integration:basic:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_basic.py
+    - pytest tests_python/tests/test_basic.py -s --log-dir=tmp
   stage: test
 
 integration:contract:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_contract.py
+    - pytest tests_python/tests/test_contract.py -s --log-dir=tmp
   stage: test
 
 integration:contract_baker:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_contract_baker.py
+    - pytest tests_python/tests/test_contract_baker.py -s --log-dir=tmp
+  stage: test
+
+integration:contract_onchain_opcodes:
+  <<: *integration_python_definition
+  script:
+    - pytest tests_python/tests/test_contract_onchain_opcodes.py -s --log-dir=tmp
+  stage: test
+
+integration:contract_opcodes:
+  <<: *integration_python_definition
+  script:
+    - pytest tests_python/tests/test_contract_opcodes.py -s --log-dir=tmp
   stage: test
 
 integration:cors:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_cors.py
+    - pytest tests_python/tests/test_cors.py -s --log-dir=tmp
   stage: test
 
 integration:double_endorsement:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_double_endorsement.py
+    - pytest tests_python/tests/test_double_endorsement.py -s --log-dir=tmp
   stage: test
 
 integration:fork:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_fork.py
+    - pytest tests_python/tests/test_fork.py -s --log-dir=tmp
   stage: test
 
 integration:injection:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_injection.py
+    - pytest tests_python/tests/test_injection.py -s --log-dir=tmp
   stage: test
 
 integration:many_bakers:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_many_bakers.py
+    - pytest tests_python/tests/test_many_bakers.py -s --log-dir=tmp
   stage: test
 
 integration:many_nodes:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_many_nodes.py
+    - pytest tests_python/tests/test_many_nodes.py -s --log-dir=tmp
   stage: test
 
 integration:mempool:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_mempool.py
+    - pytest tests_python/tests/test_mempool.py -s --log-dir=tmp
   stage: test
 
 integration:multinode:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_multinode.py
+    - pytest tests_python/tests/test_multinode.py -s --log-dir=tmp
   stage: test
 
 integration:multinode_snapshot:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_multinode_snapshot.py
+    - pytest tests_python/tests/test_multinode_snapshot.py -s --log-dir=tmp
+  stage: test
+
+integration:multinode_storage_reconstruction:
+  <<: *integration_python_definition
+  script:
+    - pytest tests_python/tests/test_multinode_storage_reconstruction.py -s --log-dir=tmp
+  stage: test
+
+integration:multisig:
+  <<: *integration_python_definition
+  script:
+    - pytest tests_python/tests/test_multisig.py -s --log-dir=tmp
   stage: test
 
 integration:proto_demo_noops_manual_bake:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_proto_demo_noops_manual_bake.py
+    - pytest tests_python/tests/test_proto_demo_noops_manual_bake.py -s --log-dir=tmp
   stage: test
 
 integration:rpc:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_rpc.py
+    - pytest tests_python/tests/test_rpc.py -s --log-dir=tmp
   stage: test
 
 integration:tls:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_tls.py
+    - pytest tests_python/tests/test_tls.py -s --log-dir=tmp
   stage: test
 
 integration:voting:
-  <<: *integration_definition
+  <<: *integration_python_definition
   script:
-    - pytest tests_python/tests/test_voting.py
+    - pytest tests_python/tests/test_voting.py -s --log-dir=tmp
   stage: test
 
+integration:examples_forge_transfer:
+  <<: *integration_definition
+  script:
+    - PYTHONPATH=tests_python/ python3 tests_python/examples/forge_transfer.py
+  stage: test
+
+integration:examples_example:
+  <<: *integration_definition
+  script:
+    - PYTHONPATH=tests_python/ python3 tests_python/examples/example.py
+  stage: test
+
+integration:examples_test_example:
+  <<: *integration_definition
+  script:
+    - pytest tests_python/examples/test_example.py
+  stage: test
 
 ##END_INTEGRATION_PYTHON##
 
@@ -413,405 +508,712 @@ documentation:linkcheck:
     - gitlab-org
 
 ##BEGIN_OPAM##
-opam:00:ocplib-json-typed:
-  <<: *opam_definition
-  variables:
-    package: ocplib-json-typed
+# this section is updated using the script scripts/update_opam_test.sh
 
-opam:01:ocplib-json-typed-bson:
-  <<: *opam_definition
-  variables:
-    package: ocplib-json-typed-bson
-
-opam:02:tezos-data-encoding:
-  <<: *opam_definition
-  variables:
-    package: tezos-data-encoding
-
-opam:03:tezos-stdlib:
-  <<: *opam_definition
-  variables:
-    package: tezos-stdlib
-
-opam:04:ocplib-resto:
-  <<: *opam_definition
-  variables:
-    package: ocplib-resto
-
-opam:05:tezos-error-monad:
-  <<: *opam_definition
-  variables:
-    package: tezos-error-monad
-
-opam:06:ocplib-resto-directory:
-  <<: *opam_definition
-  variables:
-    package: ocplib-resto-directory
-
-opam:07:tezos-event-logging:
-  <<: *opam_definition
-  variables:
-    package: tezos-event-logging
-
-opam:08:tezos-rpc:
-  <<: *opam_definition
-  variables:
-    package: tezos-rpc
-
-opam:09:tezos-stdlib-unix:
-  <<: *opam_definition
-  variables:
-    package: tezos-stdlib-unix
-
-opam:10:blake2:
-  <<: *opam_definition
-  variables:
-    package: blake2
-
-opam:11:hacl:
-  <<: *opam_definition
-  variables:
-    package: hacl
-
-opam:12:secp256k1:
-  <<: *opam_definition
-  variables:
-    package: secp256k1
-
-opam:13:tezos-clic:
-  <<: *opam_definition
-  variables:
-    package: tezos-clic
-
-opam:14:uecc:
-  <<: *opam_definition
-  variables:
-    package: uecc
-
-opam:15:tezos-crypto:
-  <<: *opam_definition
-  variables:
-    package: tezos-crypto
-
-opam:16:tezos-micheline:
-  <<: *opam_definition
-  variables:
-    package: tezos-micheline
-
-opam:17:index:
-  <<: *opam_definition
-  variables:
-    package: index
-
-opam:18:irmin:
-  <<: *opam_definition
-  variables:
-    package: irmin
-
-opam:19:tezos-base:
-  <<: *opam_definition
-  variables:
-    package: tezos-base
-
-opam:20:ocplib-resto-cohttp:
-  <<: *opam_definition
-  variables:
-    package: ocplib-resto-cohttp
-
-opam:21:pbkdf:
-  <<: *opam_definition
-  variables:
-    package: pbkdf
-
-opam:22:irmin-pack:
-  <<: *opam_definition
-  variables:
-    package: irmin-pack
-
-opam:23:lmdb:
-  <<: *opam_definition
-  variables:
-    package: lmdb
-
-opam:24:tezos-shell-services:
-  <<: *opam_definition
-  variables:
-    package: tezos-shell-services
-
-opam:25:ocplib-resto-cohttp-client:
-  <<: *opam_definition
-  variables:
-    package: ocplib-resto-cohttp-client
-
-opam:26:tezos-rpc-http:
-  <<: *opam_definition
-  variables:
-    package: tezos-rpc-http
-
-opam:27:bip39:
+opam:bip39:
   <<: *opam_definition
   variables:
     package: bip39
 
-opam:28:tezos-storage:
+opam:blake2:
   <<: *opam_definition
   variables:
-    package: tezos-storage
+    package: blake2
 
-opam:29:ledgerwallet:
-  <<: *opam_definition
-  variables:
-    package: ledgerwallet
-
-opam:30:tezos-rpc-http-client:
-  <<: *opam_definition
-  variables:
-    package: tezos-rpc-http-client
-
-opam:31:tezos-client-base:
-  <<: *opam_definition
-  variables:
-    package: tezos-client-base
-
-opam:32:ledgerwallet-tezos:
-  <<: *opam_definition
-  variables:
-    package: ledgerwallet-tezos
-
-opam:33:tezos-rpc-http-client-unix:
-  <<: *opam_definition
-  variables:
-    package: tezos-rpc-http-client-unix
-
-opam:34:tezos-signer-services:
-  <<: *opam_definition
-  variables:
-    package: tezos-signer-services
-
-opam:35:tezos-protocol-environment-sigs:
-  <<: *opam_definition
-  variables:
-    package: tezos-protocol-environment-sigs
-
-opam:36:tezos-p2p:
-  <<: *opam_definition
-  variables:
-    package: tezos-p2p
-
-opam:37:tezos-signer-backends:
-  <<: *opam_definition
-  variables:
-    package: tezos-signer-backends
-
-opam:38:tezos-protocol-environment:
-  <<: *opam_definition
-  variables:
-    package: tezos-protocol-environment
-
-opam:39:tezos-client-commands:
-  <<: *opam_definition
-  variables:
-    package: tezos-client-commands
-
-opam:40:tezos-protocol-compiler:
-  <<: *opam_definition
-  variables:
-    package: tezos-protocol-compiler
-
-opam:41:tezos-shell-context:
-  <<: *opam_definition
-  variables:
-    package: tezos-shell-context
-
-opam:42:tezos-client-base-unix:
-  <<: *opam_definition
-  variables:
-    package: tezos-client-base-unix
-
-opam:43:tezos-protocol-alpha:
-  <<: *opam_definition
-  variables:
-    package: tezos-protocol-alpha
-
-opam:44:tezos-protocol-updater:
-  <<: *opam_definition
-  variables:
-    package: tezos-protocol-updater
-
-opam:45:tezos-version:
-  <<: *opam_definition
-  variables:
-    package: tezos-version
-
-opam:46:tezos-client-alpha:
-  <<: *opam_definition
-  variables:
-    package: tezos-client-alpha
-
-opam:47:tezos-validation:
-  <<: *opam_definition
-  variables:
-    package: tezos-validation
-
-opam:48:tezos-baking-alpha:
-  <<: *opam_definition
-  variables:
-    package: tezos-baking-alpha
-
-opam:49:tezos-protocol-genesis:
-  <<: *opam_definition
-  variables:
-    package: tezos-protocol-genesis
-
-opam:50:ocplib-resto-json:
-  <<: *opam_definition
-  variables:
-    package: ocplib-resto-json
-
-opam:51:ocplib-resto-cohttp-server:
-  <<: *opam_definition
-  variables:
-    package: ocplib-resto-cohttp-server
-
-opam:52:tezos-protocol-demo-noops:
-  <<: *opam_definition
-  variables:
-    package: tezos-protocol-demo-noops
-
-opam:53:tezos-shell:
-  <<: *opam_definition
-  variables:
-    package: tezos-shell
-
-opam:54:tezos-baking-alpha-commands:
-  <<: *opam_definition
-  variables:
-    package: tezos-baking-alpha-commands
-
-opam:55:tezos-client-alpha-commands:
-  <<: *opam_definition
-  variables:
-    package: tezos-client-alpha-commands
-
-opam:56:tezos-client-genesis:
-  <<: *opam_definition
-  variables:
-    package: tezos-client-genesis
-
-opam:57:ocplib-ezresto:
-  <<: *opam_definition
-  variables:
-    package: ocplib-ezresto
-
-opam:58:tezos-embedded-protocol-alpha:
-  <<: *opam_definition
-  variables:
-    package: tezos-embedded-protocol-alpha
-
-opam:59:tezos-protocol-alpha-parameters:
-  <<: *opam_definition
-  variables:
-    package: tezos-protocol-alpha-parameters
-
-opam:60:tezos-rpc-http-server:
-  <<: *opam_definition
-  variables:
-    package: tezos-rpc-http-server
-
-opam:61:tezos-embedded-protocol-demo-noops:
-  <<: *opam_definition
-  variables:
-    package: tezos-embedded-protocol-demo-noops
-
-opam:62:tezos-embedded-protocol-genesis:
-  <<: *opam_definition
-  variables:
-    package: tezos-embedded-protocol-genesis
-
-opam:63:tezos-validator:
-  <<: *opam_definition
-  variables:
-    package: tezos-validator
-
-opam:64:tezos-endorser-alpha-commands:
-  <<: *opam_definition
-  variables:
-    package: tezos-endorser-alpha-commands
-
-opam:65:tezos-client:
-  <<: *opam_definition
-  variables:
-    package: tezos-client
-
-opam:66:ocplib-ezresto-directory:
-  <<: *opam_definition
-  variables:
-    package: ocplib-ezresto-directory
-
-opam:67:tezos-accuser-alpha:
-  <<: *opam_definition
-  variables:
-    package: tezos-accuser-alpha
-
-opam:68:tezos-codec:
-  <<: *opam_definition
-  variables:
-    package: tezos-codec
-
-opam:69:ocplib-json-typed-browser:
-  <<: *opam_definition
-  variables:
-    package: ocplib-json-typed-browser
-
-opam:70:tezos-mempool-alpha:
-  <<: *opam_definition
-  variables:
-    package: tezos-mempool-alpha
-
-opam:71:tezos-tooling:
-  <<: *opam_definition
-  variables:
-    package: tezos-tooling
-
-opam:72:flextesa:
+opam:flextesa:
   <<: *opam_definition
   variables:
     package: flextesa
 
-opam:73:tezos-protocol-alpha-tests:
+opam:hacl:
   <<: *opam_definition
   variables:
-    package: tezos-protocol-alpha-tests
+    package: hacl
 
-opam:74:tezos-alpha-test-helpers:
+opam:index:
   <<: *opam_definition
   variables:
-    package: tezos-alpha-test-helpers
+    package: index
 
-opam:75:tezos-endorser-alpha:
+opam:irmin:
   <<: *opam_definition
   variables:
-    package: tezos-endorser-alpha
+    package: irmin
 
-opam:76:tezos-accuser-alpha-commands:
+opam:irmin-pack:
+  <<: *opam_definition
+  variables:
+    package: irmin-pack
+
+opam:ledgerwallet:
+  <<: *opam_definition
+  variables:
+    package: ledgerwallet
+
+opam:ledgerwallet-tezos:
+  <<: *opam_definition
+  variables:
+    package: ledgerwallet-tezos
+
+opam:lmdb:
+  <<: *opam_definition
+  variables:
+    package: lmdb
+
+opam:ocplib-ezresto:
+  <<: *opam_definition
+  variables:
+    package: ocplib-ezresto
+
+opam:ocplib-ezresto-directory:
+  <<: *opam_definition
+  variables:
+    package: ocplib-ezresto-directory
+
+opam:ocplib-json-typed:
+  <<: *opam_definition
+  variables:
+    package: ocplib-json-typed
+
+opam:ocplib-json-typed-browser:
+  <<: *opam_definition
+  variables:
+    package: ocplib-json-typed-browser
+
+opam:ocplib-json-typed-bson:
+  <<: *opam_definition
+  variables:
+    package: ocplib-json-typed-bson
+
+opam:ocplib-resto:
+  <<: *opam_definition
+  variables:
+    package: ocplib-resto
+
+opam:ocplib-resto-cohttp:
+  <<: *opam_definition
+  variables:
+    package: ocplib-resto-cohttp
+
+opam:ocplib-resto-cohttp-client:
+  <<: *opam_definition
+  variables:
+    package: ocplib-resto-cohttp-client
+
+opam:ocplib-resto-cohttp-server:
+  <<: *opam_definition
+  variables:
+    package: ocplib-resto-cohttp-server
+
+opam:ocplib-resto-directory:
+  <<: *opam_definition
+  variables:
+    package: ocplib-resto-directory
+
+opam:ocplib-resto-json:
+  <<: *opam_definition
+  variables:
+    package: ocplib-resto-json
+
+opam:pbkdf:
+  <<: *opam_definition
+  variables:
+    package: pbkdf
+
+opam:secp256k1:
+  <<: *opam_definition
+  variables:
+    package: secp256k1
+
+opam:tezos-005-PsBabyM1-test-helpers:
+  <<: *opam_definition
+  variables:
+    package: tezos-005-PsBabyM1-test-helpers
+
+opam:tezos-006-PsCARTHA-test-helpers:
+  <<: *opam_definition
+  variables:
+    package: tezos-006-PsCARTHA-test-helpers
+
+opam:tezos-accuser-005-PsBabyM1:
+  <<: *opam_definition
+  variables:
+    package: tezos-accuser-005-PsBabyM1
+
+opam:tezos-accuser-005-PsBabyM1-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-accuser-005-PsBabyM1-commands
+
+opam:tezos-accuser-006-PsCARTHA:
+  <<: *opam_definition
+  variables:
+    package: tezos-accuser-006-PsCARTHA
+
+opam:tezos-accuser-006-PsCARTHA-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-accuser-006-PsCARTHA-commands
+
+opam:tezos-accuser-alpha:
+  <<: *opam_definition
+  variables:
+    package: tezos-accuser-alpha
+
+opam:tezos-accuser-alpha-commands:
   <<: *opam_definition
   variables:
     package: tezos-accuser-alpha-commands
 
-opam:77:tezos-baker-alpha:
+opam:tezos-alpha-test-helpers:
+  <<: *opam_definition
+  variables:
+    package: tezos-alpha-test-helpers
+
+opam:tezos-baker-005-PsBabyM1:
+  <<: *opam_definition
+  variables:
+    package: tezos-baker-005-PsBabyM1
+
+opam:tezos-baker-006-PsCARTHA:
+  <<: *opam_definition
+  variables:
+    package: tezos-baker-006-PsCARTHA
+
+opam:tezos-baker-alpha:
   <<: *opam_definition
   variables:
     package: tezos-baker-alpha
 
-opam:78:tezos-signer:
+opam:tezos-baking-005-PsBabyM1:
+  <<: *opam_definition
+  variables:
+    package: tezos-baking-005-PsBabyM1
+
+opam:tezos-baking-005-PsBabyM1-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-baking-005-PsBabyM1-commands
+
+opam:tezos-baking-006-PsCARTHA:
+  <<: *opam_definition
+  variables:
+    package: tezos-baking-006-PsCARTHA
+
+opam:tezos-baking-006-PsCARTHA-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-baking-006-PsCARTHA-commands
+
+opam:tezos-baking-alpha:
+  <<: *opam_definition
+  variables:
+    package: tezos-baking-alpha
+
+opam:tezos-baking-alpha-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-baking-alpha-commands
+
+opam:tezos-base:
+  <<: *opam_definition
+  variables:
+    package: tezos-base
+
+opam:tezos-clic:
+  <<: *opam_definition
+  variables:
+    package: tezos-clic
+
+opam:tezos-client:
+  <<: *opam_definition
+  variables:
+    package: tezos-client
+
+opam:tezos-client-000-Ps9mPmXa:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-000-Ps9mPmXa
+
+opam:tezos-client-001-PtCJ7pwo:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-001-PtCJ7pwo
+
+opam:tezos-client-001-PtCJ7pwo-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-001-PtCJ7pwo-commands
+
+opam:tezos-client-002-PsYLVpVv:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-002-PsYLVpVv
+
+opam:tezos-client-002-PsYLVpVv-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-002-PsYLVpVv-commands
+
+opam:tezos-client-003-PsddFKi3:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-003-PsddFKi3
+
+opam:tezos-client-003-PsddFKi3-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-003-PsddFKi3-commands
+
+opam:tezos-client-004-Pt24m4xi:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-004-Pt24m4xi
+
+opam:tezos-client-004-Pt24m4xi-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-004-Pt24m4xi-commands
+
+opam:tezos-client-005-PsBabyM1:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-005-PsBabyM1
+
+opam:tezos-client-005-PsBabyM1-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-005-PsBabyM1-commands
+
+opam:tezos-client-006-PsCARTHA:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-006-PsCARTHA
+
+opam:tezos-client-006-PsCARTHA-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-006-PsCARTHA-commands
+
+opam:tezos-client-alpha:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-alpha
+
+opam:tezos-client-alpha-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-alpha-commands
+
+opam:tezos-client-base:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-base
+
+opam:tezos-client-base-unix:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-base-unix
+
+opam:tezos-client-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-commands
+
+opam:tezos-client-genesis:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-genesis
+
+opam:tezos-client-genesis-alphanet:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-genesis-alphanet
+
+opam:tezos-client-genesis-babylonnet:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-genesis-babylonnet
+
+opam:tezos-client-genesis-carthagenet:
+  <<: *opam_definition
+  variables:
+    package: tezos-client-genesis-carthagenet
+
+opam:tezos-codec:
+  <<: *opam_definition
+  variables:
+    package: tezos-codec
+
+opam:tezos-crypto:
+  <<: *opam_definition
+  variables:
+    package: tezos-crypto
+
+opam:tezos-data-encoding:
+  <<: *opam_definition
+  variables:
+    package: tezos-data-encoding
+
+opam:tezos-embedded-protocol-000-Ps9mPmXa:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-000-Ps9mPmXa
+
+opam:tezos-embedded-protocol-001-PtCJ7pwo:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-001-PtCJ7pwo
+
+opam:tezos-embedded-protocol-002-PsYLVpVv:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-002-PsYLVpVv
+
+opam:tezos-embedded-protocol-003-PsddFKi3:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-003-PsddFKi3
+
+opam:tezos-embedded-protocol-004-Pt24m4xi:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-004-Pt24m4xi
+
+opam:tezos-embedded-protocol-005-PsBABY5H:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-005-PsBABY5H
+
+opam:tezos-embedded-protocol-005-PsBabyM1:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-005-PsBabyM1
+
+opam:tezos-embedded-protocol-006-PsCARTHA:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-006-PsCARTHA
+
+opam:tezos-embedded-protocol-alpha:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-alpha
+
+opam:tezos-embedded-protocol-demo-noops:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-demo-noops
+
+opam:tezos-embedded-protocol-genesis:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-genesis
+
+opam:tezos-embedded-protocol-genesis-alphanet:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-genesis-alphanet
+
+opam:tezos-embedded-protocol-genesis-babylonnet:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-genesis-babylonnet
+
+opam:tezos-embedded-protocol-genesis-carthagenet:
+  <<: *opam_definition
+  variables:
+    package: tezos-embedded-protocol-genesis-carthagenet
+
+opam:tezos-endorser-005-PsBabyM1:
+  <<: *opam_definition
+  variables:
+    package: tezos-endorser-005-PsBabyM1
+
+opam:tezos-endorser-005-PsBabyM1-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-endorser-005-PsBabyM1-commands
+
+opam:tezos-endorser-006-PsCARTHA:
+  <<: *opam_definition
+  variables:
+    package: tezos-endorser-006-PsCARTHA
+
+opam:tezos-endorser-006-PsCARTHA-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-endorser-006-PsCARTHA-commands
+
+opam:tezos-endorser-alpha:
+  <<: *opam_definition
+  variables:
+    package: tezos-endorser-alpha
+
+opam:tezos-endorser-alpha-commands:
+  <<: *opam_definition
+  variables:
+    package: tezos-endorser-alpha-commands
+
+opam:tezos-error-monad:
+  <<: *opam_definition
+  variables:
+    package: tezos-error-monad
+
+opam:tezos-event-logging:
+  <<: *opam_definition
+  variables:
+    package: tezos-event-logging
+
+opam:tezos-mempool-005-PsBabyM1:
+  <<: *opam_definition
+  variables:
+    package: tezos-mempool-005-PsBabyM1
+
+opam:tezos-mempool-006-PsCARTHA:
+  <<: *opam_definition
+  variables:
+    package: tezos-mempool-006-PsCARTHA
+
+opam:tezos-mempool-alpha:
+  <<: *opam_definition
+  variables:
+    package: tezos-mempool-alpha
+
+opam:tezos-micheline:
+  <<: *opam_definition
+  variables:
+    package: tezos-micheline
+
+opam:tezos-node:
+  <<: *opam_definition
+  variables:
+    package: tezos-node
+
+opam:tezos-p2p:
+  <<: *opam_definition
+  variables:
+    package: tezos-p2p
+
+opam:tezos-protocol-000-Ps9mPmXa:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-000-Ps9mPmXa
+
+opam:tezos-protocol-001-PtCJ7pwo:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-001-PtCJ7pwo
+
+opam:tezos-protocol-002-PsYLVpVv:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-002-PsYLVpVv
+
+opam:tezos-protocol-003-PsddFKi3:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-003-PsddFKi3
+
+opam:tezos-protocol-004-Pt24m4xi:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-004-Pt24m4xi
+
+opam:tezos-protocol-005-PsBABY5H:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-005-PsBABY5H
+
+opam:tezos-protocol-005-PsBabyM1:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-005-PsBabyM1
+
+opam:tezos-protocol-005-PsBabyM1-parameters:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-005-PsBabyM1-parameters
+
+opam:tezos-protocol-005-PsBabyM1-tests:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-005-PsBabyM1-tests
+
+opam:tezos-protocol-006-PsCARTHA:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-006-PsCARTHA
+
+opam:tezos-protocol-006-PsCARTHA-parameters:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-006-PsCARTHA-parameters
+
+opam:tezos-protocol-006-PsCARTHA-tests:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-006-PsCARTHA-tests
+
+opam:tezos-protocol-alpha:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-alpha
+
+opam:tezos-protocol-alpha-parameters:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-alpha-parameters
+
+opam:tezos-protocol-alpha-tests:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-alpha-tests
+
+opam:tezos-protocol-compiler:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-compiler
+
+opam:tezos-protocol-demo-noops:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-demo-noops
+
+opam:tezos-protocol-environment:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-environment
+
+opam:tezos-protocol-environment-sigs:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-environment-sigs
+
+opam:tezos-protocol-genesis:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-genesis
+
+opam:tezos-protocol-genesis-alphanet:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-genesis-alphanet
+
+opam:tezos-protocol-genesis-babylonnet:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-genesis-babylonnet
+
+opam:tezos-protocol-genesis-carthagenet:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-genesis-carthagenet
+
+opam:tezos-protocol-updater:
+  <<: *opam_definition
+  variables:
+    package: tezos-protocol-updater
+
+opam:tezos-requester:
+  <<: *opam_definition
+  variables:
+    package: tezos-requester
+
+opam:tezos-rpc:
+  <<: *opam_definition
+  variables:
+    package: tezos-rpc
+
+opam:tezos-rpc-http:
+  <<: *opam_definition
+  variables:
+    package: tezos-rpc-http
+
+opam:tezos-rpc-http-client:
+  <<: *opam_definition
+  variables:
+    package: tezos-rpc-http-client
+
+opam:tezos-rpc-http-client-unix:
+  <<: *opam_definition
+  variables:
+    package: tezos-rpc-http-client-unix
+
+opam:tezos-rpc-http-server:
+  <<: *opam_definition
+  variables:
+    package: tezos-rpc-http-server
+
+opam:tezos-shell:
+  <<: *opam_definition
+  variables:
+    package: tezos-shell
+
+opam:tezos-shell-context:
+  <<: *opam_definition
+  variables:
+    package: tezos-shell-context
+
+opam:tezos-shell-services:
+  <<: *opam_definition
+  variables:
+    package: tezos-shell-services
+
+opam:tezos-signer:
   <<: *opam_definition
   variables:
     package: tezos-signer
 
-opam:79:tezos-node:
+opam:tezos-signer-backends:
   <<: *opam_definition
   variables:
-    package: tezos-node
+    package: tezos-signer-backends
+
+opam:tezos-signer-services:
+  <<: *opam_definition
+  variables:
+    package: tezos-signer-services
+
+opam:tezos-stdlib:
+  <<: *opam_definition
+  variables:
+    package: tezos-stdlib
+
+opam:tezos-stdlib-unix:
+  <<: *opam_definition
+  variables:
+    package: tezos-stdlib-unix
+
+opam:tezos-storage:
+  <<: *opam_definition
+  variables:
+    package: tezos-storage
+
+opam:tezos-tooling:
+  <<: *opam_definition
+  variables:
+    package: tezos-tooling
+
+opam:tezos-validation:
+  <<: *opam_definition
+  variables:
+    package: tezos-validation
+
+opam:tezos-validator:
+  <<: *opam_definition
+  variables:
+    package: tezos-validator
+
+opam:tezos-version:
+  <<: *opam_definition
+  variables:
+    package: tezos-version
+
+opam:uecc:
+  <<: *opam_definition
+  variables:
+    package: uecc
 
 
 ##END_OPAM##

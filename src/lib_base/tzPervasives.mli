@@ -27,8 +27,8 @@ include module type of struct
   include Tezos_stdlib
 end
 
-include module type of struct
-  include Tezos_error_monad
+module Error_monad : module type of struct
+  include Tezos_error_monad.Error_monad
 end
 
 include module type of struct
@@ -67,6 +67,7 @@ end
 
 module Time = Time
 module Fitness = Fitness
+module User_activated = User_activated
 module Block_header = Block_header
 module Operation = Operation
 module Protocol = Protocol
@@ -89,7 +90,7 @@ include module type of struct
 end
 
 include module type of struct
-  include Error_monad
+  include Tezos_error_monad.Error_monad
 end
 
 module Internal_event = Internal_event
