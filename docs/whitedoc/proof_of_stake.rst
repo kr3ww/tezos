@@ -14,11 +14,11 @@ Brief Overview
 --------------
 A blockchain is a linked list of **blocks**. In Tezos, blocks to be added to the blockchain are agreed upon through a proof-of-stake consensus mechanism. Proof-of-stake means that participants in the consensus algorithm are chosen in function of their stake.  In Tezos, a participant needs to have a minimum stake of 10,000 XTZ (which is called a **roll**). If one does not have enough stake to participate on its own or does not want to set up the needed infrastructure, (s)he can use **delegation**. Therefore, in Tezos, participants in the consensus algorithm are called **delegates**. There are two roles a delegate can have: that of a **baker**, that is a delegate that creates blocks, or that of an **endorser**, that is a delegate that contributes in agreeing on a block by **endorsing** that block.
 
-**Baking rights** and **endorsing rights** are determined at the beginning of a **cycle** (a chunk of blocks) by a follow-the-satoshi strategy starting from a **random seed** computed from information already found on blockchain.
+**Baking rights** and **endorsing rights** are determined at the beginning of a **cycle** (a chunk of blocks) by a follow-the-satoshi strategy starting from a **random seed** computed from information already found on the blockchain.
 
-To incentivize participation in the consensus algorithm, delegates are **rewarded** for their baking and endorsing. As a counter-measure against double-baking or double-endorsement a **security deposit** is frozen from the delegate's account. The deposit is either released after a number of cycles or burnt in case of proven bad behaviour.
+To incentivize participation in the consensus algorithm, delegates are **rewarded** for their baking and endorsing. As a counter-measure against double-baking or double-endorsement a **security deposit** is frozen from the delegate's account. The deposit is either released after a number of cycles or burnt in case of proven bad behavior.
 
-The remainder of this document contains the detailed description of the notions which are in bold in the text above.
+The remainder of this document contains a detailed description of the notions which are in bold in the text above.
 
 Further External Resources
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -146,10 +146,10 @@ This does not affect voting rights for protocol changes.
 Rolls
 ~~~~~
 
-In theory, it would be possible to give each token a serial number,
+In theory, it would be possible to give each token a serial number
 and track the specific tokens assigned to specific delegates. However,
 it would be too demanding of nodes to track assignment at such a
-granular level. Instead we introduce the concept of rolls. A *roll*
+granular level. Instead, we introduce the concept of rolls. A *roll*
 represents a set of coins delegated to a given key. A rolls hold
 ``TOKENS_PER_ROLL`` = 8,000 tokens. When tokens are moved, or a
 delegate for a contract is changed, the rolls change delegate
@@ -238,7 +238,7 @@ seed for each cycle. From this random seed, we can seed a
 cryptographically secure pseudo-random number generator which is used
 to draw baking rights for a cycle.
 
-To each level is associated a priority list of delegates.
+Each level is associated with a priority list of delegates.
 This list is obtained by randomly selecting an active roll for each position in the list, and then taking the owner of the selected roll.
 As the draw is independent for each list position, it is possible that the same public key appears multiple times in
 this list.
