@@ -1,8 +1,9 @@
 import os
 import re
+
 import pytest
-from tools import paths
-from tools import utils
+
+from tools import paths, utils
 from tools.constants import IDENTITIES
 
 CONTRACT_PATH = f'{paths.TEZOS_HOME}/src/bin_client/test/contracts'
@@ -269,7 +270,7 @@ class TestContracts:
          r'operation type forbidden in parameter, storage and constants'),
         # big_maps cannot be PACKed
         ("pack_big_map.tz",
-         r'big_map type not allowed inside another big_map')
+         r'big_map type not expected here')
     ])
     def test_ill_typecheck(self, client, contract, error_pattern):
         def cmd():
@@ -373,7 +374,7 @@ class TestGasBound:
         contract = session[name]
         storage = '{}'
         inp = ('{1;2;3;4;5;6;7;8;9;0;1;2;3;4;5;6;7;1;1;1;1;1;1;1;1;1;1;1' +
-               ';1;1;1;1;1;1;1;1;1;1;1}')
+               ';1;1;1;1;1;1;1;1;1;1;1;1;1;1}')
 
         def client_cmd():
             client.run_script(contract, storage, inp)

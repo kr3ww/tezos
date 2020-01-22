@@ -207,32 +207,40 @@ let () =
     (function Incorrect_number_of_endorsements -> Some () | _ -> None)
     (fun () -> Incorrect_number_of_endorsements)
 
-let baking_reward ctxt ~block_priority:prio ~included_endorsements:num_endo =
-  fail_unless Compare.Int.(prio >= 0) Incorrect_priority
+let rec reward_for_priority reward_per_prio prio =
+  match reward_per_prio with
+  | [] ->
+      (* Empty reward list in parameters means no rewards *)
+      Tez.zero
+  | [last] ->
+      last
+  | first :: rest ->
+      if Compare.Int.(prio <= 0) then first
+      else reward_for_priority rest (pred prio)
+
+let baking_reward ctxt ~block_priority ~included_endorsements =
+  fail_unless Compare.Int.(block_priority >= 0) Incorrect_priority
   >>=? fun () ->
-  let max_endorsements = Constants.endorsers_per_block ctxt in
   fail_unless
-    Compare.Int.(num_endo >= 0 && num_endo <= max_endorsements)
+    Compare.Int.(
+      included_endorsements >= 0
+      && included_endorsements <= Constants.endorsers_per_block ctxt)
     Incorrect_number_of_endorsements
   >>=? fun () ->
-  let prio_factor_denominator = Int64.(succ (of_int prio)) in
-  let endo_factor_numerator =
-    Int64.of_int (8 + (2 * num_endo / max_endorsements))
+  let reward_per_endorsement =
+    reward_for_priority
+      (Constants.baking_reward_per_endorsement ctxt)
+      block_priority
   in
-  let endo_factor_denominator = 10L in
-  Lwt.return
-    Tez.(
-      Constants.block_reward ctxt *? endo_factor_numerator
-      >>? fun val1 ->
-      val1 /? endo_factor_denominator
-      >>? fun val2 -> val2 /? prio_factor_denominator)
+  Lwt.return Tez.(reward_per_endorsement *? Int64.of_int included_endorsements)
 
-let endorsing_reward ctxt ~block_priority:prio n =
-  if Compare.Int.(prio >= 0) then
-    Lwt.return
-      Tez.(Constants.endorsement_reward ctxt /? Int64.(succ (of_int prio)))
-    >>=? fun tez -> Lwt.return Tez.(tez *? Int64.of_int n)
-  else fail Incorrect_priority
+let endorsing_reward ctxt ~block_priority num_slots =
+  fail_unless Compare.Int.(block_priority >= 0) Incorrect_priority
+  >>=? fun () ->
+  let reward_per_endorsement =
+    reward_for_priority (Constants.endorsement_reward ctxt) block_priority
+  in
+  Lwt.return Tez.(reward_per_endorsement *? Int64.of_int num_slots)
 
 let baking_priorities c level =
   let rec f priority =
@@ -241,10 +249,10 @@ let baking_priorities c level =
   in
   f 0
 
-let endorsement_rights c level =
+let endorsement_rights ctxt level =
   fold_left_s
     (fun acc slot ->
-      Roll.endorsement_rights_owner c level ~slot
+      Roll.endorsement_rights_owner ctxt level ~slot
       >>=? fun pk ->
       let pkh = Signature.Public_key.hash pk in
       let right =
@@ -256,7 +264,7 @@ let endorsement_rights c level =
       in
       return (Signature.Public_key_hash.Map.add pkh right acc))
     Signature.Public_key_hash.Map.empty
-    (0 --> (Constants.endorsers_per_block c - 1))
+    (0 --> (Constants.endorsers_per_block ctxt - 1))
 
 let check_endorsement_rights ctxt chain_id (op : Kind.endorsement Operation.t)
     =

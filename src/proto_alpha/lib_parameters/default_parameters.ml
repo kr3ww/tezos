@@ -35,8 +35,8 @@ let constants_mainnet =
       blocks_per_voting_period = 32768l;
       time_between_blocks = List.map Period_repr.of_seconds_exn [60L; 40L];
       endorsers_per_block = 32;
-      hard_gas_limit_per_operation = Z.of_int 800_000;
-      hard_gas_limit_per_block = Z.of_int 8_000_000;
+      hard_gas_limit_per_operation = Z.of_int 1_040_000;
+      hard_gas_limit_per_block = Z.of_int 10_400_000;
       proof_of_work_threshold = Int64.(sub (shift_left 1L 46) 1L);
       tokens_per_roll = Tez_repr.(mul_exn one 8_000);
       michelson_maximum_type_size = 1000;
@@ -45,8 +45,10 @@ let constants_mainnet =
       origination_size = 257;
       block_security_deposit = Tez_repr.(mul_exn one 512);
       endorsement_security_deposit = Tez_repr.(mul_exn one 64);
-      block_reward = Tez_repr.(mul_exn one 16);
-      endorsement_reward = Tez_repr.(mul_exn one 2);
+      baking_reward_per_endorsement =
+        Tez_repr.[of_mutez_exn 1_250_000L; of_mutez_exn 187_500L];
+      endorsement_reward =
+        Tez_repr.[of_mutez_exn 1_250_000L; of_mutez_exn 833_333L];
       hard_storage_limit_per_operation = Z.of_int 60_000;
       cost_per_byte = Tez_repr.of_mutez_exn 1_000L;
       test_chain_duration = Int64.mul 32768L 60L;

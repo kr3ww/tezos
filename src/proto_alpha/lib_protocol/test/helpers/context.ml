@@ -141,30 +141,36 @@ let get_minimal_valid_time ctxt ~priority ~endorsing_power =
     priority
     endorsing_power
 
+let rec reward_for_priority reward_per_prio prio =
+  match reward_per_prio with
+  | [] ->
+      (* Empty reward list in parameters means no rewards *)
+      Tez.zero
+  | [last] ->
+      last
+  | first :: rest ->
+      if Compare.Int.(prio <= 0) then first
+      else reward_for_priority rest (pred prio)
+
 let get_baking_reward ctxt ~priority ~endorsing_power =
   get_constants ctxt
-  >>=? fun Constants.{parametric = {block_reward; endorsers_per_block; _}; _} ->
-  let prio_factor_denominator = Int64.(succ (of_int priority)) in
-  let endo_factor_numerator =
-    Int64.of_int (8 + (2 * endorsing_power / endorsers_per_block))
+  >>=? fun {Constants.parametric = {baking_reward_per_endorsement; _}; _} ->
+  let reward_per_endorsement =
+    reward_for_priority baking_reward_per_endorsement priority
   in
-  let endo_factor_denominator = 10L in
   Lwt.return
-    Test_tez.Tez.(
-      block_reward *? endo_factor_numerator
-      >>? fun val1 ->
-      val1 /? endo_factor_denominator
-      >>? fun val2 -> val2 /? prio_factor_denominator)
+    (Environment.wrap_error
+       Tez.(reward_per_endorsement *? Int64.of_int endorsing_power))
 
 let get_endorsing_reward ctxt ~priority ~endorsing_power =
   get_constants ctxt
-  >>=? fun Constants.{parametric = {endorsement_reward; _}; _} ->
-  let open Test_utils in
-  Test_tez.Tez.(
-    (endorsement_reward /? Int64.(succ (of_int priority)))
-    >>?= fun reward_per_slot ->
-    reward_per_slot *? Int64.of_int endorsing_power
-    >>?= fun reward -> return reward)
+  >>=? fun {Constants.parametric = {endorsement_reward; _}; _} ->
+  let reward_per_endorsement =
+    reward_for_priority endorsement_reward priority
+  in
+  Lwt.return
+    (Environment.wrap_error
+       Tez.(reward_per_endorsement *? Int64.of_int endorsing_power))
 
 (* Voting *)
 

@@ -387,18 +387,6 @@ let rec step :
   | (Cons_pair, Item (a, Item (b, rest))) ->
       Lwt.return (Gas.consume ctxt Interp_costs.pair)
       >>=? fun ctxt -> logged_return (Item ((a, b), rest), ctxt)
-  (* Peephole optimization for UNPAIR *)
-  | ( Seq
-        ( {instr = Dup; _},
-          { instr =
-              Seq
-                ( {instr = Car; _},
-                  { instr = Seq ({instr = Dip {instr = Cdr}}, {instr = Nop; _});
-                    _ } );
-            _ } ),
-      Item ((a, b), rest) ) ->
-      Lwt.return (Gas.consume ctxt Interp_costs.pair_access)
-      >>=? fun ctxt -> logged_return (Item (a, Item (b, rest)), ctxt)
   | (Car, Item ((a, _), rest)) ->
       Lwt.return (Gas.consume ctxt Interp_costs.pair_access)
       >>=? fun ctxt -> logged_return (Item (a, rest), ctxt)
@@ -515,14 +503,14 @@ let rec step :
         >>=? fun ctxt ->
         match l with
         | [] ->
-            return (acc, ctxt)
+            return (Item (acc, rest), ctxt)
         | ((k, _) as hd) :: tl ->
             step ?log ctxt step_constants body (Item (hd, rest))
             >>=? fun (Item (hd, rest), ctxt) ->
             loop rest ctxt tl (map_update k (Some hd) acc)
       in
       loop rest ctxt l (empty_map (map_key_ty map))
-      >>=? fun (res, ctxt) -> logged_return (Item (res, rest), ctxt)
+      >>=? fun (res, ctxt) -> logged_return (res, ctxt)
   | (Map_iter body, Item (map, init)) ->
       Lwt.return (Gas.consume ctxt (Interp_costs.map_to_list map))
       >>=? fun ctxt ->

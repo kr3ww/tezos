@@ -377,4 +377,4 @@ let init ctxt block_header =
   Alpha_context.prepare_first_block ~typecheck ~level ~timestamp ~fitness ctxt
   >>=? fun ctxt -> return (Alpha_context.finalize ctxt)
 
-(* Vanity nonce: 313282890 *)
+(* Vanity nonce: 0000800461014502 *)
