@@ -324,6 +324,12 @@ let compare_operations op1 op2 =
       1
   | (Single (Activate_account _), _) ->
       -1
+  | (Single (Faucet _), Single (Faucet _)) ->
+      0
+  | (_, Single (Faucet _)) ->
+      1
+  | (Single (Faucet _), _) ->
+      -1
   | (Single (Proposals _), Single (Proposals _)) ->
       0
   | (_, Single (Proposals _)) ->

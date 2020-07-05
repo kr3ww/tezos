@@ -374,6 +374,7 @@ type 'kind contents_result =
   | Activate_account_result :
       Delegate.balance_updates
       -> Kind.activate_account contents_result
+  | Faucet_result : Delegate.balance_updates -> Kind.faucet contents_result
   | Proposals_result : Kind.proposals contents_result
   | Ballot_result : Kind.ballot contents_result
   | Manager_operation_result : {
@@ -552,6 +553,25 @@ module Encoding = struct
         inj = (fun bus -> Activate_account_result bus);
       }
 
+  let faucet_case =
+    Case
+      {
+        op_case = Operation.Encoding.faucet_case;
+        encoding =
+          obj1 (req "balance_updates" Delegate.balance_updates_encoding);
+        select =
+          (function
+          | Contents_result (Faucet_result _ as op) -> Some op | _ -> None);
+        mselect =
+          (function
+          | Contents_and_result ((Faucet _ as op), res) ->
+              Some (op, res)
+          | _ ->
+              None);
+        proj = (fun (Faucet_result bus) -> bus);
+        inj = (fun bus -> Faucet_result bus);
+      }
+
   let proposals_case =
     Case
       {
@@ -656,6 +676,8 @@ module Encoding = struct
           | Contents_result (Double_baking_evidence_result _) ->
               None
           | Contents_result (Activate_account_result _) ->
+              None
+          | Contents_result (Faucet_result _) ->
               None
           | Contents_result Proposals_result ->
               None);
@@ -916,6 +938,10 @@ let kind_equal :
   | (Activate_account _, Activate_account_result _) ->
       Some Eq
   | (Activate_account _, _) ->
+      None
+  | (Faucet _, Faucet_result _) ->
+      Some Eq
+  | (Faucet _, _) ->
       None
   | (Proposals _, Proposals_result) ->
       Some Eq

@@ -34,6 +34,8 @@ module Kind = struct
 
   type activate_account = Activate_account_kind
 
+  type faucet = Faucet_kind
+
   type endorsement = Endorsement_kind
 
   type proposals = Proposals_kind
@@ -97,6 +99,11 @@ and _ contents =
       activation_code : Blinded_public_key_hash.activation_code;
     }
       -> Kind.activate_account contents
+  | Faucet : {
+      id : Signature.Public_key_hash.t;
+      amount : Tez_repr.tez;
+    }
+      -> Kind.faucet contents
   | Proposals : {
       source : Signature.Public_key_hash.t;
       period : Voting_period_repr.t;
@@ -486,6 +493,20 @@ module Encoding = struct
           (fun (id, activation_code) -> Activate_account {id; activation_code});
       }
 
+  let faucet_case =
+    Case
+      {
+        tag = 7;
+        name = "faucet";
+        encoding =
+          obj2
+            (req "pkh" Signature.Public_key_hash.encoding)
+            (req "amount" Tez_repr.encoding);
+        select = (function Contents (Faucet _ as op) -> Some op | _ -> None);
+        proj = (fun (Faucet {id; amount}) -> (id, amount));
+        inj = (fun (id, amount) -> Faucet {id; amount});
+      }
+
   let proposals_case =
     Case
       {
@@ -684,6 +705,8 @@ let acceptable_passes (op : packed_operation) =
       [2]
   | Single (Activate_account _) ->
       [2]
+  | Single (Faucet _) ->
+      [2]
   | Single (Manager_operation _) ->
       [3]
   | Cons _ ->
@@ -808,6 +831,10 @@ let equal_contents_kind :
   | (Activate_account _, Activate_account _) ->
       Some Eq
   | (Activate_account _, _) ->
+      None
+  | (Faucet _, Faucet _) ->
+      Some Eq
+  | (Faucet _, _) ->
       None
   | (Proposals _, Proposals _) ->
       Some Eq

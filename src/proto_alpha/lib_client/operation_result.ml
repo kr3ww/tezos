@@ -444,6 +444,18 @@ let rec pp_contents_and_result_list :
         id
         pp_balance_updates
         bus
+  | Single_and_result (Faucet {id; _}, Faucet_result bus)
+    ->
+      Format.fprintf
+        ppf
+        "@[<v 2>Faucet:@,\
+         Account: %a@,\
+         Balance updates:@,\
+        \  %a@]"
+        Ed25519.Public_key_hash.pp
+        id
+        pp_balance_updates
+        bus
   | Single_and_result
       ( Endorsement {level},
         Endorsement_result {balance_updates; delegate; slots} ) ->

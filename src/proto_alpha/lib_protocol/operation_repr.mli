@@ -34,6 +34,8 @@ module Kind : sig
 
   type activate_account = Activate_account_kind
 
+  type faucet = Faucet_kind
+
   type endorsement = Endorsement_kind
 
   type proposals = Proposals_kind
@@ -97,6 +99,11 @@ and _ contents =
       activation_code : Blinded_public_key_hash.activation_code;
     }
       -> Kind.activate_account contents
+  | Faucet : {
+      id : Signature.Public_key_hash.t;
+      amount : Tez_repr.tez;
+    }
+      -> Kind.faucet contents
   | Proposals : {
       source : Signature.Public_key_hash.t;
       period : Voting_period_repr.t;
@@ -233,6 +240,8 @@ module Encoding : sig
   val double_baking_evidence_case : Kind.double_baking_evidence case
 
   val activate_account_case : Kind.activate_account case
+
+  val faucet_case : Kind.faucet case
 
   val proposals_case : Kind.proposals case
 

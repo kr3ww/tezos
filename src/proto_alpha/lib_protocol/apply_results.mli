@@ -70,6 +70,9 @@ and 'kind contents_result =
   | Activate_account_result :
       Delegate.balance_updates
       -> Kind.activate_account contents_result
+  | Faucet_result :
+      Delegate.balance_updates
+      -> Kind.faucet contents_result
   | Proposals_result : Kind.proposals contents_result
   | Ballot_result : Kind.ballot contents_result
   | Manager_operation_result : {

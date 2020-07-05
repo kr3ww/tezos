@@ -111,6 +111,8 @@ type error +=
 
 type error += Invalid_activation of {pkh : Ed25519.Public_key_hash.t}
 
+type error += Invalid_faucet of {pkh : Ed25519.Public_key_hash.t}
+
 type error += Multiple_revelation
 
 type error += Gas_quota_exceeded_init_deserialize (* Permanent *)
@@ -1255,6 +1257,14 @@ let apply_contents_list (type kind) ctxt chain_id mode pred_block baker
               Single_result
                 (Activate_account_result [(Contract contract, Credited amount)])
             ) )
+  | Single (Faucet {id = pkh; amount}) ->
+      let contract = Contract.implicit_contract pkh in
+      Contract.(credit ctxt contract amount)
+      >>=? fun ctxt ->
+      return
+        ( ctxt,
+          Single_result (Faucet_result [(Contract contract, Credited amount)])
+        )
   | Single (Proposals {source; period; proposals}) ->
       Roll.delegate_pubkey ctxt source
       >>=? fun delegate ->
