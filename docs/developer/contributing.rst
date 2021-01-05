@@ -237,7 +237,21 @@ Therefore, when creating your MR, observe the following rules:
 
 - *Anticipate questions*: explain anything which may look surprising, as comments in the code itself if it has value to future readers, or in the MR description.
 
-- *MR Labels*: Add GitLab labels to the MR, like ``doc`` or ``protocol``.
+- *MR Labels*: Add GitLab labels to the MR, like ``doc`` or ``protocol``. The
+  following labels are special, use them to tweak the CI:
+
+  + ``CI::doc``: enable the Documentation stage of the CI. This is useful for
+    MRs that change the documentation, and especially for those that may break
+    links, formatting, etc. The documentation build artifacts can then be
+    browsed directly in the Gitlab UI.
+  + ``CI::opam``: enable the Opam stage of the CI. This is useful for MRs that
+    change the dependencies of some libraries. The additional stage checks the
+    installability of all the packages. Errors in these tests generally mean
+    that the opam or dune files are broken.
+  + ``CI::no-tests``: disable the Integration-test stage of the CI. This is
+    useful for MRs that do not affect any code at all. Typically: MRs that
+    affect documentation only, MRs that fix typos in READMEs, etc.
+
 - *MR Options*: When opening an MR you should probably tick the following
   options:
 

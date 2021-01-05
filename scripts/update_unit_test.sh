@@ -23,7 +23,10 @@ rm "$tmp"0*
 
 cat >> "$tmp" <<EOF
 unit:alltest:
-  extends: .test_template
+  extends:
+    - .runtime_build_test_dependencies__image_template
+    - .not_on_master_release__rules_template
+    - .test__kind_template
   artifacts:
     name: "alltest-\${CI_COMMIT_SHA}"
     paths:

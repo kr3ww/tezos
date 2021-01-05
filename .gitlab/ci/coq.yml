@@ -1,5 +1,8 @@
 coq:lint:
-  extends: .test_template
+  extends:
+    - .runtime_build_test_dependencies__image_template
+    - .not_on_master_release__rules_template
+    - .test__kind_template
   script:
     - make
     - cd src/proto_alpha/lib_protocol
