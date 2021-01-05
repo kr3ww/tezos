@@ -1,18 +1,15 @@
 ---
 
-include:
-  - .gitlab/ci/sanity.yml
-  - .gitlab/ci/build.yml
-  - .gitlab/ci/sanity_ci.yml
-  - .gitlab/ci/unittest.yml
-  - .gitlab/ci/integration.yml
-  - .gitlab/ci/coq.yml
-  - .gitlab/ci/tezt.yml
-  - .gitlab/ci/doc.yml
-  - .gitlab/ci/opam.yml
-  - .gitlab/ci/publish.yml
-  - .gitlab/ci/coverage.yml
-  - .gitlab/ci/test-doc-scripts.yml
+stages:
+  - build
+  - test
+  - doc
+  - test-doc-scripts
+  - packaging
+  - build_release
+  - publish_release
+  - test_coverage
+  - publish_coverage
 
 variables:
   ## Please update `scripts/version.sh` accordingly
@@ -24,21 +21,122 @@ variables:
   GET_SOURCES_ATTEMPTS: "2"
   ARTIFACT_DOWNLOAD_ATTEMPTS: "2"
 
-stages:
-  - sanity
-  - build
-  - sanity_ci
-  - test
-  - doc
-  - test-doc-scripts
-  - packaging
-  - build_release
-  - publish_release
-  - test_coverage
-  - publish_coverage
 
-# we specify this template here that is used in all other
-# targets in the include files. Include files cannot refer
-# to variables defined here.
-.runtime_build_test_dependencies_template:
+## Defining some templates
+
+# rules template
+
+.only_on_master_release__rules_template:
+    rules:
+      - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
+      - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      - if: '$CI_COMMIT_TAG != null && $CI_PROJECT_NAMESPACE == "tezos"'
+      - when: never
+
+.not_on_master_release__rules_template:
+    rules:
+      - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: '$CI_COMMIT_TAG != null && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: $CI_COMMIT_TAG
+      - if: $CI_COMMIT_BRANCH
+      - when: on_success
+
+.manual_not_on_master_release__rules_template:
+    rules:
+      - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: '$CI_COMMIT_TAG != null && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: $CI_COMMIT_TAG
+      - if: $CI_COMMIT_BRANCH
+      - when: manual
+
+
+
+.runtime_build_test_dependencies__image_template:
   image: ${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}
+
+.docker_latest__image_template:
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    DOCKER_DRIVER: overlay2
+    IMAGE_ARCH_PREFIX: ""
+
+# build templates
+
+.build__kind_template:
+  stage: build
+  before_script:
+    - . ./scripts/version.sh
+    # Load the environment poetry previously created in the docker image.
+    # Give access to the Python dependencies/executables
+    - . $HOME/.venv/bin/activate
+  interruptible: true
+
+# test templates
+
+.test__kind_template:
+  extends: .build__kind_template
+  needs: ["build"]
+  stage: test
+  retry: 2
+  # avoid pushing cache for testing stage
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
+    policy: pull
+
+.integration__kind_template:
+  extends: .test__kind_template
+  before_script:
+    - make
+
+.integration_python__kind_template:
+  extends: .test__kind_template
+  dependencies:
+    - build
+  before_script:
+    # Load the environment poetry previously created in the docker image.
+    # Give access to the Python dependencies/executables
+    - . $HOME/.venv/bin/activate
+    - mkdir tests_python/tmp
+    - touch tests_python/tmp/empty__to_avoid_glob_failing
+    - cd tests_python
+  after_script:
+    - tail -n 100 tests_python/tmp/*
+  artifacts:
+    paths:
+      - tests_python/tmp/
+    expire_in: 7 day
+    when: always
+  # python scripts don't need the _build directory
+  # but only the binaries in the artifacts
+  cache: {}
+
+.base_test_doc_scripts__kind_template:
+  when: manual
+  stage: test-doc-scripts
+
+
+
+## The jobs are actually defined in the separate files
+
+include:
+  - .gitlab/ci/build.yml
+  - .gitlab/ci/unittest.yml
+  - .gitlab/ci/integration.yml
+  - .gitlab/ci/tezt.yml
+  - .gitlab/ci/doc.yml
+  - .gitlab/ci/misc-lint.yml
+  - .gitlab/ci/opam.yml
+  - .gitlab/ci/publish.yml
+  - .gitlab/ci/coverage.yml
+  - .gitlab/ci/test-doc-scripts.yml
+
