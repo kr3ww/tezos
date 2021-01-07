@@ -1,6 +1,9 @@
 # definition for the environment to run all integration tests
 .integration_template:
   extends: .test_template
+  rules:
+    - if: '$CI_MERGE_REQUEST_LABELS =~ /CI:no-tests/'
+      when: never
   before_script:
     - make
 

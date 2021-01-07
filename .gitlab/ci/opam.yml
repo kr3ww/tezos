@@ -13,7 +13,7 @@
       when: on_success
     - if: '$CI_COMMIT_BRANCH =~ /opam/'
       when: on_success
-    - if: '$CI_MERGE_REQUEST_LABELS =~ /opam/'
+    - if: '$CI_MERGE_REQUEST_LABELS =~ /CI:opam/'
       when: on_success
     - changes:
         - /**/*.opam
