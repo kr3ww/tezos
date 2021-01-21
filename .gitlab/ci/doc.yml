@@ -1,13 +1,11 @@
 ---
 
 documentation:build:
-  extends: .runtime_build_test_dependencies_template
+  extends:
+    - .runtime_build_test_dependencies_template
+    - .topic_job_template
   interruptible: true
   stage: build
-  except:
-    - master
-    - tags@tezos/tezos
-    - /-release$/@tezos/tezos
   script:
     - make -C docs html redirects
   artifacts:

@@ -1,10 +1,8 @@
 test-script-gen-genesis:
-  extends: .runtime_build_test_dependencies_template
+  extends:
+    - .runtime_build_test_dependencies_template
+    - .topic_job_template
   stage: test
-  except:
-    - master
-    - tags@tezos/tezos
-    - /-release$/@tezos/tezos
   before_script:
     - cd scripts/gen-genesis
   script:
@@ -12,12 +10,10 @@ test-script-gen-genesis:
   interruptible: true
 
 test-static-libs-patch:
-  extends: .runtime_build_test_dependencies_template
+  extends:
+    - .runtime_build_test_dependencies_template
+    - .topic_job_template
   stage: test
-  except:
-    - master
-    - tags@tezos/tezos
-    - /-release$/@tezos/tezos
   script:
     - git apply packaging/build/static_libs.patch
 

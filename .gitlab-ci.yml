@@ -42,3 +42,35 @@ stages:
 # to variables defined here.
 .runtime_build_test_dependencies_template:
   image: ${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}
+
+# this template is intended for jobs that should be executed for topic
+# branches (as opposed to master, release brances, etc)
+.topic_job_template:
+  # TODO after changing to rules: understand how rules are inherited. most
+  # probably they must be redefined
+  rules:
+    # do not run on the master branch on any repo
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: never
+    # do not run for tags on tezos/tezos
+    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    # do not run for branches suffixed -release on tezos/tezos
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+
+.manual_topic_job_template:
+  # TODO after changing to rules: understand how rules are inherited. most
+  # probably they must be redefined
+  rules:
+    # do not run on the master branch on any repo
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: never
+    # do not run for tags on tezos/tezos
+    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    # do not run for branches suffixed -release on tezos/tezos
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+      when: manual

@@ -38,8 +38,9 @@ tezt:run-67-end:
 
 
 tezt:manual:migration:
-  extends: .test_template
-  when: manual
+  extends:
+    - .test_template
+    - .manual_topic_job_template
   before_script:
     - export TEZOS_CLIENT_UNSAFE_DISABLE_DISCLAIMER=Y
     - curl -s https://api.github.com/repos/Phlogi/tezos-snapshots/releases/latest | jq -r ".assets[] | select(.name) | .browser_download_url" | grep roll | xargs wget -q
