@@ -10,40 +10,47 @@
     - . $HOME/.venv/bin/activate
   interruptible: true
 
-check_opam_deps:
+sanity_pre:
+  extends:
+    - .runtime_build_test_dependencies_template
+    - .topic_job_template
+  stage: pre_build
+  before_script:
+    - . ./scripts/version.sh
+  script:
+    - if [ "${build_deps_image_version}" != "${opam_repository_tag}" ] ; then
+        echo "Inconsistent dependencies hash between 'scripts/version.sh' and '.gitlab-ci.yml'." ;
+        echo "${build_deps_image_version} != ${opam_repository_tag}" ;
+        exit 1 ;
+      fi
+    - scripts/check_opam_test.sh
+    # Ensures that the local poetry.lock and pyproject.toml are synchronized
+    # with those of the base image.    - diff tests_python/poetry.lock /home/tezos/poetry.lock
+    - diff tests_python/pyproject.toml /home/tezos/pyproject.toml
+  interruptible: true
+
+checks_deps:
   extends: .build_template
   script:
     - ./scripts/opam-check.sh
   allow_failure: true # This check currently timesout, a fix is in the work
   timeout: 10m # if it takes more than 10 minutes, then it'll just timeout after 1h
 
-check_opam_lint:
+checks:
   extends: .build_template
   script:
+    # opam file linting
     - find . ! -path "./_opam/*" -name "*.opam" -exec opam lint {} +;
-
-check_linting:
-  extends: .build_template
-  script:
+    # source linting
     - make check-linting
-
-check_precommit_hook:
-  extends: .build_template
-  script:
+    # check pre-commit hooks
     - ./scripts/pre_commit/pre_commit.py --test-itself
     - cd tests_python
     - poetry run pylint ../scripts/pre_commit/pre_commit.py
     - poetry run pycodestyle ../scripts/pre_commit/pre_commit.py
     - poetry run mypy ../scripts/pre_commit/pre_commit.py
-
-check_python_linting:
-  extends: .build_template
-  script:
+    # check python lint and types
     - make check-python-linting
-
-check_python_types:
-  extends: .build_template
-  script:
     - make -C tests_python typecheck
 
 check_scripts_b58_prefix:
@@ -59,6 +66,7 @@ check_scripts_b58_prefix:
 
 build:
   extends: .build_template
+  needs: ["sanity_pre"]
   script:
     - . ./scripts/version.sh
     - dune build @runtest_dune_template
@@ -83,6 +91,7 @@ build_arm64:
     - .build_template
     - .manual_topic_job_template
   stage: build
+  needs: ["sanity_pre"]
   script:
     - . ./scripts/version.sh
     - dune build @all
@@ -94,3 +103,16 @@ build_arm64:
   tags:
     - arm64
 
+# fast self-checks that depends on build
+sanity_post:
+  extends:
+    - .runtime_build_test_dependencies_template
+    - .topic_job_template
+  stage: post_build
+  needs: ["build"]
+  before_script:
+    - . ./scripts/version.sh
+    - . $HOME/.venv/bin/activate
+  script:
+    - src/tooling/lint.sh --check-gitlab-ci-yml
+  interruptible: true

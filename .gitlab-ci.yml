@@ -1,18 +1,17 @@
 ---
 
-include:
-  - .gitlab/ci/sanity.yml
-  - .gitlab/ci/build.yml
-  - .gitlab/ci/sanity_ci.yml
-  - .gitlab/ci/unittest.yml
-  - .gitlab/ci/integration.yml
-  - .gitlab/ci/coq.yml
-  - .gitlab/ci/tezt.yml
-  - .gitlab/ci/doc.yml
-  - .gitlab/ci/opam.yml
-  - .gitlab/ci/publish.yml
-  - .gitlab/ci/coverage.yml
-  - .gitlab/ci/test-doc-scripts.yml
+stages:
+  - pre_build
+  - build
+  - post_build
+  - test
+  - doc
+  - test-doc-scripts
+  - packaging
+  - build_release
+  - publish_release
+  - test_coverage
+  - publish_coverage
 
 variables:
   ## Please update `scripts/version.sh` accordingly
@@ -23,19 +22,6 @@ variables:
   GIT_DEPTH: "1"
   GET_SOURCES_ATTEMPTS: "2"
   ARTIFACT_DOWNLOAD_ATTEMPTS: "2"
-
-stages:
-  - sanity
-  - build
-  - sanity_ci
-  - test
-  - doc
-  - test-doc-scripts
-  - packaging
-  - build_release
-  - publish_release
-  - test_coverage
-  - publish_coverage
 
 # we specify this template here that is used in all other
 # targets in the include files. Include files cannot refer
@@ -74,3 +60,15 @@ stages:
       when: never
     - if: '$CI_PIPELINE_SOURCE == "push"'
       when: manual
+
+include:
+  - .gitlab/ci/build.yml
+  - .gitlab/ci/unittest.yml
+  - .gitlab/ci/integration.yml
+  - .gitlab/ci/coq.yml
+  - .gitlab/ci/tezt.yml
+  - .gitlab/ci/doc.yml
+  - .gitlab/ci/opam.yml
+  - .gitlab/ci/publish.yml
+  - .gitlab/ci/coverage.yml
+  - .gitlab/ci/test-doc-scripts.yml
