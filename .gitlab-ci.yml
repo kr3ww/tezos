@@ -44,6 +44,7 @@ variables:
     # do not run for branches suffixed -release on tezos/tezos
     - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
       when: never
+    - when: on_success
 
 .manual_topic_job_template:
   # TODO after changing to rules: understand how rules are inherited. most
@@ -58,8 +59,7 @@ variables:
     # do not run for branches suffixed -release on tezos/tezos
     - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
       when: never
-    - if: '$CI_PIPELINE_SOURCE == "push"'
-      when: manual
+    - when: manual
 
 include:
   - .gitlab/ci/build.yml
