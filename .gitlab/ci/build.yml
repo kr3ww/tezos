@@ -82,6 +82,7 @@ build_arm64:
   extends:
     - .build_template
     - .manual_topic_job_template
+  stage: build
   script:
     - . ./scripts/version.sh
     - dune build @all
