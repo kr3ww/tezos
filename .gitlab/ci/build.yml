@@ -43,15 +43,15 @@ checks:
     - find . ! -path "./_opam/*" -name "*.opam" -exec opam lint {} +;
     # source linting
     - make check-linting
+    # check python lint and types
+    - make check-python-linting
+    - make -C tests_python typecheck
     # check pre-commit hooks
     - ./scripts/pre_commit/pre_commit.py --test-itself
     - cd tests_python
     - poetry run pylint ../scripts/pre_commit/pre_commit.py
     - poetry run pycodestyle ../scripts/pre_commit/pre_commit.py
     - poetry run mypy ../scripts/pre_commit/pre_commit.py
-    # check python lint and types
-    - make check-python-linting
-    - make -C tests_python typecheck
 
 check_scripts_b58_prefix:
   # Can be changed to a python image, but using the build docker image to keep
