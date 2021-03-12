@@ -17,15 +17,6 @@ test-static-libs-patch:
   script:
     - git apply packaging/build/static_libs.patch
 
-.test_template:
-  extends: .build_template
-  stage: test
-  retry: 2
-  # avoid pushing cache for testing stage
-  cache:
-    key: "$CI_COMMIT_REF_SLUG"
-    policy: pull
-
 # this section is updated using the script scripts/update_unit_test.sh
 ##BEGIN_UNITTEST##
 unit:alltest:

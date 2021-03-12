@@ -1,19 +1,14 @@
-.build_template:
-  extends:
-    - .runtime_build_test_dependencies_template
-    - .topic_job_template
-  stage: build
-  before_script:
-    - . ./scripts/version.sh
-    # Load the environment poetry previously created in the docker image.
-    # Give access to the Python dependencies/executables
-    - . $HOME/.venv/bin/activate
-  interruptible: true
-
 sanity_pre:
   extends:
     - .runtime_build_test_dependencies_template
-    - .topic_job_template
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: never
+    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - when: on_success
   stage: pre_build
   before_script:
     - . ./scripts/version.sh
@@ -89,7 +84,14 @@ build:
 build_arm64:
   extends:
     - .build_template
-    - .manual_topic_job_template
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: never
+    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - when: manual
   stage: build
   needs: ["sanity_pre"]
   script:
@@ -107,7 +109,14 @@ build_arm64:
 sanity_post:
   extends:
     - .runtime_build_test_dependencies_template
-    - .topic_job_template
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: never
+    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - when: on_success
   stage: post_build
   needs: ["build"]
   before_script:

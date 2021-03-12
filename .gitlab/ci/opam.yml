@@ -1,35 +1,3 @@
-.opam_template:
-  extends: .runtime_build_test_dependencies_template
-  stage: packaging
-  dependencies: []
-  rules:
-    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - if: '$CI_COMMIT_BRANCH == "master"'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH == "proto-proposal"'
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH =~ /opam/'
-      when: on_success
-    - if: '$CI_MERGE_REQUEST_LABELS =~ /CI:opam/'
-      when: on_success
-    - changes:
-        - /**/*.opam
-        - /**/dune
-        - /**/dune.inc
-        - /**/*.dune.inc
-        - /scripts/version.sh
-        - /.gitlab-ci.yml
-      when: on_success
-  script:
-    - ./scripts/opam-pin.sh
-    - opam depext --yes ${package}
-    - opam install --yes ${package}
-    - opam reinstall --yes --with-test ${package}
-  interruptible: true
-
 ##BEGIN_OPAM##
 # this section is updated using the script scripts/update_opam_test.sh
 
