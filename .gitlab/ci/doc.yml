@@ -38,9 +38,6 @@ documentation:linkcheck:
       when: on_success
     - if: '$CI_MERGE_REQUEST_LABELS =~ /CI:doc/'
       when: on_success
-    - changes:
-        - /docs
-      when: on_success
     - when:never
   script:
     - make -C docs redirectcheck
