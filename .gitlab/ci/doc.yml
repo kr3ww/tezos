@@ -22,11 +22,6 @@ documentation:build:
 
 documentation:linkcheck:
   extends: .runtime_build_test_dependencies_template
-  stage: doc
-  before_script:
-    - . ./scripts/version.sh
-  dependencies:
-    - documentation:build
   rules:
     - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
       when: never
@@ -39,6 +34,11 @@ documentation:linkcheck:
     - if: '$CI_MERGE_REQUEST_LABELS =~ /CI:doc/'
       when: on_success
     - when:never
+  stage: doc
+  before_script:
+    - . ./scripts/version.sh
+  dependencies:
+    - documentation:build
   script:
     - make -C docs redirectcheck
     - make -C docs linkcheck 
