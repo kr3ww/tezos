@@ -20,13 +20,11 @@ install_bin_fedora_32:
 
 install_opam_bionic:
   image: ocaml/opam:ubuntu-18.04
-  extends: .install_opam_ubuntu_template
   script:
     - bash < ./docs/introduction/install-opam.sh
 
 install_opam_focal:
   image: ocaml/opam:ubuntu-20.04
-  extends: .install_opam_ubuntu_template
   script:
     - bash < ./docs/introduction/install-opam.sh
 
