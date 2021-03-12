@@ -33,7 +33,7 @@ documentation:linkcheck:
       when: on_success
     - if: '$CI_MERGE_REQUEST_LABELS =~ /CI:doc/'
       when: on_success
-    - when:never
+    - when: never
   stage: doc
   before_script:
     - . ./scripts/version.sh
