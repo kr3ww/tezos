@@ -1,34 +1,41 @@
 install_bin_bionic:
+  extends: .base_test_doc_scripts__kind_template
   image: public.ecr.aws/lts/ubuntu:18.04_stable
   script:
     - bash ./docs/introduction/install-bin-ubuntu.sh
 
 install_bin_focal:
+  extends: .base_test_doc_scripts__kind_template
   image: public.ecr.aws/lts/ubuntu:20.04_stable
   script:
     - bash ./docs/introduction/install-bin-ubuntu.sh
 
 install_bin_fedora_31:
+  extends: .base_test_doc_scripts__kind_template
   image: fedora:31
   script:
     - bash ./docs/introduction/install-bin-fedora.sh
 
 install_bin_fedora_32:
+  extends: .base_test_doc_scripts__kind_template
   image: fedora:32
   script:
     - bash ./docs/introduction/install-bin-fedora.sh
 
 install_opam_bionic:
+  extends: .base_test_doc_scripts__kind_template
   image: ocaml/opam:ubuntu-18.04
   script:
     - bash < ./docs/introduction/install-opam.sh
 
 install_opam_focal:
+  extends: .base_test_doc_scripts__kind_template
   image: ocaml/opam:ubuntu-20.04
   script:
     - bash < ./docs/introduction/install-opam.sh
 
 compile_sources_buster:
+  extends: .base_test_doc_scripts__kind_template
   image: ocaml/opam:debian-10
   script:
     - bash < ./docs/introduction/compile-sources.sh

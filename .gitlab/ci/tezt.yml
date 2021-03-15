@@ -1,7 +1,7 @@
 # We use `scripts/run-tezt-tests-ci.sh` to split the Tezt tests into ranges:
 
 tezt:run-1-33:
-  extends: .test_template
+  extends: .test__kind_template
   before_script:
     - make
   script:
@@ -13,7 +13,7 @@ tezt:run-1-33:
     when: on_failure
 
 tezt:run-34-66:
-  extends: .test_template
+  extends: .test__kind_template
   before_script:
     - make
   script:
@@ -25,7 +25,7 @@ tezt:run-34-66:
     when: on_failure
 
 tezt:run-67-end:
-  extends: .test_template
+  extends: .test__kind_template
   before_script:
     - make
   script:
@@ -39,21 +39,13 @@ tezt:run-67-end:
 
 tezt:manual:migration:
   extends:
-    - .test_template
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "master"'
-      when: never
-    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - when: manual
+    - .test__kind_template
+    - .manual_not_on_master_release__rules_template
   before_script:
     - export TEZOS_CLIENT_UNSAFE_DISABLE_DISCLAIMER=Y
     - curl -s https://api.github.com/repos/Phlogi/tezos-snapshots/releases/latest | jq -r ".assets[] | select(.name) | .browser_download_url" | grep roll | xargs wget -q
     - block_hash=$(echo mainnet.roll.* | sed -r 's/mainnet\.roll\.[0-9_-]+\.(.*)\.[0-9]+\.chain\.xz/\1/g')
     - cat mainnet.roll.* | xz -d -v -T0 > mainnet.rolling
-
     - make
     - scripts/prepare_migration_test.sh auto mainnet.rolling "$block_hash"
   script:
