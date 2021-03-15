@@ -1,14 +1,8 @@
 sanity_pre:
   extends:
-    - .runtime_build_test_dependencies_template
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "master"'
-      when: never
-    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - when: on_success
+    - .runtime_build_test_dependencies__image_template
+    - .not_on_master_release__rules_template
+    - .build__kind_template
   stage: pre_build
   before_script:
     - . ./scripts/version.sh
@@ -25,14 +19,20 @@ sanity_pre:
   interruptible: true
 
 checks_deps:
-  extends: .build_template
+  extends:
+    - .runtime_build_test_dependencies__image_template
+    - .not_on_master_release__rules_template
+    - .build__kind_template
   script:
     - ./scripts/opam-check.sh
   allow_failure: true # This check currently timesout, a fix is in the work
   timeout: 10m # if it takes more than 10 minutes, then it'll just timeout after 1h
 
 checks:
-  extends: .build_template
+  extends:
+    - .runtime_build_test_dependencies__image_template
+    - .not_on_master_release__rules_template
+    - .build__kind_template
   script:
     # opam file linting
     - find . ! -path "./_opam/*" -name "*.opam" -exec opam lint {} +;
@@ -51,7 +51,10 @@ checks:
 check_scripts_b58_prefix:
   # Can be changed to a python image, but using the build docker image to keep
   # in sync with the python version used for the tests
-  extends: .build_template
+  extends:
+    - .runtime_build_test_dependencies__image_template
+    - .not_on_master_release__rules_template
+    - .build__kind_template
   before_script:
     - cd scripts/b58_prefix
     - poetry install
@@ -60,8 +63,10 @@ check_scripts_b58_prefix:
     - poetry run pytest test_b58_prefix.py -v
 
 build:
-  extends: .build_template
-  needs: ["sanity_pre"]
+  extends:
+    - .runtime_build_test_dependencies__image_template
+    - .not_on_master_release__rules_template
+    - .build__kind_template
   script:
     - . ./scripts/version.sh
     - dune build @runtest_dune_template
@@ -83,15 +88,9 @@ build:
 
 build_arm64:
   extends:
-    - .build_template
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "master"'
-      when: never
-    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - when: manual
+    - .runtime_build_test_dependencies__image_template
+    - .manual_not_on_master_release__rules_template
+    - .build__kind_template
   stage: build
   needs: ["sanity_pre"]
   script:
@@ -109,14 +108,8 @@ build_arm64:
 sanity_post:
   extends:
     - .runtime_build_test_dependencies_template
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "master"'
-      when: never
-    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - when: on_success
+    - .not_on_master_release__rules_template
+    - .build__kind_template
   stage: post_build
   needs: ["build"]
   before_script:

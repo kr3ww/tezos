@@ -28,21 +28,54 @@ variables:
 
 ## Defining some templates
 
-.runtime_build_test_dependencies_template:
+# rules template
+
+.always__rules_template:
+  rules:
+    - when: on_success
+
+.manual__rules_template:
+  rules:
+    - when: on_success
+
+.only_on_master_release__rules_template:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: on_success
+    - if: '$CI_COMMIT_TAG != null && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: on_success
+    - when: never
+
+.not_on_master_release__rules_template:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_TAG != null && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - when: on_success
+
+.manual_not_on_master_release__rules_template:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_TAG != null && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - when: manual
+
+
+
+.runtime_build_test_dependencies__image_template:
   image: ${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}
 
 # build templates
 
-.build_template:
-  image: ${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "master"'
-      when: never
-    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - when: on_success
+.build__kind_template:
   stage: build
   before_script:
     - . ./scripts/version.sh
@@ -53,7 +86,7 @@ variables:
 
 # test templates
 
-.test_template:
+.test__kind_template:
   extends: .build_template
   stage: test
   retry: 2

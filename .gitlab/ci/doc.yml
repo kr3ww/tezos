@@ -35,10 +35,11 @@ documentation:linkcheck:
       when: on_success
     - when: never
   stage: doc
-  before_script:
-    - . ./scripts/version.sh
   dependencies:
     - documentation:build
+  needs: ["documentation:build"]
+  before_script:
+    - . ./scripts/version.sh
   script:
     - make -C docs redirectcheck
     - make -C docs linkcheck 
