@@ -2,15 +2,9 @@
 
 documentation:build:
   extends:
-    - .runtime_build_test_dependencies_template
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "master"'
-      when: never
-    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
-      when: never
-    - when: on_success
+    - .runtime_build_test_dependencies__image_template
+    - .not_on_master_release__rules_template
+    - .build__kind_template
   interruptible: true
   stage: build
   script:
@@ -21,7 +15,9 @@ documentation:build:
     expire_in: 1 week
 
 documentation:linkcheck:
-  extends: .runtime_build_test_dependencies_template
+  extends:
+    - .runtime_build_test_dependencies__image_template
+  # manual rules to allow labels
   rules:
     - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
       when: never

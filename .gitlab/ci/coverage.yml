@@ -3,12 +3,11 @@
 # (sequentially).
 
 test_coverage:
-  extends: .runtime_build_test_dependencies_template
+  extends:
+    - .runtime_build_test_dependencies__image_template
+    - .manual_not_on_master_release__rules_template
+    - .build__kind_template
   stage: test_coverage
-  except:
-    - tags@tezos/tezos
-    - /-release$/@tezos/tezos
-  when: manual
   variables:
     # We exclude from coverage old protocols and code that can't be
     # instrumented because of current limitations of bisect_ppx.

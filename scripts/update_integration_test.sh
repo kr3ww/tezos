@@ -19,7 +19,7 @@ for PROTO_DIR in $(find tests_python/ -maxdepth 1 -mindepth 1 -iname 'tests_*' |
     # Add fast python integration tests grouped in one job
     cat >> "$tmp" <<EOF
 integration:${PROTO_DIR_BASE}_fast:
-  extends: .integration_python_template
+  extends: .integration_python__full_template
   script:
     - poetry run pytest ${PROTO_DIR##tests_python/} -m "not slow" -s --log-dir=tmp 2>&1 | tee tmp/${PROTO_DIR_BASE}_fast.out | tail
   stage: test
@@ -44,7 +44,7 @@ EOF
 
         cat >> "$tmp" <<EOF
 integration:${PROTO_DIR_BASE}_${testname}:
-  extends: .integration_python_template
+  extends: .integration_python__full_template
   script:
     - poetry run pytest ${test} -s --log-dir=tmp 2>&1 | tee tmp/${PROTO_DIR_BASE}_${testname}.out | tail
   stage: test
@@ -57,7 +57,7 @@ done
 
 cat >> $tmp <<EOF
 integration:examples:
-  extends: .integration_python_template
+  extends: .integration_python__full_template
   script:
     - PYTHONPATH=\$PYTHONPATH:./ poetry run python examples/forge_transfer.py
     - PYTHONPATH=\$PYTHONPATH:./ poetry run python examples/example.py
