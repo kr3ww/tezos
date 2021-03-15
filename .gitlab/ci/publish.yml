@@ -1,4 +1,4 @@
-.docker__full_template
+.docker__full_template:
   extends:
     - .docker_latest__image_template
     - .only_on_master_release__rules_template
