@@ -107,7 +107,7 @@ build_arm64:
 # fast self-checks that depends on build
 sanity_post:
   extends:
-    - .runtime_build_test_dependencies_template
+    - .runtime_build_test_dependencies__image_template
     - .not_on_master_release__rules_template
     - .build__kind_template
   stage: post_build
