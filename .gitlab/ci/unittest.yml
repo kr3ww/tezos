@@ -1,6 +1,6 @@
 test-script-gen-genesis:
   extends:
-    - .runtime_build_test_dependencies_template
+    - .runtime_build_test_dependencies__image_template
     - .not_on_master_release__rules_template
   stage: test
   before_script:
@@ -11,7 +11,7 @@ test-script-gen-genesis:
 
 test-static-libs-patch:
   extends:
-    - .runtime_build_test_dependencies_template
+    - .runtime_build_test_dependencies__image_template
     - .not_on_master_release__rules_template
   stage: test
   script:

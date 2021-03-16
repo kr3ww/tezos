@@ -20,7 +20,7 @@
 
 .build_static_binaries__full_template:
   extends:
-    - .runtime_build_test_dependencies_template
+    - .runtime_build_test_dependencies__image_template
     - .only_on_master_release__rules_template
   stage: build_release
   before_script:
@@ -156,7 +156,7 @@ merge-manifest:
   interruptible: false
 
 publish:doc:
-  extends: .runtime_build_test_dependencies_template
+  extends: .runtime_build_test_dependencies__image_template
   stage: doc
   only:
     - master@tezos/tezos
