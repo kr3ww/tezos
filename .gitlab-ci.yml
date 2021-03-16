@@ -95,7 +95,7 @@ variables:
 # test templates
 
 .test__kind_template:
-  extends: .build_template
+  extends: .build__kind_template
   stage: test
   retry: 2
   # avoid pushing cache for testing stage
