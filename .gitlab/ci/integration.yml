@@ -13,6 +13,7 @@
     - .runtime_build_test_dependencies__image_template
     - .not_on_no_test_not_on_master_release__rules_template
     - .integration__kind_template
+  needs: ["build"]
 
 .integration_python__full_template:
   extends:
