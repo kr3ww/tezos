@@ -1,3 +1,8 @@
+env:
+  stage: build
+  script:
+    - export
+
 checks_deps:
   extends:
     - .runtime_build_test_dependencies__image_template
