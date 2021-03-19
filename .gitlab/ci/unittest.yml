@@ -3,6 +3,7 @@ test-script-gen-genesis:
     - .runtime_build_test_dependencies__image_template
     - .not_on_master_release__rules_template
   stage: test
+  needs: ["build"]
   before_script:
     - cd scripts/gen-genesis
   script:
@@ -14,6 +15,7 @@ test-static-libs-patch:
     - .runtime_build_test_dependencies__image_template
     - .not_on_master_release__rules_template
   stage: test
+  needs: ["build"]
   script:
     - git apply packaging/build/static_libs.patch
 
