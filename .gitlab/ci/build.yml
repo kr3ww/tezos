@@ -1,3 +1,10 @@
+dispaly_env:
+  extends:
+    - .runtime_build_test_dependencies__image_template
+    - .build__kind_template
+  script:
+    - export
+
 checks_deps:
   extends:
     - .runtime_build_test_dependencies__image_template
