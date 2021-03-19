@@ -1,27 +1,7 @@
-sanity_pre:
-  extends:
-    - .runtime_build_test_dependencies__image_template
-    - .not_on_master_release__rules_template
-    - .build__kind_template
-  stage: pre_build
-  before_script:
-    - . ./scripts/version.sh
-  script:
-    - if [ "${build_deps_image_version}" != "${opam_repository_tag}" ] ; then
-        echo "Inconsistent dependencies hash between 'scripts/version.sh' and '.gitlab-ci.yml'." ;
-        echo "${build_deps_image_version} != ${opam_repository_tag}" ;
-        exit 1 ;
-      fi
-    - scripts/check_opam_test.sh
-    # Ensures that the local poetry.lock and pyproject.toml are synchronized
-    # with those of the base image.    - diff tests_python/poetry.lock /home/tezos/poetry.lock
-    - diff tests_python/pyproject.toml /home/tezos/pyproject.toml
-  interruptible: true
-
 checks_deps:
   extends:
     - .runtime_build_test_dependencies__image_template
-    - .not_on_master_release__rules_template
+    - .manual_not_on_master_release__rules_template
     - .build__kind_template
   script:
     - ./scripts/opam-check.sh
@@ -53,7 +33,7 @@ check_scripts_b58_prefix:
   # in sync with the python version used for the tests
   extends:
     - .runtime_build_test_dependencies__image_template
-    - .not_on_master_release__rules_template
+    - .manual_not_on_master_release__rules_template
     - .build__kind_template
   before_script:
     - cd scripts/b58_prefix
@@ -67,11 +47,22 @@ build:
     - .runtime_build_test_dependencies__image_template
     - .not_on_master_release__rules_template
     - .build__kind_template
+  before_script:
   script:
-    - . ./scripts/version.sh
+    - if [ "${build_deps_image_version}" != "${opam_repository_tag}" ] ; then
+        echo "Inconsistent dependencies hash between 'scripts/version.sh' and '.gitlab-ci.yml'." ;
+        echo "${build_deps_image_version} != ${opam_repository_tag}" ;
+        exit 1 ;
+      fi
+    - scripts/check_opam_test.sh
+    # Ensures that the local poetry.lock and pyproject.toml are synchronized
+    # with those of the base image.    - diff tests_python/poetry.lock /home/tezos/poetry.lock
+    - diff tests_python/pyproject.toml /home/tezos/pyproject.toml
     - dune build @runtest_dune_template
     - make all build-test
     - opam clean
+    - . $HOME/.venv/bin/activate
+    - src/tooling/lint.sh --check-gitlab-ci-yml
   cache:
     key: "$CI_COMMIT_REF_SLUG"
     paths:
@@ -94,27 +85,13 @@ build_arm64:
   stage: build
   needs: ["sanity_pre"]
   script:
-    - . ./scripts/version.sh
     - dune build @all
     - dune install --prefix install_root
   artifacts:
     name: "build-$CI_COMMIT_REF_SLUG"
     paths:
       - install_root/bin/tezos-*
+    expire_in: 1 day
+    when: on_success
   tags:
     - arm64
-
-# fast self-checks that depends on build
-sanity_post:
-  extends:
-    - .runtime_build_test_dependencies__image_template
-    - .not_on_master_release__rules_template
-    - .build__kind_template
-  stage: post_build
-  needs: ["build"]
-  before_script:
-    - . ./scripts/version.sh
-    - . $HOME/.venv/bin/activate
-  script:
-    - src/tooling/lint.sh --check-gitlab-ci-yml
-  interruptible: true

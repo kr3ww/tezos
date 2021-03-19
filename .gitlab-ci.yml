@@ -3,9 +3,7 @@
 ## Setting up the general environment
 
 stages:
-  - pre_build
   - build
-  - post_build
   - test
   - doc
   - test-doc-scripts
