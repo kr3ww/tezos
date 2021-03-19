@@ -1,8 +1,6 @@
 .not_on_no_test_not_on_master_release__rules_template:
   workflow:
     rules:
-      - if: $CI_COMMIT_TAG
-      - if: $CI_COMMIT_BRANCH
       - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
         when: never
       - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
@@ -11,6 +9,8 @@
         when: never
       - if: '$CI_MERGE_REQUEST_LABELS =~ /CI:no-tests/'
         when: never
+      - if: $CI_COMMIT_TAG
+      - if: $CI_COMMIT_BRANCH
       - when: on_success
 
 .integration__full_template:
