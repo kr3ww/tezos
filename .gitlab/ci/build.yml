@@ -83,7 +83,6 @@ build_arm64:
     - .manual_not_on_master_release__rules_template
     - .build__kind_template
   stage: build
-  needs: ["sanity_pre"]
   script:
     - dune build @all
     - dune install --prefix install_root
