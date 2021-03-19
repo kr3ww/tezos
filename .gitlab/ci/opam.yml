@@ -10,7 +10,7 @@
         when: on_success
       - if: '$CI_COMMIT_BRANCH =~ /opam/'
         when: on_success
-      - if: '$CI_MERGE_REQUEST_LABELS =~ /CI:opam/'
+      - if: '$CI_MERGE_REQUEST_LABELS =~ /CI::opam/'
         when: on_success
       - if: $CI_COMMIT_TAG
       - if: $CI_COMMIT_BRANCH
