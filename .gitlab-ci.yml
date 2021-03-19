@@ -137,9 +137,9 @@ include:
   - .gitlab/ci/build.yml
   - .gitlab/ci/unittest.yml
   - .gitlab/ci/integration.yml
-  - .gitlab/ci/coq.yml
   - .gitlab/ci/tezt.yml
   - .gitlab/ci/doc.yml
+  - .gitlab/ci/misc-lint.yml
   - .gitlab/ci/opam.yml
   - .gitlab/ci/publish.yml
   - .gitlab/ci/coverage.yml

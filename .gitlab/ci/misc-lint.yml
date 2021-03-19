@@ -1,0 +1,28 @@
+coq:lint:
+  extends:
+    - .runtime_build_test_dependencies__image_template
+    - .manual_not_on_master_release__rules_template
+    - .test__kind_template
+  script:
+    - make
+    - cd src/proto_alpha/lib_protocol
+    - for source in *.{ml,mli} ; do
+        coq-of-ocaml -config coq-of-ocaml/config.json $source ;
+      done
+  allow_failure: true
+  retry: 0
+
+check_scripts_b58_prefix:
+  # Can be changed to a python image, but using the build docker image to keep
+  # in sync with the python version used for the tests
+  extends:
+    - .runtime_build_test_dependencies__image_template
+    - .manual_not_on_master_release__rules_template
+  stage: test
+  before_script:
+    - cd scripts/b58_prefix
+    - poetry install
+  script:
+    - poetry run pylint b58_prefix.py --disable=missing-docstring --disable=invalid-name
+    - poetry run pytest test_b58_prefix.py -v
+
