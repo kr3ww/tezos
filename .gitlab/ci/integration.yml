@@ -1,5 +1,4 @@
 .not_on_no_test_not_on_master_release__rules_template:
-  workflow:
     rules:
       - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
         when: never

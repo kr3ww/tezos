@@ -27,7 +27,6 @@ variables:
 # rules template
 
 .only_on_master_release__rules_template:
-  workflow:
     rules:
       - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
       - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
@@ -35,7 +34,6 @@ variables:
       - when: never
 
 .not_on_master_release__rules_template:
-  workflow:
     rules:
       - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
         when: never
@@ -48,7 +46,6 @@ variables:
       - when: on_success
 
 .manual_not_on_master_release__rules_template:
-  workflow:
     rules:
       - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
         when: never
