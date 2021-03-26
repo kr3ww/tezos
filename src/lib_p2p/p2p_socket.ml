@@ -30,6 +30,10 @@
 *)
 module Events = P2p_events.P2p_socket
 
+let default_msg_fault = ref None
+
+let set_default_msg_fault msg_fault = default_msg_fault := msg_fault
+
 module Crypto = struct
   (* maximal size of the buffer *)
   let bufsize = (1 lsl 16) - 1
@@ -530,7 +534,7 @@ module Reader = struct
           (Sys.word_size / 8 * 11) + size + Lwt_pipe.Maybe_bounded.push_overhead
       | Error _ -> 0
       (* we push Error only when we close the socket,
-                        we don't fear memory leaks in that case... *)
+         we don't fear memory leaks in that case... *)
     in
     let bound = Option.map (fun max -> (max, compute_size)) size in
     let st =
@@ -703,6 +707,7 @@ type ('msg, 'meta) t = {
   conn : 'meta authenticated_connection;
   reader : ('msg, 'meta) Reader.t;
   writer : ('msg, 'meta) Writer.t;
+  outgoing_message_queue_size : int option;
 }
 
 let equal {conn = {scheduled_conn = conn2; _}; _}
@@ -766,7 +771,7 @@ let accept ?incoming_message_queue_size ?outgoing_message_queue_size
           encoding
           canceler
       in
-      let conn = {conn; reader; writer} in
+      let conn = {conn; reader; writer; outgoing_message_queue_size} in
       Lwt_canceler.on_cancel canceler (fun () ->
           let open Lwt_syntax in
           let* (_ : unit tzresult) =
@@ -839,6 +844,53 @@ let raw_write_sync {writer; _} bytes =
         Lwt_pipe.Maybe_bounded.push writer.messages (bytes, Some wakener)
       in
       waiter)
+
+let apply_fault f =
+  let open Lwt_result_syntax in
+  match !default_msg_fault with
+  | None -> f ()
+  | Some P2p_services.Connections.{delay_min; delay_max} ->
+      let delay = delay_min +. max 0. (Random.float (delay_max -. delay_min)) in
+      let*! () = Lwt_unix.sleep delay in
+      f ()
+
+let write st msg = apply_fault (fun () -> write st msg)
+
+let write_sync st msg = apply_fault (fun () -> write_sync st msg)
+
+let write_encoded_now st buf =
+  let pushed =
+    Option.fold
+      ~none:true
+      ~some:(fun max -> Lwt_pipe.Maybe_bounded.length st.writer.messages >= max)
+      st.outgoing_message_queue_size
+  in
+  Error_monad.dont_wait
+    (fun () ->
+      apply_fault (fun () ->
+          ignore (write_encoded_now st buf) ;
+          Lwt_result_syntax.return_unit))
+    (fun _trace -> ())
+    (fun _exn -> ()) ;
+  Ok pushed
+
+let write_now st msg =
+  let pushed =
+    Option.fold
+      ~none:true
+      ~some:(fun max -> Lwt_pipe.Maybe_bounded.length st.writer.messages >= max)
+      st.outgoing_message_queue_size
+  in
+  Error_monad.dont_wait
+    (fun () ->
+      apply_fault (fun () ->
+          ignore (write_now st msg) ;
+          Lwt_result_syntax.return_unit))
+    (fun _trace -> ())
+    (fun _exn -> ()) ;
+  Ok pushed
+
+let raw_write_sync st msg = apply_fault (fun () -> raw_write_sync st msg)
 
 let read {reader; _} =
   catch_closed_pipe (fun () -> Lwt_pipe.Maybe_bounded.pop reader.messages)
@@ -942,5 +994,5 @@ module Internal_for_tests = struct
           binary_chunks_size = 0;
         }
     in
-    {conn; reader; writer}
+    {conn; reader; writer; outgoing_message_queue_size = None}
 end
