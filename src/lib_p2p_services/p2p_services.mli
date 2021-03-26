@@ -64,6 +64,11 @@ end
 module Connections : sig
   open Tezos_rpc.Context
 
+  type msg_fault = {
+    delay_min : float;  (** minimum delay when sending a message *)
+    delay_max : float;  (** maximum delay when sending a message *)
+  }
+
   type connection_info = Connection_metadata.t P2p_connection.Info.t
 
   val list : #simple -> connection_info list tzresult Lwt.t

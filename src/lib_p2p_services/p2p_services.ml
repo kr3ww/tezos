@@ -105,6 +105,8 @@ let connect ctxt ~timeout point_id =
     ()
 
 module Connections = struct
+  type msg_fault = {delay_min : float; delay_max : float}
+
   type connection_info = Connection_metadata.t P2p_connection.Info.t
 
   let connection_info_encoding =
