@@ -44,8 +44,16 @@ You can call the hook manually on modified but not yet staged files
 to make sure an upcoming call to `git commit` will succeed:
 `./scripts/pre_commit/pre_commit.py --unstaged [--lint-only]?`
 
-You can pass "--test-itself" for the precommit to test itself. This is
-used in the CI.
+If you modify this file, execute the following commands to check the changes:
+
+```
+cd tests_python
+./pre_commit.py --test-itself
+poetry run pylint ../scripts/pre_commit/pre_commit.py
+poetry run pycodestyle ../scripts/pre_commit/pre_commit.py
+poetry run mypy ../scripts/pre_commit/pre_commit.py
+```
+
 """
 
 import os
