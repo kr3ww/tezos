@@ -1,19 +1,10 @@
-test-script-gen-genesis:
-  extends: .runtime_build_test_dependencies_template
-  stage: test
-  except:
-    - master
-    - tags@tezos/tezos
-    - /-release$/@tezos/tezos
-  before_script:
-    - cd scripts/gen-genesis
-  script:
-    - dune build gen_genesis.exe
-  interruptible: true
-
 .test_template:
-  extends: .build_template
+  extends:
+    - .image_template__runtime_build_test_dependencies_template
+    - .rules_template__always_except_master
   stage: test
+  before_script:
+    - . ./scripts/version.sh
   retry: 2
   # avoid pushing cache for testing stage
   cache:
@@ -27,6 +18,17 @@ test-script-gen-genesis:
     paths:
       - test_results
     expire_in: 1 day
+
+test-script-gen-genesis:
+  extends:
+    - .image_template__runtime_build_test_dependencies_template
+    - .rules_template__always_except_master
+  stage: test
+  before_script:
+    - cd scripts/gen-genesis
+  script:
+    - dune build gen_genesis.exe
+  interruptible: true
 
 # this section is updated using the script scripts/update_unit_test.sh
 ##BEGIN_UNITTEST##

@@ -1,10 +1,8 @@
 .build_template:
-  extends: .runtime_build_test_dependencies_template
+  extends:
+    - .image_template__runtime_build_test_dependencies_template
+    - .rules_template__always_except_master
   stage: build
-  except:
-    - master
-    - tags@tezos/tezos
-    - /-release$/@tezos/tezos
   before_script:
     - . ./scripts/version.sh
     # Load the environment poetry previously created in the docker image.
@@ -81,8 +79,9 @@ build:
     when: on_success
 
 build_arm64:
-  extends: .build_template
-  when: manual
+  extends:
+    - .build_template
+    - .rules_template__manual_except_master
   script:
     - . ./scripts/version.sh
     - dune build @all
