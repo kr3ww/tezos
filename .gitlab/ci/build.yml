@@ -23,6 +23,8 @@ misc_checks:
     - make check-python-linting
     # python checks
     - make -C tests_python typecheck
+    # check the static-build patch applies cleanly
+    - git apply packaging/build/static_libs.patch
 
 build:
   extends: .build_template
