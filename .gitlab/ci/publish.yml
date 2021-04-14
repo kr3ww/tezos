@@ -57,8 +57,8 @@ build_release:docker_arm64:
 
 .build_static_binaries_template:
   extends:
-    - image_template__runtime_build_dependencies_template
-    - rules_template__never_except_master
+    - .image_template__runtime_build_dependencies_template
+    - .rules_template__never_except_master
   stage: build_release
   before_script:
     - sudo apk --no-cache --virtual add unzip wget eudev-dev autoconf automake libtool linux-headers binutils zlib-static
@@ -85,7 +85,7 @@ build_release:static-x86_64-linux-binaries:
 build_release:static-arm64-linux-binaries:
   extends:
     - .build_static_binaries_template
-    - rules_template__never_except_master
+    - .rules_template__never_except_master
   script:
     - echo "No compression for now"
   tags:
