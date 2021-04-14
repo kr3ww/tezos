@@ -1,16 +1,6 @@
 ---
 
-include:
-  - .gitlab/ci/build.yml
-  - .gitlab/ci/unittest.yml
-  - .gitlab/ci/integration.yml
-  - .gitlab/ci/coq.yml
-  - .gitlab/ci/tezt.yml
-  - .gitlab/ci/doc.yml
-  - .gitlab/ci/opam.yml
-  - .gitlab/ci/publish.yml
-  - .gitlab/ci/coverage.yml
-  - .gitlab/ci/test-doc-scripts.yml
+# General setup
 
 variables:
   ## This value MUST be the same as `opam_repository_tag` in `scripts/version.sh`
@@ -33,8 +23,113 @@ stages:
   - test_coverage
   - publish_coverage
 
-# we specify this template here that is used in all other
-# targets in the include files. Include files cannot refer
-# to variables defined here.
-.runtime_build_test_dependencies_template:
+
+# Basic, specialised, minimal, orthogonal templates
+
+# Image templates
+.image_template__runtime_build_test_dependencies_template:
   image: ${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}
+
+.image_template__runtime_build_dependencies_template:
+  image: ${build_deps_image_name}:runtime-build-dependencies--${build_deps_image_version}
+
+.image_template__latest:
+  image: docker:latest
+
+# Rules template
+.rules_template__always_except_master:
+    rules:
+      - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: '$CI_COMMIT_TAG != null && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: $CI_COMMIT_TAG
+      - if: $CI_COMMIT_BRANCH
+      - when: on_success
+
+.rules_template__manual_except_master:
+    rules:
+      - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: '$CI_COMMIT_TAG != null && $CI_PROJECT_NAMESPACE == "tezos"'
+        when: never
+      - if: $CI_COMMIT_TAG
+      - if: $CI_COMMIT_BRANCH
+      - when: manual
+
+.rules_template__never_except_master:
+  rules:
+    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: on_success
+    - when: never
+
+.rules_template__for_documentation:
+  rules:
+    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH =~ /doc/'
+      when: on_success
+    - changes:
+        - /docs
+      when: on_success
+    - when: never
+
+.rules_template__for_opam:
+  rules:
+    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "proto-proposal"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH =~ /opam/'
+      when: on_success
+    - changes:
+        - /**/*.opam
+        - /**/dune
+        - /**/dune.inc
+        - /**/*.dune.inc
+        - /scripts/version.sh
+        - /.gitlab-ci.yml
+      when: on_success
+    - when: never
+
+.rules_template__for_release:
+  rules:
+    - if: '$CI_COMMIT_TAG && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH =~ /-release$/ && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "master" && $CI_PROJECT_NAMESPACE == "tezos"'
+      when: on_success
+    - when: never
+
+
+# Actual jobs are defined in these included files
+
+include:
+  - .gitlab/ci/build.yml
+  - .gitlab/ci/unittest.yml
+  - .gitlab/ci/integration.yml
+  - .gitlab/ci/coq.yml
+  - .gitlab/ci/tezt.yml
+  - .gitlab/ci/doc.yml
+  - .gitlab/ci/opam.yml
+  - .gitlab/ci/publish.yml
+  - .gitlab/ci/coverage.yml
+  - .gitlab/ci/test-doc-scripts.yml
+
