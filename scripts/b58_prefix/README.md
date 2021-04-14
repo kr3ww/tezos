@@ -114,3 +114,5 @@ poetry install
 poetry run pylint b58_prefix.py --disable=missing-docstring --disable=invalid-name
 poetry run pytest test_b58_prefix.py -v
 ```
+
+You must run those tests if you modify the files in this directory.
