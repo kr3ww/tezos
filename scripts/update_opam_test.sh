@@ -21,13 +21,15 @@ packages=$(echo "$packages" | LC_COLLATE=C sort)
   echo "# this section is updated using the script $(basename $script_dir)/$(basename $0)"
   echo
 
+      cat <<EOF
+opam:XX:
+  extends: .opam_template
+  parallel:
+    matrix:
+EOF
   for package in $packages; do
       cat <<EOF
-opam:$package:
-  extends: .opam_template
-  variables:
-    package: $package
-
+      - PACKAGE: $package
 EOF
   done
 
