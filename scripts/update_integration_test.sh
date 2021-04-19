@@ -36,6 +36,7 @@ EOF
                  done | grep ^tests_.*\.py | uniq | LC_COLLATE=C sort)
 
     cat >> "$tmp" <<EOF
+
 integration:${PROTO_DIR_BASE}:
   extends: .integration_python_template
   stage: test
@@ -55,9 +56,7 @@ EOF
         testname=${testname%%.py}
 
         cat >> "$tmp" <<EOF
-      - SCRIPT: "poetry run pytest "${test}" --exitfirst -s --log-dir=tmp "--junitxml=reports/${PROTO_DIR_BASE}_${testname}.xml" 2>&1 | tee "tmp/${PROTO_DIR_BASE}_${testname}.out" | tail"
-  stage: test
-
+      - SCRIPT: "poetry run pytest '${test}' --exitfirst -s --log-dir=tmp '--junitxml=reports/${PROTO_DIR_BASE}_${testname}.xml' 2>&1 | tee 'tmp/${PROTO_DIR_BASE}_${testname}.out' | tail"
 EOF
      esac
     done
@@ -65,6 +64,7 @@ EOF
 done
 
 cat >> $tmp <<EOF
+
 integration:examples:
   extends: .integration_python_template
   script:
