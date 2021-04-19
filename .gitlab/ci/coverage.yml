@@ -9,7 +9,8 @@ test_coverage:
   stage: test_coverage
   needs:
     - build
-    - unit:alltest
+    - unit:non-proto
+    - unit:alpha
   variables:
     # We exclude from coverage old protocols and code that can't be
     # instrumented because of current limitations of bisect_ppx.
