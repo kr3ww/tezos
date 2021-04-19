@@ -16,14 +16,17 @@ rm "$tmp"0*
 for PROTO_DIR in $(find tests_python/ -maxdepth 1 -mindepth 1 -iname 'tests_*' | LC_COLLATE=C sort); do
     PROTO_DIR_BASE=${PROTO_DIR##tests_python/tests_}
 
+    cat >> "$tmp" <<EOF
+EOF
+
     # Add fast python integration tests grouped in one job
     cat >> "$tmp" <<EOF
-integration:${PROTO_DIR_BASE}_batch:
+
+integration:${PROTO_DIR_BASE}_fast:
   extends: .integration_python_template
   script:
     - poetry run pytest "${PROTO_DIR##tests_python/}" --exitfirst -m "not slow" -s --log-dir=tmp "--junitxml=reports/${PROTO_DIR_BASE}_batch.xml" 2>&1 | tee "tmp/${PROTO_DIR_BASE}_batch.out" | tail
   stage: test
-
 EOF
 
     # Add slow python integration tests, one per job
@@ -32,6 +35,16 @@ EOF
                      echo "${i%%\:\:*}" ;
                  done | grep ^tests_.*\.py | uniq | LC_COLLATE=C sort)
 
+    cat >> "$tmp" <<EOF
+
+integration:${PROTO_DIR_BASE}:
+  extends: .integration_python_template
+  stage: test
+  script:
+    - poetry run pytest "tests_${PROTO_DIR_BASE}/test_\${TESTNAME}" --exitfirst -s --log-dir=tmp "--junitxml=reports/${PROTO_DIR_BASE}_\${TESTNAME}.xml" 2>&1 | tee "tmp/${PROTO_DIR_BASE}_\${TESTNAME}.out" | tail
+  parallel:
+    matrix:
+EOF
     for test in $slow_tests; do
      case "$test" in
        */multibranch/*)
@@ -43,12 +56,7 @@ EOF
         testname=${testname%%.py}
 
         cat >> "$tmp" <<EOF
-integration:${PROTO_DIR_BASE}_${testname}:
-  extends: .integration_python_template
-  script:
-    - poetry run pytest "${test}" --exitfirst -s --log-dir=tmp "--junitxml=reports/${PROTO_DIR_BASE}_${testname}.xml" 2>&1 | tee "tmp/${PROTO_DIR_BASE}_${testname}.out" | tail
-  stage: test
-
+      - TESTNAME: "${testname}"
 EOF
      esac
     done
@@ -56,6 +64,7 @@ EOF
 done
 
 cat >> $tmp <<EOF
+
 integration:examples:
   extends: .integration_python_template
   script:
