@@ -12,6 +12,7 @@
 
 misc_checks:
   extends: .build_template
+  needs: []
   script:
     # checks that all deps of opam packages are already installed
     - ./scripts/opam-check.sh
@@ -26,6 +27,7 @@ misc_checks:
 
 check_precommit_hook:
   extends: .build_template
+  needs: []
   script:
     - ./scripts/pre_commit/pre_commit.py --test-itself
     - cd tests_python
@@ -37,6 +39,7 @@ check_scripts_b58_prefix:
   # Can be changed to a python image, but using the build docker image to keep
   # in sync with the python version used for the tests
   extends: .build_template
+  needs: []
   before_script:
     - cd scripts/b58_prefix
     - poetry install
@@ -46,6 +49,7 @@ check_scripts_b58_prefix:
 
 build:
   extends: .build_template
+  needs: []
   script:
     - . ./scripts/version.sh
     # 1. Some basic sanity checks
@@ -82,6 +86,7 @@ build_arm64:
   extends:
     - .build_template
     - .rules_template__manual_except_master
+  needs: []
   script:
     - . ./scripts/version.sh
     - dune build @all
@@ -92,4 +97,3 @@ build_arm64:
       - install_root/bin/tezos-*
   tags:
     - arm64
-
