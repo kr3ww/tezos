@@ -6,6 +6,7 @@ documentation:build:
     - .rules_template__always_except_master
   interruptible: true
   stage: build
+  needs: []
   script:
     - make -C docs html
   artifacts:
@@ -18,10 +19,9 @@ documentation:linkcheck:
     - .image_template__runtime_build_test_dependencies_template
     - .rules_template__for_documentation
   stage: doc
+  needs: [documentation:build]
   before_script:
     - . ./scripts/version.sh
-  dependencies:
-    - documentation:build
   script:
     - make -C docs redirectcheck
     - make -C docs linkcheck
