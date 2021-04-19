@@ -7,6 +7,9 @@ test_coverage:
     - .image_template__runtime_build_test_dependencies_template
     - .rules_template__manual_except_master
   stage: test_coverage
+  needs:
+    - build
+    - unit:alltest
   variables:
     # We exclude from coverage old protocols and code that can't be
     # instrumented because of current limitations of bisect_ppx.
