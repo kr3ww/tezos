@@ -19,7 +19,7 @@ documentation:linkcheck:
     - .image_template__runtime_build_test_dependencies_template
     - .rules_template__for_documentation
   stage: doc
-  needs: [documentation:build]
+  needs: ["documentation:build"]
   before_script:
     - . ./scripts/version.sh
   script:

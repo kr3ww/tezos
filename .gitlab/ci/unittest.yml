@@ -3,7 +3,7 @@
     - .image_template__runtime_build_test_dependencies_template
     - .rules_template__always_except_master
   stage: test
-  needs: [build]
+  needs: ["build"]
   before_script:
     - . ./scripts/version.sh
   retry: 2
