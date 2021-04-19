@@ -3,6 +3,7 @@
     - .image_template__runtime_build_test_dependencies_template
     - .rules_template__always_except_master
   stage: test
+  needs: [build]
   before_script:
     - . ./scripts/version.sh
   retry: 2
@@ -16,6 +17,7 @@ test-script-gen-genesis:
     - .image_template__runtime_build_test_dependencies_template
     - .rules_template__always_except_master
   stage: test
+  needs: []
   before_script:
     - cd scripts/gen-genesis
   script:
