@@ -21,12 +21,12 @@ EOF
 
     # Add fast python integration tests grouped in one job
     cat >> "$tmp" <<EOF
+
 integration:${PROTO_DIR_BASE}_fast:
   extends: .integration_python_template
   script:
     - poetry run pytest "${PROTO_DIR##tests_python/}" --exitfirst -m "not slow" -s --log-dir=tmp "--junitxml=reports/${PROTO_DIR_BASE}_fast.xml" 2>&1 | tee "tmp/${PROTO_DIR_BASE}_fast.out" | tail
   stage: test
-
 EOF
 
     # Add slow python integration tests, one per job

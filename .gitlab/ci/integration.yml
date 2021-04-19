@@ -126,6 +126,7 @@ integration:008:
 
 # this section is updated using the script scripts/update_integration_test.sh
 ##BEGIN_INTEGRATION_PYTHON##
+
 integration:008_fast:
   extends: .integration_python_template
   script:
