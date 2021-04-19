@@ -130,6 +130,7 @@ workflow:
 
 include:
   - .gitlab/ci/build.yml
+  - .gitlab/ci/lints.yml
   - .gitlab/ci/unittest.yml
   - .gitlab/ci/integration.yml
   - .gitlab/ci/coq.yml
