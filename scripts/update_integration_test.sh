@@ -56,7 +56,7 @@ EOF
         testname=${testname%%.py}
 
         cat >> "$tmp" <<EOF
-      - SCRIPT: "poetry run pytest '${test}' --exitfirst -s --log-dir=tmp '--junitxml=reports/${PROTO_DIR_BASE}_${testname}.xml' 2>&1 | tee 'tmp/${PROTO_DIR_BASE}_${testname}.out' | tail"
+      - SCRIPT: "poetry run pytest \"${test}\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/${PROTO_DIR_BASE}_${testname}.xml\" 2>&1 | tee \"tmp/${PROTO_DIR_BASE}_${testname}.out\" | tail"
 EOF
      esac
     done

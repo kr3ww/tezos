@@ -130,8 +130,7 @@ integration:008_fast:
   extends: .integration_python_template
   script:
     - poetry run pytest "tests_008" --exitfirst -m "not slow" -s --log-dir=tmp "--junitxml=reports/008_fast.xml" 2>&1 | tee "tmp/008_fast.out" | tail
-  stage: test
-
+  stage: test 
 
 integration:008:
   extends: .integration_python_template
@@ -140,27 +139,26 @@ integration:008:
     - ${SCRIPT}
   parallel:
     matrix:
-      - SCRIPT: "poetry run pytest 'tests_008/test_baker_endorser.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_baker_endorser.xml' 2>&1 | tee 'tmp/008_baker_endorser.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_bootstrap.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_bootstrap.xml' 2>&1 | tee 'tmp/008_bootstrap.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_contract.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_contract.xml' 2>&1 | tee 'tmp/008_contract.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_contract_annotations.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_contract_annotations.xml' 2>&1 | tee 'tmp/008_contract_annotations.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_contract_macros.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_contract_macros.xml' 2>&1 | tee 'tmp/008_contract_macros.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_contract_onchain_opcodes.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_contract_onchain_opcodes.xml' 2>&1 | tee 'tmp/008_contract_onchain_opcodes.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_contract_opcodes.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_contract_opcodes.xml' 2>&1 | tee 'tmp/008_contract_opcodes.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_forge_block.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_forge_block.xml' 2>&1 | tee 'tmp/008_forge_block.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_many_bakers.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_many_bakers.xml' 2>&1 | tee 'tmp/008_many_bakers.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_many_nodes.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_many_nodes.xml' 2>&1 | tee 'tmp/008_many_nodes.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_mempool.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_mempool.xml' 2>&1 | tee 'tmp/008_mempool.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_multinode_snapshot.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_multinode_snapshot.xml' 2>&1 | tee 'tmp/008_multinode_snapshot.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_multinode_storage_reconstruction.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_multinode_storage_reconstruction.xml' 2>&1 | tee 'tmp/008_multinode_storage_reconstruction.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_008/test_rpc.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/008_rpc.xml' 2>&1 | tee 'tmp/008_rpc.out' | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_baker_endorser.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_baker_endorser.xml\" 2>&1 | tee \"tmp/008_baker_endorser.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_bootstrap.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_bootstrap.xml\" 2>&1 | tee \"tmp/008_bootstrap.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_contract.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_contract.xml\" 2>&1 | tee \"tmp/008_contract.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_contract_annotations.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_contract_annotations.xml\" 2>&1 | tee \"tmp/008_contract_annotations.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_contract_macros.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_contract_macros.xml\" 2>&1 | tee \"tmp/008_contract_macros.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_contract_onchain_opcodes.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_contract_onchain_opcodes.xml\" 2>&1 | tee \"tmp/008_contract_onchain_opcodes.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_contract_opcodes.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_contract_opcodes.xml\" 2>&1 | tee \"tmp/008_contract_opcodes.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_forge_block.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_forge_block.xml\" 2>&1 | tee \"tmp/008_forge_block.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_many_bakers.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_many_bakers.xml\" 2>&1 | tee \"tmp/008_many_bakers.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_many_nodes.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_many_nodes.xml\" 2>&1 | tee \"tmp/008_many_nodes.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_mempool.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_mempool.xml\" 2>&1 | tee \"tmp/008_mempool.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_multinode_snapshot.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_multinode_snapshot.xml\" 2>&1 | tee \"tmp/008_multinode_snapshot.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_multinode_storage_reconstruction.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_multinode_storage_reconstruction.xml\" 2>&1 | tee \"tmp/008_multinode_storage_reconstruction.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_008/test_rpc.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/008_rpc.xml\" 2>&1 | tee \"tmp/008_rpc.out\" | tail"
 
 integration:009_fast:
   extends: .integration_python_template
   script:
     - poetry run pytest "tests_009" --exitfirst -m "not slow" -s --log-dir=tmp "--junitxml=reports/009_fast.xml" 2>&1 | tee "tmp/009_fast.out" | tail
-  stage: test
-
+  stage: test 
 
 integration:009:
   extends: .integration_python_template
@@ -169,31 +167,30 @@ integration:009:
     - ${SCRIPT}
   parallel:
     matrix:
-      - SCRIPT: "poetry run pytest 'tests_009/test_baker_endorser.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_baker_endorser.xml' 2>&1 | tee 'tmp/009_baker_endorser.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_block_times_ideal_scenario.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_block_times_ideal_scenario.xml' 2>&1 | tee 'tmp/009_block_times_ideal_scenario.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_bootstrap.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_bootstrap.xml' 2>&1 | tee 'tmp/009_bootstrap.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_contract.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_contract.xml' 2>&1 | tee 'tmp/009_contract.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_contract_annotations.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_contract_annotations.xml' 2>&1 | tee 'tmp/009_contract_annotations.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_contract_macros.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_contract_macros.xml' 2>&1 | tee 'tmp/009_contract_macros.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_contract_onchain_opcodes.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_contract_onchain_opcodes.xml' 2>&1 | tee 'tmp/009_contract_onchain_opcodes.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_contract_opcodes.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_contract_opcodes.xml' 2>&1 | tee 'tmp/009_contract_opcodes.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_forge_block.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_forge_block.xml' 2>&1 | tee 'tmp/009_forge_block.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_many_bakers.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_many_bakers.xml' 2>&1 | tee 'tmp/009_many_bakers.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_many_nodes.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_many_nodes.xml' 2>&1 | tee 'tmp/009_many_nodes.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_mempool.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_mempool.xml' 2>&1 | tee 'tmp/009_mempool.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_multinode_snapshot.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_multinode_snapshot.xml' 2>&1 | tee 'tmp/009_multinode_snapshot.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_multinode_storage_reconstruction.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_multinode_storage_reconstruction.xml' 2>&1 | tee 'tmp/009_multinode_storage_reconstruction.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_nonce_seed_revelation.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_nonce_seed_revelation.xml' 2>&1 | tee 'tmp/009_nonce_seed_revelation.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_perf_endorsement.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_perf_endorsement.xml' 2>&1 | tee 'tmp/009_perf_endorsement.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_rpc.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_rpc.xml' 2>&1 | tee 'tmp/009_rpc.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_009/test_voting_full.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/009_voting_full.xml' 2>&1 | tee 'tmp/009_voting_full.out' | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_baker_endorser.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_baker_endorser.xml\" 2>&1 | tee \"tmp/009_baker_endorser.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_block_times_ideal_scenario.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_block_times_ideal_scenario.xml\" 2>&1 | tee \"tmp/009_block_times_ideal_scenario.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_bootstrap.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_bootstrap.xml\" 2>&1 | tee \"tmp/009_bootstrap.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_contract.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_contract.xml\" 2>&1 | tee \"tmp/009_contract.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_contract_annotations.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_contract_annotations.xml\" 2>&1 | tee \"tmp/009_contract_annotations.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_contract_macros.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_contract_macros.xml\" 2>&1 | tee \"tmp/009_contract_macros.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_contract_onchain_opcodes.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_contract_onchain_opcodes.xml\" 2>&1 | tee \"tmp/009_contract_onchain_opcodes.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_contract_opcodes.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_contract_opcodes.xml\" 2>&1 | tee \"tmp/009_contract_opcodes.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_forge_block.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_forge_block.xml\" 2>&1 | tee \"tmp/009_forge_block.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_many_bakers.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_many_bakers.xml\" 2>&1 | tee \"tmp/009_many_bakers.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_many_nodes.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_many_nodes.xml\" 2>&1 | tee \"tmp/009_many_nodes.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_mempool.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_mempool.xml\" 2>&1 | tee \"tmp/009_mempool.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_multinode_snapshot.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_multinode_snapshot.xml\" 2>&1 | tee \"tmp/009_multinode_snapshot.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_multinode_storage_reconstruction.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_multinode_storage_reconstruction.xml\" 2>&1 | tee \"tmp/009_multinode_storage_reconstruction.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_nonce_seed_revelation.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_nonce_seed_revelation.xml\" 2>&1 | tee \"tmp/009_nonce_seed_revelation.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_perf_endorsement.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_perf_endorsement.xml\" 2>&1 | tee \"tmp/009_perf_endorsement.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_rpc.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_rpc.xml\" 2>&1 | tee \"tmp/009_rpc.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_009/test_voting_full.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/009_voting_full.xml\" 2>&1 | tee \"tmp/009_voting_full.out\" | tail"
 
 integration:alpha_fast:
   extends: .integration_python_template
   script:
     - poetry run pytest "tests_alpha" --exitfirst -m "not slow" -s --log-dir=tmp "--junitxml=reports/alpha_fast.xml" 2>&1 | tee "tmp/alpha_fast.out" | tail
-  stage: test
-
+  stage: test 
 
 integration:alpha:
   extends: .integration_python_template
@@ -202,26 +199,26 @@ integration:alpha:
     - ${SCRIPT}
   parallel:
     matrix:
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_baker_endorser.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_baker_endorser.xml' 2>&1 | tee 'tmp/alpha_baker_endorser.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_block_times_ideal_scenario.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_block_times_ideal_scenario.xml' 2>&1 | tee 'tmp/alpha_block_times_ideal_scenario.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_bootstrap.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_bootstrap.xml' 2>&1 | tee 'tmp/alpha_bootstrap.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_contract.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_contract.xml' 2>&1 | tee 'tmp/alpha_contract.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_contract_annotations.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_contract_annotations.xml' 2>&1 | tee 'tmp/alpha_contract_annotations.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_contract_macros.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_contract_macros.xml' 2>&1 | tee 'tmp/alpha_contract_macros.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_contract_onchain_opcodes.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_contract_onchain_opcodes.xml' 2>&1 | tee 'tmp/alpha_contract_onchain_opcodes.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_contract_opcodes.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_contract_opcodes.xml' 2>&1 | tee 'tmp/alpha_contract_opcodes.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_forge_block.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_forge_block.xml' 2>&1 | tee 'tmp/alpha_forge_block.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_legacy_snapshots.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_legacy_snapshots.xml' 2>&1 | tee 'tmp/alpha_legacy_snapshots.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_legacy_upgrade.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_legacy_upgrade.xml' 2>&1 | tee 'tmp/alpha_legacy_upgrade.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_many_bakers.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_many_bakers.xml' 2>&1 | tee 'tmp/alpha_many_bakers.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_many_nodes.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_many_nodes.xml' 2>&1 | tee 'tmp/alpha_many_nodes.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_mempool.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_mempool.xml' 2>&1 | tee 'tmp/alpha_mempool.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_multinode_snapshot.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_multinode_snapshot.xml' 2>&1 | tee 'tmp/alpha_multinode_snapshot.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_multinode_storage_reconstruction.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_multinode_storage_reconstruction.xml' 2>&1 | tee 'tmp/alpha_multinode_storage_reconstruction.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_nonce_seed_revelation.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_nonce_seed_revelation.xml' 2>&1 | tee 'tmp/alpha_nonce_seed_revelation.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_perf_endorsement.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_perf_endorsement.xml' 2>&1 | tee 'tmp/alpha_perf_endorsement.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_rpc.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_rpc.xml' 2>&1 | tee 'tmp/alpha_rpc.out' | tail"
-      - SCRIPT: "poetry run pytest 'tests_alpha/test_voting_full.py' --exitfirst -s --log-dir=tmp '--junitxml=reports/alpha_voting_full.xml' 2>&1 | tee 'tmp/alpha_voting_full.out' | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_baker_endorser.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_baker_endorser.xml\" 2>&1 | tee \"tmp/alpha_baker_endorser.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_block_times_ideal_scenario.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_block_times_ideal_scenario.xml\" 2>&1 | tee \"tmp/alpha_block_times_ideal_scenario.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_bootstrap.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_bootstrap.xml\" 2>&1 | tee \"tmp/alpha_bootstrap.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_contract.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_contract.xml\" 2>&1 | tee \"tmp/alpha_contract.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_contract_annotations.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_contract_annotations.xml\" 2>&1 | tee \"tmp/alpha_contract_annotations.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_contract_macros.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_contract_macros.xml\" 2>&1 | tee \"tmp/alpha_contract_macros.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_contract_onchain_opcodes.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_contract_onchain_opcodes.xml\" 2>&1 | tee \"tmp/alpha_contract_onchain_opcodes.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_contract_opcodes.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_contract_opcodes.xml\" 2>&1 | tee \"tmp/alpha_contract_opcodes.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_forge_block.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_forge_block.xml\" 2>&1 | tee \"tmp/alpha_forge_block.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_legacy_snapshots.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_legacy_snapshots.xml\" 2>&1 | tee \"tmp/alpha_legacy_snapshots.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_legacy_upgrade.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_legacy_upgrade.xml\" 2>&1 | tee \"tmp/alpha_legacy_upgrade.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_many_bakers.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_many_bakers.xml\" 2>&1 | tee \"tmp/alpha_many_bakers.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_many_nodes.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_many_nodes.xml\" 2>&1 | tee \"tmp/alpha_many_nodes.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_mempool.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_mempool.xml\" 2>&1 | tee \"tmp/alpha_mempool.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_multinode_snapshot.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_multinode_snapshot.xml\" 2>&1 | tee \"tmp/alpha_multinode_snapshot.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_multinode_storage_reconstruction.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_multinode_storage_reconstruction.xml\" 2>&1 | tee \"tmp/alpha_multinode_storage_reconstruction.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_nonce_seed_revelation.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_nonce_seed_revelation.xml\" 2>&1 | tee \"tmp/alpha_nonce_seed_revelation.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_perf_endorsement.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_perf_endorsement.xml\" 2>&1 | tee \"tmp/alpha_perf_endorsement.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_rpc.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_rpc.xml\" 2>&1 | tee \"tmp/alpha_rpc.out\" | tail"
+      - SCRIPT: "poetry run pytest \"tests_alpha/test_voting_full.py\" --exitfirst -s --log-dir=tmp \"--junitxml=reports/alpha_voting_full.xml\" 2>&1 | tee \"tmp/alpha_voting_full.out\" | tail"
   stage: test
 
 integration:examples:
