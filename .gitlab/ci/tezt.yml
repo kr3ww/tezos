@@ -1,29 +1,14 @@
 # We use `scripts/run-tezt-tests-ci.sh` to split the Tezt tests into ranges:
 
-tezt:run-1-33:
+tezt:run:
+  parallel:
+    matrix:
+      - RANGE: "1 33"
+      - RANGE: "34 66"
+      - RANGE: "67"
   extends: .integration_template
   script:
-    - sh scripts/run-tezt-tests-ci.sh 1 33
-  artifacts:
-    paths:
-      - tezt.log
-    expire_in: 1 day
-    when: on_failure
-
-tezt:run-34-66:
-  extends: .integration_template
-  script:
-    - sh scripts/run-tezt-tests-ci.sh 34 66
-  artifacts:
-    paths:
-      - tezt.log
-    expire_in: 1 day
-    when: on_failure
-
-tezt:run-67-end:
-  extends: .integration_template
-  script:
-    - sh scripts/run-tezt-tests-ci.sh 67
+    - sh scripts/run-tezt-tests-ci.sh $RANGE
   artifacts:
     paths:
       - tezt.log
