@@ -193,7 +193,7 @@ let check_dupable_comparable_ty : type a. a comparable_ty -> unit = function
   | Pair_t _ | Or_t _ | Option_t _ ->
       ()
 
-let check_dupable_ty ctxt loc ty =
+let check_dupable_ty ctxt ~legacy loc ty =
   let open Result_syntax in
   let rec aux : type a ac. location -> (a, ac) ty -> (unit, error) Gas_monad.t =
    fun loc ty ->
@@ -213,7 +213,8 @@ let check_dupable_ty ctxt loc ty =
     | Address_t -> return_unit
     | Bool_t -> return_unit
     | Contract_t _ -> return_unit
-    | Operation_t -> return_unit
+    | Operation_t ->
+        if legacy then return_unit else fail @@ Unexpected_operation loc
     | Chain_id_t -> return_unit
     | Never_t -> return_unit
     | Bls12_381_g1_t -> return_unit
@@ -2885,7 +2886,7 @@ and parse_instr :
           (fun () ->
             let t = serialize_ty_for_error v in
             Non_dupable_type (loc, t))
-          (check_dupable_ty ctxt loc v)
+          (check_dupable_ty ctxt ~legacy loc v)
       in
       let dup = {apply = (fun k -> IDup (loc, k))} in
       typed ctxt loc dup (Item_t (v, stack))
@@ -2920,7 +2921,7 @@ and parse_instr :
           (fun () ->
             let t = serialize_ty_for_error after_ty in
             Non_dupable_type (loc, t))
-          (check_dupable_ty ctxt loc after_ty)
+          (check_dupable_ty ctxt ~legacy loc after_ty)
       in
       let dupn = {apply = (fun k -> IDup_n (loc, n, witness, k))} in
       typed ctxt loc dupn (Item_t (after_ty, stack_ty))
