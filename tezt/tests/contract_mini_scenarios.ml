@@ -32,30 +32,6 @@
 *)
 let team = Tag.layer1
 
-let test_replay client ~protocol =
-  Log.info "Replay 'originate'" ;
-  let* _alias, contract =
-    Client.originate_contract_at
-      ~amount:Tez.zero
-      ~src:Constant.bootstrap1.alias
-      ~init:"Unit"
-      ~burn_cap:Tez.one
-      client
-      ["mini_scenarios"; "replay"]
-      protocol
-  in
-  Log.info "Replay transfer fail" ;
-  let* () =
-    Client.spawn_transfer
-      ~amount:(Tez.of_int 10)
-      ~giver:"bootstrap1"
-      ~receiver:contract
-      ~arg:"Unit"
-      client
-    |> Process.check_error ~msg:(rex "Internal operation replay attempt")
-  in
-  unit
-
 let check_balance ~__LOC__ ~account client ~amount =
   let* contract_balance = Client.get_balance_for ~account client in
   Check.(contract_balance = Tez.of_int amount)
@@ -496,7 +472,6 @@ let register ~protocols =
         protocols)
     [
       ("test create contract balance", test_create_contract);
-      ("test replay", test_replay);
       ("test default account originate and transfer", test_default_account);
       ("test preimage and signature", test_preimage_and_signature);
       ("test vote for delegate", test_vote_for_delegate);

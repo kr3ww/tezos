@@ -1,0 +1,11 @@
+parameter unit;
+storage unit;
+code {
+       CAR;
+       SOURCE;
+       CONTRACT unit; ASSERT_SOME;
+       PUSH mutez 100000000;
+       UNIT;
+       TRANSFER_TOKENS; DUP; DROP;
+       NIL operation; SWAP; CONS; PAIR
+     }

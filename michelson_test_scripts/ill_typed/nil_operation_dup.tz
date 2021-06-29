@@ -1,0 +1,7 @@
+# Tests that the (list operation) type is not duplicable.  See also
+# operation_dup.tz for the duplicability test of the (operation) type.
+parameter unit;
+storage unit;
+code {
+       CAR; NIL operation; DUP; DROP; PAIR
+     }

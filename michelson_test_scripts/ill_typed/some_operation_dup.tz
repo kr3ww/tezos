@@ -1,0 +1,14 @@
+# Same as operation_dup.tz but tests the duplicability of
+# (option operation) instead of (operation).
+# See also none_operation_dup.tz for the None case.
+parameter unit;
+storage unit;
+code {
+       CAR;
+       SOURCE;
+       CONTRACT unit; ASSERT_SOME;
+       PUSH mutez 100000000;
+       UNIT;
+       TRANSFER_TOKENS; SOME; DUP; DROP 2;
+       NIL operation; PAIR
+     }

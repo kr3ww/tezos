@@ -1,0 +1,12 @@
+# Same as some_operation_dup.tz but testing pairs instead of options
+parameter unit;
+storage unit;
+code {
+       UNPAIR;
+       SOURCE;
+       CONTRACT unit; ASSERT_SOME;
+       PUSH mutez 100000000;
+       UNIT;
+       TRANSFER_TOKENS; PAIR; DUP; DROP 2;
+       NIL operation; PAIR
+     }
