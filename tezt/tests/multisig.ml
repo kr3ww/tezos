@@ -531,14 +531,6 @@ let test_multisig ~sig_algs ~supports protocols =
           bootstrap2_address
           bootstrap3_address
       in
-      let* lambda =
-        Client.normalize_data
-          ~data:("text:" ^ lambda)
-            (* Force 'text' to avoid the client attempting read the lambda as a path *)
-          ~typ:"lambda unit (list operation)"
-          ~mode:Client.Optimized
-          client
-      in
       let prepare_lambda () =
         Client.spawn_prepare_multisig_transaction_run_lambda
           ~multisig
