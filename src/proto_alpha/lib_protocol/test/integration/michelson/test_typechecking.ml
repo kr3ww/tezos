@@ -117,7 +117,7 @@ let test_context_with_nat_nat_big_map () =
         (Update {init; updates = []});
     ]
   in
-  let*@ ctxt =
+  let*@ ctxt, _size_diff =
     Contract.update_script_storage ctxt originated nat_ty_expr (Some diffs)
   in
   return (ctxt, id)

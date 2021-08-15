@@ -228,7 +228,7 @@ let new_big_map ctxt contract ~key_type ~value_type entries =
   let open Lwt_result_wrap_syntax in
   let* alloc, big_map_id, ctxt = setup ctxt ~key_type ~value_type entries in
   let storage = Expr.from_string "{}" in
-  let*@ ctxt =
+  let*@ ctxt, _size_diff =
     Contract.update_script_storage ctxt contract storage (Some [alloc])
   in
   return (big_map_id, ctxt)

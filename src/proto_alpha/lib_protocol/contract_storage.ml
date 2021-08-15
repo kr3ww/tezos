@@ -623,10 +623,10 @@ let update_script_storage c contract_hash storage lazy_storage_diff =
   in
   let* c, size_diff = Storage.Contract.Storage.update c contract storage in
   let* previous_size = Storage.Contract.Used_storage_space.get c contract in
-  let new_size =
-    Z.add previous_size (Z.add lazy_storage_size_diff (Z.of_int size_diff))
-  in
-  Storage.Contract.Used_storage_space.update c contract new_size
+  let size_diff = Z.of_int size_diff in
+  let new_size = Z.add previous_size (Z.add lazy_storage_size_diff size_diff) in
+  let* c = Storage.Contract.Used_storage_space.update c contract new_size in
+  return (c, size_diff)
 
 let spend_from_balance contract balance amount =
   record_trace

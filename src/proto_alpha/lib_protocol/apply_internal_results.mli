@@ -85,6 +85,7 @@ type successful_transaction_result =
       originated_contracts : Contract_hash.t list;
       consumed_gas : Gas.Arith.fp;
       storage_size : Z.t;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
       allocated_destination_contract : bool;
     }
@@ -96,6 +97,7 @@ type successful_transaction_result =
       ticket_hash : Ticket_hash.t;
       balance_updates : Receipt.balance_updates;
       consumed_gas : Gas.Arith.fp;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
     }
 
@@ -106,6 +108,7 @@ type successful_origination_result = {
   originated_contracts : Contract_hash.t list;
   consumed_gas : Gas.Arith.fp;
   storage_size : Z.t;
+  storage_size_diff : Z.t;
   paid_storage_size_diff : Z.t;
 }
 

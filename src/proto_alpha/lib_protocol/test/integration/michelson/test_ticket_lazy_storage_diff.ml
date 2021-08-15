@@ -154,7 +154,7 @@ let new_big_map ctxt contract ~key_type ~value_type entries =
     @@ List.map (fun (k, v) -> (k, Some v)) entries
   in
   let storage = Expr.from_string "{}" in
-  let*@ ctxt =
+  let*@ ctxt, _size_diff =
     Contract.update_script_storage ctxt contract storage (Some [alloc])
   in
   return (big_map_id, ctxt)

@@ -308,15 +308,18 @@ open Apply_internal_results
 let update_script_storage_and_ticket_balances ctxt ~self_contract storage
     lazy_storage_diff ticket_diffs operations =
   let open Lwt_result_syntax in
-  let* ctxt =
+  let* ctxt, contract_storage_size_diff =
     Contract.update_script_storage ctxt self_contract storage lazy_storage_diff
   in
   let self_contract = Contract.Originated self_contract in
-  Ticket_accounting.update_ticket_balances
-    ctxt
-    ~self_contract
-    ~ticket_diffs
-    operations
+  let+ ticket_storage_size_diff, ctxt =
+    Ticket_accounting.update_ticket_balances
+      ctxt
+      ~self_contract
+      ~ticket_diffs
+      operations
+  in
+  (ticket_storage_size_diff, contract_storage_size_diff, ctxt)
 
 let apply_delegation ~ctxt ~(sender : Contract.t) ~delegate ~before_operation =
   let open Lwt_result_syntax in
@@ -369,6 +372,7 @@ let apply_transaction_to_implicit ~ctxt ~sender ~amount ~pkh ~before_operation =
         originated_contracts = [];
         consumed_gas = Gas.consumed ~since:before_operation ~until:ctxt;
         storage_size = Z.zero;
+        storage_size_diff = Z.zero;
         paid_storage_size_diff = Z.zero;
         allocated_destination_contract = not already_allocated;
       }
@@ -424,6 +428,7 @@ let apply_stake ~ctxt ~sender ~amount ~destination ~before_operation =
             originated_contracts = [];
             consumed_gas = Gas.consumed ~since:before_operation ~until:ctxt;
             storage_size = Z.zero;
+            storage_size_diff = Z.zero;
             paid_storage_size_diff = Z.zero;
             allocated_destination_contract;
           }
@@ -456,6 +461,7 @@ let apply_unstake ~ctxt ~sender ~amount ~destination ~before_operation =
             originated_contracts = [];
             consumed_gas = Gas.consumed ~since:before_operation ~until:ctxt;
             storage_size = Z.zero;
+            storage_size_diff = Z.zero;
             paid_storage_size_diff = Z.zero;
             allocated_destination_contract = false;
           }
@@ -487,6 +493,7 @@ let apply_finalize_unstake ~ctxt ~sender ~amount ~destination ~before_operation
         originated_contracts = [];
         consumed_gas = Gas.consumed ~since:before_operation ~until:ctxt;
         storage_size = Z.zero;
+        storage_size_diff = Z.zero;
         paid_storage_size_diff = Z.zero;
         allocated_destination_contract = not already_allocated;
       }
@@ -523,6 +530,7 @@ let apply_set_delegate_parameters ~ctxt ~sender ~destination
         originated_contracts = [];
         consumed_gas = Gas.consumed ~since:before_operation ~until:ctxt;
         storage_size = Z.zero;
+        storage_size_diff = Z.zero;
         paid_storage_size_diff = Z.zero;
         allocated_destination_contract = false;
       }
@@ -580,6 +588,7 @@ let apply_transaction_to_implicit_with_ticket ~sender ~destination ~ty ~ticket
           originated_contracts = [];
           consumed_gas = Gas.consumed ~since:before_operation ~until:ctxt;
           storage_size = Z.zero;
+          storage_size_diff = Z.zero;
           paid_storage_size_diff = Z.zero;
           allocated_destination_contract = not already_allocated;
         },
@@ -638,7 +647,7 @@ let apply_transaction_to_smart_contract ~ctxt ~sender ~contract_hash ~amount
       ~entrypoint
       ~internal
   in
-  let* ticket_table_size_diff, ctxt =
+  let* ticket_table_size_diff, contract_storage_size_diff, ctxt =
     update_script_storage_and_ticket_balances
       ctxt
       ~self_contract:contract_hash
@@ -679,6 +688,8 @@ let apply_transaction_to_smart_contract ~ctxt ~sender ~contract_hash ~amount
         originated_contracts;
         consumed_gas = Gas.consumed ~since:before_operation ~until:ctxt;
         storage_size = new_size;
+        storage_size_diff =
+          Z.add ticket_table_size_diff contract_storage_size_diff;
         paid_storage_size_diff =
           Z.(
             add
@@ -745,6 +756,7 @@ let apply_origination ~ctxt ~storage_type ~storage ~unparsed_code
       originated_contracts = [contract_hash];
       consumed_gas = Gas.consumed ~since:before_operation ~until:ctxt;
       storage_size = size;
+      storage_size_diff = size;
       paid_storage_size_diff;
     }
   in
@@ -1218,7 +1230,7 @@ let apply_manager_operation :
                 ~ty
                 ctxt
             in
-            let* ctxt, paid_storage_size_diff =
+            let* ctxt, storage_size_diff =
               Ticket_transfer.transfer_ticket
                 ctxt
                 ~sender:(Contract source_contract)
@@ -1254,7 +1266,8 @@ let apply_manager_operation :
                     ticket_receipt;
                     consumed_gas =
                       Gas.consumed ~since:ctxt_before_op ~until:ctxt;
-                    paid_storage_size_diff;
+                    storage_size_diff;
+                    paid_storage_size_diff = storage_size_diff;
                   },
                 [] )
         | Originated destination_hash ->
@@ -1270,7 +1283,7 @@ let apply_manager_operation :
                 ~amount
                 ctxt
             in
-            let* ctxt, paid_storage_size_diff =
+            let* ctxt, storage_size_diff =
               Ticket_transfer.transfer_ticket
                 ctxt
                 ~sender:(Contract source_contract)
@@ -1306,7 +1319,8 @@ let apply_manager_operation :
                     ticket_receipt;
                     consumed_gas =
                       Gas.consumed ~since:ctxt_before_op ~until:ctxt;
-                    paid_storage_size_diff;
+                    storage_size_diff;
+                    paid_storage_size_diff = storage_size_diff;
                   },
                 [op] ))
     | Origination {delegate; script; credit} ->
@@ -1554,7 +1568,8 @@ let apply_manager_operation :
     | Sc_rollup_execute_outbox_message
         {rollup; cemented_commitment; output_proof} ->
         let+ ( {
-                 Sc_rollup_operations.paid_storage_size_diff;
+                 Sc_rollup_operations.storage_size_diff;
+                 paid_storage_size_diff;
                  ticket_receipt;
                  whitelist_update;
                  operations;
@@ -1570,6 +1585,7 @@ let apply_manager_operation :
         let result =
           Sc_rollup_execute_outbox_message_result
             {
+              storage_size_diff;
               paid_storage_size_diff;
               ticket_receipt;
               whitelist_update;
@@ -1678,6 +1694,7 @@ let burn_transaction_storage_fees ctxt trr ~storage_limit ~payer =
               originated_contracts = payload.originated_contracts;
               consumed_gas = payload.consumed_gas;
               storage_size = payload.storage_size;
+              storage_size_diff = payload.storage_size_diff;
               paid_storage_size_diff = payload.paid_storage_size_diff;
               allocated_destination_contract =
                 payload.allocated_destination_contract;
@@ -1701,6 +1718,7 @@ let burn_origination_storage_fees ctxt
       originated_contracts;
       consumed_gas;
       storage_size;
+      storage_size_diff;
       paid_storage_size_diff;
     } ~storage_limit ~payer =
   let open Lwt_result_syntax in
@@ -1721,6 +1739,7 @@ let burn_origination_storage_fees ctxt
         originated_contracts;
         consumed_gas;
         storage_size;
+        storage_size_diff;
         paid_storage_size_diff;
       } )
 
@@ -2689,7 +2708,7 @@ let apply_liquidity_baking_subsidy ctxt ~per_block_vote =
                 return (backtracking_ctxt, [])
             | [] ->
                 (* update CPMM storage *)
-                let* ticket_table_size_diff, ctxt =
+                let* ticket_table_size_diff, contract_storage_size_diff, ctxt =
                   update_script_storage_and_ticket_balances
                     ctxt
                     ~self_contract:liquidity_baking_cpmm_contract_hash
@@ -2735,6 +2754,10 @@ let apply_liquidity_baking_subsidy ctxt ~per_block_vote =
                          originated_contracts = [];
                          consumed_gas;
                          storage_size = new_size;
+                         storage_size_diff =
+                           Z.add
+                             ticket_table_size_diff
+                             contract_storage_size_diff;
                          paid_storage_size_diff =
                            Z.add paid_storage_size_diff ticket_paid_storage_diff;
                          allocated_destination_contract = false;

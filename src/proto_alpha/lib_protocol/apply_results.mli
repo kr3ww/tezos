@@ -181,6 +181,7 @@ and _ successful_manager_operation_result =
       balance_updates : Receipt.balance_updates;
       ticket_receipt : Ticket_receipt.t;
       consumed_gas : Gas.Arith.fp;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
     }
       -> Kind.transfer_ticket successful_manager_operation_result
@@ -231,6 +232,7 @@ and _ successful_manager_operation_result =
       ticket_receipt : Ticket_receipt.t;
       whitelist_update : Sc_rollup.Whitelist.update option;
       consumed_gas : Gas.Arith.fp;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
     }
       -> Kind.sc_rollup_execute_outbox_message
@@ -252,12 +254,14 @@ and _ successful_manager_operation_result =
   | Zk_rollup_publish_result : {
       balance_updates : Receipt.balance_updates;
       consumed_gas : Gas.Arith.fp;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
     }
       -> Kind.zk_rollup_publish successful_manager_operation_result
   | Zk_rollup_update_result : {
       balance_updates : Receipt.balance_updates;
       consumed_gas : Gas.Arith.fp;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
     }
       -> Kind.zk_rollup_update successful_manager_operation_result

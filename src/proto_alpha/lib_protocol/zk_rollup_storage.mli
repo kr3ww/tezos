@@ -77,9 +77,10 @@ val originate :
   init_state:Zk_rollup_state_repr.t ->
   (Raw_context.t * Zk_rollup_repr.t * Z.t) tzresult Lwt.t
 
-(** [add_to_pending context rollup operations] appends to the
-    ZK [rollup]'s pending list a list of L2 [operations].
-    Returns the new context alongside the size of the new operations.
+(** [add_to_pending context rollup operations] appends to the ZK
+    [rollup]'s pending list a list of L2 [operations].  Returns the
+    new context alongside the size of the new operations (paid and
+    used).
 
     May fail with:
     {ul
@@ -93,7 +94,7 @@ val add_to_pending :
   Raw_context.t ->
   Zk_rollup_repr.t ->
   (Zk_rollup_operation_repr.t * Ticket_hash_repr.t option) list ->
-  (Raw_context.t * Z.t) tzresult Lwt.t
+  (Raw_context.t * Z.t * Z.t) tzresult Lwt.t
 
 (** [get_pending_length context rollup] returns the length of a
     ZK [rollup]'s pending list.

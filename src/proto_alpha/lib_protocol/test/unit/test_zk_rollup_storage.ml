@@ -127,13 +127,17 @@ module Raw_context_tests = struct
           }
     in
     (* Append first operation *)
-    let*@ ctx, _size = Zk_rollup_storage.add_to_pending ctx rollup [op] in
+    let*@ ctx, _size, _paid_size =
+      Zk_rollup_storage.add_to_pending ctx rollup [op]
+    in
     let*@ ctx, pending = Storage.Zk_rollup.Pending_list.get ctx rollup in
     assert (Helpers.pending_length pending = 1) ;
     let* ctx, ops = Helpers.get_pending_list ctx rollup pending in
     assert (List.length ops = 1) ;
     (* Append second operation *)
-    let*@ ctx, _size = Zk_rollup_storage.add_to_pending ctx rollup [op] in
+    let*@ ctx, _size, _paid_size =
+      Zk_rollup_storage.add_to_pending ctx rollup [op]
+    in
     let*@ ctx, pending = Storage.Zk_rollup.Pending_list.get ctx rollup in
     let* _ctx, ops = Helpers.get_pending_list ctx rollup pending in
     assert (Helpers.pending_length pending = 2) ;
@@ -156,7 +160,9 @@ module Raw_context_tests = struct
           }
     in
     (* Append first operation *)
-    let*@ ctx, _size = Zk_rollup_storage.add_to_pending ctx rollup [op] in
+    let*@ ctx, _size, _paid_size =
+      Zk_rollup_storage.add_to_pending ctx rollup [op]
+    in
     let*@ ctx, pending = Storage.Zk_rollup.Pending_list.get ctx rollup in
     assert (Helpers.pending_length pending = 1) ;
     let* ctx, ops = Helpers.get_pending_list ctx rollup pending in
@@ -203,7 +209,9 @@ module Raw_context_tests = struct
             payload = [|Bls12_381.Fr.one|];
           }
     in
-    let*@ ctx, _size = Zk_rollup_storage.add_to_pending ctx rollup [op; op] in
+    let*@ ctx, _size, _paid_size =
+      Zk_rollup_storage.add_to_pending ctx rollup [op; op]
+    in
     let*@ _ctx, prefix = Zk_rollup_storage.get_prefix ctx rollup 1 in
     assert (List.length prefix = 1) ;
     return_unit
@@ -225,7 +233,9 @@ module Raw_context_tests = struct
           }
     in
     (* Initialise the pending list with 2 operations *)
-    let*@ ctx, _size = Zk_rollup_storage.add_to_pending ctx rollup [op; op] in
+    let*@ ctx, _size, _paid_size =
+      Zk_rollup_storage.add_to_pending ctx rollup [op; op]
+    in
     (* Check that retrieving too many ops returns an error *)
     let*!@ e = Zk_rollup_storage.get_prefix ctx rollup 3 in
     let* () =
@@ -272,7 +282,9 @@ module Raw_context_tests = struct
           }
     in
     (* Populate rollup with 2 ops *)
-    let*@ ctx, _size = Zk_rollup_storage.add_to_pending ctx rollup [op; op] in
+    let*@ ctx, _size, _paid_size =
+      Zk_rollup_storage.add_to_pending ctx rollup [op; op]
+    in
     let*@ ctx, acc = Storage.Zk_rollup.Account.get ctx rollup in
     (* Processing first pending op *)
     let*@ ctx =
@@ -309,7 +321,9 @@ module Raw_context_tests = struct
           }
     in
     (* Populate rollup with 2 ops *)
-    let*@ ctx, _size = Zk_rollup_storage.add_to_pending ctx rollup [op; op] in
+    let*@ ctx, _size, _paid_size =
+      Zk_rollup_storage.add_to_pending ctx rollup [op; op]
+    in
     let*@ ctx, acc = Storage.Zk_rollup.Account.get ctx rollup in
     (* Processing too many ops *)
     let*!@ e =

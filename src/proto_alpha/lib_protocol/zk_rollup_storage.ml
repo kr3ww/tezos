@@ -181,7 +181,8 @@ let add_to_pending ctxt rollup ops =
   *)
   let* ctxt, _diff_acc = Storage.Zk_rollup.Account.update ctxt rollup acc in
   let* ctxt, _diff_pl = Storage.Zk_rollup.Pending_list.update ctxt rollup pl in
-  return (ctxt, l2_operations_storage_space_to_pay)
+  return
+    (ctxt, l2_operations_storage_space_to_pay, used_l2_operations_storage_space)
 
 let pending_length =
   let open Zk_rollup_repr in

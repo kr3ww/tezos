@@ -1622,6 +1622,7 @@ let test_execute_message_override_applied_messages_slot () =
                ticket_receipt = _;
                whitelist_update = _;
                paid_storage_size_diff;
+               storage_size_diff = _;
              },
            incr ) =
       execute_outbox_message_without_proof_validation

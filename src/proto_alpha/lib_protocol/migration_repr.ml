@@ -27,6 +27,7 @@ type origination_result = {
   balance_updates : Receipt_repr.balance_updates;
   originated_contracts : Contract_hash.t list;
   storage_size : Z.t;
+  storage_size_diff : Z.t;
   paid_storage_size_diff : Z.t;
 }
 
@@ -39,27 +40,32 @@ let origination_result_list_encoding =
                  balance_updates;
                  originated_contracts;
                  storage_size;
+                 storage_size_diff;
                  paid_storage_size_diff;
                } ->
             ( balance_updates,
               originated_contracts,
               storage_size,
+              storage_size_diff,
               paid_storage_size_diff ))
           (fun ( balance_updates,
                  originated_contracts,
                  storage_size,
+                 storage_size_diff,
                  paid_storage_size_diff ) ->
             {
               balance_updates;
               originated_contracts;
               storage_size;
+              storage_size_diff;
               paid_storage_size_diff;
             })
-          (obj4
+          (obj5
              (dft "balance_updates" Receipt_repr.balance_updates_encoding [])
              (dft
                 "originated_contracts"
                 (list Contract_repr.originated_encoding)
                 [])
              (dft "storage_size" z Z.zero)
+             (dft "storage_size_diff" z Z.zero)
              (dft "paid_storage_size_diff" z Z.zero)))

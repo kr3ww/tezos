@@ -51,7 +51,7 @@ let make_big_map block ~source ~key_type ~value_type key_values =
       ([], ctxt)
       key_values
   in
-  let*@ ctxt =
+  let*@ ctxt, _size_diff =
     Contract.update_script_storage
       ctxt
       originated
