@@ -1,4 +1,5 @@
 #! /usr/bin/env bash
+# REMOVEME: add line for test
 # Test the different Tezos installation scenarios documented in howtoget.rst.
 #
 # The scenarios are implemented by separate scripts, which are both:
