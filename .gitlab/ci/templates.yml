@@ -99,13 +99,13 @@ variables:
       when: never
     - if: '$CI_COMMIT_BRANCH == $TEZOS_DEFAULT_BRANCH && $CI_PROJECT_NAMESPACE == $TEZOS_DEFAULT_NAMESPACE'
       when: never
-    - if: '$CI_COMMIT_BRANCH =~ /doc/ || $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /doc/'
-      when: always
     # Run when there is label on the merge request.
     - if: '$CI_MERGE_REQUEST_LABELS =~ /(?:^|[,])ci--docs(?:$|[,])/'
       when: always
+    - if: '$CI_COMMIT_BRANCH =~ /-doc$/ || $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /-doc$/'
+      when: manual
     - changes:
-        - /docs
+        - /docs/introduction
       when: always
     - when: never
 
