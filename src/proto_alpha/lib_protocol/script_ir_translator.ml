@@ -193,6 +193,10 @@ let check_dupable_comparable_ty : type a. a comparable_ty -> unit = function
   | Pair_t _ | Or_t _ | Option_t _ ->
       ()
 
+(* A dupable (aka duplicable) type is a type whose values can be duplicated
+   using the DUP instruction. Tickets (and all data containers that can
+   contain tickets) are not duplicable. Operations are only duplicable in
+   legacy mode. *)
 let check_dupable_ty ctxt ~legacy loc ty =
   let open Result_syntax in
   let rec aux : type a ac. location -> (a, ac) ty -> (unit, error) Gas_monad.t =
