@@ -1,0 +1,18 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(env (_ (env-vars (NODE_PRELOAD hacl-wasm,ocaml-bls12-381,secp256k1-wasm))))
+
+(executable
+ (name tezos_js)
+ (modes js)
+ (libraries
+  digestif.ocaml
+  tezos-client-alpha
+  tezos-protocol-environment)
+ (js_of_ocaml))
+
+(rule
+ (alias runtest_js)
+ (package tezos-js)
+ (action (run node %{dep:./tezos_js.bc.js})))

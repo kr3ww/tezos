@@ -109,6 +109,9 @@ let digestif = external_lib ~js_compatible:true "digestif" V.(at_least "0.7.3")
 
 let digestif_c = external_sublib digestif "digestif.c"
 
+let digestif_ocaml =
+  external_sublib ~js_compatible:true digestif "digestif.ocaml"
+
 let dune_configurator = external_lib "dune-configurator" V.True
 
 let dynlink = external_lib "dynlink" V.True ~opam:""
@@ -3527,6 +3530,7 @@ include Tezos_raw_protocol_%s.Main
         (sf "tezos-client-%s" name_dash)
         ~path:(sf "src/proto_%s/lib_client" name_underscore)
         ~synopsis:"Tezos/Protocol: protocol specific library for `tezos-client`"
+        ~js_compatible:N.(number >= 014)
         ~deps:
           [
             tezos_base |> open_ ~m:"TzPervasives"
@@ -4791,6 +4795,17 @@ let _tezos_tps_evaluation =
     ~preprocessor_deps:[File "./sql/get_all_operations.sql"]
     ~static:false
     ~release:false
+
+let _tezos_lib_js =
+  test
+    "tezos_js"
+    ~synopsis:"Tezos: tests for compilation to js"
+    ~path:"src/lib_js"
+    ~opam:"tezos-js"
+    ~deps:
+      [digestif_ocaml; Protocol.(client_exn alpha); tezos_protocol_environment]
+    ~modes:[JS]
+    ~js_compatible:true
 
 (* For now we don't generate the following *)
 let exclude filename =

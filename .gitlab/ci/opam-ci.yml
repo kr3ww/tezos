@@ -491,6 +491,11 @@ opam:tezos-injector-alpha:
   variables:
     package: tezos-injector-alpha
 
+opam:tezos-js:
+  extends: .opam_template
+  variables:
+    package: tezos-js
+
 opam:tezos-lwt-result-stdlib:
   extends: .opam_template
   variables:
