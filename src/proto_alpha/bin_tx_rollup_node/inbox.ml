@@ -27,8 +27,17 @@
 
 open Protocol.Alpha_context
 
+type message_result =
+  | Interpreted of Tx_rollup_l2_apply.Message_result.t
+  | Discarded of tztrace
+
+type inbox_message = {
+  message : Tx_rollup_message.t;
+  context_hash : Protocol.Tx_rollup_l2_context_hash.t;
+}
+
 type t = {
-  contents : Tx_rollup_message.t list;
+  contents : inbox_message list;
   cumulated_size : int;
   hash : Tx_rollup_inbox.hash;
 }
@@ -42,20 +51,38 @@ let pp fmt {contents; cumulated_size; hash} =
     Tx_rollup_inbox.pp_hash
     hash
 
+let message_result_encoding =
+  let open Data_encoding in
+  (* FIXME/TORU Dummy value, use actual encoding *)
+  conv (fun _ -> ()) (fun () -> Discarded []) unit
+
+let inbox_message_encoding =
+  let open Data_encoding in
+  conv
+    (fun {message; context_hash} -> (message, context_hash))
+    (fun (message, context_hash) -> {message; context_hash})
+    (obj2
+       (req "message" Tx_rollup_message.encoding)
+       (req "context_hash" Protocol.Tx_rollup_l2_context_hash.encoding))
+
 let encoding =
   let open Data_encoding in
   conv
     (fun {contents; cumulated_size; hash} -> (contents, cumulated_size, hash))
     (fun (contents, cumulated_size, hash) -> {contents; cumulated_size; hash})
     (obj3
-       (req "contents" @@ list Tx_rollup_message.encoding)
+       (req "contents" @@ list inbox_message_encoding)
        (req "cumulated_size" int31)
        (req "hash" Tx_rollup_inbox.hash_encoding))
 
+let to_protocol_contents contents =
+  List.map
+    (fun {message; _} -> Tx_rollup_message.hash_uncarbonated message)
+    contents
+
 let to_protocol_inbox {contents; cumulated_size; hash} =
   Tx_rollup_inbox.
-    {
-      contents = List.map Tx_rollup_message.hash_uncarbonated contents;
-      cumulated_size;
-      hash;
-    }
+    {contents = to_protocol_contents contents; cumulated_size; hash}
+
+let hash_contents contents =
+  Tx_rollup_inbox.hash_inbox @@ List.map (fun {message; _} -> message) contents

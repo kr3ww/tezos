@@ -30,10 +30,24 @@
 
 open Protocol.Alpha_context
 
+(** Result of application of an inbox message *)
+type message_result =
+  | Interpreted of Tx_rollup_l2_apply.Message_result.t
+      (** The message was interpreted by the rollup node but may have failed *)
+  | Discarded of tztrace
+      (** The message was discarded because it could not be interpreted *)
+
+(** Type of inbox message with the context hash resulting from the application
+    of the message *)
+type inbox_message = {
+  message : Tx_rollup_message.t;
+  context_hash : Protocol.Tx_rollup_l2_context_hash.t;
+}
+
 (** The type representing an inbox whose contents are the messages and not the
     hashed messages. *)
 type t = {
-  contents : Tx_rollup_message.t list;
+  contents : inbox_message list;
   cumulated_size : int;
   hash : Tx_rollup_inbox.hash;
 }
@@ -44,4 +58,9 @@ val to_protocol_inbox : t -> Tx_rollup_inbox.t
 
 val pp : Format.formatter -> t -> unit
 
+val inbox_message_encoding : inbox_message Data_encoding.t
+
 val encoding : t Data_encoding.t
+
+(** Hash contents of inbox. This gives the inbox has. *)
+val hash_contents : inbox_message list -> Tx_rollup_inbox.hash
