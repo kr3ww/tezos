@@ -56,3 +56,10 @@ type error += Tx_rollup_unable_to_write_configuration_file of string
 (** Error issued when the Tezos node is not in a valid history_mode. *)
 type error +=
   | Tx_rollup_invalid_history_mode of Tezos_shell_services.History_mode.t
+
+(** Error issued when the Tx rollup node has the wrong context version. *)
+type error +=
+  | Tx_rollup_unsupported_context_version of {
+      current : Protocol.Tx_rollup_l2_context_hash.Version.t;
+      expected : Protocol.Tx_rollup_l2_context_hash.Version.t;
+    }
