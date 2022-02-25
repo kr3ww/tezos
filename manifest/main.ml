@@ -151,14 +151,15 @@ let ipaddr =
 
 let ipaddr_unix = external_sublib ipaddr "ipaddr.unix"
 
-let irmin = external_lib "irmin" V.(at_least "3.2.2" && less_than "3.3.0")
+let irmin = external_lib ~js_compatible:true "irmin" V.(at_least "3.2.2" && less_than "3.3.0")
 
 let irmin_pack =
-  external_lib "irmin-pack" V.(at_least "3.2.2" && less_than "3.3.0")
+  external_lib ~js_compatible:true "irmin-pack" V.(at_least "3.2.2" && less_than "3.3.0")
 
 let irmin_pack_unix = external_sublib irmin_pack "irmin-pack.unix"
 
-let irmin_pack_mem = external_sublib irmin_pack "irmin-pack.mem"
+let irmin_pack_mem =
+  external_sublib ~js_compatible:true irmin_pack "irmin-pack.mem"
 
 let json_data_encoding =
   external_lib
@@ -258,9 +259,10 @@ let resto = external_lib ~js_compatible:true "resto" resto_version
 
 let resto_acl = external_lib "resto-acl" resto_version
 
-let resto_cohttp = external_lib "resto-cohttp" resto_version
+let resto_cohttp = external_lib ~js_compatible:true "resto-cohttp" resto_version
 
-let resto_cohttp_client = external_lib "resto-cohttp-client" resto_version
+let resto_cohttp_client =
+  external_lib ~js_compatible:true "resto-cohttp-client" resto_version
 
 let resto_cohttp_self_serving_client =
   external_lib "resto-cohttp-self-serving-client" resto_version
@@ -272,7 +274,7 @@ let resto_directory =
 
 let ringo = external_lib ~js_compatible:true "ringo" V.(at_least "0.9")
 
-let ringo_lwt = external_lib "ringo-lwt" V.(at_least "0.9")
+let ringo_lwt = external_lib ~js_compatible:true "ringo-lwt" V.(at_least "0.9")
 
 let secp256k1_internal =
   let version = V.(at_least "0.3.0") in
@@ -1344,6 +1346,7 @@ let tezos_context_sigs =
     "tezos-context.sigs"
     ~path:"src/lib_context/sigs"
     ~deps:[tezos_base |> open_ ~m:"TzPervasives"; tezos_stdlib |> open_]
+    ~js_compatible:true
 
 let tezos_context_encoding =
   public_lib
@@ -1356,6 +1359,7 @@ let tezos_context_encoding =
         irmin;
         irmin_pack;
       ]
+    ~js_compatible:true
 
 let tezos_context_helpers =
   public_lib
@@ -1370,6 +1374,7 @@ let tezos_context_helpers =
         irmin;
         irmin_pack;
       ]
+    ~js_compatible:true
 
 let tezos_context_memory =
   public_lib
@@ -1385,6 +1390,7 @@ let tezos_context_memory =
         tezos_context_encoding;
         tezos_context_helpers;
       ]
+    ~js_compatible:true
 
 let tezos_context =
   public_lib
@@ -1546,6 +1552,7 @@ let _tezos_sapling_ctypes_gen =
 
 let tezos_protocol_environment_sigs_stdlib_compat =
   public_lib
+    ~js_compatible:true
     "tezos-protocol-environment.sigs.stdlib-compat"
     ~path:"src/lib_protocol_environment/sigs/stdlib_compat"
     ~modules_without_implementation:["V_all"; "V2"; "V3"; "V4"]
@@ -1559,6 +1566,7 @@ let tezos_protocol_environment_sigs =
     ~nopervasives:true
     ~nostdlib:true
     ~modules:["V0"; "V1"; "V2"; "V3"; "V4"; "V5"; "V6"]
+    ~js_compatible:true
     ~dune:
       Dune.
         [
@@ -1584,6 +1592,7 @@ let tezos_protocol_environment_structs =
         bls12_381;
       ]
     ~modules:["V0"; "V1"; "V2"; "V3"; "V4"; "V5"; "V6"]
+    ~js_compatible:true
     ~dune:
       Dune.
         [
@@ -1628,6 +1637,7 @@ protocols.|}
         tezos_context_memory;
         tezos_event_logging;
       ]
+    ~js_compatible:true
     ~wrapped:false
     ~modules:
       [
@@ -1926,6 +1936,7 @@ let tezos_rpc_http =
     ~synopsis:"Tezos: library of auto-documented RPCs (http server and client)"
     ~deps:[tezos_base |> open_ ~m:"TzPervasives"; resto_cohttp]
     ~modules:["RPC_client_errors"; "media_type"]
+    ~js_compatible:true
 
 let tezos_rpc_http_client =
   public_lib
@@ -1938,6 +1949,7 @@ let tezos_rpc_http_client =
         resto_cohttp_client;
         tezos_rpc_http |> open_;
       ]
+    ~js_compatible:true
     ~modules:["RPC_client"]
 
 let tezos_rpc_http_client_unix =
@@ -2090,6 +2102,7 @@ let tezos_signer_backends =
   public_lib
     "tezos-signer-backends"
     ~path:"src/lib_signer_backends"
+    ~js_compatible:true
     ~synopsis:"Tezos: remote-signature backends for `tezos-client`"
     ~deps:
       [
@@ -2185,6 +2198,7 @@ let tezos_mockup_registration =
     "tezos-mockup-registration"
     ~path:"src/lib_mockup"
     ~synopsis:"Tezos: protocol registration for the mockup mode"
+    ~js_compatible:true
     ~deps:
       [
         tezos_base |> open_ ~m:"TzPervasives";
@@ -2278,6 +2292,7 @@ let tezos_proxy =
     "tezos-proxy"
     ~path:"src/lib_proxy"
     ~synopsis:"Tezos: proxy"
+    ~js_compatible:true
     ~deps:
       [
         ringo_lwt;
@@ -3043,6 +3058,10 @@ end = struct
       let environment =
         public_lib
           (sf "tezos-protocol-%s.environment" name_dash)
+          ~js_compatible:
+            (match number with
+            | (Alpha | V _) as number -> N.(number >= 014)
+            | _ -> false)
           ~internal_name:(sf "tezos_protocol_environment_%s" name_underscore)
           ~path:(sf "src/proto_%s/lib_protocol" name_underscore)
           ~opam:(sf "tezos-protocol-%s" name_dash)
@@ -3072,6 +3091,10 @@ module CamlinternalFormatBasics = struct include CamlinternalFormatBasics end
       let raw_protocol =
         public_lib
           (sf "tezos-protocol-%s.raw" name_dash)
+          ~js_compatible:
+            (match number with
+            | (Alpha | V _) as number -> N.(number >= 014)
+            | _ -> false)
           ~internal_name:(sf "tezos_raw_protocol_%s" name_underscore)
           ~path:(sf "src/proto_%s/lib_protocol" name_underscore)
           ~opam:(sf "tezos-protocol-%s" name_dash)
@@ -3088,6 +3111,10 @@ module CamlinternalFormatBasics = struct include CamlinternalFormatBasics end
         public_lib
           (sf "tezos-protocol-%s" name_dash)
           ~path:(sf "src/proto_%s/lib_protocol" name_underscore)
+          ~js_compatible:
+            (match number with
+            | (Alpha | V _) as number -> N.(number >= 014)
+            | _ -> false)
           ~synopsis:
             (match number with
             | (Alpha | V _) as number when N.(number <= 003) ->
@@ -3414,6 +3441,7 @@ include Tezos_raw_protocol_%s.Main
         ~path:(sf "src/proto_%s/lib_parameters" name_underscore)
         ~synopsis:"Tezos/Protocol: parameters"
         ~all_modules_except:["gen"]
+        ~js_compatible:N.(number >= 014)
         ~deps:
           [
             tezos_base |> open_ ~m:"TzPervasives";
@@ -3466,6 +3494,7 @@ include Tezos_raw_protocol_%s.Main
         (sf "tezos-protocol-plugin-%s" name_dash)
         ~path:(sf "src/proto_%s/lib_plugin" name_underscore)
         ~synopsis:"Tezos/Protocol: protocol plugin"
+        ~js_compatible:N.(number >= 014)
         ~deps:
           [
             tezos_base |> open_ ~m:"TzPervasives"
