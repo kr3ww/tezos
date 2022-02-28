@@ -227,6 +227,7 @@ type back = {
     Cycle_repr.Map.t;
   stake_distribution_for_current_cycle :
     Tez_repr.t Signature.Public_key_hash.Map.t option;
+  sc_rollup_current_messages : Context.tree Sc_rollup_repr.Address.Map.t;
 }
 
 (*
@@ -782,6 +783,7 @@ let prepare ~level ~predecessor_timestamp ~timestamp ctxt =
         non_consensus_operations_rev = [];
         sampler_state = Cycle_repr.Map.empty;
         stake_distribution_for_current_cycle = None;
+        sc_rollup_current_messages = Sc_rollup_repr.Address.Map.empty;
       };
   }
 
@@ -1327,4 +1329,27 @@ module Consensus :
   let[@inline] set_grand_parent_branch ctxt branch =
     update_consensus_with ctxt (fun ctxt ->
         Raw_consensus.set_grand_parent_branch ctxt branch)
+end
+
+(*
+   To optimize message insertion in smart contract rollup inboxes, we
+   maintain the sequence of current messages of each rollup used in
+   the block in a in-memory map.
+*)
+module Sc_rollup_in_memory_inbox = struct
+  let current_messages ctxt rollup =
+    Sc_rollup_repr.Address.Map.find rollup ctxt.back.sc_rollup_current_messages
+    |> function
+    | None -> Tree.empty ctxt
+    | Some tree -> tree
+
+  let set_current_messages ctxt rollup tree =
+    let sc_rollup_current_messages =
+      Sc_rollup_repr.Address.Map.add
+        rollup
+        tree
+        ctxt.back.sc_rollup_current_messages
+    in
+    let back = {ctxt.back with sc_rollup_current_messages} in
+    {ctxt with back}
 end

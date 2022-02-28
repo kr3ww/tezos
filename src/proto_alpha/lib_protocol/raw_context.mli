@@ -356,3 +356,9 @@ module Consensus :
      and type 'a slot_map := 'a Slot_repr.Map.t
      and type slot_set := Slot_repr.Set.t
      and type round := Round_repr.t
+
+module Sc_rollup_in_memory_inbox : sig
+  val current_messages : t -> Sc_rollup_repr.t -> Context.tree
+
+  val set_current_messages : t -> Sc_rollup_repr.t -> Context.tree -> t
+end
