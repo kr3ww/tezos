@@ -134,7 +134,7 @@ let () =
     (function () -> Unexpectedly_indexed_ticket) ;
   (* Missing ticket *)
   register_error_kind
-    `Permanent
+    `Temporary
     ~id:"tx_rollup_missing_ticket"
     ~title:"Attempted to withdraw from a ticket missing in the rollup"
     ~description:
