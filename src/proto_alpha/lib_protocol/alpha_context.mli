@@ -2013,6 +2013,15 @@ module Ticket_hash : sig
     contents:Script.node ->
     owner:Script.node ->
     (t * context) tzresult
+
+  module Internal_for_tests : sig
+    val make_uncarbonated :
+      ticketer:Script.node ->
+      ty:Script.node ->
+      contents:Script.node ->
+      owner:Script.node ->
+      t tzresult
+  end
 end
 
 module Tx_rollup_level : sig

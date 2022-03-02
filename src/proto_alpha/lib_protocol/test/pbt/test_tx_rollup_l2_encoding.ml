@@ -73,42 +73,6 @@ let destination_gen =
     if choice then (fun x -> Layer2 (from_index_exn x)) <$> ui32
     else (fun x -> Layer2 (from_value x)) <$> l2_address_gen
 
-(* Creating ticket hashes *)
-
-let hash_ticket tx_rollup ~contents ~ticketer ~ty =
-  let open Protocol in
-  let hash_of_node node =
-    let node = Micheline.strip_locations node in
-    let bytes =
-      Data_encoding.Binary.to_bytes_exn Script_repr.expr_encoding node
-    in
-    Alpha_context.Ticket_hash.of_script_expr_hash
-    @@ Script_expr_hash.hash_bytes [bytes]
-  in
-  let make_ticket_hash ~ticketer ~ty ~contents ~owner =
-    hash_of_node
-    @@ Micheline.(Seq (dummy_location, [ticketer; ty; contents; owner]))
-  in
-  let owner =
-    Micheline.(
-      String (dummy_location, Tx_rollup_l2_address.to_b58check tx_rollup))
-  in
-  make_ticket_hash ~ticketer ~ty ~contents ~owner
-
-(** [make_unit_ticket_key ctxt ticketer tx_rollup] computes the key hash of
-    the unit ticket crafted by [ticketer] and owned by [tx_rollup]. *)
-let make_unit_ticket_key ticketer tx_rollup =
-  let open Protocol in
-  let open Alpha_context in
-  let open Tezos_micheline.Micheline in
-  let open Michelson_v1_primitives in
-  let ticketer =
-    Bytes (0, Data_encoding.Binary.to_bytes_exn Contract.encoding ticketer)
-  in
-  let ty = Prim (0, T_unit, [], []) in
-  let contents = Prim (0, D_Unit, [], []) in
-  hash_ticket ~ticketer ~ty ~contents tx_rollup
-
 let ticket_hash_idx_gen =
   let open QCheck2.Gen in
   from_index_exn <$> ui32
@@ -122,7 +86,9 @@ let ticket_hash_value_gen =
     Protocol.Alpha_context.Contract.implicit_contract ticketer_pkh
   in
   let* tx_rollup = l2_address_gen in
-  let ticket_hash = make_unit_ticket_key ticketer tx_rollup in
+  let ticket_hash =
+    Tx_rollup_l2_helpers.make_unit_ticket_key ticketer tx_rollup
+  in
   return (from_value ticket_hash)
 
 let ticket_hash_gen =
