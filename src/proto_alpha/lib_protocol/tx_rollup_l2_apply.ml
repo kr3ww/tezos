@@ -584,7 +584,7 @@ module Make (Context : CONTEXT) = struct
       let* (ctxt, indexes, rev_results, withdrawals) =
         list_fold_left_m
           (fun (prev_ctxt, prev_indexes, results, withdrawals) transaction ->
-            let* (new_ctxt, new_indexes, status, transactions_withdrawals) =
+            let* (new_ctxt, new_indexes, status, transaction_withdrawals) =
               apply_transaction prev_ctxt prev_indexes transaction
             in
             let* new_ctxt = update_counters new_ctxt status transaction in
@@ -592,7 +592,7 @@ module Make (Context : CONTEXT) = struct
               ( new_ctxt,
                 new_indexes,
                 (transaction, status) :: results,
-                withdrawals @ transactions_withdrawals ))
+                withdrawals @ transaction_withdrawals ))
           (ctxt, indexes, [], [])
           contents
       in
