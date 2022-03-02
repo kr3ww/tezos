@@ -268,3 +268,24 @@ module Context_hashes = Make_map (struct
 
   let value_encoding = Protocol.Tx_rollup_l2_context_hash.encoding
 end)
+
+module Rollup_current_level = Make_ref (struct
+  let location = ["tx_rollup"; "current_level"]
+
+  type value = Protocol.Alpha_context.Tx_rollup_level.t
+
+  let value_encoding = Protocol.Alpha_context.Tx_rollup_level.encoding
+end)
+
+module Rollup_levels = Make_map (struct
+  let location = ["tx_rollup"; "levels"]
+
+  type key = Protocol.Alpha_context.Tx_rollup_level.t
+
+  type value = Block_hash.t
+
+  let key_to_string k =
+    Int32.to_string (Protocol.Alpha_context.Tx_rollup_level.to_int32 k)
+
+  let value_encoding = Block_hash.encoding
+end)

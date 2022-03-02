@@ -93,3 +93,14 @@ module Context_hashes :
     with type key = Block_hash.t
      and type value = Protocol.Tx_rollup_l2_context_hash.t
      and type t = t
+
+(** A persistent reference cell that stores the current level of the rollup. *)
+module Rollup_current_level :
+  REF with type value = Protocol.Alpha_context.Tx_rollup_level.t and type t = t
+
+(** Persistent storage for associating an L1 block hash to each rollup level. *)
+module Rollup_levels :
+  MAP
+    with type key = Protocol.Alpha_context.Tx_rollup_level.t
+     and type value = Block_hash.t
+     and type t = t

@@ -42,12 +42,16 @@ type t = {
   contents : inbox_message list;
   cumulated_size : int;
   hash : Tx_rollup_inbox.hash;
+  level : Tx_rollup_level.t;
 }
 
-let pp fmt {contents; cumulated_size; hash} =
+let pp fmt {contents; cumulated_size; hash; level} =
   Format.fprintf
     fmt
-    "tx rollup inbox: %d messages using %d bytes with hash %a"
+    "tx rollup inbox at rollup level %a: %d messages using %d bytes with hash \
+     %a"
+    Tx_rollup_level.pp
+    level
     (List.length contents)
     cumulated_size
     Tx_rollup_inbox.pp_hash
@@ -71,19 +75,22 @@ let inbox_message_encoding =
 let encoding =
   let open Data_encoding in
   conv
-    (fun {contents; cumulated_size; hash} -> (contents, cumulated_size, hash))
-    (fun (contents, cumulated_size, hash) -> {contents; cumulated_size; hash})
-    (obj3
+    (fun {contents; cumulated_size; hash; level} ->
+      (contents, cumulated_size, hash, level))
+    (fun (contents, cumulated_size, hash, level) ->
+      {contents; cumulated_size; hash; level})
+    (obj4
        (req "contents" @@ list inbox_message_encoding)
        (req "cumulated_size" int31)
-       (req "hash" Tx_rollup_inbox.hash_encoding))
+       (req "hash" Tx_rollup_inbox.hash_encoding)
+       (req "level" Tx_rollup_level.encoding))
 
 let to_protocol_contents contents =
   List.map
     (fun {message; _} -> Tx_rollup_message.hash_uncarbonated message)
     contents
 
-let to_protocol_inbox {contents; cumulated_size; hash} =
+let to_protocol_inbox {contents; cumulated_size; hash; _} =
   Tx_rollup_inbox.
     {contents = to_protocol_contents contents; cumulated_size; hash}
 

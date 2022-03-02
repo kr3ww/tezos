@@ -41,9 +41,9 @@ let get_context (state : State.t) ctxt_hash =
   | _ -> Context.checkout_exn state.context_index ctxt_hash
 
 (* TODO/TORU: don't reapply whole inbox on update *)
-let interp_messages ctxt messages cumulated_size =
+let interp_messages state ctxt messages cumulated_size =
   let open Lwt_syntax in
-  let+ (ctxt, _ctxt_hash, rev_contents) =
+  let* (ctxt, _ctxt_hash, rev_contents) =
     List.fold_left_s
       (fun (ctxt, ctxt_hash, acc) message ->
         let+ apply_res = Apply.apply_message ctxt message in
@@ -65,10 +65,20 @@ let interp_messages ctxt messages cumulated_size =
       (ctxt, Context.hash ctxt, [])
       messages
   in
-  let contents = List.rev rev_contents in
-  let hash = Inbox.hash_contents contents in
-  let inbox = Inbox.{contents; cumulated_size; hash} in
-  (ctxt, inbox)
+  match rev_contents with
+  | [] -> return (ctxt, None)
+  | _ ->
+      let+ rollup_level = State.get_rollup_level state in
+      let level =
+        Option.fold
+          ~none:Tx_rollup_level.root
+          ~some:Tx_rollup_level.succ
+          rollup_level
+      in
+      let contents = List.rev rev_contents in
+      let hash = Inbox.hash_contents contents in
+      let inbox = Inbox.{contents; cumulated_size; hash; level} in
+      (ctxt, Some inbox)
 
 let parse_tx_rollup_l2_address :
     Script.node -> Protocol.Tx_rollup_l2_address.Indexable.value tzresult =
@@ -224,28 +234,45 @@ let process_messages_and_inboxes (state : State.t) ~predecessor_context_hash
     block_info rollup_id =
   let open Lwt_result_syntax in
   let current_hash = block_info.Alpha_block_services.hash in
-  let*! predecessor_context =
+  let*! (predecessor_context, predecessor_context_hash) =
     match predecessor_context_hash with
     | None ->
         (* Rollup Genesis *)
-        Lwt.return (Context.empty state.context_index)
+        let pred_ctxt = Context.empty state.context_index in
+        Lwt.return (pred_ctxt, Context.hash pred_ctxt)
     | Some context_hash ->
         (* Known predecessor *)
-        get_context state context_hash
+        let*! ctxt = get_context state context_hash in
+        Lwt.return (ctxt, context_hash)
   in
   let (messages, cumulated_size) =
     extract_messages_from_block block_info rollup_id
   in
   let*! () = Event.(emit messages_application) (List.length messages) in
   let*! (context, inbox) =
-    interp_messages predecessor_context messages cumulated_size
+    interp_messages state predecessor_context messages cumulated_size
   in
-  let* () = State.save_inbox state current_hash inbox in
-  let*! context_hash = Context.commit context in
-  let state = State.cache_context state context context_hash in
-  let*! () =
-    Event.(emit inbox_stored)
-      (current_hash, inbox.contents, inbox.cumulated_size, context_hash)
+  let* (state, context_hash) =
+    match inbox with
+    | None ->
+        (* No inbox at this block *)
+        return (state, predecessor_context_hash)
+    | Some inbox ->
+        let* () = State.save_inbox state current_hash inbox in
+        let* () = State.set_rollup_level state inbox.level in
+        let*! () =
+          Event.(emit rollup_level) (inbox.level, inbox.hash, current_hash)
+        in
+        let* () =
+          State.save_rollup_level_block state inbox.level current_hash
+        in
+        let*! context_hash = Context.commit context in
+        let state = State.cache_context state context context_hash in
+        let*! () =
+          Event.(emit inbox_stored)
+            (current_hash, inbox.contents, inbox.cumulated_size, context_hash)
+        in
+        return (state, context_hash)
   in
   let* () = State.save_context_hash state current_hash context_hash in
   return state

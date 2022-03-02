@@ -50,6 +50,17 @@ let set_new_head state hash = Stores.Tezos_head.set state.store hash
 
 let get_head state = Stores.Tezos_head.find state.store
 
+let set_rollup_level state level =
+  Stores.Rollup_current_level.set state.store level
+
+let get_rollup_level state = Stores.Rollup_current_level.find state.store
+
+let save_rollup_level_block state level block =
+  Stores.Rollup_levels.add state.store level block
+
+let get_rollup_level_block state level =
+  Stores.Rollup_levels.find state.store level
+
 let context_hash state block_hash =
   Stores.Context_hashes.find state.store block_hash
 
@@ -80,6 +91,7 @@ let save_inbox state hash inbox =
             contents = x.contents @ inbox.contents;
             cumulated_size = x.cumulated_size + inbox.cumulated_size;
             hash = inbox_hash;
+            level = inbox.level;
           }
       in
       Stores.Inboxes.add store hash inbox

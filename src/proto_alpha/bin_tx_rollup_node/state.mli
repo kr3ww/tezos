@@ -67,6 +67,21 @@ val set_new_head : t -> Block_hash.t -> unit tzresult Lwt.t
     reference cell. *)
 val get_head : t -> Block_hash.t option Lwt.t
 
+val set_rollup_level :
+  t -> Protocol.Alpha_context.Tx_rollup_level.t -> unit tzresult Lwt.t
+
+val get_rollup_level :
+  t -> Protocol.Alpha_context.Tx_rollup_level.t option Lwt.t
+
+val save_rollup_level_block :
+  t ->
+  Protocol.Alpha_context.Tx_rollup_level.t ->
+  Block_hash.t ->
+  unit tzresult Lwt.t
+
+val get_rollup_level_block :
+  t -> Protocol.Alpha_context.Tx_rollup_level.t -> Block_hash.t option Lwt.t
+
 (** [context_hash state block_hash] returns the rollup context hash associated
     with a Tezos block hash, i.e. the hash of the context resulting from the
     application of the inbox contained in this block. Returns [None] if the block

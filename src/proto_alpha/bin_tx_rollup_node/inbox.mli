@@ -52,6 +52,7 @@ type t = {
   contents : inbox_message list;
   cumulated_size : int;
   hash : Tx_rollup_inbox.hash;
+  level : Tx_rollup_level.t;
 }
 
 (** [to_protocol_inbox node_inbox] will hash the contents of [node_inbox] to

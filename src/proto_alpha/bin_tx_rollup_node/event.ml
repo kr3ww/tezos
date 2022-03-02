@@ -138,6 +138,16 @@ let messages_application =
     ~level:Notice
     ("number", Data_encoding.int31)
 
+let rollup_level =
+  declare_3
+    ~section
+    ~name:"tx_rollup_level"
+    ~msg:"Level {level}, Inbox {inbox_hash}, L1 block {block_hash}"
+    ~level:Notice
+    ("level", Protocol.Alpha_context.Tx_rollup_level.encoding)
+    ("inbox_hash", Protocol.Alpha_context.Tx_rollup_inbox.hash_encoding)
+    ("block_hash", Block_hash.encoding)
+
 let inbox_stored =
   declare_4
     ~section
