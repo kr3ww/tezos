@@ -34,8 +34,8 @@
 
 (** Smart contract on the layer-1 can deposit tickets into a
     transaction rollup, for the benefit of a {!Tx_rollup_l2_address.t}.
-    The [sender] is an implicit account that will receive the deposit if
-    it fails due to a [Balance_overflow] in the [destination]'s account.
+    The [sender] is an implicit account where the deposit is returned in form of
+    a withdrawal, should the application of the deposit fail.
  *)
 type deposit = {
   sender : Signature.Public_key_hash.t;
