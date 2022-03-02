@@ -59,7 +59,6 @@ type error +=
   | Multiple_operations_for_signer of Bls_signature.pk
   | Invalid_transaction_encoding
   | Invalid_batch_encoding
-  | Invalid_operation_destination
   | Unexpectedly_indexed_ticket
   | Missing_ticket
 

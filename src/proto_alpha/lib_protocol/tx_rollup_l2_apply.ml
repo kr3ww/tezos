@@ -40,7 +40,6 @@ type error +=
   | Multiple_operations_for_signer of Bls_signature.pk
   | Invalid_transaction_encoding
   | Invalid_batch_encoding
-  | Invalid_operation_destination
   | Unexpectedly_indexed_ticket
   | Missing_ticket
 
@@ -113,15 +112,6 @@ let () =
     empty
     (function Invalid_batch_encoding -> Some () | _ -> None)
     (function () -> Invalid_batch_encoding) ;
-  (* Invalid operation destination *)
-  register_error_kind
-    `Permanent
-    ~id:"tx_rollup_invalid_operation_destination"
-    ~title:"Invalid operation destination"
-    ~description:"The withdraw operation is not implemented yet"
-    empty
-    (function Invalid_operation_destination -> Some () | _ -> None)
-    (function () -> Invalid_operation_destination) ;
   (* Unexpectedly indexed ticket *)
   register_error_kind
     `Permanent
