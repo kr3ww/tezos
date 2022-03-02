@@ -194,9 +194,8 @@ module Make (Context : CONTEXT) : sig
 
       This function can fail if the [deposit.amount] is not strictly-positive.
 
-      If the [deposit.quantity] caused an overflow in the account of the
-      recipient, then a withdrawal returning the funds to the deposit's sender
-      is returned.
+      If the [deposit] causes an error, then a withdrawal returning
+      the funds to the deposit's sender is returned.
   *)
   val apply_deposit :
     ctxt ->
