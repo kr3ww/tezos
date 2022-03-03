@@ -37,13 +37,18 @@ let get_context (state : State.t) ctxt_hash =
   match state.context_cache with
   | Some {context; context_hash}
     when Protocol.Tx_rollup_l2_context_hash.equal ctxt_hash context_hash ->
-      Lwt.return context
-  | _ -> Context.checkout_exn state.context_index ctxt_hash
+      Lwt.return_ok context
+  | _ ->
+      let open Lwt_syntax in
+      let+ context = Context.checkout state.context_index ctxt_hash in
+      Option.to_result
+        ~none:[Tx_rollup_cannot_checkout_context ctxt_hash]
+        context
 
 (* TODO/TORU: don't reapply whole inbox on update *)
-let interp_messages state ctxt messages cumulated_size =
+let interp_messages ctxt messages cumulated_size =
   let open Lwt_syntax in
-  let* (ctxt, _ctxt_hash, rev_contents) =
+  let+ (ctxt, _ctxt_hash, rev_contents) =
     List.fold_left_s
       (fun (ctxt, ctxt_hash, acc) message ->
         let+ apply_res = Apply.apply_message ctxt message in
@@ -53,31 +58,25 @@ let interp_messages state ctxt messages cumulated_size =
               (* The message was successfully interpreted but the status in
                  [result] may indicate that the application failed. The context
                  may have been modified with e.g. updated counters. *)
-              (ctxt, Context.hash ctxt, Inbox.Interpreted result)
+              (ctxt, Context.hash ctxt, L2block.Interpreted result)
           | Error err ->
               (* The message was discarded before attempting to interpret it. The
                  context is not modified. For instance if a batch is unparsable,
                  or the BLS signature is incorrect, or a counter is wrong, etc. *)
-              (ctxt, ctxt_hash, Inbox.Discarded err)
+              (ctxt, ctxt_hash, L2block.Discarded err)
         in
-        let inbox_message = {Inbox.message; result; context_hash = ctxt_hash} in
+        let inbox_message =
+          {L2block.message; result; context_hash = ctxt_hash}
+        in
         (ctxt, ctxt_hash, inbox_message :: acc))
       (ctxt, Context.hash ctxt, [])
       messages
   in
   match rev_contents with
-  | [] -> return (ctxt, None)
+  | [] -> (ctxt, None)
   | _ ->
-      let+ rollup_level = State.get_rollup_level state in
-      let level =
-        Option.fold
-          ~none:Tx_rollup_level.root
-          ~some:Tx_rollup_level.succ
-          rollup_level
-      in
       let contents = List.rev rev_contents in
-      let hash = Inbox.hash_contents contents in
-      let inbox = Inbox.{contents; cumulated_size; hash; level} in
+      let inbox = L2block.{contents; cumulated_size} in
       (ctxt, Some inbox)
 
 let parse_tx_rollup_l2_address :
@@ -230,112 +229,133 @@ let extract_messages_from_block block_info rollup_id =
       in
       (List.rev rev_messages, cumulated_size)
 
-let process_messages_and_inboxes (state : State.t) ~predecessor_context_hash
-    block_info rollup_id =
+let create_genesis_block state tezos_block =
+  let open Lwt_result_syntax in
+  let ctxt = Context.empty state.State.context_index in
+  let*! context_hash = Context.commit ctxt in
+  let inbox_hash = Tx_rollup_inbox.hash_inbox [] in
+  let header : L2block.header =
+    {
+      level = Genesis;
+      inbox_hash;
+      tezos_block;
+      predecessor = L2block.genesis_hash;
+      context = context_hash;
+    }
+  in
+  let inbox : L2block.inbox = {contents = []; cumulated_size = 0} in
+  let genesis_block = L2block.{header; inbox} in
+  let+ _block_hash = State.save_block state genesis_block in
+  (genesis_block, ctxt)
+
+let process_messages_and_inboxes (state : State.t)
+    ~(predecessor : L2block.header) ?predecessor_context block_info rollup_id =
   let open Lwt_result_syntax in
   let current_hash = block_info.Alpha_block_services.hash in
-  let*! (predecessor_context, predecessor_context_hash) =
-    match predecessor_context_hash with
-    | None ->
-        (* Rollup Genesis *)
-        let pred_ctxt = Context.empty state.context_index in
-        Lwt.return (pred_ctxt, Context.hash pred_ctxt)
-    | Some context_hash ->
-        (* Known predecessor *)
-        let*! ctxt = get_context state context_hash in
-        Lwt.return (ctxt, context_hash)
-  in
   let (messages, cumulated_size) =
     extract_messages_from_block block_info rollup_id
   in
   let*! () = Event.(emit messages_application) (List.length messages) in
+  let* predecessor_context =
+    match predecessor_context with
+    | None -> get_context state predecessor.context
+    | Some context -> return context
+  in
   let*! (context, inbox) =
-    interp_messages state predecessor_context messages cumulated_size
+    interp_messages predecessor_context messages cumulated_size
   in
-  let* (state, context_hash) =
-    match inbox with
-    | None ->
-        (* No inbox at this block *)
-        return (state, predecessor_context_hash)
-    | Some inbox ->
-        let* () = State.save_inbox state current_hash inbox in
-        let* () = State.set_rollup_level state inbox.level in
-        let*! () =
-          Event.(emit rollup_level) (inbox.level, inbox.hash, current_hash)
-        in
-        let* () =
-          State.save_rollup_level_block state inbox.level current_hash
-        in
-        let*! context_hash = Context.commit context in
-        let state = State.cache_context state context context_hash in
-        let*! () =
-          Event.(emit inbox_stored)
-            (current_hash, inbox.contents, inbox.cumulated_size, context_hash)
-        in
-        return (state, context_hash)
-  in
-  let* () = State.save_context_hash state current_hash context_hash in
-  return state
+  match inbox with
+  | None ->
+      (* No inbox at this block *)
+      return (state, predecessor, predecessor_context)
+  | Some inbox ->
+      let*! context_hash = Context.commit context in
+      let inbox_hash = L2block.hash_contents inbox.contents in
+      let level =
+        match predecessor.level with
+        | Genesis -> L2block.Rollup_level Tx_rollup_level.root
+        | Rollup_level l -> Rollup_level (Tx_rollup_level.succ l)
+      in
+      let header : L2block.header =
+        {
+          level;
+          inbox_hash;
+          tezos_block = current_hash;
+          predecessor = L2block.hash_header predecessor;
+          context = context_hash;
+        }
+      in
+      let block = L2block.{header; inbox} in
+      let* hash = State.save_block state block in
+      let*! () =
+        Event.(emit rollup_block) (header.level, hash, header.tezos_block)
+      in
+      let state = State.cache_context state context context_hash in
+      return (state, block.header, context)
 
-let rec process_hash cctxt state current_hash rollup_id =
+let rec process_block cctxt state current_hash rollup_id :
+    (State.t * L2block.header * Context.context option, tztrace) result Lwt.t =
   let open Lwt_result_syntax in
-  let chain = cctxt#chain in
-  let block = `Hash (current_hash, 0) in
-  let* block_info = Alpha_block_services.info cctxt ~chain ~block () in
-  process_block cctxt state block_info rollup_id
+  let*! l2_header = State.get_tezos_l2_block state current_hash in
+  match l2_header with
+  | Some l2_header ->
+      (* Already processed *)
+      let*! () = Event.(emit block_already_seen) current_hash in
+      let* () = State.set_head state l2_header in
+      return (state, l2_header, None)
+  | None ->
+      let* block_info =
+        Alpha_block_services.info
+          cctxt
+          ~chain:cctxt#chain
+          ~block:(`Hash (current_hash, 0))
+          ()
+      in
+      let predecessor_hash = block_info.header.shell.predecessor in
+      let* () =
+        fail_when
+          (block_info.header.shell.level
+         < state.State.rollup_origination.block_level)
+          Tx_rollup_originated_in_fork
+      in
+      let* (state, l2_predecessor_header, predecessor_context) =
+        if
+          Block_hash.equal
+            state.State.rollup_origination.block_hash
+            current_hash
+        then
+          (* This is the rollup origination block *)
+          let+ (genesis_block, genesis_ctxt) =
+            create_genesis_block state predecessor_hash
+          in
+          (state, genesis_block.header, Some genesis_ctxt)
+        else
+          (* Handle predecessor Tezos block first *)
+          let*! () =
+            Event.(emit processing_block_predecessor) predecessor_hash
+          in
+          process_block cctxt state predecessor_hash rollup_id
+      in
+      let*! () =
+        Event.(emit processing_block) (current_hash, predecessor_hash)
+      in
+      let* (state, l2_header, context) =
+        process_messages_and_inboxes
+          state
+          ~predecessor:l2_predecessor_header
+          ?predecessor_context
+          block_info
+          rollup_id
+      in
+      let* () = State.set_head state l2_header in
+      let*! () = Event.(emit new_tezos_head) current_hash in
+      let*! () = Event.(emit block_processed) current_hash in
+      return (state, l2_header, Some context)
 
-and process_block cctxt state block_info rollup_id =
-  let open Lwt_result_syntax in
-  let current_hash = block_info.hash in
-  let predecessor_hash = block_info.header.shell.predecessor in
-  if block_info.header.shell.level < state.State.rollup_origination.block_level
-  then
-    (* We went back too far because the genesis block is in another branch *)
-    fail [Tx_rollup_originated_in_fork]
-  else if
-    Block_hash.equal state.State.rollup_origination.block_hash current_hash
-  then return state
-  else
-    let*! context_hash = State.context_hash state current_hash in
-    match context_hash with
-    | Some _ ->
-        (* Already processed *)
-        let*! () = Event.(emit block_already_seen) current_hash in
-        return state
-    | None ->
-        let*! predecessor_context_hash =
-          State.block_already_seen state predecessor_hash
-        in
-        let* state =
-          match predecessor_context_hash with
-          | None ->
-              let*! () =
-                Event.(emit processing_block_predecessor) predecessor_hash
-              in
-              process_hash cctxt state predecessor_hash rollup_id
-          | Some _ ->
-              (* Predecessor known *)
-              return state
-        in
-        let*! () =
-          Event.(emit processing_block) (current_hash, predecessor_hash)
-        in
-        let* state =
-          process_messages_and_inboxes
-            state
-            ~predecessor_context_hash
-            block_info
-            rollup_id
-        in
-        let* () = State.set_new_head state current_hash in
-        let*! () = Event.(emit new_tezos_head) current_hash in
-        let*! () = Event.(emit block_processed) current_hash in
-        return state
-
-let process_inboxes cctxt state current_hash rollup_id =
+let process_head cctxt state current_hash rollup_id =
   let open Lwt_result_syntax in
   let*! () = Event.(emit new_block) current_hash in
-  process_hash cctxt state current_hash rollup_id
+  process_block cctxt state current_hash rollup_id
 
 let main_exit_callback state data_dir exit_status =
   let open Lwt_syntax in
@@ -391,9 +411,9 @@ let run ~data_dir cctxt =
           let*! _state =
             Lwt_stream.fold_s
               (fun (current_hash, _header) state ->
-                let*! r = process_inboxes cctxt state current_hash rollup_id in
+                let*! r = process_head cctxt state current_hash rollup_id in
                 match r with
-                | Ok state -> Lwt.return state
+                | Ok (state, _, _) -> Lwt.return state
                 | Error (Tx_rollup_originated_in_fork :: _ as e) ->
                     Format.eprintf "%a@.Exiting.@." pp_print_trace e ;
                     Lwt_exit.exit_and_raise 1

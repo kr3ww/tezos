@@ -77,7 +77,7 @@ module type MAP_CONF = sig
 end
 
 module type REF = sig
-  type t
+  type nonrec t = t
 
   type value
 
@@ -89,7 +89,7 @@ module type REF = sig
 end
 
 module type MAP = sig
-  type t
+  type nonrec t = t
 
   type key
 
@@ -226,27 +226,6 @@ module Make_ref (R : REF_CONF) = struct
     set_aux store value
 end
 
-module Inboxes = Make_map (struct
-  let location = ["tx_rollup"; "inboxes"]
-
-  type key = Block_hash.t
-
-  type value = Inbox.t
-
-  (* TODO/TORU: use more compact Block_hash.to_string? *)
-  let key_to_string = Block_hash.to_b58check
-
-  let value_encoding = Inbox.encoding
-end)
-
-module Tezos_head = Make_ref (struct
-  let location = ["tezos"; "head"]
-
-  type value = Block_hash.t
-
-  let value_encoding = Block_hash.encoding
-end)
-
 module Rollup_origination = Make_ref (struct
   let location = ["tx_rollup"; "origination"]
 
@@ -256,36 +235,58 @@ module Rollup_origination = Make_ref (struct
     Data_encoding.tup2 Block_hash.encoding Data_encoding.int32
 end)
 
-module Context_hashes = Make_map (struct
-  let location = ["tx_rollup"; "context_hashes"]
+module L2_head = Make_ref (struct
+  let location = ["tx_rollup"; "head"]
+
+  type value = L2block.header
+
+  let value_encoding = L2block.header_encoding
+end)
+
+module Tezos_blocks = Make_map (struct
+  let location = ["tezos"; "blocks"]
 
   type key = Block_hash.t
 
-  type value = Protocol.Tx_rollup_l2_context_hash.t
+  type value = L2block.hash
 
-  (* TODO/TORU: use more compact Block_hash.to_string? *)
-  let key_to_string = Block_hash.to_b58check
+  let key_to_string = Block_hash.to_string
 
-  let value_encoding = Protocol.Tx_rollup_l2_context_hash.encoding
+  let value_encoding = L2block.Hash.encoding
 end)
 
-module Rollup_current_level = Make_ref (struct
-  let location = ["tx_rollup"; "current_level"]
+module Inboxes = Make_map (struct
+  let location = ["tx_rollup"; "inboxes"]
 
-  type value = Protocol.Alpha_context.Tx_rollup_level.t
+  type key = L2block.hash
 
-  let value_encoding = Protocol.Alpha_context.Tx_rollup_level.encoding
+  type value = L2block.inbox
+
+  let key_to_string = L2block.Hash.to_b58check
+
+  let value_encoding = L2block.inbox_encoding
+end)
+
+module L2_blocks = Make_map (struct
+  let location = ["tx_rollup"; "blocks"]
+
+  type key = L2block.hash
+
+  type value = L2block.header
+
+  let key_to_string = L2block.Hash.to_b58check
+
+  let value_encoding = L2block.header_encoding
 end)
 
 module Rollup_levels = Make_map (struct
   let location = ["tx_rollup"; "levels"]
 
-  type key = Protocol.Alpha_context.Tx_rollup_level.t
+  type key = L2block.level
 
-  type value = Block_hash.t
+  type value = L2block.hash
 
-  let key_to_string k =
-    Int32.to_string (Protocol.Alpha_context.Tx_rollup_level.to_int32 k)
+  let key_to_string = L2block.level_to_string
 
-  let value_encoding = Block_hash.encoding
+  let value_encoding = L2block.Hash.encoding
 end)

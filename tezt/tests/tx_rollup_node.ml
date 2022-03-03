@@ -41,7 +41,7 @@ let node_rpc node service =
       return (Some (result |> JSON.parse ~origin:service))
 
 let get_node_inbox ?(block = "head") node =
-  let* json = node_rpc node @@ "block/" ^ block ^ "/inbox" in
+  let* json = node_rpc node @@ "block/" ^ block ^ "/proto_inbox" in
   match json with
   | None -> return Rollup.{cumulated_size = 0; contents = []; hash = ""}
   | Some json ->

@@ -46,58 +46,68 @@ type t = {
 
 let rollup_operation_index = 3
 
-let set_new_head state hash = Stores.Tezos_head.set state.store hash
+let get_head state = Stores.L2_head.find state.store
 
-let get_head state = Stores.Tezos_head.find state.store
+let set_head state header = Stores.L2_head.set state.store header
 
-let set_rollup_level state level =
-  Stores.Rollup_current_level.set state.store level
+let save_tezos_block state block info =
+  Stores.Tezos_blocks.add state.store block info
 
-let get_rollup_level state = Stores.Rollup_current_level.find state.store
+let get_tezos_block state block = Stores.Tezos_blocks.find state.store block
 
-let save_rollup_level_block state level block =
-  Stores.Rollup_levels.add state.store level block
+let get_header state hash = Stores.L2_blocks.find state.store hash
 
-let get_rollup_level_block state level =
-  Stores.Rollup_levels.find state.store level
+let save_header state hash header = Stores.L2_blocks.add state.store hash header
 
-let context_hash state block_hash =
-  Stores.Context_hashes.find state.store block_hash
+let get_inbox state hash = Stores.Inboxes.find state.store hash
 
-let block_already_seen state hash = context_hash state hash
+let save_inbox state hash inbox = Stores.Inboxes.add state.store hash inbox
 
-let find_inbox state hash = Stores.Inboxes.find state.store hash
+let get_block state hash =
+  let open Lwt_syntax in
+  let* header = get_header state hash and* inbox = get_inbox state hash in
+  match (header, inbox) with
+  | (None, _) | (_, None) -> return None
+  | (Some header, Some inbox) -> return (Some L2block.{header; inbox})
 
-let save_inbox state hash inbox =
-  let store = state.store in
+let get_tezos_l2_block state block =
+  let open Lwt_syntax in
+  let* l2_hash = get_tezos_block state block in
+  match l2_hash with
+  | None -> return None
+  | Some l2_hash -> get_header state l2_hash
+
+let get_level state level = Stores.Rollup_levels.find state.store level
+
+let save_level state level hash =
+  Stores.Rollup_levels.add state.store level hash
+
+let get_level_l2_block state level =
+  let open Lwt_syntax in
+  let* l2_hash = get_level state level in
+  match l2_hash with
+  | None -> return None
+  | Some l2_hash -> get_header state l2_hash
+
+let save_block state L2block.{header; inbox} =
   let open Lwt_result_syntax in
-  let*! previous_inbox = Stores.Inboxes.find state.store hash in
-  match previous_inbox with
-  | None -> Stores.Inboxes.add store hash inbox
-  | Some x ->
-      (* TODO/TORU: I think this should not happen *)
-      let hashes =
-        List.map
-          (fun {Inbox.message; _} ->
-            Tx_rollup_message.hash_uncarbonated message)
-          inbox.contents
-      in
-      let inbox_hash =
-        List.fold_left Tx_rollup_inbox.extend_hash x.hash hashes
-      in
-      let inbox =
-        Inbox.
-          {
-            contents = x.contents @ inbox.contents;
-            cumulated_size = x.cumulated_size + inbox.cumulated_size;
-            hash = inbox_hash;
-            level = inbox.level;
-          }
-      in
-      Stores.Inboxes.add store hash inbox
+  let hash = L2block.hash_header header in
+  let+ () =
+    join
+      [
+        save_tezos_block state header.tezos_block hash;
+        save_level state header.level hash;
+        save_header state hash header;
+        save_inbox state hash inbox;
+      ]
+    |> lwt_map_error (function [] -> [] | trace :: _ -> trace)
+  in
+  hash
 
-let save_context_hash state block_hash context_hash =
-  Stores.Context_hashes.add state.store block_hash context_hash
+let tezos_block_already_seen state hash =
+  let open Lwt_syntax in
+  let+ info = get_block state hash in
+  Option.is_some info
 
 let check_origination_in_block_info rollup block_info =
   let extract_originated_tx_rollup :

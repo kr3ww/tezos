@@ -43,7 +43,7 @@ val close : string -> unit Lwt.t
 
 (** An interface that describes a generic Key-Value storage. *)
 module type MAP = sig
-  type t
+  type nonrec t = t
 
   type key
 
@@ -60,7 +60,7 @@ end
 
 (** An interface that describes a generic value reference. *)
 module type REF = sig
-  type t
+  type nonrec t = t
 
   type value
 
@@ -73,34 +73,39 @@ end
 
 (** {1 Storages} *)
 
-(** Persistent storage for inboxes, indexed by a block hash. Each block has a
-    single inbox. *)
-module Inboxes :
-  MAP with type key = Block_hash.t and type value = Inbox.t and type t = t
-
-(** A persistent reference cell that stores the last Tezos head processed
-    by the daemon. *)
-module Tezos_head : REF with type value = Block_hash.t and type t = t
+(** {2 References} *)
 
 (** A persistent reference to the rollup origination block (initialized on first
    run). *)
-module Rollup_origination :
-  REF with type value = Block_hash.t * int32 and type t = t
+module Rollup_origination : REF with type value = Block_hash.t * int32
 
-(** Persistent storage for transaction rollup context hashes. *)
-module Context_hashes :
-  MAP
-    with type key = Block_hash.t
-     and type value = Protocol.Tx_rollup_l2_context_hash.t
-     and type t = t
+(** A persistent reference cell that stores the header of the head of the
+    rollup. *)
+module L2_head : REF with type value = L2block.header
 
-(** A persistent reference cell that stores the current level of the rollup. *)
-module Rollup_current_level :
-  REF with type value = Protocol.Alpha_context.Tx_rollup_level.t and type t = t
+(** {2 Maps} *)
 
-(** Persistent storage for associating an L1 block hash to each rollup level. *)
+(* type tezos_l2_block_info = {l2_block : L2block.hash; level : L2block.level}
+ *
+ * type tezos_block_info =
+ *   | Genesis_block
+ *       (\** When the rollup has not seen any inbox, its level is genesis *\)
+ *   | No_l2_block of tezos_l2_block_info
+ *       (\** The block has no inbox, it points to the previous one *\)
+ *   | New_l2_block of tezos_l2_block_info  (\** The block an inbox *\) *)
+
+(** Persistent storage for mapping Tezos blocks to their L2 counterpart. *)
+module Tezos_blocks :
+  MAP with type key = Block_hash.t and type value = L2block.hash
+
+(** Persistent storage for inboxes, indexed by an L2 block hash. Each block has
+    a single inbox. *)
+module Inboxes : MAP with type key = L2block.hash and type value = L2block.inbox
+
+(** Persistent storage for transaction L2 block headers. *)
+module L2_blocks :
+  MAP with type key = L2block.hash and type value = L2block.header
+
+(** Persistent storage for associating an L2 block hash to each rollup level. *)
 module Rollup_levels :
-  MAP
-    with type key = Protocol.Alpha_context.Tx_rollup_level.t
-     and type value = Block_hash.t
-     and type t = t
+  MAP with type key = L2block.level and type value = L2block.hash

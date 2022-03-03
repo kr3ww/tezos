@@ -89,3 +89,7 @@ type error +=
       disk_rollup_origination : Block_hash.t;
       given_rollup_genesis : Block_hash.t;
     }
+
+(** Error issued when context cannot be retrieved. *)
+type error +=
+  | Tx_rollup_cannot_checkout_context of Protocol.Tx_rollup_l2_context_hash.t

@@ -347,3 +347,8 @@ let () =
     (fun (disk_rollup_origination, given_rollup_genesis) ->
       Tx_rollup_different_disk_stored_origination_rollup_and_given_rollup_genesis
         {disk_rollup_origination; given_rollup_genesis})
+
+type error +=
+  | Tx_rollup_cannot_checkout_context of Protocol.Tx_rollup_l2_context_hash.t
+
+(* TODO register *)

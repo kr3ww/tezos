@@ -138,15 +138,15 @@ let messages_application =
     ~level:Notice
     ("number", Data_encoding.int31)
 
-let rollup_level =
+let rollup_block =
   declare_3
     ~section
     ~name:"tx_rollup_level"
-    ~msg:"Level {level}, Inbox {inbox_hash}, L1 block {block_hash}"
+    ~msg:"Level {level}: L2 block {hash} at Tezos {tezos_hash}"
     ~level:Notice
-    ("level", Protocol.Alpha_context.Tx_rollup_level.encoding)
-    ("inbox_hash", Protocol.Alpha_context.Tx_rollup_inbox.hash_encoding)
-    ("block_hash", Block_hash.encoding)
+    ("level", L2block.level_encoding)
+    ("hash", L2block.Hash.encoding)
+    ("tezos_hash", Block_hash.encoding)
 
 let inbox_stored =
   declare_4
@@ -157,7 +157,7 @@ let inbox_stored =
        {context_hash} has been stored for {block_hash}: {messages}"
     ~level:Notice
     ("block_hash", Block_hash.encoding)
-    ("messages", Data_encoding.list Inbox.inbox_message_encoding)
+    ("messages", Data_encoding.list L2block.inbox_message_encoding)
     ("cumulated_size", Data_encoding.int31)
     ("context_hash", Protocol.Tx_rollup_l2_context_hash.encoding)
 

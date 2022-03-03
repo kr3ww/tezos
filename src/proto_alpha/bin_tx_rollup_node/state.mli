@@ -59,62 +59,92 @@ val init :
   Tx_rollup.t ->
   t tzresult Lwt.t
 
-(** [set_new_head state hash] saves the Tezos head that has just been processed in a
-    reference cell. *)
-val set_new_head : t -> Block_hash.t -> unit tzresult Lwt.t
+val get_head : t -> L2block.header option Lwt.t
 
-(** [get_head state] returns the head that has just been processed from the
-    reference cell. *)
-val get_head : t -> Block_hash.t option Lwt.t
+val set_head : t -> L2block.header -> unit tzresult Lwt.t
 
-val set_rollup_level :
-  t -> Protocol.Alpha_context.Tx_rollup_level.t -> unit tzresult Lwt.t
+val save_tezos_block : t -> Block_hash.t -> L2block.hash -> unit tzresult Lwt.t
 
-val get_rollup_level :
-  t -> Protocol.Alpha_context.Tx_rollup_level.t option Lwt.t
+val get_tezos_block : t -> Block_hash.t -> L2block.hash option Lwt.t
 
-val save_rollup_level_block :
-  t ->
-  Protocol.Alpha_context.Tx_rollup_level.t ->
-  Block_hash.t ->
-  unit tzresult Lwt.t
+val get_header : t -> L2block.hash -> L2block.header option Lwt.t
 
-val get_rollup_level_block :
-  t -> Protocol.Alpha_context.Tx_rollup_level.t -> Block_hash.t option Lwt.t
+val save_header : t -> L2block.hash -> L2block.header -> unit tzresult Lwt.t
 
-(** [context_hash state block_hash] returns the rollup context hash associated
-    with a Tezos block hash, i.e. the hash of the context resulting from the
-    application of the inbox contained in this block. Returns [None] if the block
-    [block_hash] has never been handled by the rollup node. *)
-val context_hash :
-  t -> Block_hash.t -> Protocol.Tx_rollup_l2_context_hash.t option Lwt.t
+val get_inbox : t -> L2block.hash -> L2block.inbox option Lwt.t
 
-(** [block_already_seen state block] returns the hash of the context after the
-    application of the inbox of block [block] if it has already been processed,
-    or [None] otherwise. *)
-val block_already_seen :
-  t -> Block_hash.t -> Protocol.Tx_rollup_l2_context_hash.t option Lwt.t
+val save_inbox : t -> L2block.hash -> L2block.inbox -> unit tzresult Lwt.t
 
-(** [save_inbox state hash inbox] saves the inbox relative to the block referenced by
-    the hash given as
-    an argument. *)
-val save_inbox : t -> Block_hash.t -> Inbox.t -> unit tzresult Lwt.t
+val get_block : t -> L2block.hash -> L2block.t option Lwt.t
 
-(** [find_inbox state hash] Find the inbox stored at [hash]. *)
-val find_inbox : t -> Block_hash.t -> Inbox.t option Lwt.t
+val save_block : t -> L2block.t -> (L2block.hash, tztrace) result Lwt.t
+
+val get_tezos_l2_block : t -> Block_hash.t -> L2block.header option Lwt.t
+
+val get_level : t -> L2block.level -> L2block.hash option Lwt.t
+
+val save_level : t -> L2block.level -> L2block.hash -> unit tzresult Lwt.t
+
+val get_level_l2_block : t -> L2block.level -> L2block.header option Lwt.t
+
+val tezos_block_already_seen : t -> L2block.hash -> bool Lwt.t
+
+(* (\** [set_new_head state hash] saves the Tezos head that has just been processed in a
+ *     reference cell. *\)
+ * val set_new_head : t -> Block_hash.t -> unit tzresult Lwt.t
+ *
+ * (\** [get_head state] returns the head that has just been processed from the
+ *     reference cell. *\)
+ * val get_head : t -> Block_hash.t option Lwt.t
+ *
+ * val set_rollup_level :
+ *   t -> Protocol.Alpha_context.Tx_rollup_level.t -> unit tzresult Lwt.t
+ *
+ * val get_rollup_level :
+ *   t -> Protocol.Alpha_context.Tx_rollup_level.t option Lwt.t
+ *
+ * val save_rollup_level_block :
+ *   t ->
+ *   Protocol.Alpha_context.Tx_rollup_level.t ->
+ *   Block_hash.t ->
+ *   unit tzresult Lwt.t
+ *
+ * val get_rollup_level_block :
+ *   t -> Protocol.Alpha_context.Tx_rollup_level.t -> Block_hash.t option Lwt.t
+ *
+ * (\** [context_hash state block_hash] returns the rollup context hash associated
+ *     with a Tezos block hash, i.e. the hash of the context resulting from the
+ *     application of the inbox contained in this block. Returns [None] if the block
+ *     [block_hash] has never been handled by the rollup node. *\)
+ * val context_hash :
+ *   t -> Block_hash.t -> Protocol.Tx_rollup_l2_context_hash.t option Lwt.t
+ *
+ * (\** [block_already_seen state block] returns the hash of the context after the
+ *     application of the inbox of block [block] if it has already been processed,
+ *     or [None] otherwise. *\)
+ * val block_already_seen :
+ *   t -> Block_hash.t -> Protocol.Tx_rollup_l2_context_hash.t option Lwt.t
+ *
+ * (\** [save_inbox state hash inbox] saves the inbox relative to the block referenced by
+ *     the hash given as
+ *     an argument. *\)
+ * val save_inbox : t -> Block_hash.t -> Inbox.t -> unit tzresult Lwt.t
+ *
+ * (\** [find_inbox state hash] Find the inbox stored at [hash]. *\)
+ * val find_inbox : t -> Block_hash.t -> Inbox.t option Lwt.t *)
 
 (** [rollup_operation_index] returns the index where are rollup operation (currently
     as manager operation) stored into a [Block_info.t]. *)
 val rollup_operation_index : int
 
-(** [save_context_hash state block_hash context_hash] saves the rollup context
-    hash resulting from the application of the inbox contained in the block
-    [block_hash]. *)
-val save_context_hash :
-  t ->
-  Block_hash.t ->
-  Protocol.Tx_rollup_l2_context_hash.t ->
-  unit tzresult Lwt.t
+(* (\** [save_context_hash state block_hash context_hash] saves the rollup context
+ *     hash resulting from the application of the inbox contained in the block
+ *     [block_hash]. *\)
+ * val save_context_hash :
+ *   t ->
+ *   Block_hash.t ->
+ *   Protocol.Tx_rollup_l2_context_hash.t ->
+ *   unit tzresult Lwt.t *)
 
 (** Cache a context and its hash in the state so as to prevent unnecessary
     checkouts on linear histories (e.g. in the normal mode).  *)

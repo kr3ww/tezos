@@ -2,8 +2,6 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2022 Nomadic Labs, <contact@nomadic-labs.com>               *)
-(* Copyright (c) 2022 Marigold, <contact@marigold.dev>                       *)
-(* Copyright (c) 2022 Oxhead Alpha <info@oxhead-alpha.com>                   *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -25,45 +23,55 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** A non-compact representation of inboxes that represents complete messages
-    and not their hashes. *)
+(** TODO/TORU: Documentation *)
 
 open Protocol
 open Alpha_context
 
-(** Result of application of an inbox message *)
+module Hash : S.HASH
+
+type hash = Hash.t
+
+type level = Genesis | Rollup_level of Tx_rollup_level.t
+
 type message_result =
   | Interpreted of Tx_rollup_l2_apply.Message_result.t
-      (** The message was interpreted by the rollup node but may have failed *)
   | Discarded of tztrace
-      (** The message was discarded because it could not be interpreted *)
 
-(** Type of inbox message with the context hash resulting from the application
-    of the message *)
 type inbox_message = {
   message : Tx_rollup_message.t;
   result : message_result;
   context_hash : Tx_rollup_l2_context_hash.t;
 }
 
-(** The type representing an inbox whose contents are the messages and not the
-    hashed messages. *)
-type t = {
-  contents : inbox_message list;
-  cumulated_size : int;
-  hash : Tx_rollup_inbox.hash;
-  level : Tx_rollup_level.t;
+type header = {
+  level : level;
+  inbox_hash : Tx_rollup_inbox.hash;
+  tezos_block : Block_hash.t;
+  predecessor : hash;
+  context : Tx_rollup_l2_context_hash.t;
 }
 
-(** [to_protocol_inbox node_inbox] will hash the contents of [node_inbox] to
-    produces an [Tx_rollup_inbox.t]. *)
-val to_protocol_inbox : t -> Tx_rollup_inbox.t
+type inbox = {contents : inbox_message list; cumulated_size : int}
 
-val pp : Format.formatter -> t -> unit
+type t = {header : header; inbox : inbox}
 
 val inbox_message_encoding : inbox_message Data_encoding.t
 
+val level_encoding : level Data_encoding.t
+
+val level_to_string : level -> string
+
+val header_encoding : header Data_encoding.t
+
+val inbox_encoding : inbox Data_encoding.t
+
 val encoding : t Data_encoding.t
 
-(** Hash contents of inbox. This gives the inbox has. *)
 val hash_contents : inbox_message list -> Tx_rollup_inbox.hash
+
+val inbox_to_protocol_inbox : inbox -> Tx_rollup_inbox.t
+
+val genesis_hash : hash
+
+val hash_header : header -> hash
