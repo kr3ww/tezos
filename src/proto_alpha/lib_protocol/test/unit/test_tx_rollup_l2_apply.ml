@@ -363,6 +363,7 @@ let test_deposit_with_existing_indexes () =
 (** Test that deposit overflow withdraws the amount sent. *)
 let test_returned_deposit () =
   let open Context_l2.Syntax in
+  let balance = Int64.max_int in
   let* (ctxt, tidxs, accounts) =
     with_initial_setup [ticket1] [[(ticket1, Int64.max_int)]]
   in
