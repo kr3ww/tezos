@@ -29,7 +29,8 @@ open Tezos_rpc
 open Tezos_rpc_http
 open Tezos_rpc_http_server
 
-type block_id = [`Head | `Block of Block_hash.t]
+type block_id =
+  [`Head | `Block of Block_hash.t | `Level of Alpha_context.Tx_rollup_level.t]
 
 type context_id = [block_id | `Context of Tx_rollup_l2_context_hash.t]
 
@@ -117,13 +118,20 @@ module Arg = struct
   let construct_block_id = function
     | `Head -> "head"
     | `Block h -> Block_hash.to_b58check h
+    | `Level l -> Int32.to_string @@ Alpha_context.Tx_rollup_level.to_int32 l
 
   let destruct_block_id h =
     if h = "head" then Ok `Head
     else
-      match Block_hash.of_b58check_opt h with
-      | Some b -> Ok (`Block b)
-      | None -> Error "Cannot parse block id"
+      match Int32.of_string_opt h with
+      | Some l -> (
+          match Alpha_context.Tx_rollup_level.of_int32 l with
+          | Error _ -> Error "Invalid rollup level"
+          | Ok l -> Ok (`Level l))
+      | None -> (
+          match Block_hash.of_b58check_opt h with
+          | Some b -> Ok (`Block b)
+          | None -> Error "Cannot parse block id")
 
   let construct_context_id = function
     | #block_id as id -> construct_block_id id
@@ -183,6 +191,7 @@ module Block = struct
     match block_id with
     | `Block b -> Lwt.return (Some b)
     | `Head -> State.get_head state
+    | `Level l -> State.get_rollup_level_block state l
 
   let () =
     register block @@ fun (state, block) () () ->
