@@ -383,8 +383,13 @@ let test_returned_deposit () =
   | (Deposit_failure Tx_rollup_l2_context_sig.Balance_overflow, Some withdrawal)
     ->
       (* balance is unchanged *)
-      let* amount' = Context_l2.Ticket_ledger.get ctxt tidx1 idx1 in
-      assert (Tx_rollup_l2_qty.of_int64_exn Int64.max_int = amount') ;
+      let* balance' = Context_l2.Ticket_ledger.get ctxt tidx1 idx1 in
+      Alcotest.(
+        check
+          eq_qty
+          "An overflowing deposit should not modify balance"
+          (Tx_rollup_l2_qty.of_int64_exn balance)
+          balance') ;
       Alcotest.(
         check
           eq_withdrawal
