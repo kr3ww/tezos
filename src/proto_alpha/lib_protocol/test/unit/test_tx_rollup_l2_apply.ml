@@ -365,7 +365,7 @@ let test_returned_deposit () =
   let open Context_l2.Syntax in
   let balance = Int64.max_int in
   let* (ctxt, tidxs, accounts) =
-    with_initial_setup [ticket1] [[(ticket1, Int64.max_int)]]
+    with_initial_setup [ticket1] [[(ticket1, balance)]]
   in
   let tidx1 = nth_exn tidxs 0 in
   let (_sk1, _pk1, addr1, idx1, pkh) = nth_exn accounts 0 in
