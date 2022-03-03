@@ -41,7 +41,7 @@ type error +=
   | Invalid_transaction_encoding
   | Invalid_batch_encoding
   | Unexpectedly_indexed_ticket
-  | Missing_ticket
+  | Missing_ticket of Ticket_hash.t
 
 let () =
   let open Data_encoding in
@@ -129,9 +129,9 @@ let () =
     ~title:"Attempted to withdraw from a ticket missing in the rollup"
     ~description:
       "A withdrawal must reference a ticket that already exists in the rollup."
-    empty
-    (function Missing_ticket -> Some () | _ -> None)
-    (function () -> Missing_ticket)
+    (obj1 (req "ticket_hash" Ticket_hash.encoding))
+    (function Missing_ticket ticket_hash -> Some ticket_hash | _ -> None)
+    (function ticket_hash -> Missing_ticket ticket_hash)
 
 module Address_indexes = Map.Make (Tx_rollup_l2_address)
 module Ticket_indexes = Map.Make (Ticket_hash)
@@ -469,7 +469,9 @@ module Make (Context : CONTEXT) = struct
             Indexable.is_value_e ~error:Unexpectedly_indexed_ticket ticket_hash
           in
           let* tidx_opt = Ticket_index.get ctxt ticket_hash in
-          let*? tidx = Option.value_e ~error:Missing_ticket tidx_opt in
+          let*? tidx =
+            Option.value_e ~error:(Missing_ticket ticket_hash) tidx_opt
+          in
           let source_idx = address_of_signer_index source_idx in
           (* spend the ticket -- this is responsible for checking that
              the source has the required balance *)

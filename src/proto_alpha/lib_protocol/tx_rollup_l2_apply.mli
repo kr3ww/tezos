@@ -60,7 +60,7 @@ type error +=
   | Invalid_transaction_encoding
   | Invalid_batch_encoding
   | Unexpectedly_indexed_ticket
-  | Missing_ticket
+  | Missing_ticket of Ticket_hash.t
 
 module Address_indexes : Map.S with type key = Tx_rollup_l2_address.t
 

@@ -699,7 +699,7 @@ let test_l1_transaction_inexistant_ticket () =
   let status = nth_exn results 0 |> snd in
   expect_error_status
     ~msg:"an invalid transaction must fail"
-    Tx_rollup_l2_apply.Missing_ticket
+    (Tx_rollup_l2_apply.Missing_ticket ticket1)
     status
     return_unit
 
