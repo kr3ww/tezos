@@ -283,7 +283,7 @@ let () =
   let description = "Not a valid transaction rollup deposit" in
   register_error_kind
     ~id:"tx_rollup.node.invalid_deposit"
-    ~title:"Invalid transaction rollup Deposit"
+    ~title:"Invalid transaction rollup deposit"
     ~description
     ~pp:(fun ppf () -> Format.fprintf ppf "%s" description)
     `Permanent

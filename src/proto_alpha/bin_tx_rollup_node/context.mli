@@ -59,7 +59,7 @@ val sync : index -> unit Lwt.t
 val exists : index -> Protocol.Tx_rollup_l2_context_hash.t -> bool Lwt.t
 
 (** Checkout the context associated to a context hash. The context must have
-    been commited (with {!commit}). Resolves with [None] if there is no such
+    been committed (with {!commit}). Resolves with [None] if there is no such
     commit. *)
 val checkout :
   index -> Protocol.Tx_rollup_l2_context_hash.t -> context option Lwt.t

@@ -376,7 +376,7 @@ let valid_history_mode = function
   | History_mode.Archive | History_mode.Full _ -> true
   | _ -> false
 
-(* TODO/TORU: https://gitlab.com/tezos/tezos/-/issues/2551
+(* TODO/TORU: https://gitlab.com/tezos/tezos/-/issues/1845
    Clean exit *)
 let run ~data_dir cctxt =
   let open Lwt_result_syntax in
