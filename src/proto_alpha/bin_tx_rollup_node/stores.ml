@@ -260,11 +260,11 @@ module Inboxes = Make_map (struct
 
   type key = L2block.hash
 
-  type value = L2block.inbox
+  type value = Inbox.t
 
   let key_to_string = L2block.Hash.to_b58check
 
-  let value_encoding = L2block.inbox_encoding
+  let value_encoding = Inbox.encoding
 end)
 
 module L2_blocks = Make_map (struct

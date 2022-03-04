@@ -157,7 +157,7 @@ let inbox_stored =
        {context_hash} has been stored for {block_hash}: {messages}"
     ~level:Notice
     ("block_hash", Block_hash.encoding)
-    ("messages", Data_encoding.list L2block.inbox_message_encoding)
+    ("messages", Data_encoding.list Inbox.message_encoding)
     ("cumulated_size", Data_encoding.int31)
     ("context_hash", Protocol.Tx_rollup_l2_context_hash.encoding)
 

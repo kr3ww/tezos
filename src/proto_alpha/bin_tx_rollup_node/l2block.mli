@@ -34,16 +34,6 @@ type hash = Hash.t
 
 type level = Genesis | Rollup_level of Tx_rollup_level.t
 
-type message_result =
-  | Interpreted of Tx_rollup_l2_apply.Message_result.t
-  | Discarded of tztrace
-
-type inbox_message = {
-  message : Tx_rollup_message.t;
-  result : message_result;
-  context_hash : Tx_rollup_l2_context_hash.t;
-}
-
 type header = {
   level : level;
   inbox_hash : Tx_rollup_inbox.hash;
@@ -52,11 +42,7 @@ type header = {
   context : Tx_rollup_l2_context_hash.t;
 }
 
-type inbox = {contents : inbox_message list; cumulated_size : int}
-
-type t = {header : header; inbox : inbox}
-
-val inbox_message_encoding : inbox_message Data_encoding.t
+type t = {header : header; inbox : Inbox.t}
 
 val level_encoding : level Data_encoding.t
 
@@ -64,13 +50,7 @@ val level_to_string : level -> string
 
 val header_encoding : header Data_encoding.t
 
-val inbox_encoding : inbox Data_encoding.t
-
 val encoding : t Data_encoding.t
-
-val hash_contents : inbox_message list -> Tx_rollup_inbox.hash
-
-val inbox_to_protocol_inbox : inbox -> Tx_rollup_inbox.t
 
 val genesis_hash : hash
 

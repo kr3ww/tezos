@@ -58,16 +58,14 @@ let interp_messages ctxt messages cumulated_size =
               (* The message was successfully interpreted but the status in
                  [result] may indicate that the application failed. The context
                  may have been modified with e.g. updated counters. *)
-              (ctxt, Context.hash ctxt, L2block.Interpreted result)
+              (ctxt, Context.hash ctxt, Inbox.Interpreted result)
           | Error err ->
               (* The message was discarded before attempting to interpret it. The
                  context is not modified. For instance if a batch is unparsable,
                  or the BLS signature is incorrect, or a counter is wrong, etc. *)
-              (ctxt, ctxt_hash, L2block.Discarded err)
+              (ctxt, ctxt_hash, Inbox.Discarded err)
         in
-        let inbox_message =
-          {L2block.message; result; context_hash = ctxt_hash}
-        in
+        let inbox_message = {Inbox.message; result; context_hash = ctxt_hash} in
         (ctxt, ctxt_hash, inbox_message :: acc))
       (ctxt, Context.hash ctxt, [])
       messages
@@ -76,7 +74,7 @@ let interp_messages ctxt messages cumulated_size =
   | [] -> (ctxt, None)
   | _ ->
       let contents = List.rev rev_contents in
-      let inbox = L2block.{contents; cumulated_size} in
+      let inbox = Inbox.{contents; cumulated_size} in
       (ctxt, Some inbox)
 
 let parse_tx_rollup_l2_address :
@@ -243,7 +241,7 @@ let create_genesis_block state tezos_block =
       context = context_hash;
     }
   in
-  let inbox : L2block.inbox = {contents = []; cumulated_size = 0} in
+  let inbox : Inbox.t = {contents = []; cumulated_size = 0} in
   let genesis_block = L2block.{header; inbox} in
   let+ _block_hash = State.save_block state genesis_block in
   (genesis_block, ctxt)
@@ -270,7 +268,7 @@ let process_messages_and_inboxes (state : State.t)
       return (state, predecessor, predecessor_context)
   | Some inbox ->
       let*! context_hash = Context.commit context in
-      let inbox_hash = L2block.hash_contents inbox.contents in
+      let inbox_hash = Inbox.hash_contents inbox.contents in
       let level =
         match predecessor.level with
         | Genesis -> L2block.Rollup_level Tx_rollup_level.root

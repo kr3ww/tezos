@@ -100,7 +100,7 @@ module Tezos_blocks :
 
 (** Persistent storage for inboxes, indexed by an L2 block hash. Each block has
     a single inbox. *)
-module Inboxes : MAP with type key = L2block.hash and type value = L2block.inbox
+module Inboxes : MAP with type key = L2block.hash and type value = Inbox.t
 
 (** Persistent storage for transaction L2 block headers. *)
 module L2_blocks :

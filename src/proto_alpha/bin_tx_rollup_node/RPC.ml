@@ -215,7 +215,7 @@ module Block = struct
           option
           @@ merge_objs
                (obj1 (req "hash" Alpha_context.Tx_rollup_inbox.hash_encoding))
-               L2block.inbox_encoding)
+               Inbox.encoding)
       RPC_path.(path / "inbox")
 
   let proto_inbox =
@@ -278,7 +278,7 @@ module Block = struct
                 return None
             | _ ->
                 return
-                  (Some (L2block.hash_contents block.inbox.contents, block.inbox))
+                  (Some (Inbox.hash_contents block.inbox.contents, block.inbox))
             ))
 
   let () =
@@ -295,7 +295,7 @@ module Block = struct
             | `Tezos_block b when Block_hash.(block.header.tezos_block <> b) ->
                 (* Tezos block has no l2 inbox *)
                 return None
-            | _ -> return (Some (L2block.inbox_to_protocol_inbox block.inbox))))
+            | _ -> return (Some (Inbox.to_protocol_inbox block.inbox))))
 
   let build_directory state =
     !directory
