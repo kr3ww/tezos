@@ -1812,6 +1812,7 @@ let tezos_store =
         ringo_lwt;
         camlzip;
         tar;
+        uri;
         tar_unix;
         prometheus;
       ]

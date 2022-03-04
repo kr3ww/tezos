@@ -19,6 +19,7 @@
   ringo-lwt
   camlzip
   tar
+  uri
   tar-unix
   prometheus)
  (flags
