@@ -52,8 +52,14 @@ let setup f ~protocol =
   let sc_rollup_enable = [(["sc_rollup_enable"], Some "true")] in
   let base = Either.right (protocol, None) in
   let* parameter_file = Protocol.write_parameter_file ~base sc_rollup_enable in
+  let nodes_args =
+    Node.
+      [
+        Synchronisation_threshold 0; History_mode (Full None); No_bootstrap_peers;
+      ]
+  in
   let* (node, client) =
-    Client.init_with_protocol ~parameter_file `Client ~protocol ()
+    Client.init_with_protocol ~parameter_file `Client ~protocol ~nodes_args ()
   in
   let bootstrap1_key = Constant.bootstrap1.public_key_hash in
   f node client bootstrap1_key
@@ -67,7 +73,7 @@ let sc_rollup_node_rpc sc_node service =
         Printf.sprintf "%s/%s" (Sc_rollup_node.endpoint sc_node) service
       in
       let* response = curl ~url in
-      return (Some response)
+      return (Some (response |> JSON.parse ~origin:service))
 
 (*
 
@@ -186,8 +192,10 @@ let test_rollup_node_running =
           (* No curl, no check. *)
           failwith "Please install curl"
       | Some rollup_address_from_rpc ->
-          let rollup_address = "\"" ^ rollup_address ^ "\"" in
-          if String.trim rollup_address_from_rpc <> rollup_address then
+          let rollup_address_from_rpc =
+            JSON.as_string rollup_address_from_rpc
+          in
+          if rollup_address_from_rpc <> rollup_address then
             failwith
               (Printf.sprintf
                  "Expecting %s, got %s when we query the sc rollup node RPC \
@@ -234,6 +242,47 @@ let test_rollup_client_gets_address =
    the Tezos node. Then we can observe that the messages are included in the
    inbox.
 *)
+let send_messages n sc_rollup_address client =
+  let send msg =
+    let* () =
+      Client.Sc_rollup.send_message
+        ~src:"bootstrap1"
+        ~dst:sc_rollup_address
+        ~msg
+        client
+    in
+    Client.bake_for client
+  in
+  let messages =
+    range 1 n |> fun is ->
+    List.map
+      (fun i ->
+        Printf.sprintf "text:[%s]" @@ String.concat ", "
+        @@ List.map (fun _ -> Printf.sprintf "\"CAFEBABE\"") (range 1 i))
+      is
+  in
+  Lwt_list.iter_s send messages
+
+let parse_inbox json =
+  let inbox = JSON.as_object json in
+  Lwt.catch
+    (fun () ->
+      return
+        ( List.assoc "hash" inbox |> JSON.as_string,
+          List.assoc "inbox_size" inbox |> JSON.as_int ))
+    (fun _ ->
+      failwith (Printf.sprintf "Unable to parse inbox %s" (JSON.encode json)))
+
+let get_inbox_from_tezos_node sc_rollup_address client =
+  let* inbox = RPC.Sc_rollup.get_inbox ~sc_rollup_address client in
+  parse_inbox inbox
+
+let get_inbox_from_sc_rollup_node sc_rollup_node =
+  let* inbox = sc_rollup_node_rpc sc_rollup_node "inbox" in
+  match inbox with
+  | None -> failwith "Unable to retrieve inbox from sc rollup node"
+  | Some inbox -> parse_inbox inbox
+
 let test_rollup_inbox =
   let output_file _ = "sc_rollup_inbox" in
   test
@@ -244,76 +293,122 @@ let test_rollup_inbox =
     (fun protocol ->
       setup ~protocol @@ fun node client ->
       ( with_fresh_rollup @@ fun sc_rollup_address _sc_rollup_node _filename ->
-        let send msg =
-          let* () =
-            Client.Sc_rollup.send_message
-              ~hooks
-              ~src:"bootstrap1"
-              ~dst:sc_rollup_address
-              ~msg
-              client
-          in
-          Client.bake_for client
-        in
         let n = 10 in
-        let messages =
-          range 1 n |> fun is ->
-          List.map
-            (fun i ->
-              Printf.sprintf "text:[%s]" @@ String.concat ", "
-              @@ List.map (fun _ -> Printf.sprintf "\"CAFEBABE\"") (range 1 i))
-            is
+        let* () = send_messages n sc_rollup_address client in
+        let* (_, inbox_size) =
+          get_inbox_from_tezos_node sc_rollup_address client
         in
-        let* () = Lwt_list.iter_s send messages in
-        let* () = Client.bake_for client in
-        let* inbox = RPC.Sc_rollup.get_inbox ~sc_rollup_address client in
-        (List.assoc_opt "nb_available_messages" (JSON.as_object inbox)
-         |> function
-         | None -> failwith "nb_available_messages is undefined"
-         | Some inbox_size ->
-             Check.(
-               (JSON.as_int inbox_size = n * (n + 1) / 2)
-                 int
-                 ~error_msg:"expected value %R, got %L")) ;
-        return () )
+        return
+        @@ Check.(
+             (inbox_size = n * (n + 1) / 2)
+               int
+               ~error_msg:"expected value %R, got %L") )
         node
         client)
 
-let test_rollup_list =
-  let open Lwt.Syntax in
-  let go node client bootstrap1 =
-    let* rollups = RPC.Sc_rollup.list client in
-    let rollups = JSON.as_list rollups in
-    let () =
-      match rollups with
-      | _ :: _ ->
-          failwith "Expected initial list of originated SCORUs to be empty"
-      | [] -> ()
-    in
+(* Synchronizing the inbox in the rollup node
+   ------------------------------------------
 
-    with_fresh_rollups
-      10
-      (fun scoru_addresses ->
-        let* () = Client.bake_for client in
-        let+ rollups = RPC.Sc_rollup.list client in
-        let rollups =
-          JSON.as_list rollups |> List.map JSON.as_string |> String_set.of_list
-        in
-        Check.(
-          (rollups = scoru_addresses)
-            (comparable_module (module String_set))
-            ~error_msg:"%L %R"))
-      node
-      client
-      bootstrap1
-  in
+   For each new head set by the Tezos node, the rollup node retrieves
+   the messages of its rollup and maintains its internal inbox in a
+   persistent state stored in its data directory. This process can
+   handle Tezos chain reorganization and can also catch up to ensure a
+   tight synchronization between the rollup and the layer 1 chain.
 
+   In addition, this maintenance includes the computation of a Merkle
+   tree which must have the same root hash as the one stored by the
+   protocol in the context.
+
+*)
+let test_rollup_inbox_of_rollup_node variant scenario =
+  let output_file _ = "sc_rollup_inbox" in
   test
     ~__FILE__
-    ~output_file:(fun _ -> "sc_rollup_list")
-    ~tags:["list"]
-    "list originated rollups"
-    (fun protocol -> setup ~protocol go)
+    ~output_file
+    ~tags:["inbox"; "node"; variant]
+    (Printf.sprintf
+       "observing the correct maintenance of inbox in the rollup node (%s)"
+       variant)
+    (fun protocol ->
+      setup ~protocol @@ fun node client ->
+      ( with_fresh_rollup @@ fun sc_rollup_address sc_rollup_node _filename ->
+        let* () =
+          scenario protocol sc_rollup_node sc_rollup_address node client
+        in
+        let* inbox_from_sc_rollup_node =
+          get_inbox_from_sc_rollup_node sc_rollup_node
+        in
+        let* inbox_from_tezos_node =
+          get_inbox_from_tezos_node sc_rollup_address client
+        in
+        return
+        @@ Check.(
+             (inbox_from_sc_rollup_node = inbox_from_tezos_node)
+               (tuple2 string int)
+               ~error_msg:"expected value %R, got %L") )
+        node
+        client)
+
+let basic_scenario _protocol sc_rollup_node sc_rollup_address _node client =
+  let n = 2 in
+  let expected_level = 4 in
+  let* () = Sc_rollup_node.run sc_rollup_node in
+  let* () = send_messages n sc_rollup_address client in
+  let* _ = Sc_rollup_node.wait_for_level sc_rollup_node expected_level in
+  return ()
+
+let sc_rollup_node_stops_scenario _protocol sc_rollup_node sc_rollup_address
+    _node client =
+  let n = 2 in
+  let expected_level = 6 in
+  let* () = Sc_rollup_node.run sc_rollup_node in
+  let* () = send_messages n sc_rollup_address client in
+  let* () = Sc_rollup_node.terminate sc_rollup_node in
+  let* () = send_messages n sc_rollup_address client in
+  let* () = Sc_rollup_node.run sc_rollup_node in
+  let* _ = Sc_rollup_node.wait_for_level sc_rollup_node expected_level in
+  return ()
+
+let sc_rollup_node_handles_chain_reorg protocol sc_rollup_node sc_rollup_address
+    node client =
+  let n = 1 in
+
+  setup ~protocol @@ fun node' client' _ ->
+  let* () = Client.Admin.trust_address client ~peer:node'
+  and* () = Client.Admin.trust_address client' ~peer:node in
+  let* () = Client.Admin.connect_address client ~peer:node' in
+
+  let* () = Sc_rollup_node.run sc_rollup_node in
+  let* () = send_messages n sc_rollup_address client in
+  let* _ = Node.wait_for_level node 3 in
+  let* _ = Node.wait_for_level node' 3 in
+  let* _ = Sc_rollup_node.wait_for_level sc_rollup_node 3 in
+  Log.info "Nodes are synchronized." ;
+
+  let divergence () =
+    let* identity' = Node.wait_for_identity node' in
+    let* () = Client.Admin.kick_peer client ~peer:identity' in
+    let* () = send_messages n sc_rollup_address client in
+    let* _ = Node.wait_for_level node 4 in
+
+    let* () = send_messages n sc_rollup_address client' in
+    let* () = send_messages n sc_rollup_address client' in
+    let* _ = Node.wait_for_level node' 5 in
+    Log.info "Nodes are following distinct branches." ;
+    return ()
+  in
+
+  let trigger_reorg () =
+    let* () = Client.Admin.connect_address client ~peer:node' in
+    let* _ = Node.wait_for_level node 5 in
+    Log.info "Nodes are synchronized again." ;
+    return ()
+  in
+
+  let* () = divergence () in
+  let* () = trigger_reorg () in
+  let* _ = Sc_rollup_node.wait_for_level sc_rollup_node 5 in
+  return ()
 
 let register ~protocols =
   test_origination protocols ;
@@ -321,4 +416,12 @@ let register ~protocols =
   test_rollup_node_running protocols ;
   test_rollup_client_gets_address protocols ;
   test_rollup_inbox protocols ;
-  test_rollup_list protocols
+  test_rollup_inbox_of_rollup_node "basic" basic_scenario protocols ;
+  test_rollup_inbox_of_rollup_node
+    "stops"
+    sc_rollup_node_stops_scenario
+    protocols ;
+  test_rollup_inbox_of_rollup_node
+    "handles_chain_reorg"
+    sc_rollup_node_handles_chain_reorg
+    protocols

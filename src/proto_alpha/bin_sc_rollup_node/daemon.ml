@@ -24,21 +24,41 @@
 (*****************************************************************************)
 
 (* For the moment, the daemon does nothing. *)
-let daemonize () = Lwt_utils.never_ending ()
 
-let install_finalizer rpc_server =
+let on_layer_1_chain_event cctxt chain_event = Inbox.update cctxt chain_event
+
+let iter_stream stream handle =
+  let rec go () =
+    Lwt.bind (Lwt_stream.get stream) @@ fun tok ->
+    match tok with
+    | None -> return_unit
+    | Some element -> Lwt_result.bind (handle element) go
+  in
+  go ()
+
+let daemonize cctxt layer_1_chain_events =
+  Lwt.no_cancel
+  @@ iter_stream layer_1_chain_events
+  @@ on_layer_1_chain_event cctxt
+
+let install_finalizer configuration rpc_server =
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   RPC_server.shutdown rpc_server >>= fun () ->
+  Store.close configuration >>= fun () ->
   Event.shutdown_node exit_status >>= Tezos_base_unix.Internal_event_unix.close
 
 let run ~data_dir (cctxt : Protocol_client_context.full) =
   let start () =
     Event.starting_node () >>= fun () ->
     Configuration.load ~data_dir >>=? fun configuration ->
-    let Configuration.{rpc_addr; rpc_port; _} = configuration in
-    Layer1.start configuration cctxt >>=? fun () ->
+    let open Configuration in
+    let {rpc_addr; rpc_port; sc_rollup_address; _} = configuration in
+    Store.load configuration >>=? fun () ->
+    Layer1.start configuration cctxt >>=? fun tezos_heads ->
+    Inbox.start sc_rollup_address >>= fun () ->
     RPC_server.start configuration >>=? fun rpc_server ->
-    let _ = install_finalizer rpc_server in
-    Event.node_is_ready ~rpc_addr ~rpc_port >>= daemonize
+    let _ = install_finalizer configuration rpc_server in
+    Event.node_is_ready ~rpc_addr ~rpc_port >>= fun () ->
+    daemonize cctxt tezos_heads
   in
-  Lwt.catch start fail_with_exn
+  start ()
