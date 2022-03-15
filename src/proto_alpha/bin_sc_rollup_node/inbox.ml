@@ -58,6 +58,10 @@ module State = struct
         match !sc_rollup_address with
         | None -> unstarted_failure ()
         | Some a -> a )
+
+  let get_message_tree = Store.MessageTrees.get
+
+  let set_message_tree = Store.MessageTrees.set
 end
 
 let get_messages cctxt head rollup =
@@ -104,12 +108,12 @@ let process_head cctxt store Layer1.(Head {level; hash = head_hash} as head) =
       let*! predecessor = Layer1.predecessor store head in
       let*! inbox = State.inbox_of_hash store predecessor in
       let*! history = State.history_of_hash store predecessor in
-      let*! messages_tree = Store.MessageTrees.get store predecessor in
+      let*! messages_tree = State.get_message_tree store predecessor in
       let*? level = Raw_level.of_int32 level in
       let* (messages_tree, history, inbox) =
         Store.Inbox.add_messages history inbox level messages messages_tree
       in
-      let*! () = Store.MessageTrees.set store head_hash messages_tree in
+      let*! () = State.set_message_tree store head_hash messages_tree in
       let*! () = State.add_inbox store head_hash inbox in
       let*! () = State.add_history store head_hash history in
       return_unit
