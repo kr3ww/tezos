@@ -34,16 +34,18 @@
 *)
 open Protocol
 
-(** [update cctxt chain_event] changes the state of the inbox to react to
+(** [update cctxt store chain_event] changes the state of the inbox to react to
     the [chain_event]. In particular, this process requests the tezos node
     through the context client [cctxt] to retrieve the messages published
     during this [chain_event]. *)
-val update : #RPC_context.simple -> Layer1.chain_event -> unit tzresult Lwt.t
+val update :
+  #RPC_context.simple -> Store.t -> Layer1.chain_event -> unit tzresult Lwt.t
 
-(** [inbox_of_hash block_hash] returns the rollup inbox at the end of the
+(** [inbox_of_hash store block_hash] returns the rollup inbox at the end of the
     given validation of [block_hash]. *)
-val inbox_of_hash : Block_hash.t -> Alpha_context.Sc_rollup.Inbox.t Lwt.t
+val inbox_of_hash :
+  Store.t -> Block_hash.t -> Alpha_context.Sc_rollup.Inbox.t Lwt.t
 
-(** [start rollup] initializes the inbox to track the messages published for
+(** [start store rollup] initializes the inbox to track the messages published for
     the given [rollup]. *)
-val start : Alpha_context.Sc_rollup.t -> unit Lwt.t
+val start : Store.t -> Alpha_context.Sc_rollup.t -> unit Lwt.t

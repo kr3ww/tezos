@@ -36,10 +36,10 @@ let iter_stream stream handle =
   in
   go ()
 
-let daemonize cctxt layer_1_chain_events =
+let daemonize cctxt store layer_1_chain_events =
   Lwt.no_cancel
   @@ iter_stream layer_1_chain_events
-  @@ on_layer_1_chain_event cctxt
+  @@ on_layer_1_chain_event cctxt store
 
 let install_finalizer configuration rpc_server =
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
@@ -53,12 +53,12 @@ let run ~data_dir (cctxt : Protocol_client_context.full) =
     Configuration.load ~data_dir >>=? fun configuration ->
     let open Configuration in
     let {rpc_addr; rpc_port; sc_rollup_address; _} = configuration in
-    Store.load configuration >>=? fun () ->
-    Layer1.start configuration cctxt >>=? fun tezos_heads ->
-    Inbox.start sc_rollup_address >>= fun () ->
-    RPC_server.start configuration >>=? fun rpc_server ->
+    Store.load configuration >>= fun store ->
+    Layer1.start configuration cctxt store >>=? fun tezos_heads ->
+    Inbox.start store sc_rollup_address >>= fun () ->
+    RPC_server.start store configuration >>=? fun rpc_server ->
     let _ = install_finalizer configuration rpc_server in
     Event.node_is_ready ~rpc_addr ~rpc_port >>= fun () ->
-    daemonize cctxt tezos_heads
+    daemonize cctxt store tezos_heads
   in
   start ()

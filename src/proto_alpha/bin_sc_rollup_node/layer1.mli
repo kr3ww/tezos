@@ -46,29 +46,30 @@ type chain_event =
       (** A chain reorganization occurred since the previous
           synchronization. The rollback set [new_head] to an old block. *)
 
-(** [start configuration cctxt] returns a stream of [chain_event]
+(** [start configuration cctxt store] returns a stream of [chain_event]
    obtained from the monitoring of the Tezos node set up by the client
    [cctxt]. The layer 1 state is stored in the data directory declared
    in [configuration]. *)
 val start :
   Configuration.t ->
   Protocol_client_context.full ->
+  Store.t ->
   chain_event Lwt_stream.t tzresult Lwt.t
 
-(** [current_head_hash ()] is the current hash of the head of the
+(** [current_head_hash store] is the current hash of the head of the
    Tezos chain as far as the smart-contract rollup node knows from the
    latest synchronization. Returns [None] if no synchronization has
    ever been made. *)
-val current_head_hash : unit -> Block_hash.t option Lwt.t
+val current_head_hash : Store.t -> Block_hash.t option Lwt.t
 
-(** [current_level ()] is the current level of the Tezos chain as far
+(** [current_level store] is the current level of the Tezos chain as far
    as the smart-contract rollup node knows from the latest
    synchronization. Returns [None] if no synchronization has ever been
    made. *)
-val current_level : unit -> int32 option Lwt.t
+val current_level : Store.t -> int32 option Lwt.t
 
-(** [predecessor head] returns the hash of the head's predecessor block] *)
-val predecessor : head -> Block_hash.t Lwt.t
+(** [predecessor store head] returns the hash of the head's predecessor block] *)
+val predecessor : Store.t -> head -> Block_hash.t Lwt.t
 
 (** [genesis_hash] is the hash of the genesis block of the chain. *)
 val genesis_hash : Block_hash.t

@@ -27,25 +27,14 @@ open Protocol.Alpha_context
 module Maker = Irmin_pack_unix.Maker (Tezos_context_encoding.Context.Conf)
 module IStore = Maker.Make (Tezos_context_encoding.Context.Schema)
 
+type t = IStore.t
+
 type path = string list
-
-let master = ref None
-
-let set_master m = master := Some m
-
-let get_master () =
-  match !master with Some master -> master | None -> assert false
-
-let loaded_status = ref false
-
-let loaded () = !loaded_status
 
 let load configuration =
   let open Configuration in
   IStore.Repo.v (Irmin_pack.config configuration.data_dir) >>= fun repo ->
-  IStore.main repo >>= fun master ->
-  loaded_status := true ;
-  return @@ set_master master
+  IStore.main repo
 
 let close configuration =
   let open Configuration in
@@ -77,22 +66,22 @@ struct
 
   let make_key key = path_key @ [P.string_of_key key]
 
-  let mem key = IStore.mem (get_master ()) (make_key key)
+  let mem store key = IStore.mem store (make_key key)
 
   let decode_value encoded_value =
     Lwt.return
     @@ Data_encoding.Binary.of_bytes_exn P.value_encoding encoded_value
 
-  let get key = IStore.get (get_master ()) (make_key key) >>= decode_value
+  let get store key = IStore.get store (make_key key) >>= decode_value
 
-  let add key value =
-    mem key >>= fun already_exists ->
+  let add store key value =
+    mem store key >>= fun already_exists ->
     assert (not already_exists) ;
     let encoded_value =
       Data_encoding.Binary.to_bytes_exn P.value_encoding value
     in
     let info () = info (String.concat "/" P.path ^ P.string_of_key key) in
-    IStore.set_exn ~info (get_master ()) (make_key key) encoded_value
+    IStore.set_exn ~info store (make_key key) encoded_value
 end
 
 module Make_mutable_value (P : sig
@@ -109,14 +98,14 @@ struct
     Lwt.return
     @@ Data_encoding.Binary.of_bytes_exn P.value_encoding encoded_value
 
-  let set value =
+  let set store value =
     let encoded_value =
       Data_encoding.Binary.to_bytes_exn P.value_encoding value
     in
     let info () = info (String.concat "/" P.path) in
-    IStore.set_exn ~info (get_master ()) path_key encoded_value
+    IStore.set_exn ~info store path_key encoded_value
 
-  let get () = IStore.get (get_master ()) path_key >>= decode_value
+  let get store = IStore.get store path_key >>= decode_value
 end
 
 module IStoreTree = struct
@@ -142,18 +131,18 @@ module Inbox = Sc_rollup.Inbox.MakeHashingScheme (IStoreTree)
 module MessageTrees = struct
   let key block_hash = ["message_tree"; Block_hash.to_b58check block_hash]
 
-  (** [get block_hash] retrieves the message tree for [block_hash]. If it is not present, an empty
+  (** [get store block_hash] retrieves the message tree for [block_hash]. If it is not present, an empty
       tree is returned. *)
-  let get block_hash =
+  let get store block_hash =
     let open Lwt_syntax in
-    let+ tree = IStore.find_tree (get_master ()) (key block_hash) in
+    let+ tree = IStore.find_tree store (key block_hash) in
     Option.value ~default:(IStoreTree.empty ()) tree
 
-  (** [set block_hash message_tree] set the message tree for [block_hash]. *)
-  let set block_hash message_tree =
+  (** [set store block_hash message_tree] set the message tree for [block_hash]. *)
+  let set store block_hash message_tree =
     IStore.set_tree_exn
       ~info:(fun () -> info "Update messages tree")
-      (get_master ())
+      store
       (key block_hash)
       message_tree
 end

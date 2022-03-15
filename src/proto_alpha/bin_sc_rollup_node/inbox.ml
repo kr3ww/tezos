@@ -84,7 +84,7 @@ let get_messages cctxt head rollup =
   let operations = List.map process_operations operations in
   return (List.concat operations)
 
-let process_head cctxt Layer1.(Head {level; hash = head_hash} as head) =
+let process_head cctxt store Layer1.(Head {level; hash = head_hash} as head) =
   let rollup = State.get_sc_rollup_address () in
   let open Lwt_result_syntax in
   get_messages cctxt (head_hash, level) rollup >>= function
@@ -93,7 +93,7 @@ let process_head cctxt Layer1.(Head {level; hash = head_hash} as head) =
       let*! () =
         Inbox_event.get_messages head_hash level (List.length messages)
       in
-      let*! () = State.add_messages head_hash messages in
+      let*! () = State.add_messages store head_hash messages in
       (*
 
           We compute the inbox of this block using the inbox of its
@@ -101,28 +101,28 @@ let process_head cctxt Layer1.(Head {level; hash = head_hash} as head) =
           to chain reorganization.
 
       *)
-      let*! predecessor = Layer1.predecessor head in
-      let*! inbox = State.inbox_of_hash predecessor in
-      let*! history = State.history_of_hash predecessor in
-      let*! messages_tree = Store.MessageTrees.get predecessor in
+      let*! predecessor = Layer1.predecessor store head in
+      let*! inbox = State.inbox_of_hash store predecessor in
+      let*! history = State.history_of_hash store predecessor in
+      let*! messages_tree = Store.MessageTrees.get store predecessor in
       let*? level = Raw_level.of_int32 level in
       let* (messages_tree, history, inbox) =
         Store.Inbox.add_messages history inbox level messages messages_tree
       in
-      let*! () = Store.MessageTrees.set head_hash messages_tree in
-      let*! () = State.add_inbox head_hash inbox in
-      let*! () = State.add_history head_hash history in
+      let*! () = Store.MessageTrees.set store head_hash messages_tree in
+      let*! () = State.add_inbox store head_hash inbox in
+      let*! () = State.add_history store head_hash history in
       return_unit
 
-let update cctxt chain_event =
+let update cctxt store chain_event =
   let open Lwt_tzresult_syntax in
   let open Layer1 in
   Lwt.map Environment.wrap_tzresult
   @@
   match chain_event with
   | SameBranch {new_head; intermediate_heads} ->
-      let* () = List.iter_es (process_head cctxt) intermediate_heads in
-      process_head cctxt new_head
+      let* () = List.iter_es (process_head cctxt store) intermediate_heads in
+      process_head cctxt store new_head
   | Rollback {new_head = _} ->
       (*
 
@@ -134,18 +134,20 @@ let update cctxt chain_event =
 
 let inbox_of_hash = State.inbox_of_hash
 
-let start sc_rollup_address =
+let start store sc_rollup_address =
   let open Lwt_syntax in
   State.set_sc_rollup_address sc_rollup_address ;
   Inbox_event.starting () >>= fun () ->
-  State.inbox_exists Layer1.genesis_hash >>= function
+  State.inbox_exists store Layer1.genesis_hash >>= function
   | false ->
       let* () =
         State.add_inbox
+          store
           Layer1.genesis_hash
           (Sc_rollup.Inbox.empty sc_rollup_address Raw_level.root)
       in
       State.add_history
+        store
         Layer1.genesis_hash
         (Store.Inbox.history_at_genesis ~bound:(Int64.of_int 60000))
   | true -> Lwt.return ()
