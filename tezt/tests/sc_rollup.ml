@@ -264,14 +264,18 @@ let send_messages n sc_rollup_address client =
   Lwt_list.iter_s send messages
 
 let parse_inbox json =
-  let inbox = JSON.as_object json in
-  Lwt.catch
-    (fun () ->
-      return
-        ( List.assoc "hash" inbox |> JSON.as_string,
-          List.assoc "inbox_size" inbox |> JSON.as_int ))
-    (fun _ ->
-      failwith (Printf.sprintf "Unable to parse inbox %s" (JSON.encode json)))
+  let go () =
+    let inbox = JSON.as_object json in
+    return
+      ( List.assoc "current_messages_hash" inbox |> JSON.as_string,
+        List.assoc "nb_available_messages" inbox |> JSON.as_int )
+  in
+  Lwt.catch go @@ fun exn ->
+  failwith
+    (Printf.sprintf
+       "Unable to parse inbox %s\n%s"
+       (JSON.encode json)
+       (Printexc.to_string exn))
 
 let get_inbox_from_tezos_node sc_rollup_address client =
   let* inbox = RPC.Sc_rollup.get_inbox ~sc_rollup_address client in
