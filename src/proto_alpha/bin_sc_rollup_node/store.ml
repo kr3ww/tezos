@@ -32,8 +32,9 @@ type t = IStore.t
 type path = string list
 
 let load configuration =
+  let open Lwt_syntax in
   let open Configuration in
-  IStore.Repo.v (Irmin_pack.config configuration.data_dir) >>= fun repo ->
+  let* repo = IStore.Repo.v (Irmin_pack.config configuration.data_dir) in
   IStore.main repo
 
 let close configuration =
@@ -75,7 +76,8 @@ struct
   let get store key = IStore.get store (make_key key) >>= decode_value
 
   let add store key value =
-    mem store key >>= fun already_exists ->
+    let open Lwt_syntax in
+    let* already_exists = mem store key in
     assert (not already_exists) ;
     let encoded_value =
       Data_encoding.Binary.to_bytes_exn P.value_encoding value

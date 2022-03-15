@@ -42,23 +42,26 @@ let daemonize cctxt store layer_1_chain_events =
   @@ on_layer_1_chain_event cctxt store
 
 let install_finalizer configuration rpc_server =
+  let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
-  RPC_server.shutdown rpc_server >>= fun () ->
-  Store.close configuration >>= fun () ->
-  Event.shutdown_node exit_status >>= Tezos_base_unix.Internal_event_unix.close
+  let* () = RPC_server.shutdown rpc_server in
+  let* () = Store.close configuration in
+  let* () = Event.shutdown_node exit_status in
+  Tezos_base_unix.Internal_event_unix.close ()
 
 let run ~data_dir (cctxt : Protocol_client_context.full) =
+  let open Lwt_tzresult_syntax in
   let start () =
-    Event.starting_node () >>= fun () ->
-    Configuration.load ~data_dir >>=? fun configuration ->
+    let*! () = Event.starting_node () in
+    let* configuration = Configuration.load ~data_dir in
     let open Configuration in
     let {rpc_addr; rpc_port; sc_rollup_address; _} = configuration in
-    Store.load configuration >>= fun store ->
-    Layer1.start configuration cctxt store >>=? fun tezos_heads ->
-    Inbox.start store sc_rollup_address >>= fun () ->
-    RPC_server.start store configuration >>=? fun rpc_server ->
+    let*! store = Store.load configuration in
+    let* tezos_heads = Layer1.start configuration cctxt store in
+    let*! () = Inbox.start store sc_rollup_address in
+    let* rpc_server = RPC_server.start store configuration in
     let _ = install_finalizer configuration rpc_server in
-    Event.node_is_ready ~rpc_addr ~rpc_port >>= fun () ->
+    let*! () = Event.node_is_ready ~rpc_addr ~rpc_port in
     daemonize cctxt store tezos_heads
   in
   start ()

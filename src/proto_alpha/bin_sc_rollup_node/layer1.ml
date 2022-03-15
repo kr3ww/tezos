@@ -152,14 +152,16 @@ let blocks_of_heads base heads =
 
 (** [store_chain_event event] updates the persistent state to take a
     chain event into account. *)
-let store_chain_event store base = function
+let store_chain_event store base =
+  let open Lwt_syntax in
+  function
   | SameBranch {new_head = Head {hash; level} as head; intermediate_heads} ->
-      Layer1_event.setting_new_head hash level >>= fun () ->
-      State.set_new_head store head >>= fun () ->
+      let* () = Layer1_event.setting_new_head hash level in
+      let* () = State.set_new_head store head in
       blocks_of_heads base (intermediate_heads @ [head])
       |> List.iter_s (fun (hash, block) -> State.store_block store hash block)
   | Rollback {new_head = Head {hash; level} as base} ->
-      Layer1_event.rollback hash level >>= fun () ->
+      let* () = Layer1_event.rollback hash level in
       State.set_new_head store base
 
 (** [predecessors_of_blocks hashes] given a list of successive hashes,
@@ -206,9 +208,10 @@ let get_predecessor =
             | _ -> Lwt.return None))
 
 let get_predecessor_head cctxt chain (Head {level; hash}) =
+  let open Lwt_syntax in
   let level = Int32.pred level in
-  get_predecessor cctxt chain hash
-  >>= Option.map_s (fun hash' -> Lwt.return @@ Head {level; hash = hash'})
+  let+ hash' = get_predecessor cctxt chain hash in
+  Option.map (fun hash' -> Head {level; hash = hash'}) hash'
 
 (** [catch_up cctxt chain last_seen_head predecessor new_head]
    classifies the [new_head] (with some given [predecessor]) in two
@@ -260,46 +263,56 @@ let catch_up cctxt store chain last_seen_head new_head =
   | Some predecessor -> aux [] predecessor
 
 let chain_events cctxt store chain =
+  let open Lwt_tzresult_syntax in
   let on_head (hash, (block_header : Tezos_base.Block_header.t)) =
-    let open Lwt_syntax in
     let level = block_header.shell.level in
     let new_head = Head {hash; level} in
-    let* last_seen_head = State.last_seen_head store in
+    let*! last_seen_head = State.last_seen_head store in
     let last_seen_head =
       match last_seen_head with
       | None -> Head {hash = genesis_hash; level = 0l}
       | Some last_seen_head -> last_seen_head
     in
-    catch_up cctxt store chain last_seen_head new_head >>= fun (base, events) ->
-    List.iter_s (store_chain_event store base) events >>= fun () ->
+    let*! (base, events) = catch_up cctxt store chain last_seen_head new_head in
+    let*! () = List.iter_s (store_chain_event store base) events in
     Lwt.return events
   in
-  Tezos_shell_services.Monitor_services.heads cctxt chain >>=? fun (heads, _) ->
-  return @@ Lwt_stream.map_list_s on_head heads
+  let+ (heads, _) = Tezos_shell_services.Monitor_services.heads cctxt chain in
+  Lwt_stream.map_list_s on_head heads
 
 let check_sc_rollup_address_exists sc_rollup_address
     (cctxt : Protocol_client_context.full) =
-  RPC.Sc_rollup.kind cctxt (cctxt#chain, cctxt#block) sc_rollup_address ()
-  >>=? fun kind_opt ->
-  (match kind_opt with
-  | None ->
-      cctxt#error "%a does not exist" Sc_rollup.Address.pp sc_rollup_address
-  | Some kind -> Event.rollup_exists ~addr:sc_rollup_address ~kind)
-  >>= fun () -> return ()
+  let open Lwt_tzresult_syntax in
+  let* kind_opt =
+    RPC.Sc_rollup.kind cctxt (cctxt#chain, cctxt#block) sc_rollup_address ()
+  in
+  let*! () =
+    match kind_opt with
+    | None ->
+        cctxt#error "%a does not exist" Sc_rollup.Address.pp sc_rollup_address
+    | Some kind -> Event.rollup_exists ~addr:sc_rollup_address ~kind
+  in
+  return_unit
 
 let start configuration (cctxt : Protocol_client_context.full) store =
-  Layer1_event.starting () >>= fun () ->
-  check_sc_rollup_address_exists configuration.sc_rollup_address cctxt
-  >>=? fun () -> chain_events cctxt store `Main
+  let open Lwt_tzresult_syntax in
+  let*! () = Layer1_event.starting () in
+  let* () =
+    check_sc_rollup_address_exists configuration.sc_rollup_address cctxt
+  in
+  chain_events cctxt store `Main
 
 let current_head_hash store =
-  State.last_seen_head store
-  >>= Option.map_s (fun (Head {hash; _}) -> Lwt.return hash)
+  let open Lwt_syntax in
+  let+ head = State.last_seen_head store in
+  Option.map (fun (Head {hash; _}) -> hash) head
 
 let current_level store =
-  State.last_seen_head store
-  >>= Option.map_s (fun (Head {level; _}) -> Lwt.return level)
+  let open Lwt_syntax in
+  let+ head = State.last_seen_head store in
+  Option.map (fun (Head {level; _}) -> level) head
 
 let predecessor store (Head {hash; _}) =
-  State.block_of_hash store hash >>= fun (Block {predecessor; _}) ->
-  Lwt.return predecessor
+  let open Lwt_syntax in
+  let+ (Block {predecessor; _}) = State.block_of_hash store hash in
+  predecessor
