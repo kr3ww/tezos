@@ -41,11 +41,11 @@ let daemonize cctxt store layer_1_chain_events =
   @@ iter_stream layer_1_chain_events
   @@ on_layer_1_chain_event cctxt store
 
-let install_finalizer configuration rpc_server =
+let install_finalizer store rpc_server =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = RPC_server.shutdown rpc_server in
-  let* () = Store.close configuration in
+  let* () = Store.close store in
   let* () = Event.shutdown_node exit_status in
   Tezos_base_unix.Internal_event_unix.close ()
 
@@ -60,7 +60,7 @@ let run ~data_dir (cctxt : Protocol_client_context.full) =
     let* tezos_heads = Layer1.start configuration cctxt store in
     let*! () = Inbox.start store sc_rollup_address in
     let* rpc_server = RPC_server.start store configuration in
-    let _ = install_finalizer configuration rpc_server in
+    let _ = install_finalizer store rpc_server in
     let*! () = Event.node_is_ready ~rpc_addr ~rpc_port in
     daemonize cctxt store tezos_heads
   in

@@ -37,10 +37,7 @@ let load configuration =
   let* repo = IStore.Repo.v (Irmin_pack.config configuration.data_dir) in
   IStore.main repo
 
-let close configuration =
-  let open Configuration in
-  IStore.Repo.v (Irmin_pack.config configuration.data_dir) >>= fun repo ->
-  IStore.Repo.close repo
+let close store = IStore.Repo.close (IStore.repo store)
 
 let info message =
   let date = Unix.gettimeofday () |> int_of_float |> Int64.of_int in
