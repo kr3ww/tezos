@@ -67,7 +67,7 @@ end
 let get_messages cctxt head rollup =
   let open Lwt_tzresult_syntax in
   let open Block_services in
-  let* operations =
+  let+ operations =
     Operations.operations cctxt ~chain:`Main ~block:(`Level (snd head)) ()
   in
   let is_add_message = function
@@ -85,8 +85,7 @@ let get_messages cctxt head rollup =
   let process_operations operations =
     List.concat_map process_contents operations
   in
-  let operations = List.map process_operations operations in
-  return (List.concat operations)
+  List.concat_map process_operations operations
 
 let process_head cctxt store Layer1.(Head {level; hash = head_hash} as head) =
   let rollup = State.get_sc_rollup_address () in
