@@ -105,6 +105,11 @@ struct
     IStore.set_exn ~info store path_key encoded_value
 
   let get store = IStore.get store path_key >>= decode_value
+
+  let find store =
+    let open Lwt_syntax in
+    let* value = IStore.find store path_key in
+    Option.map_s decode_value value
 end
 
 module IStoreTree = struct

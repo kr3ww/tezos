@@ -98,10 +98,7 @@ module State = struct
 
   let already_seen = Store.Blocks.mem
 
-  let last_seen_head store =
-    Lwt.catch
-      (fun () -> Store.Head.get store >>= Lwt.return_some)
-      (fun _ -> Lwt.return_none)
+  let last_seen_head = Store.Head.find
 
   let set_new_head = Store.Head.set
 
