@@ -232,7 +232,7 @@ let catch_up cctxt store chain last_seen_head new_head =
      the predecessor of [ancestor] and the [new_head]. [level]
      is the level of [ancestor]. *)
   let rec aux heads (Head {hash = ancestor_hash; level} as ancestor) =
-    if Option.equal Block_hash.equal (Some ancestor_hash) (Some hash) then
+    if Block_hash.equal ancestor_hash hash then
       (* We have reconnected to the last seen head. *)
       Lwt.return (ancestor_hash, [same_branch new_head heads])
     else
