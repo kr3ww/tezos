@@ -2501,6 +2501,13 @@ module Sc_rollup : sig
         messages ->
         (messages * history * t) tzresult Lwt.t
 
+      val add_messages_no_history :
+        t ->
+        Raw_level_repr.t ->
+        string list ->
+        message ->
+        (message * t, error trace) result Lwt.t
+
       val get_message : messages -> Z.t -> message option Lwt.t
 
       val get_message_payload : messages -> Z.t -> string option Lwt.t
