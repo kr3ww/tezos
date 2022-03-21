@@ -1,15 +1,19 @@
 {
   "version": 5,
-  "prev": "1ae3f81c5df5579463b6c3321c4a65d12290cb69",
-  "head": "46027d7e2d0d01194517fd77de5fae34f63f70b5",
+  "prev": "4ed87d16518394b10c1621ccf65cee9c79770930",
+  "head": "1db7968f30b1476046d69c403a82bd2449835492",
   "applied": [
-    "node-pvm"
+    "node-pvm",
+    "proto-pvm"
   ],
   "unapplied": [],
   "hidden": [],
   "patches": {
     "node-pvm": {
       "oid": "46027d7e2d0d01194517fd77de5fae34f63f70b5"
+    },
+    "proto-pvm": {
+      "oid": "1db7968f30b1476046d69c403a82bd2449835492"
     }
   }
 }
