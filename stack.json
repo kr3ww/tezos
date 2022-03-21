@@ -1,10 +1,10 @@
 {
   "version": 5,
-  "prev": "82b3b4bc161e99fb5ee525778ed789903d4f2cd8",
+  "prev": "3be6dca0a7fccce9df908e0cf15b579c44247792",
   "head": "84fcb7a7de1a0ed62ffecb503f14fb6f09132d82",
   "applied": [
     "node",
-    "proto-scoru-make-exposed-pvm",
+    "proto",
     "proto-scoru-pvm-usage-in-node"
   ],
   "unapplied": [],
@@ -13,7 +13,7 @@
     "node": {
       "oid": "b98b6e323c92d92a915e9216803caf4843305683"
     },
-    "proto-scoru-make-exposed-pvm": {
+    "proto": {
       "oid": "84f4121d97a32af81362fe4e9ff513db7a9b7b39"
     },
     "proto-scoru-pvm-usage-in-node": {
