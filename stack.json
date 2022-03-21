@@ -1,16 +1,16 @@
 {
   "version": 5,
-  "prev": "25d8cb16c8b0c67786589cd0e39f9acc5639e193",
+  "prev": "2ef267941e6279a28d4ec69a2e1065c328748609",
   "head": "2fb2f6ed9de88bdad4424b7396d65dd327fb836e",
   "applied": [
-    "scoru-improvementments-to-the",
+    "node",
     "proto-scoru-make-exposed-pvm",
     "proto-scoru-pvm-usage-in-node"
   ],
   "unapplied": [],
   "hidden": [],
   "patches": {
-    "scoru-improvementments-to-the": {
+    "node": {
       "oid": "f166eadc19e2b9786355be74340edbeb43cf7e9e"
     },
     "proto-scoru-make-exposed-pvm": {
