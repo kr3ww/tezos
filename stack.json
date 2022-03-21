@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "54a4649015aec11062c8ba8517fb6514be0931be",
-  "head": "a67bd41e11acf7c00e01c1b676e637f65d7f9598",
+  "prev": "95ad845a1251fd64d55878ec665bc76c95a18580",
+  "head": "3e3b8fab540b7a4a8a73f8fd4fe72a299cb6593a",
   "applied": [
     "node",
     "proto",
@@ -17,7 +17,7 @@
       "oid": "61ba9ed49460670178cd3a41ba517ebd9a0e847d"
     },
     "node-pvm": {
-      "oid": "a67bd41e11acf7c00e01c1b676e637f65d7f9598"
+      "oid": "3e3b8fab540b7a4a8a73f8fd4fe72a299cb6593a"
     }
   }
 }
