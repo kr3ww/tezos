@@ -25,7 +25,11 @@
 
 open Protocol.Alpha_context
 module Maker = Irmin_pack_unix.Maker (Tezos_context_encoding.Context.Conf)
-module IStore = Maker.Make (Tezos_context_encoding.Context.Schema)
+
+module IStore = struct
+  include Maker.Make (Tezos_context_encoding.Context.Schema)
+  module Schema = Tezos_context_encoding.Context.Schema
+end
 
 type t = IStore.t
 
@@ -116,10 +120,7 @@ module IStoreTree = struct
   include
     Tezos_context_helpers.Context.Make_tree
       (Tezos_context_encoding.Context.Conf)
-      (struct
-        include IStore
-        module Schema = Tezos_context_encoding.Context.Schema
-      end)
+      (IStore)
 
   type t = IStore.t
 
