@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "74847ec1425a8b679e0561e38f0fcea046399ea8",
-  "head": "ea2e6e3d648bf568a975a186f993b7b59ab65a6b",
+  "prev": "56738c677c329676ad42f748dba910b68e936a15",
+  "head": "2fb2f6ed9de88bdad4424b7396d65dd327fb836e",
   "applied": [
     "scoru-improvementments-to-the",
     "proto-scoru-make-exposed-pvm",
