@@ -132,6 +132,24 @@ end
 
 module Inbox = Sc_rollup.Inbox.MakeHashingScheme (IStoreTree)
 
+module ArithPVM = Protocol.Sc_rollup_arith.Make (struct
+  module Tree = IStoreTree
+
+  type tree = IStoreTree.tree
+
+  type proof = unit
+
+  let verify_proof = __verify_proof
+
+  let kinded_hash_to_state_hash = __kinded_hash_to_state_hash
+
+  let proof_start_state = __proof_start_state
+
+  let proof_stop_state = __proof_stop_state
+
+  let proof_encoding = __proof_encoding
+end)
+
 module MessageTrees = struct
   let key block_hash = ["message_tree"; Block_hash.to_b58check block_hash]
 
