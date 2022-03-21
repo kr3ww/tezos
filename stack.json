@@ -1,15 +1,27 @@
 {
   "version": 5,
-  "prev": "3178251fe4a6e1de536aa9a7baa104fc529c2f81",
+  "prev": "6b050b6f991c5fcbfcd5c65421f691251dec4dfb",
   "head": "ea2e6e3d648bf568a975a186f993b7b59ab65a6b",
   "applied": [
-    "proto-scoru-added-missing"
+    "proto-scoru-added-missing",
+    "scoru-improvementments-to-the",
+    "proto-scoru-make-exposed-pvm",
+    "scoru-pvm-usage-in-node"
   ],
   "unapplied": [],
   "hidden": [],
   "patches": {
     "proto-scoru-added-missing": {
       "oid": "1dbaa9cfb99a2b1fef0445496707a0b0da5c063d"
+    },
+    "scoru-improvementments-to-the": {
+      "oid": "7e77470e3408d0ba4a1026371de33a96abaa4706"
+    },
+    "proto-scoru-make-exposed-pvm": {
+      "oid": "91bf24e26f9c321cc457337943299f6a14c08844"
+    },
+    "scoru-pvm-usage-in-node": {
+      "oid": "ea2e6e3d648bf568a975a186f993b7b59ab65a6b"
     }
   }
 }
