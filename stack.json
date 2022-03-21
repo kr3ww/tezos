@@ -1,11 +1,11 @@
 {
   "version": 5,
-  "prev": "37fac177dcbf3af8171f12e491d2f68064ad00e7",
+  "prev": "54a4649015aec11062c8ba8517fb6514be0931be",
   "head": "a67bd41e11acf7c00e01c1b676e637f65d7f9598",
   "applied": [
     "node",
     "proto",
-    "proto-scoru-pvm-usage-in-node"
+    "node-pvm"
   ],
   "unapplied": [],
   "hidden": [],
@@ -16,7 +16,7 @@
     "proto": {
       "oid": "61ba9ed49460670178cd3a41ba517ebd9a0e847d"
     },
-    "proto-scoru-pvm-usage-in-node": {
+    "node-pvm": {
       "oid": "a67bd41e11acf7c00e01c1b676e637f65d7f9598"
     }
   }
