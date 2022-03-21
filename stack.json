@@ -1,9 +1,15 @@
 {
   "version": 5,
-  "prev": null,
-  "head": "1dbaa9cfb99a2b1fef0445496707a0b0da5c063d",
-  "applied": [],
+  "prev": "931a0ace6cc41a1da7a0aa3cbc3fea75b7058821",
+  "head": "a2d24335c71d5f88a1e337ea92910fbbce8a0472",
+  "applied": [
+    "pvm"
+  ],
   "unapplied": [],
   "hidden": [],
-  "patches": {}
+  "patches": {
+    "pvm": {
+      "oid": "a2d24335c71d5f88a1e337ea92910fbbce8a0472"
+    }
+  }
 }
