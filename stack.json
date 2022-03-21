@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "3be6dca0a7fccce9df908e0cf15b579c44247792",
-  "head": "84fcb7a7de1a0ed62ffecb503f14fb6f09132d82",
+  "prev": "37fac177dcbf3af8171f12e491d2f68064ad00e7",
+  "head": "a67bd41e11acf7c00e01c1b676e637f65d7f9598",
   "applied": [
     "node",
     "proto",
@@ -14,10 +14,10 @@
       "oid": "b98b6e323c92d92a915e9216803caf4843305683"
     },
     "proto": {
-      "oid": "84f4121d97a32af81362fe4e9ff513db7a9b7b39"
+      "oid": "61ba9ed49460670178cd3a41ba517ebd9a0e847d"
     },
     "proto-scoru-pvm-usage-in-node": {
-      "oid": "84fcb7a7de1a0ed62ffecb503f14fb6f09132d82"
+      "oid": "a67bd41e11acf7c00e01c1b676e637f65d7f9598"
     }
   }
 }
