@@ -1,15 +1,9 @@
 {
   "version": 5,
-  "prev": "57b66b53eac20824d76a1f323be899c00dd74f8a",
-  "head": "1dbaa9cfb99a2b1fef0445496707a0b0da5c063d",
-  "applied": [
-    "proto-scoru-added-missing"
-  ],
+  "prev": "580a63822ee94a4fbe4632b87f68940cf660fe28",
+  "head": "5f6297e6beaa63b25c05aa93a8a183d95f6ff0f1",
+  "applied": [],
   "unapplied": [],
   "hidden": [],
-  "patches": {
-    "proto-scoru-added-missing": {
-      "oid": "1dbaa9cfb99a2b1fef0445496707a0b0da5c063d"
-    }
-  }
+  "patches": {}
 }
