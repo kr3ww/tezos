@@ -1,0 +1,6 @@
+Bottom: 7d496eb5f75e10f01f25ae6d6dcd2fde78b4f165
+Top:    8822fcc62b350424a65a893b8da0c15f19cf9266
+Author: Ole Krüger <ole.kruger@trili.tech>
+Date:   2022-03-21 11:40:31 +0000
+
+Proto,SCORU: Make exposed PVM signatures fit needs of the node
