@@ -1,9 +1,8 @@
 {
   "version": 5,
-  "prev": "155043bdf6aa50c7bd3e9f002c214c1a0296b468",
+  "prev": "39a2fa4eeb9d3054657c3ba493c9f8220cc0fec1",
   "head": "ea2e6e3d648bf568a975a186f993b7b59ab65a6b",
   "applied": [
-    "proto-scoru-added-missing",
     "node-store",
     "proto-pvm",
     "node-pvm"
@@ -11,9 +10,6 @@
   "unapplied": [],
   "hidden": [],
   "patches": {
-    "proto-scoru-added-missing": {
-      "oid": "1dbaa9cfb99a2b1fef0445496707a0b0da5c063d"
-    },
     "node-store": {
       "oid": "7e77470e3408d0ba4a1026371de33a96abaa4706"
     },

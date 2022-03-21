@@ -1,6 +1,0 @@
-Bottom: 0b2587de7023d102c1312f70d7f0563486b915d9
-Top:    114acc11c7f859de6925ded455a5441f5ef9194b
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2022-03-18 16:02:35 +0000
-
-Proto,SCORU: Added missing add_messages_no_history function
