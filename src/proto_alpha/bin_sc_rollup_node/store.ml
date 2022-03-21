@@ -141,13 +141,13 @@ module ArithPVM = Protocol.Sc_rollup_arith.Make (struct
 
   let verify_proof = __verify_proof
 
-  let kinded_hash_to_state_hash = __
+  let kinded_hash_to_state_hash = __kinded_hash_to_state_hash
 
-  let proof_start_state = __
+  let proof_start_state = __proof_start_state
 
-  let proof_stop_state = __
+  let proof_stop_state = __proof_stop_state
 
-  let proof_encoding = __
+  let proof_encoding = __proof_encoding
 end)
 
 module MessageTrees = struct
