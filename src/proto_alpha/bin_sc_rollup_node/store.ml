@@ -131,6 +131,10 @@ module IStoreTree = struct
   type value = bytes
 end
 
+module IStoreProof =
+  Tezos_context_helpers.Context.Make_proof
+    (IStore)
+    (Tezos_context_encoding.Context.Conf)
 module Inbox = Sc_rollup.Inbox.MakeHashingScheme (IStoreTree)
 
 module ArithPVM = Protocol.Sc_rollup_arith.Make (struct
@@ -138,17 +142,23 @@ module ArithPVM = Protocol.Sc_rollup_arith.Make (struct
 
   type tree = IStoreTree.tree
 
-  type proof = unit
+  type proof = IStoreProof.Proof.tree IStoreProof.Proof.t
 
-  let verify_proof = __verify_proof
+  let verify_proof = IStoreProof.verify_tree_proof
 
-  let kinded_hash_to_state_hash = __kinded_hash_to_state_hash
+  let kinded_hash_to_state_hash :
+      IStoreProof.Proof.kinded_hash -> Sc_rollup.State_hash.t = function
+    | `Value hash | `Node hash ->
+        Sc_rollup.State_hash.hash_bytes [Context_hash.to_bytes hash]
 
-  let proof_start_state = __proof_start_state
+  let proof_start_state proof =
+    kinded_hash_to_state_hash proof.IStoreProof.Proof.before
 
-  let proof_stop_state = __proof_stop_state
+  let proof_stop_state proof =
+    kinded_hash_to_state_hash proof.IStoreProof.Proof.after
 
-  let proof_encoding = __proof_encoding
+  let proof_encoding =
+    Tezos_context_helpers.Merkle_proof_encoding.V2.Tree32.tree_proof_encoding
 end)
 
 module MessageTrees = struct
