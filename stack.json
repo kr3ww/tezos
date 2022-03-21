@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "a880e95a7c39ede4cbfcf0f3a26343a0558fda57",
-  "head": "3e3b8fab540b7a4a8a73f8fd4fe72a299cb6593a",
+  "prev": "7c122404ee62bc3b7e27aaaf7da270ac426c62bf",
+  "head": "34917b3eec78a3b32b2166ef2d2654f298ee4d2f",
   "applied": [
     "node-store",
     "proto",
@@ -11,13 +11,13 @@
   "hidden": [],
   "patches": {
     "node-store": {
-      "oid": "b98b6e323c92d92a915e9216803caf4843305683"
+      "oid": "f75491f7189b98af06f4360118691da76aa5d4f7"
     },
     "proto": {
-      "oid": "61ba9ed49460670178cd3a41ba517ebd9a0e847d"
+      "oid": "fec575634f20be1f9986fe31783a439670e02b50"
     },
     "node-pvm": {
-      "oid": "3e3b8fab540b7a4a8a73f8fd4fe72a299cb6593a"
+      "oid": "34917b3eec78a3b32b2166ef2d2654f298ee4d2f"
     }
   }
 }
