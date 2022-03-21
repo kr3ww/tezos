@@ -1,11 +1,8 @@
 {
   "version": 5,
-  "prev": "d746ad8bcb3ba145b009f974e04f9ff76c090485",
-  "head": "e42d51b6fddc4b14b68b8691676fd3320ab4c656",
+  "prev": "1e82af0c4c6b3142214aca0272cdbe057b0c5e23",
+  "head": "85e3426c4de1f1b2215e33b8faebd3437bd24adf",
   "applied": [
-    "scoru-improvementments-to-the",
-    "proto-scoru-make-exposed-pvm",
-    "proto-scoru-pvm-usage-in-node",
     "node-imp",
     "proto-pvm",
     "node-pvm"
@@ -13,23 +10,14 @@
   "unapplied": [],
   "hidden": [],
   "patches": {
-    "scoru-improvementments-to-the": {
-      "oid": "f166eadc19e2b9786355be74340edbeb43cf7e9e"
-    },
-    "proto-scoru-make-exposed-pvm": {
-      "oid": "f897968137f29ae20ca4e39dbdfec221ea23785b"
-    },
-    "proto-scoru-pvm-usage-in-node": {
-      "oid": "2fb2f6ed9de88bdad4424b7396d65dd327fb836e"
-    },
     "node-imp": {
-      "oid": "f3a8c1b8e07d0a30f5bb270ac4c9f075bb5a90b8"
+      "oid": "95961bba7023982ffc18bacbd26a584f13a0ce98"
     },
     "proto-pvm": {
-      "oid": "3875988135f07588622069265facf30043901d54"
+      "oid": "0899ba802d4797bb44fb669e724e59013ff1bed2"
     },
     "node-pvm": {
-      "oid": "e42d51b6fddc4b14b68b8691676fd3320ab4c656"
+      "oid": "85e3426c4de1f1b2215e33b8faebd3437bd24adf"
     }
   }
 }
