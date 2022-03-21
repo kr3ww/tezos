@@ -1,16 +1,16 @@
 {
   "version": 5,
-  "prev": "95ad845a1251fd64d55878ec665bc76c95a18580",
+  "prev": "a880e95a7c39ede4cbfcf0f3a26343a0558fda57",
   "head": "3e3b8fab540b7a4a8a73f8fd4fe72a299cb6593a",
   "applied": [
-    "node",
+    "node-store",
     "proto",
     "node-pvm"
   ],
   "unapplied": [],
   "hidden": [],
   "patches": {
-    "node": {
+    "node-store": {
       "oid": "b98b6e323c92d92a915e9216803caf4843305683"
     },
     "proto": {
