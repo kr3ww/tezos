@@ -139,7 +139,7 @@ module ArithPVM = Protocol.Sc_rollup_arith.Make (struct
 
   type proof = unit
 
-  let verify_proof = __
+  let verify_proof = __verify_proof
 
   let kinded_hash_to_state_hash = __
 
