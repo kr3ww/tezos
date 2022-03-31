@@ -99,6 +99,8 @@ module type V5 = sig
        and type Bls_signature.pk = Bls12_381.Signature.MinPk.pk
        and type Bls_signature.signature = Bls12_381.Signature.MinPk.signature
        and type ('a, 'b) Either.t = ('a, 'b) Stdlib.Either.t
+       and type Int63.t = Tezos_stdlib.Int63.t
+  [@@immediate64]
 
   type error += Ecoproto_error of Error_monad.error
 
@@ -197,6 +199,7 @@ struct
   module Map = Tezos_error_monad.TzLwtreslib.Map
   module Int32 = Int32
   module Int64 = Int64
+  module Int63 = Tezos_stdlib.Int63
   module Buffer = Buffer
   module Format = Format
   module FallbackArray = FallbackArray
