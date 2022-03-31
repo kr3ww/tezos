@@ -71,8 +71,8 @@ val free : cost
 (** Convert a fixed-point amount of gas to a cost. *)
 val cost_of_gas : 'a Arith.t -> cost
 
-(** Convert an amount of milligas expressed as a value of type [int] to [Arith.fp].  *)
-val fp_of_milligas_int : int -> Arith.fp
+(** Convert an amount of milligas expressed as a value of type [Int63.t] to [Arith.fp].  *)
+val fp_of_milligas_int63 : Int63.t -> Arith.fp
 
 (** [atomic_step_cost x] corresponds to [x] milliunit of gas. *)
 val atomic_step_cost : _ Saturation_repr.t -> cost

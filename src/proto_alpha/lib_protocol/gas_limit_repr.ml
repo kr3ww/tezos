@@ -198,8 +198,8 @@ let free = S.zero
 
 let cost_of_gas (gas : 'a Arith.t) = (gas :> cost)
 
-let fp_of_milligas_int milligas =
-  (Saturation_repr.safe_int milligas :> Arith.fp)
+let fp_of_milligas_int63 milligas =
+  (Saturation_repr.safe_int63 milligas :> Arith.fp)
 
 let read_bytes_cost n =
   S.add read_base_weight (S.scale_fast byte_read_weight (S.safe_int n))

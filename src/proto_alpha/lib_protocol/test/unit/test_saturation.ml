@@ -207,9 +207,9 @@ let encoding encoder () =
                 (ok_int x = x')
                 (err
                    (Printf.sprintf
-                      "decode (encode %d) = %d <> %d"
+                      "decode (encode %d) = %s <> %d"
                       x
-                      (x' :> int)
+                      (Int63.to_string (x' :> Int63.t))
                       x))))
   in
   Error_monad.Lwt_result_syntax.tzjoin

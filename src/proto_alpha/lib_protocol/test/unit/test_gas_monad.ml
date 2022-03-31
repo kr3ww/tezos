@@ -35,7 +35,7 @@ open Protocol
 open Alpha_context
 module GM = Gas_monad
 
-let ten_milligas = Gas.fp_of_milligas_int 10
+let ten_milligas = Gas.fp_of_milligas_int63 (Int63.of_int 10)
 
 let new_context ~limit =
   Context.init1 () >>=? fun (b, _contract) ->
@@ -67,7 +67,7 @@ let assert_inner_errors ~loc ctxt gas_monad ~errors ~remaining_gas =
       assert_equal_gas
         ~loc
         (Gas.remaining_operation_gas ctxt)
-        (Gas.fp_of_milligas_int remaining_gas)
+        (Gas.fp_of_milligas_int63 (Int63.of_int remaining_gas))
   | _ -> failwith "%s: expected inner error" loc
 
 let assert_success ~loc ctxt gas_monad ~result ~remaining_gas =
@@ -78,7 +78,7 @@ let assert_success ~loc ctxt gas_monad ~result ~remaining_gas =
       assert_equal_gas
         ~loc
         (Gas.remaining_operation_gas ctxt)
-        (Gas.fp_of_milligas_int remaining_gas)
+        (Gas.fp_of_milligas_int63 (Int63.of_int remaining_gas))
   | _ -> failwith "%s: expected successful result `%d' but got error" loc result
 
 let with_context f ~limit = new_context ~limit >>=? f

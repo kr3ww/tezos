@@ -44,7 +44,7 @@ open Alpha_context
 
 *)
 
-type local_gas_counter = Local_gas_counter of int [@@ocaml.unboxed]
+type local_gas_counter = Local_gas_counter of Int63.t [@@ocaml.unboxed]
 
 (*
 
@@ -66,11 +66,11 @@ type outdated_context = Outdated_context of context [@@ocaml.unboxed]
 let outdated_context ctxt = Outdated_context ctxt [@@ocaml.inline always]
 
 let update_context (Local_gas_counter gas_counter) (Outdated_context ctxt) =
-  Gas.update_remaining_operation_gas ctxt (Gas.fp_of_milligas_int gas_counter)
+  Gas.update_remaining_operation_gas ctxt (Gas.fp_of_milligas_int63 gas_counter)
   [@@ocaml.inline always]
 
 let local_gas_counter ctxt =
-  Local_gas_counter (Gas.remaining_operation_gas ctxt :> int)
+  Local_gas_counter (Gas.remaining_operation_gas ctxt :> Int63.t)
   [@@ocaml.inline always]
 
 let local_gas_counter_and_outdated_context ctxt =
@@ -83,8 +83,8 @@ let use_gas_counter_in_context ctxt gas_counter f =
   [@@ocaml.inline always]
 
 let consume_opt (Local_gas_counter gas_counter) (cost : Gas.cost) =
-  let gas_counter = gas_counter - (cost :> int) in
-  if Compare.Int.(gas_counter < 0) then None
+  let gas_counter = Int63.sub gas_counter (cost :> Int63.t) in
+  if Compare.Int63.(gas_counter < Int63.zero) then None
   else Some (Local_gas_counter gas_counter)
   [@@ocaml.inline always]
 

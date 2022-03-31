@@ -189,7 +189,7 @@ let benchmark_from_kinstr_and_stack :
                 (* Lwt_main.run *)
                 (Script_interpreter.Internals.step
                    (outdated_ctxt, step_constants)
-                   (Local_gas_counter 9_999_999_999)
+                   (Local_gas_counter (Int63.of_int 9_999_999_999))
                    kinstr
                    bef_top
                    bef)
@@ -216,7 +216,7 @@ let benchmark_from_kinstr_and_stack :
                   (* Lwt_main.run *)
                   (Script_interpreter.Internals.step
                      (outdated_ctxt, step_constants)
-                     (Local_gas_counter 9_999_999_999)
+                     (Local_gas_counter (Int63.of_int 9_999_999_999))
                      kinstr
                      bef_top
                      bef)
@@ -439,7 +439,7 @@ let benchmark_from_continuation :
                 (Script_interpreter.Internals.next
                    None
                    (outdated_ctxt, step_constants)
-                   (Local_gas_counter 9_999_999_999)
+                   (Local_gas_counter (Int63.of_int 9_999_999_999))
                    cont
                    bef_top
                    bef)
@@ -467,7 +467,7 @@ let benchmark_from_continuation :
                   (Script_interpreter.Internals.next
                      None
                      (outdated_ctxt, step_constants)
-                     (Local_gas_counter 9_999_999_999)
+                     (Local_gas_counter (Int63.of_int 9_999_999_999))
                      cont
                      bef_top
                      bef)
