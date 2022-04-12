@@ -26,6 +26,8 @@
 open Manifest
 module V = Version
 
+let for_js = true
+
 let sf = Printf.sprintf
 
 module String_set = Set.Make (String)
@@ -1407,7 +1409,7 @@ let tezos_context =
         bigstringaf;
         fmt;
         logs_fmt;
-        digestif_c;
+        (if for_js then digestif_ocaml else digestif_c);
         irmin;
         irmin_pack;
         irmin_pack_unix;
@@ -3526,11 +3528,12 @@ include Tezos_raw_protocol_%s.Main
     in
     let client =
       some_if not_overridden @@ fun () ->
+      let js_compatible = N.(number >= 014) in
       public_lib
         (sf "tezos-client-%s" name_dash)
         ~path:(sf "src/proto_%s/lib_client" name_underscore)
         ~synopsis:"Tezos/Protocol: protocol specific library for `tezos-client`"
-        ~js_compatible:N.(number >= 014)
+        ~js_compatible
         ~deps:
           [
             tezos_base |> open_ ~m:"TzPervasives"

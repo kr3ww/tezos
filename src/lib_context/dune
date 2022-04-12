@@ -11,7 +11,7 @@
   bigstringaf
   fmt
   logs.fmt
-  digestif.c
+  digestif.ocaml
   irmin
   irmin-pack
   irmin-pack.unix
