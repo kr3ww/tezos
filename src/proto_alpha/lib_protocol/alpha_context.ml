@@ -395,7 +395,7 @@ module Delegate = struct
 
   let prepare_stake_distribution = Stake_storage.prepare_stake_distribution
 
-  let registered = Contract_delegate_storage.registered
+  let registered = Delegate_storage.registered
 
   let find = Contract_delegate_storage.find
 

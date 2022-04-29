@@ -3465,7 +3465,6 @@ module Token : sig
   type container =
     [ `Contract of Contract.t
     | `Collected_commitments of Blinded_public_key_hash.t
-    | `Delegate_balance of Signature.Public_key_hash.t
     | `Frozen_deposits of Signature.Public_key_hash.t
     | `Block_fees
     | `Frozen_bonds of Contract.t * Bond_id.t ]
@@ -3510,6 +3509,23 @@ module Token : sig
     [< sink] ->
     Tez.t ->
     (context * Receipt.balance_updates) tzresult Lwt.t
+
+  type delegate = [`Contract of Contract.t]
+
+  type delegator = [`Contract of Contract.t]
+
+  val staking_balance : context -> delegate -> Tez.t tzresult Lwt.t
+
+  val delegates_to_self : context -> delegator -> bool tzresult Lwt.t
+
+  val delegates_to : context -> delegator -> delegate -> bool tzresult Lwt.t
+
+  val init_delegate : context -> delegator -> delegate -> context tzresult Lwt.t
+
+  val update_delegate :
+    context -> delegator -> delegate -> context tzresult Lwt.t
+
+  val delete_delegate : context -> delegator -> context tzresult Lwt.t
 end
 
 module Fees : sig

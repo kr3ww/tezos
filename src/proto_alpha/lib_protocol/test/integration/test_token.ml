@@ -126,9 +126,7 @@ let test_allocated_and_still_allocated_when_empty ctxt dest initial_status =
 
 let test_allocated () =
   Random.init 0 ;
-  create_context () >>=? fun (ctxt, pkh) ->
-  let dest = `Delegate_balance pkh in
-  test_allocated_and_still_allocated_when_empty ctxt dest true >>=? fun _ ->
+  create_context () >>=? fun (ctxt, _pkh) ->
   let (pkh, _pk, _sk) = Signature.generate_key () in
   let dest = `Contract (Contract.implicit_contract pkh) in
   test_allocated_and_deallocated_when_empty ctxt dest >>=? fun _ ->
@@ -150,23 +148,11 @@ let check_sink_balances ctxt ctxt' dest amount =
   bal_dest +? amount >>?= fun add_bal_dest_amount ->
   Assert.equal_tez ~loc:__LOC__ bal_dest' add_bal_dest_amount
 
-(* Accounts of the form (`DelegateBalance pkh) are not allocated when they
-   receive funds for the first time. To force allocation, we transfer to
-   (`Contract pkh) instead. *)
-let force_allocation_if_need_be ctxt account =
-  match account with
-  | `Delegate_balance pkh ->
-      let account = `Contract (Contract.implicit_contract pkh) in
-      wrap (Token.transfer ctxt `Minted account Tez.one_mutez) >|=? fst
-  | _ -> return ctxt
-
 let test_transferring_to_sink ctxt sink amount expected_bupds =
   (* Transferring zero must be a noop, and must not return balance updates. *)
   wrap (Token.transfer ctxt `Minted sink Tez.zero) >>=? fun (ctxt', bupds) ->
   Assert.equal_bool ~loc:__LOC__ (ctxt == ctxt' && bupds = []) true
   >>=? fun _ ->
-  (* Force the allocation of [dest] if need be. *)
-  force_allocation_if_need_be ctxt sink >>=? fun ctxt ->
   (* Test transferring a non null amount. *)
   wrap (Token.transfer ctxt `Minted sink amount) >>=? fun (ctxt', bupds) ->
   check_sink_balances ctxt ctxt' sink amount >>=? fun _ ->
@@ -199,16 +185,6 @@ let test_transferring_to_collected_commitments ctxt =
     (`Collected_commitments bpkh)
     amount
     [(Commitments bpkh, Credited amount, Block_application)]
-
-let test_transferring_to_delegate_balance ctxt =
-  let (pkh, _pk, _sk) = Signature.generate_key () in
-  let dest = Contract.implicit_contract pkh in
-  let amount = random_amount () in
-  test_transferring_to_sink
-    ctxt
-    (`Delegate_balance pkh)
-    amount
-    [(Contract dest, Credited amount, Block_application)]
 
 let test_transferring_to_frozen_deposits ctxt =
   let (pkh, _pk, _sk) = Signature.generate_key () in
@@ -284,7 +260,6 @@ let test_transferring_to_sink () =
   create_context () >>=? fun (ctxt, _) ->
   test_transferring_to_contract ctxt >>=? fun _ ->
   test_transferring_to_collected_commitments ctxt >>=? fun _ ->
-  test_transferring_to_delegate_balance ctxt >>=? fun _ ->
   test_transferring_to_frozen_deposits ctxt >>=? fun _ ->
   test_transferring_to_collected_fees ctxt >>=? fun _ ->
   test_transferring_to_burned ctxt >>=? fun _ ->
@@ -325,7 +300,7 @@ let test_transferring_from_bounded_source ctxt src amount expected_bupds =
   let error_title =
     match src with
     | `Contract _ -> "Balance too low"
-    | `Delegate_balance _ | `Frozen_deposits _ | `Frozen_bonds _ ->
+    | `Frozen_deposits _ | `Frozen_bonds _ ->
         "Storage error (fatal internal error)"
     | _ -> "Underflowing tez subtraction"
   in
@@ -334,8 +309,6 @@ let test_transferring_from_bounded_source ctxt src amount expected_bupds =
   wrap (Token.transfer ctxt src `Burned Tez.zero) >>=? fun (ctxt', bupds) ->
   Assert.equal_bool ~loc:__LOC__ (ctxt == ctxt' && bupds = []) true
   >>=? fun _ ->
-  (* Force the allocation of [dest] if need be. *)
-  force_allocation_if_need_be ctxt src >>=? fun ctxt ->
   (* Test transferring everything. *)
   wrap (Token.transfer ctxt `Minted src amount) >>=? fun (ctxt, _) ->
   wrap (Token.transfer ctxt src `Burned amount) >>=? fun (ctxt', bupds) ->
@@ -385,16 +358,6 @@ let test_transferring_from_collected_commitments ctxt =
     (`Collected_commitments bpkh)
     amount
     [(Commitments bpkh, Debited amount, Block_application)]
-
-let test_transferring_from_delegate_balance ctxt =
-  let (pkh, _pk, _sk) = Signature.generate_key () in
-  let amount = random_amount () in
-  let src = Contract.implicit_contract pkh in
-  test_transferring_from_bounded_source
-    ctxt
-    (`Delegate_balance pkh)
-    amount
-    [(Contract src, Debited amount, Block_application)]
 
 let test_transferring_from_frozen_deposits ctxt =
   let (pkh, _pk, _sk) = Signature.generate_key () in
@@ -465,7 +428,6 @@ let test_transferring_from_source () =
   >>=? fun _ ->
   test_transferring_from_contract ctxt >>=? fun _ ->
   test_transferring_from_collected_commitments ctxt >>=? fun _ ->
-  test_transferring_from_delegate_balance ctxt >>=? fun _ ->
   test_transferring_from_frozen_deposits ctxt >>=? fun _ ->
   test_transferring_from_collected_fees ctxt >>=? fun _ ->
   test_transferring_from_frozen_bonds ctxt
@@ -477,7 +439,6 @@ let cast_to_container_type x =
       None
   | `Contract _ as x -> Some x
   | `Collected_commitments _ as x -> Some x
-  | `Delegate_balance _ as x -> Some x
   | `Block_fees as x -> Some x
   | `Frozen_bonds _ as x -> Some x
 
@@ -527,8 +488,6 @@ let build_test_cases () =
       (`Minted, random_amount ());
       (`Liquidity_baking_subsidies, random_amount ());
       (`Collected_commitments Blinded_public_key_hash.zero, random_amount ());
-      (`Delegate_balance baker1, random_amount ());
-      (`Delegate_balance baker2, random_amount ());
       (`Block_fees, random_amount ());
       (user1c, random_amount ());
       (user2c, random_amount ());
@@ -541,8 +500,6 @@ let build_test_cases () =
   let dest_list =
     [
       `Collected_commitments Blinded_public_key_hash.zero;
-      `Delegate_balance baker1;
-      `Delegate_balance baker2;
       `Block_fees;
       user1c;
       user2c;
@@ -565,17 +522,9 @@ let check_sink_balances ctxt ctxt' dest amount =
   | None -> return_unit
   | Some dest -> check_sink_balances ctxt ctxt' dest amount
 
-let rec check_balances ctxt ctxt' src dest amount =
+let check_balances ctxt ctxt' src dest amount =
   match (cast_to_container_type src, cast_to_container_type dest) with
   | (None, None) -> return_unit
-  | (Some (`Delegate_balance d), Some (`Contract c as contract))
-    when Contract.implicit_contract d = c ->
-      (* src and dest are in fact referring to the same contract *)
-      check_balances ctxt ctxt' contract contract amount
-  | (Some (`Contract c as contract), Some (`Delegate_balance d))
-    when Contract.implicit_contract d = c ->
-      (* src and dest are in fact referring to the same contract *)
-      check_balances ctxt ctxt' contract contract amount
   | (Some src, Some dest) when src = dest ->
       (* src and dest are the same contract *)
       wrap (Token.balance ctxt dest) >>=? fun (_, bal_dest) ->
@@ -688,7 +637,7 @@ let test_transfer_n_with_empty_source () =
   Random.init 0 ;
   create_context () >>=? fun (ctxt, pkh) ->
   wrap (test_transfer_n ctxt [] `Block_fees) >>=? fun _ ->
-  let dest = `Delegate_balance pkh in
+  let dest = `Contract (Contract.implicit_contract pkh) in
   wrap (test_transfer_n ctxt [] dest)
 
 let test_transfer_n_with_non_empty_source () =
@@ -722,6 +671,277 @@ let test_transfer_n_with_non_empty_source () =
   wrap (test_transfer_n ctxt sources user1c) >>=? fun _ ->
   wrap (test_transfer_n ctxt ((user1c, random_amount ()) :: sources) user1c)
 
+let test_delegation_to_registered_delegate () =
+  Random.init 0 ;
+  create_context () >>=? fun (ctxt, _pkh) ->
+  let (spkh, _pk, _sk) = Signature.generate_key () in
+  let src = Contract.implicit_contract spkh in
+  let (dpkh, _dpk, _dsk) = Signature.generate_key () in
+  let del = Contract.implicit_contract dpkh in
+  wrap (Token.transfer ctxt `Minted (`Contract del) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.init_delegate ctxt (`Contract del) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.transfer ctxt `Minted (`Contract src) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal ->
+  wrap (Token.init_delegate ctxt (`Contract src) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal' ->
+  wrap (Token.balance ctxt (`Contract src)) >>=? fun (_, sbal) ->
+  sbal +? dbal >>?= fun add_sbal_dbal ->
+  Assert.equal_tez ~loc:__LOC__ dbal' add_sbal_dbal
+
+let test_undelegation () =
+  Random.init 0 ;
+  create_context () >>=? fun (ctxt, _pkh) ->
+  let (spkh, _pk, _sk) = Signature.generate_key () in
+  let src = Contract.implicit_contract spkh in
+  let (dpkh, _dpk, _dsk) = Signature.generate_key () in
+  let del = Contract.implicit_contract dpkh in
+  wrap (Token.transfer ctxt `Minted (`Contract del) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.init_delegate ctxt (`Contract del) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.transfer ctxt `Minted (`Contract src) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_init ->
+  wrap (Token.init_delegate ctxt (`Contract src) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_del ->
+  wrap (Token.balance ctxt (`Contract src)) >>=? fun (_, sbal) ->
+  wrap (Token.delete_delegate ctxt (`Contract src)) >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_undel ->
+  sbal +? dbal_init >>?= fun res_del ->
+  dbal_del -? sbal >>?= fun res_undel ->
+  Assert.equal_tez ~loc:__LOC__ dbal_del res_del >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ dbal_undel res_undel >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ dbal_init dbal_undel
+
+let test_undelegation_not_delegate () =
+  Random.init 0 ;
+  create_context () >>=? fun (ctxt, _pkh) ->
+  let (spkh, _pk, _sk) = Signature.generate_key () in
+  let src = Contract.implicit_contract spkh in
+  let (dpkh, _dpk, _dsk) = Signature.generate_key () in
+  let del = Contract.implicit_contract dpkh in
+  wrap (Token.transfer ctxt `Minted (`Contract del) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.init_delegate ctxt (`Contract del) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.transfer ctxt `Minted (`Contract src) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_del ->
+  wrap (Token.delete_delegate ctxt (`Contract src)) >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_undel ->
+  Assert.equal_tez ~loc:__LOC__ dbal_del dbal_undel
+
+let test_update_delegation () =
+  Random.init 0 ;
+  create_context () >>=? fun (ctxt, _pkh) ->
+  let (spkh, _pk, _sk) = Signature.generate_key () in
+  let src = Contract.implicit_contract spkh in
+  let (d1pkh, _d1pk, _d1sk) = Signature.generate_key () in
+  let del1 = Contract.implicit_contract d1pkh in
+  let (d2pkh, _d2pk, _d2sk) = Signature.generate_key () in
+  let del2 = Contract.implicit_contract d2pkh in
+  wrap (Token.transfer ctxt `Minted (`Contract del1) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.init_delegate ctxt (`Contract del1) (`Contract del1))
+  >>=? fun ctxt ->
+  wrap (Token.transfer ctxt `Minted (`Contract del2) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.init_delegate ctxt (`Contract del2) (`Contract del2))
+  >>=? fun ctxt ->
+  wrap (Token.transfer ctxt `Minted (`Contract src) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.balance ctxt (`Contract src)) >>=? fun (_, sbal) ->
+  wrap (Token.staking_balance ctxt (`Contract del1)) >>=? fun del1_init ->
+  wrap (Token.staking_balance ctxt (`Contract del2)) >>=? fun del2_init ->
+  wrap (Token.init_delegate ctxt (`Contract src) (`Contract del1))
+  >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del1)) >>=? fun del1_initd ->
+  wrap (Token.staking_balance ctxt (`Contract del2)) >>=? fun del2_initd ->
+  wrap (Token.update_delegate ctxt (`Contract src) (`Contract del2))
+  >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del1)) >>=? fun del1_updd ->
+  wrap (Token.staking_balance ctxt (`Contract del2)) >>=? fun del2_updd ->
+  del1_init +? sbal >>?= fun res_del1_initd ->
+  del2_init +? sbal >>?= fun res_del2_updd ->
+  Assert.equal_tez ~loc:__LOC__ del1_initd res_del1_initd >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ del2_initd del2_init >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ del1_updd del1_init >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ del2_updd res_del2_updd
+
+let test_update_delegation_of_unitialized () =
+  Random.init 0 ;
+  create_context () >>=? fun (ctxt, _pkh) ->
+  let (spkh, _pk, _sk) = Signature.generate_key () in
+  let src = Contract.implicit_contract spkh in
+  let (dpkh, _dpk, _dsk) = Signature.generate_key () in
+  let del = Contract.implicit_contract dpkh in
+  wrap (Token.transfer ctxt `Minted (`Contract del) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.init_delegate ctxt (`Contract del) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.transfer ctxt `Minted (`Contract src) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal ->
+  wrap (Token.update_delegate ctxt (`Contract src) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal' ->
+  wrap (Token.balance ctxt (`Contract src)) >>=? fun (_, sbal) ->
+  sbal +? dbal >>?= fun add_sbal_dbal ->
+  Assert.equal_tez ~loc:__LOC__ dbal' add_sbal_dbal
+
+let test_staking_transfer_from_delegator_to_undelegator () =
+  Random.init 0 ;
+  create_context () >>=? fun (ctxt, _pkh) ->
+  let (spkh, _pk, _sk) = Signature.generate_key () in
+  let src = Contract.implicit_contract spkh in
+  let (skpkh, _pk, _sk) = Signature.generate_key () in
+  let sk = Contract.implicit_contract skpkh in
+  let (dpkh, _dpk, _dsk) = Signature.generate_key () in
+  let del = Contract.implicit_contract dpkh in
+  wrap (Token.transfer ctxt `Minted (`Contract del) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.init_delegate ctxt (`Contract del) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.transfer ctxt `Minted (`Contract src) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_init ->
+  wrap (Token.init_delegate ctxt (`Contract src) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_del ->
+  wrap (Token.transfer ctxt `Minted (`Contract sk) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.balance ctxt (`Contract src)) >>=? fun (_, bsrc_init) ->
+  wrap (Token.balance ctxt (`Contract sk)) >>=? fun (_, bsk_init) ->
+  bsrc_init /? 2L >>?= fun am ->
+  wrap (Token.transfer ctxt (`Contract src) (`Contract sk) am)
+  >>=? fun (ctxt, _) ->
+  wrap (Token.balance ctxt (`Contract sk)) >>=? fun (_, bsk_tr) ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_tr ->
+  dbal_init +? bsrc_init >>?= fun res_dbal_del ->
+  am +? bsk_init >>?= fun res_bsk_tr ->
+  dbal_del -? am >>?= fun res_dbal_tr ->
+  Assert.equal_tez ~loc:__LOC__ res_dbal_del dbal_del >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ res_bsk_tr bsk_tr >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ res_dbal_tr dbal_tr
+
+let test_staking_transfer_from_undelegator_to_delegator () =
+  Random.init 0 ;
+  create_context () >>=? fun (ctxt, _pkh) ->
+  let (spkh, _pk, _sk) = Signature.generate_key () in
+  let src = Contract.implicit_contract spkh in
+  let (skpkh, _pk, _sk) = Signature.generate_key () in
+  let sk = Contract.implicit_contract skpkh in
+  let (dpkh, _dpk, _dsk) = Signature.generate_key () in
+  let del = Contract.implicit_contract dpkh in
+  wrap (Token.transfer ctxt `Minted (`Contract del) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.init_delegate ctxt (`Contract del) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.transfer ctxt `Minted (`Contract sk) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_init ->
+  wrap (Token.init_delegate ctxt (`Contract sk) (`Contract del))
+  >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_del ->
+  wrap (Token.transfer ctxt `Minted (`Contract src) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.balance ctxt (`Contract src)) >>=? fun (_, bsrc_init) ->
+  wrap (Token.balance ctxt (`Contract sk)) >>=? fun (_, bsk_init) ->
+  bsrc_init /? 2L >>?= fun am ->
+  wrap (Token.transfer ctxt (`Contract src) (`Contract sk) am)
+  >>=? fun (ctxt, _) ->
+  wrap (Token.balance ctxt (`Contract sk)) >>=? fun (_, bsk_tr) ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>=? fun dbal_tr ->
+  dbal_init +? bsk_init >>?= fun res_dbal_del ->
+  am +? bsk_init >>?= fun res_bsk_tr ->
+  res_dbal_del +? am >>?= fun res_dbal_tr ->
+  Assert.equal_tez ~loc:__LOC__ res_dbal_del dbal_del >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ res_bsk_tr bsk_tr >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ res_dbal_tr dbal_tr
+
+let test_staking_transfer_from_delegator_to_delegator () =
+  Random.init 0 ;
+  create_context () >>=? fun (ctxt, _pkh) ->
+  let (spkh, _pk, _sk) = Signature.generate_key () in
+  let src = Contract.implicit_contract spkh in
+  let (skpkh, _pk, _sk) = Signature.generate_key () in
+  let sk = Contract.implicit_contract skpkh in
+  let (d1pkh, _d1pk, _d1sk) = Signature.generate_key () in
+  let del1 = Contract.implicit_contract d1pkh in
+  let (d2pkh, _d2pk, _d2sk) = Signature.generate_key () in
+  let del2 = Contract.implicit_contract d2pkh in
+
+  wrap (Token.transfer ctxt `Minted (`Contract del1) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.init_delegate ctxt (`Contract del1) (`Contract del1))
+  >>=? fun ctxt ->
+  wrap (Token.transfer ctxt `Minted (`Contract src) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.staking_balance ctxt (`Contract del1)) >>=? fun dbal1_init ->
+  wrap (Token.init_delegate ctxt (`Contract src) (`Contract del1))
+  >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del1)) >>=? fun dbal1_del ->
+  wrap (Token.transfer ctxt `Minted (`Contract del2) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.init_delegate ctxt (`Contract del2) (`Contract del2))
+  >>=? fun ctxt ->
+  wrap (Token.transfer ctxt `Minted (`Contract sk) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.staking_balance ctxt (`Contract del2)) >>=? fun dbal2_init ->
+  wrap (Token.init_delegate ctxt (`Contract sk) (`Contract del2))
+  >>=? fun ctxt ->
+  wrap (Token.staking_balance ctxt (`Contract del2)) >>=? fun dbal2_del ->
+  wrap (Token.balance ctxt (`Contract src)) >>=? fun (_, bsrc_init) ->
+  wrap (Token.balance ctxt (`Contract sk)) >>=? fun (_, bsk_init) ->
+  bsrc_init /? 2L >>?= fun am ->
+  wrap (Token.transfer ctxt (`Contract src) (`Contract sk) am)
+  >>=? fun (ctxt, _) ->
+  wrap (Token.balance ctxt (`Contract src)) >>=? fun (_, bsrc_tr) ->
+  wrap (Token.balance ctxt (`Contract sk)) >>=? fun (_, bsk_tr) ->
+  wrap (Token.staking_balance ctxt (`Contract del1)) >>=? fun dbal1_tr ->
+  wrap (Token.staking_balance ctxt (`Contract del2)) >>=? fun dbal2_tr ->
+  dbal1_init +? bsrc_init >>?= fun res_dbal1_del ->
+  dbal2_init +? bsk_init >>?= fun res_dbal2_del ->
+  dbal1_del -? am >>?= fun res_dbal1_tr ->
+  dbal2_del +? am >>?= fun res_dbal2_tr ->
+  dbal1_init +? bsrc_tr >>?= fun res_dbal1_tr' ->
+  dbal2_init +? bsk_tr >>?= fun res_dbal2_tr' ->
+  Assert.equal_tez ~loc:__LOC__ res_dbal1_del dbal1_del >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ res_dbal2_del dbal2_del >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ res_dbal1_tr dbal1_tr >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ res_dbal2_tr dbal2_tr >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ res_dbal1_tr' dbal1_tr >>=? fun _ ->
+  Assert.equal_tez ~loc:__LOC__ res_dbal2_tr' dbal2_tr
+
+let test_staking_balance_of_not_delegate () =
+  Random.init 0 ;
+  create_context () >>=? fun (ctxt, _pkh) ->
+  let (dpkh, _dpk, _dsk) = Signature.generate_key () in
+  let del = Contract.implicit_contract dpkh in
+  wrap (Token.transfer ctxt `Minted (`Contract del) (random_amount ()))
+  >>=? fun (ctxt, _) ->
+  wrap (Token.staking_balance ctxt (`Contract del)) >>= fun res ->
+  Assert.proto_error_with_info
+    ~loc:__LOC__
+    res
+    "Storage error (fatal internal error)"
+
+let test_self_delegation_of_unitialized () =
+  Random.init 0 ;
+  create_context () >>=? fun (ctxt, _pkh) ->
+  let (dpkh, _dpk, _dsk) = Signature.generate_key () in
+  let del = Contract.implicit_contract dpkh in
+  wrap (Token.init_delegate ctxt (`Contract del) (`Contract del)) >>= fun res ->
+  Assert.proto_error_with_info
+    ~loc:__LOC__
+    res
+    "Storage error (fatal internal error)"
+
 let tests =
   Tztest.
     [
@@ -745,4 +965,40 @@ let tests =
         "transfer - test from n sources to a destination"
         `Quick
         test_transfer_n_with_non_empty_source;
+      tztest
+        "delegation - test initial delegation"
+        `Quick
+        test_delegation_to_registered_delegate;
+      tztest "delegation - test undelegation" `Quick test_undelegation;
+      tztest
+        "delegation - test undelegation not delegate"
+        `Quick
+        test_undelegation_not_delegate;
+      tztest "delegation - test update delegation" `Quick test_update_delegation;
+      tztest
+        "delegation - test update unitialized delegation."
+        `Quick
+        test_update_delegation_of_unitialized;
+      tztest
+        "staking - test staking movement through a transfer from a delegator \
+         to a non delegator"
+        `Quick
+        test_staking_transfer_from_delegator_to_undelegator;
+      tztest
+        "staking - test staking movement through a transfer from a non \
+         delegator to a delegator"
+        `Quick
+        test_staking_transfer_from_undelegator_to_delegator;
+      tztest
+        "staking - test staking movement through a transfer between delegators"
+        `Quick
+        test_staking_transfer_from_delegator_to_delegator;
+      tztest
+        "delegation - test getting staking balance of non delegate goes wrong."
+        `Quick
+        test_staking_balance_of_not_delegate;
+      tztest
+        "delegation - test self delegation of unitialized contract goes wrong."
+        `Quick
+        test_self_delegation_of_unitialized;
     ]

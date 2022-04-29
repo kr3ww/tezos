@@ -34,18 +34,31 @@
     to a destination, and the sink [`Burned] is used to express the action of
     burning a given amount of tokens taken from a source. Thanks to uniformity,
     it is easier to track transfers of tokens throughout the protocol by running
-    [grep -R "Token.transfer" src/proto_alpha]. *)
+    [grep -R "Token.transfer" src/proto_alpha].
+
+    This module also manages the tokens' staking.
+    First, in addition to the token movements, any token transfer includes the
+    associated staking movements. When [source] is a [delegator],
+    its delegate's staking balance is increased by the transferred [amount], and
+    when [dest] is a [delegator], its delegate's staking balance is decreased by
+    [amount]. To improve performance, we avoid "dry" staking movements by computing
+    only one staking update per delegatee by transfer. Hence, a transfer which
+    source and dest share the same delegatee has no associated staking movement.
+    Second, along with the [delegators]/[delegatees] relationship management, this module
+    manages the associated stake movements.
+    When initiating a delegation, the [delegatee]'s staking balance is increased by
+    the [delegator]'s token balance.
+    When deleting a delegation, the [delegatee]'s staking balance is decreased by
+    the [delegator]'s token balance.
+    When updating a delegation, the staking balance of the current [delegatee]'s
+    staking balance is decreased by the [delegator]'s token balance, and
+    the novel [delegatee]'s staking balance is increased by it.*)
 
 (** [container] is the type of token holders with finite capacity, and whose assets
-    are contained in the context. Let [d] be a delegate. Be aware that transferring
-    to/from [`Delegate_balance d] will not update [d]'s stake, while transferring
-    to/from [`Contract (Contract_repr.implicit_contract d)] will update [d]'s
-    stake. *)
-
+    are contained in the context. *)
 type container =
   [ `Contract of Contract_repr.t
   | `Collected_commitments of Blinded_public_key_hash.t
-  | `Delegate_balance of Signature.Public_key_hash.t
   | `Frozen_deposits of Signature.Public_key_hash.t
   | `Block_fees
   | `Frozen_bonds of Contract_repr.t * Bond_id_repr.t ]
@@ -91,10 +104,7 @@ val allocated :
     carbonated data, and the balance associated to the token holder.
     This function may fail if [allocated ctxt container] returns [false].
     Returns an error with the message "get_balance" if [container] refers to an
-    originated contract that is not allocated.
-    Returns a {!Storage_Error Missing_key} error if [container] is of the form
-    [`Delegate_balance pkh], where [pkh] refers to an implicit contract that is
-    not allocated. *)
+    originated contract that is not allocated.*)
 val balance :
   Raw_context.t -> container -> (Raw_context.t * Tez_repr.t) tzresult Lwt.t
 
@@ -117,6 +127,9 @@ val transfer_n :
     [src] to destination [dest], and returns a new context, and the list of
     corresponding balance updates tagged with [origin]. By default, [~origin] is
     set to [Receipt_repr.Block_application].
+    The stake of [src]'s delegate if any (resp. [dest]'s delegate if any) is
+    increased by [amount] (resp. decreased by [amount]). If they share
+    the same [delegatee], no staking movement is performed.
     Returns {!Storage_Error Missing_key} if [src] refers to a contract that is
     not allocated.
     Returns a [Balance_too_low] error if [src] refers to a contract whose
@@ -141,3 +154,48 @@ val transfer :
   [< sink] ->
   Tez_repr.t ->
   (Raw_context.t * Receipt_repr.balance_updates) tzresult Lwt.t
+
+(** [delegate] is the type of delegate. The Contract_repr.t must be an
+    implicit contract. *)
+type delegate = [`Contract of Contract_repr.t]
+
+(** [delegator] is the type of accounts that can delegate.*)
+type delegator = [`Contract of Contract_repr.t]
+
+(** [staking_balance ctxt del] returns the staking balance of [del].*)
+val staking_balance : Raw_context.t -> delegate -> Tez_repr.t tzresult Lwt.t
+
+(** [delegates_to_self ctxt delegate] returns true iff delegate is an
+    implicit contract that delegates to itself. *)
+val delegates_to_self : Raw_context.t -> delegator -> bool tzresult Lwt.t
+
+(** [delegates_to ctxt contract delegate] checks that [contract]' delegate
+    is [delegate]. *)
+val delegates_to : Raw_context.t -> delegator -> delegate -> bool tzresult Lwt.t
+
+(** [init_delegate ctxt contract delegate] sets the [delegate] associated
+    to [contract].
+
+    This function is undefined if [contract] is not allocated, or if [contract]
+    has already a delegate.
+
+    It should be guarded by a [delegates_to_self delegate] checks. *)
+val init_delegate :
+  Raw_context.t -> delegator -> delegate -> Raw_context.t tzresult Lwt.t
+
+(** [update_delegate ctxt contract delegate] updates the [delegate] associated
+    to [contract].
+
+    This function is undefined if [contract] is not allocated, or if [contract]
+    does not have a delegate.
+
+    It should be guarded by a [delegates_to_self delegate] checks. *)
+val update_delegate :
+  Raw_context.t -> delegator -> delegate -> Raw_context.t tzresult Lwt.t
+
+(** [delete_delegate ctxt contract] behaves as [remove_delegate ctxt contract],
+    but in addition removes the association of the [contract] to its current
+    delegate, leaving the former with no delegate.
+
+    This function is undefined if [contract] is not allocated. *)
+val delete_delegate : Raw_context.t -> delegator -> Raw_context.t tzresult Lwt.t

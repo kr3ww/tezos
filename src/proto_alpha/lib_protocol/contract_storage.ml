@@ -469,7 +469,6 @@ let delete c contract =
       (* For non implicit contract Big_map should be cleared *)
       failwith "Non implicit contracts cannot be removed"
   | Some _ ->
-      Contract_delegate_storage.unlink c contract >>=? fun c ->
       Storage.Contract.Spendable_balance.remove_existing c contract
       >>=? fun c ->
       Contract_manager_storage.remove_existing c contract >>=? fun c ->
@@ -586,7 +585,7 @@ let update_script_storage c contract storage lazy_storage_diff =
   in
   Storage.Contract.Used_storage_space.update c contract new_size
 
-let spend_only_call_from_token c contract amount =
+let spend_only_call_from_token c contract delegate amount =
   Storage.Contract.Spendable_balance.find c contract >>=? fun balance ->
   let balance = Option.value balance ~default:Tez_repr.zero in
   match Tez_repr.(balance -? amount) with
@@ -594,13 +593,12 @@ let spend_only_call_from_token c contract amount =
   | Ok new_balance -> (
       Storage.Contract.Spendable_balance.update c contract new_balance
       >>=? fun c ->
-      Stake_storage.remove_contract_stake c contract amount >>=? fun c ->
       if Tez_repr.(new_balance > Tez_repr.zero) then return c
       else
         match Contract_repr.is_implicit contract with
         | None -> return c
         | Some pkh -> (
-            Contract_delegate_storage.find c contract >>=? function
+            match delegate with
             | Some pkh' ->
                 if Signature.Public_key_hash.equal pkh pkh' then return c
                 else
@@ -619,8 +617,7 @@ let credit_only_call_from_token c contract amount =
       | Some manager -> create_implicit c manager ~balance:amount)
   | Some balance ->
       Tez_repr.(amount +? balance) >>?= fun balance ->
-      Storage.Contract.Spendable_balance.update c contract balance >>=? fun c ->
-      Stake_storage.add_contract_stake c contract amount
+      Storage.Contract.Spendable_balance.update c contract balance
 
 let init c =
   Storage.Contract.Global_counter.init c Z.zero >>=? fun c ->
@@ -643,17 +640,6 @@ let set_paid_storage_space_and_return_fees_to_pay c contract new_storage_space =
     Storage.Contract.Paid_storage_space.update c contract new_storage_space
     >|=? fun c -> (to_pay, c)
 
-let update_balance ctxt contract f amount =
-  Storage.Contract.Spendable_balance.get ctxt contract >>=? fun balance ->
-  f balance amount >>?= fun new_balance ->
-  Storage.Contract.Spendable_balance.update ctxt contract new_balance
-
-let increase_balance_only_call_from_token ctxt contract amount =
-  update_balance ctxt contract Tez_repr.( +? ) amount
-
-let decrease_balance_only_call_from_token ctxt contract amount =
-  update_balance ctxt contract Tez_repr.( -? ) amount
-
 let get_frozen_bonds ctxt contract =
   Storage.Contract.Total_frozen_bonds.find ctxt contract
   >|=? Option.value ~default:Tez_repr.zero
@@ -673,7 +659,6 @@ let find_bond ctxt contract bond_id =
 let spend_bond_only_call_from_token ctxt contract bond_id amount =
   fail_when Tez_repr.(amount = zero) (Failure "Expecting : [amount > 0]")
   >>=? fun () ->
-  Stake_storage.remove_contract_stake ctxt contract amount >>=? fun ctxt ->
   Storage.Contract.Frozen_bonds.get (ctxt, contract) bond_id
   >>=? fun (ctxt, frozen_bonds) ->
   error_when
@@ -692,7 +677,6 @@ let spend_bond_only_call_from_token ctxt contract bond_id amount =
 let credit_bond_only_call_from_token ctxt contract bond_id amount =
   fail_when Tez_repr.(amount = zero) (Failure "Expecting : [amount > 0]")
   >>=? fun () ->
-  Stake_storage.add_contract_stake ctxt contract amount >>=? fun ctxt ->
   ( Storage.Contract.Frozen_bonds.find (ctxt, contract) bond_id
   >>=? fun (ctxt, frozen_bonds_opt) ->
     match frozen_bonds_opt with

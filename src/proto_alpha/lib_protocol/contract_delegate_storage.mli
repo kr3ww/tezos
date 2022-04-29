@@ -30,11 +30,6 @@ val find :
   Contract_repr.t ->
   Signature.Public_key_hash.t option tzresult Lwt.t
 
-(** [registered ctxt delegate] returns true iff delegate is an implicit contract
-    that delegates to itself. *)
-val registered :
-  Raw_context.t -> Signature.Public_key_hash.t -> bool tzresult Lwt.t
-
 (** [init ctxt contract delegate] sets the [delegate] associated to [contract].
 
     This function is undefined if [contract] is not allocated, or if [contract]
@@ -44,14 +39,6 @@ val init :
   Contract_repr.t ->
   Signature.Public_key_hash.t ->
   Raw_context.t tzresult Lwt.t
-
-(** [unlink ctxt contract] removes [contract] from the list of contracts that
-    delegated to [find ctxt contract], i.e. the output of [delegated_contracts].
-    This function does not affect the value of the expression
-    [find ctxt contract].
-
-    This function is undefined if [contract] is not allocated. *)
-val unlink : Raw_context.t -> Contract_repr.t -> Raw_context.t tzresult Lwt.t
 
 (** [delete ctxt contract] behaves as [unlink ctxt contract], but in addition
     removes the association of the [contract] to its current delegate, leaving
