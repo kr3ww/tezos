@@ -12,6 +12,8 @@
    v5/int64.mli
    v5/format.mli
 
+   v5/int63.mli
+
    v5/logging.mli
 
    ;; Part of external libraries

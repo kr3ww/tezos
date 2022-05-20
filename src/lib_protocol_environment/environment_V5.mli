@@ -100,6 +100,8 @@ module type V5 = sig
        and type Bls_signature.pk = Bls12_381.Signature.MinPk.pk
        and type Bls_signature.signature = Bls12_381.Signature.MinPk.signature
        and type ('a, 'b) Either.t = ('a, 'b) Stdlib.Either.t
+       and type Int63.t = Tezos_stdlib.Int63.t
+  [@@immediate64]
 
   (** An [Ecoproto_error e] is a shell error that carry a protocol error.
 

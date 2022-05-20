@@ -28,7 +28,7 @@
     an [Alpha_context.context]. *)
 
 (** A [local_gas_counter] is a wrapped [int]. *)
-type local_gas_counter = Local_gas_counter of int [@@ocaml.unboxed]
+type local_gas_counter = Local_gas_counter of Int63.t [@@ocaml.unboxed]
 
 (** A type for describing a context that is not up to date with respect to gas
     consumption. *)

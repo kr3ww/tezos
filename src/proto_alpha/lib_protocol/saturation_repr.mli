@@ -58,7 +58,7 @@
     multiplication.
 
 *)
-type 'a t = private int
+type 'a t = private Int63.t
 
 type mul_safe
 
@@ -68,6 +68,9 @@ val may_saturate : _ t -> may_saturate t
 
 (** [to_int x] returns the underlying integer representing [x]. *)
 val to_int : 'a t -> int
+
+(** [to_int x] returns the underlying Int63.t representing [x]. *)
+val to_int63 : 'a t -> Int63.t
 
 (** 0 *)
 val zero : _ t
@@ -169,6 +172,10 @@ val sqrt : _ t -> 'a t
     and [None] otherwise. *)
 val of_int_opt : int -> may_saturate t option
 
+(** [of_int63_opt x] returns [Some x] if [x >= 0] and [x < saturated],
+    and [None] otherwise. *)
+val of_int63_opt : Int63.t -> may_saturate t option
+
 (** [of_z_opt x] returns [Some x] if [x >= 0] and [x < saturated],
     and [None] otherwise. *)
 val of_z_opt : Z.t -> may_saturate t option
@@ -193,6 +200,9 @@ val mul_safe_of_int_exn : int -> mul_safe t
 
 (** [safe_int x] is [of_int_opt x |> saturate_if_undef]. *)
 val safe_int : int -> may_saturate t
+
+(** [safe_int63 x] is [of_int63_opt x |> saturate_if_undef]. *)
+val safe_int63 : Int63.t -> may_saturate t
 
 (** [to_z z] is [Z.of_int]. *)
 val to_z : _ t -> Z.t

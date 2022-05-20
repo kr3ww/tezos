@@ -23,9 +23,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(* let () = assert (Sys.int_size = 63) *)
-
-type _ t = int
+type _ t = Int63.t
 
 type mul_safe
 
@@ -33,134 +31,147 @@ type may_saturate
 
 let may_saturate : _ t -> may_saturate t = fun x -> x
 
-let to_int x = x
+let to_int63 x = x
 
-let ( < ) : _ t -> _ t -> bool = Compare.Int.( < )
+let zero = Int63.zero
 
-let ( <= ) : _ t -> _ t -> bool = Compare.Int.( <= )
+let one = Int63.one
 
-let ( > ) : _ t -> _ t -> bool = Compare.Int.( > )
+let to_int x = Int63.to_int x
 
-let ( >= ) : _ t -> _ t -> bool = Compare.Int.( >= )
+let ( < ) : _ t -> _ t -> bool = Compare.Int63.( < )
 
-let ( = ) : _ t -> _ t -> bool = Compare.Int.( = )
+let ( <= ) : _ t -> _ t -> bool = Compare.Int63.( <= )
+
+let ( > ) : _ t -> _ t -> bool = Compare.Int63.( > )
+
+let ( >= ) : _ t -> _ t -> bool = Compare.Int63.( >= )
+
+let ( = ) : _ t -> _ t -> bool = Compare.Int63.( = )
 
 let equal = ( = )
 
-let ( <> ) : _ t -> _ t -> bool = Compare.Int.( <> )
+let ( <> ) : _ t -> _ t -> bool = Compare.Int63.( <> )
 
 let max : _ t -> _ t -> _ t = fun x y -> if x >= y then x else y
 
 let min : _ t -> _ t -> _ t = fun x y -> if x >= y then y else x
 
-let compare : _ t -> _ t -> _ t = Compare.Int.compare
+let compare : _ t -> _ t -> int = Compare.Int63.compare
 
-let saturated = max_int
+let saturated = Int63.max_int
 
-let of_int_opt t = if t >= 0 && t < saturated then Some t else None
+let of_int_opt t =
+  let t = Int63.of_int t in
+  if t >= zero && t < saturated then Some t else None
+
+let of_int63_opt t = if t >= zero && t < saturated then Some t else None
 
 let of_z_opt z =
   match Z.to_int z with int -> of_int_opt int | exception Z.Overflow -> None
 
-let to_z x = Z.of_int x
+let to_z x = Z.of_int64 (Int63.to_int64 x)
 
 let saturate_if_undef = function None -> saturated | Some x -> x
 
 let safe_int x = of_int_opt x |> saturate_if_undef
 
+let safe_int63 x = of_int63_opt x |> saturate_if_undef
+
 let numbits x =
   let x = ref x and n = ref 0 in
-  (let y = !x lsr 32 in
-   if y <> 0 then (
+  (let y = Int63.shift_right_logical !x 32 in
+   if y <> zero then (
      n := !n + 32 ;
      x := y)) ;
-  (let y = !x lsr 16 in
-   if y <> 0 then (
+  (let y = Int63.shift_right_logical !x 16 in
+   if y <> zero then (
      n := !n + 16 ;
      x := y)) ;
-  (let y = !x lsr 8 in
-   if y <> 0 then (
+  (let y = Int63.shift_right_logical !x 8 in
+   if y <> zero then (
      n := !n + 8 ;
      x := y)) ;
-  (let y = !x lsr 4 in
-   if y <> 0 then (
+  (let y = Int63.shift_right_logical !x 4 in
+   if y <> zero then (
      n := !n + 4 ;
      x := y)) ;
-  (let y = !x lsr 2 in
-   if y <> 0 then (
+  (let y = Int63.shift_right_logical !x 2 in
+   if y <> zero then (
      n := !n + 2 ;
      x := y)) ;
-  if !x lsr 1 <> 0 then !n + 2 else !n + !x
+  if Int63.shift_right_logical !x 1 <> zero then !n + 2
+  else !n + Int63.to_int !x
 
-let zero = 0
+let safe_limit = Int63.shift_left one 31
 
-let one = 1
-
-let small_enough z =
-  (* The following literal triggers an error if compiled under 32-bit
-     architectures, please do not modify it. This is a static way to
-     ensure that this file is compiled under a 64-bit architecture. *)
-  z land 0x7fffffff80000000 = 0
+let small_enough z = z < safe_limit
 
 let mul_safe x = if small_enough x then Some x else None
 
 let mul_safe_exn x =
   if small_enough x then x
-  else failwith (Format.sprintf "mul_safe_exn: %d must be below 2147483648" x)
+  else
+    failwith
+      (Format.sprintf
+         "mul_safe_exn: %s must be below %s"
+         (Int63.to_string x)
+         (Int63.to_string safe_limit))
 
 let mul_safe_of_int_exn x =
   Option.bind (of_int_opt x) mul_safe |> function
   | None ->
       failwith
-        (Format.sprintf "mul_safe_of_int_exn: %d must be below 2147483648" x)
+        (Format.sprintf
+           "mul_safe_of_int_exn: %d must be below %s"
+           x
+           (Int63.to_string safe_limit))
   | Some x -> x
 
 (* If [x] is positive, shifting to the right will produce a number
    which is positive and is less than [x]. *)
-let shift_right x y = (x :> int) lsr y
+let shift_right x y = Int63.shift_right_logical x y
 
 let shift_left x y =
-  if shift_right saturated y < x then saturated else (x :> int) lsl y
+  if Int63.shift_right saturated y < x then saturated else Int63.shift_left x y
 
 let mul x y =
   (* assert (x >= 0 && y >= 0); *)
-  match x with
-  | 0 -> 0
-  | x ->
-      if small_enough x && small_enough y then x * y
-      else if Compare.Int.(y > saturated / x) then saturated
-      else x * y
+  if x = zero then zero
+  else if small_enough x && small_enough y then Int63.mul x y
+  else if Compare.Int63.(y > Int63.div saturated x) then saturated
+  else Int63.mul x y
 
-let mul_fast x y = x * y
+let mul_fast x y = Int63.mul x y
 
 let scale_fast x y =
-  if x = 0 then 0
-  else if small_enough y then x * y
-  else if Compare.Int.(y > saturated / x) then saturated
-  else x * y
+  if x = zero then zero
+  else if small_enough y then Int63.mul x y
+  else if Compare.Int63.(y > Int63.div saturated x) then saturated
+  else Int63.mul x y
 
 let add x y =
-  let z = x + y in
-  if Compare.Int.(z >= 0) then z else saturated
+  let z = Int63.add x y in
+  if Compare.Int63.(z >= zero) then z else saturated
 
 let succ x = add one x
 
-let sub x y = Compare.Int.max (x - y) 0
+let sub x y = Compare.Int63.max (Int63.sub x y) zero
 
 let sub_opt x y =
-  let s = x - y in
-  if Compare.Int.(s >= 0) then Some s else None
+  let s = Int63.sub x y in
+  if Compare.Int63.(s >= zero) then Some s else None
 
 (* Notice that Z.erem does not behave as mod on negative numbers.
    Fortunately, the inhabitant of [t] are non-negative. *)
-let erem x y = x mod y
+let erem x y = Int63.rem x y
 
-let ediv x y = x / y
+let ediv x y = Int63.div x y
 
 let sqrt x =
-  of_int_opt x
-  |> Option.map (fun x -> Z.of_int x |> Z.sqrt |> Z.to_int)
-  |> saturate_if_undef
+  match of_int63_opt x with
+  | None -> saturated
+  | Some x -> x |> to_z |> Z.sqrt |> Z.to_int |> Int63.of_int
 
 let t_to_z_exn z =
   match of_z_opt z with
@@ -172,4 +183,4 @@ let z_encoding = Data_encoding.(check_size 9 (conv to_z t_to_z_exn z))
 
 let n_encoding = Data_encoding.(check_size 9 (conv to_z t_to_z_exn n))
 
-let pp fmt x = Format.pp_print_int fmt x
+let pp fmt x = Format.pp_print_string fmt (Int63.to_string x)

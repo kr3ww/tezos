@@ -99,6 +99,8 @@ module type V5 = sig
        and type Bls_signature.pk = Bls12_381.Signature.MinPk.pk
        and type Bls_signature.signature = Bls12_381.Signature.MinPk.signature
        and type ('a, 'b) Either.t = ('a, 'b) Stdlib.Either.t
+       and type Int63.t = Tezos_stdlib.Int63.t
+  [@@immediate64]
 
   type error += Ecoproto_error of Error_monad.error
 
@@ -137,13 +139,13 @@ struct
   (* The protocol V5 only supports 64-bits architectures. We ensure this the
      hard way with a dynamic check. *)
   let () =
-    match Sys.word_size with
-    | 32 ->
+    match (Sys.word_size, Sys.backend_type) with
+    | (64, _) | (32, Other "js_of_ocaml") -> ()
+    | (32, _) ->
         Printf.eprintf
           "FAILURE: Environment V5 does not support 32-bit architectures\n%!" ;
         Stdlib.exit 1
-    | 64 -> ()
-    | n ->
+    | (n, _) ->
         Printf.eprintf
           "FAILURE: Unknown, unsupported architecture (%d bits)\n%!"
           n ;
@@ -197,6 +199,7 @@ struct
   module Map = Tezos_error_monad.TzLwtreslib.Map
   module Int32 = Int32
   module Int64 = Int64
+  module Int63 = Tezos_stdlib.Int63
   module Buffer = Buffer
   module Format = Format
   module FallbackArray = FallbackArray

@@ -119,7 +119,7 @@ let test_stack_overflow () =
   (* Set the gas counter to the maximum value *)
   let ctxt =
     Gas.update_remaining_operation_gas ctxt
-    @@ Gas.fp_of_milligas_int (Saturation_repr.saturated :> int)
+    @@ Gas.fp_of_milligas_int63 (Saturation_repr.saturated :> Int63.t)
   in
   let stack = Bot_t in
   let descr kinstr = {kloc = 0; kbef = stack; kaft = stack; kinstr} in
@@ -150,7 +150,7 @@ let test_stack_overflow_in_lwt () =
   test_context () >>=? fun ctxt ->
   let ctxt =
     Gas.update_remaining_operation_gas ctxt
-    @@ Gas.fp_of_milligas_int (Saturation_repr.saturated :> int)
+    @@ Gas.fp_of_milligas_int63 (Saturation_repr.saturated :> Int63.t)
   in
   let stack = Bot_t in
   let item ty s = Item_t (ty, s) in

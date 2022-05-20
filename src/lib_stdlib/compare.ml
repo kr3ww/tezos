@@ -173,6 +173,7 @@ end
 
 module Int32 = Make (Int32)
 module Int64 = Make (Int64)
+module Int63 = Make (Int63)
 
 module MakeUnsigned
     (Int : S) (Z : sig

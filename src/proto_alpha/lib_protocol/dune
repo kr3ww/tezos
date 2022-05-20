@@ -1,12 +1,15 @@
 ; This file was automatically generated, do not edit.
 ; Edit file manifest/main.ml instead.
 
+(env (_ (env-vars (NODE_PRELOAD hacl-wasm,ocaml-bls12-381,secp256k1-wasm))))
+
 (library
  (name tezos_protocol_environment_alpha)
  (public_name tezos-protocol-alpha.environment)
  (instrumentation (backend bisect_ppx))
  (libraries
   tezos-protocol-environment)
+ (js_of_ocaml)
  (library_flags (:standard -linkall))
  (modules Environment))
 
@@ -23,6 +26,7 @@
  (instrumentation (backend bisect_ppx))
  (libraries
   tezos-protocol-alpha.environment)
+ (js_of_ocaml)
  (library_flags (:standard -linkall))
  (flags
   (:standard
@@ -225,6 +229,7 @@
   tezos-protocol-environment
   tezos-protocol-environment.sigs
   tezos-protocol-alpha.raw)
+ (js_of_ocaml)
  (flags (-w +a-4-40..42-44-45-48
          -warn-error +a
          -nopervasives))

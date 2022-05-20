@@ -1,6 +1,8 @@
 ; This file was automatically generated, do not edit.
 ; Edit file manifest/main.ml instead.
 
+(env (_ (env-vars (NODE_PRELOAD hacl-wasm,ocaml-bls12-381,secp256k1-wasm))))
+
 (library
  (name tezos_client_alpha)
  (public_name tezos-client-alpha)
@@ -18,6 +20,7 @@
   tezos-rpc)
  (inline_tests (flags -verbose) (modes native))
  (preprocess (pps ppx_inline_test))
+ (js_of_ocaml)
  (library_flags (:standard -linkall))
  (flags
   (:standard
