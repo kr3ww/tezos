@@ -305,6 +305,18 @@ build-deps:
 build-dev-deps:
 	@./scripts/install_build_deps.sh --dev
 
+.PHONY: monorepo-build-deps
+monorepo-build-deps:
+	@./scripts/install_lock_build_deps.sh
+
+.PHONY: monorepo-build-dev-deps
+monorepo-build-dev-deps:
+	@./scripts/install_lock_build_deps.sh --dev
+
+.PHONY: monorepo-build-tps-deps
+monorepo-build-tps-deps:
+	@./scripts/install_lock_build_deps.sh --tps
+
 .PHONY: lift-protocol-limits-patch
 lift-protocol-limits-patch:
 	@git apply -R ./src/bin_tps_evaluation/lift_limits.patch || true
@@ -401,3 +413,20 @@ clean: coverage-clean
 	@-${MAKE} -C docs clean
 	@-${MAKE} -C tests_python clean
 	@-rm -f docs/api/tezos-{baker,endorser,accuser}-alpha.html docs/api/tezos-{admin-,}client.html docs/api/tezos-signer.html
+
+.PHONY: lock
+lock:
+	./scripts/setup_local_switch.sh
+	opam monorepo lock \
+		--recurse \
+		--lockfile tezos.opam.locked \
+		--add-opam-provided ocamlfind
+
+.PHONY: update-lock
+update-lock:
+	./scripts/setup_local_switch.sh
+	opam monorepo lock \
+		--recurse \
+		--lockfile tezos.opam.locked \
+		--add-opam-provided ocamlfind \
+		--minimal-update
