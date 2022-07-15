@@ -274,10 +274,82 @@ val pp_refutation : Format.formatter -> refutation -> unit
 
 val refutation_encoding : refutation Data_encoding.t
 
+(** An invalid game move during a dissection or a proof step has one of the
+    following values:
+    {ul
+      {li [Dissection_choice_not_found]: the given choice in a refutation is not
+      a starting tick of any of the sections in the current dissection
+      }
+      {li [Dissection_number_of_sections_mismatch]: there are more or less than
+      the expected number of sections in the given dissection
+      }
+      {li [Dissection_invalid_number_of_sections] There are less than two sections
+      in the given dissection, which is not valid
+      }
+      {li [Dissection_start_hash_mismatch] The given start hash in a dissection is
+      [None] or doesn't match the expected one
+      }
+      {li [Dissection_stop_hash_mismatch] The given stop state hash in a
+      dissection should not match the last hash of the section being refuted
+      }
+      {li [Dissection_edge_ticks_mismatch] The given dissection's edge ticks
+      don't match the edge ticks of the section being refuted
+      }
+      {li [Dissection_ticks_not_increasing] Invalid provided dissection because
+      ticks are not increasing between two successive sections
+      }
+      {li [Dissection_invalid_tick_increment] Invalid provided dissection because
+      ticks split is not well balanced across sections
+      }
+      {li [Proof_unpexpected_section_size] Invalid proof step because there is
+      more than one tick
+      }
+      {li [Proof_start_state_hash_mismatch] The given proof's starting state
+      doesn't match the expected one
+      }
+      {li [Proof_stop_state_hash_mismatch] The given proof's ending state should
+      not match the state being refuted
+      }
+      {li [Proof_invalid] The given proof is not valid
+      }
+    }
+*)
+type invalid_move =
+  | Dissection_choice_not_found of Sc_rollup_tick_repr.t
+  | Dissection_number_of_sections_mismatch of {expected : Z.t; given : Z.t}
+  | Dissection_invalid_number_of_sections of Z.t
+  | Dissection_start_hash_mismatch of {
+      expected : State_hash.t option;
+      given : State_hash.t option;
+    }
+  | Dissection_stop_hash_mismatch of State_hash.t option
+  | Dissection_edge_ticks_mismatch of {
+      disection_start_tick : Sc_rollup_tick_repr.t;
+      disection_stop_tick : Sc_rollup_tick_repr.t;
+      chunk_start_tick : Sc_rollup_tick_repr.t;
+      chunk_stop_tick : Sc_rollup_tick_repr.t;
+    }
+  | Dissection_ticks_not_increasing
+  | Dissection_invalid_tick_increment
+  | Dissection_invalid_successive_states_shape
+  | Proof_unpexpected_section_size of Z.t
+  | Proof_start_state_hash_mismatch of {
+      start_state_hash : State_hash.t option;
+      start_proof : State_hash.t;
+    }
+  | Proof_stop_state_hash_mismatch of {
+      stop_state_hash : State_hash.t option;
+      stop_proof : State_hash.t option;
+    }
+  | Proof_invalid of string
+
+(** Returns the given invalid move as a string *)
+val invalid_move_to_string : invalid_move -> string
+
 (** A game ends for one of three reasons: the conflict has been
     resolved via a proof, a player has been timed out, or a player has
     forfeited because of attempting to make an invalid move. *)
-type reason = Conflict_resolved | Invalid_move of string | Timeout
+type reason = Conflict_resolved | Invalid_move of invalid_move | Timeout
 
 val pp_reason : Format.formatter -> reason -> unit
 
