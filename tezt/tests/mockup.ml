@@ -994,102 +994,6 @@ let param_name = fst
 let param_value = snd
 
 let test_create_mockup_config_show_init_roundtrip protocols =
-  (*   def succ(obj: Optional[object], schema: dict) -> object: *)
-  (* """Given the [obj] of JSON schema [schema], attempt to return a value *)
-     (*     of the same schema that is not equal to [obj]. *)
-     (*     """ *)
-
-  (*     # pylint: disable=R0911 *)
-
-  (*     def succ_numeric( *)
-  (*         val: Optional[int], *)
-  (*         minimum: Optional[int] = None, *)
-  (*         maximum: Optional[int] = None, *)
-  (*     ) -> int: *)
-  (* """Returns an integer different from val. If minimum and/or maximum is *)
-     (*         given, then a value greater or equal than minimum and/or *)
-     (*         greater or equal than maximum is returned. *)
-     (*         """ *)
-  (*         val = ( *)
-  (*             val *)
-  (*             if val is not None *)
-  (*             else minimum *)
-  (*             if minimum is not None *)
-  (*             else (maximum - 1) *)
-  (*             if maximum is not None *)
-  (*             else 0 *)
-  (*         ) *)
-
-  (*         if maximum is not None: *)
-  (*             assert val <= maximum *)
-  (*         if minimum is not None: *)
-  (*             assert minimum <= val *)
-  (*         if maximum is not None and minimum is not None: *)
-  (*             assert abs(maximum - minimum) >= 0 *)
-  (*             assert minimum < maximum *)
-
-  (*         if maximum is None: *)
-  (*             return val + 1 *)
-  (*         if minimum is None: *)
-  (*             return val - 1 *)
-  (*         return minimum + ((val - minimum + 1) % (maximum - minimum + 1)) *)
-
-  (*     def succ_list(val: Optional[Any], candidates: List[Any]) -> Any: *)
-  (*         if val is not None: *)
-  (*             candidates = [c for c in candidates if c != val] *)
-  (*         return candidates[0] *)
-
-  (*     typ = schema.get("type", schema.get("$ref")) *)
-  (*     if typ == "object": *)
-  (*         obj = obj if obj is not None else {} *)
-  (*         assert isinstance(obj, dict) *)
-
-  (*         obj_succ: Dict[str, Any] = {} *)
-  (*         for key, key_schema in schema["properties"].items(): *)
-  (*             obj_succ[key] = succ(obj.get(key), key_schema) *)
-  (*         return obj_succ *)
-  (*     if typ == "integer": *)
-  (*         minimum = schema.get('minimum') *)
-  (*         maximum = schema.get('maximum') *)
-  (*         assert obj is None or isinstance(obj, int) *)
-  (*         int_succ = succ_numeric(obj, minimum, maximum) *)
-  (*         return int_succ *)
-  (*     if typ == "boolean": *)
-  (*         obj = obj if obj is not None else False *)
-  (*         assert isinstance(obj, bool) *)
-  (*         return not obj *)
-  (*     if typ == "#/definitions/bignum": *)
-  (*         if obj is not None: *)
-  (*             assert isinstance(obj, str) *)
-  (*             obj = int(obj) *)
-  (*         return str(succ_numeric(obj)) *)
-  (*     if typ == "#/definitions/int64": *)
-  (*         if obj is not None: *)
-  (*             assert isinstance(obj, str) *)
-  (*             obj = int(obj) *)
-  (*         return str(succ_numeric(obj, minimum=-(2**63) + 1, maximum=2**63)) *)
-  (*     if typ == "#/definitions/alpha.mutez": *)
-  (*         if obj is not None: *)
-  (*             assert isinstance(obj, str) *)
-  (*             obj = int(obj) *)
-  (*         return str(succ_numeric(obj, minimum=0)) *)
-  (*     if typ == "#/definitions/Signature.Public_key_hash": *)
-  (*         bootstrap1 = tools.constants.IDENTITIES['bootstrap1']['identity'] *)
-  (*         bootstrap2 = tools.constants.IDENTITIES['bootstrap2']['identity'] *)
-  (*         return succ_list(obj, [bootstrap1, bootstrap2]) *)
-  (*     if typ == "#/definitions/random": *)
-  (*         return succ_list( *)
-  (*             obj, *)
-  (*             [ *)
-  (*                 "rngFtAUcm1EneHCCrxxSWAaxSukwEhSPvpTnFjVdKLEjgkapUy1pP", *)
-  (*                 "rngGPSm87ZqWxJmZu7rewiLiyKY72ffCQQvxDuWmFBw59dWAL5VTB", *)
-  (*             ], *)
-  (*         ) *)
-
-  (*     raise NotImplementedError( *)
-  (*         f"'succ' is not implemented for types [{typ}] (value: {pformat(obj)})" *)
-  (*     ) *)
-
   (* Given the [obj] of JSON schema [schema], attempt to return a
      value of the same schema that is not equal to [obj].
 
@@ -1203,46 +1107,6 @@ let test_create_mockup_config_show_init_roundtrip protocols =
           typ
           (JSON.encode value)
   in
-
-  (* @pytest.fixture(scope="function") *)
-  (* def protocol_constants_fixture( *)
-  (*     mockup_client: Client, *)
-  (* ) -> Iterator[Optional[str]]: *)
-  (* """A fixture that creates a protocol constant value adapted for *)
-     (*     the mockup client initialization, while attempting to change each *)
-     (*     parameter from the default in order to check loading of the *)
-     (*     parameters.""" *)
-
-  (*     # Fetch default values *)
-  (*     endpoint = '/chains/main/blocks/head/context/constants/parametric' *)
-  (*     parametric_constants = mockup_client.rpc('get', endpoint) *)
-  (*     # Fetch schema, used to move from default values *)
-  (*     parametric_constants_schema = mockup_client.rpc_schema('get', endpoint)[ *)
-  (*         "output" *)
-  (*     ] *)
-  (*     # Move from default values *)
-  (*     parametric_constants_succ = distinct_sample( *)
-  (*         parametric_constants, parametric_constants_schema *)
-  (*     ) *)
-  (*     assert isinstance(parametric_constants_succ, dict) *)
-  (*     # Some constants are very constant. *)
-  (*     constant_parametric_constants = { *)
-  (*         # DO NOT EDIT the value consensus_threshold this is actually a *)
-  (*         # constant, not a parameter *)
-  (*         'consensus_threshold': 0, *)
-  (*     } *)
-  (*     # These are the mockup specific protocol parameters as per *)
-  (*     # src/proto_alpha/lib_client/mockup.ml *)
-  (*     mockup_constants = { *)
-  (*         'initial_timestamp': '2021-02-03T12:34:56Z', *)
-  (*         'chain_id': 'NetXaFDF7xZQCpR', *)
-  (*     } *)
-  (*     constants: Dict[str, Any] = { *)
-  (*         **parametric_constants_succ, *)
-  (*         **constant_parametric_constants, *)
-  (*         **mockup_constants, *)
-  (*     } *)
-  (*     yield json.dumps(constants) *)
   (* Create a protocol constant value adapted for the mockup client
      initialization, while attempting to change each parameter from
      the default in order to verify that config initialization
@@ -1314,48 +1178,6 @@ let test_create_mockup_config_show_init_roundtrip protocols =
         protocol_constants_fixture_rpc protocol
   in
 
-  (* def _get_state_using_config_show_mockup( *)
-  (*     mock_client: Client, *)
-  (* ) -> Tuple[str, str]: *)
-  (* """ *)
-     (*     Calls `--mode mockup config show` on a mockup client and returns *)
-     (*     the strings of the bootstrap accounts and the protocol *)
-     (*     constants, by parsing standard output. *)
-
-     (*     Note that because this a mockup specific operation, the `mock_client` *)
-     (*     parameter must be in mockup mode; do not give a vanilla client. *)
-     (*     """ *)
-
-  (*     def _find_line_starting_with(strings, searched) -> int: *)
-  (*         i = 0 *)
-  (*         for string in strings: *)
-  (*             if string.startswith(searched): *)
-  (*                 return i *)
-  (*             i += 1 *)
-  (*         return -1 *)
-
-  (*     def _parse_config_init_output(string: str) -> Tuple[str, str]: *)
-  (* """Parses the output of `--mode mockup config init` *)
-     (*         and return the json of the bootstrap accounts *)
-     (*         and the protocol constants *)
-     (*         """ *)
-  (*         tagline1 = f"Default value of --{_BA_FLAG}:" *)
-  (*         bootstrap_accounts_index = string.find(tagline1) *)
-  (*         assert bootstrap_accounts_index >= 0, f"{_BA_FLAG} line not found" *)
-
-  (*         tagline2 = f"Default value of --{_PC_FLAG}:" *)
-  (*         proto_constants_index = string.find(tagline2) *)
-  (*         assert proto_constants_index > 0, f"{_PC_FLAG} line not found" *)
-
-  (*         bc_json = string[ *)
-  (*             bootstrap_accounts_index + len(tagline1) : proto_constants_index - 1 *)
-  (*         ] *)
-
-  (*         pc_json = string[proto_constants_index + len(tagline2) + 1 :] *)
-  (*         return (bc_json, pc_json) *)
-
-  (*     stdout = mock_client.run(["--protocol", protocol.HASH, "config", "show"]) *)
-  (*     return _parse_config_init_output(stdout) *)
   let get_state_using_config_show_mockup ~protocol mockup_client =
     (* Calls `config init mockup` on a mockup client and returns the
        strings of the bootstrap accounts and the protocol constants
@@ -1390,44 +1212,6 @@ let test_create_mockup_config_show_init_roundtrip protocols =
         protocol_constants = JSON.parse ~origin (String.concat "\n" pc_lines);
       }
   in
-
-  (* def _get_state_using_config_init_mockup( *)
-  (*     mock_client: Client, *)
-  (* ) -> Tuple[str, str]: *)
-  (* """ *)
-     (*     Calls `config init mockup` on a mockup client and returns *)
-     (*     the strings of the bootstrap accounts and the protocol *)
-     (*     constants *)
-
-     (*     Note that because this a mockup specific operation, the `mock_client` *)
-     (*     parameter must be in mockup mode; do not give a vanilla client. *)
-     (*     """ *)
-  (*     ba_json_file = tempfile.mktemp(prefix='tezos-bootstrap-accounts') *)
-  (*     pc_json_file = tempfile.mktemp(prefix='tezos-proto-consts') *)
-
-  (*     mock_client.run( *)
-  (*         [ *)
-  (*             "--protocol", *)
-  (*             protocol.HASH, *)
-  (*             "config", *)
-  (*             "init", *)
-  (*             f"--{_BA_FLAG}", *)
-  (*             ba_json_file, *)
-  (*             f"--{_PC_FLAG}", *)
-  (*             pc_json_file, *)
-  (*         ] *)
-  (*     ) *)
-
-  (*     with open(ba_json_file) as handle: *)
-  (*         ba_str = handle.read() *)
-  (*     with open(pc_json_file) as handle: *)
-  (*         pc_str = handle.read() *)
-
-  (*     # Cleanup of tempfile.mktemp *)
-  (*     os.remove(ba_json_file) *)
-  (*     os.remove(pc_json_file) *)
-
-  (*     return (ba_str, pc_str) *)
   let get_state_using_config_init_mockup ~protocol mockup_client =
     (* Calls `config init mockup` on a mockup client and returns the
        strings of the bootstrap accounts and the protocol constants
@@ -1542,14 +1326,6 @@ let test_create_mockup_config_show_init_roundtrip protocols =
       ^ parametrization_suffix)
      ~tags:(["mockup"; "client"; "base_dir"; "roundtrip"] @ tags)
    @@ fun protocol ->
-   (*     ba_file = None *)
-   (*     pc_file = None *)
-
-   (*     try: *)
-   (*         if protocol_constants_json is not None: *)
-   (*             pc_file = tempfile.mktemp(prefix='tezos-proto-consts') *)
-   (*             with open(pc_file, 'w') as handle: *)
-   (*                 handle.write(protocol_constants_json) *)
    let* protocol_constants_opt, parameter_file_opt =
      match param_value param_protocol_constants with
      | Some protocol_constants_f ->
@@ -1568,10 +1344,6 @@ let test_create_mockup_config_show_init_roundtrip protocols =
          return (None, None)
    in
 
-   (*         if bootstrap_json is not None: *)
-   (*             ba_file = tempfile.mktemp(prefix='tezos-bootstrap-accounts') *)
-   (*             with open(ba_file, 'w') as handle: *)
-   (*                 handle.write(bootstrap_json) *)
    let bootstrap_accounts_file =
      match param_value param_initial_bootstrap_accounts_opt with
      | Some bootstrap_accounts ->
@@ -1590,24 +1362,6 @@ let test_create_mockup_config_show_init_roundtrip protocols =
          None
    in
 
-   (*         with tempfile.TemporaryDirectory(prefix='tezos-client.') as base_dir: *)
-   (*             # Follow pattern of mockup_client fixture: *)
-   (*             unmanaged_client = sandbox.create_client(base_dir=base_dir) *)
-   (*             res = unmanaged_client.create_mockup( *)
-   (*                 protocol=protocol.HASH, *)
-   (*                 bootstrap_accounts_file=ba_file, *)
-   (*                 protocol_constants_file=pc_file, *)
-   (*             ).create_mockup_result *)
-   (*             assert res == CreateMockupResult.OK *)
-   (*             mock_client = sandbox.create_client( *)
-   (*                 base_dir=base_dir, mode="mockup" *)
-   (*             ) *)
-   (*             (ba_str, pc_str) = read_initial_state(mock_client) *)
-   (*     finally: *)
-   (*         if pc_file is not None: *)
-   (*             os.remove(pc_file) *)
-   (*         if ba_file is not None: *)
-   (*             os.remove(ba_file) *)
    let mockup_client = Client.create_with_mode Client.Mockup in
    let* () =
      Client.create_mockup
@@ -1617,28 +1371,12 @@ let test_create_mockup_config_show_init_roundtrip protocols =
        mockup_client
    in
 
-   (*     # 2a/ Check the json obtained is valid by building json objects *)
-   (*     ba_sent = _try_json_loads(_BA_FLAG, ba_str) *)
-   (*     pc_sent = _try_json_loads(_PC_FLAG, pc_str) *)
-
    (* 2a/ No need to check explicitly that the json obtained is valid:
       [param_read_initial_state] will raise an error in that case. *)
    Log.info "Reading initial state after first initialization" ;
    let* initial_state =
      param_value param_read_initial_state ~protocol mockup_client
    in
-
-   (*     # Test that the initial mockup call honored the values it received. If *)
-   (*     # it didn't, all calls would return the default values all along, and *)
-   (*     # everything would seem fine; but it wouldn't be. This was witnessed in *)
-   (*     # https://gitlab.com/tezos/tezos/-/issues/938 *)
-   (*     if bootstrap_json: *)
-   (*         ba_input = json.loads(bootstrap_json) *)
-   (*         # adjust amount field on Tenderbake w.r.t. to frozen_deposits_percentage *)
-   (*         compute_expected_amounts( *)
-   (*             ba_input, int(pc_sent['frozen_deposits_percentage']) *)
-   (*         ) *)
-   (*         assert ba_sent == ba_input *)
 
    (* Test that the initial mockup call honored the values it
       received. If it didn't, all calls would return the default values
@@ -1661,9 +1399,6 @@ let test_create_mockup_config_show_init_roundtrip protocols =
      | None -> ()
    in
 
-   (*     if protocol_constants_json: *)
-   (*         pc_input = json.loads(protocol_constants_json) *)
-   (*         assert pc_sent == pc_input *)
    (match protocol_constants_opt with
    | Some param_protocol_constants ->
        (* A hack? If the user-provided overrides contains a [null] for
@@ -1679,38 +1414,6 @@ let test_create_mockup_config_show_init_roundtrip protocols =
          expected_protocol_constants
          initial_state.protocol_constants
    | None -> ()) ;
-
-   (*     # 3/ Pass obtained json to a new mockup instance, to check json *)
-   (*     # is valid w.r.t. ocaml encoding *)
-
-   (*     # Use another directory so that the constants change takes effect *)
-   (*     with tempfile.TemporaryDirectory( *)
-   (*         prefix='tezos-client.' *)
-   (*     ) as base_dir, tempfile.NamedTemporaryFile( *)
-   (*         prefix='tezos-bootstrap-accounts', mode='w+t' *)
-   (*     ) as ba_json_file, tempfile.NamedTemporaryFile( *)
-   (*         prefix='tezos-proto-consts', mode='w+t' *)
-   (*     ) as pc_json_file, tempfile.TemporaryDirectory( *)
-   (*         prefix='tezos-client.' *)
-   (*     ) as base_dir: *)
-
-   (*         write_file(ba_json_file, ba_str) *)
-   (*         write_file(pc_json_file, pc_str) *)
-
-   (*         with tempfile.TemporaryDirectory(prefix='tezos-client.') as base_dir: *)
-   (*             # Follow pattern of mockup_client fixture: *)
-   (*             unmanaged_client = sandbox.create_client(base_dir=base_dir) *)
-   (*             res = unmanaged_client.create_mockup( *)
-   (*                 protocol=protocol.HASH, *)
-   (*                 protocol_constants_file=pc_json_file.name, *)
-   (*                 bootstrap_accounts_file=ba_json_file.name, *)
-   (*             ).create_mockup_result *)
-   (*             assert res == CreateMockupResult.OK *)
-   (*             mock_client = sandbox.create_client( *)
-   (*                 base_dir=base_dir, mode="mockup" *)
-   (*             ) *)
-   (*             # 4/ Retrieve state again *)
-   (*             (ba_received_str, pc_received_str) = read_final_state(mock_client) *)
 
    (* 3/ Pass obtained json to a new mockup instance, to check json
       valid w.r.t. ocaml encoding *)
@@ -1729,25 +1432,6 @@ let test_create_mockup_config_show_init_roundtrip protocols =
        ~bootstrap_accounts_file
        mockup_client
    in
-
-   (*     # Convert it to json objects (check that json is valid) *)
-   (*     ba_received = _try_json_loads(_BA_FLAG, ba_received_str) *)
-   (*     pc_received = _try_json_loads(_PC_FLAG, pc_received_str) *)
-
-   (*     # and finally check that json objects received are the same *)
-   (*     # as the ones that were given as input *)
-
-   (*     # adjust amount field on Tenderbake w.r.t. to frozen_deposits_percentage *)
-   (*     compute_expected_amounts( *)
-   (*         ba_sent, int(pc_sent['frozen_deposits_percentage']) *)
-   (*     ) *)
-
-   (*     assert ba_sent == ba_received, _gen_assert_msg( *)
-   (*         _BA_FLAG, ba_sent, ba_received *)
-   (*     ) *)
-   (*     assert pc_sent == pc_received, _gen_assert_msg( *)
-   (*         _PC_FLAG, pc_sent, pc_received *)
-   (*     ) *)
 
    (* 4/ Retrieve state again *)
    Log.info
