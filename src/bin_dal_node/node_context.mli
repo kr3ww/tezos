@@ -51,7 +51,6 @@ exception Status_already_ready
     parameters.
 
     @raise Status_already_ready when the status is already [Ready _] *)
-
 val set_ready :
   t ->
   (module Tezos_dal_node_lib.Dal_plugin.T) ->
