@@ -36,7 +36,7 @@ type slot = bytes
     shards, stores it onto the disk and returns the corresponding [slot_header],
     using [dal_constants].
 
-    [watcher] is notified when the slot is added to the store *)
+    [watcher] is notified when the slot is added to the store. *)
 val split_and_store :
   Cryptobox.commitment Lwt_watcher.input ->
   Cryptobox.t ->
