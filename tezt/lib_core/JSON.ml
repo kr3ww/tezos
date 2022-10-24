@@ -336,6 +336,6 @@ let rec equal_u (a : u) (b : u) =
   | `A ls, `A ls' -> List.equal equal_u ls ls'
   | `Null, `Null -> true
   | `String s, `String s' -> String.equal s s'
-  | _ -> false
+  | `O _, _ | `Bool _, _ | `Float _, _ | `A _, _ | `Null, _ | `String _, _ -> false
 
 let equal_t j j' = equal_u (unannotate j) (unannotate j')
