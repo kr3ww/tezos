@@ -154,7 +154,7 @@ val filter_object : t -> (string -> t -> bool) -> t
    and [o2]. If a key exists in both [o1] and [o2], then it will be
    bound to its value in [o2].
 
-   @raise Error if [obj1] or [obj2] is not an object. *)
+   @raise Error if [o1] or [o2] is not an object. *)
 val merge_objects : t -> t -> t
 
 (** Test whether a JSON value is [`Null]. *)
