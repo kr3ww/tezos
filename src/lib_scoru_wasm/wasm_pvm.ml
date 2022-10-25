@@ -255,12 +255,6 @@ module Make (T : Tezos_tree_encoding.TREE) :
       let decode = decode
 
       let encode = encode
-
-      let compute_step_many_until_pvm_state = Wasm_vm.compute_step_many_until
-
-      let compute_step_many_pvm_state = Wasm_vm.compute_step_many
-
-      let eval_has_finished = Wasm_vm.eval_has_finished
     end
 
     module Internal_for_tests = struct
