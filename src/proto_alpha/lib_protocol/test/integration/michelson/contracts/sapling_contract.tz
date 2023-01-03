@@ -21,7 +21,7 @@ code { # Stack manipulation
               # will be the new state of the smart contract.
               SAPLING_VERIFY_UPDATE;
               # In the case of an invalid transaction, we stop.
-              ASSERT_SOME;
+              IF_NONE { UNIT; FAILWITH } {};
               UNPAIR;
               SWAP;
               UNPAIR;
@@ -37,11 +37,12 @@ code { # Stack manipulation
               # If the balance is strictly positive (i.e. unshielding), we send
               # funds to the given address.
               # If we can't unpack an address from the bound_data, we stop.
-              IFGT {
+              GT;
+              IF   {
                      DIP 2
                          {
                            UNPACK key_hash;
-                           ASSERT_SOME;
+                           IF_NONE { UNIT; FAILWITH } {};
                            IMPLICIT_ACCOUNT
                          };
                      SWAP;
@@ -63,18 +64,28 @@ code { # Stack manipulation
                      DIP 2 { SWAP };
                      DIP { SWAP };
                      SWAP;
-                     SUB_MUTEZ; ASSERT_SOME;
+                     SUB_MUTEZ;
+                     IF_NONE { UNIT; FAILWITH } {};
                      # For a transfer or shield operation, we don't expect an
                      # implicit account in the `bound_data` field.
                      # If one is given, we fail as it might be an invalid
                      # operation or an erroneous call.
-                     DIP 2 { SIZE; PUSH nat 0; ASSERT_CMPEQ };
+                     DIP 2
+                         {
+                           SIZE;
+                           PUSH nat 0;
+                           COMPARE;
+                           EQ;
+                           IF {} { UNIT; FAILWITH }
+                         };
                      SWAP
                    }
             };
        DIP {
              PUSH mutez 0;
-             ASSERT_CMPEQ
+             COMPARE;
+             EQ;
+             IF {} { UNIT; FAILWITH }
            };
        SWAP;
        PAIR
