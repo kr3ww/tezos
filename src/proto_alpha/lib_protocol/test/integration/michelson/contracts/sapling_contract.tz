@@ -38,11 +38,12 @@ code { # Stack manipulation
               # funds to the given address.
               # If we can't unpack an address from the bound_data, we stop.
               IFGT {
-                     DIIP {
-                            UNPACK key_hash;
-                            ASSERT_SOME;
-                            IMPLICIT_ACCOUNT
-                          };
+                     DIP 2
+                         {
+                           UNPACK key_hash;
+                           ASSERT_SOME;
+                           IMPLICIT_ACCOUNT
+                         };
                      SWAP;
                      # The tokens are transferred to the recipient.
                      DIP {
@@ -59,7 +60,7 @@ code { # Stack manipulation
                    # the same as the number of tokens in the sapling_state.
                    # No operation is executed.
                    {
-                     DIIP { SWAP };
+                     DIP 2 { SWAP };
                      DIP { SWAP };
                      SWAP;
                      SUB_MUTEZ; ASSERT_SOME;
@@ -67,7 +68,7 @@ code { # Stack manipulation
                      # implicit account in the `bound_data` field.
                      # If one is given, we fail as it might be an invalid
                      # operation or an erroneous call.
-                     DIIP { SIZE; PUSH nat 0; ASSERT_CMPEQ };
+                     DIP 2 { SIZE; PUSH nat 0; ASSERT_CMPEQ };
                      SWAP
                    }
             };
