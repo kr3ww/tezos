@@ -7,13 +7,11 @@
 storage (sapling_state 8);
 parameter (list (sapling_transaction 8));
 code { # Stack manipulation
-       UNPAIR;
-       NIL operation;
-       SWAP;
-       DIP { SWAP };
        AMOUNT;
        SWAP;
-       DIP { SWAP };
+       NIL operation;
+       SWAP;
+       UNPAIR;
        ITER {
               # If the transaction is valid, the resulting stack contains the
               # bound_data and balance of the transaction and the updated
@@ -22,36 +20,33 @@ code { # Stack manipulation
               SAPLING_VERIFY_UPDATE;
               # In the case of an invalid transaction, we stop.
               IF_NONE { UNIT; FAILWITH } {};
-              UNPAIR;
+              UNPAIR 3;
               SWAP;
-              UNPAIR;
               # Convert the balance in mutez, keeping the signed balance on top
               # of the stack and the balance in mutez as the second element.
               DUP;
-              DIP {
-                    ABS; # in case of negative balance i.e. shielding
-                    PUSH mutez 1;
-                    MUL
-                  };
+              ABS; # in case of negative balance i.e. shielding
+              PUSH mutez 1;
+              MUL;
+              SWAP;
               # We have three cases now: unshielding, shielding and transfers.
               # If the balance is strictly positive (i.e. unshielding), we send
               # funds to the given address.
               # If we can't unpack an address from the bound_data, we stop.
               GT;
               IF {
-                   DIP 2
-                       {
-                         UNPACK key_hash;
-                         IF_NONE { UNIT; FAILWITH } {};
-                         IMPLICIT_ACCOUNT
-                       };
+                   SWAP;
+                   UNPACK key_hash;
+                   IF_NONE { UNIT; FAILWITH } {};
+                   IMPLICIT_ACCOUNT;
                    SWAP;
                    # The tokens are transferred to the recipient.
-                   DIP {
-                         UNIT;
-                         TRANSFER_TOKENS;
-                         SWAP;
-                         DIP { CONS }}
+                   UNIT;
+                   TRANSFER_TOKENS;
+                   DIG 2;
+                   SWAP;
+                   CONS;
+                   SWAP
                  }
                  # If the balance is negative or 0 (i.e. shielding or transfer),
                  # we verify the amount transferred in the transaction is
@@ -61,32 +56,26 @@ code { # Stack manipulation
                  # the same as the number of tokens in the sapling_state.
                  # No operation is executed.
                  {
-                   DIP 2 { SWAP };
-                   DIP { SWAP };
-                   SWAP;
+                   DIG 4;
                    SUB_MUTEZ;
                    IF_NONE { UNIT; FAILWITH } {};
                    # For a transfer or shield operation, we don't expect an
                    # implicit account in the `bound_data` field.
                    # If one is given, we fail as it might be an invalid
                    # operation or an erroneous call.
-                   DIP 2
-                       {
-                         SIZE;
-                         PUSH nat 0;
-                         COMPARE;
-                         EQ;
-                         IF {} { UNIT; FAILWITH }
-                       };
-                   SWAP
+                   DUG 3;
+                   SIZE;
+                   PUSH nat 0;
+                   COMPARE;
+                   EQ;
+                   IF {} { UNIT; FAILWITH }
                  }
             };
-       DIP {
-             PUSH mutez 0;
-             COMPARE;
-             EQ;
-             IF {} { UNIT; FAILWITH }
-           };
        SWAP;
-       PAIR
+       PAIR;
+       SWAP;
+       PUSH mutez 0;
+       COMPARE;
+       EQ;
+       IF {} { UNIT; FAILWITH };
      }
