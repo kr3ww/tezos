@@ -38,48 +38,48 @@ code { # Stack manipulation
               # funds to the given address.
               # If we can't unpack an address from the bound_data, we stop.
               GT;
-              IF   {
-                     DIP 2
-                         {
-                           UNPACK key_hash;
-                           IF_NONE { UNIT; FAILWITH } {};
-                           IMPLICIT_ACCOUNT
-                         };
-                     SWAP;
-                     # The tokens are transferred to the recipient.
-                     DIP {
-                           UNIT;
-                           TRANSFER_TOKENS;
-                           SWAP;
-                           DIP { CONS }}
-                   }
-                   # If the balance is negative or 0 (i.e. shielding or transfer),
-                   # we verify the amount transferred in the transaction is
-                   # exactly the balance returned by verify_update. This enforces
-                   # the conversion 1-1 between mutez and shielded token
-                   # as the balance in mutez of the contract will always be
-                   # the same as the number of tokens in the sapling_state.
-                   # No operation is executed.
-                   {
-                     DIP 2 { SWAP };
-                     DIP { SWAP };
-                     SWAP;
-                     SUB_MUTEZ;
-                     IF_NONE { UNIT; FAILWITH } {};
-                     # For a transfer or shield operation, we don't expect an
-                     # implicit account in the `bound_data` field.
-                     # If one is given, we fail as it might be an invalid
-                     # operation or an erroneous call.
-                     DIP 2
-                         {
-                           SIZE;
-                           PUSH nat 0;
-                           COMPARE;
-                           EQ;
-                           IF {} { UNIT; FAILWITH }
-                         };
-                     SWAP
-                   }
+              IF {
+                   DIP 2
+                       {
+                         UNPACK key_hash;
+                         IF_NONE { UNIT; FAILWITH } {};
+                         IMPLICIT_ACCOUNT
+                       };
+                   SWAP;
+                   # The tokens are transferred to the recipient.
+                   DIP {
+                         UNIT;
+                         TRANSFER_TOKENS;
+                         SWAP;
+                         DIP { CONS }}
+                 }
+                 # If the balance is negative or 0 (i.e. shielding or transfer),
+                 # we verify the amount transferred in the transaction is
+                 # exactly the balance returned by verify_update. This enforces
+                 # the conversion 1-1 between mutez and shielded token
+                 # as the balance in mutez of the contract will always be
+                 # the same as the number of tokens in the sapling_state.
+                 # No operation is executed.
+                 {
+                   DIP 2 { SWAP };
+                   DIP { SWAP };
+                   SWAP;
+                   SUB_MUTEZ;
+                   IF_NONE { UNIT; FAILWITH } {};
+                   # For a transfer or shield operation, we don't expect an
+                   # implicit account in the `bound_data` field.
+                   # If one is given, we fail as it might be an invalid
+                   # operation or an erroneous call.
+                   DIP 2
+                       {
+                         SIZE;
+                         PUSH nat 0;
+                         COMPARE;
+                         EQ;
+                         IF {} { UNIT; FAILWITH }
+                       };
+                   SWAP
+                 }
             };
        DIP {
              PUSH mutez 0;
