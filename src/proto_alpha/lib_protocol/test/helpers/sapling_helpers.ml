@@ -375,6 +375,7 @@ module Interpreter_helpers = struct
   type token_kind =
     | Mutez
     | FA_1_2 of {contract : Contract_hash.t; admin : Alpha_context.Contract.t}
+    | FA2 of {contract : Contract_hash.t; admin : Alpha_context.Contract.t}
 
   (** Returns a block in which the contract is originated.
       Also returns the associated anti-replay string and KT1 address. *)
@@ -521,6 +522,87 @@ module Interpreter_helpers = struct
           in
           let* incr = Incremental.add_operation incr operation in
           Incremental.finalize_block incr
+      | FA2 {contract; admin} ->
+          let mint_parameters =
+            let str =
+              Format.asprintf
+                "Pair \"%a\" %d"
+                Alpha_context.Contract.pp
+                src
+                amount
+            in
+            Alpha_context.Script.(lazy_expr (Expr.from_string str))
+          in
+          let mint_entrypoint =
+            Alpha_context.Entrypoint.of_string_strict_exn "mint"
+          in
+          let approve_parameters =
+            let str =
+              Format.asprintf
+                "{Left (Pair \"%a\" \"%a\" 0)}"
+                Alpha_context.Contract.pp
+                src
+                Contract_hash.pp
+                dst
+            in
+            Alpha_context.Script.(lazy_expr (Expr.from_string str))
+          in
+          let approve_entrypoint =
+            Alpha_context.Entrypoint.of_string_strict_exn "update_operators"
+          in
+          let* operation =
+            Op.transaction
+              ~gas_limit:Max
+              ~fee
+              (B block)
+              admin
+              (Alpha_context.Contract.Originated contract)
+              Alpha_context.Tez.zero
+              ~parameters:mint_parameters
+              ~entrypoint:mint_entrypoint
+          in
+          let* incr =
+            Incremental.begin_construction
+              ~policy:Block.(By_account baker)
+              block
+          in
+          let* incr = Incremental.add_operation incr operation in
+          let* block = Incremental.finalize_block incr in
+          let* operation =
+            Op.transaction
+              ~gas_limit:Max
+              ~fee
+              (B block)
+              src
+              (Alpha_context.Contract.Originated contract)
+              Alpha_context.Tez.zero
+              ~parameters:approve_parameters
+              ~entrypoint:approve_entrypoint
+          in
+          let* incr =
+            Incremental.begin_construction
+              ~policy:Block.(By_account baker)
+              block
+          in
+          let* incr = Incremental.add_operation incr operation in
+          let* block = Incremental.finalize_block incr in
+          let* operation =
+            Op.transaction
+              ~gas_limit:Max
+              ~fee
+              (B block)
+              src
+              (Alpha_context.Contract.Originated dst)
+              Alpha_context.Tez.zero
+              ~parameters
+          in
+          let* incr =
+            Incremental.begin_construction
+              ~policy:Block.(By_account baker)
+              block
+          in
+          let* incr = Incremental.add_operation incr operation in
+          Incremental.finalize_block incr
     in
     let+ diff =
       Plugin.Alpha_services.Contract.single_sapling_get_diff
@@ -568,6 +650,31 @@ module Interpreter_helpers = struct
         in
         match Micheline.root expr with
         | Micheline.Int (_, n) -> return n
+        | _ -> assert false)
+    | FA2 {contract; admin = _} -> (
+        let entrypoint =
+          Alpha_context.Entrypoint.of_string_strict_exn "balance_of"
+        in
+        let input =
+          let str =
+            Format.asprintf "{Pair \"%a\" 0}" Alpha_context.Contract.pp src
+          in
+          Expr.from_string str
+        in
+        let* expr =
+          Plugin.RPC.Scripts.run_tzip4_view
+            ~contract
+            ~entrypoint
+            ~input
+            ~chain_id:Chain_id.zero
+            ~now:None
+            ~level:None
+            ~unparsing_mode:Optimized
+            Block.rpc_ctxt
+            block
+        in
+        match Micheline.root expr with
+        | Micheline.Seq (_, [Prim (_, D_Pair, [_; Int (_, n)], _)]) -> return n
         | _ -> assert false)
 
   (* Returns a list of printed shield transactions and their total amount. *)

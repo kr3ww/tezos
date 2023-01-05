@@ -663,6 +663,9 @@ module Interpreter_tests = struct
       | FA_1_2 {contract; admin = _} ->
           ( path // "contracts/sapling_contract_fa_1_2.tz",
             Format.asprintf "Pair { } \"%a\"" Contract_hash.pp contract )
+      | FA2 {contract; admin = _} ->
+          ( "contracts/sapling_contract_fa_2.tz",
+            Format.asprintf "Pair { } \"%a\" 0" Contract_hash.pp contract )
     in
     let* dst, b1, anti_replay =
       originate_contract_hash script init_storage src0 genesis baker
@@ -870,6 +873,32 @@ module Interpreter_tests = struct
             baker
         in
         (b0, baker, src0, src1, FA_1_2 {contract; admin}))
+      ()
+
+  (* Same but the contract keeps peg with a fungible FA2 token. *)
+  let test_shielded_fa2 () =
+    let open Lwt_result_syntax in
+    test_shielded_token
+      (fun () ->
+        let* genesis, baker, src0, src1 = init () in
+        let admin = src1 in
+        let admin_str = Format.asprintf "\"%a\"" Contract.pp admin in
+        let+ contract, b0 =
+          (* Originate a FA2 contract administrated by src1. *)
+          Contract_helpers.originate_contract_hash
+            "contracts/fa2_fungible_archetype.tz"
+            (Format.asprintf
+               "Pair %s %s None False { Elt 0 (Pair 0 { Elt \"\" \
+                0x697066733a2f2f516d617635756142437a4d77377871446f55364d444534743473695855484e4737664a68474c746f79774b35694a \
+                }) } { Elt %s 123000000000000 } { } { Elt \"\" 0x}"
+               admin_str
+               admin_str
+               admin_str)
+            src0
+            genesis
+            baker
+        in
+        (b0, baker, src0, src1, FA2 {contract; admin}))
       ()
 
   let test_push_sapling_state_should_be_forbidden () =
@@ -1365,6 +1394,8 @@ let tests =
       Alpha_context_tests.test_verifyupdate_two_transactions;
     Tztest.tztest "shielded_tez" `Quick Interpreter_tests.test_shielded_tez;
     Tztest.tztest "shielded_fa1.2" `Quick Interpreter_tests.test_shielded_fa_1_2;
+    Tztest.tztest "shielded_fa1.2" `Quick Interpreter_tests.test_shielded_fa_1_2;
+    Tztest.tztest "test_shielded_fa2" `Quick Interpreter_tests.test_shielded_fa2;
     Tztest.tztest
       "use state from other contract and transact"
       `Quick
