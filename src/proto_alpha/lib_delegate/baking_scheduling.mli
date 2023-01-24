@@ -83,3 +83,14 @@ val run :
   Baking_configuration.t ->
   consensus_key list ->
   unit tzresult Lwt.t
+
+(** [timestamp_of_round state ~predecessor_timestamp
+    ~predecessor_round ~round] returns the timestamp at which a block at round
+    [round] could be injected on top of a block whose timestamp is
+    [predecessor_timestamp] and whose round is [predecessor_round].  *)
+val timestamp_of_round :
+  state ->
+  predecessor_timestamp:Timestamp.time ->
+  predecessor_round:Round.t ->
+  round:Round.t ->
+  Timestamp.time Environment.Error_monad.tzresult

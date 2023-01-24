@@ -210,6 +210,27 @@ let do_action (state, action) =
   in
   Baking_actions.perform_action ~state_recorder state action
 
+(* This function computes the timestamp at which a block could be injected. It
+   then sleeps until the time elapses, and then returns. This function is used
+   when baking with the flag [minimal_timestamp] set to [true] (which allows to
+   bake in the past). If the block could be baked immediately, the function will
+   not wait. *)
+let wait_before_baking_action state
+    (block_to_bake : Baking_actions.block_to_bake) ~round =
+  let open Lwt_result_syntax in
+  let*? timestamp_of_round =
+    Baking_scheduling.timestamp_of_round
+      state
+      ~predecessor_round:block_to_bake.predecessor.round
+      ~predecessor_timestamp:block_to_bake.predecessor.shell.timestamp
+      ~round
+    |> Environment.wrap_tzresult
+  in
+  let now = Time.System.now () in
+  let delay = Ptime.diff (Time.System.of_protocol_exn timestamp_of_round) now in
+  let*! () = Lwt_unix.sleep (Ptime.Span.to_float_s delay) in
+  return_unit
+
 let propose_at_next_level ~minimal_timestamp state =
   let open Lwt_result_syntax in
   let cctxt = state.global_state.cctxt in
@@ -239,6 +260,11 @@ let propose_at_next_level ~minimal_timestamp state =
     in
     let state_recorder ~new_state =
       Baking_state.may_record_new_state ~previous_state:state ~new_state
+    in
+    (* When [minimal_timestamp] is [true], we may need to wait before performing
+       the action, as the latter doesn't do it. *)
+    let* () =
+      wait_before_baking_action state block_to_bake ~round:minimal_round
     in
     let* state =
       Baking_actions.perform_action
@@ -479,6 +505,11 @@ let baking_minimal_timestamp state =
   in
   let state_recorder ~new_state =
     Baking_state.may_record_new_state ~previous_state:state ~new_state
+  in
+  (* When [minimal_timestamp] is [true], we may need to wait before performing
+     the action, as the latter doesn't do it. *)
+  let* () =
+    wait_before_baking_action state block_to_bake ~round:minimal_round
   in
   let* _ =
     Baking_actions.perform_action
