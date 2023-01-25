@@ -216,14 +216,14 @@ let do_action (state, action) =
    bake in the past). If the block could be baked immediately, the function will
    not wait. *)
 let wait_before_baking_action state
-    (block_to_bake : Baking_actions.block_to_bake) ~round =
+    (block_to_bake : Baking_actions.block_to_bake) =
   let open Lwt_result_syntax in
   let*? timestamp_of_round =
     Baking_scheduling.timestamp_of_round
       state
       ~predecessor_round:block_to_bake.predecessor.round
       ~predecessor_timestamp:block_to_bake.predecessor.shell.timestamp
-      ~round
+      ~round:block_to_bake.round
     |> Environment.wrap_tzresult
   in
   let now = Time.System.now () in
