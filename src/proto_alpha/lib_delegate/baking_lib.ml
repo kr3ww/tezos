@@ -506,8 +506,8 @@ let baking_minimal_timestamp state =
   let state_recorder ~new_state =
     Baking_state.may_record_new_state ~previous_state:state ~new_state
   in
-  (* When [minimal_timestamp] is [true], we may need to wait before performing
-     the action, as the latter doesn't do it. *)
+  (* We may need to wait before injecting the block, because the block's
+     timestamp may be in the future. *)
   let* () =
     wait_before_baking_action state block_to_bake ~round:minimal_round
   in
