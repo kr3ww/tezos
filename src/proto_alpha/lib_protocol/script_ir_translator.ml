@@ -1854,6 +1854,11 @@ let parse_chest ctxt : Script.node -> (Script_timelock.chest * context) tzresult
                (loc, strip_locations expr, "a valid time-lock chest")))
   | expr -> tzfail (Invalid_kind (location expr, [Bytes_kind], kind expr))
 
+let default_parse_operation _ctxt expr =
+  (* operations cannot appear in parameters or storage,
+     the protocol should never parse the bytes of an operation. *)
+  error (Operations_cannot_be_parsed (location expr, strip_locations expr))
+
 (* -- parse data of complex types -- *)
 
 let parse_pair (type r) parse_l parse_r ctxt ~legacy
@@ -2086,6 +2091,8 @@ let rec parse_data :
     context ->
     allow_forged_tickets:bool ->
     allow_forged_lazy_storage_id:bool ->
+    parse_operation:
+      (context -> Script.node -> (Script_typed_ir.operation * context) tzresult) ->
     (a, ac) ty ->
     Script.node ->
     (a * context) tzresult Lwt.t =
@@ -2095,6 +2102,7 @@ let rec parse_data :
      ctxt
      ~allow_forged_tickets
      ~allow_forged_lazy_storage_id
+     ~parse_operation
      ty
      script_data ->
   let open Lwt_result_syntax in
@@ -2110,6 +2118,7 @@ let rec parse_data :
         ctxt
         ~allow_forged_tickets
         ~allow_forged_lazy_storage_id
+        ~parse_operation
         ty
         script_data
   in
@@ -2260,9 +2269,7 @@ let rec parse_data :
   | Signature_t, expr ->
       Lwt.return @@ traced_no_lwt @@ parse_signature ctxt expr
   | Operation_t, expr ->
-      (* operations cannot appear in parameters or storage,
-         the protocol should never parse the bytes of an operation *)
-      tzfail (Operations_cannot_be_parsed (location expr, strip_locations expr))
+      Lwt.return @@ traced_no_lwt @@ parse_operation ctxt expr
   | Chain_id_t, expr -> Lwt.return @@ traced_no_lwt @@ parse_chain_id ctxt expr
   | Address_t, expr -> Lwt.return @@ traced_no_lwt @@ parse_address ctxt expr
   | Contract_t (arg_ty, _), expr ->
@@ -2985,6 +2992,7 @@ and parse_instr :
           ctxt
           ~allow_forged_tickets:false
           ~allow_forged_lazy_storage_id:false
+          ~parse_operation:default_parse_operation
           t
           d
       in
@@ -5198,6 +5206,7 @@ let parse_storage :
          ctxt
          ~allow_forged_tickets
          ~allow_forged_lazy_storage_id
+         ~parse_operation:default_parse_operation
          storage_type
          (root storage))
 
@@ -5381,7 +5390,7 @@ include Data_unparser (struct
 
   let parse_packable_ty = parse_packable_ty
 
-  let parse_data = parse_data
+  let parse_data = parse_data ~parse_operation:default_parse_operation
 end)
 
 let unparse_code_rec : unparse_code_rec =
@@ -5936,6 +5945,7 @@ let parse_data ~elab_conf ctxt ~allow_forged_tickets
     ~allow_forged_tickets
     ~allow_forged_lazy_storage_id
     ~stack_depth:0
+    ~parse_operation:default_parse_operation
     ctxt
     ty
     t
