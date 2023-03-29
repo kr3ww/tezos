@@ -257,17 +257,24 @@ let mem block_store key =
                  block_store.cemented_store
                  predecessor_hash))
 
+(* MLN TODO: *)
+(* MLN: key_kind constructed as Block (hash, distance) *)
 let read_block block_store ~read_metadata key_kind =
   let open Lwt_result_syntax in
   Lwt_idle_waiter.task block_store.merge_scheduler (fun () ->
       (* Resolve the hash *)
+      (* MLN: if distance ==0, just returns the hash *)
       let* o = get_hash block_store key_kind in
       match o with
       | None -> return_none
+      (* MLN: 'adjusted_hash' could be the original hash param *)
       | Some adjusted_hash ->
           if Block_hash.equal block_store.genesis_block.hash adjusted_hash then
             return_some block_store.genesis_block
           else
+            (* MLN: this is where block is found or fails... *)
+            (*      Do we need to somehow know if this is the 'parameter' block for *)
+            (*      the 410 error to be assigned? *)
             let fetch_block adjusted_hash =
               (* First look in the floating stores *)
               let*! o =

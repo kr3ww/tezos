@@ -296,6 +296,8 @@ module Block = struct
     let genesis = genesis chain_store in
     Block_hash.equal hash genesis.Genesis.block
 
+  (* MLN: At this point, hash is either the head block
+     or the 'param' block (corresponding to distance == 0) *)
   let read_block {block_store; _} ?(distance = 0) hash =
     let open Lwt_result_syntax in
     let* o =
@@ -304,6 +306,7 @@ module Block = struct
         block_store
         (Block (hash, distance))
     in
+    (* MLN TODO: *)
     match o with
     | None -> tzfail @@ Block_not_found {hash; distance}
     | Some block -> return block
@@ -1023,6 +1026,7 @@ module Chain = struct
           | `Hash (h, _) -> Lwt.return h
         in
         if n < 0 then
+          (* MLN TODO: (at this point, 'hash' could at be the param block, head block, etc... *)
           let* block = Block.read_block chain_store hash in
           let*! current_head = current_head chain_store in
           let head_level = Block.level current_head in
@@ -1032,7 +1036,9 @@ module Chain = struct
           in
           if distance < 0 then not_found ()
           else Block.read_block chain_store ~distance (Block.hash current_head)
-        else Block.read_block chain_store ~distance:n hash
+        else
+          (* MLN TODO: *)
+          Block.read_block chain_store ~distance:n hash
     | `Level i ->
         if Compare.Int32.(i < 0l) then not_found ()
         else Block.read_block_by_level chain_store i
@@ -1048,7 +1054,7 @@ module Chain = struct
     let open Lwt_result_syntax in
     Shared.update_with chain_store.chain_state (fun chain_state ->
         let*! current_head_descr =
-          Stored_data.get chain_state.current_head_data
+k          Stored_data.get chain_state.current_head_data
         in
         if Block_hash.equal head (fst current_head_descr) then
           return (Some {chain_state with mempool}, ())
