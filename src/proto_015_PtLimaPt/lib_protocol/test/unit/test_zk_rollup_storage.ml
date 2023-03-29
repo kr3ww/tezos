@@ -26,8 +26,7 @@
 (** Testing
     -------
     Component:  Protocol (Zk_rollup)
-    Invocation: cd src/proto_alpha/lib_protocol/test/unit && \
-                dune exec ./main.exe -- test "^\[Unit\] zk rollup storage$"
+    Invocation: dune exec src/proto_015_PtLimaPt/lib_protocol/test/unit/main.exe
     Subject:    On ZK Rollup storage
 *)
 
@@ -111,7 +110,7 @@ module Raw_context_tests = struct
     let open Lwt_result_syntax in
     let open Zk_rollup_account_repr in
     let* ctx, contract = initial_ctx () in
-    let public_parameters = Operator.public_parameters in
+    let public_parameters = Lazy.force Operator.lazy_public_parameters in
     let state = Operator.init_state in
     let state_length = Array.length state in
     let circuits_info = SMap.of_seq @@ Plonk.SMap.to_seq Operator.circuits in

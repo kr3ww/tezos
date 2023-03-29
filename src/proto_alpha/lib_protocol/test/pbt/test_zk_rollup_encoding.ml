@@ -26,8 +26,7 @@
 (** Testing
     -------
     Component:    Protocol Library
-    Invocation:   dune exec \
-                  src/proto_alpha/lib_protocol/test/pbt/test_zk_rollup_encoding.exe
+    Invocation:   dune exec src/proto_alpha/lib_protocol/test/pbt/main.exe
     Subject:      Zk rollup encodings
 *)
 
@@ -65,7 +64,7 @@ let gen_zkr_account =
   let open Gen in
   let open Zk_rollup_account_repr in
   let* state = gen_l2_state in
-  let public_parameters = Operator.public_parameters in
+  let _prover_pp, public_parameters = Lazy.force Operator.lazy_pp in
   let circuits_info = SMap.of_seq (Plonk.SMap.to_seq Operator.circuits) in
   let* nb_ops = nat in
   let static =

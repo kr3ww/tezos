@@ -28,8 +28,7 @@
 (** Testing
     -------
     Component:    Tx rollup layer 1 logic
-    Invocation:   cd src/proto_alpha/lib_protocol/test/integration/operations \
-                  && dune exec ./main.exe -- test "^tx rollup$"
+    Invocation:   dune exec src/proto_015_PtLimaPt/lib_protocol/test/integration/main.exe
     Subject:      Test rollup
 *)
 
@@ -5641,8 +5640,7 @@ module Withdraw = struct
         `Quick
         test_multiple_withdrawals_multiple_batches;
       Tztest.tztest
-        "Test multiple withdrawals from the same batch and from different \
-         batches"
+        "Test deposit, followed by withdrawal, followed by deposit"
         `Quick
         test_forge_deposit_withdraw_deposit;
     ]

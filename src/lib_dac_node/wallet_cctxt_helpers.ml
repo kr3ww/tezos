@@ -1,7 +1,7 @@
 (*****************************************************************************)
 (*                                                                           *)
-(* MIT License                                                               *)
-(* Copyright (c) 2022 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Open Source License                                                       *)
+(* Copyright (c) 2022 Trili Tech, <contact@trili.tech>                       *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -23,36 +23,27 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let () =
-  (* Seed for deterministic pseudo-randomness:
-     If the environment variable RANDOM_SEED is set, then its value is used as
-     as seed. Otherwise, a random seed is used.
-     WARNING: using [Random.self_init] elsewhere in the tests breaks thedeterminism.
-  *)
-  let seed =
-    match Sys.getenv_opt "RANDOM_SEED" with
-    | None ->
-        Random.self_init () ;
-        Random.int 1073741823
-    | Some v -> (
-        try int_of_string v
-        with _ ->
-          failwith
-            (Format.sprintf
-               "Invalid random seed '%s'. Maybe you need to run '$ unset \
-                RANDOM_SEED' in your terminal?"
-               v))
-  in
-  Printf.printf "Random seed: %d\n" seed ;
-  Random.init seed ;
-  Alcotest.run
-    ~verbose:false
-    "PlonK"
-    [
-      ("Domains", Test_domains.tests);
-      ("Coefficients", Test_coefficients.tests);
-      ("Polynomial_c", Test_polynomial.tests);
-      ("Evaluations_c", Test_evaluations.tests);
-      ("Srs", Test_srs.tests);
-      ("PBT", Test_pbt.tests);
-    ]
+module Aggregate_signature = Tezos_crypto.Aggregate_signature
+
+let get_keys cctxt pkh =
+  let open Lwt_result_syntax in
+  let open Tezos_client_base.Client_keys in
+  let* alias = Aggregate_alias.Public_key_hash.rev_find cctxt pkh in
+  match alias with
+  | None -> return (pkh, None, None)
+  | Some alias -> (
+      let* keys_opt = alias_aggregate_keys cctxt alias in
+      match keys_opt with
+      | None ->
+          let*! () = Event.(emit committee_member_not_in_wallet pkh) in
+          return (pkh, None, None)
+      | Some (pkh, pk_opt, sk_uri_opt) -> return (pkh, pk_opt, sk_uri_opt))
+
+let get_public_key cctxt address =
+  let open Lwt_result_syntax in
+  let+ _, pk_opt, _ = get_keys cctxt address in
+  pk_opt
+
+let can_verify (_, pk_opt, _) = Option.is_some pk_opt
+
+let can_sign (_, _, sk_uri_opt) = Option.is_some sk_uri_opt

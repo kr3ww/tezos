@@ -26,8 +26,7 @@
 (** Testing
     -------
     Component:    Destination_repr
-    Invocation:   dune exec -- ./src/proto_alpha/lib_protocol/test/unit/main.exe \
-                  test Destination_repr
+    Invocation:   dune exec src/proto_015_PtLimaPt/lib_protocol/test/unit/main.exe
     Subject:      To test the encoding of [Destination_repr] and assert it is
                   compatible with [Contract_repr.encoding].
 *)
@@ -209,7 +208,7 @@ let tests =
     tztest "Binary Destination_repr to Contract_repr (null address)" `Quick
     @@ test_encode_destination_decode_contract null_address;
     tztest
-      "Binary Contract_repr to Destination_repr (liquidity baking dex)"
+      "Binary Destination_repr to Contract_repr (liquidity baking dex)"
       `Quick
     @@ test_encode_destination_decode_contract liquidity_baking_dex;
     tztest
