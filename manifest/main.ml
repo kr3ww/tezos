@@ -1420,13 +1420,13 @@ let _octez_print_version_exe =
     ~bisect_ppx:No
 
 let _octez_version_tests =
-  test
-    "test_parser"
+  tezt
+    ["test_parser"]
     ~path:"src/lib_version/test"
     ~opam:"tezos-version"
     ~js_compatible:true
     ~modes:[Native; JS]
-    ~deps:[octez_version |> open_; octez_version_parser; alcotest]
+    ~deps:[octez_version |> open_; octez_version_parser; alcotezt]
 
 let octez_p2p_services =
   public_lib
@@ -1921,8 +1921,8 @@ let octez_context_disk =
       ]
 
 let _tree_encoding_tests =
-  test
-    "test_tree_encoding"
+  tezt
+    ["test_tree_encoding"; "test_proofs"; "test_encoding"]
     ~path:"src/lib_tree_encoding/test"
     ~opam:"tezos-tree-encoding-test"
     ~synopsis:"Tests for the tree encoding library"
@@ -1936,7 +1936,7 @@ let _tree_encoding_tests =
         octez_test_helpers |> open_;
         octez_webassembly_interpreter;
         qcheck_alcotest;
-        alcotest_lwt;
+        alcotezt;
       ]
 
 let octez_context =
@@ -3404,8 +3404,8 @@ let octez_dac_node_lib =
       ]
 
 let _octez_dac_node_lib_tests =
-  test
-    "main"
+  tezt
+    ["test_main"; "test_data_streamer"]
     ~path:"src/lib_dac_node/test"
     ~opam:"tezos-dac-node-lib-test"
     ~synopsis:"Test for dac node lib"
@@ -3418,7 +3418,7 @@ let _octez_dac_node_lib_tests =
         octez_test_helpers |> open_;
         octez_base_test_helpers |> open_;
         octez_dac_node_lib |> open_;
-        alcotest_lwt;
+        alcotezt;
       ]
 
 let octez_node_config =

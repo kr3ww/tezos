@@ -1,7 +1,7 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* Open Source License                                                       *)
-(* Copyright (c) 2023 Marigold <contact@marigold.dev>                        *)
+(* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -23,29 +23,13 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-module Unit_test : sig
-  (**
-   * Example: [spec "Data_streamer.ml" Test_data_streamer.tests]
-   * Unit tests needs tag in log (like "[UNIT] some test description here...")
-   * This function handles such meta data *)
-  val spec :
-    string ->
-    unit Alcotest_lwt.test_case list ->
-    string * unit Alcotest_lwt.test_case list
+open Protocol.Alpha_context
 
-  (** Tests with description string without [Unit] are skipped *)
-  val _skip :
-    string ->
-    unit Alcotest_lwt.test_case list ->
-    string * unit Alcotest_lwt.test_case list
-end = struct
-  let spec unit_name test_cases = ("[Unit] " ^ unit_name, test_cases)
-
-  let _skip unit_name test_cases = ("[SKIPPED] " ^ unit_name, test_cases)
-end
-
-let () =
-  Alcotest_lwt.run
-    "protocol > unit"
-    [Unit_test.spec "Data_streamer.ml" Test_data_streamer.tests]
-  |> Lwt_main.run
+(** [is_in_nonce_revelation_stage ~nonce_revelation_threshold ~level] checks
+    whether [level] is part of the nonce revelation stage of its cycle, which
+    is defined as the first [nonce_revelation_threshold] blocks of every cycle.
+    It is used to avoid calling the [Seed_computation] RPC on blocks which are
+    part of the nonce revelation stage.
+ *)
+val is_in_nonce_revelation_stage :
+  nonce_revelation_threshold:int32 -> level:Level.t -> bool

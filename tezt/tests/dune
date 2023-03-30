@@ -57,6 +57,8 @@
   src_proto_015_PtLimaPt_lib_client_test_tezt_lib
   src_lib_workers_test_tezt_lib
   src_lib_webassembly_tests_tezt_lib
+  src_lib_version_test_tezt_lib
+  src_lib_tree_encoding_test_tezt_lib
   src_lib_stdlib_unix_test__tezt_lib
   src_lib_stdlib_test_unix_tezt_lib
   src_lib_stdlib_test_tezt_lib
@@ -78,6 +80,7 @@
   src_lib_lazy_containers_test_tezt_lib
   src_lib_layer2_store_test__tezt_lib
   src_lib_error_monad_test_tezt_lib
+  src_lib_dac_node_test_tezt_lib
   src_lib_crypto_dal_test_tezt_lib
   src_lib_crypto_test_unix_tezt_lib
   src_lib_crypto_test_tezt_lib
