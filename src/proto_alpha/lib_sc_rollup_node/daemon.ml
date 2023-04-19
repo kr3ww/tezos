@@ -111,6 +111,11 @@ module Make (PVM : Pvm.S) = struct
                 Some (Raw_level.of_int32_exn head.Layer1.level);
             }
         in
+        let*! () =
+          Commitment_event.last_published_commitment_updated
+            commitment_hash
+            (Raw_level.of_int32_exn head.Layer1.level)
+        in
         return_unit
     | ( Sc_rollup_publish {commitment = their_commitment; rollup},
         Sc_rollup_publish_result
@@ -305,6 +310,15 @@ module Make (PVM : Pvm.S) = struct
     let* () = Node_context.mark_finalized_head node_ctxt hash in
     return_unit
 
+  let previous_context (node_ctxt : _ Node_context.t) ~predecessor
+      Layer1.{hash = _; level} =
+    let open Lwt_result_syntax in
+    if level <= Raw_level.to_int32 node_ctxt.genesis_info.level then
+      (* This is before we have interpreted the boot sector, so we start
+         with an empty context in genesis *)
+      return (Context.empty node_ctxt.context)
+    else Node_context.checkout_context node_ctxt predecessor.Layer1.hash
+
   let rec process_head (node_ctxt : _ Node_context.t)
       Layer1.({hash; level} as head) =
     let open Lwt_result_syntax in
@@ -319,8 +333,9 @@ module Make (PVM : Pvm.S) = struct
         return_unit
     | Some predecessor ->
         let* () = process_head node_ctxt predecessor in
+        let* ctxt = previous_context node_ctxt ~predecessor head in
         let* () = Node_context.save_level node_ctxt head in
-        let* inbox_hash, inbox, inbox_witness, messages, ctxt =
+        let* inbox_hash, inbox, inbox_witness, messages =
           Inbox.process_head node_ctxt ~predecessor head
         in
         let* () =
@@ -446,7 +461,7 @@ module Make (PVM : Pvm.S) = struct
     let* () = Components.Commitment.Publisher.publish_commitments () in
     let* () = Components.Commitment.Publisher.cement_commitments () in
     let*! () = Daemon_event.new_heads_processed reorg.new_chain in
-    let* () = Components.Refutation_game.process head node_ctxt in
+    let* () = Components.Refutation_coordinator.process head in
     let* () = Components.Batcher.batch () in
     let* () = Components.Batcher.new_head head in
     let*! () = Injector.inject ~header () in
@@ -467,6 +482,8 @@ module Make (PVM : Pvm.S) = struct
     let* () = Components.Batcher.shutdown () in
     let* () = message "Shutting down Commitment Publisher@." in
     let* () = Components.Commitment.Publisher.shutdown () in
+    let* () = message "Shutting down Refutation Coordinator@." in
+    let* () = Components.Refutation_coordinator.shutdown () in
     let* (_ : unit tzresult) = Node_context.close node_ctxt in
     let* () = Event.shutdown_node exit_status in
     Tezos_base_unix.Internal_event_unix.close ()
@@ -520,13 +537,15 @@ module Make (PVM : Pvm.S) = struct
                (operator, strategy, purposes))
       in
       let* () = Components.Commitment.Publisher.init node_ctxt in
+      let* () = Components.Refutation_coordinator.init node_ctxt in
       let* () =
         Injector.init
           node_ctxt.cctxt
           (Node_context.readonly node_ctxt)
           ~data_dir:node_ctxt.data_dir
           ~signers
-          ~retention_period:configuration.injector_retention_period
+          ~retention_period:configuration.injector.retention_period
+          ~allowed_attempts:configuration.injector.attempts
       in
       let* () =
         match
@@ -564,9 +583,72 @@ module Make (PVM : Pvm.S) = struct
         Format.eprintf "%!%a@.Exiting.@." pp_print_trace e ;
         let*! _ = Lwt_exit.exit_and_wait 1 in
         return_unit)
+
+  module Internal_for_tests = struct
+    (** Same as {!process_head} but only builds and stores the L2 block
+        corresponding to [messages]. It is used by the unit tests to build an L2
+        chain. *)
+    let process_messages (node_ctxt : _ Node_context.t) ~is_migration_block
+        ~predecessor ~predecessor_timestamp head messages =
+      let open Lwt_result_syntax in
+      let* ctxt = previous_context node_ctxt ~predecessor head in
+      let* () = Node_context.save_level node_ctxt head in
+      let* inbox_hash, inbox, inbox_witness, messages =
+        Inbox.Internal_for_tests.process_messages
+          node_ctxt
+          ~is_migration_block
+          ~predecessor
+          ~predecessor_timestamp
+          ~level:head.level
+          messages
+      in
+      let* ctxt, _num_messages, num_ticks, initial_tick =
+        Components.Interpreter.process_head
+          node_ctxt
+          ctxt
+          ~predecessor
+          head
+          (inbox, messages)
+      in
+      let*! context_hash = Context.commit ctxt in
+      let* commitment_hash =
+        Components.Commitment.process_head
+          node_ctxt
+          ~predecessor:predecessor.Layer1.hash
+          head
+          ctxt
+      in
+      let level = Raw_level.of_int32_exn head.level in
+      let* previous_commitment_hash =
+        if level = node_ctxt.genesis_info.Sc_rollup.Commitment.level then
+          (* Previous commitment for rollup genesis is itself. *)
+          return node_ctxt.genesis_info.Sc_rollup.Commitment.commitment_hash
+        else
+          let+ pred = Node_context.get_l2_block node_ctxt predecessor.hash in
+          Sc_rollup_block.most_recent_commitment pred.header
+      in
+      let header =
+        Sc_rollup_block.
+          {
+            block_hash = head.hash;
+            level;
+            predecessor = predecessor.hash;
+            commitment_hash;
+            previous_commitment_hash;
+            context = context_hash;
+            inbox_witness;
+            inbox_hash;
+          }
+      in
+      let l2_block =
+        Sc_rollup_block.{header; content = (); num_ticks; initial_tick}
+      in
+      let* () = Node_context.save_l2_head node_ctxt l2_block in
+      return l2_block
+  end
 end
 
-let run ~data_dir (configuration : Configuration.t)
+let run ~data_dir ?log_kernel_debug_file (configuration : Configuration.t)
     (cctxt : Protocol_client_context.full) =
   let open Lwt_result_syntax in
   Random.self_init () (* Initialize random state (for reconnection delays) *) ;
@@ -580,6 +662,13 @@ let run ~data_dir (configuration : Configuration.t)
         ())
       configuration.sc_rollup_node_operators
   in
-  let* node_ctxt = Node_context.init cctxt ~data_dir Read_write configuration in
+  let* node_ctxt =
+    Node_context.init
+      cctxt
+      ~data_dir
+      ?log_kernel_debug_file
+      Read_write
+      configuration
+  in
   let module Daemon = Make ((val Components.pvm_of_kind node_ctxt.kind)) in
   Daemon.run node_ctxt configuration

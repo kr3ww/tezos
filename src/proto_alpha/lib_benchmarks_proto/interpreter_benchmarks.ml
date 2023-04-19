@@ -177,9 +177,32 @@ let benchmark_from_kinstr_and_stack :
     Interpreter_workload.ir_sized_step list Generator.benchmark =
  fun ?amplification ctxt step_constants stack_kinstr ->
   let ctxt = Gas_helpers.set_limit ctxt in
+  let measure_allocation ~outdated_ctxt ~step_constants ~kinstr ~bef_top ~bef ()
+      =
+    let result =
+      Lwt_main.run
+      @@ Script_interpreter.Internals.step
+           (outdated_ctxt, step_constants)
+           (Local_gas_counter 9_999_999_999)
+           kinstr
+           bef_top
+           bef
+    in
+    Option.map (fun (stack_top, stack, _, _) ->
+        let size_after =
+          Obj.reachable_words (Obj.repr (stack_top, stack, bef_top, bef))
+        in
+        let size_before =
+          Obj.reachable_words (Obj.repr (bef_top, bef, bef_top, bef))
+        in
+
+        size_after - size_before)
+    @@ Result.to_option result
+  in
+
   match stack_kinstr with
   | Ex_stack_and_kinstr {stack = bef_top, bef; stack_type; kinstr} ->
-      let workload, closure =
+      let workload, closure, measure_allocation =
         match amplification with
         | None ->
             let workload =
@@ -194,8 +217,8 @@ let benchmark_from_kinstr_and_stack :
               Local_gas_counter.local_gas_counter_and_outdated_context ctxt
             in
             let closure () =
+              (* Lwt_main.run *)
               ignore
-                (* Lwt_main.run *)
                 (Script_interpreter.Internals.step
                    (outdated_ctxt, step_constants)
                    (Local_gas_counter 9_999_999_999)
@@ -203,7 +226,15 @@ let benchmark_from_kinstr_and_stack :
                    bef_top
                    bef)
             in
-            (workload, closure)
+            let measure_allocation =
+              measure_allocation
+                ~outdated_ctxt
+                ~step_constants
+                ~kinstr
+                ~bef_top
+                ~bef
+            in
+            (workload, closure, measure_allocation)
         | Some amplification_factor ->
             assert (amplification_factor > 0) ;
             let workload =
@@ -232,9 +263,17 @@ let benchmark_from_kinstr_and_stack :
                      bef)
               done
             in
-            (workload, closure)
+            let measure_allocation =
+              measure_allocation
+                ~outdated_ctxt
+                ~step_constants
+                ~kinstr
+                ~bef_top
+                ~bef
+            in
+            (workload, closure, measure_allocation)
       in
-      Generator.Plain {workload; closure}
+      Generator.PlainWithAllocation {workload; closure; measure_allocation}
 
 let make_benchmark :
     ?amplification:int ->
@@ -273,6 +312,8 @@ let make_benchmark :
         (Interpreter_workload.string_of_instruction_name name)
 
     let module_filename = __FILE__
+
+    let generated_code_destination = None
 
     let benchmark kinstr_and_stack_sampler ctxt step_constants () =
       let stack_instr = kinstr_and_stack_sampler () in
@@ -556,6 +597,8 @@ let make_continuation_benchmark :
 
     let module_filename = __FILE__
 
+    let generated_code_destination = None
+
     let benchmark cont_and_stack_sampler ctxt step_constants () =
       let stack_instr = cont_and_stack_sampler () in
       benchmark_from_continuation ?amplification ctxt step_constants stack_instr
@@ -652,6 +695,8 @@ module Registration_section = struct
       let info = "Benchmarking the cost of an empty loop"
 
       let module_filename = __FILE__
+
+      let generated_code_destination = None
 
       let tags = [Tags.interpreter]
 
@@ -1940,7 +1985,6 @@ module Registration_section = struct
     let () =
       simple_benchmark
         ~name:Interpreter_workload.N_IEdiv_tez
-        ~intercept_stack:(Alpha_context.Tez.zero, (Alpha_context.Tez.zero, eos))
         ~stack_type:(mutez @$ mutez @$ bot)
         ~kinstr:(IEdiv_tez (dummy_loc, halt))
         ()
@@ -1984,7 +2028,6 @@ module Registration_section = struct
     let () =
       simple_benchmark
         ~name:Interpreter_workload.N_IIs_nat
-        ~intercept_stack:(zero, eos)
         ~stack_type:(int @$ bot)
         ~kinstr:(IIs_nat (dummy_loc, halt))
         ()
@@ -2014,7 +2057,6 @@ module Registration_section = struct
     let () =
       simple_benchmark
         ~name:Interpreter_workload.N_IInt_nat
-        ~intercept_stack:(zero_n, eos)
         ~stack_type:(nat @$ bot)
         ~kinstr:(IInt_nat (dummy_loc, halt))
         ()
@@ -2723,6 +2765,8 @@ module Registration_section = struct
         let info = info
 
         let module_filename = __FILE__
+
+        let generated_code_destination = None
 
         include Default_config
         include Default_boilerplate

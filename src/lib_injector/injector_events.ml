@@ -35,7 +35,7 @@ module Make
     struct
       include Internal_event.Simple
 
-      let section = Parameters.events_section
+      let section = Parameters.events_section @ ["injector"]
 
       let monitoring_error =
         declare_1
@@ -195,15 +195,18 @@ module Make
           ("force", Data_encoding.bool)
           ~pp1:pp_operations_list
 
-      let dropping_operation =
-        declare_2
-          ~name:"dropping_operation"
-          ~msg:"dropping operation {operation} failing with {error}"
+      let discard_error_operation =
+        declare_3
+          ~name:"discard_error_operation"
+          ~msg:
+            "discarding operation {operation} failing {count} times with \
+             {error}"
           ~level:Notice
           ("operation", Operation.encoding)
           ~pp1:Operation.pp
-          ("error", Error_monad.trace_encoding)
-          ~pp2:Error_monad.pp_print_trace
+          ("count", Data_encoding.int31)
+          ("error", Data_encoding.option Error_monad.trace_encoding)
+          ~pp3:(fun ppf -> Option.iter (Error_monad.pp_print_trace ppf))
 
       let injected =
         declare_2
@@ -278,4 +281,13 @@ module Make
           ~msg:"waiting {delay} seconds to trigger injection"
           ~level:Notice
           ("delay", Data_encoding.float)
+
+      let never_included =
+        declare_2
+          ~name:"never_included"
+          ~msg:"{operation} was never included in a block after {ttl} blocks"
+          ~level:Warning
+          ("operation", Operation.encoding)
+          ("ttl", Data_encoding.int31)
+          ~pp1:Operation.pp
     end

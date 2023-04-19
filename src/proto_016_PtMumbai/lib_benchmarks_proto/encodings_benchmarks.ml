@@ -131,6 +131,8 @@ module Encoding_micheline : Benchmark.S = struct
 
   let module_filename = __FILE__
 
+  let generated_code_destination = None
+
   let micheline_serialization_trace (micheline_node : Alpha_context.Script.node)
       =
     match
@@ -199,6 +201,8 @@ module Decoding_micheline : Benchmark.S = struct
 
   let module_filename = __FILE__
 
+  let generated_code_destination = None
+
   let micheline_deserialization_trace (micheline_str : string) =
     match
       Data_encoding.Binary.of_string
@@ -264,6 +268,8 @@ let () = Registration_helpers.register (module Decoding_micheline)
 module Encodings =
 Tezos_shell_benchmarks.Encoding_benchmarks_helpers.Make (struct
   let file = __FILE__
+
+  let generated_code_destination = None
 end)
 
 module Timestamp = struct
@@ -412,6 +418,8 @@ module BLS = struct
 end
 
 module Timelock = struct
+  open Tezos_crypto.Timelock
+
   let generator rng_state =
     let log_time =
       Base_samplers.sample_in_interval ~range:{min = 0; max = 29} rng_state
@@ -420,18 +428,14 @@ module Timelock = struct
     let plaintext_size =
       Base_samplers.sample_in_interval ~range:{min = 1; max = 10000} rng_state
     in
-    let chest, chest_key =
-      Tezos_crypto.Timelock.chest_sampler ~plaintext_size ~time ~rng_state
-    in
+    let chest, chest_key = chest_sampler ~plaintext_size ~time ~rng_state in
     ((chest, chest_key), plaintext_size)
 
   let () =
     Registration_helpers.register
     @@ Encodings.make_encode_variable_size_to_string
          ~name:"ENCODING_Chest"
-         ~to_string:
-           (Data_encoding.Binary.to_string_exn
-              Tezos_crypto.Timelock.chest_encoding)
+         ~to_string:(Data_encoding.Binary.to_string_exn chest_encoding)
          ~generator:(fun rng_state ->
            let (chest, _), plaintext_size = generator rng_state in
            (chest, {bytes = plaintext_size}))
@@ -441,9 +445,7 @@ module Timelock = struct
     Registration_helpers.register
     @@ Encodings.make_encode_fixed_size_to_string
          ~name:"ENCODING_Chest_key"
-         ~to_string:
-           (Data_encoding.Binary.to_string_exn
-              Tezos_crypto.Timelock.chest_key_encoding)
+         ~to_string:(Data_encoding.Binary.to_string_exn chest_key_encoding)
          ~generator:(fun rng_state ->
            let (_, chest_key), _w = generator rng_state in
            chest_key)
@@ -453,19 +455,11 @@ module Timelock = struct
     Registration_helpers.register
     @@ Encodings.make_decode_variable_size_from_bytes
          ~name:"DECODING_Chest"
-         ~to_bytes:
-           (Data_encoding.Binary.to_bytes_exn
-              Tezos_crypto.Timelock.chest_encoding)
-         ~from_bytes:
-           (Data_encoding.Binary.of_bytes_exn
-              Tezos_crypto.Timelock.chest_encoding)
+         ~to_bytes:(Data_encoding.Binary.to_bytes_exn chest_encoding)
+         ~from_bytes:(Data_encoding.Binary.of_bytes_exn chest_encoding)
          ~generator:(fun rng_state ->
            let (chest, _), _ = generator rng_state in
-           let b =
-             Data_encoding.Binary.to_bytes_exn
-               Tezos_crypto.Timelock.chest_encoding
-               chest
-           in
+           let b = Data_encoding.Binary.to_bytes_exn chest_encoding chest in
            (chest, {bytes = Bytes.length b}))
          ()
 
@@ -473,12 +467,8 @@ module Timelock = struct
     Registration_helpers.register
     @@ Encodings.make_decode_fixed_size_from_bytes
          ~name:"DECODING_Chest_key"
-         ~to_bytes:
-           (Data_encoding.Binary.to_bytes_exn
-              Tezos_crypto.Timelock.chest_key_encoding)
-         ~from_bytes:
-           (Data_encoding.Binary.of_bytes_exn
-              Tezos_crypto.Timelock.chest_key_encoding)
+         ~to_bytes:(Data_encoding.Binary.to_bytes_exn chest_key_encoding)
+         ~from_bytes:(Data_encoding.Binary.of_bytes_exn chest_key_encoding)
          ~generator:(fun rng_state ->
            let (_, chest_key), _w = generator rng_state in
            chest_key)

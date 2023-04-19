@@ -105,14 +105,17 @@ val base_dir : t -> string
     If no [msg] is given, the stderr is ignored.*)
 val check_error : ?exit_code:int -> ?msg:Base.rex -> t -> unit Lwt.t
 
-(** [run ?event_level ?event_sections_levels node arguments ] launches the given
-    smart contract rollup node with the given arguments. [event_level] and
+(** [run ?event_level ?event_sections_levels ?loser_mode node rollup_address arguments ] launches the given
+    smart contract rollup node for the rollup at [rollup_address] with the given extra
+    arguments. [event_level] and
     [event_sections_levels] allow to select which events we want the node to
     emit (see {!Daemon}). *)
 val run :
   ?event_level:Daemon.Level.default_level ->
   ?event_sections_levels:(string * Daemon.Level.level) list ->
+  ?loser_mode:string ->
   t ->
+  string ->
   string list ->
   unit Lwt.t
 
@@ -132,12 +135,23 @@ val terminate : ?timeout:float -> t -> unit Lwt.t
 (** Send SIGKILL and wait for the process to terminate. *)
 val kill : t -> unit Lwt.t
 
-(** Run [octez-sc-rollup-node-alpha config init ?loser_mode rollup_address].
-    Returns the name of the resulting configuration file. *)
-val config_init : t -> ?loser_mode:string -> string -> string Lwt.t
+(** Initialize the rollup node configuration file with
+    [octez-sc-rollup-node-alpha config init].  Returns the name of the resulting
+    configuration file. *)
+val config_init :
+  t -> ?force:bool -> ?loser_mode:string -> string -> string Lwt.t
+
+(** Initialize the rollup node configuration file with
+    [octez-sc-rollup-node-alpha config init] and return the corresponding
+    process. *)
+val spawn_config_init :
+  t -> ?force:bool -> ?loser_mode:string -> string -> Process.t
 
 module Config_file : sig
   (** Sc node configuration files. *)
+
+  (** Returns the configuration file name for a rollup node. *)
+  val filename : t -> string
 
   (** Read the configuration file ([config.json]) of an sc node. *)
   val read : t -> JSON.t
@@ -169,6 +183,10 @@ val wait_for_ready : t -> unit Lwt.t
    passed. *)
 val wait_for_level : ?timeout:float -> t -> int -> int Lwt.t
 
+(** Wait until the layer 1 of the sc node is synchronized with its
+    underlying l1 node. *)
+val wait_sync : t -> timeout:float -> int Lwt.t
+
 (** [wait_for ?where sc_node event_name filter] waits for the SCORU node
     [sc_node] to emit an event named [name] (usually this is the name the event
     is declared with, concatenated with [".v0"]). [wait_for] continues to wait
@@ -180,4 +198,5 @@ val wait_for : ?where:string -> t -> string -> (JSON.t -> 'a option) -> 'a Lwt.t
 
 (** Stops the rollup node and restart it, connected to another Tezos Layer 1
     node. *)
-val change_node_and_restart : t -> Node.t -> unit Lwt.t
+val change_node_and_restart :
+  ?event_level:Daemon.Level.default_level -> t -> string -> Node.t -> unit Lwt.t

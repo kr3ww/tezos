@@ -75,7 +75,7 @@ module Benchmark_cmd = struct
     let options =
       {
         seed = None;
-        nsamples = 3000;
+        nsamples = 500;
         bench_number = 300;
         minor_heap_size = `words (256 * 1024);
         config_file = None;
@@ -1218,6 +1218,7 @@ module Config_cmd = struct
       @@ config_file_param () @@ prefix "for" @@ benchmark_param () @@ stop)
 
   let handler_edit (editor, stdin, file, json) config_path namespace () =
+    let namespace = Namespace.of_string namespace in
     let input =
       match (editor, stdin, file, json) with
       | Some e, false, None, None -> `Edit e
@@ -1413,6 +1414,10 @@ module Display_info_cmd = struct
   let pp_fancy_benchmark fmt (module B : Benchmark.S) =
     bold_block fmt "Name" Namespace.pp B.name ;
     bold_block fmt "Filename" Format.pp_print_string B.module_filename ;
+    bold_block fmt "Generated code destination" Format.pp_print_string
+    @@ Option.value
+         ~default:"Destination not specified"
+         B.generated_code_destination ;
     bold_block fmt "Info" Format.pp_print_string B.info ;
     bold_block fmt "Tags" pp_tags B.tags ;
     bold_block fmt "Models" (pp_models ()) B.models

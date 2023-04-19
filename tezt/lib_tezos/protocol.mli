@@ -24,7 +24,7 @@
 (*****************************************************************************)
 
 (** Protocols we may want to test with. *)
-type t = Lima | Mumbai | Alpha
+type t = Mumbai | Nairobi | Alpha
 
 (** Protocol parameters.
 

@@ -54,13 +54,13 @@ let main () =
       "micheline";
       "micheline_bytes";
       "encoding";
-      "Set_add";
-      "Set_elements";
-      "Script_expr_hash_of_b58check_opt";
-      "Global_constants_storage_expr_to_address_in_context";
-      "Global_constants_storage_expand_constant_branch";
-      "Global_constants_storage_expand_no_constant_branch";
-      "cache_model";
+      "global_constants_storage/Set_add/model";
+      "global_constants_storage/Set_elements/model";
+      "global_constants_storage/Script_expr_hash_of_b58check_opt/model";
+      "global_constants_storage/expr_to_address_in_context/model";
+      "global_constants_storage/expand_constant_branch/model";
+      "global_constants_storage/expand_no_constant_branch/model";
+      "cache/CACHE_UPDATE/model";
       "ir_size_model";
       "carbonated_map";
       "size_collect_tickets_step_model";
@@ -69,8 +69,8 @@ let main () =
       "list_key_values";
       "skip_list/next/model";
       "skip_list/hash_cell/model";
-      "verify_output_proof";
-      "deserialize_output_proof";
+      "sc_rollup/Sc_rollup_deserialize_output_proof_benchmark/model";
+      "sc_rollup/Sc_rollup_verify_output_proof_benchmark/model";
     ]
   in
   Lwt_list.iter_s

@@ -50,6 +50,8 @@ type batcher = {
   max_batch_size : int;
 }
 
+type injector = {retention_period : int; attempts : int; injection_ttl : int}
+
 type t = {
   sc_rollup_address : Sc_rollup.t;
   sc_rollup_node_operators : operators;
@@ -61,9 +63,12 @@ type t = {
   mode : mode;
   loser_mode : Loser_mode.t;
   dal_node_endpoint : Uri.t option;
+  dac_observer_endpoint : Uri.t option;
+  dac_timeout : Z.t option;
   batcher : batcher;
-  injector_retention_period : int;
+  injector : injector;
   l2_blocks_cache_size : int;
+  log_kernel_debug : bool;
 }
 
 let default_data_dir =
@@ -216,10 +221,11 @@ let default_batcher =
     max_batch_size = default_batcher_max_batch_size;
   }
 
+let default_injector =
+  {retention_period = 2048; attempts = 100; injection_ttl = 120}
+
 let max_injector_retention_period =
   5 * 8192 (* Preserved cycles (5) for mainnet *)
-
-let default_injector_retention_period = 2048
 
 let default_l2_blocks_cache_size = 64
 
@@ -408,8 +414,7 @@ let description_of_mode = function
   | Observer -> "Only follows the chain, reconstructs and interprets inboxes"
   | Accuser ->
       "Only publishes commitments for conflicts and play refutation games"
-  | Batcher ->
-      "Accepts transactions in its queue and batches them on the L1 (TODO)"
+  | Batcher -> "Accepts transactions in its queue and batches them on the L1"
   | Maintenance ->
       "Follows the chain and publishes commitments, cement and refute"
   | Operator -> "Equivalent to maintenance + batcher"
@@ -476,6 +481,25 @@ let batcher_encoding =
        (dft "max_batch_elements" int31 default_batcher_max_batch_elements)
        (dft "max_batch_size" int31 default_batcher_max_batch_size)
 
+let injector_encoding : injector Data_encoding.t =
+  let open Data_encoding in
+  conv
+    (fun {retention_period; attempts; injection_ttl} ->
+      (retention_period, attempts, injection_ttl))
+    (fun (retention_period, attempts, injection_ttl) ->
+      if retention_period > max_injector_retention_period then
+        Format.ksprintf
+          Stdlib.failwith
+          "injector.retention_period should be smaller than %d"
+          max_injector_retention_period ;
+      if injection_ttl < 1 then
+        Stdlib.failwith "injector.injection_ttl should be at least 1" ;
+      {retention_period; attempts; injection_ttl})
+  @@ obj3
+       (dft "retention_period" uint16 default_injector.retention_period)
+       (dft "attempts" uint16 default_injector.attempts)
+       (dft "injection_ttl" uint16 default_injector.injection_ttl)
+
 let encoding : t Data_encoding.t =
   let open Data_encoding in
   conv
@@ -490,9 +514,12 @@ let encoding : t Data_encoding.t =
            mode;
            loser_mode;
            dal_node_endpoint;
+           dac_observer_endpoint;
+           dac_timeout;
            batcher;
-           injector_retention_period;
+           injector;
            l2_blocks_cache_size;
+           log_kernel_debug;
          } ->
       ( ( sc_rollup_address,
           sc_rollup_node_operators,
@@ -504,9 +531,12 @@ let encoding : t Data_encoding.t =
           mode,
           loser_mode ),
         ( dal_node_endpoint,
+          dac_observer_endpoint,
+          dac_timeout,
           batcher,
-          injector_retention_period,
-          l2_blocks_cache_size ) ))
+          injector,
+          l2_blocks_cache_size,
+          log_kernel_debug ) ))
     (fun ( ( sc_rollup_address,
              sc_rollup_node_operators,
              rpc_addr,
@@ -517,14 +547,12 @@ let encoding : t Data_encoding.t =
              mode,
              loser_mode ),
            ( dal_node_endpoint,
+             dac_observer_endpoint,
+             dac_timeout,
              batcher,
-             injector_retention_period,
-             l2_blocks_cache_size ) ) ->
-      if injector_retention_period > max_injector_retention_period then
-        Format.ksprintf
-          Stdlib.failwith
-          "injector_retention_period should be smaller than %d"
-          max_injector_retention_period ;
+             injector,
+             l2_blocks_cache_size,
+             log_kernel_debug ) ) ->
       {
         sc_rollup_address;
         sc_rollup_node_operators;
@@ -536,9 +564,12 @@ let encoding : t Data_encoding.t =
         mode;
         loser_mode;
         dal_node_endpoint;
+        dac_observer_endpoint;
+        dac_timeout;
         batcher;
-        injector_retention_period;
+        injector;
         l2_blocks_cache_size;
+        log_kernel_debug;
       })
     (merge_objs
        (obj9
@@ -578,14 +609,14 @@ let encoding : t Data_encoding.t =
                 test only!)"
              Loser_mode.encoding
              Loser_mode.no_failures))
-       (obj4
+       (obj7
           (opt "DAL node endpoint" Tezos_rpc.Encoding.uri_encoding)
+          (opt "dac-observer-client" Tezos_rpc.Encoding.uri_encoding)
+          (opt "dac-timeout" Data_encoding.z)
           (dft "batcher" batcher_encoding default_batcher)
-          (dft
-             "injector_retention_period"
-             uint16
-             default_injector_retention_period)
-          (dft "l2_blocks_cache_size" int31 default_l2_blocks_cache_size)))
+          (dft "injector" injector_encoding default_injector)
+          (dft "l2_blocks_cache_size" int31 default_l2_blocks_cache_size)
+          (dft "log-kernel-debug" Data_encoding.bool false)))
 
 let check_mode config =
   let open Result_syntax in
@@ -620,6 +651,8 @@ let check_mode config =
   | Operator -> narrow_purposes [Publish; Cement; Add_messages; Refute]
   | Custom -> return config
 
+let refutation_player_buffer_levels = 5
+
 let loser_warning_message config =
   if config.loser_mode <> Loser_mode.no_failures then
     Format.printf
@@ -630,12 +663,19 @@ This should be used for test only!
 ************ WARNING *************
 |}
 
-let save ~data_dir config =
+let save ~force ~data_dir config =
   loser_warning_message config ;
-  let open Lwt_syntax in
+  let open Lwt_result_syntax in
   let json = Data_encoding.Json.construct encoding config in
-  let* () = Lwt_utils_unix.create_dir data_dir in
-  Lwt_utils_unix.Json.write_file (config_filename ~data_dir) json
+  let config_file = config_filename ~data_dir in
+  let*! exists = Lwt_unix.file_exists config_file in
+  if exists && not force then
+    failwith
+      "Configuration file %S already exists. Use --force to overwrite."
+      config_file
+  else
+    let*! () = Lwt_utils_unix.create_dir data_dir in
+    Lwt_utils_unix.Json.write_file config_file json
 
 let load ~data_dir =
   let open Lwt_result_syntax in

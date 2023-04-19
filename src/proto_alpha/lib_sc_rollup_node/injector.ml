@@ -1,7 +1,8 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* Open Source License                                                       *)
-(* Copyright (c) 2022 Nomadic Labs, <contact@nomadic-labs.com>               *)
+(* Copyright (c) 2023 Nomadic Labs, <contact@nomadic-labs.com>               *)
+(* Copyright (c) 2023 Functori, <contact@functori.com>                       *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -37,7 +38,7 @@ module Parameters :
      and type Operation.t = L1_operation.t = struct
   type state = Node_context.ro
 
-  let events_section = ["sc_rollup.injector"]
+  let events_section = [Protocol.name; "sc_rollup_node"]
 
   module Tag : TAG with type t = Configuration.purpose = struct
     type t = Configuration.purpose
@@ -102,7 +103,7 @@ module Parameters :
      {!Injector_sigs.Parameter.batch_must_succeed}. *)
   let batch_must_succeed _ = `At_least_one
 
-  let retry_unsuccessful_operation _node_ctxt (op : Operation.t) status =
+  let retry_unsuccessful_operation _node_ctxt (_op : Operation.t) status =
     let open Lwt_syntax in
     match status with
     | Backtracked | Skipped | Other_branch ->
@@ -130,27 +131,20 @@ module Parameters :
     | Failed error -> (
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/4071
            Think about which operations should be retried and when. *)
-        let is_gas_error =
-          TzTrace.fold
-            (fun found -> function
-              | Environment.Ecoproto_error Gas.Operation_quota_exceeded -> true
-              | _ -> found)
-            false
-            error
-        in
-        if is_gas_error then
-          (* Always retry operations which have gas errors *)
-          return Retry
-        else
-          match op with
-          | Timeout _ | Refute _ | Cement _ | Add_messages _ ->
-              (* Failing timeout and refutation operations can be ignored. *)
-              return Forget
-          | Publish _ -> return (Abort error))
+        match classify_trace error with
+        | Permanent | Outdated -> return Forget
+        | Branch | Temporary -> return Retry)
+    | Never_included ->
+        (* Forget operations that are never included *)
+        return Forget
 end
 
 module Proto_client = struct
   open Protocol_client_context
+
+  type operation = Parameters.Operation.t
+
+  type state = Parameters.state
 
   type unsigned_operation =
     Tezos_base.Operation.shell_header * packed_contents_list
@@ -460,4 +454,6 @@ module Proto_client = struct
           (Time.System.now ())
 end
 
-include Injector_functor.Make (Parameters) (Proto_client)
+include Injector_functor.Make (Parameters)
+
+let () = register_proto_client Protocol.hash (module Proto_client)

@@ -75,21 +75,21 @@ module Account = struct
         private_key =
           "0x9722f6cc9ff938e63f8ccb74c3daa6b45837e5c5e3835ac08c44c50ab5f39dc0";
         genesis_mint_tx =
-          "0x47454e4553495341444452455353000000000000000000000000000000000001";
+          "0x0000000000000000000000000000000000000000000000000000000000000000";
       };
       {
         address = "0xB53dc01974176E5dFf2298C5a94343c2585E3c54";
         private_key =
           "0x3a6a6ca30c1ef1ce605a63a7a1a4ff4c689f8414ca0838bca29423f0ec280ff5";
         genesis_mint_tx =
-          "0x47454e4553495341444452455353000000000000000000000000000000000002";
+          "0x0101010101010101010101010101010101010101010101010101010101010101";
       };
       {
         address = "0x9b49c988b5817Be31DfB00F7a5a4671772dCce2B";
         private_key =
           "0x0eb9bfa77d6cd145cdc0e3d6f902ee1464aeb5f62b02e38f111c9b60cd3adab5";
         genesis_mint_tx =
-          "0x47454e4553495341444452455353000000000000000000000000000000000003";
+          "0x0202020202020202020202020202020202020202020202020202020202020202";
       };
     |]
 
@@ -110,7 +110,8 @@ let next_evm_level ~sc_rollup_node ~node ~client =
     (Node.get_level node)
 
 let send_and_wait_until_tx_mined ~sc_rollup_node ~node ~client
-    ~source_private_key ~to_public_key ~value ~evm_proxy_server_endpoint =
+    ~source_private_key ~to_public_key ~value ~evm_proxy_server_endpoint ?data
+    () =
   let* start_level = Client.level client in
   let max_iteration = 10 in
   let tx_hash =
@@ -119,6 +120,8 @@ let send_and_wait_until_tx_mined ~sc_rollup_node ~node ~client
       ~to_public_key
       ~value
       ~endpoint:evm_proxy_server_endpoint
+      ?data
+      ()
   in
   let next_level =
     let rec go () =
@@ -164,10 +167,7 @@ let setup_evm_kernel ?(originator_key = Constant.bootstrap1.public_key_hash)
       ~src:originator_key
       client
   in
-  let* _configuration_filename =
-    Sc_rollup_node.config_init sc_rollup_node sc_rollup_address
-  in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup_address [] in
   let sc_rollup_client = Sc_rollup_client.create ~protocol sc_rollup_node in
   (* EVM Kernel installation level. *)
   let* () = Client.bake_for_and_wait client in
@@ -217,8 +217,7 @@ let test_evm_proxy_server_connection =
   let process = Evm_proxy_server.spawn_run evm_proxy in
   let* () = Process.check ~expect_failure:true process in
   (* Starts the rollup node. *)
-  let* _filename = Sc_rollup_node.config_init sc_rollup_node sc_rollup in
-  let* _ = Sc_rollup_node.run sc_rollup_node [] in
+  let* _ = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   (* Starts the EVM proxy server and asks its version. *)
   let* () = Evm_proxy_server.run evm_proxy in
   let*? process = evm_proxy_server_version evm_proxy in
@@ -359,12 +358,7 @@ let test_l2_blocks_progression =
   let* () = check_block_progression ~expected_block_level:2 in
   unit
 
-let test_l2_transfer =
-  Protocol.register_test
-    ~__FILE__
-    ~tags:["evm"; "l2_transfer"]
-    ~title:"Check L2 transfers are applied"
-  @@ fun protocol ->
+let transfer ?data protocol =
   let* {node; client; sc_rollup_node; _} = setup_evm_kernel protocol in
   let* evm_proxy_server = Evm_proxy_server.init sc_rollup_node in
   let evm_proxy_server_endpoint = Evm_proxy_server.endpoint evm_proxy_server in
@@ -386,7 +380,9 @@ let test_l2_transfer =
       ~source_private_key:sender.private_key
       ~to_public_key:receiver.address
       ~value
+      ?data
       ~evm_proxy_server_endpoint
+      ()
   in
   let* new_sender_balance = balance sender.address in
   let* new_receiver_balance = balance receiver.address in
@@ -404,6 +400,20 @@ let test_l2_transfer =
       "Unexpected sender nonce after transfer, should be %R, but got %L" ;
   unit
 
+let test_l2_transfer =
+  Protocol.register_test
+    ~__FILE__
+    ~tags:["evm"; "l2_transfer"]
+    ~title:"Check L2 transfers are applied"
+    transfer
+
+let test_chunked_transaction =
+  Protocol.register_test
+    ~__FILE__
+    ~tags:["evm"; "l2_transfer"; "chunked"]
+    ~title:"Check L2 chunked transfers are applied"
+  @@ transfer ~data:("0x" ^ String.make 12_000 'a')
+
 let register_evm_proxy_server ~protocols =
   test_originate_evm_kernel protocols ;
   test_evm_proxy_server_connection protocols ;
@@ -411,6 +421,7 @@ let register_evm_proxy_server ~protocols =
   test_rpc_getBlockByNumber protocols ;
   test_rpc_getTransactionCount protocols ;
   test_l2_blocks_progression protocols ;
-  test_l2_transfer protocols
+  test_l2_transfer protocols ;
+  test_chunked_transaction protocols
 
 let register ~protocols = register_evm_proxy_server ~protocols

@@ -26,7 +26,8 @@
 (** Testing
     -------
     Component:    Protocol Library
-    Invocation:   dune exec src/proto_016_PtMumbai/lib_protocol/test/pbt/main.exe
+    Invocation:   dune exec src/proto_016_PtMumbai/lib_protocol/test/pbt/main.exe \
+                  -- --file test_sc_rollup_encoding.ml
     Subject:      SC rollup encoding
 *)
 
@@ -289,5 +290,6 @@ let tests =
 
 let () =
   Alcotest.run
-    "SC rollup encoding"
-    [(Protocol.name ^ ": roundtrip", qcheck_wrap tests)]
+    ~__FILE__
+    (Protocol.name ^ ": SC rollup encoding")
+    [(": roundtrip", qcheck_wrap tests)]

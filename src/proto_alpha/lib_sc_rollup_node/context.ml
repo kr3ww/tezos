@@ -78,7 +78,13 @@ let load : type a. a mode -> string -> a raw_index Lwt.t =
  fun mode path ->
   let open Lwt_syntax in
   let readonly = match mode with Read_only -> true | Read_write -> false in
-  let+ repo = IStore.Repo.v (Irmin_pack.config ~readonly path) in
+  let+ repo =
+    IStore.Repo.v
+      (Irmin_pack.config
+         ~readonly
+         ~indexing_strategy:Irmin_pack.Indexing_strategy.minimal
+         path)
+  in
   {path; repo}
 
 let close ctxt = IStore.Repo.close ctxt.repo
@@ -193,4 +199,34 @@ module PVMState = struct
     let open Lwt_syntax in
     let+ tree = IStore.Tree.add_tree ctxt.tree key state in
     {ctxt with tree}
+end
+
+module Rollup = struct
+  let path = ["rollup_address"]
+
+  let set_address (index : _ index) addr =
+    let open Lwt_result_syntax in
+    protect @@ fun () ->
+    let info () =
+      let date =
+        Time.(System.now () |> System.to_protocol |> Protocol.to_seconds)
+      in
+      IStore.Info.v date
+    in
+    let value =
+      Data_encoding.Binary.to_bytes_exn Sc_rollup.Address.encoding addr
+    in
+    let*! store = IStore.main index.repo in
+    let*! () = IStore.set_exn ~info store path value in
+    return_unit
+
+  let get_address (index : _ index) =
+    let open Lwt_result_syntax in
+    protect @@ fun () ->
+    let*! store = IStore.main index.repo in
+    let*! value = IStore.find store path in
+    return
+    @@ Option.map
+         (Data_encoding.Binary.of_bytes_exn Sc_rollup.Address.encoding)
+         value
 end

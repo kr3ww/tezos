@@ -24,6 +24,7 @@ depends: [
   "tezos-workers"
   "tezos-dal-node-services"
   "tezos-dal-node-lib"
+  "tezos-dac-alpha"
   "tezos-shell-services"
   "tezos-smart-rollup-alpha"
   "tezos-smart-rollup-layer2-alpha"
@@ -32,8 +33,8 @@ depends: [
   "octez-crawler"
   "tezos-tree-encoding"
   "data-encoding" { >= "0.7.1" & < "1.0.0" }
-  "irmin-pack" { >= "3.6.0" & < "3.7.0" }
-  "irmin" { >= "3.6.0" & < "3.7.0" }
+  "irmin-pack" { >= "3.6.1" & < "3.7.0" }
+  "irmin" { >= "3.6.1" & < "3.7.0" }
   "aches" { >= "1.0.0" }
   "aches-lwt" { >= "1.0.0" }
   "octez-injector"

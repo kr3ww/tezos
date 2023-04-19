@@ -3222,6 +3222,10 @@ module Sc_rollup : sig
   module Staker : sig
     include S.SIGNATURE_PUBLIC_KEY_HASH with type t = public_key_hash
 
+    val rpc_arg_staker1 : t RPC_arg.t
+
+    val rpc_arg_staker2 : t RPC_arg.t
+
     module Index : sig
       type t = private Z.t
 
@@ -3555,7 +3559,8 @@ module Sc_rollup : sig
 
     val finalize_inbox_level : context -> context tzresult Lwt.t
 
-    val add_info_per_level : predecessor:Block_hash.t -> context -> context
+    val add_level_info :
+      predecessor:Block_hash.t -> context -> context tzresult Lwt.t
 
     val get_inbox : context -> (t * context) tzresult Lwt.t
   end
@@ -4279,7 +4284,6 @@ end
 module Destination : sig
   type t =
     | Contract of Contract.t
-    | Tx_rollup of Tx_rollup.t
     | Sc_rollup of Sc_rollup.t
     | Zk_rollup of Zk_rollup.t
 
@@ -5245,7 +5249,6 @@ module Token : sig
   type container =
     [ `Contract of Contract.t
     | `Collected_commitments of Blinded_public_key_hash.t
-    | `Delegate_balance of public_key_hash
     | `Frozen_deposits of public_key_hash
     | `Block_fees
     | `Frozen_bonds of Contract.t * Bond_id.t ]

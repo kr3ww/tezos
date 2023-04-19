@@ -26,7 +26,8 @@
 (** Testing
     -------
     Component:    Script_comparison
-    Invocation:   dune exec src/proto_alpha/lib_protocol/test/pbt/main.exe
+    Invocation:   dune exec src/proto_alpha/lib_protocol/test/pbt/main.exe \
+                  -- --file test_script_comparison.ml
     Subject:      PBT of the Script_comparable.compare_comparable function.
 *)
 
@@ -342,14 +343,13 @@ let test_pack_unpack =
 
 let () =
   Alcotest.run
-    "protocol > pbt > script_comparison"
+    ~__FILE__
+    Protocol.name
     [
-      ( Protocol.name ^ ": compatible_with_reference",
-        qcheck_wrap [test_compatible_with_reference] );
-      ( Protocol.name ^ ": compatible_with_packing",
-        qcheck_wrap [test_compatible_with_packing] );
-      (Protocol.name ^ ": reflexivity", qcheck_wrap [test_reflexivity]);
-      (Protocol.name ^ ": symmetry", qcheck_wrap [test_symmetry]);
-      (Protocol.name ^ ": transitivity", qcheck_wrap [test_transitivity]);
-      (Protocol.name ^ ": pack_unpack", qcheck_wrap [test_pack_unpack]);
+      ("compatible_with_reference", qcheck_wrap [test_compatible_with_reference]);
+      ("compatible_with_packing", qcheck_wrap [test_compatible_with_packing]);
+      ("reflexivity", qcheck_wrap [test_reflexivity]);
+      ("symmetry", qcheck_wrap [test_symmetry]);
+      ("transitivity", qcheck_wrap [test_transitivity]);
+      ("pack_unpack", qcheck_wrap [test_pack_unpack]);
     ]

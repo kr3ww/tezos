@@ -14,7 +14,7 @@ Specify related merge requests, specifically dependencies. -->
 You can always manually test merge request by playing with the debugger:
 ```
 $ make -f kernels.mk evm_kernel.wasm
-$ rlwrap ./octez-smart-rollup-wasm-debugger evm_kernel.wasm --inputs tezt/tests/evm_kernel_inputs.inputs.json
+$ rlwrap ./octez-smart-rollup-wasm-debugger evm_kernel.wasm --inputs tezt/tests/evm_kernel_inputs/inputs.json
 ```
 
 <!--
@@ -33,6 +33,6 @@ Describe how reviewers and approvers can test this MR. -->
 
 /assign_reviewer @picdc @rodibozman @vch9
 
-/labels ~kernel::evm
+/labels ~kernel::EVM
 
 /milestone %"Deploy Uniswap on EVM smart rollups"

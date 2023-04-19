@@ -73,10 +73,6 @@ module Registration = struct
               (destination ^ "_costs_generated.ml"))
           Bench.generated_code_destination
 
-      (* The value will be used later in lib_benchmark/registration.ml for
-         codegen file destination. *)
-      let () = ignore generated_code_destination
-
       let models =
         [(Namespace.(cons name "model" |> to_string), Bench.model ~name)]
 
@@ -102,4 +98,15 @@ module Model = struct
     let ns s = Free_variable.of_namespace (Namespace.cons name s) in
     let coeff = Option.value ~default:(ns "coeff") coeff in
     logn ~name ~coeff
+
+  let nlogn ?intercept ?coeff name =
+    let ns s = Free_variable.of_namespace (Namespace.cons name s) in
+    let coeff = Option.value ~default:(ns "coeff") coeff in
+    let intercept = Option.value ~default:(ns "intercept") intercept in
+    nlogn ~name ~intercept ~coeff
+
+  let linear ?coeff name =
+    let ns s = Free_variable.of_namespace (Namespace.cons name s) in
+    let coeff = Option.value ~default:(ns "coeff") coeff in
+    linear ~name ~coeff
 end

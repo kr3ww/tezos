@@ -290,10 +290,11 @@ let may_validate_new_branch w locator =
           locator
       in
       match v with
-      | Known_valid, prefix_locator ->
-          if prefix_locator.Block_locator.history <> [] then
-            bootstrap_new_branch w prefix_locator
-          else return_unit
+      | Known_valid, {history = []; _} -> return_unit
+      | Known_valid, {history = [x]; head_header; head_hash}
+        when Block_hash.equal x head_header.shell.predecessor ->
+          validate_new_head w head_hash head_header
+      | Known_valid, prefix_locator -> bootstrap_new_branch w prefix_locator
       | Unknown, _ ->
           (* May happen when:
              - A locator from another chain is received;
@@ -451,9 +452,17 @@ let on_error (type a b) w st (request : (a, b) Request.t) (err : b) :
   | New_branch _ -> on_error_trace err
 
 let on_close w =
-  let open Lwt_syntax in
   let pv = Worker.state w in
-  let* () = Distributed_db.disconnect pv.parameters.chain_db pv.peer_id in
+  (* We request the the P2P layer to disconnect from this peer, but we
+     do not wait for the disconnection to be effective (the underlying
+     socket is closed). This is because the P2P layer does not offer
+     the guarantee that the disconnection will be quick.
+
+     This is not a problem, and allows the reconnection with this peer
+     using a different socket. *)
+  let (_ : unit Lwt.t) =
+    Distributed_db.disconnect pv.parameters.chain_db pv.peer_id
+  in
   pv.parameters.notify_termination () ;
   Lwt.return_unit
 

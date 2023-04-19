@@ -410,38 +410,21 @@ Now that the rollup is originated, anyone can make it progress by deploying a
 rollup node.
 
 First, we need to decide on a directory where the rollup node stores
-its data. Let us assign ``${ROLLUP_NODE_DIR}`` with this path. The
-rollup node is configured with the following command:
+its data. Let us assign ``${ROLLUP_NODE_DIR}`` with this path.
+
+
+The rollup node can then be run with:
 
 .. code:: sh
 
-   octez-smart-rollup-node-PtMumbai --base-dir "${OCLIENT_DIR}" \
-                    init operator config for "${SOR_ADDR}" \
+   octez-smart-rollup-node-alpha --base-dir "${OCLIENT_DIR}" \
+                    run operator for "${SOR_ADDR}" \
                     with operators "${OPERATOR_ADDR}" \
                     --data-dir "${ROLLUP_NODE_DIR}"
 
-This creates a configuration file:
+The log should show that the rollup node follows the Layer 1 chain and
+processes the inbox of each level.
 
-::
-
-   Smart rollup node configuration written in ${ROLLUP_NODE_DIR}/config.json
-
-Here is the content of the file:
-
-::
-
-  {
-    "data-dir": "${ROLLUP_NODE_DIR}",
-    "smart-rollup-address": "${SOR_ADDR}",
-    "smart-rollup-node-operator": {
-      "publish": "${OPERATOR_ADDR}",
-      "add_messages": "${OPERATOR_ADDR}",
-      "cement": "${OPERATOR_ADDR}",
-      "refute": "${OPERATOR_ADDR}"
-    },
-    "fee-parameters": {},
-    "mode": "operator"
-  }
 
 Notice that distinct Layer 1 adresses could be used for the Layer 1
 operations issued by the rollup node simply by editing the
@@ -497,14 +480,49 @@ operations which are injected by the rollup node in each mode.
 .. [*] An accuser node will publish commitments only when it detects
        conflicts; for such cases it must make a deposit of 10,000 tez.
 
-Second, the configured rollup node can be run:
+Configuration file
+""""""""""""""""""
+
+The rollup node can also be configured with the following command that
+uses the same arguments as the ``run`` command:
 
 .. code:: sh
 
-   octez-smart-rollup-node-PtMumbai -d "${OCLIENT_DIR}" run --data-dir ${ROLLUP_NODE_DIR}
+   octez-smart-rollup-node-alpha --base-dir "${OCLIENT_DIR}" \
+                    init operator config for "${SOR_ADDR}" \
+                    with operators "${OPERATOR_ADDR}" \
+                    --data-dir "${ROLLUP_NODE_DIR}"
 
-The log should show that the rollup node follows the Layer 1 chain and
-processes the inbox of each level.
+This creates a configuration file:
+
+::
+
+   Smart rollup node configuration written in ${ROLLUP_NODE_DIR}/config.json
+
+Here is the content of the file:
+
+::
+
+  {
+    "data-dir": "${ROLLUP_NODE_DIR}",
+    "smart-rollup-address": "${SOR_ADDR}",
+    "smart-rollup-node-operator": {
+      "publish": "${OPERATOR_ADDR}",
+      "add_messages": "${OPERATOR_ADDR}",
+      "cement": "${OPERATOR_ADDR}",
+      "refute": "${OPERATOR_ADDR}"
+    },
+    "fee-parameters": {},
+    "mode": "operator"
+  }
+
+The rollup node can now be run with just:
+
+.. code:: sh
+
+   octez-smart-rollup-node-alpha -d "${OCLIENT_DIR}" run --data-dir ${ROLLUP_NODE_DIR}
+
+The configuration will be read from ``${ROLLUP_NODE_DIR}/config.json``.
 
 Rollup node in a sandbox
 """"""""""""""""""""""""
@@ -515,6 +533,7 @@ Once you initialized the "sandboxed" client data with ``./src/bin_client/octez-i
 
 A temporary directory ``/tmp/tezos-smart-rollup-node.xxxxxxxx`` will be used. However, a specific data directory can be set with the environment variable ``SCORU_DATA_DIR``.
 
+.. _sending_external_inbox_message:
 .. _sending_external_inbox_message_mumbai:
 
 Sending an external inbox message
@@ -560,6 +579,7 @@ can encode an outbox transaction using the Octez rollup client as follows:
     EMESSAGE=$(octez-smart-rollup-client-PtMumbai encode outbox message "${MESSAGE}")
 
 
+.. _triggering_execution_outbox_message:
 .. _triggering_execution_outbox_message_mumbai:
 
 Triggering the execution of an outbox message
@@ -621,6 +641,7 @@ operation. More complex parameters, typically containing assets
 represented as tickets, can be used as long as they match the type of
 the entrypoint of the destination smart contract.
 
+.. _sending_internal_inbox_message:
 .. _sending_internal_inbox_message_mumbai:
 
 Sending an internal inbox message
@@ -671,6 +692,7 @@ to the rollup.
             PAIR;
           }
 
+.. _populating_the_reveal_channel:
 .. _populating_the_reveal_channel_mumbai:
 
 Populating the reveal channel
@@ -690,6 +712,7 @@ this. For instance, one can classify pages into two categories: index
 pages that are hashes for other pages and leaf pages that contain
 actual payloads.
 
+.. _configure_fast_exec:
 .. _configure_fast_exec_mumbai:
 
 Configure WebAssembly fast execution
@@ -938,11 +961,11 @@ allow it to interact with the components of persistent state:
   the tree.
 
 ``store_read``
-  Loads at most 4,096 bytes from a file of the durable storage to a buffer
+  Loads at most 2048 bytes from a file of the durable storage to a buffer
   in the memory of the WASM kernel.
 
 ``store_write``
-  Writes at most 4,096 bytes from a buffer in the memory of the WASM
+  Writes at most 2048 bytes from a buffer in the memory of the WASM
   kernel to a file of the durable storage, increasing its size if
   necessary. Note that files in the durable storage cannot exceed
   :math:`2^{31} - 1` bytes (i.e. 2GB - 1).
@@ -954,16 +977,6 @@ allow it to interact with the components of persistent state:
 ``store_list_size``
   Returns the number of child objects (either directories or files)
   under a given key.
-
-``store_get_nth_key``
-  Loads in memory at a given location the durable storage key to
-  access the nth child under a given key, and returns the number of
-  bytes loaded in memory. Children include both subtrees and the
-  value, if any. Note that the result is not stable w.r.t. key
-  additions and removals. This function can be used by the WASM kernel
-  to iterate over the contents under the input key. This function will
-  return :math:`0` for the index of the value (if any) under the input
-  key.
 
 ``reveal_preimage``
   Loads in memory the preimage of a hash. The size of the hash in
@@ -991,7 +1004,6 @@ conveying errors, as shown in the next table.
   -9     Attempt to modify a readonly value
   -10    Key has no tree in the storage
   -11    Outbox is full, no new message can be appended
-  -12    No subkey at provided index. The index is out of bounds
 ======= =======================================================================================================
 
 Implementing a WASM Kernel in Rust
@@ -1146,16 +1158,6 @@ module that exports them (in our case, ``smart_rollup_core``).
        /// Returns the number of children (file and directories) under a
        /// given key.
        pub fn store_list_size(path: *const u8, path_len: usize) -> i64;
-
-       /// Returns the size of the key loaded in memory at `dst`, or an
-       /// error code.
-       pub fn store_get_nth_key(
-           path: *const u8,
-           path_len: usize,
-           index: i64,
-           dst: *mut u8,
-           max_size: usize,
-       ) -> i32;
 
        /// Returns 0 in case of success, or an error code.
        pub fn store_copy(

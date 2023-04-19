@@ -193,7 +193,7 @@ Platform developers are also provided reference materials for internal APIs of O
 
 .. toctree::
    :maxdepth: 2
-   :caption: Lima Protocol doc:
+   :caption: Mumbai Protocol doc:
    :hidden:
 
    active/protocol
@@ -203,13 +203,13 @@ Platform developers are also provided reference materials for internal APIs of O
 
 .. toctree::
    :maxdepth: 2
-   :caption: Mumbai Protocol doc:
+   :caption: Nairobi Protocol doc:
    :hidden:
 
-   mumbai/protocol
-   mumbai/glossary
-   mumbai/cli-commands
-   mumbai/rpc
+   nairobi/protocol
+   nairobi/glossary
+   nairobi/cli-commands
+   nairobi/rpc
 
 .. toctree::
    :maxdepth: 2
@@ -253,8 +253,8 @@ Platform developers are also provided reference materials for internal APIs of O
    :hidden:
 
    protocols/naming
-   protocols/015_lima
    protocols/016_mumbai
+   protocols/017_nairobi
    protocols/alpha
    protocols/history
 
@@ -265,4 +265,5 @@ Platform developers are also provided reference materials for internal APIs of O
 
    releases/releases
    releases/version-16
+   releases/version-17
    releases/history

@@ -26,7 +26,8 @@
 (** Testing
     -------
     Component:    Protocol (Operation compare)
-    Invocation:   dune exec src/proto_016_PtMumbai/lib_protocol/test/pbt/main.exe
+    Invocation:   dune exec src/proto_016_PtMumbai/lib_protocol/test/pbt/main.exe \
+                  -- --file test_compare_operations.ml
     Subject:      Valid operations Comparison
 *)
 
@@ -96,7 +97,6 @@ let tests = [test_compare_is_strorder]
 
 let () =
   Alcotest.run
-    "Compare operations"
-    [
-      (Protocol.name ^ ": Compare_operations", Qcheck2_helpers.qcheck_wrap tests);
-    ]
+    ~__FILE__
+    Protocol.name
+    [("Compare_operations", Qcheck2_helpers.qcheck_wrap tests)]

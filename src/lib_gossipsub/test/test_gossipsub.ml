@@ -31,8 +31,12 @@ let default_limits =
   {
     max_recv_ihave_per_heartbeat = 10;
     max_sent_iwant_per_heartbeat = 5000;
+    max_gossip_retransmission = 3;
     degree_optimal = 6;
-    gossip_publish_threshold = 0.;
+    publish_threshold = 0.;
+    gossip_threshold = 0.;
+    do_px = true;
+    peers_to_px = 16;
     accept_px_threshold = 0.;
     unsubscribe_backoff = 10;
     graft_flood_backoff = -50;
@@ -41,10 +45,13 @@ let default_limits =
     fanout_ttl = 60;
     heartbeat_interval = 1;
     backoff_cleanup_ticks = 15;
+    score_cleanup_ticks = 1;
     degree_low = 5;
     degree_high = 12;
     degree_score = 4;
     degree_out = 2;
+    degree_lazy = 6;
+    gossip_factor = 0.25;
     history_length = 5;
     history_gossip_length = 3;
   }

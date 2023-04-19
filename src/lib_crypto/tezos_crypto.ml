@@ -54,4 +54,5 @@ module Crypto_box = Crypto_box
 module Hacl = Hacl
 module Helpers = Helpers
 module Rand = Rand
+module Timelock_legacy = Timelock_legacy
 module Timelock = Timelock

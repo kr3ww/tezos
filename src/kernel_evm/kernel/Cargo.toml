@@ -11,28 +11,37 @@ edition = '2021'
 [lib]
 crate-type = ["cdylib"]
 
-[dependencies.tezos_smart_rollup_core]
-path = "../../kernel_sdk/tezos_smart_rollup_core"
+[dependencies.tezos-smart-rollup-core]
+path = "../../kernel_sdk/core"
 
-[dependencies.tezos_smart_rollup_host]
-path = "../../kernel_sdk/tezos_smart_rollup_host"
+[dependencies.tezos-smart-rollup-host]
+path = "../../kernel_sdk/host"
 
-[dependencies.tezos_smart_rollup_entrypoint]
-path = "../../kernel_sdk/tezos_smart_rollup_entrypoint"
+[dependencies.tezos-smart-rollup-panic-hook]
+path = "../../kernel_sdk/panic-hook"
 
-[dependencies.tezos_smart_rollup_debug]
-path = "../../kernel_sdk/tezos_smart_rollup_debug"
+[dependencies.tezos-smart-rollup-entrypoint]
+path = "../../kernel_sdk/entrypoint"
 
-[dev-dependencies.tezos_smart_rollup_encoding]
-path = "../../kernel_sdk/tezos_smart_rollup_encoding"
+[dependencies.tezos-smart-rollup-debug]
+path = "../../kernel_sdk/debug"
 
-[dev-dependencies.tezos_smart_rollup_mock]
-path = "../../kernel_sdk/tezos_smart_rollup_mock"
+[dev-dependencies.tezos-smart-rollup-encoding]
+path = "../../kernel_sdk/encoding"
+
+[dev-dependencies.tezos-smart-rollup-mock]
+path = "../../kernel_sdk/mock"
+
+[dev-dependencies.tezos_data_encoding]
+tezos_data_encoding = "0.4"
 
 [dependencies]
 tezos_ethereum = { path = "../ethereum" }
-
 primitive-types = { version = "0.11.1", default-features = false }
 hex = "0.4"
 num-traits = "0.2.8"
-clarity = { version = "0.7.0", default-features = false }
+evm-execution = { path = "../evm_execution" }
+
+[features]
+default = ["panic-hook"]
+panic-hook = []

@@ -31,6 +31,7 @@
 
 module Gossipsub_intf = Gossipsub_intf
 open Gossipsub_intf
+module Worker = Gossipsub_worker.Make
 
 module Make (C : AUTOMATON_CONFIG) :
   AUTOMATON
@@ -118,14 +119,24 @@ module Make (C : AUTOMATON_CONFIG) :
   (* FIXME not sure subtyping for output is useful. If it is, it is
      probably for few ouputs and could be removed. *)
   type _ output =
-    | Negative_peer_score : Score.t -> [`IHave] output
+    | Ihave_from_peer_with_low_score : {
+        score : Score.t;
+        threshold : float;
+      }
+        -> [`IHave] output
     | Too_many_recv_ihave_messages : {count : int; max : int} -> [`IHave] output
     | Too_many_sent_iwant_messages : {count : int; max : int} -> [`IHave] output
     | Message_topic_not_tracked : [`IHave] output
     | Message_requested_message_ids : Message_id.t list -> [`IHave] output
+    | Iwant_from_peer_with_low_score : {
+        score : Score.t;
+        threshold : float;
+      }
+        -> [`IWant] output
     | On_iwant_messages_to_route : {
         routed_message_ids :
-          [`Ignored | `Not_found | `Message of message] Message_id.Map.t;
+          [`Ignored | `Not_found | `Too_many_requests | `Message of message]
+          Message_id.Map.t;
       }
         -> [`IWant] output
     | Peer_filtered : [`Graft] output
@@ -141,11 +152,16 @@ module Make (C : AUTOMATON_CONFIG) :
     | Ignore_PX_score_too_low : Score.t -> [`Prune] output
     | No_PX : [`Prune] output
     | PX : Peer.Set.t -> [`Prune] output
-    | Publish_message : Peer.Set.t -> [`Publish] output
+    | Publish_message : {to_publish : Peer.Set.t} -> [`Publish] output
+    | Already_published : [`Publish] output
     | Already_joined : [`Join] output
     | Joining_topic : {to_graft : Peer.Set.t} -> [`Join] output
     | Not_joined : [`Leave] output
-    | Leaving_topic : {to_prune : Peer.Set.t} -> [`Leave] output
+    | Leaving_topic : {
+        to_prune : Peer.Set.t;
+        noPX_peers : Peer.Set.t;
+      }
+        -> [`Leave] output
     | Heartbeat : {
         to_graft : Topic.Set.t Peer.Map.t;
         to_prune : Topic.Set.t Peer.Map.t;
@@ -161,22 +177,22 @@ module Make (C : AUTOMATON_CONFIG) :
     | Unsubscribe_from_unknown_peer : [`Unsubscribe] output
 
   type connection = {
-    topics : Topic.Set.t;
-    (* FIXME https://gitlab.com/tezos/tezos/-/issues/4980
-
-       When does this field should be updated? *)
+    topics : Topic.Set.t;  (** The set of topics the peer subscribed to. *)
     direct : bool;
         (** A direct (aka explicit) connection is a connection to which we forward all the messages. *)
-    outbound : bool;
-        (** An outbound connection is a connection we initiated. *)
-    backoff : time Topic.Map.t;
-        (** The backoff times associated to this peer for each topic *)
-    score : Score.t;  (** The score associated to this peer. *)
-    expire : time option;
-        (** The expiring time after having being disconnected from this peer. *)
+    outbound : bool;  (** An outbound connection is a connection we initiated. *)
   }
 
-  type connections = connection Peer.Map.t
+  type peer_status =
+    | Connected
+    | Disconnected of {
+        expires : Time.t;  (** The time after which the score can be cleared. *)
+      }
+
+  type peer_score = {
+    score : Score.t;  (** The score associated to a peer. *)
+    peer_status : peer_status;
+  }
 
   type fanout_peers = {peers : Peer.Set.t; last_published_time : time}
 
@@ -188,11 +204,37 @@ module Make (C : AUTOMATON_CONFIG) :
   type state = {
     limits : limits;
     parameters : parameters;
-    connections : connections;
+    connections : connection Peer.Map.t;
+        (** [connections] is the set of active connections. A connection is added
+            through the `Add_peer` message and removed through the `Remove_peer`
+            message. *)
+    scores : peer_score Peer.Map.t;
+        (** The scores are used to drive peer selection mechanisms. Scores are kept
+            for at least [retain_duration] after a connection is removed, hence they
+            can't be stored in {!connections}. Any peer having an active connection
+            is associated to a score. *)
     ihave_per_heartbeat : int Peer.Map.t;
     iwant_per_heartbeat : int Peer.Map.t;
     mesh : Peer.Set.t Topic.Map.t;
+        (** The mesh for a topic is a random subset of the connected peers
+            subscribed to that topic and that have non-negative score, are not
+            backed-off, and are not direct peers. The local peer routes
+            full-messages to these peers. A topic is in the domain of the mesh
+            iff the local peer has joined the topic (we also say that it tracks
+            the topic). *)
     fanout : fanout_peers Topic.Map.t;
+        (** The fanout for a topic is a random subset of the connected peers
+            subscribed to that topic and that are not direct and have a score
+            above some given threshold. The local peer routes full-messages to
+            these peers. In contrast to the mesh, the fanout map contains topics
+            the local peer has not joined. *)
+    backoff : time Peer.Map.t Topic.Map.t;
+        (** The backoff times associated to a topic and a peer. When a backoff is
+             set, we refuse any `graft` from this peer. As a consequence, if a
+             backoff is set for a peer and a topic, this peer is not expected
+             to be in the mesh of the given topic.  *)
+    (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5302
+       Introduce TTL to [seen_messages]. *)
     seen_messages : Message_id.Set.t;
     message_cache : Message_cache.t;
     rng : Random.State.t;
@@ -200,13 +242,19 @@ module Make (C : AUTOMATON_CONFIG) :
   }
   (* Invariants:
 
-     - Forall t set, Topic.Map.find t mesh = Some set -> Peer.Set set <> Peer.Set.empty
+     - Forall t, Topic.Map.mem t mesh <=> not (Map.mem t fanout)
 
-     - Forall t set, Topic.Map.find t fanout = Some set -> Peer.Set set <> Peer.Set.empty
-
-     - Forall t p c, Peer.Map.find connections p = Some c && c.expired = Some _ ->
+     - Forall p c t, Peer.Map.find connections p = Some ({ connection = Expires _}) ->
          Topic.Map.find t mesh = None &&
          Topic.Map.find t fanout = None
+
+     - Forall p t, Peer.Map.find connections p = None ->
+         Topic.Map.find t mesh = None &&
+         Topic.Map.find t fanout = None
+
+     - Forall p. Peer.Map.mem connections p -> Peer.Map.mem scores p
+
+     - Forall p, Peer.Map.mem connections p <-> Peer.Map.find scores p = Some {peer_status = Connected; _}
   *)
 
   (* FIXME https://gitlab.com/tezos/tezos/-/issues/4984
@@ -227,14 +275,15 @@ module Make (C : AUTOMATON_CONFIG) :
     assert (l.degree_low > 0) ;
     assert (l.degree_out >= 0) ;
     assert (l.degree_score >= 0) ;
-    assert (l.degree_low < l.degree_optimal) ;
-    assert (l.degree_high > l.degree_optimal) ;
+    assert (l.degree_low <= l.degree_optimal) ;
+    assert (l.degree_high >= l.degree_optimal) ;
     assert (l.backoff_cleanup_ticks > 0) ;
+    assert (l.score_cleanup_ticks > 0) ;
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/5052
        This requirement is not imposed in the spec/Go implementation. Relax this
        requirement or delete the todo. *)
     assert (l.degree_score + l.degree_out <= l.degree_optimal) ;
-    assert (l.degree_out < l.degree_low) ;
+    assert (l.degree_out <= l.degree_low) ;
     assert (l.degree_out <= l.degree_optimal / 2) ;
     assert (l.history_gossip_length > 0) ;
     assert (l.history_gossip_length <= l.history_length)
@@ -246,10 +295,12 @@ module Make (C : AUTOMATON_CONFIG) :
       limits;
       parameters;
       connections = Peer.Map.empty;
+      scores = Peer.Map.empty;
       ihave_per_heartbeat = Peer.Map.empty;
       iwant_per_heartbeat = Peer.Map.empty;
       mesh = Topic.Map.empty;
       fanout = Topic.Map.empty;
+      backoff = Topic.Map.empty;
       seen_messages = Message_id.Set.empty;
       message_cache =
         Message_cache.create
@@ -275,7 +326,11 @@ module Make (C : AUTOMATON_CONFIG) :
 
     let degree_optimal state = state.limits.degree_optimal
 
-    let gossip_publish_threshold state = state.limits.gossip_publish_threshold
+    let publish_threshold state = state.limits.publish_threshold
+
+    let do_px state = state.limits.do_px
+
+    let peers_to_px state = state.limits.peers_to_px
 
     let accept_px_threshold state = state.limits.accept_px_threshold
 
@@ -293,6 +348,8 @@ module Make (C : AUTOMATON_CONFIG) :
 
     let backoff_cleanup_ticks state = state.limits.backoff_cleanup_ticks
 
+    let score_cleanup_ticks state = state.limits.score_cleanup_ticks
+
     let degree_low state = state.limits.degree_low
 
     let degree_high state = state.limits.degree_high
@@ -301,11 +358,19 @@ module Make (C : AUTOMATON_CONFIG) :
 
     let degree_out state = state.limits.degree_out
 
+    let max_gossip_retransmission state = state.limits.max_gossip_retransmission
+
+    let gossip_threshold state = state.limits.gossip_threshold
+
     let mesh state = state.mesh
 
     let fanout state = state.fanout
 
+    let backoff state = state.backoff
+
     let connections state = state.connections
+
+    let scores state = state.scores
 
     let seen_messages state = state.seen_messages
 
@@ -342,7 +407,7 @@ module Make (C : AUTOMATON_CONFIG) :
       (state, res)
 
     let update_iwant_per_heartbeat ?delta key state =
-      let iwant_per_heartbeat = update ?delta key state.ihave_per_heartbeat in
+      let iwant_per_heartbeat = update ?delta key state.iwant_per_heartbeat in
       let state = {state with iwant_per_heartbeat} in
       (state, ())
 
@@ -365,30 +430,35 @@ module Make (C : AUTOMATON_CONFIG) :
 
     let set_connections connections state = ({state with connections}, ())
 
+    let set_scores scores state = ({state with scores}, ())
+
     let topic_is_tracked topic state =
       let {mesh; _} = state in
       match Topic.Map.find topic mesh with None -> false | Some _ -> true
 
     let set_message_cache message_cache state = ({state with message_cache}, ())
 
-    let get_connections_score connections ~default peer =
-      match Peer.Map.find peer connections with
+    let get_scores_score scores ~default peer =
+      match Peer.Map.find peer scores with
       | None -> default
-      | Some connection -> connection.score
+      | Some {score; peer_status = _} -> score
 
     let get_score ~default peer state =
-      get_connections_score state.connections ~default peer
+      get_scores_score state.scores ~default peer
 
-    let peer_has_outbound_connection connections ~default peer =
-      Peer.Map.find_opt peer connections
-      |> Option.map (fun c -> c.outbound)
+    let peer_has_outbound_connection peers ~default peer =
+      Peer.Map.find_opt peer peers
+      |> Option.map (fun connection -> connection.outbound)
       |> Option.value ~default
 
-    let select_connections_peers connections rng topic ~filter ~max =
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/5391
+       Optimize by having a topic to peers map *)
+    let select_connections_peers connections scores rng topic ~filter ~max =
       Peer.Map.bindings connections
       |> List.filter_map (fun (peer, connection) ->
+             let score = get_scores_score ~default:Score.zero scores peer in
              let topics = connection.topics in
-             if filter peer connection && Topic.Set.mem topic topics then
+             if filter peer connection score && Topic.Set.mem topic topics then
                Some peer
              else None)
       |> List.shuffle ~rng |> List.take_n max
@@ -396,8 +466,9 @@ module Make (C : AUTOMATON_CONFIG) :
     let select_peers topic ~filter ~max =
       let open Monad.Syntax in
       let*! connections in
+      let*! scores in
       let*! rng in
-      select_connections_peers connections rng topic ~filter ~max
+      select_connections_peers connections scores rng topic ~filter ~max
       |> Peer.Set.of_list |> return
 
     let set_mesh_topic topic peers state =
@@ -450,54 +521,142 @@ module Make (C : AUTOMATON_CONFIG) :
       in
       (state, ())
 
-    let update_backoff peer topic expire connections =
-      Peer.Map.update
-        peer
-        (function
-          | None -> None
-          | Some connection ->
-              let backoff =
-                Topic.Map.update
-                  topic
-                  (function
-                    | None -> Some expire
-                    | Some old_backoff ->
-                        if Time.(old_backoff < expire) then Some expire
-                        else Some old_backoff)
-                  connection.backoff
-              in
-              Some {connection with backoff})
-        connections
+    let put_in_seen_messages message_id state =
+      let state =
+        {
+          state with
+          seen_messages = Message_id.Set.add message_id state.seen_messages;
+        }
+      in
+      (state, ())
 
-    let add_connections_backoff time topic peer connections =
+    let get_backoff topic peer backoff =
+      Option.bind (Topic.Map.find topic backoff) (fun per_peer_backoff ->
+          Peer.Map.find peer per_peer_backoff)
+
+    let exists_backoff topic peer backoff =
+      get_backoff topic peer backoff |> Option.is_some
+
+    let set_backoff backoff state =
+      let state = {state with backoff} in
+      (state, ())
+
+    let add_backoff_for_peer delay topic peer backoffs =
       let now = Time.now () in
-      let expire = Time.add now time in
-      update_backoff peer topic expire connections
+      let backoff_expire = Time.add now delay in
+      Topic.Map.update
+        topic
+        (function
+          | None -> Some (Peer.Map.singleton peer backoff_expire)
+          | Some peer_backoff ->
+              Peer.Map.update
+                peer
+                (function
+                  | None -> Some backoff_expire
+                  | Some old_backoff ->
+                      if Time.(old_backoff < backoff_expire) then
+                        Some backoff_expire
+                      else Some old_backoff)
+                peer_backoff
+              |> Option.some)
+        backoffs
 
-    let add_backoff time topic peer =
+    let set_backoff_for_peer delay topic peer =
       let open Monad.Syntax in
-      let*! connections in
-      let connections = add_connections_backoff time topic peer connections in
-      set_connections connections
+      let*! backoff in
+      add_backoff_for_peer delay topic peer backoff |> set_backoff
 
-    let add_connections_score peer score =
+    let add_scores_score peer score scores =
       Peer.Map.update
         peer
-        (Option.map (fun connection -> {connection with score}))
+        (Option.map (fun peer_info -> {peer_info with score}))
+        scores
 
     let add_score peer score =
       let open Monad.Syntax in
-      let*! connections in
-      let connections = add_connections_score peer score connections in
-      set_connections connections
+      let*! scores in
+      let peers = add_scores_score peer score scores in
+      set_scores peers
 
-    let _check_peer_score peer =
+    let check_score peer threshold ~on_failure =
       let open Monad.Syntax in
-      let*! peer_score = get_score ~default:Score.zero peer in
-      fail_if Score.(peer_score < zero) @@ Negative_peer_score peer_score
+      let*! score = get_score ~default:Score.zero peer in
+      fail_if Compare.Float.(Score.float score < threshold) @@ on_failure score
   end
 
   include Helpers
+
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/5148
+     Consider merging subcribe/unsubscribe with join/leave. *)
+  module Subscribe = struct
+    let handle topic peer =
+      let open Monad.Syntax in
+      let*! connections in
+      match Peer.Map.find peer connections with
+      | None -> return Subscribe_to_unknown_peer
+      | Some connection ->
+          let connection =
+            {connection with topics = Topic.Set.add topic connection.topics}
+          in
+          let connections = Peer.Map.add peer connection connections in
+          let* () = set_connections connections in
+          (* TODO: https://gitlab.com/tezos/tezos/-/issues/5143
+             rust-libp2p adds the peer to the mesh if needed here. *)
+          return Subscribed
+  end
+
+  let handle_subscribe : subscribe -> [`Subscribe] output Monad.t =
+   fun {topic; peer} -> Subscribe.handle topic peer
+
+  module Unsubscribe = struct
+    let remove_peer_from_mesh topic peer =
+      let open Monad.Syntax in
+      let*! mesh in
+      let mesh =
+        Topic.Map.update
+          topic
+          (Option.map (fun peers -> Peer.Set.remove peer peers))
+          mesh
+      in
+      set_mesh mesh
+
+    let remove_peer_from_fanout topic peer =
+      let open Monad.Syntax in
+      let*! fanout in
+      let fanout =
+        Topic.Map.update
+          topic
+          (Option.map (fun fanout_peers ->
+               {
+                 fanout_peers with
+                 peers = Peer.Set.remove peer fanout_peers.peers;
+               }))
+          fanout
+      in
+      set_fanout fanout
+
+    let handle topic peer =
+      let open Monad.Syntax in
+      let*! connections in
+      match Peer.Map.find peer connections with
+      | None -> return @@ Unsubscribe_from_unknown_peer
+      | Some connection ->
+          let connection =
+            {connection with topics = Topic.Set.remove topic connection.topics}
+          in
+          let peers = Peer.Map.add peer connection connections in
+          let* () = set_connections peers in
+          (* Remove the peer from mesh as done in the rust implementation
+             but not go implementation. *)
+          let* () = remove_peer_from_mesh topic peer in
+          (* Remove the peer from fanout. This is not done in go/rust implementation but
+             we do it here as it is more natural and consistent with the above mesh cleaning. *)
+          let* () = remove_peer_from_fanout topic peer in
+          return Unsubscribed
+  end
+
+  let handle_unsubscribe : unsubscribe -> [`Unsubscribe] output Monad.t =
+   fun {topic; peer} -> Unsubscribe.handle topic peer
 
   module IHave = struct
     let check_too_many_recv_ihave_message count =
@@ -515,7 +674,7 @@ module Make (C : AUTOMATON_CONFIG) :
     let check_too_many_sent_iwant_message count =
       let open Monad.Syntax in
       let*! max_sent_iwant_per_heartbeat in
-      fail_if (count > max_sent_iwant_per_heartbeat)
+      fail_if (count >= max_sent_iwant_per_heartbeat)
       @@ Too_many_sent_iwant_messages
            {count; max = max_sent_iwant_per_heartbeat}
 
@@ -553,10 +712,11 @@ module Make (C : AUTOMATON_CONFIG) :
 
     let handle peer topic message_ids : [`IHave] output Monad.t =
       let open Monad.Syntax in
-      (* FIXME https://gitlab.com/tezos/tezos/-/issues/5009
-
-         Score check is missing.
-      *)
+      let*! gossip_threshold in
+      let*? () =
+        check_score peer gossip_threshold ~on_failure:(fun score ->
+            Ihave_from_peer_with_low_score {score; threshold = gossip_threshold})
+      in
       let* count_ihave_received = update_and_get_ihave_per_heartbeat peer in
       let*! count_iwant_sent = find_iwant_per_heartbeat peer in
       let*? () = check_too_many_recv_ihave_message count_ihave_received in
@@ -584,18 +744,16 @@ module Make (C : AUTOMATON_CONFIG) :
   module IWant = struct
     let handle peer message_ids : [`IWant] output Monad.t =
       let open Monad.Syntax in
-      (* FIXME https://gitlab.com/tezos/tezos/-/issues/5008
-
-         Score check is missing.
-      *)
+      let*! gossip_threshold in
+      let*? () =
+        check_score peer gossip_threshold ~on_failure:(fun score ->
+            Iwant_from_peer_with_low_score {score; threshold = gossip_threshold})
+      in
       let routed_message_ids = Message_id.Map.empty in
       let*! message_cache in
       let*! peer_filter in
+      let*! max_gossip_retransmission in
       let message_cache, routed_message_ids =
-        (* FIXME https://gitlab.com/tezos/tezos/-/issues/5011
-
-           A check should ensure that the number of accesses do not
-           exceed some pre-defined limit. *)
         List.fold_left
           (fun (message_cache, messages) message_id ->
             let message_cache, info =
@@ -603,9 +761,11 @@ module Make (C : AUTOMATON_CONFIG) :
                 Message_cache.get_message_for_peer peer message_id message_cache
               with
               | None -> (message_cache, `Not_found)
-              | Some (message_cache, message, _access_counter) ->
+              | Some (message_cache, message, access_counter) ->
                   ( message_cache,
-                    if peer_filter peer (`IWant message_id) then
+                    if access_counter > max_gossip_retransmission then
+                      `Too_many_requests
+                    else if peer_filter peer (`IWant message_id) then
                       `Message message
                     else `Ignored )
             in
@@ -636,20 +796,23 @@ module Make (C : AUTOMATON_CONFIG) :
     let check_not_in_mesh mesh peer =
       fail_if (Peer.Set.mem peer mesh) Peer_already_in_mesh
 
-    let check_not_direct peer =
+    let check_active peer =
       let open Monad.Syntax in
       let*! connections in
       match Peer.Map.find peer connections with
       | None -> Unexpected_grafting_peer |> fail
-      | Some ({direct; _} as connection) ->
-          if direct then Grafting_direct_peer |> fail else pass connection
+      | Some connection -> pass connection
 
-    let check_score peer topic {score; _} =
+    let check_not_direct connection =
+      let open Monad.Syntax in
+      if connection.direct then Grafting_direct_peer |> fail else pass ()
+
+    let check_score peer topic score =
       let open Monad.Syntax in
       let*! prune_backoff in
       if Score.(score >= zero) then unit
       else
-        let* () = add_backoff prune_backoff topic peer in
+        let* () = set_backoff_for_peer prune_backoff topic peer in
         Grafting_peer_with_negative_score |> fail
 
     let check_mesh_size mesh connection =
@@ -663,23 +826,24 @@ module Make (C : AUTOMATON_CONFIG) :
         ((not connection.outbound) && Peer.Set.cardinal mesh >= degree_high)
         Mesh_full
 
-    let check_backoff peer topic {backoff; score; _} =
+    let check_backoff peer topic score =
       let open Monad.Syntax in
-      let*! prune_backoff in
-      match Topic.Map.find topic backoff with
+      let*! backoff in
+      match get_backoff topic peer backoff with
       | None -> unit
-      | Some backoff ->
+      | Some backoff_expire ->
           let current = Time.now () in
-          if Time.(current >= backoff) then unit
+          if Time.(current >= backoff_expire) then unit
           else
             let score = Score.penalty score 1 in
             let*! graft_flood_backoff in
             let score =
-              if Time.(current < add backoff graft_flood_backoff) then
+              if Time.(current < add backoff_expire graft_flood_backoff) then
                 Score.penalty score 1
               else score
             in
-            let* () = add_backoff prune_backoff topic peer in
+            let*! prune_backoff in
+            let* () = set_backoff_for_peer prune_backoff topic peer in
             let* () = add_score peer score in
             fail Peer_backed_off
 
@@ -690,17 +854,22 @@ module Make (C : AUTOMATON_CONFIG) :
       let*? () = check_filter peer in
       let*? mesh = check_topic_known topic in
       let*? () = check_not_in_mesh mesh peer in
-      let*? connection = check_not_direct peer in
-      let*? () = check_backoff peer topic connection in
-      let*? () = check_score peer topic connection in
+      let*? connection = check_active peer in
+      let*? () = check_not_direct connection in
+      let*! score = get_score ~default:Score.zero peer in
+      let*? () = check_backoff peer topic score in
+      let*? () = check_score peer topic score in
       let*? () = check_mesh_size mesh connection in
       let* () = set_mesh_topic topic (Peer.Set.add peer mesh) in
-      (* FIXME https://gitlab.com/tezos/tezos/-/issues/4980
-         Probably the [topics] field needs to be updated here.
-      *)
-      (* FIXME https://gitlab.com/tezos/tezos/-/issues/5007
-
-         Handle negative scores *)
+      (* Call [handle_subscribe] to ensure the invariant where all grafted peers subscribed. *)
+      let* output = handle_subscribe {topic; peer} in
+      (match output with
+      | Subscribe_to_unknown_peer ->
+          (* Not possible due to invariant. *)
+          ()
+      | Subscribed ->
+          (* Expected case. *)
+          ()) ;
       Grafting_successfully |> return
   end
 
@@ -725,12 +894,9 @@ module Make (C : AUTOMATON_CONFIG) :
     let handle peer topic ~px ~backoff =
       let open Monad.Syntax in
       let*? mesh = check_topic_known topic in
-      (* FIXME https://gitlab.com/tezos/tezos/-/issues/5006
-
-         backoff computation. *)
       let mesh = Peer.Set.remove peer mesh in
       let* () = set_mesh_topic topic mesh in
-      let* () = add_backoff backoff topic peer in
+      let* () = set_backoff_for_peer backoff topic peer in
       let px = Peer.Set.of_seq px in
       if Peer.Set.is_empty px then No_PX |> return
       else
@@ -741,81 +907,38 @@ module Make (C : AUTOMATON_CONFIG) :
   let handle_prune : prune -> [`Prune] output Monad.t =
    fun {peer; topic; px; backoff} -> Prune.handle peer topic ~px ~backoff
 
-  (* TODO: https://gitlab.com/tezos/tezos/-/issues/5148
-     Consider merging subcribe/unsubscribe with join/leave. *)
-  module Subscribe = struct
-    let handle topic peer =
-      let open Monad.Syntax in
-      let*! connections in
-      match Peer.Map.find peer connections with
-      | None -> return @@ Subscribe_to_unknown_peer
-      | Some connection ->
-          let connection =
-            {connection with topics = Topic.Set.add topic connection.topics}
-          in
-          let connections = Peer.Map.add peer connection connections in
-          let* () = set_connections connections in
-          (* TODO: https://gitlab.com/tezos/tezos/-/issues/5143
-             rust-libp2p adds the peer to the mesh if needed here. *)
-          return Subscribed
-  end
-
-  let handle_subscribe : subscribe -> [`Subscribe] output Monad.t =
-   fun {topic; peer} -> Subscribe.handle topic peer
-
-  module Unsubscribe = struct
-    let handle topic peer =
-      let open Monad.Syntax in
-      let*! connections in
-      match Peer.Map.find peer connections with
-      | None -> return @@ Unsubscribe_from_unknown_peer
-      | Some connection ->
-          let connection =
-            {connection with topics = Topic.Set.remove topic connection.topics}
-          in
-          let connections = Peer.Map.add peer connection connections in
-          let* () = set_connections connections in
-          (* TODO: https://gitlab.com/tezos/tezos/-/issues/5143
-             rust-libp2p removes unsubscribed peers from the mesh here. *)
-          return Unsubscribed
-  end
-
-  let handle_unsubscribe : unsubscribe -> [`Unsubscribe] output Monad.t =
-   fun {topic; peer} -> Unsubscribe.handle topic peer
-
   module Publish = struct
+    let check_seen message_id =
+      let open Monad.Syntax in
+      let*! seen_messages in
+      fail_if (Message_id.Set.mem message_id seen_messages) Already_published
+
     let get_peers_for_unsubscribed_topic topic =
       let open Monad.Syntax in
-      let*! gossip_publish_threshold in
+      let*! publish_threshold in
       let*! degree_optimal in
       let now = Time.now () in
       let*! fanout_opt = find_fanout topic in
       match fanout_opt with
       | None ->
           let filter_by_score score =
-            Compare.Float.(score |> Score.float >= gossip_publish_threshold)
+            Compare.Float.(score |> Score.float >= publish_threshold)
           in
-          let filter1 _peer {direct; score; _} =
+          let filter _peer {direct; _} score =
             (not direct) && filter_by_score score
           in
           let* not_direct_peers =
-            select_peers topic ~filter:filter1 ~max:degree_optimal
+            select_peers topic ~filter ~max:degree_optimal
           in
           let* () = set_fanout_topic topic now not_direct_peers in
-          (* FIXME https://gitlab.com/tezos/tezos/-/issues/5010
-
-             We could avoid this call by directly having a map
-             of direct peers in the state. *)
-          let filter2 _peer {direct; score; _} =
-            direct || filter_by_score score
-          in
-          select_peers topic ~filter:filter2 ~max:degree_optimal
+          return not_direct_peers
       | Some fanout ->
           let* () = set_fanout_topic topic now fanout.peers in
           return fanout.peers
 
     let handle ~sender topic message_id message : [`Publish] output Monad.t =
       let open Monad.Syntax in
+      let*? () = check_seen message_id in
       let* () = put_message_in_cache message_id message topic in
       let*! mesh_opt = find_mesh topic in
       let* peers =
@@ -829,11 +952,21 @@ module Make (C : AUTOMATON_CONFIG) :
           ~some:(fun peer -> Peer.Set.remove peer peers)
           sender
       in
+      let* () = put_in_seen_messages message_id in
+
       (* TODO: https://gitlab.com/tezos/tezos/-/issues/5272
 
          Filter out peers from which we already received the message, or an
          IHave message? *)
-      Publish_message peers |> return
+      let* direct_peers =
+        let filter _peer {direct; _} _score = direct in
+        select_peers topic ~filter ~max:max_int
+      in
+      let to_publish = Peer.Set.union peers direct_peers in
+      (* TODO: https://gitlab.com/tezos/tezos/-/issues/5010
+
+         Have a dedicated structure for direct peers? *)
+      Publish_message {to_publish} |> return
   end
 
   let publish : publish -> [`Publish] output Monad.t =
@@ -850,6 +983,8 @@ module Make (C : AUTOMATON_CONFIG) :
       let open Monad.Syntax in
       let*! degree_optimal in
       let*! connections in
+      let*! backoff in
+      let*! scores in
       let is_valid peer =
         match Peer.Map.find peer connections with
         | None ->
@@ -858,8 +993,10 @@ module Make (C : AUTOMATON_CONFIG) :
                Not supposed to happen. But maybe it is better to
                return a value for defensive programming. *)
             false
-        | Some {backoff; score; _} ->
-            not (Topic.Map.mem topic backoff || Score.(score < zero))
+        | Some _peer_info ->
+            let score = get_scores_score ~default:Score.zero scores peer in
+            let backed_off = exists_backoff topic peer backoff in
+            not (backed_off || Score.(score < zero))
       in
       let*! fanout in
       let valid_fanout_peers =
@@ -877,10 +1014,10 @@ module Make (C : AUTOMATON_CONFIG) :
         else
           let max = max 0 (degree_optimal - valid_fanout_peers_len) in
           let* more_peers =
-            let filter peer {backoff; score; direct; _} =
+            let filter peer {direct; _} score =
+              let backed_off = exists_backoff topic peer backoff in
               not
-                (direct
-                || Topic.Map.mem topic backoff
+                (direct || backed_off
                 || Score.(score < zero)
                 || Peer.Set.mem peer valid_fanout_peers)
             in
@@ -913,16 +1050,22 @@ module Make (C : AUTOMATON_CONFIG) :
     let handle_mesh topic mesh : [`Leave] output Monad.t =
       let open Monad.Syntax in
       let*! unsubscribe_backoff in
-      let*! connections in
-      let connections =
+      let*! backoff in
+      let*! scores in
+      let* () =
         Peer.Set.fold
-          (fun peer connections ->
-            add_connections_backoff unsubscribe_backoff topic peer connections)
+          (fun peer backoff ->
+            add_backoff_for_peer unsubscribe_backoff topic peer backoff)
           mesh
-          connections
+          backoff
+        |> set_backoff
       in
-      let* () = set_connections connections in
-      Leaving_topic {to_prune = mesh} |> return
+      let noPX_peers =
+        (* no PX for peers with negative score. *)
+        let get_score = Score.(get_scores_score scores ~default:zero) in
+        Peer.Set.filter (fun peer -> Score.(get_score peer < zero)) mesh
+      in
+      Leaving_topic {to_prune = mesh; noPX_peers} |> return
 
     let handle topic : [`Leave] output Monad.t =
       let open Monad.Syntax in
@@ -939,6 +1082,9 @@ module Make (C : AUTOMATON_CONFIG) :
       let open Monad.Syntax in
       let*! heartbeat_ticks in
       let*! heartbeat_interval in
+      (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5455
+
+         Move the heartbeat interval/span outside the automaton to the worker. *)
       let*! backoff_cleanup_ticks in
       (* NOTE: Probably the cleanup can also be done lazily: at use, if a
          backoff time is expired, then remove it *)
@@ -954,29 +1100,44 @@ module Make (C : AUTOMATON_CONFIG) :
              https://github.com/libp2p/go-libp2p-pubsub/issues/368 *)
           Time.sub current (Time.mul_span heartbeat_interval 2)
         in
-        let*! connections in
-        Peer.Map.filter_map
-          (fun _peer connection ->
-            let backoff =
-              Topic.Map.filter
-                (fun _topic expire -> Time.(expire > current_with_slack))
-                connection.backoff
+        let*! backoff in
+        Topic.Map.filter_map
+          (fun _topic peer_backoff ->
+            let peer_backoff =
+              Peer.Map.filter
+                (fun _peer expire -> Time.(expire > current_with_slack))
+                peer_backoff
             in
-            (* TODO: https://gitlab.com/tezos/tezos/-/issues/5095
-               Check the reasoning *)
-            match connection.expire with
-            | Some expire
-              when Time.(expire <= current)
-                   && Topic.Map.is_empty connection.backoff ->
-                None
-            | _ -> Some {connection with backoff})
-          connections
-        |> set_connections
+            if Peer.Map.is_empty peer_backoff then None else Some peer_backoff)
+          backoff
+        |> set_backoff
+
+    let clear_expired_scores =
+      let open Monad.Syntax in
+      let*! heartbeat_ticks in
+      let*! score_cleanup_ticks in
+      let*! scores in
+      (* We only clear once every [score_cleanup_ticks] ticks to avoid
+         iterating over the map(s) too much *)
+      if Int64.(rem heartbeat_ticks (of_int score_cleanup_ticks)) <> 0L then
+        return ()
+      else
+        let current = Time.now () in
+        Peer.Map.filter
+          (fun _peer {score = _; peer_status} ->
+            match peer_status with
+            | Disconnected {expires = at} -> Time.(at > current)
+            | Connected -> true)
+          scores
+        |> set_scores
 
     let cleanup =
       let open Monad.Syntax in
       (* Clean up expired backoffs *)
       let* () = clear_backoff in
+
+      (* Clean up expired scores *)
+      let* () = clear_expired_scores in
 
       (* Clean up IHave and IWant counters *)
       let* () = reset_ihave_per_heartbeat in
@@ -986,6 +1147,47 @@ module Make (C : AUTOMATON_CONFIG) :
          Apply IWANT request penalties *)
       return ()
 
+    (* Update mesh for grafted and pruned peers. Note that in the Go
+       implementation this update is done on-the-fly. The semantics is however
+       the same, given that a peer cannot be grafted and then pruned or
+       vice-versa. The reasoning for why that is the case is as follows. There
+       are three blocks of updates in the code above:
+         1) graft peers if [d_mesh < degree_low]
+         2) prune peers if [d_mesh > degree_high]
+         3) graft peers if [d_mesh > degree_low] and not enough outbound peers
+       ([d_mesh] denotes [Peer.Set.cardinal peers])
+
+       Condition 1) is mutually exclusive with the other two.
+       Now, a peer p cannot be pruned in 2) and then grafted in 3) because in 2):
+         A) Either we have enough outbound peers, then we don't execute 3).
+         B) Or we don't have enough outbound peers, so p is not outbound and in 3)
+            we only graft outbound peers. *)
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/4967
+       Revisit this comment if opportunistic grafting is implemented. *)
+    let update_mesh mesh ~to_graft ~to_prune =
+      let update f =
+        Peer.Map.fold (fun peer topicset mesh ->
+            Topic.Set.fold
+              (fun topic mesh -> Topic.Map.update topic (f peer) mesh)
+              topicset
+              mesh)
+      in
+      let add_peer peer = function
+        | None -> Peer.Set.singleton peer |> Option.some
+        | Some peers ->
+            (* Note: [peer] should not be in [peers] already *)
+            Peer.Set.add peer peers |> Option.some
+      in
+      let remove_peer peer = function
+        | None ->
+            (* Note: this should not occur *)
+            None
+        | Some peers -> Peer.Set.remove peer peers |> Option.some
+      in
+      mesh |> update add_peer to_graft
+      |> update remove_peer to_prune
+      |> set_mesh
+
     (* Mesh maintenance. For each topic, do in order:
 
        - Prune all peers with negative score, do not enable peer exchange for
@@ -994,8 +1196,9 @@ module Make (C : AUTOMATON_CONFIG) :
        - If the number of remaining peers in the topic mesh is less than
        [degree_low], then select as many random peers (not already in the mesh
        topic) to graft as possible so that to have [degree_optimal] in the topic
-       mesh. The selected peers should have a non-negative score, should not
-       backedoff, and should not be direct peers.
+       mesh. The selected peers should have a non-negative score, should not be
+       backed off, and should not be direct peers (and should be subscribed to
+       the topic).
 
        - If the number of remaining peers in the topic mesh is higher than
        [degree_high], then select as many peers (not already in the mesh topic)
@@ -1005,7 +1208,7 @@ module Make (C : AUTOMATON_CONFIG) :
        - If the number of remaining peers in the topic mesh is higher than
        [degree_low] and the number of outbound peers therein is smaller than
        [degree_out], then select an additional number of peers to graft (with
-       the same conditions for grafting) to ensure that here at least
+       the same conditions for grafting) to ensure that there are at least
        [degree_out] outbound peers in the mesh.
 
        Finally, for pruned peers, back them off for [prune_backoff] time.
@@ -1013,8 +1216,9 @@ module Make (C : AUTOMATON_CONFIG) :
     let maintain_mesh =
       let open Monad.Syntax in
       let*! connections in
+      let*! scores in
+      let*! backoff in
       let*! rng in
-      let*! mesh in
       let*! prune_backoff in
       let*! degree_optimal in
       let*! degree_low in
@@ -1026,7 +1230,7 @@ module Make (C : AUTOMATON_CONFIG) :
         peer_has_outbound_connection connections ~default:false
       in
 
-      let get_score = get_connections_score connections ~default:Score.zero in
+      let get_score = get_scores_score scores ~default:Score.zero in
 
       (* [add_to_peers_topic_set peers_topicset topic peers] adds [topic] to
          each [peer] from the [peers] list into the [peers_topicset], which is a
@@ -1130,7 +1334,8 @@ module Make (C : AUTOMATON_CONFIG) :
          in this topic. [to_prune], [to_graft], [noPX_peers] are the peers to be
          pruned, grafted, and those for which no peer exchange should be done
          performed, accumulated from the maintenance for other mesh topics. *)
-      let maintain_topic_mesh topic peers (to_prune, to_graft, noPX_peers) =
+      let maintain_topic_mesh topic peers
+          (`To_prune to_prune, `To_graft to_graft, noPX_peers) =
         let to_prune, peers, noPX_peers =
           (* Drop all peers with negative score, without PX *)
           Peer.Set.fold
@@ -1153,15 +1358,13 @@ module Make (C : AUTOMATON_CONFIG) :
             let max = degree_optimal - num_peers in
             (* Filter out our current and direct peers, peers we are backing
                off, and peers with negative score. *)
-            let filter peer connection =
+            let filter peer connection score =
               let in_mesh = Peer.Set.mem peer peers in
-              let backedoff =
-                Option.is_some (Topic.Map.find_opt topic connection.backoff)
-              in
-              (not in_mesh) && (not backedoff) && (not connection.direct)
-              && Score.(connection.score >= zero)
+              let backed_off = exists_backoff topic peer backoff in
+              (not in_mesh) && (not backed_off) && (not connection.direct)
+              && Score.(score >= zero)
             in
-            select_connections_peers connections rng topic ~filter ~max
+            select_connections_peers connections scores rng topic ~filter ~max
             |> add_to_peers_topic_set to_graft topic
           else to_graft
         in
@@ -1189,16 +1392,14 @@ module Make (C : AUTOMATON_CONFIG) :
               let max = degree_out - num_outbound in
               (* Filter out our current and direct peers, peers we are backing
                  off, and peers with negative score *)
-              let filter peer connection =
+              let filter peer connection score =
                 let in_mesh = Peer.Set.mem peer peers in
-                let backedoff =
-                  Option.is_some (Topic.Map.find_opt topic connection.backoff)
-                in
-                (not in_mesh) && (not backedoff) && (not connection.direct)
-                && Score.(connection.score >= zero)
+                let backed_off = exists_backoff topic peer backoff in
+                (not in_mesh) && (not backed_off) && (not connection.direct)
+                && Score.(score >= zero)
                 && has_outbound_connection peer
               in
-              select_connections_peers connections rng topic ~filter ~max
+              select_connections_peers connections scores rng topic ~filter ~max
               |> add_to_peers_topic_set to_graft topic
             else to_graft
           else to_graft
@@ -1206,51 +1407,162 @@ module Make (C : AUTOMATON_CONFIG) :
 
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/4967
            Try to improve the mesh with opportunistic grafting *)
-
-        (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5066
-           Prepare gossip messages, that is, IHave control messages
-           referring to recently seen messages, to be sent to a random
-           selection of peers.*)
-        (to_graft, to_prune, noPX_peers)
+        (`To_prune to_prune, `To_graft to_graft, noPX_peers)
       in
 
-      let to_graft, to_prune, noPX_peers =
+      let*! mesh in
+      let `To_prune to_prune, `To_graft to_graft, noPX_peers =
         Topic.Map.fold
           maintain_topic_mesh
           mesh
-          (Peer.Map.empty, Peer.Map.empty, Peer.Set.empty)
+          (`To_prune Peer.Map.empty, `To_graft Peer.Map.empty, Peer.Set.empty)
       in
 
       (* Update backoff for pruned peers. *)
       let* () =
         Peer.Map.fold
-          (fun peer topicset connections ->
+          (fun peer topicset backoff ->
             Topic.Set.fold
-              (fun topic connections ->
-                add_connections_backoff prune_backoff topic peer connections)
+              (fun topic backoff ->
+                add_backoff_for_peer prune_backoff topic peer backoff)
               topicset
-              connections)
+              backoff)
           to_prune
-          connections
-        |> set_connections
+          backoff
+        |> set_backoff
       in
+      (* Update mesh for grafted and pruned peers *)
+      let* () = update_mesh mesh ~to_graft ~to_prune in
       return (to_graft, to_prune, noPX_peers)
 
-    let expire_fanout =
+    let update_fanout fanout ~to_add ~to_remove =
+      let update f topic_peers_list fanout =
+        List.fold_left
+          (fun fanout (topic, peers) -> Topic.Map.update topic (f peers) fanout)
+          fanout
+          topic_peers_list
+      in
+      let add_peers peers_to_add = function
+        | None ->
+            (* impossible: in [maintain_fanout] we only consider topics that are in
+               the domain of the fanout map *)
+            assert false
+        | Some v ->
+            let peers =
+              List.fold_left
+                (fun peers peer -> Peer.Set.add peer peers)
+                v.peers
+                peers_to_add
+            in
+            Some {v with peers}
+      in
+      let remove_peers peers_to_remove = function
+        | None -> (* impossible, as in the previous case *) assert false
+        | Some v ->
+            let peers =
+              List.fold_left
+                (fun peers peer -> Peer.Set.remove peer peers)
+                v.peers
+                peers_to_remove
+            in
+            Some {v with peers}
+      in
+      fanout |> update add_peers to_add
+      |> update remove_peers to_remove
+      |> set_fanout
+
+    (* Maintain the fanout map as follows:
+
+       - Remove topics to which the local peer has not published in the
+       [fanout_ttl] time.
+
+       - Remove peers that are not subscribed anymore or that have a score below
+       [publish_threshold].
+
+       - Remove peers that are expiring.
+
+       - If for a topic the set of fanout peers is below [degree_optimal], then
+       try to fill the map so that to have [degree_optimal] in the topic
+       fanout. The selected peers should have a score above [publish_threshold]
+       and should not be direct peers (and should be subscribed to the topic).
+    *)
+    let maintain_fanout =
       let open Monad.Syntax in
-      let*! fanout in
+      let*! connections in
+      let*! scores in
+      let*! rng in
+      let*! degree_optimal in
+      let*! publish_threshold in
       let*! fanout_ttl in
-      let current = Time.now () in
-      let fanout =
+
+      let expire_fanout =
+        let current = Time.now () in
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/5184
            Optimize by having a min and a max last published time to avoid
            traversing the map when not needed? *)
-        Topic.Map.filter
-          (fun _topic {last_published_time; peers = _} ->
+        Topic.Map.filter (fun _topic {last_published_time; peers = _} ->
             Time.(add last_published_time fanout_ttl >= current))
-          fanout
       in
-      set_fanout fanout
+
+      let maintain_topic_fanout topic {peers; _} (to_add, to_remove) =
+        (* Check whether our peers are still in the topic and have a score
+           above the publish threshold *)
+        let peers_to_keep, peers_to_remove =
+          Peer.Set.fold
+            (fun peer acc ->
+              match Peer.Map.find peer connections with
+              | None ->
+                  (* impossible, given the global invariants on the state *)
+                  assert false
+              | Some connection ->
+                  let score =
+                    get_scores_score ~default:Score.zero scores peer
+                  in
+                  if
+                    Topic.Set.mem topic connection.topics
+                    && Compare.Float.(Score.float score >= publish_threshold)
+                  then acc
+                  else
+                    let peers_to_keep, peers_to_remove = acc in
+                    (Peer.Set.remove peer peers_to_keep, peer :: peers_to_remove))
+            peers
+            (peers, [])
+        in
+        let to_remove = (topic, peers_to_remove) :: to_remove in
+
+        (* Do we need more peers? *)
+        let num_peers = Peer.Set.cardinal peers_to_keep in
+        if num_peers < degree_optimal then
+          let ineed = degree_optimal - num_peers in
+          (* Filter our current and direct peers and peers with score above
+             the publish threshold *)
+          let filter peer connection score =
+            let in_fanout = Peer.Set.mem peer peers_to_keep in
+            (not in_fanout) && (not connection.direct)
+            && Compare.Float.(score |> Score.float >= publish_threshold)
+          in
+          let new_peers =
+            select_connections_peers
+              connections
+              scores
+              rng
+              topic
+              ~filter
+              ~max:ineed
+          in
+          let to_add = (topic, new_peers) :: to_add in
+          (to_add, to_remove)
+        else (to_add, to_remove)
+      in
+
+      let*! fanout in
+      (* Expire fanout for topics we haven't published to in a while. *)
+      let fanout = expire_fanout fanout in
+      let to_add, to_remove =
+        Topic.Map.fold maintain_topic_fanout fanout ([], [])
+      in
+      (* Update the fanout map. *)
+      update_fanout fanout ~to_add ~to_remove
 
     let handle =
       let open Monad.Syntax in
@@ -1269,12 +1581,9 @@ module Make (C : AUTOMATON_CONFIG) :
          [degree_optimal]. *)
       let* to_graft, to_prune, noPX_peers = maintain_mesh in
 
-      (* Expire fanout for topics we haven't published to in a while *)
-      let* () = expire_fanout in
-
-      (* TODO: https://gitlab.com/tezos/tezos/-/issues/5066
-         Maintain our fanout for topics we are publishing to, but we have not
+      (* Maintain our fanout for topics we are publishing to, but we have not
          joined. *)
+      let* () = maintain_fanout in
 
       (* Advance the message history sliding window. *)
       let*! message_cache in
@@ -1289,20 +1598,21 @@ module Make (C : AUTOMATON_CONFIG) :
     let handle ~direct ~outbound peer : [`Add_peer] output Monad.t =
       let open Monad.Syntax in
       let*! connections in
+      let*! scores in
       match Peer.Map.find peer connections with
       | None ->
-          let connection =
-            {
-              direct;
-              score = Score.zero;
-              backoff = Topic.Map.empty;
-              topics = Topic.Set.empty;
-              outbound;
-              expire = None;
-            }
-          in
+          let connection = {direct; topics = Topic.Set.empty; outbound} in
           let connections = Peer.Map.add peer connection connections in
+          let scores =
+            Peer.Map.update
+              peer
+              (function
+                | None -> Some {score = Score.zero; peer_status = Connected}
+                | Some score -> Some {score with peer_status = Connected})
+              scores
+          in
           let* () = set_connections connections in
+          let* () = set_scores scores in
           return Peer_added
       | Some _ -> return Peer_already_known
   end
@@ -1324,25 +1634,120 @@ module Make (C : AUTOMATON_CONFIG) :
           fanout
       in
       let* () = set_fanout fanout in
-      let*! connections in
       let*! retain_duration in
-      let connections =
+      let*! scores in
+      let*! connections in
+      let* () = Peer.Map.remove peer connections |> set_connections in
+      let* () =
         Peer.Map.update
           peer
           (function
-            | None -> None
-            | Some connection ->
-                let now = Time.now () in
-                let expire = Some (Time.add now retain_duration) in
-                Some {connection with expire})
-          connections
+            | None ->
+                (* This should not happen (global invariant). *)
+                None
+            | Some score ->
+                if Score.(score.score > zero) then
+                  (* We only retain non-positive scores to
+                     dissuade attacks on the score function. *)
+                  None
+                else
+                  let now = Time.now () in
+                  let at = Time.add now retain_duration in
+                  let score =
+                    {score with peer_status = Disconnected {expires = at}}
+                  in
+                  Some score)
+          scores
+        |> set_scores
       in
-      let* () = set_connections connections in
       Removing_peer |> return
   end
 
   let remove_peer : remove_peer -> [`Remove_peer] output Monad.t =
    fun {peer} -> Remove_peer.handle peer
+
+  let select_px_peers state ~peer_to_prune topic ~noPX_peers =
+    let do_px = do_px state in
+    let peers_to_px = peers_to_px state in
+    let filter peer _conn score =
+      (not (Peer.equal peer_to_prune peer)) && Score.(score >= zero)
+    in
+    if do_px && not (Peer.Set.mem peer_to_prune noPX_peers) then
+      select_connections_peers
+        state.connections
+        state.scores
+        state.rng
+        topic
+        ~filter
+        ~max:peers_to_px
+    else []
+
+  let select_gossip_messages state =
+    let rng = state.rng in
+    let select_gossip_for_peer message_ids =
+      (* We shuffle the message ids so that we emit a different set for each
+         peer. *)
+      (* TODO: https://gitlab.com/tezos/tezos/-/issues/5396
+         Can this be optimized? *)
+      message_ids |> List.shuffle ~rng
+      |> List.take_n state.limits.max_sent_iwant_per_heartbeat
+    in
+    let select_gossip_for_topic topic excluded_peers =
+      let message_ids =
+        Message_cache.get_message_ids_to_gossip topic state.message_cache
+      in
+      if message_ids = [] then []
+      else
+        (* We collect the peers with a score above [gossip_threshold] that are not
+           in the excluded set and are not direct peers. *)
+        let filter peer {direct; _} score =
+          (not direct)
+          && Compare.Float.(
+               score |> Score.float >= state.limits.gossip_threshold)
+          && not (Peer.Set.mem peer excluded_peers)
+        in
+
+        (* We first select all peers satisfying the criterion and then we see if
+           we have too many. *)
+        let peers =
+          select_connections_peers
+            state.connections
+            state.scores
+            rng
+            topic
+            ~filter
+            ~max:Int.max_int
+        in
+        let num_peers = List.length peers in
+        let target_num =
+          max
+            state.limits.degree_lazy
+            (int_of_float
+               (state.limits.gossip_factor *. float_of_int num_peers))
+        in
+        let selected_peers = List.take_n target_num peers in
+
+        (* Prepare the IHave gossip to the selected peers. *)
+        List.fold_left
+          (fun messages peer ->
+            let message_ids = select_gossip_for_peer message_ids in
+            {peer; topic; message_ids} :: messages)
+          []
+          selected_peers
+    in
+
+    (* Prepare the IHave gossip for each topic in the mesh or fanout maps. Peers
+       in the mesh/fanout are excluded from gossip (because we send full
+       messages to them). *)
+    let add_gossip_for_topic topic peers gossip_msgs =
+      let new_msgs = select_gossip_for_topic topic peers in
+      List.rev_append new_msgs gossip_msgs
+    in
+
+    Topic.Map.fold add_gossip_for_topic state.mesh []
+    |> Topic.Map.fold
+         (fun topic {peers; _} -> add_gossip_for_topic topic peers)
+         state.fanout
 
   (* Helpers. *)
 
@@ -1444,9 +1849,15 @@ module Make (C : AUTOMATON_CONFIG) :
       topics : Topic.Set.t;
       direct : bool;
       outbound : bool;
-      backoff : time Topic.Map.t;
+    }
+
+    type nonrec peer_status = peer_status =
+      | Connected
+      | Disconnected of {expires : Time.t}
+
+    type nonrec peer_score = peer_score = {
       score : Score.t;
-      expire : time option;
+      peer_status : peer_status;
     }
 
     type nonrec fanout_peers = fanout_peers = {
@@ -1459,11 +1870,13 @@ module Make (C : AUTOMATON_CONFIG) :
     type view = state = {
       limits : limits;
       parameters : parameters;
-      connections : connections;
+      connections : connection Peer.Map.t;
+      scores : peer_score Peer.Map.t;
       ihave_per_heartbeat : int Peer.Map.t;
       iwant_per_heartbeat : int Peer.Map.t;
       mesh : Peer.Set.t Topic.Map.t;
       fanout : fanout_peers Topic.Map.t;
+      backoff : time Peer.Map.t Topic.Map.t;
       seen_messages : Message_id.Set.t;
       message_cache : Message_cache.t;
       rng : Random.State.t;
@@ -1471,6 +1884,34 @@ module Make (C : AUTOMATON_CONFIG) :
     }
 
     let view state = state
+
+    type connected_peers_filter =
+      | Direct
+      | Subscribed_to of Topic.t
+      | Score_above of {threshold : float}
+    (* Add other cases here if needed. *)
+
+    let connected_peers_filter _peer connection score = function
+      | Direct -> connection.direct
+      | Subscribed_to topic -> Topic.Set.mem topic connection.topics
+      | Score_above {threshold} ->
+          Compare.Float.(Score.float score >= threshold)
+
+    let get_connected_peers =
+      let rec filter_rec peer connection score = function
+        | [] -> true
+        | filter :: filters ->
+            connected_peers_filter peer connection score filter
+            && filter_rec peer connection score filters
+      in
+      fun ?(filters = []) view ->
+        Peer.Map.fold
+          (fun peer connection acc ->
+            let score = get_score ~default:Score.zero peer view in
+            if filter_rec peer connection score filters then peer :: acc
+            else acc)
+          view.connections
+          []
 
     let get_peers_in_topic_mesh topic state =
       match Topic.Map.find topic state.mesh with
@@ -1482,13 +1923,16 @@ module Make (C : AUTOMATON_CONFIG) :
       | None -> []
       | Some connection -> Topic.Set.elements connection.topics
 
+    let get_our_topics state =
+      Topic.Map.fold (fun topic _peers acc -> topic :: acc) state.mesh []
+
     let get_fanout_peers topic state =
       match Topic.Map.find topic state.fanout with
       | None -> []
       | Some fanout_peers -> Peer.Set.elements fanout_peers.peers
 
-    let connections state = state.connections
-
     let limits state = state.limits
+
+    let has_joined topic {mesh; _} = Topic.Map.mem topic mesh
   end
 end

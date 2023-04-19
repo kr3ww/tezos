@@ -25,6 +25,10 @@
 
 open Protocol.Alpha_context
 
+let make_id id = String.concat "." [Protocol.name; id]
+
+let register_error_kind ~id = register_error_kind ~id:(make_id id)
+
 type error +=
   | Cannot_produce_proof of Sc_rollup.Inbox.t * Raw_level.t
   | Missing_mode_operators of {mode : string; missing_operators : string list}
@@ -43,10 +47,17 @@ type error +=
       layer1_inbox : Sc_rollup.Inbox.t;
       inbox : Sc_rollup.Inbox.t;
     }
+  | Unexpected_rollup of {
+      rollup_address : Sc_rollup.Address.t;
+      saved_address : Sc_rollup.Address.t;
+    }
   | Missing_PVM_state of Block_hash.t * Int32.t
   | Cannot_checkout_context of Block_hash.t * Sc_rollup_context_hash.t option
   | No_batcher
   | No_publisher
+  | Refutation_player_failed_to_start
+  | No_refutation_coordinator
+  | Could_not_acquire_lock of string
 
 type error += Lost_game of Protocol.Alpha_context.Sc_rollup.Game.game_result
 
@@ -206,6 +217,31 @@ let () =
     (fun (layer1_inbox, inbox) -> Inconsistent_inbox {layer1_inbox; inbox}) ;
 
   register_error_kind
+    ~id:"sc_rollup.node.unexpected_rollup"
+    ~title:"Unexpected rollup for rollup node"
+    ~description:"This rollup node is already set up for another rollup."
+    ~pp:(fun ppf (rollup_address, saved_address) ->
+      Format.fprintf
+        ppf
+        "This rollup node was already set up for rollup %a, it cannot be run \
+         for a different rollup %a."
+        Sc_rollup.Address.pp
+        saved_address
+        Sc_rollup.Address.pp
+        rollup_address)
+    `Permanent
+    Data_encoding.(
+      obj2
+        (req "rollup_address" Sc_rollup.Address.encoding)
+        (req "saved_address" Sc_rollup.Address.encoding))
+    (function
+      | Unexpected_rollup {rollup_address; saved_address} ->
+          Some (rollup_address, saved_address)
+      | _ -> None)
+    (fun (rollup_address, saved_address) ->
+      Unexpected_rollup {rollup_address; saved_address}) ;
+
+  register_error_kind
     `Permanent
     ~id:"internal.missing_pvm_state"
     ~title:"Internal error: Missing PVM state"
@@ -288,4 +324,42 @@ let () =
     `Permanent
     Data_encoding.unit
     (function No_publisher -> Some () | _ -> None)
-    (fun () -> No_publisher)
+    (fun () -> No_publisher) ;
+
+  register_error_kind
+    ~id:"sc_rollup.node.no_refutation_coordinator"
+    ~title:"No refutation coordinator for this node"
+    ~description:"This node does not have a refutation game coordinator"
+    ~pp:(fun ppf () ->
+      Format.fprintf ppf "This node does not have a refutation game coordinator")
+    `Permanent
+    Data_encoding.unit
+    (function No_refutation_coordinator -> Some () | _ -> None)
+    (fun () -> No_refutation_coordinator) ;
+
+  register_error_kind
+    ~id:"sc_rollup.node.no_refutation_player"
+    ~title:"A refutation player failed to start"
+    ~description:"A refutation player failed to start"
+    ~pp:(fun ppf () ->
+      Format.fprintf ppf "A refutation player failed to start.")
+    `Permanent
+    Data_encoding.unit
+    (function Refutation_player_failed_to_start -> Some () | _ -> None)
+    (fun () -> Refutation_player_failed_to_start) ;
+
+  register_error_kind
+    `Permanent
+    ~id:"could_not_acquire_lock"
+    ~title:"Could not acquire lock on data dir"
+    ~description:"Could not acquire lock on data dir."
+    ~pp:(fun ppf f ->
+      Format.fprintf
+        ppf
+        "Could not acquire lock on data directory, another rollup node may \
+         already be running with this data. If this is not the case, consider \
+         removing manually the file %S"
+        f)
+    Data_encoding.(obj1 (req "lock_file" string))
+    (function Could_not_acquire_lock f -> Some f | _ -> None)
+    (fun f -> Could_not_acquire_lock f)

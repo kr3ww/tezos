@@ -81,13 +81,8 @@ let register_protocol_migration_tests () =
   Voting.register
     ~from_protocol:migrate_to
     ~to_protocol:Demo
-    ~loser_protocols:[migrate_from]
-
-(* Tests related to one-off protocol migrations used in the past. *)
-let register_older_protocol_migration_tests () =
-  Iticket_migration.register
-    ~migrate_from:Protocol.Lima
-    ~migrate_to:Protocol.Mumbai
+    ~loser_protocols:[migrate_from] ;
+  Sc_rollup.register_migration ~migrate_from:Protocol.Mumbai ~migrate_to
 
 (* Register tests that use [Protocol.register_test] and for which we rely on
    [?supports] to decide which protocols the tests should run on.
@@ -109,7 +104,7 @@ let register_protocol_tests_that_use_supports_correctly () =
   Big_map_all.register ~protocols ;
   Big_map_arity.register ~protocols ;
   Bootstrap.register ~protocols ;
-  Cache_cache.register protocols ;
+  Cache_cache.register ~protocols ;
   Client_commands.register ~protocols ;
   Client_config.register ~protocols ;
   Client_fa12.register ~protocols ;
@@ -139,7 +134,6 @@ let register_protocol_tests_that_use_supports_correctly () =
   Forge.register ~protocols ;
   Fork.register ~protocols ;
   Gas_bound.register ~protocols ;
-  Ghostnet_dictator_migration.register ~protocols ;
   Global_constants.register ~protocols ;
   Large_metadata.register ~protocols ;
   Light.register ~protocols ;
@@ -190,7 +184,6 @@ let register_protocol_tests_that_use_supports_correctly () =
   Testnet_dictator.register ~protocols ;
   Transfer.register ~protocols ;
   Tickets.register ~protocols ;
-  Timelock.register ~protocols ;
   Tzip4_view.register ~protocols ;
   Used_paid_storage_spaces.register ~protocols ;
   Vdf_test.register ~protocols
@@ -215,16 +208,16 @@ let register_protocol_specific_because_regression_tests () =
   Snoop_codegen.register ~protocols:[Alpha] ;
   Test_contract_bls12_381.register ~protocols:[Mumbai; Alpha] ;
   Ticket_receipt_and_rpc.register ~protocols:[Mumbai; Alpha] ;
-  Tx_rollup.register ~protocols:[Lima] ;
-  Tx_rollup_l2_node.register ~protocols:[Lima] ;
+  Timelock.register ~protocols:[Alpha] ;
+  Timelock_disabled.register ~protocols:[Mumbai] ;
   Views.register [Mumbai; Alpha] ;
   Zk_rollup.register ~protocols:[Mumbai; Alpha]
 
 let () =
   register_protocol_independent_tests () ;
   register_protocol_migration_tests () ;
-  register_older_protocol_migration_tests () ;
   register_protocol_tests_that_use_supports_correctly () ;
   register_protocol_specific_because_regression_tests () ;
+  Tezos_scoru_wasm_regressions.register () ;
   (* Test.run () should be the last statement, don't register afterwards! *)
   Test.run ()

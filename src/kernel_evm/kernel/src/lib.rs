@@ -22,8 +22,8 @@ mod storage;
 pub fn stage_one<Host: Runtime>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
-) -> Queue {
-    let queue = fetch(host, smart_rollup_address);
+) -> Result<Queue, Error> {
+    let queue = fetch(host, smart_rollup_address)?;
 
     for (i, blueprint) in queue.proposals.iter().enumerate() {
         debug_msg!(
@@ -34,7 +34,7 @@ pub fn stage_one<Host: Runtime>(
         );
     }
 
-    queue
+    Ok(queue)
 }
 
 pub fn stage_two<Host: Runtime>(host: &mut Host, queue: Queue) -> Result<(), Error> {
@@ -65,48 +65,36 @@ fn retrieve_smart_rollup_address<Host: Runtime>(
     match read_smart_rollup_address(host) {
         Ok(smart_rollup_address) => Ok(smart_rollup_address),
         Err(_) => {
-            let rollup_metadata = Runtime::reveal_metadata(host).map_err(|_| {
-                debug_msg!(host, "Error while storing the transactions receipts.");
-                Error::Generic
-            })?;
+            let rollup_metadata = Runtime::reveal_metadata(host)?;
             let address = rollup_metadata.raw_rollup_address;
-            store_smart_rollup_address(host, &address).map_err(|_| {
-                debug_msg!(host, "Error while storing the smart rollup's address.");
-                Error::Generic
-            })?;
+            store_smart_rollup_address(host, &address)?;
             Ok(address)
         }
     }
 }
 
 fn genesis_initialisation<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
-    let block_path = storage::block_path(0).map_err(|_| {
-        debug_msg!(host, "Error while retrieving genesis block's path.");
-        Error::Generic
-    })?;
+    let block_path = storage::block_path(0)?;
     match Runtime::store_has(host, &block_path) {
         Ok(Some(_)) => Ok(()),
         _ => genesis::init_block(host),
     }
 }
 
-pub fn main<Host: Runtime>(host: &mut Host) {
-    let smart_rollup_address = match retrieve_smart_rollup_address(host) {
-        Ok(smart_rollup_address) => smart_rollup_address,
-        Err(_) => {
-            panic!("Error while retrieving smart rollup's address: stopping the daemon.")
-        }
-    };
+pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+    let smart_rollup_address = retrieve_smart_rollup_address(host)?;
+    genesis_initialisation(host)?;
 
-    if genesis_initialisation(host).is_err() {
-        panic!("Error while initializing block genesis: stopping the daemon.")
-    }
+    let queue = stage_one(host, smart_rollup_address)?;
 
-    let queue = stage_one(host, smart_rollup_address);
+    stage_two(host, queue)
+}
 
-    if stage_two(host, queue).is_err() {
-        panic!("Error during stage two: stopping the daemon.")
+pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
+    match main(host) {
+        Ok(()) => (),
+        Err(e) => panic!("Kernel loop failed: {:?}", e),
     }
 }
 
-kernel_entry!(main);
+kernel_entry!(kernel_loop);

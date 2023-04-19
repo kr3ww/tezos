@@ -72,6 +72,11 @@
 
     {3 Special considerations}
 
+    Because they traverse the list from right-to-left, the {!fold_right2}
+    function and all its variants fail with [when_different_lengths] before any
+    of the processing starts. Whilst this is still within the fail-early
+    behaviour, it may be surprising enough that it requires mentioning here.
+
     Because they may return early, {!for_all2} and {!exists2} and all their
     variants may return [Ok _] even though the arguments have different lengths.
 *)

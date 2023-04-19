@@ -27,7 +27,8 @@
 (** Testing
     -------
     Component:    PBT for the SCORU refutation game
-    Invocation:   dune exec src/proto_alpha/lib_protocol/test/pbt/main.exe
+    Invocation:   dune exec src/proto_alpha/lib_protocol/test/pbt/main.exe \
+                  -- --file test_refutation_game.ml
     Subject:      SCORU refutation game
 *)
 open Protocol
@@ -1069,6 +1070,7 @@ module Player_client = struct
     let payloads_histories = Payloads_histories.empty in
     WithExceptions.Result.get_ok ~loc:__LOC__
     @@ Sc_rollup_helpers.Node_inbox.fill_inbox
+         ~inbox_creation_level:Raw_level.root
          {inbox; history; payloads_histories}
          list_of_messages
 
@@ -1801,4 +1803,4 @@ let tests =
 
 let tests = [tests; Dissection.tests]
 
-let () = Alcotest.run (Protocol.name ^ ": Refutation_game") tests
+let () = Alcotest.run ~__FILE__ (Protocol.name ^ ": Refutation_game") tests

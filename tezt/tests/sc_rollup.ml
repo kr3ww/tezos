@@ -41,8 +41,8 @@ open Sc_rollup_helpers
 *)
 
 let default_wasm_pvm_revision = function
-  | Protocol.Alpha -> "2.0.0-r1"
-  | Protocol.Lima | Protocol.Mumbai -> "2.0.0"
+  | Protocol.Nairobi | Protocol.Alpha -> "2.0.0-r1"
+  | Protocol.Mumbai -> "2.0.0"
 
 let assert_some_client_command cmd ~__LOC__ ?hooks client =
   let*! v_opt = cmd ?hooks client in
@@ -144,6 +144,26 @@ let get_sc_rollup_constants client =
       timeout_period_in_blocks;
     }
 
+let originate_forward_smart_contract ?(src = Constant.bootstrap1.alias) client
+    protocol =
+  (* Originate forwarder contract to send internal messages to rollup *)
+  let* alias, contract_id =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src
+      ~init:"Unit"
+      ~burn_cap:Tez.(of_int 1)
+      client
+      ["mini_scenarios"; "sc_rollup_forward"]
+      protocol
+  in
+  let* () = Client.bake_for_and_wait client in
+  Log.info
+    "The forwarder %s (%s) contract was successfully originated"
+    alias
+    contract_id ;
+  return contract_id
+
 (* List of scoru errors messages used in tests below. *)
 
 let commit_too_recent =
@@ -226,7 +246,7 @@ let wait_for_computed_dissection sc_node =
 *)
 let setup_rollup ~protocol ~kind ?hooks ?(mode = Sc_rollup_node.Operator)
     ?boot_sector ?(parameters_ty = "string")
-    ?(operator = Constant.bootstrap1.alias) tezos_node tezos_client =
+    ?(operator = Constant.bootstrap1.alias) ?data_dir tezos_node tezos_client =
   let* sc_rollup =
     originate_sc_rollup
       ?hooks
@@ -241,10 +261,10 @@ let setup_rollup ~protocol ~kind ?hooks ?(mode = Sc_rollup_node.Operator)
       ~protocol
       mode
       tezos_node
+      ?data_dir
       ~base_dir:(Client.base_dir tezos_client)
       ~default_operator:operator
   in
-  let* _filename = Sc_rollup_node.config_init sc_rollup_node sc_rollup in
   let rollup_client = Sc_rollup_client.create ~protocol sc_rollup_node in
   return (sc_rollup_node, rollup_client, sc_rollup)
 
@@ -272,6 +292,38 @@ let test_l1_scenario ?regression ?hooks ~kind ?boot_sector ?commitment_period
     originate_sc_rollup ?hooks ~kind ?boot_sector ~src tezos_client
   in
   scenario sc_rollup tezos_node tezos_client
+
+let test_l1_migration_scenario ?parameters_ty ?(src = Constant.bootstrap1.alias)
+    ?variant ?(tags = []) ~kind ~migrate_from ~migrate_to ~scenario_prior
+    ~scenario_after ~description () =
+  let tags = kind :: "migration" :: tags in
+  Test.register
+    ~__FILE__
+    ~tags
+    ~title:(format_title_scenario kind {variant; tags; description})
+  @@ fun () ->
+  let* tezos_node, tezos_client =
+    setup_l1 ~commitment_period:10 ~challenge_window:10 ~timeout:10 migrate_from
+  in
+  let* sc_rollup = originate_sc_rollup ?parameters_ty ~kind ~src tezos_client in
+  let* prior_res = scenario_prior tezos_client ~sc_rollup in
+  let current_level = Node.get_level tezos_node in
+  let migration_level = current_level + 1 in
+  let* () = Node.terminate tezos_node in
+  let patch_config =
+    Node.Config_file.set_sandbox_network_with_user_activated_upgrades
+      [(migration_level, migrate_to)]
+  in
+  let nodes_args =
+    Node.[Synchronisation_threshold 0; History_mode Archive; No_bootstrap_peers]
+  in
+  let* () = Node.run ~patch_config tezos_node nodes_args in
+  let* () = Node.wait_for_ready tezos_node in
+  let* () =
+    repeat migration_level (fun () -> Client.bake_for_and_wait tezos_client)
+  in
+  let* () = scenario_after tezos_client ~sc_rollup prior_res in
+  unit
 
 let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
     ?commitment_period ?(parameters_ty = "string") ?challenge_window ?timeout
@@ -319,17 +371,6 @@ let commitment_info_first_published_at_level
     (commitment_info : Sc_rollup_client.commitment_info) =
   commitment_info.first_published_at_level
 
-let last_cemented_commitment_hash_with_level ~sc_rollup client =
-  let* json =
-    RPC.Client.call client
-    @@ RPC
-       .get_chain_block_context_smart_rollups_smart_rollup_last_cemented_commitment_hash_with_level
-         sc_rollup
-  in
-  let hash = JSON.(json |-> "hash" |> as_string) in
-  let level = JSON.(json |-> "level" |> as_int) in
-  return (hash, level)
-
 let get_staked_on_commitment ~sc_rollup ~staker client =
   let* json =
     RPC.Client.call client
@@ -342,7 +383,8 @@ let get_staked_on_commitment ~sc_rollup ~staker client =
   | Some hash -> return hash
   | None -> failwith (Format.sprintf "hash is missing %s" __LOC__)
 
-let cement_commitment ?(src = "bootstrap1") ?fail ~sc_rollup ~hash client =
+let cement_commitment ?(src = Constant.bootstrap1.alias) ?fail ~sc_rollup ~hash
+    client =
   let p =
     Client.Sc_rollup.cement_commitment ~hooks ~dst:sc_rollup ~src ~hash client
   in
@@ -404,18 +446,61 @@ let test_rollup_node_configuration ~kind =
     {
       variant = None;
       tags = ["configuration"];
-      description = "configuration of a smart rollup node specify the rpc port";
+      description = "configuration of a smart rollup node is robust";
     }
     ~kind
-  @@ fun _protocol
-             rollup_node
-             _rollup_client
-             _sc_rollup
-             _tezos_node
-             _tezos_client ->
+  @@ fun protocol rollup_node _rollup_client sc_rollup tezos_node tezos_client
+    ->
+  let* _filename = Sc_rollup_node.config_init rollup_node sc_rollup in
   let config = Sc_rollup_node.Config_file.read rollup_node in
   let _rpc_port = JSON.(config |-> "rpc-port" |> as_int) in
-  unit
+  let data_dir = Sc_rollup_node.data_dir rollup_node in
+  Log.info "Check that config cannot be overwritten" ;
+  let p = Sc_rollup_node.spawn_config_init rollup_node sc_rollup in
+  let* () =
+    Process.check_error
+      p
+      ~exit_code:1
+      ~msg:(rex "Configuration file \".*\" already exists")
+  in
+  (* Corrupt config file manually *)
+  let config_file = Sc_rollup_node.Config_file.filename rollup_node in
+  let out_chan = open_out config_file in
+  (try
+     output_string out_chan "corrupted" ;
+     close_out out_chan
+   with _ -> close_out out_chan) ;
+  (* Overwrite configuration *)
+  Log.info "Check that config can be overwritten with --force" ;
+  let* (_ : string) =
+    Sc_rollup_node.config_init ~force:true rollup_node sc_rollup
+  in
+  let config = Sc_rollup_node.Config_file.read rollup_node in
+  let rpc_port = JSON.(config |-> "rpc-port" |> as_int) in
+  Check.((rpc_port = Sc_rollup_node.rpc_port rollup_node) int)
+    ~error_msg:"Read %L from overwritten config but expected %R." ;
+  Log.info "Check that rollup node cannot be used for annother rollup" ;
+  (* Run the rollup node to initialize store and context *)
+  let* () = Sc_rollup_node.run rollup_node sc_rollup [] in
+  let* () = Sc_rollup_node.terminate rollup_node in
+  (* Run a rollup node in the same data_dir, but for a different rollup *)
+  let* other_rollup_node, _rollup_client, other_sc_rollup =
+    setup_rollup ~protocol ~kind tezos_node tezos_client ~data_dir
+  in
+  let expect_failure () =
+    match Sc_rollup_node.process other_rollup_node with
+    | None -> unit
+    | Some p ->
+        Process.check_error
+          ~exit_code:1
+          ~msg:(rex "This rollup node was already set up for rollup")
+          p
+  in
+  let run_promise =
+    let* () = Sc_rollup_node.run other_rollup_node other_sc_rollup [] in
+    Test.fail "Node for other rollup in same dir run without errors"
+  in
+  Lwt.choose [run_promise; expect_failure ()]
 
 (* Launching a rollup node
    -----------------------
@@ -435,7 +520,9 @@ let test_rollup_node_running ~kind =
     ->
   let metrics_port = string_of_int (Port.fresh ()) in
   let metrics_addr = "localhost:" ^ metrics_port in
-  let* () = Sc_rollup_node.run rollup_node ["--metrics-addr"; metrics_addr] in
+  let* () =
+    Sc_rollup_node.run rollup_node sc_rollup ["--metrics-addr"; metrics_addr]
+  in
   let* sc_rollup_from_rpc =
     sc_rollup_node_rpc rollup_node "global/smart_rollup_address"
   in
@@ -647,6 +734,23 @@ let get_inbox_from_sc_rollup_node sc_rollup_node =
   let* inbox = sc_rollup_node_rpc sc_rollup_node "global/block/head/inbox" in
   parse_inbox inbox
 
+(** Configure the rollup node to pay more fees for its refute operations. *)
+let prioritize_refute_operations sc_rollup_node =
+  Log.info
+    "Prioritize refutation operations for rollup node %s"
+    (Sc_rollup_node.name sc_rollup_node) ;
+  Sc_rollup_node.Config_file.update sc_rollup_node @@ fun config ->
+  let open JSON in
+  update
+    "fee-parameters"
+    (update "refute"
+    @@ put
+         ( "minimal-nanotez-per-gas-unit",
+           JSON.annotate
+             ~origin:"higher-priority"
+             (`A [`String "200"; `String "1"]) ))
+    config
+
 (* Synchronizing the inbox in the rollup node
    ------------------------------------------
 
@@ -681,21 +785,21 @@ let test_rollup_inbox_of_rollup_node ?(extra_tags = []) ~variant scenario ~kind
          (tuple2 json int)
          ~error_msg:"expected value %R, got %L")
 
-let basic_scenario sc_rollup_node _rollup_client _sc_rollup _node client =
+let basic_scenario sc_rollup_node _rollup_client sc_rollup _node client =
   let num_messages = 2 in
   let expected_level =
     (* We start at level 2 and each message also bakes a block. With 2 messages being sent, we
        must end up at level 4. *)
     4
   in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* () = send_messages num_messages client in
   let* _ =
     Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node expected_level
   in
   unit
 
-let sc_rollup_node_stops_scenario sc_rollup_node _rollup_client _sc_rollup _node
+let sc_rollup_node_stops_scenario sc_rollup_node _rollup_client sc_rollup _node
     client =
   let num_messages = 2 in
   let expected_level =
@@ -703,22 +807,22 @@ let sc_rollup_node_stops_scenario sc_rollup_node _rollup_client _sc_rollup _node
        must end up at level 6. *)
     6
   in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* () = send_messages num_messages client in
   let* () = Sc_rollup_node.terminate sc_rollup_node in
   let* () = send_messages num_messages client in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* _ =
     Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node expected_level
   in
   unit
 
-let sc_rollup_node_disconnects_scenario sc_rollup_node _rollup_client _sc_rollup
+let sc_rollup_node_disconnects_scenario sc_rollup_node _rollup_client sc_rollup
     node client =
   let num_messages = 2 in
   let level = Node.get_level node in
   Log.info "we are at level %d" level ;
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* () = send_messages num_messages client in
   let* level =
     Sc_rollup_node.wait_for_level sc_rollup_node (Node.get_level node)
@@ -737,7 +841,7 @@ let sc_rollup_node_disconnects_scenario sc_rollup_node _rollup_client _sc_rollup
   in
   unit
 
-let sc_rollup_node_handles_chain_reorg sc_rollup_node _rollup_client _sc_rollup
+let sc_rollup_node_handles_chain_reorg sc_rollup_node _rollup_client sc_rollup
     node client =
   let num_messages = 1 in
   let nodes_args =
@@ -748,7 +852,7 @@ let sc_rollup_node_handles_chain_reorg sc_rollup_node _rollup_client _sc_rollup
   and* () = Client.Admin.trust_address client' ~peer:node in
   let* () = Client.Admin.connect_address client ~peer:node' in
 
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* () = send_messages num_messages client in
   (* Since we start at level 2, sending 1 message (which also bakes a block) must cause the nodes to
      observe level 3. *)
@@ -805,10 +909,49 @@ let bake_levels ?hook n client =
   let* () = match hook with None -> unit | Some hook -> hook i in
   Client.bake_for_and_wait client
 
+(** Bake [at_least] levels.
+    Then continues baking until the rollup node updates the lpc,
+    waiting for the rollup node to catch up to the client's level.
+    Returns the level at which the lpc was updated. *)
+let bake_until_lpc_updated ?hook ?(at_least = 0) ?(timeout = 15.) client
+    sc_rollup_node =
+  let event_level = ref None in
+  let _ =
+    let* lvl =
+      Sc_rollup_node.wait_for sc_rollup_node "sc_rollup_node_lpc_updated.v0"
+      @@ fun json -> JSON.(json |-> "level" |> as_int_opt)
+    in
+    event_level := Some lvl ;
+    unit
+  in
+  let rec bake_loop i =
+    let* () = match hook with None -> unit | Some hook -> hook i in
+    let* () = Client.bake_for_and_wait client in
+    match !event_level with
+    | Some level -> return level
+    | None -> bake_loop (i + 1)
+  in
+  let* () = bake_levels ?hook at_least client in
+  let* updated_level =
+    Lwt.catch
+      (fun () -> Lwt.pick [Lwt_unix.timeout timeout; bake_loop 0])
+      (function
+        | Lwt_unix.Timeout ->
+            Test.fail
+              "Timeout of %f seconds reached when waiting for LPC to be updated"
+              timeout
+        | e -> raise e)
+  in
+  (* Let the sc rollup node catch up *)
+  let* _ = Sc_rollup_node.wait_sync sc_rollup_node ~timeout:3. in
+  return updated_level
+
 (* Rollup node batcher *)
 let sc_rollup_node_batcher sc_rollup_node sc_rollup_client sc_rollup node client
     =
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () =
+    Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
+  in
   Log.info "Sending one message to the batcher" ;
   let msg1 = "3 3 + out" in
   let*! hashes = Sc_rollup_client.inject sc_rollup_client [msg1] in
@@ -910,15 +1053,11 @@ let sc_rollup_node_batcher sc_rollup_node sc_rollup_client sc_rollup node client
   in
   let levels =
     levels_to_commitment + init_level - Node.get_level node
-    + block_finality_time + 1
+    + block_finality_time
   in
   Log.info "Baking %d blocks for commitment of first message" levels ;
-  let* () = bake_levels levels client in
   let* _ =
-    Sc_rollup_node.wait_for_level
-      ~timeout:3.
-      sc_rollup_node
-      (Node.get_level node)
+    bake_until_lpc_updated ~at_least:levels ~timeout:5. client sc_rollup_node
   in
   let*! _msg1, status_msg1 =
     Sc_rollup_client.get_batcher_msg sc_rollup_client msg1_hash
@@ -982,7 +1121,7 @@ let test_rollup_node_boots_into_initial_state ~kind =
          sc_rollup
   in
   let init_level = JSON.(genesis_info |-> "level" |> as_int) in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* level =
     Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
   in
@@ -1028,7 +1167,7 @@ let test_rollup_node_advances_pvm_state ?regression ~title ?boot_sector
          sc_rollup
   in
   let init_level = JSON.(genesis_info |-> "level" |> as_int) in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* level =
     Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
   in
@@ -1038,21 +1177,7 @@ let test_rollup_node_advances_pvm_state ?regression ~title ?boot_sector
   let* level, forwarder =
     if not internal then return (level, None)
     else
-      (* Originate forwarder contract to send internal messages to rollup *)
-      let* _alias, contract_id =
-        Client.originate_contract_at
-          ~amount:Tez.zero
-          ~src:Constant.bootstrap1.alias
-          ~init:"Unit"
-          ~burn_cap:Tez.(of_int 1)
-          client
-          ["mini_scenarios"; "sc_rollup_forward"]
-          protocol
-      in
-      let* () = Client.bake_for_and_wait client in
-      Log.info
-        "The forwarder %s contract was successfully originated"
-        contract_id ;
+      let* contract_id = originate_forward_smart_contract client protocol in
       return (level + 1, Some contract_id)
   in
   (* Called with monotonically increasing [i] *)
@@ -1076,7 +1201,7 @@ let test_rollup_node_advances_pvm_state ?regression ~title ?boot_sector
               ~amount:Tez.zero
               ~giver:Constant.bootstrap1.alias
               ~receiver:forwarder
-              ~arg:(sf "Pair %S 0x%s" sc_rollup message)
+              ~arg:(sf "Pair 0x%s %S" message sc_rollup)
           in
           Client.bake_for_and_wait client
     in
@@ -1249,6 +1374,11 @@ let test_commitment_scenario ?commitment_period ?challenge_window
       description = "rollup node - correct handling of commitments";
     }
 
+let bake_levels ?hook n client =
+  fold n () @@ fun i () ->
+  let* () = match hook with None -> unit | Some hook -> hook i in
+  Client.bake_for_and_wait client
+
 let commitment_stored _protocol sc_rollup_node sc_rollup_client sc_rollup _node
     client =
   (* The rollup is originated at level `init_level`, and it requires
@@ -1270,10 +1400,9 @@ let commitment_stored _protocol sc_rollup_node sc_rollup_client sc_rollup _node
   let* levels_to_commitment =
     get_sc_rollup_commitment_period_in_blocks client
   in
-  let store_commitment_level =
-    init_level + levels_to_commitment + block_finality_time
+  let* () =
+    Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
   in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
   let* level =
     Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
   in
@@ -1297,12 +1426,6 @@ let commitment_stored _protocol sc_rollup_node sc_rollup_client sc_rollup _node
      [init_level + sc_rollup_commitment_period_in_blocks] is
      processed by the rollup node as finalized. *)
   let* () = bake_levels block_finality_time client in
-  let* _ =
-    Sc_rollup_node.wait_for_level
-      ~timeout:3.
-      sc_rollup_node
-      store_commitment_level
-  in
   let* {
          commitment = {inbox_level = stored_inbox_level; _} as stored_commitment;
          hash = _;
@@ -1313,8 +1436,7 @@ let commitment_stored _protocol sc_rollup_node sc_rollup_client sc_rollup _node
     Check.int
     ~error_msg:
       "Commitment has been stored at a level different than expected (%L = %R)" ;
-  (* Bake one level for commitment to be included *)
-  let* () = Client.bake_for_and_wait client in
+  let* _level = bake_until_lpc_updated client sc_rollup_node in
   let*! published_commitment =
     Sc_rollup_client.last_published_commitment ~hooks sc_rollup_client
   in
@@ -1332,7 +1454,7 @@ let mode_publish mode publishes protocol sc_rollup_node sc_rollup_client
   let* () = Client.Admin.trust_address client ~peer:node'
   and* () = Client.Admin.trust_address client' ~peer:node in
   let* () = Client.Admin.connect_address client ~peer:node' in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* levels_to_commitment =
     get_sc_rollup_commitment_period_in_blocks client
   in
@@ -1360,10 +1482,7 @@ let mode_publish mode publishes protocol sc_rollup_node sc_rollup_client
   let sc_rollup_other_client =
     Sc_rollup_client.create ~protocol sc_rollup_other_node
   in
-  let* _configuration_filename =
-    Sc_rollup_node.config_init sc_rollup_other_node sc_rollup
-  in
-  let* () = Sc_rollup_node.run sc_rollup_other_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_other_node sc_rollup [] in
   let* _level = Sc_rollup_node.wait_for_level sc_rollup_other_node level in
   Log.info "Other rollup node synchronized." ;
   let* () = send_messages levels_to_commitment client in
@@ -1419,7 +1538,7 @@ let commitment_not_published_if_non_final _protocol sc_rollup_node
   in
   let levels_to_finalize = block_finality_time - 1 in
   let store_commitment_level = init_level + levels_to_commitment in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* level =
     Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
   in
@@ -1461,7 +1580,7 @@ let commitment_not_published_if_non_final _protocol sc_rollup_node
   unit
 
 let commitments_messages_reset kind _protocol sc_rollup_node sc_rollup_client
-    sc_rollup node client =
+    sc_rollup _node client =
   (* For `sc_rollup_commitment_period_in_blocks` levels after the sc rollup
      origination, i messages are sent to the rollup, for a total of
      `sc_rollup_commitment_period_in_blocks *
@@ -1483,7 +1602,9 @@ let commitments_messages_reset kind _protocol sc_rollup_node sc_rollup_client
   let* levels_to_commitment =
     get_sc_rollup_commitment_period_in_blocks client
   in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () =
+    Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
+  in
   let* level =
     Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
   in
@@ -1505,12 +1626,6 @@ let commitments_messages_reset kind _protocol sc_rollup_node sc_rollup_client
      rollup node.
   *)
   let* () = bake_levels (levels_to_commitment + block_finality_time) client in
-  let* _ =
-    Sc_rollup_node.wait_for_level
-      ~timeout:3.
-      sc_rollup_node
-      (init_level + (2 * levels_to_commitment) + block_finality_time)
-  in
   let* {
          commitment =
            {
@@ -1543,8 +1658,7 @@ let commitments_messages_reset kind _protocol sc_rollup_node sc_rollup_client
      ~error_msg:
        "Number of ticks processed by commitment is different from the number \
         of ticks expected (%L = %R)") ;
-  let* () = Client.bake_for_and_wait client in
-  let* _ = Sc_rollup_node.wait_for_level sc_rollup_node (Node.get_level node) in
+  let* _level = bake_until_lpc_updated client sc_rollup_node in
   let*! published_commitment =
     Sc_rollup_client.last_published_commitment ~hooks sc_rollup_client
   in
@@ -1581,12 +1695,9 @@ let commitment_stored_robust_to_failures protocol sc_rollup_node
       ~base_dir:(Client.base_dir client')
       ~default_operator:bootstrap2_key
   in
-  let* _configuration_filename =
-    Sc_rollup_node.config_init sc_rollup_node' sc_rollup
-  in
   let sc_rollup_client' = Sc_rollup_client.create ~protocol sc_rollup_node' in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
-  let* () = Sc_rollup_node.run sc_rollup_node' [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
+  let* () = Sc_rollup_node.run sc_rollup_node' sc_rollup [] in
   let* level =
     Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
   in
@@ -1616,11 +1727,11 @@ let commitment_stored_robust_to_failures protocol sc_rollup_node
       level_before_storing_commitment
   in
   let* () = Sc_rollup_node.terminate sc_rollup_node' in
-  let* () = Sc_rollup_node.run sc_rollup_node' [] in
+  let* () = Sc_rollup_node.run sc_rollup_node' sc_rollup [] in
   let* () = Client.bake_for_and_wait client in
   let* () = Sc_rollup_node.terminate sc_rollup_node' in
   let* () = Client.bake_for_and_wait client in
-  let* () = Sc_rollup_node.run sc_rollup_node' [] in
+  let* () = Sc_rollup_node.run sc_rollup_node' sc_rollup [] in
   let* level_commitment_is_stored =
     Sc_rollup_node.wait_for_level
       ~timeout:3.
@@ -1676,7 +1787,9 @@ let commitments_reorgs ~switch_l1_node ~kind _protocol sc_rollup_node
   and* () = Client.Admin.trust_address client' ~peer:node in
   let* () = Client.Admin.connect_address client ~peer:node' in
 
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () =
+    Sc_rollup_node.run sc_rollup_node ~event_level:`Debug sc_rollup []
+  in
   (* We bake `sc_rollup_commitment_period_in_blocks - 1` levels, which
      should cause both nodes to observe level
      `sc_rollup_commitment_period_in_blocks + init_level - 1 . *)
@@ -1725,16 +1838,22 @@ let commitments_reorgs ~switch_l1_node ~kind _protocol sc_rollup_node
   in
 
   let* () = divergence () in
-  let* client, node =
+  let* client =
     if switch_l1_node then (
       (* Switch the L1 node of a rollup node so that reverted blocks are not *)
       (* available in the new L1 node. *)
       Log.info "Changing L1 node for rollup node" ;
-      let* () = Sc_rollup_node.change_node_and_restart sc_rollup_node node' in
-      return (client', node'))
+      let* () =
+        Sc_rollup_node.change_node_and_restart
+          ~event_level:`Debug
+          sc_rollup_node
+          sc_rollup
+          node'
+      in
+      return client')
     else
       let* () = trigger_reorg () in
-      return (client, node)
+      return client
   in
   (* After triggering a reorganisation the node should see that there is a more
      attractive head at level `init_level +
@@ -1790,8 +1909,7 @@ let commitments_reorgs ~switch_l1_node ~kind _protocol sc_rollup_node
      ~error_msg:
        "Number of ticks processed by commitment is different from the number \
         of ticks expected (%L = %R)") ;
-  let* () = Client.bake_for_and_wait client in
-  let* _ = Sc_rollup_node.wait_for_level sc_rollup_node (Node.get_level node) in
+  let* _ = bake_until_lpc_updated client sc_rollup_node in
   let*! published_commitment =
     Sc_rollup_client.last_published_commitment ~hooks sc_rollup_client
   in
@@ -1841,7 +1959,9 @@ let attempt_withdraw_stake =
     | None ->
         let*! () = inject_op () in
         let* old_bal = contract_balances ~pkh:staker client in
-        let* () = Client.bake_for_and_wait ~keys:["bootstrap2"] client in
+        let* () =
+          Client.bake_for_and_wait ~keys:[Constant.bootstrap2.alias] client
+        in
         let* new_bal = contract_balances ~pkh:staker client in
         let expected_liq_new_bal =
           old_bal.liquid - recover_bond_fee + sc_rollup_stake_amount
@@ -1868,7 +1988,9 @@ let commitment_before_lcc_not_published protocol sc_rollup_node sc_rollup_client
   in
   let init_level = JSON.(genesis_info |-> "level" |> as_int) in
 
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () =
+    Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
+  in
   let* level =
     Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
   in
@@ -1882,16 +2004,7 @@ let commitment_before_lcc_not_published protocol sc_rollup_node sc_rollup_client
       sc_rollup_node
       (init_level + commitment_period)
   in
-  (* Bake `block_finality_time` additional level to ensure that block number
-     `init_level + sc_rollup_commitment_period_in_blocks` is processed by
-     the rollup node as finalized and one additional for commitment inclusion. *)
-  let* () = bake_levels (block_finality_time + 1) client in
-  let* _ =
-    Sc_rollup_node.wait_for_level
-      ~timeout:3.
-      sc_rollup_node
-      (Node.get_level node)
-  in
+  let* _level = bake_until_lpc_updated client sc_rollup_node in
   let* {commitment = _; hash = rollup_node1_stored_hash} =
     get_last_stored_commitment ~__LOC__ ~hooks sc_rollup_client
   in
@@ -1966,10 +2079,7 @@ let commitment_before_lcc_not_published protocol sc_rollup_node sc_rollup_client
       ~default_operator:bootstrap2_key
   in
   let sc_rollup_client' = Sc_rollup_client.create ~protocol sc_rollup_node' in
-  let* _configuration_filename =
-    Sc_rollup_node.config_init sc_rollup_node' sc_rollup
-  in
-  let* () = Sc_rollup_node.run sc_rollup_node' [] in
+  let* () = Sc_rollup_node.run sc_rollup_node' sc_rollup [] in
 
   let* _ =
     Sc_rollup_node.wait_for_level
@@ -2051,7 +2161,9 @@ let first_published_level_is_global protocol sc_rollup_node sc_rollup_client
   in
   let init_level = JSON.(genesis_info |-> "level" |> as_int) in
   let* commitment_period = get_sc_rollup_commitment_period_in_blocks client in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () =
+    Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
+  in
   let* level =
     Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
   in
@@ -2065,15 +2177,8 @@ let first_published_level_is_global protocol sc_rollup_node sc_rollup_client
       sc_rollup_node
       (init_level + commitment_period)
   in
-  (* Bake `block_finality_time` additional level to ensure that block number
-     `init_level + sc_rollup_commitment_period_in_blocks` is processed by
-     the rollup node as finalized. *)
-  let* () = bake_levels (block_finality_time + 1) client in
-  let* _commitment_finalized_level =
-    Sc_rollup_node.wait_for_level
-      ~timeout:3.
-      sc_rollup_node
-      (Node.get_level node)
+  let* commitment_publish_level =
+    bake_until_lpc_updated client sc_rollup_node
   in
   let* rollup_node1_published_commitment =
     get_last_published_commitment ~__LOC__ ~hooks sc_rollup_client
@@ -2084,7 +2189,6 @@ let first_published_level_is_global protocol sc_rollup_node sc_rollup_client
     Check.int
     ~error_msg:
       "Commitment has been published for a level %L different than expected %R" ;
-  let commitment_publish_level = Node.get_level node in
   Check.(
     commitment_info_first_published_at_level rollup_node1_published_commitment
     = Some commitment_publish_level)
@@ -2105,10 +2209,9 @@ let first_published_level_is_global protocol sc_rollup_node sc_rollup_client
       ~default_operator:bootstrap2_key
   in
   let sc_rollup_client' = Sc_rollup_client.create ~protocol sc_rollup_node' in
-  let* _configuration_filename =
-    Sc_rollup_node.config_init sc_rollup_node' sc_rollup
+  let* () =
+    Sc_rollup_node.run ~event_level:`Debug sc_rollup_node' sc_rollup []
   in
-  let* () = Sc_rollup_node.run sc_rollup_node' [] in
 
   let* _ =
     Sc_rollup_node.wait_for_level
@@ -2126,11 +2229,7 @@ let first_published_level_is_global protocol sc_rollup_node sc_rollup_client
     = None)
     (Check.option Check.int)
     ~error_msg:"Rollup node 2 cannot publish commitment without any new block." ;
-  let* () = Client.bake_for_and_wait client in
-  let commitment_publish_level2 = Node.get_level node in
-  let* _ =
-    Sc_rollup_node.wait_for_level sc_rollup_node' commitment_publish_level2
-  in
+  let* _level = bake_until_lpc_updated client sc_rollup_node' in
   let* rollup_node2_published_commitment =
     get_last_published_commitment ~__LOC__ ~hooks sc_rollup_client'
   in
@@ -2171,12 +2270,9 @@ let _test_reinject_failed_commitment ~protocol ~kind =
       ~base_dir:(Client.base_dir client)
       ~default_operator:Constant.bootstrap5.public_key_hash
   in
-  let* _configuration_filename =
-    Sc_rollup_node.config_init sc_rollup_node2 sc_rollup
-  in
   Log.info "Run two honest rollup nodes." ;
-  let* () = Sc_rollup_node.run sc_rollup_node1 []
-  and* () = Sc_rollup_node.run sc_rollup_node2 [] in
+  let* () = Sc_rollup_node.run sc_rollup_node1 sc_rollup []
+  and* () = Sc_rollup_node.run sc_rollup_node2 sc_rollup [] in
   Log.info "Add messages and advance L1 to trigger commitment." ;
   (* We bake one extra block to allow for the injection of the commitment and
      another block to allow for reinjection of the commitment that has the out
@@ -2270,7 +2366,7 @@ let test_rollup_origination_boot_sector ~boot_sector ~kind =
          ()
   in
   let init_hash = JSON.(init_commitment |-> "compressed_state" |> as_string) in
-  let* () = Sc_rollup_node.run rollup_node [] in
+  let* () = Sc_rollup_node.run rollup_node sc_rollup [] in
   let* _ = Sc_rollup_node.wait_for_level ~timeout:3. rollup_node init_level in
   let*! node_state_hash = Sc_rollup_client.state_hash ~hooks rollup_client in
   Check.(
@@ -2348,7 +2444,7 @@ let test_reveals_fails_on_wrong_hash =
       variant = None;
       description = "reveal data fails with wrong hash";
     }
-  @@ fun protocol sc_rollup_node _sc_rollup_client _sc_rollup node client ->
+  @@ fun protocol sc_rollup_node _sc_rollup_client sc_rollup node client ->
   let hash = reveal_hash ~protocol ~kind "Some data" in
   let pvm_dir = Filename.concat (Sc_rollup_node.data_dir sc_rollup_node) kind in
   let filename = Filename.concat pvm_dir hash.filename in
@@ -2357,7 +2453,7 @@ let test_reveals_fails_on_wrong_hash =
   let () = output_string cout "Some data that is not related to the hash" in
   let () = close_out cout in
 
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   (* Prepare the handler to wait for the rollup node to fail before
      sending the L1 message that will trigger the failure. This
      ensures that the failure handler can access the status code
@@ -2394,14 +2490,14 @@ let test_reveals_4k =
       variant = None;
       description = "reveal 4kB of data";
     }
-  @@ fun protocol sc_rollup_node _sc_rollup_client _sc_rollup node client ->
+  @@ fun protocol sc_rollup_node _sc_rollup_client sc_rollup node client ->
   let data = String.make 4096 'z' in
   let hash = reveal_hash ~protocol ~kind data in
   let pvm_dir = Filename.concat (Sc_rollup_node.data_dir sc_rollup_node) kind in
   let filename = Filename.concat pvm_dir hash.filename in
   let () = Sys.mkdir pvm_dir 0o700 in
   let () = with_open_out filename @@ fun cout -> output_string cout data in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let failure =
     let* () =
       Sc_rollup_node.process sc_rollup_node |> Option.get |> Process.check
@@ -2430,7 +2526,7 @@ let test_reveals_above_4k =
       variant = None;
       description = "reveal more than 4kB of data";
     }
-  @@ fun protocol sc_rollup_node _sc_rollup_client _sc_rollup node client ->
+  @@ fun protocol sc_rollup_node _sc_rollup_client sc_rollup node client ->
   let data = String.make 4097 'z' in
   let hash = reveal_hash ~protocol ~kind data in
   let pvm_dir = Filename.concat (Sc_rollup_node.data_dir sc_rollup_node) kind in
@@ -2439,7 +2535,7 @@ let test_reveals_above_4k =
   let cout = open_out filename in
   let () = output_string cout data in
   let () = close_out cout in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let expect_failure =
     let node_process = Option.get @@ Sc_rollup_node.process sc_rollup_node in
     Process.check_error
@@ -2627,9 +2723,16 @@ let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
       final_level,
       empty_levels,
       stop_loser_at,
-      reset_honest_on ) =
+      reset_honest_on,
+      (priority : [`Priority_honest | `Priority_loser | `No_priority]) ) =
+  let regression =
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/5313
+       Disabled dissection regressions for parallel games, as it introduces
+       flakyness. *)
+    List.compare_length_with loser_modes 1 <= 0
+  in
   test_full_scenario
-    ~regression:true
+    ~regression
     ?hooks:None (* We only want to capture dissections manually *)
     ?commitment_period
     ~kind
@@ -2706,11 +2809,14 @@ let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
       in
       gather_dissections ()
     in
+    (* Write configuration to be able to change it *)
+    let* _ =
+      Sc_rollup_node.config_init ~force:true sc_rollup_node sc_rollup_address
+    in
+    if priority = `Priority_honest then
+      prioritize_refute_operations sc_rollup_node ;
     let* () =
-      Sc_rollup_node.run
-        ~event_sections_levels:[("sc_rollup_node.refutation_game", `Debug)]
-        sc_rollup_node
-        []
+      Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup_address []
     in
     return
       [
@@ -2733,19 +2839,19 @@ let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
       loser_keys
       loser_modes
   in
-  let* _configuration_filenames =
-    Lwt_list.map_p (fun (loser_mode, loser_sc_rollup_node) ->
-        Sc_rollup_node.config_init
-          ~loser_mode
-          loser_sc_rollup_node
-          sc_rollup_address)
-    @@ List.combine loser_modes loser_sc_rollup_nodes
-  in
   let* gather_promises = run_honest_node sc_rollup_node
   and* () =
-    Lwt_list.iter_p
-      (fun loser_sc_rollup_node -> Sc_rollup_node.run loser_sc_rollup_node [])
-      loser_sc_rollup_nodes
+    Lwt_list.iter_p (fun (loser_mode, loser_sc_rollup_node) ->
+        let* _ =
+          Sc_rollup_node.config_init
+            ~loser_mode
+            loser_sc_rollup_node
+            sc_rollup_address
+        in
+        if priority = `Priority_loser then
+          prioritize_refute_operations loser_sc_rollup_node ;
+        Sc_rollup_node.run loser_sc_rollup_node ~loser_mode sc_rollup_address [])
+    @@ List.combine loser_modes loser_sc_rollup_nodes
   in
 
   let restart_promise =
@@ -2897,62 +3003,112 @@ let test_refutation protocols ~kind =
              message index of the failure, and the third integer is the
              index of the failing tick during the processing of this
              message. *)
-          ("inbox_proof_at_genesis", (["3 0 0"], inputs_for 10, 80, [], [], []));
-          ("pvm_proof_at_genesis", (["3 0 1"], inputs_for 10, 80, [], [], []));
-          ("inbox_proof", (["5 0 0"], inputs_for 10, 80, [], [], []));
+          ( "inbox_proof_at_genesis",
+            (["3 0 0"], inputs_for 10, 80, [], [], [], `Priority_honest) );
+          ( "pvm_proof_at_genesis",
+            (["3 0 1"], inputs_for 10, 80, [], [], [], `Priority_honest) );
+          ( "inbox_proof",
+            (["5 0 0"], inputs_for 10, 80, [], [], [], `Priority_honest) );
           ( "inbox_proof_with_new_content",
-            (["5 0 0"], inputs_for 30, 80, [], [], []) );
+            (["5 0 0"], inputs_for 30, 80, [], [], [], `Priority_honest) );
           (* In "inbox_proof_with_new_content" we add messages after the commitment
              period so the current inbox is not equal to the inbox snapshot-ted at the
              game creation. *)
           ( "inbox_proof_one_empty_level",
-            (["6 0 0"], inputs_for 10, 80, [2], [], []) );
+            (["6 0 0"], inputs_for 10, 80, [2], [], [], `Priority_honest) );
           ( "inbox_proof_many_empty_levels",
-            (["9 0 0"], inputs_for 10, 80, [2; 3; 4], [], []) );
-          ("pvm_proof_0", (["5 2 1"], inputs_for 10, 80, [], [], []));
-          ("pvm_proof_1", (["7 2 0"], inputs_for 10, 80, [], [], []));
-          ("pvm_proof_2", (["7 2 5"], inputs_for 7, 80, [], [], []));
-          ("pvm_proof_3", (["9 2 5"], inputs_for 7, 80, [4; 5], [], []));
-          ("timeout", (["5 2 1"], inputs_for 10, 80, [], [35], []));
+            (["9 0 0"], inputs_for 10, 80, [2; 3; 4], [], [], `Priority_honest)
+          );
+          ( "pvm_proof_0",
+            (["5 2 1"], inputs_for 10, 80, [], [], [], `Priority_honest) );
+          ( "pvm_proof_1",
+            (["7 2 0"], inputs_for 10, 80, [], [], [], `Priority_honest) );
+          ( "pvm_proof_2",
+            (["7 2 5"], inputs_for 7, 80, [], [], [], `Priority_honest) );
+          ( "pvm_proof_3",
+            (["9 2 5"], inputs_for 7, 80, [4; 5], [], [], `Priority_honest) );
+          ( "timeout",
+            (["5 2 1"], inputs_for 10, 80, [], [35], [], `Priority_honest) );
           ( "reset_honest_during_game",
             ( ["5 2 1"],
               inputs_for 10,
               80,
               [],
               [],
-              [("sc_rollup_node_conflict_detected.v0", 2)] ) );
+              [("sc_rollup_node_conflict_detected.v0", 2)],
+              `Priority_honest ) );
           ( "parallel_games_0",
-            (["3 0 0"; "3 0 1"], inputs_for 10, 80, [], [], []) );
+            (["3 0 0"; "3 0 1"], inputs_for 10, 80, [], [], [], `Priority_honest)
+          );
           ( "parallel_games_1",
-            (["3 0 0"; "3 0 1"; "3 0 0"], inputs_for 10, 200, [], [], []) );
+            ( ["3 0 0"; "3 0 1"; "3 0 0"],
+              inputs_for 10,
+              200,
+              [],
+              [],
+              [],
+              `Priority_honest ) );
         ]
     | "wasm_2_0_0" ->
         [
           (* First message of an inbox (level 3) *)
-          ("inbox_proof_0", (["3 0 0"], inputs_for 10, 80, [], [], []));
+          ( "inbox_proof_0",
+            (["3 0 0"], inputs_for 10, 80, [], [], [], `Priority_loser) );
           (* Fourth message of an inbox (level 3) *)
-          ("inbox_proof_1", (["3 4 0"], inputs_for 10, 80, [], [], []));
+          ( "inbox_proof_1",
+            (["3 4 0"], inputs_for 10, 80, [], [], [], `Priority_loser) );
           (* Echo kernel takes around 2,100 ticks to execute *)
           (* Second tick of decoding *)
           ( "pvm_proof_0",
-            (["5 7 11_000_000_001"], inputs_for 10, 80, [], [], []) );
+            ( ["5 7 11_000_000_001"],
+              inputs_for 10,
+              80,
+              [],
+              [],
+              [],
+              `Priority_loser ) );
           ( "pvm_proof_1",
-            (["7 7 11_000_001_000"], inputs_for 10, 80, [], [], []) );
+            ( ["7 7 11_000_001_000"],
+              inputs_for 10,
+              80,
+              [],
+              [],
+              [],
+              `Priority_loser ) );
           (* End of evaluation *)
           ( "pvm_proof_2",
-            (["7 7 22_000_002_000"], inputs_for 10, 80, [], [], []) );
+            ( ["7 7 22_000_002_000"],
+              inputs_for 10,
+              80,
+              [],
+              [],
+              [],
+              `Priority_loser ) );
           (* During padding *)
           ( "pvm_proof_3",
-            (["7 7 22_010_000_000"], inputs_for 10, 80, [], [], []) );
+            ( ["7 7 22_010_000_000"],
+              inputs_for 10,
+              80,
+              [],
+              [],
+              [],
+              `Priority_loser ) );
           ( "parallel_games_0",
-            (["4 0 0"; "5 7 11_000_000_001"], inputs_for 10, 80, [], [], []) );
+            ( ["4 0 0"; "5 7 11_000_000_001"],
+              inputs_for 10,
+              80,
+              [],
+              [],
+              [],
+              `Priority_loser ) );
           ( "parallel_games_1",
             ( ["4 0 0"; "7 7 22_000_002_000"; "7 7 22_000_002_000"],
               inputs_for 10,
               80,
               [],
               [],
-              [] ) );
+              [],
+              `Priority_loser ) );
         ]
     | _ -> assert false
   in
@@ -2976,7 +3132,7 @@ let test_accuser protocols =
     ~challenge_window:10
     ~commitment_period:10
     ~variant:"pvm_proof_2"
-    (["7 7 22_000_002_000"], inputs_for 10, 80, [], [], [])
+    (["7 7 22_000_002_000"], inputs_for 10, 80, [], [], [], `Priority_honest)
     protocols
 
 (** Helper to check that the operation whose hash is given is successfully
@@ -3123,7 +3279,7 @@ let timeout ?expect_failure ~sc_rollup ~staker1 ~staker2 client =
     Client.Sc_rollup.timeout
       ~hooks
       ~dst:sc_rollup
-      ~src:"bootstrap1"
+      ~src:Constant.bootstrap1.alias
       ~staker1
       ~staker2
       client
@@ -3331,7 +3487,7 @@ let test_late_rollup_node =
     }
   @@ fun protocol sc_rollup_node _rollup_client sc_rollup_address node client ->
   let* () = bake_levels 65 client in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup_address [] in
   let* () = bake_levels 30 client in
   let* _status = Sc_rollup_node.wait_for_level ~timeout:2. sc_rollup_node 95 in
   Log.info "First rollup node synchronized." ;
@@ -3344,11 +3500,8 @@ let test_late_rollup_node =
       ~default_operator:
         Constant.bootstrap1.alias (* Same as other rollup_node *)
   in
-  let* _configuration_filename =
-    Sc_rollup_node.config_init sc_rollup_node2 sc_rollup_address
-  in
   Log.info "Start rollup node from scratch with same operator" ;
-  let* () = Sc_rollup_node.run sc_rollup_node2 [] in
+  let* () = Sc_rollup_node.run sc_rollup_node2 sc_rollup_address [] in
   let* _level =
     Sc_rollup_node.wait_for_level
       ~timeout:2.
@@ -3385,7 +3538,7 @@ let test_late_rollup_node_2 =
     }
   @@ fun protocol sc_rollup_node _rollup_client sc_rollup_address node client ->
   let* () = bake_levels 65 client in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup_address [] in
   let* () = bake_levels 30 client in
   let* _status = Sc_rollup_node.wait_for_level ~timeout:2. sc_rollup_node 95 in
   Log.info "First rollup node synchronized." ;
@@ -3397,12 +3550,9 @@ let test_late_rollup_node_2 =
       ~base_dir:(Client.base_dir client)
       ~default_operator:Constant.bootstrap2.alias
   in
-  let* _configuration_filename =
-    Sc_rollup_node.config_init sc_rollup_node2 sc_rollup_address
-  in
   Log.info
     "Starting alternative rollup node from scratch with a different operator." ;
-  let* () = Sc_rollup_node.run sc_rollup_node2 [] in
+  let* () = Sc_rollup_node.run sc_rollup_node2 sc_rollup_address [] in
   let* _level =
     Sc_rollup_node.wait_for_level
       ~timeout:2.
@@ -3421,7 +3571,7 @@ let test_late_rollup_node_2 =
   let* () = Sc_rollup_node.terminate sc_rollup_node2 in
   Log.info "Alternative rollup node terminated." ;
   let* () = bake_levels 30 client in
-  let* () = Sc_rollup_node.run sc_rollup_node2 [] in
+  let* () = Sc_rollup_node.run sc_rollup_node2 sc_rollup_address [] in
   Log.info "Alternative rollup node is re-running." ;
   let* () = bake_levels 30 client in
   let* _ = Sc_rollup_node.wait_for_level ~timeout:2. sc_rollup_node2 155 in
@@ -3439,7 +3589,7 @@ let test_interrupt_rollup_node =
       variant = None;
       description = "a rollup should recover on interruption before first inbox";
     }
-  @@ fun _protocol sc_rollup_node _rollup_client _sc_rollup _node client ->
+  @@ fun _protocol sc_rollup_node _rollup_client sc_rollup _node client ->
   let processing_promise =
     Sc_rollup_node.wait_for
       sc_rollup_node
@@ -3447,10 +3597,11 @@ let test_interrupt_rollup_node =
       (fun _ -> Some ())
   in
   let* () = bake_levels 15 client in
-  let* () = Sc_rollup_node.run sc_rollup_node [] and* () = processing_promise in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup []
+  and* () = processing_promise in
   let* () = Sc_rollup_node.kill sc_rollup_node in
   let* () = bake_levels 1 client in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* _ = Sc_rollup_node.wait_for_level ~timeout:20. sc_rollup_node 18 in
   unit
 
@@ -3648,7 +3799,7 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
       description = "output exec";
     }
   @@ fun protocol rollup_node sc_client sc_rollup _node client ->
-  let* () = Sc_rollup_node.run rollup_node [] in
+  let* () = Sc_rollup_node.run rollup_node sc_rollup [] in
   let src = Constant.bootstrap1.public_key_hash in
   let src2 = Constant.bootstrap2.public_key_hash in
   let originate_target_contract () =
@@ -3704,52 +3855,6 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
            string
            ~error_msg:"Invalid contract storage: expecting '%R', got '%L'.")
   in
-  let originate_source_contract () =
-    (* A script that receives bytes as a parameter and transfers them
-       to the rollup as is. The transfer will appear as an internal
-       message targetting this specific rollup in the rollups'
-       inbox. *)
-    let prg =
-      Format.asprintf
-        {|
-      {
-        parameter (bytes %%default);
-        storage (unit);
-
-        code
-          {
-            CAR;
-            PUSH address "%s";
-            CONTRACT bytes;
-            IF_NONE { PUSH string "Invalid address"; FAILWITH; }
-                    {
-                      PUSH mutez 0;
-                      DIG 2;
-                      TRANSFER_TOKENS;
-                      NIL operation;
-                      SWAP;
-                      CONS;
-                      PUSH unit Unit;
-                      SWAP;
-                      PAIR;
-                    }
-          }
-      } |}
-        sc_rollup
-    in
-    let* address =
-      Client.originate_contract
-        ~alias:"source"
-        ~amount:(Tez.of_int 100)
-        ~burn_cap:(Tez.of_int 100)
-        ~src
-        ~prg
-        ~init:"Unit"
-        client
-    in
-    let* () = Client.bake_for_and_wait client in
-    return address
-  in
   let perform_rollup_execution_and_cement source_address target_address =
     let* payload = input_message sc_client target_address in
     let* () =
@@ -3762,15 +3867,15 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
             ~amount:Tez.(of_int 100)
             ~burn_cap:Tez.(of_int 100)
             ~storage_limit:100000
-            ~giver:"bootstrap1"
+            ~giver:Constant.bootstrap1.alias
             ~receiver:source_address
-            ~arg:payload
+            ~arg:(sf "Pair %s %S" payload sc_rollup)
             client
     in
     let blocks_to_wait =
-      2 + (2 * commitment_period) + challenge_window - earliness
+      3 + (2 * commitment_period) + challenge_window - earliness
     in
-    repeat blocks_to_wait @@ fun () -> Client.bake_for client
+    repeat blocks_to_wait @@ fun () -> Client.bake_for_and_wait client
   in
   let trigger_outbox_message_execution ?expected_l1_error address =
     let outbox_level = 5 in
@@ -3867,7 +3972,9 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
             Process.check_error ~msg process)
   in
   let* target_contract_address = originate_target_contract () in
-  let* source_contract_address = originate_source_contract () in
+  let* source_contract_address =
+    originate_forward_smart_contract client protocol
+  in
   let* () =
     perform_rollup_execution_and_cement
       source_contract_address
@@ -3952,7 +4059,6 @@ let test_outbox_message ?supports ?regression ?expected_error ?expected_l1_error
 let test_outbox_message protocols ~kind =
   let test (expected_error, earliness, entrypoint, message_kind) =
     test_outbox_message
-      ~regression:true
       ?expected_error
       ~earliness
       ?entrypoint
@@ -3963,7 +4069,6 @@ let test_outbox_message protocols ~kind =
     if kind <> "arith" then
       test_outbox_message
         ~supports:(Protocol.From_protocol 17)
-        ~regression:true
         ?expected_error
         ~earliness
         ?entrypoint
@@ -3991,7 +4096,6 @@ let test_outbox_message protocols ~kind =
         (Base.rex "A data expression was invalid for its expected type.")
       ~supports:(Protocol.From_protocol 17)
       ~earliness:0
-      ~regression:true
       ~message_kind:`Internal
       ~outbox_parameters_ty:"string"
       protocols
@@ -4001,7 +4105,6 @@ let test_outbox_message protocols ~kind =
         (Base.rex ".*or a parameter was supplied of the wrong type")
       ~supports:(Protocol.From_protocol 17)
       ~earliness:0
-      ~regression:true
       ~message_kind:`Internal
       ~init_storage:{|"word"|}
       ~storage_ty:"string"
@@ -4029,7 +4132,7 @@ let test_rpcs ~kind
          ~boot_sector
          ()
   in
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   (* Smart rollup address endpoint test *)
   let*! sc_rollup_address =
     Sc_rollup_client.rpc_get ~hooks sc_client ["global"; "smart_rollup_address"]
@@ -4235,7 +4338,7 @@ let test_messages_processed_by_commitment ~kind =
     }
     ~kind
   @@ fun _protocol sc_rollup_node sc_rollup_client sc_rollup _node client ->
-  let* () = Sc_rollup_node.run sc_rollup_node [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* {commitment_period_in_blocks; _} = get_sc_rollup_constants client in
   let* genesis_info =
     RPC.Client.call ~hooks client
@@ -4351,6 +4454,170 @@ let test_recover_bond_of_stakers =
       ~staker:staker2.public_key_hash
       tezos_client
   in
+  unit
+
+(** Test that it is still possible to send message after a migration
+(internal and external). *)
+let test_migration_inbox ~kind ~migrate_from ~migrate_to =
+  let tags = ["internal"; "external"; "message"; "inbox"]
+  and description = "testing to send inbox operation post migration."
+  and scenario_prior tezos_client ~sc_rollup =
+    let* minter_address =
+      originate_forward_smart_contract tezos_client migrate_from
+    in
+    let* () = send_messages 2 tezos_client in
+    let* () =
+      Client.transfer
+        ~amount:Tez.(of_int 100)
+        ~burn_cap:Tez.(of_int 100)
+        ~storage_limit:100000
+        ~giver:Constant.bootstrap1.alias
+        ~receiver:minter_address
+        ~arg:
+          (Format.sprintf "Pair 0x%s %S " (hex_encode "pred_message") sc_rollup)
+        tezos_client
+    in
+    return minter_address
+  and scenario_after tezos_client ~sc_rollup minter_address =
+    let* () = send_messages 2 tezos_client in
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/5286
+       Check messages are correctly added in the inbox. *)
+    Client.transfer
+      ~amount:Tez.(of_int 100)
+      ~burn_cap:Tez.(of_int 100)
+      ~storage_limit:100000
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:minter_address
+      ~arg:
+        (Format.sprintf "Pair 0x%s %S " (hex_encode "next_message") sc_rollup)
+      tezos_client
+  in
+  test_l1_migration_scenario
+    ~parameters_ty:"bytes"
+    ~kind
+    ~migrate_from
+    ~migrate_to
+    ~scenario_prior
+    ~scenario_after
+    ~tags
+    ~description
+    ()
+
+(** Test to continue to send messages after a migration. *)
+let test_migration_ticket_inbox ~kind ~migrate_from ~migrate_to =
+  let tags = ["internal"; "inbox"; "ticket"]
+  and description =
+    "testing to send internal message with ticket post migration."
+  and scenario_prior tezos_client ~sc_rollup =
+    (* Originate forwarder contract to send internal messages to rollup *)
+    let* alias, minter_address =
+      Client.originate_contract_at
+        ~amount:Tez.zero
+        ~src:Constant.bootstrap1.alias
+        ~init:"Unit"
+        ~burn_cap:Tez.(of_int 1)
+        tezos_client
+        ["mini_scenarios"; "sc_rollup_mint_and_forward"]
+        migrate_from
+    in
+    let* () = Client.bake_for_and_wait tezos_client in
+    Log.info
+      "The minter-forwarder %s (%s) contract was successfully originated"
+      alias
+      minter_address ;
+    let* () =
+      Client.transfer
+        ~amount:Tez.(of_int 100)
+        ~burn_cap:Tez.(of_int 100)
+        ~storage_limit:100000
+        ~giver:Constant.bootstrap1.alias
+        ~receiver:minter_address
+        ~arg:
+          (Format.sprintf
+             "Pair (Pair 0x%s 10) %S "
+             (hex_encode "pred_message")
+             sc_rollup)
+        tezos_client
+    in
+    return minter_address
+  and scenario_after tezos_client ~sc_rollup minter_address =
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/5286
+       Check messages are correctly added in the inbox. *)
+    Client.transfer
+      ~amount:Tez.(of_int 100)
+      ~burn_cap:Tez.(of_int 100)
+      ~storage_limit:100000
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:minter_address
+      ~arg:
+        (Format.sprintf
+           "Pair (Pair 0x%s 10) %S "
+           (hex_encode "pred_message")
+           sc_rollup)
+      tezos_client
+  in
+  test_l1_migration_scenario
+    ~parameters_ty:"ticket bytes"
+    ~kind
+    ~migrate_from
+    ~migrate_to
+    ~scenario_prior
+    ~scenario_after
+    ~tags
+    ~description
+    ()
+
+let test_injector_auto_discard =
+  test_full_scenario
+    {
+      variant = None;
+      tags = ["injector"];
+      description = "Injector discards repeatedly failing operations";
+    }
+    ~kind:"arith"
+  @@ fun protocol _sc_rollup_node _sc_rollup_client sc_rollup tezos_node client
+    ->
+  let* operator = Client.gen_and_show_keys client in
+  (* Change operator and only batch messages *)
+  let sc_rollup_node =
+    Sc_rollup_node.create
+      ~protocol
+      Batcher
+      tezos_node
+      ~base_dir:(Client.base_dir client)
+      ~operators:[("add_messages", operator.alias)]
+  in
+  let sc_client = Sc_rollup_client.create ~protocol sc_rollup_node in
+  let nb_attempts = 5 in
+  let* () =
+    Sc_rollup_node.run
+      ~event_level:`Debug
+      sc_rollup_node
+      sc_rollup
+      ["--injector-attempts"; string_of_int nb_attempts]
+  in
+  let monitor_injector_queue =
+    Sc_rollup_node.wait_for
+      sc_rollup_node
+      "number_of_operations_in_queue.v0"
+      (fun event ->
+        let nb = JSON.(event |-> "number_of_operations" |> as_int) in
+        Log.info "Injector: %d operations in queue" nb ;
+        (* Because we send one batch of messages by block to the injector, and
+           each operation is allowed to fail [nb_attempts] times, we should have
+           at most [nb_attempts] in the queue. *)
+        Check.((nb <= nb_attempts) int)
+          ~error_msg:
+            "There are %L add messages operations in the injector queue but \
+             there should be at most %R" ;
+        None)
+  in
+  let n = 65 in
+  let batch_size = 3 in
+  let* _hashes =
+    send_messages_batcher ~batch_size n client sc_rollup_node sc_client
+  in
+  Lwt.cancel monitor_injector_queue ;
   unit
 
 let register ~kind ~protocols =
@@ -4520,6 +4787,15 @@ let register ~protocols =
     ~kernel_name:"no_parse_bad_fingerprint"
     ~internal:false ;
   test_accuser protocols ;
+  test_injector_auto_discard protocols ;
   (* Shared tezts - will be executed for both PVMs. *)
   register ~kind:"wasm_2_0_0" ~protocols ;
   register ~kind:"arith" ~protocols
+
+let register_migration ~kind ~migrate_from ~migrate_to =
+  test_migration_inbox ~kind ~migrate_from ~migrate_to ;
+  test_migration_ticket_inbox ~kind ~migrate_from ~migrate_to
+
+let register_migration ~migrate_from ~migrate_to =
+  register_migration ~kind:"arith" ~migrate_from ~migrate_to ;
+  register_migration ~kind:"wasm_2_0_0" ~migrate_from ~migrate_to

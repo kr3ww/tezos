@@ -10,7 +10,7 @@ programming languages.
 
 The REST API served by the Octez node on the RPC port is described by the union of several OpenAPI specifications:
 
-- ``rpc-openapi.json``, containing the protocol-independent (or "shell") RPCs
+- ``rpc-openapi(-rc).json``, containing the protocol-independent (or "shell") RPCs
 - For each protocol in use:
 
   + ``$PROTOCOL-openapi.json`` (served under the prefix: ``/chains/<chain-id>/blocks/<block-id>``)
@@ -50,21 +50,22 @@ Their OpenAPI specification can be found at:
 
 - `rpc-openapi.json (version 16.1) <https://gitlab.com/tezos/tezos/-/blob/master/docs/api/rpc-openapi.json>`_
 
+- `rpc-openapi-beta.json (version 17.0~beta1) <https://gitlab.com/tezos/tezos/-/blob/master/docs/api/rpc-openapi-rc.json>`_
+
 .. TODO tezos/tezos#2170: add/remove section(s)
 
-Lima RPCs
----------
+Nairobi RPCs
+------------
 
-The OpenAPI specification for RPCs which are specific to the Lima (``PtLimaPt``)
+The OpenAPI specification for RPCs which are specific to the Nairobi (``PtNairob``)
 protocol can be found at:
 
-- `lima-openapi.json (version 15.0) <https://gitlab.com/tezos/tezos/-/blob/master/docs/api/lima-openapi.json>`_
+- `nairobi-openapi.json (version 17.0~beta1) <https://gitlab.com/tezos/tezos/-/blob/master/docs/api/nairobi-openapi.json>`_
 
 The OpenAPI specification for RPCs which are related to the mempool
-and specific to the Lima protocol can be found at:
+and specific to the Nairobi protocol can be found at:
 
-- `lima-mempool-openapi.json (version 15.0) <https://gitlab.com/tezos/tezos/-/blob/master/docs/api/lima-mempool-openapi.json>`_
-
+- `nairobi-mempool-openapi.json (version 17.0~beta1) <https://gitlab.com/tezos/tezos/-/blob/master/docs/api/nairobi-mempool-openapi.json>`_
 
 Mumbai RPCs
 -----------
@@ -75,7 +76,7 @@ protocol can be found at:
 - `mumbai-openapi.json (version 16.1) <https://gitlab.com/tezos/tezos/-/blob/master/docs/api/mumbai-openapi.json>`_
 
 The OpenAPI specification for RPCs which are related to the mempool
-and specific to the Lima protocol can be found at:
+and specific to the Mumbai protocol can be found at:
 
 - `mumbai-mempool-openapi.json (version 16.1) <https://gitlab.com/tezos/tezos/-/blob/master/docs/api/mumbai-mempool-openapi.json>`_
 

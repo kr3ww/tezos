@@ -100,7 +100,7 @@ module Make (PVM : Pvm.S) = struct
 
     type eval_result = {state : eval_state; num_ticks : Z.t; num_messages : int}
 
-    let get_reveal ~data_dir reveal_map hash =
+    let get_reveal ?dac_client ~data_dir reveal_map hash =
       let found_in_map =
         match reveal_map with
         | None -> None
@@ -108,7 +108,7 @@ module Make (PVM : Pvm.S) = struct
       in
       match found_in_map with
       | Some data -> return data
-      | None -> Reveals.get ~data_dir ~pvm_kind:PVM.kind ~hash
+      | None -> Reveals.get ?dac_client ~data_dir ~pvm_kind:PVM.kind hash
 
     type eval_completion =
       | Aborted of {state : PVM.state; fuel : fuel; current_tick : int64}
@@ -141,15 +141,25 @@ module Make (PVM : Pvm.S) = struct
           {
             reveal_preimage =
               (fun hash ->
-                let hash =
-                  (* The payload represents the encoded [Sc_rollup_reveal_hash.t]. We must
-                     decode it properly, instead of converting it byte-for-byte. *)
-                  Data_encoding.Binary.of_string_exn
-                    Sc_rollup_reveal_hash.encoding
-                    hash
-                in
                 let*! data =
-                  get_reveal ~data_dir:node_ctxt.data_dir reveal_map hash
+                  let*? hash =
+                    (* The payload represents the encoded [Sc_rollup_reveal_hash.t]. We must
+                       decode it properly, instead of converting it byte-for-byte. *)
+                    Result.bind_error
+                      (Data_encoding.Binary.of_string
+                         Sc_rollup_reveal_hash.encoding
+                         hash)
+                      (error_with
+                         "Bad reveal hash '%a': %a"
+                         Hex.pp
+                         (Hex.of_string hash)
+                         Data_encoding.Binary.pp_read_error)
+                  in
+                  get_reveal
+                    ?dac_client:node_ctxt.dac_client
+                    ~data_dir:node_ctxt.data_dir
+                    reveal_map
+                    hash
                 in
                 match data with
                 | Error error ->
@@ -173,7 +183,7 @@ module Make (PVM : Pvm.S) = struct
               let*! state, executed_ticks =
                 PVM.eval_many
                   ~reveal_builtins
-                  ~write_debug:(Printer Event.kernel_debug)
+                  ~write_debug:(Printer node_ctxt.kernel_debug_logger)
                   ~max_steps
                   state
               in

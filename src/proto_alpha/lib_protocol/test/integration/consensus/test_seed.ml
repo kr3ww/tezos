@@ -26,7 +26,8 @@
 (** Testing
     -------
     Component:    Protocol (seed)
-    Invocation:   dune exec src/proto_alpha/lib_protocol/test/integration/consensus/main.exe
+    Invocation:   dune exec src/proto_alpha/lib_protocol/test/integration/consensus/main.exe \
+                  -- --file test_seed.ml
     Subject:      - seed_nonce_hash included in some blocks
                   - revelation operation of seed_nonce that should correspond
                   to each seed_nonce_hash
@@ -106,9 +107,8 @@ let test_no_commitment () =
   let* b = Block.bake_n (blocks_per_commitment - 2) b in
   (* Forge a block with empty commitment and apply it *)
   let* header = Block.Forge.forge_header b in
-  let* header =
-    Block.Forge.set_seed_nonce_hash None header |> Block.Forge.sign_header
-  in
+  let* header = Block.Forge.set_seed_nonce_hash None header in
+  let* header = Block.Forge.sign_header header in
   let*! e = Block.apply header b in
   Assert.proto_error_with_info
     ~loc:__LOC__
@@ -637,11 +637,14 @@ let tests =
       "revelation_missing_and_late"
       `Quick
       test_revelation_missing_and_late;
-    Tztest.tztest "test unrevealed" `Quick test_unrevealed;
+    Tztest.tztest "unrevealed" `Quick test_unrevealed;
     Tztest.tztest
-      "test_early_incorrect_unverified_correct_already_vdf"
+      "early_incorrect_unverified_correct_already_vdf"
       `Quick
       test_early_incorrect_unverified_correct_already_vdf;
-    Tztest.tztest "test VDF status" `Quick test_vdf_status;
+    Tztest.tztest "VDF status" `Quick test_vdf_status;
     Tztest.tztest "for_cycle cycle bounds" `Quick test_cycle_bounds;
   ]
+
+let () =
+  Alcotest_lwt.run ~__FILE__ Protocol.name [("seed", tests)] |> Lwt_main.run

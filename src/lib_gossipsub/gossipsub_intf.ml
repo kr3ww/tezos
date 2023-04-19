@@ -47,7 +47,14 @@ module type AUTOMATON_SUBCONFIG = sig
 
   module Topic : ITERABLE
 
-  module Message_id : ITERABLE
+  module Message_id : sig
+    include ITERABLE
+
+    (** [get_topic id] returns/computes a message's topic from the given message
+        id. Message ids should be defined so that this function can be
+        implemented. *)
+    val get_topic : t -> Topic.t
+  end
 
   module Message : PRINTABLE
 end
@@ -77,21 +84,37 @@ end
 
 type ('peer, 'message_id, 'span) limits = {
   max_recv_ihave_per_heartbeat : int;
-      (** The maximum number of control message [IHave] we can receive
-          from our peers between two heartbeats. *)
+      (** The maximum number of IHave control messages we can receive from a
+          peer between two heartbeats. It is called [MaxIHaveMessages] in the Go
+          implementation. *)
   max_sent_iwant_per_heartbeat : int;
-      (** The maximum number of control messages [IWant] we can sent
-          to our peers between two heartbeats. *)
+      (** The maximum number of IWant control message ids we can send to a peer
+          between two heartbeats. It is also the maximum number of message ids
+          to include in an IHave message. It is called [MaxIHaveLength] in the
+          Go implementation. *)
+  max_gossip_retransmission : int;
+      (** The maximum number of times the local peer allows a remote peer to
+          request the same message id through IWant gossip before the local peer
+          starts ignoring them. This is designed to prevent peers from spamming
+          with requests. *)
   degree_optimal : int;
       (** The optimal number of full connections per topic. For
           example, if it is 6, each peer will want to have about six peers in
           their mesh for each topic they're subscribed to. It should be set
           somewhere between {degree_low} and {degree_high}. *)
-  gossip_publish_threshold : float;
+  publish_threshold : float;
       (** The threshold value (as a score) from which we can publish a
           message to our peers. *)
+  gossip_threshold : float;
+      (** The threshold value (as a score) for a peer to emit/accept gossip: if
+          the remote peer score is below this threshold, the local peer won't
+          emit or accept gossip from the remote peer.  *)
+  do_px : bool;  (** The flag controls whether peer exchange (PX) is enabled. *)
   accept_px_threshold : float;
       (** The threshold value (as a score) from which we accept peer exchanges. *)
+  peers_to_px : int;
+      (** The number of peers to include in prune Peer eXchange. (This is called
+          [PrunePeers] in the Go implementation.) *)
   unsubscribe_backoff : 'span;
       (** The duration that prevent reconnections after leaving a topic to our full connections. *)
   graft_flood_backoff : 'span;
@@ -110,6 +133,9 @@ type ('peer, 'message_id, 'span) limits = {
   backoff_cleanup_ticks : int;
       (** [backoff_cleanup_ticks] is the number of heartbeat ticks setting the
           frequency at which the backoffs are checked and potentially cleared. *)
+  score_cleanup_ticks : int;
+      (** [score_cleanup_ticks] is the number of heartbeat ticks setting the
+          frequency at which the scores are checked and potentially cleared. *)
   degree_low : int;
       (** [degree_low] sets the lower bound on the number of peers we keep in a
           topic mesh. If we have fewer than [degree_low] peers, the heartbeat will attempt
@@ -132,13 +158,24 @@ type ('peer, 'message_id, 'span) limits = {
           attackers from overwhelming our mesh with incoming connections.
 	        [degree_out] must be set below {degree_low}, and must not exceed
           [degree_optimal / 2]. *)
+  degree_lazy : int;
+      (** [degree_lazy] affects how many peers the local peer will emit gossip
+          to at each heartbeat. The local peer will send gossip to at least
+          [degree_lazy] peers outside its mesh or fanout. The actual number may
+          be more, depending on [gossip_factor] and how many peers the local
+          peer is connected to. *)
+  gossip_factor : float;
+      (** [gossip_factor] affects how many peers the local peer will emit gossip
+          to at each heartbeat. The local peer will send gossip to
+          [gossip_factor] * (total number of non-mesh/non-fanout peers), or
+          [degree_lazy] peers, whichever is greater. *)
   history_length : int;
       (** [history_length] controls the size of the message cache used for
           gossip. The message cache will remember messages for [history_length]
           heartbeats. *)
   history_gossip_length : int;
       (** [history_gossip_length] controls how many cached message ids the local
-          peer will advertise in IHAVE gossip messages. When asked for its seen
+          peer will advertise in IHave gossip messages. When asked for its seen
           message ids, the local peer will return only those from the most
           recent [history_gossip_length] heartbeats. The slack between
           [history_gossip_length] and [history_length] allows the local peer to
@@ -170,7 +207,12 @@ module type AUTOMATON = sig
   module Topic : ITERABLE
 
   (** Module for message_id *)
-  module Message_id : ITERABLE
+  module Message_id : sig
+    include ITERABLE
+
+    (** Computes the topic of the given message id. *)
+    val get_topic : t -> Topic.t
+  end
 
   (** Module for message *)
   module Message : PRINTABLE
@@ -234,30 +276,41 @@ module type AUTOMATON = sig
 
   (** Output produced by one of the actions below. *)
   type _ output =
-    | Negative_peer_score : Score.t -> [`IHave] output
-        (** The peer who sent an [`IHave] message has a negative score. *)
+    | Ihave_from_peer_with_low_score : {
+        score : Score.t;
+        threshold : float;
+      }
+        -> [`IHave] output
+        (** The peer who sent an IHave message has a [score] below [threshold]. *)
     | Too_many_recv_ihave_messages : {count : int; max : int} -> [`IHave] output
-        (** The peer sent us more than [max] ihave messages within two
+        (** The peer sent us more than [max] IHave messages within two
             successive heartbeat calls. *)
     | Too_many_sent_iwant_messages : {count : int; max : int} -> [`IHave] output
-        (** We sent more than [max] iwant messages to this peer within two
+        (** We sent more than [max] IWant messages to this peer within two
             successive heartbeat calls. *)
     | Message_topic_not_tracked : [`IHave] output
-        (** We received an [`IHave] message for a topic we don't track. *)
+        (** We received an IHave message for a topic we don't track. *)
     | Message_requested_message_ids : Message_id.t list -> [`IHave] output
-        (** The messages IDs we want to request from the peer which sent us an
-            [`IHave] message. The implementation honors the
+        (** The messages ids we want to request from the peer which sent us an
+            IHave message. The implementation honors the
             [max_sent_iwant_per_heartbeat] limit. *)
+    | Iwant_from_peer_with_low_score : {
+        score : Score.t;
+        threshold : float;
+      }
+        -> [`IWant] output
+        (** The peer who sent an IWant message has a [score] below [threshold]. *)
     | On_iwant_messages_to_route : {
         routed_message_ids :
-          [`Ignored | `Not_found | `Message of message] Message_id.Map.t;
+          [`Ignored | `Not_found | `Too_many_requests | `Message of message]
+          Message_id.Map.t;
       }
         -> [`IWant] output
         (** As an answer for an [`IWant] message, the automaton returns a map
             associating to each requested message_id either [`Ignored] if the
             peer is filtered out by [peer_filter], [`Not_found] if the message
-            is not found, or [Message m] if [m] is the message of the given
-            ID. *)
+            is not found, or [Message m] if [m] is the message with the given
+            id. *)
     | Peer_filtered : [`Graft] output
         (** The peer we attempt to graft has not been selected by
             [peer_filter]. *)
@@ -295,9 +348,13 @@ module type AUTOMATON = sig
     | PX : Peer.Set.t -> [`Prune] output
         (** The given peer has been pruned for the given topic. The given set of
             peers alternatives in {!prune} for that topic is returned. *)
-    | Publish_message : Peer.Set.t -> [`Publish] output
-        (** If the peer is subscribed to the topic, returns the set of peers in the topic's mesh.
-            Otherwise, it will return the set of peers in the topic's fanout.*)
+    | Publish_message : {to_publish : Peer.Set.t} -> [`Publish] output
+        (** [to_publish] contains:
+            - Direct peers for the message's topic;
+            - The peers in the topic's mesh, if the peer is subscribed to the
+              topic. Otherwise, the peers in the topic's fanout. *)
+    | Already_published : [`Publish] output
+        (** Attempting to publish a message that has already been published. *)
     | Already_joined : [`Join] output
         (** Attempting to join a topic we already joined. *)
     | Joining_topic : {to_graft : Peer.Set.t} -> [`Join] output
@@ -306,9 +363,14 @@ module type AUTOMATON = sig
     | Not_joined : [`Leave] output
         (** Attempting to leave a topic which we didn't join or had already
             left. *)
-    | Leaving_topic : {to_prune : Peer.Set.t} -> [`Leave] output
+    | Leaving_topic : {
+        to_prune : Peer.Set.t;
+        noPX_peers : Peer.Set.t;
+      }
+        -> [`Leave] output
         (** When successfully leaving a topic, the set of pruned peers for that
-            topic is returned. *)
+            topic is returned alongside a subset of those peers for which no
+            alternative PX will be proposed. *)
     | Heartbeat : {
         to_graft : Topic.Set.t Peer.Map.t;
             (** The set of topics per peer that have been grafted. *)
@@ -356,6 +418,14 @@ module type AUTOMATON = sig
       for this connection for [retain_duration] seconds. *)
   val remove_peer : remove_peer -> [`Remove_peer] monad
 
+  (** [handle_subscribe {topic; peer}] handles a request from a remote [peer]
+      informing us that it is subscribed to [topic]. *)
+  val handle_subscribe : subscribe -> [`Subscribe] monad
+
+  (** [handle_unsubscribe {topic; peer}] handles a request from a remote [peer]
+      informing us that it unsubscribed from [topic]. *)
+  val handle_unsubscribe : unsubscribe -> [`Unsubscribe] monad
+
   (** [handle_ihave { peer; topic; message_ids }] handles the gossip message
       [IHave] emitted by [peer] for [topic] with the [message_ids].  *)
   val handle_ihave : ihave -> [`IHave] monad
@@ -387,14 +457,6 @@ module type AUTOMATON = sig
   (** [heartbeat] executes the heartbeat routine of the algorithm. *)
   val heartbeat : [`Heartbeat] monad
 
-  (** [handle_subscribe {topic; peer}] handles a request from a remote [peer]
-      informing us that it is subscribed to [topic]. *)
-  val handle_subscribe : subscribe -> [`Subscribe] monad
-
-  (** [handle_unsubscribe {topic; peer}] handles a request from a remote [peer]
-      informing us that it unsubscribed from [topic]. *)
-  val handle_unsubscribe : unsubscribe -> [`Unsubscribe] monad
-
   (** [join { topic }] handles a join to a new topic. On success, the function
       returns the set of peers that have been grafted to form the mesh of the
       joined topic. *)
@@ -404,6 +466,35 @@ module type AUTOMATON = sig
       returns the set of peers, forming the mesh, that have been pruned for that
       topic. *)
   val leave : leave -> [`Leave] monad
+
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/5352
+     Handle the random state explicitly for [select_px_peers] and
+     [select_gossip_messages]. *)
+
+  (** Select random peers for Peer eXchange. Note that function is
+      deterministic; however, it has side effects in that it updates the
+      [state]'s random state. *)
+  val select_px_peers :
+    state ->
+    peer_to_prune:Peer.t ->
+    Topic.t ->
+    noPX_peers:Peer.Set.t ->
+    Peer.t list
+
+  (** Select the gossip messages to be sent. These are IHave control messages
+      referring to recently seen messages (that is, sent during the last
+      [history_gossip_length] heartbeat ticks), to be sent to a random selection
+      of peers. The message ids for a peer and a topic are also selected at
+      random among the possible ones. At most [max_sent_iwant_per_heartbeat]
+      message ids are sent.
+
+      The local peer will send gossip to at most [gossip_factor] * (total number
+      of non-mesh/non-fanout peers), or [degree_lazy] random peers, whichever is
+      greater.
+
+      Note that function is deterministic; however, it has side effects in that
+      it updates the [state]'s random state.  *)
+  val select_gossip_messages : state -> ihave list
 
   val pp_add_peer : Format.formatter -> add_peer -> unit
 
@@ -428,16 +519,11 @@ module type AUTOMATON = sig
   val pp_unsubscribe : Format.formatter -> unsubscribe -> unit
 
   module Introspection : sig
-    type connection = {
-      topics : Topic.Set.t;
-      direct : bool;
-      outbound : bool;
-      backoff : Time.t Topic.Map.t;
-      score : Score.t;
-      expire : Time.t option;
-    }
+    type connection = {topics : Topic.Set.t; direct : bool; outbound : bool}
 
-    type connections := connection Peer.Map.t
+    type peer_status = Connected | Disconnected of {expires : Time.t}
+
+    type peer_score = {score : Score.t; peer_status : peer_status}
 
     type fanout_peers = {peers : Peer.Set.t; last_published_time : Time.t}
 
@@ -454,26 +540,49 @@ module type AUTOMATON = sig
       val get_message_ids_to_gossip : Topic.t -> t -> Message_id.t list
 
       val shift : t -> t
+
+      module Internal_for_tests : sig
+        val get_access_counters : t -> (Message_id.t * int Peer.Map.t) Seq.t
+      end
     end
 
     type view = {
       limits : limits;
       parameters : parameters;
-      connections : connections;
+      connections : connection Peer.Map.t;
+      scores : peer_score Peer.Map.t;
       ihave_per_heartbeat : int Peer.Map.t;
       iwant_per_heartbeat : int Peer.Map.t;
       mesh : Peer.Set.t Topic.Map.t;
       fanout : fanout_peers Topic.Map.t;
+      backoff : Time.t Peer.Map.t Topic.Map.t;
       seen_messages : Message_id.Set.t;
       message_cache : Message_cache.t;
       rng : Random.State.t;
       heartbeat_ticks : int64;
     }
 
+    (** When selecting a set of connected peers, one can specify some criteria
+        to filter the result. *)
+    type connected_peers_filter =
+      | Direct
+      | Subscribed_to of Topic.t
+      | Score_above of {threshold : float}
+
     val view : state -> view
 
-    (** [get_peers_in_topic_mesh topic state] returns the peers in the mesh of [topic]. *)
+    (** [get_peers_in_topic_mesh topic state] returns the peers in the mesh of
+        [topic]. *)
     val get_peers_in_topic_mesh : Topic.t -> view -> Peer.t list
+
+    (** [get_connected_peers ?filters view] returns the list of connected peers
+        filtered by the given criteria.  *)
+    val get_connected_peers :
+      ?filters:connected_peers_filter list -> view -> Peer.t list
+
+    (** [get_our_topics state] returns the set of topics the local peer is
+        subscribed to. *)
+    val get_our_topics : view -> Topic.t list
 
     (** [get_subscribed_topics peer state] returns the set of topics
         that are subscribed by [peer] *)
@@ -482,9 +591,12 @@ module type AUTOMATON = sig
     (** [get_fanout_peers topic state] returns the fanout peers of [topic]. *)
     val get_fanout_peers : Topic.t -> view -> Peer.t list
 
-    val connections : view -> connection Peer.Map.t
-
     val limits : view -> limits
+
+    (** [has_joined topic view] returns true if and only if the automaton is
+        currently tracking messages for [topic]. That is, the local peer has joined
+        and hasn't left the [topic]. *)
+    val has_joined : Topic.t -> view -> bool
   end
 end
 
@@ -513,7 +625,7 @@ module type WORKER_CONFIGURATION = sig
     type 'a t
 
     (** Create a new empty stream. *)
-    val empty : 'a t
+    val empty : unit -> 'a t
 
     (** Push the given value into the stream. *)
     val push : 'a -> 'a t -> unit
@@ -522,26 +634,6 @@ module type WORKER_CONFIGURATION = sig
         stream is empty, the function will wait until some value is pushed. *)
     val pop : 'a t -> 'a Monad.t
   end
-
-  (** The interface for the P2P Network from the worker's point of view. It is
-      made of a [Connections_handler] module. *)
-  module P2P : sig
-    (** Interface for [Connections_handler] module. *)
-    module Connections_handler : sig
-      (** A connection is defined by a [peer] and two flags [direct] and
-          [outbound] to tell whether it is direct and outgoing, or not. *)
-      type connection = {peer : GS.Peer.t; direct : bool; outbound : bool}
-
-      (** A callback to run on each new connection. *)
-      val on_connection : (connection -> unit) -> unit
-
-      (** A callback to run on each disconnection. *)
-      val on_diconnection : (GS.Peer.t -> unit) -> unit
-
-      (** This function allows disconnecting the given peer. *)
-      val disconnect : GS.Peer.t -> unit Monad.t
-    end
-  end
 end
 
 (** The interface of a gossipsub worker. *)
@@ -549,8 +641,52 @@ module type WORKER = sig
   (** The state of a gossipsub worker. *)
   type t
 
-  (** The Gossipsub automaton of the worker. *)
-  module GS : AUTOMATON
+  (** We (re-)export the GS, Monad and Stream modules. *)
+  include WORKER_CONFIGURATION
+
+  (** A full message is defined by its content, topic and id. *)
+  type full_message = {
+    message : GS.Message.t;
+    topic : GS.Topic.t;
+    message_id : GS.Message_id.t;
+  }
+
+  (** The following type defines the different kinds of messages a peer could
+      receive from or sent to the P2P layer. *)
+  type p2p_message =
+    | Graft of {topic : GS.Topic.t}
+    | Prune of {topic : GS.Topic.t; px : GS.Peer.t Seq.t}
+    | IHave of {topic : GS.Topic.t; message_ids : GS.Message_id.t list}
+    | IWant of {message_ids : GS.Message_id.t list}
+    | Subscribe of {topic : GS.Topic.t}
+    | Unsubscribe of {topic : GS.Topic.t}
+    | Publish of full_message
+
+  (** The different kinds of input events that could be received from the P2P
+      layer. *)
+  type p2p_input =
+    | In_message of {from_peer : GS.Peer.t; p2p_message : p2p_message}
+    | New_connection of {peer : GS.Peer.t; direct : bool; outbound : bool}
+    | Disconnection of {peer : GS.Peer.t}
+
+  (** The different kinds of input events that could be received from the
+      application layer. *)
+  type app_input =
+    | Inject_message of full_message
+    | Join of GS.Topic.t
+    | Leave of GS.Topic.t
+
+  (** The different kinds of outputs that could be emitted by the worker for the
+      P2P layer. *)
+  type p2p_output =
+    | Out_message of {to_peer : GS.Peer.t; p2p_message : p2p_message}
+    | Disconnect of {peer : GS.Peer.t}
+    | Kick of {peer : GS.Peer.t}
+    | Connect of {peer : GS.Peer.t}
+
+  (** The application layer will be advertised about full messages it's
+      interested in. *)
+  type app_output = full_message
 
   (** [make rng limits parameters] initializes a new Gossipsub automaton with
       the given arguments. Then, it initializes and returns a worker for it. *)
@@ -560,22 +696,26 @@ module type WORKER = sig
     (GS.Peer.t, GS.Message_id.t) parameters ->
     t
 
-  (** [start ~heartbeat_span topics state] runs the (not already started) worker
-      whose [state] is given. The worker is started with the given
-      [heartbeat_span] and the initial list of [topics] the caller is interested
-      in. *)
-  val start : heartbeat_span:GS.Span.t -> GS.Topic.t list -> t -> t
+  (** [start topics state] runs the (not already started) worker whose [state]
+      is given together with the initial list of [topics] the caller is interested in. *)
+  val start : GS.Topic.t list -> t -> t
 
   (** [shutdown state] allows stopping the worker whose [state] is given. *)
-  val shutdown : t -> unit
+  val shutdown : t -> unit Monad.t
 
-  (** [inject state msg_id msg topic] is used to inject a message [msg] with
-      id [msg_id] and that belongs to [topic] to the network. *)
-  val inject : t -> GS.Message_id.t -> GS.Message.t -> GS.Topic.t -> unit
+  (** [app_input state app_input] adds the given application input [app_input]
+      to the worker's input stream. *)
+  val app_input : t -> app_input -> unit
 
-  (** [join t topics] joins [topics] even if the worker is running. *)
-  val join : t -> GS.Topic.t list -> unit
+  (** [p2p_input state p2p_input] adds the given P2P input [p2p_input] to the
+      worker's input stream. *)
+  val p2p_input : t -> p2p_input -> unit
 
-  (** [leave t topics] leaves [topics] even if the worker is running. *)
-  val leave : t -> GS.Topic.t list -> unit
+  (** [p2p_output_stream t] returns the output stream containing data for the
+      P2P layer. *)
+  val p2p_output_stream : t -> p2p_output Stream.t
+
+  (** [app_output_stream t] returns the output stream containing data for the
+      application layer. *)
+  val app_output_stream : t -> app_output Stream.t
 end

@@ -33,14 +33,14 @@ let protocols =
       Some "/include/rpc_introduction.rst.inc",
       "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK" );
     (* TODO tezos/tezos#2170: adapt rest of this list *)
-    ( "lima",
-      "Lima",
-      Some "/include/rpc_introduction.rst.inc",
-      "PtLimaPtLMwfNinJi9rCfDPWea8dFgTZ1MeJ9f1m2SRic6ayiwW" );
     ( "mumbai",
       "Mumbai",
       Some "/include/rpc_introduction.rst.inc",
       "PtMumbai2TmsJHNGRkD8v8YDbtao7BLUC3wjASn1inAKLFCjaH1" );
+    ( "nairobi",
+      "Nairobi",
+      Some "/include/rpc_introduction.rst.inc",
+      "PtNairobiyssHuh87hEhfVBGCVrK3WnS8Z2FT4ymB5tAa4r1nQf" );
   ]
 
 let pp_name ppf = function

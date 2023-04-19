@@ -27,7 +27,8 @@
 (** Testing
     -------
     Component:  Protocol Sc_rollup_storage
-    Invocation: dune exec src/proto_alpha/lib_protocol/test/unit/main.exe
+    Invocation: dune exec src/proto_alpha/lib_protocol/test/unit/main.exe \
+                  -- --file test_sc_rollup_storage.ml
     Subject:    Tests for the SCORU storage module
 *)
 
@@ -733,15 +734,12 @@ module Stake_storage_tests = struct
     let* () = assert_commitment_metadata_exists ctxt rollup commitment staker in
     return_unit
 
-  (** Test that publish twice to the same level is allowed unless the
-      commitment changes. *)
+  (** Test that publish twice to the same level is not allowed. *)
   let test_publish_twice () =
     let open Lwt_result_wrap_syntax in
-    (* In contrary to deposit, cement and withdraw, the same commitment
-       can be published twice (and even more). *)
     let* ctxt, staker = new_context_1 () in
     let*@ rollup, genesis_hash, ctxt = new_sc_rollup ctxt in
-    let commitment, _hash =
+    let commitment, hash =
       commitment
         ~predecessor:genesis_hash
         ~inbox_level:(valid_inbox_level ctxt 1l)
@@ -750,12 +748,15 @@ module Stake_storage_tests = struct
     let*@ ctxt = publish_commitment ctxt rollup staker commitment in
     let* () = assert_commitment_exists ctxt rollup commitment in
     let* () = assert_commitment_metadata_exists ctxt rollup commitment staker in
-    (* Assert that publishing twice succeeds and the commitment still exist. *)
-    let*@ ctxt = publish_commitment ctxt rollup staker commitment in
-    let* () = assert_commitment_exists ctxt rollup commitment in
-    let* () = assert_commitment_metadata_exists ctxt rollup commitment staker in
-
-    (* However, you can publish at most one unique commitment per inbox level. *)
+    (* Assert that publishing twice the same commitment fails. *)
+    let* () =
+      assert_fails_with
+        ~loc:__LOC__
+        (publish_commitment ctxt rollup staker commitment)
+        (Sc_rollup_errors.Sc_rollup_double_publish hash)
+    in
+    (* Assert that publishing twice to the same inbox level but with
+       distinct commitment fails. *)
     let new_commitment =
       {
         commitment with
@@ -2672,7 +2673,7 @@ module Stake_storage_tests = struct
           `Quick
           test_no_conflict_point_both_stakers_at_lcc;
         Tztest.tztest
-          "test_conflict_point_computation_fits_in_gas_limit"
+          "conflict_point_computation_fits_in_gas_limit"
           `Quick
           test_conflict_point_computation_fits_in_gas_limit;
         Tztest.tztest "can remove staker 1" `Quick test_can_remove_staker;
@@ -2743,7 +2744,7 @@ module Stake_storage_tests = struct
           `Quick
           test_unrelated_commitments;
         Tztest.tztest
-          "test fresh index is correcly incremented"
+          "fresh index is correcly incremented"
           `Quick
           test_fresh_index_correctly_increment;
       ]
@@ -2797,3 +2798,7 @@ let tests = Stake_storage_tests.tests @ Rollup_storage_tests.tests
 (* FIXME: https://gitlab.com/tezos/tezos/-/issues/2460
    Further tests to be added.
 *)
+
+let () =
+  Alcotest_lwt.run ~__FILE__ Protocol.name [("sc rollup storage", tests)]
+  |> Lwt_main.run

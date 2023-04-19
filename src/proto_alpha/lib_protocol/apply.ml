@@ -37,8 +37,6 @@ type error +=
   | Update_consensus_key_on_unregistered_delegate of Signature.Public_key_hash.t
   | Empty_transaction of Contract.t
   | Non_empty_transaction_from of Destination.t
-  | Tx_rollup_feature_disabled
-  | Tx_rollup_invalid_transaction_ticket_amount
   | Sc_rollup_feature_disabled
   | Internal_operation_replay of
       Apply_internal_results.packed_internal_operation
@@ -153,31 +151,6 @@ let () =
     (function Non_empty_transaction_from c -> Some c | _ -> None)
     (fun c -> Non_empty_transaction_from c) ;
 
-  register_error_kind
-    `Permanent
-    ~id:"operation.tx_rollup_is_disabled"
-    ~title:"Tx rollup is disabled"
-    ~description:"Cannot originate a tx rollup as it is disabled."
-    ~pp:(fun ppf () ->
-      Format.fprintf ppf "Cannot apply a tx rollup operation as it is disabled.")
-    Data_encoding.unit
-    (function Tx_rollup_feature_disabled -> Some () | _ -> None)
-    (fun () -> Tx_rollup_feature_disabled) ;
-
-  register_error_kind
-    `Permanent
-    ~id:"operation.tx_rollup_invalid_transaction_ticket_amount"
-    ~title:"Amount of transferred ticket is too high"
-    ~description:
-      "The ticket amount of a rollup transaction must fit in a signed 64-bit \
-       integer."
-    ~pp:(fun ppf () ->
-      Format.fprintf ppf "Amount of transferred ticket is too high.")
-    Data_encoding.unit
-    (function
-      | Tx_rollup_invalid_transaction_ticket_amount -> Some () | _ -> None)
-    (fun () -> Tx_rollup_invalid_transaction_ticket_amount) ;
-
   let description = "Smart rollups are disabled." in
   register_error_kind
     `Permanent
@@ -250,13 +223,6 @@ open Apply_results
 open Apply_operation_result
 open Apply_internal_results
 
-let assert_tx_rollup_feature_enabled ctxt =
-  let open Result_syntax in
-  let level = (Level.current ctxt).level in
-  let* sunset = Raw_level.of_int32 @@ Constants.tx_rollup_sunset_level ctxt in
-  let* () = error_when Raw_level.(sunset <= level) Tx_rollup_feature_disabled in
-  error_unless (Constants.tx_rollup_enable ctxt) Tx_rollup_feature_disabled
-
 let assert_sc_rollup_feature_enabled ctxt =
   error_unless (Constants.sc_rollup_enable ctxt) Sc_rollup_feature_disabled
 
@@ -308,8 +274,7 @@ let transfer_from_any_address ctxt source destination amount =
   match source with
   | Destination.Contract source ->
       Token.transfer ctxt (`Contract source) (`Contract destination) amount
-  | Destination.Sc_rollup _ | Destination.Tx_rollup _ | Destination.Zk_rollup _
-    ->
+  | Destination.Sc_rollup _ | Destination.Zk_rollup _ ->
       (* We do not allow transferring tez from rollups to other contracts. *)
       error_unless Tez.(amount = zero) (Non_empty_transaction_from source)
       >>?= fun () -> return (ctxt, [])
@@ -461,68 +426,6 @@ let apply_transaction_to_smart_contract ~ctxt ~source ~contract_hash ~amount
           in
           (ctxt, result, operations) )
 
-let apply_transaction_to_tx_rollup ~ctxt ~parameters_ty ~parameters ~payer
-    ~dst_rollup ~since =
-  assert_tx_rollup_feature_enabled ctxt >>?= fun () ->
-  (* If the ticket deposit fails on L2 for some reason
-     (e.g. [Balance_overflow] in the recipient), then it is
-     returned to [payer]. As [payer] is implicit, it cannot own
-     tickets directly. Therefore, erroneous deposits are
-     returned using the L2 withdrawal mechanism: a failing
-     deposit emits a withdrawal that can be executed by
-     [payer]. *)
-  let Tx_rollup_parameters.{ex_ticket; l2_destination} =
-    Tx_rollup_parameters.get_deposit_parameters parameters_ty parameters
-  in
-  Ticket_scanner.ex_ticket_size ctxt ex_ticket >>=? fun (ticket_size, ctxt) ->
-  let limit = Constants.tx_rollup_max_ticket_payload_size ctxt in
-  fail_when
-    Saturation_repr.(ticket_size >! limit)
-    (Tx_rollup_errors_repr.Ticket_payload_size_limit_exceeded
-       {payload_size = ticket_size; limit})
-  >>=? fun () ->
-  let ex_token, ticket_amount =
-    Ticket_scanner.ex_token_and_amount_of_ex_ticket ex_ticket
-  in
-  Ticket_balance_key.of_ex_token ctxt ~owner:(Tx_rollup dst_rollup) ex_token
-  >>=? fun (ticket_hash, ctxt) ->
-  Option.value_e
-    ~error:
-      (Error_monad.trace_of_error Tx_rollup_invalid_transaction_ticket_amount)
-    (Option.bind
-       (Script_int.to_int64 (ticket_amount :> Script_int.n Script_int.num))
-       Tx_rollup_l2_qty.of_int64)
-  >>?= fun ticket_amount ->
-  error_when
-    Tx_rollup_l2_qty.(ticket_amount <= zero)
-    Script_tc_errors.Forbidden_zero_ticket_quantity
-  >>?= fun () ->
-  let deposit, message_size =
-    Tx_rollup_message.make_deposit
-      payer
-      l2_destination
-      ticket_hash
-      ticket_amount
-  in
-  Tx_rollup_state.get ctxt dst_rollup >>=? fun (ctxt, state) ->
-  Tx_rollup_state.burn_cost ~limit:None state message_size >>?= fun cost ->
-  Token.transfer ctxt (`Contract (Contract.Implicit payer)) `Burned cost
-  >>=? fun (ctxt, balance_updates) ->
-  Tx_rollup_inbox.append_message ctxt dst_rollup state deposit
-  >>=? fun (ctxt, state, paid_storage_size_diff) ->
-  Tx_rollup_state.update ctxt dst_rollup state >>=? fun ctxt ->
-  let result =
-    ITransaction_result
-      (Transaction_to_tx_rollup_result
-         {
-           balance_updates;
-           consumed_gas = Gas.consumed ~since ~until:ctxt;
-           ticket_hash;
-           paid_storage_size_diff;
-         })
-  in
-  return (ctxt, result, [])
-
 let apply_origination ~ctxt ~storage_type ~storage ~unparsed_code
     ~contract:contract_hash ~delegate ~source ~credit ~before_operation =
   Script_ir_translator.collect_lazy_storage ctxt storage_type storage
@@ -668,15 +571,6 @@ let apply_internal_operation_contents :
         ~internal:true
         ~parameter:(Typed_arg (location, parameters_ty, typed_parameters))
       >|=? fun (ctxt, res, ops) -> (ctxt, ITransaction_result res, ops)
-  | Transaction_to_tx_rollup
-      {destination; unparsed_parameters = _; parameters_ty; parameters} ->
-      apply_transaction_to_tx_rollup
-        ~ctxt
-        ~parameters_ty
-        ~parameters
-        ~payer
-        ~dst_rollup:destination
-        ~since:ctxt_before_op
   | Transaction_to_sc_rollup
       {
         destination;
@@ -1316,15 +1210,6 @@ let burn_transaction_storage_fees ctxt trr ~storage_limit ~payer =
               allocated_destination_contract =
                 payload.allocated_destination_contract;
             } )
-  | Transaction_to_tx_rollup_result payload ->
-      let consumed = payload.paid_storage_size_diff in
-      Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
-      >>=? fun (ctxt, storage_limit, storage_bus) ->
-      let balance_updates = storage_bus @ payload.balance_updates in
-      return
-        ( ctxt,
-          storage_limit,
-          Transaction_to_tx_rollup_result {payload with balance_updates} )
   | Transaction_to_sc_rollup_result _ -> return (ctxt, storage_limit, trr)
   | Transaction_to_zk_rollup_result payload ->
       let consumed = payload.paid_storage_size_diff in
@@ -2368,8 +2253,8 @@ let begin_application ctxt chain_id ~migration_balance_updates
   let* ctxt, liquidity_baking_operations_results, liquidity_baking_toggle_ema =
     apply_liquidity_baking_subsidy ctxt ~toggle_vote
   in
-  let ctxt =
-    Sc_rollup.Inbox.add_info_per_level
+  let* ctxt =
+    Sc_rollup.Inbox.add_level_info
       ~predecessor:block_header.shell.predecessor
       ctxt
   in
@@ -2427,8 +2312,8 @@ let begin_full_construction ctxt chain_id ~migration_balance_updates
   let* ctxt, liquidity_baking_operations_results, liquidity_baking_toggle_ema =
     apply_liquidity_baking_subsidy ctxt ~toggle_vote
   in
-  let ctxt =
-    Sc_rollup.Inbox.add_info_per_level ~predecessor:predecessor_hash ctxt
+  let* ctxt =
+    Sc_rollup.Inbox.add_level_info ~predecessor:predecessor_hash ctxt
   in
   let mode =
     Full_construction
@@ -2464,14 +2349,14 @@ let begin_partial_construction ctxt chain_id ~migration_balance_updates
   let* ctxt, liquidity_baking_operations_results, liquidity_baking_toggle_ema =
     apply_liquidity_baking_subsidy ctxt ~toggle_vote
   in
-  let ctxt =
+  let* ctxt =
     (* The mode [Partial_construction] is used in simulation. We try to
        put a realistic value of the block's timestamp. Even though, it should
        not have an impact on the simulation of the following smart rollup
        operations.
     *)
     let predecessor = predecessor_hash in
-    Sc_rollup.Inbox.add_info_per_level ~predecessor ctxt
+    Sc_rollup.Inbox.add_level_info ~predecessor ctxt
   in
   let mode = Partial_construction {predecessor_fitness} in
   return

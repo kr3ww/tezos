@@ -31,9 +31,12 @@ type lcc = {commitment : Sc_rollup.Commitment.Hash.t; level : Raw_level.t}
 
 type 'a store = 'a Store.t
 
+type debug_logger = string -> unit Lwt.t
+
 type 'a t = {
   cctxt : Protocol_client_context.full;
   dal_cctxt : Dal_node_client.cctxt option;
+  dac_client : Dac_observer_client.t option;
   data_dir : string;
   l1_ctxt : Layer1.t;
   rollup_address : Sc_rollup.t;
@@ -46,10 +49,13 @@ type 'a t = {
   fee_parameters : Configuration.fee_parameters;
   protocol_constants : Constants.t;
   loser_mode : Loser_mode.t;
+  lockfile : Lwt_unix.file_descr;
   store : 'a store;
   context : 'a Context.index;
   lcc : ('a, lcc) Reference.t;
   lpc : ('a, Sc_rollup.Commitment.t option) Reference.t;
+  kernel_debug_logger : debug_logger;
+  finaliser : unit -> unit Lwt.t;
 }
 
 type rw = [`Read | `Write] t
@@ -117,7 +123,63 @@ let get_last_published_commitment (cctxt : Protocol_client_context.full)
   | Ok None -> return_none
   | Ok (Some (_staked_hash, staked_commitment)) -> return_some staked_commitment
 
-let init (cctxt : Protocol_client_context.full) ~data_dir mode
+let check_and_set_rollup_address context rollup_address =
+  let open Lwt_result_syntax in
+  let* saved_address = Context.Rollup.get_address context in
+  match saved_address with
+  | None ->
+      (* Address was never saved, we set it permanently. *)
+      Context.Rollup.set_address context rollup_address
+  | Some saved_address ->
+      fail_unless Sc_rollup.Address.(rollup_address = saved_address)
+      @@ Sc_rollup_node_errors.Unexpected_rollup {rollup_address; saved_address}
+
+let lock ~data_dir =
+  let lockfile_path = Filename.concat data_dir "lock" in
+  let lock_aux ~data_dir =
+    let open Lwt_result_syntax in
+    let*! () = Event.acquiring_lock () in
+    let*! () = Lwt_utils_unix.create_dir data_dir in
+    let* lockfile =
+      protect @@ fun () ->
+      Lwt_unix.openfile
+        lockfile_path
+        [Unix.O_CREAT; O_RDWR; O_CLOEXEC; O_SYNC]
+        0o644
+      |> Lwt_result.ok
+    in
+    let* () =
+      protect ~on_error:(fun err ->
+          let*! () = Lwt_unix.close lockfile in
+          fail err)
+      @@ fun () ->
+      let*! () = Lwt_unix.lockf lockfile Unix.F_LOCK 0 in
+      return_unit
+    in
+    return lockfile
+  in
+  trace (Sc_rollup_node_errors.Could_not_acquire_lock lockfile_path)
+  @@ lock_aux ~data_dir
+
+let unlock {lockfile; _} =
+  Lwt.finalize
+    (fun () -> Lwt_unix.lockf lockfile Unix.F_ULOCK 0)
+    (fun () -> Lwt_unix.close lockfile)
+
+let make_kernel_logger ?log_kernel_debug_file data_dir =
+  let open Lwt_syntax in
+  let path =
+    match log_kernel_debug_file with
+    | None -> Filename.concat data_dir "kernel.log"
+    | Some path -> path
+  in
+  let+ fd =
+    Lwt_unix.openfile path Lwt_unix.[O_WRONLY; O_CREAT; O_APPEND] 0o0644
+  in
+  Lwt_io.of_fd ~close:(fun () -> Lwt_unix.close fd) ~mode:Lwt_io.Output fd
+
+let init (cctxt : Protocol_client_context.full) ~data_dir ?log_kernel_debug_file
+    mode
     Configuration.(
       {
         sc_rollup_address = rollup_address;
@@ -131,6 +193,7 @@ let init (cctxt : Protocol_client_context.full) ~data_dir mode
         _;
       } as configuration) =
   let open Lwt_result_syntax in
+  let* lockfile = lock ~data_dir in
   let dal_cctxt =
     Option.map Dal_node_client.make_unix_cctxt dal_node_endpoint
   in
@@ -143,6 +206,7 @@ let init (cctxt : Protocol_client_context.full) ~data_dir mode
   let*! context =
     Context.load mode (Configuration.default_context_dir data_dir)
   in
+  let* () = check_and_set_rollup_address context rollup_address in
   let* l1_ctxt =
     Layer1.start ~name:"sc_rollup_node" ~reconnection_delay cctxt
   in
@@ -164,10 +228,37 @@ let init (cctxt : Protocol_client_context.full) ~data_dir mode
       Event.warn_dal_enabled_no_node ()
     else Lwt.return_unit
   in
+  let* dac_client =
+    Option.map_es
+      (fun observer_endpoint ->
+        Dac_observer_client.init
+          {
+            observer_endpoint;
+            reveal_data_dir =
+              Filename.concat data_dir (Sc_rollup.Kind.to_string kind);
+            timeout_seconds = configuration.dac_timeout;
+          })
+      configuration.dac_observer_endpoint
+  in
+  let*! kernel_debug_logger, kernel_debug_finaliser =
+    let open Lwt_syntax in
+    let kernel_debug = Event.kernel_debug in
+    if configuration.log_kernel_debug then
+      let+ chan = make_kernel_logger ?log_kernel_debug_file data_dir in
+      let kernel_debug msg =
+        let* () = Lwt_io.write chan msg in
+        let* () = Lwt_io.flush chan in
+        let* () = kernel_debug msg in
+        return_unit
+      in
+      (kernel_debug, fun () -> Lwt_io.close chan)
+    else return (kernel_debug, fun () -> return_unit)
+  in
   return
     {
       cctxt;
       dal_cctxt;
+      dac_client;
       data_dir;
       l1_ctxt;
       rollup_address;
@@ -182,19 +273,26 @@ let init (cctxt : Protocol_client_context.full) ~data_dir mode
       fee_parameters;
       protocol_constants;
       loser_mode;
+      lockfile;
       store;
       context;
+      kernel_debug_logger;
+      finaliser = kernel_debug_finaliser;
     }
 
-let close {cctxt; store; context; l1_ctxt; _} =
+let close ({cctxt; store; context; l1_ctxt; finaliser; _} as node_ctxt) =
   let open Lwt_result_syntax in
   let message = cctxt#message in
+  let*! () = message "Running finaliser@." in
+  let*! () = finaliser () in
   let*! () = message "Shutting down L1@." in
   let*! () = Layer1.shutdown l1_ctxt in
   let*! () = message "Closing context@." in
   let*! () = Context.close context in
   let*! () = message "Closing store@." in
   let* () = Store.close store in
+  let*! () = message "Releasing lock@." in
+  let*! () = unlock node_ctxt in
   return_unit
 
 let checkout_context node_ctxt block_hash =
@@ -717,3 +815,62 @@ let find_confirmed_slots_histories {store; _} =
 
 let save_confirmed_slots_histories {store; _} =
   Store.Dal_confirmed_slots_histories.add store.irmin_store
+
+module Internal_for_tests = struct
+  let create_node_context cctxt
+      ?(constants = Default_parameters.constants_mainnet) ~data_dir kind =
+    let open Lwt_result_syntax in
+    let l2_blocks_cache_size = Configuration.default_l2_blocks_cache_size in
+    let protocol_constants =
+      constants
+      |> Data_encoding.Binary.to_bytes_exn Constants.Parametric.encoding
+      |> Data_encoding.Binary.of_bytes_exn Constants_parametric_repr.encoding
+      |> Constants_repr.all_of_parametric
+      |> Data_encoding.Binary.to_bytes_exn Constants_repr.encoding
+      |> Data_encoding.Binary.of_bytes_exn Constants.encoding
+    in
+    let* lockfile = lock ~data_dir in
+    let* store =
+      Store.load
+        Read_write
+        ~l2_blocks_cache_size
+        Configuration.(default_storage_dir data_dir)
+    in
+    let*! context =
+      Context.load Read_write (Configuration.default_context_dir data_dir)
+    in
+    let genesis_info =
+      Sc_rollup.Commitment.{level = Raw_level.root; commitment_hash = Hash.zero}
+    in
+    let l1_ctxt = Layer1.Internal_for_tests.dummy cctxt in
+    let lcc =
+      Reference.new_
+        {commitment = Sc_rollup.Commitment.Hash.zero; level = Raw_level.root}
+    in
+    let lpc = Reference.new_ None in
+    return
+      {
+        cctxt;
+        dal_cctxt = None;
+        dac_client = None;
+        data_dir;
+        l1_ctxt;
+        rollup_address = Sc_rollup.Address.zero;
+        mode = Observer;
+        operators = Configuration.Operator_purpose_map.empty;
+        genesis_info;
+        lcc;
+        lpc;
+        kind;
+        injector_retention_period = 0;
+        block_finality_time = 2;
+        fee_parameters = Configuration.default_fee_parameters;
+        protocol_constants;
+        loser_mode = Loser_mode.no_failures;
+        lockfile;
+        store;
+        context;
+        kernel_debug_logger = Event.kernel_debug;
+        finaliser = (fun () -> Lwt.return_unit);
+      }
+end

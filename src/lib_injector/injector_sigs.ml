@@ -56,6 +56,9 @@ type unsuccessful_status =
       (** The operation is skipped because of a previous failing operation in
           the same batch. *)
   | Failed of error trace  (** The operation failed with the provided error. *)
+  | Never_included
+      (** The operation was injected but never included after the injection
+          TTL. *)
 
 type operation_status = Successful | Unsuccessful of unsuccessful_status
 
@@ -106,9 +109,12 @@ module type INJECTOR_OPERATION = sig
   (** Alias for L1 operations hashes *)
   type hash = Hash.t
 
+  (** Structure to keep track of injection errors. *)
+  type errors = {count : int; last_error : tztrace option}
+
   (** The type of L1 operations that are injected on Tezos. These have a hash
       attached to them that allows tracking and retrieving their status. *)
-  type t = private {hash : hash; operation : operation}
+  type t = private {hash : hash; operation : operation; mutable errors : errors}
 
   (** [make op] returns an L1 operation with the corresponding hash. *)
   val make : operation -> t
@@ -119,6 +125,10 @@ module type INJECTOR_OPERATION = sig
   (** Pretty printer for L1 operations. Only the relevant part for the rollup node
       is printed. *)
   val pp : Format.formatter -> t -> unit
+
+  (** Register an error as occurring during injection of an operation. Its
+      internal error counter is incremented. *)
+  val register_error : t -> tztrace -> unit
 end
 
 (** Module type for parameter of functor {!Injector_functor.Make}. *)
@@ -286,6 +296,13 @@ module type S = sig
       be useful to set this value to something [> 0] if we want to retrieve
       information about operations included on L1 for a given period.
 
+      [allowed_attempts] is the number of attempts that will be made to inject
+      an operation. Operations whose injection fails a number of times greater
+      than this value will be discarded from the queue.
+
+      [injection_ttl] is the number of blocks after which an operation that is
+      injected but never include is retried.
+
       The injector monitors L1 heads to update the statuses of its operations
       accordingly. The argument [reconnection_delay] gives an initial value for
       the delay before attempting a reconnection (see {!Layer_1.init}).
@@ -294,6 +311,8 @@ module type S = sig
     #Client_context.full ->
     data_dir:string ->
     ?retention_period:int ->
+    ?allowed_attempts:int ->
+    ?injection_ttl:int ->
     ?reconnection_delay:float ->
     state ->
     signers:(Signature.public_key_hash * injection_strategy * tag list) list ->
@@ -320,4 +339,14 @@ module type S = sig
 
   (** The status of an operation in the injector.  *)
   val operation_status : Inj_operation.Hash.t -> status option
+
+  (** Register a protocol client for a specific protocol to be used by the
+      injector. This function {b must} be called for all protocols that the
+      injector is meant support. *)
+  val register_proto_client :
+    Protocol_hash.t ->
+    (module PROTOCOL_CLIENT
+       with type operation = operation
+        and type state = state) ->
+    unit
 end

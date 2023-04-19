@@ -33,6 +33,9 @@ val starting : unit -> unit Lwt.t
 
 val stopping : unit -> unit Lwt.t
 
+(** Section for commitment events. *)
+val section : string list
+
 (** [commitment_stored commitment_hash commitment] emits the event
    that the [commitment] was stored. *)
 val commitment_stored :
@@ -48,6 +51,12 @@ val commitment_will_not_be_published :
     cemented commitment was updated to the given [hash] at the given inbox
     [level]. *)
 val last_cemented_commitment_updated :
+  Sc_rollup.Commitment.Hash.t -> Raw_level.t -> unit Lwt.t
+
+(** [last_published_commitment_updated hash level] emits the event that the last
+    published commitment was updated to the given [hash] at the given inbox
+    [level]. *)
+val last_published_commitment_updated :
   Sc_rollup.Commitment.Hash.t -> Raw_level.t -> unit Lwt.t
 
 (** [commitment_parent_is_not_lcc predecessor_hash last_cemented_commitment_hash]

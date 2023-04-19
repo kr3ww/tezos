@@ -667,60 +667,13 @@ Operations on ``big_maps``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 .. _OperationsOnBigMaps_alpha:
 
-Big maps have three possible representations. A map literal is always
-a valid representation for a big map. Big maps can also be represented
-by integers called big-map identifiers. Finally, big maps can be
-represented as pairs of a big-map identifier (an integer) and a
-big-map diff (written in the same syntax as a map whose values are
-options).
+A detailed description of the following instructions can be found in the `interactive Michelson reference manual <https://tezos.gitlab.io/michelson-reference/>`__.
 
-So for example, ``{ Elt "bar" True ; Elt "foo" False }``, ``42``, and
-``Pair 42 { Elt "foo" (Some False) }`` are all valid representations
-of type ``big_map string bool``.
-
-The behavior of big-map operations is the same as if they were normal
-maps, except that under the hood, the elements are loaded and
-deserialized on demand.
-
--  ``EMPTY_BIG_MAP 'key 'val``: Build a new, empty big map from keys of a
-   given type to values of another given type.
-
-   The ``'key`` type must be comparable (the ``COMPARE`` primitive must
-   be defined over it).
-
-::
-
-    :: 'S -> map 'key 'val : 'S
-
--  ``GET``: Access an element in a ``big_map``, returns an optional value to be
-   checked with ``IF_SOME``.
-
-::
-
-    :: 'key : big_map 'key 'val : 'S   ->   option 'val : 'S
-
--  ``MEM``: Check for the presence of an element in a ``big_map``.
-
-::
-
-    :: 'key : big_map 'key 'val : 'S   ->  bool : 'S
-
--  ``UPDATE``: Assign or remove an element in a ``big_map``.
-
-::
-
-    :: 'key : option 'val : big_map 'key 'val : 'S   ->   big_map 'key 'val : 'S
-
-
--  ``GET_AND_UPDATE``: A combination of the ``GET`` and ``UPDATE`` instructions.
-
-::
-
-    :: 'key : option 'val : big_map 'key 'val : 'S   ->   option 'val : big_map 'key 'val : 'S
-
-This instruction is similar to ``UPDATE`` but it also returns the
-value that was previously stored in the ``big_map`` at the same key as
-``GET`` would.
+-  ``EMPTY_BIG_MAP 'key 'val``: Build a new, empty big map (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-EMPTY_BIG_MAP>`__).
+-  ``GET``: Access an element in a ``big_map`` (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-GET>`__).
+-  ``MEM``: Check for the presence of an element in a ``big_map`` (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-MEM>`__).
+-  ``UPDATE``: Add, update, or remove an element in a ``big_map`` (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-UPDATE>`__).
+-  ``GET_AND_UPDATE``: A combination of the ``GET`` and ``UPDATE`` instructions (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-GET_AND_UPDATE>`__).
 
 
 Operations on optional values
@@ -849,55 +802,14 @@ A detailed description of the following instructions can be found in the `intera
 Special operations
 ~~~~~~~~~~~~~~~~~~
 
--  ``NOW``: Push the minimal injection time for the current block,
-   namely the block whose validation triggered this execution. The
-   minimal injection time is 60 seconds after the timestamp of the
-   predecessor block. This value does not change during the execution
-   of the contract.
+A detailed description of the following instructions can be found in the `interactive Michelson reference manual <https://tezos.gitlab.io/michelson-reference/>`__.
 
-::
-
-    :: 'S   ->   timestamp : 'S
-
--  ``CHAIN_ID``: Push the chain identifier.
-
-::
-
-    :: 'S   ->   chain_id : 'S
-
--  ``COMPARE``: Chain identifier comparison
-
-::
-
-    :: chain_id : chain_id : 'S   ->   int : 'S
-
-    > COMPARE / x : y : S  =>  -1 : S
-        iff x < y
-    > COMPARE / x : y : S  =>  0 : S
-        iff x = y
-    > COMPARE / x : y : S  =>  1 : S
-        iff x > y
-
--  ``LEVEL``: Push the level of the current transaction's block.
-
-::
-
-    :: 'S   ->   nat : 'S
-
--  ``TOTAL_VOTING_POWER``: Return the total voting power of all contracts. The total
-   voting power coincides with the sum of the voting power of every contract in
-   the voting listings (as returned by ``VOTING_POWER``). The voting listings is calculated at the beginning of every
-   voting period.
-
-::
-
-    :: 'S   ->   nat : 'S
-
-- ``MIN_BLOCK_TIME``: Push the current minimal block time in seconds.
-
-::
-
-    :: 'S   ->   nat : 'S
+- ``NOW``: Push the estimated injection time for the current block (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-NOW>`__).
+- ``CHAIN_ID``: Push the chain identifier (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-CHAIN_ID>`__).
+- ``COMPARE``: Chain identifier comparison (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-COMPARE>`__).
+- ``LEVEL``: Push the level of the current transaction's block (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-LEVEL>`__).
+- ``TOTAL_VOTING_POWER``: Push the total voting power of all contracts (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-TOTAL_VOTING_POWER>`__).
+- ``MIN_BLOCK_TIME``: Push the current minimal block time in seconds (`documentation <https://tezos.gitlab.io/michelson-reference/#instr-MIN_BLOCK_TIME>`__).
 
 Operations on bytes
 ~~~~~~~~~~~~~~~~~~~

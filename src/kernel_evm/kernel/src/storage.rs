@@ -3,13 +3,14 @@
 // SPDX-License-Identifier: MIT
 #![allow(dead_code)]
 
+use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::{Runtime, ValueType};
 
 use std::str::from_utf8;
 
 use crate::block::L2Block;
-use crate::error::Error;
+use crate::error::{Error, StorageError};
 use tezos_ethereum::account::*;
 use tezos_ethereum::eth_gen::{BlockHash, Hash, L2Level};
 use tezos_ethereum::transaction::{
@@ -17,7 +18,7 @@ use tezos_ethereum::transaction::{
 };
 use tezos_ethereum::wei::Wei;
 
-use primitive_types::U256;
+use primitive_types::{H160, U256};
 
 const SMART_ROLLUP_ADDRESS: RefPath =
     RefPath::assert_from(b"/metadata/smart_rollup_address");
@@ -50,15 +51,29 @@ const HASH_MAX_SIZE: usize = 32;
 // TRANSACTION_HASH_SIZE * 128 = 4096.
 const MAX_TRANSACTION_HASHES: usize = TRANSACTION_HASH_SIZE * 128;
 
+fn store_read_slice<Host: Runtime, T: Path>(
+    host: &mut Host,
+    path: &T,
+    buffer: &mut [u8],
+    expected_size: usize,
+) -> Result<(), Error> {
+    let size = Runtime::store_read_slice(host, path, 0, buffer)?;
+    if size == expected_size {
+        Ok(())
+    } else {
+        Err(Error::Storage(StorageError::InvalidLoadValue {
+            expected: expected_size,
+            actual: size,
+        }))
+    }
+}
+
 pub fn read_smart_rollup_address<Host: Runtime>(
     host: &mut Host,
 ) -> Result<[u8; 20], Error> {
     let mut buffer = [0u8; 20];
-
-    match host.store_read_slice(&SMART_ROLLUP_ADDRESS, 0, &mut buffer) {
-        Ok(20) => Ok(buffer),
-        _ => Err(Error::Generic),
-    }
+    store_read_slice(host, &SMART_ROLLUP_ADDRESS, &mut buffer, 20)?;
+    Ok(buffer)
 }
 
 pub fn store_smart_rollup_address<Host: Runtime>(
@@ -74,7 +89,7 @@ pub const WORD_SIZE: usize = 32usize;
 
 /// Read a single unsigned 256 bit value from storage at the path given.
 fn read_u256(host: &impl Runtime, path: &OwnedPath) -> Result<U256, Error> {
-    let bytes = host.store_read(path, 0, WORD_SIZE).map_err(Error::from)?;
+    let bytes = host.store_read(path, 0, WORD_SIZE)?;
     Ok(Wei::from_little_endian(&bytes))
 }
 
@@ -89,7 +104,8 @@ fn write_u256(
 }
 
 fn address_path(address: Hash) -> Result<OwnedPath, Error> {
-    let address: &str = from_utf8(address)?;
+    let address: &str =
+        from_utf8(address).map_err(crate::error::TransferError::InvalidAddressFormat)?;
     let address_path: Vec<u8> = format!("/{}", &address.to_ascii_lowercase()).into();
     OwnedPath::try_from(address_path).map_err(Error::from)
 }
@@ -102,13 +118,13 @@ pub fn account_path(address: Hash) -> Result<OwnedPath, Error> {
 pub fn block_path(number: L2Level) -> Result<OwnedPath, Error> {
     let number: &str = &number.to_string();
     let raw_number_path: Vec<u8> = format!("/{}", &number).into();
-    let number_path = OwnedPath::try_from(raw_number_path).map_err(Error::from)?;
+    let number_path = OwnedPath::try_from(raw_number_path)?;
     concat(&EVM_BLOCKS, &number_path).map_err(Error::from)
 }
 pub fn receipt_path(receipt: &TransactionReceipt) -> Result<OwnedPath, Error> {
     let hash = hex::encode(receipt.hash);
     let raw_receipt_path: Vec<u8> = format!("/{}", &hash).into();
-    let receipt_path = OwnedPath::try_from(raw_receipt_path).map_err(Error::from)?;
+    let receipt_path = OwnedPath::try_from(raw_receipt_path)?;
     concat(&TRANSACTIONS_RECEIPTS, &receipt_path).map_err(Error::from)
 }
 
@@ -116,7 +132,7 @@ pub fn has_account<Host: Runtime>(
     host: &mut Host,
     account_path: &OwnedPath,
 ) -> Result<bool, Error> {
-    match host.store_has(account_path).map_err(Error::from)? {
+    match host.store_has(account_path)? {
         Some(ValueType::Subtree | ValueType::ValueWithSubtree) => Ok(true),
         _ => Ok(false),
     }
@@ -125,14 +141,9 @@ pub fn has_account<Host: Runtime>(
 pub fn read_account_nonce<Host: Runtime>(
     host: &mut Host,
     account_path: &OwnedPath,
-) -> Result<u64, Error> {
+) -> Result<U256, Error> {
     let path = concat(account_path, &EVM_ACCOUNT_NONCE)?;
-    let mut buffer = [0_u8; 8];
-
-    match host.store_read_slice(&path, 0, &mut buffer) {
-        Ok(8) => Ok(u64::from_le_bytes(buffer)),
-        _ => Err(Error::Generic),
-    }
+    read_u256(host, &path)
 }
 
 pub fn read_account_balance<Host: Runtime>(
@@ -171,11 +182,10 @@ pub fn read_account<Host: Runtime>(
 pub fn store_nonce<Host: Runtime>(
     host: &mut Host,
     account_path: &OwnedPath,
-    nonce: u64,
+    nonce: U256,
 ) -> Result<(), Error> {
     let path = concat(account_path, &EVM_ACCOUNT_NONCE)?;
-    host.store_write(&path, &nonce.to_le_bytes(), 0)
-        .map_err(Error::from)
+    write_u256(host, &path, nonce)
 }
 
 pub fn store_balance<Host: Runtime>(
@@ -209,11 +219,8 @@ pub fn store_account<Host: Runtime>(
 pub fn read_current_block_number<Host: Runtime>(host: &mut Host) -> Result<u64, Error> {
     let path = concat(&EVM_CURRENT_BLOCK, &EVM_BLOCKS_NUMBER)?;
     let mut buffer = [0_u8; 8];
-
-    match host.store_read_slice(&path, 0, &mut buffer) {
-        Ok(8) => Ok(u64::from_le_bytes(buffer)),
-        _ => Err(Error::Generic),
-    }
+    store_read_slice(host, &path, &mut buffer, 8)?;
+    Ok(u64::from_le_bytes(buffer))
 }
 
 fn read_nth_block_transactions<Host: Runtime>(
@@ -222,9 +229,7 @@ fn read_nth_block_transactions<Host: Runtime>(
 ) -> Result<Vec<TransactionHash>, Error> {
     let path = concat(block_path, &EVM_BLOCKS_TRANSACTIONS)?;
 
-    let transactions_bytes = host
-        .store_read(&path, 0, MAX_TRANSACTION_HASHES)
-        .map_err(Error::from)?;
+    let transactions_bytes = host.store_read(&path, 0, MAX_TRANSACTION_HASHES)?;
 
     Ok(transactions_bytes
         .chunks(TRANSACTION_HASH_SIZE)
@@ -311,28 +316,24 @@ pub fn store_transaction_receipt<Host: Runtime>(
 ) -> Result<(), Error> {
     // Transaction hash
     let hash_path = concat(receipt_path, &TRANSACTION_RECEIPT_HASH)?;
-    host.store_write(&hash_path, &receipt.hash, 0)
-        .map_err(Error::from)?;
+    host.store_write(&hash_path, &receipt.hash, 0)?;
     // Index
     let index_path = concat(receipt_path, &TRANSACTION_RECEIPT_INDEX)?;
-    host.store_write(&index_path, &receipt.index.to_le_bytes(), 0)
-        .map_err(Error::from)?;
+    host.store_write(&index_path, &receipt.index.to_le_bytes(), 0)?;
     // Block hash
     let block_hash_path = concat(receipt_path, &TRANSACTION_RECEIPT_BLOCK_HASH)?;
-    host.store_write(&block_hash_path, &receipt.block_hash, 0)
-        .map_err(Error::from)?;
+    host.store_write(&block_hash_path, &receipt.block_hash, 0)?;
     // Block number
     let block_number_path = concat(receipt_path, &TRANSACTION_RECEIPT_BLOCK_NUMBER)?;
     host.store_write(
         &block_number_path,
         &u64::to_le_bytes(receipt.block_number),
         0,
-    )
-    .map_err(Error::from)?;
+    )?;
     // From
     let from_path = concat(receipt_path, &TRANSACTION_RECEIPT_FROM)?;
-    host.store_write(&from_path, &receipt.from, 0)
-        .map_err(Error::from)?;
+    let from: H160 = receipt.from.into();
+    host.store_write(&from_path, from.as_bytes(), 0)?;
     // Type
     let type_path = concat(receipt_path, &TRANSACTION_RECEIPT_TYPE)?;
     host.store_write(&type_path, (&receipt.type_).into(), 0)?;
@@ -340,9 +341,10 @@ pub fn store_transaction_receipt<Host: Runtime>(
     let status_path = concat(receipt_path, &TRANSACTION_RECEIPT_STATUS)?;
     host.store_write(&status_path, (&receipt.status).into(), 0)?;
     // To
-    if let Some(to) = &receipt.to {
+    if let Some(to) = receipt.to {
+        let to: H160 = to.into();
         let to_path = concat(receipt_path, &TRANSACTION_RECEIPT_TO)?;
-        host.store_write(&to_path, to, 0)?;
+        host.store_write(&to_path, to.as_bytes(), 0)?;
     };
 
     Ok(())
@@ -357,4 +359,182 @@ pub fn store_transaction_receipts<Host: Runtime>(
         store_transaction_receipt(&receipt_path, host, receipt)?;
     }
     Ok(())
+}
+
+const CHUNKED_TRANSACTIONS: RefPath = RefPath::assert_from(b"/chunked_transactions");
+const CHUNKED_TRANSACTION_NUM_CHUNKS: RefPath = RefPath::assert_from(b"/num_chunks");
+
+fn chunked_transaction_path(tx_hash: &TransactionHash) -> Result<OwnedPath, Error> {
+    let hash = hex::encode(tx_hash);
+    let raw_chunked_transaction_path: Vec<u8> = format!("/{}", hash).into();
+    let chunked_transaction_path = OwnedPath::try_from(raw_chunked_transaction_path)?;
+    concat(&CHUNKED_TRANSACTIONS, &chunked_transaction_path).map_err(Error::from)
+}
+
+fn chunked_transaction_num_chunks_path(
+    chunked_transaction_path: &OwnedPath,
+) -> Result<OwnedPath, Error> {
+    concat(chunked_transaction_path, &CHUNKED_TRANSACTION_NUM_CHUNKS).map_err(Error::from)
+}
+
+fn transaction_chunk_path(
+    chunked_transaction_path: &OwnedPath,
+    i: u16,
+) -> Result<OwnedPath, Error> {
+    let raw_i_path: Vec<u8> = format!("/{}", i).into();
+    let i_path = OwnedPath::try_from(raw_i_path)?;
+    concat(chunked_transaction_path, &i_path).map_err(Error::from)
+}
+
+fn is_transaction_complete<Host: Runtime>(
+    host: &mut Host,
+    chunked_transaction_path: &OwnedPath,
+    num_chunks: u16,
+) -> Result<bool, Error> {
+    let n_subkeys = host.store_count_subkeys(chunked_transaction_path)? as u16;
+    // `n_subkeys` includes the key `num_chunks`. The transaction is complete if
+    // number of chunks = num_chunks - 1, the last chunk is not written on disk
+    // and is kept in memory instead.
+    Ok(n_subkeys >= num_chunks)
+}
+
+fn chunked_transaction_num_chunks_by_path<Host: Runtime>(
+    host: &mut Host,
+    chunked_transaction_path: &OwnedPath,
+) -> Result<u16, Error> {
+    let chunked_transaction_num_chunks_path =
+        chunked_transaction_num_chunks_path(chunked_transaction_path)?;
+    let mut buffer = [0u8; 2];
+    store_read_slice(host, &chunked_transaction_num_chunks_path, &mut buffer, 2)?;
+    Ok(u16::from_le_bytes(buffer))
+}
+
+pub fn chunked_transaction_num_chunks<Host: Runtime>(
+    host: &mut Host,
+    tx_hash: &TransactionHash,
+) -> Result<u16, Error> {
+    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
+    chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)
+}
+
+fn store_transaction_chunk_data<Host: Runtime>(
+    host: &mut Host,
+    transaction_chunk_path: &OwnedPath,
+    data: Vec<u8>,
+) -> Result<(), Error> {
+    match host.store_has(transaction_chunk_path)? {
+        Some(ValueType::Value | ValueType::ValueWithSubtree) => Ok(()),
+        _ => {
+            if data.len() > MAX_FILE_CHUNK_SIZE {
+                // It comes from an input so it's maximum 4096 bytes (with the message header).
+                let (data1, data2) = data.split_at(MAX_FILE_CHUNK_SIZE);
+                host.store_write(transaction_chunk_path, data1, 0)?;
+                host.store_write(transaction_chunk_path, data2, MAX_FILE_CHUNK_SIZE)
+            } else {
+                host.store_write(transaction_chunk_path, &data, 0)
+            }?;
+            Ok(())
+        }
+    }
+}
+
+fn read_transaction_chunk_data<Host: Runtime>(
+    host: &mut Host,
+    transaction_chunk_path: &OwnedPath,
+) -> Result<Vec<u8>, Error> {
+    let data_size = host.store_value_size(transaction_chunk_path)?;
+
+    if data_size > MAX_FILE_CHUNK_SIZE {
+        let mut data1 =
+            host.store_read(transaction_chunk_path, 0, MAX_FILE_CHUNK_SIZE)?;
+        let mut data2 = host.store_read(
+            transaction_chunk_path,
+            MAX_FILE_CHUNK_SIZE,
+            MAX_FILE_CHUNK_SIZE,
+        )?;
+        let _ = &mut data1.append(&mut data2);
+        Ok(data1)
+    } else {
+        Ok(host.store_read(transaction_chunk_path, 0, MAX_FILE_CHUNK_SIZE)?)
+    }
+}
+
+fn get_full_transaction<Host: Runtime>(
+    host: &mut Host,
+    chunked_transaction_path: &OwnedPath,
+    num_chunks: u16,
+    missing_data: &[u8],
+) -> Result<Vec<u8>, Error> {
+    let mut buffer = Vec::new();
+    for i in 0..num_chunks {
+        let transaction_chunk_path = transaction_chunk_path(chunked_transaction_path, i)?;
+        // If the transaction is complete and a chunk doesn't exist, it means that it is
+        // the last missing chunk, that was not stored in the storage.
+        match host.store_has(&transaction_chunk_path)? {
+            None => buffer.extend_from_slice(missing_data),
+            Some(_) => {
+                let mut data =
+                    read_transaction_chunk_data(host, &transaction_chunk_path)?;
+                let _ = &mut buffer.append(&mut data);
+            }
+        }
+    }
+    Ok(buffer)
+}
+
+pub fn remove_chunked_transaction_by_path<Host: Runtime>(
+    host: &mut Host,
+    path: &OwnedPath,
+) -> Result<(), Error> {
+    host.store_delete(path).map_err(Error::from)
+}
+
+pub fn remove_chunked_transaction<Host: Runtime>(
+    host: &mut Host,
+    tx_hash: &TransactionHash,
+) -> Result<(), Error> {
+    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
+    remove_chunked_transaction_by_path(host, &chunked_transaction_path)
+}
+
+/// Store the transaction chunk in the storage. Returns the full transaction
+/// if the last chunk to store is the last missing chunk.
+pub fn store_transaction_chunk<Host: Runtime>(
+    host: &mut Host,
+    tx_hash: &TransactionHash,
+    i: u16,
+    data: Vec<u8>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
+    let num_chunks =
+        chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)?;
+
+    if is_transaction_complete(host, &chunked_transaction_path, num_chunks)? {
+        let data =
+            get_full_transaction(host, &chunked_transaction_path, num_chunks, &data)?;
+        host.store_delete(&chunked_transaction_path)?;
+        Ok(Some(data))
+    } else {
+        let transaction_chunk_path =
+            transaction_chunk_path(&chunked_transaction_path, i)?;
+        store_transaction_chunk_data(host, &transaction_chunk_path, data)?;
+
+        Ok(None)
+    }
+}
+
+pub fn create_chunked_transaction<Host: Runtime>(
+    host: &mut Host,
+    tx_hash: &TransactionHash,
+    num_chunks: u16,
+) -> Result<(), Error> {
+    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
+    let chunked_transaction_num_chunks_path =
+        chunked_transaction_num_chunks_path(&chunked_transaction_path)?;
+    host.store_write(
+        &chunked_transaction_num_chunks_path,
+        &u16::to_le_bytes(num_chunks),
+        0,
+    )
+    .map_err(Error::from)
 }

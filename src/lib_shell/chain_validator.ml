@@ -351,19 +351,15 @@ let may_switch_test_chain w active_chains spawn_child block =
       Lwt.return_unit
 
 let broadcast_head w ~previous block =
-  let open Lwt_syntax in
   let nv = Worker.state w in
   if not (is_bootstrapped nv) then Lwt.return_unit
   else
-    let* successor =
-      let* o =
-        Store.Block.read_predecessor_opt nv.parameters.chain_store block
-      in
-      match o with
-      | None -> Lwt.return_true
-      | Some predecessor -> Lwt.return (Store.Block.equal predecessor previous)
+    let predecessor_hash = Store.Block.predecessor block in
+    let successor_or_sibling =
+      Block_hash.equal predecessor_hash (Store.Block.hash previous)
+      || Block_hash.equal predecessor_hash (Store.Block.predecessor previous)
     in
-    if successor then (
+    if successor_or_sibling then (
       Distributed_db.Advertise.current_head nv.chain_db block ;
       Lwt.return_unit)
     else Distributed_db.Advertise.current_branch nv.chain_db
@@ -613,6 +609,15 @@ let on_disconnection w peer_id =
       let*! pv in
       match pv with
       | Ok pv ->
+          (* Shutting down the peer validator will indirectly trigger
+             a disconnection. However, the disconnection can be
+             effective only after the peer validator is shutdown (see
+             {!val:Peer_validator.on_close}). This is a defensive
+             mechanism so that if the disconnection takes too much
+             time (even though it is not supposed to happen), the
+             validation is not stuck. In any case, the peer validator
+             is removed from the active peers (see
+             {!val:with_activated_peer_validator}). *)
           let*! () = Peer_validator.shutdown pv in
           return_unit)
 

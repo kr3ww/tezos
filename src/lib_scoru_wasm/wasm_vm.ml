@@ -28,7 +28,7 @@ open Wasm_pvm_state.Internal_state
 
 let version_for_protocol : Pvm_input_kind.protocol -> Wasm_pvm_state.version =
   function
-  | Proto_alpha -> V1
+  | Nairobi | Proto_alpha -> V1
 
 let link_finished (ast : Wasm.Ast.module_) offset =
   offset >= Wasm.Ast.Vector.num_elements ast.it.imports
@@ -73,7 +73,22 @@ let get_wasm_version {durable; _} =
   let+ bytes = Tezos_lazy_containers.Chunked_byte_vector.to_bytes cbv in
   Data_encoding.Binary.of_bytes_exn Wasm_pvm_state.version_encoding bytes
 
-let stack_size_limit = function Wasm_pvm_state.V0 -> 300 | V1 -> 2048
+let stack_size_limit = function Wasm_pvm_state.V0 -> 300 | V1 -> 60_000
+(* The limit 60_000 has been chosen such that the simplest WASM program
+   consisting in trying to recursively call 60,000 times the same function
+   results in Wasmer raising a runtime error.
+
+   (module
+     (memory 1)
+     (export "mem" (memory 0))
+     (func $aux (param $n i32)
+       (i32.ne (local.get $n) (i32.const 0))
+       (if (then (call $aux (i32.sub (local.get $n) (i32.const 1))))))
+     (func (export "kernel_run")
+       (call $aux (i32.const 66_000))))
+
+   As a result, the key idea is that any program executing with Wasmer without
+   an error could be executing by the WASM PVM. *)
 
 let patch_flags_on_eval_successful durable =
   let open Lwt_syntax in
@@ -81,14 +96,23 @@ let patch_flags_on_eval_successful durable =
   let* has_stuck_flag = has_stuck_flag durable in
   let* durable =
     if has_stuck_flag then
-      Durable.(delete ~edit_readonly:true durable Constants.stuck_flag_key)
+      Durable.(
+        delete
+          ~edit_readonly:true
+          ~kind:Directory
+          durable
+          Constants.stuck_flag_key)
     else Lwt.return durable
   in
   let* has_upgrade_error_flag = has_upgrade_error_flag durable in
   let+ durable =
     if has_upgrade_error_flag then
       Durable.(
-        delete ~edit_readonly:true durable Constants.upgrade_error_flag_key)
+        delete
+          ~edit_readonly:true
+          ~kind:Directory
+          durable
+          Constants.upgrade_error_flag_key)
     else Lwt.return durable
   in
   durable
@@ -104,9 +128,9 @@ let mark_for_reboot {reboot_counter; durable; _} =
    the currently running kernel. *)
 let has_fallback_kernel durable =
   let open Lwt_syntax in
-  let* kernel_hash = Durable.hash ~kind:`Value durable Constants.kernel_key in
+  let* kernel_hash = Durable.hash ~kind:Value durable Constants.kernel_key in
   let+ fallback_hash =
-    Durable.hash ~kind:`Value durable Constants.kernel_fallback_key
+    Durable.hash ~kind:Durable.Value durable Constants.kernel_fallback_key
   in
   Option.is_some fallback_hash && kernel_hash <> fallback_hash
 
@@ -117,9 +141,9 @@ let initial_boot_state () =
 
 let save_fallback_kernel durable =
   let open Lwt.Syntax in
-  let* kernel_hash = Durable.hash ~kind:`Value durable Constants.kernel_key in
+  let* kernel_hash = Durable.hash ~kind:Value durable Constants.kernel_key in
   let* kernel_fallback_hash =
-    Durable.hash ~kind:`Value durable Constants.kernel_fallback_key
+    Durable.hash ~kind:Value durable Constants.kernel_fallback_key
   in
   if kernel_hash <> kernel_fallback_hash then
     Durable.copy_tree_exn
@@ -356,6 +380,7 @@ let patch_too_many_reboot_flag durable =
   | Yielding ->
       Durable.delete
         ~edit_readonly:true
+        ~kind:Directory
         durable
         Constants.too_many_reboot_flag_key
   | Forcing_yield ->
@@ -376,7 +401,11 @@ let patch_reboot_flag durable =
   let open Lwt_syntax in
   function
   | Reboot ->
-      Durable.delete ~edit_readonly:true durable Constants.reboot_flag_key
+      Durable.delete
+        ~edit_readonly:true
+        ~kind:Directory
+        durable
+        Constants.reboot_flag_key
   | Forcing_yield | Yielding ->
       Durable.(write_value_exn durable Constants.reboot_flag_key 0L "")
   | _ -> return durable
@@ -392,7 +421,11 @@ let patch_reboot_counter durable reboot_counter =
          contents, which is a full chunks. This reduces the size of
          the resulting proof. *)
       let* durable =
-        Durable.delete ~edit_readonly:true durable Constants.reboot_counter_key
+        Durable.delete
+          ~edit_readonly:true
+          ~kind:Directory
+          durable
+          Constants.reboot_counter_key
       in
       Durable.write_value_exn
         ~edit_readonly:true
@@ -449,21 +482,16 @@ let compute_step pvm_state =
   compute_step_with_host_functions
     ~version
     ~stack_size_limit
-    (Host_funcs.all ~version)
+    (Host_funcs.registry ~version ~write_debug:Noop)
     pvm_state
 
 let compute_step_with_debug ~write_debug pvm_state =
   let open Lwt_syntax in
   let* version = get_wasm_version pvm_state in
-  let registry =
-    match write_debug with
-    | Builtins.Printer _ -> Host_funcs.all_debug ~version ~write_debug
-    | Noop -> Host_funcs.all ~version
-  in
   compute_step_with_host_functions
     ~version
     ~stack_size_limit:(stack_size_limit version)
-    registry
+    (Host_funcs.registry ~version ~write_debug)
     pvm_state
 
 let input_request pvm_state =
@@ -538,11 +566,7 @@ let compute_step_many_until ?(max_steps = 1L) ?reveal_builtins
   assert (max_steps > 0L) ;
   let* version = get_wasm_version pvm_state in
   let stack_size_limit = stack_size_limit version in
-  let host_function_registry =
-    match write_debug with
-    | Builtins.Printer _ -> Host_funcs.all_debug ~version ~write_debug
-    | Noop -> Host_funcs.all ~version
-  in
+  let host_function_registry = Host_funcs.registry ~version ~write_debug in
   let compute_step_with_reveal =
     match reveal_builtins with
     | Some reveal_builtins -> (

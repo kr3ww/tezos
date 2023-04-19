@@ -26,12 +26,13 @@
 (** Testing
     -------
     Component:    Lib_tree_encoding
-    Invocation:   dune exec src/lib_tree_encoding/main.exe
+    Invocation:   dune exec src/lib_tree_encoding/test/main.exe
     Subject:      Tests for the tree-encoding library
 *)
 
 let () =
   Alcotest_lwt.run
+    ~__FILE__
     "test lib tree encoding"
     [("Encodings", Test_encoding.tests); ("Proofs", Test_proofs.tests)]
   |> Lwt_main.run

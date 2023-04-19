@@ -1,0 +1,2022 @@
+Num.test_add:
+Constraints: 2
+
+Num.test_add_optimized:
+Constraints: 2
+
+Num.test_add:
+Proof size: 1.65 KB
+Proof hash: e5fec12a847c9e815401374d3ecc78d01f8c2a60a1ffaf92bb4e959ac3ff97c6
+Prover_pp hash: d1e0a4296f8283d2fe54d699943ab586777da213ba32a90d56d039c5f469a39e
+Verifier_pp hash: 9e0d10465ac84393eff8d8ee8cc31df5c66aaa182f15152b7b3c55a24b676e4e
+
+Num.test_add:
+Constraints: 2
+
+Num.test_add_optimized:
+Constraints: 2
+
+Num.test_add:
+Proof size: 1.65 KB
+Proof hash: 6218f97e1aa142ecd7fc6fa990988c31d76fa7a5475590c58c1eb2ac1c0af214
+Prover_pp hash: d1e0a4296f8283d2fe54d699943ab586777da213ba32a90d56d039c5f469a39e
+Verifier_pp hash: 9e0d10465ac84393eff8d8ee8cc31df5c66aaa182f15152b7b3c55a24b676e4e
+
+Num.test_add_constant:
+Constraints: 2
+
+Num.test_add_constant_optimized:
+Constraints: 2
+
+Num.test_add_constant:
+Proof size: 1.83 KB
+Proof hash: c5b2de4e982129d4c8a54cd7960855d812e2f1868aac2c3a5a79285691e93545
+Prover_pp hash: 40a899d4f7052319de7ca9c8249b2843d15b6b3d904235f03bb4292761a7da02
+Verifier_pp hash: 6d868496dcf91401bb8d9412b2b485cb62a3773bb23482b6db14cdfaa88375fa
+
+Num.test_add_constant:
+Constraints: 2
+
+Num.test_add_constant_optimized:
+Constraints: 2
+
+Num.test_add_constant:
+Proof size: 1.78 KB
+Proof hash: 25cb0292544f1da7062e1c92ad319eabdfe675e2fff8ff719438a90f9bc0edff
+Prover_pp hash: a0d071be7b980b59451b389d85e91d5348afdcec21fb88267a597e564abad713
+Verifier_pp hash: b81dfc7209eaee20c177b8f3d901ba7bb91ed742ece5278d431940cc2e2c332a
+
+Num.test_sub:
+Constraints: 2
+
+Num.test_sub_optimized:
+Constraints: 2
+
+Num.test_sub:
+Proof size: 1.65 KB
+Proof hash: 17e77cfb1c1701cc71f2fc2949cffca45684d89754473b665a23c7fc8b0b8b47
+Prover_pp hash: 3f1f1e34f07a2279bc3649c70192326c5f0db3ae47511ea6a5f132a01299cdc9
+Verifier_pp hash: bb8b3f82fbe2a2e226c9b0c05b42f464736380a8c3b50d37605cad6bae10f083
+
+Num.test_sub:
+Constraints: 2
+
+Num.test_sub_optimized:
+Constraints: 2
+
+Num.test_sub:
+Proof size: 1.65 KB
+Proof hash: 2fb4b460cec7acd51cc8be96dd253a3a6741ce52955fc4612c81c821c086ab97
+Prover_pp hash: 3f1f1e34f07a2279bc3649c70192326c5f0db3ae47511ea6a5f132a01299cdc9
+Verifier_pp hash: bb8b3f82fbe2a2e226c9b0c05b42f464736380a8c3b50d37605cad6bae10f083
+
+Num.test_mul:
+Constraints: 2
+
+Num.test_mul_optimized:
+Constraints: 2
+
+Num.test_mul:
+Proof size: 1.69 KB
+Proof hash: 6892ddfc3eabdc6db82c2a358be0e28dd8534f1a0314f5c81096b1fab13c8d26
+Prover_pp hash: f196835bcc0458718ba54153fd18da1ee8bd5d284f589c7fefb6b5618f28e40c
+Verifier_pp hash: da2c27b69c2018407fe924d142208baef57571cb70f9abc8c1536fd188e2fbb6
+
+Num.test_mul:
+Constraints: 2
+
+Num.test_mul_optimized:
+Constraints: 2
+
+Num.test_mul:
+Proof size: 1.69 KB
+Proof hash: 3aceff8c362d49306ee41b9cef765d71331cef8adf24c5e47a0eeaa2e902244d
+Prover_pp hash: f196835bcc0458718ba54153fd18da1ee8bd5d284f589c7fefb6b5618f28e40c
+Verifier_pp hash: da2c27b69c2018407fe924d142208baef57571cb70f9abc8c1536fd188e2fbb6
+
+Num.test_mul:
+Constraints: 2
+
+Num.test_mul_optimized:
+Constraints: 2
+
+Num.test_mul:
+Proof size: 1.69 KB
+Proof hash: d5edf9263d1e81f23cc3c3c336048ad0269f37f926461f08f4d89913e1497d54
+Prover_pp hash: f196835bcc0458718ba54153fd18da1ee8bd5d284f589c7fefb6b5618f28e40c
+Verifier_pp hash: da2c27b69c2018407fe924d142208baef57571cb70f9abc8c1536fd188e2fbb6
+
+Num.test_num:
+Constraints: 6
+
+Num.test_num_optimized:
+Constraints: 5
+
+Num.test_num:
+Proof size: 1.74 KB
+Proof hash: 1f5746d8cb8976d28e02f34489ab0dd7e0d216a951533f6984f9e4f46e3962ea
+Prover_pp hash: 1bd2bd4cc077ef716e7557687fd8ee1a42c2169bb06a560e8c4a63b276035c6f
+Verifier_pp hash: ab55285363afc369b6925e8e4c82978a767783517fc9e296e52c6bbe1756282c
+
+Num.test_div:
+Constraints: 3
+
+Num.test_div_optimized:
+Constraints: 2
+
+Num.test_div:
+Proof size: 1.69 KB
+Proof hash: b47338d677048718d82ba6aca1a7b26594160f7524e6133d363b3197c232a840
+Prover_pp hash: 07d121ad0b0efe94e8d45b2f6327569b5314638472ceacaccc5e8c22e8fd026d
+Verifier_pp hash: a6ffd451754e3ff8bd1caaa68130cf642d25f59fd1040f69756e1164e2ad96a8
+
+pow5:
+Constraints: 2
+
+pow5_optimized:
+Constraints: 2
+
+pow5:
+Proof size: 1.52 KB
+Proof hash: 2b4741aaa6c23966eb4d26039a671d2cdd161e0df41654e9b2b1a6a2229858e0
+Prover_pp hash: aee8a58d7485aeba38d96cba339df8c15ffe635561f7224211e55a784687c00b
+Verifier_pp hash: 1781ed08aeb3859a6e00d7e583c0040293291e1ea55eb1c5728f13a60f9f41e5
+
+test:
+Constraints: 2
+
+test_optimized:
+Constraints: 2
+
+test:
+Proof size: 1.52 KB
+Proof hash: 16aac0f68447869695888b194ab1bcad2dec4b23e3198ddcc3dda4e5c1b74e2e
+Prover_pp hash: 377041d80c6ac47da7aaa1e3e8d1f0be8937414c1adbaef39ca7a380a28df304
+Verifier_pp hash: 5e7e9f7470941f6fc8d1fecd012ada9a0f972d32f6d8208880f002ba3e6c3259
+
+test:
+Constraints: 2
+
+test_optimized:
+Constraints: 2
+
+test:
+Proof size: 1.52 KB
+Proof hash: 549157e9270e3a9303eec868372610476e437643be734b1c013a997f2d95d0a4
+Prover_pp hash: 377041d80c6ac47da7aaa1e3e8d1f0be8937414c1adbaef39ca7a380a28df304
+Verifier_pp hash: 5e7e9f7470941f6fc8d1fecd012ada9a0f972d32f6d8208880f002ba3e6c3259
+
+test:
+Constraints: 2
+
+test_optimized:
+Constraints: 2
+
+test:
+Proof size: 1.52 KB
+Proof hash: 749eddead22e93370aa654b41f52c359af7eed4b47c7f5ac570161b02d504082
+Prover_pp hash: 377041d80c6ac47da7aaa1e3e8d1f0be8937414c1adbaef39ca7a380a28df304
+Verifier_pp hash: 5e7e9f7470941f6fc8d1fecd012ada9a0f972d32f6d8208880f002ba3e6c3259
+
+pow:
+Constraints: 6
+
+pow_optimized:
+Constraints: 4
+
+pow:
+Proof size: 1.59 KB
+Proof hash: f78787cb34eb98d1cb86ec42d5c0ecd783d5208a47fb7f41b381f7b1ac9e13b6
+Prover_pp hash: bcd945002bd6a1646ea38819cda0794b07e8af8cf89fcf0f6289361529780f91
+Verifier_pp hash: 824540bb60cd0f8ed275c9fbeb9754c734e5f7f36df0e8eb6e0e0e9affb402c1
+
+pow:
+Constraints: 6
+
+pow_optimized:
+Constraints: 4
+
+pow:
+Proof size: 1.59 KB
+Proof hash: fbbcc8d991ae1c4753c023729d1489c56905cd3d69a3298019ec0918b374eebb
+Prover_pp hash: bcd945002bd6a1646ea38819cda0794b07e8af8cf89fcf0f6289361529780f91
+Verifier_pp hash: 824540bb60cd0f8ed275c9fbeb9754c734e5f7f36df0e8eb6e0e0e9affb402c1
+
+pow:
+Constraints: 10
+
+pow_optimized:
+Constraints: 7
+
+pow:
+Proof size: 1.59 KB
+Proof hash: 70194f49ae36a3a6502f6c6c9446e7d9830626beb7c55451e49cc2ccedaea8ca
+Prover_pp hash: 93afdedda8c171527304c0700db842ab6e17591f932f985ac401ae1fc174c34f
+Verifier_pp hash: b3ccfede9c3ad4c1c57917b69336b49fe3dc9737d72c9eae02eb916589f2490e
+
+pow:
+Constraints: 10
+
+pow_optimized:
+Constraints: 7
+
+pow:
+Proof size: 1.59 KB
+Proof hash: 954112377084ed8f061afd6e2b2bb521dc56f4271129c04346c1e27fa2de6a61
+Prover_pp hash: 93afdedda8c171527304c0700db842ab6e17591f932f985ac401ae1fc174c34f
+Verifier_pp hash: b3ccfede9c3ad4c1c57917b69336b49fe3dc9737d72c9eae02eb916589f2490e
+
+pow:
+Constraints: 18
+
+pow_optimized:
+Constraints: 13
+
+pow:
+Proof size: 1.59 KB
+Proof hash: 5d811cd9f8444a4a4d2baac506c8b1dd3bf1b08b99bf301488e5661265511cec
+Prover_pp hash: 10738b00460ae1249d7fce2b87cd48fa9a5631114eb7ad268d461b1e0f2088d4
+Verifier_pp hash: 6df73e7687b96299ad4918dce691c91acd0356fdaf49b0652dd7ce2904fdec39
+
+pow:
+Constraints: 26
+
+pow_optimized:
+Constraints: 19
+
+pow:
+Proof size: 1.59 KB
+Proof hash: 17eb4b565c89a7cf9b2571269f97e4be3e6365aa42364da6e346116f9979b67a
+Prover_pp hash: 09386c75e42154d7dd95183805794a5ace5ce2a24df48191da2ec37b6b0e386b
+Verifier_pp hash: 753da50e242dde4d8902f8211729db962030d52f5386c0feb6e7949933374f02
+
+pow:
+Constraints: 14
+
+pow_optimized:
+Constraints: 10
+
+pow:
+Proof size: 1.59 KB
+Proof hash: 6ce22b3013ab811d766197eadaeeca857ee3dea338f3b9792c2e1615d803d4e6
+Prover_pp hash: 46f2a3f1c3b7986b350094724d471b299f69c7827fef86da6648644c752460cc
+Verifier_pp hash: ff71f4143771e0cf08ce158cc29d6d0e511962c3c712e60afd0828d33d1592c3
+
+Num.test_equal:
+Constraints: 1
+
+Num.test_equal_optimized:
+Constraints: 1
+
+Num.test_equal:
+Proof size: 1.64 KB
+Proof hash: f2c709a29da452933873f24f2a3a7a0de8ed83c87a7ffebeb26f72ffa7f4b241
+Prover_pp hash: 7d0e7cb8c7a8f726cf2d947e0242576883cc2e2d3a9bade6db58c4acbd9d4b1e
+Verifier_pp hash: 0ff62fa6977eaf6e924d40f6e6de5dd0da3a7b4166155358cc8cf579476ae6f7
+
+Num.bits_of_scalar:
+Constraints: 15
+
+Num.bits_of_scalar_optimized:
+Constraints: 6
+
+Num.bits_of_scalar:
+Proof size: 2.31 KB
+Proof hash: fbad1d4f1fc7dc9d9dc3f68a4b640f126b3308e6037377ea1cc5631ce4de38b1
+Prover_pp hash: 6f1b0ddace056cc3ec14e6e8be72ad7105188e982982ae5eb94733ca5d607046
+Verifier_pp hash: 6d7923ba1596e5a79669cdf6eb54885e3c9b912e96533a1a6afa364b0d84b99b
+
+Num.bits_of_scalar:
+Constraints: 15
+
+Num.bits_of_scalar_optimized:
+Constraints: 6
+
+Num.bits_of_scalar:
+Proof size: 2.31 KB
+Proof hash: e954fab3601a7975c103beee81e8474dbd650b6173f50c5b8a3974d191f53c76
+Prover_pp hash: 9084c94e30207cb4aed9e7be1b3bc29be755454acda164bb826d8258919d6ad1
+Verifier_pp hash: c7a56c764e70ad2529ad3c143fbaf47f7b2ccaef4c0617a9f60c35a1c750430e
+
+Num.is_upper_bounded:
+Constraints: 8
+
+Num.is_upper_bounded_optimized:
+Constraints: 5
+
+Num.is_upper_bounded:
+Proof size: 1.98 KB
+Proof hash: 003e7f32d8c3c2bd43c442787ee9cbde4983f944f2b3c427357c3248b2804a19
+Prover_pp hash: b6dfe5af4c2f54b6c96c3673b09ddd1b6c39b3a9de6def1c5254e72d4168cd8d
+Verifier_pp hash: 2b4782f56f55abddc2083a832561093977785609c57c021ee975c4a285f90445
+
+Num.is_upper_bounded:
+Constraints: 14
+
+Num.is_upper_bounded_optimized:
+Constraints: 8
+
+Num.is_upper_bounded:
+Proof size: 2.03 KB
+Proof hash: ecdbcca57ace6c7d2492172443af242c4dbc8a7a6ae66df3fd7d2c5a99428b32
+Prover_pp hash: 34679042f3851fc4a097c6c42f749a3f7c67b8d03e830160f6566af5b4092556
+Verifier_pp hash: ce085b816240d7db09de16d8c865f008c0d56eceec96e72fa8c1fda38ed57b5d
+
+Num.is_upper_bounded:
+Constraints: 26
+
+Num.is_upper_bounded_optimized:
+Constraints: 12
+
+Num.is_upper_bounded:
+Proof size: 2.54 KB
+Proof hash: 9475c8096aefdedbb97bd85b5496c73b2587ac0c5b9fbaca6c538ab0a5a5f57b
+Prover_pp hash: 280ed924fae2907e92cfeb9455b6c90592f2814d21e49b9aee286b8377366e14
+Verifier_pp hash: 06adeaf7ccf6a81d1a557e67753dfa012cc3e5671319867b93d7111e501aa849
+
+Num.is_upper_bounded:
+Constraints: 738
+
+Num.is_upper_bounded_optimized:
+Constraints: 318
+
+Num.is_upper_bounded:
+Proof size: 2.65 KB
+Proof hash: 6461c63ec8d1ab864b733a3e504be5f9e5977daadabb0b90a88df9306b65cc7b
+Prover_pp hash: ae6fac194a94aabece5107384e498df70eb74a203ba2b6f2f14ed0b6e5d08d9f
+Verifier_pp hash: 686d7b5737ee49a1716c77f0aba7731de1248adbcb3bdad1f2773e317f0a7cf8
+
+Num.is_upper_bounded:
+Constraints: 8
+
+Num.is_upper_bounded_optimized:
+Constraints: 5
+
+Num.is_upper_bounded:
+Proof size: 1.98 KB
+Proof hash: 003e7f32d8c3c2bd43c442787ee9cbde4983f944f2b3c427357c3248b2804a19
+Prover_pp hash: b6dfe5af4c2f54b6c96c3673b09ddd1b6c39b3a9de6def1c5254e72d4168cd8d
+Verifier_pp hash: 2b4782f56f55abddc2083a832561093977785609c57c021ee975c4a285f90445
+
+Num.is_upper_bounded:
+Constraints: 735
+
+Num.is_upper_bounded_optimized:
+Constraints: 315
+
+Num.is_upper_bounded:
+Proof size: 2.65 KB
+Proof hash: 8314d440bcc1ad8f8640792608120b4ac81c58dcebb965ca245f2196da74fecb
+Prover_pp hash: 3638ef3eaebe80147cdd82a6ed40cace4d71d5b9e652844665c1801a01a076c5
+Verifier_pp hash: 4b1ecf7dea3e95831e7ca65a659e35f9547b9432c1b03b121824b52e1da1e11d
+
+Num.is_upper_bounded:
+Constraints: 765
+
+Num.is_upper_bounded_optimized:
+Constraints: 319
+
+Num.is_upper_bounded:
+Proof size: 2.65 KB
+Proof hash: 4cefbd5bee9e48a814b73f8688daeed83a78b3ed8d192db9cd74f0d00e0e86be
+Prover_pp hash: 8591c214e1bfb4ad37894d73d76002357048cbb55402706db4eab1239908d6a5
+Verifier_pp hash: 1bc009ebb1bf3fa3a0a0cd451f115888c96840fb9a12ffde3a539260f6c69401
+
+Num.is_upper_bounded:
+Constraints: 765
+
+Num.is_upper_bounded_optimized:
+Constraints: 319
+
+Num.is_upper_bounded:
+Proof size: 2.65 KB
+Proof hash: 104e275931911ab812f0cd964777d47587777374f84df72c08650c84aff94f19
+Prover_pp hash: 0137f7e5a8d2b082deb31fd05f40cf34769e0a8a107ef802fab1e692dd592aab
+Verifier_pp hash: 9f489a58430f892454de7cca2fea6e4bd3ea6e78c79ae9f0d18496aed89802d5
+
+Num.is_upper_bounded:
+Constraints: 767
+
+Num.is_upper_bounded_optimized:
+Constraints: 319
+
+Num.is_upper_bounded:
+Proof size: 2.65 KB
+Proof hash: d4ed74ad4e05316ed824f96d014429b1c4487ede579be02e6d54e18979208f53
+Prover_pp hash: 0c9247cfcda703993a410ecafdfd4365b7089f8e5d276610d2f2c0b6c98d67db
+Verifier_pp hash: e372a9b69939b72d64446f2913d491e98d13b6ab403f3c9449f91c02b64656de
+
+Num.is_upper_bounded:
+Constraints: 735
+
+Num.is_upper_bounded_optimized:
+Constraints: 315
+
+Num.is_upper_bounded:
+Proof size: 2.65 KB
+Proof hash: 8314d440bcc1ad8f8640792608120b4ac81c58dcebb965ca245f2196da74fecb
+Prover_pp hash: 3638ef3eaebe80147cdd82a6ed40cace4d71d5b9e652844665c1801a01a076c5
+Verifier_pp hash: 4b1ecf7dea3e95831e7ca65a659e35f9547b9432c1b03b121824b52e1da1e11d
+
+Num.is_upper_bounded_totality:
+Constraints: 764
+
+Num.is_upper_bounded_totality_optimized:
+Constraints: 318
+
+Num.is_upper_bounded_totality:
+Proof size: 2.96 KB
+Proof hash: 9fe025d7b5212ff1ffce86fbc1d6d21e050e546844fe2bdf82bab4c67823437c
+Prover_pp hash: b809006113f89086aac205b991c4215466a02a0435d41448149b5d35837592a5
+Verifier_pp hash: ef291551de7a964b761ac77e91245ed68357d34ef61a5af28a1be6da9434e983
+
+Num.is_upper_bounded_totality:
+Constraints: 734
+
+Num.is_upper_bounded_totality_optimized:
+Constraints: 314
+
+Num.is_upper_bounded_totality:
+Proof size: 2.96 KB
+Proof hash: 2c9b52d0832021a7db0b82d4307384c324102adee0b29fa94096f953a24e08f8
+Prover_pp hash: 20bafe57c9b7f799ddd8bf0eabb0cdb86207f0bb65471b7e2c18854e572bb3d4
+Verifier_pp hash: ca5422798017a38ae4b6a661f939c1e00a610fb57e5daeef89e8e3536af8980f
+
+Num.is_upper_bounded_totality:
+Constraints: 766
+
+Num.is_upper_bounded_totality_optimized:
+Constraints: 318
+
+Num.is_upper_bounded_totality:
+Proof size: 2.96 KB
+Proof hash: d7695d359b04b4e5ee8078b87afcf886b7c21f387a9cefae74f9281f9346d720
+Prover_pp hash: 88865c387dd5b8d83f22bd57b6045e8b7c09932d2d96a73110ec5236ddd3be9a
+Verifier_pp hash: 81f21d1f8d927460ee1a78a7e6dc48c0d4c899eb780e590d353ea3c01b700aa7
+
+Num.geq:
+Constraints: 25
+
+Num.geq_optimized:
+Constraints: 11
+
+Num.geq:
+Proof size: 2.15 KB
+Proof hash: b1fe3d4818a3b1735df2f12f1557bd0a3a384fefc19b92f3f6ece125728438cb
+Prover_pp hash: 4c662a1b7ff182970eaa89931af5fe13b5c3c3594dd5934ba3143fe4464299cb
+Verifier_pp hash: ad2105615f0823b11d2866bd8731c67a86cd560f4bccfcc6a2b71a9f4a8620c2
+
+Num.geq:
+Constraints: 22
+
+Num.geq_optimized:
+Constraints: 10
+
+Num.geq:
+Proof size: 2.10 KB
+Proof hash: 2f34f1980aa672e42154e31cc83166e23e2a64fab32eaa631ff6c605b109dbc9
+Prover_pp hash: f08787e9b2f6c63aa25b936bdf00b3216f115fedb2857e4f616d04b140157606
+Verifier_pp hash: bfc79a633ceedd1012e285c562d2a3a824d619c06e112e9f3847b86dd22bbfad
+
+Num.test_add:
+Constraints: 2
+
+Num.test_add_optimized:
+Constraints: 2
+
+Num.test_add:
+Constraints: 2
+
+Num.test_add_optimized:
+Constraints: 2
+
+Num.test_add_constant:
+Constraints: 2
+
+Num.test_add_constant_optimized:
+Constraints: 2
+
+Num.test_add_constant:
+Constraints: 2
+
+Num.test_add_constant_optimized:
+Constraints: 2
+
+Num.test_sub:
+Constraints: 2
+
+Num.test_sub_optimized:
+Constraints: 2
+
+Num.test_sub:
+Constraints: 2
+
+Num.test_sub_optimized:
+Constraints: 2
+
+Num.test_mul:
+Constraints: 2
+
+Num.test_mul_optimized:
+Constraints: 2
+
+Num.test_mul:
+Constraints: 2
+
+Num.test_mul_optimized:
+Constraints: 2
+
+Num.test_mul:
+Constraints: 2
+
+Num.test_mul_optimized:
+Constraints: 2
+
+Num.test_num:
+Constraints: 6
+
+Num.test_num_optimized:
+Constraints: 5
+
+Num.test_div:
+Constraints: 3
+
+Num.test_div_optimized:
+Constraints: 2
+
+pow5:
+Constraints: 2
+
+pow5_optimized:
+Constraints: 2
+
+test:
+Constraints: 2
+
+test_optimized:
+Constraints: 2
+
+test:
+Constraints: 2
+
+test_optimized:
+Constraints: 2
+
+test:
+Constraints: 2
+
+test_optimized:
+Constraints: 2
+
+pow:
+Constraints: 6
+
+pow_optimized:
+Constraints: 4
+
+pow:
+Constraints: 6
+
+pow_optimized:
+Constraints: 4
+
+pow:
+Constraints: 10
+
+pow_optimized:
+Constraints: 7
+
+pow:
+Constraints: 10
+
+pow_optimized:
+Constraints: 7
+
+pow:
+Constraints: 18
+
+pow_optimized:
+Constraints: 13
+
+pow:
+Constraints: 26
+
+pow_optimized:
+Constraints: 19
+
+pow:
+Constraints: 14
+
+pow_optimized:
+Constraints: 10
+
+Num.test_equal:
+Constraints: 1
+
+Num.test_equal_optimized:
+Constraints: 1
+
+Num.bits_of_scalar:
+Constraints: 15
+
+Num.bits_of_scalar_optimized:
+Constraints: 6
+
+Num.bits_of_scalar:
+Constraints: 15
+
+Num.bits_of_scalar_optimized:
+Constraints: 6
+
+Num.is_upper_bounded:
+Constraints: 8
+
+Num.is_upper_bounded_optimized:
+Constraints: 5
+
+Num.is_upper_bounded:
+Constraints: 14
+
+Num.is_upper_bounded_optimized:
+Constraints: 8
+
+Num.is_upper_bounded:
+Constraints: 26
+
+Num.is_upper_bounded_optimized:
+Constraints: 12
+
+Num.is_upper_bounded:
+Constraints: 738
+
+Num.is_upper_bounded_optimized:
+Constraints: 318
+
+Num.is_upper_bounded:
+Constraints: 8
+
+Num.is_upper_bounded_optimized:
+Constraints: 5
+
+Num.is_upper_bounded:
+Constraints: 735
+
+Num.is_upper_bounded_optimized:
+Constraints: 315
+
+Num.is_upper_bounded:
+Constraints: 765
+
+Num.is_upper_bounded_optimized:
+Constraints: 319
+
+Num.is_upper_bounded:
+Constraints: 765
+
+Num.is_upper_bounded_optimized:
+Constraints: 319
+
+Num.is_upper_bounded:
+Constraints: 767
+
+Num.is_upper_bounded_optimized:
+Constraints: 319
+
+Num.is_upper_bounded:
+Constraints: 735
+
+Num.is_upper_bounded_optimized:
+Constraints: 315
+
+Num.is_upper_bounded_totality:
+Constraints: 764
+
+Num.is_upper_bounded_totality_optimized:
+Constraints: 318
+
+Num.is_upper_bounded_totality:
+Constraints: 734
+
+Num.is_upper_bounded_totality_optimized:
+Constraints: 314
+
+Num.is_upper_bounded_totality:
+Constraints: 766
+
+Num.is_upper_bounded_totality_optimized:
+Constraints: 318
+
+Num.geq:
+Constraints: 25
+
+Num.geq_optimized:
+Constraints: 11
+
+Num.geq:
+Constraints: 22
+
+Num.geq_optimized:
+Constraints: 10
+
+Bool.test_assert_true_and_false:
+Constraints: 2
+
+Bool.test_assert_true_and_false_optimized:
+Constraints: 1
+
+Bool.test_assert_true_and_false:
+Constraints: 2
+
+Bool.test_assert_true_and_false_optimized:
+Constraints: 1
+
+Bool.test_equal:
+Constraints: 3
+
+Bool.test_equal_optimized:
+Constraints: 2
+
+Bool.test_is_zero:
+Constraints: 4
+
+Bool.test_is_zero_optimized:
+Constraints: 3
+
+Bool.test_is_not_zero:
+Constraints: 4
+
+Bool.test_is_not_zero_optimized:
+Constraints: 3
+
+Bool.test_assert_bool:
+Constraints: 1
+
+Bool.test_assert_bool_optimized:
+Constraints: 1
+
+Bool.test_assert_bool:
+Constraints: 1
+
+Bool.test_assert_bool_optimized:
+Constraints: 1
+
+Bool.test_band:
+Constraints: 5
+
+Bool.test_band_optimized:
+Constraints: 4
+
+Bool.test_band:
+Constraints: 5
+
+Bool.test_band_optimized:
+Constraints: 4
+
+Bool.test_band:
+Constraints: 5
+
+Bool.test_band_optimized:
+Constraints: 4
+
+Bool.test_band:
+Constraints: 5
+
+Bool.test_band_optimized:
+Constraints: 4
+
+Bool.test_xor:
+Constraints: 5
+
+Bool.test_xor_optimized:
+Constraints: 4
+
+Bool.test_xor:
+Constraints: 5
+
+Bool.test_xor_optimized:
+Constraints: 4
+
+Bool.test_xor:
+Constraints: 5
+
+Bool.test_xor_optimized:
+Constraints: 4
+
+Bool.test_xor:
+Constraints: 5
+
+Bool.test_xor_optimized:
+Constraints: 4
+
+Bool.test_bor:
+Constraints: 5
+
+Bool.test_bor_optimized:
+Constraints: 4
+
+Bool.test_bor:
+Constraints: 5
+
+Bool.test_bor_optimized:
+Constraints: 4
+
+Bool.test_bor:
+Constraints: 5
+
+Bool.test_bor_optimized:
+Constraints: 4
+
+Bool.test_bor:
+Constraints: 5
+
+Bool.test_bor_optimized:
+Constraints: 4
+
+Bool.test_bnot:
+Constraints: 4
+
+Bool.test_bnot_optimized:
+Constraints: 3
+
+Bool.test_bnot:
+Constraints: 4
+
+Bool.test_bnot_optimized:
+Constraints: 3
+
+Bool.test_ifthenelse:
+Constraints: 3
+
+Bool.test_ifthenelse_optimized:
+Constraints: 1
+
+Bool.test_ifthenelse:
+Constraints: 3
+
+Bool.test_ifthenelse_optimized:
+Constraints: 1
+
+Bool.test_ifthenelse:
+Constraints: 6
+
+Bool.test_ifthenelse_optimized:
+Constraints: 4
+
+Bool.test_ifthenelse:
+Constraints: 6
+
+Bool.test_ifthenelse_optimized:
+Constraints: 4
+
+Bool.test_ifthenelse:
+Constraints: 5
+
+Bool.test_ifthenelse_optimized:
+Constraints: 2
+
+Bool.test_ifthenelse:
+Constraints: 5
+
+Bool.test_ifthenelse_optimized:
+Constraints: 2
+
+Bool.test_ifthenelse:
+Constraints: 5
+
+Bool.test_ifthenelse_optimized:
+Constraints: 2
+
+Bool.test_ifthenelse:
+Constraints: 5
+
+Bool.test_ifthenelse_optimized:
+Constraints: 2
+
+Bool.test_swap:
+Constraints: 4
+
+Bool.test_swap_optimized:
+Constraints: 2
+
+Bool.test_swap:
+Constraints: 4
+
+Bool.test_swap_optimized:
+Constraints: 2
+
+Bool.test_swap:
+Constraints: 8
+
+Bool.test_swap_optimized:
+Constraints: 5
+
+Bool.test_swap:
+Constraints: 8
+
+Bool.test_swap_optimized:
+Constraints: 5
+
+Bool.test_swap:
+Constraints: 7
+
+Bool.test_swap_optimized:
+Constraints: 3
+
+Bool.test_swap:
+Constraints: 7
+
+Bool.test_swap_optimized:
+Constraints: 3
+
+Bool.test_swap:
+Constraints: 7
+
+Bool.test_swap_optimized:
+Constraints: 3
+
+Bool.test_swap:
+Constraints: 7
+
+Bool.test_swap_optimized:
+Constraints: 3
+
+Bool.test_full_adder:
+Constraints: 12
+
+Bool.test_full_adder_optimized:
+Constraints: 9
+
+Bool.test_full_adder:
+Constraints: 12
+
+Bool.test_full_adder_optimized:
+Constraints: 9
+
+Bool.test_full_adder:
+Constraints: 12
+
+Bool.test_full_adder_optimized:
+Constraints: 9
+
+Bool.test_full_adder:
+Constraints: 12
+
+Bool.test_full_adder_optimized:
+Constraints: 9
+
+Bool.test_full_adder:
+Constraints: 12
+
+Bool.test_full_adder_optimized:
+Constraints: 9
+
+Bool.test_full_adder:
+Constraints: 12
+
+Bool.test_full_adder_optimized:
+Constraints: 9
+
+Bool.test_full_adder:
+Constraints: 12
+
+Bool.test_full_adder_optimized:
+Constraints: 9
+
+Bool.test_full_adder:
+Constraints: 12
+
+Bool.test_full_adder_optimized:
+Constraints: 9
+
+List.test_add_list:
+Constraints: 5
+
+List.test_add_list_optimized:
+Constraints: 2
+
+List.test_add_list:
+Constraints: 6
+
+List.test_add_list_optimized:
+Constraints: 2
+
+List.test_equal:
+Constraints: 2
+
+List.test_equal_optimized:
+Constraints: 2
+
+List.test_hd:
+Constraints: 1
+
+List.test_hd_optimized:
+Constraints: 1
+
+List.test_mul_list:
+Constraints: 4
+
+List.test_mul_list_optimized:
+Constraints: 3
+
+List.test_mul_list:
+Constraints: 5
+
+List.test_mul_list_optimized:
+Constraints: 4
+
+Rest.test_full_adder:
+Constraints: 12
+
+Rest.test_full_adder_optimized:
+Constraints: 9
+
+Rest.test_full_adder:
+Constraints: 12
+
+Rest.test_full_adder_optimized:
+Constraints: 9
+
+Rest.test_full_adder:
+Constraints: 12
+
+Rest.test_full_adder_optimized:
+Constraints: 9
+
+Rest.test_full_adder:
+Constraints: 12
+
+Rest.test_full_adder_optimized:
+Constraints: 9
+
+Rest.test_full_adder:
+Constraints: 12
+
+Rest.test_full_adder_optimized:
+Constraints: 9
+
+Rest.test_full_adder:
+Constraints: 12
+
+Rest.test_full_adder_optimized:
+Constraints: 9
+
+Rest.test_full_adder:
+Constraints: 12
+
+Rest.test_full_adder_optimized:
+Constraints: 9
+
+Rest.test_full_adder:
+Constraints: 12
+
+Rest.test_full_adder_optimized:
+Constraints: 9
+
+Rest.test_scalar_of_bytes:
+Constraints: 82
+
+Rest.test_scalar_of_bytes_optimized:
+Constraints: 45
+
+Tuple.test_equal:
+Constraints: 2
+
+Tuple.test_equal_optimized:
+Constraints: 2
+
+Tuple.test_point:
+Constraints: 4
+
+Tuple.test_point_optimized:
+Constraints: 3
+
+ECC.test_weierstrass_add:
+Constraints: 12
+
+ECC.test_weierstrass_add_optimized:
+Constraints: 11
+
+ECC.test_edwards_add:
+Constraints: 12
+
+ECC.test_edwards_add_optimized:
+Constraints: 11
+
+Bytes.test_add:
+Constraints: 69
+
+Bytes.test_add_optimized:
+Constraints: 54
+
+Bytes.test_xor:
+Constraints: 40
+
+Bytes.test_xor_optimized:
+Constraints: 25
+
+Bytes.blake:
+Constraints: 160
+
+Bytes.blake_optimized:
+Constraints: 97
+
+Bytes.test_ifthenelse:
+Constraints: 41
+
+Bytes.test_ifthenelse_optimized:
+Constraints: 32
+
+Bytes.test_ifthenelse:
+Constraints: 41
+
+Bytes.test_ifthenelse_optimized:
+Constraints: 32
+
+Bytes.test_rotate:
+Constraints: 24
+
+Bytes.test_rotate_optimized:
+Constraints: 16
+
+Bytes.test_rotate:
+Constraints: 24
+
+Bytes.test_rotate_optimized:
+Constraints: 16
+
+Bytes.test_rotate:
+Constraints: 24
+
+Bytes.test_rotate_optimized:
+Constraints: 16
+
+Bytes.test_rotate:
+Constraints: 24
+
+Bytes.test_rotate_optimized:
+Constraints: 16
+
+Bytes.test_rotate:
+Constraints: 24
+
+Bytes.test_rotate_optimized:
+Constraints: 16
+
+Bytes.test_rotate:
+Constraints: 24
+
+Bytes.test_rotate_optimized:
+Constraints: 16
+
+Bytes.test_rotate:
+Constraints: 24
+
+Bytes.test_rotate_optimized:
+Constraints: 16
+
+Bytes.test_rotate:
+Constraints: 48
+
+Bytes.test_rotate_optimized:
+Constraints: 32
+
+Bytes.test_rotate:
+Constraints: 48
+
+Bytes.test_rotate_optimized:
+Constraints: 32
+
+Bytes.test_rotate:
+Constraints: 48
+
+Bytes.test_rotate_optimized:
+Constraints: 32
+
+Bytes.test_rotate:
+Constraints: 48
+
+Bytes.test_rotate_optimized:
+Constraints: 32
+
+Bytes.test_rotate:
+Constraints: 48
+
+Bytes.test_rotate_optimized:
+Constraints: 32
+
+Bytes.test_rotate:
+Constraints: 48
+
+Bytes.test_rotate_optimized:
+Constraints: 32
+
+Bytes.test_rotate:
+Constraints: 48
+
+Bytes.test_rotate_optimized:
+Constraints: 32
+
+Bytes.test_rotate:
+Constraints: 72
+
+Bytes.test_rotate_optimized:
+Constraints: 48
+
+Bytes.test_rotate:
+Constraints: 72
+
+Bytes.test_rotate_optimized:
+Constraints: 48
+
+Bytes.test_rotate:
+Constraints: 72
+
+Bytes.test_rotate_optimized:
+Constraints: 48
+
+Bytes.test_rotate:
+Constraints: 72
+
+Bytes.test_rotate_optimized:
+Constraints: 48
+
+Bytes.test_rotate:
+Constraints: 72
+
+Bytes.test_rotate_optimized:
+Constraints: 48
+
+Bytes.test_rotate:
+Constraints: 72
+
+Bytes.test_rotate_optimized:
+Constraints: 48
+
+Bytes.test_rotate:
+Constraints: 72
+
+Bytes.test_rotate_optimized:
+Constraints: 48
+
+Blake.test_mixing:
+Constraints: 2638
+
+Blake.test_mixing_optimized:
+Constraints: 1998
+
+Blake.test_compression:
+Constraints: 87808
+
+Blake.test_compression_optimized:
+Constraints: 87264
+
+Blake.test_blake2s:
+Constraints: 174377
+
+Blake.test_blake2s_optimized:
+Constraints: 174089
+
+Poseidon.test_poseidon:
+Constraints: 273
+
+Poseidon.test_poseidon_optimized:
+Constraints: 118
+
+Poseidon.test_poseidon:
+Constraints: 804
+
+Poseidon.test_poseidon_optimized:
+Constraints: 340
+
+Poseidon.test_poseidon.fixed_length:
+Constraints: 273
+
+Poseidon.test_poseidon.fixed_length_optimized:
+Constraints: 118
+
+Poseidon.test_poseidon.fixed_length:
+Constraints: 539
+
+Poseidon.test_poseidon.fixed_length_optimized:
+Constraints: 229
+
+Poseidon.test_poseidon:
+Constraints: 975
+
+Poseidon.test_poseidon_optimized:
+Constraints: 298
+
+Poseidon.test_poseidon:
+Constraints: 1991
+
+Poseidon.test_poseidon_optimized:
+Constraints: 603
+
+Poseidon.test_poseidon.fixed_length:
+Constraints: 975
+
+Poseidon.test_poseidon.fixed_length_optimized:
+Constraints: 298
+
+Poseidon.test_poseidon.fixed_length:
+Constraints: 991
+
+Poseidon.test_poseidon.fixed_length_optimized:
+Constraints: 304
+
+Poseidon.test_poseidon:
+Constraints: 611
+
+Poseidon.test_poseidon_optimized:
+Constraints: 190
+
+Poseidon.test_poseidon:
+Constraints: 1818
+
+Poseidon.test_poseidon_optimized:
+Constraints: 556
+
+Poseidon.test_poseidon.fixed_length:
+Constraints: 611
+
+Poseidon.test_poseidon.fixed_length_optimized:
+Constraints: 190
+
+Poseidon.test_poseidon.fixed_length:
+Constraints: 1215
+
+Poseidon.test_poseidon.fixed_length_optimized:
+Constraints: 373
+
+Anemoi.test_round.valid:
+Constraints: 20
+
+Anemoi.test_round.valid_optimized:
+Constraints: 18
+
+Anemoi.test_round.valid:
+Constraints: 20
+
+Anemoi.test_round.valid_optimized:
+Constraints: 18
+
+Anemoi.test_compress.valid:
+Constraints: 90
+
+Anemoi.test_compress.valid_optimized:
+Constraints: 85
+
+Anemoi.test_compress.valid:
+Constraints: 90
+
+Anemoi.test_compress.valid_optimized:
+Constraints: 85
+
+Anemoi.test_double_round.valid:
+Constraints: 21
+
+Anemoi.test_double_round.valid_optimized:
+Constraints: 19
+
+Anemoi.test_double_round.valid:
+Constraints: 21
+
+Anemoi.test_double_round.valid_optimized:
+Constraints: 19
+
+Anemoi.test_compress_two.valid:
+Constraints: 63
+
+Anemoi.test_compress_two.valid_optimized:
+Constraints: 58
+
+Anemoi.test_compress_two.valid:
+Constraints: 63
+
+Anemoi.test_compress_two.valid_optimized:
+Constraints: 58
+
+Anemoi.test_compress.valid:
+Constraints: 32
+
+Anemoi.test_compress.valid_optimized:
+Constraints: 17
+
+Anemoi.test_compress.valid:
+Constraints: 78
+
+Anemoi.test_compress.valid_optimized:
+Constraints: 39
+
+Enum.test_switch:
+Constraints: 16
+
+Enum.test_switch_optimized:
+Constraints: 12
+
+Enum.test_switch:
+Constraints: 16
+
+Enum.test_switch_optimized:
+Constraints: 12
+
+Enum.test_switch:
+Constraints: 16
+
+Enum.test_switch_optimized:
+Constraints: 12
+
+Enum.test_switch:
+Constraints: 16
+
+Enum.test_switch_optimized:
+Constraints: 12
+
+Enum.test_switch:
+Constraints: 16
+
+Enum.test_switch_optimized:
+Constraints: 12
+
+Schnorr.test_circuit_verify:
+Constraints: 2381
+
+Schnorr.test_circuit_verify_optimized:
+Constraints: 881
+
+Merkle.test_merkle_pos:
+Constraints: 1945
+
+Merkle.test_merkle_pos_optimized:
+Constraints: 593
+
+Merkle.test_merkle_pos:
+Constraints: 1945
+
+Merkle.test_merkle_pos_optimized:
+Constraints: 593
+
+Merkle.test_merkle_pos:
+Constraints: 1945
+
+Merkle.test_merkle_pos_optimized:
+Constraints: 593
+
+Merkle.test_merkle_pos:
+Constraints: 1945
+
+Merkle.test_merkle_pos_optimized:
+Constraints: 593
+
+MerkleNarity.test_merkle_pos:
+Constraints: 5030
+
+MerkleNarity.test_merkle_pos_optimized:
+Constraints: 1604
+
+Edwards.test_add:
+Constraints: 4
+
+Edwards.test_add_optimized:
+Constraints: 3
+
+Edwards.test_add:
+Constraints: 4
+
+Edwards.test_add_optimized:
+Constraints: 3
+
+Edwards.test_add:
+Constraints: 4
+
+Edwards.test_add_optimized:
+Constraints: 3
+
+Edwards.test_add:
+Constraints: 4
+
+Edwards.test_add_optimized:
+Constraints: 3
+
+Edwards.test_add:
+Constraints: 4
+
+Edwards.test_add_optimized:
+Constraints: 3
+
+Edwards.test_add:
+Constraints: 4
+
+Edwards.test_add_optimized:
+Constraints: 3
+
+Edwards.test_add:
+Constraints: 4
+
+Edwards.test_add_optimized:
+Constraints: 3
+
+Edwards.test_add:
+Constraints: 4
+
+Edwards.test_add_optimized:
+Constraints: 3
+
+Edwards.test_add:
+Constraints: 4
+
+Edwards.test_add_optimized:
+Constraints: 3
+
+Edwards.test_add:
+Constraints: 4
+
+Edwards.test_add_optimized:
+Constraints: 3
+
+Edwards.test_cond_add:
+Constraints: 5
+
+Edwards.test_cond_add_optimized:
+Constraints: 2
+
+Edwards.test_cond_add:
+Constraints: 5
+
+Edwards.test_cond_add_optimized:
+Constraints: 2
+
+Edwards.test_cond_add:
+Constraints: 5
+
+Edwards.test_cond_add_optimized:
+Constraints: 2
+
+Edwards.test_cond_add:
+Constraints: 5
+
+Edwards.test_cond_add_optimized:
+Constraints: 2
+
+Edwards.test_cond_add:
+Constraints: 5
+
+Edwards.test_cond_add_optimized:
+Constraints: 2
+
+Edwards.test_cond_add:
+Constraints: 5
+
+Edwards.test_cond_add_optimized:
+Constraints: 2
+
+Edwards.test_cond_add:
+Constraints: 5
+
+Edwards.test_cond_add_optimized:
+Constraints: 2
+
+Edwards.test_scalar_mul:
+Constraints: 6
+
+Edwards.test_scalar_mul_optimized:
+Constraints: 3
+
+Edwards.test_scalar_mul:
+Constraints: 6
+
+Edwards.test_scalar_mul_optimized:
+Constraints: 3
+
+Edwards.test_scalar_mul:
+Constraints: 11
+
+Edwards.test_scalar_mul_optimized:
+Constraints: 5
+
+Edwards.test_scalar_mul:
+Constraints: 1271
+
+Edwards.test_scalar_mul_optimized:
+Constraints: 509
+
+Edwards.test_scalar_mul:
+Constraints: 1271
+
+Edwards.test_scalar_mul_optimized:
+Constraints: 509
+
+Edwards.test_scalar_mul:
+Constraints: 1271
+
+Edwards.test_scalar_mul_optimized:
+Constraints: 509
+
+Edwards.test_scalar_mul:
+Constraints: 1271
+
+Edwards.test_scalar_mul_optimized:
+Constraints: 509
+
+Edwards.test_scalar_mul:
+Constraints: 1271
+
+Edwards.test_scalar_mul_optimized:
+Constraints: 509
+
+Edwards.test_scalar_mul:
+Constraints: 1271
+
+Edwards.test_scalar_mul_optimized:
+Constraints: 509
+
+Edwards.test_scalar_mul:
+Constraints: 1271
+
+Edwards.test_scalar_mul_optimized:
+Constraints: 509
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_is_on_curve:
+Constraints: 7
+
+Edwards.test_is_on_curve_optimized:
+Constraints: 6
+
+Edwards.test_multi_scalar_mul:
+Constraints: 2033
+
+Edwards.test_multi_scalar_mul_optimized:
+Constraints: 763
+
+Edwards.test_multi_scalar_mul:
+Constraints: 2795
+
+Edwards.test_multi_scalar_mul_optimized:
+Constraints: 1017
+
+Edwards.test_multi_scalar_mul:
+Constraints: 3557
+
+Edwards.test_multi_scalar_mul_optimized:
+Constraints: 1271
+
+Edwards.test_multi_scalar_mul:
+Constraints: 4319
+
+Edwards.test_multi_scalar_mul_optimized:
+Constraints: 1525
+
+Edwards.test_multi_scalar_mul:
+Constraints: 5081
+
+Edwards.test_multi_scalar_mul_optimized:
+Constraints: 1779
+
+Weierstrass.test_add:
+Constraints: 4
+
+Weierstrass.test_add_optimized:
+Constraints: 3
+
+Weierstrass.test_add:
+Constraints: 4
+
+Weierstrass.test_add_optimized:
+Constraints: 3
+
+Weierstrass.test_add:
+Constraints: 4
+
+Weierstrass.test_add_optimized:
+Constraints: 3
+
+Weierstrass.test_add:
+Constraints: 4
+
+Weierstrass.test_add_optimized:
+Constraints: 3
+
+Weierstrass.test_add:
+Constraints: 4
+
+Weierstrass.test_add_optimized:
+Constraints: 3
+
+Weierstrass.test_add:
+Constraints: 4
+
+Weierstrass.test_add_optimized:
+Constraints: 3
+
+Weierstrass.test_add:
+Constraints: 4
+
+Weierstrass.test_add_optimized:
+Constraints: 3
+
+Weierstrass.test_add:
+Constraints: 4
+
+Weierstrass.test_add_optimized:
+Constraints: 3
+
+Weierstrass.test_add:
+Constraints: 4
+
+Weierstrass.test_add_optimized:
+Constraints: 3
+
+Weierstrass.test_add:
+Constraints: 4
+
+Weierstrass.test_add_optimized:
+Constraints: 3
+
+Weierstrass.test_double:
+Constraints: 10
+
+Weierstrass.test_double_optimized:
+Constraints: 8
+
+Weierstrass.test_double:
+Constraints: 10
+
+Weierstrass.test_double_optimized:
+Constraints: 8
+
+Weierstrass.test_double:
+Constraints: 10
+
+Weierstrass.test_double_optimized:
+Constraints: 8
+
+Weierstrass.test_double:
+Constraints: 10
+
+Weierstrass.test_double_optimized:
+Constraints: 8
+
+Weierstrass.test_double:
+Constraints: 10
+
+Weierstrass.test_double_optimized:
+Constraints: 8
+
+Weierstrass.test_double:
+Constraints: 10
+
+Weierstrass.test_double_optimized:
+Constraints: 8
+
+Weierstrass.test_double:
+Constraints: 10
+
+Weierstrass.test_double_optimized:
+Constraints: 8
+
+Weierstrass.test_double:
+Constraints: 10
+
+Weierstrass.test_double_optimized:
+Constraints: 8
+
+Weierstrass.test_double:
+Constraints: 10
+
+Weierstrass.test_double_optimized:
+Constraints: 8
+
+Weierstrass.test_double:
+Constraints: 10
+
+Weierstrass.test_double_optimized:
+Constraints: 8
+
+Weierstrass.test_scalar_mul:
+Constraints: 4067
+
+Weierstrass.test_scalar_mul_optimized:
+Constraints: 3810
+
+Weierstrass.test_scalar_mul:
+Constraints: 4067
+
+Weierstrass.test_scalar_mul_optimized:
+Constraints: 3810
+
+Weierstrass.is_on_curve_circuit:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit_optimized:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit_optimized:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit_optimized:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit_optimized:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit_optimized:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit_optimized:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit_optimized:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit_optimized:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit_optimized:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit:
+Constraints: 4
+
+Weierstrass.is_on_curve_circuit_optimized:
+Constraints: 4
+
+Bool.test_bor_lookup:
+Constraints: 7
+
+Bool.test_bor_lookup_optimized:
+Constraints: 5
+
+Bool.test_bor_lookup:
+Constraints: 7
+
+Bool.test_bor_lookup_optimized:
+Constraints: 5
+
+Bool.test_bor_lookup:
+Constraints: 7
+
+Bool.test_bor_lookup_optimized:
+Constraints: 5
+
+Bool.test_bor_lookup:
+Constraints: 7
+
+Bool.test_bor_lookup_optimized:
+Constraints: 5
+
+Optimizer.test_long_sum:
+Constraints: 100
+
+Optimizer.test_long_sum_optimized:
+Constraints: 26
+
+Optimizer.test_long_sum:
+Constraints: 500
+
+Optimizer.test_long_sum_optimized:
+Constraints: 126
+
+Optimizer.test_poseidon_rounds:
+Constraints: 11
+
+Optimizer.test_poseidon_rounds_optimized:
+Constraints: 5
+
+Optimizer.test_ecc_ed_cond_add:
+Constraints: 12
+
+Optimizer.test_ecc_ed_cond_add_optimized:
+Constraints: 5
+
+Encoding.test_foo:
+Constraints: 8
+
+Encoding.test_foo_optimized:
+Constraints: 7
+
+Encoding.test_assertion:
+Constraints: 4
+
+Encoding.test_assertion_optimized:
+Constraints: 3
+

@@ -16,13 +16,9 @@ use tezos_smart_rollup_storage::StorageError;
 use thiserror::Error;
 
 pub mod account_storage;
-pub mod address;
-pub mod basic;
 pub mod block;
 pub mod handler;
 pub mod precompiles;
-pub mod rlp;
-pub mod signatures;
 pub mod storage;
 pub mod transaction;
 
@@ -68,7 +64,7 @@ pub enum EthereumError {
     /// A contract call transferred too much gas to sub-context or contract
     /// call itself got too much gas
     #[error("Gas limit overflow: {0}")]
-    GasLimitOverflow(basic::U256),
+    GasLimitOverflow(U256),
 }
 
 impl From<ExitError> for EthereumError {
@@ -101,6 +97,7 @@ where
     let mut handler = handler::EvmHandler::<'_, Host>::new(
         host,
         evm_account_storage,
+        caller,
         block,
         &config,
         precompiles,
@@ -124,7 +121,6 @@ where
 
 #[cfg(test)]
 mod test {
-    use super::signatures::EthereumTransactionCommon;
     use super::*;
     use account_storage::{
         account_path, init_account_storage as init_evm_account_storage,
@@ -135,6 +131,8 @@ mod test {
     use host::runtime::Runtime;
     use primitive_types::H160;
     use std::str::FromStr;
+    use tezos_ethereum::address::EthereumAddress;
+    use tezos_ethereum::signatures::EthereumTransactionCommon;
     use tezos_smart_rollup_mock::MockHost;
 
     // The compiled initialization code for the Ethereum demo contract given
@@ -475,7 +473,7 @@ mod test {
     #[test]
     //this is based on https://eips.ethereum.org/EIPS/eip-155
     fn test_signatures() {
-        let (sk, _address) = signatures::string_to_sk_and_address(
+        let (sk, _address) = tezos_ethereum::signatures::string_to_sk_and_address(
             "4646464646464646464646464646464646464646464646464646464646464646"
                 .to_string(),
         );
@@ -515,16 +513,17 @@ mod test {
             ),
         ];
         test_list.iter().fold((), |_, (s, ea)| {
-            let (_, a) = signatures::string_to_sk_and_address(s.to_string());
+            let (_, a) =
+                tezos_ethereum::signatures::string_to_sk_and_address(s.to_string());
             let value: [u8; 20] = hex::decode(ea).unwrap().try_into().unwrap();
-            let ea = address::EthereumAddress::from(value);
+            let ea = EthereumAddress::from(value);
             assert_eq!(a, ea);
         })
     }
 
     #[test]
     fn test_caller_classic() {
-        let (_sk, address_from_sk) = signatures::string_to_sk_and_address(
+        let (_sk, address_from_sk) = tezos_ethereum::signatures::string_to_sk_and_address(
             "4646464646464646464646464646464646464646464646464646464646464646"
                 .to_string(),
         );
@@ -537,30 +536,9 @@ mod test {
                 .unwrap()
                 .try_into()
                 .unwrap();
-        let expected_address = address::EthereumAddress::from(expected_address_string);
+        let expected_address = EthereumAddress::from(expected_address_string);
         assert_eq!(expected_address, address);
         assert_eq!(expected_address, address_from_sk)
-    }
-
-    #[test]
-    fn test_caller_eip1559() {
-        let (_sk, address_from_sk) = signatures::string_to_sk_and_address(
-            "528e3019e0a2c484758852ca0ded3c31e96171c9da4112c178c49d1bd43ee896"
-                .to_string(),
-        );
-        let encoded =
-        "02f87205018459682f008459682f3682520894d0a2dbb5e6f757fd2066a7664f413caac504bc9588016345785d8a000080c001a02bade97eabf34bf84b5e02e342a69eb2ed755fc7c7a7fdbec1bb878b5da2a074a0600035bcf379bc8f0d30d7f85772b81a56acdc5594ce6cdca5169eca9570d169".to_string();
-        let tr = rlp::rlp_decode_eip_1559(encoded);
-        let add = tr.caller();
-
-        let exp: [u8; 20] = hex::decode("8E998A00253Cb1747679AC25e69A8d870B52d889")
-            .unwrap()
-            .try_into()
-            .unwrap();
-
-        let expaddress = address::EthereumAddress::from(exp);
-        assert_eq!(expaddress, add);
-        assert_eq!(expaddress, address_from_sk)
     }
 
     #[test]
@@ -573,17 +551,6 @@ mod test {
         let expected_transaction = EthereumTransactionCommon::from_rlp(encoded).unwrap();
 
         let transaction = expected_transaction.sign_transaction(string_sk);
-        assert_eq!(expected_transaction, transaction)
-    }
-    #[test]
-    fn test_signed_eip1559_transaction() {
-        let string_sk =
-            "528e3019e0a2c484758852ca0ded3c31e96171c9da4112c178c49d1bd43ee896"
-                .to_string();
-        let encoded =
-        "02f87205018459682f008459682f3682520894d0a2dbb5e6f757fd2066a7664f413caac504bc9588016345785d8a000080c001a02bade97eabf34bf84b5e02e342a69eb2ed755fc7c7a7fdbec1bb878b5da2a074a0600035bcf379bc8f0d30d7f85772b81a56acdc5594ce6cdca5169eca9570d169".to_string();
-        let expected_transaction = rlp::rlp_decode_eip_1559(encoded);
-        let transaction = expected_transaction.sign_eip1559_transaction(string_sk);
         assert_eq!(expected_transaction, transaction)
     }
 

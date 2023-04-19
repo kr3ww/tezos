@@ -34,6 +34,8 @@ type lcc = {commitment : Sc_rollup.Commitment.Hash.t; level : Raw_level.t}
 (** Abstract type for store to force access through this module. *)
 type 'a store constraint 'a = [< `Read | `Write > `Read]
 
+type debug_logger = string -> unit Lwt.t
+
 type 'a t = {
   cctxt : Protocol_client_context.full;
       (** Client context used by the rollup node. *)
@@ -63,6 +65,8 @@ type 'a t = {
   loser_mode : Loser_mode.t;
       (** If different from [Loser_mode.no_failures], the rollup node
           issues wrong commitments (for tests). *)
+  lockfile : Lwt_unix.file_descr;
+      (** A lock file acquired when the node starts. *)
   store : 'a store;  (** The store for the persistent storage. *)
   context : 'a Context.index;
       (** The persistent context for the rollup node. *)
@@ -70,6 +74,10 @@ type 'a t = {
   lpc : ('a, Sc_rollup.Commitment.t option) Reference.t;
       (** The last published commitment, i.e. commitment that the operator is
           staked on. *)
+  kernel_debug_logger : debug_logger;
+      (** Logger used for writing [kernel_debug] messages *)
+  finaliser : unit -> unit Lwt.t;
+      (** Aggregation of finalisers to run when the node context closes *)
 }
 
 (** Read/write node context {!t}. *)
@@ -112,6 +120,7 @@ val get_fee_parameter : _ t -> Configuration.purpose -> Injection.fee_parameter
 val init :
   Protocol_client_context.full ->
   data_dir:string ->
+  ?log_kernel_debug_file:string ->
   'a Store_sigs.mode ->
   Configuration.t ->
   'a t tzresult Lwt.t
@@ -439,3 +448,17 @@ val find_confirmed_slots_histories :
 
 val save_confirmed_slots_histories :
   rw -> Block_hash.t -> Dal.Slots_history.History_cache.t -> unit tzresult Lwt.t
+
+(**/**)
+
+module Internal_for_tests : sig
+  (** Create a node context which really stores data on disk but does not
+      connect to any layer 1 node. It is meant to be used in unit tests for the
+      rollup node functions. *)
+  val create_node_context :
+    Protocol_client_context.full ->
+    ?constants:Constants.Parametric.t ->
+    data_dir:string ->
+    Sc_rollup.Kind.t ->
+    Store_sigs.rw t tzresult Lwt.t
+end

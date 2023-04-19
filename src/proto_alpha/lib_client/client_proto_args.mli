@@ -86,6 +86,8 @@ val no_print_source_flag : (bool, full) Tezos_clic.arg
 
 val no_confirmation : (bool, full) Tezos_clic.arg
 
+val timelock_locked_value_arg : (string option, full) Tezos_clic.arg
+
 val tez_arg :
   default:string ->
   parameter:string ->
@@ -128,6 +130,8 @@ module Daemon : sig
 end
 
 val int_parameter : (int, full) Tezos_clic.parameter
+
+val z_parameter : (Z.t, full) Tezos_clic.parameter
 
 val uri_parameter : (Uri.t, full) Tezos_clic.parameter
 

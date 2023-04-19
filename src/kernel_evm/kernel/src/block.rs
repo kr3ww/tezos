@@ -7,25 +7,20 @@ use crate::error::{Error, TransferError};
 use crate::helpers::address_to_hash;
 use crate::inbox::Transaction;
 use crate::storage;
+use tezos_ethereum::address::EthereumAddress;
+use tezos_ethereum::signatures::EthereumTransactionCommon;
 use tezos_smart_rollup_debug::debug_msg;
 use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::runtime::Runtime;
 
 use primitive_types::U256;
 use tezos_ethereum::account::Account;
-use tezos_ethereum::eth_gen::{
-    Address, BlockHash, L2Level, OwnedHash, Quantity, BLOCK_HASH_SIZE,
-};
+use tezos_ethereum::eth_gen::{BlockHash, L2Level, OwnedHash, BLOCK_HASH_SIZE};
 use tezos_ethereum::transaction::{
-    RawTransaction, TransactionHash, TransactionReceipt, TransactionStatus,
-    TransactionType,
+    TransactionHash, TransactionReceipt, TransactionStatus, TransactionType,
 };
 
 use tezos_ethereum::wei::Wei;
-
-// Used by Transaction.nonce.to_u64, the trait must be in scope for the function
-// to be available
-use num_traits::ToPrimitive;
 
 pub struct L2Block {
     // This choice of a L2 block representation is totally
@@ -34,35 +29,35 @@ pub struct L2Block {
     pub number: L2Level,
     pub hash: BlockHash,
     pub parent_hash: BlockHash,
-    pub nonce: Quantity,
+    pub nonce: U256,
     pub sha3_uncles: OwnedHash,
     pub logs_bloom: Option<OwnedHash>,
     pub transactions_root: OwnedHash,
     pub state_root: OwnedHash,
     pub receipts_root: OwnedHash,
     pub miner: OwnedHash,
-    pub difficulty: Quantity,
-    pub total_difficulty: Quantity,
+    pub difficulty: U256,
+    pub total_difficulty: U256,
     pub extra_data: OwnedHash,
-    pub size: Quantity,
-    pub gas_limit: Quantity,
-    pub gas_used: Quantity,
-    pub timestamp: Quantity,
+    pub size: U256,
+    pub gas_limit: U256,
+    pub gas_used: U256,
+    pub timestamp: U256,
     pub transactions: Vec<TransactionHash>,
     pub uncles: Vec<OwnedHash>,
 }
 
 pub struct ValidTransaction {
-    pub sender_address: Address,
+    pub sender_address: EthereumAddress,
     pub sender_path: OwnedPath,
-    pub sender_nonce: u64,
+    pub sender_nonce: U256,
     pub sender_balance: Wei,
     pub tx_hash: TransactionHash,
-    pub transaction: RawTransaction,
+    pub transaction: EthereumTransactionCommon,
 }
 
 impl L2Block {
-    const DUMMY_QUANTITY: Quantity = 0;
+    const DUMMY_QUANTITY: U256 = U256::zero();
     const DUMMY_HASH: &str = "0000000000000000000000000000000000000000";
 
     fn dummy_hash() -> OwnedHash {
@@ -102,25 +97,23 @@ impl L2Block {
     }
 }
 
-fn get_tx_sender(tx: &RawTransaction) -> Result<(OwnedPath, Address), Error> {
-    match tx.sender() {
-        // We reencode in hexadecimal, since the accounts hash are encoded in
-        // hexadecimal in the storage.
-        Ok(address) => {
-            let hash = address_to_hash(address);
-            let address: Address = address.into();
-            let path = storage::account_path(&hash)?;
-            Ok((path, address))
-        }
-        Err(_) => Err(Error::Generic),
-    }
-}
-
-fn get_tx_receiver(tx: &RawTransaction) -> Result<(OwnedPath, Address), Error> {
-    let hash = address_to_hash(tx.to);
-    let address: Address = tx.to.into();
+fn get_tx_sender(
+    tx: &EthereumTransactionCommon,
+) -> Result<(OwnedPath, EthereumAddress), Error> {
+    let address = tx.caller();
+    // We reencode in hexadecimal, since the accounts hash are encoded in
+    // hexadecimal in the storage.
+    let hash = address_to_hash(address);
     let path = storage::account_path(&hash)?;
     Ok((path, address))
+}
+
+fn get_tx_receiver(
+    tx: &EthereumTransactionCommon,
+) -> Result<(OwnedPath, EthereumAddress), Error> {
+    let hash = address_to_hash(tx.to);
+    let path = storage::account_path(&hash)?;
+    Ok((path, tx.to))
 }
 
 // A transaction is valid if the signature is valid, its nonce is valid and it
@@ -133,12 +126,13 @@ fn validate_transaction<Host: Runtime>(
     let (sender_path, sender_address) = get_tx_sender(&tx)?;
     let sender_balance =
         storage::read_account_balance(host, &sender_path).unwrap_or_else(|_| Wei::zero());
-    let sender_nonce = storage::read_account_nonce(host, &sender_path).unwrap_or(0u64);
-    let nonce = tx.nonce.to_u64().ok_or(Error::Generic)?;
+    let sender_nonce =
+        storage::read_account_nonce(host, &sender_path).unwrap_or(U256::zero());
+    let nonce: U256 = tx.nonce;
     // For now, we consider there's no gas to pay
     let gas = Wei::zero();
 
-    if !tx.is_valid() {
+    if !tx.clone().verify_signature() {
         Err(Error::Transfer(TransferError::InvalidSignature))
     } else if sender_nonce != nonce {
         Err(Error::Transfer(TransferError::InvalidNonce))
@@ -162,8 +156,8 @@ fn update_account<Host: Runtime>(
     host: &mut Host,
     account_path: &OwnedPath,
     balance: Wei,
-    nonce: Option<u64>, // if none is given, only the balance is updated. This
-                        // avoids updating the storage with the same value.
+    nonce: Option<U256>, // if none is given, only the balance is updated. This
+                         // avoids updating the storage with the same value.
 ) -> Result<(), Error> {
     if storage::has_account(host, account_path)? {
         storage::store_balance(host, account_path, balance)?;
@@ -182,7 +176,7 @@ fn make_receipt(
     tx: &ValidTransaction,
     status: TransactionStatus,
     index: u32,
-    to: Address,
+    to: EthereumAddress,
 ) -> TransactionReceipt {
     TransactionReceipt {
         hash: tx.tx_hash,
@@ -208,7 +202,7 @@ fn apply_transaction<Host: Runtime>(
     index: u32,
 ) -> Result<TransactionReceipt, Error> {
     let tx = &transaction.transaction;
-    let value = Wei::from_little_endian(&tx.value.to_le_bytes());
+    let value: U256 = tx.value;
     let gas = Wei::zero();
 
     // First pay for the gas
@@ -224,7 +218,7 @@ fn apply_transaction<Host: Runtime>(
         host,
         &transaction.sender_path,
         src_balance,
-        Some(transaction.sender_nonce + 1),
+        Some(transaction.sender_nonce + U256::one()),
     )?;
 
     let (dst_path, dst_address) = get_tx_receiver(tx)?;
@@ -278,37 +272,17 @@ fn apply_transactions<Host: Runtime>(
 
 pub fn produce<Host: Runtime>(host: &mut Host, queue: Queue) -> Result<(), Error> {
     for proposal in queue.proposals {
-        let current_level = storage::read_current_block_number(host);
-        let next_level = match current_level {
-            Ok(current_level) => Ok(current_level + 1),
-            Err(_) => {
-                debug_msg!(
-                    host,
-                    "Error, cannot produce a new block from a non existing block number."
-                );
-                Err(Error::Generic)
-            }
-        }?;
-
+        let current_level = storage::read_current_block_number(host)?;
+        let next_level = current_level + 1;
         let transaction_hashes =
             proposal.transactions.iter().map(|tx| tx.tx_hash).collect();
 
         match validate(host, proposal.transactions) {
             Ok(transactions) => {
                 let valid_block = L2Block::new(next_level, transaction_hashes);
-                storage::store_current_block(host, &valid_block).map_err(|_| {
-                    debug_msg!(host, "Error while storing the current block.");
-                    Error::Generic
-                })?;
-                let receipts = apply_transactions(host, &valid_block, &transactions)
-                    .map_err(|_| {
-                        debug_msg!(host, "Error while applying the transactions.");
-                        Error::Generic
-                    })?;
-                storage::store_transaction_receipts(host, &receipts).map_err(|_| {
-                    debug_msg!(host, "Error while storing the transactions receipts.");
-                    Error::Generic
-                })?;
+                storage::store_current_block(host, &valid_block)?;
+                let receipts = apply_transactions(host, &valid_block, &transactions)?;
+                storage::store_transaction_receipts(host, &receipts)?;
             }
             Err(e) => debug_msg!(host, "Blueprint is invalid: {:?}\n", e),
         }

@@ -32,6 +32,16 @@ module Block_cache =
   Aches_lwt.Lache.Make_result
     (Aches.Rache.Transfer (Aches.Rache.LRU) (Block_hash))
 
+module Int_cache =
+  Aches_lwt.Lache.Make_result
+    (Aches.Rache.Transfer
+       (Aches.Rache.LRU)
+       (struct
+         include Int
+
+         let hash x = x
+       end))
+
 (* This is the Tenderbake finality for blocks. *)
 (* TODO: https://gitlab.com/tezos/tezos/-/issues/2815
    Centralize this and maybe make it configurable. *)
@@ -53,17 +63,27 @@ let injector_context (cctxt : #Client_context.full) : Client_context.full =
       Format.ksprintf Stdlib.failwith "Injector client wants to exit %d" code
   end
 
-module Make
-    (Parameters : PARAMETERS)
-    (Proto_client : PROTOCOL_CLIENT
-                      with type state := Parameters.state
-                       and type operation := Parameters.Operation.t) =
-struct
+module Make (Parameters : PARAMETERS) = struct
   module Tags = Injector_tags.Make (Parameters.Tag)
   module Tags_table = Hashtbl.Make (Parameters.Tag)
   module POperation = Parameters.Operation
   module Inj_operation = Injector_operation.Make (POperation)
   module Request = Request (Inj_operation)
+  module Inj_proto = Injector_protocol.Make (Parameters)
+
+  module type PROTOCOL_CLIENT =
+    PROTOCOL_CLIENT
+      with type state = Parameters.state
+       and type operation = Parameters.Operation.t
+
+  type proto_client = (module PROTOCOL_CLIENT)
+
+  (** Wrapper for unsigned operation with the protocol code to sign it. *)
+  module type Proto_unsigned_op = sig
+    module Proto_client : PROTOCOL_CLIENT
+
+    val value : Proto_client.unsigned_operation
+  end
 
   type injected_info = {
     op : Inj_operation.t;
@@ -78,6 +98,8 @@ struct
     l1_block : Block_hash.t;
     l1_level : int32;
   }
+
+  type l1_op_content = {level : int32; inj_ops : Inj_operation.Hash.t list}
 
   type status =
     | Pending of POperation.t
@@ -141,7 +163,7 @@ struct
   module Injected_ophs = Disk_persistence.Make_table (struct
     include Operation_hash.Table
 
-    type value = Inj_operation.Hash.t list
+    type value = l1_op_content
 
     let name = "injected_ophs"
 
@@ -149,7 +171,14 @@ struct
 
     let key_of_string = Operation_hash.of_b58check_opt
 
-    let value_encoding = Data_encoding.list Inj_operation.Hash.encoding
+    let value_encoding =
+      let open Data_encoding in
+      conv
+        (fun {level; inj_ops} -> (level, inj_ops))
+        (fun (level, inj_ops) -> {level; inj_ops})
+      @@ obj2
+           (req "injection_level" int32)
+           (req "inj_ops" (list Inj_operation.Hash.encoding))
   end)
 
   (** The part of the state which gathers information about injected
@@ -180,7 +209,7 @@ struct
   module Included_in_blocks = Disk_persistence.Make_table (struct
     include Block_hash.Table
 
-    type value = int32 * Inj_operation.Hash.t list
+    type value = l1_op_content
 
     let name = "included_in_blocks"
 
@@ -190,7 +219,12 @@ struct
 
     let value_encoding =
       let open Data_encoding in
-      obj2 (req "level" int32) (req "l1_ops" (list Inj_operation.Hash.encoding))
+      conv
+        (fun {level; inj_ops} -> (level, inj_ops))
+        (fun (level, inj_ops) -> {level; inj_ops})
+      @@ obj2
+           (req "inclusion_level" int32)
+           (req "inj_ops" (list Inj_operation.Hash.encoding))
   end)
 
   (** The part of the state which gathers information about
@@ -199,6 +233,13 @@ struct
     included_operations : Included_operations.t;
     included_in_blocks : Included_in_blocks.t;
   }
+
+  type protocols = Tezos_shell_services.Chain_services.Blocks.protocols = {
+    current_protocol : Protocol_hash.t;
+    next_protocol : Protocol_hash.t;
+  }
+
+  type last_seen_head = {block_hash : Block_hash.t; level : int32}
 
   (** The internal state of each injector worker.  *)
   type state = {
@@ -224,9 +265,21 @@ struct
     retention_period : int;
         (** Number of blocks for which the injector keeps the included
             information. *)
-    mutable last_seen_head : (Block_hash.t * int32) option;
+    allowed_attempts : int;
+        (** The number of attempts that will be made to inject an operation. *)
+    injection_ttl : int;
+        (** The number of blocks after which an operation is retried when
+            injected but never included. *)
+    mutable last_seen_head : last_seen_head option;
         (** Last L1 head that the injector has seen (used to compute
             reorganizations). *)
+    mutable protocols : protocols;
+        (** The protocols of the head of the L1 chain. This information is used
+            to know with which protocol one should perform the
+            simulation/injection. NOTE: this value is updated before
+            [last_seen_head]. *)
+    mutable proto_client : proto_client;
+        (** The protocol client that should be used to simulate operations. *)
   }
 
   module Event = struct
@@ -241,7 +294,12 @@ struct
     let emit3 e state x y z = emit e (state.signer.pkh, state.tags, x, y, z)
   end
 
-  let last_head_encoding = Data_encoding.(tup2 Block_hash.encoding int32)
+  let last_head_encoding =
+    let open Data_encoding in
+    conv
+      (fun {block_hash; level} -> (block_hash, level))
+      (fun (block_hash, level) -> {block_hash; level})
+    @@ obj2 (req "block_hash" Block_hash.encoding) (req "level" int32)
 
   let read_last_head ~data_dir ~warn =
     Disk_persistence.maybe_read_value
@@ -259,8 +317,8 @@ struct
     in
     state.last_seen_head <- Some head
 
-  let init_injector cctxt l1_ctxt ~data_dir state ~retention_period ~signer
-      strategy tags =
+  let init_injector cctxt l1_ctxt ~head_protocols ~data_dir state
+      ~retention_period ~allowed_attempts ~injection_ttl ~signer strategy tags =
     let open Lwt_result_syntax in
     let* signer = get_signer cctxt signer in
     let data_dir = Filename.concat data_dir "injector" in
@@ -317,7 +375,8 @@ struct
         ~warn_unreadable
         ~initial_size:n
         ~data_dir
-        ~filter:(List.exists (Injected_operations.mem injected_operations))
+        ~filter:(fun {inj_ops; _} ->
+          List.exists (Injected_operations.mem injected_operations) inj_ops)
     in
     let*! () =
       emit_event_loaded "injected_ophs" @@ Injected_ophs.length injected_ophs
@@ -327,14 +386,17 @@ struct
         ~warn_unreadable
         ~initial_size:((confirmations + retention_period) * n)
         ~data_dir
-        ~filter:(fun (_, ops) ->
-          List.exists (Included_operations.mem included_operations) ops)
+        ~filter:(fun {inj_ops; _} ->
+          List.exists (Included_operations.mem included_operations) inj_ops)
     in
     let*! () =
       emit_event_loaded "included_in_blocks"
       @@ Included_in_blocks.length included_in_blocks
     in
     let*! last_seen_head = read_last_head ~data_dir ~warn in
+    let proto_client =
+      Inj_proto.proto_client_for_protocol head_protocols.next_protocol
+    in
     return
       {
         cctxt = injector_context (cctxt :> #Client_context.full);
@@ -348,7 +410,11 @@ struct
         included = {included_operations; included_in_blocks};
         state;
         retention_period;
+        allowed_attempts;
+        injection_ttl;
         last_seen_head;
+        protocols = head_protocols;
+        proto_client;
       }
 
   (** We consider an operation to already exist in the injector if either:
@@ -366,7 +432,7 @@ struct
     | Some {l1_level; _} -> (
         match state.last_seen_head with
         | None -> false
-        | Some (_, head_level) ->
+        | Some {level = head_level; _} ->
             Int32.sub head_level l1_level < Int32.of_int confirmations)
 
   (** Add an operation to the pending queue corresponding to the signer for this
@@ -382,16 +448,10 @@ struct
           state
           op.operation
       in
-      let* () = Op_queue.replace state.queue op.hash op in
-      let*! () =
-        Event.(emit1 number_of_operations_in_queue)
-          state
-          (Op_queue.length state.queue)
-      in
-      return_unit
+      Op_queue.replace state.queue op.hash op
 
   (** Mark operations as injected (in [oph]). *)
-  let add_injected_operations state oph operations =
+  let add_injected_operations state oph ~injection_level operations =
     let open Lwt_result_syntax in
     let infos =
       List.map
@@ -403,7 +463,10 @@ struct
         state.injected.injected_operations
         (List.to_seq infos)
     in
-    Injected_ophs.replace state.injected.injected_ophs oph (List.map fst infos)
+    Injected_ophs.replace
+      state.injected.injected_ophs
+      oph
+      {level = injection_level; inj_ops = List.map fst infos}
 
   (** [add_included_operations state oph l1_block l1_level operations] marks the
     [operations] as included (in the L1 batch [oph]) in the Tezos block
@@ -434,7 +497,7 @@ struct
     Included_in_blocks.replace
       state.included.included_in_blocks
       l1_block
-      (l1_level, List.map fst infos)
+      {level = l1_level; inj_ops = List.map fst infos}
 
   (** [remove state oph] removes the operations that correspond to the L1 batch
     [oph] from the injected operations in the injector state. This function is
@@ -445,7 +508,7 @@ struct
     | None ->
         (* Nothing removed *)
         return []
-    | Some mophs ->
+    | Some {inj_ops; _} ->
         let* () = Injected_ophs.remove state.injected.injected_ophs oph in
         let+ removed =
           List.fold_left_es
@@ -462,7 +525,7 @@ struct
                   in
                   info :: removed)
             []
-            mophs
+            inj_ops
         in
         List.rev removed
 
@@ -476,7 +539,7 @@ struct
     | None ->
         (* Nothing removed *)
         return []
-    | Some (_level, mophs) ->
+    | Some {inj_ops; _} ->
         let* () =
           Included_in_blocks.remove state.included.included_in_blocks block
         in
@@ -494,7 +557,7 @@ struct
                 in
                 info :: removed)
           []
-          mophs
+          inj_ops
 
   let fee_parameter_of_operations state ops =
     List.fold_left
@@ -554,6 +617,7 @@ struct
     in
     let*! () = Event.(emit2 simulating_operations) state op_operations force in
     let fee_parameter = fee_parameter_of_operations state.state operations in
+    let module Proto_client = (val state.proto_client) in
     let*! simulation_result =
       Proto_client.simulate_operations
         state.cctxt
@@ -599,12 +663,34 @@ struct
             operations
             operations_statuses
         in
-        return (results, unsigned_operation)
+        let module Unsigned_op = struct
+          module Proto_client = Proto_client
 
-  let inject_on_node state ~nb unsigned_op =
+          let value = unsigned_operation
+        end in
+        return (results, (module Unsigned_op : Proto_unsigned_op))
+
+  let register_error state (op : Inj_operation.t) error =
+    let open Lwt_result_syntax in
+    Inj_operation.register_error op error ;
+    if op.errors.count > state.allowed_attempts then
+      let*! () =
+        Event.(emit3 discard_error_operation)
+          state
+          op.operation
+          op.errors.count
+          op.errors.last_error
+      in
+      Op_queue.remove state.queue op.hash
+    else return_unit
+
+  let inject_on_node state ~nb (module Unsigned_op : Proto_unsigned_op) =
     let open Lwt_result_syntax in
     let* signed_op_bytes =
-      Proto_client.sign_operation state.cctxt state.signer.sk unsigned_op
+      Unsigned_op.Proto_client.sign_operation
+        state.cctxt
+        state.signer.sk
+        Unsigned_op.value
     in
     Tezos_shell_services.Shell_services.Injection.operation
       state.cctxt
@@ -625,26 +711,29 @@ struct
   let rec inject_operations ~must_succeed state
       (operations : Inj_operation.t list) =
     let open Lwt_result_syntax in
-    let* operations_results, raw_op =
+    let*! simulation_result =
       trace (Step_failed "simulation")
       @@ simulate_operations ~must_succeed state operations
     in
+    let* () =
+      match simulation_result with
+      | Ok _ -> return_unit
+      | Error error ->
+          List.iter_es (fun op -> register_error state op error) operations
+    in
+    let*? operations_results, raw_op = simulation_result in
     let failure = ref false in
-    let*! rev_non_failing_operations =
-      List.fold_left_s
+    let* rev_non_failing_operations =
+      List.fold_left_es
         (fun acc (op, {status; _}) ->
-          let open Lwt_syntax in
           match status with
           | Unsuccessful (Failed error) ->
-              let+ () =
-                Event.(emit2 dropping_operation)
-                  state
-                  op.Inj_operation.operation
-                  error
-              in
               failure := true ;
+              let+ () = register_error state op error in
               acc
-          | Successful | Unsuccessful (Backtracked | Skipped | Other_branch) ->
+          | Successful
+          | Unsuccessful (Backtracked | Skipped | Other_branch | Never_included)
+            ->
               (* Not known to be failing *)
               return (op :: acc))
         []
@@ -671,7 +760,8 @@ struct
 
   (** Returns the (upper bound on) the size of an L1 batch of operations composed
     of the manager operations [ops]. *)
-  let size_l1_batch ops =
+  let size_l1_batch state ops =
+    let module Proto_client = (val state.proto_client) in
     let size_shell_header =
       (* Size of branch field *)
       Block_hash.size
@@ -697,7 +787,7 @@ struct
         Op_queue.fold
           (fun _oph op ops ->
             let new_ops = op :: ops in
-            let new_size = size_l1_batch new_ops in
+            let new_size = size_l1_batch state new_ops in
             if new_size > size_limit then raise (Reached_limit ops) ;
             new_ops)
           state.queue
@@ -729,12 +819,14 @@ struct
         in
         `Ignored operations_to_drop
 
-  (** [inject_pending_operations_for ~size_limit state pending] injects
-    operations from the pending queue [pending], whose total size does
+  (** [inject_pending_operations state ~size_limit ()] injects
+    operations from the pending queue [state.pending], whose total size does
     not exceed [size_limit]. Upon successful injection, the
     operations are removed from the queue and marked as injected. *)
-  let inject_pending_operations
-      ?(size_limit = Proto_client.max_operation_data_length) state =
+  let inject_pending_operations state
+      ?(size_limit =
+        let module Proto_client = (val state.proto_client) in
+        Proto_client.max_operation_data_length) () =
     let open Lwt_result_syntax in
     (* Retrieve and remove operations from pending *)
     let operations_to_inject = get_operations_from_queue ~size_limit state in
@@ -742,6 +834,20 @@ struct
       Event.(emit1 considered_operations_info)
         state
         (List.map (fun o -> o.Inj_operation.operation) operations_to_inject)
+    in
+    let* injection_level =
+      match state.last_seen_head with
+      | None ->
+          (* Should not happen as head monitoring fills in values *)
+          let+ header =
+            Tezos_shell_services.Shell_services.Blocks.Header.shell_header
+              state.cctxt
+              ~chain:`Main
+              ~block:(`Head 0)
+              ()
+          in
+          header.level
+      | Some {level; _} -> return level
     in
     match operations_to_inject with
     | [] -> return_unit
@@ -772,7 +878,11 @@ struct
                   Op_queue.remove state.queue op.Inj_operation.hash)
                 injected_operations
             in
-            add_injected_operations state oph injected_operations
+            add_injected_operations
+              state
+              oph
+              ~injection_level
+              injected_operations
         | `Ignored operations_to_drop ->
             (* Injection failed but we ignore the failure. *)
             let*! () =
@@ -789,6 +899,21 @@ struct
             in
             return_unit)
 
+  (** Retrieve protocols of a block with a small cache. *)
+  let protocols_of_block =
+    let protos_cache = Block_cache.create 32 in
+    fun state block_hash ->
+      Block_cache.bind_or_put
+        protos_cache
+        block_hash
+        (fun block_hash ->
+          Tezos_shell_services.Shell_services.Blocks.protocols
+            state.cctxt
+            ~chain:state.cctxt#chain
+            ~block:(`Hash (block_hash, 0))
+            ())
+        Lwt.return
+
   (** [register_included_operation state block level op] marks the manager
       operations contained in the L1 batch [op] as being included in the [block]
       of level [level], by moving the successful ones from the "injected" state
@@ -802,6 +927,11 @@ struct
         (* No operations injected by us *)
         return_unit
     | _ ->
+        let* block_proto = protocols_of_block state block in
+        (* Protocol client for the block in which the operation is included. *)
+        let module Proto_client =
+          (val Inj_proto.proto_client_for_protocol block_proto.current_protocol)
+        in
         let* included, to_retry =
           List.fold_left_es
             (fun (included, to_retry) (info : injected_info) ->
@@ -825,6 +955,12 @@ struct
                       info.op.operation
                       status
                   in
+                  let* () =
+                    match status with
+                    | Failed error -> register_error state info.op error
+                    | Other_branch | Backtracked | Skipped | Never_included ->
+                        return_unit
+                  in
                   match retry with
                   | Retry -> return (included, info.op :: to_retry)
                   | Forget -> return (included, to_retry)
@@ -843,6 +979,7 @@ struct
   let manager_operations_hashes_of_block =
     let blocks_ops_cache = Block_cache.create 32 in
     fun state block_hash ->
+      let module Proto_client = (val state.proto_client) in
       Block_cache.bind_or_put
         blocks_ops_cache
         block_hash
@@ -905,9 +1042,9 @@ struct
         (state.signer.pkh, state.tags, confirmed_level)
     in
     Included_in_blocks.iter_es
-      (fun block (level, _operations) ->
+      (fun block {level = inclusion_level; _} ->
         if
-          level
+          inclusion_level
           <= Int32.sub confirmed_level (Int32.of_int state.retention_period)
         then
           let* _removed_ops = forget_block state block in
@@ -915,21 +1052,66 @@ struct
         else return_unit)
       state.included.included_in_blocks
 
+  (** Retry operations that are injected but never included after
+      [state.injection_ttl].  *)
+  let retry_expired_injected_operations state head_level =
+    let open Lwt_result_syntax in
+    let expired =
+      Injected_ophs.fold
+        (fun oph {level = injection_level; _} acc ->
+          if
+            head_level
+            > Int32.add injection_level (Int32.of_int state.injection_ttl)
+          then oph :: acc
+          else acc)
+        state.injected.injected_ophs
+        []
+    in
+    let* expired_infos =
+      List.fold_left_es
+        (fun acc oph ->
+          let+ injected_infos = remove_injected_operation state oph in
+          List.rev_append injected_infos acc)
+        []
+        expired
+    in
+    List.iter_es
+      (fun (info : injected_info) ->
+        let*! () =
+          Event.(emit2 never_included)
+            state
+            info.op.operation
+            state.injection_ttl
+        in
+        let*! retry =
+          Parameters.retry_unsuccessful_operation
+            state.state
+            info.op.operation
+            Never_included
+        in
+        match retry with
+        | Abort err -> fail err
+        | Retry -> add_pending_operation ~retry:true state info.op
+        | Forget -> return_unit)
+      (List.rev expired_infos)
+
   (** [on_new_tezos_head state head] is called when there is a new Tezos
       head. It first reverts any blocks that are in the alternative branch of
       the reorganization and then registers the effect of the new branch (the
       newly included operation and confirmed operations).  *)
-  let on_new_tezos_head state ((head_hash, head_level) as head) =
+  let on_new_tezos_head state
+      ({block_hash = head_hash; level = head_level} as head) =
     let open Lwt_result_syntax in
     let*! () = Event.(emit1 new_tezos_head) state head_hash in
     let*! reorg =
       match state.last_seen_head with
-      | None -> return {Reorg.no_reorg with new_chain = [head]}
+      | None ->
+          return {Reorg.no_reorg with new_chain = [(head_hash, head_level)]}
       | Some last_head ->
           Layer_1.get_tezos_reorg_for_new_head
             state.l1_ctxt
-            (`Head last_head)
-            head
+            (`Head (last_head.block_hash, last_head.level))
+            (head_hash, head_level)
     in
     let* reorg =
       match reorg with
@@ -947,7 +1129,7 @@ struct
              missing info on the Layer 1. We may miss on some backtracking but
              it is better than to fail. *)
           let*! () = Event.(emit1 cannot_compute_reorg) state head_hash in
-          return {Reorg.no_reorg with new_chain = [head]}
+          return {Reorg.no_reorg with new_chain = [(head_hash, head_level)]}
       | _ -> Lwt.return reorg
     in
     let* () =
@@ -961,6 +1143,7 @@ struct
         (fun added_block -> register_included_operations state added_block)
         reorg.new_chain
     in
+    let* () = retry_expired_injected_operations state head_level in
     (* Head is already included in the reorganization, so no need to process it
        separately. *)
     let confirmed_level = Int32.sub head_level (Int32.of_int confirmations) in
@@ -973,7 +1156,15 @@ struct
 
   (* The request {Request.Inject} triggers an injection of the operations
      the pending queue. *)
-  let on_inject state = inject_pending_operations state
+  let on_inject state =
+    let open Lwt_syntax in
+    let* res = inject_pending_operations state () in
+    let* () =
+      Event.(emit1 number_of_operations_in_queue)
+        state
+        (Op_queue.length state.queue)
+    in
+    return res
 
   module Types = struct
     type nonrec state = state
@@ -981,12 +1172,27 @@ struct
     type parameters = {
       cctxt : Client_context.full;
       l1_ctxt : Layer_1.t;
+      head_protocols : protocols;
       data_dir : string;
       state : Parameters.state;
       retention_period : int;
+      allowed_attempts : int;
+      injection_ttl : int;
       strategy : injection_strategy;
       tags : Tags.t;
     }
+  end
+
+  module Name = struct
+    type t = Signature.public_key_hash
+
+    let encoding = Signature.Public_key_hash.encoding
+
+    let base = Parameters.events_section @ ["injector"]
+
+    let pp = Signature.Public_key_hash.pp_short
+
+    let equal = Signature.Public_key_hash.equal
   end
 
   (* The worker for the injector. *)
@@ -1014,22 +1220,36 @@ struct
           (* The execution of the request handler is protected to avoid stopping the
              worker in case of an exception. *)
           protect @@ fun () -> add_pending_operation state op
-      | Request.New_tezos_head head ->
-          protect @@ fun () -> on_new_tezos_head state head
+      | Request.New_tezos_head (block_hash, level) ->
+          protect @@ fun () -> on_new_tezos_head state {block_hash; level}
       | Request.Inject -> protect @@ fun () -> on_inject state
 
     type launch_error = error trace
 
     let on_launch _w signer
         Types.
-          {cctxt; l1_ctxt; data_dir; state; retention_period; strategy; tags} =
+          {
+            cctxt;
+            l1_ctxt;
+            head_protocols;
+            data_dir;
+            state;
+            retention_period;
+            allowed_attempts;
+            injection_ttl;
+            strategy;
+            tags;
+          } =
       trace (Step_failed "initialization")
       @@ init_injector
            cctxt
            l1_ctxt
+           ~head_protocols
            ~data_dir
            state
            ~retention_period
+           ~allowed_attempts
+           ~injection_ttl
            ~signer
            strategy
            tags
@@ -1077,6 +1297,7 @@ struct
     match state.strategy with
     | `Each_block -> f ()
     | `Delay_block delay_factor ->
+        let module Proto_client = (val state.proto_client) in
         let time_until_next_block =
           Proto_client.time_until_next_block state.state header
           |> Ptime.Span.to_float_s
@@ -1117,38 +1338,85 @@ struct
         return_unit)
       workers
 
-  let rec monitor_l1_chain l1_ctxt =
-    let open Lwt_syntax in
-    let* res =
+  let protocols_of_head cctxt =
+    Tezos_shell_services.Shell_services.Blocks.protocols
+      cctxt
+      ~chain:cctxt#chain
+      ~block:(`Head 0)
+      ()
+
+  let update_protocol ~next_protocol =
+    let workers = Worker.list table in
+    List.iter
+      (fun (_signer, w) ->
+        let state = Worker.state w in
+        let protocols =
+          {current_protocol = state.protocols.next_protocol; next_protocol}
+        in
+        state.protocols <- protocols)
+      workers
+
+  (** Retrieve next protocol of a block with a small cache from protocol levels
+      to protocol hashes. *)
+  let next_protocol_of_block =
+    let proto_levels_cache = Int_cache.create 7 in
+    fun (cctxt : Client_context.full)
+        (block_hash, (block_header : Block_header.t)) ->
+      let open Lwt_result_syntax in
+      let proto_level = block_header.shell.proto_level in
+      Int_cache.bind_or_put
+        proto_levels_cache
+        proto_level
+        (fun _proto_level ->
+          let+ protos =
+            Tezos_shell_services.Shell_services.Blocks.protocols
+              cctxt
+              ~chain:cctxt#chain
+              ~block:(`Hash (block_hash, 0))
+              ()
+          in
+          protos.next_protocol)
+        Lwt.return
+
+  let rec monitor_l1_chain (cctxt : #Client_context.full) l1_ctxt =
+    let open Lwt_result_syntax in
+    let*! res =
       Layer_1.iter_heads l1_ctxt @@ fun (head_hash, header) ->
       let head = (head_hash, header.shell.level) in
+      let* next_protocol =
+        next_protocol_of_block (cctxt :> Client_context.full) (head_hash, header)
+      in
+      update_protocol ~next_protocol ;
       (* Notify all workers of a new Tezos head *)
-      let* () = notify_new_tezos_head head in
-      return_ok ()
+      let*! () = notify_new_tezos_head head in
+      return_unit
     in
     (* Ignore errors *)
-    let* () =
+    let*! () =
       match res with
       | Error error -> Internal_event.Simple.emit Event.monitoring_error error
-      | Ok () -> return_unit
+      | Ok () -> Lwt.return_unit
     in
-    monitor_l1_chain l1_ctxt
+    monitor_l1_chain cctxt l1_ctxt
 
-  let rec async_monitor_l1_chain l1_ctxt =
+  let rec async_monitor_l1_chain (cctxt : #Client_context.full) l1_ctxt =
     Lwt.dont_wait
-      (fun () -> monitor_l1_chain l1_ctxt)
+      (fun () -> monitor_l1_chain cctxt l1_ctxt)
       (fun exn ->
         Format.eprintf
           "Warning: Error in async monitoring (%s), restarting"
           (Printexc.to_string exn) ;
-        async_monitor_l1_chain l1_ctxt)
+        async_monitor_l1_chain cctxt l1_ctxt)
 
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/2754
      Injector worker in a separate process *)
   let init (cctxt : #Client_context.full) ~data_dir ?(retention_period = 0)
+      ?(allowed_attempts = 100) ?(injection_ttl = 120)
       ?(reconnection_delay = 2.0) state ~signers =
     let open Lwt_result_syntax in
     assert (retention_period >= 0) ;
+    assert (allowed_attempts >= 0) ;
+    assert (injection_ttl > 0) ;
     let signers_map =
       List.fold_left
         (fun acc (signer, strategy, tags) ->
@@ -1173,6 +1441,7 @@ struct
         signers
     in
     let* l1_ctxt = Layer_1.start ~name:"injector" ~reconnection_delay cctxt in
+    let* head_protocols = protocols_of_head cctxt in
     let* () =
       Signature.Public_key_hash.Map.iter_es
         (fun signer (strategy, tags) ->
@@ -1183,9 +1452,12 @@ struct
               {
                 cctxt = (cctxt :> Client_context.full);
                 l1_ctxt;
+                head_protocols;
                 data_dir;
                 state;
                 retention_period;
+                allowed_attempts;
+                injection_ttl;
                 strategy;
                 tags;
               }
@@ -1194,7 +1466,7 @@ struct
           ignore worker)
         signers_map
     in
-    async_monitor_l1_chain l1_ctxt ;
+    async_monitor_l1_chain cctxt l1_ctxt ;
     return_unit
 
   let worker_of_signer signer_pkh =
@@ -1255,4 +1527,6 @@ struct
     List.find_map
       (fun (_signer, w) -> op_status_in_worker (Worker.state w) l1_hash)
       workers
+
+  let register_proto_client = Inj_proto.register
 end

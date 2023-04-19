@@ -29,14 +29,12 @@
   -open Tezos_alpha_test_helpers
   -open Tezos_base_test_helpers)
  (modules
-  test_main
   test_constants
   test_frozen_bonds
   test_liquidity_baking
   test_storage_functions
   test_storage
-  test_token
-  test_sc_rollup_wasm))
+  test_token))
 
 (executable
  (name main)

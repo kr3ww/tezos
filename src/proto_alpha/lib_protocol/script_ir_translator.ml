@@ -282,7 +282,7 @@ let memo_size_eq :
    The result is an equality witness between the types of the two inputs within
    the gas monad (for gas consumption).
 *)
-let rec ty_eq :
+let ty_eq :
     type a ac b bc error_trace.
     error_details:(Script.location, error_trace) error_details ->
     (a, ac) ty ->
@@ -364,23 +364,23 @@ let rec ty_eq :
     | Map_t (tal, tar, meta1), Map_t (tbl, tbr, meta2) ->
         let* () = type_metadata_eq meta1 meta2 in
         let* Eq = help tar tbr in
-        let+ Eq = ty_eq ~error_details tal tbl in
+        let+ Eq = help tal tbl in
         (Eq : ((ta, tac) ty, (tb, tbc) ty) eq)
     | Map_t _, _ -> not_equal ()
     | Big_map_t (tal, tar, meta1), Big_map_t (tbl, tbr, meta2) ->
         let* () = type_metadata_eq meta1 meta2 in
         let* Eq = help tar tbr in
-        let+ Eq = ty_eq ~error_details tal tbl in
+        let+ Eq = help tal tbl in
         (Eq : ((ta, tac) ty, (tb, tbc) ty) eq)
     | Big_map_t _, _ -> not_equal ()
     | Set_t (ea, meta1), Set_t (eb, meta2) ->
         let* () = type_metadata_eq meta1 meta2 in
-        let+ Eq = ty_eq ~error_details ea eb in
+        let+ Eq = help ea eb in
         (Eq : ((ta, tac) ty, (tb, tbc) ty) eq)
     | Set_t _, _ -> not_equal ()
     | Ticket_t (ea, meta1), Ticket_t (eb, meta2) ->
         let* () = type_metadata_eq meta1 meta2 in
-        let+ Eq = ty_eq ~error_details ea eb in
+        let+ Eq = help ea eb in
         (Eq : ((ta, tac) ty, (tb, tbc) ty) eq)
     | Ticket_t _, _ -> not_equal ()
     | Pair_t (tal, tar, meta1, cmp1), Pair_t (tbl, tbr, meta2, cmp2) ->
@@ -605,13 +605,9 @@ let rec parse_ty :
     | Prim (loc, T_key_hash, [], annot) ->
         check_type_annot loc annot >|? fun () -> return ctxt key_hash_t
     | Prim (loc, T_chest_key, [], annot) ->
-        if legacy then
-          check_type_annot loc annot >|? fun () -> return ctxt chest_key_t
-        else error (Deprecated_instruction T_chest_key)
+        check_type_annot loc annot >|? fun () -> return ctxt chest_key_t
     | Prim (loc, T_chest, [], annot) ->
-        if legacy then
-          check_type_annot loc annot >|? fun () -> return ctxt chest_t
-        else error (Deprecated_instruction T_chest)
+        check_type_annot loc annot >|? fun () -> return ctxt chest_t
     | Prim (loc, T_timestamp, [], annot) ->
         check_type_annot loc annot >|? fun () -> return ctxt timestamp_t
     | Prim (loc, T_address, [], annot) ->
@@ -1622,8 +1618,6 @@ let parse_chain_id ctxt : Script.node -> (Script_chain_id.t * context) tzresult
 let parse_address ctxt : Script.node -> (address * context) tzresult =
   let destination_allowed loc {destination; entrypoint} ctxt =
     match destination with
-    | Destination.Tx_rollup _ when not (Constants.tx_rollup_enable ctxt) ->
-        error @@ Tx_rollup_addresses_disabled loc
     | Destination.Sc_rollup _ when not (Constants.sc_rollup_enable ctxt) ->
         error @@ Sc_rollup_disabled loc
     | Destination.Zk_rollup _ when not (Constants.zk_rollup_enable ctxt) ->
@@ -2139,7 +2133,7 @@ let rec parse_data :
         | Some amount -> (
             match destination with
             | Contract ticketer -> return ({ticketer; contents; amount}, ctxt)
-            | Tx_rollup _ | Sc_rollup _ | Zk_rollup _ ->
+            | Sc_rollup _ | Zk_rollup _ ->
                 tzfail (Unexpected_ticket_owner destination))
         | None -> traced_fail Forbidden_zero_ticket_quantity
       else traced_fail (Unexpected_forged_value (location expr))
@@ -4349,10 +4343,8 @@ and parse_instr :
   (* Timelocks *)
   | ( Prim (loc, I_OPEN_CHEST, [], _),
       Item_t (Chest_key_t, Item_t (Chest_t, Item_t (Nat_t, rest))) ) ->
-      if legacy then
-        let instr = {apply = (fun k -> IOpen_chest (loc, k))} in
-        typed ctxt loc instr (Item_t (or_bytes_bool_t, rest))
-      else tzfail (Deprecated_instruction I_OPEN_CHEST)
+      let instr = {apply = (fun k -> IOpen_chest (loc, k))} in
+      typed ctxt loc instr (Item_t (or_bytes_bool_t, rest))
   (* Events *)
   | Prim (loc, I_EMIT, [], annot), Item_t (data, rest) ->
       check_packable ~legacy loc data >>?= fun () ->
@@ -4695,21 +4687,6 @@ and parse_contract :
                     ( ctxt,
                       entrypoint_arg >|? fun (entrypoint, arg_ty) ->
                       Typed_originated {arg_ty; contract_hash; entrypoint} )) ))
-  | Tx_rollup tx_rollup ->
-      Tx_rollup_state.assert_exist ctxt tx_rollup >|=? fun ctxt ->
-      if Entrypoint.(is_deposit entrypoint) then
-        (* /!\ This pattern matching needs to remain in sync with
-           [parse_tx_rollup_deposit_parameters]. *)
-        match arg with
-        | Pair_t (Ticket_t (_, _), Tx_rollup_l2_address_t, _, _) ->
-            ( ctxt,
-              ok
-              @@ (Typed_tx_rollup {arg_ty = arg; tx_rollup}
-                   : arg typed_contract) )
-        | _ ->
-            error ctxt (fun loc ->
-                Tx_rollup_bad_deposit_parameter (loc, serialize_ty_for_error arg))
-      else error ctxt (fun _loc -> No_such_entrypoint entrypoint)
   | Zk_rollup zk_rollup ->
       Zk_rollup.assert_exist ctxt zk_rollup >|=? fun ctxt ->
       if Entrypoint.(is_deposit entrypoint) then
