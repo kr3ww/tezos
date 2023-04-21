@@ -308,6 +308,19 @@ module Block = struct
     | None -> tzfail @@ Block_not_found {hash; distance}
     | Some block -> return block
 
+  let read_block_either {block_store; _} ?(distance = 0) hash =
+    let open Lwt_result_syntax in
+    let* o =
+      Block_store.read_block_either
+        ~read_metadata:false
+        block_store
+        (Block (hash, distance))
+    in
+    match o with
+    | Left Error_404 -> tzfail @@ Block_not_found {hash; distance}
+    | Left Error_410 -> tzfail @@ Block_gone {hash; distance}
+    | Right block -> return block
+
   let read_block_metadata ?(distance = 0) chain_store hash =
     Block_store.read_block_metadata
       chain_store.block_store
@@ -1031,9 +1044,9 @@ module Chain = struct
             Int32.(to_int (sub head_level (sub block_level (of_int n))))
           in
           if distance < 0 then not_found ()
-          else Block.read_block chain_store ~distance (Block.hash current_head)
+          else Block.read_block_either chain_store ~distance (Block.hash current_head)
         else
-          Block.read_block chain_store ~distance:n hash
+          Block.read_block_either chain_store ~distance:n hash
     | `Level i ->
         if Compare.Int32.(i < 0l) then not_found ()
         else Block.read_block_by_level chain_store i

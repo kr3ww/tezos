@@ -333,6 +333,9 @@ module Block : sig
   val read_block :
     chain_store -> ?distance:int -> Block_hash.t -> block tzresult Lwt.t
 
+  val read_block_either :
+    chain_store -> ?distance:int -> Block_hash.t -> block tzresult Lwt.t
+
   (** [read_block_opt chain_store ?distance bh] optional version of
       [read_block]. *)
   val read_block_opt :

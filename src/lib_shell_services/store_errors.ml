@@ -25,6 +25,7 @@
 
 type error +=
   | Block_not_found of {hash : Block_hash.t; distance : int}
+  | Block_gone of {hash : Block_hash.t; distance : int} (* 410 *)
   | Resulting_context_hash_not_found of {hash : Block_hash.t; level : int32}
   | Bad_level of {head_level : Int32.t; given_level : Int32.t}
   | Block_metadata_not_found of Block_hash.t
