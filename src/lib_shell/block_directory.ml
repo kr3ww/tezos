@@ -873,7 +873,6 @@ let get_directory chain_store block =
 let build_rpc_directory chain_store block =
   let open Lwt_syntax in
   let* o = Store.Chain.block_of_identifier_opt chain_store block in
-  (* MLN TODO: *)
   match o with
   | None -> Lwt.fail Not_found
   | Some b ->

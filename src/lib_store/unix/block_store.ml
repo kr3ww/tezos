@@ -271,7 +271,7 @@ let read_block_either block_store ~read_metadata key_kind
   :  (block_miss, Block_repr.t) Either.t tzresult Lwt.t=
   let open Lwt_result_syntax in
   Lwt_idle_waiter.task block_store.merge_scheduler (fun () ->
-    (* Resolve the hash *)
+     (* Resolve the hash *)
       let* o = get_hash block_store key_kind in
     match o with
     | None ->
