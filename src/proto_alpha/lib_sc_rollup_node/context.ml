@@ -74,8 +74,8 @@ let hash_to_istore_hash h =
 let istore_hash_to_hash h =
   IStore.Hash.to_raw_string h |> Sc_rollup_context_hash.of_string_exn
 
-let load : type a. a mode -> string -> a raw_index Lwt.t =
- fun mode path ->
+let load : type a. ?cache_size:int -> a mode -> string -> a raw_index Lwt.t =
+ fun ?cache_size mode path ->
   let open Lwt_syntax in
   let readonly = match mode with Read_only -> true | Read_write -> false in
   let+ repo =
@@ -83,6 +83,7 @@ let load : type a. a mode -> string -> a raw_index Lwt.t =
       (Irmin_pack.config
          ~readonly
          ~indexing_strategy:Irmin_pack.Indexing_strategy.minimal
+         ?lru_size:cache_size
          path)
   in
   {path; repo}
@@ -93,7 +94,7 @@ let readonly (index : [> `Read] index) = (index :> [`Read] index)
 
 let raw_commit ?(message = "") index tree =
   let info = IStore.Info.v ~author:"Tezos" 0L ~message in
-  IStore.Commit.v index.repo ~info ~parents:[] tree
+  IStore.Commit.v ~clear:false index.repo ~info ~parents:[] tree
 
 let commit ?message ctxt =
   let open Lwt_syntax in
@@ -217,7 +218,7 @@ module Rollup = struct
       Data_encoding.Binary.to_bytes_exn Sc_rollup.Address.encoding addr
     in
     let*! store = IStore.main index.repo in
-    let*! () = IStore.set_exn ~info store path value in
+    let*! () = IStore.set_exn ~clear:false ~info store path value in
     return_unit
 
   let get_address (index : _ index) =
