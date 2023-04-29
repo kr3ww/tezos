@@ -1041,6 +1041,7 @@ module Nonces = struct
 
   let success_migrate_nonces =
     declare_0
+      ~alternative_color:Internal_event.Blue
       ~section
       ~name:"success_migrate_nonces"
       ~level:Notice

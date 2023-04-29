@@ -51,11 +51,21 @@ module Events = struct
       ~msg:"ended with error {stacktrace}"
       ("stacktrace", Data_encoding.string)
 
+  let pqc_reached_short =
+    declare_1
+      ~alternative_color:Internal_event.Cyan
+      ~section
+      ~name:"pqc_reached_short"
+      ~level:Notice
+      ~msg:"PREQUORUM REACHED in {timestamp}"
+      ~pp1:Format.pp_print_float
+      ("timestamp", Data_encoding.float)
+
   let pqc_reached =
     declare_2
       ~section
       ~name:"pqc_reached"
-      ~level:Info
+      ~level:Notice
       ~msg:
         "prequorum reached (voting power: {voting_power}, {preattestations} \
          preattestations)"
@@ -63,6 +73,15 @@ module Events = struct
       ("voting_power", Data_encoding.int31)
       ~pp2:pp_int
       ("preattestations", Data_encoding.int31)
+
+  let preattestations_received_short =
+    declare_1
+      ~section
+      ~name:"preattestations_received_short"
+      ~level:Notice
+      ~msg:"{current}% Preattestations of total voting power"
+      ~pp1:pp_int
+      ("current", Data_encoding.int31)
 
   let preattestations_received =
     declare_4
@@ -81,11 +100,21 @@ module Events = struct
       ~pp4:pp_int
       ("preattestations", Data_encoding.int31)
 
+  let qc_reached_short =
+    declare_1
+      ~alternative_color:Internal_event.Green
+      ~section
+      ~name:"eqc_reached_short"
+      ~level:Notice
+      ~msg:"QUORUM REACHED in {timestamp}"
+      ~pp1:Format.pp_print_float
+      ("timestamp", Data_encoding.float)
+
   let qc_reached =
     declare_2
       ~section
-      ~name:"qc_reached"
-      ~level:Info
+      ~name:"eqc_reached"
+      ~level:Notice
       ~msg:
         "quorum reached (voting power: {voting_power}, {attestations} \
          attestations)"
@@ -93,6 +122,15 @@ module Events = struct
       ("voting_power", Data_encoding.int31)
       ~pp2:pp_int
       ("attestations", Data_encoding.int31)
+
+  let attestations_received_short =
+    declare_1
+      ~section
+      ~name:"attestations_received_short"
+      ~level:Notice
+      ~msg:"{current}% Attestations of total voting power"
+      ~pp1:pp_int
+      ("current", Data_encoding.int31)
 
   let attestations_received =
     declare_4
@@ -147,6 +185,7 @@ end
 
 type candidate = {
   hash : Block_hash.t;
+  timestamp : Time.Protocol.t;
   round_watched : Round.t;
   payload_hash_watched : Block_payload_hash.t;
 }
@@ -154,12 +193,13 @@ type candidate = {
 let candidate_encoding =
   let open Data_encoding in
   conv
-    (fun {hash; round_watched; payload_hash_watched} ->
-      (hash, round_watched, payload_hash_watched))
-    (fun (hash, round_watched, payload_hash_watched) ->
-      {hash; round_watched; payload_hash_watched})
-    (obj3
+    (fun {hash; timestamp; round_watched; payload_hash_watched} ->
+      (hash, timestamp, round_watched, payload_hash_watched))
+    (fun (hash, timestamp, round_watched, payload_hash_watched) ->
+      {hash; timestamp; round_watched; payload_hash_watched})
+    (obj4
        (req "hash" Block_hash.encoding)
+       (req "timestamp" Time.Protocol.encoding)
        (req "round_watched" Round.encoding)
        (req "payload_hash_watched" Block_payload_hash.encoding))
 
@@ -299,7 +339,9 @@ let make_initial_state ?(monitor_node_operations = true) () =
   }
 
 let is_valid_consensus_content (candidate : candidate) consensus_content =
-  let {hash = _; round_watched; payload_hash_watched} = candidate in
+  let {hash = _; round_watched; payload_hash_watched; timestamp = _} =
+    candidate
+  in
   Round.equal consensus_content.round round_watched
   && Block_payload_hash.equal
        consensus_content.block_payload_hash
@@ -378,11 +420,25 @@ let update_monitoring ?(should_lock = true) state ops =
           (0, 0)
           preattestations
       in
+      let prequorum = 100 * max 4620 consensus_threshold / 66 in
+      let old = proposal_watched.current_voting_power * 100 / prequorum in
       proposal_watched.current_voting_power <-
         proposal_watched.current_voting_power + voting_power ;
       proposal_watched.preattestations_count <-
         proposal_watched.preattestations_count + preattestations_count ;
+      let* () =
+        let current = proposal_watched.current_voting_power * 100 / prequorum in
+        if preattestations_count > 0 && current <> old then
+          Events.(emit preattestations_received_short current)
+        else return_unit
+      in
       if proposal_watched.current_voting_power >= consensus_threshold then (
+        let timestamp =
+          Time.Protocol.to_seconds proposal_watched.candidate_watched.timestamp
+        in
+        let now = Unix.gettimeofday () in
+        let diff = now -. Int64.to_float timestamp in
+        let* () = Events.(emit pqc_reached_short diff) in
         let* () =
           Events.(
             emit
@@ -451,11 +507,25 @@ let update_monitoring ?(should_lock = true) state ops =
           (0, 0)
           attestations
       in
+      let quorum = 100 * max 4620 consensus_threshold / 66 in
+      let old = proposal_watched.current_voting_power * 100 / quorum in
       proposal_watched.current_voting_power <-
         proposal_watched.current_voting_power + voting_power ;
       proposal_watched.attestations_count <-
         proposal_watched.attestations_count + attestations_count ;
+      let* () =
+        let current = proposal_watched.current_voting_power * 100 / quorum in
+        if attestations_count > 0 && current <> old then
+          Events.(emit attestations_received_short current)
+        else return_unit
+      in
       if proposal_watched.current_voting_power >= consensus_threshold then (
+        let timestamp =
+          Time.Protocol.to_seconds proposal_watched.candidate_watched.timestamp
+        in
+        let now = Unix.gettimeofday () in
+        let diff = now -. Int64.to_float timestamp in
+        let* () = Events.(emit qc_reached_short diff) in
         let* () =
           Events.(
             emit

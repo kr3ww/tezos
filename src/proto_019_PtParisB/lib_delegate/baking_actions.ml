@@ -867,6 +867,7 @@ let prepare_waiting_for_quorum state =
       Operation_worker.hash = latest_proposal.hash;
       round_watched = latest_proposal.round;
       payload_hash_watched = latest_proposal.payload_hash;
+      timestamp = latest_proposal.shell.timestamp;
     }
   in
   (consensus_threshold, get_slot_voting_power, candidate)

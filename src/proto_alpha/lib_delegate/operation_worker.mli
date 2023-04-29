@@ -35,6 +35,7 @@ type t
 
 type candidate = {
   hash : Block_hash.t;
+  timestamp : Time.Protocol.t;
   round_watched : Round.t;
   payload_hash_watched : Block_payload_hash.t;
 }
