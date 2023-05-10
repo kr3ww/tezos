@@ -36,6 +36,7 @@
 (package (name octez-polynomial))
 (package (name octez-protocol-compiler))
 (package (name octez-proxy-server))
+(package (name octez-rpc-process))
 (package (name octez-signer))
 (package (name octez-smart-rollup-client-PtMumbai))
 (package (name octez-smart-rollup-client-PtNairob))
