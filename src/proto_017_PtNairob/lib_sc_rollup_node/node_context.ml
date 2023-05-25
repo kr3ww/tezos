@@ -133,17 +133,6 @@ let get_last_published_commitment (cctxt : Protocol_client_context.full)
   | Ok None -> return_none
   | Ok (Some (_staked_hash, staked_commitment)) -> return_some staked_commitment
 
-let check_and_set_rollup_address context rollup_address =
-  let open Lwt_result_syntax in
-  let* saved_address = Context.Rollup.get_address context in
-  match saved_address with
-  | None ->
-      (* Address was never saved, we set it permanently. *)
-      Context.Rollup.set_address context rollup_address
-  | Some saved_address ->
-      fail_unless Sc_rollup.Address.(rollup_address = saved_address)
-      @@ Sc_rollup_node_errors.Unexpected_rollup {rollup_address; saved_address}
-
 let lock ~data_dir =
   let lockfile_path = Filename.concat data_dir "lock" in
   let lock_aux ~data_dir =
@@ -303,6 +292,10 @@ let init (cctxt : Protocol_client_context.full) ~data_dir ?log_kernel_debug_file
     |> Protocol.Alpha_context.Sc_rollup.Address.of_bytes_exn
   in
   let* lockfile = lock ~data_dir in
+  let* () =
+    Store_migration.maybe_run_migration
+      ~storage_dir:(Configuration.default_storage_dir data_dir)
+  in
   let dal_cctxt =
     Option.map Dal_node_client.make_unix_cctxt dal_node_endpoint
   in
@@ -312,10 +305,10 @@ let init (cctxt : Protocol_client_context.full) ~data_dir ?log_kernel_debug_file
       ~l2_blocks_cache_size
       Configuration.(default_storage_dir data_dir)
   in
-  let*! context =
+  let* context =
     Context.load mode (Configuration.default_context_dir data_dir)
   in
-  let* () = check_and_set_rollup_address context rollup_address in
+  let* () = Context.Rollup.check_or_set_address mode context rollup_address in
   let* l1_ctxt =
     Layer1.start ~name:"sc_rollup_node" ~reconnection_delay cctxt
   in
@@ -560,10 +553,13 @@ let get_predecessor node_ctxt (hash, level) =
       (* [head] is not already known in the L2 chain *)
       Layer1.get_predecessor node_ctxt.l1_ctxt (hash, level)
 
-let header_of_head node_ctxt Layer1.{hash; level} =
+let header_of_hash node_ctxt hash =
   let open Lwt_result_syntax in
   let+ header = Layer1.fetch_tezos_shell_header node_ctxt.cctxt hash in
-  {Layer1.hash; level; header}
+  {Layer1.hash; level = header.level; header}
+
+let header_of_head node_ctxt Layer1.{hash; level = _} =
+  header_of_hash node_ctxt hash
 
 let get_tezos_reorg_for_new_head node_ctxt old_head new_head =
   let open Lwt_result_syntax in
@@ -679,17 +675,19 @@ let block_with_tick ({store; _} as node_ctxt) ~max_level tick =
 
 let get_commitment {store; _} commitment_hash =
   let open Lwt_result_syntax in
-  let* commitment = Store.Commitments.find store.commitments commitment_hash in
+  let* commitment = Store.Commitments.read store.commitments commitment_hash in
   match commitment with
   | None ->
       failwith
         "Could not retrieve commitment %a"
         Sc_rollup.Commitment.Hash.pp
         commitment_hash
-  | Some c -> return c
+  | Some (c, ()) -> return c
 
 let find_commitment {store; _} hash =
-  Store.Commitments.find store.commitments hash
+  let open Lwt_result_syntax in
+  let+ commitment = Store.Commitments.read store.commitments hash in
+  Option.map fst commitment
 
 let commitment_exists {store; _} hash =
   Store.Commitments.mem store.commitments hash
@@ -697,7 +695,9 @@ let commitment_exists {store; _} hash =
 let save_commitment {store; _} commitment =
   let open Lwt_result_syntax in
   let hash = Sc_rollup.Commitment.hash_uncarbonated commitment in
-  let+ () = Store.Commitments.add store.commitments hash commitment in
+  let+ () =
+    Store.Commitments.append store.commitments ~key:hash ~value:commitment
+  in
   hash
 
 let commitment_published_at_level {store; _} commitment =
@@ -799,55 +799,71 @@ type messages_info = {
   messages : Sc_rollup.Inbox_message.t list;
 }
 
-let get_messages {store; _} messages_hash =
+let find_messages node_ctxt messages_hash =
   let open Lwt_result_syntax in
-  let* msg = Store.Messages.read store.messages messages_hash in
+  let* msg = Store.Messages.read node_ctxt.store.messages messages_hash in
   match msg with
+  | None -> return_none
+  | Some (messages, block_hash) ->
+      let* header = header_of_hash node_ctxt block_hash in
+      let* pred_header = header_of_hash node_ctxt header.header.predecessor in
+      let* grand_parent_header =
+        header_of_hash node_ctxt pred_header.header.predecessor
+      in
+      let is_first_block =
+        pred_header.header.proto_level <> grand_parent_header.header.proto_level
+      in
+      return_some
+        {
+          is_first_block;
+          predecessor = pred_header.hash;
+          predecessor_timestamp = pred_header.header.timestamp;
+          messages;
+        }
+
+let get_messages_aux find node_ctxt hash =
+  let open Lwt_result_syntax in
+  let* res = find node_ctxt hash in
+  match res with
   | None ->
       failwith
         "Could not retrieve messages with payloads merkelized hash %a"
         Sc_rollup.Inbox_merkelized_payload_hashes.Hash.pp
-        messages_hash
-  | Some
-      ( messages,
-        (is_first_block, predecessor, predecessor_timestamp, _num_messages) ) ->
-      return {is_first_block; predecessor; predecessor_timestamp; messages}
+        hash
+  | Some res -> return res
 
-let find_messages {store; _} hash =
-  let open Lwt_result_syntax in
-  let+ msgs = Store.Messages.read store.messages hash in
-  Option.map
-    (fun ( messages,
-           (is_first_block, predecessor, predecessor_timestamp, _num_messages)
-         ) -> {is_first_block; predecessor; predecessor_timestamp; messages})
-    msgs
+let get_messages node_ctxt = get_messages_aux find_messages node_ctxt
+
+let get_messages_without_proto_messages node_ctxt =
+  get_messages_aux
+    (fun node_ctxt messages_hash ->
+      let open Lwt_result_syntax in
+      let* msg = Store.Messages.read node_ctxt.store.messages messages_hash in
+      match msg with
+      | None -> return_none
+      | Some (messages, _block_hash) -> return_some messages)
+    node_ctxt
 
 let get_num_messages {store; _} hash =
   let open Lwt_result_syntax in
-  let* header = Store.Messages.header store.messages hash in
-  match header with
+  let* msg = Store.Messages.read store.messages hash in
+  match msg with
   | None ->
       failwith
         "Could not retrieve number of messages for inbox witness %a"
         Sc_rollup.Inbox_merkelized_payload_hashes.Hash.pp
         hash
-  | Some (_first_block, _predecessor, _predecessor_timestamp, num_messages) ->
-      return num_messages
+  | Some (messages, _block_hash) -> return (List.length messages)
 
-let save_messages {store; _} key
-    {is_first_block; predecessor; predecessor_timestamp; messages} =
-  Store.Messages.append
-    store.messages
-    ~key
-    ~header:
-      (is_first_block, predecessor, predecessor_timestamp, List.length messages)
-    ~value:messages
+let save_messages {store; _} key ~block_hash messages =
+  Store.Messages.append store.messages ~key ~header:block_hash ~value:messages
 
 let get_full_l2_block node_ctxt block_hash =
   let open Lwt_result_syntax in
   let* block = get_l2_block node_ctxt block_hash in
   let* inbox = get_inbox node_ctxt block.header.inbox_hash
-  and* {messages; _} = get_messages node_ctxt block.header.inbox_witness
+  and* messages =
+    get_messages_without_proto_messages node_ctxt block.header.inbox_witness
   and* commitment =
     Option.map_es (get_commitment node_ctxt) block.header.commitment_hash
   in
@@ -933,7 +949,7 @@ module Internal_for_tests = struct
         ~l2_blocks_cache_size
         Configuration.(default_storage_dir data_dir)
     in
-    let*! context =
+    let* context =
       Context.load Read_write (Configuration.default_context_dir data_dir)
     in
     let genesis_info =
