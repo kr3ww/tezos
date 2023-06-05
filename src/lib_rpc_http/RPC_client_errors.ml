@@ -51,6 +51,7 @@ type rpc_error =
   | Unauthorized_uri
   | Too_many_redirects of string
   | Redirect_without_location of string
+  | Gone
 
 type error +=
   | Request_failed of {
@@ -268,6 +269,8 @@ let pp_rpc_error ppf err =
       Format.fprintf ppf "@[<v 2>Too many redirects: %s.@]" msg
   | Redirect_without_location msg ->
       Format.fprintf ppf "@[<v 2>Redirect without location: %s.@]" msg
+  | Gone ->
+    Format.fprintf ppf "@[<v 9>The requested target has moved.@]"
 
 let () =
   register_error_kind

@@ -351,6 +351,9 @@ module Block : sig
       [read_block_by_level]. *)
   val read_block_by_level_opt : chain_store -> int32 -> block option Lwt.t
 
+  val read_block_by_level_either : chain_store -> int32 ->
+      block tzresult Lwt.t
+
   (** [read_block_metadata ?distance chain_store bh] reads in the
       [chain_store] the metadata associated to the block [bh] or its
       [distance]-th predecessor if given. Returns [None]

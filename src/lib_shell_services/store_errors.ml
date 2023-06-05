@@ -64,6 +64,23 @@ let () =
     (fun (hash, distance) -> Block_not_found {hash; distance}) ;
   register_error_kind
     `Permanent
+    ~id:"store.block_gone"
+    ~title:"Block gone"
+    ~description:"Block gone (error 410)"
+    ~pp:(fun ppf (block_hash, distance) ->
+      Format.fprintf
+        ppf
+        "Block gone (distance %d from block %a)."
+        distance
+        Block_hash.pp
+        block_hash)
+    Data_encoding.(
+      obj1 (req "block_gone" @@ tup2 Block_hash.encoding int31))
+    (function
+      | Block_gone {hash; distance} -> Some (hash, distance) | _ -> None)
+    (fun (hash, distance) -> Block_gone {hash; distance}) ;
+  register_error_kind
+    `Permanent
     ~id:"store.resulting_context_hash_not_found"
     ~title:"Resulting context hash not found"
     ~description:"Resulting context hash not found"

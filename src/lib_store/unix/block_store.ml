@@ -275,12 +275,14 @@ let read_block_either block_store ~read_metadata key_kind
       let* o = get_hash block_store key_kind in
     match o with
     | None ->
-      Lwt.return_ok (note Error_404 None)
+      (* MLN: Hits this very often *)
+      (* let*! () = Store_events.(emit temp_debug *)
+      (* ("Block_store.read_block_either - get_hash returns None, returning Left 410")) in *)
+      Lwt.return_ok (note Error_410 None)
     | Some adjusted_hash ->
         if Block_hash.equal block_store.genesis_block.hash adjusted_hash then
           Lwt.return_ok (Either.Right block_store.genesis_block)
         else
-
           let fetch_block adjusted_hash =
             (* First look in the floating stores *)
             let*! o =
