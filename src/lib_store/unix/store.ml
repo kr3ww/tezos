@@ -324,7 +324,6 @@ module Block = struct
     | Left Error_410 ->
       let*! () = Store_events.(emit temp_debug
                    ("Store.read_block_either - Left 410 -- calling tzfail @@ Http_error_code_gone")) in
-      (* raise @@ RPC_directory.Http_error_code_gone *)
       raise @@ Tezos_rpc.Directory.Http_error_code_gone
     | Right block ->
       let*! () = Store_events.(emit temp_debug ("Store.read_block_either - Right -- returning the block")) in

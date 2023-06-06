@@ -162,6 +162,7 @@ class http_local_ctxt (printer : Tezos_client_base.Client_context.printer)
           | Ok (`Binary (`Not_found _))
           | Ok (`Other (_, `Not_found _))
           | Error [Tezos_rpc.Context.Not_found _] ->
+          | Error [Tezos_rpc.Context.Gone _ ] ->
               delegate ()
           | Ok x ->
               let* () =
