@@ -26,8 +26,6 @@
 
 type error += Non_private_sandbox of P2p_addr.t
 
-type error += RPC_Port_already_in_use of P2p_point.Id.t list
-
 type error += Invalid_sandbox_file of string
 
 let () =
@@ -48,21 +46,6 @@ let () =
     Data_encoding.(obj1 (req "addr" P2p_addr.encoding))
     (function Non_private_sandbox addr -> Some addr | _ -> None)
     (fun addr -> Non_private_sandbox addr) ;
-  register_error_kind
-    `Permanent
-    ~id:"main.run.port_already_in_use"
-    ~title:"Cannot start node: RPC port already in use"
-    ~description:"Another tezos node is probably running on the same RPC port."
-    ~pp:(fun ppf addrlist ->
-      Format.fprintf
-        ppf
-        "Another tezos node is probably running on one of these addresses \
-         (%a). Please choose another RPC port."
-        (Format.pp_print_list P2p_point.Id.pp)
-        addrlist)
-    Data_encoding.(obj1 (req "addrlist" (list P2p_point.Id.encoding)))
-    (function RPC_Port_already_in_use addrlist -> Some addrlist | _ -> None)
-    (fun addrlist -> RPC_Port_already_in_use addrlist) ;
   register_error_kind
     `Permanent
     ~id:"main.run.invalid_sandbox_file"
@@ -103,16 +86,21 @@ module Event = struct
       ~level:Warning
       ()
 
-  let starting_rpc_server =
-    declare_4
+  let starting_local_rpc_server =
+    declare_1
       ~section
-      ~name:"starting_rpc_server"
-      ~msg:"starting RPC server on {host}:{port} (acl = {acl_policy})"
+      ~name:"starting_local_rpc_server"
+      ~msg:"starting node's local RPC server on socket {socket_path})"
+      ~level:Info
+      ("socket_path", Data_encoding.string)
+
+  let rpc_process_started =
+    declare_1
+      ~section
+      ~name:"rpc_process_started"
+      ~msg:"RPC process was started on pid {pid}"
       ~level:Notice
-      ("host", Data_encoding.string)
-      ("port", Data_encoding.uint16)
-      ("tls", Data_encoding.bool)
-      ("acl_policy", Data_encoding.string)
+      ("pid", Data_encoding.int31)
 
   let starting_metrics_server =
     declare_2
@@ -155,7 +143,15 @@ module Event = struct
       ~section
       ~name:"shutting_down_rpc_server"
       ~msg:"shutting down the RPC server"
-      ~level:Notice
+      ~level:Info
+      ()
+
+  let shutting_down_local_rpc_server =
+    declare_0
+      ~section
+      ~name:"shutting_down_local_rpc_server"
+      ~msg:"shutting down the local RPC server"
+      ~level:Info
       ()
 
   let bye =
@@ -189,6 +185,70 @@ module Event = struct
       ("given_history_mode", History_mode.encoding)
       ~pp2:History_mode.pp
       ("stored_history_mode", History_mode.encoding)
+
+  let rpc_process_exited_abnormally =
+    let open Unix in
+    let exit_status_encoding =
+      let open Data_encoding in
+      union
+        [
+          case
+            (Tag 0)
+            ~title:"wexited"
+            int31
+            (function WEXITED i -> Some i | _ -> None)
+            (fun i -> WEXITED i);
+          case
+            (Tag 1)
+            ~title:"wsignaled"
+            int31
+            (function WSIGNALED i -> Some i | _ -> None)
+            (fun i -> WSIGNALED i);
+          case
+            (Tag 2)
+            ~title:"wstopped"
+            int31
+            (function WSTOPPED i -> Some i | _ -> None)
+            (fun i -> WSTOPPED i);
+        ]
+    in
+    declare_2
+      ~section
+      ~level:Error
+      ~name:"rpc_process_exited_status"
+      ~msg:"rpc process (pid {pid}) {status_msg}"
+      ("pid", Data_encoding.int31)
+      ~pp2:(fun fmt status ->
+        match status with
+        | WEXITED i ->
+            Format.fprintf fmt "terminated abnormally with exit code %i" i
+        | WSIGNALED i ->
+            Format.fprintf
+              fmt
+              "was killed by signal %s"
+              (Lwt_exit.signal_name i)
+        | WSTOPPED i ->
+            Format.fprintf
+              fmt
+              "was stopped by signal %s"
+              (Lwt_exit.signal_name i))
+      ("status_msg", exit_status_encoding)
+
+  let cannot_start_rpc_process =
+    declare_1
+      ~section
+      ~name:"cannot_start_rpc_process"
+      ~level:Error
+      ~msg:"cannot start rpc process: {trace}"
+      ("trace", Data_encoding.string)
+
+  let waiting_for_rpc_process_restart =
+    declare_1
+      ~section
+      ~name:"waiting_for_rpc_process_restart"
+      ~level:Error
+      ~msg:"restarting RPC process in {sleep} seconds"
+      ("sleep", Data_encoding.float)
 end
 
 open Filename.Infix
@@ -368,11 +428,14 @@ let rpc_metrics =
 
 module Metrics_server = Prometheus_app.Cohttp (Cohttp_lwt_unix.Server)
 
-let launch_rpc_server ~acl_policy ~media_types (config : Config_file.t) node
-    (addr, port) =
+let rpc_socket_path ~socket_dir ~id ~pid =
+  let filename =
+    Format.sprintf "%s%d-%d.sock" "octez-node-rpc-socket-" pid id
+  in
+  Filename.concat socket_dir filename
+
+let launch_rpc_process ~id (config : Config_file.t) node (addr, port) =
   let open Lwt_result_syntax in
-  let rpc_config = config.rpc in
-  let host = Ipaddr.V6.to_string addr in
   let version = Tezos_version_value.Current_git_info.version in
   let commit_info =
     ({
@@ -388,31 +451,28 @@ let launch_rpc_server ~acl_policy ~media_types (config : Config_file.t) node
       dir
       Tezos_rpc.Service.description_service
   in
-  let mode =
-    match rpc_config.tls with
-    | None -> `TCP (`Port port)
-    | Some {cert; key} ->
-        `TLS (`Crt_file_path cert, `Key_file_path key, `No_password, `Port port)
-  in
+  let media_types = config.rpc.media_type in
+  let*! acl_policy = RPC_server.Acl.resolve_domain_names config.rpc.acl in
   let acl =
     let open RPC_server.Acl in
     find_policy acl_policy (Ipaddr.V6.to_string addr, Some port)
     |> Option.value_f ~default:(fun () -> default addr)
   in
-  let*! () =
-    Event.(emit starting_rpc_server)
-      (host, port, rpc_config.tls <> None, RPC_server.Acl.policy_type acl)
-  in
   let cors_headers =
-    sanitize_cors_headers ~default:["Content-Type"] rpc_config.cors_headers
+    sanitize_cors_headers ~default:["Content-Type"] config.rpc.cors_headers
   in
   let cors =
     RPC_server.
       {
-        allowed_origins = rpc_config.cors_origins;
+        allowed_origins = config.rpc.cors_origins;
         allowed_headers = cors_headers;
       }
   in
+  let socket_dir = Tezos_base_unix.Socket.get_temporary_socket_dir () in
+  let pid = Unix.getpid () in
+  let socket_path = rpc_socket_path ~id ~socket_dir ~pid in
+  let mode = `Unix_domain_socket (`File socket_path) in
+  let*! () = Event.(emit starting_local_rpc_server) socket_path in
   let server =
     RPC_server.init_server
       ~cors
@@ -435,33 +495,179 @@ let launch_rpc_server ~acl_policy ~media_types (config : Config_file.t) node
   in
   Lwt.catch
     (fun () ->
-      let*! () = RPC_server.launch ~host server ~callback mode in
-      return server)
+      let*! () = RPC_server.launch server ~callback mode in
+      return (server, socket_path))
     (function
-      (* FIXME: https://gitlab.com/tezos/tezos/-/issues/1312
-         This exception seems to be unreachable.
+      (* TODO: Improve error management if the socket is not accessible ?
       *)
-      | Unix.Unix_error (Unix.EADDRINUSE, "bind", "") ->
-          tzfail (RPC_Port_already_in_use [(addr, port)])
       | exn -> fail_with_exn exn)
 
-let init_rpc (config : Config_file.t) node =
+let init_local_rpc id (config : Config_file.t) node addr =
   let open Lwt_result_syntax in
-  let media_types = config.rpc.media_type in
-  List.concat_map_es
-    (fun addr ->
-      let* addrs = Config_file.resolve_rpc_listening_addrs addr in
-      match addrs with
-      | [] -> failwith "Cannot resolve listening address: %S" addr
-      | addrs ->
-          let*! acl_policy =
-            RPC_server.Acl.resolve_domain_names config.rpc.acl
+  let* rpc_server, socket_path = launch_rpc_process ~id config node addr in
+  return (rpc_server, socket_path)
+
+module RPC_server_worker : sig
+  type t
+
+  val create :
+    forward_to:string -> Config_file.t -> Internal_event_config.t -> t
+
+  val start : t -> (unit, Error_monad.tztrace) result Lwt.t
+
+  val stop : t -> unit
+end = struct
+  type server = {
+    process : Lwt_process.process_none;
+    socket_fd : Lwt_unix.file_descr;
+    socket_path : string;
+  }
+
+  type t = {
+    rpc_config : Config_file.rpc;
+    events_config : Internal_event_config.t;
+    mutable server : server option;
+    stop : (int * Unix.process_status) Lwt.t;
+    stopper : (int * Unix.process_status) Lwt.u;
+    rpc_forward_socket_path : string;
+  }
+
+  let create ~forward_to (config : Config_file.t) events_config =
+    let stop, stopper = Lwt.wait () in
+    {
+      rpc_config = config.rpc;
+      events_config;
+      server = None;
+      stop;
+      stopper;
+      rpc_forward_socket_path = forward_to;
+    }
+
+  let stop t = Lwt.wakeup t.stopper (0, Lwt_unix.WSTOPPED 0)
+
+  let shutdown t =
+    let open Lwt_syntax in
+    let* () = Event.(emit shutting_down_rpc_server) () in
+    match t.server with
+    | None -> return_unit
+    | Some p ->
+        p.process#kill 9 ;
+        let* () = Lwt_unix.close p.socket_fd in
+        Lwt_unix.unlink p.socket_path
+
+  let run_server t () =
+    let open Lwt_result_syntax in
+    let socket_dir = Tezos_base_unix.Socket.get_temporary_socket_dir () in
+    let socket_dir_arg = ["--socket-dir"; socket_dir] in
+    let args = ["octez-rpc-process"] @ socket_dir_arg in
+    let process =
+      Lwt_process.open_process_none
+        ~stdout:(`FD_copy Unix.stdout)
+        ~stderr:(`FD_copy Unix.stderr)
+        (Sys.executable_name, Array.of_list args)
+    in
+    let pid = process#pid in
+    let socket_path = Octez_rpc_process.Main.socket_path socket_dir pid in
+    let* socket_fd =
+      let* fds = Tezos_base_unix.Socket.bind (Unix socket_path) in
+      match fds with
+      | [socket_fd] -> return socket_fd
+      | _ ->
+          (* This assertions holds as long as
+             Tezos_base_unix.Socket.bind returns a single list element
+             when binding Unix sockets. *)
+          assert false
+    in
+    let*! socket_fd, _ = Lwt_unix.accept socket_fd in
+    let* () =
+      Tezos_base_unix.Socket.handshake
+        socket_fd
+        Octez_rpc_process.Main.socket_magic
+    in
+    let parameters =
+      Octez_rpc_process.Main.
+        {
+          rpc = t.rpc_config;
+          internal_events = t.events_config;
+          rpc_forward_socket_path = t.rpc_forward_socket_path;
+        }
+    in
+    let* () =
+      Socket.send
+        socket_fd
+        Octez_rpc_process.Main.parameters_encoding
+        parameters
+    in
+    let* () = Socket.recv socket_fd Data_encoding.unit in
+    let*! () = Event.(emit rpc_process_started) pid in
+    t.server <- Some {process; socket_fd; socket_path} ;
+    return t
+
+  (* Evaluates [f]. If [f] fails, the error is caught, printed, and
+     [f] is re-evaluated after a [backoff] delay. The delay increases
+     at each failing try. *)
+  let rec may_start backoff f =
+    let open Lwt_result_syntax in
+    let timestamp, sleep = backoff in
+    let now = Time.System.now () in
+    let diff = Ptime.diff now timestamp in
+    if Ptime.Span.to_float_s diff > sleep then
+      protect
+        (fun () -> f ())
+        ~on_error:(function
+          | errs ->
+              let*! () =
+                Event.(
+                  emit
+                    cannot_start_rpc_process
+                    (Format.asprintf "%a" pp_print_trace errs))
+              in
+              may_start (Time.System.now (), sleep *. 1.2) f)
+    else
+      let*! () = Event.(emit waiting_for_rpc_process_restart sleep) in
+      let*! () = Lwt_unix.sleep sleep in
+      may_start (timestamp, sleep) f
+
+  (* Watch_dog make sure that the RPC server is restarted as soon as
+     the process associated to it terminates. *)
+  let watch_dog run_server =
+    let open Lwt_result_syntax in
+    let rec loop t =
+      match t.server with
+      | None ->
+          let* new_server = may_start (Time.System.epoch, 0.5) run_server in
+          loop new_server
+      | Some p ->
+          let*! _, status =
+            Lwt.choose [Lwt_unix.waitpid [] p.process#pid; t.stop]
           in
-          List.map_es
-            (fun addr ->
-              launch_rpc_server ~acl_policy ~media_types config node addr)
-            addrs)
-    config.rpc.listen_addrs
+          if Lwt.is_sleeping Lwt_exit.clean_up_starts then (
+            t.server <- None ;
+            let*! () =
+              Event.(emit rpc_process_exited_abnormally) (p.process#pid, status)
+            in
+            let* new_server = may_start (Time.System.epoch, 0.5) run_server in
+            loop new_server)
+          else
+            let*! () = shutdown t in
+            return_unit
+    in
+    loop
+
+  let start server =
+    let open Lwt_result_syntax in
+    let* new_server = run_server server () in
+    let () =
+      Lwt.async (fun () ->
+          let*! res = watch_dog (run_server server) new_server in
+          match res with
+          | Ok () -> Lwt.return_unit
+          | Error err ->
+              Format.printf "%a" Error_monad.pp_print_trace err ;
+              Lwt.return_unit)
+    in
+    return_unit
+end
 
 let metrics_serve metrics_addrs =
   let open Lwt_result_syntax in
@@ -499,6 +705,53 @@ let init_zcash () =
       (Printf.sprintf
          "Failed to initialize Zcash parameters: %s"
          (Printexc.to_string exn))
+
+let init_rpc (config : Config_file.t) node internal_events =
+  let open Lwt_result_syntax in
+  (* Start RPC process only when at least one listen addr is given. *)
+  if config.rpc.listen_addrs = [] then return []
+  else
+    (* Starts the node's local RPC server that aims to handle the RPCs
+       forwarded by the rpc_process, if they cannot be processed by
+       the rpc_process itself. *)
+    (* Start one rpc_process for each rpc endpoint. *)
+    let id = ref 0 in
+    let* rpc_servers =
+      List.concat_map_es
+        (fun addr ->
+          let* addrs = Config_file.resolve_rpc_listening_addrs addr in
+          match addrs with
+          | [] -> failwith "Cannot resolve listening address: %S" addr
+          | addrs ->
+              List.map_es
+                (fun (p2p_point : P2p_point.Id.t) ->
+                  let id =
+                    let curid = !id in
+                    incr id ;
+                    curid
+                  in
+                  let* local_rpc_server, rpc_socket_path =
+                    init_local_rpc id config node p2p_point
+                  in
+                  let addr = Format.asprintf "%a" P2p_point.Id.pp p2p_point in
+                  (* Update the config sent to the rpc_process to
+                     start so that it contains a single listen
+                     address. *)
+                  let config =
+                    {config with rpc = {config.rpc with listen_addrs = [addr]}}
+                  in
+                  let rpc_process =
+                    RPC_server_worker.create
+                      ~forward_to:rpc_socket_path
+                      config
+                      internal_events
+                  in
+                  let* () = RPC_server_worker.start rpc_process in
+                  return (local_rpc_server, rpc_process))
+                addrs)
+        config.rpc.listen_addrs
+    in
+    return rpc_servers
 
 let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
     ?ignore_testchain_warning ~singleprocess ~force_history_mode_switch
@@ -567,14 +820,22 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
         let*! () = Event.(emit shutting_down_node) () in
         Node.shutdown node)
   in
-  let* rpc = init_rpc config node in
+  let* rpc_servers = init_rpc config node internal_events in
   let rpc_downer =
     Lwt_exit.register_clean_up_callback
       ~loc:__LOC__
       ~after:[node_downer]
       (fun _ ->
-        let*! () = Event.(emit shutting_down_rpc_server) () in
-        List.iter_p RPC_server.shutdown rpc)
+        let*! () = Event.(emit shutting_down_local_rpc_server) () in
+        let*! () =
+          List.iter_p
+            (fun (local_server, rpc_process) ->
+              let*! () = RPC_server.shutdown local_server in
+              let () = RPC_server_worker.stop rpc_process in
+              Lwt.return_unit)
+            rpc_servers
+        in
+        Lwt.return_unit)
   in
   let*! () = Event.(emit node_is_ready) () in
   let _ =
