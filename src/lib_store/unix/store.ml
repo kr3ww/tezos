@@ -310,7 +310,6 @@ module Block = struct
 
   let read_block_either {block_store; _} ?(distance = 0) hash =
     let open Lwt_result_syntax in
-    (* let*! () = Store_events.(emit temp_debug ("Store.read_block_either")) in *)
     let* o =
       Block_store.read_block_either
         ~read_metadata:false
@@ -1074,7 +1073,7 @@ module Chain = struct
         else
           Block.read_block_either chain_store ~distance:n hash
     | `Level i ->
-      let _ = Lwt.fail_with (Format.sprintf "MLN %s" "1") in
+      let _ = Lwt.fail_with (Format.sprintf "MLN Error %s" "1") in
         if Compare.Int32.(i < 0l) then not_found ()
         else Block.read_block_by_level_either chain_store i
 
