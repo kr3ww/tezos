@@ -29,6 +29,10 @@ include module type of struct
   include Resto_directory.Make (RPC_encoding)
 end
 
+exception Http_error_code_gone
+(** Exception raised by functions that search for blocks when the desired block
+    is no longer in the floating store. *)
+
 (** Registering handler in service tree. *)
 val register :
   'prefix directory ->
