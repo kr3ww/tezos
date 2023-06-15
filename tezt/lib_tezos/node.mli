@@ -85,6 +85,7 @@ type argument =
   | Cors_origin of string  (** [--cors-origin] *)
   | Disable_mempool  (** [--disable-mempool] *)
   | Version  (** [--version] *)
+  | Local_rpc_server  (** [--local-rpc-server]*)
 
 (** A TLS configuration for the node: paths to a [.crt] and a [.key] file.
 

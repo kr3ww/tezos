@@ -57,6 +57,7 @@ type argument =
   | Cors_origin of string
   | Disable_mempool
   | Version
+  | Local_rpc_server
 
 let make_argument = function
   | Network x -> ["--network"; x]
@@ -87,6 +88,7 @@ let make_argument = function
   | Cors_origin cors_origin -> ["--cors-origin"; cors_origin]
   | Disable_mempool -> ["--disable-mempool"]
   | Version -> ["--version"]
+  | Local_rpc_server -> ["--local-rpc-server"]
 
 let make_arguments arguments = List.flatten (List.map make_argument arguments)
 
@@ -132,7 +134,8 @@ let is_redundant = function
   | Metrics_addr _, _
   | Cors_origin _, _
   | Disable_mempool, _
-  | Version, _ ->
+  | Version, _
+  | Local_rpc_server, _ ->
       false
 
 type 'a known = Unknown | Known of 'a
