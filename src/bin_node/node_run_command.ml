@@ -26,6 +26,8 @@
 
 type error += Non_private_sandbox of P2p_addr.t
 
+type error += RPC_Port_already_in_use of P2p_point.Id.t list
+
 type error += Invalid_sandbox_file of string
 
 let () =
@@ -46,6 +48,21 @@ let () =
     Data_encoding.(obj1 (req "addr" P2p_addr.encoding))
     (function Non_private_sandbox addr -> Some addr | _ -> None)
     (fun addr -> Non_private_sandbox addr) ;
+  register_error_kind
+    `Permanent
+    ~id:"main.run.port_already_in_use"
+    ~title:"Cannot start node: RPC port already in use"
+    ~description:"Another tezos node is probably running on the same RPC port."
+    ~pp:(fun ppf addrlist ->
+      Format.fprintf
+        ppf
+        "Another tezos node is probably running on one of these addresses \
+         (%a). Please choose another RPC port."
+        (Format.pp_print_list P2p_point.Id.pp)
+        addrlist)
+    Data_encoding.(obj1 (req "addrlist" (list P2p_point.Id.encoding)))
+    (function RPC_Port_already_in_use addrlist -> Some addrlist | _ -> None)
+    (fun addrlist -> RPC_Port_already_in_use addrlist) ;
   register_error_kind
     `Permanent
     ~id:"main.run.invalid_sandbox_file"
@@ -86,13 +103,16 @@ module Event = struct
       ~level:Warning
       ()
 
-  let starting_local_rpc_server =
-    declare_1
+  let starting_internal_rpc_server =
+    declare_4
       ~section
-      ~name:"starting_local_rpc_server"
-      ~msg:"starting node's local RPC server on socket {socket_path})"
-      ~level:Info
-      ("socket_path", Data_encoding.string)
+      ~name:"starting_internal_rpc_server"
+      ~msg:"starting internal RPC server on {host}:{port} (acl = {acl_policy})"
+      ~level:Notice
+      ("host", Data_encoding.string)
+      ("port", Data_encoding.uint16)
+      ("tls", Data_encoding.bool)
+      ("acl_policy", Data_encoding.string)
 
   let starting_metrics_server =
     declare_2
@@ -348,14 +368,18 @@ let rpc_metrics =
 
 module Metrics_server = Prometheus_app.Cohttp (Cohttp_lwt_unix.Server)
 
-let rpc_socket_path ~socket_dir ~id ~pid =
-  let filename =
-    Format.sprintf "%s%d-%d.sock" "octez-node-rpc-socket-" pid id
-  in
-  Filename.concat socket_dir filename
+type rpc_server_kind =
+  | Local_rpc_server of RPC_server.server list
+  | External_rpc_server of (RPC_server.server * Rpc_process_worker.t) trace
+  | No_rpc_server
 
-let launch_rpc_process ~id (config : Config_file.t) node (addr, port) =
+(* Lanches an RPC server depending on the given [mode]. *)
+let launch_rpc_server ~mode (config : Config_file.t) node (addr, port) =
   let open Lwt_result_syntax in
+  let rpc_config = config.rpc in
+  let media_types = rpc_config.media_type in
+  let*! acl_policy = RPC_server.Acl.resolve_domain_names rpc_config.acl in
+  let host = Ipaddr.V6.to_string addr in
   let version = Tezos_version_value.Current_git_info.version in
   let commit_info =
     ({
@@ -371,28 +395,25 @@ let launch_rpc_process ~id (config : Config_file.t) node (addr, port) =
       dir
       Tezos_rpc.Service.description_service
   in
-  let media_types = config.rpc.media_type in
-  let*! acl_policy = RPC_server.Acl.resolve_domain_names config.rpc.acl in
   let acl =
     let open RPC_server.Acl in
     find_policy acl_policy (Ipaddr.V6.to_string addr, Some port)
     |> Option.value_f ~default:(fun () -> default addr)
   in
+  let*! () =
+    Event.(emit starting_internal_rpc_server)
+      (host, port, rpc_config.tls <> None, RPC_server.Acl.policy_type acl)
+  in
   let cors_headers =
-    sanitize_cors_headers ~default:["Content-Type"] config.rpc.cors_headers
+    sanitize_cors_headers ~default:["Content-Type"] rpc_config.cors_headers
   in
   let cors =
     RPC_server.
       {
-        allowed_origins = config.rpc.cors_origins;
+        allowed_origins = rpc_config.cors_origins;
         allowed_headers = cors_headers;
       }
   in
-  let socket_dir = Tezos_base_unix.Socket.get_temporary_socket_dir () in
-  let pid = Unix.getpid () in
-  let socket_path = rpc_socket_path ~id ~socket_dir ~pid in
-  let mode = `Unix_domain_socket (`File socket_path) in
-  let*! () = Event.(emit starting_local_rpc_server) socket_path in
   let server =
     RPC_server.init_server
       ~cors
@@ -415,17 +436,110 @@ let launch_rpc_process ~id (config : Config_file.t) node (addr, port) =
   in
   Lwt.catch
     (fun () ->
-      let*! () = RPC_server.launch server ~callback mode in
-      return (server, socket_path))
+      let*! () = RPC_server.launch ~host server ~callback mode in
+      return server)
     (function
-      (* TODO: Improve error management if the socket is not accessible ?
+      (* FIXME: https://gitlab.com/tezos/tezos/-/issues/1312
+         This exception seems to be unreachable.
       *)
+      | Unix.Unix_error (Unix.EADDRINUSE, "bind", "") ->
+          tzfail (RPC_Port_already_in_use [(addr, port)])
       | exn -> fail_with_exn exn)
 
-let init_local_rpc id (config : Config_file.t) node addr =
+(* Initializes an RPC server handled by the node main process. *)
+let init_local_rpc_server (config : Config_file.t) node =
   let open Lwt_result_syntax in
-  let* rpc_server, socket_path = launch_rpc_process ~id config node addr in
+  let* servers =
+    List.concat_map_es
+      (fun addr ->
+        let* addrs = Config_file.resolve_rpc_listening_addrs addr in
+        match addrs with
+        | [] -> failwith "Cannot resolve listening address: %S" addr
+        | addrs ->
+            List.map_es
+              (fun addr ->
+                let port = snd addr in
+                let mode =
+                  match config.rpc.tls with
+                  | None -> `TCP (`Port port)
+                  | Some {cert; key} ->
+                      `TLS
+                        ( `Crt_file_path cert,
+                          `Key_file_path key,
+                          `No_password,
+                          `Port port )
+                in
+                launch_rpc_server ~mode config node addr)
+              addrs)
+      config.rpc.listen_addrs
+  in
+  return (Local_rpc_server servers)
+
+let rpc_socket_path ~socket_dir ~id ~pid =
+  let filename =
+    Format.sprintf "%s%d-%d.sock" "octez-node-rpc-socket-" pid id
+  in
+  Filename.concat socket_dir filename
+
+(* Initializes an RPC server handled by the node process. It will be
+   used by an external RPC process, identified by [id], to forward
+   RPCs to the node through a Uinx socket. *)
+let init_local_rpc_server_for_external_process id (config : Config_file.t) node
+    addr =
+  let open Lwt_result_syntax in
+  let socket_dir = Tezos_base_unix.Socket.get_temporary_socket_dir () in
+  let pid = Unix.getpid () in
+  let socket_path = rpc_socket_path ~id ~socket_dir ~pid in
+  let mode = `Unix_domain_socket (`File socket_path) in
+  let* rpc_server = launch_rpc_server ~mode config node addr in
   return (rpc_server, socket_path)
+
+let init_external_rpc_server config node internal_events =
+  let open Lwt_result_syntax in
+  (* Start one rpc_process for each rpc endpoint. *)
+  let id = ref 0 in
+  let* rpc_servers =
+    List.concat_map_es
+      (fun addr ->
+        let* addrs = Config_file.resolve_rpc_listening_addrs addr in
+        match addrs with
+        | [] -> failwith "Cannot resolve listening address: %S" addr
+        | addrs ->
+            List.map_es
+              (fun (p2p_point : P2p_point.Id.t) ->
+                let id =
+                  let curid = !id in
+                  incr id ;
+                  curid
+                in
+                let* local_rpc_server, rpc_socket_path =
+                  init_local_rpc_server_for_external_process
+                    id
+                    config
+                    node
+                    p2p_point
+                in
+                let addr = Format.asprintf "%a" P2p_point.Id.pp p2p_point in
+                (* Update the config sent to the rpc_process to
+                   start so that it contains a single listen
+                   address. *)
+                let config =
+                  {config with rpc = {config.rpc with listen_addrs = [addr]}}
+                in
+                let rpc_process =
+                  Octez_rpc_process.Rpc_process_worker.create
+                    ~forward_to:rpc_socket_path
+                    config
+                    internal_events
+                in
+                let* () =
+                  Octez_rpc_process.Rpc_process_worker.start rpc_process
+                in
+                return (local_rpc_server, rpc_process))
+              addrs)
+      config.rpc.listen_addrs
+  in
+  return (External_rpc_server rpc_servers)
 
 let metrics_serve metrics_addrs =
   let open Lwt_result_syntax in
@@ -464,58 +578,22 @@ let init_zcash () =
          "Failed to initialize Zcash parameters: %s"
          (Printexc.to_string exn))
 
-let init_rpc (config : Config_file.t) node internal_events =
+let init_rpc ~local_rpc_server (config : Config_file.t) node internal_events =
   let open Lwt_result_syntax in
   (* Start RPC process only when at least one listen addr is given. *)
-  if config.rpc.listen_addrs = [] then return []
+  if config.rpc.listen_addrs = [] then return No_rpc_server
+  else if local_rpc_server then
+    (* Starts a local RPC server handled by the node main process. *)
+    init_local_rpc_server config node
   else
     (* Starts the node's local RPC server that aims to handle the RPCs
        forwarded by the rpc_process, if they cannot be processed by
        the rpc_process itself. *)
-    (* Start one rpc_process for each rpc endpoint. *)
-    let id = ref 0 in
-    let* rpc_servers =
-      List.concat_map_es
-        (fun addr ->
-          let* addrs = Config_file.resolve_rpc_listening_addrs addr in
-          match addrs with
-          | [] -> failwith "Cannot resolve listening address: %S" addr
-          | addrs ->
-              List.map_es
-                (fun (p2p_point : P2p_point.Id.t) ->
-                  let id =
-                    let curid = !id in
-                    incr id ;
-                    curid
-                  in
-                  let* local_rpc_server, rpc_socket_path =
-                    init_local_rpc id config node p2p_point
-                  in
-                  let addr = Format.asprintf "%a" P2p_point.Id.pp p2p_point in
-                  (* Update the config sent to the rpc_process to
-                     start so that it contains a single listen
-                     address. *)
-                  let config =
-                    {config with rpc = {config.rpc with listen_addrs = [addr]}}
-                  in
-                  let rpc_process =
-                    Octez_rpc_process.Rpc_process_worker.create
-                      ~forward_to:rpc_socket_path
-                      config
-                      internal_events
-                  in
-                  let* () =
-                    Octez_rpc_process.Rpc_process_worker.start rpc_process
-                  in
-                  return (local_rpc_server, rpc_process))
-                addrs)
-        config.rpc.listen_addrs
-    in
-    return rpc_servers
+    init_external_rpc_server config node internal_events
 
 let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
     ?ignore_testchain_warning ~singleprocess ~force_history_mode_switch
-    (config : Config_file.t) =
+    ~local_rpc_server (config : Config_file.t) =
   let open Lwt_result_syntax in
   (* Main loop *)
   let internal_events =
@@ -580,7 +658,7 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
         let*! () = Event.(emit shutting_down_node) () in
         Node.shutdown node)
   in
-  let* rpc_servers = init_rpc config node internal_events in
+  let* rpc_servers = init_rpc ~local_rpc_server config node internal_events in
   let rpc_downer =
     Lwt_exit.register_clean_up_callback
       ~loc:__LOC__
@@ -588,12 +666,19 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
       (fun _ ->
         let*! () = Event.(emit shutting_down_local_rpc_server) () in
         let*! () =
-          List.iter_p
-            (fun (local_server, rpc_process) ->
-              let*! () = RPC_server.shutdown local_server in
-              let () = Octez_rpc_process.Rpc_process_worker.stop rpc_process in
-              Lwt.return_unit)
-            rpc_servers
+          match rpc_servers with
+          | No_rpc_server -> Lwt.return_unit
+          | External_rpc_server rpc_servers ->
+              List.iter_p
+                (fun (local_server, rpc_process) ->
+                  let*! () = RPC_server.shutdown local_server in
+                  let () =
+                    Octez_rpc_process.Rpc_process_worker.stop rpc_process
+                  in
+                  Lwt.return_unit)
+                rpc_servers
+          | Local_rpc_server rpc_server ->
+              List.iter_p RPC_server.shutdown rpc_server
         in
         Lwt.return_unit)
   in
@@ -619,7 +704,7 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
   Lwt_utils.never_ending ()
 
 let process sandbox verbosity target singleprocess force_history_mode_switch
-    args =
+    local_rpc_server args =
   let open Lwt_result_syntax in
   let verbosity =
     let open Internal_event in
@@ -676,6 +761,7 @@ let process sandbox verbosity target singleprocess force_history_mode_switch
           ?target
           ~singleprocess
           ~force_history_mode_switch
+          ~local_rpc_server
           ~cli_warnings:!cli_warnings
           ~ignore_testchain_warning:args.enable_testchain
           config)
@@ -765,11 +851,22 @@ module Term = struct
           ~doc
           ["force-history-mode-switch"])
 
+  let local_rpc_server =
+    let open Cmdliner in
+    let doc =
+      "When enabled, it forces the node to handle the RPCs locally, instead of \
+       using an external RPC process. Warning: this option makes the node \
+       unresponsive when heavy RPCs are queried."
+    in
+    Arg.(
+      value & flag
+      & info ~docs:Shared_arg.Manpage.misc_section ~doc ["local-rpc-server"])
+
   let term =
     Cmdliner.Term.(
       ret
         (const process $ sandbox $ verbosity $ target $ singleprocess
-       $ force_history_mode_switch $ Shared_arg.Term.args))
+       $ force_history_mode_switch $ local_rpc_server $ Shared_arg.Term.args))
 end
 
 module Manpage = struct
