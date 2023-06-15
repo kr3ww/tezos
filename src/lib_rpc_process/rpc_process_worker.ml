@@ -240,13 +240,5 @@ let watch_dog run_server =
 let start server =
   let open Lwt_result_syntax in
   let* new_server = run_server server () in
-  let () =
-    Lwt.async (fun () ->
-        let*! res = watch_dog (run_server server) new_server in
-        match res with
-        | Ok () -> Lwt.return_unit
-        | Error err ->
-            Format.printf "%a" Error_monad.pp_print_trace err ;
-            Lwt.return_unit)
-  in
+  let _ = watch_dog (run_server server) new_server in
   return_unit
