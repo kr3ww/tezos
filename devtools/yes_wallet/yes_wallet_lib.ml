@@ -228,20 +228,8 @@ let protocol_of_hash protocol_hash =
     (fun (module P : Sigs.PROTOCOL) -> Protocol_hash.equal P.hash protocol_hash)
     (Known_protocols.get_all ())
 
-(** [load_mainnet_bakers_public_keys base_dir active_backers_only
-    alias_phk_pk_list] checkouts the head context at the given
-    [base_dir] and computes a list of triples [(alias, pkh, pk)]
-    corresponding to all delegates in that context. The [alias] for
-    the delegates are gathered from [alias_pkh_pk_list]).
-
-    if [active_bakers_only] then the deactivated delegates are filtered out of
-    the list.
-*)
-let load_mainnet_bakers_public_keys ?(staking_share_opt = None) base_dir
-    ~active_bakers_only alias_pkh_pk_list =
-  let open Lwt_result_syntax in
-  let open Tezos_store in
-  let mainnet_genesis =
+(* default network is Mainnet *)
+let mainnet_genesis =
     {
       Genesis.time = Time.Protocol.of_notation_exn "2018-06-30T16:07:32Z";
       block =
@@ -251,14 +239,32 @@ let load_mainnet_bakers_public_keys ?(staking_share_opt = None) base_dir
         Protocol_hash.of_b58check_exn
           "Ps9mPmXaRzmzk35gbAYNCAw6UXdE2qoABTHbN2oEEc1qM7CwT9P";
     }
-  in
+
+(** [load_bakers_public_keys base_dir active_backers_only
+    alias_phk_pk_list] checkouts the head context at the given
+    [base_dir] and computes a list of triples [(alias, pkh, pk)]
+    corresponding to all delegates in that context.
+
+    The [?genesis] argument enables choosing the network for which the
+    yes-wallet is generated, the default value being Mainnet.
+
+    The aliases for the delegates are gathered from
+    [alias_pkh_pk_list].
+
+    If [active_bakers_only] then inactive delegates are filtered out
+    of the list.
+*)
+let load_bakers_public_keys ?(genesis = mainnet_genesis) ?(staking_share_opt = None) base_dir
+    ~active_bakers_only alias_pkh_pk_list =
+  let open Lwt_result_syntax in
+  let open Tezos_store in
   let* store =
     Tezos_store.Store.init
       ~store_dir:(Filename.concat base_dir "store")
       ~context_dir:(Filename.concat base_dir "context")
       ~allow_testchains:true
       ~readonly:true
-      mainnet_genesis
+      genesis
   in
   let main_chain_store = Store.main_chain_store store in
   let*! block = Tezos_store.Store.Chain.current_head main_chain_store in
@@ -320,7 +326,8 @@ let load_mainnet_bakers_public_keys ?(staking_share_opt = None) base_dir
 let build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only ~aliases =
   let open Lwt_result_syntax in
   let+ mainnet_bakers =
-    load_mainnet_bakers_public_keys
+    load_bakers_public_keys
+      ?genesis:(Some mainnet_genesis)
       ?staking_share_opt
       base_dir
       ~active_bakers_only

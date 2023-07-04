@@ -33,7 +33,7 @@ let run_load_mainnet_bakers_public_keys ?staking_share_opt base_dir
   let open Tezos_error_monad in
   match
     Lwt_main.run
-      (load_mainnet_bakers_public_keys
+      (load_bakers_public_keys
          ?staking_share_opt
          base_dir
          ~active_bakers_only
