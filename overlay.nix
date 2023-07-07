@@ -40,6 +40,14 @@ in {
       # This package makes no sense to build on MacOS. Some OPAM package
       # incorrectly depends on it universally.
       inotify = null;
+
+      # Fix pyml on MacOS
+      pyml = prev.pyml.overrideAttrs (old: {
+        patches = 
+          (old.patches or [])
+          ++
+          [ ./nix/patches/pyml.patch ];
+      });
     };
 
     fixRustPackagesOverlay = final: prev: {

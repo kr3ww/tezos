@@ -54,6 +54,7 @@ in
         curl
         shellcheck
         poetry
+        python3
         opamPackages.octez-deps
         opamPackages.octez-dev-deps
         alejandra

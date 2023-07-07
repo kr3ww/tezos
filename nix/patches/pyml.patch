@@ -1,0 +1,29 @@
+diff --git a/py.ml b/py.ml
+index 2ca5ef8..53f3be2 100644
+--- a/py.ml
++++ b/py.ml
+@@ -422,21 +422,10 @@ let library_patterns : (int -> int -> string) list =
+ 
+ let libpython_from_python_config version_major version_minor =
+   let command =
+-    Printf.sprintf "python%d.%d-config --ldflags" version_major version_minor in
++    Printf.sprintf "python%d.%d-config --prefix" version_major version_minor in
+   match run_command_opt command false with
+-  | Some (words :: _) ->
+-      let word_list = String.split_on_char ' ' words in
+-      let parse_word library_paths word =
+-        if String.length word > 2 then
+-          match String.sub word 0 2 with
+-            "-L" ->
+-              let word' =
+-                Pyutils.substring_between word 2 (String.length word) in
+-              word' :: library_paths
+-          | _ -> library_paths
+-        else library_paths in
+-      let library_paths =
+-        List.fold_left parse_word [] word_list in
++  | Some (path :: _) ->
++      let library_paths = [ Filename.concat path "/lib" ] in
+       let library_filenames =
+         List.map
+           (fun format -> format version_major version_minor)
