@@ -230,22 +230,44 @@ let protocol_of_hash protocol_hash =
 
 (* default network is Mainnet *)
 let mainnet_genesis =
-    {
-      Genesis.time = Time.Protocol.of_notation_exn "2018-06-30T16:07:32Z";
-      block =
-        Block_hash.of_b58check_exn
-          "BLockGenesisGenesisGenesisGenesisGenesisf79b5d1CoW2";
-      protocol =
-        Protocol_hash.of_b58check_exn
-          "Ps9mPmXaRzmzk35gbAYNCAw6UXdE2qoABTHbN2oEEc1qM7CwT9P";
-    }
+  let open Octez_node_config in
+  let open Lwt_result_syntax in
+  let mainnet =
+    List.find
+      (fun (alias, _network) -> if alias = "mainnet" then true else false)
+      Config_file.builtin_blockchain_networks
+  in
+  match mainnet with
+  | None -> failwith "Could not load Mainnet parameters"
+  | Some (_, {genesis; _}) -> return genesis
 
-(** [load_bakers_public_keys base_dir active_backers_only
+(** [read_genesis ?cfg_filename base_dir] reads the genesis information from the
+    node's configuration file in [base_dir // ?cfg_filename].
+
+    Oprtional argument [?cfg_filename] defaults to the default
+    filename for configuration files, defined in
+    {!Octez_node_config.Data_version.default_config_file_name}.
+
+    Returns [mainnet_genesis] if the config files is not found, or the
+    network field is not initialized.
+**)
+let read_genesis
+    ?(cfg_filename = Octez_node_config.Data_version.default_config_file_name)
+    base_dir =
+  let open Octez_node_config in
+  let open Lwt_result_syntax in
+  let cfg_file = Filename.concat base_dir cfg_filename in
+  if not (Sys.file_exists cfg_file) then mainnet_genesis
+  else
+    let* _cfg = Config_file.read cfg_filename in
+    mainnet_genesis
+
+(** [load_bakers_public_keys base_dir genesis active_backers_only
     alias_phk_pk_list] checkouts the head context at the given
     [base_dir] and computes a list of triples [(alias, pkh, pk)]
     corresponding to all delegates in that context.
 
-    The [?genesis] argument enables choosing the network for which the
+    The [genesis] argument enables choosing the network for which the
     yes-wallet is generated, the default value being Mainnet.
 
     The aliases for the delegates are gathered from
@@ -254,7 +276,7 @@ let mainnet_genesis =
     If [active_bakers_only] then inactive delegates are filtered out
     of the list.
 *)
-let load_bakers_public_keys ?(genesis = mainnet_genesis) ?(staking_share_opt = None) base_dir
+let load_bakers_public_keys ?(staking_share_opt = None) base_dir genesis
     ~active_bakers_only alias_pkh_pk_list =
   let open Lwt_result_syntax in
   let open Tezos_store in
@@ -325,11 +347,12 @@ let load_bakers_public_keys ?(genesis = mainnet_genesis) ?(staking_share_opt = N
 
 let build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only ~aliases =
   let open Lwt_result_syntax in
+  let* genesis = mainnet_genesis in
   let+ mainnet_bakers =
     load_bakers_public_keys
-      ?genesis:(Some mainnet_genesis)
       ?staking_share_opt
       base_dir
+      genesis
       ~active_bakers_only
       aliases
     (* get rid of stake *)

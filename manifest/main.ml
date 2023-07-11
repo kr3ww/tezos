@@ -7259,6 +7259,7 @@ let yes_wallet_lib =
          octez_store;
          octez_shell_context;
          octez_context;
+         octez_node_config;
        ]
       @ protocols)
     ~all_modules_except:["yes_wallet"]
@@ -7274,7 +7275,13 @@ let _yes_wallet =
     ~synopsis:
       "A script extracting delegates' keys from a context into a wallet."
     ~opam:""
-    ~deps:[yes_wallet_lib |> open_]
+    ~deps:
+      [
+        yes_wallet_lib |> open_;
+        octez_base;
+        octez_error_monad |> open_;
+        octez_shell_context;
+      ]
     ~modules:["yes_wallet"]
     ~bisect_ppx:No
 

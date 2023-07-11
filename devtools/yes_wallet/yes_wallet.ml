@@ -30,31 +30,36 @@ type error = Overwrite_forbiden of string | File_not_found of string
 let run_load_mainnet_bakers_public_keys ?staking_share_opt base_dir
     ~active_bakers_only alias_pkh_pk_list =
   let open Yes_wallet_lib in
-  let open Tezos_error_monad in
-  match
-    Lwt_main.run
-      (load_bakers_public_keys
-         ?staking_share_opt
-         base_dir
-         ~active_bakers_only
-         alias_pkh_pk_list)
+  let open Error_monad.Lwt_result_syntax in
+  (* FIXME we need to scape Lwt monad here *)
+  let work =
+      let* genesis = mainnet_genesis in
+      load_bakers_public_keys
+      ?staking_share_opt
+      base_dir
+      genesis
+      ~active_bakers_only
+      alias_pkh_pk_list
+  in match
+    Lwt_main.run work
   with
   | Ok alias_pkh_pk_list -> alias_pkh_pk_list
   | Error trace ->
-      Format.eprintf "error:@.%a@." Error_monad.pp_print_trace trace ;
-      exit 1
+    Format.eprintf "error:@.%a@." Error_monad.pp_print_trace trace ;
+    exit 1
 
 let run_build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only
     ~aliases =
   let open Yes_wallet_lib in
   let open Tezos_error_monad in
-  match
-    Lwt_main.run
-      (build_yes_wallet
+  let work =
+      build_yes_wallet
          ?staking_share_opt
          base_dir
          ~active_bakers_only
-         ~aliases)
+         ~aliases
+
+  in match Lwt_main.run work
   with
   | Ok alias_pkh_pk_list -> alias_pkh_pk_list
   | Error trace ->
