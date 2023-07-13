@@ -607,6 +607,14 @@ let handle_event node {name; value; timestamp = _} =
              this one is not the one with the level: ignore it. *)
           ()
       | Some level -> update_level node level)
+  | "store_synchronized_on_head.v0" -> (
+      if node.persistent_state.rpc_external then
+        match JSON.(value |-> "level" |> as_int_opt) with
+        | None ->
+            (* There are several kinds of events and maybe
+               this one is not the one with the level: ignore it. *)
+            ()
+        | Some level -> update_level node level)
   | "read_identity.v0" -> update_identity node (JSON.as_string value)
   | "compilation_error.v0" -> (
       match JSON.as_string_opt value with
@@ -624,7 +632,9 @@ let handle_event node {name; value; timestamp = _} =
   | "set_head.v0" -> (
       match JSON.(value |> geti 1 |> as_int_opt) with
       | None -> ()
-      | Some level -> update_level node level)
+      | Some level ->
+          if not node.persistent_state.rpc_external then update_level node level
+      )
   | _ -> ()
 
 let check_event ?where node name promise =
