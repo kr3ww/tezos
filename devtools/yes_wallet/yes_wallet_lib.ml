@@ -259,8 +259,8 @@ let read_genesis
   let cfg_file = Filename.concat base_dir cfg_filename in
   if not (Sys.file_exists cfg_file) then mainnet_genesis
   else
-    let* _cfg = Config_file.read cfg_filename in
-    mainnet_genesis
+    let* cfg = Config_file.read cfg_filename in
+    return cfg.blockchain_network.genesis
 
 (** [load_bakers_public_keys base_dir genesis active_backers_only
     alias_phk_pk_list] checkouts the head context at the given
