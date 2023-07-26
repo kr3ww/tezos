@@ -480,6 +480,10 @@ let reset_profilers block =
 let on_validation_request w peer start_testchain active_chains spawn_child block
     =
   let open Lwt_result_syntax in
+  Profiler.span_s
+    Shell_profiling.chain_validator_profiler
+    ["chain_validator"; "validation request (set_head)"]
+  @@ fun () ->
   let*! () =
     Option.iter_s
       (update_synchronisation_state w (Store.Block.header block))
@@ -534,6 +538,9 @@ let on_notify_branch w peer_id locator =
   let* () =
     check_and_update_synchronisation_state w (head_hash, head_header) peer_id
   in
+  Profiler.mark
+    Shell_profiling.chain_validator_profiler
+    ["chain_validator"; "notify branch received"] ;
   with_activated_peer_validator w peer_id (fun pv ->
       Peer_validator.notify_branch pv locator ;
       return_ok_unit)
@@ -541,6 +548,9 @@ let on_notify_branch w peer_id locator =
 let on_notify_head w peer_id (block_hash, header) mempool =
   let open Lwt_syntax in
   let nv = Worker.state w in
+  Profiler.mark
+    Shell_profiling.chain_validator_profiler
+    ["chain_validator"; "notify head received"] ;
   let* () =
     check_and_update_synchronisation_state w (block_hash, header) peer_id
   in
