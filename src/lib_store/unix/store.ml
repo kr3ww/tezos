@@ -26,6 +26,13 @@
 open Store_types
 open Store_errors
 
+module Profiler = struct
+  include (val Profiler.wrap Shell_profiling.store_profiler)
+
+  let reset_block_section =
+    Shell_profiling.create_reset_block_section Shell_profiling.store_profiler
+end
+
 module Shared = struct
   type 'a t = {mutable data : 'a; lock : Lwt_idle_waiter.t}
 
@@ -498,6 +505,10 @@ module Block = struct
 
   let store_block chain_store ~block_header ~operations validation_result =
     let open Lwt_result_syntax in
+    let bytes = Block_header.to_bytes block_header in
+    let hash = Block_header.hash_raw bytes in
+    Profiler.reset_block_section hash ;
+    Profiler.record_s "store_block" @@ fun () ->
     let {
       Block_validation.validation_store =
         {
@@ -514,8 +525,6 @@ module Block = struct
     } =
       validation_result
     in
-    let bytes = Block_header.to_bytes block_header in
-    let hash = Block_header.hash_raw bytes in
     let operations_length = List.length operations in
     let operation_metadata_length =
       match ops_metadata with
@@ -1272,6 +1281,8 @@ module Chain = struct
            state. Checking the expected capacity allows to force
            recomputing the livedata as soon as a max_op_ttl changes
            between blocks. *)
+        Profiler.record_s "Compute live blocks with new head"
+        @@ fun () ->
         let most_recent_block = Block.hash block in
         let most_recent_ops =
           Block.all_operation_hashes block
@@ -1311,6 +1322,8 @@ module Chain = struct
            predecessor. It is an alternate head. We update the current
            cache by substituting the current head live data with the
            block's candidate one. *)
+        Profiler.record_s "compute live blocks with alternative head"
+        @@ fun () ->
         replace_head_from_live_data
           chain_state
           ~update_cache
@@ -1323,6 +1336,8 @@ module Chain = struct
         (* The block candidate is not on top of the current head. It is
            likely to be an alternate branch. We recompute the whole live
            data. We may keep this new state in the cache. *)
+        Profiler.record_s "compute live blocks with alternative branch"
+        @@ fun () ->
         let new_cache = Ringo.Ring.create expected_capacity in
         let*! () =
           Chain_traversal.live_blocks_with_ring
@@ -1344,6 +1359,7 @@ module Chain = struct
         (* The block candidate is not on top of the current head. It
            is likely to be an alternate head. We recompute the whole
            live data. *)
+        Profiler.record_s "compute whole live blocks" @@ fun () ->
         let*! new_live_blocks =
           Chain_traversal.live_blocks chain_store block expected_capacity
         in
@@ -1374,8 +1390,10 @@ module Chain = struct
         let pred_cache =
           WithExceptions.Option.get ~loc:__LOC__ live_data_cache.pred
         in
+        Profiler.record_s "rollback livedata" @@ fun () ->
         rollback_livedata ~current_head live_blocks live_operations ~pred_cache
       else
+        Profiler.record_s "locked compute live blocks with cache" @@ fun () ->
         locked_compute_live_blocks_with_cache
           ~update_cache
           chain_store
@@ -1387,6 +1405,7 @@ module Chain = struct
 
   let compute_live_blocks chain_store ~block =
     let open Lwt_result_syntax in
+    Profiler.record_s "compute live blocks" @@ fun () ->
     Shared.use chain_store.chain_state (fun chain_state ->
         let* metadata = Block.get_block_metadata chain_store block in
         let* r =
@@ -1795,6 +1814,7 @@ module Chain = struct
 
   let set_head chain_store new_head =
     let open Lwt_result_syntax in
+    Profiler.record_s "set_head" @@ fun () ->
     Shared.update_with chain_store.chain_state (fun chain_state ->
         (* The merge cannot finish until we release the lock on the
            chain state so its status cannot change while this
@@ -1830,6 +1850,7 @@ module Chain = struct
         (* Check that its predecessor exists and has metadata *)
         let predecessor = Block.predecessor new_head in
         let* new_head_metadata =
+          Profiler.record_s "get_pred_block" @@ fun () ->
           trace
             Bad_head_invariant
             (let* pred_block = Block.read_block chain_store predecessor in
@@ -1845,6 +1866,7 @@ module Chain = struct
           Block.last_preserved_block_level new_head_metadata
         in
         let* () =
+          Profiler.record_s "may_split_context" @@ fun () ->
           may_split_context
             ~disable_context_pruning:chain_store.disable_context_pruning
             chain_store
@@ -1971,6 +1993,7 @@ module Chain = struct
                      - The heavy-work of this function is asynchronously
                        done so this call is expected to return quickly. *)
                   let* () =
+                    Profiler.span_s ["start merge store"] @@ fun () ->
                     Block_store.merge_stores
                       chain_store.block_store
                       ~on_error
@@ -2033,13 +2056,16 @@ module Chain = struct
               (* Update values on disk but not the cementing highwatermark
                  which will be updated by the merge finalizer. *)
               let* () =
+                Profiler.record_s "write_new_head" @@ fun () ->
                 Stored_data.write chain_state.current_head_data new_head_descr
               in
+              Profiler.record_s "write_new_target" @@ fun () ->
               Stored_data.write chain_state.target_data new_target)
             (fun () -> unlock chain_store.stored_data_lockfile)
         in
         (* Update live_data *)
         let* live_blocks, live_operations =
+          Profiler.record_s "updating live blocks" @@ fun () ->
           locked_compute_live_blocks
             ~update_cache:true
             chain_store
