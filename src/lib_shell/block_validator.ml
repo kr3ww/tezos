@@ -28,6 +28,12 @@
 open Block_validator_worker_state
 open Block_validator_errors
 
+module Profiler = struct
+  include (val Profiler.wrap Shell_profiling.block_validator_profiler)
+
+  let may_start_block = Shell_profiling.may_start_block
+end
+
 type validation_result =
   | Already_committed
   | Already_known_invalid of error trace
@@ -145,6 +151,7 @@ let check_chain_liveness chain_db hash (header : Block_header.t) =
 
 let check_operations_merkle_root hash header operations =
   let open Result_syntax in
+  Profiler.span_f ["checks"; "merkle_root"] @@ fun () ->
   let fail_unless b e = if b then return_unit else tzfail e in
   let computed_hash =
     let hashes = List.map (List.map Operation.hash) operations in
@@ -190,7 +197,7 @@ let validate_block worker ?canceler bv peer chain_db chain_store ~predecessor
     protect ~canceler:(Worker.canceler worker) (fun () ->
         protect ?canceler (fun () ->
             with_retry_to_load_protocol bv ~peer (fun () ->
-                let* () =
+                let* (), _report =
                   Block_validator_process.validate_block
                     bv.validation_process
                     chain_store
@@ -224,11 +231,14 @@ let on_validation_request w
       advertise_after_validation;
     } =
   let open Lwt_result_syntax in
+  Profiler.may_start_block (Block_header.hash header) ;
   let bv = Worker.state w in
   let chain_store = Distributed_db.chain_store chain_db in
   let*! b = Store.Block.is_known_valid chain_store hash in
   match b with
-  | true -> return Already_committed
+  | true ->
+      Profiler.mark ["checks"; "already_commited"] ;
+      return Already_committed
   | false -> (
       (* This check might be redundant as operation paths are already
          checked when each pass is received from the network. However,
@@ -250,6 +260,7 @@ let on_validation_request w
             | Some {errors; _} -> return (Already_known_invalid errors)
             | None -> (
                 let* pred =
+                  Profiler.record_s "read_predecessor" @@ fun () ->
                   Store.Block.read_block chain_store header.shell.predecessor
                 in
                 let*! mempool = Store.Chain.mempool chain_store in
@@ -281,7 +292,7 @@ let on_validation_request w
                       (* Headers which have been preapplied can be advertised
                          before being fully applied. *)
                       Distributed_db.Advertise.validated_head chain_db header ;
-                    let* result =
+                    let* result, _report =
                       protect ~canceler:(Worker.canceler w) (fun () ->
                           protect ?canceler (fun () ->
                               let*! () = Events.(emit applying_block) hash in
@@ -301,6 +312,7 @@ let on_validation_request w
                           (fun v -> Int.to_float (List.length v))
                           operations) ;
                     let* o =
+                      Profiler.record_s "commit_block" @@ fun () ->
                       Distributed_db.commit_block
                         chain_db
                         hash
@@ -372,7 +384,7 @@ let on_preapplication_request w
               operations))
   in
   match r with
-  | Ok res -> return_ok (Preapplied res)
+  | Ok (res, _report) -> return_ok (Preapplied res)
   | Error errs -> return_ok (Preapplication_error errs)
 
 let metrics = Shell_metrics.Block_validator.init Name.base
@@ -569,6 +581,7 @@ let validate_and_apply w ?canceler ?peer ?(notify_new_block = fun _ -> ())
     ?(advertise_after_validation = false) chain_db hash
     (header : Block_header.t) operations =
   let open Lwt_syntax in
+  Profiler.may_start_block (Block_header.hash header) ;
   let chain_store = Distributed_db.chain_store chain_db in
   let* b = Store.Block.is_known_valid chain_store hash in
   match b with
@@ -579,6 +592,7 @@ let validate_and_apply w ?canceler ?peer ?(notify_new_block = fun _ -> ())
       let* r =
         let open Lwt_result_syntax in
         let* () =
+          Profiler.span_s ["checks"; "chain_liveness"] @@ fun () ->
           check_chain_liveness chain_db hash header
           |> Lwt_result.map_error (fun e -> Worker.Request_error e)
         in
@@ -643,16 +657,24 @@ let preapply w ?canceler chain_store ~predecessor ~timestamp ~protocol_data
       assert false
 
 let context_garbage_collection w index context_hash ~gc_lockfile_path =
+  let open Lwt_result_syntax in
   let bv = Worker.state w in
-  Block_validator_process.context_garbage_collection
-    bv.validation_process
-    index
-    context_hash
-    ~gc_lockfile_path
+  let* res, _report =
+    Block_validator_process.context_garbage_collection
+      bv.validation_process
+      index
+      context_hash
+      ~gc_lockfile_path
+  in
+  return res
 
 let context_split w index =
+  let open Lwt_result_syntax in
   let bv = Worker.state w in
-  Block_validator_process.context_split bv.validation_process index
+  let* res, _report =
+    Block_validator_process.context_split bv.validation_process index
+  in
+  return res
 
 let fetch_and_compile_protocol w =
   let bv = Worker.state w in
