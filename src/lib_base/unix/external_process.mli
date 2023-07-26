@@ -22,13 +22,16 @@ module Make (P : External_process_parameters.S) : sig
 
   (** [send_request p req] sends the request [req] to the external process [p],
       waits for the answer from the process and returns the result.  *)
-  val send_request : t -> 'a P.request -> 'a tzresult Lwt.t
+  val send_request :
+    t -> 'a P.request -> ('a * Profiler.report option) tzresult Lwt.t
 
   (** [reconfigure_event_logging p config] sends the request to the external
       process [p] to reconfigure the event logging system using the new
       configuration [config]. *)
   val reconfigure_event_logging :
-    t -> Internal_event_config.t -> unit tzresult Lwt.t
+    t ->
+    Internal_event_config.t ->
+    (unit * Profiler.report option) tzresult Lwt.t
 
   (** [close p] sends a termination request to the external process [p] and
       waits for [p] to stop. *)
