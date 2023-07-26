@@ -27,6 +27,8 @@
 (** Minimal delay between two mempool advertisements *)
 let advertisement_delay = 0.1
 
+module Profiler = (val Profiler.wrap Shell_profiling.mempool_profiler)
+
 (** Argument that will be provided to {!Worker.MakeGroup} to create
     the prevalidator worker. *)
 module Name = struct
@@ -330,11 +332,21 @@ module Make_s
         (Unit.catch_s (fun () ->
              Events.(emit ban_operation_encountered) (origin, oph))) ;
       true)
-    else
-      Classification.is_in_mempool oph shell.classification <> None
-      || Operation_hash.Set.mem oph shell.live_operations
-      || Pending_ops.mem oph shell.pending
-      || Classification.is_known_unparsable oph shell.classification
+    else if Classification.is_in_mempool oph shell.classification <> None then (
+      Profiler.mark ["is already handled"; "is_classified"] ;
+      true)
+    else if Operation_hash.Set.mem oph shell.live_operations then (
+      Profiler.mark ["is already handled"; "is_live_operation"] ;
+      true)
+    else if Pending_ops.mem oph shell.pending then (
+      Profiler.mark ["is already handled"; "is_pending"] ;
+      true)
+    else if Classification.is_known_unparsable oph shell.classification then (
+      Profiler.mark ["is already handled"; "is_known_unparsable"] ;
+      true)
+    else (
+      Profiler.mark ["not already handled"] ;
+      false)
 
   let advertise (shell : ('operation_data, _) types_state_shell) mempool =
     let open Lwt_syntax in
@@ -456,14 +468,34 @@ module Make_s
             match
               (status_and_priority.status, status_and_priority.priority)
             with
-            | Fresh, _ | Reclassified, High -> true
-            | Reclassified, Medium | Reclassified, Low _ ->
+            | Fresh, _ ->
+                Profiler.mark ["Freshly validated operation"] ;
+                true
+            | Reclassified, High ->
+                Profiler.mark ["reclassified high priority operation"] ;
+                true
+            | Reclassified, Medium ->
+                Profiler.mark ["reclassified medium priority operation"] ;
+                false
+            | Reclassified, Low _ ->
                 (* Reclassified operations with medium and low priority are not
                    reclassified *)
+                Profiler.mark ["reclassified low priority operation"] ;
                 false
           in
           Some (op.hash, is_advertisable)
-      | `Branch_refused _ | `Branch_delayed _ | `Refused _ | `Outdated _ -> None
+      | `Branch_refused _ ->
+          Profiler.mark ["branch_refused operation"] ;
+          None
+      | `Branch_delayed _ ->
+          Profiler.mark ["branch_delayed operation"] ;
+          None
+      | `Refused _ ->
+          Profiler.mark ["refused operation"] ;
+          None
+      | `Outdated _ ->
+          Profiler.mark ["outdated operation"] ;
+          None
     in
     return (v_state, validated_operation, to_handle)
 
@@ -499,7 +531,14 @@ module Make_s
             (* Using Error as an early-return mechanism *)
             Lwt.return_error
               (acc_validation_state, advertisable_mempool, validated_mempool)
-          else (
+          else
+            let section =
+              match status_and_priority.priority with
+              | High -> "classify consensus operation "
+              | Medium -> "classify voting/anonymous operation"
+              | Low _ -> "classify manager operation"
+            in
+            Profiler.aggregate_s section @@ fun () ->
             shell.pending <- Pending_ops.remove oph shell.pending ;
             let* new_validation_state, validated_operation, to_handle =
               classify_operation
@@ -525,7 +564,7 @@ module Make_s
               ( new_validation_state,
                 advertisable_mempool,
                 validated_mempool,
-                limit - 1 )))
+                limit - 1 ))
         shell.pending
         ( state,
           Mempool.empty,
@@ -545,21 +584,30 @@ module Make_s
   let update_advertised_mempool_fields pv_shell advertisable_mempool
       validated_mempool =
     let open Lwt_syntax in
-    if not (Mempool.is_empty advertisable_mempool) then
-      (* We only advertise newly classified operations. *)
-      advertise pv_shell advertisable_mempool ;
+    (if not (Mempool.is_empty advertisable_mempool) then
+     (* We only advertise newly classified operations. *)
+     Profiler.aggregate_f "advertise mempool" @@ fun () ->
+     advertise pv_shell advertisable_mempool) ;
     if Mempool.is_empty validated_mempool then Lwt.return_unit
     else
       let our_mempool =
         let known_valid =
+          Profiler.aggregate_f "union validated hashes" @@ fun () ->
           Operation_hash.Set.union
             validated_mempool.known_valid
             pv_shell.mempool.known_valid
         in
-        {Mempool.known_valid; pending = Pending_ops.hashes pv_shell.pending}
+        let pending =
+          Profiler.aggregate_f "pending hashes" @@ fun () ->
+          Pending_ops.hashes pv_shell.pending
+        in
+        {Mempool.known_valid; pending}
       in
-      let* _res = set_mempool pv_shell our_mempool in
-      Lwt.pause ()
+      let* _res =
+        Profiler.aggregate_s "set mempool" @@ fun () ->
+        set_mempool pv_shell our_mempool
+      in
+      Profiler.aggregate_s "pause" @@ fun () -> Lwt.pause ()
 
   let handle_unprocessed pv =
     let open Lwt_syntax in
@@ -568,6 +616,7 @@ module Make_s
     else
       let* () = Events.(emit processing_operations) () in
       let* validation_state, advertisable_mempool, validated_mempool =
+        Profiler.aggregate_s "classify pending operations" @@ fun () ->
         classify_pending_operations
           ~notifier
           pv.shell
@@ -627,16 +676,18 @@ module Make_s
       match peer with Some peer -> Events.Peer peer | None -> Leftover
     in
     let spawn_fetch_operation ~notify_arrival =
+      Profiler.aggregate_f "fetching thread" @@ fun () ->
       ignore
         (Unit.catch_s (fun () ->
              fetch_operation ~notify_arrival shell ?peer oph))
     in
-    if Operation_hash.Set.mem oph shell.fetching then
+    if Operation_hash.Set.mem oph shell.fetching then (
+      Profiler.mark ["already fetching"] ;
       (* If the operation is already being fetched, we notify the DDB
          that another peer may also be requested for the resource. In
          any case, the initial fetching thread will still be resolved
          and push an arrived worker request. *)
-      spawn_fetch_operation ~notify_arrival:false
+      spawn_fetch_operation ~notify_arrival:false)
     else if not (already_handled ~origin shell oph) then (
       shell.fetching <- Operation_hash.Set.add oph shell.fetching ;
       spawn_fetch_operation ~notify_arrival:true)
@@ -807,7 +858,10 @@ module Make_s
 
     let on_notify (shell : ('operation_data, _) types_state_shell) peer mempool
         =
-      let may_fetch_operation = may_fetch_operation shell (Some peer) in
+      let may_fetch_operation =
+        Profiler.aggregate_f "may_fetch_operation" @@ fun () ->
+        may_fetch_operation shell (Some peer)
+      in
       let () =
         Operation_hash.Set.iter may_fetch_operation mempool.Mempool.known_valid
       in
@@ -828,6 +882,7 @@ module Make_s
       pv.shell.timestamp <- timestamp_system ;
       let timestamp = Time.System.to_protocol timestamp_system in
       let* validation_state =
+        Profiler.aggregate_s "flush state" @@ fun () ->
         pv.shell.parameters.flush
           ~head:new_predecessor
           ~timestamp
@@ -851,6 +906,7 @@ module Make_s
       let*! new_pending_operations, nb_pending =
         Operation_hash.Map.fold_s
           (fun oph op (pending, nb_pending) ->
+            Profiler.aggregate_s "flushed operations" @@ fun () ->
             let*! v =
               pre_filter pv ~notifier:(mk_notifier pv.operation_stream) op
             in
@@ -1373,13 +1429,19 @@ module Make
           (r, request_error) result Lwt.t -> (r, request_error) result Lwt.t =
        fun r ->
         let open Lwt_syntax in
-        let* () = handle_unprocessed pv in
+        let* () =
+          Profiler.aggregate_s "handle_unprocessed" @@ fun () ->
+          handle_unprocessed pv
+        in
         r
       in
       post_processing
       @@
       match request with
-      | Request.Flush (hash, event, live_blocks, live_operations) -> (
+      | Request.Flush (hash, event, live_blocks, live_operations) ->
+          Profiler.stop () ;
+          let bh = Block_hash.to_b58check hash in
+          Format.kasprintf Profiler.record "%s" bh ;
           Requests.on_advertise pv.shell ;
           (* TODO: https://gitlab.com/tezos/tezos/-/issues/1727
              Rebase the advertisement instead. *)
@@ -1392,24 +1454,32 @@ module Make
           in
           Lwt_mutex.with_lock pv.lock
           @@ fun () : (r, error trace) result Lwt.t ->
+          Profiler.aggregate_s "on_flush" @@ fun () ->
           Requests.on_flush
             ~handle_branch_refused
             pv
             block
             live_blocks
-            live_operations)
+            live_operations
       | Request.Notify (peer, mempool) ->
+          Profiler.aggregate_f "on_notify" @@ fun () ->
           Requests.on_notify pv.shell peer mempool ;
           return_unit
       | Request.Leftover ->
           (* unprocessed ops are handled just below *)
           return_unit
-      | Request.Inject {op; force} -> Requests.on_inject pv ~force op
-      | Request.Arrived (oph, op) -> Requests.on_arrived pv oph op
+      | Request.Inject {op; force} ->
+          Profiler.aggregate_s "on_inject" @@ fun () ->
+          Requests.on_inject pv ~force op
+      | Request.Arrived (oph, op) ->
+          Profiler.aggregate_s "on_arrived" @@ fun () ->
+          Requests.on_arrived pv oph op
       | Request.Advertise ->
+          Profiler.aggregate_s "on_advertise" @@ fun () ->
           Requests.on_advertise pv.shell ;
           return_unit
-      | Request.Ban oph -> Requests.on_ban pv oph
+      | Request.Ban oph ->
+          Profiler.aggregate_s "on_ban" @@ fun () -> Requests.on_ban pv oph
 
     let on_close w =
       let pv = Worker.state w in
@@ -1431,6 +1501,8 @@ module Make
       let chain_store = Distributed_db.chain_store chain_db in
       let flush = Prevalidation_t.flush (Distributed_db.chain_store chain_db) in
       let*! head = Store.Chain.current_head chain_store in
+      let bh = Block_hash.to_b58check (Store.Block.hash head) in
+      Format.kasprintf Profiler.record "%s" bh ;
       let*! mempool = Store.Chain.mempool chain_store in
       let*! live_blocks, live_operations =
         Store.Chain.live_blocks chain_store
