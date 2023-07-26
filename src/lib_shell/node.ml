@@ -284,7 +284,10 @@ let create ?(sandboxed = false) ?sandbox_parameters
              })
       in
       let commit_genesis ~chain_id =
-        Block_validator_process.commit_genesis validator_process ~chain_id
+        let* res, _report =
+          Block_validator_process.commit_genesis validator_process ~chain_id
+        in
+        return res
       in
       let* store =
         Store.init

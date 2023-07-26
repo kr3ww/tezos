@@ -246,7 +246,7 @@ let may_switch_test_chain w active_chains spawn_child chain_store block =
                     forking_block
                 in
                 match r with
-                | Ok genesis_header ->
+                | Ok (genesis_header, _report) ->
                     let* testchain =
                       Store.Chain.fork_testchain
                         chain_store
@@ -1030,9 +1030,13 @@ let bootstrapped w =
 let is_bootstrapped w = Types.is_bootstrapped (Worker.state w)
 
 let reconfigure_event_logging w config =
-  Block_validator_process.reconfigure_event_logging
-    (Worker.state w).parameters.block_validator_process
-    config
+  let open Lwt_result_syntax in
+  let* res, _report =
+    Block_validator_process.reconfigure_event_logging
+      (Worker.state w).parameters.block_validator_process
+      config
+  in
+  return res
 
 let force_bootstrapped w b =
   let state = Worker.state w in

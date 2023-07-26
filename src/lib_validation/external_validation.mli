@@ -108,6 +108,9 @@ type packed_request = Erequest : _ request -> packed_request
 
 val request_encoding : packed_request Data_encoding.t
 
+val with_report_encoding :
+  'a Data_encoding.t -> ('a * Tezos_base.Profiler.report) Data_encoding.t
+
 val result_encoding : 'a request -> 'a Data_encoding.t
 
 val reconfigure_event_logging_request :

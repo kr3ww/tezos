@@ -68,7 +68,9 @@ val kind : t -> simple_kind
 val close : t -> unit Lwt.t
 
 val reconfigure_event_logging :
-  t -> Internal_event_unix.Configuration.t -> unit tzresult Lwt.t
+  t ->
+  Internal_event_unix.Configuration.t ->
+  (unit * Profiler.report option) tzresult Lwt.t
 
 (** [apply_block bvp predecessor header ops] checks the liveness of the
     operations and then call [Block_validation.apply]
@@ -87,7 +89,7 @@ val apply_block :
   predecessor:Store.Block.t ->
   Block_header.t ->
   Block_validation.operation list list ->
-  Block_validation.result tzresult Lwt.t
+  (Block_validation.result * Profiler.report option) tzresult Lwt.t
 
 (** [preapply_block bvp chain_store ~predecessor ~protocol_data ~timestamp ops]
     is a wrapper for [Block_validation.preapply]. *)
@@ -98,7 +100,10 @@ val preapply_block :
   protocol_data:bytes ->
   timestamp:Time.Protocol.t ->
   Block_validation.operation list list ->
-  (Block_header.shell_header * error Preapply_result.t list) tzresult Lwt.t
+  ((Block_header.shell_header * error Preapply_result.t list)
+  * Profiler.report option)
+  tzresult
+  Lwt.t
 
 (** [validate_block bvp chain_store ~predecessor header hash ops] is a
    wrapper for [Block_validation.validate]. *)
@@ -109,7 +114,7 @@ val validate_block :
   Block_header.t ->
   Block_hash.t ->
   Block_validation.operation trace trace ->
-  unit tzresult Lwt.t
+  (unit * Profiler.report option) tzresult Lwt.t
 
 (** [context_garbage_collection bvp context_index context_hash]
     removes contexts that are below [context_hash] in the context
@@ -119,14 +124,21 @@ val context_garbage_collection :
   Context_ops.index ->
   Context_hash.t ->
   gc_lockfile_path:string ->
-  unit tzresult Lwt.t
+  (unit * Profiler.report option) tzresult Lwt.t
 
 (** [context_split bvp context_index] splits the context storage
     layout into a new chunk. *)
-val context_split : t -> Context_ops.index -> unit tzresult Lwt.t
+val context_split :
+  t -> Context_ops.index -> (unit * Profiler.report option) tzresult Lwt.t
 
-val commit_genesis : t -> chain_id:Chain_id.t -> Context_hash.t tzresult Lwt.t
+val commit_genesis :
+  t ->
+  chain_id:Chain_id.t ->
+  (Context_hash.t * Profiler.report option) tzresult Lwt.t
 
 (** [init_test_chain] must only be called on a forking block. *)
 val init_test_chain :
-  t -> Chain_id.t -> Store.Block.t -> Block_header.t tzresult Lwt.t
+  t ->
+  Chain_id.t ->
+  Store.Block.t ->
+  (Block_header.t * Profiler.report option) tzresult Lwt.t

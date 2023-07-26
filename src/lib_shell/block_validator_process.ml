@@ -58,7 +58,7 @@ module type S = sig
     max_operations_ttl:int ->
     Block_header.t ->
     Block_validation.operation list list ->
-    Block_validation.result tzresult Lwt.t
+    (Block_validation.result * Profiler.report option) tzresult Lwt.t
 
   val preapply_block :
     t ->
@@ -74,7 +74,10 @@ module type S = sig
     predecessor_ops_metadata_hash:Operation_metadata_list_list_hash.t option ->
     predecessor_resulting_context_hash:Context_hash.t ->
     Block_validation.operation list list ->
-    (Block_header.shell_header * error Preapply_result.t list) tzresult Lwt.t
+    ((Block_header.shell_header * error Preapply_result.t list)
+    * Profiler.report option)
+    tzresult
+    Lwt.t
 
   val validate_block :
     t ->
@@ -83,25 +86,34 @@ module type S = sig
     Block_header.t ->
     Block_hash.t ->
     Block_validation.operation trace trace ->
-    unit tzresult Lwt.t
+    (unit * Profiler.report option) tzresult Lwt.t
 
   val context_garbage_collection :
     t ->
     Context_ops.index ->
     Context_hash.t ->
     gc_lockfile_path:string ->
-    unit tzresult Lwt.t
+    (unit * Profiler.report option) tzresult Lwt.t
 
-  val context_split : t -> Context_ops.index -> unit tzresult Lwt.t
+  val context_split :
+    t -> Context_ops.index -> (unit * Profiler.report option) tzresult Lwt.t
 
-  val commit_genesis : t -> chain_id:Chain_id.t -> Context_hash.t tzresult Lwt.t
+  val commit_genesis :
+    t ->
+    chain_id:Chain_id.t ->
+    (Context_hash.t * Profiler.report option) tzresult Lwt.t
 
   (** [init_test_chain] must only be called on a forking block. *)
   val init_test_chain :
-    t -> Chain_id.t -> Store.Block.t -> Block_header.t tzresult Lwt.t
+    t ->
+    Chain_id.t ->
+    Store.Block.t ->
+    (Block_header.t * Profiler.report option) tzresult Lwt.t
 
   val reconfigure_event_logging :
-    t -> Internal_event_unix.Configuration.t -> unit tzresult Lwt.t
+    t ->
+    Internal_event_unix.Configuration.t ->
+    (unit * Profiler.report option) tzresult Lwt.t
 end
 
 (* We hide the validator (of type [S.t]) and the according module in a GADT.
@@ -110,339 +122,350 @@ type t =
   | E : {validator_process : (module S with type t = 'a); validator : 'a} -> t
 
 (** The standard block validation method *)
-module Internal_validator_process = struct
-  module Events = struct
-    open Internal_event.Simple
+(* module Internal_validator_process = struct *)
+(*   module Events = struct *)
+(*     open Internal_event.Simple *)
 
-    let section = ["sequential_block_validator"]
+(*     let section = ["sequential_block_validator"] *)
 
-    let init =
-      declare_0
-        ~section
-        ~level:Notice
-        ~name:"seq_initialized"
-        ~msg:"internal validation initialized"
-        ()
+(*     let init = *)
+(*       declare_0 *)
+(*         ~section *)
+(*         ~level:Notice *)
+(*         ~name:"seq_initialized" *)
+(*         ~msg:"internal validation initialized" *)
+(*         () *)
 
-    let close =
-      declare_0
-        ~section
-        ~level:Notice
-        ~name:"seq_close"
-        ~msg:"shutting down internal validation"
-        ()
+(*     let close = *)
+(*       declare_0 *)
+(*         ~section *)
+(*         ~level:Notice *)
+(*         ~name:"seq_close" *)
+(*         ~msg:"shutting down internal validation" *)
+(*         () *)
 
-    let validation_request =
-      declare_2
-        ~section
-        ~level:Debug
-        ~name:"seq_validation_request"
-        ~msg:
-          "requesting validation and application of {block} for chain {chain}"
-        ~pp1:Block_hash.pp
-        ("block", Block_hash.encoding)
-        ~pp2:Chain_id.pp
-        ("chain", Chain_id.encoding)
+(*     let validation_request = *)
+(*       declare_2 *)
+(*         ~section *)
+(*         ~level:Debug *)
+(*         ~name:"seq_validation_request" *)
+(*         ~msg: *)
+(*           "requesting validation and application of {block} for chain {chain}" *)
+(*         ~pp1:Block_hash.pp *)
+(*         ("block", Block_hash.encoding) *)
+(*         ~pp2:Chain_id.pp *)
+(*         ("chain", Chain_id.encoding) *)
 
-    let application_request =
-      declare_2
-        ~section
-        ~level:Debug
-        ~name:"seq_application_request"
-        ~msg:"requesting application of {block} for chain {chain}"
-        ~pp1:Block_hash.pp
-        ("block", Block_hash.encoding)
-        ~pp2:Chain_id.pp
-        ("chain", Chain_id.encoding)
+(*     let application_request = *)
+(*       declare_2 *)
+(*         ~section *)
+(*         ~level:Debug *)
+(*         ~name:"seq_application_request" *)
+(*         ~msg:"requesting application of {block} for chain {chain}" *)
+(*         ~pp1:Block_hash.pp *)
+(*         ("block", Block_hash.encoding) *)
+(*         ~pp2:Chain_id.pp *)
+(*         ("chain", Chain_id.encoding) *)
 
-    let validation_success =
-      declare_2
-        ~section
-        ~level:Debug
-        ~name:"seq_validation_success"
-        ~msg:"block {block} successfully validated in {timespan}"
-        ~pp1:Block_hash.pp
-        ("block", Block_hash.encoding)
-        ~pp2:Time.System.Span.pp_hum
-        ("timespan", Time.System.Span.encoding)
+(*     let validation_success = *)
+(*       declare_2 *)
+(*         ~section *)
+(*         ~level:Debug *)
+(*         ~name:"seq_validation_success" *)
+(*         ~msg:"block {block} successfully validated in {timespan}" *)
+(*         ~pp1:Block_hash.pp *)
+(*         ("block", Block_hash.encoding) *)
+(*         ~pp2:Time.System.Span.pp_hum *)
+(*         ("timespan", Time.System.Span.encoding) *)
 
-    let application_success =
-      declare_2
-        ~section
-        ~level:Debug
-        ~name:"seq_application_success"
-        ~msg:"block {block} successfully applied in {timespan}"
-        ~pp1:Block_hash.pp
-        ("block", Block_hash.encoding)
-        ~pp2:Time.System.Span.pp_hum
-        ("timespan", Time.System.Span.encoding)
+(*     let application_success = *)
+(*       declare_2 *)
+(*         ~section *)
+(*         ~level:Debug *)
+(*         ~name:"seq_application_success" *)
+(*         ~msg:"block {block} successfully applied in {timespan}" *)
+(*         ~pp1:Block_hash.pp *)
+(*         ("block", Block_hash.encoding) *)
+(*         ~pp2:Time.System.Span.pp_hum *)
+(*         ("timespan", Time.System.Span.encoding) *)
 
-    let emit = Internal_event.Simple.emit
-  end
+(*     let emit = Internal_event.Simple.emit *)
+(*   end *)
 
-  type t = {
-    chain_store : Store.chain_store;
-    user_activated_upgrades : User_activated.upgrades;
-    user_activated_protocol_overrides : User_activated.protocol_overrides;
-    operation_metadata_size_limit : Shell_limits.operation_metadata_size_limit;
-    (*
-       The cache must be updated by the component that owns the
-       context, i.e., the component that has the writing permissions
-       on the context. In the shell, this component is the block
-       validator process. For this reason, we maintain the collection
-       of caches passed from one block to the next one here.
-    *)
-    mutable cache : Tezos_protocol_environment.Context.block_cache option;
-    mutable preapply_result :
-      (Block_validation.apply_result * Tezos_protocol_environment.Context.t)
-      option;
-  }
+(*   type t = { *)
+(*     chain_store : Store.chain_store; *)
+(*     user_activated_upgrades : User_activated.upgrades; *)
+(*     user_activated_protocol_overrides : User_activated.protocol_overrides; *)
+(*     operation_metadata_size_limit : Shell_limits.operation_metadata_size_limit; *)
+(*     (\* *)
+(*        The cache must be updated by the component that owns the *)
+(*        context, i.e., the component that has the writing permissions *)
+(*        on the context. In the shell, this component is the block *)
+(*        validator process. For this reason, we maintain the collection *)
+(*        of caches passed from one block to the next one here. *)
+(*     *\) *)
+(*     mutable cache : Tezos_protocol_environment.Context.block_cache option; *)
+(*     mutable preapply_result : *)
+(*       (Block_validation.apply_result * Tezos_protocol_environment.Context.t) *)
+(*       option; *)
+(*   } *)
 
-  let init
-      ({
-         user_activated_upgrades;
-         user_activated_protocol_overrides;
-         operation_metadata_size_limit;
-       } :
-        validator_environment) chain_store =
-    let open Lwt_syntax in
-    let* () = Events.(emit init ()) in
-    return_ok
-      {
-        chain_store;
-        user_activated_upgrades;
-        user_activated_protocol_overrides;
-        operation_metadata_size_limit;
-        cache = None;
-        preapply_result = None;
-      }
+(*   let init *)
+(*       ({ *)
+(*          user_activated_upgrades; *)
+(*          user_activated_protocol_overrides; *)
+(*          operation_metadata_size_limit; *)
+(*        } : *)
+(*         validator_environment) chain_store = *)
+(*     let open Lwt_syntax in *)
+(*     let* () = Events.(emit init ()) in *)
+(*     return_ok *)
+(*       ( { *)
+(*           chain_store; *)
+(*           user_activated_upgrades; *)
+(*           user_activated_protocol_overrides; *)
+(*           operation_metadata_size_limit; *)
+(*           cache = None; *)
+(*           preapply_result = None; *)
+(*         }, *)
+(*         None ) *)
 
-  let kind = Single_process
+(*   let kind = Single_process *)
 
-  let close _ = Events.(emit close ())
+(*   let close _ = Events.(emit close ()) *)
 
-  let get_context_index chain_store =
-    Store.context_index (Store.Chain.global_store chain_store)
+(*   let get_context_index chain_store = *)
+(*     Store.context_index (Store.Chain.global_store chain_store) *)
 
-  let make_apply_environment
-      {
-        user_activated_upgrades;
-        user_activated_protocol_overrides;
-        operation_metadata_size_limit;
-        _;
-      } chain_store predecessor max_operations_ttl =
-    let open Lwt_result_syntax in
-    let chain_id = Store.Chain.chain_id chain_store in
-    let predecessor_block_header = Store.Block.header predecessor in
-    let* predecessor_resulting_context_hash =
-      Store.Block.resulting_context_hash chain_store predecessor
-    in
-    let context_index = get_context_index chain_store in
-    let* predecessor_context =
-      let*! o =
-        Context_ops.checkout context_index predecessor_resulting_context_hash
-      in
-      match o with
-      | None ->
-          tzfail
-            (Block_validator_errors.Failed_to_checkout_context
-               predecessor_resulting_context_hash)
-      | Some ctx -> return ctx
-    in
-    let predecessor_block_metadata_hash =
-      Store.Block.block_metadata_hash predecessor
-    in
-    let predecessor_ops_metadata_hash =
-      Store.Block.all_operations_metadata_hash predecessor
-    in
-    return
-      {
-        Block_validation.max_operations_ttl;
-        chain_id;
-        predecessor_block_header;
-        predecessor_block_metadata_hash;
-        predecessor_ops_metadata_hash;
-        predecessor_context;
-        predecessor_resulting_context_hash;
-        user_activated_upgrades;
-        user_activated_protocol_overrides;
-        operation_metadata_size_limit;
-      }
+(*   let make_apply_environment *)
+(*       { *)
+(*         user_activated_upgrades; *)
+(*         user_activated_protocol_overrides; *)
+(*         operation_metadata_size_limit; *)
+(*         _; *)
+(*       } chain_store predecessor max_operations_ttl = *)
+(*     let open Lwt_result_syntax in *)
+(*     let chain_id = Store.Chain.chain_id chain_store in *)
+(*     let predecessor_block_header = Store.Block.header predecessor in *)
+(*     let* predecessor_resulting_context_hash = *)
+(*       Store.Block.resulting_context_hash chain_store predecessor *)
+(*     in *)
+(*     let context_index = get_context_index chain_store in *)
+(*     let* predecessor_context = *)
+(*       let*! o = *)
+(*         Context_ops.checkout context_index predecessor_resulting_context_hash *)
+(*       in *)
+(*       match o with *)
+(*       | None -> *)
+(*           tzfail *)
+(*             (Block_validator_errors.Failed_to_checkout_context *)
+(*                predecessor_resulting_context_hash) *)
+(*       | Some ctx -> return ctx *)
+(*     in *)
+(*     let predecessor_block_metadata_hash = *)
+(*       Store.Block.block_metadata_hash predecessor *)
+(*     in *)
+(*     let predecessor_ops_metadata_hash = *)
+(*       Store.Block.all_operations_metadata_hash predecessor *)
+(*     in *)
+(*     return *)
+(*       { *)
+(*         Block_validation.max_operations_ttl; *)
+(*         chain_id; *)
+(*         predecessor_block_header; *)
+(*         predecessor_block_metadata_hash; *)
+(*         predecessor_ops_metadata_hash; *)
+(*         predecessor_context; *)
+(*         predecessor_resulting_context_hash; *)
+(*         user_activated_upgrades; *)
+(*         user_activated_protocol_overrides; *)
+(*         operation_metadata_size_limit; *)
+(*       } *)
 
-  let apply_block ~simulate ?(should_validate = true) validator chain_store
-      ~predecessor ~max_operations_ttl block_header operations =
-    let open Lwt_result_syntax in
-    let* env =
-      make_apply_environment
-        validator
-        chain_store
-        predecessor
-        max_operations_ttl
-    in
-    let now = Time.System.now () in
-    let block_hash = Block_header.hash block_header in
-    let predecessor_resulting_context_hash =
-      env.predecessor_resulting_context_hash
-    in
-    let*! () =
-      if should_validate then
-        Events.(emit validation_request (block_hash, env.chain_id))
-      else Events.(emit application_request (block_hash, env.chain_id))
-    in
-    let cache =
-      match validator.cache with
-      | None -> `Load
-      | Some block_cache ->
-          `Inherited (block_cache, predecessor_resulting_context_hash)
-    in
-    let* {result; cache} =
-      Block_validation.apply
-        ~simulate
-        ?cached_result:validator.preapply_result
-        ~should_validate
-        env
-        block_header
-        operations
-        ~cache
-    in
-    let timespan =
-      let then_ = Time.System.now () in
-      Ptime.diff then_ now
-    in
-    validator.cache <-
-      Some
-        {context_hash = result.validation_store.resulting_context_hash; cache} ;
-    validator.preapply_result <- None ;
-    let*! () =
-      if should_validate then
-        Events.(emit validation_success (block_hash, timespan))
-      else Events.(emit application_success (block_hash, timespan))
-    in
-    return result
+(*   let apply_block ~simulate ?(should_validate = true) validator chain_store *)
+(*       ~predecessor ~max_operations_ttl block_header operations = *)
+(*     let open Lwt_result_syntax in *)
+(*     let* env = *)
+(*       make_apply_environment *)
+(*         validator *)
+(*         chain_store *)
+(*         predecessor *)
+(*         max_operations_ttl *)
+(*     in *)
+(*     let now = Time.System.now () in *)
+(*     let block_hash = Block_header.hash block_header in *)
+(*     let predecessor_resulting_context_hash = *)
+(*       env.predecessor_resulting_context_hash *)
+(*     in *)
+(*     let*! () = *)
+(*       if should_validate then *)
+(*         Events.(emit validation_request (block_hash, env.chain_id)) *)
+(*       else Events.(emit application_request (block_hash, env.chain_id)) *)
+(*     in *)
+(*     let cache = *)
+(*       match validator.cache with *)
+(*       | None -> `Load *)
+(*       | Some block_cache -> *)
+(*           `Inherited (block_cache, predecessor_resulting_context_hash) *)
+(*     in *)
+(*     let* {result; cache} = *)
+(*       Block_validation.apply *)
+(*         ~simulate *)
+(*         ?cached_result:validator.preapply_result *)
+(*         ~should_validate *)
+(*         env *)
+(*         block_header *)
+(*         operations *)
+(*         ~cache *)
+(*     in *)
+(*     let timespan = *)
+(*       let then_ = Time.System.now () in *)
+(*       Ptime.diff then_ now *)
+(*     in *)
+(*     validator.cache <- *)
+(*       Some *)
+(*         {context_hash = result.validation_store.resulting_context_hash; cache} ; *)
+(*     validator.preapply_result <- None ; *)
+(*     let*! () = *)
+(*       if should_validate then *)
+(*         Events.(emit validation_success (block_hash, timespan)) *)
+(*       else Events.(emit application_success (block_hash, timespan)) *)
+(*     in *)
+(*     return (result, None) *)
 
-  let preapply_block validator ~chain_id ~timestamp ~protocol_data ~live_blocks
-      ~live_operations ~predecessor_shell_header ~predecessor_hash
-      ~predecessor_max_operations_ttl ~predecessor_block_metadata_hash
-      ~predecessor_ops_metadata_hash ~predecessor_resulting_context_hash
-      operations =
-    let open Lwt_result_syntax in
-    let context_index =
-      Store.context_index (Store.Chain.global_store validator.chain_store)
-    in
-    let* predecessor_context =
-      let*! o =
-        Context_ops.checkout context_index predecessor_resulting_context_hash
-      in
-      match o with
-      | None ->
-          tzfail
-            (Block_validator_errors.Failed_to_checkout_context
-               predecessor_resulting_context_hash)
-      | Some ctx -> return ctx
-    in
-    let user_activated_upgrades = validator.user_activated_upgrades in
-    let user_activated_protocol_overrides =
-      validator.user_activated_protocol_overrides
-    in
-    let operation_metadata_size_limit =
-      validator.operation_metadata_size_limit
-    in
-    let cache =
-      match validator.cache with
-      | None -> `Load
-      | Some block_cache ->
-          `Inherited (block_cache, predecessor_resulting_context_hash)
-    in
-    let* result, apply_result =
-      Block_validation.preapply
-        ~chain_id
-        ~user_activated_upgrades
-        ~user_activated_protocol_overrides
-        ~operation_metadata_size_limit
-        ~timestamp
-        ~protocol_data
-        ~live_blocks
-        ~live_operations
-        ~predecessor_context
-        ~predecessor_resulting_context_hash
-        ~predecessor_shell_header
-        ~predecessor_hash
-        ~predecessor_max_operations_ttl
-        ~predecessor_block_metadata_hash
-        ~predecessor_ops_metadata_hash
-        ~cache
-        operations
-    in
-    validator.preapply_result <- Some apply_result ;
-    return result
+(*   let preapply_block validator ~chain_id ~timestamp ~protocol_data ~live_blocks *)
+(*       ~live_operations ~predecessor_shell_header ~predecessor_hash *)
+(*       ~predecessor_max_operations_ttl ~predecessor_block_metadata_hash *)
+(*       ~predecessor_ops_metadata_hash ~predecessor_resulting_context_hash *)
+(*       operations = *)
+(*     let open Lwt_result_syntax in *)
+(*     let context_index = *)
+(*       Store.context_index (Store.Chain.global_store validator.chain_store) *)
+(*     in *)
+(*     let* predecessor_context = *)
+(*       let*! o = *)
+(*         Context_ops.checkout context_index predecessor_resulting_context_hash *)
+(*       in *)
+(*       match o with *)
+(*       | None -> *)
+(*           tzfail *)
+(*             (Block_validator_errors.Failed_to_checkout_context *)
+(*                predecessor_resulting_context_hash) *)
+(*       | Some ctx -> return ctx *)
+(*     in *)
+(*     let user_activated_upgrades = validator.user_activated_upgrades in *)
+(*     let user_activated_protocol_overrides = *)
+(*       validator.user_activated_protocol_overrides *)
+(*     in *)
+(*     let operation_metadata_size_limit = *)
+(*       validator.operation_metadata_size_limit *)
+(*     in *)
+(*     let cache = *)
+(*       match validator.cache with *)
+(*       | None -> `Load *)
+(*       | Some block_cache -> *)
+(*           `Inherited (block_cache, predecessor_resulting_context_hash) *)
+(*     in *)
+(*     let* result, apply_result = *)
+(*       Block_validation.preapply *)
+(*         ~chain_id *)
+(*         ~user_activated_upgrades *)
+(*         ~user_activated_protocol_overrides *)
+(*         ~operation_metadata_size_limit *)
+(*         ~timestamp *)
+(*         ~protocol_data *)
+(*         ~live_blocks *)
+(*         ~live_operations *)
+(*         ~predecessor_context *)
+(*         ~predecessor_resulting_context_hash *)
+(*         ~predecessor_shell_header *)
+(*         ~predecessor_hash *)
+(*         ~predecessor_max_operations_ttl *)
+(*         ~predecessor_block_metadata_hash *)
+(*         ~predecessor_ops_metadata_hash *)
+(*         ~cache *)
+(*         operations *)
+(*     in *)
+(*     validator.preapply_result <- Some apply_result ; *)
+(*     return (result, None) *)
 
-  let validate_block validator chain_store ~predecessor header _hash operations
-      =
-    let open Lwt_result_syntax in
-    let chain_id = Store.Chain.chain_id chain_store in
-    let context_index =
-      Store.context_index (Store.Chain.global_store validator.chain_store)
-    in
-    let predecessor_block_header = Store.Block.header predecessor in
-    let* predecessor_resulting_context_hash =
-      Store.Block.resulting_context_hash chain_store predecessor
-    in
-    let* predecessor_context =
-      let*! o =
-        Context_ops.checkout context_index predecessor_resulting_context_hash
-      in
-      match o with
-      | None ->
-          tzfail
-            (Block_validator_errors.Failed_to_checkout_context
-               predecessor_resulting_context_hash)
-      | Some ctx -> return ctx
-    in
-    let cache =
-      match validator.cache with
-      | None -> `Lazy
-      | Some block_cache ->
-          `Inherited (block_cache, predecessor_resulting_context_hash)
-    in
-    let predecessor_block_hash = Store.Block.hash predecessor in
-    Block_validation.validate
-      ~chain_id
-      ~predecessor_block_header
-      ~predecessor_block_hash
-      ~predecessor_context
-      ~predecessor_resulting_context_hash
-      ~cache
-      header
-      operations
+(*   let validate_block validator chain_store ~predecessor header _hash operations *)
+(*       = *)
+(*     let open Lwt_result_syntax in *)
+(*     let chain_id = Store.Chain.chain_id chain_store in *)
+(*     let context_index = *)
+(*       Store.context_index (Store.Chain.global_store validator.chain_store) *)
+(*     in *)
+(*     let predecessor_block_header = Store.Block.header predecessor in *)
+(*     let* predecessor_resulting_context_hash = *)
+(*       Store.Block.resulting_context_hash chain_store predecessor *)
+(*     in *)
+(*     let* predecessor_context = *)
+(*       let*! o = *)
+(*         Context_ops.checkout context_index predecessor_resulting_context_hash *)
+(*       in *)
+(*       match o with *)
+(*       | None -> *)
+(*           tzfail *)
+(*             (Block_validator_errors.Failed_to_checkout_context *)
+(*                predecessor_resulting_context_hash) *)
+(*       | Some ctx -> return ctx *)
+(*     in *)
+(*     let cache = *)
+(*       match validator.cache with *)
+(*       | None -> `Lazy *)
+(*       | Some block_cache -> *)
+(*           `Inherited (block_cache, predecessor_resulting_context_hash) *)
+(*     in *)
+(*     let predecessor_block_hash = Store.Block.hash predecessor in *)
+(*     let* res = *)
+(*       Block_validation.validate *)
+(*         ~chain_id *)
+(*         ~predecessor_block_header *)
+(*         ~predecessor_block_hash *)
+(*         ~predecessor_context *)
+(*         ~predecessor_resulting_context_hash *)
+(*         ~cache *)
+(*         header *)
+(*         operations *)
+(*     in *)
+(*     return (res, None) *)
 
-  let context_garbage_collection _validator context_index context_hash
-      ~gc_lockfile_path:_ =
-    let open Lwt_result_syntax in
-    let*! () = Context_ops.gc context_index context_hash in
-    return_unit
+(*   let context_garbage_collection _validator context_index context_hash *)
+(*       ~gc_lockfile_path:_ = *)
+(*     let open Lwt_result_syntax in *)
+(*     let*! () = Context_ops.gc context_index context_hash in *)
+(*     return ((), None) *)
 
-  let context_split _validator context_index =
-    let open Lwt_result_syntax in
-    let*! () = Context_ops.split context_index in
-    return_unit
+(*   let context_split _validator context_index = *)
+(*     let open Lwt_result_syntax in *)
+(*     let*! () = Context_ops.split context_index in *)
+(*     return ((), None) *)
 
-  let commit_genesis validator ~chain_id =
-    let context_index = get_context_index validator.chain_store in
-    let genesis = Store.Chain.genesis validator.chain_store in
-    Context_ops.commit_genesis
-      context_index
-      ~chain_id
-      ~time:genesis.time
-      ~protocol:genesis.protocol
+(*   let commit_genesis validator ~chain_id = *)
+(*     let open Lwt_result_syntax in *)
+(*     let context_index = get_context_index validator.chain_store in *)
+(*     let genesis = Store.Chain.genesis validator.chain_store in *)
+(*     let* res = *)
+(*       Context_ops.commit_genesis *)
+(*         context_index *)
+(*         ~chain_id *)
+(*         ~time:genesis.time *)
+(*         ~protocol:genesis.protocol *)
+(*     in *)
+(*     return (res, None) *)
 
-  let init_test_chain validator chain_id forking_block =
-    let open Lwt_result_syntax in
-    let forked_header = Store.Block.header forking_block in
-    let* context = Store.Block.context validator.chain_store forking_block in
-    Block_validation.init_test_chain chain_id context forked_header
+(*   let init_test_chain validator chain_id forking_block = *)
+(*     let open Lwt_result_syntax in *)
+(*     let forked_header = Store.Block.header forking_block in *)
+(*     let* context = Store.Block.context validator.chain_store forking_block in *)
+(*     let* res = *)
+(*       Block_validation.init_test_chain chain_id context forked_header *)
+(*     in *)
+(*     return (res, None) *)
 
-  let reconfigure_event_logging _ _ = Lwt_result_syntax.return_unit
-end
+(*   let reconfigure_event_logging _ _ = Lwt_result_syntax.return ((), None) *)
+(* end *)
 
 (** Block validation using an external process *)
 module External_validator_process = struct
@@ -479,13 +502,20 @@ module External_validator_process = struct
           simulate;
         }
     in
-    send_request validator request
+    let* res, report = send_request validator request in
+    (match report with
+    | None -> ()
+    | Some report -> (
+        try Profiler.inc Shell_profiling.block_validator_profiler report
+        with _ -> ())) ;
+    return (res, report)
 
   let preapply_block validator ~chain_id ~timestamp ~protocol_data ~live_blocks
       ~live_operations ~predecessor_shell_header ~predecessor_hash
       ~predecessor_max_operations_ttl ~predecessor_block_metadata_hash
       ~predecessor_ops_metadata_hash ~predecessor_resulting_context_hash
       operations =
+    let open Lwt_result_syntax in
     let request =
       External_validation.Preapply
         {
@@ -503,7 +533,13 @@ module External_validator_process = struct
           operations;
         }
     in
-    send_request validator request
+    let* res, report = send_request validator request in
+    (match report with
+    | None -> ()
+    | Some report -> (
+        try Profiler.inc Shell_profiling.block_validator_profiler report
+        with _ -> ())) ;
+    return (res, report)
 
   let validate_block validator chain_store ~predecessor header hash operations =
     let open Lwt_result_syntax in
@@ -525,7 +561,13 @@ module External_validator_process = struct
           hash;
         }
     in
-    send_request validator request
+    let* res, report = send_request validator request in
+    (match report with
+    | None -> ()
+    | Some report -> (
+        try Profiler.inc Shell_profiling.block_validator_profiler report
+        with _ -> ())) ;
+    return (res, report)
 
   let context_garbage_collection validator _index context_hash ~gc_lockfile_path
       =
@@ -561,14 +603,15 @@ end
 let init validator_kind =
   let open Lwt_result_syntax in
   match validator_kind with
-  | Internal (validator_environment, chain_store) ->
-      let* (validator : 'a) =
-        Internal_validator_process.init validator_environment chain_store
-      in
-      let validator_process : (module S with type t = 'a) =
-        (module Internal_validator_process)
-      in
-      return (E {validator_process; validator})
+  | Internal (_validator_environment, _chain_store) ->
+      assert false
+      (* let* (validator : 'a) = *)
+      (*   Internal_validator_process.init validator_environment chain_store *)
+      (* in *)
+      (* let validator_process : (module S with type t = 'a) = *)
+      (*   (module Internal_validator_process) *)
+      (* in *)
+      (* return (E {validator_process; validator}) *)
   | External {parameters; process_path} ->
       let* (validator : 'b) =
         External_validator_process.init parameters ~process_path

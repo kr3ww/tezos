@@ -466,7 +466,10 @@ module Make (P : External_process_parameters.S) = struct
                  let*! res =
                    Lwt_unix_socket.recv_result
                      process_output
-                     (P.result_encoding request)
+                     Data_encoding.(
+                       tup2
+                         (P.result_encoding request)
+                         (option Profiler.report_encoding))
                  in
                  let timespan =
                    let then_ = Time.System.now () in
