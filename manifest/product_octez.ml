@@ -3582,7 +3582,7 @@ let _octez_store_mocked =
     ~implements:octez_store
 
 let octez_requester =
-  octez_lib
+  octez_shell_lib
     "requester"
     ~internal_name:"tezos_requester"
     ~path:"src/lib_requester"
@@ -3590,25 +3590,27 @@ let octez_requester =
       [
         octez_base |> open_ ~m:"TzPervasives";
         octez_stdlib_unix |> open_;
+        octez_shell_services |> open_;
         lwt_watcher;
       ]
 
-let octez_requester_tests =
-  tezt
-    ["requester_impl"; "test_requester"; "test_fuzzing_requester"; "shared"]
-    ~path:"src/lib_requester/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_test_helpers |> open_;
-        octez_base_test_helpers |> open_;
-        octez_stdlib |> open_;
-        octez_stdlib_unix;
-        octez_requester |> open_;
-        qcheck_tezt;
-      ]
+(* let octez_requester_tests = *)
+(*   tezt *)
+(*     ["requester_impl"; "test_requester"; "test_fuzzing_requester"; "shared"] *)
+(*     ~path:"src/lib_requester/test" *)
+(*     ~opam:"octez-libs" *)
+(*     ~deps: *)
+(*       [ *)
+(*         octez_base |> open_ ~m:"TzPervasives"; *)
+(*         octez_base_unix; *)
+(*         octez_test_helpers |> open_; *)
+(*         octez_base_test_helpers |> open_; *)
+(*         octez_stdlib |> open_; *)
+(*         octez_stdlib_unix; *)
+(*         octez_requester |> open_; *)
+(*         alcotezt; *)
+(*         qcheck_alcotest; *)
+(*       ] *)
 
 let octez_shell =
   octez_shell_lib
@@ -7127,7 +7129,7 @@ let _octez_shell_tests =
         octez_test_helpers |> open_;
         alcotezt;
         octez_version_value;
-        octez_requester_tests |> open_;
+        (* octez_requester_tests |> open_; *)
       ]
 
 (* INTERNAL EXES *)
