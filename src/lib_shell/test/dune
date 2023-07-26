@@ -16,7 +16,7 @@
   octez-shell-libs.protocol-updater
   octez-shell-libs.p2p
   octez-libs.tezos-p2p-services
-  octez-libs.requester
+  octez-shell-libs.requester
   octez-shell-libs.shell
   octez-shell-libs.shell-services
   tezos-protocol-demo-noops.embedded-protocol
@@ -25,8 +25,7 @@
   octez-libs.event-logging-test-helpers
   octez-libs.test-helpers
   octez-alcotezt
-  octez-version.value
-  src_lib_requester_test_tezt_lib)
+  octez-version.value)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -48,8 +47,7 @@
   -open Tezos_validation
   -open Tezos_event_logging_test_helpers
   -open Tezos_test_helpers
-  -open Octez_alcotezt
-  -open Src_lib_requester_test_tezt_lib)
+  -open Octez_alcotezt)
  (modules
   generators
   generators_tree
