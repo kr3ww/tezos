@@ -75,7 +75,6 @@ depends: [
   "ctypes" { >= "0.18.0" }
   "tezos-sapling-parameters" { >= "1.1.0" }
   "octez-rust-deps" { = version }
-  "lwt-watcher" { = "0.2" }
   "qcheck-core" {with-test}
   "bigstring" {with-test}
 ]
