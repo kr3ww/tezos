@@ -31,6 +31,8 @@ module type T = sig
 
   module Lwt : [%sig "v13/lwt.mli"]
 
+  module Profiler : [%sig "v12/profiler.mli"]
+
   module Data_encoding : [%sig "v13/data_encoding.mli"]
 
   module Raw_hashes : [%sig "v13/raw_hashes.mli"]
