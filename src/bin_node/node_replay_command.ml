@@ -428,8 +428,11 @@ let replay ~internal_events ~singleprocess ~strict
                process_path = Sys.executable_name;
              })
       in
-      let commit_genesis =
-        Block_validator_process.commit_genesis validator_process
+      let commit_genesis ~chain_id =
+        let* res =
+          Block_validator_process.commit_genesis validator_process ~chain_id
+        in
+        return res
       in
       let* store =
         Store.init

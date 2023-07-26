@@ -149,6 +149,7 @@ module Processing = struct
           should_validate;
           simulate;
         } ->
+        Tezos_protocol_environment.Environment_profiler.record "apply_block" ;
         let*! block_application_result =
           let* predecessor_context =
             Error_monad.catch_es (fun () ->
@@ -207,6 +208,7 @@ module Processing = struct
                     cache;
                   } )
         in
+        Tezos_protocol_environment.Environment_profiler.stop () ;
         continue block_application_result cache None
     | Preapply
         {
@@ -283,6 +285,7 @@ module Processing = struct
           operations;
           _;
         } ->
+        Tezos_protocol_environment.Environment_profiler.record "validate_block" ;
         let*! block_validate_result =
           let* predecessor_context =
             Error_monad.catch_es (fun () ->
@@ -300,7 +303,7 @@ module Processing = struct
           in
           let cache =
             match cache with
-            | None -> `Lazy
+            | None -> `Load
             | Some cache ->
                 `Inherited (cache, predecessor_resulting_context_hash)
           in
@@ -317,6 +320,7 @@ module Processing = struct
                 header
                 operations)
         in
+        Tezos_protocol_environment.Environment_profiler.stop () ;
         continue block_validate_result cache cached_result
     | External_validation.Fork_test_chain
         {chain_id; context_hash; forked_header} ->

@@ -405,43 +405,53 @@ module Internal_validator_process = struct
           `Inherited (block_cache, predecessor_resulting_context_hash)
     in
     let predecessor_block_hash = Store.Block.hash predecessor in
-    Block_validation.validate
-      ~chain_id
-      ~predecessor_block_header
-      ~predecessor_block_hash
-      ~predecessor_context
-      ~predecessor_resulting_context_hash
-      ~cache
-      header
-      operations
+    let* res =
+      Block_validation.validate
+        ~chain_id
+        ~predecessor_block_header
+        ~predecessor_block_hash
+        ~predecessor_context
+        ~predecessor_resulting_context_hash
+        ~cache
+        header
+        operations
+    in
+    return res
 
   let context_garbage_collection _validator context_index context_hash
       ~gc_lockfile_path:_ =
     let open Lwt_result_syntax in
     let*! () = Context_ops.gc context_index context_hash in
-    return_unit
+    return ()
 
   let context_split _validator context_index =
     let open Lwt_result_syntax in
     let*! () = Context_ops.split context_index in
-    return_unit
+    return ()
 
   let commit_genesis validator ~chain_id =
+    let open Lwt_result_syntax in
     let context_index = get_context_index validator.chain_store in
     let genesis = Store.Chain.genesis validator.chain_store in
-    Context_ops.commit_genesis
-      context_index
-      ~chain_id
-      ~time:genesis.time
-      ~protocol:genesis.protocol
+    let* res =
+      Context_ops.commit_genesis
+        context_index
+        ~chain_id
+        ~time:genesis.time
+        ~protocol:genesis.protocol
+    in
+    return res
 
   let init_test_chain validator chain_id forking_block =
     let open Lwt_result_syntax in
     let forked_header = Store.Block.header forking_block in
     let* context = Store.Block.context validator.chain_store forking_block in
-    Block_validation.init_test_chain chain_id context forked_header
+    let* res =
+      Block_validation.init_test_chain chain_id context forked_header
+    in
+    return res
 
-  let reconfigure_event_logging _ _ = Lwt_result_syntax.return_unit
+  let reconfigure_event_logging _ _ = Lwt_result_syntax.return ()
 end
 
 (** Block validation using an external process *)
