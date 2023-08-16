@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2018 Dynamic Ledger Solutions, Inc. <contact@tezos.com>     *)
-(* Copyright (c) 2019-2021 Nomadic Labs, <contact@nomadic-labs.com>          *)
+(* Copyright (c) 2019-2023 Trili Tech <contact@trili.tech>                   *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -198,7 +198,7 @@ module Node_metrics_command = struct
   let cmd = Cmdliner.Cmd.v Manpage.info Term.term
 end
 
-let commands =
+let all =
   Cmdliner.Cmd.group
     ~default:term
     info
@@ -213,7 +213,3 @@ let commands =
       Node_storage_command.cmd;
       Node_metrics_command.cmd;
     ]
-
-let () =
-  Random.self_init () ;
-  exit (Cmdliner.Cmd.eval commands)
