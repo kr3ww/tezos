@@ -3,10 +3,10 @@ Yes_wallet script
 
 The purpose of this tool is to extract baker addresses from a node's
 context and generate tezos-client's wallet containing these addresses.
-In combination with the yes-node patch it can be used to perform a test
-protocol migration (see the relevant documentation page for more details)
-or to reproduce contexts where trouble occurred in the past in order to
-debug them.
+In combination with the yes-node patch it can be used to perform a
+test protocol migration (see the relevant documentation page for more
+details) or to reproduce contexts where trouble occurred in the past
+in order to debug them.
 
 The script can be run using dune:
 
@@ -14,8 +14,10 @@ The script can be run using dune:
 $ dune exec devtools/yes_wallet/yes_wallet.exe -- create from context /path/to/context in /path/to/wallet
 ```
 
-The script will automatically detect the protocol of the given context
-and use the appropriate module to extract the data.
+The script will automatically detect the protocol from the
+configuration file in the provided data-dir, and use the appropriate
+module to extract the data -- it defaults to Mainnet context if the
+data-dir config file does not include the network details.
 
 Whenever a new protocol is snapshotted, this script requires the
 following adjustments, **which are currently being automatically
@@ -24,10 +26,13 @@ performed by the Manifest** (`src/manifest/main.ml`):
   2. `dune` should be updated with a new executable definition
   3. delete modules supporting frozen protocol versions to ease the maintenance burden.
 
-The Manifest can also be invoked manually by calling `make -C manifest`.
+The Manifest can also be invoked manually by calling `make -C
+manifest`.
 
-Support for older protocols (down to Ithaca) can be restored relatively
-easily using git.
+## Restoring support for old protocols
+
+Support for older protocols (down to Ithaca) can be restored
+relatively easily using git.
 
 For instance to revive support for Ithaca:
 
