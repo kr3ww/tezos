@@ -15,7 +15,9 @@ let preprocess_encoding : preprocess t =
   let open Data_encoding in
   tup2 Domain.encoding (array G1_carray.encoding)
 
-type shard_proof = G1.t
+type commitment = Commitment.t
+
+type proof = Commitment.t
 
 let commit t = Commitment.commit t.srs_g1
 
@@ -253,7 +255,7 @@ let preprocess_multiple_multi_reveals t =
 
    Implements the "Multiple multi-reveals" section above. *)
 let multiple_multi_reveals t ~preprocess:(domain, sj) ~coefficients :
-    shard_proof array =
+    proof array =
   (* [t.max_polynomial_length > l] where [l = t.shard_length]. *)
   assert (t.shard_length < t.max_polynomial_length) ;
   (* Step 2. *)
@@ -341,7 +343,39 @@ let interpolation_poly ~root ~domain ~evaluations =
    [l]-th root of unity
 
    Implements the "Multi-reveals" section above. *)
-let verify t ~commitment ~srs_point ~domain ~root ~evaluations ~proof =
+
+let verify_shard ~commitment ~commitment_remainder ~srs_point ~domain_length
+    ~root ~proof ~pi_kzg ~challenge_point ~batching_alpha ~eval ~x_g2 =
+  let open Bls12_381 in
+  (* Compute [w^{i * l}]. *)
+  let root_pow = Scalar.pow root (Z.of_int domain_length) in
+  (* Compute [τ^l]_2 - [w^{i * l}]_2). *)
+  let commit_srs_point_minus_root_pow =
+    G2.(add srs_point (negate (mul one root_pow)))
+  in
+  (* Compute [r_i(τ)]_1-c. *)
+  let diff_commits = G1.(add commitment (negate commitment_remainder)) in
+
+  (* Checks e(c-[r_i(τ)]_1, g_2) ?= e(π, [τ^l]_2 - [w^{i * l}]_2)
+     by checking
+     [0]_1 ?= -e(c-[r_i(τ)]_1, g_2) + e(π, [τ^l]_2 - [w^{i * l}]_2)
+            = e([r_i(τ)]_1-c, g_2) + e(π, [τ^l]_2 - [w^{i * l}]_2). *)
+  let kzg_part =
+    G1.(mul (add commitment_remainder (negate (mul one eval))) batching_alpha)
+  in
+  let left_t = G1.add diff_commits kzg_part in
+  let kzg_left_t = G1.mul pi_kzg batching_alpha in
+  let kzg_right_t = G2.(add x_g2 (negate (mul one challenge_point))) in
+
+  (* Compute [τ^l]_2 - [w^{i * l}]_2). *)
+  Pairing.pairing_check
+    [
+      (G1.negate left_t, G2.one);
+      (kzg_left_t, kzg_right_t);
+      (proof, commit_srs_point_minus_root_pow);
+    ]
+
+let verify_page t ~commitment ~srs_point ~domain ~root ~evaluations ~proof =
   let open Bls12_381 in
   (* Compute r_i(x). *)
   let remainder = interpolation_poly ~root ~domain ~evaluations in

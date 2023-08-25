@@ -26,6 +26,7 @@
 (** SRS points needed by the verifier of the DAL *)
 type srs_verifier = {
   shards : Kzg.Bls.G2.t;
+  shards_x : Kzg.Bls.G2.t;
   pages : Kzg.Bls.G2.t;
   commitment : Kzg.Bls.G2.t;
 }

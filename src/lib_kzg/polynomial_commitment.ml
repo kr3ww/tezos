@@ -246,3 +246,10 @@ let verify srs transcript cmt_map_list query_list answer_list proof =
   let query = group_queries query_list in
   let answer = group_answers answer_list in
   verify_single srs transcript cmt_map query answer proof
+
+let simple_proof srs_1 poly ~query ~answer =
+  let to_divide = Poly.(poly - constant answer) in
+  let h = fst @@ Poly.division_xn to_divide 1 (Scalar.negate query) in
+  Commitment.commit_single srs_1 h
+
+let simple_commit srs_1 poly = Commitment.commit_single srs_1 poly
