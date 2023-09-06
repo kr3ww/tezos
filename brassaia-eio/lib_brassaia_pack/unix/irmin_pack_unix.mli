@@ -22,16 +22,12 @@
 
 (** {1 Store} *)
 
-module type S = Store.S
-module type Io_s = Io.S
+open Irmin_pack_io
 
-module Maker_io
-    (Io : Io.S)
-    (Io_index : Index.Platform.S)
-    (Config : Irmin_pack.Conf.S) : Store.Maker
+module type S = Irmin_pack_io.S
 
-module Maker (Config : Irmin_pack.Conf.S) : Store.Maker
-module KV (Config : Irmin_pack.Conf.S) : Store.KV
+module Maker (Config : Irmin_pack.Conf.S) : Store_intf.Maker
+module KV (Config : Irmin_pack.Conf.S) : Store_intf.KV
 
 (** {1 Key and Values} *)
 
@@ -41,7 +37,9 @@ module Pack_value = Pack_value
 
 (** {1 Integrity Checks} *)
 
-module Checks = Checks
+module Checks : sig
+  module Make (_ : Checks_intf.Store) : Checks_intf.S
+end
 
 (** {1 Statistics} *)
 
@@ -52,7 +50,13 @@ module Stats = Stats
 (** Following functors and modules are instantiated automatically or used
     internally when creating a store with {!Maker} or {!KV}.*)
 
-module Index = Pack_index
+module Index : sig
+  module type S = Index.S
+
+  module Make (K : Irmin.Hash.S) :
+      module type of Index.Make_io (Io.Unix) (Index_unix.Private.Platform) (K)
+end
+
 module Inode = Inode
 module Pack_store = Pack_store
 module Atomic_write = Atomic_write
