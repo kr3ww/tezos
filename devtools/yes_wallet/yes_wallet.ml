@@ -27,13 +27,13 @@
 type error = Overwrite_forbiden of string | File_not_found of string
 
 (* We need to exit Lwt + tzResult context from Yes_wallet. *)
-let run_load_mainnet_bakers_public_keys ?staking_share_opt base_dir
+let run_load_bakers_public_keys ?staking_share_opt base_dir
     ~active_bakers_only alias_pkh_pk_list =
   let open Yes_wallet_lib in
   let open Error_monad.Lwt_result_syntax in
   (* FIXME we need to scape Lwt monad here *)
   let work =
-      let* genesis = mainnet_genesis in
+      let* genesis = read_genesis base_dir in
       load_bakers_public_keys
       ?staking_share_opt
       base_dir
@@ -315,7 +315,7 @@ let () =
           base_dir
   | [_; "dump"; "staking"; "balances"; "from"; base_dir; "in"; csv_file] ->
       let alias_pkh_pk_list =
-        run_load_mainnet_bakers_public_keys
+        run_load_bakers_public_keys
           ~staking_share_opt
           base_dir
           ~active_bakers_only

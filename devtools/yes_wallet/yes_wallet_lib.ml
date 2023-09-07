@@ -347,7 +347,7 @@ let load_bakers_public_keys ?(staking_share_opt = None) base_dir genesis
 
 let build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only ~aliases =
   let open Lwt_result_syntax in
-  let* genesis = mainnet_genesis in
+  let* genesis = read_genesis base_dir in
   let+ mainnet_bakers =
     load_bakers_public_keys
       ?staking_share_opt
