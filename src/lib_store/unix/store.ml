@@ -2529,11 +2529,17 @@ let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
   let*! context_index, commit_genesis =
     match commit_genesis with
     | Some commit_genesis ->
-        let*! context_index =
+      let*! context_index =
           Context.init ~readonly:true ?patch_context context_dir
         in
+      Format.printf
+        "@[<h>DEBUG:%s: OUT OF CONTEXT INIT!@."
+        __LOC__;
         Lwt.return (context_index, commit_genesis)
     | None ->
+      Format.printf
+        "@[<h>DEBUG:%s: STORE NOT FOUND COMMIT GENESIS!@."
+        __LOC__;
         let*! context_index =
           Context.init ~readonly ?patch_context context_dir
         in

@@ -257,10 +257,42 @@ let read_genesis
   let open Octez_node_config in
   let open Lwt_result_syntax in
   let cfg_file = Filename.concat base_dir cfg_filename in
-  if not (Sys.file_exists cfg_file) then mainnet_genesis
+    Format.printf
+    "@[<h>DEBUG:%s: IN READ CFG!.\n"
+    __LOC__;
+  if not (Sys.file_exists cfg_file) then
+    (Format.printf
+      "@[<h>Warning:@;<10 0> config file %s doesn't exist. Assuming Mainnet context@]@."
+    cfg_file ;
+    mainnet_genesis)
   else
     let* cfg = Config_file.read cfg_filename in
+    Format.printf
+    "@[<h>DEBUG:%s: FOUND GENESIS!.\n"
+    __LOC__;
     return cfg.blockchain_network.genesis
+
+(* let read_network *)
+(*     ?(cfg_filename = Octez_node_config.Data_version.default_config_file_name) *)
+(*     base_dir = *)
+(*   let open Octez_node_config in *)
+(*   let open Lwt_result_syntax in *)
+(*   let cfg_file = Filename.concat base_dir cfg_filename in *)
+(*     Format.printf *)
+(*     "@[<h>DEBUG:%s: IN READ CFG!.\n" *)
+(*     __LOC__; *)
+(*   if not (Sys.file_exists cfg_file) then *)
+(*     (Format.printf *)
+(*       "@[<h>Warning:@;<10 0> config file %s doesn't exist. Assuming Mainnet context@]@." *)
+(*     cfg_file ; *)
+(*     ) *)
+(*   else *)
+(*     let* cfg = Config_file.read cfg_filename in *)
+(*     Format.printf *)
+(*     "@[<h>DEBUG:%s: FOUND NETWORK!.\n" *)
+(*     __LOC__; *)
+(*     return cfg.blockchain_network.genesis *)
+
 
 (** [load_bakers_public_keys base_dir genesis active_backers_only
     alias_phk_pk_list] checkouts the head context at the given
@@ -281,14 +313,20 @@ let load_bakers_public_keys ?(staking_share_opt = None) base_dir genesis
   let open Lwt_result_syntax in
   let open Tezos_store in
   let* store =
+    Format.printf
+    "@[<h>DEBUG:%s: IN INIT!.\n"
+    __LOC__;
     Tezos_store.Store.init
       ~store_dir:(Filename.concat base_dir "store")
       ~context_dir:(Filename.concat base_dir "context")
       ~allow_testchains:true
-      ~readonly:true
+      (* ~readonly:true *)
       genesis
   in
   let main_chain_store = Store.main_chain_store store in
+    Format.printf
+    "@[<h>DEBUG:%s: IN INIT!.\n"
+    __LOC__;
   let*! block = Tezos_store.Store.Chain.current_head main_chain_store in
   Format.printf
     "@[<h>Head block:@;<17 0>%a@]@."
@@ -299,8 +337,14 @@ let load_bakers_public_keys ?(staking_share_opt = None) base_dir genesis
     let*! r = Store.Block.context_exn main_chain_store block in
     Lwt.return r
   in
+    Format.printf
+    "@[<h>DEBUG:%s: IN PROTO FETCH!@."
+    __LOC__;
   let*! protocol_hash = Store.Block.protocol_hash_exn main_chain_store block in
   let header = header.shell in
+    Format.printf
+    "@[<h>DEBUG:%s: IN DELEGATES!.\n"
+    __LOC__;
   let* delegates =
     match protocol_of_hash protocol_hash with
     | None ->
@@ -348,7 +392,10 @@ let load_bakers_public_keys ?(staking_share_opt = None) base_dir genesis
 let build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only ~aliases =
   let open Lwt_result_syntax in
   let* genesis = read_genesis base_dir in
-  let+ mainnet_bakers =
+  let+ bakers =
+    Format.printf
+    "@[<h>DEBUG:%s: IN BUILD!@."
+    __LOC__;
     load_bakers_public_keys
       ?staking_share_opt
       base_dir
@@ -357,4 +404,4 @@ let build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only ~aliases =
       aliases
     (* get rid of stake *)
   in
-  List.map (fun (alias, pkh, pk, _stake) -> (alias, pkh, pk)) mainnet_bakers
+  List.map (fun (alias, pkh, pk, _stake) -> (alias, pkh, pk)) bakers

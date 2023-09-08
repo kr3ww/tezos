@@ -40,31 +40,38 @@ let run_load_bakers_public_keys ?staking_share_opt base_dir
       genesis
       ~active_bakers_only
       alias_pkh_pk_list
-  in match
-    Lwt_main.run work
-  with
+  in
+  match Lwt_main.run work with
   | Ok alias_pkh_pk_list -> alias_pkh_pk_list
   | Error trace ->
-    Format.eprintf "error:@.%a@." Error_monad.pp_print_trace trace ;
-    exit 1
+      Format.eprintf "error:@.%a@." Error_monad.pp_print_trace trace ;
+      exit 1
 
 let run_build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only
     ~aliases =
   let open Yes_wallet_lib in
   let open Tezos_error_monad in
   let work =
-      build_yes_wallet
-         ?staking_share_opt
-         base_dir
-         ~active_bakers_only
-         ~aliases
-
-  in match Lwt_main.run work
-  with
-  | Ok alias_pkh_pk_list -> alias_pkh_pk_list
+  Format.printf
+    "@[<h>DEBUG:%s: WORK IN!.\n"
+    __LOC__;
+    build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only ~aliases
+  in
+  Format.printf
+    "@[<h>DEBUG:%s: RUN!.\n"
+    __LOC__;
+  match Lwt_main.run work with
+  | Ok alias_pkh_pk_list ->
+    Format.printf
+    "@[<h>DEBUG:%s: RUN OK!.\n"
+    __LOC__;
+    alias_pkh_pk_list
   | Error trace ->
-      Format.eprintf "error:@.%a@." Error_monad.pp_print_trace trace ;
-      exit 1
+    Format.printf
+    "@[<h>DEBUG:%s: RUN ERR!.\n"
+    __LOC__;
+    Format.eprintf "error:@.%a@." Error_monad.pp_print_trace trace ;
+    exit 1
 
 let try_copy ~replace source target =
   if source = target then Ok ()
@@ -287,6 +294,9 @@ let () =
         exit 1)
       else
         let yes_alias_list =
+          Format.printf
+             "@[<h>DEBUG:%s: YO!.\n"
+          __LOC__;
           run_build_yes_wallet
             ~staking_share_opt
             base_dir
