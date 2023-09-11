@@ -33,7 +33,7 @@ let run_load_bakers_public_keys ?staking_share_opt base_dir
   let open Error_monad.Lwt_result_syntax in
   (* FIXME we need to scape Lwt monad here *)
   let work =
-      let* genesis = read_genesis base_dir in
+      let* genesis = get_genesis base_dir in
       load_bakers_public_keys
       ?staking_share_opt
       base_dir

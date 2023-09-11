@@ -228,21 +228,24 @@ let protocol_of_hash protocol_hash =
     (fun (module P : Sigs.PROTOCOL) -> Protocol_hash.equal P.hash protocol_hash)
     (Known_protocols.get_all ())
 
-(* default network is Mainnet *)
-let mainnet_genesis =
+(* Read builtin genesis details. *)
+let read_builtin network =
   let open Octez_node_config in
   let open Lwt_result_syntax in
   let mainnet =
     List.find
-      (fun (alias, _network) -> if alias = "mainnet" then true else false)
+      (fun (alias, _network) -> if alias = network then true else false)
       Config_file.builtin_blockchain_networks
   in
   match mainnet with
-  | None -> failwith "Could not load Mainnet parameters"
+  | None ->
+    failwith "Could not load genesis parameters for %s built-in network."
+      network
   | Some (_, {genesis; _}) -> return genesis
 
-(** [read_genesis ?cfg_filename base_dir] reads the genesis information from the
-    node's configuration file in [base_dir // ?cfg_filename].
+(** [get_genesis ?cfg_filename base_dir] gets the genesis block after
+    identifying the network from the node's configuration file in
+    [base_dir // ?cfg_filename].
 
     Oprtional argument [?cfg_filename] defaults to the default
     filename for configuration files, defined in
@@ -250,8 +253,17 @@ let mainnet_genesis =
 
     Returns [mainnet_genesis] if the config files is not found, or the
     network field is not initialized.
-**)
-let read_genesis
+
+    If the network is builtin, it will get the genesis block details
+    from {!Config_file.builtin_blockchain_networks}. Otherwise, it
+    will attempt to read it from the provided conteext.Aches
+
+    Store and context initialization will fail if the store doesn't
+    contain the genesis block.
+
+    FIXME: fail with more evident messaging.
+ **)
+let get_genesis
     ?(cfg_filename = Octez_node_config.Data_version.default_config_file_name)
     base_dir =
   let open Octez_node_config in
@@ -264,7 +276,7 @@ let read_genesis
     (Format.printf
       "@[<h>Warning:@;<10 0> config file %s doesn't exist. Assuming Mainnet context@]@."
     cfg_file ;
-    mainnet_genesis)
+    read_builtin "mainnet")
   else
     let* cfg = Config_file.read cfg_filename in
     Format.printf
@@ -331,7 +343,7 @@ let load_bakers_public_keys ?(staking_share_opt = None) base_dir genesis
   Format.printf
     "@[<h>Head block:@;<17 0>%a@]@."
     Block_hash.pp
-    (Tezos_store.Store.Block.hash block) ;
+    (Tezos_store.Store.Block.hash block) ;2
   let header = Store.Block.header block in
   let*! context =
     let*! r = Store.Block.context_exn main_chain_store block in
@@ -391,7 +403,7 @@ let load_bakers_public_keys ?(staking_share_opt = None) base_dir genesis
 
 let build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only ~aliases =
   let open Lwt_result_syntax in
-  let* genesis = read_genesis base_dir in
+  let* genesis = get_genesis base_dir in
   let+ bakers =
     Format.printf
     "@[<h>DEBUG:%s: IN BUILD!@."
