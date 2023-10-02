@@ -1093,7 +1093,7 @@ module History = struct
 
     let dal_proof_error reason = Dal_proof_error reason
 
-    let proof_error reason = error @@ dal_proof_error reason
+    let proof_error reason = Result_syntax.tzfail @@ dal_proof_error reason
 
     let check_page_proof dal_params proof data ({Page.page_index; _} as pid)
         commitment =
@@ -1296,12 +1296,12 @@ module History = struct
           let* page_data = page_proof_check commitment in
           return_some page_data
       | Some _, (Unpublished _ | Published {is_proto_attested = false; _}) ->
-          error
+          tzfail
           @@ dal_proof_error
                "verify_proof_repr: the unconfirmation proof contains the \
                 target slot."
       | None, Published {is_proto_attested = true; _} ->
-          error
+          tzfail
           @@ dal_proof_error
                "verify_proof_repr: the confirmation proof doesn't contain the \
                 attested slot."
