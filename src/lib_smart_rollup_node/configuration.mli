@@ -136,6 +136,10 @@ type t = {
   history_mode : history_mode;
 }
 
+type error +=
+  | Missing_mode_operators of {mode : string; missing_operators : string list}
+  | Empty_operation_kinds_for_custom_mode
+
 (** [make_purpose_map ~default purposes] constructs a purpose map from a list of
     bindings [purposes], with a potential [default] value. *)
 val make_purpose_map :
