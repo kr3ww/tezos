@@ -45,13 +45,11 @@ open Kzg.Utils
 module type Cq_sig = sig
   exception Entry_not_in_table
 
-  type transcript = bytes
+  type prover_public_parameters [@@deriving repr]
 
-  type prover_public_parameters
+  type verifier_public_parameters [@@deriving repr]
 
-  type verifier_public_parameters
-
-  type proof
+  type proof [@@deriving repr]
 
   val setup :
     srs:Srs_g1.t * Srs_g2.t ->
@@ -61,18 +59,21 @@ module type Cq_sig = sig
 
   val prove :
     prover_public_parameters ->
-    transcript ->
-    S.t array SMap.t list ->
-    proof * transcript
+    Transcript.t ->
+    Evaluations.t SMap.t list ->
+    proof * Transcript.t
 
   val verify :
-    verifier_public_parameters -> transcript -> proof -> bool * transcript
+    ?cm_control:Transcript.t ->
+    verifier_public_parameters ->
+    Transcript.t ->
+    proof ->
+    bool * Transcript.t
 end
 
 module Internal = struct
   open Utils
   module PC = Kzg.Polynomial_commitment
-  module ISet = Set.Make (Int)
   module IMap = Map.Make (Int)
 
   exception Entry_not_in_table
@@ -95,9 +96,11 @@ module Internal = struct
     cms_lagrange_0 : G1.t array;
     (* N kzg commitments for Qi = (Li × (T - ti)) / X^N - 1 *)
     q : G1.t array list;
-    (* prover public parameters for commitment *)
+    (* prover public parameters for commitment ; for security, this must
+       contain all the elements generated for SRS₁ by the trusted setup *)
     pc : PC.Public_parameters.prover;
   }
+  [@@deriving repr]
 
   type verifier_public_parameters = {
     (* size of the table (= N in the paper) *)
@@ -108,8 +111,9 @@ module Internal = struct
     srs2_0 : G2.t;
     (* sencond element of the SRS_2 *)
     srs2_1 : G2.t;
-    (* (N-1-k+2) of the SRS_2 *)
-    srs2_N_1_k_2 : G2.t;
+    (* (d-k+2) of the SRS_2 ; IMPORTANT NOTE FOR SECURITY : d must be the
+       highest degree handlable with SRS₂ (= SRS size - 1) *)
+    srs2_d_k_2 : G2.t;
     (* commitment of the table *)
     cm_table : G2.t list;
     (* commitment of the polynomial X^N - 1 *)
@@ -117,6 +121,7 @@ module Internal = struct
     (* verifier public parameters for commitment *)
     pc : PC.Public_parameters.verifier;
   }
+  [@@deriving repr]
 
   type proof = {
     (* commitments *)
@@ -137,6 +142,7 @@ module Internal = struct
     pc : PC.proof;
     cm_a0 : G1.t;
   }
+  [@@deriving repr]
 
   (* Wires polynomial *)
   let f_name = "f"
@@ -190,7 +196,18 @@ module Internal = struct
     let m, l = List.map f list |> Array.of_list |> Array.split in
     (m, Kzg.Commitment.Commit.with_affine_array_1 l m)
 
+  let compute_q (n, domain, domain2n) ka_pp table_poly =
+    let res =
+      Kzg.Kate_amortized.build_ct_list ka_pp (domain, domain2n) table_poly
+      |> G1_carray.to_array
+    in
+    Array.iteri
+      (fun i q -> G1.mul_inplace q Scalar.(Domain.get domain i / of_int n))
+      res ;
+    res
+
   let setup_prover (n, domain) k (table_arrays, table_polys) pc =
+    let srs = PC.Public_parameters.get_commit_parameters pc in
     let domain_k = Domain.build k in
     let domain_2k = Domain.build (2 * k) in
 
@@ -214,48 +231,50 @@ module Internal = struct
         table_arrays
     in
 
-    let lagrange =
+    let cms_lagrange =
+      let cms =
+        let srs = Srs_g1.to_array ~len:n srs |> G1_carray.of_array in
+        G1_carray.evaluation_ecfft ~domain ~points:srs
+      in
+      let one_n = Scalar.(one / of_int n) in
       Array.init n (fun i ->
-          Evaluations.init ~degree:(n - 1) n (fun j ->
-              if j = i then Scalar.one else Scalar.zero)
-          |> Evaluations.interpolation_fft domain)
+          G1.mul G1_carray.(if i = 0 then get cms i else get cms (n - i)) one_n)
     in
-    let cms_lagrange = Array.map (commit1 pc) lagrange in
+
     let cms_lagrange_0 =
-      Array.map (fun p -> commit1 pc @@ open_at_0 p) lagrange
+      let s =
+        G1.mul (Srs_g1.get srs (n - 1)) Scalar.(negate (one / of_int n))
+      in
+      Array.mapi
+        (fun i l ->
+          (* [L₀_i] = g^(-i)×[L_i] - (1/N)×[x^(N-1)] *)
+          let g = if i = 0 then Scalar.one else Domain.get domain (n - i) in
+          G1.(add (mul l g) s))
+        cms_lagrange
     in
 
     let q =
-      List.map2
-        (fun t_poly t_array ->
-          Array.init n (fun i ->
-              let q, r =
-                Poly.(
-                  division_xn
-                    (lagrange.(i) * (t_poly - constant t_array.(i)))
-                    n
-                    Scalar.(negate one))
-              in
-              if not (Poly.is_zero r) then
-                failwith "Cq.setup_prover : division error." ;
-              commit1 pc q))
-        table_polys
-        table_arrays
+      let domain2n = Domain.build (2 * n) in
+      let ka_pp = Kzg.Kate_amortized.preprocess domain2n srs in
+      List.map (compute_q (n, domain, domain2n) ka_pp) table_polys
     in
 
     {n; domain_k; domain_2k; table; q; cms_lagrange; cms_lagrange_0; pc}
 
-  let setup_verifier (_srs1, srs2) n k table_poly pc =
+  let setup_verifier (srs1, srs2) n k table_poly pc =
     (* cm (X^n - 1) *)
-    let cm_zv =
-      try G2.(add (Srs_g2.get srs2 n) (negate one))
+    let cm_zv, srs2_d_k_2 =
+      let d = Srs_g1.size srs1 - 1 in
+      try
+        ( G2.(add (Srs_g2.get srs2 n) (negate one)),
+          Srs_g2.(get srs2 (d - (k - 2))) )
       with Invalid_argument _ ->
         raise
           (Kzg.Commitment.SRS_too_short
              (Printf.sprintf
                 "Cq.setup_verifier : SRS_2 of size at least (%d + 1) expected \
                  (size %d received)."
-                n
+                (d + 1)
                 (Srs_g2.size srs2)))
     in
 
@@ -263,9 +282,8 @@ module Internal = struct
 
     let srs2_0 = Srs_g2.get srs2 0 in
     let srs2_1 = Srs_g2.get srs2 1 in
-    let srs2_N_1_k_2 = Srs_g2.get srs2 (n - 1 - (k - 2)) in
 
-    {n; k; srs2_0; srs2_1; srs2_N_1_k_2; cm_table; cm_zv; pc}
+    {n; k; srs2_0; srs2_1; srs2_d_k_2; cm_table; cm_zv; pc}
 
   let setup ~srs ~wire_size ~table =
     let len_t = Array.length (List.hd table) in
@@ -281,20 +299,11 @@ module Internal = struct
             Array.(append t (init (n - len_t) (Fun.const t.(0)))))
           table
     in
-    if wire_size > n then
-      raise
-        (Invalid_argument
-           (Printf.sprintf
-              "Wire (size = %d) greater than table (size = %d)."
-              wire_size
-              n)) ;
     let domain = Domain.build n in
     let table_polys = List.map (Evaluations.interpolation_fft2 domain) table in
-    let pc = PC.Public_parameters.setup 0 (srs, srs) in
-    let prv =
-      setup_prover (n, domain) wire_size (table, table_polys) (fst pc)
-    in
-    let vrf = setup_verifier srs n wire_size table_polys (snd pc) in
+    let pc_prv, pc_vrf, _ = PC.Public_parameters.setup 0 (srs, srs) in
+    let prv = setup_prover (n, domain) wire_size (table, table_polys) pc_prv in
+    let vrf = setup_verifier srs n wire_size table_polys pc_vrf in
     (prv, vrf)
 
   let compute_m_and_t_sparse pp f_arrays f_agg =
@@ -312,7 +321,7 @@ module Internal = struct
                for all the values of the line *)
             List.fold_left2
               (fun (acc, first) f t ->
-                match Scalar_map.find_opt f.(i) t with
+                match Scalar_map.find_opt (Evaluations.get f i) t with
                 | None -> raise Entry_not_in_table
                 | Some idx ->
                     ((if first then idx else ISet.inter acc idx), false))
@@ -385,10 +394,11 @@ module Internal = struct
     if Poly.is_zero r then q else raise Entry_not_in_table
 
   let compute_p (pp : prover_public_parameters) transcript k b0 =
+    let srs = PC.Public_parameters.get_commit_parameters pp.pc in
     Kzg.Degree_check.prove_multi
-      ~max_commit:(pp.n - 1)
+      ~max_commit:(Srs_g1.size srs - 1)
       ~max_degree:(k - 2)
-      (PC.Public_parameters.get_commit_parameters pp.pc)
+      srs
       transcript
       b0
 
@@ -527,7 +537,7 @@ module Internal = struct
 
   (* each f must be a power of two & of the same size *)
   let prove pp transcript f_map_list =
-    let k = Array.length (snd @@ SMap.choose (List.hd f_map_list)) in
+    let k = Evaluations.length (snd @@ SMap.choose (List.hd f_map_list)) in
     (* n = nb_proofs *)
     let n = List.length f_map_list in
     (* The map of all wires polynomials *)
@@ -535,11 +545,7 @@ module Internal = struct
       SMap.union_disjoint_list
       @@ List.mapi
            (fun i f_map ->
-             SMap.map
-               (fun f ->
-                 Evaluations.(
-                   interpolation_fft pp.domain_k (of_array (k - 1, f))))
-               f_map
+             SMap.map (Evaluations.interpolation_fft pp.domain_k) f_map
              |> SMap.Aggregation.prefix_map ~n ~i "")
            f_map_list
     in
@@ -555,7 +561,7 @@ module Internal = struct
               fst
               @@ SMap.fold
                    (fun _ f (acc, j) ->
-                     (Scalar.(acc + (alphas.(j) * f.(i))), j + 1))
+                     (Scalar.(acc + (alphas.(j) * Evaluations.get f i)), j + 1))
                    f_map
                    (Scalar.zero, 0)))
         f_map_list
@@ -619,10 +625,11 @@ module Internal = struct
 
     (* 2.10 *)
     let cm_p, transcript =
+      let srs = PC.Public_parameters.get_commit_parameters pp.pc in
       Kzg.Degree_check.prove_multi
-        ~max_commit:(pp.n - 1)
+        ~max_commit:(Srs_g1.size srs - 1)
         ~max_degree:(k - 2)
-        (PC.Public_parameters.get_commit_parameters pp.pc)
+        srs
         transcript
         cm_b0
         b0
@@ -659,7 +666,7 @@ module Internal = struct
       },
       transcript )
 
-  let verify pp transcript proof =
+  let verify ?cm_control pp transcript proof =
     let transcript = Transcript.expand PC.Commitment.t proof.cm_f transcript in
     (* α will be used to aggregate wires & table’s columns *)
     let alpha, transcript = Fr_generation.random_fr transcript in
@@ -690,7 +697,7 @@ module Internal = struct
        added again in Degree_check *)
     let check_b0, transcript =
       Kzg.Degree_check.verify_multi
-        {srs_0 = pp.srs2_0; srs_n_d = pp.srs2_N_1_k_2}
+        {srs_0 = pp.srs2_0; srs_n_d = pp.srs2_d_k_2}
         transcript
         proof.cm_b0
         proof.cm_p
@@ -747,7 +754,25 @@ module Internal = struct
           ]
     in
 
-    (f_agg_verif && kzg_verif && check_a && check_b0 && check_a0, transcript)
+    let cm_control =
+      match cm_control with
+      | None -> true
+      | Some b ->
+          (* This removes the prefix added by the prover *)
+          let cm_f_without_prefix =
+            PC.Commitment.rename
+              (fun k ->
+                let idx_prefix = String.index k SMap.Aggregation.sep.[0] in
+                String.sub k (idx_prefix + 1) (String.length k - idx_prefix - 1))
+              proof.cm_f
+          in
+          Transcript.equal
+            b
+            Transcript.(expand PC.Commitment.t cm_f_without_prefix empty)
+    in
+
+    ( cm_control && f_agg_verif && kzg_verif && check_a && check_b0 && check_a0,
+      transcript )
 end
 
 include (Internal : Cq_sig)

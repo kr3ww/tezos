@@ -117,7 +117,7 @@ let load_real_srs prefix =
 
 let make_fake_srs () =
   let open Octez_bls12_381_polynomial in
-  (Srs.generate_insecure 14 5, Srs.generate_insecure 1 14)
+  (Srs.generate_insecure 14 14, Srs.generate_insecure 1 14)
 
 let srs =
   match Sys.getenv_opt "SRS_DIR" with
@@ -391,6 +391,9 @@ module Make (Main : Plonk.Main_protocol.S) = struct
         | Main.Entry_not_in_table _ ->
             if outcome = Lookup_error then ()
             else raise (Invalid_argument "Proving error: incorrect lookup")
+        | Main.Out_of_range ->
+            if outcome = Range_error then ()
+            else raise (Invalid_argument "Proving error: incorrect range")
         | e -> raise e)
 
   (* generator must be n-th root of unity
