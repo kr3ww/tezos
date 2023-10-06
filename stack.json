@@ -1,9 +1,15 @@
 {
   "version": 5,
-  "prev": null,
-  "head": "d0506cf66b7babb6f600341e2e82182de2cf8516",
-  "applied": [],
+  "prev": "3c72ee8a8de674b2e5671f2fb852a310d8607533",
+  "head": "b79f19aca24544a9635b20057c9e90806e3337be",
+  "applied": [
+    "tx-tezt"
+  ],
   "unapplied": [],
   "hidden": [],
-  "patches": {}
+  "patches": {
+    "tx-tezt": {
+      "oid": "b79f19aca24544a9635b20057c9e90806e3337be"
+    }
+  }
 }
