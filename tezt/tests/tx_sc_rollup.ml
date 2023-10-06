@@ -26,6 +26,7 @@
 (* Testing
    -------
    Component:    Smart Optimistic Rollups: TX Kernel
+   Requirements: make -f kernels.mk build
    Invocation:   dune exec tezt/tests/main.exe -- --file tx_sc_rollup.ml
 
    Tests in this file originate tx kernel rollup
@@ -258,15 +259,17 @@ let assert_ticks_advanced ?block sc_rollup_client prev_ticks =
 
 (* Send a deposit into the rollup. *)
 let test_deposit ~client ~sc_rollup_node ~sc_rollup_client ~sc_rollup_address
-    ~mint_and_deposit_contract level tz4_address =
+    ~mint_and_deposit_contract ~ticket_content ~amount level tz1_address =
   let*! prev_state_hash = Sc_rollup_client.state_hash ~hooks sc_rollup_client in
   let* () =
     (* Internal message through forwarder *)
     let arg =
       sf
-        {|Pair (Pair %S "%s") (Pair 450 "Hello, Ticket!")|}
+        {|Pair (Pair %S "%s") (Pair %d "%s")|}
         sc_rollup_address
-        tz4_address
+        tz1_address
+        amount
+        ticket_content
     in
     Client.transfer
       client
@@ -307,9 +310,10 @@ let setup_classic ~commitment_period ~challenge_window protocol =
   in
   let* boot_sector =
     prepare_installer_kernel
+      ~base_installee:"./"
       ~preimages_dir:
         (Filename.concat (Sc_rollup_node.data_dir sc_rollup_node) "wasm_2_0_0")
-      "tx-kernel"
+      "tx_kernel"
   in
   (* Initialise the sc rollup *)
   let* sc_rollup_address =
@@ -333,10 +337,11 @@ let setup_bootstrap ~commitment_period ~challenge_window protocol =
          smart_rollup_node_extra_args;
        } =
     setup_bootstrap_smart_rollup
-      ~name:"tx-kernel"
+      ~base_installee:"./"
+      ~name:"tx_kernel"
       ~address:sc_rollup_address
       ~parameters_ty:"pair string (ticket string)"
-      ~installee:"tx-kernel"
+      ~installee:"tx_kernel"
       ()
   in
   let bootstrap1_key = Constant.bootstrap1.alias in
@@ -360,6 +365,7 @@ let setup_bootstrap ~commitment_period ~challenge_window protocol =
     (client, sc_rollup_node, sc_rollup_address, smart_rollup_node_extra_args)
 
 let tx_kernel_e2e setup protocol =
+  let open Tezt_tx_kernel in
   let commitment_period = 10 and challenge_window = 10 in
   let* client, sc_rollup_node, sc_rollup_address, node_args =
     setup ~commitment_period ~challenge_window protocol
@@ -395,13 +401,14 @@ let tx_kernel_e2e setup protocol =
   in
   let* () = Client.bake_for_and_wait client in
   Log.info
-    "The mint and deposit contract %s was successfully originated"
+    "The mint and deposit contract %s was successfully originated at level"
     mint_and_deposit_contract ;
   let level = init_level + 1 in
 
-  (* gen two tz4 accounts *)
-  let pkh, _pk, sk = Tezos_crypto.Signature.Bls.generate_key () in
-  let pkh2, _pk2, sk2 = Tezos_crypto.Signature.Bls.generate_key () in
+  (* gen two tz1 accounts *)
+  let pkh1, pk1, sk1 = Tezos_crypto.Signature.Ed25519.generate_key () in
+  let pkh2, pk2, sk2 = Tezos_crypto.Signature.Ed25519.generate_key () in
+  let ticket_content = "Hello, Ticket!" in
   (* Deposit *)
   let* level =
     test_deposit
@@ -410,98 +417,88 @@ let tx_kernel_e2e setup protocol =
       ~sc_rollup_client
       ~sc_rollup_address
       ~mint_and_deposit_contract
+      ~ticket_content
+      ~amount:450
       level
-    @@ Tezos_crypto.Signature.Bls.Public_key_hash.to_b58check pkh
+    @@ Tezos_crypto.Signature.Ed25519.Public_key_hash.to_b58check pkh1
   in
+
   (* Construct transfer *)
-  let ticket amount =
-    Tx_kernel.ticket_of
-      ~ticketer:mint_and_deposit_contract
-      ~content:"Hello, Ticket!"
-      amount
+  let sc_rollup_hash =
+    Tezos_crypto.Hashed.Smart_rollup_address.of_b58check_exn sc_rollup_address
   in
   let transfer_message =
-    Tx_kernel.(
-      [
-        multiaccount_tx_of
-          [
-            (* Transfer 50 tickets *)
-            account_operations_of
-              ~sk
-              ~counter:0L
-              [Transfer {destination = pkh2; ticket = ticket 60}];
-            (* Transfer 10 tickets back *)
-            account_operations_of
-              ~sk:sk2
-              ~counter:0L
-              [Transfer {destination = pkh; ticket = ticket 10}];
-          ];
-        multiaccount_tx_of
-          [
-            (* Transfer another 10 tickets back but in a separate tx *)
-            account_operations_of
-              ~sk:sk2
-              ~counter:1L
-              [Transfer {destination = pkh; ticket = ticket 10}];
-          ];
-      ]
-      |> transactions_batch_of |> external_message_of_batch)
+    Transaction_batch.(
+      empty
+      |> add_transfer
+           ~counter:0
+           ~signer:(Public_key pk1)
+           ~signer_secret_key:sk1
+           ~destination:pkh2
+           ~ticketer:mint_and_deposit_contract
+           ~ticket_content
+           ~amount:60
+      |> add_transfer
+           ~counter:0
+           ~signer:(Public_key pk2)
+           ~signer_secret_key:sk2
+           ~destination:pkh1
+           ~ticketer:mint_and_deposit_contract
+           ~ticket_content
+           ~amount:10
+      |> make_encoded_batch ~wrap_with:(`External_message_frame sc_rollup_hash)
+      |> hex_encode)
   in
 
   (* Send transfers *)
   let*! prev_state_hash = Sc_rollup_client.state_hash ~hooks sc_rollup_client in
   let* () = send_message client (sf "hex:[%S]" transfer_message) in
   let level = level + 1 in
+
   let* _ = Sc_rollup_node.wait_for_level ~timeout:30. sc_rollup_node level in
   let* () = assert_state_changed sc_rollup_client prev_state_hash in
 
-  (* After that pkh has 410 tickets, pkh2 has 40 tickets *)
+  (* After that pkh1 has 400 tickets, pkh2 has 50 tickets *)
 
   (**** Withdrawal part ****)
   (* originate ticket receiver contract *)
-  let* _, receive_tickets_contract =
-    Client.originate_contract_at
-      ~amount:Tez.zero
-      ~src:Constant.bootstrap1.alias
-      ~init:"{}"
-      ~burn_cap:Tez.(of_int 1)
+  let* receive_tickets_contract =
+    Tezt_tx_kernel.Contracts.prepare_receive_withdrawn_tickets_contract
       client
-      ["mini_scenarios"; "smart_rollup_receive_tickets"]
       protocol
   in
-  let* () = Client.bake_for_and_wait client in
-  Log.info
-    "The receiver contract %s was successfully originated"
-    receive_tickets_contract ;
   let level = level + 1 in
-  (* Construct withdrawal *)
-  let withdrawal_op amount =
-    Tx_kernel.Withdrawal
-      {
-        receiver_contract =
-          Tezos_protocol_alpha.Protocol.Contract_hash.of_b58check_exn
-            receive_tickets_contract;
-        ticket = ticket amount;
-        entrypoint = "receive_tickets";
-      }
-  in
   (* pk withdraws part of his tickets, pk2 withdraws all of his tickets *)
   let withdraw_message =
-    Tx_kernel.(
-      [
-        account_operations_of
-          ~sk
-          ~counter:1L
-          [withdrawal_op 220; withdrawal_op 100];
-        account_operations_of ~sk:sk2 ~counter:2L [withdrawal_op 40];
-      ]
-      |> external_message_of_account_ops)
+    Transaction_batch.(
+      empty
+      |> add_withdraw
+           ~counter:1
+           ~signer:(Public_key pk1)
+           ~signer_secret_key:sk1
+           ~destination:receive_tickets_contract
+           ~entrypoint:"receive_tickets"
+           ~ticketer:mint_and_deposit_contract
+           ~ticket_content
+           ~amount:220
+      |> add_withdraw
+           ~counter:1
+           ~signer:(Public_key pk2)
+           ~signer_secret_key:sk2
+           ~destination:receive_tickets_contract
+           ~entrypoint:"receive_tickets"
+           ~ticketer:mint_and_deposit_contract
+           ~ticket_content
+           ~amount:40
+      |> make_encoded_batch ~wrap_with:(`External_message_frame sc_rollup_hash)
+      |> hex_encode)
   in
   (* Send withdrawal *)
   let*! prev_state_hash = Sc_rollup_client.state_hash ~hooks sc_rollup_client in
   let*! prev_ticks = Sc_rollup_client.total_ticks ~hooks sc_rollup_client in
   let* () = send_message client (sf "hex:[%S]" withdraw_message) in
-  let withdrawal_level = level + 1 in
+  let level = level + 1 in
+  let withdrawal_level = level in
   let* _ =
     Sc_rollup_node.wait_for_level ~timeout:30. sc_rollup_node withdrawal_level
   in
@@ -536,41 +533,41 @@ let tx_kernel_e2e setup protocol =
   let*! outbox =
     Sc_rollup_client.outbox ~outbox_level:withdrawal_level sc_rollup_client
   in
-  Log.info "Outbox is %s" @@ JSON.encode outbox ;
-  let* answer =
-    let message_index = 0 in
+  Log.info "Outbox at level %d is %s" withdrawal_level @@ JSON.encode outbox ;
+  let execute ~message_index ~amount =
     let outbox_level = withdrawal_level in
-    let destination = receive_tickets_contract in
-    let open Tezos_protocol_alpha.Protocol.Alpha_context in
+    let open Tezos_protocol_alpha.Protocol in
+    let destination = Contract_hash.to_b58check receive_tickets_contract in
     let ticketer =
-      mint_and_deposit_contract |> Contract.of_b58check |> Result.get_ok
-      |> Data_encoding.(Binary.to_string_exn Contract.encoding)
-      |> hex_encode
+      Alpha_context.(
+        mint_and_deposit_contract |> Contract.of_b58check |> Result.get_ok
+        |> Data_encoding.(Binary.to_string_exn Contract.encoding)
+        |> hex_encode)
     in
-    let parameters d =
+    let parameters ~amount =
       Printf.sprintf
         {|Pair 0x%s (Pair "%s" %s)|}
         ticketer
-        "Hello, Ticket!"
-        (Int.to_string d)
+        ticket_content
+        (Int.to_string amount)
     in
-    let outbox_transaction param =
+    let outbox_transaction ~amount =
       Sc_rollup_client.
         {
           destination;
           entrypoint = Some "receive_tickets";
-          parameters = parameters param;
+          parameters = parameters ~amount;
           parameters_ty = None;
         }
     in
-    Sc_rollup_client.outbox_proof_batch
-      sc_rollup_client
-      ~message_index
-      ~outbox_level
-      (List.map outbox_transaction [220; 100; 40])
-  in
-  let* () =
-    match answer with
+    let* proof =
+      Sc_rollup_client.outbox_proof_batch
+        sc_rollup_client
+        ~message_index
+        ~outbox_level
+        [outbox_transaction ~amount]
+    in
+    match proof with
     | Some {commitment_hash; proof} ->
         let*! () =
           Client.Sc_rollup.execute_outbox_message
@@ -585,6 +582,8 @@ let tx_kernel_e2e setup protocol =
         Client.bake_for_and_wait client
     | _ -> failwith "Unexpected error during proof generation"
   in
+  let* () = execute ~message_index:0 ~amount:220 in
+  let* () = execute ~message_index:1 ~amount:40 in
   unit
 
 let register_test ?supports ?(regression = false) ~__FILE__ ~tags ~title f =
