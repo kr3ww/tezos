@@ -43,9 +43,11 @@ tezos_smart_rollup::kernel_entry!(installer);
 
 /// Installer.
 pub fn installer<Host: Runtime>(host: &mut Host) {
+    Runtime::write_debug(host, "Hello, installer\n");
     if let Err(e) = install_kernel(host, KERNEL_BOOT_PATH) {
-        Runtime::write_debug(host, e)
+        Runtime::write_debug(host, e);
     } else {
+        Runtime::write_debug(host, "Upgrading...\n");
         let _ = host.mark_for_reboot();
     }
 }
