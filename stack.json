@@ -1,16 +1,16 @@
 {
   "version": 5,
-  "prev": "dfe543cc3bb27be055fc30e3ca79390d2d27b994",
+  "prev": "91593a0ef9710cb0bea78903aedfaa06b5ad005c",
   "head": "e858f2ca1b371c986a1883f5a2024bf6153e63d6",
   "applied": [
-    "nix-disable-stackprotector-on"
+    "nix-disable"
   ],
   "unapplied": [
     "tx-tezt"
   ],
   "hidden": [],
   "patches": {
-    "nix-disable-stackprotector-on": {
+    "nix-disable": {
       "oid": "e858f2ca1b371c986a1883f5a2024bf6153e63d6"
     },
     "tx-tezt": {
