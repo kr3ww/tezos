@@ -157,6 +157,34 @@ and round_update = {
 
 type t = action
 
+let artificial_delay_opt =
+  let v = Sys.getenv_opt "SIGN_DELAY" in
+  Option.bind v (fun s ->
+      match float_of_string_opt s with
+      | None ->
+          Format.eprintf
+            "Error while parsing signature artifical delay '%s': ignoring.@."
+            s ;
+          None
+      | Some d -> Some d)
+
+let sign_with_artificial_delay sign_f =
+  let open Lwt_syntax in
+  match artificial_delay_opt with
+  | None -> sign_f ()
+  | Some d ->
+      Baking_profiler.record_s
+        (Format.sprintf "sign with minimum %.2fs delay" d)
+      @@ fun () ->
+      let sign_t = sign_f () in
+      let delay_t = Lwt_unix.sleep d in
+      let sign_ignored_result_t =
+        let* _ = sign_t in
+        return_unit
+      in
+      let* () = Lwt.join [delay_t; sign_ignored_result_t] in
+      sign_t
+
 let pp_action fmt = function
   | Do_nothing -> Format.fprintf fmt "do nothing"
   | Prepare_block _ -> Format.fprintf fmt "prepare block"
@@ -377,8 +405,11 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
       global_state.constants.parametric
   in
   let* signed_block_header =
-    Baking_profiler.record_s "sign block header" @@ fun () ->
-    sign_block_header global_state consensus_key unsigned_block_header
+    let sign () =
+      Baking_profiler.record_s "sign block header" @@ fun () ->
+      sign_block_header global_state consensus_key unsigned_block_header
+    in
+    sign_with_artificial_delay sign
   in
   let* () =
     match seed_nonce_opt with
@@ -536,9 +567,17 @@ let forge_and_sign_consensus_vote global_state ~branch unsigned_consensus_vote :
       unsigned_operation
   in
   let sk_uri = ck.secret_key_uri in
-  let* signature =
-    Client_keys.sign cctxt ~watermark sk_uri unsigned_operation_bytes
+  let sign () =
+    Baking_profiler.record_s
+      (Format.sprintf
+         "sign consensus vote: %s"
+         (match vote_kind with
+         | Preattestation -> "preattestation"
+         | Attestation -> "attestation"))
+      (fun () ->
+        Client_keys.sign cctxt ~watermark sk_uri unsigned_operation_bytes)
   in
+  let* signature = sign_with_artificial_delay sign in
   let protocol_data = Operation_data {contents; signature = Some signature} in
   let signed_operation : Operation.packed = {shell; protocol_data} in
   return {unsigned_consensus_vote; signed_operation}
