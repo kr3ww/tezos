@@ -1,19 +1,15 @@
 {
   "version": 5,
-  "prev": "c8e3dd58ec256529be67f162d8ab11855540fdb3",
-  "head": "2b9d734a326858509598dd4ec4d976acdb058eef",
+  "prev": "931d882d5cc7827936f29dfc25feadaad495675b",
+  "head": "c3e2ee9c5c13f60f3a84d017f351363103cf5701",
   "applied": [
-    "tx-tezt",
-    "refresh-temp"
+    "tx-tezt"
   ],
   "unapplied": [],
   "hidden": [],
   "patches": {
-    "refresh-temp": {
-      "oid": "2b9d734a326858509598dd4ec4d976acdb058eef"
-    },
     "tx-tezt": {
-      "oid": "b79f19aca24544a9635b20057c9e90806e3337be"
+      "oid": "c3e2ee9c5c13f60f3a84d017f351363103cf5701"
     }
   }
 }
