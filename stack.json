@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "d31cdf85b994abd2ab784e4666123e312d98172b",
-  "head": "5a3a3833d111264dc5083fc3ba0ce5531af1f016",
+  "prev": "ec09c07b35807e22d6f5d7ca19b50ebbf59418b7",
+  "head": "018b8eb448252b46d6d6815255913ceed6aaa1b6",
   "applied": [
     "nix-hardening"
   ],
