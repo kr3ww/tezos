@@ -1,13 +1,18 @@
 {
   "version": 5,
-  "prev": "eb38dc573cf0c6dba2cee83a2e823a7ea98c4f39",
-  "head": "d0506cf66b7babb6f600341e2e82182de2cf8516",
-  "applied": [],
+  "prev": "d31cdf85b994abd2ab784e4666123e312d98172b",
+  "head": "5a3a3833d111264dc5083fc3ba0ce5531af1f016",
+  "applied": [
+    "nix-hardening"
+  ],
   "unapplied": [
     "tx-tezt"
   ],
   "hidden": [],
   "patches": {
+    "nix-hardening": {
+      "oid": "5a3a3833d111264dc5083fc3ba0ce5531af1f016"
+    },
     "tx-tezt": {
       "oid": "c3e2ee9c5c13f60f3a84d017f351363103cf5701"
     }
