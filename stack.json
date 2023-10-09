@@ -1,15 +1,19 @@
 {
   "version": 5,
-  "prev": "ec09c07b35807e22d6f5d7ca19b50ebbf59418b7",
+  "prev": "8c06318158f25261611a23cbe346bb84a51f7eb2",
   "head": "018b8eb448252b46d6d6815255913ceed6aaa1b6",
   "applied": [
-    "nix-hardening"
+    "nix-disable-hardening-on-all"
   ],
   "unapplied": [
+    "nix-hardening",
     "tx-tezt"
   ],
   "hidden": [],
   "patches": {
+    "nix-disable-hardening-on-all": {
+      "oid": "018b8eb448252b46d6d6815255913ceed6aaa1b6"
+    },
     "nix-hardening": {
       "oid": "5a3a3833d111264dc5083fc3ba0ce5531af1f016"
     },
