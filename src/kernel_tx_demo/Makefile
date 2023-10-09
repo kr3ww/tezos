@@ -15,7 +15,8 @@ all: build test check
 tx_kernel:
 	@cargo build --target wasm32-unknown-unknown --release -p tx_kernel --features dal
 	@mv target/wasm32-unknown-unknown/release/tx_kernel.wasm target/wasm32-unknown-unknown/release/tx_kernel_dal.wasm
-	@cargo build --target wasm32-unknown-unknown --release -p tx_kernel
+	@cargo build --target wasm32-unknown-unknown --release -p tx_kernel --features debug
+	wasm-strip target/wasm32-unknown-unknown/release/tx_kernel.wasm
 
 .PHONY: tx-demo-collector
 tx-demo-collector:
