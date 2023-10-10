@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "7fdcc1e70d77fd699a158d721b2e94457a011803",
-  "head": "666cf66835ea39af83912510273b2a4d39d9b3a9",
+  "prev": "7fbd3d13f8bac2e6a49522fb9b851bee18de3a49",
+  "head": "83f0f6e1de4a8565fb0abee663ce57317f113a36",
   "applied": [
     "nix-disable",
     "tx-tezt"
@@ -13,7 +13,7 @@
       "oid": "e858f2ca1b371c986a1883f5a2024bf6153e63d6"
     },
     "tx-tezt": {
-      "oid": "666cf66835ea39af83912510273b2a4d39d9b3a9"
+      "oid": "83f0f6e1de4a8565fb0abee663ce57317f113a36"
     }
   }
 }
