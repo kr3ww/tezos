@@ -1,23 +1,24 @@
 {
   "version": 5,
-  "prev": "1a3f050b19a606c24eafe4f34f959e7bd847a494",
-  "head": "ea61cf6bc0edb12dfe1b14a932a9021761f6d623",
+  "prev": "0860a4645e45f2b4eab4e4ffb53030c6b4bbc96a",
+  "head": "62ab506258c453be9353c79e27048a34517b9f8d",
   "applied": [
-    "nix-disable",
     "tx-batch-encoding",
     "tx-tezt"
   ],
-  "unapplied": [],
+  "unapplied": [
+    "nix-disable"
+  ],
   "hidden": [],
   "patches": {
     "nix-disable": {
       "oid": "e858f2ca1b371c986a1883f5a2024bf6153e63d6"
     },
     "tx-batch-encoding": {
-      "oid": "e17a63052ce4eb451f3b5e38d09df2eb29a9a5a4"
+      "oid": "b04136712474f454ed6c908ea94dc0a8328d6a29"
     },
     "tx-tezt": {
-      "oid": "ea61cf6bc0edb12dfe1b14a932a9021761f6d623"
+      "oid": "62ab506258c453be9353c79e27048a34517b9f8d"
     }
   }
 }
