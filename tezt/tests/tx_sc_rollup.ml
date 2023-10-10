@@ -401,7 +401,7 @@ let tx_kernel_e2e setup protocol =
   in
   let* () = Client.bake_for_and_wait client in
   Log.info
-    "The mint and deposit contract %s was successfully originated at level"
+    "The mint and deposit contract %s was successfully originated"
     mint_and_deposit_contract ;
   let level = init_level + 1 in
 
