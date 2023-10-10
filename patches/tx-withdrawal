@@ -1,0 +1,6 @@
+Bottom: 2eedd95e246ecdd370cff85aabaa87bb4e775878
+Top:    2eedd95e246ecdd370cff85aabaa87bb4e775878
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2023-10-10 18:57:35 +0100
+
+Tezt/DAC: update kernel_e2e tests to use in-source kernel
