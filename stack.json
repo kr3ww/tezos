@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "7b3f588a4632b6d68e233068bcc2630eb92b181a",
-  "head": "f4fb643cda1debd9119d2e423790bae56715b21f",
+  "prev": "97fd6c1c82631a2f669a8e4679a97c81aadf73a4",
+  "head": "157034d92d46ec0e8d6cefc301a42aa0a198c99f",
   "applied": [
     "tx-batch-encoding",
-    "tx-tezt",
-    "tx-withdrawal"
+    "tx-tezt"
   ],
   "unapplied": [
+    "tx-withdrawal",
     "nix-disable"
   ],
   "hidden": [],
