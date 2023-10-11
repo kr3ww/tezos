@@ -257,36 +257,6 @@ let assert_ticks_advanced ?block sc_rollup_client prev_ticks =
     ~error_msg:"Tick counter did not advance (%L > %R)" ;
   Lwt.return_unit
 
-(* Send a deposit into the rollup. *)
-let test_deposit ~client ~sc_rollup_node ~sc_rollup_client ~sc_rollup_address
-    ~mint_and_deposit_contract ~ticket_content ~amount level tz1_address =
-  let*! prev_state_hash = Sc_rollup_client.state_hash ~hooks sc_rollup_client in
-  let* () =
-    (* Internal message through forwarder *)
-    let arg =
-      sf
-        {|Pair (Pair %S "%s") (Pair %d "%s")|}
-        sc_rollup_address
-        tz1_address
-        amount
-        ticket_content
-    in
-    Client.transfer
-      client
-      ~hooks
-      ~amount:Tez.zero
-      ~giver:Constant.bootstrap1.alias
-      ~receiver:mint_and_deposit_contract
-      ~arg
-      ~burn_cap:(Tez.of_int 1000)
-  in
-  let* () = Client.bake_for_and_wait client in
-  let* _ =
-    Sc_rollup_node.wait_for_level ~timeout:30. sc_rollup_node (level + 1)
-  in
-  let* () = assert_state_changed sc_rollup_client prev_state_hash in
-  Lwt.return @@ (level + 1)
-
 let rec bake_until cond client sc_rollup_node =
   let* stop = cond client in
   if stop then unit
@@ -388,40 +358,32 @@ let tx_kernel_e2e setup protocol =
     ~error_msg:"Current level has moved past origination level (%L = %R)" ;
 
   (* Originate a contract that will mint and transfer tickets to the tx kernel. *)
-  (* Originate forwarder contract to send internal messages to rollup *)
-  let* _, mint_and_deposit_contract =
-    Client.originate_contract_at (* ~alias:"rollup_deposit" *)
-      ~amount:Tez.zero
-      ~src:Constant.bootstrap1.alias
-      ~init:"Unit"
-      ~burn_cap:Tez.(of_int 1)
-      client
-      ["mini_scenarios"; "smart_rollup_mint_and_deposit_ticket"]
-      protocol
+  let* mint_and_deposit_contract =
+    Tezt_tx_kernel.Contracts.prepare_mint_and_deposit_contract client protocol
   in
-  let* () = Client.bake_for_and_wait client in
-  Log.info
-    "The mint and deposit contract %s was successfully originated"
-    mint_and_deposit_contract ;
   let level = init_level + 1 in
 
   (* gen two tz1 accounts *)
   let pkh1, pk1, sk1 = Tezos_crypto.Signature.Ed25519.generate_key () in
   let pkh2, pk2, sk2 = Tezos_crypto.Signature.Ed25519.generate_key () in
   let ticket_content = "Hello, Ticket!" in
+  let ticketer =
+    Tezos_protocol_alpha.Protocol.Contract_hash.to_b58check
+      mint_and_deposit_contract
+  in
+
   (* Deposit *)
-  let* level =
-    test_deposit
-      ~client
-      ~sc_rollup_node
-      ~sc_rollup_client
+  let* () =
+    Tezt_tx_kernel.Contracts.deposit_string_tickets
+      client
+      ~mint_and_deposit_contract:ticketer
       ~sc_rollup_address
-      ~mint_and_deposit_contract
+      ~destination_l2_addr:
+        (Tezos_crypto.Signature.Ed25519.Public_key_hash.to_b58check pkh1)
       ~ticket_content
       ~amount:450
-      level
-    @@ Tezos_crypto.Signature.Ed25519.Public_key_hash.to_b58check pkh1
   in
+  let level = level + 1 in
 
   (* Construct transfer *)
   let sc_rollup_hash =
@@ -435,7 +397,7 @@ let tx_kernel_e2e setup protocol =
            ~signer:(Public_key pk1)
            ~signer_secret_key:sk1
            ~destination:pkh2
-           ~ticketer:mint_and_deposit_contract
+           ~ticketer
            ~ticket_content
            ~amount:60
       |> add_transfer
@@ -443,7 +405,7 @@ let tx_kernel_e2e setup protocol =
            ~signer:(Public_key pk2)
            ~signer_secret_key:sk2
            ~destination:pkh1
-           ~ticketer:mint_and_deposit_contract
+           ~ticketer
            ~ticket_content
            ~amount:10
       |> make_encoded_batch ~wrap_with:(`External_message_frame sc_rollup_hash)
@@ -478,7 +440,7 @@ let tx_kernel_e2e setup protocol =
            ~signer_secret_key:sk1
            ~destination:receive_tickets_contract
            ~entrypoint:"receive_tickets"
-           ~ticketer:mint_and_deposit_contract
+           ~ticketer
            ~ticket_content
            ~amount:220
       |> add_withdraw
@@ -487,7 +449,7 @@ let tx_kernel_e2e setup protocol =
            ~signer_secret_key:sk2
            ~destination:receive_tickets_contract
            ~entrypoint:"receive_tickets"
-           ~ticketer:mint_and_deposit_contract
+           ~ticketer
            ~ticket_content
            ~amount:40
       |> make_encoded_batch ~wrap_with:(`External_message_frame sc_rollup_hash)
@@ -540,7 +502,7 @@ let tx_kernel_e2e setup protocol =
     let destination = Contract_hash.to_b58check receive_tickets_contract in
     let ticketer =
       Alpha_context.(
-        mint_and_deposit_contract |> Contract.of_b58check |> Result.get_ok
+        Contract.Originated mint_and_deposit_contract
         |> Data_encoding.(Binary.to_string_exn Contract.encoding)
         |> hex_encode)
     in
