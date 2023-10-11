@@ -30,7 +30,7 @@
    Invocation:   dune exec tezt/tests/main.exe -- --file tx_sc_rollup.ml
 
    Tests in this file originate tx kernel rollup
-   from tx-kernel.wasm file using reveal_installer and DAC.
+   from tx_kernel.wasm file using reveal_installer and DAC.
 *)
 
 open Base
@@ -496,7 +496,7 @@ let tx_kernel_e2e setup protocol =
     Sc_rollup_client.outbox ~outbox_level:withdrawal_level sc_rollup_client
   in
   Log.info "Outbox at level %d is %s" withdrawal_level @@ JSON.encode outbox ;
-  let execute ~message_index ~amount =
+  let execute_outbox_proof ~message_index ~amount =
     let outbox_level = withdrawal_level in
     let open Tezos_protocol_alpha.Protocol in
     let destination = Contract_hash.to_b58check receive_tickets_contract in
@@ -544,8 +544,8 @@ let tx_kernel_e2e setup protocol =
         Client.bake_for_and_wait client
     | _ -> failwith "Unexpected error during proof generation"
   in
-  let* () = execute ~message_index:0 ~amount:220 in
-  let* () = execute ~message_index:1 ~amount:40 in
+  let* () = execute_outbox_proof ~message_index:0 ~amount:220 in
+  let* () = execute_outbox_proof ~message_index:1 ~amount:40 in
   unit
 
 let register_test ?supports ?(regression = false) ~__FILE__ ~tags ~title f =
