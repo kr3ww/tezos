@@ -1,14 +1,15 @@
 {
   "version": 5,
-  "prev": "c4fda0c06b6567ba5e475b8774fa5673e0460b74",
-  "head": "0a5300307ea8a5ffe043a821cbab1973a2dadf67",
+  "prev": "7b3f588a4632b6d68e233068bcc2630eb92b181a",
+  "head": "f4fb643cda1debd9119d2e423790bae56715b21f",
   "applied": [
     "tx-batch-encoding",
     "tx-tezt",
-    "tx-withdrawal",
+    "tx-withdrawal"
+  ],
+  "unapplied": [
     "nix-disable"
   ],
-  "unapplied": [],
   "hidden": [],
   "patches": {
     "nix-disable": {
