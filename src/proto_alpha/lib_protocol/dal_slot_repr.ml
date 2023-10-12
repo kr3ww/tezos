@@ -783,7 +783,7 @@ module History = struct
          indices. *)
       let rec aux indices slots =
         match (indices, slots) with
-        | _, [] -> List.map mk_unpublished indices |> ok
+        | _, [] -> List.map mk_unpublished indices |> return
         | [], _s :: _ -> tzfail Add_element_in_slots_skip_list_violates_ordering
         | i :: indices', (s, publisher, status) :: slots' ->
             if I.(i = s.Header.id.index) then
@@ -803,10 +803,10 @@ module History = struct
                       total_shards;
                     })
               in
-              content :: res |> ok
+              content :: res |> return
             else if I.(i < s.Header.id.index) then
               let* res = aux indices' slots in
-              mk_unpublished i :: res |> ok
+              mk_unpublished i :: res |> return
             else
               (* i > s.Header.id.index *)
               tzfail Add_element_in_slots_skip_list_violates_ordering
