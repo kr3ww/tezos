@@ -1,6 +1,6 @@
-Bottom: fb5c67f1a4b322bdc0cd557fd0a05e6b08e66e4e
-Top:    8d7fbab792ac6c349ff2ebc2f85008777fbfbdda
+Bottom: f61def39fece7178fd2b2853f5dbdfcbc15d6eca
+Top:    c4d0d9e2224474877476e4ff529c0e1628e5c711
 Author: Emma Turner <emma.turner@trili.tech>
-Date:   2023-10-10 12:52:46 +0100
+Date:   2023-10-13 11:05:35 +0100
 
 Tezt/Tx_kernel: fix operation batch encoding
