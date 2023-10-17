@@ -141,28 +141,38 @@ let updates_of_key_values ctxt ~key_type ~value_type key_values =
   let open Lwt_result_wrap_syntax in
   List.fold_right_es
     (fun (key, value) (kvs, ctxt) ->
-      let*@ key_hash, ctxt =
-        Script_ir_translator.hash_comparable_data ctxt key_type key
-      in
-      let*?@ key, ctxt =
+      let*?@ key_hash_and_key, ctxt =
         Gas_monad.run ctxt
-        @@ Script_ir_unparser.unparse_comparable_data
-             Script_ir_unparser.Readable
-             key_type
-             key
+        @@
+        let open Gas_monad.Syntax in
+        let* key_hash =
+          Script_ir_translator.hash_comparable_data key_type key
+        in
+        let+ key =
+          Script_ir_unparser.unparse_comparable_data
+            Script_ir_unparser.Readable
+            key_type
+            key
+        in
+        (key_hash, key)
       in
-      let*?@ key in
+      let*?@ key_hash, key = key_hash_and_key in
       let* value, ctxt =
         match value with
         | None -> return (None, ctxt)
         | Some value ->
-            let*@ value_node, ctxt =
-              Script_ir_translator.unparse_data
-                ctxt
-                Script_ir_unparser.Readable
-                value_type
-                value
+            let elab_conf =
+              Script_ir_translator_config.make ~legacy:true ctxt
             in
+            let*?@ value_node, ctxt =
+              Gas_monad.run ctxt
+              @@ Script_ir_translator.unparse_data
+                   ~elab_conf
+                   Script_ir_unparser.Readable
+                   value_type
+                   value
+            in
+            let*?@ value_node in
             return (Some value_node, ctxt)
       in
       return ({Big_map.key; key_hash; value} :: kvs, ctxt))
@@ -394,13 +404,16 @@ let originate block ~sender ~baker ~script ~storage ~forges_tickets =
 
 let transfer_operation ctxt ~sender ~destination ~arg_type ~arg =
   let open Lwt_result_wrap_syntax in
-  let*@ params_node, ctxt =
-    Script_ir_translator.unparse_data
-      ctxt
-      Script_ir_unparser.Readable
-      arg_type
-      arg
+  let elab_conf = Script_ir_translator_config.make ~legacy:true ctxt in
+  let*?@ params_node, ctxt =
+    Gas_monad.run ctxt
+    @@ Script_ir_translator.unparse_data
+         ~elab_conf
+         Script_ir_unparser.Readable
+         arg_type
+         arg
   in
+  let*?@ params_node in
   return
     ( Internal_operation
         {

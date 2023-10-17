@@ -70,13 +70,16 @@ let string_list_of_ex_tickets ctxt tickets =
   let accum (xs, ctxt)
       (Ticket_scanner.Ex_ticket
         (cty, {Script_typed_ir.ticketer; contents; amount})) =
-    let*@ x, ctxt =
-      Script_ir_translator.unparse_data
-        ctxt
-        Script_ir_unparser.Readable
-        cty
-        contents
+    let elab_conf = Script_ir_translator_config.make ~legacy:true ctxt in
+    let*?@ x, ctxt =
+      Gas_monad.run ctxt
+      @@ Script_ir_translator.unparse_data
+           ~elab_conf
+           Script_ir_unparser.Readable
+           cty
+           contents
     in
+    let*?@ x in
     let content =
       Format.kasprintf Fun.id "%a" Michelson_v1_printer.print_expr x
     in
@@ -199,12 +202,13 @@ let tickets_from_big_map_ref ~pre_populated value_exp =
     let* updates, ctxt =
       List.fold_left_es
         (fun (kvs, ctxt) (key, value) ->
-          let*@ key_hash, ctxt =
-            Script_ir_translator.hash_comparable_data
-              ctxt
-              Script_typed_ir.int_t
-              (Script_int.of_int key)
+          let*?@ key_hash, ctxt =
+            Gas_monad.run ctxt
+            @@ Script_ir_translator.hash_comparable_data
+                 Script_typed_ir.int_t
+                 (Script_int.of_int key)
           in
+          let*?@ key_hash in
           return
             ( {
                 Big_map.key = Expr.from_string @@ string_of_int key;

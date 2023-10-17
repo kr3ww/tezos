@@ -155,31 +155,25 @@ let check_comparable :
         let t = Script_ir_unparser.serialize_ty_for_error ty in
         tzfail (Comparable_type_expected (loc, t))
 
-let pack_node unparsed ctxt =
-  let bytes =
-    Data_encoding.(
-      Binary.to_bytes_exn (tup2 (Fixed.string Plain 1) expr_encoding))
-      ("\x05", unparsed)
-  in
-  (bytes, ctxt)
+let pack_node unparsed =
+  Data_encoding.(
+    Binary.to_bytes_exn (tup2 (Fixed.string Plain 1) expr_encoding))
+    ("\x05", unparsed)
 
-let pack_comparable_data ctxt ty data =
-  let open Lwt_result_syntax in
-  let*? unparsed, ctxt =
-    Gas_monad.run ctxt @@ unparse_comparable_data Optimized_legacy ty data
-  in
-  let*? unparsed in
-  return (pack_node unparsed ctxt)
+let pack_comparable_data ty data =
+  let open Gas_monad.Syntax in
+  let+ unparsed = unparse_comparable_data Optimized_legacy ty data in
+  pack_node unparsed
 
 let hash_bytes bytes =
   let open Gas_monad.Syntax in
   let+$ () = Michelson_v1_gas.Cost_of.Interpreter.blake2b bytes in
   Script_expr_hash.(hash_bytes [bytes])
 
-let hash_comparable_data ctxt ty data =
-  let open Lwt_result_syntax in
-  let* bytes, ctxt = pack_comparable_data ctxt ty data in
-  Lwt.return @@ Gas_monad.run_pure ctxt @@ hash_bytes bytes
+let hash_comparable_data ty data =
+  let open Gas_monad.Syntax in
+  let* bytes = pack_comparable_data ty data in
+  hash_bytes bytes
 
 (* ---- Tickets ------------------------------------------------------------ *)
 
@@ -4473,9 +4467,6 @@ module type GAS_MONAD = sig
     entrypoint:Entrypoint.t ->
     ('arg typed_contract, error trace) t
 
-  val hash_comparable_data :
-    'a comparable_ty -> 'a -> (Script_expr_hash.t, error trace) t
-
   val big_map_exists : Big_map.Id.t -> ((expr * expr) option, error trace) t
 
   val sapling_state_from_id : Sapling.Id.t -> (Sapling.state, error trace) t
@@ -4503,9 +4494,6 @@ struct
   (* Only used to parse the "contract" type, which is not packable *)
   let parse_contract_data ~stack_depth:_ _loc _ty _dest ~entrypoint:_ =
     assert false
-
-  (* Only used to parse the "big_map" type, which is not packable *)
-  let hash_comparable_data _ty _x = assert false
 
   (* Only used to parse the "big_map" type, which is not packable *)
   let big_map_exists _id = assert false
@@ -4571,8 +4559,6 @@ struct
       parse_contract_data ctxt ~stack_depth loc ty addr ~entrypoint
     in
     (res, ctxt)
-
-  let hash_comparable_data ty x ctxt = hash_comparable_data ctxt ty x
 
   let big_map_exists id ctxt =
     let open Lwt_result_syntax in
@@ -4795,7 +4781,9 @@ module Data_parser (M : GAS_MONAD) = struct
                   else error_unexpected_annot loc annot
                 in
                 let* k = non_terminal_recursion key_type k in
-                let* key_hash = hash_comparable_data key_type k in
+                let* key_hash =
+                  from_gas_monad @@ hash_comparable_data key_type k
+                in
                 let* v = non_terminal_recursion value_type v in
                 let* () =
                   match last_key with
@@ -5127,8 +5115,8 @@ let view_size view =
   node_size view.view_code ++ node_size view.input_ty
   ++ node_size view.output_ty
 
-let code_size ctxt code views =
-  let open Result_syntax in
+let code_size code views =
+  let open Gas_monad.Syntax in
   let open Script_typed_ir_size in
   let views_size = Script_map.fold (fun _ v s -> view_size v ++ s) views zero in
   (* The size of the storage_type and the arg_type is counted by
@@ -5139,8 +5127,13 @@ let code_size ctxt code views =
      [node_size] (for efficiency).
      This is safe, as we already pay gas proportional to [views_size] and
      [ir_size] during their typechecking. *)
-  let+ ctxt = Gas.consume ctxt (Script_typed_ir_size_costs.nodes_cost ~nodes) in
-  (code_size, ctxt)
+  let+$ () = Script_typed_ir_size_costs.nodes_cost ~nodes in
+  code_size
+
+let force_decode ~consume_deserialization_gas lexpr =
+  let open Gas_monad.Syntax in
+  let*$ () = Script.force_decode_cost ~consume_deserialization_gas lexpr in
+  Gas_monad.of_result @@ Script.force_decode_unaccounted lexpr
 
 let parse_code :
     unparse_code_rec:Script_ir_unparser.unparse_code_rec ->
@@ -5151,11 +5144,10 @@ let parse_code :
   let open Lwt_result_syntax in
   fun ~unparse_code_rec ~elab_conf ctxt ~code ->
     let*? code, ctxt =
-      Script.force_decode_in_context
-        ~consume_deserialization_gas:When_needed
-        ctxt
-        code
+      Gas_monad.run ctxt
+      @@ force_decode ~consume_deserialization_gas:When_needed code
     in
+    let*? code in
     let legacy = elab_conf.legacy in
     let* ctxt, code = Global_constants_storage.expand ctxt code in
     let*? res, ctxt =
@@ -5165,79 +5157,68 @@ let parse_code :
       let* {arg_type; storage_type; code_field; views} = parse_toplevel code in
       let arg_type_loc = location arg_type in
       let storage_type_loc = location storage_type in
-      let* arg_type =
+      let* (Ex_parameter_ty_and_entrypoints {arg_type; entrypoints}) =
         Gas_monad.record_trace_eval ~error_details:(Informative ()) (fun () ->
             Ill_formed_type (Some "parameter", code, arg_type_loc))
         @@ parse_parameter_ty_and_entrypoints ~stack_depth:0 ~legacy arg_type
       in
-      let+ storage_type =
+      let* (Ex_ty storage_type) =
         Gas_monad.record_trace_eval ~error_details:(Informative ()) (fun () ->
             Ill_formed_type (Some "storage", code, storage_type_loc))
         @@ parse_storage_ty ~stack_depth:0 ~legacy storage_type
       in
-      (arg_type, storage_type, code_field, views, storage_type_loc)
+      let*? (Ty_ex_c arg_type_full) =
+        pair_t storage_type_loc arg_type storage_type
+      in
+      let*? (Ty_ex_c ret_type_full) =
+        pair_t storage_type_loc list_operation_t storage_type
+      in
+      let* kdescr =
+        Gas_monad.record_trace_eval ~error_details:(Informative ()) (fun () ->
+            Ill_typed_contract (code, []))
+        @@ parse_kdescr
+             ~unparse_code_rec
+             ~parse_packable_data:{parse_packable_data}
+             Tc_context.(
+               toplevel ~storage_type ~param_type:arg_type ~entrypoints)
+             ~elab_conf
+             ~stack_depth:0
+             arg_type_full
+             ret_type_full
+             code_field
+      in
+      let code = Lam (kdescr, code_field) in
+      let+ code_size = code_size code views in
+      Ex_code
+        (Code {code; arg_type; storage_type; views; entrypoints; code_size})
     in
-    let*? ( Ex_parameter_ty_and_entrypoints {arg_type; entrypoints},
-            Ex_ty storage_type,
-            code_field,
-            views,
-            storage_type_loc ) =
-      res
-    in
-    let*? (Ty_ex_c arg_type_full) =
-      pair_t storage_type_loc arg_type storage_type
-    in
-    let*? (Ty_ex_c ret_type_full) =
-      pair_t storage_type_loc list_operation_t storage_type
-    in
-    let*? kdescr, ctxt =
-      Gas_monad.run ctxt
-      @@ parse_kdescr
-           ~unparse_code_rec
-           ~parse_packable_data:{parse_packable_data}
-           Tc_context.(toplevel ~storage_type ~param_type:arg_type ~entrypoints)
-           ~elab_conf
-           ~stack_depth:0
-           arg_type_full
-           ret_type_full
-           code_field
-    in
-    let*? kdescr = record_trace (Ill_typed_contract (code, [])) kdescr in
-    let code = Lam (kdescr, code_field) in
-    let*? code_size, ctxt = code_size ctxt code views in
-    return
-      ( Ex_code
-          (Code {code; arg_type; storage_type; views; entrypoints; code_size}),
-        ctxt )
+    let*? res in
+    return (res, ctxt)
 
 let parse_storage :
     unparse_code_rec:Script_ir_unparser.unparse_code_rec ->
     elab_conf:elab_conf ->
-    context ->
     allow_forged:bool ->
     ('storage, _) ty ->
     storage:lazy_expr ->
-    ('storage * context) tzresult Lwt.t =
-  let open Lwt_result_syntax in
-  fun ~unparse_code_rec ~elab_conf ctxt ~allow_forged storage_type ~storage ->
-    let*? storage, ctxt =
-      Script.force_decode_in_context
-        ~consume_deserialization_gas:When_needed
-        ctxt
-        storage
+    ('storage, error trace) Gas_monad.t =
+  let open Gas_monad.Syntax in
+  fun ~unparse_code_rec ~elab_conf ~allow_forged storage_type ~storage ->
+    let* storage =
+      force_decode ~consume_deserialization_gas:When_needed storage
     in
-    trace_eval
+    Gas_monad.record_trace_eval
+      ~error_details:(Informative ())
       (fun () ->
         let storage_type = serialize_ty_for_error storage_type in
         Ill_typed_data (None, storage, storage_type))
-      (parse_data
+      (parse_packable_data
          ~unparse_code_rec
          ~elab_conf
          ~stack_depth:0
          ~allow_forged
          storage_type
-         (root storage)
-         ctxt)
+         (root storage))
 
 let parse_script :
     unparse_code_rec:Script_ir_unparser.unparse_code_rec ->
@@ -5254,27 +5235,29 @@ let parse_script :
            ctxt ) =
       parse_code ~unparse_code_rec ~elab_conf ctxt ~code
     in
-    let+ storage, ctxt =
-      parse_storage
-        ~unparse_code_rec
-        ~elab_conf
-        ctxt
-        ~allow_forged:allow_forged_in_storage
-        storage_type
-        ~storage
+    let*? storage, ctxt =
+      Gas_monad.run ctxt
+      @@ parse_storage
+           ~unparse_code_rec
+           ~elab_conf
+           ~allow_forged:allow_forged_in_storage
+           storage_type
+           ~storage
     in
-    ( Ex_script
-        (Script
-           {
-             code_size;
-             code;
-             arg_type;
-             storage;
-             storage_type;
-             views;
-             entrypoints;
-           }),
-      ctxt )
+    let*? storage in
+    return
+      ( Ex_script
+          (Script
+             {
+               code_size;
+               code;
+               arg_type;
+               storage;
+               storage_type;
+               views;
+               entrypoints;
+             }),
+        ctxt )
 
 type typechecked_code_internal =
   | Typechecked_code_internal : {
@@ -5459,21 +5442,23 @@ let parse_and_unparse_script_unaccounted ctxt ~legacy ~allow_forged_in_storage
     typecheck_code ~unparse_code_rec ~legacy ~show_types:false ctxt code
   in
   let elab_conf = Script_ir_translator_config.make ~legacy ctxt in
-  let* storage, ctxt =
-    parse_storage
-      ~unparse_code_rec
-      ~elab_conf
-      ctxt
-      ~allow_forged:allow_forged_in_storage
-      storage_type
-      ~storage
-  in
-  let*? code =
+  let*? code, storage =
     Gas_monad.run_unaccounted
-    @@ unparse_code ~stack_depth:0 ~elab_conf mode code_field
-  in
-  let* storage, ctxt =
-    unparse_data ctxt ~stack_depth:0 mode storage_type storage
+    @@
+    let open Gas_monad.Syntax in
+    let* storage =
+      parse_storage
+        ~unparse_code_rec
+        ~elab_conf
+        ~allow_forged:allow_forged_in_storage
+        storage_type
+        ~storage
+    in
+    let* code = unparse_code ~stack_depth:0 ~elab_conf mode code_field in
+    let+ storage =
+      unparse_data ~stack_depth:0 ~elab_conf mode storage_type storage
+    in
+    (code, storage)
   in
   let loc = Micheline.dummy_location in
   let* arg_type, storage_type, views, ctxt =
@@ -5548,18 +5533,18 @@ let parse_and_unparse_script_unaccounted ctxt ~legacy ~allow_forged_in_storage
     ( {code = lazy_expr (strip_locations code); storage = lazy_expr storage},
       ctxt )
 
-let pack_data_with_mode ctxt ty data ~mode =
-  let open Lwt_result_syntax in
-  let+ unparsed, ctxt = unparse_data ~stack_depth:0 ctxt mode ty data in
-  pack_node unparsed ctxt
+let pack_data_with_mode ~elab_conf ty data ~mode =
+  let open Gas_monad.Syntax in
+  let+ unparsed = unparse_data ~stack_depth:0 ~elab_conf mode ty data in
+  pack_node unparsed
 
-let hash_data ctxt ty data =
-  let open Lwt_result_syntax in
-  let* bytes, ctxt = pack_data_with_mode ctxt ty data ~mode:Optimized_legacy in
-  Lwt.return @@ Gas_monad.run_pure ctxt @@ hash_bytes bytes
+let hash_data ~elab_conf ty data =
+  let open Gas_monad.Syntax in
+  let* bytes = pack_data_with_mode ~elab_conf ty data ~mode:Optimized_legacy in
+  hash_bytes bytes
 
-let pack_data ctxt ty data =
-  pack_data_with_mode ctxt ty data ~mode:Optimized_legacy
+let pack_data ~elab_conf ty data =
+  pack_data_with_mode ~elab_conf ty data ~mode:Optimized_legacy
 
 (* ---------------- Lazy storage---------------------------------------------*)
 
@@ -5608,21 +5593,26 @@ let diff_of_big_map ctxt mode ~temporary ~ids_to_copy
     List.fold_left_es
       (fun (acc, ctxt) (key_hash, key, value) ->
         let*? ctxt = Gas.consume ctxt Typecheck_costs.parse_instr_cycle in
-        let*? key, ctxt =
-          Gas_monad.run ctxt @@ unparse_comparable_data mode key_type key
+        let elab_conf = Script_ir_translator_config.make ~legacy:true ctxt in
+        let*? key_value, ctxt =
+          Gas_monad.run ctxt
+          @@
+          let open Gas_monad.Syntax in
+          let* key = unparse_comparable_data mode key_type key in
+          let+ value =
+            match value with
+            | None -> return None
+            | Some x ->
+                let+ node =
+                  unparse_data ~stack_depth:0 ~elab_conf mode value_type x
+                in
+                Some node
+          in
+          (key, value)
         in
-        let*? key in
-        let+ value, ctxt =
-          match value with
-          | None -> return (None, ctxt)
-          | Some x ->
-              let+ node, ctxt =
-                unparse_data ~stack_depth:0 ctxt mode value_type x
-              in
-              (Some node, ctxt)
-        in
+        let*? key, value = key_value in
         let diff_item = Big_map.{key; key_hash; value} in
-        (diff_item :: acc, ctxt))
+        return (diff_item :: acc, ctxt))
       ([], ctxt)
       (List.rev pairs)
   in
@@ -6018,8 +6008,8 @@ let parse_views ~elab_conf ctxt ty views =
 let parse_code ~elab_conf ctxt ~code =
   parse_code ~unparse_code_rec ~elab_conf ctxt ~code
 
-let parse_storage ~elab_conf ctxt ~allow_forged ty ~storage =
-  parse_storage ~unparse_code_rec ~elab_conf ctxt ~allow_forged ty ~storage
+let parse_storage ~elab_conf ~allow_forged ty ~storage =
+  parse_storage ~unparse_code_rec ~elab_conf ~allow_forged ty ~storage
 
 let parse_script ~elab_conf ctxt ~allow_forged_in_storage script =
   parse_script ~unparse_code_rec ~elab_conf ctxt ~allow_forged_in_storage script
@@ -6070,7 +6060,7 @@ let parse_packable_data ~elab_conf ty t =
     ty
     t
 
-let unparse_data = unparse_data ~stack_depth:0
+let unparse_data ~elab_conf = unparse_data ~stack_depth:0 ~elab_conf
 
 let unparse_code ctxt mode code =
   let open Lwt_result_syntax in

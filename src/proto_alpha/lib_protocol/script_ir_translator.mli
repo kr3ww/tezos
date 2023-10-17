@@ -194,11 +194,11 @@ val parse_packable_data :
 
 (* Unparsing an IR-typed data back into a Micheline node data *)
 val unparse_data :
-  context ->
+  elab_conf:Script_ir_translator_config.elab_config ->
   Script_ir_unparser.unparsing_mode ->
   ('a, _) Script_typed_ir.ty ->
   'a ->
-  (Script.expr * context) tzresult Lwt.t
+  (Script.expr, error trace) Gas_monad.t
 
 val unparse_code :
   context ->
@@ -345,11 +345,10 @@ val parse_code :
 
 val parse_storage :
   elab_conf:Script_ir_translator_config.elab_config ->
-  context ->
   allow_forged:bool ->
   ('storage, _) Script_typed_ir.ty ->
   storage:Script.lazy_expr ->
-  ('storage * context) tzresult Lwt.t
+  ('storage, error trace) Gas_monad.t
 
 (** Combines [parse_code] and [parse_storage] *)
 val parse_script :
@@ -411,22 +410,21 @@ val list_entrypoints_uncarbonated :
   * (ex_ty * Script.node) Entrypoint.Map.t
 
 val pack_data :
-  context ->
+  elab_conf:Script_ir_translator_config.elab_config ->
   ('a, _) Script_typed_ir.ty ->
   'a ->
-  (bytes * context) tzresult Lwt.t
+  (bytes, error trace) Gas_monad.t
 
 val hash_comparable_data :
-  context ->
   'a Script_typed_ir.comparable_ty ->
   'a ->
-  (Script_expr_hash.t * context) tzresult Lwt.t
+  (Script_expr_hash.t, error trace) Gas_monad.t
 
 val hash_data :
-  context ->
+  elab_conf:Script_ir_translator_config.elab_config ->
   ('a, _) Script_typed_ir.ty ->
   'a ->
-  (Script_expr_hash.t * context) tzresult Lwt.t
+  (Script_expr_hash.t, error trace) Gas_monad.t
 
 type lazy_storage_ids
 
@@ -475,14 +473,12 @@ val get_single_sapling_state :
   'a ->
   (Sapling.Id.t option * context) tzresult
 
-(** [code_size ctxt code views] returns an overapproximation of the size of
-    the in-memory representation of [code] and [views] in bytes in the
-    context [ctxt]. *)
+(** [code_size code views] returns an overapproximation of the size of
+    the in-memory representation of [code] and [views] in bytes. *)
 val code_size :
-  context ->
   ('a, 'b) Script_typed_ir.lambda ->
   Script_typed_ir.view_map ->
-  (Cache_memory_helpers.sint * context) tzresult
+  (Cache_memory_helpers.sint, error trace) Gas_monad.t
 
 (** [script_size script] returns an overapproximation of the size of
     the in-memory representation of [script] in bytes as well as the cost
