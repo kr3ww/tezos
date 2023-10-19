@@ -4151,7 +4151,7 @@ let bailout_mode_fail_operator_no_stake_scenario_2 ~kind =
       variant = None;
       tags = ["mode"; "bailout"];
       description =
-        "rollup node in bailout fails operator has no stake - scenario 2";
+        "rollup node in bailout recovers bond when starting if no commitment staked";
     }
     ~commitment_period
     ~challenge_window
