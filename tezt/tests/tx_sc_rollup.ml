@@ -497,27 +497,32 @@ let tx_kernel_e2e setup protocol =
     Sc_rollup_client.outbox ~outbox_level:withdrawal_level sc_rollup_client
   in
   Log.info "Outbox is %s" @@ JSON.encode outbox ;
-  let* proof =
-    let message_index = 0 in
+  let execute_outbox_proof ~message_index =
     let outbox_level = withdrawal_level in
-    Sc_rollup_client.outbox_proof sc_rollup_client ~message_index ~outbox_level
-  in
-  let Sc_rollup_client.{commitment_hash; proof} =
+    let* proof =
+      Sc_rollup_client.outbox_proof
+        sc_rollup_client
+        ~message_index
+        ~outbox_level
+    in
     match proof with
-    | Some p -> p
-    | None -> failwith "Unexpected error during proof generation"
+    | Some {commitment_hash; proof} ->
+        let*! () =
+          Client.Sc_rollup.execute_outbox_message
+            ~hooks
+            ~burn_cap:(Tez.of_int 10)
+            ~rollup:sc_rollup_address
+            ~src:Constant.bootstrap1.alias
+            ~commitment_hash
+            ~proof
+            client
+        in
+        Client.bake_for_and_wait client
+    | _ -> failwith "Unexpected error during proof generation"
   in
-  let*! () =
-    Client.Sc_rollup.execute_outbox_message
-      ~hooks
-      ~burn_cap:(Tez.of_int 10)
-      ~rollup:sc_rollup_address
-      ~src:Constant.bootstrap1.alias
-      ~commitment_hash
-      ~proof
-      client
-  in
-  Client.bake_for_and_wait client
+  let* () = execute_outbox_proof ~message_index:0 in
+  let* () = execute_outbox_proof ~message_index:1 in
+  unit
 
 let register_test ?supports ?(regression = false) ~__FILE__ ~tags ~title f =
   let tags = "tx_sc_rollup" :: tags in
