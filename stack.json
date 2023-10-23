@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "a47299aab4450bdfa833967925bb6c64bf045fb8",
-  "head": "c05fbaab70397e02e35bd1a1bfc570f3f4c2740d",
+  "prev": "5c84d0c7a23eb276b6180791c78a74926b2c0a2e",
+  "head": "12391248250e2c4a35d0fc5ee72b2969a9b094d7",
   "applied": [
     "tx-batch-encoding",
-    "tx-tezt"
+    "tx-tezt",
+    "tx-contract-hooks"
   ],
   "unapplied": [
     "tx-withdrawal",
@@ -17,6 +18,9 @@
     },
     "tx-batch-encoding": {
       "oid": "5d12b5ef5ac35a59177f745de250385f3b71c237"
+    },
+    "tx-contract-hooks": {
+      "oid": "12391248250e2c4a35d0fc5ee72b2969a9b094d7"
     },
     "tx-tezt": {
       "oid": "c05fbaab70397e02e35bd1a1bfc570f3f4c2740d"
