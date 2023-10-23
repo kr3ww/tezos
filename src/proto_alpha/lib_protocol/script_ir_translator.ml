@@ -190,11 +190,10 @@ let check_dupable_comparable_ty : type a. a comparable_ty -> unit = function
   | Pair_t _ | Or_t _ | Option_t _ ->
       ()
 
-let check_dupable_ty ctxt loc ty =
-  let open Result_syntax in
-  let rec aux : type a ac. location -> (a, ac) ty -> (unit, error) Gas_monad.t =
-   fun loc ty ->
-    let open Gas_monad.Syntax in
+let rec check_dupable_ty :
+    type a ac. location -> (a, ac) ty -> (unit, error trace) Gas_monad.t =
+  let open Gas_monad.Syntax in
+  fun loc ty ->
     let*$ () = Typecheck_costs.check_dupable_cycle in
     match ty with
     | Unit_t -> return_unit
@@ -221,13 +220,13 @@ let check_dupable_ty ctxt loc ty =
     | Sapling_transaction_deprecated_t _ -> return_unit
     | Chest_t -> return_unit
     | Chest_key_t -> return_unit
-    | Ticket_t _ -> fail @@ Unexpected_ticket loc
+    | Ticket_t _ -> tzfail @@ Unexpected_ticket loc
     | Pair_t (ty_a, ty_b, _, _) ->
-        let* () = aux loc ty_a in
-        aux loc ty_b
+        let* () = check_dupable_ty loc ty_a in
+        check_dupable_ty loc ty_b
     | Or_t (ty_a, ty_b, _, _) ->
-        let* () = aux loc ty_a in
-        aux loc ty_b
+        let* () = check_dupable_ty loc ty_a in
+        check_dupable_ty loc ty_b
     | Lambda_t (_, _, _) ->
         (*
         Lambda are dupable as long as:
@@ -238,21 +237,17 @@ let check_dupable_ty ctxt loc ty =
             Hence non-dupable should imply non-packable.
       *)
         return_unit
-    | Option_t (ty, _, _) -> aux loc ty
-    | List_t (ty, _) -> aux loc ty
+    | Option_t (ty, _, _) -> check_dupable_ty loc ty
+    | List_t (ty, _) -> check_dupable_ty loc ty
     | Set_t (key_ty, _) ->
         let () = check_dupable_comparable_ty key_ty in
         return_unit
     | Map_t (key_ty, val_ty, _) ->
         let () = check_dupable_comparable_ty key_ty in
-        aux loc val_ty
+        check_dupable_ty loc val_ty
     | Big_map_t (key_ty, val_ty, _) ->
         let () = check_dupable_comparable_ty key_ty in
-        aux loc val_ty
-  in
-  let gas = aux loc ty in
-  let* res, ctxt = Gas_monad.run ctxt gas in
-  match res with Ok () -> return ctxt | Error e -> tzfail e
+        check_dupable_ty loc val_ty
 
 let type_metadata_eq :
     type error_trace.
@@ -451,23 +446,23 @@ let ty_eq :
 let rec stack_eq :
     type ta tb ts tu.
     Script.location ->
-    context ->
     int ->
     (ta, ts) stack_ty ->
     (tb, tu) stack_ty ->
-    (((ta, ts) stack_ty, (tb, tu) stack_ty) eq * context) tzresult =
-  let open Result_syntax in
-  fun loc ctxt lvl stack1 stack2 ->
+    (((ta, ts) stack_ty, (tb, tu) stack_ty) eq, error trace) Gas_monad.t =
+  let open Gas_monad.Syntax in
+  fun loc lvl stack1 stack2 ->
     match (stack1, stack2) with
-    | Bot_t, Bot_t -> return (Eq, ctxt)
+    | Bot_t, Bot_t -> return Eq
     | Item_t (ty1, rest1), Item_t (ty2, rest2) ->
-        let* eq, ctxt =
-          Gas_monad.run ctxt @@ ty_eq ~error_details:(Informative loc) ty1 ty2
-          |> record_trace (Bad_stack_item lvl)
+        let* Eq =
+          let error_details = Informative loc in
+          ty_eq ~error_details ty1 ty2
+          |> Gas_monad.record_trace_eval ~error_details (fun _loc ->
+                 Bad_stack_item lvl)
         in
-        let* Eq = eq in
-        let+ Eq, ctxt = stack_eq loc ctxt (lvl + 1) rest1 rest2 in
-        ((Eq : ((ta, ts) stack_ty, (tb, tu) stack_ty) eq), ctxt)
+        let+ Eq = stack_eq loc (lvl + 1) rest1 rest2 in
+        (Eq : ((ta, ts) stack_ty, (tb, tu) stack_ty) eq)
     | _, _ -> tzfail Bad_stack_length
 
 (* ---- Type checker results -------------------------------------------------*)
@@ -490,32 +485,32 @@ type ('a, 's, 'b, 'u, 'c, 'v) branch = {
 
 let merge_branches :
     type a s b u c v.
-    context ->
     Script.location ->
     (a, s) judgement ->
     (b, u) judgement ->
     (a, s, b, u, c, v) branch ->
-    ((c, v) judgement * context) tzresult =
-  let open Result_syntax in
-  fun ctxt loc btr bfr {branch} ->
+    ((c, v) judgement, error trace) Gas_monad.t =
+  let open Gas_monad.Syntax in
+  fun loc btr bfr {branch} ->
     match (btr, bfr) with
     | Typed ({aft = aftbt; _} as dbt), Typed ({aft = aftbf; _} as dbf) ->
         let unmatched_branches () =
-          let aftbt = serialize_stack_for_error ctxt aftbt in
-          let aftbf = serialize_stack_for_error ctxt aftbf in
+          let aftbt = serialize_stack_for_error aftbt in
+          let aftbf = serialize_stack_for_error aftbf in
           Unmatched_branches (loc, aftbt, aftbf)
         in
-        record_trace_eval
+        Gas_monad.record_trace_eval
+          ~error_details:(Informative ())
           unmatched_branches
-          (let+ Eq, ctxt = stack_eq loc ctxt 1 aftbt aftbf in
-           (Typed (branch dbt dbf), ctxt))
+          (let+ Eq = stack_eq loc 1 aftbt aftbf in
+           Typed (branch dbt dbf))
     | Failed {descr = descrt}, Failed {descr = descrf} ->
         let descr ret = branch (descrt ret) (descrf ret) in
-        return (Failed {descr}, ctxt)
+        return (Failed {descr})
     | Typed dbt, Failed {descr = descrf} ->
-        return (Typed (branch dbt (descrf dbt.aft)), ctxt)
+        return (Typed (branch dbt (descrf dbt.aft)))
     | Failed {descr = descrt}, Typed dbf ->
-        return (Typed (branch (descrt dbf.aft) dbf), ctxt)
+        return (Typed (branch (descrt dbf.aft) dbf))
 
 let parse_memo_size (n : (location, _) Micheline.node) :
     Sapling.Memo_size.t tzresult =
@@ -1148,7 +1143,6 @@ type (_, _, _) dug_proof_argument =
 type (_, _) dipn_proof_argument =
   | Dipn_proof_argument :
       ('fa, 'fs, 'fb, 'fu, 'a, 's, 'b, 'u) stack_prefix_preservation_witness
-      * context
       * ('fa, 'fs, 'fb, 'fu) descr
       * ('b, 'u) stack_ty
       -> ('a, 's) dipn_proof_argument
@@ -1216,7 +1210,6 @@ let rec make_comb_get_proof_argument :
 
 let rec make_comb_set_proof_argument :
     type value valuec before beforec a s.
-    context ->
     (a, s) stack_ty ->
     location ->
     int ->
@@ -1224,7 +1217,7 @@ let rec make_comb_set_proof_argument :
     (before, beforec) ty ->
     (value, before) comb_set_proof_argument tzresult =
   let open Result_syntax in
-  fun ctxt stack_ty loc n value_ty ty ->
+  fun stack_ty loc n value_ty ty ->
     match (n, ty) with
     | 0, _ -> return (Comb_set_proof_argument (Comb_set_zero, value_ty))
     | 1, Pair_t (_hd_ty, tl_ty, _, _) ->
@@ -1232,13 +1225,13 @@ let rec make_comb_set_proof_argument :
         Comb_set_proof_argument (Comb_set_one, after_ty)
     | n, Pair_t (hd_ty, tl_ty, _, _) ->
         let* (Comb_set_proof_argument (comb_set_left_witness, tl_ty')) =
-          make_comb_set_proof_argument ctxt stack_ty loc (n - 2) value_ty tl_ty
+          make_comb_set_proof_argument stack_ty loc (n - 2) value_ty tl_ty
         in
         let+ (Ty_ex_c after_ty) = pair_t loc hd_ty tl_ty' in
         Comb_set_proof_argument
           (Comb_set_plus_two comb_set_left_witness, after_ty)
     | _ ->
-        let whole_stack = serialize_stack_for_error ctxt stack_ty in
+        let whole_stack = serialize_stack_for_error stack_ty in
         tzfail (Bad_stack (loc, I_UPDATE, 2, whole_stack))
 
 type 'a ex_ty_cstr =
@@ -1920,8 +1913,9 @@ let comb_witness1 : type t tc. (t, tc) ty -> (t, unit -> unit) comb_witness =
   | Pair_t _ -> Comb_Pair Comb_Any
   | _ -> Comb_Any
 
-let parse_view_name ctxt : Script.node -> (Script_string.t * context) tzresult =
-  let open Result_syntax in
+let parse_view_name : Script.node -> (Script_string.t, error trace) Gas_monad.t
+    =
+  let open Gas_monad.Syntax in
   function
   | String (loc, v) as expr ->
       (* The limitation of length of string is same as entrypoint *)
@@ -1932,22 +1926,25 @@ let parse_view_name ctxt : Script.node -> (Script_string.t * context) tzresult =
           else if Script_ir_annot.is_allowed_char v.[i] then check_char (i - 1)
           else tzfail (Bad_view_name loc)
         in
-        let* ctxt = Gas.consume ctxt (Typecheck_costs.check_printable v) in
-        record_trace
-          (Invalid_syntactic_constant
-             ( loc,
-               strip_locations expr,
-               "string [a-zA-Z0-9_.%@] and the maximum string length of 31 \
-                characters" ))
+        let*$ () = Typecheck_costs.check_printable v in
+        Gas_monad.record_trace_eval
+          ~error_details:(Informative ())
+          (fun () ->
+            Invalid_syntactic_constant
+              ( loc,
+                strip_locations expr,
+                "string [a-zA-Z0-9_.%@] and the maximum string length of 31 \
+                 characters" ))
           (let* v = check_char (String.length v - 1) in
-           let+ s = Script_string.of_string v in
-           (s, ctxt))
+           let+? s = Script_string.of_string v in
+           s)
   | expr -> tzfail @@ Invalid_kind (location expr, [String_kind], kind expr)
 
-let parse_toplevel : context -> Script.expr -> (toplevel * context) tzresult =
-  let open Result_syntax in
-  fun ctxt toplevel ->
-    record_trace (Ill_typed_contract (toplevel, []))
+let parse_toplevel : Script.expr -> (toplevel, error trace) Gas_monad.t =
+  let open Gas_monad.Syntax in
+  fun toplevel ->
+    Gas_monad.record_trace_eval ~error_details:(Informative ()) (fun () ->
+        Ill_typed_contract (toplevel, []))
     @@
     match root toplevel with
     | Int (loc, _) -> tzfail (Invalid_kind (loc, [Seq_kind], Int_kind))
@@ -1955,9 +1952,9 @@ let parse_toplevel : context -> Script.expr -> (toplevel * context) tzresult =
     | Bytes (loc, _) -> tzfail (Invalid_kind (loc, [Seq_kind], Bytes_kind))
     | Prim (loc, _, _, _) -> tzfail (Invalid_kind (loc, [Seq_kind], Prim_kind))
     | Seq (_, fields) -> (
-        let rec find_fields ctxt p s c views fields =
+        let rec find_fields p s c views fields =
           match fields with
-          | [] -> return (ctxt, (p, s, c, views))
+          | [] -> return (p, s, c, views)
           | Int (loc, _) :: _ ->
               tzfail (Invalid_kind (loc, [Prim_kind], Int_kind))
           | String (loc, _) :: _ ->
@@ -1968,26 +1965,24 @@ let parse_toplevel : context -> Script.expr -> (toplevel * context) tzresult =
               tzfail (Invalid_kind (loc, [Prim_kind], Seq_kind))
           | Prim (loc, K_parameter, [arg], annot) :: rest -> (
               match p with
-              | None -> find_fields ctxt (Some (arg, loc, annot)) s c views rest
+              | None -> find_fields (Some (arg, loc, annot)) s c views rest
               | Some _ -> tzfail (Duplicate_field (loc, K_parameter)))
           | Prim (loc, K_storage, [arg], annot) :: rest -> (
               match s with
-              | None -> find_fields ctxt p (Some (arg, loc, annot)) c views rest
+              | None -> find_fields p (Some (arg, loc, annot)) c views rest
               | Some _ -> tzfail (Duplicate_field (loc, K_storage)))
           | Prim (loc, K_code, [arg], annot) :: rest -> (
               match c with
-              | None -> find_fields ctxt p s (Some (arg, loc, annot)) views rest
+              | None -> find_fields p s (Some (arg, loc, annot)) views rest
               | Some _ -> tzfail (Duplicate_field (loc, K_code)))
           | Prim (loc, ((K_parameter | K_storage | K_code) as name), args, _)
             :: _ ->
               tzfail (Invalid_arity (loc, name, 1, List.length args))
           | Prim (loc, K_view, [name; input_ty; output_ty; view_code], _)
             :: rest ->
-              let* str, ctxt = parse_view_name ctxt name in
-              let* ctxt =
-                Gas.consume
-                  ctxt
-                  (Michelson_v1_gas.Cost_of.Interpreter.view_update str views)
+              let* str = parse_view_name name in
+              let*$ () =
+                Michelson_v1_gas.Cost_of.Interpreter.view_update str views
               in
               if Script_map.mem str views then tzfail (Duplicated_view_name loc)
               else
@@ -1997,15 +1992,15 @@ let parse_toplevel : context -> Script.expr -> (toplevel * context) tzresult =
                     (Some {input_ty; output_ty; view_code})
                     views
                 in
-                find_fields ctxt p s c views' rest
+                find_fields p s c views' rest
           | Prim (loc, K_view, args, _) :: _ ->
               tzfail (Invalid_arity (loc, K_view, 4, List.length args))
           | Prim (loc, name, _, _) :: _ ->
               let allowed = [K_parameter; K_storage; K_code; K_view] in
               tzfail (Invalid_primitive (loc, allowed, name))
         in
-        let* ctxt, toplevel =
-          find_fields ctxt None None None (Script_map.empty string_t) fields
+        let* toplevel =
+          find_fields None None None (Script_map.empty string_t) fields
         in
         match toplevel with
         | None, _, _, _ -> tzfail (Missing_field K_parameter)
@@ -2015,10 +2010,10 @@ let parse_toplevel : context -> Script.expr -> (toplevel * context) tzresult =
             Some (s, sloc, sannot),
             Some (c, cloc, cannot),
             views ) ->
-            let* () = Script_ir_annot.error_unexpected_annot ploc pannot in
-            let* () = Script_ir_annot.error_unexpected_annot cloc cannot in
-            let+ () = Script_ir_annot.error_unexpected_annot sloc sannot in
-            ({code_field = c; arg_type = p; views; storage_type = s}, ctxt))
+            let*? () = Script_ir_annot.error_unexpected_annot ploc pannot in
+            let*? () = Script_ir_annot.error_unexpected_annot cloc cannot in
+            let+? () = Script_ir_annot.error_unexpected_annot sloc sannot in
+            {code_field = c; arg_type = p; views; storage_type = s})
 
 (* Normalize lambdas during parsing *)
 
@@ -2237,8 +2232,8 @@ let rec parse_data :
   | Address_t, expr ->
       traced_from_gas_monad ctxt
       @@ parse_address
-           ~sc_rollup_enable:(Constants.sc_rollup_enable ctxt)
-           ~zk_rollup_enable:(Constants.zk_rollup_enable ctxt)
+           ~sc_rollup_enable:elab_conf.sc_rollup_enable
+           ~zk_rollup_enable:elab_conf.zk_rollup_enable
            expr
   | Contract_t (arg_ty, _), expr ->
       traced
@@ -2551,9 +2546,9 @@ and parse_view :
             ctxt )
     | Typed ({loc; aft; _} as descr) -> (
         let ill_type_view stack_ty loc =
-          let actual = serialize_stack_for_error ctxt stack_ty in
+          let actual = serialize_stack_for_error stack_ty in
           let expected_stack = Item_t (output_ty, Bot_t) in
-          let expected = serialize_stack_for_error ctxt expected_stack in
+          let expected = serialize_stack_for_error expected_stack in
           Ill_typed_view {loc; actual; expected}
         in
         let open Result_syntax in
@@ -2631,7 +2626,7 @@ and parse_kdescr :
           Gas_monad.run ctxt
           @@ Gas_monad.record_trace_eval ~error_details (fun loc ->
                  let ret = serialize_ty_for_error ret in
-                 let stack_ty = serialize_stack_for_error ctxt stack_ty in
+                 let stack_ty = serialize_stack_for_error stack_ty in
                  Bad_return (loc, stack_ty, ret))
           @@ ty_eq ~error_details ty ret
         in
@@ -2639,9 +2634,9 @@ and parse_kdescr :
         return
           ( (close_descr descr : (arg, end_of_stack, ret, end_of_stack) kdescr),
             ctxt )
-    | Typed {loc; aft = stack_ty; _}, ctxt ->
+    | Typed {loc; aft = stack_ty; _}, _ctxt ->
         let ret = serialize_ty_for_error ret in
-        let stack_ty = serialize_stack_for_error ctxt stack_ty in
+        let stack_ty = serialize_stack_for_error stack_ty in
         tzfail @@ Bad_return (loc, stack_ty, ret)
     | Failed {descr}, ctxt ->
         return
@@ -2690,7 +2685,7 @@ and parse_lam_rec :
           Gas_monad.run ctxt
           @@ Gas_monad.record_trace_eval ~error_details (fun loc ->
                  let ret = serialize_ty_for_error ret in
-                 let stack_ty = serialize_stack_for_error ctxt stack_ty in
+                 let stack_ty = serialize_stack_for_error stack_ty in
                  Bad_return (loc, stack_ty, ret))
           @@ ty_eq ~error_details ty ret
         in
@@ -2710,9 +2705,9 @@ and parse_lam_rec :
         ctxt
         closed_descr
         script_instr
-  | Typed {loc; aft = stack_ty; _}, ctxt ->
+  | Typed {loc; aft = stack_ty; _}, _ctxt ->
       let ret = serialize_ty_for_error ret in
-      let stack_ty = serialize_stack_for_error ctxt stack_ty in
+      let stack_ty = serialize_stack_for_error stack_ty in
       tzfail @@ Bad_return (loc, stack_ty, ret)
   | Failed {descr}, ctxt ->
       (normalized_lam_rec [@ocaml.tailcall])
@@ -2747,7 +2742,7 @@ and parse_instr :
       loc name n m : ((a, b) eq * context) tzresult =
     let open Result_syntax in
     record_trace_eval (fun () ->
-        let stack_ty = serialize_stack_for_error ctxt stack_ty in
+        let stack_ty = serialize_stack_for_error stack_ty in
         Bad_stack (loc, name, m, stack_ty))
     @@ record_trace
          (Bad_stack_item n)
@@ -2789,8 +2784,8 @@ and parse_instr :
         script_instr
         stack_ty
   in
-  let bad_stack_error ctxt loc prim relevant_stack_portion =
-    let whole_stack = serialize_stack_for_error ctxt stack_ty in
+  let bad_stack_error loc prim relevant_stack_portion =
+    let whole_stack = serialize_stack_for_error stack_ty in
     Result_syntax.tzfail
       (Bad_stack (loc, prim, relevant_stack_portion, whole_stack))
   in
@@ -2817,7 +2812,7 @@ and parse_instr :
               in
               Dropn_proof_argument (KPrefix (loc, a, n'), stack_after_drops)
           | _, _ ->
-              let whole_stack = serialize_stack_for_error ctxt whole_stack in
+              let whole_stack = serialize_stack_for_error whole_stack in
               tzfail (Bad_stack (loc, I_DROP, whole_n, whole_stack))
       in
       let*? () = error_unexpected_annot loc result_annot in
@@ -2832,12 +2827,13 @@ and parse_instr :
       tzfail (Invalid_arity (loc, I_DROP, 1, List.length l))
   | Prim (loc, I_DUP, [], annot), (Item_t (v, _) as stack) ->
       let*? () = check_var_annot loc annot in
-      let*? ctxt =
+      let*? res, ctxt = Gas_monad.run ctxt @@ check_dupable_ty loc v in
+      let*? () =
         record_trace_eval
           (fun () ->
             let t = serialize_ty_for_error v in
             Non_dupable_type (loc, t))
-          (check_dupable_ty ctxt loc v)
+          res
       in
       let dup = {apply = (fun k -> IDup (loc, k))} in
       typed ctxt loc dup (Item_t (v, stack))
@@ -2857,7 +2853,7 @@ and parse_instr :
                 make_proof_argument (n - 1) tl_ty
               in
               Dup_n_proof_argument (Dup_n_succ dup_n_witness, b_ty)
-          | _ -> bad_stack_error ctxt loc I_DUP 1
+          | _ -> bad_stack_error loc I_DUP 1
       in
       let*? n = parse_uint10 n in
       let*? ctxt = Gas.consume ctxt (Typecheck_costs.proof_argument n) in
@@ -2867,12 +2863,13 @@ and parse_instr :
       let*? (Dup_n_proof_argument (witness, after_ty)) =
         record_trace (Dup_n_bad_stack loc) (make_proof_argument n stack_ty)
       in
-      let*? ctxt =
+      let*? res, ctxt = Gas_monad.run ctxt (check_dupable_ty loc after_ty) in
+      let*? () =
         record_trace_eval
           (fun () ->
             let t = serialize_ty_for_error after_ty in
             Non_dupable_type (loc, t))
-          (check_dupable_ty ctxt loc after_ty)
+          res
       in
       let dupn = {apply = (fun k -> IDup_n (loc, n, witness, k))} in
       typed ctxt loc dupn (Item_t (after_ty, stack_ty))
@@ -2891,7 +2888,7 @@ and parse_instr :
               in
               Dig_proof_argument (KPrefix (loc, v, n'), x, Item_t (v, aft'))
           | _, _ ->
-              let whole_stack = serialize_stack_for_error ctxt stack in
+              let whole_stack = serialize_stack_for_error stack in
               tzfail (Bad_stack (loc, I_DIG, 3, whole_stack))
       in
       let*? n = parse_uint10 n in
@@ -2908,14 +2905,14 @@ and parse_instr :
       let*? () = error_unexpected_annot loc result_annot in
       match make_dug_proof_argument loc whole_n x whole_stack with
       | None ->
-          let whole_stack = serialize_stack_for_error ctxt whole_stack in
+          let whole_stack = serialize_stack_for_error whole_stack in
           tzfail (Bad_stack (loc, I_DUG, whole_n, whole_stack))
       | Some (Dug_proof_argument (n', aft)) ->
           let dug = {apply = (fun k -> IDug (loc, whole_n, n', k))} in
           typed ctxt loc dug aft)
   | Prim (loc, I_DUG, [_], result_annot), stack ->
       let*? () = error_unexpected_annot loc result_annot in
-      let stack = serialize_stack_for_error ctxt stack in
+      let stack = serialize_stack_for_error stack in
       tzfail (Bad_stack (loc, I_DUG, 1, stack))
   | Prim (loc, I_DUG, (([] | _ :: _ :: _) as l), _), _ ->
       tzfail (Invalid_arity (loc, I_DUG, 1, List.length l))
@@ -2976,19 +2973,22 @@ and parse_instr :
       match judgement with
       | Typed ({loc; aft = Item_t (ret, aft_rest); _} as kibody) ->
           let invalid_map_body () =
-            let aft = serialize_stack_for_error ctxt kibody.aft in
+            let aft = serialize_stack_for_error kibody.aft in
             Invalid_map_body (loc, aft)
           in
           record_trace_eval
             invalid_map_body
-            (let* Eq, ctxt = stack_eq loc ctxt 1 aft_rest rest in
+            (let* eq, ctxt =
+               Gas_monad.run ctxt @@ stack_eq loc 1 aft_rest rest
+             in
+             let* Eq = eq in
              let* opt_ty = option_t loc ret in
              let final_stack = Item_t (opt_ty, rest) in
              let body = kibody.instr.apply (IHalt loc) in
              let apply k = IOpt_map {loc; body; k} in
              typed_no_lwt ctxt loc {apply} final_stack)
       | Typed {aft = Bot_t; _} ->
-          let aft = serialize_stack_for_error ctxt Bot_t in
+          let aft = serialize_stack_for_error Bot_t in
           tzfail (Invalid_map_body (loc, aft))
       | Failed _ -> tzfail (Invalid_map_block_fail loc))
   | ( Prim (loc, I_IF_NONE, [bt; bf], annot),
@@ -3012,7 +3012,11 @@ and parse_instr :
         in
         {loc; instr = ifnone; bef; aft = ibt.aft}
       in
-      Lwt.return @@ merge_branches ctxt loc btr bfr {branch}
+      let*? res, ctxt =
+        Gas_monad.run ctxt @@ merge_branches loc btr bfr {branch}
+      in
+      let*? res in
+      return (res, ctxt)
   (* pairs *)
   | Prim (loc, I_PAIR, [], annot), Item_t (a, Item_t (b, rest)) ->
       let*? () = check_constr_annot loc annot in
@@ -3036,7 +3040,7 @@ and parse_instr :
               let+ (Ty_ex_c pair_t) = pair_t loc a_ty b_ty in
               Comb_proof_argument
                 (Comb_succ comb_witness, Item_t (pair_t, tl_ty'))
-          | _ -> bad_stack_error ctxt loc I_PAIR 1
+          | _ -> bad_stack_error loc I_PAIR 1
       in
       let*? n = parse_uint10 n in
       let*? ctxt = Gas.consume ctxt (Typecheck_costs.proof_argument n) in
@@ -3063,7 +3067,7 @@ and parse_instr :
               in
               Uncomb_proof_argument
                 (Uncomb_succ uncomb_witness, Item_t (a_ty, after_ty))
-          | _ -> bad_stack_error ctxt loc I_UNPAIR 1
+          | _ -> bad_stack_error loc I_UNPAIR 1
       in
       let*? n = parse_uint10 n in
       let*? ctxt = Gas.consume ctxt (Typecheck_costs.proof_argument n) in
@@ -3081,7 +3085,7 @@ and parse_instr :
       let*? ctxt = Gas.consume ctxt (Typecheck_costs.proof_argument n) in
       match make_comb_get_proof_argument n comb_ty with
       | None ->
-          let whole_stack = serialize_stack_for_error ctxt stack_ty in
+          let whole_stack = serialize_stack_for_error stack_ty in
           tzfail (Bad_stack (loc, I_GET, 1, whole_stack))
       | Some (Comb_get_proof_argument (witness, ty')) ->
           let after_stack_ty = Item_t (ty', rest_ty) in
@@ -3093,7 +3097,7 @@ and parse_instr :
       let*? n = parse_uint11 n in
       let*? ctxt = Gas.consume ctxt (Typecheck_costs.proof_argument n) in
       let*? (Comb_set_proof_argument (witness, after_ty)) =
-        make_comb_set_proof_argument ctxt stack_ty loc n value_ty comb_ty
+        make_comb_set_proof_argument stack_ty loc n value_ty comb_ty
       in
       let after_stack_ty = Item_t (after_ty, rest_ty) in
       let comb_set = {apply = (fun k -> IComb_set (loc, n, witness, k))} in
@@ -3157,7 +3161,11 @@ and parse_instr :
         in
         {loc; instr; bef; aft = ibt.aft}
       in
-      Lwt.return @@ merge_branches ctxt loc btr bfr {branch}
+      let*? res, ctxt =
+        Gas_monad.run ctxt @@ merge_branches loc btr bfr {branch}
+      in
+      let*? res in
+      return (res, ctxt)
   (* lists *)
   | Prim (loc, I_NIL, [t], annot), stack ->
       let*? t, ctxt =
@@ -3198,7 +3206,11 @@ and parse_instr :
         in
         {loc; instr; bef; aft = ibt.aft}
       in
-      Lwt.return @@ merge_branches ctxt loc btr bfr {branch}
+      let*? res, ctxt =
+        Gas_monad.run ctxt @@ merge_branches loc btr bfr {branch}
+      in
+      let*? res in
+      return (res, ctxt)
   | Prim (loc, I_SIZE, [], annot), Item_t (List_t _, rest) ->
       let*? () = check_var_type_annot loc annot in
       let list_size = {apply = (fun k -> IList_size (loc, k))} in
@@ -3220,12 +3232,15 @@ and parse_instr :
       match judgement with
       | Typed ({aft = Item_t (ret, rest) as aft; _} as kibody) ->
           let invalid_map_body () =
-            let aft = serialize_stack_for_error ctxt aft in
+            let aft = serialize_stack_for_error aft in
             Invalid_map_body (loc, aft)
           in
           record_trace_eval
             invalid_map_body
-            (let* Eq, ctxt = stack_eq loc ctxt 1 rest starting_rest in
+            (let* eq, ctxt =
+               Gas_monad.run ctxt @@ stack_eq loc 1 rest starting_rest
+             in
+             let* Eq = eq in
              let hloc = loc in
              let ibody = kibody.instr.apply (IHalt hloc) in
              let* ty = list_t loc ret in
@@ -3238,7 +3253,7 @@ and parse_instr :
              let stack = Item_t (ty, rest) in
              typed_no_lwt ctxt loc list_map stack)
       | Typed {aft; _} ->
-          let aft = serialize_stack_for_error ctxt aft in
+          let aft = serialize_stack_for_error aft in
           tzfail (Invalid_map_body (loc, aft))
       | Failed _ -> tzfail (Invalid_map_block_fail loc))
   | Prim (loc, I_ITER, [body], annot), Item_t (List_t (elt, _), rest) -> (
@@ -3262,13 +3277,14 @@ and parse_instr :
       match judgement with
       | Typed ({aft; _} as ibody) ->
           let invalid_iter_body () =
-            let aft = serialize_stack_for_error ctxt ibody.aft in
-            let rest = serialize_stack_for_error ctxt rest in
+            let aft = serialize_stack_for_error ibody.aft in
+            let rest = serialize_stack_for_error rest in
             Invalid_iter_body (loc, rest, aft)
           in
           record_trace_eval
             invalid_iter_body
-            (let* Eq, ctxt = stack_eq loc ctxt 1 aft rest in
+            (let* eq, ctxt = Gas_monad.run ctxt @@ stack_eq loc 1 aft rest in
+             let* Eq = eq in
              typed_no_lwt ctxt loc (mk_list_iter ibody) rest)
       | Failed {descr} -> typed_no_lwt ctxt loc (mk_list_iter (descr rest)) rest
       )
@@ -3304,13 +3320,14 @@ and parse_instr :
       match judgement with
       | Typed ({aft; _} as ibody) ->
           let invalid_iter_body () =
-            let aft = serialize_stack_for_error ctxt ibody.aft in
-            let rest = serialize_stack_for_error ctxt rest in
+            let aft = serialize_stack_for_error ibody.aft in
+            let rest = serialize_stack_for_error rest in
             Invalid_iter_body (loc, rest, aft)
           in
           record_trace_eval
             invalid_iter_body
-            (let* Eq, ctxt = stack_eq loc ctxt 1 aft rest in
+            (let* eq, ctxt = Gas_monad.run ctxt @@ stack_eq loc 1 aft rest in
+             let* Eq = eq in
              typed_no_lwt ctxt loc (mk_iset_iter ibody) rest)
       | Failed {descr} -> typed_no_lwt ctxt loc (mk_iset_iter (descr rest)) rest
       )
@@ -3361,12 +3378,15 @@ and parse_instr :
       match judgement with
       | Typed ({aft = Item_t (ret, rest) as aft; _} as ibody) ->
           let invalid_map_body () =
-            let aft = serialize_stack_for_error ctxt aft in
+            let aft = serialize_stack_for_error aft in
             Invalid_map_body (loc, aft)
           in
           record_trace_eval
             invalid_map_body
-            (let* Eq, ctxt = stack_eq loc ctxt 1 rest starting_rest in
+            (let* eq, ctxt =
+               Gas_monad.run ctxt @@ stack_eq loc 1 rest starting_rest
+             in
+             let* Eq = eq in
              let* ty = map_t loc kt ret in
              let instr =
                {
@@ -3380,7 +3400,7 @@ and parse_instr :
              let stack = Item_t (ty, rest) in
              typed_no_lwt ctxt loc instr stack)
       | Typed {aft; _} ->
-          let aft = serialize_stack_for_error ctxt aft in
+          let aft = serialize_stack_for_error aft in
           tzfail (Invalid_map_body (loc, aft))
       | Failed _ -> tzfail (Invalid_map_block_fail loc))
   | Prim (loc, I_ITER, [body], annot), Item_t (Map_t (key, element_ty, _), rest)
@@ -3406,13 +3426,14 @@ and parse_instr :
       match judgement with
       | Typed ({aft; _} as ibody) ->
           let invalid_iter_body () =
-            let aft = serialize_stack_for_error ctxt ibody.aft in
-            let rest = serialize_stack_for_error ctxt rest in
+            let aft = serialize_stack_for_error ibody.aft in
+            let rest = serialize_stack_for_error rest in
             Invalid_iter_body (loc, rest, aft)
           in
           record_trace_eval
             invalid_iter_body
-            (let* Eq, ctxt = stack_eq loc ctxt 1 aft rest in
+            (let* eq, ctxt = Gas_monad.run ctxt @@ stack_eq loc 1 aft rest in
+             let* Eq = eq in
              typed_no_lwt ctxt loc (make_instr ibody) rest)
       | Failed {descr} -> typed_no_lwt ctxt loc (make_instr (descr rest)) rest)
   | Prim (loc, I_MEM, [], annot), Item_t (vk, Item_t (Map_t (k, _, _), rest)) ->
@@ -3598,7 +3619,11 @@ and parse_instr :
         in
         {loc; instr; bef; aft = ibt.aft}
       in
-      Lwt.return @@ merge_branches ctxt loc btr bfr {branch}
+      let*? res, ctxt =
+        Gas_monad.run ctxt @@ merge_branches loc btr bfr {branch}
+      in
+      let*? res in
+      return (res, ctxt)
   | Prim (loc, I_LOOP, [body], annot), (Item_t (Bool_t, rest) as stack) -> (
       let*? () = check_kind [Seq_kind] body in
       let*? () = error_unexpected_annot loc annot in
@@ -3609,13 +3634,16 @@ and parse_instr :
       match judgement with
       | Typed ibody ->
           let unmatched_branches () =
-            let aft = serialize_stack_for_error ctxt ibody.aft in
-            let stack = serialize_stack_for_error ctxt stack in
+            let aft = serialize_stack_for_error ibody.aft in
+            let stack = serialize_stack_for_error stack in
             Unmatched_branches (loc, aft, stack)
           in
           record_trace_eval
             unmatched_branches
-            (let* Eq, ctxt = stack_eq loc ctxt 1 ibody.aft stack in
+            (let* eq, ctxt =
+               Gas_monad.run ctxt @@ stack_eq loc 1 ibody.aft stack
+             in
+             let* Eq = eq in
              let instr =
                {
                  apply =
@@ -3651,13 +3679,16 @@ and parse_instr :
       match judgement with
       | Typed ibody ->
           let unmatched_branches () =
-            let aft = serialize_stack_for_error ctxt ibody.aft in
-            let stack = serialize_stack_for_error ctxt stack in
+            let aft = serialize_stack_for_error ibody.aft in
+            let stack = serialize_stack_for_error stack in
             Unmatched_branches (loc, aft, stack)
           in
           record_trace_eval
             unmatched_branches
-            (let* Eq, ctxt = stack_eq loc ctxt 1 ibody.aft stack in
+            (let* eq, ctxt =
+               Gas_monad.run ctxt @@ stack_eq loc 1 ibody.aft stack
+             in
+             let* Eq = eq in
              let instr =
                {
                  apply =
@@ -3793,8 +3824,11 @@ and parse_instr :
       let*? ctxt = Gas.consume ctxt (Typecheck_costs.proof_argument n) in
       let rec make_proof_argument :
           type a s.
-          int -> (a, s) stack_ty -> (a, s) dipn_proof_argument tzresult Lwt.t =
-       fun n stk ->
+          int ->
+          (a, s) stack_ty ->
+          context ->
+          ((a, s) dipn_proof_argument * context) tzresult Lwt.t =
+       fun n stk ctxt ->
         match (Compare.Int.(n = 0), stk) with
         | true, rest -> (
             let* judgement, ctxt =
@@ -3803,22 +3837,23 @@ and parse_instr :
             match judgement with
             | Typed descr ->
                 return
-                  (Dipn_proof_argument (KRest, ctxt, descr, descr.aft)
-                    : (a, s) dipn_proof_argument)
+                  ( (Dipn_proof_argument (KRest, descr, descr.aft)
+                      : (a, s) dipn_proof_argument),
+                    ctxt )
             | Failed _ -> tzfail (Fail_not_in_tail_position loc))
         | false, Item_t (v, rest) ->
-            let+ (Dipn_proof_argument (n', ctxt, descr, aft')) =
-              make_proof_argument (n - 1) rest
+            let+ Dipn_proof_argument (n', descr, aft'), ctxt =
+              make_proof_argument (n - 1) rest ctxt
             in
             let w = KPrefix (loc, v, n') in
-            Dipn_proof_argument (w, ctxt, descr, Item_t (v, aft'))
+            (Dipn_proof_argument (w, descr, Item_t (v, aft')), ctxt)
         | _, _ ->
-            let whole_stack = serialize_stack_for_error ctxt stack in
+            let whole_stack = serialize_stack_for_error stack in
             tzfail (Bad_stack (loc, I_DIP, 1, whole_stack))
       in
       let*? () = error_unexpected_annot loc result_annot in
-      let* (Dipn_proof_argument (n', ctxt, descr, aft)) =
-        make_proof_argument n stack
+      let* Dipn_proof_argument (n', descr, aft), ctxt =
+        make_proof_argument n stack ctxt
       in
       let b = descr.instr.apply (IHalt descr.loc) in
       let res = {apply = (fun k -> IDipn (loc, n, n', b, k))} in
@@ -4262,7 +4297,8 @@ and parse_instr :
   | ( Prim (loc, I_VIEW, [name; output_ty], annot),
       Item_t (input_ty, Item_t (Address_t, rest)) ) ->
       let output_ty_loc = location output_ty in
-      let*? name, ctxt = parse_view_name ctxt name in
+      let*? name, ctxt = Gas_monad.run ctxt @@ parse_view_name name in
+      let*? name in
       let*? output_ty, ctxt =
         Gas_monad.run ctxt
         @@ parse_view_output_ty ~stack_depth:0 ~legacy output_ty
@@ -4315,13 +4351,13 @@ and parse_instr :
          contracts but then we throw away the typed version, except for the
          storage type which is kept for efficiency in the ticket scanner. *)
       let canonical_code = Micheline.strip_locations code in
-      let*? {arg_type; storage_type; code_field; views}, ctxt =
-        parse_toplevel ctxt canonical_code
-      in
       let*? res, ctxt =
         Gas_monad.run ctxt
         @@
         let open Gas_monad.Syntax in
+        let* {arg_type; storage_type; code_field; views} =
+          parse_toplevel canonical_code
+        in
         let error_details = Informative () in
         let* arg_type =
           Gas_monad.record_trace_eval ~error_details (fun () ->
@@ -4341,10 +4377,12 @@ and parse_instr :
                ~legacy
                storage_type
         in
-        (arg_type, storage_type)
+        (arg_type, storage_type, code_field, views)
       in
       let*? ( Ex_parameter_ty_and_entrypoints {arg_type; entrypoints},
-              Ex_ty storage_type ) =
+              Ex_ty storage_type,
+              code_field,
+              views ) =
         res
       in
       let*? (Ty_ex_c arg_type_full) = pair_t loc arg_type storage_type in
@@ -4747,13 +4785,13 @@ and parse_instr :
       let t = serialize_ty_for_error t in
       tzfail (Undefined_unop (loc, name, t))
   | Prim (loc, ((I_UPDATE | I_SLICE | I_OPEN_CHEST) as name), [], _), stack ->
-      let stack = serialize_stack_for_error ctxt stack in
+      let stack = serialize_stack_for_error stack in
       tzfail (Bad_stack (loc, name, 3, stack))
   | Prim (loc, I_CREATE_CONTRACT, _, _), stack ->
-      let stack = serialize_stack_for_error ctxt stack in
+      let stack = serialize_stack_for_error stack in
       tzfail (Bad_stack (loc, I_CREATE_CONTRACT, 7, stack))
   | Prim (loc, I_TRANSFER_TOKENS, [], _), stack ->
-      let stack = serialize_stack_for_error ctxt stack in
+      let stack = serialize_stack_for_error stack in
       tzfail (Bad_stack (loc, I_TRANSFER_TOKENS, 4, stack))
   | ( Prim
         ( loc,
@@ -4768,7 +4806,7 @@ and parse_instr :
           _,
           _ ),
       stack ) ->
-      let stack = serialize_stack_for_error ctxt stack in
+      let stack = serialize_stack_for_error stack in
       tzfail (Bad_stack (loc, name, 1, stack))
   | ( Prim
         ( loc,
@@ -4779,7 +4817,7 @@ and parse_instr :
           _,
           _ ),
       stack ) ->
-      let stack = serialize_stack_for_error ctxt stack in
+      let stack = serialize_stack_for_error stack in
       tzfail (Bad_stack (loc, name, 2, stack))
   (* Generic parsing errors *)
   | expr, _ ->
@@ -4981,14 +5019,15 @@ and parse_contract :
                        ctxt
                        code
                    in
-                   (* can only fail because of gas *)
-                   let*? {arg_type; _}, ctxt = parse_toplevel ctxt code in
                    let*? targ, ctxt =
                      Gas_monad.run ctxt
-                     @@ parse_parameter_ty_and_entrypoints
-                          ~stack_depth:(stack_depth + 1)
-                          ~legacy:true
-                          arg_type
+                     @@
+                     let open Gas_monad.Syntax in
+                     let* {arg_type; _} = parse_toplevel code in
+                     parse_parameter_ty_and_entrypoints
+                       ~stack_depth:(stack_depth + 1)
+                       ~legacy:true
+                       arg_type
                    in
                    let*? (Ex_parameter_ty_and_entrypoints
                            {arg_type = targ; entrypoints}) =
@@ -5128,15 +5167,13 @@ let parse_code :
     in
     let legacy = elab_conf.legacy in
     let* ctxt, code = Global_constants_storage.expand ctxt code in
-    let*? {arg_type; storage_type; code_field; views}, ctxt =
-      parse_toplevel ctxt code
-    in
-    let arg_type_loc = location arg_type in
-    let storage_type_loc = location storage_type in
     let*? res, ctxt =
       Gas_monad.run ctxt
       @@
       let open Gas_monad.Syntax in
+      let* {arg_type; storage_type; code_field; views} = parse_toplevel code in
+      let arg_type_loc = location arg_type in
+      let storage_type_loc = location storage_type in
       let* arg_type =
         Gas_monad.record_trace_eval ~error_details:(Informative ()) (fun () ->
             Ill_formed_type (Some "parameter", code, arg_type_loc))
@@ -5147,10 +5184,13 @@ let parse_code :
             Ill_formed_type (Some "storage", code, storage_type_loc))
         @@ parse_storage_ty ~stack_depth:0 ~legacy storage_type
       in
-      (arg_type, storage_type)
+      (arg_type, storage_type, code_field, views, storage_type_loc)
     in
     let*? ( Ex_parameter_ty_and_entrypoints {arg_type; entrypoints},
-            Ex_ty storage_type ) =
+            Ex_ty storage_type,
+            code_field,
+            views,
+            storage_type_loc ) =
       res
     in
     let*? (Ty_ex_c arg_type_full) =
@@ -5267,15 +5307,15 @@ let typecheck_code :
   fun ~unparse_code_rec ~legacy ~show_types ctxt code ->
     (* Constants need to be expanded or [parse_toplevel] may fail. *)
     let* ctxt, code = Global_constants_storage.expand ctxt code in
-    let*? toplevel, ctxt = parse_toplevel ctxt code in
-    let {arg_type; storage_type; code_field; views} = toplevel in
     let type_map = ref [] in
-    let arg_type_loc = location arg_type in
-    let storage_type_loc = location storage_type in
     let*? res, ctxt =
       Gas_monad.run ctxt
       @@
       let open Gas_monad.Syntax in
+      let* toplevel = parse_toplevel code in
+      let {arg_type; storage_type; code_field; views} = toplevel in
+      let arg_type_loc = location arg_type in
+      let storage_type_loc = location storage_type in
       let* arg_type =
         Gas_monad.record_trace_eval ~error_details:(Informative ()) (fun () ->
             Ill_formed_type (Some "parameter", code, arg_type_loc))
@@ -5286,10 +5326,14 @@ let typecheck_code :
             Ill_formed_type (Some "storage", code, storage_type_loc))
         @@ parse_storage_ty ~stack_depth:0 ~legacy storage_type
       in
-      (arg_type, ex_storage_type)
+      (arg_type, ex_storage_type, toplevel, code_field, views, storage_type_loc)
     in
     let*? ( Ex_parameter_ty_and_entrypoints {arg_type; entrypoints},
-            Ex_ty storage_type ) =
+            Ex_ty storage_type,
+            toplevel,
+            code_field,
+            views,
+            storage_type_loc ) =
       res
     in
     let*? (Ty_ex_c arg_type_full) =
@@ -5302,7 +5346,9 @@ let typecheck_code :
       type_map := (loc, (stack_ty_before, stack_ty_after)) :: !type_map
     in
     let type_logger = if show_types then Some type_logger else None in
-    let elab_conf = Script_ir_translator_config.make ~legacy ?type_logger () in
+    let elab_conf =
+      Script_ir_translator_config.make ~legacy ?type_logger ctxt
+    in
     let result =
       parse_kdescr
         ~unparse_code_rec
@@ -5425,7 +5471,7 @@ let parse_and_unparse_script_unaccounted ctxt ~legacy ~allow_forged_in_storage
   let* storage, ctxt =
     parse_storage
       ~unparse_code_rec
-      ~elab_conf:(Script_ir_translator_config.make ~legacy ())
+      ~elab_conf:(Script_ir_translator_config.make ~legacy ctxt)
       ctxt
       ~allow_forged:allow_forged_in_storage
       storage_type
@@ -5963,7 +6009,8 @@ let parse_script ~elab_conf ctxt ~allow_forged_in_storage script =
 
 let parse_comparable_data ?type_logger ctxt ty t =
   parse_data
-    ~elab_conf:Script_ir_translator_config.(make ~legacy:false ?type_logger ())
+    ~elab_conf:
+      Script_ir_translator_config.(make ~legacy:false ?type_logger ctxt)
     ~allow_forged:false
     ctxt
     ty
@@ -6003,7 +6050,9 @@ let parse_contract_data context loc arg_ty contract ~entrypoint =
 let parse_toplevel ctxt toplevel =
   let open Lwt_result_syntax in
   let* ctxt, toplevel = Global_constants_storage.expand ctxt toplevel in
-  Lwt.return @@ parse_toplevel ctxt toplevel
+  let*? toplevel, ctxt = Gas_monad.run ctxt @@ parse_toplevel toplevel in
+  let*? toplevel in
+  return (toplevel, ctxt)
 
 let parse_comparable_ty = parse_comparable_ty ~stack_depth:0
 

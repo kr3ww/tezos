@@ -182,10 +182,7 @@ let rec unparse_stack_uncarbonated :
       let urest = unparse_stack_uncarbonated rest in
       strip_locations uty :: urest
 
-let serialize_stack_for_error ctxt stack_ty =
-  match Gas.level ctxt with
-  | Unaccounted -> unparse_stack_uncarbonated stack_ty
-  | Limited _ -> []
+let serialize_stack_for_error stack_ty = unparse_stack_uncarbonated stack_ty
 
 let unparse_unit ~loc () = Gas_monad.return (Prim (loc, D_Unit, [], []))
 
@@ -777,7 +774,7 @@ module Data_unparser (P : MICHELSON_PARSER) = struct
 
   and unparse_code_rec ctxt ~stack_depth mode code =
     let open Lwt_result_syntax in
-    let elab_conf = Script_ir_translator_config.make ~legacy:true () in
+    let elab_conf = Script_ir_translator_config.make ~legacy:true ctxt in
     let*? ctxt = Gas.consume ctxt Unparse_costs.unparse_instr_cycle in
     let non_terminal_recursion ctxt mode code =
       if Compare.Int.(stack_depth > 10_000) then
