@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "49f26d54d3a8fb17190c4b34eb86de817aecd32b",
-  "head": "094c3191120d2dcfae0103f66dc3dfba352a7288",
+  "prev": "a47299aab4450bdfa833967925bb6c64bf045fb8",
+  "head": "c05fbaab70397e02e35bd1a1bfc570f3f4c2740d",
   "applied": [
     "tx-batch-encoding",
-    "tx-tezt",
-    "refresh-temp"
+    "tx-tezt"
   ],
   "unapplied": [
     "tx-withdrawal",
@@ -16,14 +15,11 @@
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
-    "refresh-temp": {
-      "oid": "094c3191120d2dcfae0103f66dc3dfba352a7288"
-    },
     "tx-batch-encoding": {
       "oid": "5d12b5ef5ac35a59177f745de250385f3b71c237"
     },
     "tx-tezt": {
-      "oid": "2e6589138965ae8ef1b0706028b6c3df2ed43538"
+      "oid": "c05fbaab70397e02e35bd1a1bfc570f3f4c2740d"
     },
     "tx-withdrawal": {
       "oid": "f4fb643cda1debd9119d2e423790bae56715b21f"
