@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "23933be50f0b1670ddeaf3393941f99e9fb1e644",
-  "head": "8dd6c2f70b16d5a1148fc246979ca82048893cf2",
-  "applied": [],
-  "unapplied": [
+  "prev": "e87756072db11762f8c8416bc396e2d9d451eb75",
+  "head": "dae13032a74f61887fc365613e19e112b431ed60",
+  "applied": [
     "tx-batch-encoding",
-    "tx-tezt",
+    "tx-tezt"
+  ],
+  "unapplied": [
     "tx-withdrawal",
     "nix-disable"
   ],
@@ -15,10 +16,10 @@
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
     "tx-batch-encoding": {
-      "oid": "21befa2152f9f175c176f1d61574c95cf5291e5d"
+      "oid": "5d12b5ef5ac35a59177f745de250385f3b71c237"
     },
     "tx-tezt": {
-      "oid": "82a72eb3148a2cca50c9436770551f43161ff021"
+      "oid": "dae13032a74f61887fc365613e19e112b431ed60"
     },
     "tx-withdrawal": {
       "oid": "f4fb643cda1debd9119d2e423790bae56715b21f"
