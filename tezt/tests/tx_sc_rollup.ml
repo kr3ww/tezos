@@ -375,6 +375,7 @@ let tx_kernel_e2e setup protocol =
   (* Deposit *)
   let* () =
     Tezt_tx_kernel.Contracts.deposit_string_tickets
+      ~hooks
       client
       ~mint_and_deposit_contract:ticketer
       ~sc_rollup_address
