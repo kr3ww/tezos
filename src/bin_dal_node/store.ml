@@ -494,10 +494,12 @@ module Legacy = struct
         let msg =
           Path.to_string ~prefix:"update_slot_headers_attestation:" status_path
         in
-        if S.mem slot_index attested then
-          set ~msg store status_path attested_str
+        if S.mem slot_index attested then (
+          Dal_metrics.slot_attested ~set:true slot_index ;
+          set ~msg store status_path attested_str)
         else
           let* old_data_opt = find store status_path in
+          Dal_metrics.slot_attested ~set:false slot_index ;
           if Option.is_some old_data_opt then
             set ~msg store status_path unattested_str
           else
