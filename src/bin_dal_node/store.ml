@@ -102,6 +102,7 @@ module Shards = struct
     let*! () =
       List.of_seq shards
       |> Lwt_list.iter_s (fun (_commitment, index, _share) ->
+             Dal_metrics.shard_stored () ;
              Event.(emit stored_slot_shard (commitment, index)))
     in
     (* FIXME: https://gitlab.com/tezos/tezos/-/issues/4974
