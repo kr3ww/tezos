@@ -8,6 +8,16 @@
 
 let namespace = "dal"
 
+let time_no_lwt metric f =
+  if Random.int 100 <> 0 then f ()
+  else
+    let before = Time.System.now () in
+    let res = f () in
+    let after = Time.System.now () in
+    Ptime.diff after before |> Ptime.Span.to_float_s
+    |> Prometheus.Gauge.set metric ;
+    res
+
 module Node_metrics = struct
   let subsystem = "node"
 
@@ -18,7 +28,19 @@ module Node_metrics = struct
       ~namespace
       ~subsystem
       name
+
+  let verify_shard_time =
+    let name = "verify_shard_time" in
+    Prometheus.Gauge.v
+      ~help:
+        "Time taken to verify a shard in milliseconds (random sample each 100 \
+         shards verification)"
+      ~namespace
+      ~subsystem
+      name
 end
 
 let shard_stored () =
   Prometheus.Counter.inc_one Node_metrics.number_of_stored_shards
+
+let verify_shard_time f = time_no_lwt Node_metrics.verify_shard_time f

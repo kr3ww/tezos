@@ -110,7 +110,10 @@ module Handler = struct
     let Types.Message.{share; shard_proof} = message in
     let Types.Message_id.{commitment; shard_index; _} = message_id in
     let shard = Cryptobox.{share; index = shard_index} in
-    match Cryptobox.verify_shard cryptobox commitment shard shard_proof with
+    match
+      Dal_metrics.verify_shard_time (fun () ->
+          Cryptobox.verify_shard cryptobox commitment shard shard_proof)
+    with
     | Ok () -> `Valid
     | Error err ->
         let err =
