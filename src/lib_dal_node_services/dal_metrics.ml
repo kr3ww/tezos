@@ -38,9 +38,26 @@ module Node_metrics = struct
       ~namespace
       ~subsystem
       name
+
+  let slots_waiting_for_attestation =
+    let name = "slots_waiting_for_attestaion" in
+    Prometheus.Gauge.v_label
+      ~label_name:"slot_waiting_for_attestaion"
+      ~help:
+        "If the slot at index <i> is waiting for attestation, the value is \
+         <i>. Otherwise, it's set to -1"
+      ~namespace
+      ~subsystem
+      name
 end
 
 let shard_stored () =
   Prometheus.Counter.inc_one Node_metrics.number_of_stored_shards
 
 let verify_shard_time f = time_no_lwt Node_metrics.verify_shard_time f
+
+let slot_waiting_for_attestation ~set i =
+  let v = float_of_int @@ if set then i else -1 in
+  Prometheus.Gauge.set
+    (Node_metrics.slots_waiting_for_attestation (string_of_int i))
+    v

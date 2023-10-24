@@ -325,6 +325,7 @@ module Handler = struct
             let* slot_headers = Plugin.get_published_slot_headers block_info in
             let* () =
               Slot_manager.store_slot_headers
+                ~number_of_slots:proto_parameters.number_of_slots
                 ~block_level
                 slot_headers
                 (Node_context.get_store ctxt)
