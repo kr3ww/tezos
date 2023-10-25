@@ -460,7 +460,6 @@ module Legacy = struct
                   status_path
                   (encode_header_status `Waiting_attestation)
               in
-              Dal_metrics.slot_waiting_for_attestation ~set:true slot_index ;
               return (SI.add slot_index waiting)
           | Dal_plugin.Failed ->
               let*! () =
@@ -474,10 +473,10 @@ module Legacy = struct
         SI.empty
         slot_headers
     in
-    for i = 1 to number_of_slots - 1 do
-      if not (SI.mem i waiting) then
-        Dal_metrics.slot_waiting_for_attestation ~set:false i
-    done ;
+    List.iter
+      (fun i ->
+        Dal_metrics.slot_waiting_for_attestation ~set:(SI.mem i waiting) i)
+      (0 -- (number_of_slots - 1)) ;
     return_unit
 
   let update_slot_headers_attestation ~published_level ~number_of_slots store

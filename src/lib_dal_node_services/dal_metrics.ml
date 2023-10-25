@@ -8,14 +8,14 @@
 
 let namespace = "dal"
 
-let time_no_lwt metric f =
-  if Random.int 100 <> 0 then f ()
+let sample_time ?(sample_each = 100) metric f =
+  if Random.int (max 1 sample_each) <> 0 then f ()
   else
     let before = Time.System.now () in
     let res = f () in
     let after = Time.System.now () in
     Ptime.diff after before |> Ptime.Span.to_float_s
-    |> Prometheus.Gauge.set metric ;
+    |> Prometheus.DefaultHistogram.observe metric ;
     res
 
 module Node_metrics = struct
@@ -31,7 +31,7 @@ module Node_metrics = struct
 
   let verify_shard_time =
     let name = "verify_shard_time" in
-    Prometheus.Gauge.v
+    Prometheus.DefaultHistogram.v
       ~help:
         "Time taken to verify a shard in milliseconds (random sample each 100 \
          shards verification)"
@@ -44,8 +44,8 @@ module Node_metrics = struct
     Prometheus.Gauge.v_label
       ~label_name:"slot_waiting_for_attestaion"
       ~help:
-        "If the slot at index <i> is waiting for attestation, the value is \
-         <i>. Otherwise, it's set to -1"
+        "The slot at index <i> is waiting for attestation (value is 1) or not \
+         (value is -1)"
       ~namespace
       ~subsystem
       name
@@ -55,8 +55,7 @@ module Node_metrics = struct
     Prometheus.Gauge.v_label
       ~label_name:"slot_attested"
       ~help:
-        "If the slot at index <i> is attested, the value is <i>. Otherwise, \
-         it's set to -1"
+        "The slot at index <i> is attested (value is 1) or not (value is -1)"
       ~namespace
       ~subsystem
       name
@@ -65,14 +64,14 @@ end
 let shard_stored () =
   Prometheus.Counter.inc_one Node_metrics.number_of_stored_shards
 
-let verify_shard_time f = time_no_lwt Node_metrics.verify_shard_time f
+let verify_shard_time f = sample_time Node_metrics.verify_shard_time f
 
 let slot_waiting_for_attestation ~set i =
-  let v = float_of_int @@ if set then i else -1 in
+  let v = float_of_int @@ if set then 1 else -1 in
   Prometheus.Gauge.set
     (Node_metrics.slots_waiting_for_attestation (string_of_int i))
     v
 
 let slot_attested ~set i =
-  let v = float_of_int @@ if set then i else -1 in
+  let v = float_of_int @@ if set then 1 else -1 in
   Prometheus.Gauge.set (Node_metrics.slots_attested (string_of_int i)) v
