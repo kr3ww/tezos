@@ -73,5 +73,5 @@ let slot_waiting_for_attestation ~set i =
     v
 
 let slot_attested ~set i =
-  let v = float_of_int @@ if set then 1 else -1 in
+  let v = float_of_int @@ if set then 1 else 0 in
   Prometheus.Gauge.set (Node_metrics.slots_attested (string_of_int i)) v
