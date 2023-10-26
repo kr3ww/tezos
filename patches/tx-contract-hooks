@@ -1,6 +1,0 @@
-Bottom: 065f9a691f266e0d1a3203f998ecf84fb74225dc
-Top:    68d3198e22b51688d72bfc640a7a5d9dcbe628bd
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2023-10-23 10:10:01 +0100
-
-Tezt/Tx_kernel: add hooks for contract helpers
