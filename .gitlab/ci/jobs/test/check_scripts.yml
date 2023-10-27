@@ -33,6 +33,7 @@ script:test-gen-genesis:
   extends:
     - .default_settings_template
     - .image_template__runtime_build_dependencies
+    - .octez_changes
   stage: test
   needs: [trigger]
   before_script:
@@ -46,6 +47,7 @@ script:test_release_versions:
     # FIXME: https://gitlab.com/tezos/tezos/-/issues/2865
     - sudo chown -R $(id -u):$(id -g) ${CI_PROJECT_DIR}
     - ./scripts/test_release_version.sh
+    - .octez_changes
 
 check_scripts_b58_prefix:
   # Can be changed to a python image, but using the build docker image to keep
@@ -54,6 +56,7 @@ check_scripts_b58_prefix:
     - .default_settings_template
     # Requires Python
     - .image_template__runtime_build_test_dependencies
+    - .octez_changes
   stage: test
   needs: [trigger]
   before_script:

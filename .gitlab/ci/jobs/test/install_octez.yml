@@ -3,6 +3,7 @@
   needs: [trigger]
   extends:
     - .tags_template__gcp
+    - .octez_changes
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"'
       when: always

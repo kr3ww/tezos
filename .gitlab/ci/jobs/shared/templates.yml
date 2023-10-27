@@ -28,6 +28,7 @@
 .template__coverage:
   extends:
     - .tags_template__gcp
+    - .octez_changes
   variables:
     COVERAGE_OPTIONS: "--instrument-with bisect_ppx"
     BISECT_FILE: "$CI_PROJECT_DIR/_coverage_output/"
@@ -38,6 +39,7 @@
     - .default_settings_template
     - .image_template__runtime_build_dependencies
     - .template__coverage
+    - .octez_changes
   stage: build
   before_script:
     # FIXME: https://gitlab.com/tezos/tezos/-/issues/2865
@@ -48,6 +50,7 @@
   extends:
     - .default_settings_template
     - .image_template__rust_toolchain
+    - .octez_changes
   stage: build
   needs: [trigger]
   before_script:
@@ -70,3 +73,12 @@
       - risc-v-dummy.elf
     expire_in: 1 day
     when: on_success
+  rules:
+    - if:
+      changes:
+        paths:
+          - src/*
+          - src/**/*
+        compare_to: master
+      when: on_success
+    - when: manual

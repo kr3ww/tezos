@@ -15,6 +15,12 @@ unified_coverage:
     # master pipeline and the report is computed there.
     - if: '$GITLAB_USER_LOGIN == "nomadic-margebot"'
       when: never
+    - if:
+      changes:
+        paths:
+          - src/*
+          - src/**/*
+        compare_to: master
     - when: on_success
   variables:
     # This inhibites the Makefile's opam version check, which this
