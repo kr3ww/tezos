@@ -778,6 +778,11 @@ struct
   module RPC_arg = Tezos_rpc.Arg
   module RPC_path = Tezos_rpc.Path
   module RPC_query = Tezos_rpc.Query
+
+  module Hack = struct
+    let printf = Format.printf
+  end
+
   module RPC_service = Tezos_rpc.Service
 
   module RPC_answer = struct

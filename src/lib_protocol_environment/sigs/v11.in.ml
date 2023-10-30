@@ -47,6 +47,8 @@ module type T = sig
 
   module FallbackArray : [%sig "v11/fallbackArray.mli"]
 
+  module Hack : [%sig "v11/hack.mli"]
+
   module Error_monad : [%sig "v11/error_monad.mli"]
 
   open Error_monad
