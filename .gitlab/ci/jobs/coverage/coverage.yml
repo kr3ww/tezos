@@ -21,7 +21,8 @@ unified_coverage:
           - src/*
           - src/**/*
         compare_to: master
-    - when: on_success
+      when: on_success
+    - when: manual
   variables:
     # This inhibites the Makefile's opam version check, which this
     # job's opam-less image cannot pass.
