@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "63a6d3e68cb7bd1f5888430cf605135bcf94a2dc",
-  "head": "47ae1a99aff8aa87912f848959625581c1424137",
-  "applied": [],
+  "prev": "dee9d684bd67d6a8d9aaf3dffc58805a73348056",
+  "head": "ba442be351b34a606de4fd1b826534215a665e8d",
+  "applied": [
+    "nix-fix-rs"
+  ],
   "unapplied": [
     "tx-withdrawal",
     "nix-disable"
@@ -11,6 +13,9 @@
   "patches": {
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
+    },
+    "nix-fix-rs": {
+      "oid": "ba442be351b34a606de4fd1b826534215a665e8d"
     },
     "tx-withdrawal": {
       "oid": "f4fb643cda1debd9119d2e423790bae56715b21f"
