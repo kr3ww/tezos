@@ -160,17 +160,45 @@ let adjust_frozen_stakes ctxt :
           let* available_to_stake =
             maximal_available_for_staking ctxt ~delegate
           in
-
           let to_stake = Tez_repr.(min optimal_to_stake available_to_stake) in
+          let () =
+            Hack.printf
+              "PROTO: auto-staking : stake %a for %a to reach optimal %a@."
+              Tez_repr.pp
+              to_stake
+              Signature.Public_key_hash.pp
+              delegate
+              Tez_repr.pp
+              optimal_frozen
+          in
           Staking.stake ctxt ~sender:delegate ~delegate to_stake
         else if Tez_repr.(optimal_frozen < own_frozen) then
           let*? to_unstake = Tez_repr.(own_frozen -? optimal_frozen) in
+          let () =
+            Hack.printf
+              "PROTO: auto-staking : unstake %a for %a to reach optimal %a@."
+              Tez_repr.pp
+              to_unstake
+              Signature.Public_key_hash.pp
+              delegate
+              Tez_repr.pp
+              optimal_frozen
+          in
           Staking.request_unstake
             ctxt
             ~sender_contract:Contract_repr.(Implicit delegate)
             ~delegate
             to_unstake
-        else Staking.finalize_unstake ctxt Contract_repr.(Implicit delegate)
+        else
+          let () =
+            Hack.printf
+              "PROTO: auto-staking : finalizing for %a (optimal reached %a)@."
+              Signature.Public_key_hash.pp
+              delegate
+              Tez_repr.pp
+              optimal_frozen
+          in
+          Staking.finalize_unstake ctxt Contract_repr.(Implicit delegate)
       in
       return (ctxt, new_balance_updates @ balance_updates))
 
@@ -200,7 +228,9 @@ let cycle_end ctxt last_cycle =
   in
   let* ctxt = update_forbidden_delegates ctxt ~new_cycle in
   let* ctxt, autostake_balance_updates =
-    if Raw_context.adaptive_issuance_enable ctxt then return (ctxt, [])
+    if Raw_context.adaptive_issuance_enable ctxt then (
+      Hack.printf "PROTO: AI enabled, no autostaking@." ;
+      return (ctxt, []))
     else adjust_frozen_stakes ctxt
   in
   let* ctxt = Stake_storage.clear_at_cycle_end ctxt ~new_cycle in
