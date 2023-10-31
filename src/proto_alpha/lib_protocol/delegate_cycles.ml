@@ -203,6 +203,7 @@ let adjust_frozen_stakes ctxt :
       return (ctxt, new_balance_updates @ balance_updates))
 
 let cycle_end ctxt last_cycle =
+  Hack.printf "PROTO: Cycle End %a@." Cycle_repr.pp last_cycle ;
   let open Lwt_result_syntax in
   let* ctxt, unrevealed_nonces = Seed_storage.cycle_end ctxt last_cycle in
   let* ctxt, attesting_balance_updates =
