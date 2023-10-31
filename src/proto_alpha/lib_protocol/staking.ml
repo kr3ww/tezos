@@ -47,6 +47,19 @@ let () =
     (fun () ->
       Cannot_stake_with_unfinalizable_unstake_requests_to_another_delegate)
 
+let trace ctxt operation ~delegate ?amount () =
+  Hack.printf
+    "STAKING : At level %a, %s%a for %a@."
+    Level_repr.pp_full
+    (Raw_context.current_level ctxt)
+    operation
+    (fun ppf -> function
+      | None -> ()
+      | Some amount -> Format.fprintf ppf " %a" Tez_repr.pp amount)
+    amount
+    Contract_repr.pp
+    delegate
+
 let perform_finalizable_unstake_transfers ctxt contract finalizable =
   let open Lwt_result_syntax in
   List.fold_left_es
@@ -99,10 +112,12 @@ let finalize_unstake_and_check ~check_unfinalizable ctxt contract =
           perform_finalizable_unstake_transfers ctxt contract finalizable)
 
 let finalize_unstake ctxt contract =
+  trace ctxt "finalize_unstake" ~delegate:contract () ;
   let check_unfinalizable ctxt _unfinalizable = return ctxt in
   finalize_unstake_and_check ~check_unfinalizable ctxt contract
 
 let stake ctxt ~sender ~delegate amount =
+  trace ctxt "stake" ~delegate:(Implicit delegate) ~amount () ;
   let open Lwt_result_syntax in
   let check_unfinalizable ctxt
       Unstake_requests_storage.{delegate = unstake_delegate; requests} =
@@ -137,6 +152,7 @@ let stake ctxt ~sender ~delegate amount =
   )
 
 let request_unstake ctxt ~sender_contract ~delegate requested_amount =
+  trace ctxt "unstake" ~delegate:(Implicit delegate) ~amount:requested_amount () ;
   let open Lwt_result_syntax in
   let* ctxt, tez_to_unstake, request_unstake_balance_updates =
     Staking_pseudotokens_storage.request_unstake
