@@ -110,6 +110,17 @@ let optimal_frozen_wrt_delegated_without_ai ctxt
      and as limit_of_delegation_over_baking >= 1,
      then
      0 <= frozen <=frozen *limit_of_delegation_over_baking < Int64.max_int *)
+  Hack.printf
+    "@[<v 2>PROTO: Optimal frozen coputation:@ @[limit : %Ld,@]@ @[power : \
+     %Ld,@]@ @[Delegated: %a,@]@ @[own_frozen: %a,@]@ @[optimal: %a@]@]@."
+    limit_of_delegation_over_baking
+    power
+    Tez_repr.pp
+    delegated
+    Tez_repr.pp
+    own_frozen
+    Tez_repr.pp
+    frozen ;
   frozen
 
 let baking_weight ctxt staking_parameters f =
