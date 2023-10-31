@@ -417,7 +417,7 @@ module State = struct
          pkh = _;
          contract = _;
          delegate;
-         parameters;
+         parameters = _;
          liquid = _;
          bonds = _;
          frozen_deposits;
@@ -428,10 +428,7 @@ module State = struct
        } :
         account_state) state =
     let open Result_syntax in
-    if
-      Some name <> delegate
-      || Q.(parameters.limit_of_staking_over_baking <> zero)
-    then return state
+    if Some name <> delegate then return state
     else
       let* current_liquid_delegated = liquid_delegated ~name state in
       let current_frozen = Frozen_tez.total_current frozen_deposits in
@@ -473,7 +470,6 @@ module State = struct
     let* launch_cycle_opt =
       Context.get_adaptive_issuance_launch_cycle (B block)
     in
-    (* Apply autostake *)
     let*? state =
       match launch_cycle_opt with
       | Some launch_cycle when Cycle.(current_cycle >= launch_cycle) -> ok state
