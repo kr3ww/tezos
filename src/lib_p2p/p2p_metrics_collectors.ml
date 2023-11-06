@@ -262,7 +262,7 @@ module Net_stats = struct
 
   let total_sent =
     metric
-      ~help:"Total amount of sent data"
+      ~help:"Total amount of sent data (in bytes)"
       ~component
       ~name:"total_sent"
       (fun () -> Int64.to_float !p2p_stats.total_sent)
@@ -276,14 +276,14 @@ module Net_stats = struct
 
   let current_inflow =
     metric
-      ~help:"Current data ongoing rate"
+      ~help:"Current ingoing data rate"
       ~component
       ~name:"current_inflow"
       (fun () -> float !p2p_stats.current_inflow)
 
   let current_outflow =
     metric
-      ~help:"Current data outgoing rate"
+      ~help:"Current outgoing data rate"
       ~component
       ~name:"current_outflow"
       (fun () -> float !p2p_stats.current_outflow)

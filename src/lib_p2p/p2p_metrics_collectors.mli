@@ -23,6 +23,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [collect pool io_sched] registers metrics collections of [pool] amd
+(** [collect pool io_sched] registers metrics collections of [pool] and
     [io_sched]. *)
 val collect : ('msg, 'peer, 'conn) P2p_pool.t -> P2p_io_scheduler.t -> unit
