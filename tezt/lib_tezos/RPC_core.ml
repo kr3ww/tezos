@@ -100,6 +100,7 @@ module type CALLERS = sig
     ?log_request:bool ->
     ?log_response_status:bool ->
     ?log_response_body:bool ->
+    ?content_type:string ->
     uri_provider ->
     'result t ->
     string response Lwt.t
@@ -115,7 +116,8 @@ module type CALLERS = sig
 end
 
 let call_raw ?rpc_hooks ?(log_request = true) ?(log_response_status = true)
-    ?(log_response_body = true) endpoint rpc =
+    ?(log_response_body = true) ?(content_type = "application/json") endpoint
+    rpc =
   let uri = make_uri endpoint rpc in
   let () =
     Option.iter
@@ -133,7 +135,7 @@ let call_raw ?rpc_hooks ?(log_request = true) ?(log_response_status = true)
   let headers =
     match rpc.data with
     | None -> []
-    | Some _ -> [("Content-Type", "application/json")]
+    | Some _ -> [("Content-Type", content_type)]
   in
   let* response, response_body =
     Cohttp_lwt_unix.Client.call

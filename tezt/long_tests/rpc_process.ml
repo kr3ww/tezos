@@ -25,6 +25,7 @@ let request_blocks_during_fixed_duration ~executors =
     ~timeout:(Hours 2)
   @@ fun () ->
   let iterations = 4 in
+  let content_type = "application/octet-stream" (* "application/json" *) in
   let burst_duration = Option.get (Ptime.Span.of_float_s 10.0) in
   let pt_margin_blocks = 10. in
   let rpc_process_port = 8732 in
@@ -39,6 +40,10 @@ let request_blocks_during_fixed_duration ~executors =
       else
         let* _ =
           RPC_core.call_raw
+            ~log_request:false
+            ~log_response_status:false
+            ~log_response_body:false
+            ~content_type
             endpoint
             (RPC.get_chain_block ~block:(Int.to_string level) ())
         in

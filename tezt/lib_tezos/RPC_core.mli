@@ -146,12 +146,16 @@ module type CALLERS = sig
 
   (** Call an RPC, but do not parse its response body.
 
+    [content_type] is used to specify the "Content-Type" given in the header of
+    the request. By default it is ["application/json"]. 
+
     Does not fail if the status code is not a success code. *)
   val call_raw :
     ?rpc_hooks:rpc_hooks ->
     ?log_request:bool ->
     ?log_response_status:bool ->
     ?log_response_body:bool ->
+    ?content_type:string ->
     uri_provider ->
     'result t ->
     string response Lwt.t
