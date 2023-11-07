@@ -39,7 +39,7 @@ let request_blocks_during_fixed_duration ~executors =
     let rec loop stop_time level n =
       if Ptime.is_later (Ptime_clock.now ()) ~than:stop_time then return n
       else
-        let* _ =
+        let* rpc_response =
           RPC_core.call_raw
             ~log_request:false
             ~log_response_status:false
@@ -48,6 +48,10 @@ let request_blocks_during_fixed_duration ~executors =
             endpoint
             (RPC.get_chain_block ~block:(Int.to_string level) ~metadata ())
         in
+        if not (Cohttp.Code.is_success rpc_response.code) then
+          Test.fail
+            "RPC failed: %s"
+            (Cohttp.Code.reason_phrase_of_code rpc_response.code) ;
         let next_level =
           if level <= oldest_block then earliest_block else level - 1
         in
