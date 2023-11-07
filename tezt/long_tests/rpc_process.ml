@@ -63,11 +63,10 @@ let request_blocks_during_fixed_duration ~executors =
     let duration = Ptime.diff (Ptime_clock.now ()) start_time in
     return (n, duration)
   in
-  let rec loop n =
-    if n <= 0 then unit
+  let rec loop n local_results process_results =
+    if n <= 0 then Lwt.return (local_results, process_results)
     else (
       Log.info "Iteration %d" n ;
-      let rpc_local = n mod 2 = 0 in
       let* oldest_block =
         RPC_core.call
           (make_endpoint rpc_process_port)
@@ -81,39 +80,60 @@ let request_blocks_during_fixed_duration ~executors =
       in
       let earliest_block = earliest_block.level in
       Log.debug "First block will be %d" earliest_block ;
-      let* local_blocks, local_duration =
-        burst_blocks ~rpc_local ~earliest_block ~oldest_block
+      let burst rpc_local =
+        let* nblocks, duration =
+          burst_blocks ~rpc_local ~earliest_block ~oldest_block
+        in
+        Log.info
+          "%d blocks has been requested in %a from %s RPC server."
+          nblocks
+          Ptime.Span.pp
+          duration
+          (if rpc_local then "local" else "process") ;
+        Lwt.return (nblocks, duration)
       in
-      Log.info
-        "%d blocks has been requested in %a from %s RPC server."
-        local_blocks
-        Ptime.Span.pp
-        local_duration
-        (if rpc_local then "local" else "process") ;
+      let rpc_local = n mod 2 = 0 in
+      let* result1 = burst rpc_local in
       let rpc_local = not rpc_local in
-      let* process_blocks, process_duration =
-        burst_blocks ~rpc_local ~earliest_block ~oldest_block
+      let* result2 = burst rpc_local in
+      let (local_nblocks, local_duration), (process_nblocks, process_duration) =
+        if rpc_local then (result2, result1) else (result1, result2)
       in
-      Log.info
-        "%d blocks has been requested in %a from %s RPC server."
-        process_blocks
-        Ptime.Span.pp
-        process_duration
-        (if rpc_local then "local" else "process") ;
+      let local_results = (local_nblocks, local_duration) :: local_results in
+      let process_results =
+        (process_nblocks, process_duration) :: process_results
+      in
       let local_blocks_with_margin =
         Int.of_float
-          (Float.of_int local_blocks *. (1. -. (pt_margin_blocks *. 100.0)))
+          (Float.of_int local_nblocks *. (1. -. (pt_margin_blocks *. 100.0)))
       in
-      if process_blocks < local_blocks_with_margin then
+      if process_nblocks < local_blocks_with_margin then
         Test.fail
           "RPC process server has requested less blocks than RPC local server: \
            (process server : %d blocks, local server: %d blocks, margin: %f \
            %%)"
-          process_blocks
-          local_blocks
+          process_nblocks
+          local_nblocks
           pt_margin_blocks
-      else loop (n - 1))
+      else loop (n - 1) local_results process_results)
   in
-  loop iterations
+  let* local_results, process_results = loop iterations [] [] in
+  let diffs =
+    List.map2
+      (fun (local_nblocks, _) (process_nblocks, _) ->
+        local_nblocks - process_nblocks)
+      local_results
+      process_results
+  in
+  let sum_diff = List.fold_left Int.add 0 diffs in
+  let nb_blocku_ref =
+    List.fold_left (fun a (x, _) -> Int.add a x) 0 local_results
+  in
+  Log.info
+    "local RPC server requested %d more blocks than process RPC server in \
+     average (%d %%)"
+    (sum_diff / iterations)
+    (Int.of_float (Float.of_int sum_diff /. Float.of_int nb_blocku_ref *. 100.)) ;
+  unit
 
 let register ~executors () = request_blocks_during_fixed_duration ~executors
