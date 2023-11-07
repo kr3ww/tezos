@@ -74,5 +74,6 @@ let () =
   Logging.register ~executors:default_executors () ;
   Pipelining.register ~executors:default_executors () ;
   Tezt_load_time.register ~executors:default_executors () ;
+  Rpc_process.register ~executors:default_executors () ;
   (* [Test.run] must be the last function to be called. *)
   Test.run ()
