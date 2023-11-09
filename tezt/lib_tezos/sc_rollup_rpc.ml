@@ -33,5 +33,21 @@ let get_global_block_outbox ?(block = "cemented") ~outbox_level () =
 let get_global_smart_rollup_address () =
   make GET ["global"; "smart_rollup_address"] JSON.as_string
 
-let get_global_block ?(block = "head") () =
-  make GET ["global"; "block"; block] Fun.id
+let get_global_block ?(block = "head") ?(path = []) () =
+  make GET (["global"; "block"; block] @ path) Fun.id
+
+let get_global_block_inbox ?(block = "head") () =
+  make GET ["global"; "block"; block; "inbox"] Fun.id
+
+let get_global_block_hash ?(block = "head") () =
+  make GET ["global"; "block"; block; "hash"] Fun.id
+
+let get_global_block_finalized_level ?(block = "finalized") () =
+  make GET ["global"; "block"; block; "level"] Fun.id
+
+let get_global_block_num_messages ?(block = "head") () =
+  make GET ["global"; "block"; block; "num_messages"] Fun.id
+
+let get_global_tezos_head () = make GET ["global"; "tezos_head"] Fun.id
+
+let get_global_tezos_level () = make GET ["global"; "tezos_level"] Fun.id

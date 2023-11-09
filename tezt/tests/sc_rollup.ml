@@ -475,9 +475,8 @@ let get_inbox_from_tezos_node client =
 
 let get_inbox_from_sc_rollup_node sc_rollup_node =
   let* inbox =
-    Sc_rollup_helpers.call_rpc
-      ~smart_rollup_node:sc_rollup_node
-      ~service:"global/block/head/inbox"
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_inbox ()
   in
   parse_inbox inbox
 
@@ -801,14 +800,13 @@ let sc_rollup_node_batcher sc_rollup_node sc_rollup_client sc_rollup node client
   check_batcher_message_status status_msg1 "committed" ;
   unit
 
-let rec check_can_get_between_blocks rollup_client ~first ~last path =
+let rec check_can_get_between_blocks rollup_node ~first ~last path =
   if last >= first then
-    let*! _l2_block =
-      Sc_rollup_client.rpc_get
-        rollup_client
-        (["global"; "block"; string_of_int last] @ path)
+    let* _l2_block =
+      Sc_rollup_node.RPC.call rollup_node
+      @@ Sc_rollup_rpc.get_global_block ~block:(string_of_int last) ~path ()
     in
-    check_can_get_between_blocks rollup_client ~first ~last:(last - 1) path
+    check_can_get_between_blocks rollup_node ~first ~last:(last - 1) path
   else unit
 
 let test_gc variant ~challenge_window ~commitment_period ~history_mode =
@@ -884,14 +882,14 @@ let test_gc variant ~challenge_window ~commitment_period ~history_mode =
   (* Check that RPC calls for blocks which were not GC'ed still return *)
   let* () =
     check_can_get_between_blocks
-      rollup_client
+      sc_rollup_node
       ~first:first_available_level
       ~last:level
       ["state_hash"]
   in
   let* () =
     check_can_get_between_blocks
-      rollup_client
+      sc_rollup_node
       ~first:first_available_level
       ~last:level
       []
@@ -1855,7 +1853,7 @@ let commitments_reorgs ~switch_l1_node ~kind _protocol sc_rollup_node
 
 (* This test simulate a reorganisation where a block is reproposed, and ensures
    that the correct commitment is published. *)
-let commitments_reproposal _protocol sc_rollup_node sc_rollup_client sc_rollup
+let commitments_reproposal _protocol sc_rollup_node _sc_rollup_client sc_rollup
     node1 client1 =
   let* genesis_info =
     Client.RPC.call ~hooks client1
@@ -1901,11 +1899,9 @@ let commitments_reproposal _protocol sc_rollup_node sc_rollup_client sc_rollup
   Log.info "Nodes are following distinct branches." ;
   let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
   let check_sc_head hash =
-    let*! sc_head =
-      Sc_rollup_client.rpc_get
-        ~hooks
-        sc_rollup_client
-        ["global"; "block"; "head"; "hash"]
+    let* sc_head =
+      Sc_rollup_node.RPC.call sc_rollup_node
+      @@ Sc_rollup_rpc.get_global_block_hash ()
     in
     let sc_head = JSON.as_string sc_head in
     Check.((sc_head = hash) string)
@@ -4050,10 +4046,10 @@ let test_rpcs ~kind
     Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
   in
   (* Smart rollup address endpoint test *)
-  let*! sc_rollup_address =
-    Sc_rollup_client.rpc_get ~hooks sc_client ["global"; "smart_rollup_address"]
+  let* sc_rollup_address =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_smart_rollup_address ()
   in
-  let sc_rollup_address = JSON.as_string sc_rollup_address in
   Check.((sc_rollup_address = sc_rollup) string)
     ~error_msg:"SC rollup address of node is %L but should be %R" ;
   let n = 15 in
@@ -4067,11 +4063,9 @@ let test_rpcs ~kind
   let* level = Node.get_level node in
   let* _ = Sc_rollup_node.wait_for_level ~timeout:3.0 sc_rollup_node level in
   let* l1_block_hash = Client.RPC.call client @@ RPC.get_chain_block_hash () in
-  let*! l2_block_hash =
-    Sc_rollup_client.rpc_get
-      ~hooks
-      sc_client
-      ["global"; "block"; "head"; "hash"]
+  let* l2_block_hash =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_hash ()
   in
   let l2_block_hash = JSON.as_string l2_block_hash in
   Check.((l1_block_hash = l2_block_hash) string)
@@ -4079,26 +4073,23 @@ let test_rpcs ~kind
   let* l1_block_hash_5 =
     Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"5" ()
   in
-  let*! l2_block_hash_5 =
-    Sc_rollup_client.rpc_get ~hooks sc_client ["global"; "block"; "5"; "hash"]
+  let* l2_block_hash_5 =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_hash ~block:"5" ()
   in
   let l2_block_hash_5 = JSON.as_string l2_block_hash_5 in
   Check.((l1_block_hash_5 = l2_block_hash_5) string)
     ~error_msg:"Block 5 on L1 is %L where as on L2 it is %R" ;
-  let*! l2_finalied_block_level =
-    Sc_rollup_client.rpc_get
-      ~hooks
-      sc_client
-      ["global"; "block"; "finalized"; "level"]
+  let* l2_finalied_block_level =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_finalized_level ()
   in
   let l2_finalied_block_level = JSON.as_int l2_finalied_block_level in
   Check.((l2_finalied_block_level = level - 2) int)
     ~error_msg:"Finalized block is %L but should be %R" ;
-  let*! l2_num_messages =
-    Sc_rollup_client.rpc_get
-      ~hooks
-      sc_client
-      ["global"; "block"; "head"; "num_messages"]
+  let* l2_num_messages =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_num_messages ()
   in
   let l2_num_messages = JSON.as_int l2_num_messages in
   Check.((l2_num_messages = batch_size) int)
@@ -4206,23 +4197,17 @@ let test_rpcs ~kind
         return ()
     | _ -> failwith "incorrect kind"
   in
-  let*! _status =
-    Sc_rollup_client.rpc_get
-      ~hooks
-      sc_client
-      ["global"; "block"; "head"; "status"]
+  let* _status =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_status ()
   in
-  let*! _ticks =
-    Sc_rollup_client.rpc_get
-      ~hooks
-      sc_client
-      ["global"; "block"; "head"; "ticks"]
+  let* _ticks =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_ticks ()
   in
-  let*! _state_hash =
-    Sc_rollup_client.rpc_get
-      ~hooks
-      sc_client
-      ["global"; "block"; "head"; "state_hash"]
+  let* _state_hash =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_state_hash ()
   in
   let* _outbox =
     Sc_rollup_node.RPC.call sc_rollup_node
@@ -4230,14 +4215,17 @@ let test_rpcs ~kind
          ~outbox_level:l2_finalied_block_level
          ()
   in
-  let*! _head =
-    Sc_rollup_client.rpc_get ~hooks sc_client ["global"; "tezos_head"]
+  let* _head =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_tezos_head ()
   in
-  let*! _level =
-    Sc_rollup_client.rpc_get ~hooks sc_client ["global"; "tezos_level"]
+  let* _level =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_tezos_level ()
   in
-  let*! l2_block =
-    Sc_rollup_client.rpc_get ~hooks sc_client ["global"; "block"; "head"]
+  let* l2_block =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block ~block:"head" ()
   in
   let l2_block_hash' = JSON.(l2_block |-> "block_hash" |> as_string) in
   Check.((l2_block_hash' = l2_block_hash) string)

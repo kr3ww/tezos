@@ -39,4 +39,24 @@ val get_global_block_outbox :
 val get_global_smart_rollup_address : unit -> string RPC_core.t
 
 (** RPC: [GET global/block/<block>]. *)
-val get_global_block : ?block:string -> unit -> JSON.t RPC_core.t
+val get_global_block :
+  ?block:string -> ?path:string list -> unit -> JSON.t RPC_core.t
+
+(** RPC: [GET global/block/<block>/inbox]. *)
+val get_global_block_inbox : ?block:string -> unit -> JSON.t RPC_core.t
+
+(** RPC: [GET global/block/<block>/hash]. *)
+val get_global_block_hash : ?block:string -> unit -> JSON.t RPC_core.t
+
+(** RPC: [GET global/block/<finalized>/level]. *)
+val get_global_block_finalized_level :
+  ?block:string -> unit -> JSON.t RPC_core.t
+
+(** RPC: [GET global/block/<block>/num_messages]. *)
+val get_global_block_num_messages : ?block:string -> unit -> JSON.t RPC_core.t
+
+(** RPC: [GET global/tezos_head]. *)
+val get_global_tezos_head : unit -> JSON.t RPC_core.t
+
+(** RPC: [GET global/tezos_level]. *)
+val get_global_tezos_level : unit -> JSON.t RPC_core.t
