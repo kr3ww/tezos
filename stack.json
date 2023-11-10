@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "051c0347e88bc1ffa6c3e00b5f752fd92995c974",
-  "head": "f0e8b63c4e558e46254fa1f70d3e145154a6b33b",
-  "applied": [],
+  "prev": "40ee8ee6ea446344ac0e8bef8b371d2a38334f2e",
+  "head": "2eaf33f28863947e51eb39570c2066216351d47f",
+  "applied": [
+    "nix-fix-rs"
+  ],
   "unapplied": [
-    "nix-fix-rs",
     "tx-withdrawal",
     "nix-disable"
   ],
@@ -14,7 +15,7 @@
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
     "nix-fix-rs": {
-      "oid": "58a47f0fc2997acb765f2aabcf18df7b1ca64379"
+      "oid": "2eaf33f28863947e51eb39570c2066216351d47f"
     },
     "tx-withdrawal": {
       "oid": "f4fb643cda1debd9119d2e423790bae56715b21f"
