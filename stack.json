@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "0025a4b306b96a2a190c14df295b648084bfa525",
-  "head": "58a47f0fc2997acb765f2aabcf18df7b1ca64379",
-  "applied": [
-    "nix-fix-rs"
-  ],
+  "prev": "cc4b4f958ab88c45922333e3f49acb8eb198fe64",
+  "head": "47ae1a99aff8aa87912f848959625581c1424137",
+  "applied": [],
   "unapplied": [
+    "nix-fix-rs",
     "tx-withdrawal",
     "nix-disable"
   ],
