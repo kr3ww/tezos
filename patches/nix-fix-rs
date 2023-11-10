@@ -1,8 +1,0 @@
-Bottom: 9ce1de95bcfd2ab56e4256de21dded6985e68de6
-Top:    9ce1de95bcfd2ab56e4256de21dded6985e68de6
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2023-11-10 15:13:48 +0000
-
-nix: fix compilation on linux
-
-the libiconvReal unintentionally broke builds (including top-level make) on linux
