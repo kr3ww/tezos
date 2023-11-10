@@ -25,6 +25,7 @@ impl From<HostState> for MockHost {
         Self {
             info: super::info_for_level(state.curr_level as i32),
             state: RefCell::new(state),
+            debug: RefCell::new(Box::new(std::io::stderr()))
         }
     }
 }
@@ -62,11 +63,9 @@ unsafe impl SmartRollupCore for MockHost {
     }
 
     unsafe fn write_debug(&self, src: *const u8, num_bytes: usize) {
-        let debug_out = from_raw_parts(src, num_bytes).to_vec();
+        let debug_out = from_raw_parts(src, num_bytes);
 
-        let debug = String::from_utf8(debug_out).expect("unexpected non-utf8 debug log");
-
-        eprint!("{}", &debug);
+        let _ = self.debug.borrow_mut().write(debug_out);
     }
 
     unsafe fn write_output(&self, src: *const u8, num_bytes: usize) -> i32 {

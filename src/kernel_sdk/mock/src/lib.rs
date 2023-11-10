@@ -26,6 +26,7 @@ use tezos_smart_rollup_host::metadata::RollupMetadata;
 
 use state::HostState;
 use std::cell::RefCell;
+use std::io;
 
 const MAXIMUM_REBOOTS_PER_INPUT: i32 = 1000;
 
@@ -45,9 +46,12 @@ const NAIROBI_BLOCK_TIME: i64 = 15;
 const NAIROBI_ACTIVATION_TIMESTAMP: i64 = 1_687_561_630;
 
 /// The runtime host when _not_ running in **wasm**.
-#[derive(Debug)]
+#[derive(derivative::Derivative)]
+#[derivative(Debug)]
 pub struct MockHost {
     state: RefCell<HostState>,
+    #[derivative(Debug="ignore")]
+    debug: RefCell<Box<dyn io::Write>>,
     info: inbox::InfoPerLevel,
 }
 
@@ -121,7 +125,13 @@ impl MockHost {
         Self {
             state: state.into(),
             info,
+            debug: RefCell::new(Box::new(std::io::stderr()))
         }
+    }
+
+    /// Overwrite the debug log handler - for example to a file.
+    pub fn set_debug_handler(&mut self, handler: Box<dyn io::Write>) {
+        self.debug = RefCell::new(handler);
     }
 
     /// Append an internal message to the current inbox.

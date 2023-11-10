@@ -44,6 +44,8 @@ pub mod prelude {
     //! ```
     //! use tezos_smart_rollup::prelude::*;
     //! use tezos_smart_rollup::kernel_entry;
+    //! use std::cell::RefCell;
+    //! use std::rc::Rc;
     //!
     //! fn kernel_run(host: &mut impl Runtime) {
     //!   debug_msg!(host, "Hello, world!");
@@ -53,7 +55,11 @@ pub mod prelude {
     //!
     //! # use tezos_smart_rollup::testing::prelude::MockHost;
     //! # let mut host = MockHost::default();
+    //! # let mut out = Rc::new(RefCell::new(vec![]));
+    //! # host.set_debug_handler(Box::new(out.clone()));
+    //! #
     //! # host.run_level(kernel_run);
+    //! # panic!("\nover");
     //! ```
     #[cfg(feature = "debug_alloc")]
     pub use tezos_smart_rollup_debug::debug_msg;
