@@ -1,0 +1,6 @@
+Bottom: 9ce1de95bcfd2ab56e4256de21dded6985e68de6
+Top:    9ce1de95bcfd2ab56e4256de21dded6985e68de6
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2023-11-10 15:14:02 +0000
+
+KernelSDK: overwrite output of MockHost::write_debug
