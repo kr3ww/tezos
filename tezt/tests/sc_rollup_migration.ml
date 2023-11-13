@@ -567,7 +567,7 @@ let test_rollup_node_catchup_migration ~kind ~migrate_from ~migrate_to =
     in
     let* _l2_block =
       Sc_rollup_node.RPC.call rollup_node
-      @@ Sc_rollup_rpc.get_global_block ~block:"head" ()
+      @@ Sc_rollup_rpc.get_global_block ()
     in
     unit
   in
