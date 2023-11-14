@@ -25,6 +25,7 @@ let request_blocks_during_fixed_duration ~executors =
     ~timeout:(Hours 2)
   @@ fun () ->
   let iterations = 4 in
+  let concurrency = 16 in
   let content_type = "application/octet-stream" (* "application/json" *) in
   let metadata = `Never (* `Always *) in
   let burst_duration = Option.get (Ptime.Span.of_float_s 10.0) in
@@ -32,34 +33,60 @@ let request_blocks_during_fixed_duration ~executors =
   let rpc_process_port = 8732 in
   let rpc_local_port = 8733 in
   let burst_blocks ~rpc_local ~earliest_block ~oldest_block =
+    let level = ref earliest_block in
+    let next_level () =
+      level := if !level <= oldest_block then earliest_block else !level - 1 ;
+      !level
+    in
     let endpoint =
       if rpc_local then make_endpoint rpc_local_port
       else make_endpoint rpc_process_port
     in
-    let rec loop stop_time level n =
+    let rpc_call level =
+      RPC_core.call_raw
+        ~log_request:false
+        ~log_response_status:false
+        ~log_response_body:false
+        ~content_type
+        endpoint
+        (RPC.get_chain_block ~block:(Int.to_string level) ~metadata ())
+    in
+    let rec rpc_ncall next n promises =
+      if n <= 0 then promises
+      else rpc_ncall next (n - 1) (rpc_call (next ()) :: promises)
+    in
+    let rec loop stop_time next n call_promises =
       if Ptime.is_later (Ptime_clock.now ()) ~than:stop_time then return n
       else
-        let* rpc_response =
-          RPC_core.call_raw
-            ~log_request:false
-            ~log_response_status:false
-            ~log_response_body:false
-            ~content_type
-            endpoint
-            (RPC.get_chain_block ~block:(Int.to_string level) ~metadata ())
+        let* () = Lwt.pause () in
+        let rpc_responses, remaining_promises =
+          List.partition_map
+            (fun promise ->
+              match Lwt.state promise with
+              | Sleep -> Either.Right promise
+              | Return rpc_response -> Either.Left rpc_response
+              | Fail exn -> raise exn)
+            call_promises
         in
-        if not (Cohttp.Code.is_success rpc_response.code) then
-          Test.fail
-            "RPC failed: %s"
-            (Cohttp.Code.reason_phrase_of_code rpc_response.code) ;
-        let next_level =
-          if level <= oldest_block then earliest_block else level - 1
-        in
-        loop stop_time next_level (n + 1)
+        List.iter
+          (fun (rpc_response : string RPC_core.response) ->
+            if not (Cohttp.Code.is_success rpc_response.code) then
+              Test.fail
+                "RPC failed: %s"
+                (Cohttp.Code.reason_phrase_of_code rpc_response.code))
+          rpc_responses ;
+        let nrpc_resolved = List.length rpc_responses in
+        loop
+          stop_time
+          next
+          (n + nrpc_resolved)
+          (rpc_ncall next nrpc_resolved remaining_promises)
     in
     let start_time = Ptime_clock.now () in
     let stop_time = Option.get (Ptime.add_span start_time burst_duration) in
-    let* n = loop stop_time earliest_block 0 in
+    let* n =
+      loop stop_time next_level 0 (rpc_ncall next_level concurrency [])
+    in
     let duration = Ptime.diff (Ptime_clock.now ()) start_time in
     return (n, duration)
   in
