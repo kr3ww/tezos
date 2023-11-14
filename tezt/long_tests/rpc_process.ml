@@ -32,6 +32,16 @@ let request_blocks_during_fixed_duration ~executors =
   let pt_margin_blocks = 10. in
   let rpc_process_port = 8732 in
   let rpc_local_port = 8733 in
+  let metadata_str = function `Never -> "never" | `Always -> "always" in
+  Log.info
+    "iterations: %d, concurency: %d, content_type: %s, metadata: %s, burst \
+     duration: %a"
+    iterations
+    concurrency
+    content_type
+    (metadata_str metadata)
+    Ptime.Span.pp
+    burst_duration ;
   let burst_blocks ~rpc_local ~earliest_block ~oldest_block =
     let level = ref earliest_block in
     let next_level () =
