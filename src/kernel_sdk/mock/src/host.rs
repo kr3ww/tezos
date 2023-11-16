@@ -20,23 +20,23 @@ use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::metadata::METADATA_SIZE;
 use tezos_smart_rollup_host::Error;
 
-impl From<HostState> for MockHost {
+impl From<HostState> for MockHost<'_> {
     fn from(state: HostState) -> Self {
         Self {
             info: super::info_for_level(state.curr_level as i32),
             state: RefCell::new(state),
-            debug: RefCell::new(Box::new(std::io::stderr()))
+            debug: std::rc::Rc::new(RefCell::new(std::io::stderr()))
         }
     }
 }
 
-impl AsMut<HostState> for MockHost {
+impl AsMut<HostState> for MockHost<'_> {
     fn as_mut(&mut self) -> &mut HostState {
         self.state.get_mut()
     }
 }
 
-unsafe impl SmartRollupCore for MockHost {
+unsafe impl SmartRollupCore for MockHost<'_> {
     unsafe fn read_input(
         &self,
         message_info: *mut ReadInputMessageInfo,
