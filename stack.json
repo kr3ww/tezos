@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "7ffe86f3e92e6e0b7fbd5e6c38de226a574e31bb",
-  "head": "df7d65d190ab931f11dd6dca25dba3beade1b620",
-  "applied": [
-    "sdk-mock-debug"
-  ],
+  "prev": "e2ac3c39233af0886f804bae827312caa2e18b6e",
+  "head": "f0e8b63c4e558e46254fa1f70d3e145154a6b33b",
+  "applied": [],
   "unapplied": [
+    "sdk-mock-debug",
     "nix-disable"
   ],
   "hidden": [],
