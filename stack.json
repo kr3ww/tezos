@@ -1,13 +1,12 @@
 {
   "version": 5,
-  "prev": "ab012ba52b019798d9a2e67f95361331704fba13",
-  "head": "d1a56ffafa9111035637d1576152a0890d158e0d",
-  "applied": [
+  "prev": "0d7592e9c03b77c169f1e48f1b477dd1bba898c7",
+  "head": "03a5220e7148fd56b7997c853ab90905632f86b0",
+  "applied": [],
+  "unapplied": [
     "installer-rm-blst",
     "pin-tezedge",
-    "sdk-0.2.2"
-  ],
-  "unapplied": [
+    "sdk-0.2.2",
     "sdk-mock-debug",
     "nix-disable"
   ],
