@@ -24,14 +24,17 @@ let request_blocks_during_fixed_duration ~executors =
     ~executors
     ~timeout:(Hours 2)
   @@ fun () ->
+  let snapshot_uri =
+    "/home/vivien/nomadic_labs/git/tezos/test/mainnet-4453399.rolling"
+  in
   let iterations = 4 in
   let concurrency = 16 in
   let content_type = "application/octet-stream" (* "application/json" *) in
   let metadata = `Never (* `Always *) in
   let burst_duration = Option.get (Ptime.Span.of_float_s 10.0) in
   let pt_margin_blocks = 10. in
-  let rpc_process_port = 8732 in
-  let rpc_local_port = 8733 in
+  let rpc_process_port = Port.fresh () in
+  let rpc_local_port = Port.fresh () in
   let metadata_str = function `Never -> "never" | `Always -> "always" in
   Log.info
     "iterations: %d, concurency: %d, content_type: %s, metadata: %s, burst \
@@ -154,6 +157,14 @@ let request_blocks_during_fixed_duration ~executors =
           pt_margin_blocks
       else loop (n - 1) local_results process_results)
   in
+  let node = Node.create ~rpc_port:rpc_process_port [] in
+  let* () = Node.snapshot_import ~no_check:true node snapshot_uri in
+  let* () = Node.identity_generate node in
+  let* () = Node.config_init node [] in
+  let* () =
+    Node.run node [RPC_additional_addr_local (sf "localhost:%d" rpc_local_port)]
+  in
+  let* () = Node.wait_for_ready node in
   let* local_results, process_results = loop iterations [] [] in
   let diffs =
     List.map2
