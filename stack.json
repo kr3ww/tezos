@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "a7206982faa641bf72d7c0e523a4ecf684e1a28b",
-  "head": "3e6dadb2e46f0375bae7ef8ae6c257c23b90fe10",
+  "prev": "b33eb8d87919a4fe5b44654262cc27ed5e5d8848",
+  "head": "ff79b04ff89e35682491f795fa9309ec77c7a996",
   "applied": [
-    "installer-rm-blst"
+    "installer-rm-blst",
+    "refresh-temp"
   ],
   "unapplied": [
     "pin-tezedge",
@@ -21,6 +22,9 @@
     },
     "pin-tezedge": {
       "oid": "006bbe8c37447f4a0cf6c302eeec7b76b6bd42df"
+    },
+    "refresh-temp": {
+      "oid": "ff79b04ff89e35682491f795fa9309ec77c7a996"
     },
     "sdk-0.2.2": {
       "oid": "d2289fd8563679c6d15fa3278563fc97387ecd2c"
