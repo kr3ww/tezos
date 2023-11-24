@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "49ddcfee5148984a97910907f35f8939d2011742",
-  "head": "2ed9274e23a37c099e4ef22ba71186d708bd2baa",
+  "prev": "27757931e27b8ab48efee1d4260aa1c956307880",
+  "head": "56fe40ea2334dde7184039fd3a60a21ecbed922c",
   "applied": [
-    "sdk-0.2.2"
+    "sdk-0.2.2",
+    "installer-rm-blst"
   ],
   "unapplied": [
     "sdk-mock-debug",
@@ -11,6 +12,9 @@
   ],
   "hidden": [],
   "patches": {
+    "installer-rm-blst": {
+      "oid": "56fe40ea2334dde7184039fd3a60a21ecbed922c"
+    },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
