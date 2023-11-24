@@ -4,6 +4,12 @@
 
 ### SDK
 
+### Installer client/kernel
+
+## Version 0.2.2
+
+### SDK
+
 - Add michelson `or` and `option`.
 - Add a feature flag `proto-alpha` to enable host functions introduced in
   unreleased protocols.
@@ -18,8 +24,6 @@
 - Add experimental, partial support for RISC-V kernels behind the `proto-alpha`flag.
 - Add a `bls` feature flag, enabled by default, which allows disabling features which require
   the `bls` feature from `tezos_crypto_rs`.
-
-### Installer client/kernel
 
 ## Version 0.2.1
 
