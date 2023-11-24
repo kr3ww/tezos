@@ -1,0 +1,8 @@
+Bottom: f0849efd601e48413988e0f036517d4ade80fe8f
+Top:    f0849efd601e48413988e0f036517d4ade80fe8f
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2023-11-24 11:28:44 +0000
+
+Kernel/SDK: pin tezedge crates more-precisely
+
+To ensure that the underlying tezos_crypto_rs dependency is updated, when updating to the new SDK release.
