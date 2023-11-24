@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "0691146a7d0e20e16d81a95f0a73ec2e885d24c9",
-  "head": "f28fee816172349865a593e1d8b289837d990619",
+  "prev": "eb2ef3f5b3156e1bc28f66de7dd8966977aa861a",
+  "head": "01d02f0dc293b265571a2c47992827f5f6811a59",
   "applied": [
-    "installer-rm-blst",
-    "refresh-temp"
+    "installer-rm-blst"
   ],
   "unapplied": [
     "pin-tezedge",
@@ -15,16 +14,13 @@
   "hidden": [],
   "patches": {
     "installer-rm-blst": {
-      "oid": "b759f464fb5cebfe4845b530fcb1ba28c9ad5e55"
+      "oid": "01d02f0dc293b265571a2c47992827f5f6811a59"
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
     "pin-tezedge": {
       "oid": "88cde35aa861cfb0d1e6695a443a6265bc9cac1c"
-    },
-    "refresh-temp": {
-      "oid": "f28fee816172349865a593e1d8b289837d990619"
     },
     "sdk-0.2.2": {
       "oid": "038a1f5c1b375f714484b109b404d3d2590e5059"
