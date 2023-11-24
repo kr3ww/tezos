@@ -1,9 +1,9 @@
 {
   "version": 5,
-  "prev": "353383a54f125b7d70952d0a020736cf5fa28b71",
+  "prev": "49ddcfee5148984a97910907f35f8939d2011742",
   "head": "2ed9274e23a37c099e4ef22ba71186d708bd2baa",
   "applied": [
-    "sdk-0.5.2"
+    "sdk-0.2.2"
   ],
   "unapplied": [
     "sdk-mock-debug",
@@ -14,7 +14,7 @@
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
-    "sdk-0.5.2": {
+    "sdk-0.2.2": {
       "oid": "2ed9274e23a37c099e4ef22ba71186d708bd2baa"
     },
     "sdk-mock-debug": {
