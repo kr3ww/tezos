@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "e8a7d94d26b199ba61b981d765623cc7436f7ca4",
-  "head": "03a5220e7148fd56b7997c853ab90905632f86b0",
-  "applied": [],
+  "prev": "353383a54f125b7d70952d0a020736cf5fa28b71",
+  "head": "2ed9274e23a37c099e4ef22ba71186d708bd2baa",
+  "applied": [
+    "sdk-0.5.2"
+  ],
   "unapplied": [
     "sdk-mock-debug",
     "nix-disable"
@@ -11,6 +13,9 @@
   "patches": {
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
+    },
+    "sdk-0.5.2": {
+      "oid": "2ed9274e23a37c099e4ef22ba71186d708bd2baa"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
