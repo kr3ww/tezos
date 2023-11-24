@@ -21,6 +21,7 @@ path = "src/main.rs"
 [dependencies.tezos-smart-rollup-encoding]
 path = "../encoding"
 version = "0.2.1"
+default-features = false
 
 [dependencies.clap]
 version = "4.1"
