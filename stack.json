@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "662615ad2b53b80d0de9f3aa234895348c0a7db7",
-  "head": "051e1e66161734aacf98f7671d7fd72d809d332d",
+  "prev": "e9767c35c9f691f3573ae7199898f0736080fa75",
+  "head": "0ad5cc91599d3a45fac2708541274ecd682cd843",
   "applied": [
-    "installer-rm-blst"
+    "installer-rm-blst",
+    "pin-tezedge"
   ],
   "unapplied": [
-    "pin-tezedge",
     "sdk-0.2.2",
     "sdk-mock-debug",
     "nix-disable"
@@ -20,7 +20,7 @@
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
     "pin-tezedge": {
-      "oid": "006bbe8c37447f4a0cf6c302eeec7b76b6bd42df"
+      "oid": "0ad5cc91599d3a45fac2708541274ecd682cd843"
     },
     "sdk-0.2.2": {
       "oid": "d2289fd8563679c6d15fa3278563fc97387ecd2c"
