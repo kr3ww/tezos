@@ -1,29 +1,16 @@
 {
   "version": 5,
-  "prev": "40ce5af261959de48d8fa62b9b0309f0a6696a5d",
+  "prev": "771d56fa6363e9063a4252881dc44d5b3a075734",
   "head": "d8bc3982e6f254dce98a1b0fe19667a205d7886a",
-  "applied": [
-    "installer-rm-blst",
-    "pin-tezedge",
-    "sdk-0.2.2"
-  ],
+  "applied": [],
   "unapplied": [
     "sdk-mock-debug",
     "nix-disable"
   ],
   "hidden": [],
   "patches": {
-    "installer-rm-blst": {
-      "oid": "71c482c2ff9be1d8bb128f48a945ce2675174440"
-    },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
-    },
-    "pin-tezedge": {
-      "oid": "0f05087d5fd7f7a719804b34b546d8a8fa938960"
-    },
-    "sdk-0.2.2": {
-      "oid": "d8bc3982e6f254dce98a1b0fe19667a205d7886a"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
