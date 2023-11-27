@@ -1,6 +1,6 @@
 Bottom: d7eb0c6dd087dfcfc5a2e4f1af40c9d20b93f4ea
-Top:    d7eb0c6dd087dfcfc5a2e4f1af40c9d20b93f4ea
+Top:    41d9ce20da0a55b96bac478d693fcd5e655f637b
 Author: Emma Turner <emma.turner@trili.tech>
-Date:   2023-11-27 09:52:59 +0000
+Date:   2023-11-27 09:55:09 +0000
 
 Kernel/SDK: bump minimum supported rust version
