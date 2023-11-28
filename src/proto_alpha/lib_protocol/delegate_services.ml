@@ -431,14 +431,14 @@ module S = struct
         "The voting power of a given delegate, as computed from its current \
          stake."
       ~query:RPC_query.empty
-      ~output:Data_encoding.int64
+      ~output:Uint63.int64_encoding
       RPC_path.(path / "current_voting_power")
 
   let voting_power =
     RPC_service.get_service
       ~description:"The voting power in the vote listings for a given delegate."
       ~query:RPC_query.empty
-      ~output:Data_encoding.int64
+      ~output:Uint63.int64_encoding
       RPC_path.(path / "voting_power")
 
   let current_baking_power =
@@ -449,7 +449,7 @@ module S = struct
          the baking power that the delegate would have if a snapshot was taken \
          at the current block."
       ~query:RPC_query.empty
-      ~output:Data_encoding.int64
+      ~output:Uint63.int64_encoding
       RPC_path.(path / "current_baking_power")
 
   let voting_info =

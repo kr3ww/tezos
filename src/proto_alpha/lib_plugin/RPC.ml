@@ -3746,7 +3746,8 @@ module Baking_rights = struct
             | Some max_round ->
                 Compare.Int.min
                   max_round
-                  (Constants.consensus_committee_size ctxt))
+                  (Uint63.Div_safe.to_int
+                     (Constants.consensus_committee_size ctxt)))
         in
         let+ _ctxt, rights =
           List.fold_left_map_es
@@ -3797,7 +3798,7 @@ module Attestation_rights = struct
     delegate : Signature.Public_key_hash.t;
     consensus_key : Signature.Public_key_hash.t;
     first_slot : Slot.t;
-    attestation_power : int;
+    attestation_power : Uint63.t;
   }
 
   type t = {
@@ -3819,7 +3820,7 @@ module Attestation_rights = struct
          (req
             (if use_legacy_attestation_name then "endorsing_power"
             else "attestation_power")
-            uint16)
+            Uint63.uint16_encoding)
          (req "consensus_key" Signature.Public_key_hash.encoding))
 
   let encoding ~use_legacy_attestation_name =

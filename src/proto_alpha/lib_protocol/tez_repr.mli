@@ -41,13 +41,15 @@ type t = Tez_tag of repr [@@ocaml.unboxed]
 type error +=
   | Addition_overflow of t * t (* `Temporary *)
   | Subtraction_underflow of t * t (* `Temporary *)
-  | Multiplication_overflow of t * int64 (* `Temporary *)
+  | Multiplication_overflow of t * Uint63.t (* `Temporary *)
   | Negative_multiplicator of t * int64 (* `Temporary *)
   | Invalid_divisor of t * int64 (* `Temporary *)
 
 val zero : t
 
 val one_mutez : t
+
+val one_hundred_mutez : t
 
 val one_cent : t
 
@@ -64,26 +66,41 @@ val sub_opt : t -> t -> t option
 
 val ( +? ) : t -> t -> t tzresult
 
+val ( *!? ) : t -> Uint63.t -> t tzresult
+
 val ( *? ) : t -> int64 -> t tzresult
 
-val ( /? ) : t -> int64 -> t tzresult
+val ( *?? ) : t -> int -> default:t -> t
+
+val ( /! ) : t -> Uint63.Div_safe.t -> t
 
 val div2 : t -> t
+
+val rem : t -> Uint63.Div_safe.t -> t
 
 (** [mul_ratio ~rounding tez ~num ~den] returns [tez * num / den] without failing
     when [tez * num] overflows.
     [rounding] controls the rounding of the division. *)
 val mul_ratio :
-  rounding:[`Down | `Up] -> t -> num:int64 -> den:int64 -> t tzresult
+  rounding:[`Down | `Up] ->
+  t ->
+  num:Uint63.t ->
+  den:Uint63.Div_safe.t ->
+  t tzresult
 
 (** [mul_percentage tez percentage] returns [tez * percentage / 100].
     No errors can happen. *)
 val mul_percentage : rounding:[`Down | `Up] -> t -> Int_percentage.t -> t
 
+val to_mutez' : t -> Uint63.t
+
 val to_mutez : t -> int64
 
 (** [of_mutez n] (micro tez) is None if n is negative *)
 val of_mutez : int64 -> t option
+
+(** [of_mutez'] is like [of_mutez] but cannot fail *)
+val of_mutez' : Uint63.t -> t
 
 (** [of_mutez_exn n] fails if n is negative.
     It should only be used at toplevel for constants. *)
@@ -91,9 +108,6 @@ val of_mutez_exn : int64 -> t
 
 (** It should only be used at toplevel for constants. *)
 val mul_exn : t -> int -> t
-
-(** It should only be used at toplevel for constants. *)
-val div_exn : t -> int -> t
 
 val encoding : t Data_encoding.t
 

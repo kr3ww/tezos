@@ -295,12 +295,12 @@ let drain ctxt ~delegate ~destination =
     if not is_destination_allocated then
       Fees_storage.burn_origination_fees
         ctxt
-        ~storage_limit:(Z.of_int (Constants_storage.origination_size ctxt))
+        ~storage_limit:(Uint63.to_z (Constants_storage.origination_size ctxt))
         ~payer:(`Contract delegate_contract)
     else return (ctxt, Z.zero, [])
   in
   let* manager_balance = spendable_balance ctxt delegate in
-  let*? one_percent = Tez_repr.(manager_balance /? 100L) in
+  let one_percent = Tez_repr.(manager_balance /! Uint63.Div_safe.one_hundred) in
   let fees = Tez_repr.(max one one_percent) in
   let*? transferred = Tez_repr.(manager_balance -? fees) in
   let* ctxt, balance_updates2 =

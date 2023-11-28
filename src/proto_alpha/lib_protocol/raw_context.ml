@@ -85,14 +85,14 @@ module Raw_consensus = struct
       this delegate. *)
 
   type t = {
-    current_attestation_power : int;
+    current_attestation_power : Uint63.t;
         (** Number of attestation slots recorded for the current block. *)
-    allowed_attestations : (consensus_pk * int) Slot_repr.Map.t option;
+    allowed_attestations : (consensus_pk * Uint63.t) Slot_repr.Map.t option;
         (** Attestations rights for the current block. Only an attestation
             for the lowest slot in the block can be recorded. The map
             associates to each initial slot the [pkh] associated to this
             slot with its power. This is [None] only in mempool mode. *)
-    allowed_preattestations : (consensus_pk * int) Slot_repr.Map.t option;
+    allowed_preattestations : (consensus_pk * Uint63.t) Slot_repr.Map.t option;
         (** Preattestations rights for the current block. Only a preattestation
             for the lowest slot in the block can be recorded. The map
             associates to each initial slot the [pkh] associated to this
@@ -108,7 +108,7 @@ module Raw_consensus = struct
     preattestations_seen : Slot_repr.Set.t;
         (** Record the preattestations already seen. Only initial slots
             are indexed. *)
-    locked_round_evidence : (Round_repr.t * int) option;
+    locked_round_evidence : (Round_repr.t * Uint63.t) option;
         (** Record the preattestation power for a locked round. *)
     preattestations_quorum_round : Round_repr.t option;
         (** in block construction mode, record the round of preattestations
@@ -128,7 +128,7 @@ module Raw_consensus = struct
 
   let empty : t =
     {
-      current_attestation_power = 0;
+      current_attestation_power = Uint63.zero;
       allowed_attestations = Some Slot_repr.Map.empty;
       allowed_preattestations = Some Slot_repr.Map.empty;
       forbidden_delegates = Signature.Public_key_hash.Set.empty;
@@ -161,9 +161,12 @@ module Raw_consensus = struct
         (Slot_repr.Set.mem initial_slot t.attestations_seen)
         Double_inclusion_of_consensus_operation
     in
+    let current_attestation_power =
+      Uint63.With_exceptions.add t.current_attestation_power power
+    in
     {
       t with
-      current_attestation_power = t.current_attestation_power + power;
+      current_attestation_power;
       attestations_seen = Slot_repr.Set.add initial_slot t.attestations_seen;
     }
 
@@ -182,7 +185,8 @@ module Raw_consensus = struct
              It doesn't matter in that case since quorum certificates
              are not used in mempool.
              For other cases [Apply.check_round] verifies it. *)
-          Some (round, evidences + power)
+          let evidences = Uint63.With_exceptions.add evidences power in
+          Some (round, evidences)
     in
     {
       t with
@@ -1062,6 +1066,10 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             }
         in
 
+        let consensus_committee_size =
+          Uint63.Div_safe.With_exceptions.of_int c.consensus_committee_size
+        in
+
         let adaptive_rewards_params =
           Constants_parametric_repr.
             {
@@ -1078,8 +1086,8 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
         let adaptive_issuance =
           Constants_parametric_repr.
             {
-              global_limit_of_staking_over_baking = 5;
-              edge_of_staking_over_delegation = 2;
+              global_limit_of_staking_over_baking = Uint63.five;
+              edge_of_staking_over_delegation = Uint63.Div_safe.two;
               launch_ema_threshold =
                 (if Chain_id.equal Constants_repr.mainnet_id chain_id then
                  (* 80% of the max ema (which is 2 billion) *) 1_600_000_000l
@@ -1091,8 +1099,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
         in
         let issuance_weights =
           let c_gen =
-            Constants_repr.Generated.generate
-              ~consensus_committee_size:c.consensus_committee_size
+            Constants_repr.Generated.generate ~consensus_committee_size
           in
           c_gen.issuance_weights
         in
@@ -1105,11 +1112,29 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             c.ratio_of_frozen_deposits_slashed_per_double_attestation
         in
         let limit_of_delegation_over_baking =
-          (100 / c.frozen_deposits_percentage) - 1
+          Uint63.of_int ((100 / c.frozen_deposits_percentage) - 1)
+          |> Option.value ~default:Uint63.nine
         in
         let minimal_frozen_stake =
           Tez_repr.(
-            div_exn c.minimal_stake (limit_of_delegation_over_baking + 1))
+            c.minimal_stake
+            /! Uint63.With_exceptions.succ limit_of_delegation_over_baking)
+        in
+
+        let origination_size =
+          Uint63.of_int c.origination_size |> Option.value ~default:Uint63.zero
+        in
+        let consensus_threshold =
+          Uint63.With_exceptions.of_int c.consensus_threshold
+        in
+        let min_proposal_quorum =
+          Centile_of_percentage.With_exceptions.of_int32 c.min_proposal_quorum
+        in
+        let quorum_min =
+          Centile_of_percentage.With_exceptions.of_int32 c.quorum_min
+        in
+        let quorum_max =
+          Centile_of_percentage.With_exceptions.of_int32 c.quorum_max
         in
         let constants =
           Constants_parametric_repr.
@@ -1126,21 +1151,21 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
               minimal_stake = c.minimal_stake;
               minimal_frozen_stake;
               vdf_difficulty = c.vdf_difficulty;
-              origination_size = c.origination_size;
+              origination_size;
               max_operations_time_to_live = c.max_operations_time_to_live;
               issuance_weights;
               cost_per_byte = c.cost_per_byte;
               hard_storage_limit_per_operation =
                 c.hard_storage_limit_per_operation;
-              quorum_min = c.quorum_min;
-              quorum_max = c.quorum_max;
-              min_proposal_quorum = c.min_proposal_quorum;
+              quorum_min;
+              quorum_max;
+              min_proposal_quorum;
               liquidity_baking_toggle_ema_threshold =
                 c.liquidity_baking_toggle_ema_threshold;
               minimal_block_delay = c.minimal_block_delay;
               delay_increment_per_round = c.delay_increment_per_round;
-              consensus_committee_size = c.consensus_committee_size;
-              consensus_threshold = c.consensus_threshold;
+              consensus_committee_size;
+              consensus_threshold;
               minimal_participation_ratio = c.minimal_participation_ratio;
               limit_of_delegation_over_baking;
               percentage_of_frozen_deposits_slashed_per_double_baking;
@@ -1536,26 +1561,27 @@ module type CONSENSUS = sig
 
   type consensus_pk
 
-  val allowed_attestations : t -> (consensus_pk * int) slot_map option
+  val allowed_attestations : t -> (consensus_pk * Uint63.t) slot_map option
 
-  val allowed_preattestations : t -> (consensus_pk * int) slot_map option
+  val allowed_preattestations : t -> (consensus_pk * Uint63.t) slot_map option
 
   val forbidden_delegates : t -> Signature.Public_key_hash.Set.t
 
   type error += Slot_map_not_found of {loc : string}
 
-  val current_attestation_power : t -> int
+  val current_attestation_power : t -> Uint63.t
 
   val initialize_consensus_operation :
     t ->
-    allowed_attestations:(consensus_pk * int) slot_map option ->
-    allowed_preattestations:(consensus_pk * int) slot_map option ->
+    allowed_attestations:(consensus_pk * Uint63.t) slot_map option ->
+    allowed_preattestations:(consensus_pk * Uint63.t) slot_map option ->
     t
 
-  val record_attestation : t -> initial_slot:slot -> power:int -> t tzresult
+  val record_attestation :
+    t -> initial_slot:slot -> power:Uint63.t -> t tzresult
 
   val record_preattestation :
-    t -> initial_slot:slot -> power:int -> round -> t tzresult
+    t -> initial_slot:slot -> power:Uint63.t -> round -> t tzresult
 
   val forbid_delegate : t -> Signature.Public_key_hash.t -> t
 
@@ -1567,7 +1593,7 @@ module type CONSENSUS = sig
 
   val set_preattestations_quorum_round : t -> round -> t
 
-  val locked_round_evidence : t -> (round * int) option
+  val locked_round_evidence : t -> (round * Uint63.t) option
 
   val set_attestation_branch : t -> Block_hash.t * Block_payload_hash.t -> t
 
@@ -1784,6 +1810,9 @@ module Dal = struct
             committee.shard_to_pkh
             Misc.(slot_index --> (slot_index + (power - 1)));
       }
+    in
+    let consensus_committee_size =
+      Uint63.Div_safe.to_int consensus_committee_size
     in
     let rec compute_power index committee =
       if Compare.Int.(index < 0) then return committee

@@ -386,7 +386,7 @@ let apply_stake ~ctxt ~sender ~amount ~destination ~before_operation =
       in
       let forbidden =
         Signature.Public_key_hash.(delegate <> sender)
-        && Compare.Int32.(limit_of_staking_over_baking_millionth = 0l)
+        && Uint63.(limit_of_staking_over_baking_millionth = zero)
       in
       let*? () =
         error_when forbidden Staking_to_delegate_that_refuses_external_staking
@@ -2198,7 +2198,10 @@ let record_preattestation ctxt (mode : mode) (content : consensus_content) :
         let level = Level.from_raw ctxt content.level in
         Stake_distribution.slot_owner ctxt level content.slot
       in
-      return (ctxt, mk_preattestation_result consensus_key 0 (* Fake power. *))
+      return
+        ( ctxt,
+          mk_preattestation_result consensus_key Uint63.zero (* Fake power. *)
+        )
 
 let record_attestation ctxt (mode : mode) (content : consensus_content) :
     (context * Kind.attestation contents_result_list) tzresult Lwt.t =
@@ -2235,7 +2238,8 @@ let record_attestation ctxt (mode : mode) (content : consensus_content) :
         let level = Level.from_raw ctxt content.level in
         Stake_distribution.slot_owner ctxt level content.slot
       in
-      return (ctxt, mk_attestation_result consensus_key 0 (* Fake power. *))
+      return
+        (ctxt, mk_attestation_result consensus_key Uint63.zero (* Fake power. *))
 
 let apply_manager_contents_list ctxt ~payload_producer chain_id
     ~gas_cost_for_sig_check fees_updated_contents_list =
@@ -2716,6 +2720,7 @@ let record_attesting_participation ctxt =
               Delegate.Participated
             else Delegate.Didn't_participate
           in
+          let power = Uint63.to_int power in
           Delegate.record_attesting_participation
             ctxt
             ~delegate:consensus_pk.delegate

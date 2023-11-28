@@ -29,8 +29,8 @@ open Alpha_context
 type error +=
   | (* `Permanent *)
       Insufficient_attestation_power of {
-      attestation_power : int;
-      consensus_threshold : int;
+      attestation_power : Uint63.t;
+      consensus_threshold : Uint63.t;
     }
 
 let () =
@@ -44,12 +44,16 @@ let () =
     ~pp:(fun ppf (attestation_power, consensus_threshold) ->
       Format.fprintf
         ppf
-        "The attestation power (%d) is insufficient to satisfy the consensus \
-         threshold (%d)."
+        "The attestation power (%a) is insufficient to satisfy the consensus \
+         threshold (%a)."
+        Uint63.pp
         attestation_power
+        Uint63.pp
         consensus_threshold)
     Data_encoding.(
-      obj2 (req "attestation_power" int31) (req "consensus_threshold" int31))
+      obj2
+        (req "attestation_power" Uint63.uint30_encoding)
+        (req "consensus_threshold" Uint63.uint30_encoding))
     (function
       | Insufficient_attestation_power {attestation_power; consensus_threshold}
         ->
@@ -64,13 +68,12 @@ let bonus_baking_reward ctxt ~attestation_power =
   let baking_reward_bonus_per_slot =
     Delegate.Rewards.baking_reward_bonus_per_slot ctxt
   in
-  let extra_attestation_power = attestation_power - consensus_threshold in
-  let* () =
-    error_when
-      Compare.Int.(extra_attestation_power < 0)
-      (Insufficient_attestation_power {attestation_power; consensus_threshold})
-  in
-  Tez.(baking_reward_bonus_per_slot *? Int64.of_int extra_attestation_power)
+  match Uint63.sub attestation_power consensus_threshold with
+  | None ->
+      tzfail
+        (Insufficient_attestation_power {attestation_power; consensus_threshold})
+  | Some extra_attestation_power ->
+      Tez.(baking_reward_bonus_per_slot *!? extra_attestation_power)
 
 type ordered_slots = {
   delegate : Signature.public_key_hash;
@@ -136,8 +139,9 @@ let attesting_rights_by_first_slot ctxt level =
           Slot.Map.update
             initial_slot
             (function
-              | None -> Some (consensus_pk, 1)
-              | Some (consensus_pk, count) -> Some (consensus_pk, count + 1))
+              | None -> Some (consensus_pk, Uint63.one)
+              | Some (consensus_pk, count) ->
+                  Some (consensus_pk, Uint63.((With_exceptions.succ count :> t))))
             slots_map
         in
         (ctxt, (delegates_map, slots_map)))

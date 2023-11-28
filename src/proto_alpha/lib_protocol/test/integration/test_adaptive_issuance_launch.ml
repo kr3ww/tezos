@@ -82,8 +82,8 @@ let assert_voting_power ~loc block delegate ~ai_enabled ~expected_staked
   let expected_frozen = Int64.add expected_staked expected_ext_staked in
   let* constants = Context.get_constants (B block) in
   let edge_of_staking_over_delegation =
-    Int64.of_int
-      constants.parametric.adaptive_issuance.edge_of_staking_over_delegation
+    (constants.parametric.adaptive_issuance.edge_of_staking_over_delegation
+      :> Int64.t)
   in
   let expected_voting_power = Int64.add expected_frozen expected_liquid in
   let expected_baking_power =
@@ -96,11 +96,16 @@ let assert_voting_power ~loc block delegate ~ai_enabled ~expected_staked
   let* actual_voting_power =
     Context.get_current_voting_power (B block) delegate
   in
-  let* () = Assert.equal_int64 ~loc actual_voting_power expected_voting_power in
+  let* () =
+    Assert.equal_int64
+      ~loc
+      (actual_voting_power :> Int64.t)
+      expected_voting_power
+  in
   let* actual_baking_power =
     Context.get_current_baking_power (B block) delegate
   in
-  Assert.equal_int64 ~loc actual_baking_power expected_baking_power
+  Assert.equal_int64 ~loc (actual_baking_power :> Int64.t) expected_baking_power
 
 (* Test that:
    - the EMA of the adaptive issuance vote reaches the threshold after the
@@ -138,7 +143,7 @@ let test_launch threshold expected_vote_duration () =
         base_total_issued_per_minute = Tez.zero;
       }
     in
-    let consensus_threshold = 0 in
+    let consensus_threshold = Protocol.Uint63.zero in
     {
       default_constants with
       consensus_threshold;
@@ -410,7 +415,7 @@ let test_does_not_launch_without_feature_flag threshold vote_duration () =
         activation_vote_enable = false;
       }
     in
-    let consensus_threshold = 0 in
+    let consensus_threshold = Protocol.Uint63.zero in
     {default_constants with consensus_threshold; adaptive_issuance}
   in
   let* block, _delegate = Context.init_with_constants1 constants in

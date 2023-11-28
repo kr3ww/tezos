@@ -199,18 +199,12 @@ let check_constants constants =
   in
   let* () =
     error_unless
-      Compare.Int.(constants.consensus_committee_size > 0)
+      Uint63.(
+        constants.consensus_threshold
+        <= (constants.consensus_committee_size :> t))
       (Invalid_protocol_constants
-         "The consensus committee size must be strictly greater than 0.")
-  in
-  let* () =
-    error_unless
-      Compare.Int.(
-        constants.consensus_threshold >= 0
-        && constants.consensus_threshold <= constants.consensus_committee_size)
-      (Invalid_protocol_constants
-         "The consensus threshold must be greater than or equal to 0 and less \
-          than or equal to the consensus commitee size.")
+         "The consensus threshold must be smaller than or equal to the \
+          consensus committee size.")
   in
   let* () =
     error_unless
@@ -228,13 +222,6 @@ let check_constants constants =
         <= constants.minimal_participation_ratio.denominator)
       (Invalid_protocol_constants
          "The minimal participation ratio must be less than or equal to 100%.")
-  in
-  (* The [limit_of_delegation_over_baking] should be non-negative. *)
-  let* () =
-    error_unless
-      Compare.Int.(constants.limit_of_delegation_over_baking >= 0)
-      (Invalid_protocol_constants
-         "The delegation over baking limit must be greater than or equal to 0.")
   in
   let* () =
     error_unless
@@ -361,11 +348,14 @@ let check_constants constants =
 
 module Generated = struct
   type t = {
-    consensus_threshold : int;
+    consensus_threshold : Uint63.t;
     issuance_weights : Constants_parametric_repr.issuance_weights;
   }
 
   let generate ~consensus_committee_size =
+    let consensus_committee_size =
+      Uint63.Div_safe.to_int consensus_committee_size
+    in
     (* The weights are expressed in [(256 * 80)]th of the total
        reward, because it is the smallest proportion used so far*)
     let consensus_threshold = (consensus_committee_size * 2 / 3) + 1 in
@@ -375,6 +365,9 @@ module Generated = struct
     let reward_parts_half = 10240 (* = reward_parts_whole / 2 *) in
     let reward_parts_quarter = 5120 (* = reward_parts_whole / 4 *) in
     let reward_parts_16th = 1280 (* = reward_parts_whole / 16 *) in
+    let consensus_threshold =
+      Uint63.With_exceptions.of_int consensus_threshold
+    in
     {
       consensus_threshold;
       issuance_weights =

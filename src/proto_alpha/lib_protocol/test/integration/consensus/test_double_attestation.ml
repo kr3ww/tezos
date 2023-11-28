@@ -108,7 +108,7 @@ let test_valid_double_attestation_evidence () =
           Default_parameters.constants_test.issuance_weights with
           base_total_issued_per_minute = Tez.zero;
         };
-      consensus_threshold = 0;
+      consensus_threshold = Uint63.zero;
     }
   in
   let* genesis, _contracts = Context.init_with_constants2 constants in
@@ -188,8 +188,8 @@ let test_valid_double_attestation_evidence () =
   let divider =
     Int64.add
       2L
-      (Int64.of_int
-         constants.adaptive_issuance.global_limit_of_staking_over_baking)
+      (constants.adaptive_issuance.global_limit_of_staking_over_baking
+        :> Int64.t)
   in
   let evidence_reward = Test_tez.(frozen_deposits_after /! divider) in
   let expected_reward = Test_tez.(baking_reward +! evidence_reward) in
@@ -704,8 +704,8 @@ let test_freeze_more_with_low_balance =
             Default_parameters.constants_test.issuance_weights with
             base_total_issued_per_minute = Tez.zero;
           };
-        consensus_threshold = 0;
-        origination_size = 0;
+        consensus_threshold = Uint63.zero;
+        origination_size = Uint63.zero;
         preserved_cycles = 5;
         percentage_of_frozen_deposits_slashed_per_double_attestation =
           (* enforce that percentage is 50% in the test's params. *)

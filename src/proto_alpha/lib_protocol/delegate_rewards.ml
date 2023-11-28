@@ -31,8 +31,7 @@ let sum_weights (rewards : Constants_parametric_repr.issuance_weights) =
   let r = rewards.liquidity_baking_subsidy_weight + r in
   let r = rewards.seed_nonce_revelation_tip_weight + r in
   let r = rewards.vdf_revelation_tip_weight + r in
-  assert (Compare.Int.(r > 0)) ;
-  r
+  Uint63.Div_safe.With_exceptions.of_int r
 
 (* [tez_from_weights] returns an amount of rewards in [Tez.t],
    given a couple of parameters:
@@ -49,13 +48,17 @@ let tez_from_weights
     minimal_block_delay |> Period_repr.to_seconds |> Int64.to_int
   in
   let weighted_rewards_per_minute =
-    Tez_repr.mul_exn issuance_weights.base_total_issued_per_minute weight
+    Tez_repr.(
+      (issuance_weights.base_total_issued_per_minute *?? weight)
+        ~default:max_mutez)
   in
   let weighted_rewards_per_block =
-    Tez_repr.(div_exn (mul_exn weighted_rewards_per_minute block_delay) 60)
+    Tez_repr.(
+      (weighted_rewards_per_minute *?? block_delay) ~default:max_mutez
+      /! Uint63.Div_safe.sixty)
   in
   let normalized_rewards_per_block =
-    Tez_repr.div_exn weighted_rewards_per_block sum_weights
+    Tez_repr.(weighted_rewards_per_block /! sum_weights)
   in
   normalized_rewards_per_block
 
@@ -98,21 +101,24 @@ module M = struct
     in
     let base_rewards =
       match reward_kind with
-      | Baking_reward_bonus_per_slot ->
-          let bonus_committee_size =
-            csts.consensus_committee_size - csts.consensus_threshold
-          in
-          if Compare.Int.(bonus_committee_size <= 0) then Tez_repr.zero
-          else Tez_repr.div_exn rewards bonus_committee_size
+      | Baking_reward_bonus_per_slot -> (
+          match
+            Uint63.Div_safe.sub
+              csts.consensus_committee_size
+              csts.consensus_threshold
+          with
+          | None -> Tez_repr.zero
+          | Some bonus_committee_size ->
+              Tez_repr.(rewards /! bonus_committee_size))
       | Attesting_reward_per_slot ->
-          Tez_repr.div_exn rewards csts.consensus_committee_size
+          Tez_repr.(rewards /! csts.consensus_committee_size)
       | _ -> rewards
     in
     let mutez_base_rewards = Tez_repr.to_mutez base_rewards |> Z.of_int64 in
     let mutez_rewards = Z.(div (mul mutez_base_rewards coeff.num) coeff.den) in
-    if Z.fits_int64 mutez_rewards then
-      Tez_repr.of_mutez_exn (Z.to_int64 mutez_rewards)
-    else Tez_repr.max_mutez
+    match Uint63.of_z mutez_rewards with
+    | Some mutez_rewards -> Tez_repr.of_mutez' mutez_rewards
+    | None -> Tez_repr.max_mutez
 end
 
 open M

@@ -1073,35 +1073,21 @@ module Raw = struct
               (step [@ocaml.tailcall]) g gas k ks res stack
           | IEdiv_teznat (_, k) ->
               let x = accu and y, stack = stack in
-              let x = Script_int.of_int64 (Tez.to_mutez x) in
               let result =
-                match Script_int.ediv x y with
+                match Uint63.Div_safe.of_z (Script_int.to_zint y) with
                 | None -> None
-                | Some (q, r) -> (
-                    match (Script_int.to_int64 q, Script_int.to_int64 r) with
-                    | Some q, Some r -> (
-                        match (Tez.of_mutez q, Tez.of_mutez r) with
-                        | Some q, Some r -> Some (q, r)
-                        (* Cannot overflow *)
-                        | _ -> assert false)
-                    (* Cannot overflow *)
-                    | _ -> assert false)
+                | Some y -> Some (Tez.(x /! y), Tez.rem x y)
               in
               (step [@ocaml.tailcall]) g gas k ks result stack
           | IEdiv_tez (_, k) ->
               let x = accu and y, stack = stack in
-              let x = Script_int.abs (Script_int.of_int64 (Tez.to_mutez x)) in
-              let y = Script_int.abs (Script_int.of_int64 (Tez.to_mutez y)) in
               let result =
-                match Script_int.ediv_n x y with
+                match Uint63.Div_safe.of_int64 (Tez.to_mutez y :> Int64.t) with
                 | None -> None
-                | Some (q, r) -> (
-                    match Script_int.to_int64 r with
-                    | None -> assert false (* Cannot overflow *)
-                    | Some r -> (
-                        match Tez.of_mutez r with
-                        | None -> assert false (* Cannot overflow *)
-                        | Some r -> Some (q, r)))
+                | Some y ->
+                    let q = Tez.(x /! y |> to_mutez') |> Script_int.of_uint63 in
+                    let r = Tez.(rem x y) in
+                    Some (q, r)
               in
               (step [@ocaml.tailcall]) g gas k ks result stack
           | IEdiv_int (_, k) ->
@@ -1461,13 +1447,13 @@ module Raw = struct
               let key_hash = accu in
               let ctxt = update_context gas ctxt in
               let* ctxt, power = Vote.get_voting_power ctxt key_hash in
-              let power = Script_int.(abs (of_int64 power)) in
+              let power = Script_int.of_uint63 power in
               let gas, ctxt = local_gas_counter_and_outdated_context ctxt in
               (step [@ocaml.tailcall]) (ctxt, sc) gas k ks power stack
           | ITotal_voting_power (_, k) ->
               let ctxt = update_context gas ctxt in
               let* ctxt, power = Vote.get_total_voting_power ctxt in
-              let power = Script_int.(abs (of_int64 power)) in
+              let power = Script_int.of_uint63 power in
               let gas, ctxt = local_gas_counter_and_outdated_context ctxt in
               let g = (ctxt, sc) in
               (step [@ocaml.tailcall]) g gas k ks power (accu, stack)

@@ -58,16 +58,16 @@ val minimal_frozen_stake : Raw_context.t -> Tez_repr.t
 
 val vdf_difficulty : Raw_context.t -> int64
 
-val origination_size : Raw_context.t -> int
+val origination_size : Raw_context.t -> Uint63.t
 
 val issuance_weights :
   Raw_context.t -> Constants_parametric_repr.issuance_weights
 
-val quorum_min : Raw_context.t -> int32
+val quorum_min : Raw_context.t -> Centile_of_percentage.t
 
-val quorum_max : Raw_context.t -> int32
+val quorum_max : Raw_context.t -> Centile_of_percentage.t
 
-val min_proposal_quorum : Raw_context.t -> int32
+val min_proposal_quorum : Raw_context.t -> Centile_of_percentage.t
 
 val liquidity_baking_toggle_ema_threshold : Raw_context.t -> int32
 
@@ -75,13 +75,13 @@ val parametric : Raw_context.t -> Constants_parametric_repr.t
 
 val sc_rollup : Raw_context.t -> Constants_parametric_repr.sc_rollup
 
-val consensus_committee_size : Raw_context.t -> int
+val consensus_committee_size : Raw_context.t -> Uint63.Div_safe.t
 
-val consensus_threshold : Raw_context.t -> int
+val consensus_threshold : Raw_context.t -> Uint63.t
 
 val minimal_participation_ratio : Raw_context.t -> Ratio_repr.t
 
-val limit_of_delegation_over_baking : Raw_context.t -> int
+val limit_of_delegation_over_baking : Raw_context.t -> Uint63.t
 
 val percentage_of_frozen_deposits_slashed_per_double_baking :
   Raw_context.t -> Int_percentage.t
@@ -138,9 +138,11 @@ val zk_rollup_max_ticket_payload_size : Raw_context.t -> int
 
 val adaptive_issuance_enable : Raw_context.t -> bool
 
-val adaptive_issuance_global_limit_of_staking_over_baking : Raw_context.t -> int
+val adaptive_issuance_global_limit_of_staking_over_baking :
+  Raw_context.t -> Uint63.t
 
-val adaptive_issuance_edge_of_staking_over_delegation : Raw_context.t -> int
+val adaptive_issuance_edge_of_staking_over_delegation :
+  Raw_context.t -> Uint63.Div_safe.t
 
 val adaptive_issuance_launch_ema_threshold : Raw_context.t -> int32
 

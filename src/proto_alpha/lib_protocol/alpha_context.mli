@@ -86,7 +86,7 @@ module Slot : sig
   module Range : sig
     type t
 
-    val create : min:int -> count:int -> t tzresult
+    val create : min:int -> count:Uint63.Div_safe.t -> t tzresult
 
     val fold : ('a -> slot -> 'a) -> 'a -> t -> 'a
 
@@ -132,9 +132,15 @@ module Tez : sig
 
   val ( +? ) : t -> t -> t tzresult
 
+  val ( *!? ) : t -> Uint63.t -> t tzresult
+
   val ( *? ) : t -> int64 -> t tzresult
 
-  val ( /? ) : t -> int64 -> t tzresult
+  val ( *?? ) : t -> int -> default:t -> t
+
+  val ( /! ) : t -> Uint63.Div_safe.t -> t
+
+  val rem : t -> Uint63.Div_safe.t -> t
 
   val of_string : string -> t option
 
@@ -142,13 +148,15 @@ module Tez : sig
 
   val of_mutez : int64 -> t option
 
+  val of_mutez' : Uint63.t -> t
+
   val to_mutez : t -> int64
+
+  val to_mutez' : t -> Uint63.t
 
   val of_mutez_exn : int64 -> t
 
   val mul_exn : t -> int -> t
-
-  val div_exn : t -> int -> t
 end
 
 (** This module re-exports definitions from {!Staking_pseudotoken_repr}. *)
@@ -313,7 +321,7 @@ module Round : sig
 
   val to_int : t -> int tzresult
 
-  val to_slot : t -> committee_size:int -> Slot.t tzresult
+  val to_slot : t -> committee_size:Uint63.Div_safe.t -> Slot.t tzresult
 
   val pp : Format.formatter -> t -> unit
 
@@ -863,8 +871,8 @@ module Constants : sig
     }
 
     type adaptive_issuance = {
-      global_limit_of_staking_over_baking : int;
-      edge_of_staking_over_delegation : int;
+      global_limit_of_staking_over_baking : Uint63.t;
+      edge_of_staking_over_delegation : Uint63.Div_safe.t;
       launch_ema_threshold : int32;
       adaptive_rewards_params : adaptive_rewards_params;
       activation_vote_enable : bool;
@@ -894,21 +902,21 @@ module Constants : sig
       minimal_stake : Tez.t;
       minimal_frozen_stake : Tez.t;
       vdf_difficulty : int64;
-      origination_size : int;
+      origination_size : Uint63.t;
       issuance_weights : issuance_weights;
       cost_per_byte : Tez.t;
       hard_storage_limit_per_operation : Z.t;
-      quorum_min : int32;
-      quorum_max : int32;
-      min_proposal_quorum : int32;
+      quorum_min : Centile_of_percentage.t;
+      quorum_max : Centile_of_percentage.t;
+      min_proposal_quorum : Centile_of_percentage.t;
       liquidity_baking_toggle_ema_threshold : int32;
       max_operations_time_to_live : int;
       minimal_block_delay : Period.t;
       delay_increment_per_round : Period.t;
       minimal_participation_ratio : Ratio.t;
-      consensus_committee_size : int;
-      consensus_threshold : int;
-      limit_of_delegation_over_baking : int;
+      consensus_committee_size : Uint63.Div_safe.t;
+      consensus_threshold : Uint63.t;
+      limit_of_delegation_over_baking : Uint63.t;
       percentage_of_frozen_deposits_slashed_per_double_baking :
         Int_percentage.t;
       percentage_of_frozen_deposits_slashed_per_double_attestation :
@@ -929,11 +937,11 @@ module Constants : sig
 
   module Generated : sig
     type t = {
-      consensus_threshold : int;
+      consensus_threshold : Uint63.t;
       issuance_weights : Parametric.issuance_weights;
     }
 
-    val generate : consensus_committee_size:int -> t
+    val generate : consensus_committee_size:Uint63.Div_safe.t -> t
   end
 
   val parametric : context -> Parametric.t
@@ -968,15 +976,15 @@ module Constants : sig
 
   val vdf_difficulty : context -> int64
 
-  val origination_size : context -> int
+  val origination_size : context -> Uint63.t
 
   val issuance_weights : context -> Parametric.issuance_weights
 
-  val quorum_min : context -> int32
+  val quorum_min : context -> Centile_of_percentage.t
 
-  val quorum_max : context -> int32
+  val quorum_max : context -> Centile_of_percentage.t
 
-  val min_proposal_quorum : context -> int32
+  val min_proposal_quorum : context -> Centile_of_percentage.t
 
   val liquidity_baking_toggle_ema_threshold : context -> int32
 
@@ -987,13 +995,13 @@ module Constants : sig
   (** See {!Raw_context.round_durations}. *)
   val round_durations : context -> Round.round_durations
 
-  val consensus_committee_size : context -> int
+  val consensus_committee_size : context -> Uint63.Div_safe.t
 
-  val consensus_threshold : context -> int
+  val consensus_threshold : context -> Uint63.t
 
   val minimal_participation_ratio : context -> Ratio.t
 
-  val limit_of_delegation_over_baking : context -> int
+  val limit_of_delegation_over_baking : context -> Uint63.t
 
   val percentage_of_frozen_deposits_slashed_per_double_baking :
     context -> Int_percentage.t
@@ -2520,17 +2528,17 @@ module Vote : sig
   (** See {!Vote_storage.add_proposal}. *)
   val add_proposal : context -> public_key_hash -> proposal -> context Lwt.t
 
-  val get_proposals : context -> int64 Protocol_hash.Map.t tzresult Lwt.t
+  val get_proposals : context -> Uint63.t Protocol_hash.Map.t tzresult Lwt.t
 
   val clear_proposals : context -> context Lwt.t
 
-  val listings_encoding : (public_key_hash * int64) list Data_encoding.t
+  val listings_encoding : (public_key_hash * Uint63.t) list Data_encoding.t
 
   val update_listings : context -> context tzresult Lwt.t
 
   val in_listings : context -> public_key_hash -> bool Lwt.t
 
-  val get_listings : context -> (public_key_hash * int64) list Lwt.t
+  val get_listings : context -> (public_key_hash * Uint63.t) list Lwt.t
 
   type ballot = Yay | Nay | Pass
 
@@ -2539,7 +2547,7 @@ module Vote : sig
   val pp_ballot : Format.formatter -> ballot -> unit
 
   type delegate_info = {
-    voting_power : Int64.t option;
+    voting_power : Uint63.t option;
     current_ballot : ballot option;
     current_proposals : Protocol_hash.t list;
     remaining_proposals : int;
@@ -2552,21 +2560,22 @@ module Vote : sig
   val get_delegate_info :
     context -> public_key_hash -> delegate_info tzresult Lwt.t
 
-  val get_voting_power_free : context -> public_key_hash -> int64 tzresult Lwt.t
+  val get_voting_power_free :
+    context -> public_key_hash -> Uint63.t tzresult Lwt.t
 
   val get_voting_power :
-    context -> public_key_hash -> (context * int64) tzresult Lwt.t
+    context -> public_key_hash -> (context * Uint63.t) tzresult Lwt.t
 
   val get_current_voting_power_free :
-    context -> public_key_hash -> int64 tzresult Lwt.t
+    context -> public_key_hash -> Uint63.t tzresult Lwt.t
 
-  val get_total_voting_power_free : context -> int64 tzresult Lwt.t
+  val get_total_voting_power_free : context -> Uint63.t tzresult Lwt.t
 
-  val get_total_voting_power : context -> (context * int64) tzresult Lwt.t
+  val get_total_voting_power : context -> (context * Uint63.t) tzresult Lwt.t
 
   val ballot_encoding : ballot Data_encoding.t
 
-  type ballots = {yay : int64; nay : int64; pass : int64}
+  type ballots = {yay : Uint63.t; nay : Uint63.t; pass : Uint63.t}
 
   (** See {!Vote_storage.ballots_zero}. *)
   val ballots_zero : ballots
@@ -2591,11 +2600,12 @@ module Vote : sig
 
   val clear_ballots : context -> context Lwt.t
 
-  val get_current_quorum : context -> int32 tzresult Lwt.t
+  val get_current_quorum : context -> Centile_of_percentage.t tzresult Lwt.t
 
-  val get_participation_ema : context -> int32 tzresult Lwt.t
+  val get_participation_ema : context -> Centile_of_percentage.t tzresult Lwt.t
 
-  val set_participation_ema : context -> int32 -> context tzresult Lwt.t
+  val set_participation_ema :
+    context -> Centile_of_percentage.t -> context tzresult Lwt.t
 
   (** See {!Vote_storage.current_proposal_exists}. *)
   val current_proposal_exists : context -> bool Lwt.t
@@ -4858,10 +4868,10 @@ module Stake_distribution : sig
 
   module For_RPC : sig
     val delegate_baking_power_for_cycle :
-      context -> Cycle.t -> Signature.public_key_hash -> int64 tzresult Lwt.t
+      context -> Cycle.t -> Signature.public_key_hash -> Uint63.t tzresult Lwt.t
 
     val delegate_current_baking_power :
-      context -> Signature.public_key_hash -> int64 tzresult Lwt.t
+      context -> Signature.public_key_hash -> Uint63.t tzresult Lwt.t
   end
 
   module Internal_for_tests : sig

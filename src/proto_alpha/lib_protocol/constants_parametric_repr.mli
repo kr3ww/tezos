@@ -119,9 +119,9 @@ type adaptive_rewards_params = {
 type adaptive_issuance = {
   global_limit_of_staking_over_baking
     (* Global maximum stake tokens taken into account per baking token. Each baker can set their own lower limit. *) :
-    int;
+    Uint63.t;
   edge_of_staking_over_delegation :
-    (* Weight of staking over delegation. *) int;
+    (* Weight of staking over delegation. *) Uint63.Div_safe.t;
   launch_ema_threshold : (* Threshold of the activation vote *) int32;
   adaptive_rewards_params :
     (* Parameters for the reward mechanism *) adaptive_rewards_params;
@@ -165,24 +165,23 @@ type t = {
   minimal_stake : Tez_repr.t;
   minimal_frozen_stake : Tez_repr.t;
   vdf_difficulty : int64;
-  origination_size : int;
+  origination_size : Uint63.t;
   issuance_weights : issuance_weights;
   cost_per_byte : Tez_repr.t;
   hard_storage_limit_per_operation : Z.t;
-  quorum_min : int32;
-  (* in centile of a percentage *)
-  quorum_max : int32;
-  min_proposal_quorum : int32;
+  quorum_min : Centile_of_percentage.t;
+  quorum_max : Centile_of_percentage.t;
+  min_proposal_quorum : Centile_of_percentage.t;
   liquidity_baking_toggle_ema_threshold : int32;
   max_operations_time_to_live : int;
   minimal_block_delay : Period_repr.t;
   delay_increment_per_round : Period_repr.t;
   minimal_participation_ratio : Ratio_repr.t;
-  consensus_committee_size : int;
+  consensus_committee_size : Uint63.Div_safe.t;
   (* in slots *)
-  consensus_threshold : int;
+  consensus_threshold : Uint63.t;
   (* in slots *)
-  limit_of_delegation_over_baking : int;
+  limit_of_delegation_over_baking : Uint63.t;
   (* upper bound on the (delegated tz / own frozen tz) ratio *)
   percentage_of_frozen_deposits_slashed_per_double_baking : Int_percentage.t;
   percentage_of_frozen_deposits_slashed_per_double_attestation :

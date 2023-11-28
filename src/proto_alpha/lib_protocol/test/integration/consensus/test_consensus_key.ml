@@ -42,8 +42,8 @@ let constants =
         Default_parameters.constants_test.issuance_weights with
         base_total_issued_per_minute = Tez.zero;
       };
-    consensus_threshold = 0;
-    origination_size = 0;
+    consensus_threshold = Uint63.zero;
+    origination_size = Uint63.zero;
   }
 
 (** Checks that staking balance is sum of delegators' stake. *)

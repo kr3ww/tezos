@@ -154,9 +154,13 @@ let default_params =
   in
   {
     limit_of_staking_over_baking =
-      Q.(Int32.to_int limit_of_staking_over_baking_millionth // 1_000_000);
+      Q.(
+        Protocol.Uint63.to_int limit_of_staking_over_baking_millionth
+        // 1_000_000);
     edge_of_baking_over_staking =
-      Q.(Int32.to_int edge_of_baking_over_staking_billionth // 1_000_000_000);
+      Q.(
+        Protocol.Uint63.to_int edge_of_baking_over_staking_billionth
+        // 1_000_000_000);
   }
 
 type double_signing_kind =
@@ -516,7 +520,10 @@ module State = struct
         Tez.of_z
           (Z.cdiv
              power
-             (Z.of_int (state.constants.limit_of_delegation_over_baking + 1)))
+             (Z.of_int
+                (Protocol.Uint63.to_int
+                   state.constants.limit_of_delegation_over_baking
+                + 1)))
       in
       let autostaked =
         Int64.(sub (Tez.to_mutez optimal) (Tez.to_mutez current_frozen))
@@ -1810,7 +1817,7 @@ let init_constants ?reward_per_block ?(deactivate_dynamic = false)
   in
   let minimal_block_delay = Protocol.Alpha_context.Period.one_minute in
   let cost_per_byte = Tez.zero in
-  let consensus_threshold = 0 in
+  let consensus_threshold = Protocol.Uint63.zero in
   let adaptive_issuance = default_constants.adaptive_issuance in
   let adaptive_rewards_params =
     if deactivate_dynamic then

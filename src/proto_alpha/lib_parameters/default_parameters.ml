@@ -97,7 +97,7 @@ let default_dal =
     }
 
 let constants_mainnet =
-  let consensus_committee_size = 7000 in
+  let consensus_committee_size = Protocol.Uint63.Div_safe.seven_thousand in
   let block_time = 15 in
   let Constants.Generated.
         {
@@ -149,7 +149,7 @@ let constants_mainnet =
           - 5: security factor (strictly higher than the ratio between highest CPU
          clock rate and benchmark machine that is 8.43/2.8 ~= 3 *)
     vdf_difficulty = 8_000_000_000L;
-    origination_size = 257;
+    origination_size = Protocol.Uint63.two_hundred_fifty_seven;
     issuance_weights =
       {
         base_total_issued_per_minute;
@@ -169,9 +169,9 @@ let constants_mainnet =
       };
     hard_storage_limit_per_operation = Z.of_int 60_000;
     cost_per_byte = Tez.of_mutez_exn 250L;
-    quorum_min = 20_00l;
-    quorum_max = 70_00l;
-    min_proposal_quorum = 5_00l;
+    quorum_min = Protocol.Centile_of_percentage.twenty_percent;
+    quorum_max = Protocol.Centile_of_percentage.seventy_percent;
+    min_proposal_quorum = Protocol.Centile_of_percentage.five_percent;
     (* 1/2 window size of 2000 blocks with precision of 1_000_000
        for integer computation *)
     liquidity_baking_toggle_ema_threshold = 1_000_000_000l;
@@ -189,7 +189,7 @@ let constants_mainnet =
     consensus_threshold;
     (* 4667 slots *)
     minimal_participation_ratio = {numerator = 2; denominator = 3};
-    limit_of_delegation_over_baking = 9;
+    limit_of_delegation_over_baking = Protocol.Uint63.nine;
     percentage_of_frozen_deposits_slashed_per_double_baking =
       Protocol.Int_percentage.p5;
     percentage_of_frozen_deposits_slashed_per_double_attestation =
@@ -260,8 +260,8 @@ let constants_mainnet =
       };
     adaptive_issuance =
       {
-        global_limit_of_staking_over_baking = 5;
-        edge_of_staking_over_delegation = 2;
+        global_limit_of_staking_over_baking = Protocol.Uint63.five;
+        edge_of_staking_over_delegation = Protocol.Uint63.Div_safe.two;
         launch_ema_threshold = 1_600_000_000l;
         adaptive_rewards_params =
           {
@@ -294,7 +294,9 @@ let derive_cryptobox_parameters ~redundancy_factor ~mainnet_constants_divider =
   }
 
 let constants_sandbox =
-  let consensus_committee_size = 256 in
+  let consensus_committee_size =
+    Protocol.Uint63.Div_safe.two_hundred_fifty_six
+  in
   let block_time = 1 in
   let Constants.Generated.{consensus_threshold = _; issuance_weights} =
     Constants.Generated.generate ~consensus_committee_size
@@ -323,13 +325,13 @@ let constants_sandbox =
     vdf_difficulty = 50_000L;
     minimal_block_delay = Period.of_seconds_exn (Int64.of_int block_time);
     delay_increment_per_round = Period.one_second;
-    consensus_committee_size = 256;
-    consensus_threshold = 0;
-    limit_of_delegation_over_baking = 19;
+    consensus_committee_size = Protocol.Uint63.Div_safe.two_hundred_fifty_six;
+    consensus_threshold = Protocol.Uint63.zero;
+    limit_of_delegation_over_baking = Protocol.Uint63.nineteen;
   }
 
 let constants_test =
-  let consensus_committee_size = 25 in
+  let consensus_committee_size = Protocol.Uint63.Div_safe.twenty_five in
   let Constants.Generated.{consensus_threshold; issuance_weights} =
     Constants.Generated.generate ~consensus_committee_size
   in
@@ -359,7 +361,7 @@ let constants_test =
     consensus_committee_size;
     consensus_threshold (* 17 slots *);
     limit_of_delegation_over_baking =
-      19
+      Protocol.Uint63.nineteen
       (* Not 9 so that multiplication by a percentage and
          divisions by a limit do not easily get intermingled. *);
   }

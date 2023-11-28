@@ -27,25 +27,24 @@ let apply_limits ctxt staking_parameters
     {Full_staking_balance_repr.own_frozen; staked_frozen; delegated} =
   let open Result_syntax in
   let limit_of_delegation_over_baking =
-    Int64.of_int (Constants_storage.limit_of_delegation_over_baking ctxt)
+    Constants_storage.limit_of_delegation_over_baking ctxt
   in
   let global_limit_of_staking_over_baking_millionth =
-    Int64.(
-      mul
-        1_000_000L
-        (of_int
-           (Constants_storage
-            .adaptive_issuance_global_limit_of_staking_over_baking
-              ctxt)))
+    Uint63.(
+      With_exceptions.mul
+        one_million
+        (Constants_storage.adaptive_issuance_global_limit_of_staking_over_baking
+           ctxt))
   in
-  let {Staking_parameters_repr.limit_of_staking_over_baking_millionth; _} =
+  let {
+    Staking_parameters_repr.limit_of_staking_over_baking_millionth =
+      delegate_limit_of_staking_over_baking_millionth;
+    _;
+  } =
     staking_parameters
   in
   let limit_of_staking_over_baking_millionth =
-    let delegate_limit_of_staking_over_baking_millionth =
-      Int64.of_int32 limit_of_staking_over_baking_millionth
-    in
-    Compare.Int64.min
+    Uint63.min
       global_limit_of_staking_over_baking_millionth
       delegate_limit_of_staking_over_baking_millionth
   in
@@ -55,7 +54,7 @@ let apply_limits ctxt staking_parameters
         ~rounding:`Down
         own_frozen
         ~num:limit_of_staking_over_baking_millionth
-        ~den:1_000_000L
+        ~den:Uint63.Div_safe.one_million
     with
     | Ok max_allowed_staked_frozen ->
         Tez_repr.min staked_frozen max_allowed_staked_frozen
@@ -66,19 +65,17 @@ let apply_limits ctxt staking_parameters
   let* delegated = Tez_repr.(delegated +? overstaked) in
   (* Overdelegated tez don't count. *)
   let delegated =
-    match Tez_repr.(own_frozen *? limit_of_delegation_over_baking) with
+    match Tez_repr.(own_frozen *!? limit_of_delegation_over_baking) with
     | Ok max_allowed_delegated -> Tez_repr.min max_allowed_delegated delegated
     | Error _max_allowed_delegated_overflows -> delegated
   in
-  let* weighted_delegated =
+  let weighted_delegated =
     if Constants_storage.adaptive_issuance_enable ctxt then
       let edge_of_staking_over_delegation =
-        Int64.of_int
-          (Constants_storage.adaptive_issuance_edge_of_staking_over_delegation
-             ctxt)
+        Constants_storage.adaptive_issuance_edge_of_staking_over_delegation ctxt
       in
-      Tez_repr.(delegated /? edge_of_staking_over_delegation)
-    else return delegated
+      Tez_repr.(delegated /! edge_of_staking_over_delegation)
+    else delegated
   in
   let+ frozen = Tez_repr.(own_frozen +? allowed_staked_frozen) in
   Stake_repr.make ~frozen ~weighted_delegated
@@ -87,7 +84,7 @@ let optimal_frozen_wrt_delegated_without_ai ctxt
     {Full_staking_balance_repr.delegated; own_frozen; _} =
   let open Result_syntax in
   let limit_of_delegation_over_baking =
-    Int64.of_int (Constants_storage.limit_of_delegation_over_baking ctxt)
+    Constants_storage.limit_of_delegation_over_baking ctxt
   in
   (* Without AI, frozen deposit is optimal when `delegated =
      limit_of_delegation_over_baking * frozen`. Freezing more would
@@ -101,8 +98,8 @@ let optimal_frozen_wrt_delegated_without_ai ctxt
     Tez_repr.mul_ratio
       ~rounding:`Up
       power
-      ~num:1L
-      ~den:(Int64.add limit_of_delegation_over_baking 1L)
+      ~num:Uint63.one
+      ~den:(Uint63.With_exceptions.succ limit_of_delegation_over_baking)
   in
   let min_frozen = Constants_storage.minimal_frozen_stake ctxt in
   return (Tez_repr.max opti_frozen min_frozen)

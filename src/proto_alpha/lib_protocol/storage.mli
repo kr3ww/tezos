@@ -607,9 +607,11 @@ module Vote : sig
       with type value = Voting_period_repr.t
        and type t := Raw_context.t
 
-  (** Participation exponential moving average, in centile of percentage *)
+  (** Participation exponential moving average. *)
   module Participation_ema :
-    Single_data_storage with type value = int32 and type t := Raw_context.t
+    Single_data_storage
+      with type value = Centile_of_percentage.t
+       and type t := Raw_context.t
 
   module Current_proposal :
     Single_data_storage
@@ -618,13 +620,13 @@ module Vote : sig
 
   (** Sum of voting weights of all delegates. *)
   module Voting_power_in_listings :
-    Single_data_storage with type value = int64 and type t := Raw_context.t
+    Single_data_storage with type value = Uint63.t and type t := Raw_context.t
 
   (** Contains all delegates with their assigned voting weight. *)
   module Listings :
     Indexed_data_storage
       with type key = Signature.Public_key_hash.t
-       and type value = int64
+       and type value = Uint63.t
        and type t := Raw_context.t
 
   (** Set of protocol proposal with corresponding proposer delegate *)

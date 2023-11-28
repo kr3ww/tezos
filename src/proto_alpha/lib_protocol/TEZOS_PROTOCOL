@@ -21,6 +21,8 @@
         "Misbehaviour",
         "Ratio_repr",
         "Int_percentage",
+        "Uint63",
+        "Centile_of_percentage",
 
 
         "Michelson_v1_primitives",

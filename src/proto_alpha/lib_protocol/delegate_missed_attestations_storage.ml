@@ -31,7 +31,7 @@ let expected_slots_for_given_active_stake ctxt ~total_active_stake_weight
     Int32.to_int (Constants_storage.blocks_per_cycle ctxt)
   in
   let consensus_committee_size =
-    Constants_storage.consensus_committee_size ctxt
+    Uint63.Div_safe.to_int @@ Constants_storage.consensus_committee_size ctxt
   in
   let number_of_attestations_per_cycle =
     blocks_per_cycle * consensus_committee_size
@@ -39,9 +39,9 @@ let expected_slots_for_given_active_stake ctxt ~total_active_stake_weight
   Z.to_int
     (Z.div
        (Z.mul
-          (Z.of_int64 active_stake_weight)
+          (Uint63.to_z active_stake_weight)
           (Z.of_int number_of_attestations_per_cycle))
-       (Z.of_int64 total_active_stake_weight))
+       (Uint63.to_z total_active_stake_weight))
 
 type level_participation = Participated | Didn't_participate
 
@@ -213,7 +213,9 @@ let participation_info ctxt delegate =
         expected_cycle_activity - minimal_cycle_activity
       in
       let expected_attesting_rewards =
-        Tez_repr.mul_exn attesting_reward_per_slot expected_cycle_activity
+        Tez_repr.(
+          (attesting_reward_per_slot *?? expected_cycle_activity)
+            ~default:max_mutez)
       in
       let contract = Contract_repr.Implicit delegate in
       let* missed_attestations =
