@@ -109,6 +109,8 @@ Docker Images
   image. (MR :gl:`!10086`)
 
 
+- Fix rest arguments in snapshot_import(). (MR :gl:`!8847`)
+
 Smart Rollup node
 -----------------
 
