@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "7d860ea114632cbc99c63d472520538228d730dc",
-  "head": "988788e2589a2e911005523bd7e5335427c862f5",
+  "prev": "70794b3a459246abe415f3f35fe952ec37f22dbb",
+  "head": "75d1b2e0acd1f053e07cfc916aacc23a92a4d700",
   "applied": [
     "sdk-bump-msrv"
   ],
