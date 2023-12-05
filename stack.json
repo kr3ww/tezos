@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "439278d028de2895d1476d559d6aa8bb61bb5f44",
-  "head": "ddb7abfce840ea61ef39acb0218ebbb926ddfdbc",
-  "applied": [],
+  "prev": "cd63b378c6b3cd5bfa497bf894bcfefd3702ee5b",
+  "head": "5e96223ec0e4bbe39875753cdfe792a037556184",
+  "applied": [
+    "sdk-bump-msrv"
+  ],
   "unapplied": [
-    "sdk-bump-msrv",
     "sdk-mock-debug",
     "nix-disable"
   ],
@@ -14,7 +15,7 @@
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
     "sdk-bump-msrv": {
-      "oid": "988788e2589a2e911005523bd7e5335427c862f5"
+      "oid": "5e96223ec0e4bbe39875753cdfe792a037556184"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
