@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "f412eede40665bf5b40caa654489f38a03f2ee44",
-  "head": "75d1b2e0acd1f053e07cfc916aacc23a92a4d700",
-  "applied": [
-    "kernel-sdk-bump-minimum"
-  ],
+  "prev": "06c55c4d508f179b93457a2c080cc5484f48845f",
+  "head": "cfe8da988e2d2bb1f7e699277a268a3f2fb5ff85",
+  "applied": [],
   "unapplied": [
+    "kernel-sdk-bump-minimum",
     "sdk-bump-msrv",
     "sdk-mock-debug",
     "nix-disable"
