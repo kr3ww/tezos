@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "ad1dd9b3ccb2058e5acd373c389be4dd69a988f0",
-  "head": "ddb7abfce840ea61ef39acb0218ebbb926ddfdbc",
-  "applied": [],
+  "prev": "e7182d7eb441ec215bad5cb68aa8cd31c0c9897c",
+  "head": "5e01c74b77101667333b0ae9bc1374be898d2877",
+  "applied": [
+    "rc-mock"
+  ],
   "unapplied": [
-    "rc-mock",
     "sdk-mock-debug",
     "nix-disable"
   ],
