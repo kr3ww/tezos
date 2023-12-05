@@ -1,16 +1,20 @@
 {
   "version": 5,
-  "prev": "70794b3a459246abe415f3f35fe952ec37f22dbb",
+  "prev": "f412eede40665bf5b40caa654489f38a03f2ee44",
   "head": "75d1b2e0acd1f053e07cfc916aacc23a92a4d700",
   "applied": [
-    "sdk-bump-msrv"
+    "kernel-sdk-bump-minimum"
   ],
   "unapplied": [
+    "sdk-bump-msrv",
     "sdk-mock-debug",
     "nix-disable"
   ],
   "hidden": [],
   "patches": {
+    "kernel-sdk-bump-minimum": {
+      "oid": "75d1b2e0acd1f053e07cfc916aacc23a92a4d700"
+    },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
