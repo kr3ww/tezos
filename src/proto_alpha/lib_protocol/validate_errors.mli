@@ -192,6 +192,12 @@ module Manager : sig
     | Sc_rollup_riscv_pvm_disabled
     | Zk_rollup_feature_disabled
     | Sponsored_transaction_feature_disabled
+    | Sponsored_transaction_incorrect_reveal_position of public_key_hash
+    | Sponsored_transaction_amount_more_than_zero
+    | Sponsored_transaction_source_hosted_twice of public_key_hash
+    | Sponsored_transaction_attempting_to_sponsor_non_hosted_source of
+        public_key_hash
+    | Sponsored_transaction_hosted_zero_operations
 end
 
 type error += Failing_noop_error
