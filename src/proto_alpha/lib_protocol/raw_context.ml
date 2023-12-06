@@ -1199,6 +1199,7 @@ let prepare_first_block ~level ~timestamp _chain_id ctxt =
           }
         in
         let direct_ticket_spending_enable = false in
+        let sponsored_operations_enable = false in
         let consensus_rights_delay =
           (* We change the consensus_rights_delay value only for mainnet *)
           if Compare.Int.(c.preserved_cycles = 5) then 2 else c.preserved_cycles
@@ -1262,6 +1263,7 @@ let prepare_first_block ~level ~timestamp _chain_id ctxt =
               zk_rollup;
               adaptive_issuance;
               direct_ticket_spending_enable;
+              sponsored_operations_enable;
             }
         in
         let block_time_is_at_least_8s =
