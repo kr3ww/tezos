@@ -11,6 +11,7 @@
   octez-shell-libs.store
   octez-shell-libs.shell-context
   octez-libs.tezos-context
+  octez-node-config
   tezos-protocol-017-PtNairob.protocol
   tezos-protocol-018-Proxford.protocol
   tezos-protocol-alpha.protocol)
@@ -23,11 +24,15 @@
 (executable
  (name yes_wallet)
  (libraries
-  yes_wallet_lib)
+  yes_wallet_lib
+  octez-libs.base
+  octez-libs.error-monad
+  octez-shell-libs.shell-context)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))
  (flags
   (:standard)
-  -open Yes_wallet_lib)
+  -open Yes_wallet_lib
+  -open Tezos_error_monad)
  (modules yes_wallet))

@@ -27,18 +27,21 @@
 type error = Overwrite_forbiden of string | File_not_found of string
 
 (* We need to exit Lwt + tzResult context from Yes_wallet. *)
-let run_load_mainnet_bakers_public_keys ?staking_share_opt base_dir
+let run_load_bakers_public_keys ?staking_share_opt base_dir
     ~active_bakers_only alias_pkh_pk_list =
   let open Yes_wallet_lib in
-  let open Tezos_error_monad in
-  match
-    Lwt_main.run
-      (load_mainnet_bakers_public_keys
-         ?staking_share_opt
-         base_dir
-         ~active_bakers_only
-         alias_pkh_pk_list)
-  with
+  let open Error_monad.Lwt_result_syntax in
+  (* FIXME we need to scape Lwt monad here *)
+  let work =
+      let* genesis = get_genesis base_dir in
+      load_bakers_public_keys
+      ?staking_share_opt
+      base_dir
+      genesis
+      ~active_bakers_only
+      alias_pkh_pk_list
+  in
+  match Lwt_main.run work with
   | Ok alias_pkh_pk_list -> alias_pkh_pk_list
   | Error trace ->
       Format.eprintf "error:@.%a@." Error_monad.pp_print_trace trace ;
@@ -48,18 +51,27 @@ let run_build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only
     ~aliases =
   let open Yes_wallet_lib in
   let open Tezos_error_monad in
-  match
-    Lwt_main.run
-      (build_yes_wallet
-         ?staking_share_opt
-         base_dir
-         ~active_bakers_only
-         ~aliases)
-  with
-  | Ok alias_pkh_pk_list -> alias_pkh_pk_list
+  let work =
+  Format.printf
+    "@[<h>DEBUG:%s: WORK IN!.\n"
+    __LOC__;
+    build_yes_wallet ?staking_share_opt base_dir ~active_bakers_only ~aliases
+  in
+  Format.printf
+    "@[<h>DEBUG:%s: RUN!.\n"
+    __LOC__;
+  match Lwt_main.run work with
+  | Ok alias_pkh_pk_list ->
+    Format.printf
+    "@[<h>DEBUG:%s: RUN OK!.\n"
+    __LOC__;
+    alias_pkh_pk_list
   | Error trace ->
-      Format.eprintf "error:@.%a@." Error_monad.pp_print_trace trace ;
-      exit 1
+    Format.printf
+    "@[<h>DEBUG:%s: RUN ERR!.\n"
+    __LOC__;
+    Format.eprintf "error:@.%a@." Error_monad.pp_print_trace trace ;
+    exit 1
 
 let try_copy ~replace source target =
   if source = target then Ok ()
@@ -282,6 +294,9 @@ let () =
         exit 1)
       else
         let yes_alias_list =
+          Format.printf
+             "@[<h>DEBUG:%s: YO!.\n"
+          __LOC__;
           run_build_yes_wallet
             ~staking_share_opt
             base_dir
@@ -310,7 +325,7 @@ let () =
           base_dir
   | [_; "dump"; "staking"; "balances"; "from"; base_dir; "in"; csv_file] ->
       let alias_pkh_pk_list =
-        run_load_mainnet_bakers_public_keys
+        run_load_bakers_public_keys
           ~staking_share_opt
           base_dir
           ~active_bakers_only
