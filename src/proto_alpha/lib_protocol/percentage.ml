@@ -43,10 +43,10 @@ let of_ratio_bounded Ratio_repr.{numerator; denominator} =
 let of_q_bounded ~round (Q.{num; den} as q) =
   if Compare.Q.(q >= Q.one) then one_hundred_percent
   else
-    (* Ensures that [to_int] doesn't overflow *)
+    (* Ensures that [to_int_exn] doesn't overflow *)
     let div = match round with `Down -> Z.div | `Up -> Z.cdiv in
     of_int_bounded
-      (Z.to_int (div (Z.mul (Z.of_int one_hundred_percent) num) den))
+      (Z.to_int_exn (div (Z.mul (Z.of_int one_hundred_percent) num) den))
 
 let to_q x = Q.of_ints x one_hundred_percent
 
