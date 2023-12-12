@@ -3614,7 +3614,9 @@ let connect_nodes_via_bootstrap_node _protocol _parameters _cryptobox node
 (** See {!connect_nodes_via_bootstrap_node} for the doc. *)
 let test_peer_discovery_via_bootstrap_node _protocol _parameters _cryptobox node
     client dal_node1 =
-  let* _dal_node2, _dal_node3 =
+  (* Phase 1: dal_node1 is already running. Start dal_node2 and dal_node3 and
+     use dal_node1 to establish connections between them. *)
+  let* dal_node2, dal_node3 =
     connect_nodes_via_bootstrap_node
       _protocol
       _parameters
@@ -3623,7 +3625,32 @@ let test_peer_discovery_via_bootstrap_node _protocol _parameters _cryptobox node
       client
       dal_node1
   in
-  unit
+  (* Kill all the nodes. *)
+  let dal_nodes = [dal_node1; dal_node2; dal_node3] in
+  let* () = List.map Dal_node.terminate dal_nodes |> Lwt.join in
+  (* Prepare connections events. *)
+  let check_conn_event_from_2_to_3 =
+    check_new_connection_event
+      ~main_node:dal_node2
+      ~other_node:dal_node3
+      ~is_trusted:false
+  in
+  let check_conn_event_from_3_to_2 =
+    check_new_connection_event
+      ~main_node:dal_node3
+      ~other_node:dal_node2
+      ~is_trusted:false
+  in
+  (* Restart the nodes at the same time. *)
+  let* () =
+    List.map (fun dal -> Dal_node.run dal ~wait_ready:true) dal_nodes
+    |> Lwt.join
+  in
+  Log.info "bake two times to finalize a block." ;
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "Wait for dal_node2 and dal_node3 to find each other." ;
+  Lwt.join [check_conn_event_from_2_to_3; check_conn_event_from_3_to_2]
 
 (** Connect two nodes [dal_node2] and [dal_node3] via a trusted bootstrap peer
     [dal_node1]. Then, disconnect all the nodes and wait for reconnection. *)
