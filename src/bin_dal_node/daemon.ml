@@ -574,6 +574,12 @@ let run ~data_dir configuration_override =
         return configuration
   in
   let*! () = Event.(emit configuration_loaded) () in
+  let cctxt = Rpc_context.make endpoint in
+  let* dal_config = fetch_dal_config cctxt in
+  (* Resolve:
+     - [peers] from DAL node config file and CLI.
+     - [dal_config.bootstrap_peers] from the L1 network config. *)
+  let* points = resolve (peers @ dal_config.bootstrap_peers) in
   (* Create and start a GS worker *)
   let gs_worker =
     let rng =
@@ -607,7 +613,12 @@ let run ~data_dir configuration_override =
     in
     let gs_worker =
       Gossipsub.Worker.(
-        make ~events_logging:Logging.event rng limits peer_filter_parameters)
+        make
+          ~bootstrap_points:points
+          ~events_logging:Logging.event
+          rng
+          limits
+          peer_filter_parameters)
     in
     Gossipsub.Worker.start [] gs_worker ;
     gs_worker
@@ -624,7 +635,6 @@ let run ~data_dir configuration_override =
       ~network_name
   in
   let* store = Store.init config in
-  let cctxt = Rpc_context.make endpoint in
   let*! metrics_server = Metrics.launch config.metrics_addr in
   let ctxt =
     Node_context.init
@@ -640,11 +650,6 @@ let run ~data_dir configuration_override =
   in
   let* rpc_server = RPC_server.(start config ctxt) in
   connect_gossipsub_with_p2p gs_worker transport_layer store ;
-  let* dal_config = fetch_dal_config cctxt in
-  (* Resolve:
-     - [peers] from DAL node config file and CLI.
-     - [dal_config.bootstrap_peers] from the L1 network config. *)
-  let* points = resolve (peers @ dal_config.bootstrap_peers) in
   (* activate the p2p instance. *)
   let*! () =
     Gossipsub.Transport_layer.activate ~additional_points:points transport_layer
