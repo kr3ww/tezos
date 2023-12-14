@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "106f3ee6567e3677e667cceb267dd7e17f7657cd",
-  "head": "7df47b205ac8c488bc4959f1b3a6281740af8932",
-  "applied": [],
+  "prev": "5ce29c2421c9ac27887fa67f54acc39014c6759b",
+  "head": "21ec4fa20429c24678b8e1dbbff837a87380a532",
+  "applied": [
+    "tx-kernel-rm-sig-hash"
+  ],
   "unapplied": [
     "rc-mock",
     "sdk-mock-debug",
@@ -18,6 +20,9 @@
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
+    },
+    "tx-kernel-rm-sig-hash": {
+      "oid": "21ec4fa20429c24678b8e1dbbff837a87380a532"
     }
   }
 }
