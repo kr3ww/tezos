@@ -92,10 +92,13 @@ impl Store {
 
         for next in steps {
             if !node.inner.contains_key(next) {
-                Rc::make_mut(&mut Rc::make_mut(node).inner).insert(next.to_string(), Default::default());
+                Rc::make_mut(&mut Rc::make_mut(node).inner)
+                    .insert(next.to_string(), Default::default());
             }
 
-            node = Rc::make_mut(&mut Rc::make_mut(node).inner).get_mut(next).unwrap();
+            node = Rc::make_mut(&mut Rc::make_mut(node).inner)
+                .get_mut(next)
+                .unwrap();
         }
 
         std::mem::swap(node, &mut insertee);
@@ -114,7 +117,9 @@ impl Store {
                     return;
                 }
 
-                node = Rc::make_mut(&mut Rc::make_mut(node).inner).get_mut(*next).unwrap();
+                node = Rc::make_mut(&mut Rc::make_mut(node).inner)
+                    .get_mut(*next)
+                    .unwrap();
             }
 
             Rc::make_mut(&mut Rc::make_mut(node).inner).remove(*steps.last().unwrap());
@@ -141,13 +146,15 @@ impl Store {
     pub fn set_value(&mut self, path: &str, value: Vec<u8>) {
         if let Some(node) = self.node_from_path_mut(path) {
             node.value = Some(Rc::new(value));
-            Rc::make_mut(&mut node.inner).insert(VALUE_NAME.to_string(), Default::default());
+            Rc::make_mut(&mut node.inner)
+                .insert(VALUE_NAME.to_string(), Default::default());
         } else {
             let mut node = Node {
                 inner: Default::default(),
                 value: Some(Rc::new(value)),
             };
-            Rc::make_mut(&mut node.inner).insert(VALUE_NAME.to_string(), Default::default());
+            Rc::make_mut(&mut node.inner)
+                .insert(VALUE_NAME.to_string(), Default::default());
             self.node_insert(path, Rc::new(node));
         }
     }

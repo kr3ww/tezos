@@ -203,7 +203,6 @@ impl HostState {
             return Err(Error::StoreInvalidAccess);
         } else if offset < value.len() && (offset + bytes.len()) <= value.len() {
             let _ = value
-
                 .splice(offset..(offset + bytes.len()), bytes.iter().copied())
                 .collect::<Vec<_>>();
         } else {
