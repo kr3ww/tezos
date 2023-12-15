@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "7965463905965406ff97ff59d71f65e6b5f8961c",
-  "head": "7df47b205ac8c488bc4959f1b3a6281740af8932",
-  "applied": [],
+  "prev": "e1dd4df76b94e79a401a170b3b27b2dadc25e539",
+  "head": "38db96ffeb1c73d9fdb24ef425e8cce63fdde9cd",
+  "applied": [
+    "rc-mock"
+  ],
   "unapplied": [
     "tx-kernel-rm-sig-hash",
-    "rc-mock",
     "sdk-mock-debug",
     "nix-disable"
   ],
