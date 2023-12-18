@@ -5,6 +5,7 @@ use std::{error::Error, fs};
 mod boot;
 mod cli;
 mod devicetree;
+mod inbox;
 mod input;
 mod syscall;
 
@@ -48,6 +49,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Prepare the boot procedure
     boot::configure(&mut emu, dtb_addr);
 
+    // Prepare inbox
+    let mut inbox = inbox::InboxBuilder::new();
+    inbox
+        .insert(vec![1, 2, 3, 4])
+        .insert(vec![1, 4, 3, 2])
+        .next_level()
+        .insert(vec![1, 1])
+        .next_level()
+        .insert(vec![1, 2]);
+    let mut inbox = inbox.build();
+
     let mut prev_pc = emu.cpu.pc;
     loop {
         emu.cpu.devices_increment();
@@ -66,7 +78,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .or_else(|exception| -> Result<(), Box<dyn Error>> {
                 match exception {
                     Exception::EnvironmentCallFromSMode | Exception::EnvironmentCallFromUMode => {
-                        syscall::handle(&mut emu)?;
+                        syscall::handle(&mut emu, &mut inbox)?;
 
                         // We need to update the program counter ourselves now.
                         // This is a recent change in behaviour in RVEmu.

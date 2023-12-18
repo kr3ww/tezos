@@ -458,11 +458,50 @@ mod riscv64_hermit {
     };
 
     pub unsafe fn read_input(
-        _message_info: *mut ReadInputMessageInfo,
-        _dst: *mut u8,
-        _max_bytes: usize,
+        message_info: *mut ReadInputMessageInfo,
+        dst: *mut u8,
+        max_bytes: usize,
     ) -> i32 {
-        unimplemented!()
+        let level: u64;
+        let id: u64;
+        let length: u64;
+
+        unsafe {
+            core::arch::asm!(
+                "ecall",
+                in("a7") 0x0A000000,
+                in("a6") 0x01,
+                lateout("a0") level,
+                lateout("a1") id,
+                lateout("a2") length
+            );
+        }
+
+        if length == 0 {
+            return 0i32;
+        }
+
+        (*message_info).level = level as i32;
+        (*message_info).id = id as i32;
+
+        let bytes_avail: u64 = length.min(max_bytes as u64);
+
+        for i in 0..bytes_avail {
+            dst.offset(i as isize).write(unsafe {
+                let ret: u64;
+                core::arch::asm!(
+                    "ecall",
+                    in("a7") 0x0A000000,
+                    in("a6") 0x02,
+                    in("a0") i,
+                    lateout("a0") ret
+                );
+                assert!(ret <= 255);
+                ret as u8
+            });
+        }
+
+        bytes_avail as i32
     }
 
     pub unsafe fn write_output(_src: *const u8, _num_bytes: usize) -> i32 {
