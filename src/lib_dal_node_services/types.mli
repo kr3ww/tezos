@@ -119,7 +119,7 @@ module Peer : sig
 end
 
 (** A point is made of an IP address and a port. Only the worker knowns about
-    the notion. The automaton only sees peers (i.e. cryptographic identities or
+    the notion. The automaton only sees peers (i.e. cryptographic identities of
     nodes). *)
 module Point : sig
   type t = P2p_point.Id.t
