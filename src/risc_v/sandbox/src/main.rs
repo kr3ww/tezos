@@ -1,7 +1,8 @@
 use kernel_loader::Memory;
-use rvemu::{cpu::Mode, emulator::Emulator, exception::Exception};
+use rvemu::{emulator::Emulator, exception::Exception};
 use std::{error::Error, fs};
 
+mod boot;
 mod cli;
 mod devicetree;
 mod input;
@@ -16,7 +17,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     let cli = cli::parse();
 
     let mut emu = Emulator::new();
-    emu.cpu.mode = Mode::User;
 
     // Load the ELF binary into the emulator.
     let contents = std::fs::read(&cli.input)?;
@@ -45,6 +45,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let dtb = devicetree::generate(initrd_info)?;
     emu.cpu.bus.write_bytes(dtb_addr, dtb.as_slice())?;
 
+    // Prepare the boot procedure
+    boot::configure(&mut emu, dtb_addr);
+
     let mut prev_pc = emu.cpu.pc;
     loop {
         emu.cpu.devices_increment();
@@ -62,7 +65,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .map(|_| ())
             .or_else(|exception| -> Result<(), Box<dyn Error>> {
                 match exception {
-                    Exception::EnvironmentCallFromUMode => {
+                    Exception::EnvironmentCallFromSMode | Exception::EnvironmentCallFromUMode => {
                         syscall::handle(&mut emu)?;
 
                         // We need to update the program counter ourselves now.
