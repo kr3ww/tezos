@@ -6,7 +6,7 @@
 if [ -z "$CC_wasm_unknown_unkown" ]; then
     CLANG=$(which clang 2> /dev/null)
 
-    CLANG_HAS_WASM=$([ -f "$CLANG" ] && $CLANG -print-targets | grep 'wasm32')
+    CLANG_HAS_WASM=$([ -e "$CLANG" ] && $CLANG -print-targets | grep 'wasm32')
 
     if [ -z "$CLANG_HAS_WASM" ]; then
         echo "#############################################################################"
