@@ -9,11 +9,6 @@ all: build test check
 build:
 	@cargo build --release --target=riscv64gc-unknown-hermit
 
-.PHONY: build-deps
-build-deps:
-	@exec ./install-rust-std-hermit.sh
-	@rustup component add rustfmt clippy
-
 .PHONY: test
 test:
 	@cargo test --no-default-features
