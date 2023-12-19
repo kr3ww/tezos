@@ -72,4 +72,11 @@ macro_rules! kernel_entry {
 }
 
 #[doc(hidden)]
+#[cfg(not(feature = "host-with-mock-storage"))]
 pub use tezos_smart_rollup_core::rollup_host::RollupHost;
+
+pub(crate) mod host;
+
+#[doc(hidden)]
+#[cfg(feature = "host-with-mock-storage")]
+pub use host::RollupHostWithMockStorage as RollupHost;
