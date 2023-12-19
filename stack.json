@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "41762adad61552dd4ce8666c8ecf3f5eadf6af73",
-  "head": "fc6f8426305974da05f2958bc0c25862ed3fd931",
+  "prev": "2cd176c026b136559e2f68597b1f886a4ffd6604",
+  "head": "ff69eb34c698ad8ab9f5288129fca053800badea",
   "applied": [
     "kernels-warn-clang",
     "tx-kernel-rm-sig-hash"
@@ -22,7 +22,7 @@
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
     },
     "tx-kernel-rm-sig-hash": {
-      "oid": "fc6f8426305974da05f2958bc0c25862ed3fd931"
+      "oid": "ff69eb34c698ad8ab9f5288129fca053800badea"
     }
   }
 }
