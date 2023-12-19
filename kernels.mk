@@ -135,6 +135,7 @@ build-dev-deps: build-deps
 	@make -C ${EVM_DIR} build-dev-deps
 	@make -C ${SEQUENCER_DIR} build-dev-deps
 	@make -C ${DEMO_DIR} build-dev-deps
+	./scripts/kernels_check_clang.sh
 
 .PHONY: build-deps
 build-deps:
