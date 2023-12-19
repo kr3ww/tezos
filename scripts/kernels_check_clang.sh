@@ -13,7 +13,7 @@ if [ -z "$CC_wasm_unknown_unkown" ]; then
         echo "default clang '$CLANG' missing toolchain 'wasm32-unknown-unknown'"
         echo "recommend setting 'CC_wasm_unknown_unknown' to a more recent install of clang"
         echo ""
-        echo "'\$CC_wasm_unknown_unknown -print-targets' should contain 'Wasm32'"
+        echo "'\$CC_wasm_unknown_unknown -print-targets' should contain 'wasm32'"
         echo "#############################################################################"
         exit 1
     fi
