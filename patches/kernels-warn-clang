@@ -1,0 +1,6 @@
+Bottom: 3e4bd77cc44ad4d3af1bf0dbd8207e563df0c4a5
+Top:    3e4bd77cc44ad4d3af1bf0dbd8207e563df0c4a5
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2023-12-19 14:37:26 +0000
+
+Kernels: warn on clang missing wasm32 toolchain

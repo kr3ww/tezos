@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "0ad99cb484fafe9799683b8692aa25dbdeb2df4e",
-  "head": "696d6a1aa05ab3870d98d321d38c5394a87ec0c4",
-  "applied": [],
+  "prev": "112fa266452cfd3aff67dba8b57ad99953592f8d",
+  "head": "505af60a6ef138ace8800d286bd9bc32e5443504",
+  "applied": [
+    "kernels-warn-clang"
+  ],
   "unapplied": [
     "tx-kernel-rm-sig-hash",
     "sdk-mock-debug",
@@ -10,6 +12,9 @@
   ],
   "hidden": [],
   "patches": {
+    "kernels-warn-clang": {
+      "oid": "505af60a6ef138ace8800d286bd9bc32e5443504"
+    },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
