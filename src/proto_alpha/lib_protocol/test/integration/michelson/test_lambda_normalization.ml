@@ -49,6 +49,7 @@ let parse_and_project (ty : ((_, _) lambda, _) ty) (node : Script.node) =
     Script_ir_translator.parse_data
       ~elab_conf
       ctxt
+      ~carbonate_stack_serialization:true
       ~allow_forged_tickets:false
       ~allow_forged_lazy_storage_id:false
       ty

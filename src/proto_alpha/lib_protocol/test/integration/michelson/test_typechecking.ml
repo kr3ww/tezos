@@ -402,6 +402,7 @@ let test_parse_data ?(equal = Stdlib.( = )) loc ctxt ty node expected =
     Script_ir_translator.parse_data
       ctxt
       ~elab_conf
+      ~carbonate_stack_serialization:true
       ~allow_forged_tickets
       ~allow_forged_lazy_storage_id
       ty
@@ -419,6 +420,7 @@ let test_parse_data_fails loc ctxt ty node =
     Script_ir_translator.parse_data
       ctxt
       ~elab_conf
+      ~carbonate_stack_serialization:true
       ~allow_forged_tickets
       ~allow_forged_lazy_storage_id
       ty

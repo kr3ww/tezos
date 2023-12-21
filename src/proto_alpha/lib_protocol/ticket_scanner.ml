@@ -498,6 +498,7 @@ module Ticket_collection = struct
                       ~elab_conf:
                         Script_ir_translator_config.(make ~legacy:true ())
                       ctxt
+                      ~carbonate_stack_serialization:true
                       ~allow_forged_tickets:true
                       ~allow_forged_lazy_storage_id:true
                       value_type
@@ -547,6 +548,7 @@ let tickets_of_node ctxt ~include_lazy has_tickets expr =
       let* value, ctxt =
         Script_ir_translator.parse_data
           ctxt
+          ~carbonate_stack_serialization:true
           ~elab_conf:Script_ir_translator_config.(make ~legacy:true ())
           ~allow_forged_tickets:true
           ~allow_forged_lazy_storage_id:true

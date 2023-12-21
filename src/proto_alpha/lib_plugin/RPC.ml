@@ -786,6 +786,7 @@ module Scripts = struct
            in
            Script_ir_translator.parse_data
              ctxt
+             ~carbonate_stack_serialization:false
              ~elab_conf:(elab_conf ~legacy ())
              ~allow_forged_tickets
              ~allow_forged_lazy_storage_id
@@ -909,6 +910,7 @@ module Scripts = struct
             let* x, ctxt =
               Script_ir_translator.parse_data
                 ctxt
+                ~carbonate_stack_serialization:false
                 ~elab_conf
                 ~allow_forged_tickets:true
                 ~allow_forged_lazy_storage_id:true
@@ -1289,6 +1291,7 @@ module Scripts = struct
             let* _, ctxt =
               parse_data
                 ctxt
+                ~carbonate_stack_serialization:false
                 ~elab_conf:(Script_ir_translator_config.make ~legacy:false ())
                 ~allow_forged_tickets:true
                 ~allow_forged_lazy_storage_id:true
@@ -1783,6 +1786,7 @@ module Scripts = struct
             ~allow_forged_tickets:true
             ~allow_forged_lazy_storage_id:true
             ctxt
+            ~carbonate_stack_serialization:false
             storage_type
             (Micheline.root storage)
         in
@@ -1830,6 +1834,7 @@ module Scripts = struct
         let* data, ctxt =
           parse_data
             ctxt
+            ~carbonate_stack_serialization:false
             ~elab_conf:(elab_conf ~legacy:true ())
             ~allow_forged_tickets:true
             ~allow_forged_lazy_storage_id:true
@@ -1858,6 +1863,7 @@ module Scripts = struct
         let* data, ctxt =
           parse_data
             ctxt
+            ~carbonate_stack_serialization:false
             ~elab_conf:(elab_conf ~legacy ())
             ~allow_forged_tickets:true
             ~allow_forged_lazy_storage_id:true
@@ -2545,6 +2551,7 @@ module Big_map = struct
                 let* value, ctxt =
                   parse_data
                     ctxt
+                    ~carbonate_stack_serialization:false
                     ~elab_conf:(elab_conf ~legacy:true ())
                     ~allow_forged_tickets:true
                     ~allow_forged_lazy_storage_id:true
