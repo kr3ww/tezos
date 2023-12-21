@@ -1,0 +1,6 @@
+Bottom: ee7a620f057f5cfa055da903c0e2a386a60a561f
+Top:    ee7a620f057f5cfa055da903c0e2a386a60a561f
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2023-12-21 17:23:54 +0000
+
+Kernel/SDK: incrementally improve the error 'PathNotFound'

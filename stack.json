@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "706b3f571d7a388d9dabb6f589b0a89802e9a905",
-  "head": "76c4b77c5dccd8377895683bea96b4ec273bae64",
+  "prev": "c66219417e89193a98a678394be21abadcbfeb71",
+  "head": "5b7591680f2db25cab06eb12a8f0aae48a84e9aa",
   "applied": [
-    "kernels-warn-clang"
+    "kernels-warn-clang",
+    "sdk-path-not-found"
   ],
   "unapplied": [
     "tx-kernel-rm-sig-hash",
@@ -20,6 +21,9 @@
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
+    },
+    "sdk-path-not-found": {
+      "oid": "5b7591680f2db25cab06eb12a8f0aae48a84e9aa"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "ff69eb34c698ad8ab9f5288129fca053800badea"
