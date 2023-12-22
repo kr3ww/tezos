@@ -623,7 +623,6 @@ let prepare_initial_context_params ?consensus_committee_size
       ~default:constants.consensus_rights_delay
       consensus_rights_delay
   in
-
   let sponsored_operations_enable =
     Option.value
       sponsored_operations_enable
