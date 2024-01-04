@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "609e4da8a4610ff35cd7a9c0ff6106f63c07a776",
-  "head": "ef573bfb1515f994fa46cc55fcedbc46a85b3189",
-  "applied": [],
+  "prev": "88ea58654e5b8d5a528f16e57014ba32114625d4",
+  "head": "55c54a47e2ac97610756e3cac9cc1e9853e0cde2",
+  "applied": [
+    "tx-kernel-rm-sig-hash"
+  ],
   "unapplied": [
     "sdk-path-not-found",
-    "tx-kernel-rm-sig-hash",
     "sdk-mock-debug",
     "nix-disable"
   ],
@@ -21,7 +22,7 @@
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
     },
     "tx-kernel-rm-sig-hash": {
-      "oid": "ff69eb34c698ad8ab9f5288129fca053800badea"
+      "oid": "55c54a47e2ac97610756e3cac9cc1e9853e0cde2"
     }
   }
 }
