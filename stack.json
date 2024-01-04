@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "d333cf21681be198993bb5cb70710a4f7b9a574c",
-  "head": "ef573bfb1515f994fa46cc55fcedbc46a85b3189",
-  "applied": [],
+  "prev": "4666a699d37b4bc05a2420c9a813844f08cb508b",
+  "head": "185fa5795b559802698d7943b46d9b4daa5fed6b",
+  "applied": [
+    "sdk-patch-tezedge"
+  ],
   "unapplied": [
     "tx-kernel-rm-sig-hash",
     "sdk-path-not-found",
@@ -16,6 +18,9 @@
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
+    },
+    "sdk-patch-tezedge": {
+      "oid": "185fa5795b559802698d7943b46d9b4daa5fed6b"
     },
     "sdk-path-not-found": {
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
