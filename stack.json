@@ -1,9 +1,8 @@
 {
   "version": 5,
-  "prev": "2afdfc1ae43c196dd63d5c7cb5cc7e5b7ca97f59",
+  "prev": "451176440cd62cbb8b59fde84341bc13f0d7be8a",
   "head": "a5b8f1a5a302548f5da7cc7896e7bfbab507fd72",
   "applied": [
-    "kernels-warn-clang",
     "sdk-path-not-found"
   ],
   "unapplied": [
@@ -13,9 +12,6 @@
   ],
   "hidden": [],
   "patches": {
-    "kernels-warn-clang": {
-      "oid": "76c4b77c5dccd8377895683bea96b4ec273bae64"
-    },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
