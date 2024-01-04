@@ -4,6 +4,9 @@ pub fn entry(host: &mut impl Runtime) {
     let msg = "Hello World\n";
     debug_msg!(host, "{}", msg);
 
+    let meta = host.reveal_metadata();
+    debug_msg!(host, "{:#?}\n", meta);
+
     use tezos_crypto_rs::blake2b::digest_256;
     let hash = digest_256(msg.as_bytes()).unwrap();
     debug_msg!(host, "{:02X?}\n", hash);
