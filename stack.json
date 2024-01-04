@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "19df2b1aadbcce1245681f3545d0a53f271af2be",
-  "head": "70a668173d37b3ba679faa0a42be94b9d2f342b6",
-  "applied": [
-    "tx-kernel-rm-sig-hash"
-  ],
+  "prev": "d333cf21681be198993bb5cb70710a4f7b9a574c",
+  "head": "ef573bfb1515f994fa46cc55fcedbc46a85b3189",
+  "applied": [],
   "unapplied": [
+    "tx-kernel-rm-sig-hash",
     "sdk-path-not-found",
     "sdk-mock-debug",
     "nix-disable"
