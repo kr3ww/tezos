@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "39b29b9b5646f1155c6cf618817a4fd03dd07f94",
-  "head": "ef573bfb1515f994fa46cc55fcedbc46a85b3189",
-  "applied": [],
+  "prev": "89b75916eecb040e9832e3c2d1fe748bfc3c674f",
+  "head": "c29a2cf1ef3c18974093172ab40e49729736e9f9",
+  "applied": [
+    "bump-tezedge"
+  ],
   "unapplied": [
     "sdk-path-not-found",
     "tx-kernel-rm-sig-hash",
@@ -11,6 +13,9 @@
   ],
   "hidden": [],
   "patches": {
+    "bump-tezedge": {
+      "oid": "c29a2cf1ef3c18974093172ab40e49729736e9f9"
+    },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
