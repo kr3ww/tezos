@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "88ea58654e5b8d5a528f16e57014ba32114625d4",
-  "head": "55c54a47e2ac97610756e3cac9cc1e9853e0cde2",
+  "prev": "d1410b8ea303c6af2f20f05f934f2fd5bb25ce46",
+  "head": "f10491a236326e1bd47df721ca92592dc88e6f5e",
   "applied": [
     "tx-kernel-rm-sig-hash"
   ],
@@ -22,7 +22,7 @@
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
     },
     "tx-kernel-rm-sig-hash": {
-      "oid": "55c54a47e2ac97610756e3cac9cc1e9853e0cde2"
+      "oid": "f10491a236326e1bd47df721ca92592dc88e6f5e"
     }
   }
 }
