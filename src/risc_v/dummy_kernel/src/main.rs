@@ -15,12 +15,6 @@ pub fn entry(host: &mut impl Runtime) {
     let hash = digest_256(msg.as_bytes()).unwrap();
     debug_msg!(host, "{:02X?}\n", hash);
 
-    while let Some(msg) = host.read_input().expect("Want message") {
-        let (_, msg) = InboxMessage::<MichelsonUnit>::parse(msg.as_ref())
-            .expect("Failed to parse inbox message");
-        debug_msg!(host, "{:#?}\n", msg);
-    }
-
     let path: OwnedPath = "/hello".as_bytes().to_vec().try_into().unwrap();
     let () = host
         .store_write(&path, msg.as_bytes(), 0)
@@ -29,7 +23,12 @@ pub fn entry(host: &mut impl Runtime) {
         .store_read(&path, 0, msg.len())
         .expect("Could not read from storage");
     assert_eq!(read_msg.as_slice(), msg.as_bytes());
-    panic!("Abort");
+
+    while let Some(msg) = host.read_input().expect("Want message") {
+        let (_, msg) = InboxMessage::<MichelsonUnit>::parse(msg.as_ref())
+            .expect("Failed to parse inbox message");
+        debug_msg!(host, "{:#?}\n", msg);
+    }
 }
 
 kernel_entry!(entry);
