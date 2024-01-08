@@ -39,6 +39,8 @@ val zero : t
 (** 1 wei *)
 val one : t
 
+val actually_one : t
+
 (** Convert [t] to a string. *)
 val to_string : t -> string
 
