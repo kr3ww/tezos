@@ -559,17 +559,48 @@ impl EthereumTransactionCommon {
     ///
     /// *NB* this is not the gas price used _for execution_, but rather the gas price that
     /// should be reported in the transaction receipt.
+    ///
+    /// Returns:
+    /// - overall gas price
+    /// - overall gas used
+    /// - flat fee charge (should be burned)
+    /// - da fee to subtract from caller (TODO)
+    /// - total fee to send to the sequencer
     pub fn overall_gas_price(
         &self,
         block_fees: &BlockFees,
-    ) -> Result<U256, anyhow::Error> {
-        let block_base_fee_per_gas = block_fees.base_fee_per_gas();
+        execution_gas_used: U256,
+    ) -> Result<(U256, U256, U256, U256), anyhow::Error> {
+        let initial_added_fees = block_fees.flat_fee();
+        let initial_total_fees = initial_added_fees + execution_gas_used * block_fees.base_fee_per_gas();
 
-        if self.max_fee_per_gas >= block_base_fee_per_gas {
-            Ok(block_base_fee_per_gas)
+        // first, we find the price of gas (with all fees), for the given gas used
+        let mut gas_price = match initial_added_fees.div_mod(execution_gas_used) {
+            (price, rem) if rem.is_zero() => price + block_fees.base_fee_per_gas(),
+            (price, _) => price + block_fees.base_fee_per_gas() + 1
+        };
+
+        let gas_used = if gas_price > self.max_fee_per_gas {
+            // We can't charge more than `max_fee_per_gas`, so bump the gas limit too.
+            // added_gas = initial_total_fee / mgp - execution_gas
+            gas_price = self.max_fee_per_gas;
+            match initial_total_fees.div_mod(gas_price) {
+                (total, rem) if rem.is_zero() => total,
+                (total, _) => total + 1,
+            }
         } else {
-            Err(anyhow::anyhow!("Underflow when calculating gas price"))
-        }
+            execution_gas_used
+        };
+
+        let total_fees = gas_price * gas_used;
+
+        // Due to rounding, we may have a small amount of unaccounted-for gas.
+        // Assign this to the flat fee (to be burned).
+        let flat_fee = block_fees.flat_fee() + total_fees - initial_total_fees;
+        let sequencer_compensation = total_fees - flat_fee;
+
+        Ok((gas_price, gas_used, flat_fee, sequencer_compensation))
+
     }
 
     /// Returns the gas limit for executing this transaction.
@@ -579,7 +610,28 @@ impl EthereumTransactionCommon {
     ///
     /// The user pre-pays this (in addition to the flat fee & data availability fee) prior to execution.
     /// If execution does not use all of the execution gas limit, they will be partially refunded.
-    pub fn execution_gas_limit(&self) -> u64 {
+    pub fn execution_gas_limit(&self, fees: &BlockFees) -> Result<u64, anyhow::Error> {
+        let (mut gas_for_fees, unpaid_fees) =
+            fees.flat_fee().div_mod(self.max_fee_per_gas);
+
+        if unpaid_fees != U256::zero() {
+            gas_for_fees += U256::one();
+        }
+
+        if gas_for_fees > U256::from(u64::MAX) {
+            return Err(anyhow::anyhow!("Gas for fees larger than u64::MAX"));
+        }
+
+        self.gas_limit
+            .checked_sub(gas_for_fees.as_u64())
+            .ok_or_else(|| anyhow::anyhow!("Gas for fees larger than gas limit"))
+    }
+
+    /// Returns the total gas limit for this transaction, including execution and fees.
+    ///
+    /// If only the limit for _execution_ is needed, see [`execution_gas_limit`].
+    #[inline(always)]
+    pub const fn gas_limit_with_fees(&self) -> u64 {
         self.gas_limit
     }
 }
