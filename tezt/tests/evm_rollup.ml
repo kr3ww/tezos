@@ -24,6 +24,8 @@ let pvm_kind = "wasm_2_0_0"
 
 let kernel_inputs_path = "tezt/tests/evm_kernel_inputs"
 
+let base_fee = Wei.of_eth_string "0.00000123"
+
 type l1_contracts = {exchanger : string; bridge : string; admin : string}
 
 let base_fee = Wei.of_eth_string "0"
@@ -302,6 +304,7 @@ let setup_evm_kernel ?config ?kernel_installee
       ?ticketer
       ?administrator
       ?sequencer
+      ~base_fee
       ()
   in
   let config =
