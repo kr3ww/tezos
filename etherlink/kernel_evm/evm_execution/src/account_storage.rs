@@ -286,6 +286,15 @@ impl EthereumAccount {
 
         let value = self.balance(host)?;
 
+        tezos_evm_logging::log!(
+            host,
+            tezos_evm_logging::Level::Debug,
+            "User {:?} has balance {:?}, removing {:?}",
+            self.path,
+            value,
+            amount
+        );
+
         if let Some(new_value) = value.checked_sub(amount) {
             let mut new_value_bytes: [u8; WORD_SIZE] = [0; WORD_SIZE];
             new_value.to_little_endian(&mut new_value_bytes);
