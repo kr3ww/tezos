@@ -307,6 +307,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     let call_data = transaction.data.clone();
     let gas_limit = transaction.gas_limit;
     let value = transaction.value;
+    let base_fee = crate::retrieve_base_fee(host)?;
     let execution_outcome = match run_transaction(
         host,
         block_constants,
@@ -320,6 +321,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         Some(value),
         true,
         allocated_ticks,
+        base_fee,
     ) {
         Ok(outcome) => outcome,
         Err(err) => {

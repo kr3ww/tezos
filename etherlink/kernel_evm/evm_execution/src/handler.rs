@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2022-2023 TriliTech <contact@trili.tech>
+// SPDX-FileCopyrightText: 2022-2024 TriliTech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
@@ -451,10 +451,11 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         &mut self,
         caller: H160,
         gas_limit: Option<u64>,
+        base_fee: U256,
     ) -> Result<bool, EthereumError> {
         match gas_limit {
             Some(gas_limit) => {
-                let amount = U256::from(gas_limit) * self.block.gas_price;
+                let amount = base_fee + U256::from(gas_limit) * self.block.gas_price;
                 log!(
                     self.host,
                     Debug,
