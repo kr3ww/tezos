@@ -207,6 +207,7 @@ fn execute_transaction(
     let gas_limit = Some(env.tx.gas_limit);
     let transaction_value = Some(env.tx.value);
     let pay_for_gas = true; // always, for now
+    let base_fee = U256::from(1_000_000_000_000u64); // XXXEmma
 
     run_transaction(
         host,
@@ -221,6 +222,7 @@ fn execute_transaction(
         transaction_value,
         pay_for_gas,
         u64::MAX, // don't account for ticks during the test
+        base_fee,
     )
 }
 

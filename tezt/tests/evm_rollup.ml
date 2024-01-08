@@ -24,6 +24,8 @@ let pvm_kind = "wasm_2_0_0"
 
 let kernel_inputs_path = "tezt/tests/evm_kernel_inputs"
 
+let base_fee = Wei.of_eth_string "0.00000123"
+
 type l1_contracts = {exchanger : string; bridge : string; admin : string}
 
 type full_evm_setup = {
@@ -287,6 +289,7 @@ let setup_evm_kernel ?config ?kernel_installee
       ~bootstrap_accounts
       ?ticketer
       ?administrator
+      ~base_fee
       ~sequencer
       ()
   in
@@ -1479,6 +1482,7 @@ let transfer ?data ~evm_setup () =
   let fees =
     match receipt with
     | Some Transaction.{status = true; gasUsed; effectiveGasPrice; _} ->
+        Printf.printf "EffectiveGasPrice: %s\n" (Int32.to_string effectiveGasPrice);
         Int32.(to_string (mul gasUsed effectiveGasPrice)) |> Wei.of_string
     | _ -> Test.fail "Transaction didn't succeed"
   in

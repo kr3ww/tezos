@@ -65,16 +65,7 @@ impl Transaction {
         match &self.content {
             TransactionContent::Deposit(_) => Ok(U256::zero()),
             TransactionContent::Ethereum(transaction) => {
-                let priority_fee_per_gas = U256::min(
-                    transaction.max_priority_fee_per_gas,
-                    transaction
-                        .max_fee_per_gas
-                        .checked_sub(block_base_fee_per_gas)
-                        .ok_or_else(|| anyhow!("Underflow when calculating gas price"))?,
-                );
-                priority_fee_per_gas
-                    .checked_add(block_base_fee_per_gas)
-                    .ok_or_else(|| anyhow!("Overflow"))
+                gas_price_tx(&transaction, block_base_fee_per_gas)
             }
         }
     }
@@ -99,6 +90,19 @@ impl Transaction {
             TransactionContent::Ethereum(transaction) => transaction.signature.clone(),
         }
     }
+}
+
+fn gas_price_tx(transaction: &EthereumTransactionCommon, block_base_fee_per_gas: U256) -> Result<U256, anyhow::Error> {
+                let priority_fee_per_gas = U256::min(
+                    transaction.max_priority_fee_per_gas,
+                    transaction
+                        .max_fee_per_gas
+                        .checked_sub(block_base_fee_per_gas)
+                        .ok_or_else(|| anyhow!("Underflow when calculating gas price"))?,
+                );
+                priority_fee_per_gas
+                    .checked_add(block_base_fee_per_gas)
+                    .ok_or_else(|| anyhow!("Overflow"))
 }
 
 pub struct TransactionReceiptInfo {
@@ -193,7 +197,7 @@ fn account<Host: Runtime>(
 
 #[derive(Debug, PartialEq)]
 pub enum Validity {
-    Valid(H160),
+    Valid(H160, u64),
     InvalidChainId,
     InvalidGasLimit,
     InvalidSignature,
@@ -208,6 +212,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     evm_account_storage: &mut EthereumAccountStorage,
     transaction: &EthereumTransactionCommon,
     block_constant: &BlockConstants,
+    base_fee: U256
 ) -> Result<Validity, Error> {
     // Chain id is correct.
     if transaction.chain_id.is_some()
@@ -215,11 +220,6 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     {
         log!(host, Debug, "Transaction status: ERROR_CHAINID");
         return Ok(Validity::InvalidChainId);
-    }
-    // Gas limit is bounded.
-    if transaction.gas_limit > MAX_TRANSACTION_GAS_LIMIT {
-        log!(host, Debug, "Transaction status: ERROR_GASLIMIT");
-        return Ok(Validity::InvalidGasLimit);
     }
     // The transaction signature is valid.
     let caller = match transaction.caller() {
@@ -259,6 +259,14 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
         return Ok(Validity::InvalidPrePay);
     }
 
+    let gas_for_fee = (base_fee + transaction.max_fee_per_gas) / transaction.max_fee_per_gas - 1;
+    let gas_limit = transaction.gas_limit.saturating_sub(gas_for_fee.as_u64());
+    // Gas limit is bounded.
+    if gas_limit > MAX_TRANSACTION_GAS_LIMIT {
+        log!(host, Debug, "Transaction status: ERROR_GASLIMIT");
+        return Ok(Validity::InvalidGasLimit);
+    }
+
     // The sender does not have code, see EIP3607.
     if code_exists {
         log!(host, Debug, "Transaction status: ERROR_CODE.");
@@ -275,7 +283,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
         return Ok(Validity::InvalidMaxBaseFee);
     }
 
-    Ok(Validity::Valid(caller))
+    Ok(Validity::Valid(caller, gas_limit))
 }
 
 pub struct TransactionResult {
@@ -293,19 +301,20 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     transaction: &EthereumTransactionCommon,
     allocated_ticks: u64,
 ) -> Result<Option<TransactionResult>, Error> {
-    let caller = match is_valid_ethereum_transaction_common(
+    let base_fee = crate::retrieve_base_fee(host)?;
+    let (caller, comp_gas_limit) = match is_valid_ethereum_transaction_common(
         host,
         evm_account_storage,
         transaction,
         block_constants,
+        base_fee,
     )? {
-        Validity::Valid(caller) => caller,
+        Validity::Valid(caller, gas_limit) => (caller, gas_limit),
         _reason => return Ok(None),
     };
 
     let to = transaction.to;
     let call_data = transaction.data.clone();
-    let gas_limit = transaction.gas_limit;
     let value = transaction.value;
     let execution_outcome = match run_transaction(
         host,
@@ -316,10 +325,11 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         to,
         caller,
         call_data,
-        Some(gas_limit),
+        Some(comp_gas_limit),
         Some(value),
         true,
         allocated_ticks,
+        base_fee,
     ) {
         Ok(outcome) => outcome,
         Err(err) => {
@@ -331,7 +341,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         }
     };
 
-    let (gas_used, estimated_ticks_used) = match &execution_outcome {
+    let (gas_used, estimated_ticks_used, execution_outcome) = match execution_outcome {
         Some(execution_outcome) => {
             log!(
                 host,
@@ -339,14 +349,17 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
                 "Transaction status: OK_{}.",
                 execution_outcome.is_success
             );
+            let price = gas_price_tx(transaction, block_constants.base_fee_per_gas).expect("todo");
+            let gas_used = execution_outcome.gas_used + ((base_fee + price ) / price - 1).as_u64();
             (
-                execution_outcome.gas_used.into(),
+                gas_used.into(),
                 execution_outcome.estimated_ticks_used,
+                Some(ExecutionOutcome { gas_used, ..execution_outcome })
             )
         }
         None => {
             log!(host, Debug, "Transaction status: OK_UNKNOWN.");
-            (U256::zero(), 0)
+            (U256::zero(), 0, None)
         }
     };
 
@@ -572,6 +585,10 @@ mod tests {
         H160::from_slice(data)
     }
 
+    fn zero_base_fee() -> U256 {
+        U256::zero()
+    }
+
     fn set_balance(
         host: &mut MockHost,
         evm_account_storage: &mut EthereumAccountStorage,
@@ -640,9 +657,10 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            zero_base_fee(),
         );
         assert_eq!(
-            Validity::Valid(address),
+            Validity::Valid(address, transaction.gas_limit),
             res.expect("Verification should not have raise an error"),
             "Transaction should have been rejected"
         );
@@ -669,6 +687,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            zero_base_fee(),
         );
         assert_eq!(
             Validity::InvalidPrePay,
@@ -698,6 +717,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            zero_base_fee(),
         );
         assert_eq!(
             Validity::InvalidSignature,
@@ -729,6 +749,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            zero_base_fee(),
         );
         assert_eq!(
             Validity::InvalidNonce,
@@ -760,6 +781,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            zero_base_fee(),
         );
         assert_eq!(
             Validity::InvalidChainId,
@@ -791,9 +813,10 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            zero_base_fee(),
         );
         assert_eq!(
-            Validity::InvalidGasLimit,
+            Validity::InvalidPrePay,
             res.expect("Verification should not have raise an error"),
             "Transaction should have been rejected"
         );
@@ -823,6 +846,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            zero_base_fee(),
         );
         assert_eq!(
             Validity::InvalidMaxBaseFee,
@@ -855,6 +879,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            zero_base_fee(),
         );
         assert_eq!(
             Validity::InvalidMaxBaseFee,
