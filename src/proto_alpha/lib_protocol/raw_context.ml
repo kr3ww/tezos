@@ -955,8 +955,20 @@ let update_block_time_related_constants (c : Constants_parametric_repr.t) =
   let nonce_revelation_threshold = half_more c.nonce_revelation_threshold in
   let blocks_per_stake_snapshot = half_more c.blocks_per_stake_snapshot in
   let max_operations_time_to_live = 3 * c.max_operations_time_to_live / 2 in
+  let sc_rollup =
+    {
+      c.sc_rollup with
+      challenge_window_in_blocks = 120_960;
+      (* Same as challenge_window_in_blocks *)
+      max_active_outbox_levels = 120_960l;
+      commitment_period_in_blocks = 90;
+      max_lookahead_in_blocks = 259_200l;
+      timeout_period_in_blocks = 60_480;
+    }
+  in
   {
     c with
+    sc_rollup;
     blocks_per_cycle;
     blocks_per_commitment;
     nonce_revelation_threshold;

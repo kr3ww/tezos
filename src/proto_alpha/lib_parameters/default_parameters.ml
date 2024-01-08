@@ -27,11 +27,22 @@
 
 open Protocol.Alpha_context
 
-(** The challenge window is about two weeks with 15s block-time,
-    (4 * 60 * 24 * 14).
+(** Time between blocks, in seconds, on Mainnet. *)
+let block_time = 10
+
+let seconds_in_a_day = 60 * 60 * 24
+
+let seconds_in_a_week = seconds_in_a_day * 7
+
+(** The commitment period in blocks is about 15 minutes. *)
+let sc_rollup_commitment_period_in_blocks = 60 * 15 / 10
+
+(** The challenge window is about two weeks.
     WARNING: changing this value also impacts
-    [sc_rollup_max_active_outbox_levels]. See below. *)
-let sc_rollup_challenge_window_in_blocks = 80_640
+    [sc_rollup_max_active_outbox_levels].
+    See below.
+*)
+let sc_rollup_challenge_window_in_blocks = seconds_in_a_week * 2 / block_time
 
 (** Number of active levels kept for executing outbox messages.
 
@@ -47,20 +58,18 @@ let sc_rollup_max_active_outbox_levels =
     pay for at origination time. *)
 let sc_rollup_max_outbox_messages_per_level = 100
 
-(** The timeout period is about a week with 15s block-time,
-    (4 * 60 * 24 * 7).
-
+(** The timeout period is about a week.
     It suffers from the same risk of censorship as
     {!sc_rollup_challenge_windows_in_blocks} so we use the same value.
 *)
-let sc_rollup_timeout_period_in_blocks = 40_320
+let sc_rollup_timeout_period_in_blocks = seconds_in_a_week / block_time
 
 (** We want to allow a max lookahead in blocks of 4 weeks, so the rollup
     can still move forward even if its impossible to cement commitments.
 
     As there is a challenge window of 2 weeks, and because the maximum
     duration of a game is 2 weeks, the hypothetical maximum time
-    to cement a block is a month, (4 * 60 * 24 * 30).
+    to cement a block is a month.
 
     Be careful, this constant has an impact of the maximum cost of
     a rollup on the storage:
@@ -72,7 +81,10 @@ let sc_rollup_timeout_period_in_blocks = 40_320
     With the current values:
     [maximum_cost_in_storage = 348.3 tez]
 *)
-let sc_rollup_max_lookahead_in_blocks = 172_800l
+let sc_rollup_max_lookahead_in_blocks =
+  let seconds_in_a_month = Int32.of_int (seconds_in_a_day * 30) in
+  let block_time = Int32.of_int block_time in
+  Int32.div seconds_in_a_month block_time
 
 (* DAL/FIXME https://gitlab.com/tezos/tezos/-/issues/3177
 
@@ -98,7 +110,6 @@ let default_dal =
 
 let constants_mainnet =
   let consensus_committee_size = 7000 in
-  let block_time = 10 in
   let Constants.Generated.
         {
           consensus_threshold;
@@ -215,7 +226,7 @@ let constants_mainnet =
         (* The following value is chosen to prevent spam. *)
         origination_size = 6_314;
         challenge_window_in_blocks = sc_rollup_challenge_window_in_blocks;
-        commitment_period_in_blocks = 60;
+        commitment_period_in_blocks = sc_rollup_commitment_period_in_blocks;
         stake_amount = Tez.of_mutez_exn 10_000_000_000L;
         max_lookahead_in_blocks = sc_rollup_max_lookahead_in_blocks;
         max_active_outbox_levels = sc_rollup_max_active_outbox_levels;
