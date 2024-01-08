@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "b70fc33916f415c48871410c305d623af234ffac",
-  "head": "ef573bfb1515f994fa46cc55fcedbc46a85b3189",
-  "applied": [],
+  "prev": "184a6f43374d640c821b53dfff77d8efe3fe78ec",
+  "head": "5682797280f186c4d9ddf05bc8cfd99a3b384e71",
+  "applied": [
+    "etherlink-fee"
+  ],
   "unapplied": [
     "sdk-patch-tezedge",
     "tx-kernel-rm-sig-hash",
@@ -12,6 +14,9 @@
   ],
   "hidden": [],
   "patches": {
+    "etherlink-fee": {
+      "oid": "5682797280f186c4d9ddf05bc8cfd99a3b384e71"
+    },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
