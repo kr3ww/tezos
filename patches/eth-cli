@@ -1,0 +1,8 @@
+Bottom: 8f6c54a646923a20ae055f0b7579228b12e65639
+Top:    8f6c54a646923a20ae055f0b7579228b12e65639
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-01-08 18:59:46 +0000
+
+tezt/evm: add eth-cli to package.json
+
+Used by many evm tests to interact with the Ethereum RPCs of the proxy/sequencer node.

@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "cde08dd6682a9b8a0e963d6279b70f9676aeb9a8",
-  "head": "d5e4eccafd363b183ed95782c5b9c68c11ff595f",
+  "prev": "00a2ad5155ac48e59b7fee3e89c9cb4f77d5f322",
+  "head": "f2f666d884fec67a54ed47678b76f31d22a5a4f8",
   "applied": [
-    "etherlink-fee"
+    "etherlink-fee",
+    "eth-cli"
   ],
   "unapplied": [
     "sdk-patch-tezedge",
@@ -14,6 +15,9 @@
   ],
   "hidden": [],
   "patches": {
+    "eth-cli": {
+      "oid": "f2f666d884fec67a54ed47678b76f31d22a5a4f8"
+    },
     "etherlink-fee": {
       "oid": "d5e4eccafd363b183ed95782c5b9c68c11ff595f"
     },
