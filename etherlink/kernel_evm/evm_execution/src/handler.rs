@@ -456,11 +456,14 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         &mut self,
         caller: H160,
         gas_limit: Option<u64>,
+        base_fee: U256,
         effective_gas_price: U256,
     ) -> Result<bool, EthereumError> {
         match gas_limit {
             Some(gas_limit) => {
-                let amount = U256::from(gas_limit).saturating_mul(effective_gas_price);
+                let amount = U256::from(gas_limit)
+                    .saturating_mul(effective_gas_price)
+                    .saturating_add(base_fee);
                 log!(
                     self.host,
                     Debug,

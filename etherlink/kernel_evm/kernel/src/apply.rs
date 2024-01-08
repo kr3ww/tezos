@@ -290,6 +290,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     transaction: &EthereumTransactionCommon,
     allocated_ticks: u64,
 ) -> Result<Option<TransactionResult>, anyhow::Error> {
+    let base_fee = crate::retrieve_base_fee(host)?;
     let effective_gas_price =
         transaction.effective_gas_price(block_constants.base_fee_per_gas())?;
     let caller = match is_valid_ethereum_transaction_common(
@@ -321,6 +322,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         Some(value),
         true,
         allocated_ticks,
+        base_fee
     ) {
         Ok(outcome) => outcome,
         Err(err) => {

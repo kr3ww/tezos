@@ -118,6 +118,8 @@ impl Evaluation {
             block_fees.base_fee_per_gas()
         };
 
+        let base_fee = crate::retrieve_base_fee(host)?;
+
         let outcome = evm_execution::run_transaction(
             host,
             &current_constants,
@@ -134,6 +136,7 @@ impl Evaluation {
             self.value,
             false,
             allocated_ticks,
+            base_fee,
         )
         .map_err(Error::Simulation)?;
         Ok(outcome)
@@ -544,6 +547,8 @@ mod tests {
         // plus a safety margin for gas accounting discrepancies
         let gas_limit = 300_000;
         let gas_price = U256::from(21000);
+        let base_fee = crate::retrieve_base_fee(host).unwrap();
+
         // create contract
         let outcome = evm_execution::run_transaction(
             host,
@@ -559,6 +564,7 @@ mod tests {
             Some(transaction_value),
             false,
             DUMMY_ALLOCATED_TICKS,
+            base_fee
         );
         assert!(outcome.is_ok(), "contract should have been created");
         let outcome = outcome.unwrap();
