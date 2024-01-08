@@ -214,7 +214,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
         return Ok(Validity::InvalidChainId);
     }
     // Gas limit is bounded.
-    if transaction.execution_gas_limit() > MAX_TRANSACTION_GAS_LIMIT {
+    if transaction.execution_gas_limit(&block_constant.block_fees)? > MAX_TRANSACTION_GAS_LIMIT {
         log!(host, Debug, "Transaction status: ERROR_GASLIMIT");
         return Ok(Validity::InvalidGasLimit);
     }
@@ -247,7 +247,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     };
 
     // The sender account balance contains at least the cost.
-    let execution_gas_limit = U256::from(transaction.execution_gas_limit());
+    let execution_gas_limit = U256::from(transaction.execution_gas_limit(&block_constant.block_fees)?);
     let cost = execution_gas_limit.saturating_mul(effective_gas_price);
     // The sender can afford the max gas fee he set, see EIP-1559
     let max_fee = execution_gas_limit.saturating_mul(transaction.max_fee_per_gas);
@@ -303,9 +303,16 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         _reason => return Ok(None),
     };
 
+    // XXXEmma: charge base fee here :)
+    let gas_for_fees = block_constants.block_fees.gas_for_fees(effective_gas_price);
+    let account_path = evm_execution::account_storage::account_path(&caller)
+        .unwrap();
+    let mut account = evm_account_storage.get_or_create(host, &account_path).unwrap();
+    account.balance_remove(host, gas_for_fees.saturating_mul(effective_gas_price)).unwrap();
+
     let to = transaction.to;
     let call_data = transaction.data.clone();
-    let gas_limit = transaction.execution_gas_limit();
+    let gas_limit = transaction.execution_gas_limit(&block_constants.block_fees)?;
     let value = transaction.value;
     let execution_outcome = match run_transaction(
         host,
@@ -330,6 +337,18 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
             // invalidate the entire proposal.
             return Err(Error::InvalidRunTransaction(err).into());
         }
+    };
+
+    // XXXEmma proper function
+    let execution_outcome = if let Some(mut outcome) = execution_outcome {
+      if gas_for_fees > U256::from(u64::MAX) {
+          return Err(anyhow::anyhow!("Gas_for_fees overflow"));
+      }
+      outcome.gas_used = outcome.gas_used.saturating_add(gas_for_fees.as_u64());
+
+      Some(outcome)
+    } else {
+        None
     };
 
     let (gas_used, estimated_ticks_used) = match &execution_outcome {
