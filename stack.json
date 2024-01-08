@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "184a6f43374d640c821b53dfff77d8efe3fe78ec",
-  "head": "5682797280f186c4d9ddf05bc8cfd99a3b384e71",
-  "applied": [
-    "etherlink-fee"
-  ],
+  "prev": "8800d4eed59ad075f965f83805e79d96f4359369",
+  "head": "ef573bfb1515f994fa46cc55fcedbc46a85b3189",
+  "applied": [],
   "unapplied": [
+    "etherlink-fee",
     "sdk-patch-tezedge",
     "tx-kernel-rm-sig-hash",
     "sdk-path-not-found",
