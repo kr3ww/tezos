@@ -118,6 +118,8 @@ impl Evaluation {
             crate::retrieve_base_fee_per_gas(host)?
         };
 
+        let base_fee = crate::retrieve_base_fee(host)?;
+
         let outcome = evm_execution::run_transaction(
             host,
             &current_constants,
@@ -134,6 +136,7 @@ impl Evaluation {
             self.value,
             false,
             allocated_ticks,
+            base_fee,
         )
         .map_err(Error::Simulation)?;
         Ok(outcome)
