@@ -2287,6 +2287,7 @@ let commitment_before_lcc_not_published protocol sc_rollup_node sc_rollup node
     attempt_withdraw_stake
       ~sc_rollup
       ~sc_rollup_stake_amount:(Tez.to_mutez constants.stake_amount)
+      ~check_liquid_balance:false
       client
   in
 
