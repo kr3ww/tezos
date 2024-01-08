@@ -22,7 +22,7 @@ use primitive_types::U256;
 use storage::{
     read_admin, read_base_fee_per_gas, read_chain_id, read_delayed_transaction_bridge,
     read_kernel_version, read_last_info_per_level_timestamp,
-    read_last_info_per_level_timestamp_stats, read_ticketer, sequencer,
+    read_last_info_per_level_timestamp_stats, read_ticketer, sequencer, store_base_fee, read_base_fee,
     store_base_fee_per_gas, store_chain_id, store_kernel_version, store_storage_version,
     STORAGE_VERSION, STORAGE_VERSION_PATH,
 };
@@ -62,6 +62,9 @@ pub const CHAIN_ID: u32 = 1337;
 
 // Minimal base fee per gas
 pub const BASE_FEE_PER_GAS: u32 = 21_000;
+
+/// Default base fee (flat), applied to every transaction. Set to 0.005 tez.
+pub const BASE_FEE: u64 = 5 * (10^15);
 
 /// The configuration for the EVM execution.
 pub const CONFIG: Config = Config::shanghai();
@@ -195,6 +198,17 @@ fn retrieve_base_fee_per_gas<Host: Runtime>(host: &mut Host) -> Result<U256, Err
             let base_fee_per_gas = U256::from(BASE_FEE_PER_GAS);
             store_base_fee_per_gas(host, base_fee_per_gas)?;
             Ok(base_fee_per_gas)
+        }
+    }
+}
+
+fn retrieve_base_fee(host: &mut impl Runtime) -> Result<U256, Error> {
+    match read_base_fee(host) {
+        Ok(base_fee) => Ok(base_fee),
+        Err(_) => {
+            let base_fee= U256::from(BASE_FEE);
+            store_base_fee(host, base_fee)?;
+            Ok(base_fee)
         }
     }
 }
