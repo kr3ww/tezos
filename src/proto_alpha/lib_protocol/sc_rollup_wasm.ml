@@ -103,11 +103,11 @@ let () =
     (fun () -> WASM_invalid_dissection_distribution)
 
 module V2_0_0 = struct
-  let current_version = Wasm_2_0_0.v3
+  let current_version = Wasm_2_0_0.v4
 
   let ticks_per_snapshot = Z.of_int64 11_000_000_000L
 
-  let outbox_validity_period = Int32.of_int 80_640
+  let outbox_validity_period = Int32.of_int 120_960
 
   let outbox_message_limit = Z.of_int 100
 
@@ -154,7 +154,7 @@ module V2_0_0 = struct
   *)
   let reference_initial_state_hash =
     Sc_rollup_repr.State_hash.of_b58check_exn
-      "srs127FAyj2NkJYtN8RE8yPieBGpakvAH8MgwzRPUM4UnsCKB24rrA"
+      "srs12fibdViazhEHChEE5vbkXcjrknR9mSk9YQSZceZrjcbpt9VeVh"
 
   open Sc_rollup_repr
   module PS = Sc_rollup_PVM_sig
