@@ -93,6 +93,7 @@ impl Evaluation {
         let timestamp = U256::from(timestamp.as_u64());
         let chain_id = retrieve_chain_id(host)?;
         let base_fee_per_gas = retrieve_base_fee_per_gas(host)?;
+        let base_fee = crate::retrieve_base_fee(host)?;
         let block_constants =
             BlockConstants::first_block(timestamp, chain_id, base_fee_per_gas);
         let mut evm_account_storage = account_storage::init_account_storage()
@@ -120,6 +121,7 @@ impl Evaluation {
             self.value,
             false,
             allocated_ticks,
+            base_fee,
         )
         .map_err(Error::Simulation)?;
         Ok(outcome)
@@ -511,6 +513,7 @@ mod tests {
         let chain_id = retrieve_chain_id(host);
         assert!(chain_id.is_ok(), "chain_id should be defined");
         let base_fee_per_gas = retrieve_base_fee_per_gas(host);
+        let base_fee = crate::retrieve_base_fee(host).expect("base fee should be defined");
         assert!(chain_id.is_ok(), "chain_id should be defined");
         assert!(
             base_fee_per_gas.is_ok(),
@@ -546,6 +549,7 @@ mod tests {
             Some(transaction_value),
             false,
             DUMMY_ALLOCATED_TICKS,
+            base_fee,
         );
         assert!(outcome.is_ok(), "contract should have been created");
         let outcome = outcome.unwrap();

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
-// SPDX-FileCopyrightText: 2023 TriliTech <contact@trili.tech>
+// SPDX-FileCopyrightText: 2023-2024 Trilitech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
 // SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
 //
@@ -24,7 +24,7 @@ use storage::{
     is_sequencer, read_admin, read_base_fee_per_gas, read_chain_id,
     read_delayed_transaction_bridge, read_kernel_version,
     read_last_info_per_level_timestamp, read_last_info_per_level_timestamp_stats,
-    read_ticketer, store_base_fee_per_gas, store_chain_id, store_kernel_version,
+    read_ticketer, store_base_fee_per_gas, store_chain_id, store_kernel_version, read_base_fee, store_base_fee,
     store_storage_version, STORAGE_VERSION, STORAGE_VERSION_PATH,
 };
 use tezos_crypto_rs::hash::ContractKt1Hash;
@@ -61,8 +61,11 @@ extern crate alloc;
 /// production.
 pub const CHAIN_ID: u32 = 1337;
 
-// Minimal base fee per gas
+/// Minimal base fee per gas
 pub const BASE_FEE_PER_GAS: u32 = 21_000;
+
+/// Base fee in wei paid by all transactions. Used to prevent spam.
+pub const BASE_FEE: u32 = 1_000_000_000_000;
 
 /// The configuration for the EVM execution.
 pub const CONFIG: Config = Config::shanghai();
@@ -147,12 +150,13 @@ pub fn stage_two<Host: KernelRuntime>(
     host: &mut Host,
     chain_id: U256,
     base_fee_per_gas: U256,
+    base_fee: U256,
 ) -> Result<(), anyhow::Error> {
     log!(host, Info, "Entering stage two.");
     if let Some(kernel_upgrade) = storage::read_kernel_upgrade(host)? {
         produce_and_upgrade(host, kernel_upgrade, chain_id, base_fee_per_gas)
     } else {
-        block::produce(host, chain_id, base_fee_per_gas).map(|_| ())
+        block::produce(host, chain_id, base_fee_per_gas, base_fee).map(|_| ())
     }
 }
 
@@ -199,12 +203,24 @@ fn retrieve_chain_id<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
         }
     }
 }
+
 fn retrieve_base_fee_per_gas<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
     match read_base_fee_per_gas(host) {
         Ok(base_fee_per_gas) => Ok(base_fee_per_gas),
         Err(_) => {
             let base_fee_per_gas = U256::from(BASE_FEE_PER_GAS);
             store_base_fee_per_gas(host, base_fee_per_gas)?;
+            Ok(base_fee_per_gas)
+        }
+    }
+}
+
+fn retrieve_base_fee(host: &mut impl Runtime) -> Result<U256, Error> {
+    match read_base_fee(host) {
+        Ok(base_fee_per_gas) => Ok(base_fee_per_gas),
+        Err(_) => {
+            let base_fee_per_gas = U256::from(BASE_FEE);
+            store_base_fee(host, base_fee_per_gas)?;
             Ok(base_fee_per_gas)
         }
     }
@@ -265,6 +281,7 @@ pub fn main<Host: KernelRuntime>(host: &mut Host) -> Result<(), anyhow::Error> {
     let admin = read_admin(host);
     let mut configuration = fetch_configuration(host)?;
     let base_fee_per_gas = retrieve_base_fee_per_gas(host)?;
+    let base_fee = retrieve_base_fee(host)?;
 
     // Run the stage one, this is a no-op if the inbox was already consumed
     // by another kernel run. This ensures that if the migration does not
