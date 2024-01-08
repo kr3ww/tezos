@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::transaction::IndexedLog;
 
 use crate::inbox::Transaction;
