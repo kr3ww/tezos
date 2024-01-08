@@ -29,7 +29,8 @@ pub fn entry(host: &mut impl Runtime) {
         .store_read(&path, 0, msg.len())
         .expect("Could not read from storage");
     assert_eq!(read_msg.as_slice(), msg.as_bytes());
-    panic!("Abort");
+
+    debug_msg!(host, "Done\n");
 }
 
 kernel_entry!(entry);
