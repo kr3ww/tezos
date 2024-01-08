@@ -132,7 +132,7 @@ risc-v-tests:
 	@make -C ${RISC_V_TESTS_DIR} build
 
 .PHONY: build
-build: ${KERNELS} evm-evaluation-assessor evm-execution kernel_sdk risc-v-sandbox risc-v-interpreter risc-v-tests
+build: ${KERNELS} evm-evaluation-assessor evm-execution kernel_sdk #risc-v-sandbox risc-v-interpreter risc-v-tests
 
 .PHONY: clang-supports-wasm
 clang-supports-wasm:
