@@ -12,7 +12,7 @@
    -------
    Component:    Smart Optimistic Rollups: EVM Kernel
    Requirement:  make -f kernels.mk build
-                 npm install eth-cli
+                 npm install
    Invocation:   dune exec tezt/tests/main.exe -- --file evm_rollup.ml
 *)
 open Sc_rollup_helpers
@@ -375,7 +375,7 @@ let setup_evm_kernel ?config ?kernel_installee
       config;
     }
 
-let register_test ~title ~tags ?(admin = None) ~setup_mode f =
+let register_test ~title ~tags ?(admin = None) ?(eth_cli = true) ~setup_mode f =
   let extra_tag =
     match setup_mode with
     | Setup_proxy _ -> "proxy"
@@ -385,18 +385,21 @@ let register_test ~title ~tags ?(admin = None) ~setup_mode f =
     ~__FILE__
     ~tags:(extra_tag :: tags)
     ~uses:(fun _protocol ->
-      [
-        Constant.octez_smart_rollup_node;
-        Constant.octez_evm_node;
-        Constant.smart_rollup_installer;
-      ])
+      List.append
+        [
+          Constant.octez_smart_rollup_node;
+          Constant.octez_evm_node;
+          Constant.smart_rollup_installer;
+        ]
+        (if eth_cli then [Constant.eth_cli] else []))
     ~title:(sf "%s (%s)" title extra_tag)
     (fun protocol ->
       let* evm_setup = setup_evm_kernel ~admin ~setup_mode protocol in
       f ~protocol ~evm_setup)
 
-let register_both ~title ~tags ?admin ?time_between_blocks f protocols =
-  let register = register_test ~title ~tags ?admin f protocols in
+let register_both ~title ~tags ?admin ?time_between_blocks ?eth_cli f protocols
+    =
+  let register = register_test ?eth_cli ~title ~tags ?admin f protocols in
   register ~setup_mode:(Setup_proxy {devmode = true}) ;
   register ~setup_mode:(Setup_sequencer {time_between_blocks})
 
@@ -1504,7 +1507,7 @@ let test_l2_transfer =
   let test_f ~protocol:_ ~evm_setup = transfer ~evm_setup () in
   let title = "Check L2 transfers are applied" in
   let tags = ["evm"; "l2_transfer"] in
-  register_both ~title ~tags test_f
+  register_both ~eth_cli:false ~title ~tags test_f
 
 let test_chunked_transaction =
   let test_f ~protocol:_ ~evm_setup =
@@ -1512,7 +1515,7 @@ let test_chunked_transaction =
   in
   let title = "Check L2 chunked transfers are applied" in
   let tags = ["evm"; "l2_transfer"; "chunked"] in
-  register_both ~title ~tags test_f
+  register_both ~eth_cli:false ~title ~tags test_f
 
 let test_rpc_txpool_content =
   Protocol.register_test
@@ -1855,7 +1858,7 @@ let test_eth_call_large =
   in
   let title = "eth_call with a large amount of data" in
   let tags = ["evm"; "eth_call"; "simulate"; "large"] in
-  register_both ~title ~tags test_f
+  register_both ~eth_cli:false ~title ~tags test_f
 
 let test_estimate_gas =
   let test_f ~protocol:_ ~evm_setup =
@@ -1868,7 +1871,7 @@ let test_estimate_gas =
 
   let title = "eth_estimateGas for contract creation" in
   let tags = ["evm"; "eth_estimategas"; "simulate"] in
-  register_both ~title ~tags test_f
+  register_both ~eth_cli:false ~title ~tags test_f
 
 let test_estimate_gas_additionnal_field =
   let test_f ~protocol:_ ~evm_setup =
@@ -1890,7 +1893,7 @@ let test_estimate_gas_additionnal_field =
   in
   let title = "eth_estimateGas allows additional fields" in
   let tags = ["evm"; "eth_estimategas"; "simulate"; "remix"] in
-  register_both ~title ~tags test_f
+  register_both ~eth_cli:false ~title ~tags test_f
 
 let test_eth_call_storage_contract =
   let test_f ~protocol:_ ~evm_setup:({evm_node; endpoint; _} as evm_setup) =
@@ -1955,7 +1958,7 @@ let test_eth_call_storage_contract =
   in
   let title = "Call a view" in
   let tags = ["evm"; "eth_call"; "simulate"] in
-  register_both ~title ~tags test_f
+  register_both ~eth_cli:false ~title ~tags test_f
 
 let test_eth_call_storage_contract_proxy =
   Protocol.register_test
@@ -2054,7 +2057,7 @@ let test_eth_call_storage_contract_eth_cli =
   let title = "Call a view through an ethereum client" in
   let tags = ["evm"; "eth_call"; "simulate"] in
 
-  register_both ~title ~tags test_f
+  register_both ~eth_cli:false ~title ~tags test_f
 
 let test_preinitialized_evm_kernel =
   Protocol.register_test
