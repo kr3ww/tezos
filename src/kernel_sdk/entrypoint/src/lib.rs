@@ -62,9 +62,9 @@ macro_rules! kernel_entry {
         pub fn main() -> ! {
             $crate::set_panic_hook();
             use $crate::RollupHost;
+            // TODO #6727: Capture and recover panics.
+            let mut host = unsafe { RollupHost::new() };
             loop {
-                // TODO #6727: Capture and recover panics.
-                let mut host = unsafe { RollupHost::new() };
                 $kernel_run(&mut host);
             }
         }
