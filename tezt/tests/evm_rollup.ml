@@ -1444,20 +1444,20 @@ let transfer ?data ~base_fee ~evm_setup () =
   unit
 
 let test_l2_transfer =
-  let base_fee = Wei.zero in
+  let base_fee = Wei.of_eth_string "0.000123" in
   let test_f ~protocol:_ ~evm_setup = transfer ~evm_setup ~base_fee () in
   let title = "Check L2 transfers are applied" in
   let tags = ["evm"; "l2_transfer"] in
-  register_both ~title ~tags test_f
+  register_both ~title ~tags ~base_fee test_f
 
 let test_chunked_transaction =
-  let base_fee = Wei.zero in
+  let base_fee = Wei.of_eth_string "0.005" in
   let test_f ~protocol:_ ~evm_setup =
     transfer ~data:("0x" ^ String.make 12_000 'a') ~base_fee ~evm_setup ()
   in
   let title = "Check L2 chunked transfers are applied" in
   let tags = ["evm"; "l2_transfer"; "chunked"] in
-  register_both ~title ~tags test_f
+  register_both ~title ~tags ~base_fee test_f
 
 let test_rpc_txpool_content =
   register_both
