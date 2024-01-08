@@ -24,7 +24,7 @@ let pvm_kind = "wasm_2_0_0"
 
 let kernel_inputs_path = "tezt/tests/evm_kernel_inputs"
 
-type l1_contracts = {exchanger : string; bridge : string; admin : string}
+let base_fee = Wei.of_eth_string "0.00000123"
 
 type full_evm_setup = {
   node : Node.t;
@@ -1423,13 +1423,21 @@ let transfer ?data ~base_fee ~evm_setup () =
     ~error_msg:"Unexpected transaction's receiver" ;
   Check.((tx_object.value = value) Wei.typ)
     ~error_msg:"Unexpected transaction's value" ;
-  (if Option.is_none data then
-   (* Check simple transfer base fee is correct *)
-   let expected_gas_used = Int32.of_int 21000 in
-   let gas_for_base_fee = Z.of_int32 (Int32.sub gas_used expected_gas_used) in
-   let gas_price = gas_price |> Z.of_int32 |> Wei.to_wei_z in
-   Check.((base_fee = Wei.(gas_price * gas_for_base_fee)) Wei.typ)
-     ~error_msg:"Unexpected base fee") ;
+  if Option.is_none data then
+    (* Check simple transfer base fee is correct *)
+    (let expected_gas_used = Int32.of_int 21000 in
+    let gas_for_base_fee = Z.of_int32 (Int32.sub gas_used expected_gas_used) in
+    let gas_price = gas_price |> Z.of_int32 in
+    let actual_gas_for_base_fee = Wei.(((base_fee + (Wei.to_wei_z gas_price)) / gas_price - one)) in
+    Printf.printf "gas_for_base_fee %s, gas_price %s\n" (Z.to_string gas_for_base_fee) (Z.to_string gas_price);
+    let interm = Wei.(base_fee + (to_wei_z gas_price)) in
+    Printf.printf "base_fee + gas_price: %s\n" (Wei.to_string interm);
+    Printf.printf "base_fee/gas_price: %s\n" (Wei.(to_string (interm / gas_price)));
+    Printf.printf "base_fee/gas_price - 1: %s\n" (Wei.(to_string ((interm / gas_price) - one)));
+    Printf.printf "gas_for_base: %s, expected: %s\n" (Wei.to_string actual_gas_for_base_fee)
+     (Z.to_string gas_for_base_fee);
+    Check.(((actual_gas_for_base_fee = Wei.to_wei_z gas_for_base_fee) Wei.typ))
+           ~error_msg:"Unexpected base fee");
   unit
 
 let test_l2_transfer =
