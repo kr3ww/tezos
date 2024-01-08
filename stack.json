@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "fcc952f9d45790f47ed49952657977253a33078b",
-  "head": "0d89a5d9c59fb953a2f4a3dd1600e2ebe4b11da3",
+  "prev": "941423a01d4d394eedb05d2f5991bb1f429f64d5",
+  "head": "5e96415cad00982a2f27a3b226b206dcc2db6f4b",
   "applied": [
     "eth-cli"
   ],
@@ -16,7 +16,7 @@
   "hidden": [],
   "patches": {
     "eth-cli": {
-      "oid": "0d89a5d9c59fb953a2f4a3dd1600e2ebe4b11da3"
+      "oid": "5e96415cad00982a2f27a3b226b206dcc2db6f4b"
     },
     "etherlink-fee": {
       "oid": "0feae7732746e78a59a6f0c450c7f82b6b5a736a"
