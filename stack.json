@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "4666a699d37b4bc05a2420c9a813844f08cb508b",
-  "head": "185fa5795b559802698d7943b46d9b4daa5fed6b",
-  "applied": [
-    "sdk-patch-tezedge"
-  ],
+  "prev": "b70fc33916f415c48871410c305d623af234ffac",
+  "head": "ef573bfb1515f994fa46cc55fcedbc46a85b3189",
+  "applied": [],
   "unapplied": [
+    "sdk-patch-tezedge",
     "tx-kernel-rm-sig-hash",
     "sdk-path-not-found",
     "sdk-mock-debug",
