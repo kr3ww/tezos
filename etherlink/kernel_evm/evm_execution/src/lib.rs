@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2022-2023 TriliTech <contact@trili.tech>
+// SPDX-FileCopyrightText: 2022-2024 TriliTech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
@@ -131,6 +131,7 @@ pub fn run_transaction<'a, Host>(
     value: Option<U256>,
     pay_for_gas: bool,
     allocated_ticks: u64,
+    base_fee: U256,
 ) -> Result<Option<handler::ExecutionOutcome>, EthereumError>
 where
     Host: Runtime,
@@ -154,7 +155,7 @@ where
         allocated_ticks,
     );
 
-    if (!pay_for_gas) || handler.pre_pay_transactions(caller, gas_limit)? {
+    if (!pay_for_gas) || handler.pre_pay_transactions(caller, gas_limit, base_fee)? {
         let result = if let Some(address) = address {
             handler.call_contract(caller, address, value, call_data, gas_limit, false)?
         } else {
@@ -273,6 +274,10 @@ mod test {
         BlockConstants::first_block(U256::zero(), U256::one(), U256::from(21000))
     }
 
+    fn base_fee() -> U256 {
+        U256::from(1_000_000_000u64) // XXXEmma
+    }
+
     #[test]
     fn transfer_without_sufficient_funds_fails() {
         let mut mock_runtime = MockHost::default();
@@ -290,7 +295,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            U256::from(22099),
+            U256::from(22099) + base_fee(),
         );
         set_balance(
             &mut mock_runtime,
@@ -312,6 +317,7 @@ mod test {
             Some(transaction_value),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -336,6 +342,8 @@ mod test {
         );
     }
 
+    /// XXXEmma prepay fails without sufficient funds (base fee)
+
     #[test]
     fn transfer_funds_with_sufficient_balance() {
         let mut mock_runtime = MockHost::default();
@@ -359,7 +367,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            U256::from(21101),
+            U256::from(21101) + base_fee(),
         );
 
         let result = run_transaction(
@@ -375,6 +383,7 @@ mod test {
             Some(transaction_value),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -432,6 +441,7 @@ mod test {
             Some(transaction_value),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -468,7 +478,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            U256::from(1_000_000),
+            U256::from(1_000_000) + base_fee() * 4, // makes four transaction calls
         );
         // gas limit was estimated using Remix on Shanghai network (256,842)
         // plus a safety margin for gas accounting discrepancies
@@ -486,6 +496,7 @@ mod test {
             Some(transaction_value),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let new_address =
@@ -519,6 +530,7 @@ mod test {
             Some(U256::zero()),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
         assert!(result2.is_ok(), "execution should have succeeded");
         let result = result2.unwrap();
@@ -546,6 +558,7 @@ mod test {
             Some(U256::zero()),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
         assert!(result3.is_ok(), "execution should have succeeded");
         let result = result3.unwrap();
@@ -572,6 +585,7 @@ mod test {
             Some(U256::zero()),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
         assert!(result2.is_ok(), "execution should have succeeded");
         let result = result2.unwrap();
@@ -609,7 +623,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            balance,
+            balance + base_fee(),
         );
         let result = run_transaction(
             &mut mock_runtime,
@@ -624,6 +638,7 @@ mod test {
             Some(transaction_value),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         assert!(result.is_ok());
@@ -672,6 +687,7 @@ mod test {
             Some(transaction_value),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -706,7 +722,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            U256::from(100000),
+            U256::from(100000) + base_fee(),
         );
 
         // Act
@@ -723,6 +739,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_gas = 21000; // base cost
@@ -850,7 +867,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         // Act
@@ -867,6 +884,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_gas = 21000 // base cost
@@ -911,7 +929,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            init_balance.into(),
+            U256::from(init_balance) + base_fee(),
         );
 
         // Act
@@ -928,6 +946,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_gas = 21000 // base cost
@@ -990,6 +1009,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         // Assert
@@ -1045,6 +1065,7 @@ mod test {
             Some(U256::from(100)),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -1084,7 +1105,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            22006.into(),
+            U256::from(22006) + base_fee(),
         );
 
         // Act
@@ -1101,6 +1122,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1136,12 +1158,13 @@ mod test {
         let target = H160::from_low_u64_be(1u64);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(118u64);
+        let base_fee = base_fee();
 
         set_balance(
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            35001.into(),
+            U256::from(35001) + base_fee,
         );
 
         // Act
@@ -1158,6 +1181,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee,
         );
 
         // Assert
@@ -1268,6 +1292,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         // Assert
@@ -1291,7 +1316,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         // contract that stores something in durable storage
@@ -1344,6 +1369,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1383,7 +1409,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         // contract that does logging
@@ -1435,6 +1461,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1475,7 +1502,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         // contract that does logging
@@ -1548,6 +1575,7 @@ mod test {
             None,
             true,
             1_000_000_000,
+            base_fee(),
         );
 
         let log_record1 = Log {
@@ -1594,7 +1622,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         // contract that does logging
@@ -1658,6 +1686,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let log_record1 = Log {
@@ -1712,7 +1741,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         set_balance(
@@ -1757,6 +1786,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
         let expected_gas = 21000 // base cost
         + 30124; // execution gas cost (taken at face value from tests)
@@ -1807,7 +1837,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         // This contract selfdestructs and gives its funds to `caller`
@@ -1873,6 +1903,7 @@ mod test {
             None,
             true,
             10_000_000_000,
+            base_fee(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -1940,7 +1971,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
@@ -1959,6 +1990,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_gas = 21000 // base cost
@@ -2010,7 +2042,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
@@ -2029,6 +2061,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_gas = 21000 // base cost
@@ -2104,6 +2137,7 @@ mod test {
             Some(U256::from(100)),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let expected_result = Err(EthereumError::EthereumAccountError(
@@ -2136,7 +2170,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            balance,
+            balance + base_fee(),
         );
         let result = run_transaction(
             &mut mock_runtime,
@@ -2151,6 +2185,7 @@ mod test {
             Some(transaction_value),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let result = unwrap_outcome!(result);
@@ -2188,7 +2223,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            balance,
+            balance + base_fee(),
         );
         let result = run_transaction(
             &mut mock_runtime,
@@ -2203,6 +2238,7 @@ mod test {
             Some(transaction_value),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -2243,7 +2279,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
@@ -2262,6 +2298,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         // Assert
@@ -2300,7 +2337,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
@@ -2319,6 +2356,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         // Assert
@@ -2352,7 +2390,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            U256::from(all_the_gas) + base_fee(),
         );
 
         // Act
@@ -2370,6 +2408,7 @@ mod test {
             None,
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         )
     }
 
@@ -2429,7 +2468,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            10000000.into(),
+            U256::from(10000000) + base_fee(),
         );
 
         set_account_code(
@@ -2467,6 +2506,7 @@ mod test {
             None,
             true,
             10_000_000_000,
+            base_fee(),
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -2497,7 +2537,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            10000000.into(),
+            U256::from(10000000) + base_fee(),
         );
 
         bump_nonce(&mut mock_runtime, &mut evm_account_storage, &target_address);
@@ -2528,6 +2568,7 @@ mod test {
             None,
             true,
             10_000_000_000,
+            base_fee(),
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -2556,7 +2597,12 @@ mod test {
         let gas_limit = 2_400_000;
         let balance = block.gas_price.saturating_mul(gas_limit.into());
 
-        set_balance(&mut host, &mut evm_account_storage, &caller, balance);
+        set_balance(
+            &mut host,
+            &mut evm_account_storage,
+            &caller,
+            balance + base_fee(),
+        );
 
         let result = run_transaction(
             &mut host,
@@ -2571,6 +2617,7 @@ mod test {
             Some(transaction_value),
             true,
             DUMMY_ALLOCATED_TICKS,
+            base_fee(),
         );
 
         let result = unwrap_outcome!(result);
