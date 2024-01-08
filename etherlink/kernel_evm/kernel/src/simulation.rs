@@ -101,6 +101,7 @@ impl Evaluation {
             }
         };
 
+        let base_fee = crate::retrieve_base_fee(host)?;
         let mut evm_account_storage = account_storage::init_account_storage()
             .map_err(|_| Error::Storage(StorageError::AccountInitialisation))?;
         let precompiles = precompiles::precompile_set::<Host>();
@@ -134,9 +135,18 @@ impl Evaluation {
             self.value,
             false,
             allocated_ticks,
+            base_fee,
         )
         .map_err(Error::Simulation)?;
-        Ok(outcome)
+
+        if let Some(mut outcome) = outcome {
+            let gas_price = self.gas_price.map(U256::from).unwrap_or(base_fee_per_gas);
+            let gas_for_base_fee = (base_fee + gas_price) / gas_price - 1;
+            outcome.gas_used += gas_for_base_fee.as_u64();
+            Ok(Some(outcome))
+        } else {
+            Ok(None)
+        }
     }
 }
 
@@ -216,6 +226,7 @@ impl TxValidation {
             None => U256::zero(),
         };
         let base_fee_per_gas = retrieve_base_fee_per_gas(host)?;
+        let base_fee = crate::retrieve_base_fee(host)?;
         // Get the chain_id
         let chain_id = storage::read_chain_id(host)?;
         // Check if nonce is too low
@@ -226,15 +237,18 @@ impl TxValidation {
         if tx.chain_id.is_some() && tx.chain_id != Some(chain_id) {
             return Ok(TxValidationOutcome::InvalidChainId);
         }
-        // Check if the gas limit is not too high
-        if tx.gas_limit > MAX_TRANSACTION_GAS_LIMIT {
-            return Ok(TxValidationOutcome::GasLimitTooHigh);
-        }
         // Check if the gas price is high enough
         if tx.max_fee_per_gas < base_fee_per_gas
             || tx.max_fee_per_gas < tx.max_priority_fee_per_gas
         {
             return Ok(TxValidationOutcome::MaxGasFeeTooLow);
+        }
+        // Check if the gas limit is not too high
+        if tx.gas_limit
+            - ((base_fee + tx.max_fee_per_gas) / tx.max_fee_per_gas - 1).as_u64()
+            > MAX_TRANSACTION_GAS_LIMIT
+        {
+            return Ok(TxValidationOutcome::GasLimitTooHigh);
         }
         // TODO: #6498
         // check PRE_PAY condition
@@ -525,6 +539,8 @@ mod tests {
         let chain_id = retrieve_chain_id(host);
         assert!(chain_id.is_ok(), "chain_id should be defined");
         let base_fee_per_gas = retrieve_base_fee_per_gas(host);
+        let base_fee =
+            crate::retrieve_base_fee(host).expect("base fee should be defined");
         assert!(chain_id.is_ok(), "chain_id should be defined");
         assert!(
             base_fee_per_gas.is_ok(),
@@ -562,6 +578,7 @@ mod tests {
             Some(transaction_value),
             false,
             DUMMY_ALLOCATED_TICKS,
+            base_fee,
         );
         assert!(outcome.is_ok(), "contract should have been created");
         let outcome = outcome.unwrap();
