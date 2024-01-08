@@ -9,6 +9,7 @@
 
 use crate::tick_model::constants::MAX_TRANSACTION_GAS_LIMIT;
 use crate::{error::Error, error::StorageError, storage};
+use evm_execution::EthereumError;
 
 use crate::{
     current_timestamp, parsable, parsing, retrieve_block_fees, retrieve_chain_id,
@@ -136,7 +137,19 @@ impl Evaluation {
             allocated_ticks,
         )
         .map_err(Error::Simulation)?;
-        Ok(outcome)
+
+        // XXXEmma proper function
+        if let Some(mut outcome) = outcome {
+          let gas_for_fees = block_fees.gas_for_fees(gas_price);
+          if gas_for_fees > U256::from(u64::MAX) {
+              return Err(Error::Simulation(EthereumError::GasLimitOverflow(gas_for_fees)));
+          }
+          outcome.gas_used = outcome.gas_used.saturating_add(gas_for_fees.as_u64());
+
+          Ok(Some(outcome))
+        } else {
+            Ok(None)
+        }
     }
 }
 
@@ -227,7 +240,7 @@ impl TxValidation {
             return Ok(TxValidationOutcome::InvalidChainId);
         }
         // Check if the gas limit is not too high
-        if tx.execution_gas_limit() > MAX_TRANSACTION_GAS_LIMIT {
+        if tx.execution_gas_limit(&block_fees)? > MAX_TRANSACTION_GAS_LIMIT {
             return Ok(TxValidationOutcome::GasLimitTooHigh);
         }
         // Check if the gas price is high enough
