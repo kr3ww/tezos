@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "4d860d929527579e44cba0d2c890366842f589db",
-  "head": "9691569ac3266b096e8173d43cd829ef53e44536",
+  "prev": "9b27e40f2f12fe5b62595619765245672b9c012d",
+  "head": "bb2945ed834c6db6e049b0c9c3a9700bb88b6202",
   "applied": [
     "eth-cli",
     "etherlink-base-fee"
@@ -20,7 +20,7 @@
       "oid": "80d67bcb6ba531f2f6d18ea5bafa92e29d98b5ab"
     },
     "etherlink-base-fee": {
-      "oid": "9691569ac3266b096e8173d43cd829ef53e44536"
+      "oid": "bb2945ed834c6db6e049b0c9c3a9700bb88b6202"
     },
     "evm-storage-no-alloc": {
       "oid": "67143ec500d083165ddcf910388ea13d787fcae2"
