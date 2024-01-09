@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
 // SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
+// SPDX-FileCopyrightText: 2024 Trilitech <contact@trili.tech>
 //
 // SPDX-License-Identifier: MIT
 
@@ -47,6 +48,8 @@ const EVM_CURRENT_BLOCK: RefPath = RefPath::assert_from(b"/blocks/current");
 pub const EVM_BLOCKS: RefPath = RefPath::assert_from(b"/blocks");
 const BLOCK_NUMBER: RefPath = RefPath::assert_from(b"/number");
 const BLOCK_HASH: RefPath = RefPath::assert_from(b"/hash");
+const CURRENT_BLOCK_NUMBER: RefPath = RefPath::assert_from(b"/blocks/current/number");
+const CURRENT_BLOCK_HASH: RefPath = RefPath::assert_from(b"/blocks/current/hash");
 
 pub const EVM_TRANSACTIONS_RECEIPTS: RefPath =
     RefPath::assert_from(b"/transactions_receipts");
@@ -129,14 +132,14 @@ pub fn store_smart_rollup_address<Host: Runtime>(
 }
 
 /// Read a single unsigned 256 bit value from storage at the path given.
-fn read_u256(host: &impl Runtime, path: &OwnedPath) -> Result<U256, Error> {
+fn read_u256(host: &impl Runtime, path: &impl Path) -> Result<U256, Error> {
     let bytes = host.store_read(path, 0, WORD_SIZE)?;
     Ok(Wei::from_little_endian(&bytes))
 }
 
 pub fn write_u256(
     host: &mut impl Runtime,
-    path: &OwnedPath,
+    path: &impl Path,
     value: U256,
 ) -> Result<(), Error> {
     let mut bytes: [u8; WORD_SIZE] = value.into();
@@ -145,23 +148,27 @@ pub fn write_u256(
 }
 
 pub fn block_path(hash: H256) -> Result<OwnedPath, Error> {
-    let hash = hex::encode(hash);
-    let raw_hash_path: Vec<u8> = format!("/{}", &hash).into();
-    let hash_path = OwnedPath::try_from(raw_hash_path)?;
+    const SIZE: usize = 32;
+    let bytes: &[u8; SIZE] = hash.as_fixed_bytes();
+    let mut hash = [b'/'; SIZE + 1];
+    hex::encode_to_slice(hash, &mut hash[1..]).unwrap();
+    let hash_path = RefPath::assert_from(hash.as_slice());
     concat(&EVM_BLOCKS, &hash_path).map_err(Error::from)
 }
 
 pub fn receipt_path(receipt_hash: &TransactionHash) -> Result<OwnedPath, Error> {
-    let hash = hex::encode(receipt_hash);
-    let raw_receipt_path: Vec<u8> = format!("/{}", &hash).into();
-    let receipt_path = OwnedPath::try_from(raw_receipt_path)?;
+    let mut hash = [b'/'; core::mem::size_of::<TransactionHash>() * 2 + 1];
+    hex::encode_to_slice(receipt_hash, &mut hash[1..]).unwrap();
+    let receipt_path = RefPath::assert_from(hash.as_slice());
+
     concat(&EVM_TRANSACTIONS_RECEIPTS, &receipt_path).map_err(Error::from)
 }
 
 pub fn object_path(object_hash: &TransactionHash) -> Result<OwnedPath, Error> {
-    let hash = hex::encode(object_hash);
-    let raw_object_path: Vec<u8> = format!("/{}", &hash).into();
-    let object_path = OwnedPath::try_from(raw_object_path)?;
+    let mut hash = [b'/'; core::mem::size_of::<TransactionHash>() * 2 + 1];
+    hex::encode_to_slice(object_hash, &mut hash[1..]).unwrap();
+    let object_path = RefPath::assert_from(hash.as_slice());
+
     concat(&EVM_TRANSACTIONS_OBJECTS, &object_path).map_err(Error::from)
 }
 
