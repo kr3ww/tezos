@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2022-2023 TriliTech <contact@trili.tech>
+// SPDX-FileCopyrightText: 2022-2024 TriliTech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
@@ -131,6 +131,7 @@ pub fn run_transaction<'a, Host>(
     value: Option<U256>,
     pay_for_gas: bool,
     allocated_ticks: u64,
+    base_fee: U256,
 ) -> Result<Option<handler::ExecutionOutcome>, EthereumError>
 where
     Host: Runtime,
@@ -154,7 +155,7 @@ where
         allocated_ticks,
     );
 
-    if (!pay_for_gas) || handler.pre_pay_transactions(caller, gas_limit)? {
+    if (!pay_for_gas) || handler.pre_pay_transactions(caller, gas_limit, base_fee)? {
         let result = if let Some(address) = address {
             handler.call_contract(caller, address, value, call_data, gas_limit, false)?
         } else {
