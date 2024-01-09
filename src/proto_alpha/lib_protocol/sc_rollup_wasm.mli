@@ -104,7 +104,7 @@ module V2_0_0 : sig
   val ticks_per_snapshot : Z.t
 
   (* The number of outboxes to keep, which is for a period of two weeks. For a
-     block time of 30 seconds, this equals to (60 * 60 * 24 * 14) / 10 = 120_960
+     block time of 10 seconds, this equals to (60 * 60 * 24 * 14) / 10 = 120_960
      blocks. *)
   val outbox_validity_period : int32
 
