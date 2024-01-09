@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "088966def12369ffe14180459e9900c0eac66295",
-  "head": "67143ec500d083165ddcf910388ea13d787fcae2",
+  "prev": "80a8139d60c75fbb781bcd649715fcf2011e2d33",
+  "head": "80d67bcb6ba531f2f6d18ea5bafa92e29d98b5ab",
   "applied": [
-    "eth-cli",
-    "evm-storage-no-alloc"
+    "eth-cli"
   ],
   "unapplied": [
+    "evm-storage-no-alloc",
     "etherlink-base-fee",
     "sdk-patch-tezedge",
     "tx-kernel-rm-sig-hash",
