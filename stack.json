@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "924445f69d85af800ea17e331fa318c91ef7005d",
-  "head": "80d67bcb6ba531f2f6d18ea5bafa92e29d98b5ab",
+  "prev": "c4d1513962a4b849a3235240373c9a0b01009ff1",
+  "head": "8b6ffb415cef9ecebce3a6c7486aa6a98e7bb954",
   "applied": [
-    "eth-cli"
+    "eth-cli",
+    "evm-storage-no-alloc"
   ],
   "unapplied": [
     "etherlink-base-fee",
@@ -20,6 +21,9 @@
     },
     "etherlink-base-fee": {
       "oid": "9691569ac3266b096e8173d43cd829ef53e44536"
+    },
+    "evm-storage-no-alloc": {
+      "oid": "8b6ffb415cef9ecebce3a6c7486aa6a98e7bb954"
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
