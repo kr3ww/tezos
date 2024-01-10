@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "7b4ee9ce6a202d5097e50ff111cf3ff0189e6808",
-  "head": "5985ac1825deb73ecb67f65b4b8dfbaef08173b1",
+  "prev": "854b0bde8cc0638592bc75b06c15c04a7455a54a",
+  "head": "b82f9bab307030922279015a436cdcb6bc5cb6ca",
   "applied": [
-    "eth-cli",
-    "refresh-temp"
+    "eth-cli"
   ],
   "unapplied": [
     "sdk-installer-large-values",
@@ -19,7 +18,7 @@
   "hidden": [],
   "patches": {
     "eth-cli": {
-      "oid": "777b752fbeb389e3e72ba2db10518e11b9cbd1b3"
+      "oid": "b82f9bab307030922279015a436cdcb6bc5cb6ca"
     },
     "etherlink-base-fee": {
       "oid": "f9255c4a93c9a61dd22ec162d382b1dd3d342ddc"
@@ -29,9 +28,6 @@
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
-    },
-    "refresh-temp": {
-      "oid": "5985ac1825deb73ecb67f65b4b8dfbaef08173b1"
     },
     "sdk-installer-large-values": {
       "oid": "5b491777dde641cbff8ac4335ea3db3a402d85bc"
