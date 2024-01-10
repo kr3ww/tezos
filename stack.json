@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "9aa2e299eb67192f0891d4e766a3bf936f069bf8",
-  "head": "2792b4111571469570806096a34283b9d21b0305",
-  "applied": [],
+  "prev": "187595145f6e9eb076f1680e060e13c405986cdc",
+  "head": "777b752fbeb389e3e72ba2db10518e11b9cbd1b3",
+  "applied": [
+    "eth-cli"
+  ],
   "unapplied": [
     "sdk-installer-large-values",
-    "eth-cli",
     "etherlink-base-fee",
     "evm-storage-no-alloc",
     "sdk-patch-tezedge",
@@ -17,7 +18,7 @@
   "hidden": [],
   "patches": {
     "eth-cli": {
-      "oid": "80d67bcb6ba531f2f6d18ea5bafa92e29d98b5ab"
+      "oid": "777b752fbeb389e3e72ba2db10518e11b9cbd1b3"
     },
     "etherlink-base-fee": {
       "oid": "f9255c4a93c9a61dd22ec162d382b1dd3d342ddc"
