@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
 // SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
+// SPDX-FileCopyrightText: 2024 Trilitech <contact@trili.tech>
 //
 // SPDX-License-Identifier: MIT
 
@@ -780,11 +781,12 @@ mod tests {
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
+        let base_fee = U256::from(crate::BASE_FEE);
         set_balance(
             &mut host,
             &mut evm_account_storage,
             &sender,
-            U256::from(10000000000000000000u64),
+            U256::from(10000000000000000000u64) + base_fee,
         );
 
         produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())

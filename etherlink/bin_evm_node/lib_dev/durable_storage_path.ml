@@ -22,6 +22,8 @@ let chain_id = EVM.make "/chain_id"
 
 let base_fee_per_gas = EVM.make "/base_fee_per_gas"
 
+let base_fee = EVM.make "/base_fee"
+
 let kernel_version = EVM.make "/kernel_version"
 
 let upgrade_nonce = EVM.make "/upgrade_nonce"
