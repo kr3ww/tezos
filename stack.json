@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "ccd5c3d69771f5ab41549f4562f507fae72a5efa",
-  "head": "2792b4111571469570806096a34283b9d21b0305",
-  "applied": [],
+  "prev": "7833c076a031efc53963495aeda30c54f7d4189c",
+  "head": "155accd3eb2fa5ef9db39540992c44be87920184",
+  "applied": [
+    "sdk-installer-large-values"
+  ],
   "unapplied": [
     "eth-cli",
     "etherlink-base-fee",
@@ -26,6 +28,9 @@
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
+    },
+    "sdk-installer-large-values": {
+      "oid": "155accd3eb2fa5ef9db39540992c44be87920184"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"

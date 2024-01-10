@@ -1,0 +1,6 @@
+Bottom: 6949ee0ad0b5245cf8e5113c2483d14a51974d40
+Top:    6949ee0ad0b5245cf8e5113c2483d14a51974d40
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-01-10 14:08:41 +0000
+
+SDK: allow large values to be set in installer config
