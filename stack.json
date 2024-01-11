@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "96997a7fbbb56a538082d703d2477d13342287fa",
-  "head": "2792b4111571469570806096a34283b9d21b0305",
-  "applied": [],
+  "prev": "98ad182e55cc9a5e12c635ee5b99f1411b111332",
+  "head": "b82f9bab307030922279015a436cdcb6bc5cb6ca",
+  "applied": [
+    "eth-cli"
+  ],
   "unapplied": [
-    "eth-cli",
     "tezt-eth-base-fee",
     "etherlink-base-fee",
     "sdk-installer-large-values",
