@@ -6,6 +6,7 @@
 
 pub mod backend;
 pub mod bus;
+pub mod cow_backend;
 pub mod csregisters;
 pub mod memory_backend;
 mod mode;
