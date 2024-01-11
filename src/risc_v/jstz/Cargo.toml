@@ -26,8 +26,22 @@ boa_profiler = { git = "https://github.com/trilitech/boa.git", branch = "ajob410
 [dependencies.tezos-smart-rollup]
 version = "0.2.2"
 default-features = false
-features = ["std", "crypto", "panic-hook", "data-encoding", "storage", "proto-alpha", "experimental-host-in-memory-store"]
+features = [
+  "std",
+  "crypto",
+  "panic-hook",
+  "data-encoding",
+  "storage",
+  "proto-alpha",
+  "experimental-host-in-memory-store",
+]
+
+[dependencies.tezos_crypto_rs]
+version = "0.5.2"
+default-features = false
 
 [dependencies.jstz_kernel]
-git = "https://github.com/victor-dumitrescu/jstz.git"
-rev = "8783f9076396776380de5a4e1152d82648c7654c"
+path = "../../../../jstz/crates/jstz_kernel"
+
+[dependencies.bincode]
+version = "1.3.3"
