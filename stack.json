@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "5fbccd71a498ab1f244d7912316542638b148144",
-  "head": "394d8d8d0fb90e8598076bb44e62437f77e31b2a",
+  "prev": "330cf3e4a1e64c9441a43818b5902a70533b79de",
+  "head": "832633c8edf2b16f6a5034dffb0af06f8f25ab31",
   "applied": [
     "eth-cli",
-    "etherlink-base-fee"
+    "etherlink-base-fee",
+    "tezt-eth-base-fee"
   ],
   "unapplied": [
     "sdk-installer-large-values",
@@ -40,6 +41,9 @@
     },
     "sdk-path-not-found": {
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
+    },
+    "tezt-eth-base-fee": {
+      "oid": "832633c8edf2b16f6a5034dffb0af06f8f25ab31"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"
