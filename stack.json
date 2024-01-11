@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "be71c18d7e6e88a0f83031c6e50619638d483e46",
-  "head": "7791cef6e14cf49e22faba8947c41cec30800387",
+  "prev": "8bbd64b1eff9e37f9d99e7c333428c7cc26e6b37",
+  "head": "a4c4dc84069d56df44b1c13476014bab4785d5fa",
   "applied": [
     "eth-cli",
     "tezt-eth-base-fee",
@@ -22,7 +22,7 @@
       "oid": "b82f9bab307030922279015a436cdcb6bc5cb6ca"
     },
     "etherlink-base-fee": {
-      "oid": "7791cef6e14cf49e22faba8947c41cec30800387"
+      "oid": "a4c4dc84069d56df44b1c13476014bab4785d5fa"
     },
     "evm-storage-no-alloc": {
       "oid": "67143ec500d083165ddcf910388ea13d787fcae2"
