@@ -65,16 +65,7 @@ impl Transaction {
         match &self.content {
             TransactionContent::Deposit(_) => Ok(U256::zero()),
             TransactionContent::Ethereum(transaction) => {
-                let priority_fee_per_gas = U256::min(
-                    transaction.max_priority_fee_per_gas,
-                    transaction
-                        .max_fee_per_gas
-                        .checked_sub(block_base_fee_per_gas)
-                        .ok_or_else(|| anyhow!("Underflow when calculating gas price"))?,
-                );
-                priority_fee_per_gas
-                    .checked_add(block_base_fee_per_gas)
-                    .ok_or_else(|| anyhow!("Overflow"))
+                gas_price_tx(&transaction, block_base_fee_per_gas)
             }
         }
     }
@@ -99,6 +90,19 @@ impl Transaction {
             TransactionContent::Ethereum(transaction) => transaction.signature.clone(),
         }
     }
+}
+
+fn gas_price_tx(transaction: &EthereumTransactionCommon, block_base_fee_per_gas: U256) -> Result<U256, anyhow::Error> {
+                let priority_fee_per_gas = U256::min(
+                    transaction.max_priority_fee_per_gas,
+                    transaction
+                        .max_fee_per_gas
+                        .checked_sub(block_base_fee_per_gas)
+                        .ok_or_else(|| anyhow!("Underflow when calculating gas price"))?,
+                );
+                priority_fee_per_gas
+                    .checked_add(block_base_fee_per_gas)
+                    .ok_or_else(|| anyhow!("Overflow"))
 }
 
 pub struct TransactionReceiptInfo {
@@ -298,7 +302,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     allocated_ticks: u64,
 ) -> Result<Option<TransactionResult>, Error> {
     let base_fee = crate::retrieve_base_fee(host)?;
-    let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
+    let (caller, comp_gas_limit) = match is_valid_ethereum_transaction_common(
         host,
         evm_account_storage,
         transaction,
@@ -321,7 +325,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         to,
         caller,
         call_data,
-        Some(gas_limit),
+        Some(comp_gas_limit),
         Some(value),
         true,
         allocated_ticks,
@@ -337,7 +341,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         }
     };
 
-    let (gas_used, estimated_ticks_used) = match &execution_outcome {
+    let (gas_used, estimated_ticks_used, execution_outcome) = match execution_outcome {
         Some(execution_outcome) => {
             log!(
                 host,
@@ -345,14 +349,17 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
                 "Transaction status: OK_{}.",
                 execution_outcome.is_success
             );
+            let price = gas_price_tx(transaction, block_constants.base_fee_per_gas).expect("todo");
+            let gas_used = execution_outcome.gas_used + ((base_fee + price ) / price - 1).as_u64();
             (
-                execution_outcome.gas_used.into(),
+                gas_used.into(),
                 execution_outcome.estimated_ticks_used,
+                Some(ExecutionOutcome { gas_used, ..execution_outcome })
             )
         }
         None => {
             log!(host, Debug, "Transaction status: OK_UNKNOWN.");
-            (U256::zero(), 0)
+            (U256::zero(), 0, None)
         }
     };
 

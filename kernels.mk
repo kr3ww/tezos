@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-KERNELS=evm_kernel.wasm sequenced_kernel.wasm tx_kernel.wasm tx_kernel_dal.wasm dal_echo_kernel.wasm risc-v-dummy risc-v-dummy.elf jstz
+KERNELS=evm_kernel.wasm # sequenced_kernel.wasm tx_kernel.wasm tx_kernel_dal.wasm dal_echo_kernel.wasm # risc-v-dummy risc-v-dummy.elf jstz
 SDK_DIR=src/kernel_sdk
 RISC_V_SANDBOX_DIR=src/risc_v/sandbox
 RISC_V_INTERPRETER_DIR=src/risc_v/interpreter
@@ -132,7 +132,7 @@ risc-v-tests:
 	@make -C ${RISC_V_TESTS_DIR} build
 
 .PHONY: build
-build: ${KERNELS} evm-evaluation-assessor evm-execution kernel_sdk #risc-v-sandbox risc-v-interpreter risc-v-tests
+build: ${KERNELS} evm-evaluation-assessor evm-execution kernel_sdk # risc-v-sandbox risc-v-interpreter risc-v-tests
 
 .PHONY: clang-supports-wasm
 clang-supports-wasm:
