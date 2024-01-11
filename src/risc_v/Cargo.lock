@@ -1084,8 +1084,10 @@ dependencies = [
 name = "risc-v-machine-state"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "proptest",
  "rand 0.8.5",
+ "tempfile",
 ]
 
 [[package]]
