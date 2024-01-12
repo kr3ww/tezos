@@ -447,7 +447,7 @@ let _job_docker_rust_toolchain_before_merging =
     ()
   |> job_external ~filename_suffix:"before_merging"
 
-let _job_docker_rust_toolchain_other =
+let job_docker_rust_toolchain_other =
   job_docker_rust_toolchain ~__POS__ () |> job_external ~filename_suffix:"other"
 
 (** Type of Docker build jobs.
@@ -1106,6 +1106,58 @@ let make_opam_packages (packages : opam_package list) : tezos_job list =
 
 let (_jobs_opam_package : tezos_job list) =
   make_opam_packages read_opam_packages
+
+let enable_kernels =
+  Tezos_ci.append_variables
+    [
+      ("CC", "clang");
+      ("CARGO_HOME", "$CI_PROJECT_DIR/cargo");
+      ("NATIVE_TARGET", "x86_64-unknown-linux-musl");
+    ]
+
+(* Used in [before_merging] and [schedule_extended_tests] pipeline *)
+let _job_build_kernels : tezos_job =
+  job
+    ~__POS__
+    ~name:"oc.build_kernels"
+    ~image:Images.rust_toolchain
+    ~stage:Stages.build
+    ~dependencies:
+      (Dependent
+         [
+           (* TODO: depends on the pipeline in question, must be
+              modified when generated for pipeline. *)
+           Artifacts job_docker_rust_toolchain_other;
+         ])
+    ~rules:[job_rule ~changes:changeset_octez_or_kernels ()]
+    [
+      "make -f kernels.mk build";
+      "make -f etherlink.mk evm_kernel.wasm";
+      "make -C src/risc_v risc-v-sandbox risc-v-dummy.elf";
+      "make -C src/risc_v/tests/ build";
+    ]
+    ~artifacts:
+      (artifacts
+         ~name:"build-kernels-$CI_COMMIT_REF_SLUG"
+         ~expire_in:(Days 1)
+         ~when_:On_success
+         [
+           "evm_kernel.wasm";
+           "smart-rollup-installer";
+           "sequenced_kernel.wasm";
+           "tx_kernel.wasm";
+           "tx_kernel_dal.wasm";
+           "dal_echo_kernel.wasm";
+           "src/risc_v/risc-v-sandbox";
+           "src/risc_v/risc-v-dummy.elf";
+           "src/risc_v/tests/inline_asm/rv64-inline-asm-tests";
+         ])
+    ~cache:
+      [
+        {key = "kernels"; paths = ["cargo/"]};
+        {key = "kernels-sccache"; paths = ["_sccache"]};
+      ]
+  |> enable_kernels |> enable_sccache |> job_external
 
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
