@@ -1,0 +1,9 @@
+Bottom: 8641b65a16dec2e651a1ab736bf65951e9cdd58d
+Top:    8641b65a16dec2e651a1ab736bf65951e9cdd58d
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-01-12 13:59:16 +0000
+
+Tezt/EVM: fix overflow in expected gas fees
+
+Expected gas fees easily overflow the bounds of Int32.t
+Therefore, we must always convert to the appropriate units prior to multiplying.
