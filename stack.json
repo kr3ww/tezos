@@ -1,9 +1,8 @@
 {
   "version": 5,
-  "prev": "812300c6b065d764c6ad5deca7898b95d77f7f2d",
-  "head": "1f892cfc3ec9d1d2b37c711d00dd0cf4915e49e4",
+  "prev": "2e1d52f192ea3ae90bbed4bb7b5bd1581126eed5",
+  "head": "7d8dfef9634464ef791bc8a233563e3ffaa754fc",
   "applied": [
-    "metadata",
     "remove-bare-metal",
     "stop-input-loop",
     "mut-state"
@@ -29,20 +28,17 @@
     "jstz-demo": {
       "oid": "9b72b9210a65540b02041461c42dfc83849e8adb"
     },
-    "metadata": {
-      "oid": "f2ea3b3c45a136b44c8e33fd7d02e9feac2b2eb4"
-    },
     "mr11357": {
       "oid": "71ab2c9688fc6cfcbf98a8955c89eac017f7a411"
     },
     "mut-state": {
-      "oid": "1f892cfc3ec9d1d2b37c711d00dd0cf4915e49e4"
+      "oid": "7d8dfef9634464ef791bc8a233563e3ffaa754fc"
     },
     "remove-bare-metal": {
-      "oid": "1bb269436847c0094ff1625aa3264972819bbd88"
+      "oid": "b226cea94bce4d4f48fcee6a57edb7977b88eec5"
     },
     "stop-input-loop": {
-      "oid": "ca6b1cbbabdcf8898bcd0786e2f2c12447b59ab3"
+      "oid": "55ad2834fe9cc188116b9c2ccaac0d9827ccab3c"
     }
   }
 }
