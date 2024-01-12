@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "01ec4202d22421b08397affef18d5363e5eb4eb2",
-  "head": "1161b8285171b8c7d47f99efbb9e62f27efc5251",
+  "prev": "c2ffb5b414c1a34f2e0fb392af13409a1c60e2ce",
+  "head": "4b200dca2d915b4f6b189607a14f71f192bdc5c9",
   "applied": [
-    "eth-cli",
-    "refresh-temp"
+    "eth-cli"
   ],
   "unapplied": [
     "eth-tezt-gas-overflow",
@@ -25,7 +24,7 @@
       "oid": "0367801bb86f7d75fbf75b6cfef9832206830531"
     },
     "eth-cli": {
-      "oid": "e37d150cb725266be2fc916cc1fe039660e9bf78"
+      "oid": "4b200dca2d915b4f6b189607a14f71f192bdc5c9"
     },
     "eth-tezt-gas-overflow": {
       "oid": "853f76f825503b92a080e4be543e61f2d58b20be"
@@ -38,9 +37,6 @@
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
-    },
-    "refresh-temp": {
-      "oid": "1161b8285171b8c7d47f99efbb9e62f27efc5251"
     },
     "sdk-installer-large-values": {
       "oid": "5b491777dde641cbff8ac4335ea3db3a402d85bc"
