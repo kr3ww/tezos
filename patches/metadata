@@ -1,0 +1,6 @@
+Bottom: a2942754f73acddfe4ef67df6e589a3e60d1a2bb
+Top:    79f8e544f8f8a0dfab9f26d3997aab83ee5820f7
+Author: Ole Krüger <ole.kruger@trili.tech>
+Date:   2024-01-12 10:26:36 +0000
+
+RISC-V: Add reveal metadata mechanism
