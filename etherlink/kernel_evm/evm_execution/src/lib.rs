@@ -289,7 +289,7 @@ mod test {
         let call_data: Vec<u8> = vec![];
         let transaction_value = U256::from(100_u32);
         let config = Config::shanghai();
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
@@ -354,7 +354,7 @@ mod test {
         let call_data: Vec<u8> = vec![];
         let transaction_value = U256::from(100_u32);
         let config = Config::shanghai();
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
@@ -473,7 +473,7 @@ mod test {
         let caller = H160::from_low_u64_be(117);
         let transaction_value = U256::from(0);
         let call_data: Vec<u8> = hex::decode(STORAGE_CONTRACT_INITIALIZATION).unwrap();
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
@@ -720,7 +720,7 @@ mod test {
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
@@ -867,7 +867,7 @@ mod test {
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
         let all_the_gas = 25_000;
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
         set_balance(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -919,7 +919,7 @@ mod test {
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
         let code = vec![
             Opcode::PUSH1.as_u8(),
             0u8,
@@ -1106,7 +1106,7 @@ mod test {
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(118u64);
         let data = [1u8; 32]; // Need some data to make it a contract call
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
@@ -1166,12 +1166,13 @@ mod test {
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(118u64);
         let gas_price = U256::from(21000);
+        let gas_limit = 35000;
 
         set_balance(
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            35001.into(),
+             gas_price * gas_limit + U256::one()
         );
 
         // Act
@@ -1184,7 +1185,7 @@ mod test {
             Some(target),
             caller,
             data.to_vec(),
-            Some(35000),
+            Some(gas_limit),
             gas_price,
             None,
             true,
@@ -1319,7 +1320,7 @@ mod test {
         let caller = H160::from_low_u64_be(118_u64);
         let static_call_target = H160::from_low_u64_be(200_u64);
         let all_the_gas = 2_000_000_u64;
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
@@ -1413,7 +1414,7 @@ mod test {
         let caller = H160::from_low_u64_be(118_u64);
         let static_call_target = H160::from_low_u64_be(200_u64);
         let all_the_gas = 2_000_000_u64;
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
@@ -1507,7 +1508,7 @@ mod test {
         let caller = H160::from_low_u64_be(118_u64);
         let call_target = H160::from_low_u64_be(200_u64);
         let all_the_gas = 2_000_000_u64;
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
@@ -1628,7 +1629,7 @@ mod test {
         let caller = H160::from_low_u64_be(118_u64);
         let static_call_target = H160::from_low_u64_be(200_u64);
         let all_the_gas = 2_000_000_u64;
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
@@ -1734,7 +1735,7 @@ mod test {
         let caller = H160::from_low_u64_be(115_u64);
         let selfdestructing_contract = H160::from_low_u64_be(100_u64);
         let all_the_gas = 1_000_000_u64;
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         // This contract selfdestructs and gives its funds to `caller`
         let selfdestructing_code = vec![
@@ -1845,7 +1846,7 @@ mod test {
         let caller = H160::from_low_u64_be(115_u64);
         let selfdestructing_contract = H160::from_low_u64_be(100_u64);
         let all_the_gas = 1_000_000_u64;
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
@@ -1986,7 +1987,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            gas_price * all_the_gas,
         );
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
@@ -2058,7 +2059,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            gas_price * all_the_gas,
         );
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
@@ -2299,7 +2300,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            gas_price * all_the_gas,
         );
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
@@ -2358,7 +2359,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            gas_price * all_the_gas,
         );
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
@@ -2406,13 +2407,13 @@ mod test {
         let precompiles = precompiles::precompile_set::<MockHost>();
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(118u64);
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1356);
 
         set_balance(
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-            all_the_gas.into(),
+            gas_price * all_the_gas,
         );
 
         // Act
@@ -2514,7 +2515,7 @@ mod test {
         .expect("Failed to decode call data");
 
         let gas_limit = 300_000;
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         let result = run_transaction(
             &mut mock_runtime,
@@ -2577,7 +2578,7 @@ mod test {
         .expect("Failed to decode call data");
 
         let gas_limit = 300_000;
-        let gas_price = U256::from(21000);
+        let gas_price = U256::from(1);
 
         let result = run_transaction(
             &mut mock_runtime,

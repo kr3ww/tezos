@@ -274,6 +274,7 @@ pub struct EvmHandler<'a, Host: Runtime> {
 
 impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     /// Create a new handler to suit a new, initial EVM call context
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         host: &'a mut Host,
         evm_account_storage: &'a mut EthereumAccountStorage,

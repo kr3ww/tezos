@@ -796,7 +796,7 @@ mod tests {
         let dest_balance =
             get_balance(&mut host, &mut evm_account_storage, &dest_address);
 
-        assert_eq!(sender_balance, U256::from(9999999999499979000u64));
+        assert_eq!(sender_balance, U256::from(9999999159500000000u64));
         assert_eq!(dest_balance, U256::from(500000000u64))
     }
 
