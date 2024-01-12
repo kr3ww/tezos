@@ -1,12 +1,13 @@
 {
   "version": 5,
-  "prev": "d07a9e4c35d7f52c24ca6a4b778e55d3f61868d7",
-  "head": "2f2287d988d28ddeb2642fceca1ff972c6db33ac",
-  "applied": [],
-  "unapplied": [
+  "prev": "984cc41e9a5362ef37a6077fd3aba45c8b3e4bc8",
+  "head": "ae55f170b5182cb1491e814440baa8be2fd9bf13",
+  "applied": [
     "remove-bare-metal",
     "stop-input-loop",
-    "mut-state",
+    "mut-state"
+  ],
+  "unapplied": [
     "format-cargo",
     "inbox-tickets",
     "host-crypto",
@@ -31,13 +32,13 @@
       "oid": "27af090c923a8bacb5977afcfaaba6af9475c106"
     },
     "mut-state": {
-      "oid": "39c7b6ad9b568606aee09ba7962af0c1cb066706"
+      "oid": "ae55f170b5182cb1491e814440baa8be2fd9bf13"
     },
     "remove-bare-metal": {
-      "oid": "b226cea94bce4d4f48fcee6a57edb7977b88eec5"
+      "oid": "0d845f5d97b504000cb93a570e265532b13ec59c"
     },
     "stop-input-loop": {
-      "oid": "55ad2834fe9cc188116b9c2ccaac0d9827ccab3c"
+      "oid": "5e3ac50f2ef4973dc0b49770bff90e46ac9c586c"
     }
   }
 }
