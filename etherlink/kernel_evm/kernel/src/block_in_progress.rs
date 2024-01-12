@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
+// SPDX-FileCopyrightText: 2024 Trilitech <contact@trili.tech>
 //
 // SPDX-License-Identifier: MIT
 
@@ -208,7 +209,7 @@ impl BlockInProgress {
         BlockInProgress::new_with_ticks(
             current_block_number,
             parent_hash,
-            constants.gas_price,
+            constants.base_fee_per_gas,
             ring,
             tick_counter,
             blueprint.timestamp,
@@ -334,12 +335,12 @@ impl BlockInProgress {
             caller: from,
             to,
             execution_outcome,
+            effective_gas_price,
             ..
         } = receipt_info;
 
         let &mut Self {
             number: block_number,
-            gas_price: effective_gas_price,
             cumulative_gas,
             logs_offset,
             ..
