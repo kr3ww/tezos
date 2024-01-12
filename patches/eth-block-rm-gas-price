@@ -1,0 +1,6 @@
+Bottom: 8641b65a16dec2e651a1ab736bf65951e9cdd58d
+Top:    8641b65a16dec2e651a1ab736bf65951e9cdd58d
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-01-12 10:35:00 +0000
+
+Kernel/EVM: gas price should be of tx, not block
