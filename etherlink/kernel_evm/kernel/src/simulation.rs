@@ -546,6 +546,7 @@ mod tests {
         // gas limit was estimated using Remix on Shanghai network (256,842)
         // plus a safety margin for gas accounting discrepancies
         let gas_limit = 300_000;
+        let gas_price = U256::from(21000);
         // create contract
         let outcome = evm_execution::run_transaction(
             host,
@@ -557,6 +558,7 @@ mod tests {
             caller,
             call_data,
             Some(gas_limit),
+            gas_price,
             Some(transaction_value),
             false,
             DUMMY_ALLOCATED_TICKS,

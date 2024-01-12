@@ -635,7 +635,8 @@ mod tests {
 
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
-        let balance = U256::from(21000 * 21000);
+        let gas_price = U256::from(21000);
+        let balance = U256::from(21000) * gas_price;
         let transaction = valid_tx();
         // fund account
         set_balance(&mut host, &mut evm_account_storage, &address, balance);
@@ -646,6 +647,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            gas_price,
         );
         assert_eq!(
             Validity::Valid(address),
@@ -663,6 +665,7 @@ mod tests {
 
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let gas_price = U256::from(21000);
         // account doesnt have enough fundes
         let balance = U256::from(1);
         let transaction = valid_tx();
@@ -675,6 +678,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            gas_price,
         );
         assert_eq!(
             Validity::InvalidPrePay,
@@ -692,7 +696,8 @@ mod tests {
 
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
-        let balance = U256::from(21000 * 21000);
+        let gas_price = U256::from(21000);
+        let balance = U256::from(21000) * gas_price;
         let mut transaction = valid_tx();
         transaction.signature = None;
         // fund account
@@ -704,6 +709,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            gas_price,
         );
         assert_eq!(
             Validity::InvalidSignature,
@@ -721,7 +727,8 @@ mod tests {
 
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
-        let balance = U256::from(21000 * 21000);
+        let gas_price = U256::from(21000);
+        let balance = U256::from(21000) * gas_price;
         let mut transaction = valid_tx();
         transaction.nonce = U256::from(42);
         transaction = resign(transaction);
@@ -735,6 +742,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            gas_price,
         );
         assert_eq!(
             Validity::InvalidNonce,
@@ -752,7 +760,8 @@ mod tests {
 
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
-        let balance = U256::from(21000 * 21000);
+        let gas_price = U256::from(21000);
+        let balance = U256::from(21000) * gas_price;
         let mut transaction = valid_tx();
         transaction.chain_id = Some(U256::from(42));
         transaction = resign(transaction);
@@ -766,6 +775,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            gas_price,
         );
         assert_eq!(
             Validity::InvalidChainId,
@@ -783,7 +793,8 @@ mod tests {
 
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
-        let balance = U256::from(21000 * 21000);
+        let gas_price = U256::from(21000);
+        let balance = U256::from(21000) * gas_price;
         let mut transaction = valid_tx();
         transaction.gas_limit = MAX_TRANSACTION_GAS_LIMIT + 1;
         transaction = resign(transaction);
@@ -797,6 +808,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            gas_price,
         );
         assert_eq!(
             Validity::InvalidGasLimit,
@@ -814,7 +826,8 @@ mod tests {
 
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
-        let balance = U256::from(21000 * 21000);
+        let gas_price = U256::from(21000);
+        let balance = U256::from(21000) * gas_price;
         let mut transaction = valid_tx();
         // set a max base fee too low
         transaction.max_fee_per_gas = U256::from(1);
@@ -829,6 +842,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            gas_price,
         );
         assert_eq!(
             Validity::InvalidMaxBaseFee,
@@ -846,7 +860,8 @@ mod tests {
 
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
-        let balance = U256::from(21000 * 21000);
+        let gas_price = U256::from(21000);
+        let balance = U256::from(21000) * gas_price;
         let mut transaction = valid_tx();
         // set a max_priority_fee bigger than,
         transaction.max_priority_fee_per_gas = U256::from(22000);
@@ -861,6 +876,7 @@ mod tests {
             &mut evm_account_storage,
             &transaction,
             &block_constants,
+            gas_price,
         );
         assert_eq!(
             Validity::InvalidMaxBaseFee,

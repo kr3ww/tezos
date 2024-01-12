@@ -1063,13 +1063,7 @@ mod tests {
         // Ensures the caller has enough balance to pay for the fees, but not
         // the transaction itself, otherwise the transaction will not even be
         // taken into account.
-        let fees = BlockConstants::first_block(
-            U256::from(0),
-            DUMMY_CHAIN_ID,
-            DUMMY_BASE_FEE_PER_GAS.into(),
-        )
-        .gas_price
-            * tx.gas_limit;
+        let fees = U256::from(21000) * tx.gas_limit; // XXXEMMA
         set_balance(&mut host, &mut evm_account_storage, &caller, fees);
 
         // Prepare a invalid transaction, i.e. with not enough funds.

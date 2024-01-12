@@ -1895,6 +1895,8 @@ mod test {
         let mut evm_account_storage = init_account_storage().unwrap();
         let config = Config::shanghai();
 
+        let gas_price = U256::from(21000);
+
         // This is a randomly generated address. It has been used for testing legacy address
         // generation with zero nonce using Ethereum. To replicate (with new address):
         // - generate a fresh Ethereum account (on Rinkeby or other test net)
@@ -1913,6 +1915,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let result = handler.create_address(CreateScheme::Legacy { caller });
@@ -1933,6 +1936,8 @@ mod test {
         let caller: H160 =
             H160::from_str("9bbfed6889322e016e0a02ee459d306fc19545d8").unwrap();
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -1941,6 +1946,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let code_hash: H256 = CODE_HASH_DEFAULT;
@@ -1965,6 +1971,9 @@ mod test {
         let precompiles = precompiles::precompile_set::<MockHost>();
         let mut evm_account_storage = init_account_storage().unwrap();
         let config = Config::shanghai();
+
+        let gas_price = U256::from(21000);
+
         let caller: H160 =
             H160::from_str("9bbfed6889322e016e0a02ee459d306fc19545d8").unwrap();
 
@@ -1976,6 +1985,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let code_hash: H256 = CODE_HASH_DEFAULT;
@@ -2008,6 +2018,8 @@ mod test {
         // We use an origin distinct from caller for testing purposes
         let origin = H160::from_low_u64_be(117_u64);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2016,6 +2028,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let address = H160::from_low_u64_be(213_u64);
@@ -2065,6 +2078,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(28349_u64);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2073,6 +2088,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let address = H160::from_low_u64_be(213_u64);
@@ -2160,6 +2176,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(2340);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2168,6 +2186,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let input_value = U256::from(2026_u32);
@@ -2261,6 +2280,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(8213);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2269,6 +2290,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let input_value = U256::from(1025_u32); // transaction depth for contract below is callarg - 1
@@ -2349,6 +2371,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(444);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2357,6 +2381,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let address = H160::from_low_u64_be(312);
@@ -2416,6 +2441,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(117);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2424,6 +2451,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let value = U256::zero();
@@ -2469,6 +2497,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(118);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2477,6 +2507,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let address = H160::from_low_u64_be(117);
@@ -2527,6 +2558,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2535,6 +2568,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -2584,6 +2618,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2592,6 +2628,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -2651,6 +2688,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
+        let gas_price = U256::from(21000);
+
         let handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2659,6 +2698,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let hash_of_unavailable_block = handler.block_hash(U256::zero());
@@ -2674,6 +2714,8 @@ mod test {
         let config = Config::london();
         let caller = H160::from_low_u64_be(523_u64);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2682,6 +2724,7 @@ mod test {
             &config,
             &precompiles,
             10_000,
+            gas_price,
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -2730,6 +2773,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2738,6 +2783,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -2777,6 +2823,8 @@ mod test {
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
+        let gas_price = U256::from(21000);
+
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
             &mut evm_account_storage,
@@ -2785,6 +2833,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -2856,6 +2905,8 @@ mod test {
         let transaction_context =
             TransactionContext::new(caller, target_address, U256::zero());
 
+        let gas_price = U256::from(21000);
+
         // { (CALL 50000 0xec2c6832d00680ece8ff9254f81fdab0a5a2ac50 0 0 0 0 0) (MSTORE 0 0x6460016001556000526005601bf3) (CREATE2 0 18 14 0) }
         let input = hex::decode("6000600060006000600073e2b35478fdd26477cc576dd906e6277761246a3c61c350f1506000600060006000f500").unwrap();
 
@@ -2867,6 +2918,7 @@ mod test {
             &config,
             &precompiles,
             DUMMY_ALLOCATED_TICKS,
+            gas_price,
         );
 
         // { (SELFDESTRUCT 0x10) }
