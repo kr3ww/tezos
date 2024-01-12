@@ -1,9 +1,8 @@
 {
   "version": 5,
-  "prev": "984cc41e9a5362ef37a6077fd3aba45c8b3e4bc8",
-  "head": "ae55f170b5182cb1491e814440baa8be2fd9bf13",
+  "prev": "e272094512f3f88565a885822fa4e02966c62323",
+  "head": "3ea42c467800432c8a3963e1964db837aa39518f",
   "applied": [
-    "remove-bare-metal",
     "stop-input-loop",
     "mut-state"
   ],
@@ -32,13 +31,10 @@
       "oid": "27af090c923a8bacb5977afcfaaba6af9475c106"
     },
     "mut-state": {
-      "oid": "ae55f170b5182cb1491e814440baa8be2fd9bf13"
-    },
-    "remove-bare-metal": {
-      "oid": "0d845f5d97b504000cb93a570e265532b13ec59c"
+      "oid": "3ea42c467800432c8a3963e1964db837aa39518f"
     },
     "stop-input-loop": {
-      "oid": "5e3ac50f2ef4973dc0b49770bff90e46ac9c586c"
+      "oid": "ec57291f54937d76b7e5f857ca64aebe1d2c50f3"
     }
   }
 }
