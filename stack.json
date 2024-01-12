@@ -1,13 +1,12 @@
 {
   "version": 5,
-  "prev": "ac48b408a9bc91cd3daaa75032793f9c86d58750",
-  "head": "63b8e2f88a1b81b285a106b71f632b788c971b4d",
+  "prev": "03b6064684bdf9593f99cf9a183e202ff085ac51",
+  "head": "ff7ddb3a226ba5743a38948ba64a8f3645a100b3",
   "applied": [
     "metadata",
     "remove-bare-metal",
     "stop-input-loop",
-    "mut-state",
-    "refresh-temp"
+    "mut-state"
   ],
   "unapplied": [
     "format-cargo",
@@ -37,10 +36,7 @@
       "oid": "71ab2c9688fc6cfcbf98a8955c89eac017f7a411"
     },
     "mut-state": {
-      "oid": "222e59faf472a2cc4d26a3eba0b6f668792d9810"
-    },
-    "refresh-temp": {
-      "oid": "63b8e2f88a1b81b285a106b71f632b788c971b4d"
+      "oid": "ff7ddb3a226ba5743a38948ba64a8f3645a100b3"
     },
     "remove-bare-metal": {
       "oid": "3d1a9671ebb21e9919bf472195ba3a74148807ea"
