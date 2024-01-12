@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
+// SPDX-FileCopyrightText: 2024 Trilitech <contact@trili.tech>
 //
 // SPDX-License-Identifier: MIT
 
@@ -208,7 +209,7 @@ impl BlockInProgress {
         BlockInProgress::new_with_ticks(
             current_block_number,
             parent_hash,
-            constants.gas_price,
+            constants.base_fee_per_gas,
             ring,
             tick_counter,
             blueprint.timestamp,
@@ -243,7 +244,7 @@ impl BlockInProgress {
         self.index += 1;
 
         // make receipt
-        let receipt = self.make_receipt(receipt_info);
+        let receipt = self.make_receipt(receipt_info, &object_info);
         let receipt_bloom_size: u64 = tick_model::bloom_size(&receipt.logs).try_into()?;
         log!(
             host,
@@ -327,6 +328,7 @@ impl BlockInProgress {
     pub fn make_receipt(
         &mut self,
         receipt_info: TransactionReceiptInfo,
+        object_info: &TransactionObjectInfo,
     ) -> TransactionReceipt {
         let TransactionReceiptInfo {
             tx_hash: hash,
@@ -337,9 +339,10 @@ impl BlockInProgress {
             ..
         } = receipt_info;
 
+        let effective_gas_price = object_info.gas_price;
+
         let &mut Self {
             number: block_number,
-            gas_price: effective_gas_price,
             cumulative_gas,
             logs_offset,
             ..
