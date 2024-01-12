@@ -1,6 +1,6 @@
-Bottom: f7b31bf0a94aab92dee849dec834654c55507e5c
-Top:    469af9316009a6a38c91a402d37fd93724cc8f35
+Bottom: a7dfc5f662a1d56746ba90b431d40e2c95ebaf7f
+Top:    8e2957167b5b8eec05a1833793da2e6c4d9d88fb
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-12 10:35:31 +0000
+Date:   2024-01-12 14:54:16 +0000
 
 RISC-V: Add cryptographic host functions
