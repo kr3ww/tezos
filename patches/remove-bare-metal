@@ -1,6 +1,6 @@
-Bottom: 79f8e544f8f8a0dfab9f26d3997aab83ee5820f7
-Top:    5597b050b9c3a114bea2cd3a33a691d4e91a4812
+Bottom: e646eddbe3236e55dd537624036c462067bbf5c6
+Top:    f46f03d19bf8087488e9c962ba82c2f1540047ad
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-12 10:26:37 +0000
+Date:   2024-01-12 10:35:30 +0000
 
 RISC-V: Remove references to RISC-V bare-metal targets

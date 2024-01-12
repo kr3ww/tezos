@@ -1,9 +1,8 @@
 {
   "version": 5,
-  "prev": "a678e8f096f3ba1e5337a5be9f0fece4027420d4",
-  "head": "ffdc380eeeedd3c879191cffac92c93eadfd8264",
-  "applied": [],
-  "unapplied": [
+  "prev": "48cd961c27f44e1e0982afcecea8e419987c2476",
+  "head": "9b72b9210a65540b02041461c42dfc83849e8adb",
+  "applied": [
     "metadata",
     "remove-bare-metal",
     "stop-input-loop",
@@ -14,34 +13,35 @@
     "mr11357",
     "jstz-demo"
   ],
+  "unapplied": [],
   "hidden": [],
   "patches": {
     "format-cargo": {
-      "oid": "856cd47f464353799f553bd3c46b440142f58e66"
+      "oid": "09ecef81fbdbb866b88e59738c4e721375452e91"
     },
     "host-crypto": {
-      "oid": "3d9f5f1824d37ecae8dd0e5223cdf39ad49f5751"
+      "oid": "0ca341bf79ebea9b9318dd6fcfd7602f82c3eac6"
     },
     "inbox-tickets": {
-      "oid": "56d1c7d4942a6bc15c08b2960cf872109cadca62"
+      "oid": "c5155e92d064bd3c3745bad1aebf678fa3f51aee"
     },
     "jstz-demo": {
-      "oid": "6065e2a45e7344f0d11fafa7623250496d6f0b00"
+      "oid": "9b72b9210a65540b02041461c42dfc83849e8adb"
     },
     "metadata": {
-      "oid": "2cadcce6e075c8ea8ad09b12e7966ed32a82b465"
+      "oid": "6f774e90e8957292acc5991d6d22d59b3fb41cb2"
     },
     "mr11357": {
-      "oid": "5a0bcd5b57865ca0fa5da4b5ac7e83639dc59967"
+      "oid": "71ab2c9688fc6cfcbf98a8955c89eac017f7a411"
     },
     "mut-state": {
-      "oid": "078678c0fd59b580b6e337e860e3a7065b01f9e5"
+      "oid": "222e59faf472a2cc4d26a3eba0b6f668792d9810"
     },
     "remove-bare-metal": {
-      "oid": "2743b0fe3fa2f1bba825560acb7848c1761fd78b"
+      "oid": "3d1a9671ebb21e9919bf472195ba3a74148807ea"
     },
     "stop-input-loop": {
-      "oid": "32e16349a15c722832cdd6e7474f31f30e5db37c"
+      "oid": "077876626f6b10341a176554595560c0c67a034e"
     }
   }
 }

@@ -1,6 +1,6 @@
-Bottom: a2942754f73acddfe4ef67df6e589a3e60d1a2bb
-Top:    79f8e544f8f8a0dfab9f26d3997aab83ee5820f7
+Bottom: 54d37e522137e96ae4835df5cace60370ec14150
+Top:    e646eddbe3236e55dd537624036c462067bbf5c6
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-12 10:26:36 +0000
+Date:   2024-01-12 10:35:30 +0000
 
 RISC-V: Add reveal metadata mechanism
