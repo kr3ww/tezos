@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2022-2023 TriliTech <contact@trili.tech>
+// SPDX-FileCopyrightText: 2022-2024 TriliTech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
@@ -1172,7 +1172,7 @@ mod test {
             &mut mock_runtime,
             &mut evm_account_storage,
             &caller,
-             gas_price * gas_limit + U256::one()
+            gas_price * gas_limit + U256::one(),
         );
 
         // Act
