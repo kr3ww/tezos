@@ -1,9 +1,8 @@
 {
   "version": 5,
-  "prev": "1af453932a98ce304fb2a9a80e1d138679e9b20b",
-  "head": "97394fec596444d9ebae517bc0200ac02bac3258",
-  "applied": [],
-  "unapplied": [
+  "prev": "996f7cfcef42a2e2d1a268717e9d6595235df2f4",
+  "head": "6065e2a45e7344f0d11fafa7623250496d6f0b00",
+  "applied": [
     "metadata",
     "remove-bare-metal",
     "stop-input-loop",
@@ -14,6 +13,7 @@
     "mr11357",
     "jstz-demo"
   ],
+  "unapplied": [],
   "hidden": [],
   "patches": {
     "format-cargo": {
