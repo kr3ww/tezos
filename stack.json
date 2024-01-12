@@ -1,12 +1,13 @@
 {
   "version": 5,
-  "prev": "1d2b9fb606241540487138907a27123da839e974",
-  "head": "399e28e0259d258a46c8658f8b948863cf1c12ea",
-  "applied": [],
-  "unapplied": [
+  "prev": "54b02c8ba7c9dceb5b343016cef8c95a5d74ef4d",
+  "head": "7d8dfef9634464ef791bc8a233563e3ffaa754fc",
+  "applied": [
     "remove-bare-metal",
     "stop-input-loop",
-    "mut-state",
+    "mut-state"
+  ],
+  "unapplied": [
     "format-cargo",
     "inbox-tickets",
     "host-crypto",
