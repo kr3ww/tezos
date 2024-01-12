@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2022-2023 TriliTech <contact@trili.tech>
+// SPDX-FileCopyrightText: 2022-2024 TriliTech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
@@ -268,6 +268,8 @@ pub struct EvmHandler<'a, Host: Runtime> {
     /// Estimated ticks spent for the execution of the current transaction,
     /// according to the ticks per gas per opcode model
     pub estimated_ticks_used: u64,
+    /// The effective gas price of the current transaction
+    effective_gas_price: U256,
 }
 
 impl<'a, Host: Runtime> EvmHandler<'a, Host> {
@@ -280,6 +282,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         config: &'a Config,
         precompiles: &'a dyn PrecompileSet<Host>,
         ticks_allocated: u64,
+        effective_gas_price: U256,
     ) -> Self {
         Self {
             host,
@@ -291,6 +294,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             transaction_data: vec![],
             ticks_allocated,
             estimated_ticks_used: 0,
+            effective_gas_price,
         }
     }
 
@@ -451,10 +455,11 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         &mut self,
         caller: H160,
         gas_limit: Option<u64>,
+        effective_gas_price: U256,
     ) -> Result<bool, EthereumError> {
         match gas_limit {
             Some(gas_limit) => {
-                let amount = U256::from(gas_limit) * self.block.gas_price;
+                let amount = U256::from(gas_limit).saturating_mul(effective_gas_price);
                 log!(
                     self.host,
                     Debug,
@@ -476,10 +481,11 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         &mut self,
         caller: H160,
         unused_gas: Option<u64>,
+        effective_gas_price: U256,
     ) -> Result<(), EthereumError> {
         match unused_gas {
             Some(unused_gas) => {
-                let amount = U256::from(unused_gas) * self.block.gas_price;
+                let amount = U256::from(unused_gas).saturating_mul(effective_gas_price);
                 log!(
                     self.host,
                     Debug,
@@ -1583,7 +1589,7 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
     }
 
     fn gas_price(&self) -> U256 {
-        self.block.gas_price
+        self.effective_gas_price
     }
 
     fn origin(&self) -> H160 {

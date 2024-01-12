@@ -193,7 +193,6 @@ fn execute_transaction(
     env.tx.transact_to = unit.transaction.to;
 
     let block_constants = BlockConstants {
-        gas_price: env.tx.gas_price,
         number: env.block.number,
         coinbase: env.block.coinbase.to_fixed_bytes().into(),
         timestamp: env.block.timestamp,
@@ -218,6 +217,7 @@ fn execute_transaction(
         caller,
         call_data,
         gas_limit,
+        env.tx.gas_price,
         transaction_value,
         pay_for_gas,
         u64::MAX, // don't account for ticks during the test
