@@ -128,6 +128,7 @@ pub fn run_transaction<'a, Host>(
     caller: H160,
     call_data: Vec<u8>,
     gas_limit: Option<u64>,
+    effective_gas_price: U256,
     value: Option<U256>,
     pay_for_gas: bool,
     allocated_ticks: u64,
@@ -152,9 +153,12 @@ where
         &config,
         precompiles,
         allocated_ticks,
+        effective_gas_price,
     );
 
-    if (!pay_for_gas) || handler.pre_pay_transactions(caller, gas_limit)? {
+    if (!pay_for_gas)
+        || handler.pre_pay_transactions(caller, gas_limit, effective_gas_price)?
+    {
         let result = if let Some(address) = address {
             handler.call_contract(caller, address, value, call_data, gas_limit, false)?
         } else {
@@ -166,7 +170,7 @@ where
 
         if do_refund(&result, pay_for_gas) {
             let unused_gas = gas_limit.map(|gl| gl - result.gas_used);
-            handler.repay_gas(caller, unused_gas)?;
+            handler.repay_gas(caller, unused_gas, effective_gas_price)?;
         }
 
         Ok(Some(result))

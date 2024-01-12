@@ -111,6 +111,13 @@ impl Evaluation {
                 0,
                 tx_data_size,
             );
+
+        let gas_price = if let Some(gas_price) = self.gas_price {
+            U256::from(gas_price)
+        } else {
+            crate::retrieve_base_fee_per_gas(host)?
+        };
+
         let outcome = evm_execution::run_transaction(
             host,
             &current_constants,
@@ -123,6 +130,7 @@ impl Evaluation {
             self.gas
                 .map(|gas| u64::max(gas, MAX_EVALUATION_GAS))
                 .or(Some(MAX_EVALUATION_GAS)), // gas could be omitted
+            gas_price,
             self.value,
             false,
             allocated_ticks,
