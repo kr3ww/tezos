@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "30a0c573461f908b7ac644f9982e37af7721b8ea",
-  "head": "b82f9bab307030922279015a436cdcb6bc5cb6ca",
+  "prev": "a95f35c04dbd441a16156689259dfe803eea3329",
+  "head": "cc19c6b35926cf4e64722bcbf6afb681f79f2588",
   "applied": [
     "eth-cli"
   ],
@@ -24,7 +24,7 @@
       "oid": "0367801bb86f7d75fbf75b6cfef9832206830531"
     },
     "eth-cli": {
-      "oid": "b82f9bab307030922279015a436cdcb6bc5cb6ca"
+      "oid": "cc19c6b35926cf4e64722bcbf6afb681f79f2588"
     },
     "eth-tezt-gas-overflow": {
       "oid": "315d89df0c12601733f6ba14bb1f499db0aa06b0"
