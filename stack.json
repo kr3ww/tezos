@@ -1,18 +1,19 @@
 {
   "version": 5,
-  "prev": "fcdcff16a627e8d39b54c76c7960abda97577f40",
-  "head": "1841f0ff9e2582548f6f80537c68580b5e52aa38",
+  "prev": "e26f22c75fe7f32df8cb7306ae6bd160ed7c86f4",
+  "head": "7d8dfef9634464ef791bc8a233563e3ffaa754fc",
   "applied": [
     "remove-bare-metal",
     "stop-input-loop",
-    "mut-state",
+    "mut-state"
+  ],
+  "unapplied": [
     "format-cargo",
     "inbox-tickets",
     "host-crypto",
     "mr11357",
     "jstz-demo"
   ],
-  "unapplied": [],
   "hidden": [],
   "patches": {
     "format-cargo": {
