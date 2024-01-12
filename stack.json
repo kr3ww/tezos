@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "e3dff230ea940a6535222540c79f2ad5fec88757",
-  "head": "0acbdf2fadcb38314cc18d492f922a23e5280315",
+  "prev": "20dac2560e839a1a6068da733bee134ecee9825c",
+  "head": "315d89df0c12601733f6ba14bb1f499db0aa06b0",
   "applied": [
     "eth-cli",
-    "eth-tezt-gas-overflow",
-    "refresh-temp"
+    "eth-tezt-gas-overflow"
   ],
   "unapplied": [
     "eth-block-rm-gas-price",
@@ -28,7 +27,7 @@
       "oid": "b82f9bab307030922279015a436cdcb6bc5cb6ca"
     },
     "eth-tezt-gas-overflow": {
-      "oid": "45df78728b8962c6f0e2ec3560eca3a1c6464749"
+      "oid": "315d89df0c12601733f6ba14bb1f499db0aa06b0"
     },
     "etherlink-base-fee": {
       "oid": "6624d42d5762bdf5c252cf0d465b4f9c09725eb0"
@@ -38,9 +37,6 @@
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
-    },
-    "refresh-temp": {
-      "oid": "0acbdf2fadcb38314cc18d492f922a23e5280315"
     },
     "sdk-installer-large-values": {
       "oid": "5b491777dde641cbff8ac4335ea3db3a402d85bc"
