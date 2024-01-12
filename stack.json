@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "386d0ae5bed51069daf03b734924bd84f2bcfd8c",
-  "head": "5e53738803493188a6281b16fa39ee4565f2f09c",
+  "prev": "dedec60c8675e128b64032ae57509119662484bd",
+  "head": "b46d2d9ed1c2fe7e70b67a256b7d7828dfa71608",
   "applied": [
     "eth-cli",
     "eth-tezt-gas-overflow"
@@ -27,7 +27,7 @@
       "oid": "d0c634725f3554a4619a2d079f46165087fa6ce6"
     },
     "eth-tezt-gas-overflow": {
-      "oid": "5e53738803493188a6281b16fa39ee4565f2f09c"
+      "oid": "b46d2d9ed1c2fe7e70b67a256b7d7828dfa71608"
     },
     "etherlink-base-fee": {
       "oid": "6624d42d5762bdf5c252cf0d465b4f9c09725eb0"
