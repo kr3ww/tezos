@@ -2,11 +2,12 @@
 //
 // SPDX-License-Identifier: MIT
 
-use libc::c_int;
 use std::{
-    collections::hash_map::RandomState, convert::Into, error::Error, hash::BuildHasher,
-    time::SystemTime,
+    collections::hash_map::RandomState, error::Error, hash::BuildHasher, ops::Deref, os::fd::RawFd,
+    ptr::null_mut, time::SystemTime,
 };
+
+use libc::c_int;
 
 pub struct CowArray {}
 
@@ -30,51 +31,47 @@ impl Rng {
     }
 }
 
+struct MutRegion {
+    mapping: *mut u8,
+    backing_fd: c_int,
+}
+
+impl MutRegion {
+    fn new(size: usize) -> Self {
+        unsafe {
+            let backing_fd: RawFd = libc::fileno(libc::tmpfile());
+
+            let mapping = libc::mmap(
+                null_mut(),
+                size,
+                libc::PROT_WRITE | libc::PROT_READ,
+                libc::MAP_SHARED,
+                backing_fd,
+                0,
+            )
+            .cast();
+            assert_ne!(mapping, null_mut());
+
+            Self {
+                backing_fd,
+                mapping,
+            }
+        }
+    }
+}
+
+// impl Deref for MutRegion {
+//     type Target = [u8];
+
+//     fn deref(&self) -> &Self::Target {
+//         self.mapping.as_ref()
+//     }
+// }
+
 unsafe fn foo() -> Result<(), Box<dyn Error>> {
     let mut rng = Rng::new(1337);
 
-    let tmp_fd = libc::fileno(libc::tmpfile());
-    libc::ftruncate(tmp_fd, 4 * 1024 * 1024 * 1024);
-
-    let mem = {
-        let t = SystemTime::now();
-
-        // let mut mem = memmap2::MmapMut::map_mut(Into::<c_int>::into(tmp_fd))?;
-        let mut mem = memmap2::MmapMut::map_anon(4 * 1024 * 1024 * 1024)?;
-        mem.lock()?;
-
-        println!("0: {:?}", t.elapsed());
-        let t = SystemTime::now();
-
-        let ptr = mem.as_mut_ptr() as *mut u64;
-        for i in 0..(mem.len() / 8) {
-            ptr.add(i).write(rng.next());
-        }
-
-        println!("1: {:?}", t.elapsed());
-        let t = SystemTime::now();
-
-        mem.unlock()?;
-        // mem.flush()?;
-
-        println!("2: {:?}", t.elapsed());
-        // let t = SystemTime::now();
-
-        mem.as_ref().to_vec()
-    };
-
-    // let t = SystemTime::now();
-
-    // let mem2 = memmap2::Mmap::map(Into::<c_int>::into(tmp_fd))?;
-
-    // println!("3: {:?}", t.elapsed());
-    // let t = SystemTime::now();
-
-    // for (i, v) in mem2.as_ref().iter().enumerate() {
-    //     assert_eq!(mem[i], *v);
-    // }
-
-    // println!("4: {:?}", t.elapsed());
+    // let region =
 
     Ok(())
 }
