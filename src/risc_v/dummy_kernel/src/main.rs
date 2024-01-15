@@ -17,7 +17,7 @@ pub fn entry(host: &mut impl Runtime) {
     let hash = digest_256(msg.as_bytes()).unwrap();
     debug_msg!(host, "{:02X?}\n", hash);
     unsafe {
-        assert_eq!(hash, sbi_crypto::blake2b_hash(&msg));
+        assert_eq!(hash, sbi_crypto::blake2b_hash(msg.as_bytes()));
     }
 
     while let Some(msg) = host.read_input().expect("Want message") {
