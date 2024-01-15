@@ -16,7 +16,12 @@
   octez-evm-node-libs.evm_node_lib_prod
   octez-evm-node-libs.evm_node_lib_dev
   octez-evm-node-libs.evm_node_lib_dev_encoding
+<<<<<<< HEAD
   octez-evm-node-libs.evm_node_config)
+=======
+  octez-evm-node-libs.evm_node_config
+  octez-evm-node-libs.evm_node_lib_sequencer_client)
+>>>>>>> 7d1de7db26 (Sequencer client: gRPC client for calling dsn (Distributed Sequencer Network))
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)
@@ -26,4 +31,9 @@
   -open Tezos_base.TzPervasives
   -open Tezos_rpc_http
   -open Evm_node_lib_dev_encoding
+<<<<<<< HEAD
   -open Evm_node_config))
+=======
+  -open Evm_node_config
+  -open Evm_node_lib_sequencer_client))
+>>>>>>> 7d1de7db26 (Sequencer client: gRPC client for calling dsn (Distributed Sequencer Network))
