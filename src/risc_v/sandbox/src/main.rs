@@ -129,7 +129,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
 
         prev_pc = emu.cpu.pc;
-        eprintln!("> {}", inbox.none_count());
     }
 
     Ok(())
