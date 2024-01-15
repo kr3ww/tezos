@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "8e8c0bc7fff68a8ade22f84c18342d0b6154481b",
-  "head": "fe505db30be9dde2f2fb7b4a9e251a3687435138",
-  "applied": [],
+  "prev": "704a488868b8a045f69782d6b65521573d476093",
+  "head": "8c80ef43ca6d44188d90545308b83a68100f3962",
+  "applied": [
+    "clippy"
+  ],
   "unapplied": [
     "fix-input-loop",
     "inbox-tickets",
@@ -13,6 +15,9 @@
   ],
   "hidden": [],
   "patches": {
+    "clippy": {
+      "oid": "8c80ef43ca6d44188d90545308b83a68100f3962"
+    },
     "fix-input-loop": {
       "oid": "4c80b5263a8348439be382bb92b63a0463bb5f71"
     },
