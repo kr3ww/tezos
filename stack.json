@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "9e75ad0cdf1318130c3b82fa5eb889531474b382",
-  "head": "31a34df6805f18bc14aacf7df3eb2a55034f0dc9",
+  "prev": "78cc200296e19247a45c99177e780eb8b104d4e7",
+  "head": "1dddbd1baa1cab32b77ca464c6f1f558b9299f02",
   "applied": [
     "fix-input-loop"
   ],
@@ -15,7 +15,7 @@
   "hidden": [],
   "patches": {
     "fix-input-loop": {
-      "oid": "31a34df6805f18bc14aacf7df3eb2a55034f0dc9"
+      "oid": "1dddbd1baa1cab32b77ca464c6f1f558b9299f02"
     },
     "format-cargo": {
       "oid": "86916a403c854a9cbe3ac81161b51e4ce471138f"
