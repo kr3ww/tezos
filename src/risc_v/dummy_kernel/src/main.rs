@@ -1,3 +1,5 @@
+mod sbi_crypto;
+
 use tezos_smart_rollup::{
     inbox::InboxMessage, kernel_entry, michelson::MichelsonUnit, prelude::*,
     storage::path::OwnedPath, types::SmartRollupAddress,
