@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "e1153e0c98c1231134054ba7b0f28710a04ba9e1",
-  "head": "6b6c035faacc54b825720e33d6cbb8805bfb08aa",
+  "prev": "929e207a5ea3d6409c120838c48f9752a0a1941e",
+  "head": "3d8b40f9111858e45c4d140e9c53181bf30e63d7",
   "applied": [
     "clippy"
   ],
@@ -16,7 +16,7 @@
   "hidden": [],
   "patches": {
     "clippy": {
-      "oid": "6b6c035faacc54b825720e33d6cbb8805bfb08aa"
+      "oid": "3d8b40f9111858e45c4d140e9c53181bf30e63d7"
     },
     "fix-input-loop": {
       "oid": "4c80b5263a8348439be382bb92b63a0463bb5f71"

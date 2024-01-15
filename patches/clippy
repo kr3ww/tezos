@@ -1,6 +1,6 @@
 Bottom: 59a156a898dc812a97de4f7c7ebc442cc12cb037
 Top:    3b271aa8fb329156b227133e3a0ef2163697265a
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-15 18:24:25 +0000
+Date:   2024-01-15 18:24:26 +0000
 
-RISC-V: Address clippy hints
+RISC-V: Apply Clippy more widely
