@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "ea58082516d7a556f16f87d96baa16200c363974",
-  "head": "ed4a112dc5f4d42232393869737ee0b74a8a2e9a",
+  "prev": "e1153e0c98c1231134054ba7b0f28710a04ba9e1",
+  "head": "6b6c035faacc54b825720e33d6cbb8805bfb08aa",
   "applied": [
-    "clippy",
-    "refresh-temp"
+    "clippy"
   ],
   "unapplied": [
     "fix-input-loop",
@@ -17,7 +16,7 @@
   "hidden": [],
   "patches": {
     "clippy": {
-      "oid": "8c80ef43ca6d44188d90545308b83a68100f3962"
+      "oid": "6b6c035faacc54b825720e33d6cbb8805bfb08aa"
     },
     "fix-input-loop": {
       "oid": "4c80b5263a8348439be382bb92b63a0463bb5f71"
@@ -36,9 +35,6 @@
     },
     "mut-state": {
       "oid": "442bb09f4900435e0e49ee33f682f491ec3c41ef"
-    },
-    "refresh-temp": {
-      "oid": "ed4a112dc5f4d42232393869737ee0b74a8a2e9a"
     }
   }
 }
