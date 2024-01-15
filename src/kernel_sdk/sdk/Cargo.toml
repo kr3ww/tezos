@@ -16,6 +16,9 @@ categories = ["wasm", "encoding", "development-tools"]
 [package.metadata.docs.rs]
 features = ["testing"]
 
+[dependencies]
+hex = "0.4"
+
 [dependencies.tezos-smart-rollup-core]
 path = "../core"
 version = "0.2.2"
