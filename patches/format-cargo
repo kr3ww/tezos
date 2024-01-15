@@ -1,6 +1,6 @@
-Bottom: 31eac186b0c6f2a41f93f6e1c7b15bf2bfb422cd
-Top:    5f9c4ee3b408d45f9fd89a436ba9ce0f1fdf4b12
+Bottom: b9017a6f43022fcf3681ba4eebcef5730acbaf44
+Top:    3928af9271f7ad6e3472ddf383235fa0dd87b580
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-15 10:30:19 +0000
+Date:   2024-01-15 10:39:24 +0000
 
 RISC-V: Format Cargo manifests
