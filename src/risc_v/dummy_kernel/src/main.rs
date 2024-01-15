@@ -31,6 +31,9 @@ pub fn entry(host: &mut impl Runtime) {
     assert_eq!(read_msg.as_slice(), msg.as_bytes());
 
     debug_msg!(host, "Done\n");
+
+    // Drain the inbox, making the sandbox stop.
+    while host.read_input().map(|msg| msg.is_some()).unwrap_or(true) {}
 }
 
 kernel_entry!(entry);
