@@ -1,6 +1,6 @@
 Bottom: 59a156a898dc812a97de4f7c7ebc442cc12cb037
 Top:    eb9e75aba4bf1965fa428e8208b40e1ecd5da677
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-15 12:27:02 +0000
+Date:   2024-01-15 12:29:29 +0000
 
-RISC-V: Stop sandbox when inbox is exhausted
+RISC-V: Fix dummy kernel input loop
