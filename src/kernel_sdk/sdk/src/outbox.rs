@@ -55,7 +55,7 @@ fn save_meta(host: &mut impl Runtime, start: u16, len: u16) {
         .unwrap();
 }
 
-/// Queue's a message into the outbox queue. See [flush_queue] to actually produce the messages in
+/// Queue's a message into the outbox queue. See flush_queue to actually produce the messages in
 /// the outbox.
 pub fn queue_message<Expr: Michelson>(
     host: &mut impl Runtime,
@@ -97,8 +97,6 @@ pub fn queue_message<Expr: Michelson>(
 /// executed twice - leading to double spending of an L2 account's funds on L1 - this would result
 /// later in some accounts being unable to execute otherwise valid withdrawals on L1.
 pub fn flush_outbox(host: &mut impl Runtime) -> usize {
-    debug_assert!(MAX_OUTPUT_SIZE == 2 * MAX_FILE_CHUNK_SIZE);
-
     let num_flushed = 0;
     let mut buffer = [0; MAX_OUTPUT_SIZE];
     let (mut start, mut len) = read_meta(host);
@@ -122,11 +120,11 @@ pub fn flush_outbox(host: &mut impl Runtime) -> usize {
         len = len.saturating_sub(1);
         save_meta(host, start, len);
 
-        if let Err(_) = host.write_output(&buffer[..read]) {
+        if host.write_output(&buffer[..read]).is_err() {
             // Outbox is full
             break;
         };
     }
 
-    return num_flushed;
+    num_flushed
 }
