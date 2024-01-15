@@ -44,7 +44,7 @@ pub fn entry(host: &mut impl Runtime) {
 
     unsafe {
         let sig = sbi_crypto::ed25519_sign(&sk, msg).unwrap();
-        debug_msg!(host, "Signature is {sig:?}");
+        debug_msg!(host, "Signature is {sig:?}\n");
         assert!(sbi_crypto::ed25519_verify(&pk, &sig, msg));
     }
 
