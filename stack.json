@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "d200e664653f2a21560d6ed9dc7f936112ac6d30",
-  "head": "1ae98e975818afc44a2085e705155c2c4f658bf1",
+  "prev": "d06115bad3bf5118c5fc647913198d512beb8318",
+  "head": "f6092b616b4cf3d5f5d891be8c5e45b75c4d1ea2",
   "applied": [
-    "stop-input-loop",
-    "refresh-temp"
+    "stop-input-loop"
   ],
   "unapplied": [
     "inbox-tickets",
@@ -30,11 +29,8 @@
     "mut-state": {
       "oid": "442bb09f4900435e0e49ee33f682f491ec3c41ef"
     },
-    "refresh-temp": {
-      "oid": "1ae98e975818afc44a2085e705155c2c4f658bf1"
-    },
     "stop-input-loop": {
-      "oid": "82c0a6e7760f23d7b7fbbe7dc297ac8921a15c58"
+      "oid": "f6092b616b4cf3d5f5d891be8c5e45b75c4d1ea2"
     }
   }
 }
