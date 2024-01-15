@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "929e207a5ea3d6409c120838c48f9752a0a1941e",
-  "head": "3d8b40f9111858e45c4d140e9c53181bf30e63d7",
+  "prev": "81340bdc4c63020b55c42d79c6b1b98239dbe75f",
+  "head": "dd580890f651259b96ef56c97d5e8d849fffe7c3",
   "applied": [
-    "clippy"
-  ],
-  "unapplied": [
+    "clippy",
     "fix-input-loop",
     "inbox-tickets",
     "host-crypto",
-    "mut-state",
+    "mut-state"
+  ],
+  "unapplied": [
     "format-cargo",
     "jstz-demo"
   ],
@@ -19,22 +19,22 @@
       "oid": "3d8b40f9111858e45c4d140e9c53181bf30e63d7"
     },
     "fix-input-loop": {
-      "oid": "4c80b5263a8348439be382bb92b63a0463bb5f71"
+      "oid": "c61dc7dd68ac551a9e5bae34bb3f07e5e2074a55"
     },
     "format-cargo": {
       "oid": "86916a403c854a9cbe3ac81161b51e4ce471138f"
     },
     "host-crypto": {
-      "oid": "949eeeffb717c3240d7c24f380eed70df5d64dc3"
+      "oid": "559a05a1f95cf352618e66343256d464d1667e9e"
     },
     "inbox-tickets": {
-      "oid": "0c0408541b3006523467c5ea0c7e07d3f29d893d"
+      "oid": "711c3097d4588c58973aa20040894696c421619f"
     },
     "jstz-demo": {
       "oid": "bc08fd1f253bf919359312ffbf4250d8b80704d3"
     },
     "mut-state": {
-      "oid": "442bb09f4900435e0e49ee33f682f491ec3c41ef"
+      "oid": "dd580890f651259b96ef56c97d5e8d849fffe7c3"
     }
   }
 }

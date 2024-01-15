@@ -1,6 +1,6 @@
-Bottom: 59a156a898dc812a97de4f7c7ebc442cc12cb037
-Top:    90918283b51f50e6160e5d0122fe15344f44d381
+Bottom: 3b271aa8fb329156b227133e3a0ef2163697265a
+Top:    66756fb6fc4ce2ecfe2cd961640f3c9ce24be283
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-15 13:48:15 +0000
+Date:   2024-01-15 18:24:56 +0000
 
 RISC-V: Fix dummy kernel input loop
