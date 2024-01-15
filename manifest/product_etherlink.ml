@@ -66,7 +66,7 @@ let evm_node_lib_prod_encoding =
     ~deps:
       [octez_base |> open_ ~m:"TzPervasives"; octez_scoru_wasm_debugger_plugin]
 
-let _evm_node_sequencer_protobuf =
+let evm_node_sequencer_protobuf =
   let protobuf_rules =
     Dune.[protobuf_rule "narwhal"; protobuf_rule "exporter"]
   in
@@ -78,6 +78,20 @@ let _evm_node_sequencer_protobuf =
        protobuf definitions"
     ~deps:[ocaml_protoc_compiler]
     ~dune:protobuf_rules
+
+let evm_node_lib_sequencer_client =
+  octez_evm_node_lib
+    "evm_node_lib_sequencer_client"
+    ~path:"etherlink/bin_evm_node/lib_sequencer_client"
+    ~synopsis:" A client library for interacting with the sequencer"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        grpc_lwt;
+        h2_lwt_unix;
+        lwt_unix;
+        evm_node_sequencer_protobuf |> open_;
+      ]
 
 let evm_node_migrations =
   octez_evm_node_lib

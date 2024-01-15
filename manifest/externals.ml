@@ -111,6 +111,10 @@ let fmt_tty = external_sublib fmt "fmt.tty"
 
 let fpath = external_lib "fpath" V.True
 
+let grpc_lwt = external_lib "grpc-lwt" V.(at_least "0.2.0")
+
+let h2_lwt_unix = external_lib "h2-lwt-unix" V.(at_least "0.11.0")
+
 let hacl_star =
   external_lib
     ~js_compatible:true
