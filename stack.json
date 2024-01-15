@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "d2901d8e6847681d92b6c7d64f02f52e462ea24e",
-  "head": "70cf64c5034c34570a367cfc06f14cdfcb0b8751",
-  "applied": [],
+  "prev": "9d375d378cc66e8d93b821827ae4a81de1519c29",
+  "head": "4ad3bd0e2f2420f8006447ca3c8b5d5f28d52c1f",
+  "applied": [
+    "stop-input-loop"
+  ],
   "unapplied": [
-    "stop-input-loop",
     "mut-state",
     "format-cargo",
     "inbox-tickets",
@@ -33,7 +34,7 @@
       "oid": "5dd6dcb9f60a248ea98a01422899beed20f7ab1b"
     },
     "stop-input-loop": {
-      "oid": "ec57291f54937d76b7e5f857ca64aebe1d2c50f3"
+      "oid": "4ad3bd0e2f2420f8006447ca3c8b5d5f28d52c1f"
     }
   }
 }
