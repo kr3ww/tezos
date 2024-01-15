@@ -84,6 +84,7 @@ impl InboxBuilder {
     }
 
     /// Inject a transfer notification.
+    #[allow(dead_code)] // This function isn't used in the Sandbox main yet.
     pub fn insert_transfer<E: michelson::Michelson>(
         &mut self,
         sender: ContractKt1Hash,
