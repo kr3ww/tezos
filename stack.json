@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "7add9b52d21ac3caa5ffd1501600bcbc629b4f27",
-  "head": "27e018b7db08ada1a9a24be83c1fd38ab2950554",
+  "prev": "67c81d2ae94e3dba8c29006ecca5f1367353b302",
+  "head": "2ba3178e48e5d1d0d1e6eaf85a0665fbccd466ca",
   "applied": [
-    "fix-input-loop",
-    "refresh-temp"
+    "fix-input-loop"
   ],
   "unapplied": [
     "inbox-tickets",
@@ -16,7 +15,7 @@
   "hidden": [],
   "patches": {
     "fix-input-loop": {
-      "oid": "b36cb4bc590b707e2bddc7aafedf2c7a889759cc"
+      "oid": "2ba3178e48e5d1d0d1e6eaf85a0665fbccd466ca"
     },
     "format-cargo": {
       "oid": "86916a403c854a9cbe3ac81161b51e4ce471138f"
@@ -32,9 +31,6 @@
     },
     "mut-state": {
       "oid": "442bb09f4900435e0e49ee33f682f491ec3c41ef"
-    },
-    "refresh-temp": {
-      "oid": "27e018b7db08ada1a9a24be83c1fd38ab2950554"
     }
   }
 }
