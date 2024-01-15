@@ -1,14 +1,13 @@
 {
   "version": 5,
-  "prev": "bd9e2fd5186015f080f7c777478bf4ed38d50f5e",
-  "head": "524a7e89aa290984908a18af555d80ae4b9f9db9",
+  "prev": "eacab8ad0098b69c29226e4184554e6bc5cea419",
+  "head": "dea512d91407c18f5546124b2d0eb10bbf373ba2",
   "applied": [
     "eth-cli",
     "eth-tezt-gas-overflow",
     "eth-block-rm-gas-price",
     "tezt-eth-base-fee",
-    "sdk-outbox-queue",
-    "refresh-temp"
+    "sdk-outbox-queue"
   ],
   "unapplied": [
     "etherlink-base-fee",
@@ -40,9 +39,6 @@
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
-    "refresh-temp": {
-      "oid": "524a7e89aa290984908a18af555d80ae4b9f9db9"
-    },
     "sdk-installer-large-values": {
       "oid": "5b491777dde641cbff8ac4335ea3db3a402d85bc"
     },
@@ -50,7 +46,7 @@
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
     },
     "sdk-outbox-queue": {
-      "oid": "016b83174d7aa50f1b9fade7ddaac2d0a79d2953"
+      "oid": "dea512d91407c18f5546124b2d0eb10bbf373ba2"
     },
     "sdk-patch-tezedge": {
       "oid": "185fa5795b559802698d7943b46d9b4daa5fed6b"
