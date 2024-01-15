@@ -201,7 +201,6 @@ pub fn handle_sbi(emu: &mut Emulator, meta: &RollupMetadata, inbox: &mut Inbox) 
                 SBI_TEZOS_ED25519_SIGN => sbi_tezos_ed25519_sign(emu),
                 SBI_TEZOS_ED25519_VERIFY => sbi_tezos_ed25519_verify(emu),
                 SBI_TEZOS_BLAKE2B_HASH256 => sbi_tezos_blake2b_hash256(emu),
-
                 _ => Err(format!(
                     "Unimplemented Tezos SBI extension ({sbi_extension}) function {sbi_function}"
                 )
