@@ -8,7 +8,7 @@
 // Move host crypto functionality into Kernel SDK!
 
 use tezos_smart_rollup_constants::riscv::{
-    SBI_FIRMWARE_TEZOS, SBI_TEZOS_ED25519_SIGN, SBI_TEZOS_ED25519_VERIFY,
+    SBI_FIRMWARE_TEZOS, SBI_TEZOS_BLAKE2B_HASH256, SBI_TEZOS_ED25519_SIGN, SBI_TEZOS_ED25519_VERIFY,
 };
 
 pub unsafe fn ed25519_verify(pk: &[u8], sig: &[u8], msg: &[u8]) -> bool {
@@ -56,8 +56,8 @@ pub unsafe fn blake2b_hash(msg: &[u8]) -> Vec<u8> {
 
     core::arch::asm!(
         "ecall",
-        in("a6") 0xDEADBEF0u64,
-        in("a7") 0x0A000000u64,
+        in("a6") SBI_TEZOS_BLAKE2B_HASH256,
+        in("a7") SBI_FIRMWARE_TEZOS,
         in("a0") out,
         in("a1") msg.as_ptr(),
         in("a2") msg.len() as u64,
