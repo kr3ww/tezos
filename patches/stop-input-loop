@@ -1,6 +1,6 @@
-Bottom: 5060365a40349c253d5bb5950532b4adf8832eb3
-Top:    1e8e9625197f613796aeb2885a9e2be58c8ce756
+Bottom: 0e2bc68112b977ff3066b14449b42b6a309b9ca2
+Top:    33185cfa49ce3262d237c4108ca736e54ec5be1f
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-15 10:39:23 +0000
+Date:   2024-01-15 10:39:51 +0000
 
 RISC-V: Stop sandbox when inbox is exhausted
