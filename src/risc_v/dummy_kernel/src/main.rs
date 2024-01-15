@@ -16,6 +16,9 @@ pub fn entry(host: &mut impl Runtime) {
 
     let hash = digest_256(msg.as_bytes()).unwrap();
     debug_msg!(host, "{:02X?}\n", hash);
+    unsafe {
+        assert_eq!(hash, sbi_crypto::blake2b_hash(&msg));
+    }
 
     while let Some(msg) = host.read_input().expect("Want message") {
         let (_, msg) = InboxMessage::<MichelsonUnit>::parse(msg.as_ref())
