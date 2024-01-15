@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "c8fac84c3d7153faae0703c09803a692363f300a",
-  "head": "acecad7808fee9cdb2e2ecd5dda7c650c2298ef6",
+  "prev": "cba1dd6f1590641692a2268d9f57e4e042bfa149",
+  "head": "411ec18a2e8eaa311e3b39ae671ace5ad1eccf20",
   "applied": [
     "eth-cli",
-    "eth-tezt-gas-overflow"
+    "eth-tezt-gas-overflow",
+    "eth-block-rm-gas-price"
   ],
   "unapplied": [
-    "eth-block-rm-gas-price",
     "tezt-eth-base-fee",
     "sdk-outbox-queue",
     "etherlink-base-fee",
@@ -22,7 +22,7 @@
   "hidden": [],
   "patches": {
     "eth-block-rm-gas-price": {
-      "oid": "67e169be761ba4e70a2648b6ab8faa3794a27b7a"
+      "oid": "411ec18a2e8eaa311e3b39ae671ace5ad1eccf20"
     },
     "eth-cli": {
       "oid": "4b200dca2d915b4f6b189607a14f71f192bdc5c9"
