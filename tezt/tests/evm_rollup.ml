@@ -1500,12 +1500,6 @@ let transfer ?data ~evm_setup () =
         expected_gas_fees ~gas_price:effectiveGasPrice ~gas_used:gasUsed
     | _ -> Test.fail "Transaction didn't succeed"
   in
-  Printf.printf
-    "before: %s, after: %s, value: %s, fees: %s\n"
-    (Wei.to_string sender_balance_before)
-    (Wei.to_string sender_balance_after)
-    (Wei.to_string value)
-    (Wei.to_string fees) ;
   Check.(
     Wei.(sender_balance_after = sender_balance_before - value - fees) Wei.typ)
     ~error_msg:
