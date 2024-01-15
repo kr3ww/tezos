@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "prev": "058e64bb736689a700f7553dc13e98a2083f0c8c",
+  "prev": "7ea8cab8ae3f9f8160f6dda39a7f98782a653f2d",
   "head": "b589f048fea4a5efd3f5b0ab2ec03bb789564e53",
   "applied": [
     "stop-input-loop"
@@ -10,7 +10,6 @@
     "format-cargo",
     "inbox-tickets",
     "host-crypto",
-    "mr11357",
     "jstz-demo"
   ],
   "hidden": [],
@@ -26,9 +25,6 @@
     },
     "jstz-demo": {
       "oid": "1841f0ff9e2582548f6f80537c68580b5e52aa38"
-    },
-    "mr11357": {
-      "oid": "27af090c923a8bacb5977afcfaaba6af9475c106"
     },
     "mut-state": {
       "oid": "5dd6dcb9f60a248ea98a01422899beed20f7ab1b"
