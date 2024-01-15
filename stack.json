@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "daa40ab0a76f9a76f18db12ee5d83a077cd5d6d3",
-  "head": "ec57291f54937d76b7e5f857ca64aebe1d2c50f3",
-  "applied": [
-    "stop-input-loop"
-  ],
+  "prev": "11f038c33d8ff41cd952f14d979f7b31465bcc85",
+  "head": "2f2287d988d28ddeb2642fceca1ff972c6db33ac",
+  "applied": [],
   "unapplied": [
+    "stop-input-loop",
     "mut-state",
     "format-cargo",
     "inbox-tickets",
