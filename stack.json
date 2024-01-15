@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "cba1dd6f1590641692a2268d9f57e4e042bfa149",
-  "head": "411ec18a2e8eaa311e3b39ae671ace5ad1eccf20",
+  "prev": "681f5ddde257baa70da8be4b0c1723f0a6b5d849",
+  "head": "8afccaa14a2592d3a7ad6808473d8a300f63ae69",
   "applied": [
     "eth-cli",
     "eth-tezt-gas-overflow",
-    "eth-block-rm-gas-price"
+    "eth-block-rm-gas-price",
+    "tezt-eth-base-fee"
   ],
   "unapplied": [
-    "tezt-eth-base-fee",
     "sdk-outbox-queue",
     "etherlink-base-fee",
     "sdk-installer-large-values",
@@ -55,7 +55,7 @@
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
     },
     "tezt-eth-base-fee": {
-      "oid": "244c76e50e58f31f42d9194c49adf7ac85b8f6ca"
+      "oid": "8afccaa14a2592d3a7ad6808473d8a300f63ae69"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"
