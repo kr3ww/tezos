@@ -50,7 +50,7 @@ pub unsafe fn ed25519_sign(sk: &[u8], msg: &[u8]) -> Option<[u8; 64]> {
     (result == 64).then_some(out)
 }
 
-pub unsafe fn blake2b_hash(msg: &[u8]) -> Vec<u8> {
+pub unsafe fn blake2b_hash256(msg: &[u8]) -> Vec<u8> {
     let mut result = vec![0u8; 32];
     let out = result.as_mut_ptr();
 
