@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "e5dcc567acada0895b170595e735d605409d4cce",
-  "head": "77e200017d481d8138c24daa81a041da43864d75",
+  "prev": "8e20e820352490cfe30802cc5e8acee561c77198",
+  "head": "3e747efce65e2ee01b75d9d8c97df32befd0319d",
   "applied": [
     "stop-input-loop",
-    "inbox-tickets",
-    "refresh-temp"
+    "inbox-tickets"
   ],
   "unapplied": [
     "host-crypto",
@@ -22,16 +21,13 @@
       "oid": "195dd3a2400da8f665c976fa4b432b91e516516a"
     },
     "inbox-tickets": {
-      "oid": "d976ed3aebf4e58537b31a0f7686ea16eb3b16e5"
+      "oid": "3e747efce65e2ee01b75d9d8c97df32befd0319d"
     },
     "jstz-demo": {
       "oid": "bc08fd1f253bf919359312ffbf4250d8b80704d3"
     },
     "mut-state": {
       "oid": "442bb09f4900435e0e49ee33f682f491ec3c41ef"
-    },
-    "refresh-temp": {
-      "oid": "77e200017d481d8138c24daa81a041da43864d75"
     },
     "stop-input-loop": {
       "oid": "82c0a6e7760f23d7b7fbbe7dc297ac8921a15c58"
