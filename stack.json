@@ -1,15 +1,14 @@
 {
   "version": 5,
-  "prev": "81340bdc4c63020b55c42d79c6b1b98239dbe75f",
-  "head": "dd580890f651259b96ef56c97d5e8d849fffe7c3",
-  "applied": [
+  "prev": "1dca8b5a887cec6a39688108461ee397eca535c3",
+  "head": "fe505db30be9dde2f2fb7b4a9e251a3687435138",
+  "applied": [],
+  "unapplied": [
     "clippy",
     "fix-input-loop",
     "inbox-tickets",
     "host-crypto",
-    "mut-state"
-  ],
-  "unapplied": [
+    "mut-state",
     "format-cargo",
     "jstz-demo"
   ],
