@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "009071c675e67fd447c6cfa7ebc06ecaed6d3a74",
-  "head": "8720ee1674c90ecd283ee3174d3f665cd547361b",
+  "prev": "2934c44a4b520bc2fa993b3e55f86a56489023ff",
+  "head": "ca875241cc12eae40204d39ec3c8efb97bafb87e",
   "applied": [
     "evm-storage-no-alloc"
   ],
@@ -34,7 +34,7 @@
       "oid": "9ec660eada05a5c53f86789f4251ec342810a284"
     },
     "evm-storage-no-alloc": {
-      "oid": "8720ee1674c90ecd283ee3174d3f665cd547361b"
+      "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
