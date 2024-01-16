@@ -26,6 +26,8 @@ let kernel_inputs_path = "tezt/tests/evm_kernel_inputs"
 
 type l1_contracts = {exchanger : string; bridge : string; admin : string}
 
+let base_fee = Wei.of_eth_string "0"
+
 type full_evm_setup = {
   node : Node.t;
   client : Client.t;
@@ -296,6 +298,7 @@ let setup_evm_kernel ?config ?kernel_installee
     in
     Configuration.make_config
       ~bootstrap_accounts
+      ~base_fee
       ?ticketer
       ?administrator
       ?sequencer
@@ -1448,12 +1451,13 @@ let transfer ?data ~evm_setup () =
   let* receipt =
     Eth_cli.get_receipt ~endpoint:evm_setup.endpoint ~tx:tx_object.hash
   in
-  let fees =
+  let gas_used, gas_price =
     match receipt with
     | Some Transaction.{status = true; gasUsed; effectiveGasPrice; _} ->
-        expected_gas_fees ~gas_price:effectiveGasPrice ~gas_used:gasUsed
+       (gasUsed, effectiveGasPrice)
     | _ -> Test.fail "Transaction didn't succeed"
   in
+  let fees = expected_gas_fees ~gas_price ~gas_used in
   Check.(
     Wei.(sender_balance_after = sender_balance_before - value - fees) Wei.typ)
     ~error_msg:
@@ -1472,6 +1476,13 @@ let transfer ?data ~evm_setup () =
     ~error_msg:"Unexpected transaction's receiver" ;
   Check.((tx_object.value = value) Wei.typ)
     ~error_msg:"Unexpected transaction's value" ;
+  if Option.is_none data then
+    (* Check simple transfer base fee is correct *)
+    (let expected_gas_used = Int32.of_int 21000 in
+    let gas_for_base_fee = Z.of_int32 (Int32.sub gas_used expected_gas_used) in
+    let gas_price = gas_price |> Z.of_int32 |> Wei.to_wei_z in
+    Check.((base_fee = Wei.(gas_price * gas_for_base_fee)) Wei.typ)
+           ~error_msg:"Unexpected base fee");
   unit
 
 let test_l2_transfer =

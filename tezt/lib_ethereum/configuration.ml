@@ -9,7 +9,7 @@
 let default_bootstrap_account_balance = Wei.of_eth_int 9999
 
 let make_config ?bootstrap_accounts ?ticketer ?administrator ?sequencer
-    ?delayed_bridge ?(base_fee = Wei.zero) () =
+    ?delayed_bridge ?base_fee () =
   let open Sc_rollup_helpers.Installer_kernel_config in
   let ticketer =
     Option.fold
@@ -62,12 +62,16 @@ let make_config ?bootstrap_accounts ?ticketer ?administrator ?sequencer
       delayed_bridge
   in
   let base_fee =
-    let to_ = Durable_storage_path.base_fee_path in
-    let value = Wei.(to_le_bytes base_fee) |> Hex.of_bytes |> Hex.show in
-    [Set { value; to_ }]
+    match base_fee with
+    | Some base_fee ->
+        let to_ = Durable_storage_path.base_fee_path in
+        let value = Wei.(to_le_bytes base_fee) |> Hex.of_bytes |> Hex.show in
+        [Set {value; to_}]
+    | None -> []
   in
   match
-    ticketer @ bootstrap_accounts @ administrator @ sequencer @ delayed_bridge @ base_fee
+    ticketer @ bootstrap_accounts @ administrator @ sequencer @ delayed_bridge
+    @ base_fee
   with
   | [] -> None
   | res -> Some (`Config res)
