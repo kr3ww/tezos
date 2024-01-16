@@ -128,7 +128,7 @@ fn make_receipt_info(
         execution_outcome,
         caller,
         to,
-        effective_gas_price
+        effective_gas_price,
     }
 }
 
@@ -525,9 +525,8 @@ pub fn apply_transaction<Host: Runtime>(
                 execution_outcome,
                 caller,
                 to,
-                object_info.gas_price
+                object_info.gas_price,
             );
-
 
             index_new_accounts(host, accounts_index, &receipt_info)?;
             Ok(Some(ExecutionInfo {

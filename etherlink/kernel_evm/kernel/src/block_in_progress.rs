@@ -44,6 +44,10 @@ pub struct BlockInProgress {
     /// index for next transaction
     pub index: u32,
     /// gas price for transactions in the block being created
+    // TODO: https://gitlab.com/tezos/tezos/-/issues/6810
+    //       this seems like dead code, can we remove it?
+    //       (ensure that BlockInProgress encoding doesn't need
+    //        backwards compatibility).
     pub gas_price: U256,
     /// hash of the parent
     pub parent_hash: H256,
