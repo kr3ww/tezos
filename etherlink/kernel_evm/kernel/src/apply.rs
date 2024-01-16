@@ -196,6 +196,9 @@ pub enum Validity {
     InvalidMaxBaseFee,
 }
 
+// TODO: https://gitlab.com/tezos/tezos/-/issues/6812
+//       arguably, effective_gas_price should be set on EthereumTransactionCommon
+//       directly - initialised when constructed.
 fn is_valid_ethereum_transaction_common<Host: Runtime>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
