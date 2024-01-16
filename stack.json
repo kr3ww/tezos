@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "03cece6d9d46b793ad92f0d06411f3d0683b1f42",
-  "head": "864864d45bdba5eec00caab8eaabad10be05c763",
+  "prev": "d19a14d8d503a4699efbe394dec82b36702e8d61",
+  "head": "7740da80265a400fab4799feffbcb235d735cd78",
   "applied": [
     "eth-tezt-gas-overflow",
-    "eth-block-rm-gas-price"
+    "eth-block-rm-gas-price",
+    "tezt-eth-base-fee"
   ],
   "unapplied": [
-    "tezt-eth-base-fee",
     "etherlink-base-fee",
     "eth-cli",
     "sdk-outbox-queue",
