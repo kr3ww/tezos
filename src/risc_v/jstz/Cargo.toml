@@ -36,5 +36,12 @@ features = [
   "experimental-host-in-memory-store",
 ]
 
+[dependencies.tezos_crypto_rs]
+version = "0.5.2"
+default-features = false
+
 [dependencies.jstz_kernel]
 path = "../../../../jstz/crates/jstz_kernel"
+
+[dependencies.bincode]
+version = "1.3.3"
