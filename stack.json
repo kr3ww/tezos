@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "377c086c31eb61d3bf096cff53c1848c20276552",
-  "head": "411ec18a2e8eaa311e3b39ae671ace5ad1eccf20",
+  "prev": "2f36124a5a9cae88f5f6f3ae320374e1e8eb8e17",
+  "head": "9a69da4bf290fdd9b82e00fef000ea55aaa7e207",
   "applied": [
     "eth-cli",
     "eth-tezt-gas-overflow",
@@ -22,7 +22,7 @@
   "hidden": [],
   "patches": {
     "eth-block-rm-gas-price": {
-      "oid": "411ec18a2e8eaa311e3b39ae671ace5ad1eccf20"
+      "oid": "9a69da4bf290fdd9b82e00fef000ea55aaa7e207"
     },
     "eth-cli": {
       "oid": "4b200dca2d915b4f6b189607a14f71f192bdc5c9"
