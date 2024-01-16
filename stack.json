@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "bc0b9ca5f212c992fca73e50937b142e381a57af",
-  "head": "e0880d571d450308d0b64172ad33db891daec9c1",
+  "prev": "1ca92d861f30f5aa08db5c51f6e3d09b0545f4fd",
+  "head": "1b3ce9e1e7ba93c6a2ceb718c6347fdbde04c412",
   "applied": [
     "eth-tezt-gas-overflow",
     "eth-block-rm-gas-price",
@@ -31,7 +31,7 @@
       "oid": "1204da0a2163fafd774e16e04e423d9bcac4ecdd"
     },
     "etherlink-base-fee": {
-      "oid": "e0880d571d450308d0b64172ad33db891daec9c1"
+      "oid": "1b3ce9e1e7ba93c6a2ceb718c6347fdbde04c412"
     },
     "evm-storage-no-alloc": {
       "oid": "67143ec500d083165ddcf910388ea13d787fcae2"
