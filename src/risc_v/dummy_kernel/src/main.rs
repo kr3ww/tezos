@@ -16,6 +16,8 @@ pub fn entry(host: &mut impl Runtime) {
 
     let hash = digest_256(msg.as_bytes()).unwrap();
     debug_msg!(host, "{:02X?}\n", hash);
+
+    #[cfg(all(target_os = "hermit", target_arch = "riscv64"))]
     unsafe {
         assert_eq!(hash, sbi_crypto::blake2b_hash256(msg.as_bytes()));
     }
@@ -35,17 +37,19 @@ pub fn entry(host: &mut impl Runtime) {
         .expect("Could not read from storage");
     assert_eq!(read_msg.as_slice(), msg.as_bytes());
 
-    let pk: [u8; 32] = [
-        171, 32, 104, 249, 65, 125, 118, 36, 210, 237, 61, 116, 43, 133, 16, 15, 177, 4, 114, 245,
-        84, 7, 13, 184, 49, 110, 76, 46, 147, 20, 137, 69,
-    ];
-    let sk: [u8; 32] = [
-        147, 228, 82, 23, 29, 245, 139, 43, 80, 32, 225, 196, 0, 239, 143, 245, 138, 203, 227, 208,
-        158, 63, 121, 41, 8, 220, 224, 224, 33, 132, 133, 237,
-    ];
-    let msg = "Hello World".as_bytes();
-
+    #[cfg(all(target_os = "hermit", target_arch = "riscv64"))]
     unsafe {
+        let pk: [u8; 32] = [
+            171, 32, 104, 249, 65, 125, 118, 36, 210, 237, 61, 116, 43, 133, 16, 15, 177, 4, 114,
+            245, 84, 7, 13, 184, 49, 110, 76, 46, 147, 20, 137, 69,
+        ];
+        let sk: [u8; 32] = [
+            147, 228, 82, 23, 29, 245, 139, 43, 80, 32, 225, 196, 0, 239, 143, 245, 138, 203, 227,
+            208, 158, 63, 121, 41, 8, 220, 224, 224, 33, 132, 133, 237,
+        ];
+
+        let msg = "Hello World".as_bytes();
+
         let sig = sbi_crypto::ed25519_sign(&sk, msg).unwrap();
         debug_msg!(host, "Signature is {sig:?}\n");
         assert!(sbi_crypto::ed25519_verify(&pk, &sig, msg));
