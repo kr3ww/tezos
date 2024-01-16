@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "6ff19ddb620632ba0728b69bb163b3c062ea347a",
-  "head": "1237286016d8e489b204195ce1f2c6667858c07d",
+  "prev": "1f55da52d3fa0d952516699bd33bae85c3bae7f0",
+  "head": "870f8523dae6678da4bf72e5dc10c1b7190064f7",
   "applied": [
     "eth-tezt-gas-overflow",
     "eth-block-rm-gas-price",
@@ -59,7 +59,7 @@
       "oid": "7a78baea6fac29aa940c1a3ef0e8f6a9ff347345"
     },
     "tezt-eth-set-base-fee": {
-      "oid": "1237286016d8e489b204195ce1f2c6667858c07d"
+      "oid": "870f8523dae6678da4bf72e5dc10c1b7190064f7"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"
