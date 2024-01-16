@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "1dca8b5a887cec6a39688108461ee397eca535c3",
-  "head": "fe505db30be9dde2f2fb7b4a9e251a3687435138",
+  "prev": "573b739431b36e15c4c606fa63a56802037fa253",
+  "head": "7c9eb3526490e8d74cfa29ebfa951735c4a13d91",
   "applied": [],
   "unapplied": [
     "clippy",
