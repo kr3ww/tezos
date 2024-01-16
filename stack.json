@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "1aff38a42e7a92451b9661765c12d490e008f277",
-  "head": "e12c74e8de8e32794550561c0e4d13a5ea599056",
-  "applied": [],
+  "prev": "1bd3028bf3a571ce744ca19fc8264fb598d60c87",
+  "head": "56f4b078031ed1246815bdb6662263e930dde909",
+  "applied": [
+    "eth-cli"
+  ],
   "unapplied": [
-    "eth-cli",
     "eth-tezt-gas-overflow",
     "eth-block-rm-gas-price",
     "tezt-eth-base-fee",
