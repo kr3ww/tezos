@@ -1,17 +1,16 @@
 {
   "version": 5,
-  "prev": "2bf7a23f5291e0d1f1de95284d2bb46d1b7c7ac2",
-  "head": "db2314b39b13a8207ab9c739f07c8072505d3d46",
+  "prev": "472bac6b7ae55a3d23dceee99776643f1ad6c871",
+  "head": "d483d3b14ea953ea3bbf33697c3724d346bd6aae",
   "applied": [
     "fix-input-loop",
     "inbox-tickets",
     "host-crypto",
     "mut-state",
-    "format-cargo"
-  ],
-  "unapplied": [
+    "format-cargo",
     "jstz-demo"
   ],
+  "unapplied": [],
   "hidden": [],
   "patches": {
     "fix-input-loop": {
@@ -27,7 +26,7 @@
       "oid": "4e01ad5d9809b61588d5320fecbdc2c576c7527d"
     },
     "jstz-demo": {
-      "oid": "bc08fd1f253bf919359312ffbf4250d8b80704d3"
+      "oid": "d483d3b14ea953ea3bbf33697c3724d346bd6aae"
     },
     "mut-state": {
       "oid": "12ae8ca4f0f0d0d1183968977472799cee7f2876"
