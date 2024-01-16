@@ -1720,6 +1720,26 @@ let _job_docker_hadolint_schedule_extended_tests : tezos_job =
   job_docker_hadolint ~__POS__ ~name:"docker:hadolint-schedule_extended_test" ()
   |> job_external
 
+let changeset_ocaml_files =
+  ["src/**/*"; "tezt/**/*"; ".gitlab/**/*"; ".gitlab-ci.yml"; "devtools/**/*"]
+
+let _job_ocaml_check : tezos_job =
+  job
+    ~__POS__
+    ~name:"ocaml-check"
+    ~image:Images.runtime_build_dependencies
+    ~stage:Stages.build
+    ~dependencies:(Dependent [Optional job_trigger])
+    ~rules:[job_rule ~changes:changeset_ocaml_files ()]
+    ~before_script:
+      (before_script
+         ~take_ownership:true
+         ~source_version:true
+         ~eval_opam:true
+         [])
+    ["dune build @check"]
+  |> job_external
+
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
    pipeline is defined. At the moment, all these pipelines are defined
