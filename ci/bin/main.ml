@@ -27,7 +27,7 @@ let default = default ~interruptible:true ()
 module Stages = struct
   let trigger = Stage.register "trigger"
 
-  let _sanity = Stage.register "sanity"
+  let sanity = Stage.register "sanity"
 
   let build = Stage.register "build"
 
@@ -1675,6 +1675,24 @@ let _jobs_install_python =
       ~image:Images.debian_bullseye;
   ]
   |> jobs_external ~path:"doc/oc.install_python.yml"
+
+let _job_sanity_ci : tezos_job =
+  job
+    ~__POS__
+    ~name:"sanity_ci"
+    ~image:Images.runtime_build_dependencies
+    ~stage:Stages.sanity
+    ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
+    [
+      "make -C manifest check";
+      "./scripts/lint.sh --check-gitlab-ci-yml";
+      (* Check that the opam-repo images' Alpine version corresponds to
+         the value in scripts/version.sh. *)
+      "./scripts/ci/check_alpine_version.sh";
+      (* Check that .gitlab-ci.yml is up to date. *)
+      "make -C ci check";
+    ]
+  |> job_external
 
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
