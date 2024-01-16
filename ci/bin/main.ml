@@ -27,7 +27,7 @@ let default = default ~interruptible:true ()
 module Stages = struct
   let trigger = Stage.register "trigger"
 
-  let _sanity = Stage.register "sanity"
+  let sanity = Stage.register "sanity"
 
   let build = Stage.register "build"
 
@@ -811,6 +811,13 @@ let code_verification_pipeline pipeline_type =
         | Schedule_extended_test -> scheduled_suffix)
       job
   in
+  (* Used to externalize jobs that are the same on both pipelines. They're only written once.
+     Beware: there is no check that the two jobs are actually identitical. *)
+  let job_external_once job =
+    match pipeline_type with
+    | Before_merging -> job_external job
+    | Schedule_extended_test -> job
+  in
   (* Rules *)
   (* Rules for jobs that are:
       - automatic (conditionally on [changes]) in scheduled pipelines
@@ -889,7 +896,27 @@ let code_verification_pipeline pipeline_type =
         (* TODO: put job_trigger here when full pipeline is generated *)
         ([], Dependent [Optional job_trigger])
   in
-  let sanity = [] in
+  let sanity =
+    let _job_sanity_ci : tezos_job =
+      job
+        ~__POS__
+        ~name:"sanity_ci"
+        ~image:Images.runtime_build_dependencies
+        ~stage:Stages.sanity
+        ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
+        [
+          "make -C manifest check";
+          "./scripts/lint.sh --check-gitlab-ci-yml";
+          (* Check that the opam-repo images' Alpine version corresponds to
+             the value in scripts/version.sh. *)
+          "./scripts/ci/check_alpine_version.sh";
+          (* Check that .gitlab-ci.yml is up to date. *)
+          "make -C ci check";
+        ]
+      |> job_external_once
+    in
+    []
+  in
   let job_docker_rust_toolchain =
     job_docker_rust_toolchain
       ~__POS__
@@ -1275,7 +1302,6 @@ let () =
     | ".gitlab/ci/jobs/sanity/docker:hadolint-before_merging.yml"
     | ".gitlab/ci/jobs/sanity/docker:hadolint-schedule_extended_test.yml"
     | ".gitlab/ci/jobs/sanity/docker:hadolint.yml"
-    | ".gitlab/ci/jobs/sanity/sanity_ci.yml"
     | ".gitlab/ci/jobs/shared/images.yml"
     | ".gitlab/ci/jobs/shared/templates.yml"
     | ".gitlab/ci/jobs/test/commit_titles.yml"
