@@ -1,6 +1,6 @@
-Bottom: 59a156a898dc812a97de4f7c7ebc442cc12cb037
-Top:    3b271aa8fb329156b227133e3a0ef2163697265a
+Bottom: 8292c89bd0d7d855a42a4b6828429443d67063da
+Top:    8292c89bd0d7d855a42a4b6828429443d67063da
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-15 18:24:26 +0000
+Date:   2024-01-16 14:15:08 +0000
 
 RISC-V: Apply Clippy more widely
