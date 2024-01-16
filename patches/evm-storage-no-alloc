@@ -1,6 +1,6 @@
-Bottom: ed0758a42cc1694d34e416eae5e784564e2891b1
-Top:    cdf411c3b522c20cd8e80f6dba36f82c45680945
+Bottom: 3a0ddaf8cc7674655d9ee26f12f218afaf79f642
+Top:    b1c7d740f7df108ffff6376c7be05f581f77ef97
 Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-01-09 13:02:36 +0000
+Date:   2024-01-16 14:43:22 +0000
 
 Kernel/EVM: remove unneeded allocs from storage

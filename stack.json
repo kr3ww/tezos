@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "f930fca45770fbbf54309a59e36d5a30c869dbc2",
-  "head": "e12c74e8de8e32794550561c0e4d13a5ea599056",
-  "applied": [],
+  "prev": "009071c675e67fd447c6cfa7ebc06ecaed6d3a74",
+  "head": "8720ee1674c90ecd283ee3174d3f665cd547361b",
+  "applied": [
+    "evm-storage-no-alloc"
+  ],
   "unapplied": [
     "eth-tezt-gas-overflow",
     "eth-block-rm-gas-price",
@@ -11,7 +13,6 @@
     "eth-cli",
     "sdk-outbox-queue",
     "sdk-installer-large-values",
-    "evm-storage-no-alloc",
     "sdk-patch-tezedge",
     "tx-kernel-rm-sig-hash",
     "sdk-path-not-found",
@@ -33,7 +34,7 @@
       "oid": "9ec660eada05a5c53f86789f4251ec342810a284"
     },
     "evm-storage-no-alloc": {
-      "oid": "67143ec500d083165ddcf910388ea13d787fcae2"
+      "oid": "8720ee1674c90ecd283ee3174d3f665cd547361b"
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
