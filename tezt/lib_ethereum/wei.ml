@@ -33,6 +33,8 @@ let zero = Z.zero
 
 let one = Z.of_string @@ "1" ^ wei_pow
 
+let actually_one = Z.one
+
 let to_string = Z.to_string
 
 let of_string = Z.of_string
@@ -53,11 +55,11 @@ let of_eth_string eth =
 
 let ( + ) = Z.add
 
-let ( - ) = Z.sub
+let ( - ) = Z.( - )
 
 let ( * ) = Z.mul
 
-let ( / ) = Z.div
+let ( / ) = Z.( / )
 
 let typ =
   Check.comparable

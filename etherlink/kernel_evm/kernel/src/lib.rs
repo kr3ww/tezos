@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
-// SPDX-FileCopyrightText: 2023 TriliTech <contact@trili.tech>
+// SPDX-FileCopyrightText: 2023-2024 Trilitech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
 // SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
 //
@@ -21,11 +21,11 @@ use evm_execution::Config;
 use migration::MigrationStatus;
 use primitive_types::U256;
 use storage::{
-    read_admin, read_base_fee_per_gas, read_chain_id, read_delayed_transaction_bridge,
-    read_kernel_version, read_last_info_per_level_timestamp,
-    read_last_info_per_level_timestamp_stats, read_ticketer, sequencer,
-    store_base_fee_per_gas, store_chain_id, store_kernel_version, store_storage_version,
-    STORAGE_VERSION, STORAGE_VERSION_PATH,
+    read_admin, read_base_fee, read_base_fee_per_gas, read_chain_id,
+    read_delayed_transaction_bridge, read_kernel_version,
+    read_last_info_per_level_timestamp, read_last_info_per_level_timestamp_stats,
+    read_ticketer, sequencer, store_base_fee, store_base_fee_per_gas, store_chain_id,
+    store_kernel_version, store_storage_version, STORAGE_VERSION, STORAGE_VERSION_PATH,
 };
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
@@ -61,8 +61,11 @@ extern crate alloc;
 /// production.
 pub const CHAIN_ID: u32 = 1337;
 
-// Minimal base fee per gas
+/// Minimal base fee per gas
 pub const BASE_FEE_PER_GAS: u32 = 21_000;
+
+/// Base fee in wei paid by all transactions. Used to prevent spam.
+pub const BASE_FEE: u64 = 1_000_000_000_000;
 
 /// The configuration for the EVM execution.
 pub const CONFIG: Config = Config::shanghai();
@@ -200,12 +203,24 @@ fn retrieve_chain_id<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
         }
     }
 }
+
 fn retrieve_base_fee_per_gas<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
     match read_base_fee_per_gas(host) {
         Ok(base_fee_per_gas) => Ok(base_fee_per_gas),
         Err(_) => {
             let base_fee_per_gas = U256::from(BASE_FEE_PER_GAS);
             store_base_fee_per_gas(host, base_fee_per_gas)?;
+            Ok(base_fee_per_gas)
+        }
+    }
+}
+
+fn retrieve_base_fee(host: &mut impl Runtime) -> Result<U256, Error> {
+    match read_base_fee(host) {
+        Ok(base_fee_per_gas) => Ok(base_fee_per_gas),
+        Err(_) => {
+            let base_fee_per_gas = U256::from(BASE_FEE);
+            store_base_fee(host, base_fee_per_gas)?;
             Ok(base_fee_per_gas)
         }
     }
