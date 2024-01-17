@@ -4443,7 +4443,7 @@ let dal_crypto_benchmark () =
   Lwt.return_unit
 
 module Test_dal_with_rollups_at_different_levels = struct
-  (* 1. The kind of actions we may take. Each action is achieved in its given
+  (* 1. The kind of actions we may take. Each action will be executed in its given
      context. *)
   type action =
     | Bake of {client : Client.t; dal_node : Dal_node.t option}
@@ -4568,7 +4568,7 @@ module Test_dal_with_rollups_at_different_levels = struct
               List.filter (fun i -> attestable_slots.(i)) slots
             in
             match slots with
-            | [] -> unit (* This include not being in committee. *)
+            | [] -> unit (* This includes not being in committee. *)
             | _ ->
                 let* (`OpHash _h) =
                   inject_dal_attestation
@@ -4589,7 +4589,7 @@ module Test_dal_with_rollups_at_different_levels = struct
       cont ()
   end
 
-  (* 4. The function that iterate on the actions *)
+  (* 4. The function that iterates on the actions. *)
   let run_scenario scenario =
     let open Do_action in
     let rec aux ?rollup actions () =
@@ -4631,14 +4631,13 @@ module Test_dal_with_rollups_at_different_levels = struct
       that the rollup processes it. *)
   let test_scenario_slot_published_after_origination _protocol parameters
       dal_node sc_rollup_node _sc_rollup_address _node client pvm_name =
-    let num_slots = parameters.Dal.Parameters.number_of_slots in
     let slot_size = parameters.Dal.Parameters.cryptobox.slot_size in
     let attestation_lag = parameters.Dal.Parameters.attestation_lag in
     let* init_level = Client.level client in
     let lambda () =
       check_rollup_key_payload
         sc_rollup_node
-        ~target_level:(init_level + attestation_lag + 5)
+        ~target_level:(init_level + attestation_lag + 2)
         ~pvm_name
         ~parameters
         ~payload:(Some "a")
@@ -4650,28 +4649,25 @@ module Test_dal_with_rollups_at_different_levels = struct
     let dal_node_opt = Some dal_node in
     let bake = bake client dal_node_opt in
     [
-      bake;
       originate_echo_rollup sc_rollup_node client ~pvm_name;
-      bake;
       bake;
       start_rollup_node sc_rollup_node;
       publish_dal_slot ~content:"a" ~slot_size client dal_node;
     ]
-    @ bake_n client dal_node_opt ~num_blocks:attestation_lag
-    @ [attest_dal_slots ~num_slots client dal_node; bake; bake; exec lambda]
+    @ bake_n client dal_node_opt ~num_blocks:(attestation_lag + 1)
+    @ [exec lambda]
 
   (** In this test, we publish a DAL slot before rollup origination and check
       that the rollup doesn't process it. *)
   let test_scenario_slot_published_before_origination _protocol parameters
       dal_node sc_rollup_node _sc_rollup_address _node client pvm_name =
-    let num_slots = parameters.Dal.Parameters.number_of_slots in
     let slot_size = parameters.Dal.Parameters.cryptobox.slot_size in
     let attestation_lag = parameters.Dal.Parameters.attestation_lag in
     let* init_level = Client.level client in
     let lambda () =
       check_rollup_key_payload
         sc_rollup_node
-        ~target_level:(init_level + attestation_lag + 5)
+        ~target_level:(init_level + attestation_lag + 2)
         ~pvm_name
         ~parameters
         ~payload:None
@@ -4683,36 +4679,26 @@ module Test_dal_with_rollups_at_different_levels = struct
     let dal_node_opt = Some dal_node in
     let bake = bake client dal_node_opt in
     [
-      bake;
       publish_dal_slot ~content:"a" ~slot_size client dal_node;
       bake;
       originate_echo_rollup sc_rollup_node client ~pvm_name;
       bake;
-      bake;
       start_rollup_node sc_rollup_node;
     ]
-    @ bake_n client dal_node_opt ~num_blocks:(attestation_lag - 3)
-    @ [
-        attest_dal_slots ~num_slots client dal_node;
-        bake;
-        bake;
-        bake;
-        bake;
-        exec lambda;
-      ]
+    @ bake_n client dal_node_opt ~num_blocks:attestation_lag
+    @ [exec lambda]
 
   (** In this test, we publish a DAL slot and originate a rollup at the same
       level and check that the rollup doesn't process the slot. *)
   let test_scenario_slot_published_with_origination _protocol parameters
       dal_node sc_rollup_node _sc_rollup_address _node client pvm_name =
-    let num_slots = parameters.Dal.Parameters.number_of_slots in
     let slot_size = parameters.Dal.Parameters.cryptobox.slot_size in
     let attestation_lag = parameters.Dal.Parameters.attestation_lag in
     let* init_level = Client.level client in
     let lambda () =
       check_rollup_key_payload
         sc_rollup_node
-        ~target_level:(init_level + attestation_lag + 5)
+        ~target_level:(init_level + attestation_lag + 1)
         ~pvm_name
         ~parameters
         ~payload:None
@@ -4724,23 +4710,13 @@ module Test_dal_with_rollups_at_different_levels = struct
     let dal_node_opt = Some dal_node in
     let bake = bake client dal_node_opt in
     [
-      bake;
       publish_dal_slot ~content:"a" ~slot_size client dal_node;
       originate_echo_rollup sc_rollup_node client ~pvm_name;
       bake;
-      bake;
-      bake;
       start_rollup_node sc_rollup_node;
     ]
-    @ bake_n client dal_node_opt ~num_blocks:(attestation_lag - 3)
-    @ [
-        attest_dal_slots ~num_slots client dal_node;
-        bake;
-        bake;
-        bake;
-        bake;
-        exec lambda;
-      ]
+    @ bake_n client dal_node_opt ~num_blocks:attestation_lag
+    @ [exec lambda]
 end
 
 let register ~protocols =
@@ -4935,27 +4911,30 @@ let register ~protocols =
     "slot published after origination"
     ~pvm_name:"wasm_2_0_0"
     ~uses:(fun _protocol -> [Constant.smart_rollup_installer])
-    ~activation_timestamp:Now
+    ~activation_timestamp:(Ago (Client.Time.Span.of_seconds_exn 4.))
     Test_dal_with_rollups_at_different_levels
     .test_scenario_slot_published_after_origination
+    ~minimal_block_delay:"4"
     protocols ;
 
   scenario_with_all_nodes
     "slot published before origination"
     ~pvm_name:"wasm_2_0_0"
     ~uses:(fun _protocol -> [Constant.smart_rollup_installer])
-    ~activation_timestamp:Now
+    ~activation_timestamp:(Ago (Client.Time.Span.of_seconds_exn 4.))
     Test_dal_with_rollups_at_different_levels
     .test_scenario_slot_published_before_origination
+    ~minimal_block_delay:"4"
     protocols ;
 
   scenario_with_all_nodes
     "slot published with origination"
     ~pvm_name:"wasm_2_0_0"
     ~uses:(fun _protocol -> [Constant.smart_rollup_installer])
-    ~activation_timestamp:Now
+    ~activation_timestamp:(Ago (Client.Time.Span.of_seconds_exn 4.))
     Test_dal_with_rollups_at_different_levels
     .test_scenario_slot_published_with_origination
+    ~minimal_block_delay:"4"
     protocols ;
 
   (* Register end-to-end tests *)
