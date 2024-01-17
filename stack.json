@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "306b77a98c50f8eecf2fed7438c930475c0235a4",
-  "head": "aeae8212440f80ed9dcf55c9aa156fb0b1253f15",
+  "prev": "1fe0e7c44c9dd5a788042cc4db7e6a0cefaa3fde",
+  "head": "e6ed44225e904d8fe29184a3fcfd6dbb2f140943",
   "applied": [
     "eth-tezt-gas-overflow",
     "eth-block-rm-gas-price",
     "tezt-wei-one-is-one-wei",
-    "tezt-eth-base-fee"
+    "tezt-eth-base-fee",
+    "etherlink-base-fee"
   ],
   "unapplied": [
-    "etherlink-base-fee",
     "evm-storage-no-alloc",
     "eth-cli",
     "sdk-outbox-queue",
@@ -32,7 +32,7 @@
       "oid": "dabd4401f4eb2abb6704baa8846fb3574f50cf2d"
     },
     "etherlink-base-fee": {
-      "oid": "15b6505ee0300d780814df0239605406f10bfc62"
+      "oid": "e6ed44225e904d8fe29184a3fcfd6dbb2f140943"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
