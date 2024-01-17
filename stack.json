@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "2de32f7ea7c6c5d116a5cb47c04f601b27cea3ca",
-  "head": "5763756fd1056cd64361741348b345356a525a90",
+  "prev": "9fe6dfc725ca2b5e80eba68179fb8a57ec3a3e89",
+  "head": "e8a2922d9af7aa65b34eee070a946c6be1c17e59",
   "applied": [
-    "tezt-wei-one-is-one-wei",
-    "refresh-temp"
+    "tezt-wei-one-is-one-wei"
   ],
   "unapplied": [
     "tezt-eth-base-fee",
@@ -33,9 +32,6 @@
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
-    "refresh-temp": {
-      "oid": "5763756fd1056cd64361741348b345356a525a90"
-    },
     "sdk-installer-large-values": {
       "oid": "5b491777dde641cbff8ac4335ea3db3a402d85bc"
     },
@@ -55,7 +51,7 @@
       "oid": "c36aad732293dde67eee5df55882c06b98ee294a"
     },
     "tezt-wei-one-is-one-wei": {
-      "oid": "7bdf9677a3eff5d74e4311a42e741f7cffd177bc"
+      "oid": "e8a2922d9af7aa65b34eee070a946c6be1c17e59"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"
