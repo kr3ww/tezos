@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "f6b78cb58e22866e5f3a4a8f663d7d5c63091baa",
-  "head": "f391379c6391b4f352cf82df30f37027f205b6ae",
+  "prev": "b70e5ee93231ff9db006a0f0e8b54a4507c71e68",
+  "head": "ea228abf197d12017eb06423d5c876557c733194",
   "applied": [
-    "eth-block-rm-gas-price",
-    "refresh-temp"
+    "eth-block-rm-gas-price"
   ],
   "unapplied": [
     "tezt-wei-one-is-one-wei",
@@ -23,7 +22,7 @@
   "hidden": [],
   "patches": {
     "eth-block-rm-gas-price": {
-      "oid": "5e8ca57e9160bd205854f7f309ab02d6b0a78494"
+      "oid": "ea228abf197d12017eb06423d5c876557c733194"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
@@ -36,9 +35,6 @@
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
-    },
-    "refresh-temp": {
-      "oid": "f391379c6391b4f352cf82df30f37027f205b6ae"
     },
     "sdk-installer-large-values": {
       "oid": "5b491777dde641cbff8ac4335ea3db3a402d85bc"
