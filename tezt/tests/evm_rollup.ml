@@ -81,6 +81,19 @@ let check_tx_failed ~endpoint ~tx =
   Check.(is_false status) ~error_msg:"Expected transaction to fail." ;
   unit
 
+(* Check simple transfer base fee is correct
+
+   We apply a flat base fee to every tx - which is paid through an
+   increase in estimate gas used at the given price.
+*)
+let check_tx_gas_for_base_fee ~base_fee ~gas_price ~gas_used =
+    (let expected_gas_used = Int32.of_int 21000 in
+    let gas_for_base_fee = Z.of_int32 (Int32.sub gas_used expected_gas_used) in
+    let gas_price = gas_price |> Z.of_int32 in
+    let actual_gas_for_base_fee = Wei.(((base_fee + (Wei.to_wei_z gas_price)) / gas_price - one)) in
+    Check.(((actual_gas_for_base_fee = Wei.to_wei_z gas_for_base_fee) Wei.typ))
+           ~error_msg:"Unexpected base fee")
+
 let check_status_n_logs ~endpoint ~status ~logs ~tx =
   let* receipt = Eth_cli.get_receipt ~endpoint ~tx in
   match receipt with
@@ -1423,13 +1436,8 @@ let transfer ?data ~base_fee ~evm_setup () =
     ~error_msg:"Unexpected transaction's receiver" ;
   Check.((tx_object.value = value) Wei.typ)
     ~error_msg:"Unexpected transaction's value" ;
-  (if Option.is_none data then
-   (* Check simple transfer base fee is correct *)
-   let expected_gas_used = Int32.of_int 21000 in
-   let gas_for_base_fee = Z.of_int32 (Int32.sub gas_used expected_gas_used) in
-   let gas_price = gas_price |> Z.of_int32 |> Wei.to_wei_z in
-   Check.((base_fee = Wei.(gas_price * gas_for_base_fee)) Wei.typ)
-     ~error_msg:"Unexpected base fee") ;
+  if Option.is_none data then
+    check_tx_gas_for_base_fee ~base_fee ~gas_used ~gas_price;
   unit
 
 let test_l2_transfer =
