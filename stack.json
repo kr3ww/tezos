@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "49ccec6ff8e40a2816a352aee00e8675b05ae5d5",
-  "head": "e772141b4d2db3084abab665372487fc110961ff",
+  "prev": "e6f1aa9fe2f3e125805716c06214933e1cfd6ff2",
+  "head": "caa05a39ef1b1b6a0076da8bbb450bbc30ceaac8",
   "applied": [
     "tezt-wei-one-is-one-wei",
     "tezt-eth-base-fee",
@@ -24,7 +24,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "etherlink-base-fee": {
-      "oid": "e772141b4d2db3084abab665372487fc110961ff"
+      "oid": "caa05a39ef1b1b6a0076da8bbb450bbc30ceaac8"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
