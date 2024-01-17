@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "6570c1246b50d72ef02ae285ccb6fc145b70a042",
-  "head": "1dc89421241199031c8de5c60aaaeefe22fdf9ea",
-  "applied": [],
+  "prev": "50040de3cc40df98688479c441f3b4c919191f64",
+  "head": "ea3336b339882ff5e0a42069d604ec6475b160c2",
+  "applied": [
+    "eth-block-rm-gas-price"
+  ],
   "unapplied": [
-    "eth-block-rm-gas-price",
     "tezt-wei-one-is-one-wei",
     "tezt-eth-base-fee",
     "etherlink-base-fee",
@@ -21,7 +22,7 @@
   "hidden": [],
   "patches": {
     "eth-block-rm-gas-price": {
-      "oid": "7033816fb29082cd37b722f57b35bf3e948d8443"
+      "oid": "ea3336b339882ff5e0a42069d604ec6475b160c2"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
