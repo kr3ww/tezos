@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "3a78fd5eba77f5b57695d7b64e1d4e193c5693f9",
-  "head": "6b416fb9b3725e517a10f479d78ef23e770554a4",
+  "prev": "49ccec6ff8e40a2816a352aee00e8675b05ae5d5",
+  "head": "e772141b4d2db3084abab665372487fc110961ff",
   "applied": [
     "tezt-wei-one-is-one-wei",
-    "tezt-eth-base-fee"
+    "tezt-eth-base-fee",
+    "etherlink-base-fee"
   ],
   "unapplied": [
-    "etherlink-base-fee",
     "evm-storage-no-alloc",
     "eth-cli",
     "sdk-outbox-queue",
@@ -24,7 +24,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "etherlink-base-fee": {
-      "oid": "2d8b62e10284a14268cedab38e1cf97f3ceb584c"
+      "oid": "e772141b4d2db3084abab665372487fc110961ff"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
