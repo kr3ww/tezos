@@ -1,6 +1,6 @@
-Bottom: 709c3c001e1efe6b3c8ae807c057ff49af5a872f
-Top:    2e93df10545e016f922eae0a018e515fdceabe64
+Bottom: 4cfe96a5d33a9c0c43f465ac2a15f8b65675dc0c
+Top:    61eb4e18a644072b621a6d590af54fd18c26e4a3
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-16 14:15:14 +0000
+Date:   2024-01-17 12:27:13 +0000
 
 RISC-V: Sandbox inbox ticket support
