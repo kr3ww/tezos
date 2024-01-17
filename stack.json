@@ -1,9 +1,8 @@
 {
   "version": 5,
-  "prev": "911f9da168c57100c6529259b8b78bbf6a028748",
-  "head": "4cb803f9a90f6b998dec5b95684eaf840e30256a",
+  "prev": "e97b9613e0bd6999bb55e5b9fcb97b79b48fe0a9",
+  "head": "c4a419aec04e17633a1265cb76dc23a604317719",
   "applied": [
-    "fix-input-loop",
     "inbox-tickets",
     "host-crypto",
     "mut-state",
@@ -13,23 +12,20 @@
   "unapplied": [],
   "hidden": [],
   "patches": {
-    "fix-input-loop": {
-      "oid": "f2ba05fea3b99fd249e70c9b0604151c834db516"
-    },
     "format-cargo": {
-      "oid": "4c715e5a8233adb3ed59e4a5c0b27f11c46bcc83"
+      "oid": "9447034c5b43c11c7eac7dea7151f0b65e43d3ad"
     },
     "host-crypto": {
-      "oid": "3152829f205b2ef96d4895da0a1788c3c60f3cf3"
+      "oid": "925fe6d14ff65c19eb8b84e0b9eeaabf07c3bf16"
     },
     "inbox-tickets": {
-      "oid": "571c10a79ef971862a33a3a01aa7eeea4e3972fb"
+      "oid": "c1c0d494262f00eecc438e6987f3ddd193eb7f3d"
     },
     "jstz-demo": {
-      "oid": "4cb803f9a90f6b998dec5b95684eaf840e30256a"
+      "oid": "c4a419aec04e17633a1265cb76dc23a604317719"
     },
     "mut-state": {
-      "oid": "40ad6078de397ba1baa8b0422b506ada291d3619"
+      "oid": "afd8962ab7614cc4166e9d6958e1499e7727dde2"
     }
   }
 }
