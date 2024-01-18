@@ -2213,6 +2213,34 @@ let _job_oc_script_test_release_versions : tezos_job =
     ["./scripts/test_release_version.sh"]
   |> job_external
 
+let changeset_script_b58_prefix =
+  [
+    "scripts/b58_prefix/b58_prefix.py";
+    "scripts/b58_prefix/test_b58_prefix.py";
+    ".gitlab/**/*";
+    ".gitlab-ci.yml";
+  ]
+
+let _job_oc_script_b58_prefix =
+  job
+    ~__POS__
+    ~name:"oc.script:b58_prefix"
+    ~stage:Stages.test
+      (* Requires Python. Can be changed to a python image, but using
+         the build docker image to keep in sync with the python
+         version used for the tests *)
+    ~image:Images.runtime_build_test_dependencies
+    ~rules:[job_rule ~changes:changeset_script_b58_prefix ()]
+    ~dependencies:(Dependent [Optional job_trigger])
+    ~before_script:
+      (before_script ~source_version:true ~init_python_venv:true [])
+    [
+      "poetry run pylint scripts/b58_prefix/b58_prefix.py \
+       --disable=missing-docstring --disable=invalid-name";
+      "poetry run pytest scripts/b58_prefix/test_b58_prefix.py";
+    ]
+  |> job_external
+
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
    pipeline is defined. At the moment, all these pipelines are defined
