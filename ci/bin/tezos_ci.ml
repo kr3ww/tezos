@@ -138,7 +138,8 @@ module Pipeline = struct
       | None ->
           (* This case is precluded by the dependency analysis above. *)
           assert false ) ;
-
+    (* TODO: check for cycles *)
+    (* TODO: if a job rule is manual, make a warning if allow_failure is not set to true? *)
     ()
 
   let write () =
