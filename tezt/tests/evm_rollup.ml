@@ -24,7 +24,7 @@ let pvm_kind = "wasm_2_0_0"
 
 let kernel_inputs_path = "tezt/tests/evm_kernel_inputs"
 
-let base_fee = Wei.of_eth_string "0.00000123"
+type l1_contracts = {exchanger : string; bridge : string; admin : string}
 
 type full_evm_setup = {
   node : Node.t;
@@ -87,12 +87,16 @@ let check_tx_failed ~endpoint ~tx =
    increase in estimate gas used at the given price.
 *)
 let check_tx_gas_for_base_fee ~base_fee ~gas_price ~gas_used =
-    (let expected_gas_used = Int32.of_int 21000 in
+  Printf.printf "base_fee: %s, gas_price: %s, gas_used: %s\n"
+    (Wei.to_string base_fee)
+    (Int32.to_string gas_price)
+(Int32.to_string gas_used);
+    let expected_gas_used = Int32.of_int 21000 in
     let gas_for_base_fee = Z.of_int32 (Int32.sub gas_used expected_gas_used) in
     let gas_price = gas_price |> Z.of_int32 in
     let actual_gas_for_base_fee = Wei.(((base_fee + (Wei.to_wei_z gas_price)) / gas_price - one)) in
     Check.(((actual_gas_for_base_fee = Wei.to_wei_z gas_for_base_fee) Wei.typ))
-           ~error_msg:"Unexpected base fee")
+           ~error_msg:"Unexpected base fee"
 
 let check_status_n_logs ~endpoint ~status ~logs ~tx =
   let* receipt = Eth_cli.get_receipt ~endpoint ~tx in
@@ -1441,20 +1445,20 @@ let transfer ?data ~base_fee ~evm_setup () =
   unit
 
 let test_l2_transfer =
-  let base_fee = Wei.zero in
+  let base_fee = Wei.of_eth_string "0.000123" in
   let test_f ~protocol:_ ~evm_setup = transfer ~evm_setup ~base_fee () in
   let title = "Check L2 transfers are applied" in
   let tags = ["evm"; "l2_transfer"] in
-  register_both ~title ~tags test_f
+  register_both ~title ~tags ~base_fee test_f
 
 let test_chunked_transaction =
-  let base_fee = Wei.zero in
+  let base_fee = Wei.of_eth_string "0.005" in
   let test_f ~protocol:_ ~evm_setup =
     transfer ~data:("0x" ^ String.make 12_000 'a') ~base_fee ~evm_setup ()
   in
   let title = "Check L2 chunked transfers are applied" in
   let tags = ["evm"; "l2_transfer"; "chunked"] in
-  register_both ~title ~tags test_f
+  register_both ~title ~tags ~base_fee test_f
 
 let test_rpc_txpool_content =
   register_both
