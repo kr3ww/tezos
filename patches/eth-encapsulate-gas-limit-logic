@@ -1,0 +1,8 @@
+Bottom: 394630054923551f5b21fe678d92475792b3fcd8
+Top:    394630054923551f5b21fe678d92475792b3fcd8
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-01-18 09:56:18 +0000
+
+Kernel/EVM: encapsulate TxCommon gas limit
+
+Allows adding custom logic as to whether the gas limit should be that of execution or that with fees incorporated
