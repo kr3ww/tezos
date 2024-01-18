@@ -11,7 +11,7 @@ build:
 
 .PHONY: test
 test:
-	@# This executable compiles to RISC-V. I shall only be run in the RISC-V
+	@# This executable compiles to RISC-V. It should be run in the RISC-V sandbox.
 
 .PHONY: check
 check:
