@@ -2,8 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-#![cfg(all(target_os = "hermit", target_arch = "riscv64"))]
-
 // TODO: https://gitlab.com/tezos/tezos/-/issues/6809
 // Move host crypto functionality into Kernel SDK!
 

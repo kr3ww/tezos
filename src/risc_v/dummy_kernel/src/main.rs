@@ -17,7 +17,6 @@ pub fn entry(host: &mut impl Runtime) {
     let hash = digest_256(msg.as_bytes()).unwrap();
     debug_msg!(host, "{:02X?}\n", hash);
 
-    #[cfg(all(target_os = "hermit", target_arch = "riscv64"))]
     unsafe {
         assert_eq!(hash, sbi_crypto::blake2b_hash256(msg.as_bytes()));
     }
@@ -37,7 +36,6 @@ pub fn entry(host: &mut impl Runtime) {
         .expect("Could not read from storage");
     assert_eq!(read_msg.as_slice(), msg.as_bytes());
 
-    #[cfg(all(target_os = "hermit", target_arch = "riscv64"))]
     unsafe {
         let pk: [u8; 32] = [
             171, 32, 104, 249, 65, 125, 118, 36, 210, 237, 61, 116, 43, 133, 16, 15, 177, 4, 114,
