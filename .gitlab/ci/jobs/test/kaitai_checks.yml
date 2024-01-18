@@ -1,10 +1,27 @@
-include: .gitlab/ci/jobs/test/common.yml
+# This file was automatically generated, do not edit.
+# Edit file ci/bin/main.ml instead.
 
-# check that ksy files are still up-to-date with octez
 kaitai_checks:
-  extends:
-    - .test_template
-    - .needs__trigger
-    - .rules__octez_kaitai_e2e_changes
+  image: ${build_deps_image_name}:runtime-build-dependencies--${build_deps_image_version}
+  stage: test
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - images/**/*
+    - src/**/*
+    - contrib/*kaitai*/**/*
+    - .gitlab/**/*
+    - .gitlab-ci.yml
+    when: on_success
+  needs:
+  - job: trigger
+    optional: true
+  dependencies: []
+  before_script:
+  - . ./scripts/version.sh
+  - eval $(opam env)
   script:
-    - make -C ${CI_PROJECT_DIR} check-kaitai-struct-files || (echo 'Octez encodings and Kaitai files seem to be out of sync. You might need to run `make check-kaitai-struct-files` and commit the resulting diff.' ; false)
+  - make -C ${CI_PROJECT_DIR} check-kaitai-struct-files || (echo 'Octez encodings
+    and Kaitai files seem to be out of sync. You might need to run `make check-kaitai-struct-files`
+    and commit the resulting diff.' ; false)

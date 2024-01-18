@@ -315,6 +315,15 @@ let changeset_octez_docs =
     ".gitlab-ci.yml";
   ]
 
+let changeset_kaitai_e2e_files =
+  [
+    "images/**/*";
+    "src/**/*";
+    "contrib/*kaitai*/**/*";
+    ".gitlab/**/*";
+    ".gitlab-ci.yml";
+  ]
+
 (* Dummy job.
 
    This fixes the "configuration must contain at least one
@@ -1789,6 +1798,24 @@ let _job_oc_misc_checks_before_merging : tezos_job =
 let _job_oc_misc_checks_schedule_extended_test =
   job_oc_misc_checks ~__POS__ ~check_licenses:false ()
   |> job_external ~filename_suffix:"schedule_extended_test"
+
+(* check that ksy files are still up-to-date with octez *)
+let _job_kaitai_checks : tezos_job =
+  job
+    ~__POS__
+    ~name:"kaitai_checks"
+    ~image:Images.runtime_build_dependencies
+    ~stage:Stages.test
+    ~dependencies:(Dependent [Optional job_trigger])
+    ~rules:[job_rule ~changes:changeset_kaitai_e2e_files ()]
+    ~before_script:(before_script ~source_version:true ~eval_opam:true [])
+    [
+      "make -C ${CI_PROJECT_DIR} check-kaitai-struct-files || (echo 'Octez \
+       encodings and Kaitai files seem to be out of sync. You might need to \
+       run `make check-kaitai-struct-files` and commit the resulting diff.' ; \
+       false)";
+    ]
+  |> job_external
 
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
