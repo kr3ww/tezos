@@ -122,7 +122,7 @@ fn sbi_tezos_meta_address(emu: &mut Emulator, meta: &RollupMetadata) -> SBIResul
 /// Produce a Ed25519 signature.
 fn sbi_tezos_ed25519_sign(emu: &mut Emulator) -> SBIResult {
     let sk_addr = read_physical_address(emu, A0)?;
-    let sk_bytes = read_memory(emu, sk_addr, 64)?;
+    let sk_bytes = read_memory(emu, sk_addr, 32)?;
 
     let msg_addr = read_physical_address(emu, A1)?;
     let msg_len = emu.cpu.xregs.read(A2);
