@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "cafd2e95b44418ce322bf382b5e07535e414db90",
-  "head": "d7268ae67b69af349867d74017e447c3a7c8182d",
+  "prev": "66a2fc86584c8a45186a1fb5391ee29c216dc206",
+  "head": "42b4b055afdfc89b77693835d95b2314b099eebc",
   "applied": [
     "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
@@ -30,7 +30,7 @@
       "oid": "6a2433e56dc90b9889029b57d8e97d413ea3a1df"
     },
     "etherlink-base-fee": {
-      "oid": "d7268ae67b69af349867d74017e447c3a7c8182d"
+      "oid": "42b4b055afdfc89b77693835d95b2314b099eebc"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
