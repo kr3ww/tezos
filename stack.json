@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "a743bf6ea4a891c2b6772dc6889cfe519ca4bde7",
-  "head": "a22575bc74581f446b58e1ec9f482dac2f01ff1e",
+  "prev": "4442663841095448ad8c63b20c50de574cfcc9cf",
+  "head": "5b2cd6d1b0e73034b172fac4dad34dde16d7751c",
   "applied": [
-    "host-crypto"
+    "host-crypto",
+    "mut-state"
   ],
   "unapplied": [
-    "mut-state",
     "format-cargo",
     "jstz-demo"
   ],
@@ -22,7 +22,7 @@
       "oid": "c3b080402bea645684004ec6d92c941c4f5b9f63"
     },
     "mut-state": {
-      "oid": "b4684a1c2554546bd942197adaf190ae9b981b7e"
+      "oid": "5b2cd6d1b0e73034b172fac4dad34dde16d7751c"
     }
   }
 }
