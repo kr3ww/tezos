@@ -1,0 +1,6 @@
+Bottom: 7aa9db1e4bbab7822a1c13fd5100ed813d8357cb
+Top:    7aa9db1e4bbab7822a1c13fd5100ed813d8357cb
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-01-19 11:31:58 +0000
+
+Kernel/EVM: passthrough fees in BlockConstants/TxCommon
