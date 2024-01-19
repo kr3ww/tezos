@@ -27,6 +27,7 @@ use storage::{
     STORAGE_VERSION, STORAGE_VERSION_PATH,
 };
 use tezos_crypto_rs::hash::ContractKt1Hash;
+use tezos_ethereum::block::BlockFees;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_entrypoint::kernel_entry;
@@ -112,13 +113,13 @@ fn produce_and_upgrade<Host: KernelRuntime>(
     host: &mut Host,
     kernel_upgrade: KernelUpgrade,
     chain_id: U256,
-    base_fee_per_gas: U256,
+    block_fees: BlockFees,
 ) -> Result<(), anyhow::Error> {
     // Since a kernel upgrade was detected, in case an error is thrown
     // by the block production, we exceptionally "recover" from it and
     // still process the kernel upgrade.
     // In case of a reboot request, the upgrade is delayed.
-    match block::produce(host, chain_id, base_fee_per_gas) {
+    match block::produce(host, chain_id, block_fees) {
         Ok(ComputationResult::RebootNeeded) => Ok(()),
         Err(e) => {
             log!(
@@ -135,13 +136,13 @@ fn produce_and_upgrade<Host: KernelRuntime>(
 pub fn stage_two<Host: KernelRuntime>(
     host: &mut Host,
     chain_id: U256,
-    base_fee_per_gas: U256,
+    block_fees: BlockFees,
 ) -> Result<(), anyhow::Error> {
     log!(host, Info, "Entering stage two.");
     if let Some(kernel_upgrade) = upgrade::read_kernel_upgrade(host)? {
-        produce_and_upgrade(host, kernel_upgrade, chain_id, base_fee_per_gas)
+        produce_and_upgrade(host, kernel_upgrade, chain_id, block_fees)
     } else {
-        block::produce(host, chain_id, base_fee_per_gas).map(|_| ())
+        block::produce(host, chain_id, block_fees).map(|_| ())
     }
 }
 
@@ -188,15 +189,17 @@ fn retrieve_chain_id<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
         }
     }
 }
-fn retrieve_base_fee_per_gas<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
-    match read_base_fee_per_gas(host) {
-        Ok(base_fee_per_gas) => Ok(base_fee_per_gas),
+fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Error> {
+    let base_fee_per_gas = match read_base_fee_per_gas(host) {
+        Ok(base_fee_per_gas) => base_fee_per_gas,
         Err(_) => {
             let base_fee_per_gas = U256::from(BASE_FEE_PER_GAS);
             store_base_fee_per_gas(host, base_fee_per_gas)?;
-            Ok(base_fee_per_gas)
+            base_fee_per_gas
         }
-    }
+    };
+
+    Ok(BlockFees::new(base_fee_per_gas))
 }
 
 fn fetch_configuration<Host: Runtime>(host: &mut Host) -> anyhow::Result<Configuration> {
@@ -257,7 +260,6 @@ pub fn main<Host: KernelRuntime>(host: &mut Host) -> Result<(), anyhow::Error> {
     let ticketer = read_ticketer(host);
     let admin = read_admin(host);
     let mut configuration = fetch_configuration(host)?;
-    let base_fee_per_gas = retrieve_base_fee_per_gas(host)?;
 
     // Run the stage one, this is a no-op if the inbox was already consumed
     // by another kernel run. This ensures that if the migration does not
@@ -273,7 +275,8 @@ pub fn main<Host: KernelRuntime>(host: &mut Host) -> Result<(), anyhow::Error> {
     .context("Failed during stage 1")?;
 
     // Start processing blueprints
-    stage_two(host, chain_id, base_fee_per_gas).context("Failed during stage 2")
+    let block_fees = retrieve_block_fees(host)?;
+    stage_two(host, chain_id, block_fees).context("Failed during stage 2")
 }
 
 const EVM_PATH: RefPath = RefPath::assert_from(b"/evm");
@@ -368,6 +371,7 @@ mod tests {
     use evm_execution::account_storage::{self, EthereumAccountStorage};
     use primitive_types::{H160, U256};
     use tezos_ethereum::{
+        block::BlockFees,
         transaction::{TransactionHash, TransactionType},
         tx_common::EthereumTransactionCommon,
     };
@@ -380,6 +384,10 @@ mod tests {
     const DUMMY_CHAIN_ID: U256 = U256::one();
     const DUMMY_BASE_FEE_PER_GAS: u64 = 21000u64;
     const TOO_MANY_TRANSACTIONS: u64 = 500;
+
+    fn dummy_block_fees() -> BlockFees {
+        BlockFees::new(U256::from(DUMMY_BASE_FEE_PER_GAS))
+    }
 
     fn set_balance<Host: KernelRuntime>(
         host: &mut Host,
@@ -517,7 +525,7 @@ mod tests {
             .expect("Should be able to store kernel upgrade");
 
         // If the upgrade is started, it should raise an error
-        stage_two(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        stage_two(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("Should have produced");
 
         // test there is a new block
