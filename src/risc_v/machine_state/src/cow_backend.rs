@@ -8,8 +8,6 @@ use std::{
     ptr::null_mut, time::SystemTime,
 };
 
-pub struct CowArray {}
-
 struct Rng {
     state: RandomState,
     acc: u64,
@@ -30,10 +28,37 @@ impl Rng {
     }
 }
 
+macro_rules! time {
+    ($name:expr, $code:block) => {{
+        let t = std::time::SystemTime::now();
+        let r = { $code };
+        eprintln!("> '{}' took {:?}", $name, t.elapsed().unwrap());
+        r
+    }};
+}
+
 unsafe fn foo() -> Result<(), Box<dyn Error>> {
     let mut rng = Rng::new(1337);
 
-    // let region =
+    const SIZE: usize = 4 * 1024 * 1024 * 1024;
+
+    let mut region = vec![0u8; SIZE];
+
+    time!("fill region", {
+        for ptr in
+            std::slice::from_raw_parts_mut(region.as_mut_ptr().cast::<u64>(), region.len() / 8)
+        {
+            *ptr = rng.next();
+        }
+    });
+
+    let cloned = time!("clone region", { region.clone() });
+
+    time!("verify clone", {
+        for (l, r) in std::iter::zip(region.iter(), cloned.iter()) {
+            assert_eq!(l, r);
+        }
+    });
 
     Ok(())
 }
