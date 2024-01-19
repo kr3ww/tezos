@@ -93,9 +93,7 @@ let check_tx_gas_for_base_fee ~base_fee ~gas_price ~gas_used =
   (* integer division truncates - so we make sure to take ceil(a/b) not floor(a/b).
      otherwise we'd end up with very slightly less gas than needed to cover the
      base fee. *)
-  let actual_gas_for_base_fee =
-    Wei.(((base_fee + Wei.to_wei_z gas_price) / gas_price) - one)
-  in
+  let actual_gas_for_base_fee = Wei.cdiv base_fee gas_price in
   Check.((actual_gas_for_base_fee = Wei.to_wei_z gas_for_base_fee) Wei.typ)
     ~error_msg:"Unexpected base fee"
 
