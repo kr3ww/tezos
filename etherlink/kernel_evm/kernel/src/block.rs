@@ -24,7 +24,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_host::runtime::Runtime;
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
 
-use tezos_ethereum::block::BlockConstants;
+use tezos_ethereum::block::{BlockConstants, BlockFees};
 
 /// Struct used to allow the compiler to check that the tick counter value is
 /// correctly moved and updated. Copy and Clone should NOT be derived.
@@ -183,10 +183,8 @@ fn compute_bip<Host: KernelRuntime>(
                 .context("Failed to finalize the block in progress")?;
             *current_block_number = new_block.number + 1;
             *current_block_parent_hash = new_block.hash;
-            *current_constants = new_block.constants(
-                current_constants.chain_id,
-                current_constants.base_fee_per_gas,
-            );
+            *current_constants = new_block
+                .constants(current_constants.chain_id, current_constants.block_fees);
             // Drop the processed blueprint from the storage
             drop_head_blueprint(host)?
         }
@@ -197,12 +195,12 @@ fn compute_bip<Host: KernelRuntime>(
 pub fn produce<Host: KernelRuntime>(
     host: &mut Host,
     chain_id: U256,
-    base_fee_per_gas: U256,
+    block_fees: BlockFees,
 ) -> Result<ComputationResult, anyhow::Error> {
     let (mut current_constants, mut current_block_number, mut current_block_parent_hash) =
         match storage::read_current_block(host) {
             Ok(block) => (
-                block.constants(chain_id, base_fee_per_gas),
+                block.constants(chain_id, block_fees),
                 block.number + 1,
                 block.hash,
             ),
@@ -210,7 +208,7 @@ pub fn produce<Host: KernelRuntime>(
                 let timestamp = current_timestamp(host);
                 let timestamp = U256::from(timestamp.as_u64());
                 (
-                    BlockConstants::first_block(timestamp, chain_id, base_fee_per_gas),
+                    BlockConstants::first_block(timestamp, chain_id, block_fees),
                     U256::zero(),
                     H256::from_slice(&hex::decode("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff").unwrap()),
                 )
@@ -286,7 +284,7 @@ mod tests {
     use crate::storage::{init_blocks_index, init_transaction_hashes_index};
     use crate::storage::{read_transaction_receipt, read_transaction_receipt_status};
     use crate::tick_model;
-    use crate::{retrieve_base_fee_per_gas, retrieve_chain_id};
+    use crate::{retrieve_block_fees, retrieve_chain_id};
     use evm_execution::account_storage::{
         account_path, init_account_storage, EthereumAccountStorage,
     };
@@ -354,6 +352,10 @@ mod tests {
 
     const DUMMY_CHAIN_ID: U256 = U256::one();
     const DUMMY_BASE_FEE_PER_GAS: u64 = 21000u64;
+
+    fn dummy_block_fees() -> BlockFees {
+        BlockFees::new(U256::from(DUMMY_BASE_FEE_PER_GAS))
+    }
 
     fn dummy_eth_gen_transaction(
         nonce: U256,
@@ -486,7 +488,7 @@ mod tests {
             U256::from(10000000000000000000u64),
         );
 
-        produce(host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
     }
 
@@ -527,7 +529,7 @@ mod tests {
             &sender,
             U256::from(30000u64),
         );
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
 
         assert!(
@@ -565,7 +567,7 @@ mod tests {
             U256::from(5000000000000000u64),
         );
 
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
 
         let status = read_transaction_receipt_status(&mut host, &tx_hash)
@@ -606,7 +608,7 @@ mod tests {
             U256::from(5000000000000000u64),
         );
 
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
         let receipt = read_transaction_receipt(&mut host, &tx_hash)
             .expect("should have found receipt");
@@ -679,7 +681,7 @@ mod tests {
             U256::from(10000000000000000000u64),
         );
 
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
 
         let dest_address =
@@ -726,7 +728,7 @@ mod tests {
             U256::from(10000000000000000000u64),
         );
 
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
         let receipt0 = read_transaction_receipt(&mut host, &tx_hash_0)
             .expect("should have found receipt");
@@ -788,7 +790,7 @@ mod tests {
             U256::from(10000000000000000000u64),
         );
 
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
 
         let dest_address =
@@ -831,7 +833,7 @@ mod tests {
             &sender,
             U256::from(5000000000000000u64),
         );
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
 
         let indexed_accounts_after_produce = accounts_index.length(&host).unwrap();
@@ -865,13 +867,13 @@ mod tests {
         let transactions = vec![tx];
         store_blueprints(&mut host, vec![blueprint(transactions.clone())]);
 
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
 
         let indexed_accounts = accounts_index.length(&host).unwrap();
         // Next blueprint
         store_blueprints(&mut host, vec![blueprint(transactions)]);
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
 
         let indexed_accounts_after_second_produce = accounts_index.length(&host).unwrap();
@@ -917,7 +919,7 @@ mod tests {
             &sender,
             U256::from(10000000000000000000u64),
         );
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
 
         let new_number_of_blocks_indexed = blocks_index.length(&host).unwrap();
@@ -954,17 +956,10 @@ mod tests {
         let timestamp = current_timestamp(host);
         let timestamp = U256::from(timestamp.as_u64());
         let chain_id = retrieve_chain_id(host);
-        let base_fee_per_gas = retrieve_base_fee_per_gas(host);
+        let block_fees = retrieve_block_fees(host);
         assert!(chain_id.is_ok(), "chain_id should be defined");
-        assert!(
-            base_fee_per_gas.is_ok(),
-            "base_fee_per_gas should be defined"
-        );
-        BlockConstants::first_block(
-            timestamp,
-            chain_id.unwrap(),
-            base_fee_per_gas.unwrap(),
-        )
+        assert!(block_fees.is_ok(), "block_fees should be defined");
+        BlockConstants::first_block(timestamp, chain_id.unwrap(), block_fees.unwrap())
     }
 
     #[test]
@@ -1076,7 +1071,7 @@ mod tests {
         store_blueprints(&mut host, vec![blueprint(vec![transaction])]);
 
         // Apply the transaction
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
         assert!(
             read_transaction_receipt(&mut host, &tx_hash).is_err(),
@@ -1121,21 +1116,21 @@ mod tests {
         // first block should be 0
         let blueprint = almost_empty_blueprint();
         store_inbox_blueprint(&mut host, blueprint).expect("Should store a blueprint");
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("Empty block should have been produced");
         check_current_block_number(&mut host, 0);
 
         // second block
         let blueprint = almost_empty_blueprint();
         store_inbox_blueprint(&mut host, blueprint).expect("Should store a blueprint");
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("Empty block should have been produced");
         check_current_block_number(&mut host, 1);
 
         // third block
         let blueprint = almost_empty_blueprint();
         store_inbox_blueprint(&mut host, blueprint).expect("Should store a blueprint");
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("Empty block should have been produced");
         check_current_block_number(&mut host, 2);
     }
@@ -1232,7 +1227,7 @@ mod tests {
 
         host.reboot_left().expect("should be some reboot left");
 
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("Should have produced");
 
         // test no new block
@@ -1284,7 +1279,7 @@ mod tests {
 
         store_blueprints(&mut host, proposals);
 
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("Should have produced");
 
         // test no new block
@@ -1368,7 +1363,7 @@ mod tests {
             U256::from(500000000000000000u64),
         );
 
-        produce(&mut host, DUMMY_CHAIN_ID, DUMMY_BASE_FEE_PER_GAS.into())
+        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
 
         // See address at https://www.multicall3.com/ on in the github repository linked above
