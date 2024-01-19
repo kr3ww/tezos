@@ -48,7 +48,7 @@ pub fn entry(host: &mut impl Runtime) {
 
         let data = "Hello World".as_bytes();
 
-        let sig = sbi_crypto::ed25519_sign(&secret_key, data).unwrap();
+        let sig = sbi_crypto::ed25519_sign(&secret_key, data);
         debug_msg!(host, "Signature is {sig:?}\n");
 
         assert!(sbi_crypto::ed25519_verify(&public_key, &sig, data));

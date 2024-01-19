@@ -2,6 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
+// Allow dead code because I don't want to delete or add these register shortcuts
+// everytime I change code elsewhere.
+#![allow(dead_code)]
+
 // Named register mapping, named after RISC-V Spec ABI
 // E.g. a7 => x17
 pub const A0: u64 = 10;

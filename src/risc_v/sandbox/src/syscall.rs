@@ -6,7 +6,7 @@
 //!   - https://www.scs.stanford.edu/~zyedidia/docs/riscv/riscv-sbi.pdf
 
 use crate::inbox::Inbox;
-use crate::rv::{A0, A1, A2, A3, A4, A5, A6, A7};
+use crate::rv::{A0, A1, A2, A3, A6, A7};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use kernel_loader::Memory;
 use rvemu::cpu::{AccessType, BYTE};
@@ -122,24 +122,18 @@ fn sbi_tezos_meta_address(emu: &mut Emulator, meta: &RollupMetadata) -> SBIResul
 /// Produce a Ed25519 signature.
 fn sbi_tezos_ed25519_sign(emu: &mut Emulator) -> SBIResult {
     let sk_addr = read_physical_address(emu, A0)?;
-    let sk_len = emu.cpu.xregs.read(A1);
-    let sk_bytes = read_memory(emu, sk_addr, sk_len)?;
+    let sk_bytes = read_memory(emu, sk_addr, 64)?;
 
-    let msg_addr = read_physical_address(emu, A2)?;
-    let msg_len = emu.cpu.xregs.read(A3);
+    let msg_addr = read_physical_address(emu, A1)?;
+    let msg_len = emu.cpu.xregs.read(A2);
     let msg_bytes = read_memory(emu, msg_addr, msg_len)?;
 
     let sk = SigningKey::try_from(sk_bytes.as_slice())?;
     let sig = sk.sign(msg_bytes.as_slice());
     let sig_bytes = sig.to_bytes();
 
-    let sig_addr = read_physical_address(emu, A4)?;
-    let sig_max_len = emu.cpu.xregs.read(A5);
-    let sig_len = sig_max_len.max(sig_bytes.len() as u64);
-
-    let sig_out = &sig_bytes[..sig_len as usize];
-    emu.cpu.bus.write_bytes(sig_addr, sig_out)?;
-    emu.cpu.xregs.write(A0, sig_len as u64);
+    let sig_addr = read_physical_address(emu, A3)?;
+    emu.cpu.bus.write_bytes(sig_addr, &sig_bytes)?;
 
     Ok(())
 }
@@ -147,15 +141,13 @@ fn sbi_tezos_ed25519_sign(emu: &mut Emulator) -> SBIResult {
 /// Verify a Ed25519 signature.
 fn sbi_tezos_ed25519_verify(emu: &mut Emulator) -> SBIResult {
     let pk_addr = read_physical_address(emu, A0)?;
-    let pk_len = emu.cpu.xregs.read(A1);
-    let pk_bytes = read_memory(emu, pk_addr, pk_len)?;
+    let pk_bytes = read_memory(emu, pk_addr, 32)?;
 
-    let sig_addr = read_physical_address(emu, A2)?;
-    let sig_len = emu.cpu.xregs.read(A3);
-    let sig_bytes = read_memory(emu, sig_addr, sig_len)?;
+    let sig_addr = read_physical_address(emu, A1)?;
+    let sig_bytes = read_memory(emu, sig_addr, 64)?;
 
-    let msg_addr = read_physical_address(emu, A4)?;
-    let msg_len = emu.cpu.xregs.read(A5);
+    let msg_addr = read_physical_address(emu, A2)?;
+    let msg_len = emu.cpu.xregs.read(A3);
     let msg_bytes = read_memory(emu, msg_addr, msg_len)?;
 
     let pk = VerifyingKey::try_from(pk_bytes.as_slice())?;
