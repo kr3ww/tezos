@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "c7359c57330173ad00c50087c30709f9b756a0d3",
-  "head": "30b048212c006b917143e694f288fc53a9b65869",
+  "prev": "7642892b4cb142d72b130cdadb393c7625cad061",
+  "head": "72a6ef4b505a694aebe75ee1b2f2a35813a6ad2d",
   "applied": [
-    "tezt-eth-base-fee"
+    "tezt-eth-base-fee",
+    "eth-encapsulate-gas-limit-logic"
   ],
   "unapplied": [
-    "eth-encapsulate-gas-limit-logic",
     "etherlink-base-fee",
     "evm-storage-no-alloc",
     "eth-cli",
@@ -24,7 +24,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-encapsulate-gas-limit-logic": {
-      "oid": "b2836292afc24755025c7b1aca81fe34a9c7e117"
+      "oid": "72a6ef4b505a694aebe75ee1b2f2a35813a6ad2d"
     },
     "etherlink-base-fee": {
       "oid": "b7d06d51c84e6293c688e7786d53d0a3e4929c81"
