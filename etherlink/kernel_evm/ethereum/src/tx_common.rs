@@ -575,7 +575,7 @@ impl EthereumTransactionCommon {
     /// in order to pay for the *base fee* and *data availability fee*.
     ///
     /// The user pre-pays this (alongside base fee & data availability fee) prior to execution.
-    //// If execution does not use all of the execution gas limit, they will be partially refunded.
+    /// If execution does not use all of the execution gas limit, they will be partially refunded.
     pub fn execution_gas_limit(&self) -> u64 {
         self.gas_limit
     }
