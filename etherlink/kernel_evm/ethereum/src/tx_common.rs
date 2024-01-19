@@ -574,7 +574,8 @@ impl EthereumTransactionCommon {
     /// This is strictly lower than the gas limit set by the user, as additional gas is required
     /// in order to pay for the *base fee* and *data availability fee*.
     ///
-    /// This is paid up-front, before any computation is done and may not be increased later.
+    /// The user pre-pays this (alongside base fee & data availability fee) prior to execution.
+    //// If execution does not use all of the execution gas limit, they will be partially refunded.
     pub fn execution_gas_limit(&self) -> u64 {
         self.gas_limit
     }
