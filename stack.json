@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "84a6b32ac1ccb4aac43aec30c29aa7547e0ca370",
-  "head": "6a2433e56dc90b9889029b57d8e97d413ea3a1df",
+  "prev": "cafd2e95b44418ce322bf382b5e07535e414db90",
+  "head": "d7268ae67b69af349867d74017e447c3a7c8182d",
   "applied": [
     "eth-encapsulate-gas-limit-logic",
-    "eth-fee-passthrough"
+    "eth-fee-passthrough",
+    "etherlink-base-fee"
   ],
   "unapplied": [
-    "etherlink-base-fee",
     "evm-storage-no-alloc",
     "eth-cli",
     "sdk-outbox-queue",
@@ -30,7 +30,7 @@
       "oid": "6a2433e56dc90b9889029b57d8e97d413ea3a1df"
     },
     "etherlink-base-fee": {
-      "oid": "58bfb0651926b9529fe40a243678ff043ed7acb0"
+      "oid": "d7268ae67b69af349867d74017e447c3a7c8182d"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
