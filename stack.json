@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "37f7446a8adea9eef0b227a4c58ed843ac02dafd",
-  "head": "e18410b56d4a1a151924f7c0e286b77345f3c8ef",
+  "prev": "94dd0689af62944d89de91c16fa088a3bb3f50ba",
+  "head": "d6c5533dc16233a10a6e7dc4aa683f1e5cf28282",
   "applied": [
-    "eth-encapsulate-gas-limit-logic",
-    "etherlink-base-fee"
+    "eth-encapsulate-gas-limit-logic"
   ],
   "unapplied": [
+    "etherlink-base-fee",
     "evm-storage-no-alloc",
     "eth-cli",
     "sdk-outbox-queue",
