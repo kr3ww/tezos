@@ -1,9 +1,8 @@
 {
   "version": 5,
-  "prev": "428f8bb0f01dabf20de91bfa46a494524931d7b3",
+  "prev": "451e970dde621049ab24ebde748a4f7ca6e99661",
   "head": "1e52fe982deafe873c3d495c7759e7021ea0cee7",
   "applied": [
-    "tezt-eth-base-fee",
     "eth-encapsulate-gas-limit-logic",
     "etherlink-base-fee"
   ],
@@ -49,9 +48,6 @@
     },
     "sdk-path-not-found": {
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
-    },
-    "tezt-eth-base-fee": {
-      "oid": "30b048212c006b917143e694f288fc53a9b65869"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"

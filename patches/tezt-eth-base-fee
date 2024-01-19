@@ -1,8 +1,0 @@
-Bottom: 15948a643097d60123af177141dcd82e7771ed51
-Top:    4f34576336d857d70bbccebf72c8c9da0303361a
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-01-19 09:27:30 +0000
-
-Tezt/EVM: initialise base_fee to zero by default
-
-We set base_fee to zero, in the installer, such that regression outputs on expected balances are not changed.
