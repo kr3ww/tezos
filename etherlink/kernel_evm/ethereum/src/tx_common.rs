@@ -116,7 +116,6 @@ pub struct EthereumTransactionCommon {
 
 impl EthereumTransactionCommon {
     #[allow(clippy::too_many_arguments)]
-    #[cfg(test)]
     pub fn new(
         type_: TransactionType,
         chain_id: Option<U256>,
