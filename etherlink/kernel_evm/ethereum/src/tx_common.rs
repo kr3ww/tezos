@@ -19,6 +19,7 @@ use thiserror::Error;
 
 use crate::{
     access_list::AccessList,
+    block::BlockFees,
     rlp_helpers::{
         append_h256, append_option, append_vec, decode_field, decode_field_h256,
         decode_list, decode_option, next,
@@ -576,8 +577,20 @@ impl EthereumTransactionCommon {
     ///
     /// The user pre-pays this (alongside base fee & data availability fee) prior to execution.
     /// If execution does not use all of the execution gas limit, they will be partially refunded.
-    pub fn execution_gas_limit(&self) -> u64 {
-        self.gas_limit
+    pub fn execution_gas_limit(&self, fees: &BlockFees) -> Result<u64, anyhow::Error> {
+        let effective_gas_price = self.effective_gas_price(fees.base_fee_per_gas())?;
+        let (mut gas_for_fees, unpaid_fees) = fees.base_fee().div_mod(effective_gas_price);
+
+        if unpaid_fees != U256::zero() {
+            gas_for_fees += U256::one();
+        }
+
+        if gas_for_fees > U256::from(u64::MAX) {
+            return Err(anyhow::anyhow!("Gas for fees larger than u64::MAX"));
+        }
+
+        self.gas_limit.checked_sub(gas_for_fees.as_u64())
+            .ok_or(anyhow::anyhow!("Gas for fees larger than gas limit"))
     }
 }
 
