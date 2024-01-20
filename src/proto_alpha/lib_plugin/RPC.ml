@@ -3151,7 +3151,7 @@ module Dal = struct
       S.dal_confirmed_slot_headers_history
       (fun ctxt () () ->
         if (Constants.parametric ctxt).dal.feature_enable then
-          let+ result = Dal.Slots_storage.get_slot_headers_history ctxt in
+          let+ result = Dal_services.slot_headers_history ctxt in
           Option.some result
         else return_none)
 
