@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "8eed0db2ed48a6b40e78fcde88e19e0ce9a2cd4a",
-  "head": "c049da651a216a15315cac4e36d267dac12b17be",
-  "applied": [],
+  "prev": "10cb782f6a6dd3e5a2dad8357d76c3a6a088e025",
+  "head": "48f051110b8212874be57bc9831b11ebd6227fa7",
+  "applied": [
+    "sdk-outbox-queue"
+  ],
   "unapplied": [
-    "sdk-outbox-queue",
     "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
     "etherlink-base-fee",
@@ -44,7 +45,7 @@
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
     },
     "sdk-outbox-queue": {
-      "oid": "0698f30514d753a46a94771ab83ec4f90d84b667"
+      "oid": "48f051110b8212874be57bc9831b11ebd6227fa7"
     },
     "sdk-patch-tezedge": {
       "oid": "185fa5795b559802698d7943b46d9b4daa5fed6b"
