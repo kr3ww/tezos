@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#![feature(portable_simd)]
 #![deny(rustdoc::broken_intra_doc_links)]
 
 pub mod backend;

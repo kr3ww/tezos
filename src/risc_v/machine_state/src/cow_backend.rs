@@ -4,7 +4,11 @@
 
 #[cfg(test)]
 mod tests {
+    use core::slice;
     use std::{collections::hash_map::RandomState, error::Error, hash::BuildHasher};
+
+    use blake2b_simd::{many::HashManyJob, Params};
+    use proptest::collection::HashMapStrategy;
 
     struct Rng {
         state: RandomState,
@@ -35,26 +39,22 @@ mod tests {
         }};
     }
 
+    struct ChunkedVector {}
+
+    impl ChunkedVector {
+        fn new(len: usize) -> Self {
+            memmap2::MmapRaw
+            Self {}
+        }  q
+    }
+
     unsafe fn foo() -> Result<(), Box<dyn Error>> {
-        let mut rng = Rng::new(1337);
+        let mut rng = Rng::new(1237);
+        let mut data = vec![0u8; 4 * 1024 * 1024 * 1024];
 
-        const SIZE: usize = 4 * 1024 * 1024 * 1024;
-
-        let mut region = vec![0u8; SIZE];
-
-        time!("fill region", {
-            for ptr in
-                std::slice::from_raw_parts_mut(region.as_mut_ptr().cast::<u64>(), region.len() / 8)
-            {
-                *ptr = rng.next();
-            }
-        });
-
-        let cloned = time!("clone region", { region.clone() });
-
-        time!("verify clone", {
-            for (l, r) in std::iter::zip(region.iter(), cloned.iter()) {
-                assert_eq!(l, r);
+        time!("randomise", {
+            for i in slice::from_raw_parts_mut(data.as_mut_ptr().cast::<u64>(), data.len() / 8) {
+                *i = rng.next();
             }
         });
 
