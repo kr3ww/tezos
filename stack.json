@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "120086c9b13b73867291d8244720d5d0c6e6028b",
-  "head": "0698f30514d753a46a94771ab83ec4f90d84b667",
-  "applied": [
-    "sdk-outbox-queue"
-  ],
+  "prev": "12187c91e4edf655afe5d25892628ec4861edf19",
+  "head": "ce915078e5fba3c4f1195d04441eeb3df4cf7f4d",
+  "applied": [],
   "unapplied": [
+    "sdk-outbox-queue",
     "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
     "etherlink-base-fee",
