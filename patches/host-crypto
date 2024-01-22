@@ -1,6 +1,0 @@
-Bottom: 06e949fdf6f2e33bbbbf9911982837a4b0f5fd64
-Top:    06e949fdf6f2e33bbbbf9911982837a4b0f5fd64
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-22 22:12:27 +0000
-
-RISC-V: Add cryptographic host functions
