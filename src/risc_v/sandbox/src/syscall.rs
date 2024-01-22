@@ -123,12 +123,12 @@ fn sbi_tezos_meta_address(emu: &mut Emulator, meta: &RollupMetadata) -> SBIResul
 fn sbi_tezos_ed25519_sign(emu: &mut Emulator) -> SBIResult {
     let sk_addr = read_physical_address(emu, A0)?;
     let sk_bytes = read_memory(emu, sk_addr, 32)?;
+    let sk = SigningKey::try_from(sk_bytes.as_slice())?;
 
     let msg_addr = read_physical_address(emu, A1)?;
     let msg_len = emu.cpu.xregs.read(A2);
     let msg_bytes = read_memory(emu, msg_addr, msg_len)?;
 
-    let sk = SigningKey::try_from(sk_bytes.as_slice())?;
     let sig = sk.sign(msg_bytes.as_slice());
     let sig_bytes = sig.to_bytes();
 
