@@ -213,6 +213,17 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
         log!(host, Debug, "Transaction status: ERROR_CHAINID");
         return Ok(Validity::InvalidChainId);
     }
+
+    // EIP 1559 checks
+    // ensure that the user was willing to at least pay the base fee
+    // and that max is greater than both fees
+    if transaction.max_fee_per_gas < block_constant.base_fee_per_gas()
+        || transaction.max_fee_per_gas < transaction.max_priority_fee_per_gas
+    {
+        log!(host, Debug, "Transaction status: ERROR_MAX_BASE_FEE");
+        return Ok(Validity::InvalidMaxBaseFee);
+    }
+
     // Gas limit is bounded.
     if transaction
         .execution_gas_limit(&block_constant.block_fees)
@@ -252,10 +263,13 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     };
 
     // The sender account balance contains at least the cost.
-    let execution_gas_limit = U256::from(transaction.gas_limit_with_fees());
-    let cost = execution_gas_limit.saturating_mul(effective_gas_price);
+    let total_gas_limit = U256::from(transaction.gas_limit_with_fees());
+    let cost = total_gas_limit.saturating_mul(effective_gas_price);
     // The sender can afford the max gas fee he set, see EIP-1559
-    let max_fee = execution_gas_limit.saturating_mul(transaction.max_fee_per_gas);
+    let max_fee = total_gas_limit.saturating_mul(transaction.max_fee_per_gas);
+
+    println!("caller: {caller:?}, validity: {transaction:?}, max_fee: {max_fee:?}, balance: {balance:?}");
+
     if balance < cost || balance < max_fee {
         log!(host, Debug, "Transaction status: ERROR_PRE_PAY.");
         return Ok(Validity::InvalidPrePay);
@@ -265,16 +279,6 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     if code_exists {
         log!(host, Debug, "Transaction status: ERROR_CODE.");
         return Ok(Validity::InvalidCode);
-    }
-
-    // EIP 1559 checks
-    // ensure that the user was willing to at least pay the base fee
-    // and that max is greater than both fees
-    if transaction.max_fee_per_gas < block_constant.base_fee_per_gas()
-        || transaction.max_fee_per_gas < transaction.max_priority_fee_per_gas
-    {
-        log!(host, Debug, "Transaction status: ERROR_MAX_BASE_FEE");
-        return Ok(Validity::InvalidMaxBaseFee);
     }
 
     Ok(Validity::Valid(caller))
@@ -635,14 +639,14 @@ mod tests {
             .expect("Should have been able to sign")
     }
 
-    fn valid_tx() -> EthereumTransactionCommon {
+    fn valid_tx(gas_limit: u64) -> EthereumTransactionCommon {
         let transaction = EthereumTransactionCommon::new(
             TransactionType::Eip1559,
             Some(CHAIN_ID.into()),
             U256::from(0),
             U256::zero(),
             U256::from(21000),
-            21000_00,
+            gas_limit,
             Some(H160::zero()),
             U256::zero(),
             vec![],
@@ -663,8 +667,10 @@ mod tests {
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
-        let balance = U256::from(21000) * gas_price;
-        let transaction = valid_tx();
+        let fee_gas = block_constants.block_fees.gas_for_fees(gas_price);
+        let balance = (fee_gas + 21000) * gas_price;
+        let gas_limit = 21000 + fee_gas.as_u64();
+        let transaction = valid_tx(gas_limit);
         // fund account
         set_balance(&mut host, &mut evm_account_storage, &address, balance);
 
@@ -693,9 +699,11 @@ mod tests {
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
-        // account doesnt have enough fundes
-        let balance = block_constants.block_fees.base_fee() * gas_price + 1;
-        let transaction = valid_tx();
+        let fee_gas = block_constants.block_fees.gas_for_fees(gas_price);
+        // account doesnt have enough funds for execution
+        let balance = fee_gas * gas_price;
+        let gas_limit = 21000 + fee_gas.as_u64();
+        let transaction = valid_tx(gas_limit);
         // fund account
         set_balance(&mut host, &mut evm_account_storage, &address, balance);
 
@@ -724,8 +732,10 @@ mod tests {
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
-        let balance = U256::from(21000) * gas_price;
-        let mut transaction = valid_tx();
+        let fee_gas = block_constants.block_fees.gas_for_fees(gas_price);
+        let balance = (fee_gas + 21000) * gas_price;
+        let gas_limit = 21000 + fee_gas.as_u64();
+        let mut transaction = valid_tx(gas_limit);
         transaction.signature = None;
         // fund account
         set_balance(&mut host, &mut evm_account_storage, &address, balance);
@@ -755,8 +765,10 @@ mod tests {
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
-        let balance = U256::from(21000) * gas_price;
-        let mut transaction = valid_tx();
+        let fee_gas = block_constants.block_fees.gas_for_fees(gas_price);
+        let balance = (fee_gas + 21000) * gas_price;
+        let gas_limit = 21000 + fee_gas.as_u64();
+        let mut transaction = valid_tx(gas_limit);
         transaction.nonce = U256::from(42);
         transaction = resign(transaction);
 
@@ -789,7 +801,7 @@ mod tests {
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
         let balance = U256::from(21000) * gas_price;
-        let mut transaction = valid_tx();
+        let mut transaction = valid_tx(1);
         transaction.chain_id = Some(U256::from(42));
         transaction = resign(transaction);
 
@@ -821,14 +833,16 @@ mod tests {
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
-        let balance = U256::from(21000) * gas_price;
+        let fee_gas = block_constants.block_fees.gas_for_fees(gas_price);
+        let balance = (fee_gas + 21000) * gas_price;
+        let gas_limit = MAX_TRANSACTION_GAS_LIMIT + fee_gas.as_u64() + 1;
         let mut transaction = EthereumTransactionCommon::new(
             TransactionType::Eip1559,
             Some(CHAIN_ID.into()),
             U256::from(0),
             U256::zero(),
             U256::from(21000),
-            MAX_TRANSACTION_GAS_LIMIT + 1,
+            gas_limit,
             Some(H160::zero()),
             U256::zero(),
             vec![],
@@ -867,9 +881,13 @@ mod tests {
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
         let balance = U256::from(21000) * gas_price;
-        let mut transaction = valid_tx();
+        let max_gas_price = U256::one();
+        let fee_gas = block_constants.block_fees.gas_for_fees(max_gas_price);
+        // account doesnt have enough funds for execution
+        let gas_limit = 21000 + fee_gas.as_u64();
+        let mut transaction = valid_tx(gas_limit);
         // set a max base fee too low
-        transaction.max_fee_per_gas = U256::from(1);
+        transaction.max_fee_per_gas = max_gas_price;
         transaction = resign(transaction);
 
         // fund account
@@ -901,7 +919,7 @@ mod tests {
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
         let balance = U256::from(21000) * gas_price;
-        let mut transaction = valid_tx();
+        let mut transaction = valid_tx(1);
         // set a max_priority_fee bigger than,
         transaction.max_priority_fee_per_gas = U256::from(22000);
         transaction = resign(transaction);

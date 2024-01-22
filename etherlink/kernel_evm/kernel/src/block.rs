@@ -368,8 +368,8 @@ mod tests {
         s: H256,
     ) -> EthereumTransactionCommon {
         let chain_id = Some(DUMMY_CHAIN_ID);
-        let gas_price = U256::from(40000000u64);
-        let gas_limit = 21000u64;
+        let gas_price = U256::from(42000u64);
+        let gas_limit = 21000u64 + dummy_block_fees().gas_for_fees(gas_price).as_u64();
         let to = address_from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea");
         let value = U256::from(500000000u64);
         let data: Vec<u8> = vec![];
@@ -558,13 +558,14 @@ mod tests {
             host: &mut mock_host,
             internal: &mut internal,
         };
-        crate::storage::store_base_fee(&mut host, U256::zero()).unwrap();
+        let block_fees = dummy_block_fees();
 
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
+        let tx = dummy_eth_transaction_zero();
 
         let valid_tx = Transaction {
             tx_hash,
-            content: Ethereum(dummy_eth_transaction_zero()),
+            content: Ethereum(tx),
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
@@ -578,6 +579,8 @@ mod tests {
             &sender,
             U256::from(5000000000000000u64),
         );
+
+        println!("sender {sender:?}");
 
         produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
             .expect("The block production failed.");
@@ -788,11 +791,16 @@ mod tests {
             host: &mut mock_host,
             internal: &mut internal,
         };
-        crate::storage::store_base_fee(&mut host, U256::zero()).unwrap();
+
+        let tx = dummy_eth_transaction_zero();
+
+        let block_fees = dummy_block_fees();
+        let gas_price = tx.effective_gas_price(block_fees.base_fee_per_gas()).unwrap();
+        let fees = gas_price * tx.gas_limit_with_fees();
 
         let tx = Transaction {
             tx_hash: [0; TRANSACTION_HASH_SIZE],
-            content: Ethereum(dummy_eth_transaction_zero()),
+            content: Ethereum(tx),
         };
 
         let transactions = vec![tx.clone(), tx];
@@ -807,7 +815,7 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &sender,
-            U256::from(10000000000000000000u64),
+            U256::from(10000000000000000000u64) + fees,
         );
 
         produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
@@ -832,7 +840,7 @@ mod tests {
             host: &mut mock_host,
             internal: &mut internal,
         };
-        crate::storage::store_base_fee(&mut host, U256::zero()).unwrap();
+        let block_fees = dummy_block_fees();
 
         let accounts_index = init_account_index().unwrap();
 
@@ -854,7 +862,7 @@ mod tests {
             &sender,
             U256::from(5000000000000000u64),
         );
-        produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
+        produce(&mut host, DUMMY_CHAIN_ID, block_fees)
             .expect("The block production failed.");
 
         let indexed_accounts_after_produce = accounts_index.length(&host).unwrap();
@@ -1085,7 +1093,8 @@ mod tests {
         // Ensures the caller has enough balance to pay for the fees, but not
         // the transaction itself, otherwise the transaction will not even be
         // taken into account.
-        let fees = U256::from(21000) * tx.execution_gas_limit(&fees).unwrap();
+        let gas_price = tx.effective_gas_price(fees.base_fee_per_gas()).unwrap();
+        let fees = gas_price * tx.execution_gas_limit(&fees).unwrap();
         set_balance(&mut host, &mut evm_account_storage, &caller, fees);
 
         // Prepare a invalid transaction, i.e. with not enough funds.
