@@ -130,7 +130,7 @@ fn sbi_tezos_ed25519_sign(emu: &mut Emulator) -> SBIResult {
     let msg_bytes = read_memory(emu, msg_addr, msg_len)?;
 
     let sig = sk.sign(msg_bytes.as_slice());
-    let sig_bytes = sig.to_bytes();
+    let sig_bytes: [u8; 64] = sig.to_bytes();
 
     let sig_addr = read_physical_address(emu, A3)?;
     emu.cpu.bus.write_bytes(sig_addr, &sig_bytes)?;
