@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-use tezos_ethereum::transaction::IndexedLog;
 use tezos_ethereum::block::BlockFees;
+use tezos_ethereum::transaction::IndexedLog;
 
 use crate::inbox::Transaction;
 
@@ -109,7 +109,10 @@ pub mod constants {
     pub const TRANSFERT_OBJ_SIZE: u64 = 347;
 }
 
-fn estimate_ticks_for_transaction(transaction: &Transaction, fees: &BlockFees) -> Result<u64, anyhow::Error> {
+fn estimate_ticks_for_transaction(
+    transaction: &Transaction,
+    fees: &BlockFees,
+) -> Result<u64, anyhow::Error> {
     let tx_data_size = transaction.data_size();
     match &transaction.content {
         crate::inbox::TransactionContent::Deposit(_) => Ok(constants::TICKS_FOR_DEPOSIT),
@@ -150,7 +153,11 @@ fn ticks_of_transaction_overhead(tx_data_size: u64) -> u64 {
 }
 
 /// Check that a transaction can fit inside the tick limit
-pub fn estimate_would_overflow(estimated_ticks: u64, transaction: &Transaction, fees: &BlockFees) -> bool {
+pub fn estimate_would_overflow(
+    estimated_ticks: u64,
+    transaction: &Transaction,
+    fees: &BlockFees,
+) -> bool {
     let Ok(ticks) = estimate_ticks_for_transaction(transaction, fees) else {
         return true;
     };

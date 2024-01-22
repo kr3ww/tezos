@@ -352,9 +352,13 @@ mod tests {
 
     const DUMMY_CHAIN_ID: U256 = U256::one();
     const DUMMY_BASE_FEE_PER_GAS: u64 = 21000u64;
+    const DUMMY_BASE_FEE: u64 = 1_000_000u64;
 
     fn dummy_block_fees() -> BlockFees {
-        BlockFees::new(U256::from(DUMMY_BASE_FEE_PER_GAS))
+        BlockFees::new(
+            U256::from(DUMMY_BASE_FEE_PER_GAS),
+            U256::from(DUMMY_BASE_FEE),
+        )
     }
 
     fn dummy_eth_gen_transaction(
@@ -593,17 +597,17 @@ mod tests {
             internal: &mut internal,
         };
         crate::storage::store_base_fee(&mut host, U256::zero()).unwrap();
-        let base_fee = crate::retrieve_base_fee(&mut host).unwrap();
+        let fees = retrieve_block_fees(&mut host).unwrap();
 
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
-        let tx = dummy_eth_transaction_deploy(base_fee);
+        let tx = dummy_eth_transaction_deploy(fees.base_fee());
         assert_eq!(
             H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap(),
             tx.caller().unwrap()
         );
         let valid_tx = Transaction {
             tx_hash,
-            content: Ethereum(dummy_eth_transaction_deploy(base_fee)),
+            content: Ethereum(dummy_eth_transaction_deploy(fees.base_fee())),
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
@@ -615,7 +619,7 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &sender,
-            U256::from(5000000000000000u64) + base_fee,
+            U256::from(5000000000000000u64) + fees.base_fee(),
         );
 
         produce(&mut host, DUMMY_CHAIN_ID, dummy_block_fees())
@@ -1065,6 +1069,7 @@ mod tests {
 
         crate::storage::store_base_fee(&mut host, U256::zero()).unwrap();
         let mut evm_account_storage = init_account_storage().unwrap();
+        let fees = retrieve_block_fees(&mut host).unwrap();
 
         let caller =
             address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9").unwrap();
@@ -1080,7 +1085,7 @@ mod tests {
         // Ensures the caller has enough balance to pay for the fees, but not
         // the transaction itself, otherwise the transaction will not even be
         // taken into account.
-        let fees = U256::from(21000) * tx.execution_gas_limit();
+        let fees = U256::from(21000) * tx.execution_gas_limit(&fees).unwrap();
         set_balance(&mut host, &mut evm_account_storage, &caller, fees);
 
         // Prepare a invalid transaction, i.e. with not enough funds.

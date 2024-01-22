@@ -579,7 +579,8 @@ impl EthereumTransactionCommon {
     /// If execution does not use all of the execution gas limit, they will be partially refunded.
     pub fn execution_gas_limit(&self, fees: &BlockFees) -> Result<u64, anyhow::Error> {
         let effective_gas_price = self.effective_gas_price(fees.base_fee_per_gas())?;
-        let (mut gas_for_fees, unpaid_fees) = fees.base_fee().div_mod(effective_gas_price);
+        let (mut gas_for_fees, unpaid_fees) =
+            fees.base_fee().div_mod(effective_gas_price);
 
         if unpaid_fees != U256::zero() {
             gas_for_fees += U256::one();
@@ -589,8 +590,17 @@ impl EthereumTransactionCommon {
             return Err(anyhow::anyhow!("Gas for fees larger than u64::MAX"));
         }
 
-        self.gas_limit.checked_sub(gas_for_fees.as_u64())
-            .ok_or(anyhow::anyhow!("Gas for fees larger than gas limit"))
+        self.gas_limit
+            .checked_sub(gas_for_fees.as_u64())
+            .ok_or_else(|| anyhow::anyhow!("Gas for fees larger than gas limit"))
+    }
+
+    /// Returns the total gas limit for this transaction, including execution and fees.
+    ///
+    /// If only the limit for _execution_ is needed, see [`execution_gas_limit`].
+    #[inline(always)]
+    pub const fn gas_limit_with_fees(&self) -> u64 {
+        self.gas_limit
     }
 }
 

@@ -27,7 +27,10 @@ pub struct BlockFees {
 impl BlockFees {
     /// Setup fee information for the current block
     pub const fn new(base_fee_per_gas: U256, base_fee: U256) -> Self {
-        Self { base_fee_per_gas, base_fee}
+        Self {
+            base_fee_per_gas,
+            base_fee,
+        }
     }
 
     /// The base fee per gas for doing a transaction within the current block.

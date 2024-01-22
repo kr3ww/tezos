@@ -20,11 +20,11 @@ use evm_execution::Config;
 use migration::MigrationStatus;
 use primitive_types::U256;
 use storage::{
-    read_admin, read_base_fee_per_gas, read_chain_id, read_delayed_transaction_bridge,
-    read_kernel_version, read_last_info_per_level_timestamp,
-    read_last_info_per_level_timestamp_stats, read_ticketer, sequencer, store_base_fee, read_base_fee,
-    store_base_fee_per_gas, store_chain_id, store_kernel_version, store_storage_version,
-    STORAGE_VERSION, STORAGE_VERSION_PATH,
+    read_admin, read_base_fee, read_base_fee_per_gas, read_chain_id,
+    read_delayed_transaction_bridge, read_kernel_version,
+    read_last_info_per_level_timestamp, read_last_info_per_level_timestamp_stats,
+    read_ticketer, sequencer, store_base_fee, store_base_fee_per_gas, store_chain_id,
+    store_kernel_version, store_storage_version, STORAGE_VERSION, STORAGE_VERSION_PATH,
 };
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockFees;
@@ -65,7 +65,7 @@ pub const CHAIN_ID: u32 = 1337;
 pub const BASE_FEE_PER_GAS: u32 = 21_000;
 
 /// Default base fee (flat), applied to every transaction. Set to 0.005 tez.
-pub const BASE_FEE: u64 = 5 * (10^15);
+pub const BASE_FEE: u64 = 5 * (10 ^ 15);
 
 /// The configuration for the EVM execution.
 pub const CONFIG: Config = Config::shanghai();
@@ -395,10 +395,14 @@ mod tests {
 
     const DUMMY_CHAIN_ID: U256 = U256::one();
     const DUMMY_BASE_FEE_PER_GAS: u64 = 21000u64;
+    const DUMMY_BASE_FEE: u64 = 21_100_000u64;
     const TOO_MANY_TRANSACTIONS: u64 = 500;
 
     fn dummy_block_fees() -> BlockFees {
-        BlockFees::new(U256::from(DUMMY_BASE_FEE_PER_GAS))
+        BlockFees::new(
+            U256::from(DUMMY_BASE_FEE_PER_GAS),
+            U256::from(DUMMY_BASE_FEE),
+        )
     }
 
     fn set_balance<Host: KernelRuntime>(

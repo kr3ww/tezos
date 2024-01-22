@@ -140,13 +140,15 @@ impl Evaluation {
 
         // XXXEmma proper function
         if let Some(mut outcome) = outcome {
-          let gas_for_fees = block_fees.gas_for_fees(gas_price);
-          if gas_for_fees > U256::from(u64::MAX) {
-              return Err(Error::Simulation(EthereumError::GasLimitOverflow(gas_for_fees)));
-          }
-          outcome.gas_used = outcome.gas_used.saturating_add(gas_for_fees.as_u64());
+            let gas_for_fees = block_fees.gas_for_fees(gas_price);
+            if gas_for_fees > U256::from(u64::MAX) {
+                return Err(Error::Simulation(EthereumError::GasLimitOverflow(
+                    gas_for_fees,
+                )));
+            }
+            outcome.gas_used = outcome.gas_used.saturating_add(gas_for_fees.as_u64());
 
-          Ok(Some(outcome))
+            Ok(Some(outcome))
         } else {
             Ok(None)
         }
