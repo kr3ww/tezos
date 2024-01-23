@@ -145,6 +145,18 @@ module Shards = struct
 
   let read_values store keys = KVS.read_values store file_layout keys
 
+  let count shards_store commitment ~number_of_shards =
+    Seq.ints 0
+    |> Seq.take_while (fun x -> x < number_of_shards)
+    |> Seq.map (fun shard_index -> (commitment, shard_index))
+    |> values_exist shards_store
+    |> Seq_s.E.fold_left
+         (fun accu (_, _, exists) ->
+           let open Result_syntax in
+           let+ exists in
+           if exists then accu + 1 else accu)
+         0
+
   let init node_store_dir shard_store_dir =
     let root_dir = Filename.concat node_store_dir shard_store_dir in
     KVS.init ~lru_size:Constants.shards_store_lru_size ~root_dir
