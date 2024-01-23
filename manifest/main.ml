@@ -1012,14 +1012,6 @@ let octez_risc_v_pvm =
         }
     ~dune:Dune.[rust_foreign_library]
 
-let _octez_risc_v_pvm_tests =
-  private_exe
-    "octez_risc_v_pvm_tests"
-    ~path:"src/risc_v/irmin_bench"
-    ~opam:"octez_risc_v_pvm_tests"
-    ~synopsis:"Why does a private exe need this?????????????"
-    ~deps:[]
-
 let _octez_risc_v_pvm_test =
   tezt
     ["test_main"]
@@ -3024,6 +3016,14 @@ let octez_context_disk =
         octez_context_dump;
       ]
     ~conflicts:[Conflicts.checkseum]
+
+let _octez_risc_v_pvm_tests =
+  private_exe
+    "octez_risc_v_pvm_tests"
+    ~path:"src/risc_v/irmin_bench"
+    ~opam:"octez_risc_v_pvm_tests"
+    ~synopsis:"Why does a private exe need this?????????????"
+    ~deps:[octez_context_helpers; octez_context_memory; octez_context_sigs]
 
 let _tree_encoding_tests =
   tezt

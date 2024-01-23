@@ -3,4 +3,8 @@
 
 (executable
  (name octez_risc_v_pvm_tests)
- (instrumentation (backend bisect_ppx)))
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-libs.tezos-context.helpers
+  octez-libs.tezos-context.memory
+  octez-libs.context.sigs))
