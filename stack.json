@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "1234cf980338c7f777641dba3e87dd46d9fbf48e",
+  "prev": "11e7a82487c888e10021cd76cfee8377ecb24075",
   "head": "2fccbb49553fd9b6946066cd415d3f7b813cf558",
   "applied": [],
   "unapplied": [
-    "irmin-backend",
     "mut-state",
     "format-cargo",
     "jstz-demo"
@@ -13,9 +12,6 @@
   "patches": {
     "format-cargo": {
       "oid": "d789a5bc96c7dcccfa127ccb13a3f9de84a5434a"
-    },
-    "irmin-backend": {
-      "oid": "9af3b4ce35cce155acfee78be433a1d229f2ea36"
     },
     "jstz-demo": {
       "oid": "58f037d2c5a0754753f566b1005bdb202fa7ace8"
