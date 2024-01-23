@@ -1,14 +1,15 @@
 {
   "version": 5,
-  "prev": "0f9d65bc8c37fcb9be5737c7c4a66a076125ac3e",
-  "head": "0cdc1d96d942a425e7d95b88ec3bf2bbfb8209a2",
-  "applied": [],
+  "prev": "8a0910c3a62ec946d8ec9db0a24032a794703419",
+  "head": "fc1102847af5bd811b572798d6805e2dcd3aa3e7",
+  "applied": [
+    "sdk-outbox-queue"
+  ],
   "unapplied": [
     "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
     "eth-tx-inbox-size",
     "etherlink-base-fee",
-    "sdk-outbox-queue",
     "evm-storage-no-alloc",
     "eth-cli",
     "sdk-installer-large-values",
@@ -48,7 +49,7 @@
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
     },
     "sdk-outbox-queue": {
-      "oid": "c65b9acb3ab69071d5cbb9e50a164b9a8437399f"
+      "oid": "fc1102847af5bd811b572798d6805e2dcd3aa3e7"
     },
     "sdk-patch-tezedge": {
       "oid": "185fa5795b559802698d7943b46d9b4daa5fed6b"
