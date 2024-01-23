@@ -1,6 +1,6 @@
-Bottom: 06e949fdf6f2e33bbbbf9911982837a4b0f5fd64
-Top:    0d0d6a3ad11c293299413833482f0ffee528e65f
+Bottom: 919708b8f6debeaf09af465496198fa4a05bc03e
+Top:    86f50ab0dc5613edccdb521b78adea74ed5d9353
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-22 22:30:49 +0000
+Date:   2024-01-23 21:21:21 +0000
 
 Draft: Immutable interface to mutable storage
