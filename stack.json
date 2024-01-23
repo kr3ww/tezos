@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "c7bec246365fdf59dc427c7f16be15c027a26599",
-  "head": "de9d804ebc1368844591823e577331116f78ea68",
+  "prev": "f0f760a2f36973b180f7d853a4c1d3de0124894c",
+  "head": "a6b130d10357eb03ec56f90354eb4db1c16ad8b7",
   "applied": [
     "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
-    "etherlink-base-fee"
+    "etherlink-base-fee",
+    "eth-tx-inbox-size"
   ],
   "unapplied": [
     "sdk-outbox-queue",
@@ -28,6 +29,9 @@
     },
     "eth-fee-passthrough": {
       "oid": "8ec7ee8322b794c4260be2c269086f66cadd72b1"
+    },
+    "eth-tx-inbox-size": {
+      "oid": "a6b130d10357eb03ec56f90354eb4db1c16ad8b7"
     },
     "etherlink-base-fee": {
       "oid": "de9d804ebc1368844591823e577331116f78ea68"
