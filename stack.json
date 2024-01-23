@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "664dff02eb819ab2219e3455405341cbd50e49e1",
-  "head": "169be191041f3fa02f81148b64017e416913455d",
+  "prev": "8210b8c84f3af6d5569884c3eeb2a2ecdbcd25bf",
+  "head": "9af3b4ce35cce155acfee78be433a1d229f2ea36",
   "applied": [
-    "irmin-backend",
-    "refresh-temp"
+    "irmin-backend"
   ],
   "unapplied": [
     "mut-state",
@@ -17,16 +16,13 @@
       "oid": "d789a5bc96c7dcccfa127ccb13a3f9de84a5434a"
     },
     "irmin-backend": {
-      "oid": "32ab267c0afecba56d3e93364cad596958a5cb85"
+      "oid": "9af3b4ce35cce155acfee78be433a1d229f2ea36"
     },
     "jstz-demo": {
       "oid": "58f037d2c5a0754753f566b1005bdb202fa7ace8"
     },
     "mut-state": {
       "oid": "f2c23d57a3b877f413665b9437da0a28d4bb2776"
-    },
-    "refresh-temp": {
-      "oid": "169be191041f3fa02f81148b64017e416913455d"
     }
   }
 }
