@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "0175ea828b7926ea4e2b7144cadd1aacd73f0c4d",
-  "head": "232c7dbea0b8bee4175760ce27d0012e486a0b26",
+  "prev": "51dac2c972672ecfaba55048635354748d2757a2",
+  "head": "84c70e5037425de44a7b889a3c19a92d8370e802",
   "applied": [
     "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
-    "eth-tx-inbox-size",
-    "etherlink-base-fee"
+    "eth-tx-inbox-size"
   ],
   "unapplied": [
+    "etherlink-base-fee",
     "sdk-outbox-queue",
     "evm-storage-no-alloc",
     "eth-cli",
