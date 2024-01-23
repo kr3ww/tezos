@@ -1,6 +1,6 @@
 Bottom: 919708b8f6debeaf09af465496198fa4a05bc03e
-Top:    a822c4a3caa14ebf62703e0e4c02ed8543d61c78
+Top:    cf1487447afbb3d0f7d2d0fea1733db4b157aaf7
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-01-23 21:27:55 +0000
+Date:   2024-01-23 21:31:17 +0000
 
 RISC-V: Irmin state backend
