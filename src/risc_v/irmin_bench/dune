@@ -7,4 +7,8 @@
  (libraries
   octez-libs.tezos-context.helpers
   octez-libs.tezos-context.memory
-  octez-libs.context.sigs))
+  octez-libs.context.sigs
+  lwt
+  lwt.unix
+  octez-libs.base
+  octez-libs.crypto))

@@ -3023,7 +3023,16 @@ let _octez_risc_v_pvm_tests =
     ~path:"src/risc_v/irmin_bench"
     ~opam:"octez_risc_v_pvm_tests"
     ~synopsis:"Why does a private exe need this?????????????"
-    ~deps:[octez_context_helpers; octez_context_memory; octez_context_sigs]
+    ~deps:
+      [
+        octez_context_helpers;
+        octez_context_memory;
+        octez_context_sigs;
+        lwt;
+        lwt_unix;
+        octez_base;
+        octez_crypto;
+      ]
 
 let _tree_encoding_tests =
   tezt
