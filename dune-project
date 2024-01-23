@@ -75,6 +75,7 @@
 (package (name octez-store-tests)(allow_empty))
 (package (name octez-testnet-scenarios))
 (package (name octez-version))
+(package (name octez_risc_v_pvm_tests)(allow_empty))
 (package (name octogram))
 (package (name tezos-benchmark))
 (package (name tezos-benchmark-017-PtNairob))
