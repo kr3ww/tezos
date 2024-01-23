@@ -821,6 +821,8 @@ opam:octez-version:
   variables:
     package: octez-version
 
+# Ignoring unreleased package octez_risc_v_pvm_tests.
+
 # Ignoring unreleased package octogram.
 
 opam:tezos-benchmark:
