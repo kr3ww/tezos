@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "c107c235ab9d5fa99a2ff3002f6cce89ea151f0f",
-  "head": "a1d41fb70f1d55711104eb04692c4565bcc610e7",
+  "prev": "9107ac80033340dcae9bdc835d414ce44c4a1cb0",
+  "head": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea",
   "applied": [
     "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
-    "eth-tx-inbox-size",
-    "refresh-temp"
+    "eth-tx-inbox-size"
   ],
   "unapplied": [
     "etherlink-base-fee",
@@ -32,7 +31,7 @@
       "oid": "8ec7ee8322b794c4260be2c269086f66cadd72b1"
     },
     "eth-tx-inbox-size": {
-      "oid": "84c70e5037425de44a7b889a3c19a92d8370e802"
+      "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
     },
     "etherlink-base-fee": {
       "oid": "232c7dbea0b8bee4175760ce27d0012e486a0b26"
@@ -42,9 +41,6 @@
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
-    },
-    "refresh-temp": {
-      "oid": "a1d41fb70f1d55711104eb04692c4565bcc610e7"
     },
     "sdk-installer-large-values": {
       "oid": "5b491777dde641cbff8ac4335ea3db3a402d85bc"
