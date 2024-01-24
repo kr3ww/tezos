@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "93177b6307a61fb90955fbb1fcac2c421ab69438",
-  "head": "0cdc1d96d942a425e7d95b88ec3bf2bbfb8209a2",
-  "applied": [],
+  "prev": "cba2df0e845b0c9de7616b5a6e68f9d6c0e8b0b9",
+  "head": "02927d5687547774d6cd6185681c6543307c8f04",
+  "applied": [
+    "sdk-outbox-queue"
+  ],
   "unapplied": [
     "sdk-installer-large-values",
-    "sdk-outbox-queue",
     "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
     "eth-tx-inbox-size",
