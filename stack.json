@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "aba57a0718167863b6d9ea3a01ddf7e0cfea0494",
-  "head": "822f78c524396125371d334cf82479416a19a6d5",
+  "prev": "fe7ac3d3b1d6c9bc2f03486faa372d0ab1f107ec",
+  "head": "afda1c0ccc857d5295ebad6af05d58b2b52bc5c9",
   "applied": [
-    "sdk-outbox-queue",
-    "refresh-temp"
+    "sdk-outbox-queue"
   ],
   "unapplied": [
     "eth-encapsulate-gas-limit-logic",
@@ -43,9 +42,6 @@
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
-    "refresh-temp": {
-      "oid": "822f78c524396125371d334cf82479416a19a6d5"
-    },
     "sdk-installer-large-values": {
       "oid": "5b491777dde641cbff8ac4335ea3db3a402d85bc"
     },
@@ -53,7 +49,7 @@
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
     },
     "sdk-outbox-queue": {
-      "oid": "18f11671aff9c1d005f684559b0459785042cd00"
+      "oid": "afda1c0ccc857d5295ebad6af05d58b2b52bc5c9"
     },
     "sdk-patch-tezedge": {
       "oid": "185fa5795b559802698d7943b46d9b4daa5fed6b"
