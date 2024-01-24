@@ -6,7 +6,7 @@
 
 pub mod bus;
 pub mod csregisters;
-mod mode;
+pub mod mode;
 pub mod registers;
 
 #[cfg(test)]
@@ -235,6 +235,36 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         self.hart.reset(mode, pc);
         self.bus.reset();
     }
+
+    /// Perform one instruction.
+    pub fn step(&mut self) {
+        // TODO: Implement stepper function
+        todo!("Step function is not implemented yet")
+    }
+
+    /// Perform multiple instructions.
+    pub fn step_many(&mut self, steps: usize) {
+        for _ in 0..steps {
+            self.step()
+        }
+    }
+
+    /// Get the current machine status.
+    pub fn status(&self) -> Status {
+        Status::Eval
+    }
+
+    /// Install the boot sector.
+    pub fn setup_boot(&mut self, boot_sector: &[u8]) {
+        let pc = self.bus.write_boot_sector(boot_sector);
+        self.hart.pc.write(pc);
+    }
+}
+
+/// Machine status
+pub enum Status {
+    /// Evaluating normally
+    Eval,
 }
 
 #[cfg(test)]
