@@ -1,0 +1,6 @@
+Bottom: b6a8600c0457f13dd86ac690ab5c99ed565b892b
+Top:    b6a8600c0457f13dd86ac690ab5c99ed565b892b
+Author: Ole Krüger <ole.kruger@trili.tech>
+Date:   2024-01-24 22:14:44 +0000
+
+RISC-V: Construct initial machine state
