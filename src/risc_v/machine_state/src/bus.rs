@@ -32,16 +32,20 @@ impl<ML: main_memory::MainMemoryLayout> backend::Layout for BusLayout<ML> {
     }
 
     type Allocated<M: backend::Manager> = (
+        usize,
         backend::AllocatedOf<main_memory::M1G, M>,
         usize,
         backend::AllocatedOf<ML, M>,
     );
 
     fn allocate<M: backend::Manager>(backend: &mut M, placed: Self::Placed) -> Self::Allocated<M> {
-        let offset = <main_memory::M1G as main_memory::MainMemoryLayout>::offset(&placed.0);
+        let device_offset = <main_memory::M1G as main_memory::MainMemoryLayout>::offset(&placed.0);
+        let memory_offset = <ML as main_memory::MainMemoryLayout>::offset(&placed.1);
+
         (
+            device_offset,
             main_memory::M1G::allocate(backend, placed.0),
-            offset,
+            memory_offset,
             ML::allocate(backend, placed.1),
         )
     }
@@ -56,11 +60,25 @@ pub struct Bus<ML: main_memory::MainMemoryLayout, M: backend::Manager> {
 
 impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
     /// Bind the Bus state to the allocated space.
-    pub fn new_in(space: backend::AllocatedOf<BusLayout<ML>, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<BusLayout<ML>, M>) -> Self {
         Self {
-            devices_placeholder: space.0,
-            memory_offset: space.1 as Address,
-            memory: main_memory::MainMemory::new_in(space.2),
+            devices_placeholder: space.1,
+            memory_offset: space.2 as Address,
+            memory: main_memory::MainMemory::bind(space.3),
+        }
+    }
+
+    ///
+    pub fn init(space: backend::AllocatedOf<BusLayout<ML>, M>, code: &[u8]) -> Self {
+        let mut devices_placeholder = space.1;
+        for addr in 0..((space.2 - space.0) as u64) {
+            devices_placeholder.write(addr, 0u8);
+        }
+
+        Self {
+            devices_placeholder,
+            memory_offset: space.2 as Address,
+            memory: main_memory::MainMemory::init(space.3, code),
         }
     }
 }

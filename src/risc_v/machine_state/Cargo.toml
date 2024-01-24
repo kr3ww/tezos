@@ -3,6 +3,10 @@ name = "risc-v-machine-state"
 version = "0.0.0"
 edition = "2021"
 
+[dependencies.strum]
+version = "0.25.0"
+features = ["derive"]
+
 [dev-dependencies.rand]
 version = "0.8.5"
 
