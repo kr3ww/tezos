@@ -90,6 +90,13 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
             self.data.write(i, 0u8);
         }
     }
+
+    /// Populate the main memory from its start with the given `contents`.
+    pub fn populate(&mut self, contents: &[u8]) {
+        for (address, byte) in contents.iter().copied().enumerate() {
+            self.data.write(address, byte);
+        }
+    }
 }
 
 impl<E: backend::Elem, L: MainMemoryLayout, M: backend::Manager> Addressable<E>
