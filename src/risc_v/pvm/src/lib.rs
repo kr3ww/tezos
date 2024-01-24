@@ -1,3 +1,10 @@
+// SPDX-FileCopyrightText: 2023 TriliTech <contact@trili.tech>
+//
+// SPDX-License-Identifier: MIT
+
+pub mod api;
+pub mod state_management;
+
 use risc_v_interpreter::add;
 
 #[no_mangle]
