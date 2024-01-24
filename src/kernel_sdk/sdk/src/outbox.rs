@@ -1,4 +1,6 @@
 // SPDX-FileCopyrightText: 2024 TriliTech <contact@trili.tech>
+//
+// SPDX-License-Identifier: MIT
 
 //! The *outbox* allows kernels to send messages from their rollup (Layer 2) to the Tezos layer 1.
 //!
@@ -145,8 +147,6 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
     ) -> Result<usize, RuntimeError> {
         let (start, len) = self.read_meta(host);
 
-        crate::prelude::debug_msg!(host, "meta: {start}, {len}\n");
-
         if len == self.max {
             return Err(RuntimeError::HostErr(Error::FullOutbox));
         }
@@ -166,7 +166,6 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
         }
 
         let path = self.message_path(end);
-        crate::prelude::debug_msg!(host, "{path}\n");
 
         host.store_write_all(&path, buffer.as_slice())?;
 
@@ -198,12 +197,6 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
             }
 
             let next = self.message_path(start);
-
-            crate::prelude::debug_msg!(
-                host,
-                "next: {next}, {start}, {len}, {:?}\n",
-                host.store_has(&next)
-            );
 
             // store_read_slice should handle this loop
             let mut read = host
