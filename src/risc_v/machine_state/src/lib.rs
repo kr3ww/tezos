@@ -194,6 +194,16 @@ impl<M: backend::Manager> HartState<M> {
             mode: mode::ModeCell::bind(space.3),
         }
     }
+
+    ///
+    pub fn init(space: backend::AllocatedOf<HartStateLayout, M>, mode: mode::Mode) -> Self {
+        Self {
+            xregisters: registers::XRegisters::init(space.0),
+            fregisters: registers::FRegisters::init(space.1),
+            csregisters: csregisters::CSRegisters::init(space.2),
+            mode: mode::ModeCell::init(space.3, mode),
+        }
+    }
 }
 
 /// Layout for the machine state
@@ -211,6 +221,14 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         Self {
             hart: HartState::bind(space.0),
             bus: bus::Bus::bind(space.1),
+        }
+    }
+
+    ///
+    pub fn init(space: backend::AllocatedOf<MachineStateLayout<ML>, M>, mode: mode::Mode) -> Self {
+        Self {
+            hart: HartState::init(space.0, mode),
+            bus: bus::Bus::init(space.1),
         }
     }
 }

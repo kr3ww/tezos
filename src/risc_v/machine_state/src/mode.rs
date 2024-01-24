@@ -52,7 +52,6 @@ pub struct ModeCell<M: backend::Manager> {
 
 impl<M: backend::Manager> ModeCell<M> {
     #[inline(always)]
-    #[cfg(test)] // annotation to be deleted when used in non-test code
     pub fn write(&mut self, mode: Mode) {
         self.cell.write(mode as u8)
     }
@@ -68,8 +67,16 @@ impl<M: backend::Manager> ModeCell<M> {
 pub type ModeLayout = backend::Atom<u8>;
 
 impl<M: backend::Manager> ModeCell<M> {
+    ///
     pub fn bind(space: backend::AllocatedOf<ModeLayout, M>) -> Self {
         Self { cell: space }
+    }
+
+    ///
+    pub fn init(space: backend::AllocatedOf<ModeLayout, M>, mode: Mode) -> Self {
+        let mut myself = Self { cell: space };
+        myself.write(mode);
+        myself
     }
 }
 
