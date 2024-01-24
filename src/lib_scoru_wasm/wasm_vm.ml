@@ -572,8 +572,8 @@ let reveal_step payload pvm_state =
               "No reveal expected during collecting"))
   | Stuck _ | Padding -> return pvm_state.tick_state
 
-let compute_step_many_until ~wasm_entrypoint ?(max_steps = 1L) ?reveal_builtins
-    ?(write_debug = Builtins.Noop) should_continue pvm_state =
+let compute_step_many_until ~wasm_entrypoint ?(max_steps = 1L) ?hooks:_
+    ?reveal_builtins ?(write_debug = Builtins.Noop) should_continue pvm_state =
   let open Lwt.Syntax in
   assert (max_steps > 0L) ;
   let* version = get_wasm_version pvm_state in
@@ -647,11 +647,12 @@ let should_compute ?reveal_builtins pvm_state =
   | No_input_required -> true
   | Reveal_required _ -> Option.is_some reveal_builtins
 
-let compute_step_many ?reveal_builtins ?write_debug ?(stop_at_snapshot = false)
-    ~wasm_entrypoint ~max_steps pvm_state =
+let compute_step_many ?reveal_builtins ?hooks ?write_debug
+    ?(stop_at_snapshot = false) ~wasm_entrypoint ~max_steps pvm_state =
   compute_step_many_until
     ~wasm_entrypoint
     ~max_steps
+    ?hooks
     ?reveal_builtins
     ?write_debug
     (fun pvm_state ->
@@ -762,9 +763,3 @@ let get_info ({current_tick; last_input_info; _} as pvm_state) =
   return
   @@ Wasm_pvm_state.
        {current_tick; last_input_read = last_input_info; input_request}
-
-module Internal_for_tests = struct
-  let compute_step_many_with_hooks ?reveal_builtins ?write_debug
-      ?after_fast_exec:_ =
-    compute_step_many ?reveal_builtins ?write_debug
-end
