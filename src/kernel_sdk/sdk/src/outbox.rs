@@ -34,7 +34,6 @@
 //! messages to be pushed to the queue.
 //!
 //! ```rust
-//! use tezos_smart_rollup::kernel_entry;
 //! use tezos_smart_rollup::prelude::*;
 //! use tezos_smart_rollup::outbox::*;
 //! use tezos_smart_rollup::inbox::InboxMessage;
