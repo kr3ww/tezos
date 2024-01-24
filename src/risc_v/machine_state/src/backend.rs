@@ -244,7 +244,7 @@ pub mod tests {
         type ExampleLayout = (Atom<u64>, Array<u32, 4>);
 
         impl<M: Manager> Example<M> {
-            fn new_in(space: AllocatedOf<ExampleLayout, M>) -> Self {
+            fn bind(space: AllocatedOf<ExampleLayout, M>) -> Self {
                 Example {
                     first: space.0,
                     second: space.1,
@@ -265,7 +265,7 @@ pub mod tests {
         let second_value: [u32; 4] = rand::random();
 
         {
-            let mut instance = Example::new_in(backend.allocate(placed));
+            let mut instance = Example::bind(backend.allocate(placed));
 
             instance.first.write(first_value);
             assert_eq!(instance.first.read(), first_value);

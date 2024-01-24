@@ -56,11 +56,11 @@ pub struct Bus<ML: main_memory::MainMemoryLayout, M: backend::Manager> {
 
 impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
     /// Bind the Bus state to the allocated space.
-    pub fn new_in(space: backend::AllocatedOf<BusLayout<ML>, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<BusLayout<ML>, M>) -> Self {
         Self {
             devices_placeholder: space.0,
             memory_offset: space.1 as Address,
-            memory: main_memory::MainMemory::new_in(space.2),
+            memory: main_memory::MainMemory::bind(space.2),
         }
     }
 }

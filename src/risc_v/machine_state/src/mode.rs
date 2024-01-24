@@ -68,7 +68,7 @@ impl<M: backend::Manager> ModeCell<M> {
 pub type ModeLayout = backend::Atom<u8>;
 
 impl<M: backend::Manager> ModeCell<M> {
-    pub fn new_in(space: backend::AllocatedOf<ModeLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<ModeLayout, M>) -> Self {
         Self { cell: space }
     }
 }
@@ -88,7 +88,7 @@ pub mod tests {
             let offset = {
                 let loc = ModeLayout::placed().into_location();
                 let offset = loc.offset();
-                let mut inst = ModeCell::new_in(backend.allocate(loc));
+                let mut inst = ModeCell::bind(backend.allocate(loc));
 
                 inst.write(first_value);
                 assert_eq!(inst.read(), first_value);
