@@ -186,12 +186,12 @@ pub type HartStateLayout = (
 
 impl<M: backend::Manager> HartState<M> {
     /// Bind the hart state to the given allocated space.
-    pub fn new_in(space: backend::AllocatedOf<HartStateLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<HartStateLayout, M>) -> Self {
         Self {
-            xregisters: registers::XRegisters::new_in(space.0),
-            fregisters: registers::FRegisters::new_in(space.1),
-            csregisters: csregisters::CSRegisters::new_in(space.2),
-            mode: mode::ModeCell::new_in(space.3),
+            xregisters: registers::XRegisters::bind(space.0),
+            fregisters: registers::FRegisters::bind(space.1),
+            csregisters: csregisters::CSRegisters::bind(space.2),
+            mode: mode::ModeCell::bind(space.3),
         }
     }
 }
@@ -207,10 +207,10 @@ pub struct MachineState<ML: main_memory::MainMemoryLayout, M: backend::Manager> 
 
 impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M> {
     /// Bind the machine state to the given allocated space.
-    pub fn new_in(space: backend::AllocatedOf<MachineStateLayout<ML>, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<MachineStateLayout<ML>, M>) -> Self {
         Self {
-            hart: HartState::new_in(space.0),
-            bus: bus::Bus::new_in(space.1),
+            hart: HartState::bind(space.0),
+            bus: bus::Bus::bind(space.1),
         }
     }
 }
