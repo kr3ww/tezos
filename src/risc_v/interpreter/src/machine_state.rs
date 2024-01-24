@@ -6,7 +6,7 @@
 
 pub mod bus;
 pub mod csregisters;
-mod mode;
+pub mod mode;
 pub mod registers;
 
 #[cfg(test)]
@@ -235,6 +235,49 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         self.hart.reset(mode, pc);
         self.bus.reset();
     }
+
+    /// Perform one instruction.
+    pub fn step(&mut self) {
+        // TODO: Implement stepper function
+        todo!("Step function is not implemented yet")
+    }
+
+    /// Perform multiple instructions.
+    pub fn step_many(&mut self, steps: usize) {
+        for _ in 0..steps {
+            self.step()
+        }
+    }
+
+    /// Get the current machine status.
+    pub fn status(&self) -> Status {
+        Status::Eval
+    }
+
+    /// Install the boot sector and set the program counter to its start.
+    pub fn setup_boot(&mut self, boot_sector: &[u8]) {
+        // Write boot sector to main memory and point the PC at its start
+        let pc = self.bus.write_boot_sector(boot_sector);
+        self.hart.pc.write(pc);
+
+        // Set booting Hart ID (a0) to 0
+        self.hart.xregisters.write(registers::a0, 0);
+
+        // TODO: Write device tree
+
+        // Point DTB boot argument (a1) at the written device tree
+        let dtb_addr = pc + boot_sector.len() as u64;
+        self.hart.xregisters.write(registers::a1, dtb_addr);
+
+        // Start in supervisor mode
+        self.hart.mode.write(mode::Mode::Supervisor);
+    }
+}
+
+/// Machine status
+pub enum Status {
+    /// Evaluating normally
+    Eval,
 }
 
 #[cfg(test)]
