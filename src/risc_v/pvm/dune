@@ -7,7 +7,8 @@
  (instrumentation (backend bisect_ppx))
  (libraries
   ctypes
-  ctypes.foreign)
+  ctypes.foreign
+  octez-libs.crypto)
  (flags
   (:standard)
   -w -9-27)
