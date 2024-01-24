@@ -11,7 +11,7 @@ use crate::backend::{self, Region};
 /// Integer register index
 #[allow(non_camel_case_types)] // To make names consistent with specification
 #[repr(usize)]
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, strum::EnumIter)]
 pub enum XRegister {
     // The `usize` representation of these constructors shall be used as an
     // index into the 31-element array holding the registers.
@@ -131,15 +131,24 @@ pub type XRegistersLayout = backend::Array<XValue, 31>;
 
 impl<M: backend::Manager> XRegisters<M> {
     /// Bind the integer register state to the given allocated space.
-    pub fn new_in(space: backend::AllocatedOf<XRegistersLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<XRegistersLayout, M>) -> Self {
         XRegisters { registers: space }
+    }
+
+    ///
+    pub fn init(space: backend::AllocatedOf<XRegistersLayout, M>) -> Self {
+        let mut myself = Self::bind(space);
+        for reg in XRegister::iter() {
+            myself.write(reg, 0);
+        }
+        myself
     }
 }
 
 /// Floating-point number register index
 #[allow(non_camel_case_types)] // To make names consistent with specification
 #[repr(usize)]
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, strum::EnumIter)]
 pub enum FRegister {
     f0 = 0,
     f1,
@@ -176,6 +185,7 @@ pub enum FRegister {
 }
 
 // We want those constructors at the module top-level.
+use strum::IntoEnumIterator;
 pub use FRegister::*;
 
 // ABI register names
@@ -261,8 +271,17 @@ pub type FRegistersLayout = backend::Array<FValue, 32>;
 
 impl<M: backend::Manager> FRegisters<M> {
     /// Bind the floating-point register space to the allocated space.
-    pub fn new_in(space: backend::AllocatedOf<FRegistersLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<FRegistersLayout, M>) -> Self {
         FRegisters { registers: space }
+    }
+
+    ///
+    pub fn init(space: backend::AllocatedOf<FRegistersLayout, M>) -> Self {
+        let mut myself = Self::bind(space);
+        for reg in FRegister::iter() {
+            myself.write(reg, FValue(0.0));
+        }
+        myself
     }
 }
 
@@ -280,7 +299,7 @@ pub mod tests {
         let mut backend = factory.make::<XRegistersLayout>();
         let mut registers: XRegisters<
             <F::Backend<XRegistersLayout> as BackendManagement>::Manager<'_>,
-        > = XRegisters::new_in(backend.allocate(XRegistersLayout::placed().into_location()));
+        > = XRegisters::bind(backend.allocate(XRegistersLayout::placed().into_location()));
 
         // x0 should always read 0.
         assert_eq!(registers.read(x0), 0);
@@ -299,7 +318,7 @@ pub mod tests {
         let mut backend = factory.make::<XRegistersLayout>();
         let mut registers: XRegisters<
             <F::Backend<XRegistersLayout> as BackendManagement>::Manager<'_>,
-        > = XRegisters::new_in(backend.allocate(XRegistersLayout::placed().into_location()));
+        > = XRegisters::bind(backend.allocate(XRegistersLayout::placed().into_location()));
 
         // Initialise the registers with something.
         for reg in NONZERO_REGISTERS {
