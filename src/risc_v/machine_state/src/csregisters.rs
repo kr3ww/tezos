@@ -760,8 +760,14 @@ pub type CSRegistersLayout = backend::Array<CSRValue, 4096>;
 
 impl<M: backend::Manager> CSRegisters<M> {
     /// Bind the CSR state to the allocated space.
-    pub fn new_in(space: backend::AllocatedOf<CSRegistersLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<CSRegistersLayout, M>) -> Self {
         Self { registers: space }
+    }
+
+    ///
+    pub fn init(space: backend::AllocatedOf<CSRegistersLayout, M>) -> Self {
+        // TODO: Pick appropriate initial values for all CSRs.
+        Self::bind(space)
     }
 }
 
