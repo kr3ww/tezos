@@ -972,6 +972,28 @@ let job_build_arm64_exp_dev_extra : tezos_job =
     ()
   |> job_external
 
+(* Used in [before_merging] and [schedule_extended_test] pipelines *)
+let _job_build_x86_64_release =
+  job_build_dynamic_binaries
+    ~__POS__
+    ~arch:Amd64
+    ~needs_trigger:true
+    ~release:true
+    ~rules:[job_rule ~changes:changeset_octez ()]
+    ()
+  |> job_external
+
+(* Used in [before_merging] and [schedule_extended_test] pipelines *)
+let _job_build_x86_64_exp_dev_extra =
+  job_build_dynamic_binaries
+    ~__POS__
+    ~arch:Amd64
+    ~needs_trigger:true
+    ~release:false
+    ~rules:[job_rule ~changes:changeset_octez ()]
+    ()
+  |> job_external
+
 let enable_coverage_report job : tezos_job =
   job
   |> Tezos_ci.add_artifacts
