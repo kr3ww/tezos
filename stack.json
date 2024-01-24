@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "c138196402a1b1c04428b06c05372f82591887e9",
-  "head": "78347e4871233ec18793c041b507ce3e64dcd888",
-  "applied": [
+  "prev": "5178ff2cd36aafec74f4ed1a827f5a0e9b235db8",
+  "head": "2fccbb49553fd9b6946066cd415d3f7b813cf558",
+  "applied": [],
+  "unapplied": [
     "format-cargo",
     "jstz-demo"
   ],
-  "unapplied": [],
   "hidden": [],
   "patches": {
     "format-cargo": {
