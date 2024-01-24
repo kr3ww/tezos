@@ -1624,7 +1624,6 @@ let job_tezt_flaky ~__POS__ ~rules ~job_select_tezts ~job_build_x86_64_release
            Artifacts job_tezt_fetch_records;
          ])
     ()
-  |> enable_coverage_output_artifact
 
 let _job_tezt_flaky_before_merging : tezos_job =
   job_tezt_flaky
