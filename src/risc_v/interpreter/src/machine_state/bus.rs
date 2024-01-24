@@ -24,6 +24,7 @@ pub trait Addressable<E: backend::Elem> {
 }
 
 /// Address space identifier
+#[derive(Debug, strum::EnumIter, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 enum AddressSpace {
     Devices,
     MainMemory,
@@ -48,7 +49,20 @@ impl AddressSpace {
         }
 
         // Address is entirely out of bounds.
-        (AddressSpace::OutOfBounds, addr)
+        let oob_addr = mem_addr.saturating_sub(mem_size);
+        (AddressSpace::OutOfBounds, oob_addr)
+    }
+
+    /// Get the start of the address space.
+    fn start<ML: main_memory::MainMemoryLayout>(&self) -> Address {
+        match self {
+            AddressSpace::Devices => 0,
+            AddressSpace::MainMemory => devices::DEVICES_ADDRESS_SPACE_LENGTH,
+            AddressSpace::OutOfBounds => {
+                let mem_size: u64 = ML::BYTES.try_into().expect("ML::BYTES out of bounds");
+                devices::DEVICES_ADDRESS_SPACE_LENGTH + mem_size
+            }
+        }
     }
 }
 
@@ -74,6 +88,13 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
     pub fn reset(&mut self) {
         self.devices.reset();
         self.memory.reset();
+    }
+
+    /// Write the boot sector to the main memory and return the address of the
+    /// first byte that has been written.
+    pub fn write_boot_sector(&mut self, boot_sector: &[u8]) -> Address {
+        self.memory.populate(boot_sector);
+        AddressSpace::MainMemory.start::<ML>()
     }
 }
 
@@ -108,11 +129,12 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{main_memory::tests::T1K, Bus, BusLayout};
+    use super::{main_memory::tests::T1K, AddressSpace, Bus, BusLayout};
     use crate::{
         backend_test,
         machine_state::backend::tests::{test_determinism, ManagerFor},
     };
+    use strum::IntoEnumIterator;
 
     backend_test!(test_reset, F, {
         test_determinism::<F, BusLayout<T1K>, _>(|space| {
@@ -120,4 +142,15 @@ mod tests {
             bus.reset();
         });
     });
+
+    #[test]
+    fn test_addr_spaces_start() {
+        for addr_space in AddressSpace::iter() {
+            let start = addr_space.start::<T1K>();
+            let (round_trip, in_addr_space) = AddressSpace::locate::<T1K>(start);
+            eprintln!("{addr_space:?} {start} => {round_trip:?} {in_addr_space}");
+            assert_eq!(addr_space, round_trip);
+            assert_eq!(in_addr_space, 0);
+        }
+    }
 }
