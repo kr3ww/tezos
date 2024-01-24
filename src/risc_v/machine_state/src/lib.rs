@@ -11,7 +11,7 @@ pub mod memory_backend;
 mod mode;
 pub mod registers;
 
-use bus::main_memory;
+use bus::{main_memory, Bus};
 
 /// RISC-V hart state
 pub struct HartState<M: backend::Manager> {
@@ -186,12 +186,22 @@ pub type HartStateLayout = (
 
 impl<M: backend::Manager> HartState<M> {
     /// Bind the hart state to the given allocated space.
-    pub fn new_in(space: backend::AllocatedOf<HartStateLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<HartStateLayout, M>) -> Self {
         Self {
-            xregisters: registers::XRegisters::new_in(space.0),
-            fregisters: registers::FRegisters::new_in(space.1),
-            csregisters: csregisters::CSRegisters::new_in(space.2),
-            mode: mode::ModeCell::new_in(space.3),
+            xregisters: registers::XRegisters::bind(space.0),
+            fregisters: registers::FRegisters::bind(space.1),
+            csregisters: csregisters::CSRegisters::bind(space.2),
+            mode: mode::ModeCell::bind(space.3),
+        }
+    }
+
+    ///
+    pub fn init(space: backend::AllocatedOf<HartStateLayout, M>, mode: mode::Mode) -> Self {
+        Self {
+            xregisters: registers::XRegisters::init(space.0),
+            fregisters: registers::FRegisters::init(space.1),
+            csregisters: csregisters::CSRegisters::init(space.2),
+            mode: mode::ModeCell::init(space.3, mode),
         }
     }
 }
@@ -201,16 +211,30 @@ pub type MachineStateLayout<ML> = (HartStateLayout, bus::BusLayout<ML>);
 
 /// Machine state
 pub struct MachineState<ML: main_memory::MainMemoryLayout, M: backend::Manager> {
+    pub pc: u64,
     pub hart: HartState<M>,
-    pub bus: bus::Bus<ML, M>,
+    pub bus: Bus<ML, M>,
 }
 
 impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M> {
     /// Bind the machine state to the given allocated space.
-    pub fn new_in(space: backend::AllocatedOf<MachineStateLayout<ML>, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<MachineStateLayout<ML>, M>) -> Self {
         Self {
-            hart: HartState::new_in(space.0),
-            bus: bus::Bus::new_in(space.1),
+            pc: todo!(),
+            hart: HartState::bind(space.0),
+            bus: Bus::bind(space.1),
+        }
+    }
+
+    ///
+    pub fn init(
+        space: backend::AllocatedOf<MachineStateLayout<ML>, M>,
+        mode: mode::Mode,
+        code: &[u8],
+    ) -> Self {
+        Self {
+            hart: HartState::init(space.0, mode),
+            bus: Bus::init(space.1, code),
         }
     }
 }
