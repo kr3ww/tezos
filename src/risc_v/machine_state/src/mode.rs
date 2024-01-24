@@ -74,7 +74,7 @@ impl<M: backend::Manager> ModeCell<M> {
 
     ///
     pub fn init(space: backend::AllocatedOf<ModeLayout, M>, mode: Mode) -> Self {
-        let mut myself = Self { cell: space };
+        let mut myself = Self::bind(space);
         myself.write(mode);
         myself
     }

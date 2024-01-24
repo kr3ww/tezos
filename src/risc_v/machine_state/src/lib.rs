@@ -225,10 +225,14 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     }
 
     ///
-    pub fn init(space: backend::AllocatedOf<MachineStateLayout<ML>, M>, mode: mode::Mode) -> Self {
+    pub fn init(
+        space: backend::AllocatedOf<MachineStateLayout<ML>, M>,
+        mode: mode::Mode,
+        code: &[u8],
+    ) -> Self {
         Self {
             hart: HartState::init(space.0, mode),
-            bus: bus::Bus::init(space.1),
+            bus: bus::Bus::init(space.1, code),
         }
     }
 }

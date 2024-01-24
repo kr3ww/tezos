@@ -767,7 +767,7 @@ impl<M: backend::Manager> CSRegisters<M> {
     ///
     pub fn init(space: backend::AllocatedOf<CSRegistersLayout, M>) -> Self {
         // TODO: Pick appropriate initial values for all CSRs.
-        Self { registers: space }
+        Self::bind(space)
     }
 }
 

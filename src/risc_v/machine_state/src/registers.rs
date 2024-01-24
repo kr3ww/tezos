@@ -137,7 +137,7 @@ impl<M: backend::Manager> XRegisters<M> {
 
     ///
     pub fn init(space: backend::AllocatedOf<XRegistersLayout, M>) -> Self {
-        let mut myself = XRegisters { registers: space };
+        let mut myself = Self::bind(space);
         for reg in XRegister::iter() {
             myself.write(reg, 0);
         }
@@ -277,7 +277,7 @@ impl<M: backend::Manager> FRegisters<M> {
 
     ///
     pub fn init(space: backend::AllocatedOf<FRegistersLayout, M>) -> Self {
-        let mut myself = FRegisters { registers: space };
+        let mut myself = Self::bind(space);
         for reg in FRegister::iter() {
             myself.write(reg, FValue(0.0));
         }
