@@ -4,10 +4,10 @@
 
 use crate::backend;
 
-///
+/// Length of the devices address space
 pub const DEVICES_ADDRESS_SPACE_LENGTH: u64 = 1024 * 1024 * 1024;
 
-///
+/// Layout for the devices state
 pub type DevicesLayout = backend::Array<u8, 0>;
 
 /// Devices state
