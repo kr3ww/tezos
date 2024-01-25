@@ -58,8 +58,9 @@ impl Transaction {
         }
     }
 
-    // This function returns effective_gas_price
-    // For more details see the first paragraph here https://eips.ethereum.org/EIPS/eip-1559#specification
+    // This function returns effective_gas_price of the transaction.
+    //
+    // This includes both the gas paid for execution, and for the additional flat & data-availability fees.
     fn gas_price(&self, block_base_fee_per_gas: U256) -> Result<U256, anyhow::Error> {
         match &self.content {
             TransactionContent::Deposit(_) => Ok(U256::zero()),
@@ -100,6 +101,7 @@ pub struct TransactionReceiptInfo {
     pub effective_gas_price: U256,
 }
 
+#[derive(Debug)]
 pub struct TransactionObjectInfo {
     pub from: H160,
     pub gas_used: U256,
@@ -286,8 +288,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     transaction: &EthereumTransactionCommon,
     allocated_ticks: u64,
 ) -> Result<Option<TransactionResult>, anyhow::Error> {
-    let effective_gas_price =
-        transaction.effective_gas_price(block_constants.base_fee_per_gas())?;
+    let effective_gas_price = block_constants.base_fee_per_gas();
     let caller = match is_valid_ethereum_transaction_common(
         host,
         evm_account_storage,
@@ -346,6 +347,10 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
             (U256::zero(), 0)
         }
     };
+    println!(
+        "gas_used: {gas_used}, gas price {effective_gas_price}, expected_fee {}",
+        gas_used * effective_gas_price
+    );
 
     Ok(Some(TransactionResult {
         caller,
@@ -884,6 +889,7 @@ mod tests {
             U256::from(21_000),
             U256::from(9),
         );
+        println!("{obj:?}");
         assert!(obj.is_err())
     }
 }
