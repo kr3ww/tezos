@@ -7855,9 +7855,13 @@ let _octez_codec =
     ~with_macos_security_framework:true
     ~deps:
       ([
+         lwt;
+         lwt_unix;
          data_encoding |> open_;
          octez_base |> open_ ~m:"TzPervasives";
          octez_base_unix;
+         octez_rpc;
+         octez_shell;
          octez_client_base_unix |> open_;
          octez_client_base |> open_;
          octez_clic;
@@ -7865,6 +7869,8 @@ let _octez_codec =
          octez_event_logging |> open_;
          octez_signer_services;
          octez_version_value;
+         octez_node_directory;
+         Protocol.(embedded genesis);
        ]
       @ Protocol.all_optionally
       @@ [

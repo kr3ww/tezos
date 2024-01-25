@@ -7,9 +7,13 @@
  (package octez-codec)
  (instrumentation (backend bisect_ppx))
  (libraries
+  lwt
+  lwt.unix
   data-encoding
   octez-libs.base
   octez-libs.base.unix
+  octez-libs.rpc
+  octez-shell-libs.shell
   octez-shell-libs.client-base-unix
   octez-shell-libs.client-base
   octez-libs.clic
@@ -17,6 +21,8 @@
   octez-libs.event-logging
   octez-shell-libs.signer-services
   octez-version.value
+  octez_node_directory
+  tezos-protocol-genesis.embedded-protocol
   (select void_for_linking-octez-protocol-005-PsBabyM1-libs-client from
    (octez-protocol-005-PsBabyM1-libs.client -> void_for_linking-octez-protocol-005-PsBabyM1-libs-client.empty)
    (-> void_for_linking-octez-protocol-005-PsBabyM1-libs-client.empty))

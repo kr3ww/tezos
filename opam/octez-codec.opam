@@ -10,10 +10,12 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
+  "lwt" { >= "5.7.0" }
   "data-encoding" { >= "0.7.1" & < "1.0.0" }
   "octez-libs"
   "octez-shell-libs"
   "octez-version"
+  "tezos-protocol-genesis"
 ]
 depopts: [
   "octez-protocol-005-PsBabyM1-libs"
