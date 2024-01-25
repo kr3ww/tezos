@@ -1,0 +1,11 @@
+Bottom: 8577ec17659250400de9920cfdf4496d9779bb14
+Top:    8577ec17659250400de9920cfdf4496d9779bb14
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-01-25 15:19:30 +0000
+
+Kernel/EVM: ignore priority fee
+
+priority fee is a mechanism to allow the user to 'tip' the producer of a block.
+
+However, this doesn't apply on etherlink. The producer/sequencer is already compensated via the data availability & gas fees.
+Therefore, we choose to simplify by ignoring priority fee for the purpose of gas price calculation.

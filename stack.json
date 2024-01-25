@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "d1d858d06ec84ca3296e893cb6a76cc7c654fbec",
-  "head": "000db858b6a6c434026b4b5037d7d49a71adc9ca",
+  "prev": "5567186edcd108f80d2624620bd9a3925eb18cb8",
+  "head": "8a529e3d0e623442a547cb72af43651ec142ff5b",
   "applied": [
     "eth-rename-base-fee-flat-fee",
     "eth-encapsulate-gas-limit-logic",
-    "eth-fee-passthrough"
+    "eth-fee-passthrough",
+    "eth-ignore-priority"
   ],
   "unapplied": [
     "sdk-installer-large-values",
@@ -29,6 +30,9 @@
     },
     "eth-fee-passthrough": {
       "oid": "000db858b6a6c434026b4b5037d7d49a71adc9ca"
+    },
+    "eth-ignore-priority": {
+      "oid": "8a529e3d0e623442a547cb72af43651ec142ff5b"
     },
     "eth-rename-base-fee-flat-fee": {
       "oid": "48e06d4f474b7bf1cfddaaa4049f35ec7262f53b"
