@@ -2,29 +2,24 @@
 //
 // SPDX-License-Identifier: MIT
 
-use super::{Address, Addressable};
 use crate::backend;
-use std::marker::PhantomData;
 
-pub struct InboxDevice<M: backend::Manager> {
-    _pd: PhantomData<M>,
-}
+///
+pub const DEVICES_ADDRESS_SPACE_LENGTH: u64 = 1024 * 1024 * 1024;
 
-impl<M: backend::Manager> Addressable<u64> for InboxDevice<M> {
-    fn read(&self, addr: Address) -> u64 {
-        todo!()
-    }
+///
+pub type DevicesLayout = backend::Array<u8, 0>;
 
-    fn write(&mut self, addr: Address, value: u64) {
-        todo!()
-    }
-}
-
-pub struct OutboxDevice<M: backend::Manager> {
-    _pd: PhantomData<M>,
-}
-
+/// Devices state
 pub struct Devices<M: backend::Manager> {
-    inbox: InboxDevice<M>,
-    outbox: OutboxDevice<M>,
+    _placeholder: M::Region<u8, 0>,
+}
+
+impl<M: backend::Manager> Devices<M> {
+    /// Bind the devices state.
+    pub fn new_in(space: backend::AllocatedOf<DevicesLayout, M>) -> Self {
+        Self {
+            _placeholder: space,
+        }
+    }
 }
