@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "537a8e70a2acb9a297ff2a5830dc0a5a87d71522",
-  "head": "29ffe62efcb0f490b80243852e8804ba6a8eaf17",
-  "applied": [],
+  "prev": "613d7f9af970aa049812245c9ff2f3948597fd81",
+  "head": "060f2dee0734e93119be2e89f2fdf503496e9d71",
+  "applied": [
+    "eth-rename-base-fee-flat-fee"
+  ],
   "unapplied": [
-    "eth-rename-base-fee-flat-fee",
     "sdk-installer-large-values",
     "sdk-outbox-queue",
     "eth-encapsulate-gas-limit-logic",
@@ -31,7 +32,7 @@
       "oid": "8ec7ee8322b794c4260be2c269086f66cadd72b1"
     },
     "eth-rename-base-fee-flat-fee": {
-      "oid": "c67881bbfb24beaea1b1078439008c69b85e45a3"
+      "oid": "060f2dee0734e93119be2e89f2fdf503496e9d71"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
