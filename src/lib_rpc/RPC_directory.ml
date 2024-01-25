@@ -26,6 +26,34 @@
 open Error_monad
 include Resto_directory.Make (RPC_encoding)
 
+let register_encodings_of_directory root =
+  iter_types
+    (fun meth steps (AnyServiceEncodings {input; output; error}) ->
+      let name =
+        List.fold_left
+          (fun chunks step ->
+            match step with
+            | Static s -> s :: chunks
+            | Dynamic {name; _} -> name :: chunks
+            | DynamicTail {name; _} ->
+                (* TODO: mark tail in string? *)
+                name :: chunks)
+          [Resto.string_of_meth meth]
+          steps
+      in
+      let name = String.concat "/" (List.rev name) in
+      Option.iter
+        (fun input ->
+          Data_encoding.Registration.register
+            (Data_encoding.Encoding.def (name ^ "/input") input))
+        input ;
+      Data_encoding.Registration.register
+        (Data_encoding.Encoding.def (name ^ "/output") output) ;
+      Data_encoding.Registration.register
+        (Data_encoding.Encoding.def (name ^ "/error") error) ;
+      ())
+    root
+
 let gen_register dir service handler =
   register dir service (fun p q i ->
       Lwt.catch

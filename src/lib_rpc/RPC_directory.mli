@@ -29,6 +29,8 @@ include module type of struct
   include Resto_directory.Make (RPC_encoding)
 end
 
+val register_encodings_of_directory : unit t -> unit
+
 (** Registering handler in service tree. *)
 val register :
   'prefix directory ->
