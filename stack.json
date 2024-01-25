@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "b71d1d2da18e9568afb3ffdb9f4393cc65d2c594",
-  "head": "48e06d4f474b7bf1cfddaaa4049f35ec7262f53b",
+  "prev": "8956888ec2af43ae7e03709544dd40757980bd57",
+  "head": "c10fdc79be0a7ac3b89e48da593644ab5c6038a7",
   "applied": [
-    "eth-rename-base-fee-flat-fee"
+    "eth-rename-base-fee-flat-fee",
+    "eth-encapsulate-gas-limit-logic"
   ],
   "unapplied": [
     "sdk-installer-large-values",
     "sdk-outbox-queue",
-    "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
     "eth-tx-inbox-size",
     "etherlink-base-fee",
@@ -26,7 +26,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-encapsulate-gas-limit-logic": {
-      "oid": "8cfc3fe21deafae07233c918c90e6b9e7cd1fae5"
+      "oid": "c10fdc79be0a7ac3b89e48da593644ab5c6038a7"
     },
     "eth-fee-passthrough": {
       "oid": "8ec7ee8322b794c4260be2c269086f66cadd72b1"
