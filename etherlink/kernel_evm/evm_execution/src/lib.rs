@@ -164,6 +164,7 @@ where
         effective_gas_price,
     );
 
+    println!("pay for gas {pay_for_gas}, {gas_limit:?}, {effective_gas_price}");
     if (!pay_for_gas)
         || handler.pre_pay_transactions(caller, gas_limit, effective_gas_price)?
     {
@@ -178,6 +179,9 @@ where
 
         if do_refund(&result, pay_for_gas) {
             let unused_gas = gas_limit.map(|gl| gl - result.gas_used);
+            println!(
+                "pay for gas {pay_for_gas}, unused {unused_gas:?}, {effective_gas_price}"
+            );
             handler.repay_gas(caller, unused_gas, effective_gas_price)?;
         }
 
