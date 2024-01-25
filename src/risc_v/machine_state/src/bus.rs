@@ -68,7 +68,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
         }
     }
 
-    ///
+    /// Like [Self::bind] but also initialises the Bus state.
     pub fn init(space: backend::AllocatedOf<BusLayout<ML>, M>, code: &[u8]) -> Self {
         let mut devices_placeholder = space.1;
         for addr in 0..((space.2 - space.0) as u64) {

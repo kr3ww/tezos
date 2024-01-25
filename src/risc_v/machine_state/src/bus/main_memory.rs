@@ -134,11 +134,12 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
         L::refl(space)
     }
 
-    ///
+    /// Like [Self::bind] but also initialise the main memory state. `code` gets
+    /// written to the very start of the main memory.
     pub fn init(space: backend::AllocatedOf<L, M>, code: &[u8]) -> Self {
         let mut myself = Self::bind(space);
 
-        // Zero-initialise
+        // Zero-initialise everything
         for i in 0..L::LEN64 {
             myself.doublewords.write(i, 0);
         }

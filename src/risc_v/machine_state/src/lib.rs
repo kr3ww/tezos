@@ -11,7 +11,7 @@ pub mod memory_backend;
 mod mode;
 pub mod registers;
 
-use bus::main_memory;
+use bus::{main_memory, Bus};
 
 /// RISC-V hart state
 pub struct HartState<M: backend::Manager> {
@@ -211,16 +211,18 @@ pub type MachineStateLayout<ML> = (HartStateLayout, bus::BusLayout<ML>);
 
 /// Machine state
 pub struct MachineState<ML: main_memory::MainMemoryLayout, M: backend::Manager> {
+    pub pc: u64,
     pub hart: HartState<M>,
-    pub bus: bus::Bus<ML, M>,
+    pub bus: Bus<ML, M>,
 }
 
 impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M> {
     /// Bind the machine state to the given allocated space.
     pub fn bind(space: backend::AllocatedOf<MachineStateLayout<ML>, M>) -> Self {
         Self {
+            pc: todo!(),
             hart: HartState::bind(space.0),
-            bus: bus::Bus::bind(space.1),
+            bus: Bus::bind(space.1),
         }
     }
 
@@ -232,7 +234,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     ) -> Self {
         Self {
             hart: HartState::init(space.0, mode),
-            bus: bus::Bus::init(space.1, code),
+            bus: Bus::init(space.1, code),
         }
     }
 }
