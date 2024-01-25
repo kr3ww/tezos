@@ -23,15 +23,15 @@ pub trait Addressable<E: backend::Elem> {
     fn write(&mut self, addr: Address, value: E) -> Result<(), OutOfBounds>;
 }
 
-///
+/// Address space identifier
 enum AddressSpace {
     Devices,
     MainMemory,
     OutOfBounds,
 }
 
-///
 impl AddressSpace {
+    /// Determine which address space the address is in.
     #[inline(always)]
     fn locate<ML: main_memory::MainMemoryLayout>(addr: Address) -> (Self, Address) {
         // Is the address within the devices address space?
