@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "1f4a6d43f7d0e34a9c54956943c19d04c85ef633",
-  "head": "8805e62c7d87a4ee22394d24e75824735d3470fd",
+  "prev": "19e7799a4da511d596dac98c8943bef0804d6cfc",
+  "head": "9106db20141874fcf582773af759444412d2c56a",
   "applied": [
-    "devices",
-    "refresh-temp"
+    "devices"
   ],
   "unapplied": [
     "initial-state",
@@ -15,7 +14,7 @@
   "hidden": [],
   "patches": {
     "devices": {
-      "oid": "4d412de6d006f62506672a39058cc80040acd00e"
+      "oid": "9106db20141874fcf582773af759444412d2c56a"
     },
     "format-cargo": {
       "oid": "9bb4107e46feb12643baa4f830b1379e50b06af3"
@@ -28,9 +27,6 @@
     },
     "pvm-state": {
       "oid": "ededa39f35b0de06c482ac98bd93e959eb5fd556"
-    },
-    "refresh-temp": {
-      "oid": "8805e62c7d87a4ee22394d24e75824735d3470fd"
     }
   }
 }
