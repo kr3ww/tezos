@@ -179,6 +179,15 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
         in
         loop ([], []) dependencies
   in
+  (* https://docs.gitlab.com/ee/ci/yaml/#needs *)
+  (match needs with
+  | Some needs when List.length needs > 50 ->
+      failwith
+        "[job] attempted to add %d [needs] to the job '%s' -- GitLab imposes a \
+         limit of 50."
+        (List.length needs)
+        name
+  | _ -> ()) ;
   let variables =
     match git_strategy with
     | Some strategy ->
