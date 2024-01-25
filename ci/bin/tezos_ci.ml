@@ -8,6 +8,8 @@ let header =
 
 let () = Printexc.register_printer @@ function Failure s -> Some s | _ -> None
 
+let failwith fmt = Format.kasprintf (fun s -> failwith s) fmt
+
 module Stage = struct
   type t = Stage of string
 
@@ -16,7 +18,7 @@ module Stage = struct
   let register name =
     let stage = Stage name in
     if List.mem stage !stages then
-      failwith (sf "[Stage.register] attempted to register stage %S twice" name)
+      failwith "[Stage.register] attempted to register stage %S twice" name
     else (
       stages := stage :: !stages ;
       stage)
@@ -39,7 +41,8 @@ module Pipeline = struct
     let pipeline : t = {variables; if_; name} in
     if List.exists (fun {name = name'; _} -> name' = name) !pipelines then
       failwith
-        (sf "[Pipeline.register] attempted to register pipeline %S twice" name)
+        "[Pipeline.register] attempted to register pipeline %S twice"
+        name
     else pipelines := pipeline :: !pipelines
 
   let all () = List.rev !pipelines
@@ -81,7 +84,7 @@ module Image = struct
   let register ~name ~image_path =
     let image : t = Image image_path in
     if String_map.mem name !images then
-      failwith (sf "[Image.register] attempted to register image %S twice" name)
+      failwith "[Image.register] attempted to register image %S twice" name
     else (
       images := String_map.add name image !images ;
       image)
@@ -187,10 +190,9 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
   (match retry with
   | Some retry when retry < 0 || retry > 2 ->
       failwith
-        (sf
-           "Invalid [retry] value '%d' for job [%s]: must be 0, 1 or 2."
-           retry
-           name)
+        "Invalid [retry] value '%d' for job [%s]: must be 0, 1 or 2."
+        retry
+        name
   | _ -> ()) ;
   {
     name;
