@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "c57615e36a72930aace34d6668bceee0648edc2b",
-  "head": "f24e100b164a64150bd3525a4d1cfcde915f2b9b",
+  "prev": "c9f1d2bf0a70cb3bf3417b54add4ad70a889d289",
+  "head": "7bacc03743a7f4eec9072393e101fff2a28449e2",
   "applied": [
-    "devices"
+    "devices",
+    "refresh-temp"
   ],
   "unapplied": [
     "initial-state",
@@ -27,6 +28,9 @@
     },
     "pvm-state": {
       "oid": "ededa39f35b0de06c482ac98bd93e959eb5fd556"
+    },
+    "refresh-temp": {
+      "oid": "7bacc03743a7f4eec9072393e101fff2a28449e2"
     }
   }
 }
