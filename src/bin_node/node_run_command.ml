@@ -627,16 +627,7 @@ let init_rpc (config : Config_file.t) (node : Node.t) internal_events =
   let open Lwt_result_syntax in
   (* Start local RPC server (handled by the node main process) only
      when at least one local listen addr is given. *)
-  let commit_info =
-    ({
-       commit_hash = Tezos_version_value.Current_git_info.commit_hash;
-       commit_date = Tezos_version_value.Current_git_info.committer_date;
-     }
-      : Tezos_version.Node_version.commit_info)
-  in
-  let node_version = Node.get_version node in
-
-  let dir = Node.build_rpc_directory ~node_version ~commit_info node in
+  let dir = Octez_node_directory.Directory.dir node in
   let dir = Node_directory.build_node_directory config dir in
   let dir =
     Tezos_rpc.Directory.register_describe_directory_service
@@ -658,6 +649,7 @@ let init_rpc (config : Config_file.t) (node : Node.t) internal_events =
       (* Starts the node's local RPC server that aims to handle the
          RPCs forwarded by the rpc_process, if they cannot be
          processed by the rpc_process itself. *)
+      let node_version = Tezos_shell.Node.get_version node in
       init_external_rpc_server config node_version dir internal_events
   in
   return (local_rpc_server :: [rpc_server])

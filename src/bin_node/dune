@@ -7,6 +7,7 @@
  (package octez-node)
  (instrumentation (backend bisect_ppx))
  (libraries
+  octez_node_directory
   octez-libs.base
   octez-libs.base.unix
   octez-libs.version

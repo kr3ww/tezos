@@ -7688,6 +7688,13 @@ let _dal_throughput =
     ~static:false
     ~bisect_ppx:No
 
+let octez_node_directory =
+  private_lib
+    "octez_node_directory"
+    ~path:"src/bin_node/directory"
+    ~opam:""
+    ~deps:[octez_version; octez_version_value; octez_shell]
+
 let _octez_node =
   let protocol_deps =
     let deps_for_protocol protocol =
@@ -7723,6 +7730,7 @@ let _octez_node =
     ~with_macos_security_framework:true
     ~deps:
       ([
+         octez_node_directory;
          octez_base |> open_ ~m:"TzPervasives" |> open_;
          octez_base_unix |> open_;
          octez_version;
