@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "46d533b34e09c84fdccd6ba647b1b544ab7c0c5b",
-  "head": "72e27b471969b1f23187f9bb9714c1cf680f28d9",
-  "applied": [
-    "initial-state"
-  ],
+  "prev": "e056043501be6f0562536954109695a11f036322",
+  "head": "2fccbb49553fd9b6946066cd415d3f7b813cf558",
+  "applied": [],
   "unapplied": [
+    "initial-state",
     "pvm-state",
     "format-cargo",
     "jstz-demo"
