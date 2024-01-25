@@ -31,7 +31,7 @@ enum AddressSpace {
 }
 
 impl AddressSpace {
-    /// Determine which address space the address is in.
+    /// Determine which address space the address belongs to.
     #[inline(always)]
     fn locate<ML: main_memory::MainMemoryLayout>(addr: Address) -> (Self, Address) {
         // Is the address within the devices address space?
