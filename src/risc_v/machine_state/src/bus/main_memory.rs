@@ -111,6 +111,12 @@ impl<const LEN8: usize, const LEN16: usize, const LEN32: usize, const LEN64: usi
     type Allocated<M: backend::Manager> = MainMemory<Self, M>;
 
     fn allocate<M: backend::Manager>(backend: &mut M, placed: Self::Placed) -> Self::Allocated<M> {
+        let o1 = placed.0.offset();
+        let o2 = placed.0.offset();
+        let o4 = placed.0.offset();
+        let o8 = placed.0.offset();
+        eprintln!("> {o1} {o2} {o4} {o8}");
+
         MainMemory {
             bytes: backend.allocate_volatile_region(placed.0),
             halfwords: backend.allocate_volatile_region(placed.1),
@@ -185,6 +191,7 @@ pub mod tests {
     use crate::{
         backend::{tests::TestBackendFactory, Backend, Layout},
         bus::Addressable,
+        memory_backend::InMemoryBackend,
     };
 
     gen_memory_layout!(T1K = 1 KiB);
@@ -213,5 +220,12 @@ pub mod tests {
         assert_eq!(Addressable::<u8>::read(&memory, 5), 0x33);
         assert_eq!(Addressable::<u8>::read(&memory, 6), 0x22);
         assert_eq!(Addressable::<u8>::read(&memory, 7), 0x11);
+    }
+
+    #[test]
+    fn ole() {
+        type L = crate::bus::BusLayout<super::M1G>;
+        let (mut backend, placed) = InMemoryBackend::<L>::new();
+        let main_mem = backend.allocate(placed);
     }
 }
