@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "efbcd4b96e3489c2d501b6bf8a4a2844888e100d",
-  "head": "0cdc1d96d942a425e7d95b88ec3bf2bbfb8209a2",
-  "applied": [],
+  "prev": "1ebfc853e2741bac43df478885bfcd263a26dfa6",
+  "head": "c67881bbfb24beaea1b1078439008c69b85e45a3",
+  "applied": [
+    "eth-rename-base-fee-flat-fee"
+  ],
   "unapplied": [
     "sdk-installer-large-values",
     "sdk-outbox-queue",
@@ -28,6 +30,9 @@
     },
     "eth-fee-passthrough": {
       "oid": "8ec7ee8322b794c4260be2c269086f66cadd72b1"
+    },
+    "eth-rename-base-fee-flat-fee": {
+      "oid": "c67881bbfb24beaea1b1078439008c69b85e45a3"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
