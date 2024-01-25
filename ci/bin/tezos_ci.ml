@@ -119,8 +119,9 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
   (match (rules, when_) with
   | Some _, Some _ ->
       failwith
-        "[job] do not use [~when_] and [~rules] at the same time -- it's \
-         confusing."
+        "[job] do not use [when_] and [rules] at the same time in job '%s' -- \
+         it's confusing."
+        name
   | _ -> ()) ;
   let tags =
     Some
@@ -133,12 +134,16 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
           ["gcp"]
       | Some _, Some _ ->
           failwith
-            "[job] cannot specify both [arch] and [tags] at the same time.")
+            "[job] cannot specify both [arch] and [tags] at the same time in \
+             job '%s'."
+            name)
   in
   let stage = Some (Stage.name stage) in
   let script = Some script in
   if parallel = Some 0 then
-    failwith "[job] the argument to [parallel] must be strictly positive." ;
+    failwith
+      "[job] the argument to [parallel] must be strictly positive in job '%s'."
+      name ;
   let needs, dependencies =
     let expand_job = function
       | Gitlab_ci.Types.{name; parallel; _} -> (
@@ -199,7 +204,7 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
   (match retry with
   | Some retry when retry < 0 || retry > 2 ->
       failwith
-        "Invalid [retry] value '%d' for job [%s]: must be 0, 1 or 2."
+        "Invalid [retry] value '%d' for job '%s': must be 0, 1 or 2."
         retry
         name
   | _ -> ()) ;
