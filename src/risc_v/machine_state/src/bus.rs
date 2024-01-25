@@ -38,7 +38,7 @@ impl<ML: main_memory::MainMemoryLayout> backend::Layout for BusLayout<ML> {
     );
 
     fn allocate<M: backend::Manager>(backend: &mut M, placed: Self::Placed) -> Self::Allocated<M> {
-        let offset = <main_memory::M1G as main_memory::MainMemoryLayout>::offset(&placed.0);
+        let offset = ML::offset(&placed.1);
         (
             main_memory::M1G::allocate(backend, placed.0),
             offset,
