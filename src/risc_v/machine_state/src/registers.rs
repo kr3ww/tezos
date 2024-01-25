@@ -7,6 +7,7 @@
 #![allow(non_upper_case_globals)]
 
 use crate::backend::{self, Region};
+use strum::IntoEnumIterator;
 
 /// Integer register index
 #[allow(non_camel_case_types)] // To make names consistent with specification
@@ -185,7 +186,6 @@ pub enum FRegister {
 }
 
 // We want those constructors at the module top-level.
-use strum::IntoEnumIterator;
 pub use FRegister::*;
 
 // ABI register names
