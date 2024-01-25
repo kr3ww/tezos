@@ -94,11 +94,19 @@ type dependency =
 
 (** Job dependencies.
 
-    - A [Staged] job implements the default GitLab CI behavior of running once all
-    jobs in the previous stage have terminated.
+    - A [Staged artifact_deps] job implements the default GitLab CI behavior of
+      running once all jobs in the previous stage have terminated. Artifacts are
+      downloaded from the list of jobs in [artifact_deps] (by default, no
+      artifacts are downloaded).
     - An [Dependent deps] job runs once all the jobs in [deps] have terminated.
-      To have a job run immediately, set [Dependent []] *)
-type dependencies = Staged | Dependent of dependency list
+      To have a job run immediately, set [Dependent []]
+
+    In practice, prefer using [Dependent]. Only use [Staged
+    artifact_deps] when the number of dependencies exceed the GitLab
+    imposed limit of 50 [needs:] per job. *)
+type dependencies =
+  | Staged of Gitlab_ci.Types.job list
+  | Dependent of dependency list
 
 (** Values for the [GIT_STRATEGY] variable.
 

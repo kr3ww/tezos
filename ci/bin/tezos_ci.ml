@@ -101,7 +101,9 @@ type dependency =
   | Optional of Gitlab_ci.Types.job
   | Artifacts of Gitlab_ci.Types.job
 
-type dependencies = Staged | Dependent of dependency list
+type dependencies =
+  | Staged of Gitlab_ci.Types.job list
+  | Dependent of dependency list
 
 type git_strategy = Fetch | Clone | No_strategy
 
@@ -111,9 +113,9 @@ let enc_git_strategy = function
   | No_strategy -> "none"
 
 let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
-    ?interruptible ?(dependencies = Staged) ?services ?variables ?rules ?timeout
-    ?tags ?git_strategy ?when_ ?coverage ?retry ?parallel ~image ~stage ~name
-    script : Gitlab_ci.Types.job =
+    ?interruptible ?(dependencies = Staged []) ?services ?variables ?rules
+    ?timeout ?tags ?git_strategy ?when_ ?coverage ?retry ?parallel ~image ~stage
+    ~name script : Gitlab_ci.Types.job =
   (match (rules, when_) with
   | Some _, Some _ ->
       failwith
@@ -138,23 +140,21 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
   if parallel = Some 0 then
     failwith "[job] the argument to [parallel] must be strictly positive." ;
   let needs, dependencies =
+    let expand_job = function
+      | Gitlab_ci.Types.{name; parallel; _} -> (
+          match parallel with
+          | None -> [name]
+          | Some n -> List.map (fun i -> sf "%s %d/%d" name i n) (range 1 n))
+    in
     match dependencies with
-    | Staged -> (None, Some [])
+    | Staged dependencies ->
+        (None, Some (List.concat_map expand_job dependencies))
     | Dependent dependencies ->
         let rec loop (needs, dependencies) = function
           | dep :: deps ->
               let job_expanded =
                 match dep with
-                | Job j | Optional j | Artifacts j -> (
-                    match j with
-                    | Gitlab_ci.Types.{name; parallel; _} -> (
-                        match parallel with
-                        | None -> [name]
-                        | Some n ->
-                            List.rev
-                            @@ List.map
-                                 (fun i -> sf "%s %d/%d" name i n)
-                                 (range 1 n)))
+                | Job j | Optional j | Artifacts j -> List.rev (expand_job j)
               in
               let needs ~optional =
                 List.map
