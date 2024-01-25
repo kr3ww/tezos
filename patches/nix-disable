@@ -1,8 +1,0 @@
-Bottom: 2eedd95e246ecdd370cff85aabaa87bb4e775878
-Top:    eb099d0eaf0270a2ac0f040dc5fb070e88c1bf73
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2023-10-10 18:59:37 +0100
-
-nix: disable stackprotector on all platforms
-
-Otherwise, when compiling kernels on linux, stack_chk is included in the wasm output

@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "prev": "9a92869c9b4c48ec19d0e234fdebd06e819c23bd",
+  "prev": "d1d858d06ec84ca3296e893cb6a76cc7c654fbec",
   "head": "000db858b6a6c434026b4b5037d7d49a71adc9ca",
   "applied": [
     "eth-rename-base-fee-flat-fee",
@@ -17,8 +17,7 @@
     "sdk-patch-tezedge",
     "tx-kernel-rm-sig-hash",
     "sdk-path-not-found",
-    "sdk-mock-debug",
-    "nix-disable"
+    "sdk-mock-debug"
   ],
   "hidden": [],
   "patches": {
@@ -42,9 +41,6 @@
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
-    },
-    "nix-disable": {
-      "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
     },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"
