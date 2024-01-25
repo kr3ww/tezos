@@ -290,6 +290,8 @@ impl EthereumAccount {
             let mut new_value_bytes: [u8; WORD_SIZE] = [0; WORD_SIZE];
             new_value.to_little_endian(&mut new_value_bytes);
 
+            println!("removed {amount} from balance, {value} -> {new_value}");
+
             host.store_write(&path, &new_value_bytes, 0)
                 .map_err(AccountStorageError::from)
                 .map(|_| true)
