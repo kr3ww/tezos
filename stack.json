@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "bedf36e17d9b110e40e0b84012d91ecabb048173",
-  "head": "5cfbab1471af2e81391c77452ae11b7229b64988",
+  "prev": "aa525d4d5af28f92a2bf9313f8ca7ef751943b76",
+  "head": "0fa50b3dff46ed1b95d14b7ef55d319baf98a2e6",
   "applied": [
     "devices"
   ],
@@ -14,7 +14,7 @@
   "hidden": [],
   "patches": {
     "devices": {
-      "oid": "5cfbab1471af2e81391c77452ae11b7229b64988"
+      "oid": "0fa50b3dff46ed1b95d14b7ef55d319baf98a2e6"
     },
     "format-cargo": {
       "oid": "9bb4107e46feb12643baa4f830b1379e50b06af3"
