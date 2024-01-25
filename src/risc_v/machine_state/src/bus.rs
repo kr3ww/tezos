@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+pub mod devices;
 pub mod main_memory;
 
 use crate::{backend, registers};
@@ -49,7 +50,7 @@ impl<ML: main_memory::MainMemoryLayout> backend::Layout for BusLayout<ML> {
 
 /// Bus connects to the main memory and other devices.
 pub struct Bus<ML: main_memory::MainMemoryLayout, M: backend::Manager> {
-    devices_placeholder: main_memory::MainMemory<main_memory::M1G, M>,
+    devices: main_memory::MainMemory<main_memory::M1G, M>,
     memory_offset: Address,
     memory: main_memory::MainMemory<ML, M>,
 }
@@ -58,7 +59,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
     /// Bind the Bus state to the allocated space.
     pub fn new_in(space: backend::AllocatedOf<BusLayout<ML>, M>) -> Self {
         Self {
-            devices_placeholder: space.0,
+            devices: space.0,
             memory_offset: space.1 as Address,
             memory: main_memory::MainMemory::new_in(space.2),
         }
@@ -76,8 +77,7 @@ where
     #[inline(always)]
     fn read(&self, addr: Address) -> E {
         if addr < self.memory_offset {
-            self.devices_placeholder
-                .read(addr.saturating_sub(self.memory_offset))
+            self.devices.read(addr.saturating_sub(self.memory_offset))
         } else {
             self.memory.read(addr)
         }
@@ -86,7 +86,7 @@ where
     #[inline(always)]
     fn write(&mut self, addr: Address, value: E) {
         if addr < self.memory_offset {
-            self.devices_placeholder
+            self.devices
                 .write(addr.saturating_sub(self.memory_offset), value)
         } else {
             self.memory.write(addr, value)
