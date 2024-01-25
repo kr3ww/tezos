@@ -211,7 +211,7 @@ pub type MachineStateLayout<ML> = (HartStateLayout, bus::BusLayout<ML>);
 
 /// Machine state
 pub struct MachineState<ML: main_memory::MainMemoryLayout, M: backend::Manager> {
-    pub pc: u64,
+    // pub pc: u64,
     pub hart: HartState<M>,
     pub bus: Bus<ML, M>,
 }
@@ -220,7 +220,6 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     /// Bind the machine state to the given allocated space.
     pub fn bind(space: backend::AllocatedOf<MachineStateLayout<ML>, M>) -> Self {
         Self {
-            pc: todo!(),
             hart: HartState::bind(space.0),
             bus: Bus::bind(space.1),
         }
