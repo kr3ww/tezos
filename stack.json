@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "2c8a0e3891e3e4b2220d251bf8fdda4e014fd0d6",
-  "head": "9e1a0fa6a0276a6d37a75e6529078f067e1df52e",
+  "prev": "b71d1d2da18e9568afb3ffdb9f4393cc65d2c594",
+  "head": "48e06d4f474b7bf1cfddaaa4049f35ec7262f53b",
   "applied": [
-    "eth-rename-base-fee-flat-fee",
-    "refresh-temp"
+    "eth-rename-base-fee-flat-fee"
   ],
   "unapplied": [
     "sdk-installer-large-values",
@@ -33,7 +32,7 @@
       "oid": "8ec7ee8322b794c4260be2c269086f66cadd72b1"
     },
     "eth-rename-base-fee-flat-fee": {
-      "oid": "060f2dee0734e93119be2e89f2fdf503496e9d71"
+      "oid": "48e06d4f474b7bf1cfddaaa4049f35ec7262f53b"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
@@ -46,9 +45,6 @@
     },
     "nix-disable": {
       "oid": "0a5300307ea8a5ffe043a821cbab1973a2dadf67"
-    },
-    "refresh-temp": {
-      "oid": "9e1a0fa6a0276a6d37a75e6529078f067e1df52e"
     },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"
