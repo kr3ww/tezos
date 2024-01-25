@@ -69,13 +69,16 @@ pub struct EthereumTransactionCommon {
     /// A scalar value equal to the number of transactions sent by the sender
     pub nonce: U256,
 
-    /// Amount of fee to be paid per gas in addition
-    /// to the base_fee_per_gas in order
-    /// to incentivize miners to include the transaction.
-    /// base_fee_per_gas is re-evaluated every block
-    /// from the actual usage of gas in the previous block.
+    /// Normally, this would be a fee paid per gas in addition to base fee per gas.
+    /// This would incentivise miners to include the transaction.
     /// More details see here https://eips.ethereum.org/EIPS/eip-1559#abstract
-    pub max_priority_fee_per_gas: U256,
+    ///
+    /// We choose to ignore this, however, as we actually do not implement eip-1559
+    /// mechanism exactly. The sequencer is compensated via the data availability fee
+    /// and gas fee.
+    ///
+    /// We keep this field purely for compatibility with existing ethereum tooling.
+    max_priority_fee_per_gas: U256,
     /// Maximum amount of fee to be paid per gas.
     /// Thus, as a transaction might be included in the block
     /// with higher base_fee_per_gas then one

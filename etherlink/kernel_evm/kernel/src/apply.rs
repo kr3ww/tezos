@@ -262,12 +262,8 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
         return Ok(Validity::InvalidCode);
     }
 
-    // EIP 1559 checks
     // ensure that the user was willing to at least pay the base fee
-    // and that max is greater than both fees
-    if transaction.max_fee_per_gas < block_constant.base_fee_per_gas()
-        || transaction.max_fee_per_gas < transaction.max_priority_fee_per_gas
-    {
+    if transaction.max_fee_per_gas < block_constant.base_fee_per_gas() {
         log!(host, Debug, "Transaction status: ERROR_MAX_BASE_FEE");
         return Ok(Validity::InvalidMaxBaseFee);
     }
@@ -840,40 +836,6 @@ mod tests {
         let mut transaction = valid_tx();
         // set a max base fee too low
         transaction.max_fee_per_gas = U256::from(1);
-        transaction = resign(transaction);
-
-        // fund account
-        set_balance(&mut host, &mut evm_account_storage, &address, balance);
-
-        // act
-        let res = is_valid_ethereum_transaction_common(
-            &mut host,
-            &mut evm_account_storage,
-            &transaction,
-            &block_constants,
-            gas_price,
-        );
-        assert_eq!(
-            Validity::InvalidMaxBaseFee,
-            res.expect("Verification should not have raise an error"),
-            "Transaction should have been rejected"
-        );
-    }
-
-    #[test]
-    fn test_tx_is_invalid_max_fee_less_than_priority_fee() {
-        let mut host = MockHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
-        let block_constants = mock_block_constants();
-
-        // setup
-        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
-        let gas_price = U256::from(21000);
-        let balance = U256::from(21000) * gas_price;
-        let mut transaction = valid_tx();
-        // set a max_priority_fee bigger than,
-        transaction.max_priority_fee_per_gas = U256::from(22000);
         transaction = resign(transaction);
 
         // fund account
