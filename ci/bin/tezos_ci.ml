@@ -6,6 +6,8 @@ let header =
 
 |}
 
+let () = Printexc.register_printer @@ function Failure s -> Some s | _ -> None
+
 module Stage = struct
   type t = Stage of string
 
