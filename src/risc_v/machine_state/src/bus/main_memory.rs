@@ -52,6 +52,9 @@ pub trait MainMemoryLayout: backend::Layout {
     type Region64<M: backend::Manager>: backend::VolatileRegion<u64>;
 
     const LEN8: usize;
+    const LEN16: usize;
+    const LEN32: usize;
+    const LEN64: usize;
 
     fn refl<M: backend::Manager>(space: backend::AllocatedOf<Self, M>) -> MainMemory<Self, M>;
 
@@ -67,6 +70,9 @@ impl<const LEN8: usize, const LEN16: usize, const LEN32: usize, const LEN64: usi
     type Region64<M: backend::Manager> = M::VolatileRegion<u64, LEN64>;
 
     const LEN8: usize = LEN8;
+    const LEN16: usize = LEN16;
+    const LEN32: usize = LEN32;
+    const LEN64: usize = LEN64;
 
     fn refl<M: backend::Manager>(space: backend::AllocatedOf<Self, M>) -> MainMemory<Self, M> {
         space
