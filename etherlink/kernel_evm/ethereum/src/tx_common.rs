@@ -19,6 +19,7 @@ use thiserror::Error;
 
 use crate::{
     access_list::AccessList,
+    block::BlockFees,
     rlp_helpers::{
         append_h256, append_option, append_vec, decode_field, decode_field_h256,
         decode_list, decode_option, next,
@@ -554,13 +555,16 @@ impl EthereumTransactionCommon {
         }
     }
 
-    /// Returns effective_gas_price of the transaction.
+    /// Returns overall_gas_price of the transaction.
     ///
-    /// For more details see [eip-1559](https://eips.ethereum.org/EIPS/eip-1559#specification).
-    pub fn effective_gas_price(
+    /// *NB* this is not the gas price used _for execution_, but rather the gas price that
+    /// should be reported in the transaction receipt.
+    pub fn overall_gas_price(
         &self,
-        block_base_fee_per_gas: U256,
+        block_fees: &BlockFees,
     ) -> Result<U256, anyhow::Error> {
+        let block_base_fee_per_gas = block_fees.base_fee_per_gas();
+
         if self.max_fee_per_gas >= block_base_fee_per_gas {
             Ok(block_base_fee_per_gas)
         } else {

@@ -15,7 +15,7 @@ use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::run_transaction;
 use primitive_types::{H160, U256};
 use tezos_data_encoding::enc::BinWriter;
-use tezos_ethereum::block::BlockConstants;
+use tezos_ethereum::block::{BlockConstants, BlockFees};
 use tezos_ethereum::transaction::TransactionHash;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_ethereum::tx_signature::TxSignature;
@@ -61,11 +61,11 @@ impl Transaction {
     // This function returns effective_gas_price of the transaction.
     //
     // This includes both the gas paid for execution, and for the additional flat & data-availability fees.
-    fn gas_price(&self, block_base_fee_per_gas: U256) -> Result<U256, anyhow::Error> {
+    fn overall_gas_price(&self, block_fees: &BlockFees) -> Result<U256, anyhow::Error> {
         match &self.content {
             TransactionContent::Deposit(_) => Ok(U256::zero()),
             TransactionContent::Ethereum(transaction) => {
-                transaction.effective_gas_price(block_base_fee_per_gas)
+                transaction.overall_gas_price(block_fees)
             }
         }
     }
@@ -140,12 +140,12 @@ fn make_object_info(
     from: H160,
     index: u32,
     gas_used: U256,
-    block_base_fee_per_gas: U256,
+    block_fees: &BlockFees,
 ) -> Result<TransactionObjectInfo, anyhow::Error> {
     Ok(TransactionObjectInfo {
         from,
         gas_used,
-        gas_price: transaction.gas_price(block_base_fee_per_gas)?,
+        gas_price: transaction.overall_gas_price(block_fees)?,
         hash: transaction.tx_hash,
         input: transaction.data(),
         nonce: transaction.nonce(),
@@ -516,7 +516,7 @@ pub fn apply_transaction<Host: Runtime>(
                 caller,
                 index,
                 gas_used,
-                block_constants.base_fee_per_gas(),
+                &block_constants.block_fees,
             )?;
 
             let receipt_info = make_receipt_info(
@@ -878,12 +878,14 @@ mod tests {
             )),
         };
 
+        let block_fees = BlockFees::new(U256::from(9));
+
         let obj = make_object_info(
             &transaction,
             H160::zero(),
             0u32,
             U256::from(21_000),
-            U256::from(9),
+            &block_fees,
         );
         assert!(obj.is_err())
     }
