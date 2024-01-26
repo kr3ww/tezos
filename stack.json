@@ -1,14 +1,13 @@
 {
   "version": 5,
-  "prev": "cbb8210c7cc551a3f6316d6a348ad05867e84c12",
-  "head": "4184bb6e17b5b752d92dbd12da91ceecb13efe01",
-  "applied": [
+  "prev": "8dc62eaa3120ac8f8054c8947417bf1287d1f6cc",
+  "head": "29ffe62efcb0f490b80243852e8804ba6a8eaf17",
+  "applied": [],
+  "unapplied": [
     "eth-rename-base-fee-flat-fee",
     "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
-    "eth-ignore-priority"
-  ],
-  "unapplied": [
+    "eth-ignore-priority",
     "sdk-installer-large-values",
     "sdk-outbox-queue",
     "eth-tx-inbox-size",
