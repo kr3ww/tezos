@@ -62,7 +62,8 @@ RUN curl -L "https://github.com/hermit-os/rust-std-hermit/releases/download/1.73
     && rm -r rust-std-1.73.0-riscv64gc-unknown-hermit rust-std-1.73.0-riscv64gc-unknown-hermit.tar.gz
 
 # Install Taplo
-RUN cargo +1.73.0 install taplo-cli --version 0.8.1
+RUN cargo +stable install taplo-cli --version 0.8.1 && \
+    taplo --version
 
 # install wabt: https://packages.debian.org/source/sid/wabt
 # hadolint ignore=DL3008
