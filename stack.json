@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "9dafc2fc468e22ae22bced83cb8da925b0ca1f8d",
-  "head": "0a6793eded9cbfe4190b3ffb762e53ccc9c8f163",
+  "prev": "e89bbd54d3fcd7e9992f66599255ff612c062db2",
+  "head": "730f49d669a1b7cf4a7a6a2b24e507d5782d901a",
   "applied": [
-    "devices"
+    "devices",
+    "format-cargo"
   ],
   "unapplied": [
     "initial-state",
     "pvm-state",
-    "format-cargo",
     "jstz-demo"
   ],
   "hidden": [],
@@ -17,7 +17,7 @@
       "oid": "0a6793eded9cbfe4190b3ffb762e53ccc9c8f163"
     },
     "format-cargo": {
-      "oid": "9bb4107e46feb12643baa4f830b1379e50b06af3"
+      "oid": "730f49d669a1b7cf4a7a6a2b24e507d5782d901a"
     },
     "initial-state": {
       "oid": "72e27b471969b1f23187f9bb9714c1cf680f28d9"
