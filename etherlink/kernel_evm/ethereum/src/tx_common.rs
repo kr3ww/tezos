@@ -561,9 +561,11 @@ impl EthereumTransactionCommon {
         &self,
         block_base_fee_per_gas: U256,
     ) -> Result<U256, anyhow::Error> {
-        self.max_fee_per_gas
-            .checked_sub(block_base_fee_per_gas)
-            .ok_or_else(|| anyhow::anyhow!("Underflow when calculating gas price"))
+        if self.max_fee_per_gas >= block_base_fee_per_gas {
+            Ok(block_base_fee_per_gas)
+        } else {
+            Err(anyhow::anyhow!("Underflow when calculating gas price"))
+        }
     }
 
     /// Returns the gas limit for executing this transaction.
