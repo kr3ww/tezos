@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "02c87c6b0909885a42ba4be8cfb142df40bb6f2b",
-  "head": "db6952b9db315cefd31a71bc080df370bbb2f0b9",
+  "prev": "067cab78cbab602912db09f39269e28440fac65d",
+  "head": "32315879202c584d342ab7cd26811f334f2ec0b8",
   "applied": [
     "devices",
-    "format-cargo",
-    "refresh-temp"
+    "format-cargo"
   ],
   "unapplied": [
     "initial-state",
@@ -18,7 +17,7 @@
       "oid": "7303bde8ed08627970a3e7615b4af68520da20ed"
     },
     "format-cargo": {
-      "oid": "98c8d08f9dc1aed53782958c6d8c4ab1648091ba"
+      "oid": "32315879202c584d342ab7cd26811f334f2ec0b8"
     },
     "initial-state": {
       "oid": "72e27b471969b1f23187f9bb9714c1cf680f28d9"
@@ -28,9 +27,6 @@
     },
     "pvm-state": {
       "oid": "ededa39f35b0de06c482ac98bd93e959eb5fd556"
-    },
-    "refresh-temp": {
-      "oid": "db6952b9db315cefd31a71bc080df370bbb2f0b9"
     }
   }
 }
