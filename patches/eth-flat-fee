@@ -1,10 +1,10 @@
 Bottom: 7c5616f415223fce4356b7369c2118bf2219bfa9
 Top:    7c5616f415223fce4356b7369c2118bf2219bfa9
 Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-01-26 09:57:24 +0000
+Date:   2024-01-26 10:06:02 +0000
 
-Kernel/EVM: base fee is charged on every transaction
+Kernel/EVM: flat fee is charged on every transaction
 
-To help prevent spam, a flat base fee is applied to every transaction.
+To help prevent spam, a flat fee is applied to every transaction.
 
 The eth_estimateGas rpc call will return the amount of gas required, at the set gas price, to cover the fee, in addition to the usual gas cost.

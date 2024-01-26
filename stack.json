@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "ec53da1041a2a76a5d6f8bd6f6bb8a8ce2195d29",
-  "head": "02b324b7a68ed833c26291fce3f0b7b86f360467",
+  "prev": "1d45e45de076904054bf62ac66fec97d3684a20e",
+  "head": "80e571d53a29251308a81d6ef28872ad0a1d6d09",
   "applied": [
     "eth-rename-base-fee-flat-fee",
     "eth-encapsulate-gas-limit-logic",
@@ -32,7 +32,7 @@
       "oid": "71619bcb8ed2de904945e27db497c35bc0ce425d"
     },
     "eth-flat-fee": {
-      "oid": "02b324b7a68ed833c26291fce3f0b7b86f360467"
+      "oid": "80e571d53a29251308a81d6ef28872ad0a1d6d09"
     },
     "eth-ignore-priority": {
       "oid": "dc4c474dc31e72de2248371dc8fbc336ef729434"
