@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "15d11bb42a299d1f8d64424cece5f6200866cb7f",
-  "head": "7ae1afc454964eba76c32bcab59e9cef96656dc7",
-  "applied": [],
-  "unapplied": [
+  "prev": "1a41f428d36134fcbaf9cec69f3ec1fedf8e357b",
+  "head": "dc4c474dc31e72de2248371dc8fbc336ef729434",
+  "applied": [
     "eth-rename-base-fee-flat-fee",
     "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
-    "eth-ignore-priority",
+    "eth-ignore-priority"
+  ],
+  "unapplied": [
     "sdk-installer-large-values",
     "sdk-outbox-queue",
     "eth-tx-inbox-size",
@@ -25,16 +26,16 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-encapsulate-gas-limit-logic": {
-      "oid": "7cf9666fb8df90d62b96b6840cd40109a338ce72"
+      "oid": "11a1212907b5c660d43e5626a371b3b76eb31ca8"
     },
     "eth-fee-passthrough": {
-      "oid": "000db858b6a6c434026b4b5037d7d49a71adc9ca"
+      "oid": "71619bcb8ed2de904945e27db497c35bc0ce425d"
     },
     "eth-ignore-priority": {
-      "oid": "4184bb6e17b5b752d92dbd12da91ceecb13efe01"
+      "oid": "dc4c474dc31e72de2248371dc8fbc336ef729434"
     },
     "eth-rename-base-fee-flat-fee": {
-      "oid": "48e06d4f474b7bf1cfddaaa4049f35ec7262f53b"
+      "oid": "5d1190bc1cb672b16da8815cddc25e32742a12eb"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
