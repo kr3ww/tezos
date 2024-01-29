@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "cbf81e0e979a93a52e523b9bcb0c4974e6c79529",
-  "head": "1da5f8161a93ace1ba84bbde4f6824d3c438cb3c",
+  "prev": "60b8e25273c8601972090b84ea2846481f3ff449",
+  "head": "5e77e3a1be0f8cf4cef2e103845812a0c7eeff75",
   "applied": [
     "eth-fee-passthrough"
   ],
@@ -24,7 +24,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-fee-passthrough": {
-      "oid": "1da5f8161a93ace1ba84bbde4f6824d3c438cb3c"
+      "oid": "5e77e3a1be0f8cf4cef2e103845812a0c7eeff75"
     },
     "eth-flat-fee": {
       "oid": "5f7d89dbe3837e6327815d1dda3f815f45755c2b"
