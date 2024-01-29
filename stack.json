@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "e96db57c53fc1bd87c0742b26bbe43a051c96c13",
-  "head": "ba3c2212602b7355db22c1ca8227d65b8c1824a1",
+  "prev": "f5369ecc0d3a76c15ed7b166c287c97b6f2f8231",
+  "head": "db06cf7540e619a0b71ae2472a232461ac6fd8e0",
   "applied": [
     "eth-fee-passthrough",
-    "eth-ignore-priority",
-    "eth-flat-fee"
+    "eth-ignore-priority"
   ],
   "unapplied": [
+    "eth-flat-fee",
     "sdk-installer-large-values",
     "sdk-outbox-queue",
     "eth-tx-inbox-size",
