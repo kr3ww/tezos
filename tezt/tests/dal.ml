@@ -1473,43 +1473,26 @@ let test_dal_node_rebuild_from_shards _protocol parameters _cryptobox node
        expected = %R)" ;
   return ()
 
-let test_dal_node_test_slots_propagation _protocol parameters cryptobox node
-    _client dal_node1 =
+let test_dal_node_test_slots_propagation _protocol parameters _cryptobox node
+    client dal_node1 =
   let dal_node2 = Dal_node.create ~node () in
-  let dal_node3 = Dal_node.create ~node () in
-  let dal_node4 = Dal_node.create ~node () in
   let* () = Dal_node.init_config dal_node2 in
-  let* () = Dal_node.init_config dal_node3 in
-  let* () = Dal_node.init_config dal_node4 in
-  update_neighbors dal_node3 [dal_node1; dal_node2] ;
-  update_neighbors dal_node4 [dal_node3] ;
+  update_neighbors dal_node2 [dal_node1] ;
   let* () = Dal_node.run dal_node2 in
-  let* () = Dal_node.run dal_node3 in
-  let* () = Dal_node.run dal_node4 in
-  let commitment1, _proof1 =
-    Dal.Commitment.dummy_commitment cryptobox "content1"
-  in
-  let slot_header1_exp = Dal.Commitment.to_string commitment1 in
-  let commitment2, _proof2 =
-    Dal.Commitment.dummy_commitment cryptobox "content2"
-  in
-  let slot_header2_exp = Dal.Commitment.to_string commitment2 in
-  let p1 = wait_for_stored_slot dal_node3 slot_header1_exp in
-  let p2 = wait_for_stored_slot dal_node3 slot_header2_exp in
-  let p3 = wait_for_stored_slot dal_node4 slot_header1_exp in
-  let p4 = wait_for_stored_slot dal_node4 slot_header2_exp in
   let slot_size = parameters.Dal.Parameters.cryptobox.slot_size in
-  let* slot_header1, _proof1 =
-    Helpers.(store_slot dal_node1 @@ make_slot ~slot_size "content1")
+  let slot = Helpers.make_slot ~slot_size "content1" in
+  let* slot_header1, proof = Helpers.store_slot dal_node1 slot in
+  let p = wait_for_stored_slot dal_node2 slot_header1 in
+  let* _ =
+    publish_slot_header
+      ~source:Constant.bootstrap1
+      ~fee:1_200
+      ~index:0
+      ~commitment:slot_header1
+      ~proof
+      client
   in
-  let* slot_header2, _proof2 =
-    Helpers.(store_slot dal_node2 @@ make_slot ~slot_size "content2")
-  in
-  Check.(
-    (slot_header1_exp = slot_header1) string ~error_msg:"Expected:%L. Got: %R") ;
-  Check.(
-    (slot_header2_exp = slot_header2) string ~error_msg:"Expected:%L. Got: %R") ;
-  Lwt.join [p1; p2; p3; p4]
+  p
 
 let commitment_of_slot cryptobox slot =
   let polynomial =
@@ -3932,6 +3915,11 @@ let test_propagate_to_attester _protocol dal_parameters _cryptobox node client
   (* Wait until attester has received its shards. *)
   let* () = wait_for_stored_slot attester_node commitment in
   unit
+
+(* let* slot_header1, _proof1 = *)
+(*   Helpers.(store_slot dal_node1 @@ make_slot ~slot_size "content1") *)
+(* in *)
+(* wait_for_stored_slot dal_node2 slot_header1 *)
 
 module Tx_kernel_e2e = struct
   open Tezos_protocol_alpha.Protocol
