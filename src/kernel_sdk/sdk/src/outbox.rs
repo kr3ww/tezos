@@ -79,11 +79,12 @@ use tezos_smart_rollup_core::{MAX_FILE_CHUNK_SIZE, MAX_OUTPUT_SIZE};
 use tezos_smart_rollup_encoding::michelson::Michelson;
 use tezos_smart_rollup_host::path::{concat, Path, PathError};
 use tezos_smart_rollup_host::Error;
-
 use tezos_smart_rollup_host::{
     path::{self, OwnedPath, RefPath, PATH_MAX_SIZE},
     runtime::{Runtime, RuntimeError},
 };
+
+use alloc::vec::Vec;
 
 const OUTBOX_QUEUE_ROOT: RefPath = RefPath::assert_from(b"/__sdk/outbox");
 const OUTBOX_QUEUE_META: RefPath = RefPath::assert_from(b"/__sdk/outbox/meta");
@@ -199,7 +200,7 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
 
             // store_read_slice should handle this loop
             let mut read = host
-                .store_read_slice(&next, 0, buffer.as_mut_slice())
+                .store_read_slice(&next, 0, &mut buffer[..MAX_FILE_CHUNK_SIZE])
                 .unwrap();
             if read == MAX_FILE_CHUNK_SIZE {
                 read += host
