@@ -33,9 +33,10 @@ tezos-smart-rollup-entrypoint.workspace = true
 tezos-smart-rollup-storage.workspace = true
 tezos-smart-rollup-encoding.workspace = true
 tezos-smart-rollup-mock.workspace = true
+tezos-smart-rollup.workspace = true
 
 [features]
-default = ["tx-kernel"]
+default = ["tx-kernel", "debug"]
 dal     = [
   "tezos-smart-rollup-core/proto-alpha",
   "tezos-smart-rollup-host/proto-alpha",

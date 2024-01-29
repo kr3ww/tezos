@@ -57,21 +57,14 @@ pub fn process_withdrawals(host: &mut impl Runtime, withdrawals: Vec<Withdrawal>
         });
     }
 
-    let output = OutboxMessage::AtomicTransactionBatch(transactions.into());
+    let result = tezos_smart_rollup::outbox::OUTBOX_QUEUE.queue_message(host, transactions);
 
-    let mut encoded = Vec::with_capacity(MAX_OUTPUT_SIZE);
-
-    if let Err(_err) = output.bin_write(&mut encoded) {
-        #[cfg(feature = "debug")]
-        debug_msg!(host, "Failed to encode outbox message: {}\n", _err);
+    // TODO: need to make sure withdrawals will never hit this limit
+    // - part of the 'verify' step
+    if let Err(err) = result {
+        panic!("Failed to write outbox message {:?}\n", err);
     } else {
-        // TODO: need to make sure withdrawals will never hit this limit
-        // - part of the 'verify' step
-        if let Err(err) = host.write_output(encoded.as_slice()) {
-            panic!("Failed to write outbox message {:?}\n", err);
-        } else {
-            #[cfg(feature = "debug")]
-            debug_msg!(host, "Withdrawal executed: {:?}\n", output);
-        }
+        #[cfg(feature = "debug")]
+        debug_msg!(host, "Withdrawal queued\n");
     }
 }
