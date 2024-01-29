@@ -67,6 +67,7 @@ where
 {
     #[cfg(feature = "debug")]
     host.write_debug("======\nTX: Entry\n======\n");
+    let mut reboot = false;
 
     let mut account_storage = match init_account_storage() {
         Ok(v) => v,
@@ -92,7 +93,8 @@ where
             #[cfg(feature = "debug")]
             debug_msg!(host, "Error enumerating cached header payload {}", _err);
         }
-        return;
+
+        reboot = true;
     } else if let Ok(data) = host.store_read_all(&DAL_PAYLOAD_PATH) {
         // TODO: https://gitlab.com/tezos/tezos/-/issues/6393
         // Enable processing DAL payload incrementally with reboots.
@@ -122,38 +124,37 @@ where
                 );
             }
         }
-        return;
-    }
-
-    #[cfg(feature = "debug")]
-    host.write_debug("Filtering inbox messages...\n");
-    let mut reboot = false;
-
-    while let Ok(Some(message)) = host.read_input() {
         reboot = true;
+    } else {
         #[cfg(feature = "debug")]
-        debug_msg!(
-            host,
-            "Processing MessageData {} at level {}\n",
-            message.id,
-            message.level
-        );
+        host.write_debug("Filtering inbox messages...\n");
 
-        if let Err(_err) = filter_inbox_message(
-            host,
-            &mut account_storage,
-            message.level,
-            message.as_ref(),
-            &mut counter,
-            &rollup_address,
-        ) {
+        while let Ok(Some(message)) = host.read_input() {
+            reboot = true;
             #[cfg(feature = "debug")]
-            debug_msg!(host, "Error processing header payload {}\n", _err);
-        }
-    }
+            debug_msg!(
+                host,
+                "Processing MessageData {} at level {}\n",
+                message.id,
+                message.level
+            );
 
-    #[cfg(feature = "debug")]
-    host.write_debug("Finished filtering\n");
+            if let Err(_err) = filter_inbox_message(
+                host,
+                &mut account_storage,
+                message.level,
+                message.as_ref(),
+                &mut counter,
+                &rollup_address,
+            ) {
+                #[cfg(feature = "debug")]
+                debug_msg!(host, "Error processing header payload {}\n", _err);
+            }
+        }
+
+        #[cfg(feature = "debug")]
+        host.write_debug("Finished filtering\n");
+    }
 
     if reboot {
         #[cfg(feature = "debug")]
@@ -164,6 +165,10 @@ where
             debug_msg!(host, "Could not mark host for reboot: {}\n", _e);
         }
     }
+
+    let flushed = tezos_smart_rollup::outbox::OUTBOX_QUEUE.flush_queue(host);
+    #[cfg(feature = "debug")]
+    debug_msg!(host, "wrote {flushed} messages to the outbox");
 }
 
 #[derive(Error, Debug)]
