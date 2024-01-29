@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "530fbdc89f3d9759522f5b1abe2c6f756384514a",
-  "head": "8f2300819e21a24989fb90ec383354cc63414edb",
+  "prev": "5364935a152e348306f982d79d996b962ec1ac98",
+  "head": "573a3723dd6b4733bc85753c67fd0918f4e28f46",
   "applied": [
-    "sdk-outbox-queue"
+    "sdk-outbox-queue",
+    "tx-outbox-queue"
   ],
   "unapplied": [
     "eth-ignore-priority",
@@ -51,6 +52,9 @@
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"
+    },
+    "tx-outbox-queue": {
+      "oid": "573a3723dd6b4733bc85753c67fd0918f4e28f46"
     }
   }
 }
