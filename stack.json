@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "709430c0caafcd577070ce9f66dd9081600ef11f",
+  "prev": "a0769a3fa543af60a8e19b17376bb80826a2fd97",
   "head": "8bf9318fb9c75d02503ef2cc5b53c233d0bb3d3d",
-  "applied": [
-    "eth-fee-passthrough"
-  ],
+  "applied": [],
   "unapplied": [
     "eth-ignore-priority",
     "eth-flat-fee",
@@ -22,9 +20,6 @@
   "patches": {
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
-    },
-    "eth-fee-passthrough": {
-      "oid": "8bf9318fb9c75d02503ef2cc5b53c233d0bb3d3d"
     },
     "eth-flat-fee": {
       "oid": "5f7d89dbe3837e6327815d1dda3f815f45755c2b"

@@ -1,9 +1,0 @@
-Bottom: d6619f4b02a98a1754e3f4c385ffaef887ab5f60
-Top:    df62872e771d639d42d60b64917eb9aa7c9ada25
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-01-29 10:38:34 +0000
-
-Kernel/EVM: introduce fee struct for pass-through
-
-We are introducing base_fee - which touches a lot of places to introduce it properly.
-Since we will need to do the same in future for data_availability_fee_per_byte - and indeed additional logic for adjustment of gas_price, we introduce a containing structure.
