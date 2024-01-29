@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "9735287129dce670283921bbda728600e90130ad",
-  "head": "460a178a56451421ec89cd35c09c926f21c2cdce",
-  "applied": [],
+  "prev": "530fbdc89f3d9759522f5b1abe2c6f756384514a",
+  "head": "8f2300819e21a24989fb90ec383354cc63414edb",
+  "applied": [
+    "sdk-outbox-queue"
+  ],
   "unapplied": [
     "eth-ignore-priority",
     "eth-flat-fee",
     "sdk-installer-large-values",
-    "sdk-outbox-queue",
     "eth-tx-inbox-size",
     "evm-storage-no-alloc",
     "eth-cli",
@@ -40,7 +41,7 @@
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
     },
     "sdk-outbox-queue": {
-      "oid": "02927d5687547774d6cd6185681c6543307c8f04"
+      "oid": "8f2300819e21a24989fb90ec383354cc63414edb"
     },
     "sdk-patch-tezedge": {
       "oid": "185fa5795b559802698d7943b46d9b4daa5fed6b"
