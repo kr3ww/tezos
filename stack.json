@@ -1,14 +1,15 @@
 {
   "version": 5,
-  "prev": "40c7bf0b2646acf6c931c4604e837b7c905c042a",
-  "head": "bf4d81db645dfa0085459e8388130e3d1683d066",
+  "prev": "cfe20cd71507f973061f4938f1ce484503ec62ea",
+  "head": "29d0def0c471ccfa9745a8c6fef49b7444693958",
   "applied": [
-    "devices",
+    "devices"
+  ],
+  "unapplied": [
     "initial-state",
     "pvm-state",
     "jstz-demo"
   ],
-  "unapplied": [],
   "hidden": [],
   "patches": {
     "devices": {
