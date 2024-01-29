@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "ffb09a209c8f7b2333ea0204762f6a8dc8fad2a2",
-  "head": "460a178a56451421ec89cd35c09c926f21c2cdce",
-  "applied": [],
+  "prev": "94be88e1e7e81a61bb72e92e9699a1c3fd367c05",
+  "head": "2c8206f5a2e548a1b762fd6d8ecc5b7bcc81696f",
+  "applied": [
+    "eth-ignore-priority"
+  ],
   "unapplied": [
-    "eth-ignore-priority",
     "eth-flat-fee",
     "sdk-installer-large-values",
     "sdk-outbox-queue",
@@ -25,7 +26,7 @@
       "oid": "5f7d89dbe3837e6327815d1dda3f815f45755c2b"
     },
     "eth-ignore-priority": {
-      "oid": "3fe83451c4c4053b8fa30a239dd92290330a8fbc"
+      "oid": "2c8206f5a2e548a1b762fd6d8ecc5b7bcc81696f"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
