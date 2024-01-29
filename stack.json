@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "8295fe9f2729dad4ff4d2b4a573a028ac961c02f",
+  "prev": "202ba2beeb58f071e7a16ed24217c84b419c846d",
   "head": "c623742db39110dd5d5d80b0f712a00d2ecbeabc",
   "applied": [
-    "eth-rename-base-fee-flat-fee",
-    "eth-encapsulate-gas-limit-logic",
     "eth-fee-passthrough",
     "eth-ignore-priority",
     "eth-flat-fee"
@@ -25,9 +23,6 @@
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
-    "eth-encapsulate-gas-limit-logic": {
-      "oid": "11a1212907b5c660d43e5626a371b3b76eb31ca8"
-    },
     "eth-fee-passthrough": {
       "oid": "72ff2b61900fc72020d3f0d258e0d8b25f3a1c93"
     },
@@ -36,9 +31,6 @@
     },
     "eth-ignore-priority": {
       "oid": "db06cf7540e619a0b71ae2472a232461ac6fd8e0"
-    },
-    "eth-rename-base-fee-flat-fee": {
-      "oid": "5d1190bc1cb672b16da8815cddc25e32742a12eb"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"

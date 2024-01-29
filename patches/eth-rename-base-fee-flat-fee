@@ -1,8 +1,0 @@
-Bottom: 560c7990c00d6bed289f7afd5641a40b113ddcee
-Top:    af586082109bb27f384c615757bddf1d9352b75c
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-01-26 09:53:46 +0000
-
-Etherlink: rename base fee to flat fee
-
-base fee referred to the flat fee charged per tx. We renamed it to flat fee for clarity, and avoid ambiguation with the base fee - the minimum gas price within the current block
