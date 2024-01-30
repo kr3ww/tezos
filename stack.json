@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "2cacf364eac1e37360f3251aa81a024eef681026",
-  "head": "460a178a56451421ec89cd35c09c926f21c2cdce",
-  "applied": [],
+  "prev": "ab6467184eec8d469b35cd299a2465ccc1757acf",
+  "head": "c33c698ac09a187a161f58eff60bab031e45a18e",
+  "applied": [
+    "eth-ignore-priority",
+    "eth-flat-fee"
+  ],
   "unapplied": [
     "sdk-outbox-queue",
     "tx-outbox-queue",
-    "eth-ignore-priority",
-    "eth-flat-fee",
     "sdk-installer-large-values",
     "eth-tx-inbox-size",
     "evm-storage-no-alloc",
