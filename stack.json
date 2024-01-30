@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "2633d90c2437d6cd9b4bb72f5166dbca41294d7c",
-  "head": "07e0f0cec40c15bbd4f6c163cfd8cbc0a905a19a",
+  "prev": "0631d14358df6fc39f98b77e397e9d156a8ccc89",
+  "head": "71a429d981a7b2929868c9342a77464b0377f75a",
   "applied": [
     "eth-ignore-priority",
     "eth-tezt-fee-checking",
-    "eth-thread-flat-fee",
-    "refresh-temp"
+    "eth-thread-flat-fee"
   ],
   "unapplied": [
     "etherlink-base-fee",
@@ -33,7 +32,7 @@
       "oid": "c9ecb4a5d53deb66d36b705c187db76237a4509f"
     },
     "eth-thread-flat-fee": {
-      "oid": "8d7d4c2e3938d73dc963b434fe4c8c2a52b3fe63"
+      "oid": "71a429d981a7b2929868c9342a77464b0377f75a"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
@@ -43,9 +42,6 @@
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
-    },
-    "refresh-temp": {
-      "oid": "07e0f0cec40c15bbd4f6c163cfd8cbc0a905a19a"
     },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"
