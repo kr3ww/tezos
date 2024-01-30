@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "acf4487a334d834ba4acfde4bd83566eaead9c29",
-  "head": "718f3b324981461f87b58792dd38662612467149",
-  "applied": [
-    "sdk-outbox-queue"
-  ],
+  "prev": "2cacf364eac1e37360f3251aa81a024eef681026",
+  "head": "460a178a56451421ec89cd35c09c926f21c2cdce",
+  "applied": [],
   "unapplied": [
+    "sdk-outbox-queue",
     "tx-outbox-queue",
     "eth-ignore-priority",
     "eth-flat-fee",
