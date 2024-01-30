@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "8710a654b183a979318089c52d797b0204694dd2",
-  "head": "27f465a8042979854c18ce2877c582fe10302454",
+  "prev": "031bd483f1a07d984df9034b75cda8eea4ef3fab",
+  "head": "78ea0f0533858ba7c8efc16c92880fd99175db2e",
   "applied": [
-    "eth-ignore-priority"
+    "eth-ignore-priority",
+    "eth-tezt-fee-checking"
   ],
   "unapplied": [
-    "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
     "etherlink-base-fee",
     "sdk-outbox-queue",
@@ -29,7 +29,7 @@
       "oid": "27f465a8042979854c18ce2877c582fe10302454"
     },
     "eth-tezt-fee-checking": {
-      "oid": "e94583528b4e47b5cd733e206f34bdee30c14157"
+      "oid": "78ea0f0533858ba7c8efc16c92880fd99175db2e"
     },
     "eth-thread-flat-fee": {
       "oid": "f4af48993dc978e566ad3a65d0ad7fbfc11ee43a"
