@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "3fdca7e544ce913f0efedf7aae8ef113af644d53",
-  "head": "e94583528b4e47b5cd733e206f34bdee30c14157",
+  "prev": "d85f02f2857ccd4ba5f5bfa37e2222b4a9d75634",
+  "head": "17f6a433e2a034ee3a628a36b45202496d0a308e",
   "applied": [
     "eth-ignore-priority",
-    "eth-tezt-fee-checking"
+    "eth-tezt-fee-checking",
+    "eth-thread-flat-fee"
   ],
   "unapplied": [
     "etherlink-base-fee",
@@ -29,6 +30,9 @@
     },
     "eth-tezt-fee-checking": {
       "oid": "e94583528b4e47b5cd733e206f34bdee30c14157"
+    },
+    "eth-thread-flat-fee": {
+      "oid": "17f6a433e2a034ee3a628a36b45202496d0a308e"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"

@@ -1,0 +1,6 @@
+Bottom: a4fb7299208bd714822dfc41759844ed1687af80
+Top:    a4fb7299208bd714822dfc41759844ed1687af80
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-01-30 16:43:55 +0000
+
+Kernel/EVM: add flat_fee to BlockFees
