@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "48aea56c7b22a265a45aa6bbb6f07359b3b5e488",
-  "head": "7382e6d22dbc814633ebf21870f5b4c907b4b947",
+  "prev": "a35d07086bc4df5fb84e66eaa275bd607bbfbe52",
+  "head": "05aa334f488cb6fae882f33f4caaf3defbaf6d36",
   "applied": [
     "eth-ignore-priority",
     "etherlink-base-fee"
@@ -30,7 +30,7 @@
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
     },
     "etherlink-base-fee": {
-      "oid": "7382e6d22dbc814633ebf21870f5b4c907b4b947"
+      "oid": "05aa334f488cb6fae882f33f4caaf3defbaf6d36"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
