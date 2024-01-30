@@ -1,10 +1,10 @@
 {
   "version": 5,
-  "prev": "765e9600e0dca9d27a4e194ae4231e2d4261dac1",
+  "prev": "48aea56c7b22a265a45aa6bbb6f07359b3b5e488",
   "head": "7382e6d22dbc814633ebf21870f5b4c907b4b947",
   "applied": [
     "eth-ignore-priority",
-    "eth-flat-fee"
+    "etherlink-base-fee"
   ],
   "unapplied": [
     "sdk-outbox-queue",
@@ -23,14 +23,14 @@
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
-    "eth-flat-fee": {
-      "oid": "7382e6d22dbc814633ebf21870f5b4c907b4b947"
-    },
     "eth-ignore-priority": {
       "oid": "2c8206f5a2e548a1b762fd6d8ecc5b7bcc81696f"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
+    },
+    "etherlink-base-fee": {
+      "oid": "7382e6d22dbc814633ebf21870f5b4c907b4b947"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
