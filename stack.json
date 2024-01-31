@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "7d323a3d254276f9ad5e4b78627f270e2957e108",
-  "head": "a20bdb654d3e4482edbcba1fa536027c14c5a1a0",
-  "applied": [
-    "devices",
-    "initial-state"
-  ],
+  "prev": "e4a20dede51485c960876871ecfdb046a088be9b",
+  "head": "30b96c093c3c2cf158fa2a951d5a2b00dd119387",
+  "applied": [],
   "unapplied": [
+    "devices",
+    "initial-state",
     "pvm-state",
     "jstz-demo"
   ],
