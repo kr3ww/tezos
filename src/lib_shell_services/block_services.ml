@@ -1982,7 +1982,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) = struct
     let pending_operations ctxt ?(chain = `Main)
         ?(version = S.Mempool.pending_operations_versions.default)
         ?(validated = true) ?(branch_delayed = true) ?(branch_refused = true)
-        ?(refused = true) ?(outdated = true) ?(validation_passes = []) () =
+        ?(refused = true) ?(outdated = true) ?(validation_passes = []) ?(oph)_ =
       let open Lwt_result_syntax in
       let* _version, pending_operations =
         Tezos_rpc.Context.make_call1
@@ -2003,6 +2003,8 @@ module Make (Proto : PROTO) (Next_proto : PROTO) = struct
              method branch_delayed = branch_delayed
 
              method validation_passes = validation_passes
+             
+             method oph = oph
           end)
           ()
       in

@@ -436,6 +436,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
       ?refused:bool ->
       ?outdated:bool ->
       ?validation_passes:int list ->
+      ?oph: Operation_hash.t ->
       unit ->
       t tzresult Lwt.t
 
