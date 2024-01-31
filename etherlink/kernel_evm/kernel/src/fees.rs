@@ -15,6 +15,7 @@
 
 use evm_execution::account_storage::{account_path, EthereumAccountStorage};
 use evm_execution::handler::ExecutionOutcome;
+use evm_execution::{ArithmeticErrorKind, EthereumError};
 use primitive_types::{H160, U256};
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
@@ -113,4 +114,35 @@ impl FeeUpdates {
 
         Ok(())
     }
+}
+
+pub fn simulation_add_gas_for_fees(
+    mut outcome: ExecutionOutcome,
+    block_fees: &BlockFees,
+    tx_gas_price: U256,
+) -> Result<ExecutionOutcome, EthereumError> {
+    let gas_for_fees = cdiv(block_fees.flat_fee(), tx_gas_price);
+    let gas_for_fees = gas_as_u64(gas_for_fees)?;
+
+    outcome.gas_used = outcome.gas_used.saturating_add(gas_for_fees);
+    Ok(outcome)
+}
+
+fn cdiv(l: U256, r: U256) -> U256 {
+    match l.div_mod(r) {
+        (res, rem) if rem.is_zero() => res,
+        (res, _) => res.saturating_add(U256::one()),
+    }
+}
+
+const fn fee_overflow() -> EthereumError {
+    EthereumError::ArithmeticError(ArithmeticErrorKind::FeeOverflow)
+}
+
+fn gas_as_u64(gas_for_fees: U256) -> Result<u64, EthereumError> {
+    if gas_for_fees > U256::from(u64::MAX) {
+        return Err(fee_overflow());
+    }
+
+    Ok(gas_for_fees.as_u64())
 }

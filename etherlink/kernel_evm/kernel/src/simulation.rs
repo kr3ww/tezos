@@ -7,8 +7,8 @@
 // Module containing most Simulation related code, in one place, to be deleted
 // when the proxy node simulates directly
 
+use crate::fees::simulation_add_gas_for_fees;
 use crate::{error::Error, error::StorageError, storage};
-use evm_execution::EthereumError;
 
 use crate::{
     current_timestamp, parsable, parsing, retrieve_block_fees, retrieve_chain_id,
@@ -133,16 +133,9 @@ impl Evaluation {
         )
         .map_err(Error::Simulation)?;
 
-        // XXXEmma proper function
-        if let Some(mut outcome) = outcome {
-            let gas_for_fees = block_fees.gas_for_fees(gas_price);
-            if gas_for_fees > U256::from(u64::MAX) {
-                return Err(Error::Simulation(EthereumError::GasLimitOverflow(
-                    gas_for_fees,
-                )));
-            }
-            outcome.gas_used = outcome.gas_used.saturating_add(gas_for_fees.as_u64());
-
+        if let Some(outcome) = outcome {
+            let outcome = simulation_add_gas_for_fees(outcome, &block_fees, gas_price)
+                .map_err(Error::Simulation)?;
             Ok(Some(outcome))
         } else {
             Ok(None)
