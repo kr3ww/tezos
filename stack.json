@@ -1,21 +1,22 @@
 {
   "version": 5,
-  "prev": "12ebc47f40444a745a34624100c1325032635d61",
-  "head": "56c3df93687b4cc7fc3d2031eab54ca043ff35cb",
-  "applied": [],
-  "unapplied": [
+  "prev": "20b0a2df49c281a21f01cfd95d3b616bcaa6b254",
+  "head": "6cce0914fe1ce6593d50caaa627d542b6b3b5a1b",
+  "applied": [
     "devices",
-    "initial-state",
+    "initial-state"
+  ],
+  "unapplied": [
     "pvm-state",
     "jstz-demo"
   ],
   "hidden": [],
   "patches": {
     "devices": {
-      "oid": "29d0def0c471ccfa9745a8c6fef49b7444693958"
+      "oid": "95c492f4d61f7803a389c27501dc254ec96d9617"
     },
     "initial-state": {
-      "oid": "a20bdb654d3e4482edbcba1fa536027c14c5a1a0"
+      "oid": "6cce0914fe1ce6593d50caaa627d542b6b3b5a1b"
     },
     "jstz-demo": {
       "oid": "bf4d81db645dfa0085459e8388130e3d1683d066"
