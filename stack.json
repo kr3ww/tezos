@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "ef362d1d753719daaab35ead49ad89ee1ccfad10",
-  "head": "92ead0fa30845eb92e21230a13867d6e692a06d8",
+  "prev": "d6114ca58719e2ded6910efddd10e01a10b12e58",
+  "head": "969aa938957ad65e8c7d456a76f6182ba61dc840",
   "applied": [
-    "initial-state",
-    "lifetimes"
+    "initial-state"
   ],
   "unapplied": [
+    "lifetimes",
     "pvm-state",
     "jstz-demo"
   ],
