@@ -130,8 +130,13 @@ pub struct MainMemory<L: MainMemoryLayout + ?Sized, M: backend::Manager> {
 
 impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
     /// Bind the main memory state to the given allocated space.
-    pub fn new_in(space: backend::AllocatedOf<L, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<L, M>) -> Self {
         L::refl(space)
+    }
+
+    /// Bind the main memory state to the given allocated space.
+    pub fn bind(space: backend::AllocatedOf<L, M>) {
+        // let mem = L::refl(space);
     }
 }
 
