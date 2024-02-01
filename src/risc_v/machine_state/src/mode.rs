@@ -52,7 +52,6 @@ pub struct ModeCell<M: backend::Manager> {
 
 impl<M: backend::Manager> ModeCell<M> {
     #[inline(always)]
-    #[cfg(test)] // annotation to be deleted when used in non-test code
     pub fn write(&mut self, mode: Mode) {
         self.cell.write(mode as u8)
     }
@@ -68,8 +67,14 @@ impl<M: backend::Manager> ModeCell<M> {
 pub type ModeLayout = backend::Atom<u8>;
 
 impl<M: backend::Manager> ModeCell<M> {
-    pub fn new_in(space: backend::AllocatedOf<ModeLayout, M>) -> Self {
+    /// Bind the mode cell to the given allocated space.
+    pub fn bind(space: backend::AllocatedOf<ModeLayout, M>) -> Self {
         Self { cell: space }
+    }
+
+    /// Reset the given space to its initial state.
+    pub fn reset(space: backend::AllocatedOf<ModeLayout, M>, mode: Mode) {
+        Self::bind(space).write(mode);
     }
 }
 
@@ -88,7 +93,7 @@ pub mod tests {
             let offset = {
                 let loc = ModeLayout::placed().into_location();
                 let offset = loc.offset();
-                let mut inst = ModeCell::new_in(backend.allocate(loc));
+                let mut inst = ModeCell::bind(backend.allocate(loc));
 
                 inst.write(first_value);
                 assert_eq!(inst.read(), first_value);
