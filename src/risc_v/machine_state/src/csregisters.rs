@@ -811,7 +811,7 @@ pub type CSRegistersLayout = backend::Array<CSRValue, 4096>;
 
 impl<M: backend::Manager> CSRegisters<M> {
     /// Bind the CSR state to the allocated space.
-    pub fn new_in(space: backend::AllocatedOf<CSRegistersLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<CSRegistersLayout, M>) -> Self {
         Self { registers: space }
     }
 }
@@ -1015,7 +1015,7 @@ pub mod tests {
 
         let mut csrs: CSRegisters<
             <F::Backend<CSRegistersLayout> as BackendManagement>::Manager<'_>,
-        > = CSRegisters::new_in(backend.allocate(placed));
+        > = CSRegisters::bind(backend.allocate(placed));
 
         // write to MBE, SXL, UXL, MPP, MPIE, VS, SPP (through mstatus)
         csrs.write(
