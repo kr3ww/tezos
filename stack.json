@@ -1,14 +1,19 @@
 {
   "version": 5,
-  "prev": "f80b2f63e69126bf7474dab544e4e35eecb258fa",
-  "head": "56c3df93687b4cc7fc3d2031eab54ca043ff35cb",
-  "applied": [],
+  "prev": "3656cfe687e0a7622a27e103df62735ba84bcea0",
+  "head": "17204f7c3583c3f145030cc4b996f99c82b30a35",
+  "applied": [
+    "initial-state"
+  ],
   "unapplied": [
     "pvm-state",
     "jstz-demo"
   ],
   "hidden": [],
   "patches": {
+    "initial-state": {
+      "oid": "17204f7c3583c3f145030cc4b996f99c82b30a35"
+    },
     "jstz-demo": {
       "oid": "bf4d81db645dfa0085459e8388130e3d1683d066"
     },
