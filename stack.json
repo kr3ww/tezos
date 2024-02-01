@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "1caf67d307f7cc52c4e96271ddd9bd7056a88ba7",
-  "head": "d1e895357c447d88d54000511a0e6ba406db5978",
+  "prev": "ef362d1d753719daaab35ead49ad89ee1ccfad10",
+  "head": "92ead0fa30845eb92e21230a13867d6e692a06d8",
   "applied": [
     "initial-state",
-    "lifetimes",
-    "refresh-temp"
+    "lifetimes"
   ],
   "unapplied": [
     "pvm-state",
@@ -20,13 +19,10 @@
       "oid": "bf4d81db645dfa0085459e8388130e3d1683d066"
     },
     "lifetimes": {
-      "oid": "c0e940adb4bd71eb953c10a527ed571efce9dfe8"
+      "oid": "92ead0fa30845eb92e21230a13867d6e692a06d8"
     },
     "pvm-state": {
       "oid": "ef406779017a1ff87a565edda35bf63cd12a2687"
-    },
-    "refresh-temp": {
-      "oid": "d1e895357c447d88d54000511a0e6ba406db5978"
     }
   }
 }

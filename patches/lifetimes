@@ -1,6 +1,6 @@
 Bottom: ec39a65494a7a8873bdf95166b132bfaca1ee6b0
-Top:    ec39a65494a7a8873bdf95166b132bfaca1ee6b0
+Top:    b06abc9f60100c22a27f1922bbad7dc0ed00342f
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-01 10:25:26 +0000
+Date:   2024-02-01 10:25:36 +0000
 
 RISC-V: Streamline lifetime smuggling
