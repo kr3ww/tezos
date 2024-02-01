@@ -1,6 +1,6 @@
-Bottom: 2db733868b678212ad9113ba75afe0f7e52c5372
-Top:    fbba97aefb78493d196b4f5cf68e428fe59ed32f
+Bottom: f5b557b1b5bdb28f88d93dff73a1cacd0af0ca6f
+Top:    d04e65d6b5db73eb5e76ab09607f24f5da50dc37
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-01 16:21:41 +0000
+Date:   2024-02-01 16:23:07 +0000
 
 RISC-V: Initialise machine state
