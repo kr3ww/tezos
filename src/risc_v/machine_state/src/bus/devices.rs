@@ -24,10 +24,15 @@ pub struct Devices<M: backend::Manager> {
 
 impl<M: backend::Manager> Devices<M> {
     /// Bind the devices state.
-    pub fn new_in(space: backend::AllocatedOf<DevicesLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<DevicesLayout, M>) -> Self {
         Self {
             _placeholder: space,
         }
+    }
+
+    /// Reset the devices state.
+    pub fn reset(&mut self) {
+        // There is nothing to reset yet.
     }
 }
 
