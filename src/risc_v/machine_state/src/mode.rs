@@ -73,7 +73,7 @@ impl<M: backend::Manager> ModeCell<M> {
     }
 
     /// Reset the given space to its initial state.
-    pub fn reset(mut space: backend::AllocatedOf<ModeLayout, M>, mode: Mode) {
+    pub fn reset(space: backend::AllocatedOf<ModeLayout, M>, mode: Mode) {
         Self::bind(space).write(mode);
     }
 }
