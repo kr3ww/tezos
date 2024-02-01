@@ -1,13 +1,12 @@
 {
   "version": 5,
-  "prev": "5605d4e9d3f982e549455817bc175a75691f21a0",
-  "head": "94e47e1f070822dad8dfda2dcdfcf3930869f137",
-  "applied": [
+  "prev": "c968208e2eb2d61b2dbb6543652d55f18b6262fc",
+  "head": "11a2bffc7a6d46219ad5b9450655649a9fea49c8",
+  "applied": [],
+  "unapplied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
-    "etherlink-base-fee"
-  ],
-  "unapplied": [
+    "etherlink-base-fee",
     "sdk-outbox-queue",
     "tx-outbox-queue",
     "sdk-installer-large-values",
