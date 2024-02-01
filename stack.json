@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "482f1cf89ea04ad8cf6baf451c6edbe58fca0b3b",
-  "head": "9a8a5dd75e60563dd94fbbba0d6d0abb6d7db0c5",
+  "prev": "354972e7d36ebc99e4956dbab25cbb03376f2a41",
+  "head": "175dbaada2cdd6f3aa9595eebd2dc7a5384edcd9",
   "applied": [
     "lifetimes",
-    "typos",
-    "initial-state",
-    "fix-length-check"
+    "typos"
   ],
   "unapplied": [
+    "initial-state",
+    "fix-length-check",
     "pvm-state",
     "jstz-demo"
   ],
