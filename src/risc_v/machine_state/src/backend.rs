@@ -218,6 +218,49 @@ pub trait Backend: BackendManagement + Sized {
 pub mod tests {
     use super::*;
     use crate::{bus, interpreter, mode, registers};
+    use rand::Fill;
+
+    /// Fill the backend with random data.
+    pub fn randomise_backend<B: Backend>(backend: &mut B) {
+        let len = B::Layout::placed().size();
+        let mut rand_data = vec![0u8; len];
+
+        rand_data
+            .as_mut_slice()
+            .try_fill(&mut rand::thread_rng())
+            .unwrap();
+
+        backend.write(0, rand_data.as_slice());
+    }
+
+    /// Read the entire backend data.
+    pub fn read_backend<B: Backend>(backend: &B) -> Vec<u8> {
+        let len = B::Layout::placed().size();
+        let mut data = vec![0u8; len];
+        backend.read(0, data.as_mut_slice());
+        data
+    }
+
+    /// Run `f` twice against two different randomised backends and see if the
+    /// resulting backend state is the same afterwards.
+    pub fn test_determinism<F: TestBackendFactory, L: Layout, T>(f: T)
+    where
+        T: Fn(AllocatedOf<L, <F::Backend<L> as BackendManagement>::Manager<'_>>),
+    {
+        let mut backend1 = F::new::<L>();
+        randomise_backend(&mut backend1);
+        let data1 = read_backend(&backend1);
+
+        let mut backend2 = F::new::<L>();
+        while data1 == read_backend(&backend2) {
+            randomise_backend(&mut backend2);
+        }
+
+        f(backend1.allocate(L::placed().into_location()));
+        f(backend2.allocate(L::placed().into_location()));
+
+        assert_eq!(read_backend(&backend1), read_backend(&backend2));
+    }
 
     /// This lets you construct backends for any layout.
     pub trait TestBackendFactory {
@@ -246,7 +289,7 @@ pub mod tests {
                 use $crate::backend::{Backend, BackendManagement, Layout};
                 let loc = <$StateLayout>::placed().into_location();
                 let new_state =
-                    $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::Manager<'_>>::new_in(
+                    $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::Manager<'_>>::bind(
                         $backend.allocate(loc),
                     );
 
@@ -277,7 +320,7 @@ pub mod tests {
         type ExampleLayout = (Atom<u64>, Array<u32, 4>);
 
         impl<M: Manager> Example<M> {
-            fn new_in(space: AllocatedOf<ExampleLayout, M>) -> Self {
+            fn bind(space: AllocatedOf<ExampleLayout, M>) -> Self {
                 Example {
                     first: space.0,
                     second: space.1,
@@ -298,7 +341,7 @@ pub mod tests {
         let second_value: [u32; 4] = rand::random();
 
         {
-            let mut instance = Example::new_in(backend.allocate(placed));
+            let mut instance = Example::bind(backend.allocate(placed));
 
             instance.first.write(first_value);
             assert_eq!(instance.first.read(), first_value);
