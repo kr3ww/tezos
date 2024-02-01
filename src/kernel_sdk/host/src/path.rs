@@ -24,6 +24,23 @@ const DURABLE_STORAGE_PREFIX_INNER: &[u8] = b"/durable";
 /// kernel to be rebooted into.
 pub const PATH_KERNEL_BOOT: RefPath = RefPath::assert_from(b"/kernel/boot.wasm");
 
+///
+#[derive(Debug)]
+pub struct UnsafePath(pub [u8; PATH_MAX_SIZE], pub usize);
+
+impl core::fmt::Display for UnsafePath {
+    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+        let str = core::str::from_utf8(&self.0[..self.1]).unwrap_or("<invalid path>");
+        str.fmt(f)
+    }
+}
+
+unsafe impl Path for UnsafePath {
+    fn as_bytes(&self) -> &[u8] {
+        &self.0[..self.1]
+    }
+}
+
 /// Marker trait for methods on types representing *path-encodings*.
 ///
 /// Path encoding maintains the following invariants:
