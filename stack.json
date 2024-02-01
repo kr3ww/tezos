@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "b282b4601e87629247ea25531230cfac437319a6",
-  "head": "48a58ec2cfa1e1655cbebc7f221278d6bbb49f0f",
+  "prev": "3c7f1be1f37a34a6afc69e0466f4ed5187814b4f",
+  "head": "a4c7b02d861a2c4d4777629e3660d84e1b50dd78",
   "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
-    "etherlink-base-fee",
-    "kernel-evm-decorate-tx-with-da"
+    "etherlink-base-fee"
   ],
   "unapplied": [
     "sdk-outbox-queue",
@@ -39,9 +38,6 @@
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
-    },
-    "kernel-evm-decorate-tx-with-da": {
-      "oid": "48a58ec2cfa1e1655cbebc7f221278d6bbb49f0f"
     },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"

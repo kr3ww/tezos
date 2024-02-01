@@ -1,6 +1,0 @@
-Bottom: 73c9874fe976142b5ae606adf280b79baf883120
-Top:    73c9874fe976142b5ae606adf280b79baf883120
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-02-01 12:11:21 +0000
-
-Kernel/EVM: decorate tx with da fee
