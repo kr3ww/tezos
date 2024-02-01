@@ -46,7 +46,7 @@ let KEEP_TEMP = commander.opts().keepTemp;
 const RUN_DEBUGGER_COMMAND = external.bin('./octez-smart-rollup-wasm-debugger');
 const EVM_INSTALLER_KERNEL_PATH = external.resource('evm_benchmark_installer.wasm');
 const PREIMAGE_DIR = external.ressource_dir('_evm_unstripped_installer_preimages');
-const OUTPUT_DIRECTORY = commander.opts().outputDir ? commander.opts().outputDir : external.output()
+const OUTPUT_DIRECTORY = "./results_no_opt";
 mkdirSync(OUTPUT_DIRECTORY, { recursive: true })
 console.log(`Output directory ${OUTPUT_DIRECTORY}`)
 
@@ -117,7 +117,7 @@ function run_profiler(path, logs) {
         let bloom_size = [];
         let nb_reboots = 0;
 
-        var profiler_output_path = "";
+        var profiler_output_path = PROFILER_OUTPUT_DIRECTORY;
 
         const args = ["--kernel", EVM_INSTALLER_KERNEL_PATH, "--inputs", path, "--preimage-dir", PREIMAGE_DIR];
 
