@@ -63,11 +63,17 @@ pub struct Bus<ML: main_memory::MainMemoryLayout, M: backend::Manager> {
 
 impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
     /// Bind the Bus state to the allocated space.
-    pub fn new_in(space: backend::AllocatedOf<BusLayout<ML>, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<BusLayout<ML>, M>) -> Self {
         Self {
-            devices: devices::Devices::new_in(space.0),
-            memory: main_memory::MainMemory::new_in(space.1),
+            devices: devices::Devices::bind(space.0),
+            memory: main_memory::MainMemory::bind(space.1),
         }
+    }
+
+    /// Reset the bus state.
+    pub fn reset(&mut self) {
+        self.devices.reset();
+        self.memory.reset();
     }
 }
 
@@ -97,5 +103,18 @@ where
             AddressSpace::MainMemory => self.memory.write(local_address, value),
             AddressSpace::OutOfBounds => Err(OutOfBounds),
         }
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use crate::backend::tests::TestBackendFactory;
+
+    pub fn test_backend<F: TestBackendFactory>() {
+        test_reset::<F>();
+    }
+
+    fn test_reset<F: TestBackendFactory>() {
+        todo!()
     }
 }
