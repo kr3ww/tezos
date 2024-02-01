@@ -62,12 +62,19 @@ impl<M: backend::Manager> ModeCell<M> {
         let data = self.cell.read();
         Mode::try_from(data).unwrap()
     }
+
+    /// Reset the given space to its initial state.
+    pub fn reset(mut space: backend::AllocatedOf<ModeLayout, M>, mode: Mode) {
+        let mut myself = Self::bind(space);
+        myself.write(mode);
+    }
 }
 
 /// Layout for [Mode]
 pub type ModeLayout = backend::Atom<u8>;
 
 impl<M: backend::Manager> ModeCell<M> {
+    /// Bind the mode cell to the given allocated space.
     pub fn bind(space: backend::AllocatedOf<ModeLayout, M>) -> Self {
         Self { cell: space }
     }
