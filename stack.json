@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "89794a983960b2a3dec5d6b32cf94befadf4ae92",
-  "head": "2129f2be3c991a1f626c93636e49bcd58865ffd2",
+  "prev": "4f66e61dbd73130384fd26f94984257db75ec237",
+  "head": "6c58114dd5c70cd3fcb330d1e9b11d96d0bb386e",
   "applied": [],
   "unapplied": [
     "evm-fast-paths",
