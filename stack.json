@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "734eb43421e17f745f2949045cfb73105e8e5353",
-  "head": "2129f2be3c991a1f626c93636e49bcd58865ffd2",
-  "applied": [],
+  "prev": "a81df59a9b74ff80233c2586d7a12402a9a95828",
+  "head": "570e8f08b94363a003a8496242e0b2f36cf1d3dd",
+  "applied": [
+    "evm-fast-paths"
+  ],
   "unapplied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
@@ -34,6 +36,9 @@
     },
     "etherlink-base-fee": {
       "oid": "a4c7b02d861a2c4d4777629e3660d84e1b50dd78"
+    },
+    "evm-fast-paths": {
+      "oid": "570e8f08b94363a003a8496242e0b2f36cf1d3dd"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
