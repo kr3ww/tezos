@@ -1,9 +1,8 @@
 {
   "version": 5,
-  "prev": "a4f91212e3548eb920cdba8f2255b01912d4449b",
+  "prev": "5605d4e9d3f982e549455817bc175a75691f21a0",
   "head": "94e47e1f070822dad8dfda2dcdfcf3930869f137",
   "applied": [
-    "eth-ignore-priority",
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
     "etherlink-base-fee"
@@ -24,9 +23,6 @@
   "patches": {
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
-    },
-    "eth-ignore-priority": {
-      "oid": "11a2bffc7a6d46219ad5b9450655649a9fea49c8"
     },
     "eth-tezt-fee-checking": {
       "oid": "c9ecb4a5d53deb66d36b705c187db76237a4509f"
