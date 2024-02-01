@@ -131,7 +131,7 @@ pub type XRegistersLayout = backend::Array<XValue, 31>;
 
 impl<M: backend::Manager> XRegisters<M> {
     /// Bind the integer register state to the given allocated space.
-    pub fn new_in(space: backend::AllocatedOf<XRegistersLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<XRegistersLayout, M>) -> Self {
         XRegisters { registers: space }
     }
 }
@@ -261,7 +261,7 @@ pub type FRegistersLayout = backend::Array<FValue, 32>;
 
 impl<M: backend::Manager> FRegisters<M> {
     /// Bind the floating-point register space to the allocated space.
-    pub fn new_in(space: backend::AllocatedOf<FRegistersLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<FRegistersLayout, M>) -> Self {
         FRegisters { registers: space }
     }
 }
@@ -280,7 +280,7 @@ pub mod tests {
         let mut backend = factory.make::<XRegistersLayout>();
         let mut registers: XRegisters<
             <F::Backend<XRegistersLayout> as BackendManagement>::Manager<'_>,
-        > = XRegisters::new_in(backend.allocate(XRegistersLayout::placed().into_location()));
+        > = XRegisters::bind(backend.allocate(XRegistersLayout::placed().into_location()));
 
         // x0 should always read 0.
         assert_eq!(registers.read(x0), 0);
@@ -299,7 +299,7 @@ pub mod tests {
         let mut backend = factory.make::<XRegistersLayout>();
         let mut registers: XRegisters<
             <F::Backend<XRegistersLayout> as BackendManagement>::Manager<'_>,
-        > = XRegisters::new_in(backend.allocate(XRegistersLayout::placed().into_location()));
+        > = XRegisters::bind(backend.allocate(XRegistersLayout::placed().into_location()));
 
         // Initialise the registers with something.
         for reg in NONZERO_REGISTERS {
