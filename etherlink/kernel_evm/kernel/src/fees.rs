@@ -32,7 +32,7 @@ pub struct FeeUpdates {
 }
 
 impl FeeUpdates {
-    ///
+    /// Returns the fee updates for a deposit.
     pub fn for_deposit(gas_used: U256) -> Self {
         Self {
             overall_gas_used: gas_used,
@@ -116,6 +116,9 @@ impl FeeUpdates {
     }
 }
 
+/// Adjust a simulation outcome, to take non-execution fees into account.
+///
+/// This is done by adjusting `gas_used` upwards.
 pub fn simulation_add_gas_for_fees(
     mut outcome: ExecutionOutcome,
     block_fees: &BlockFees,
@@ -145,4 +148,197 @@ fn gas_as_u64(gas_for_fees: U256) -> Result<u64, EthereumError> {
     }
 
     Ok(gas_for_fees.as_u64())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use evm::{ExitReason, ExitSucceed};
+    use evm_execution::account_storage::{account_path, EthereumAccountStorage};
+    use primitive_types::{H160, U256};
+    use tezos_smart_rollup_mock::MockHost;
+
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn fee_updates_consistent(
+            flat_fee in any::<u64>().prop_map(U256::from),
+            execution_gas_used in (1_u64..).prop_map(U256::from),
+            (max_fee_per_gas, base_fee_per_gas) in (1_u64.., 1_u64..)
+                .prop_map(|(a, b)| if a > b {(a, b)} else {(b, a)})
+                .prop_map(|(a, b)| (a.into(), b.into())),
+        ) {
+            // Arrange
+            let tx = mock_tx(max_fee_per_gas);
+            let block_fees = BlockFees::new(base_fee_per_gas, flat_fee);
+
+            // Act
+            let updates = FeeUpdates::for_tx(&tx, &block_fees, execution_gas_used);
+
+            // Assert
+            let assumed_execution_gas_cost = base_fee_per_gas * execution_gas_used;
+            let total_fee = updates.overall_gas_price * updates.overall_gas_used;
+
+            assert!(updates.burn_amount >= flat_fee, "burn amount should cover flat fee");
+            assert_eq!(updates.charge_user_amount, total_fee - assumed_execution_gas_cost, "inconsistent user charge");
+            assert_eq!(total_fee, updates.burn_amount + updates.compensate_sequencer_amount, "inconsistent total fees");
+            assert_eq!(updates.compensate_sequencer_amount, assumed_execution_gas_cost, "inconsistent sequencer comp");
+        }
+    }
+
+    #[test]
+    fn simulation_covers_extra_fees() {
+        fn expect_extra_gas(extra: u64, tx_gas_price: u64, flat_fee: u64) {
+            // Arrange
+            let initial_gas_used = 100;
+            let block_fees = BlockFees::new(U256::one(), U256::from(flat_fee));
+
+            let simulated_outcome = mock_execution_outcome(initial_gas_used);
+
+            // Act
+            let res = simulation_add_gas_for_fees(
+                simulated_outcome,
+                &block_fees,
+                tx_gas_price.into(),
+            );
+
+            // Assert
+            let expected = mock_execution_outcome(initial_gas_used + extra);
+            assert_eq!(
+                Ok(expected),
+                res,
+                "unexpected extra gas at price {tx_gas_price} and fee {flat_fee}"
+            );
+        }
+
+        let flat_fee = 15;
+
+        expect_extra_gas(4, 4, flat_fee);
+        for tx_gas_price in 5..7 {
+            expect_extra_gas(3, tx_gas_price, flat_fee);
+        }
+        for tx_gas_price in 8..14 {
+            expect_extra_gas(2, tx_gas_price, flat_fee);
+        }
+        for tx_gas_price in 15..40 {
+            // could be any value of gas price above 15
+            expect_extra_gas(1, tx_gas_price, flat_fee);
+        }
+    }
+
+    #[test]
+    fn apply_deducts_balance_from_user() {
+        // Arrange
+        let mut host = MockHost::default();
+        let mut evm_account_storage =
+            evm_execution::account_storage::init_account_storage().unwrap();
+
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let balance = U256::from(1000);
+        set_balance(&mut host, &mut evm_account_storage, address, balance);
+
+        let fee_updates = FeeUpdates {
+            overall_gas_used: U256::zero(),
+            overall_gas_price: U256::zero(),
+            burn_amount: U256::zero(),
+            charge_user_amount: balance / 2,
+            compensate_sequencer_amount: U256::zero(),
+        };
+
+        // Act
+        let result = fee_updates.apply(&mut host, &mut evm_account_storage, address);
+
+        // Assert
+        assert!(result.is_ok());
+        let new_balance = get_balance(&mut host, &mut evm_account_storage, address);
+        assert_eq!(balance / 2, new_balance);
+    }
+
+    #[test]
+    fn apply_fails_user_charge_too_large() {
+        // Arrange
+        let mut host = MockHost::default();
+        let mut evm_account_storage =
+            evm_execution::account_storage::init_account_storage().unwrap();
+
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let balance = U256::from(1000);
+        set_balance(&mut host, &mut evm_account_storage, address, balance);
+
+        let fee_updates = FeeUpdates {
+            overall_gas_used: U256::zero(),
+            overall_gas_price: U256::zero(),
+            burn_amount: U256::zero(),
+            charge_user_amount: balance * 2,
+            compensate_sequencer_amount: U256::zero(),
+        };
+
+        // Act
+        let result = fee_updates.apply(&mut host, &mut evm_account_storage, address);
+
+        // Assert
+        assert!(result.is_err());
+        let new_balance = get_balance(&mut host, &mut evm_account_storage, address);
+        assert_eq!(balance, new_balance);
+    }
+
+    fn address_from_str(s: &str) -> H160 {
+        let data = &hex::decode(s).unwrap();
+        H160::from_slice(data)
+    }
+
+    fn get_balance(
+        host: &mut MockHost,
+        evm_account_storage: &mut EthereumAccountStorage,
+        address: H160,
+    ) -> U256 {
+        let account = evm_account_storage
+            .get_or_create(host, &account_path(&address).unwrap())
+            .unwrap();
+        account.balance(host).unwrap()
+    }
+
+    fn set_balance(
+        host: &mut MockHost,
+        evm_account_storage: &mut EthereumAccountStorage,
+        address: H160,
+        balance: U256,
+    ) {
+        let mut account = evm_account_storage
+            .get_or_create(host, &account_path(&address).unwrap())
+            .unwrap();
+        assert!(account.balance(host).unwrap().is_zero());
+
+        account.balance_add(host, balance).unwrap();
+    }
+
+    fn mock_execution_outcome(gas_used: u64) -> ExecutionOutcome {
+        ExecutionOutcome {
+            gas_used,
+            is_success: true,
+            reason: ExitReason::Succeed(ExitSucceed::Stopped),
+            new_address: None,
+            logs: Vec::new(),
+            result: None,
+            withdrawals: Vec::new(),
+            estimated_ticks_used: 1,
+        }
+    }
+
+    fn mock_tx(max_fee_per_gas: U256) -> EthereumTransactionCommon {
+        EthereumTransactionCommon::new(
+            tezos_ethereum::transaction::TransactionType::Eip1559,
+            None,
+            U256::zero(),
+            U256::zero(),
+            max_fee_per_gas,
+            0,
+            Some(H160::zero()),
+            U256::zero(),
+            vec![],
+            vec![],
+            None,
+        )
+    }
 }
