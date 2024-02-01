@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "69e1e66f967a53663361af5648dec181eb9dfe17",
-  "head": "969aa938957ad65e8c7d456a76f6182ba61dc840",
+  "prev": "9ae8d1e7a83fdc935771e5655ec010e4979b8467",
+  "head": "9b9bde334850f575569e201041885c5666753d1f",
   "applied": [
-    "initial-state"
+    "initial-state",
+    "lifetimes"
   ],
   "unapplied": [
     "pvm-state",
@@ -16,6 +17,9 @@
     },
     "jstz-demo": {
       "oid": "bf4d81db645dfa0085459e8388130e3d1683d066"
+    },
+    "lifetimes": {
+      "oid": "9b9bde334850f575569e201041885c5666753d1f"
     },
     "pvm-state": {
       "oid": "ef406779017a1ff87a565edda35bf63cd12a2687"
