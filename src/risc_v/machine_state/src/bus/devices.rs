@@ -6,7 +6,7 @@
 //! to devices.
 
 use super::Addressable;
-use crate::backend;
+use crate::backend::{self, Region};
 
 /// Length of the devices address space
 pub const DEVICES_ADDRESS_SPACE_LENGTH: u64 = 1024 * 1024 * 1024;
@@ -15,19 +15,24 @@ pub const DEVICES_ADDRESS_SPACE_LENGTH: u64 = 1024 * 1024 * 1024;
 // Note, the [DevicesLayout] is not required to have the same size as the
 // address space it represents. The address space is an interface detail,
 // the layout size is a state implementation detail.
-pub type DevicesLayout = backend::Array<u8, 0>;
+pub type DevicesLayout = backend::Array<u8, 1>;
 
 /// Devices state
 pub struct Devices<M: backend::Manager> {
-    _placeholder: M::Region<u8, 0>,
+    _placeholder: M::Region<u8, 1>,
 }
 
 impl<M: backend::Manager> Devices<M> {
     /// Bind the devices state.
-    pub fn new_in(space: backend::AllocatedOf<DevicesLayout, M>) -> Self {
+    pub fn bind(space: backend::AllocatedOf<DevicesLayout, M>) -> Self {
         Self {
             _placeholder: space,
         }
+    }
+
+    /// Reset the devices state.
+    pub fn reset(&mut self) {
+        self._placeholder.write(0, 0);
     }
 }
 
