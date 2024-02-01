@@ -218,6 +218,28 @@ pub trait Backend: BackendManagement + Sized {
 pub mod tests {
     use super::*;
     use crate::{bus, mode, registers};
+    use rand::Fill;
+
+    /// Fill the backend with random data.
+    pub fn randomise_backend<B: Backend>(backend: &mut B) {
+        let len = B::Layout::placed().size();
+        let mut rand_data = vec![0u8; len];
+
+        rand_data
+            .as_mut_slice()
+            .try_fill(&mut rand::thread_rng())
+            .unwrap();
+
+        backend.write(0, rand_data.as_slice());
+    }
+
+    /// Read the entire backend data.
+    pub fn read_backend<B: Backend>(backend: &B) -> Vec<u8> {
+        let len = B::Layout::placed().size();
+        let mut data = vec![0u8; len];
+        backend.read(0, data.as_mut_slice());
+        data
+    }
 
     /// This lets you construct backends for any layout.
     pub trait TestBackendFactory {
@@ -244,7 +266,7 @@ pub mod tests {
         type ExampleLayout = (Atom<u64>, Array<u32, 4>);
 
         impl<M: Manager> Example<M> {
-            fn new_in(space: AllocatedOf<ExampleLayout, M>) -> Self {
+            fn bind(space: AllocatedOf<ExampleLayout, M>) -> Self {
                 Example {
                     first: space.0,
                     second: space.1,
@@ -265,7 +287,7 @@ pub mod tests {
         let second_value: [u32; 4] = rand::random();
 
         {
-            let mut instance = Example::new_in(backend.allocate(placed));
+            let mut instance = Example::bind(backend.allocate(placed));
 
             instance.first.write(first_value);
             assert_eq!(instance.first.read(), first_value);
