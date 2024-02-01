@@ -73,19 +73,64 @@ impl<M: backend::Manager> ModeCell<M> {
     }
 
     /// Reset the given space to its initial state.
-    pub fn reset(space: backend::AllocatedOf<ModeLayout, M>, mode: Mode) {
-        Self::bind(space).write(mode);
+    pub fn reset(&mut self, mode: Mode) {
+        self.write(mode);
     }
 }
 
 #[cfg(test)]
 pub mod tests {
     use crate::{
-        backend::{tests::TestBackendFactory, Backend, Layout},
+        backend::{
+            tests::{randomise_backend, read_backend, TestBackendFactory},
+            Backend, Layout,
+        },
         mode::{Mode, ModeCell, ModeLayout},
     };
+    use std::cell::RefCell;
 
     pub fn test_mode(factory: &mut impl TestBackendFactory) {
+        test_mode_read_write(factory);
+        test_mode_reset(factory);
+    }
+
+    fn test_mode_reset<B: TestBackendFactory>(factory: &mut B) {
+        let test = RefCell::new(|mode: Mode| {
+            let mut backend1 = factory.make::<ModeLayout>();
+            randomise_backend(&mut backend1);
+            let data1 = read_backend(&backend1);
+
+            let mut backend2 = factory.make::<ModeLayout>();
+            while data1 == read_backend(&backend2) {
+                randomise_backend(&mut backend2);
+            }
+
+            {
+                let mut mode1 =
+                    ModeCell::bind(backend1.allocate(ModeLayout::placed().into_location()));
+                mode1.reset(mode);
+            }
+
+            {
+                let mut mode2 =
+                    ModeCell::bind(backend2.allocate(ModeLayout::placed().into_location()));
+                mode2.reset(mode);
+            }
+
+            assert_eq!(read_backend(&backend1), read_backend(&backend2));
+        });
+
+        let strat = proptest::prop_oneof![
+            proptest::strategy::Just(Mode::Debug),
+            proptest::strategy::Just(Mode::Machine),
+            proptest::strategy::Just(Mode::Supervisor),
+            proptest::strategy::Just(Mode::User)
+        ];
+
+        proptest::proptest!(|(mode in strat)| test.borrow_mut()(mode));
+    }
+
+    fn test_mode_read_write(factory: &mut impl TestBackendFactory) {
         let mut backend = factory.make::<ModeLayout>();
 
         let test_mode = |mode| {

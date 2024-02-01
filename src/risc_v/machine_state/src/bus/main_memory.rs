@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::backend;
+use crate::backend::{self, VolatileRegion};
 use std::mem;
 
 /// Configuration object for memory size
@@ -135,8 +135,12 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
     }
 
     /// Bind the main memory state to the given allocated space.
-    pub fn bind(space: backend::AllocatedOf<L, M>) {
-        // let mem = L::refl(space);
+    pub fn reset(space: backend::AllocatedOf<L, M>) {
+        let mut mem = L::refl(space);
+
+        for i in 0..L::LEN64 {
+            mem.doublewords.write(i, 0u64);
+        }
     }
 }
 
