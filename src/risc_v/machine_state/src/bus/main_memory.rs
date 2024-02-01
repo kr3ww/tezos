@@ -133,6 +133,11 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
     pub fn bind(space: backend::AllocatedOf<L, M>) -> Self {
         L::refl(space)
     }
+
+    /// Bind the main memory state to the given allocated space.
+    pub fn bind(space: backend::AllocatedOf<L, M>) {
+        // let mem = L::refl(space);
+    }
 }
 
 macro_rules! impl_volatile_region {
