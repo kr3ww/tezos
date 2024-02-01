@@ -72,7 +72,7 @@ impl<M: backend::Manager> ModeCell<M> {
         Self { cell: space }
     }
 
-    /// Reset the given space to its initial state.
+    /// Reset to the initial state.
     pub fn reset(&mut self, mode: Mode) {
         self.write(mode);
     }
