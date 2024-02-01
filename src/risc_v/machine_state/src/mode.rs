@@ -52,7 +52,6 @@ pub struct ModeCell<M: backend::Manager> {
 
 impl<M: backend::Manager> ModeCell<M> {
     #[inline(always)]
-    #[cfg(test)] // annotation to be deleted when used in non-test code
     pub fn write(&mut self, mode: Mode) {
         self.cell.write(mode as u8)
     }
@@ -68,19 +67,68 @@ impl<M: backend::Manager> ModeCell<M> {
 pub type ModeLayout = backend::Atom<u8>;
 
 impl<M: backend::Manager> ModeCell<M> {
-    pub fn new_in(space: backend::AllocatedOf<ModeLayout, M>) -> Self {
+    /// Bind the mode cell to the given allocated space.
+    pub fn bind(space: backend::AllocatedOf<ModeLayout, M>) -> Self {
         Self { cell: space }
+    }
+
+    /// Reset to the initial state.
+    pub fn reset(&mut self, mode: Mode) {
+        self.write(mode);
     }
 }
 
 #[cfg(test)]
 pub mod tests {
     use crate::{
-        backend::{tests::TestBackendFactory, Backend, Layout},
+        backend::{
+            tests::{randomise_backend, read_backend, TestBackendFactory},
+            Backend, Layout,
+        },
         mode::{Mode, ModeCell, ModeLayout},
     };
 
     pub fn test_mode<F: TestBackendFactory>() {
+        test_mode_read_write::<F>();
+        test_mode_reset::<F>();
+    }
+
+    fn test_mode_reset<F: TestBackendFactory>() {
+        use proptest::strategy::Just;
+        let strat = proptest::prop_oneof![
+            Just(Mode::Debug),
+            Just(Mode::Machine),
+            Just(Mode::Supervisor),
+            Just(Mode::User)
+        ];
+
+        proptest::proptest!(|(mode in strat)| {
+            let mut backend1 = F::new::<ModeLayout>();
+            randomise_backend(&mut backend1);
+            let data1 = read_backend(&backend1);
+
+            let mut backend2 = F::new::<ModeLayout>();
+            while data1 == read_backend(&backend2) {
+                randomise_backend(&mut backend2);
+            }
+
+            {
+                let mut mode1 =
+                    ModeCell::bind(backend1.allocate(ModeLayout::placed().into_location()));
+                mode1.reset(mode);
+            }
+
+            {
+                let mut mode2 =
+                    ModeCell::bind(backend2.allocate(ModeLayout::placed().into_location()));
+                mode2.reset(mode);
+            }
+
+            assert_eq!(read_backend(&backend1), read_backend(&backend2));
+        });
+    }
+
+    fn test_mode_read_write<F: TestBackendFactory>() {
         let mut backend = F::new::<ModeLayout>();
 
         let test_mode = |mode| {
@@ -88,7 +136,7 @@ pub mod tests {
             let offset = {
                 let loc = ModeLayout::placed().into_location();
                 let offset = loc.offset();
-                let mut inst = ModeCell::new_in(backend.allocate(loc));
+                let mut inst = ModeCell::bind(backend.allocate(loc));
 
                 inst.write(first_value);
                 assert_eq!(inst.read(), first_value);
