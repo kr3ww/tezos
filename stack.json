@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "b94b51e77ff438baf9606b30c77e6d47a6675761",
-  "head": "c02676f27870e4d7c5e840dc4dc9e19618e67bec",
+  "prev": "229aad583e2acf9953c3cefa232ab3285763f7e9",
+  "head": "922286e32b092e9c087e5c5543dfd6d21c5cc18f",
   "applied": [
     "lifetimes",
     "typos",
-    "fix-length-check"
+    "fix-length-check",
+    "initial-state"
   ],
   "unapplied": [
-    "initial-state",
     "pvm-state",
     "jstz-demo"
   ],
@@ -18,7 +18,7 @@
       "oid": "c02676f27870e4d7c5e840dc4dc9e19618e67bec"
     },
     "initial-state": {
-      "oid": "e43eb3a6343d30b781ace47d88499802a6362673"
+      "oid": "922286e32b092e9c087e5c5543dfd6d21c5cc18f"
     },
     "jstz-demo": {
       "oid": "bf4d81db645dfa0085459e8388130e3d1683d066"
