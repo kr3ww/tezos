@@ -134,8 +134,13 @@ impl Evaluation {
         .map_err(Error::Simulation)?;
 
         if let Some(outcome) = outcome {
-            let outcome = simulation_add_gas_for_fees(outcome, &block_fees, gas_price)
-                .map_err(Error::Simulation)?;
+            let outcome = simulation_add_gas_for_fees(
+                outcome,
+                &block_fees,
+                gas_price,
+                self.data.len(),
+            )
+            .map_err(Error::Simulation)?;
             Ok(Some(outcome))
         } else {
             Ok(None)
