@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "9027f3473a3aefa6ed968c1f99ed55e64fb8b408",
-  "head": "2e947a1f07e9ee0fdaf8770ccb898cd0d5789537",
+  "prev": "6f5a9b9d2821946e1fb1637c56b2ff3de6acfee4",
+  "head": "1c9c2914a641c7c9ac9f5b4f4872c1ec9cadf719",
   "applied": [
     "eth-tezt-fee-checking",
-    "eth-thread-flat-fee",
-    "refresh-temp"
+    "eth-thread-flat-fee"
   ],
   "unapplied": [
     "etherlink-base-fee",
@@ -30,7 +29,7 @@
       "oid": "a66583672ebc232b959af0019520c2962ac488b6"
     },
     "eth-thread-flat-fee": {
-      "oid": "392c10fbba01460694360d2f8984657ce450835b"
+      "oid": "1c9c2914a641c7c9ac9f5b4f4872c1ec9cadf719"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
@@ -43,9 +42,6 @@
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
-    },
-    "refresh-temp": {
-      "oid": "2e947a1f07e9ee0fdaf8770ccb898cd0d5789537"
     },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"
