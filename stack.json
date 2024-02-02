@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "3dacff06fa61b93bc78e71b80977ce359f8d340e",
-  "head": "6a0721de392373e9bce71c3003c737d282aa068c",
+  "prev": "d77fb9c32e081c7abc6abfed336de260fd6441a4",
+  "head": "392c10fbba01460694360d2f8984657ce450835b",
   "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee"
@@ -29,7 +29,7 @@
       "oid": "a66583672ebc232b959af0019520c2962ac488b6"
     },
     "eth-thread-flat-fee": {
-      "oid": "6a0721de392373e9bce71c3003c737d282aa068c"
+      "oid": "392c10fbba01460694360d2f8984657ce450835b"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
