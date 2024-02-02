@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "2a4b062dc19d6fa1b75bef254d6ef0388a49d484",
-  "head": "5cfb269d9f4021692a51ce4e727a74e8c4859dcd",
-  "applied": [],
+  "prev": "78c1f71203a9056d384a4515a098932c2ae95f93",
+  "head": "b4d68c11d4e549fe1773919c2360360f0dab7661",
+  "applied": [
+    "evm-fast-paths"
+  ],
   "unapplied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
     "etherlink-base-fee",
-    "evm-fast-paths",
     "sdk-outbox-queue",
     "tx-outbox-queue",
     "sdk-installer-large-values",
@@ -37,7 +38,7 @@
       "oid": "5133daade2f77d8863ee0974f627bd98df29dd24"
     },
     "evm-fast-paths": {
-      "oid": "6183c8a86515d7ef6a5510055fe72f90ab844eaa"
+      "oid": "b4d68c11d4e549fe1773919c2360360f0dab7661"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
