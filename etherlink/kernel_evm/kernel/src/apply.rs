@@ -230,9 +230,16 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
         ),
     };
 
+    log!(host, Debug, "caller {caller:?}");
+
     // The transaction nonce is valid.
     if nonce != transaction.nonce {
-        log!(host, Debug, "Transaction status: ERROR_NONCE.");
+        log!(
+            host,
+            Debug,
+            "Transaction status: ERROR_NONCE. {nonce:?} vs {:?}",
+            transaction.nonce
+        );
         return Ok(Validity::InvalidNonce);
     };
 
@@ -243,7 +250,11 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     let max_fee = total_gas_limit.saturating_mul(transaction.max_fee_per_gas);
 
     if balance < cost || balance < max_fee {
-        log!(host, Debug, "Transaction status: ERROR_PRE_PAY.");
+        log!(
+            host,
+            Debug,
+            "Transaction status: ERROR_PRE_PAY. {balance} {cost} {max_fee} {caller:?}"
+        );
         return Ok(Validity::InvalidPrePay);
     }
 
