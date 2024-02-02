@@ -87,17 +87,23 @@ let check_tx_failed ~endpoint ~tx =
   Check.(is_false status) ~error_msg:"Expected transaction to fail." ;
   unit
 
-(* Check simple transfer base fee is correct
+(* Check simple transfer flat fee is correct
 
    We apply a flat base fee to every tx - which is paid through an
-   increase in estimate gas used at the given price.
+   increase in in either/both gas_used, gas_price.
+
+   We prefer to keep [gas_used == execution_gas_used] where possible, but
+   when this results in [gas_price > tx.max_price_per_gas], we set gas_price to
+   tx.max_price_per_gas, and increase the gas_used in the receipt.
 *)
 let check_tx_gas_for_flat_fee ~flat_fee ~expected_execution_gas ~gas_price
     ~gas_used ~base_fee_per_gas =
   (* execution gas fee *)
-  let expected_gas_used = Z.of_int expected_execution_gas in
+  let expected_execution_gas = Z.of_int expected_execution_gas in
   let expected_base_fee_per_gas = Z.of_int32 base_fee_per_gas in
-  let execution_gas_fee = Z.mul expected_gas_used expected_base_fee_per_gas in
+  let execution_gas_fee =
+    Z.mul expected_execution_gas expected_base_fee_per_gas
+  in
   (* total fee 'in gas' *)
   let expected_total_fee = Z.add (Wei.of_wei_z flat_fee) execution_gas_fee in
   let expected_gas_used =
