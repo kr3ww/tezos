@@ -95,8 +95,6 @@ pub struct EthereumTransactionCommon {
     /// *NB* this is inclusive of any additional fees that are paid, prior to execution:
     /// - flat fee
     /// - data availability fee
-    ///
-    /// For the execution gas limit, see [execution_gas_limit].
     gas_limit: u64,
     /// The 160-bit address of the message call’s recipient
     /// or, for a contract creation transaction
@@ -555,8 +553,6 @@ impl EthereumTransactionCommon {
     }
 
     /// Returns the total gas limit for this transaction, including execution and fees.
-    ///
-    /// If only the limit for _execution_ is needed, see [`execution_gas_limit`].
     #[inline(always)]
     pub const fn gas_limit_with_fees(&self) -> u64 {
         self.gas_limit
