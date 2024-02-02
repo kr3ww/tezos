@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "86b1c5fa4c3640a3aab34abc205a093624de7718",
-  "head": "1d1845df736aede060cf08a8509d5362baec8aed",
-  "applied": [
-    "evm-fast-paths"
-  ],
+  "prev": "67a3904bd0d87949d25deb323c1adf01073033c1",
+  "head": "5cfb269d9f4021692a51ce4e727a74e8c4859dcd",
+  "applied": [],
   "unapplied": [
+    "evm-fast-paths",
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
     "etherlink-base-fee",
