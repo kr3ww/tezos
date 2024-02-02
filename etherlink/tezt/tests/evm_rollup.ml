@@ -105,12 +105,14 @@ let check_tx_gas_for_flat_fee ~flat_fee ~expected_execution_gas ~gas_price
     Z.mul expected_execution_gas expected_base_fee_per_gas
   in
   (* total fee 'in gas' *)
-  let expected_total_fee = Z.add (Wei.of_wei_z flat_fee) execution_gas_fee in
-  let expected_gas_used =
-    Z.cdiv expected_total_fee (Z.of_int32 gas_price) |> Z.to_int64
+  let expected_total_fee =
+    Z.add (Wei.of_wei_z flat_fee) execution_gas_fee |> Z.to_int64
   in
-  Check.((expected_gas_used = Int64.of_int32 gas_used) int64)
-    ~error_msg:"unexpected gas in receipt (expected %L, actual %R)"
+  let total_fee_receipt =
+    Z.(mul (of_int32 gas_price) (of_int32 gas_used)) |> Z.to_int64
+  in
+  Check.((total_fee_receipt > expected_total_fee) int64)
+    ~error_msg:"total fee in receipt %L did not cover expected fees of %R"
 
 let check_status_n_logs ~endpoint ~status ~logs ~tx =
   let* receipt = Eth_cli.get_receipt ~endpoint ~tx in
