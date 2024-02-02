@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "81e6276969dcba14d998e47d882b956e1888b13f",
-  "head": "8b9b3c1297ed4ae142a32965e4b8c142c2ec552e",
+  "prev": "72fdeb7280b9ecb41cdc8a38c7f6135ca9f9bd31",
+  "head": "d3ec697b17be60c7449a7f737688b9c77f831247",
   "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
-    "etherlink-base-fee"
+    "etherlink-base-fee",
+    "eth-da-fee"
   ],
   "unapplied": [
     "evm-fast-paths",
@@ -24,6 +25,9 @@
   "patches": {
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
+    },
+    "eth-da-fee": {
+      "oid": "d3ec697b17be60c7449a7f737688b9c77f831247"
     },
     "eth-tezt-fee-checking": {
       "oid": "0a20ef0027141da80cf2fe81621a44732d04ded6"
