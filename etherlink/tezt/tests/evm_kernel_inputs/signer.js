@@ -19,22 +19,28 @@
 // DEALINGS IN THE SOFTWARE.
 
 const { Common } = require('@ethereumjs/common');
-const { Transaction } = require('@ethereumjs/tx');
+const { TransactionFactory } = require('@ethereumjs/tx');
+const { bytesToHex, stripHexPrefix } = require('@ethereumjs/util');
+
+let gas_for_fees = Math.ceil(150 * 2_000_000_000_000 / 21000);
+let gas_limit = 21000 + gas_for_fees;
 
 for (let i = 0; i < 100; i++) {
 
     let input = {
         to: "0xB53dc01974176E5dFf2298C5a94343c2585E3c54",
         value: "0xde0b6b3a7640000",
-        gasLimit: "0x5208",
+        gasLimit: `0x${gas_limit.toString(16)}`,
         gasPrice: "0x5208",
         nonce: i,
         data: "",
         chainId: "0x539"
     };
-    const tx = Transaction.fromTxData(input, { common : Common.custom({ chainId: "0x539" }) });
+    const tx = TransactionFactory.fromTxData(input, { common : Common.custom({ chainId: "0x539" }) });
     const privateKey = Buffer.from("9722f6cc9ff938e63f8ccb74c3daa6b45837e5c5e3835ac08c44c50ab5f39dc0", 'hex');
 
-    console.log(tx.sign(privateKey).serialize().toString('hex'))
+    const signed = tx.sign(privateKey);
+    const hash = signed.hash();
 
+    console.log(`${stripHexPrefix(bytesToHex(tx.sign(privateKey).serialize()))} ${bytesToHex(hash)}`);
 }
