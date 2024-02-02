@@ -27,3 +27,7 @@ tezos_data_encoding = "0.5"
 libsecp256k1.workspace = true
 
 tezos-smart-rollup-encoding.workspace = true
+
+[features]
+default = []
+testing = []
