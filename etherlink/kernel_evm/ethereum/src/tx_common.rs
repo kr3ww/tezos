@@ -113,6 +113,9 @@ pub struct EthereumTransactionCommon {
     /// If transaction is unsigned then this field is None
     /// See encoding details in <https://github.com/ethereum/EIPs/blob/master/EIPS/eip-155.md>
     pub signature: Option<TxSignature>,
+    /// Encoded data size in bytes
+    encoded_size: usize
+
 }
 
 impl EthereumTransactionCommon {
@@ -142,6 +145,8 @@ impl EthereumTransactionCommon {
             data,
             access_list,
             signature,
+            // `None` only used in tests
+            encoded_size: 0
         }
     }
 
@@ -239,6 +244,7 @@ impl EthereumTransactionCommon {
             // default value for access_list
             access_list: vec![],
             signature,
+            encoded_size: 0
         })
     }
 
@@ -281,6 +287,7 @@ impl EthereumTransactionCommon {
             data,
             access_list,
             signature,
+            encoded_size: 0,
         })
     }
 
@@ -323,6 +330,7 @@ impl EthereumTransactionCommon {
             data,
             access_list,
             signature,
+            encoded_size: 0,
         })
     }
 
@@ -338,6 +346,7 @@ impl EthereumTransactionCommon {
             TransactionType::Eip2930 => Self::rlp_decode_eip2930_tx(decoder),
             TransactionType::Eip1559 => Self::rlp_decode_eip1559_tx(decoder),
         }?;
+
         Ok(tx)
     }
 
@@ -514,7 +523,7 @@ impl EthereumTransactionCommon {
     // rather opaque sequence of bytes.
     pub fn from_bytes(bytes: &[u8]) -> Result<EthereumTransactionCommon, DecoderError> {
         let first = *bytes.first().ok_or(DecoderError::Custom("Empty bytes"))?;
-        if first == 0x01 {
+        let mut tx = if first == 0x01 {
             let decoder = Rlp::new(&bytes[1..]);
             Self::from_rlp_any(&decoder, TransactionType::Eip2930)
         } else if first == 0x02 {
@@ -523,7 +532,10 @@ impl EthereumTransactionCommon {
         } else {
             let decoder = Rlp::new(bytes);
             Self::from_rlp_any(&decoder, TransactionType::Legacy)
-        }
+        }?;
+
+        tx.encoded_size = bytes.len();
+        Ok(tx)
     }
 
     /// Unserialize an hex string
@@ -556,6 +568,17 @@ impl EthereumTransactionCommon {
     #[inline(always)]
     pub const fn gas_limit_with_fees(&self) -> u64 {
         self.gas_limit
+    }
+
+    /// Returns the encoded size of the tx, if it was set.
+    #[inline(always)]
+    pub const fn encoded_size(&self) -> usize {
+        self.encoded_size
+    }
+
+    #[cfg(feature = "testing")]
+    pub fn set_encoded_size(&mut self, encoded_size: usize) {
+        self.encoded_size = encoded_size;
     }
 }
 
@@ -646,6 +669,7 @@ mod test {
                     "67CBE9D8997F761AECB703304B3800CCF555C9F3DC64214B297FB1966A3B6D83",
                 ),
             )),
+            encoded_size: 0
         }
     }
 
@@ -684,6 +708,7 @@ mod test {
                     "51e9af653b8eb98e74e894a766cf88904dbdb10b0bc1fbd12f18f661fa2797a4",
                 ),
             )),
+            encoded_size: 0
         }
     }
 
@@ -708,6 +733,7 @@ mod test {
                     "5c7310fa69b650d583fa5a66fbcfd720e96d9eacadc18632595cb6423e2f613f",
                 ),
             )),
+            encoded_size: 0
         }
     }
 
@@ -864,6 +890,7 @@ mod test {
             data,
             access_list: vec![],
             signature: Some(TxSignature::new_unsafe(38, r, s)),
+            encoded_size: 0
         }
     }
 
@@ -936,6 +963,7 @@ mod test {
             data,
             access_list: vec![],
             signature: Some(TxSignature::new_unsafe(37, r, s)),
+            encoded_size: 0
         };
         let signed_data = "f90150808509502f900082520894423163e58aabec5daa3dd1130b759d24bef0f6ea8711c37937e08000b8e4deace8f5000000000000000000000000000000000000000000000000000000000000a4b100000000000000000000000041bca408a6b4029b42883aeb2c25087cab76cb58000000000000000000000000000000000000000000000000002386f26fc10000000000000000000000000000000000000000000000000000002357a49c7d75f600000000000000000000000000000000000000000000000000000000640b5549000000000000000000000000710bda329b2a6224e4b44833de30f38e7f81d564000000000000000000000000000000000000000000000000000000000000000025a025dd6c973368c45ddfc17f5148e3f468a2e3f2c51920cbe9556a64942b0ab2eba031da07ce40c24b0a01f46fb2abc028b5ccd70dbd1cb330725323edc49a2a9558";
 
@@ -997,6 +1025,7 @@ mod test {
             data,
             access_list: vec![],
             signature: Some(TxSignature::new_unsafe(37, r, s)),
+            encoded_size: 0
         };
 
         // act
@@ -1042,6 +1071,7 @@ mod test {
             data,
             access_list: vec![],
             signature: Some(TxSignature::new_unsafe(37, r, s)),
+            encoded_size: 0
         };
         let signed_data = "f903732e8506c50218ba8304312294ef1c6e67703c7bd7107eed8303fbe6ec2554bf6b880a8db2d41b89b009b903043593564c000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000064023c1700000000000000000000000000000000000000000000000000000000000000030b090c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000000000001e0000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000a8db2d41b89b009000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000002ab0c205a56c1e000000000000000000000000000000000000000000000000000000a8db2d41b89b00900000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc20000000000000000000000009eb6299e4bb6669e42cb295a254c8492f67ae2c600000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000025a0c78be9ab81c622c08f7098eefc250935365fb794dfd94aec0fea16c32adec45aa05721614264d8490c6866f110c1594151bbcc4fac43758adae644db6bc3314d06";
 
@@ -1088,6 +1118,7 @@ mod test {
                     "6053c1bd83abb30c109801844709202208736d598649afe2a53f024b61b3383f",
                 ),
             )),
+            encoded_size: 0
         };
         let signed_data = "f869018506fc23ac0083100000944e1b2c985d729ae6e05ef7974013eeb48f394449843b9aca008026a0bb03310570362eef497a09dd6e4ef42f56374965cfb09cc4e055a22a2eeac7ada06053c1bd83abb30c109801844709202208736d598649afe2a53f024b61b3383f";
 
@@ -1135,6 +1166,7 @@ mod test {
                     "6053c1bd83abb30c109801844709202208736d598649afe2a53f024b61b3383f",
                 ),
             )),
+            encoded_size: 0
         };
 
         // assert
@@ -1174,6 +1206,7 @@ mod test {
             data: vec![],
             access_list: vec![],
             signature: None,
+            encoded_size: 0
         };
 
         // act
@@ -1301,6 +1334,7 @@ mod test {
                     "5721614264d8490c6866f110c1594151bbcc4fac43758adae644db6bc3314d06",
                 ),
             )),
+            encoded_size: 0
         };
 
         // check
@@ -1330,6 +1364,7 @@ mod test {
             data,
             access_list: vec![],
             signature: None,
+            encoded_size: 0
         };
 
         // check
@@ -1364,6 +1399,7 @@ mod test {
             data,
             access_list: vec![],
             signature: None,
+            encoded_size: 0,
         };
 
         // act
