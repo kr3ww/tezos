@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "dcb31968f07098a76806484cd0b493a655461c04",
-  "head": "6c58114dd5c70cd3fcb330d1e9b11d96d0bb386e",
-  "applied": [],
-  "unapplied": [
-    "evm-fast-paths",
+  "prev": "f377cf98c4e7ea591dbb49626fe28cd4c4d98853",
+  "head": "51b097f6c921105eef6e420336fad2f2966520c5",
+  "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
-    "etherlink-base-fee",
+    "etherlink-base-fee"
+  ],
+  "unapplied": [
+    "evm-fast-paths",
     "sdk-outbox-queue",
     "tx-outbox-queue",
     "sdk-installer-large-values",
@@ -25,16 +26,16 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-tezt-fee-checking": {
-      "oid": "79a4fa63037ac9d639e51d90604af06831de8e15"
+      "oid": "5cfb0b8f5b5811c4eea40bd5cc1b2ef6c80e347a"
     },
     "eth-thread-flat-fee": {
-      "oid": "cc9d6c0474fb695075f6b4c83c210f16ec3edcf2"
+      "oid": "8c84e64eb8da327be0c48fd34dc194aa3b3ff2d3"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
     },
     "etherlink-base-fee": {
-      "oid": "a4c7b02d861a2c4d4777629e3660d84e1b50dd78"
+      "oid": "51b097f6c921105eef6e420336fad2f2966520c5"
     },
     "evm-fast-paths": {
       "oid": "6183c8a86515d7ef6a5510055fe72f90ab844eaa"
