@@ -454,16 +454,23 @@ mod tests {
         to: Option<H160>,
         secret_key: &str,
     ) -> EthereumTransactionCommon {
+        let data = hex::decode(data).unwrap();
+
+        let gas_price = U256::from(DUMMY_BASE_FEE_PER_GAS);
+        let gas_for_fees =
+            crate::fees::gas_for_fees(DUMMY_FLAT_FEE.into(), gas_price, &data, &[])
+                .unwrap();
+
         let unsigned_tx = EthereumTransactionCommon::new(
             TransactionType::Eip1559,
             Some(DUMMY_CHAIN_ID),
             U256::from(nonce),
-            U256::from(DUMMY_BASE_FEE_PER_GAS),
-            U256::from(DUMMY_BASE_FEE_PER_GAS),
-            gas_limit,
+            gas_price,
+            gas_price,
+            gas_limit + gas_for_fees,
             to,
             U256::zero(),
-            hex::decode(data).unwrap(),
+            data,
             vec![],
             None,
         );
