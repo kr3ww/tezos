@@ -97,16 +97,21 @@ let check_tx_failed ~endpoint ~tx =
    tx.max_price_per_gas, and increase the gas_used in the receipt.
 *)
 let check_tx_gas_for_flat_fee ~flat_fee ~expected_execution_gas ~gas_price
-    ~gas_used ~base_fee_per_gas =
+    ~gas_used ~base_fee_per_gas ~data_size =
   (* execution gas fee *)
   let expected_execution_gas = Z.of_int expected_execution_gas in
   let expected_base_fee_per_gas = Z.of_int32 base_fee_per_gas in
   let execution_gas_fee =
     Z.mul expected_execution_gas expected_base_fee_per_gas
   in
+  (* *)
+  let assumed_encoded_size = 150 in
+  let da_fee_per_byte = Wei.of_eth_string "0.000002" in
+  let size = Z.of_int (assumed_encoded_size + data_size) in
+  let da_fee = Wei.(da_fee_per_byte * size) in
   (* total fee 'in gas' *)
   let expected_total_fee =
-    Z.add (Wei.of_wei_z flat_fee) execution_gas_fee |> Z.to_int64
+    Z.add Wei.(of_wei_z (flat_fee + da_fee)) execution_gas_fee |> Z.to_int64
   in
   let total_fee_receipt =
     Z.(mul (of_int64 gas_price) (of_int64 gas_used)) |> Z.to_int64
@@ -1485,12 +1490,16 @@ let transfer ?data ~flat_fee ~expected_execution_gas ~evm_setup () =
     ~error_msg:"Unexpected transaction's receiver" ;
   Check.((tx_object.value = value) Wei.typ)
     ~error_msg:"Unexpected transaction's value" ;
+  let data = Option.value ~default:"0x" data in
+  let data = String.sub data 2 (String.length data - 2) in
+  let data_size = Bytes.length @@ Hex.to_bytes @@ `Hex data in
   check_tx_gas_for_flat_fee
     ~flat_fee
     ~expected_execution_gas
     ~gas_used
     ~gas_price
-    ~base_fee_per_gas ;
+    ~base_fee_per_gas
+    ~data_size ;
   unit
 
 let test_l2_transfer =
