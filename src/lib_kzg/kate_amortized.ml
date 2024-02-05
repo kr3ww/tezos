@@ -398,25 +398,22 @@ let verify_shard_multi ~commitment ~commitment_remainder_list ~srs_point
   (* Compute [r_i(τ)]_1-c. *)
 
   (*Comppute a bunch of usefull aux variables*)
+  let n = List.length proof_list in
   (*TODO optimize*)
   let alpha_list_full =
-    List.init
-      (List.length proof_list * 2)
-      (fun i -> Scalar.pow batching_alpha (Z.of_int i))
+    List.init (2 * n) (fun i -> Scalar.pow batching_alpha (Z.of_int i))
   in
   let alpha_first_half =
-    List.filteri (fun i _ -> i < List.length proof_list) alpha_list_full
-    |> Array.of_list
+    List.filteri (fun i _ -> i < n) alpha_list_full |> Array.of_list
   in
   let alpha_snd_half =
-    List.filteri (fun i _ -> i >= List.length proof_list) alpha_list_full
-    |> Array.of_list
+    List.filteri (fun i _ -> i >= n) alpha_list_full |> Array.of_list
   in
   let sum_alpha_i_first_half =
     Array.fold_left Scalar.add Scalar.zero alpha_first_half
   in
 
-  let array_one = Array.init (List.length proof_list) (fun _ -> G1.one) in
+  let array_one = Array.init n (fun _ -> G1.one) in
 
   (*Compute the to be paired with one term*)
   let batched_commitment =
