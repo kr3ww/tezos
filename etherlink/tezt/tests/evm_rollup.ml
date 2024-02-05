@@ -1750,8 +1750,8 @@ let check_estimate_gas {evm_node; _} eth_call expected_gas =
         })
   in
   (* Check the RPC result. *)
-  let r = call_result |> Evm_node.extract_result |> JSON.as_int in
-  Check.((r >= expected_gas) int)
+  let r = call_result |> Evm_node.extract_result |> JSON.as_int64 in
+  Check.((r >= expected_gas) int64)
     ~error_msg:"Expected result greater than %R, but got %L" ;
   unit
 
@@ -1792,7 +1792,7 @@ let test_estimate_gas =
     let data = read_file simple_storage.bin in
     let eth_call = [("data", Ezjsonm.encode_string @@ "0x" ^ data)] in
 
-    check_estimate_gas evm_setup eth_call 23423
+    check_estimate_gas evm_setup eth_call 23423L
   in
 
   let title = "eth_estimateGas for contract creation" in
@@ -1815,7 +1815,7 @@ let test_estimate_gas_additionnal_field =
       ]
     in
 
-    check_estimate_gas evm_setup eth_call 23423
+    check_estimate_gas evm_setup eth_call 23423L
   in
   let title = "eth_estimateGas allows additional fields" in
   let tags = ["evm"; "eth_estimategas"; "simulate"; "remix"] in
