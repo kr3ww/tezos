@@ -22,7 +22,7 @@ const { Common } = require('@ethereumjs/common');
 const { TransactionFactory } = require('@ethereumjs/tx');
 const { bytesToHex, stripHexPrefix } = require('@ethereumjs/util');
 
-let gas_for_fees = 150 * 2_000_000_000_000;
+let gas_for_fees = Math.ceil(150 * 2_000_000_000_000 / 21000);
 let gas_limit = 21000 + gas_for_fees;
 
 for (let i = 0; i < 100; i++) {
