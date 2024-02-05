@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "cd7ba457413a7a6794a08a10b8d8e4a619eb484b",
-  "head": "039604703981a5ccaa9b67b5315f369731d12717",
+  "prev": "b860cd7627c66c6121a52053aacc072fad66be5a",
+  "head": "e84c43225f4935c5167c7542b6efa8ac0ec3cd8e",
   "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
@@ -43,7 +43,7 @@
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
     },
     "etherlink-base-fee": {
-      "oid": "039604703981a5ccaa9b67b5315f369731d12717"
+      "oid": "e84c43225f4935c5167c7542b6efa8ac0ec3cd8e"
     },
     "evm-fast-paths": {
       "oid": "d49940f4510780ad094435fd497be5a222ba960c"
