@@ -1,6 +1,6 @@
-Bottom: f5b557b1b5bdb28f88d93dff73a1cacd0af0ca6f
-Top:    7c2c3bba6968762eb8241426ed26ecc3ca58f3f1
+Bottom: 52734402752ae8d53b00a25cce6d9e0666178702
+Top:    52734402752ae8d53b00a25cce6d9e0666178702
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-01 16:43:56 +0000
+Date:   2024-02-05 09:44:10 +0000
 
 RISC-V: Fix length check in VolatileRegion
