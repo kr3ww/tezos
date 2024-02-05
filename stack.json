@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "f482637d74d6ec5cd27b10dab75b115d1ddf8e01",
-  "head": "4730749f96d19fc656e5166a60c55ebb2fc7cced",
+  "prev": "72cbed43be8df540ebda8de2a9d2b316e6e59be3",
+  "head": "58c6999354a70c6604073a2ec646fbda44a72aaf",
   "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
@@ -10,7 +10,8 @@
     "eth-tezt-gas-int64",
     "eth-inputs-regen",
     "eth-da-fee",
-    "eth-store-burned"
+    "eth-store-burned",
+    "refresh-temp"
   ],
   "unapplied": [
     "evm-fast-paths",
@@ -62,6 +63,9 @@
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
+    },
+    "refresh-temp": {
+      "oid": "58c6999354a70c6604073a2ec646fbda44a72aaf"
     },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"
