@@ -134,6 +134,13 @@ impl<M: backend::Manager> XRegisters<M> {
     pub fn bind(space: backend::AllocatedOf<XRegistersLayout, M>) -> Self {
         XRegisters { registers: space }
     }
+
+    /// Reset the integer registers.
+    pub fn reset(&mut self) {
+        for i in 0..31 {
+            self.registers.write(i, XValue::default());
+        }
+    }
 }
 
 /// Floating-point number register index
@@ -216,7 +223,7 @@ pub const ft11: FRegister = f31;
 // XXX: We probably want this wrapper around f64 to implement deterministic
 // floating-point arithmetic.
 #[repr(transparent)]
-#[derive(Clone, Copy, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, PartialEq, PartialOrd, Default)]
 pub struct FValue(f64);
 
 impl backend::Elem for FValue {
@@ -263,6 +270,13 @@ impl<M: backend::Manager> FRegisters<M> {
     /// Bind the floating-point register space to the allocated space.
     pub fn bind(space: backend::AllocatedOf<FRegistersLayout, M>) -> Self {
         FRegisters { registers: space }
+    }
+
+    /// Reset the floating-point registers.
+    pub fn reset(&mut self) {
+        for i in 0..32 {
+            self.registers.write(i, FValue::default());
+        }
     }
 }
 

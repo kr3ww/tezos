@@ -29,6 +29,11 @@ impl<M: backend::Manager> Devices<M> {
             _placeholder: space,
         }
     }
+
+    /// Reset the devices state.
+    pub fn reset(&mut self) {
+        // There is nothing to reset yet.
+    }
 }
 
 impl<E: backend::Elem, M: backend::Manager> Addressable<E> for Devices<M> {

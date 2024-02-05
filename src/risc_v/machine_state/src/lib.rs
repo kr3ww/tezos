@@ -195,6 +195,14 @@ impl<M: backend::Manager> HartState<M> {
             mode: mode::ModeCell::bind(space.3),
         }
     }
+
+    /// Reset the hart state.
+    pub fn reset(&mut self, mode: mode::Mode) {
+        self.xregisters.reset();
+        self.fregisters.reset();
+        self.csregisters.reset();
+        self.mode.reset(mode);
+    }
 }
 
 /// Layout for the machine state
@@ -213,6 +221,12 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             hart: HartState::bind(space.0),
             bus: Bus::bind(space.1),
         }
+    }
+
+    /// Reset the machine state.
+    pub fn reset(&mut self, mode: mode::Mode) {
+        self.hart.reset(mode);
+        self.bus.reset();
     }
 }
 

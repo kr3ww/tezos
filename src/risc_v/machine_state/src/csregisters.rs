@@ -6,6 +6,7 @@ mod xstatus;
 
 use crate::backend::{self, Region};
 use crate::mode::Mode;
+use strum::IntoEnumIterator;
 
 /// Privilege required to access a CSR
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -23,7 +24,7 @@ pub const fn ones(n: u64) -> u64 {
 
 /// CSR index
 #[allow(non_camel_case_types)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, strum::EnumIter)]
 #[repr(usize)]
 pub enum CSRegister {
     // Unprivileged Floating-Point CSRs
@@ -813,6 +814,19 @@ impl<M: backend::Manager> CSRegisters<M> {
     /// Bind the CSR state to the allocated space.
     pub fn bind(space: backend::AllocatedOf<CSRegistersLayout, M>) -> Self {
         Self { registers: space }
+    }
+
+    /// Reset the control and state registers.
+    pub fn reset(&mut self) {
+        // First we clear out all values unconditionally.
+        for i in 0..4096 {
+            self.registers.write(i, 0);
+        }
+
+        // Then we try to reset known CSRs to known default values.
+        for reg in CSRegister::iter() {
+            self.write(reg, reg.default_value());
+        }
     }
 }
 

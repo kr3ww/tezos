@@ -69,6 +69,12 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
             memory: main_memory::MainMemory::bind(space.1),
         }
     }
+
+    /// Reset the bus state.
+    pub fn reset(&mut self) {
+        self.devices.reset();
+        self.memory.reset();
+    }
 }
 
 impl<E, ML, M> Addressable<E> for Bus<ML, M>
