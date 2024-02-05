@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "3d66dbc0cded7ec6b386da329f919b0dec5dd577",
-  "head": "318fbaac2014c8ff64a9aba0dea274f1901f0428",
+  "prev": "4b475f828e4519696e2ac753dfdeca7c47a182ef",
+  "head": "c41a54fb3379cd9c8e1de0cf56fa3cc195ff6d80",
   "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
     "etherlink-base-fee",
-    "eth-tezt-gas-int64"
+    "eth-tezt-gas-int64",
+    "eth-da-fee"
   ],
   "unapplied": [
-    "eth-da-fee",
     "evm-fast-paths",
     "sdk-outbox-queue",
     "tx-outbox-queue",
@@ -28,7 +28,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-da-fee": {
-      "oid": "74eaf316e4741510555cd95a4c3247b78c04b93c"
+      "oid": "c41a54fb3379cd9c8e1de0cf56fa3cc195ff6d80"
     },
     "eth-tezt-fee-checking": {
       "oid": "0a20ef0027141da80cf2fe81621a44732d04ded6"
