@@ -141,6 +141,8 @@ impl FeeUpdates {
             ));
         }
 
+        crate::storage::update_burned_fees(host, self.burn_amount)?;
+
         Ok(())
     }
 }
@@ -285,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_deducts_balance_from_user() {
+    fn apply_deducts_balance_from_user_and_burns() {
         // Arrange
         let mut host = MockHost::default();
         let mut evm_account_storage =
