@@ -87,7 +87,6 @@ pub mod tests {
         },
         mode::{Mode, ModeCell, ModeLayout},
     };
-    use std::cell::RefCell;
 
     pub fn test_mode<F: TestBackendFactory>() {
         test_mode_read_write::<F>();
@@ -95,7 +94,15 @@ pub mod tests {
     }
 
     fn test_mode_reset<F: TestBackendFactory>() {
-        let test = RefCell::new(|mode: Mode| {
+        use proptest::strategy::Just;
+        let strat = proptest::prop_oneof![
+            Just(Mode::Debug),
+            Just(Mode::Machine),
+            Just(Mode::Supervisor),
+            Just(Mode::User)
+        ];
+
+        proptest::proptest!(|(mode in strat)| {
             let mut backend1 = F::new::<ModeLayout>();
             randomise_backend(&mut backend1);
             let data1 = read_backend(&backend1);
@@ -119,16 +126,6 @@ pub mod tests {
 
             assert_eq!(read_backend(&backend1), read_backend(&backend2));
         });
-
-        use proptest::strategy::Just;
-        let strat = proptest::prop_oneof![
-            Just(Mode::Debug),
-            Just(Mode::Machine),
-            Just(Mode::Supervisor),
-            Just(Mode::User)
-        ];
-
-        proptest::proptest!(|(mode in strat)| test.borrow_mut()(mode));
     }
 
     fn test_mode_read_write<F: TestBackendFactory>() {
