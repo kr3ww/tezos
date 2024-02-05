@@ -1370,6 +1370,10 @@ pub mod tests {
     }
 
     pub fn test_backend<F: TestBackendFactory>() {
+        test_write_read::<F>();
+    }
+
+    fn test_write_read<F: TestBackendFactory>() {
         #![allow(clippy::identity_op)]
 
         use super::{CSRegister, CSRegisters, CSRegistersLayout};
