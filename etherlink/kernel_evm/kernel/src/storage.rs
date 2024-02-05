@@ -57,6 +57,8 @@ const EVM_CHAIN_ID: RefPath = RefPath::assert_from(b"/chain_id");
 const EVM_BASE_FEE_PER_GAS: RefPath = RefPath::assert_from(b"/base_fee_per_gas");
 const EVM_FLAT_FEE: RefPath = RefPath::assert_from(b"/flat_fee");
 
+const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/fees/burned");
+
 /// Path to the last info per level timestamp seen.
 const EVM_INFO_PER_LEVEL_TIMESTAMP: RefPath =
     RefPath::assert_from(b"/info_per_level/timestamp");
@@ -566,6 +568,16 @@ pub fn store_flat_fee(
 
 pub fn read_flat_fee(host: &impl Runtime) -> Result<U256, Error> {
     read_u256(host, &EVM_FLAT_FEE.into())
+}
+
+pub fn update_burned_fees(
+    host: &mut impl Runtime,
+    burned_fee: U256,
+) -> Result<(), Error> {
+    let path = &EVM_BURNED_FEES.into();
+    let current = read_u256(host, path).unwrap_or_else(|_| U256::zero());
+    let new = current.saturating_add(burned_fee);
+    write_u256(host, path, new)
 }
 
 pub fn store_timestamp_path<Host: Runtime>(
