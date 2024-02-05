@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "c11bdd96fdbc7fb60e043c4586d1d9a2307d72e8",
-  "head": "0f429c000add4ce6bae6de0263a34fa7bb42d51d",
+  "prev": "ec2b4519c89fe08e5f8f484642a56e4be2fb25f5",
+  "head": "d0369060d48afefcaa18a7bac8fcb2754fef157e",
   "applied": [
     "eth-tezt-fee-checking",
-    "eth-thread-flat-fee"
+    "eth-thread-flat-fee",
+    "eth-flatten-arith"
   ],
   "unapplied": [
     "etherlink-base-fee",
@@ -29,6 +30,9 @@
     },
     "eth-da-fee": {
       "oid": "f3949caa569f9bd0e88de59cd1ebea2e61d01ae2"
+    },
+    "eth-flatten-arith": {
+      "oid": "d0369060d48afefcaa18a7bac8fcb2754fef157e"
     },
     "eth-tezt-fee-checking": {
       "oid": "0a20ef0027141da80cf2fe81621a44732d04ded6"
