@@ -1,5 +1,6 @@
 //   Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>
 //   Copyright (c) 2023 Marigold <contact@marigold.dev>
+//   Copyright (c) 2024 Trilitech <contact@trili.tech>
 //
 // Permission is hereby granted, free of charge, to any person obtaining a
 // copy of this software and associated documentation files (the "Software"),
@@ -138,6 +139,10 @@ const PRIVATE_KEYS = [
 
 const provider = new ethers.providers.JsonRpcProvider(RPC);
 
+// Gas to cover da fees
+let gas_for_fees = Math.ceil(150 * 2_000_000_000_000 / 21000);
+let gas_limit = 21000 + gas_for_fees;
+
 const generate_operation = async () => {
   for (let i = 0; i < PRIVATE_KEYS.length; i++) {
     const privateKey = PRIVATE_KEYS[i];
@@ -145,7 +150,7 @@ const generate_operation = async () => {
     const operation = await signer.signTransaction({
       to: ethers.constants.AddressZero,
       value: 10,
-      gasLimit: 0x5208,
+      gasLimit: gas_limit,
       gasPrice: 0x5208,
       nonce: 0,
       chainId: 1337,
