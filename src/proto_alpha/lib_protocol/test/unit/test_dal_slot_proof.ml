@@ -57,11 +57,21 @@ struct
   (** Check insertion of a new slot in the given skip list. *)
   let skip_list_ordering skip_list ~mk_level ~mk_slot_index ~check_result =
     let open Lwt_result_wrap_syntax in
-    let {S.Header.id; _} = Hist.Internal_for_tests.content skip_list in
+    let id =
+      match Hist.Internal_for_tests.content skip_list with
+      | Unattested id -> id
+      | Attested {S.Header.id; _} -> id
+    in
     let level = mk_level id in
     let index = mk_slot_index id in
     let*? _data, _poly, slot = mk_slot ~level ~index () in
-    let@ result = Hist.add_confirmed_slot_headers_no_cache skip_list [slot] in
+    let@ result =
+      Hist.add_confirmed_slot_headers_no_cache
+        skip_list
+        level
+        ~number_of_slots:Parameters.dal_parameters.number_of_slots
+        [slot]
+    in
     check_result result
 
   (** This test attempts to add a slot on top of genesis cell zero which would
@@ -129,8 +139,10 @@ struct
   (** This test attempts to construct a proof to confirm a slot page from the
       genesis skip list. Proof production is expected to fail. *)
   let confirmed_page_on_genesis () =
-    let {H.id = {published_level; index}; _} =
-      Hist.Internal_for_tests.content genesis_history
+    let {H.published_level; index} =
+      match Hist.Internal_for_tests.content genesis_history with
+      | Attested {H.id; _} -> id
+      | Unattested id -> id
     in
     let page_id = mk_page_id published_level index P.Index.zero in
     produce_and_verify_proof
@@ -146,8 +158,10 @@ struct
   (** This test attempts to construct a proof to unconfirm a slot page from the
       genesis skip list. Proof production is expected to succeed. *)
   let unconfirmed_page_on_genesis incr_level =
-    let {H.id = {published_level; index}; _} =
-      Hist.Internal_for_tests.content genesis_history
+    let {H.published_level; index} =
+      match Hist.Internal_for_tests.content genesis_history with
+      | Attested {H.id; _} -> id
+      | Unattested id -> id
     in
     let level, sindex =
       if incr_level then (Raw_level_repr.succ published_level, index)
@@ -174,6 +188,8 @@ struct
       Hist.add_confirmed_slot_headers
         genesis_history
         genesis_history_cache
+        level
+        ~number_of_slots:Parameters.dal_parameters.number_of_slots
         [slot]
     in
     let*? page_info, page_id = mk_page_info slot polynomial in

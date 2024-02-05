@@ -82,12 +82,11 @@ struct
     let* polynomial = dal_mk_polynomial_from_slot slot_data in
     let cryptobox = Lazy.force ARG.cryptobox in
     let* commitment = dal_commit cryptobox polynomial in
+    let number_of_slots = Parameters.(dal_parameters.number_of_slots) in
     let add_slot level sindex (cell, cache, slots_info) skip_slot =
       let index =
         Option.value_f
-          (Dal_slot_index_repr.of_int_opt
-             ~number_of_slots:Parameters.(dal_parameters.number_of_slots)
-             sindex)
+          (Dal_slot_index_repr.of_int_opt ~number_of_slots sindex)
           ~default:(fun () -> assert false)
       in
       let slot =
@@ -95,7 +94,13 @@ struct
       in
       let*@ cell, cache =
         if skip_slot then return (cell, cache)
-        else Dal_slot_repr.History.add_confirmed_slot_headers cell cache [slot]
+        else
+          Dal_slot_repr.History.add_confirmed_slot_headers
+            cell
+            cache
+            level
+            ~number_of_slots
+            [slot]
       in
       return (cell, cache, (polynomial, slot, skip_slot) :: slots_info)
     in

@@ -148,7 +148,13 @@ let gen_dal_slots_history () =
         if c <> 0 then c else Index.compare a.index b.index)
       list
   in
-  History.(add_confirmed_slot_headers_no_cache genesis list) |> function
+  History.(
+    add_confirmed_slot_headers_no_cache
+      genesis
+      Raw_level_repr.(succ root)
+      ~number_of_slots:256
+      list)
+  |> function
   | Ok v -> return v
   | Error e ->
       return
