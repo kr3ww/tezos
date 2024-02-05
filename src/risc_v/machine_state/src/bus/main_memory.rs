@@ -233,11 +233,11 @@ pub mod tests {
     }
 
     fn test_reset<F: TestBackendFactory>() {
-        let mut backend1 = factory.make::<T1K>();
+        let mut backend1 = F::new::<T1K>();
         randomise_backend(&mut backend1);
         let data1 = read_backend(&backend1);
 
-        let mut backend2 = factory.make::<T1K>();
+        let mut backend2 = F::new::<T1K>();
         while data1 == read_backend(&backend2) {
             randomise_backend(&mut backend2);
         }

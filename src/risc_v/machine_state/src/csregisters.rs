@@ -1015,7 +1015,7 @@ pub mod tests {
 
         let mut csrs: CSRegisters<
             <F::Backend<CSRegistersLayout> as BackendManagement>::Manager<'_>,
-        > = CSRegisters::new_in(backend.allocate(placed));
+        > = CSRegisters::bind(backend.allocate(placed));
 
         // write to MBE, SXL, UXL, MPP, MPIE, VS, SPP (through mstatus)
         csrs.write(
