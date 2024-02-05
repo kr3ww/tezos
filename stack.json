@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "aab9d842490586e564c8e7772d3269b083178e73",
-  "head": "5bff38ab8963b85420449e5c71d6395df17b3d32",
+  "prev": "9d5757e22ab985817aca5356d3340f9dcf446341",
+  "head": "8b9b3c1297ed4ae142a32965e4b8c142c2ec552e",
   "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
-    "etherlink-base-fee",
-    "eth-da-fee"
+    "etherlink-base-fee"
   ],
   "unapplied": [
+    "eth-da-fee",
     "evm-fast-paths",
     "sdk-outbox-queue",
     "tx-outbox-queue",
