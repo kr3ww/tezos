@@ -6,6 +6,8 @@
 
 ### Bug fixes
 
+- Gas should be charged for inner create. (!11814)
+
 ### Breaking changes
 
 ### Internal
