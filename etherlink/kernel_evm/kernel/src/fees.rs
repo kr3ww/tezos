@@ -21,6 +21,22 @@ use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_smart_rollup_host::runtime::Runtime;
 
+// 2 mutez per byte.
+//
+// The fee for injection on L1 is composed of the following
+// (at default minimal nanotez per gas / default minimal fee):
+// - base cost for 'add smart rollup message': 259 mutez
+// - cost per new message (tx chunk): 5 mutez
+// - cost per additional byte: 1 mutez
+//
+// To avoid a more complex calculation, simplify by assuming double the
+// default cost per byte, to cover the static fees.
+//
+// Since multiple messages are grouped up into a single operation of
+// 'add smart rollup messages', together they will cover the larger base
+// fee for this operation.
+const DA_FEE_PER_BYTE: u64 = 2 * 10_u64.pow(12);
+
 /// Instructions for 'balancing the books'.
 #[derive(Debug)]
 pub struct FeeUpdates {
@@ -56,7 +72,9 @@ impl FeeUpdates {
         execution_gas_used: U256,
     ) -> Self {
         let execution_gas_fees = execution_gas_used * block_fees.base_fee_per_gas();
-        let initial_added_fees = block_fees.flat_fee();
+
+        let da_fee = U256::from(DA_FEE_PER_BYTE) * tx.encoded_size();
+        let initial_added_fees = block_fees.flat_fee() + da_fee;
         let initial_total_fees = initial_added_fees + execution_gas_fees;
 
         // first, we find the price of gas (with all fees), for the given gas used
@@ -80,7 +98,7 @@ impl FeeUpdates {
 
         // For now, just the execution fees. Future MR will include data availability
         // also.
-        let compensate_sequencer_amount = execution_gas_fees;
+        let compensate_sequencer_amount = execution_gas_fees + da_fee;
 
         Self {
             overall_gas_price: gas_price,
@@ -121,8 +139,11 @@ pub fn simulation_add_gas_for_fees(
     mut outcome: ExecutionOutcome,
     block_fees: &BlockFees,
     tx_gas_price: U256,
+    tx_encoded_size: usize,
 ) -> Result<ExecutionOutcome, EthereumError> {
-    let gas_for_fees = cdiv(block_fees.flat_fee(), tx_gas_price);
+    let da_fee = U256::from(tx_encoded_size).saturating_mul(DA_FEE_PER_BYTE.into());
+    let fees = block_fees.flat_fee().saturating_add(da_fee);
+    let gas_for_fees = cdiv(fees, tx_gas_price);
     let gas_for_fees = gas_as_u64(gas_for_fees)?;
 
     outcome.gas_used = outcome.gas_used.saturating_add(gas_for_fees);
@@ -182,13 +203,15 @@ mod tests {
         #[test]
         fn fee_updates_consistent(
             flat_fee in any::<u64>().prop_map(U256::from),
+            encoded_size in any::<usize>(),
             execution_gas_used in (1_u64..).prop_map(U256::from),
             (max_fee_per_gas, base_fee_per_gas) in (1_u64.., 1_u64..)
                 .prop_map(|(a, b)| if a > b {(a, b)} else {(b, a)})
                 .prop_map(|(a, b)| (a.into(), b.into())),
         ) {
             // Arrange
-            let tx = mock_tx(max_fee_per_gas);
+            let mut tx = mock_tx(max_fee_per_gas);
+            tx.set_encoded_size(encoded_size);
             let block_fees = BlockFees::new(base_fee_per_gas, flat_fee);
 
             // Act
@@ -197,11 +220,12 @@ mod tests {
             // Assert
             let assumed_execution_gas_cost = base_fee_per_gas * execution_gas_used;
             let total_fee = updates.overall_gas_price * updates.overall_gas_used;
+            let expected_sequencer_comp = assumed_execution_gas_cost + U256::from(DA_FEE_PER_BYTE) * encoded_size;
 
             assert!(updates.burn_amount >= flat_fee, "burn amount should cover flat fee");
             assert_eq!(updates.charge_user_amount, total_fee - assumed_execution_gas_cost, "inconsistent user charge");
             assert_eq!(total_fee, updates.burn_amount + updates.compensate_sequencer_amount, "inconsistent total fees");
-            assert_eq!(updates.compensate_sequencer_amount, assumed_execution_gas_cost, "inconsistent sequencer comp");
+            assert_eq!(updates.compensate_sequencer_amount, expected_sequencer_comp, "inconsistent sequencer comp");
         }
     }
 
@@ -219,6 +243,7 @@ mod tests {
                 simulated_outcome,
                 &block_fees,
                 tx_gas_price.into(),
+                150,
             );
 
             // Assert
