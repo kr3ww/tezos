@@ -120,11 +120,12 @@ pub mod tests {
             assert_eq!(read_backend(&backend1), read_backend(&backend2));
         });
 
+        use proptest::strategy::Just;
         let strat = proptest::prop_oneof![
-            proptest::strategy::Just(Mode::Debug),
-            proptest::strategy::Just(Mode::Machine),
-            proptest::strategy::Just(Mode::Supervisor),
-            proptest::strategy::Just(Mode::User)
+            Just(Mode::Debug),
+            Just(Mode::Machine),
+            Just(Mode::Supervisor),
+            Just(Mode::User)
         ];
 
         proptest::proptest!(|(mode in strat)| test.borrow_mut()(mode));
