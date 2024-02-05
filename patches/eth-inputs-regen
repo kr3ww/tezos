@@ -1,0 +1,10 @@
+Bottom: 7b0943592679a484bea265ed857029c5ebe3bd83
+Top:    7b0943592679a484bea265ed857029c5ebe3bd83
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-02-05 16:13:55 +0000
+
+Tezt/Etherlink: regenerate 100-inputs-for-proxy with da fees
+
+100-inputs-for-proxy do not take into account data availability fee requirements. We update the file to include da fees.
+
+Additionally, the script did not work, as deps have updated. We introduce a proper package.json & lockfile, to ensure the script (now fixed) keeps working
