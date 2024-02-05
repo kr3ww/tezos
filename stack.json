@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "fc73a9f8d6d42e0890b13353816f2ef8b6b2e206",
-  "head": "74017d486ca6944f54478c4fe30729d815db2b0d",
+  "prev": "5c276bf52a06d4e2c6605379aa61ffaa0df0e407",
+  "head": "8e069665f62cac33c11e339bf4986072b5da9ddd",
   "applied": [
     "evm-fast-paths"
   ],
@@ -58,7 +58,7 @@
       "oid": "3a1414b8f1544ed1f1b1af2afed7a3da6e554190"
     },
     "evm-fast-paths": {
-      "oid": "74017d486ca6944f54478c4fe30729d815db2b0d"
+      "oid": "8e069665f62cac33c11e339bf4986072b5da9ddd"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
