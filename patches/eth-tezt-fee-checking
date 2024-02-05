@@ -1,6 +1,6 @@
-Bottom: e5ace14dbb6c04284690a1b7091410daed813c4f
-Top:    c4fc74058ef4128187d77e4484de4c144444235b
+Bottom: b17c4f39de17586dc007fc7944cd7d2490a54ed3
+Top:    25180cd892c7c4dbd6fa736e145f5b34c811aada
 Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-02-02 14:28:32 +0000
+Date:   2024-02-05 16:00:44 +0000
 
 Etherlink/Tezt: finalise calculation of expected fees
