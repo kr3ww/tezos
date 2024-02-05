@@ -48,7 +48,7 @@ type t = {
   extraData : string;
   size : int32;
   gasLimit : int32;
-  gasUsed : int32;
+  gasUsed : int64;
   timestamp : int32;
   transactions : transactions;
   uncles : string list;
