@@ -241,6 +241,27 @@ pub mod tests {
         data
     }
 
+    /// Run `f` twice against two different randomised backends and see if the
+    /// resulting backend state is the same afterwards.
+    pub fn test_determinism<F: TestBackendFactory, L: Layout, T>(f: T)
+    where
+        T: Fn(AllocatedOf<L, <F::Backend<L> as BackendManagement>::Manager<'_>>),
+    {
+        let mut backend1 = F::new::<L>();
+        randomise_backend(&mut backend1);
+        let data1 = read_backend(&backend1);
+
+        let mut backend2 = F::new::<L>();
+        while data1 == read_backend(&backend2) {
+            randomise_backend(&mut backend2);
+        }
+
+        f(backend1.allocate(L::placed().into_location()));
+        f(backend2.allocate(L::placed().into_location()));
+
+        assert_eq!(read_backend(&backend1), read_backend(&backend2));
+    }
+
     /// This lets you construct backends for any layout.
     pub trait TestBackendFactory {
         type Backend<L: Layout>: Backend<Layout = L>;

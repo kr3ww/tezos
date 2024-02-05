@@ -82,7 +82,7 @@ impl<M: backend::Manager> ModeCell<M> {
 pub mod tests {
     use crate::{
         backend::{
-            tests::{randomise_backend, read_backend, TestBackendFactory},
+            tests::{test_determinism, TestBackendFactory},
             Backend, Layout,
         },
         mode::{Mode, ModeCell, ModeLayout},
@@ -102,30 +102,14 @@ pub mod tests {
             Just(Mode::User)
         ];
 
-        proptest::proptest!(|(mode in strat)| {
-            let mut backend1 = F::new::<ModeLayout>();
-            randomise_backend(&mut backend1);
-            let data1 = read_backend(&backend1);
-
-            let mut backend2 = F::new::<ModeLayout>();
-            while data1 == read_backend(&backend2) {
-                randomise_backend(&mut backend2);
-            }
-
-            {
-                let mut mode1 =
-                    ModeCell::bind(backend1.allocate(ModeLayout::placed().into_location()));
+        let test = |mode| {
+            test_determinism::<F, ModeLayout, _>(|space| {
+                let mut mode1 = ModeCell::bind(space);
                 mode1.reset(mode);
-            }
+            });
+        };
 
-            {
-                let mut mode2 =
-                    ModeCell::bind(backend2.allocate(ModeLayout::placed().into_location()));
-                mode2.reset(mode);
-            }
-
-            assert_eq!(read_backend(&backend1), read_backend(&backend2));
-        });
+        proptest::proptest!(|(mode in strat)| test(mode));
     }
 
     fn test_mode_read_write<F: TestBackendFactory>() {
