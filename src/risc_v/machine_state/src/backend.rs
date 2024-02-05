@@ -268,7 +268,7 @@ pub mod tests {
                 use $crate::backend::{Backend, BackendManagement, Layout};
                 let loc = <$StateLayout>::placed().into_location();
                 let new_state =
-                    $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::Manager<'_>>::new_in(
+                    $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::Manager<'_>>::bind(
                         $backend.allocate(loc),
                     );
 
