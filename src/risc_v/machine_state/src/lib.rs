@@ -232,13 +232,12 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 
 #[cfg(test)]
 mod tests {
-    use strum::IntoEnumIterator;
-
     use crate::{
         backend::tests::{test_determinism, ManagerFor, TestBackendFactory},
         bus::main_memory::tests::T1K,
         mode, HartState, HartStateLayout, MachineState, MachineStateLayout,
     };
+    use strum::IntoEnumIterator;
 
     pub fn test_backend<F: TestBackendFactory>() {
         test_hart_state_reset::<F>();
