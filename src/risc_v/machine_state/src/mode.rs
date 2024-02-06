@@ -80,8 +80,6 @@ impl<M: backend::Manager> ModeCell<M> {
 
 #[cfg(test)]
 pub mod tests {
-    use strum::IntoEnumIterator;
-
     use crate::{
         backend::{
             tests::{test_determinism, TestBackendFactory},
@@ -89,6 +87,7 @@ pub mod tests {
         },
         mode::{Mode, ModeCell, ModeLayout},
     };
+    use strum::IntoEnumIterator;
 
     pub fn test_mode<F: TestBackendFactory>() {
         test_mode_read_write::<F>();
