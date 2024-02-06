@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "3aba3fad42a935e514261080696c60e8bcf2cb62",
-  "head": "b22ec17ade3e83d0d5e0948ca8ce2ad097678928",
+  "prev": "5c4f7e5670ed98b3460685e6f3dcde30e7ae2f9b",
+  "head": "15856a4c6fa6d67f49f3ce4725e95543474c994a",
   "applied": [
     "eth-tezt-gas-int64",
-    "eth-inputs-regen",
-    "eth-da-fee"
+    "eth-inputs-regen"
   ],
   "unapplied": [
+    "eth-da-fee",
     "sdk-outbox-queue",
     "evm-fast-paths",
     "eth-store-burned",
