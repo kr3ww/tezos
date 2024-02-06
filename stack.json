@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "6e356a250960ada4c2444207c1b926c088ea73ac",
-  "head": "84a5e36342f7a5899dd539e7ef537e925e6baa18",
+  "prev": "fde99973d0afe292fe2ecc8476bb7ca6f922127a",
+  "head": "007faa7270b825a6bc42308872aabf254fa0aab3",
   "applied": [
-    "evm-fast-paths",
-    "refresh-temp"
+    "evm-fast-paths"
   ],
   "unapplied": [
     "eth-tezt-fee-checking",
@@ -59,13 +58,10 @@
       "oid": "3a1414b8f1544ed1f1b1af2afed7a3da6e554190"
     },
     "evm-fast-paths": {
-      "oid": "8e069665f62cac33c11e339bf4986072b5da9ddd"
+      "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
-    },
-    "refresh-temp": {
-      "oid": "84a5e36342f7a5899dd539e7ef537e925e6baa18"
     },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"
