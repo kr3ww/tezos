@@ -435,7 +435,8 @@ mod tests {
         assert_eq!(
             Ok(expected),
             res,
-            "unexpected extra gas at price {tx_gas_price} and fee {flat_fee}"
+            "unexpected extra gas at price {tx_gas_price} and flat_fee {flat_fee} and data_len {}",
+            tx_data.len()
         );
     }
 }
