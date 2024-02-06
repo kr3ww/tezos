@@ -348,14 +348,29 @@ pub fn read_inbox<Host: Runtime>(
     // during this kernel run.
     let mut inbox_is_empty = true;
     loop {
-        match read_input(
+        let input = read_input(
             host,
             smart_rollup_address,
             &tezos_contracts,
             &mut inbox_is_empty,
             &delayed_bridge,
             &sequencer,
-        )? {
+        );
+        // If we failed to read the input. We allow ourselves to continue
+        // with the inbox consumption. In order to make sure we can retrieve
+        // any kernel upgrade present in the inbox.
+        if let Err(err) = input {
+            log!(
+                host,
+                Fatal,
+                "An input made `read_input` fail, we ignore it ({:?})",
+                err
+            );
+            continue;
+        }
+        let input = input.unwrap();
+
+        match input {
             InputResult::NoInput => {
                 if inbox_is_empty {
                     // If `inbox_is_empty` is true, that means we haven't see
@@ -376,9 +391,18 @@ pub fn read_inbox<Host: Runtime>(
                 simulation::start_simulation_mode(host)?;
                 return Ok(None);
             }
-            InputResult::Input(input) => {
-                handle_input(host, input, &mut res)?;
-            }
+            InputResult::Input(input) => match handle_input(host, input, &mut res) {
+                Ok(()) => (),
+                Err(err) => {
+                    // Similarly to read_input, we allow the handling to fail.
+                    log!(
+                        host,
+                        Fatal,
+                        "An input made `handle_input` fail, we ignore it ({:?})",
+                        err
+                    );
+                }
+            },
         }
     }
 }
