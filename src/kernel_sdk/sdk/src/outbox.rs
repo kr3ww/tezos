@@ -125,7 +125,7 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
         }
 
         // The meta suffix is less long than the index paths.
-        let meta = concat(root, &META_SUFFIX).unwrap();
+        let meta = concat(root, &META_SUFFIX)?;
 
         Ok(Self {
             root,
