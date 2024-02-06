@@ -241,6 +241,8 @@ pub mod tests {
         data
     }
 
+    /// Construct the manager for a given backend lifetime `'a`, a test backend
+    /// factory `F` and a specific layout `L`.
     pub type ManagerFor<'a, F, L> =
         <<F as TestBackendFactory>::Backend<L> as BackendManagement>::Manager<'a>;
 
