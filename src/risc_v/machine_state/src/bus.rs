@@ -112,6 +112,7 @@ pub mod tests {
     use crate::backend::tests::{test_determinism, ManagerFor, TestBackendFactory};
 
     pub fn test_backend<F: TestBackendFactory>() {
+        super::main_memory::tests::test_backend::<F>();
         test_reset::<F>();
     }
 
