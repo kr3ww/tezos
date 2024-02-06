@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "5434a8582bcaa94b371d99a8d903924eb1eefd07",
-  "head": "457bbbdbf5ccdded2851b63a5d608560eb21e6fa",
+  "prev": "5799f2c59661158629c9f1722682ff699bf78c8c",
+  "head": "4250b997e393d5bc1fbe74a1b5620bba2607834d",
   "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
@@ -34,7 +34,7 @@
       "oid": "731ea64c1da0e8093f8f3781d91e6211868626f0"
     },
     "eth-flatten-arith": {
-      "oid": "457bbbdbf5ccdded2851b63a5d608560eb21e6fa"
+      "oid": "4250b997e393d5bc1fbe74a1b5620bba2607834d"
     },
     "eth-inputs-regen": {
       "oid": "824129f0f28943cb379a88998dc6aaef47c11f21"
