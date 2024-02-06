@@ -342,19 +342,28 @@ pub mod tests {
     {
         let mut backend1 = F::new::<L>();
         randomise_backend(&mut backend1);
-        let data1 = read_backend(&backend1);
 
         let mut backend2 = F::new::<L>();
+        randomise_backend(&mut backend1);
+
+        // Ensure both backends start off sufficiently different.
+        let data1 = read_backend(&backend1);
         while data1 == read_backend(&backend2) {
             randomise_backend(&mut backend2);
         }
 
+        // Trace the location allocation process in order to find where in the
+        // backend storage we have placed regions.
         let locs = TraceManager::trace::<L>(L::placed().into_location());
-        eprintln!("{locs:?}");
 
+        // Run the procedure against both backends.
         f(backend1.allocate(L::placed().into_location()));
         f(backend2.allocate(L::placed().into_location()));
 
+        // Loop over the locations that have regions allocated to them.
+        // If we were to compare the entire backend storage, we would also
+        // include regions that the states can't write to (e.g. padding in from
+        // of alignment).
         for (offset, size) in locs {
             let mut buffer1 = vec![0u8; size];
             backend1.read(offset, &mut buffer1);
