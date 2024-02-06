@@ -235,8 +235,9 @@ mod tests {
     use strum::IntoEnumIterator;
 
     use crate::{
-        backend::tests::{test_determinism, TestBackendFactory},
-        mode, HartState, HartStateLayout,
+        backend::tests::{test_determinism, ManagerFor, TestBackendFactory},
+        bus::main_memory::tests::T1K,
+        mode, HartState, HartStateLayout, MachineState, MachineStateLayout,
     };
 
     pub fn test_backend<F: TestBackendFactory>() {
@@ -253,5 +254,13 @@ mod tests {
         });
     }
 
-    fn test_machine_state_reset<F: TestBackendFactory>() {}
+    fn test_machine_state_reset<F: TestBackendFactory>() {
+        mode::Mode::iter().for_each(|mode: mode::Mode| {
+            test_determinism::<F, MachineStateLayout<T1K>, _>(|space| {
+                let mut hart: MachineState<T1K, ManagerFor<'_, F, MachineStateLayout<T1K>>> =
+                    MachineState::bind(space);
+                hart.reset(mode);
+            });
+        });
+    }
 }
