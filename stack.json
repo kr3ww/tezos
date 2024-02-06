@@ -1,13 +1,8 @@
 {
   "version": 5,
-  "prev": "70d72397a4ca86fc2f3575077f06d7c231e6bf74",
+  "prev": "349d088705b87824c7ad91c051d0bd7ce707f895",
   "head": "1f3f2fdfb55f63eaaa1dfd73acc3868279d4f3cb",
-  "applied": [
-    "eth-tezt-fee-checking",
-    "eth-thread-flat-fee",
-    "eth-flatten-arith",
-    "etherlink-base-fee"
-  ],
+  "applied": [],
   "unapplied": [
     "sdk-outbox-queue",
     "eth-tezt-gas-int64",
@@ -33,29 +28,17 @@
     "eth-da-fee": {
       "oid": "f23831cf30de4c37f84f9f35eb8d40186e571694"
     },
-    "eth-flatten-arith": {
-      "oid": "748b0a567ced0869bd68885f156d1b9b00f22229"
-    },
     "eth-inputs-regen": {
       "oid": "ae3dfef15e9e14fbec35d0adbfb098d26522e4fa"
     },
     "eth-store-burned": {
       "oid": "5443974fbf46c1d4e045f8738b9906bd7cdcf414"
     },
-    "eth-tezt-fee-checking": {
-      "oid": "f132c0e9e40e6f80643de8f285202d30102770dc"
-    },
     "eth-tezt-gas-int64": {
       "oid": "57abe1922d12f4898006196c0bb13fe030d89400"
     },
-    "eth-thread-flat-fee": {
-      "oid": "e4be794f107941014c948a896865315184615326"
-    },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
-    },
-    "etherlink-base-fee": {
-      "oid": "1f3f2fdfb55f63eaaa1dfd73acc3868279d4f3cb"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
