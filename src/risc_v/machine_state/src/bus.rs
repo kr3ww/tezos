@@ -105,3 +105,16 @@ where
         }
     }
 }
+
+#[cfg(test)]
+pub mod tests {
+    use crate::backend::tests::TestBackendFactory;
+
+    pub fn test_backend<F: TestBackendFactory>() {
+        test_reset::<F>();
+    }
+
+    fn test_reset<F: TestBackendFactory>() {
+        todo!()
+    }
+}

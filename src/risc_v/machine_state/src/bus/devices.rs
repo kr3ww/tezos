@@ -15,11 +15,11 @@ pub const DEVICES_ADDRESS_SPACE_LENGTH: u64 = 1024 * 1024 * 1024;
 // Note, the [DevicesLayout] is not required to have the same size as the
 // address space it represents. The address space is an interface detail,
 // the layout size is a state implementation detail.
-pub type DevicesLayout = backend::Array<u8, 0>;
+pub type DevicesLayout = backend::Array<u8, 1>;
 
 /// Devices state
 pub struct Devices<M: backend::Manager> {
-    _placeholder: M::Region<u8, 0>,
+    _placeholder: M::Region<u8, 1>,
 }
 
 impl<M: backend::Manager> Devices<M> {

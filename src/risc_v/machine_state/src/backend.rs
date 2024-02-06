@@ -309,6 +309,7 @@ pub mod tests {
         region::tests::test_backend::<F>();
         registers::tests::test_backend::<F>();
         bus::main_memory::tests::test_backend::<F>();
+        bus::tests::test_backend::<F>();
         mode::tests::test_mode::<F>();
         interpreter::tests::test::<F>();
         test_example::<F>();
