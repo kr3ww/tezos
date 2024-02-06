@@ -4411,6 +4411,35 @@ let test_estimate_gas_out_of_ticks =
     ~error_msg:"The estimate gas should fail with out of ticks message." ;
   unit
 
+let test_dirty_js =
+  register_proxy ~title:"Works with JS dependencies" ~tags:["js"]
+  @@ fun ~protocol:_
+             ~evm_setup:{evm_node; endpoint; sc_rollup_node; node; client; _} ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let*@ nonce_before =
+    Rpc.get_transaction_count ~address:sender.address evm_node
+  in
+  let _process =
+    Process.spawn
+      "node"
+      [
+        Base.(project_root // "etherlink/scripts/spam_sendRawTransaction.js");
+        endpoint;
+        sender.private_key;
+      ]
+  in
+  let* _ =
+    repeat 5 (fun _ ->
+        let* _ = next_evm_level ~evm_node ~sc_rollup_node ~node ~client in
+        unit)
+  in
+  let*@ nonce_after =
+    Rpc.get_transaction_count ~address:sender.address evm_node
+  in
+  Check.((nonce_after = Int64.succ nonce_before) int64)
+    ~error_msg:"Should have progressed" ;
+  unit
+
 let register_evm_node ~protocols =
   test_originate_evm_kernel protocols ;
   test_evm_node_connection protocols ;
@@ -4487,7 +4516,8 @@ let register_evm_node ~protocols =
   test_l2_timestamp_opcode protocols ;
   test_migrate_proxy_to_sequencer protocols ;
   test_ghostnet_kernel protocols ;
-  test_estimate_gas_out_of_ticks protocols
+  test_estimate_gas_out_of_ticks protocols ;
+  test_dirty_js protocols
 
 let () =
   register_evm_node ~protocols:[Alpha] ;

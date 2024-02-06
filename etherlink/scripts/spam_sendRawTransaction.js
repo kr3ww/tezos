@@ -11,12 +11,13 @@ async function create_transfer(provider, wallet, to, value, nonce, gasPrice, cha
         nonce,
         chainId,
         gasPrice,
+        gasLimit: gasPrice,
     };
 
-    let gasLimit = (await provider.estimateGas(transaction))._hex;
-    const newTransaction = { ...transaction, gasLimit };
+    // let gasLimit = (await provider.estimateGas(transaction))._hex;
+    // const newTransaction = { ...transaction, gasLimit };
 
-    let raw_transaction = await wallet.signTransaction(newTransaction);
+    let raw_transaction = await wallet.signTransaction(transaction);
     return {
         jsonrpc: "2.0",
         method: "eth_sendRawTransaction",
