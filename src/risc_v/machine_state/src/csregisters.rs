@@ -1188,11 +1188,9 @@ pub mod tests {
             tests::{test_determinism, ManagerFor, TestBackendFactory},
             Backend, BackendManagement, Layout, Region,
         },
-        csregisters::{CSRegister, Exception},
+        csregisters::{CSRegister, CSRegisters, CSRegistersLayout, Exception},
         mode::Mode,
     };
-
-    use super::{CSRegisters, CSRegistersLayout};
 
     #[test]
     pub fn test_privilege_access() {
