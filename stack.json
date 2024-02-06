@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "d735cc8a30b53aab153a0180f9ed32f1d0d15ad8",
-  "head": "8d0d022251ca92102e8e462f400fa8601cb29d90",
+  "prev": "57da709996e396a065bbbf5bafade56d5008a66e",
+  "head": "71b36f9c13607521fca347ae160a1b4472f2ce83",
   "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
-    "eth-flatten-arith"
+    "eth-flatten-arith",
+    "etherlink-base-fee"
   ],
   "unapplied": [
-    "etherlink-base-fee",
     "evm-fast-paths",
     "eth-tezt-gas-int64",
     "eth-inputs-regen",
@@ -55,7 +55,7 @@
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
     },
     "etherlink-base-fee": {
-      "oid": "3a1414b8f1544ed1f1b1af2afed7a3da6e554190"
+      "oid": "71b36f9c13607521fca347ae160a1b4472f2ce83"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
