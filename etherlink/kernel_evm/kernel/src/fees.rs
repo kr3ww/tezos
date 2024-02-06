@@ -107,8 +107,6 @@ impl FeeUpdates {
         // Assign this to the flat fee (to be burned).
         let burn_amount = block_fees.flat_fee() + total_fees - initial_total_fees;
 
-        // For now, just the execution fees. Future MR will include data availability
-        // also.
         let compensate_sequencer_amount = execution_gas_fees + da_fee;
 
         Self {
