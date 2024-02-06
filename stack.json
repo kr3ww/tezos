@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "3c7cc9ff9a16450c6557904d07cb5795a1945aa2",
-  "head": "7c91344613a2f931d9da32b4a1dd5e653b3af971",
+  "prev": "87cf6d3a78d54bc346a366faead90647e7924855",
+  "head": "96d8a51aeb6bdd7287b71d17f8a294fb376b7da2",
   "applied": [
     "eth-tezt-gas-int64",
     "eth-inputs-regen",
-    "eth-da-fee"
+    "eth-da-fee",
+    "eth-vary-gas-price"
   ],
   "unapplied": [
     "sdk-outbox-queue",
@@ -40,6 +41,9 @@
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
+    },
+    "eth-vary-gas-price": {
+      "oid": "96d8a51aeb6bdd7287b71d17f8a294fb376b7da2"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
