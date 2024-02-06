@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "2ae8920249a3e359ab4b11e18447b912d3ca5f83",
-  "head": "f6816b325a76bd74049ee450c24f4f8881114762",
-  "applied": [],
+  "prev": "627e8c74499d05f4c11bdda2ddedcae890d58ecb",
+  "head": "88116f6a0a51224936983c3b92426c3236be9e0a",
+  "applied": [
+    "sdk-outbox-queue"
+  ],
   "unapplied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
@@ -13,7 +15,6 @@
     "eth-da-fee",
     "evm-fast-paths",
     "eth-store-burned",
-    "sdk-outbox-queue",
     "tx-outbox-queue",
     "sdk-installer-large-values",
     "eth-tx-inbox-size",
@@ -69,7 +70,7 @@
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
     },
     "sdk-outbox-queue": {
-      "oid": "718f3b324981461f87b58792dd38662612467149"
+      "oid": "88116f6a0a51224936983c3b92426c3236be9e0a"
     },
     "sdk-patch-tezedge": {
       "oid": "185fa5795b559802698d7943b46d9b4daa5fed6b"
