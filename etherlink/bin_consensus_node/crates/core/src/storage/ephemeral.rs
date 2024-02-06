@@ -8,7 +8,8 @@
 //! with multiple non-blocking readers and a single writer thread.
 //!
 //! Additionally enables multiple blocking writers allowing to use the
-//! backend across multiple threads.
+//! backend across multiple threads. But it's still very inefficient
+//! and generally not recommended to have more than one writer thread.
 
 use flashmap::{self, ReadGuard, ReadHandle, View, WriteHandle};
 use std::sync::{Arc, Mutex};
@@ -83,7 +84,15 @@ impl StorageBackend for EphemeralStorage {
             }
         });
 
+        view.publish();
+
         Ok(())
+    }
+}
+
+impl std::fmt::Debug for EphemeralStorage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "EphemeralStorage")
     }
 }
 
@@ -112,6 +121,8 @@ impl WriteBatch for EphemeralWriteBatch {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
+
     use crate::storage::{Snapshot, StorageBackend, WriteBatch};
 
     use super::{EphemeralStorage, EphemeralWriteBatch};
@@ -125,33 +136,40 @@ mod tests {
         storage.write(batch).unwrap();
     }
 
-    #[tokio::test]
-    async fn opened_snapshot_is_consistent() {
+    #[test]
+    fn opened_snapshot_is_consistent() {
         let mut es = EphemeralStorage::default();
         let es1 = es.clone();
 
-        let (tx, mut rx) = tokio::sync::broadcast::channel(1);
+        let (tx1, rx1) = mpsc::sync_channel(1);
+        let (tx2, rx2) = mpsc::sync_channel(1);
 
         let reader = std::thread::spawn(move || {
             let s = es1.snapshot().unwrap();
+            // Signal the writer than we have obtained a snapshot
+            tx1.send(()).unwrap();
             assert_eq!(s.get("", &[0u8]).unwrap(), None);
-            rx.blocking_recv().unwrap();
+            // Wait till the writer finish
+            rx2.recv().unwrap();
             assert_eq!(s.get("", &[0u8]).unwrap(), None);
         });
 
         let writer = std::thread::spawn(move || {
             let mut b = EphemeralWriteBatch::default();
             b.insert("", &[0u8], vec![0u8]).unwrap();
+            // Wait till the snapshot is done
+            rx1.recv().unwrap();
             es.write(b).unwrap();
-            tx.send(()).unwrap();
+            // Notify the reader that the batch is written
+            tx2.send(()).unwrap();
         });
 
-        writer.join().unwrap();
         reader.join().unwrap();
+        writer.join().unwrap();
     }
 
-    #[tokio::test]
-    async fn multiple_non_blocking_readers() {
+    #[test]
+    fn multiple_non_blocking_readers() {
         let mut es = EphemeralStorage::default();
         let es1 = es.clone();
         let es2 = es.clone();
@@ -181,8 +199,8 @@ mod tests {
         reader2.join().unwrap();
     }
 
-    #[tokio::test]
-    async fn single_writer_is_always_up_to_date() {
+    #[test]
+    fn single_writer_is_always_up_to_date() {
         let mut es = EphemeralStorage::default();
 
         {

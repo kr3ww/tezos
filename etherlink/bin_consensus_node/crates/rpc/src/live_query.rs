@@ -4,9 +4,9 @@
 
 use dsn_core::api::DsnApi;
 use dsn_core::types::PreBlock;
-use log::error;
 use tokio::sync::mpsc;
 use tonic::Status;
+use tracing::error;
 
 use crate::proto;
 
@@ -74,6 +74,7 @@ impl<Client: DsnApi> LiveQueryPreBlocks<Client> {
         }
     }
 
+    #[tracing::instrument]
     pub async fn run(&mut self) {
         if let Err(err) = self.inner_run().await {
             error!("Live query failed with: {}", err);

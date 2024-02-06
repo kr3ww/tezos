@@ -4,10 +4,10 @@
 
 use dsn_core::api::DsnApi;
 use futures::FutureExt;
-use log::{error, info};
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use tonic::transport::Server;
+use tracing::{error, info};
 
 use crate::dsn_service::DsnService;
 use crate::proto::dsn_server::DsnServer;

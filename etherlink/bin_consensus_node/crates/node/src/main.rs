@@ -10,13 +10,17 @@ use dsn_core::storage::ephemeral::EphemeralStorage;
 use dsn_protocol::{protocol, ProtocolConfig};
 use dsn_rpc::{RpcConfig, RpcServer};
 use futures::future::try_join_all;
-use log::{info, LevelFilter};
+use tracing::{info, subscriber::set_global_default};
+use tracing_subscriber::filter::EnvFilter;
 
 #[tokio::main]
 async fn main() {
-    env_logger::builder()
-        .filter(None, LevelFilter::Debug)
-        .init();
+    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("debug"));
+    let subscriber_builder =
+        tracing_subscriber::fmt::Subscriber::builder().with_env_filter(env_filter);
+
+    let subscriber = subscriber_builder.with_writer(std::io::stderr).finish();
+    set_global_default(subscriber).expect("Failed to set subscriber");
 
     info!("DSN node is launching...");
 

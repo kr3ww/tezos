@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use dsn_core::storage::StorageBackend;
 use dsn_core::types::{PreBlock, PreBlockHeader, Transaction};
-use log::{debug, error, info, warn};
 use tokio::sync::{broadcast, mpsc};
 use tokio::time::Instant;
+use tracing::{debug, error, info, warn};
 
 use crate::error::ProtocolError;
 use crate::state::ProtocolState;

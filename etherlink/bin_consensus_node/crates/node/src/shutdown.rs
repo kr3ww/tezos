@@ -4,11 +4,11 @@
 
 //! Graceful shutdown helper.
 
-use log::info;
 use tokio::{
     signal::unix::{signal, SignalKind},
     sync::broadcast,
 };
+use tracing::info;
 
 pub struct Shutdown {
     tx_shutdown: broadcast::Sender<()>,

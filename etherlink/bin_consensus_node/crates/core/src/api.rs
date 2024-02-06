@@ -38,7 +38,7 @@ pub enum ApiError {
 /// A particular protocol client implementing DSN API
 /// must allow cloning to be usable across multiple threads.
 #[async_trait]
-pub trait DsnApi: Clone + Sync + Send + 'static {
+pub trait DsnApi: std::fmt::Debug + Clone + Sync + Send + 'static {
     /// Send transaction to the DSN.
     ///
     /// Best effort broadcast is used, successful return does not guarantee inclusion.

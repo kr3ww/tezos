@@ -66,7 +66,7 @@ pub trait WriteBatch: Default {
 
 /// A particular storage backend implementing this trait.
 /// must allow cloning to be usable across multiple threads.
-pub trait StorageBackend: Send + Sync + Clone + 'static {
+pub trait StorageBackend: std::fmt::Debug + Send + Sync + Clone + 'static {
     type Snapshot<'a>: Snapshot + 'a;
     type WriteBatch: WriteBatch;
 
