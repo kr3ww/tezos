@@ -22,7 +22,7 @@ where
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use crate::{
         backend_test, create_backend, create_state,
         machine_state::{
