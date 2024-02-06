@@ -1185,10 +1185,10 @@ impl<M: backend::Manager> CSRegisters<M> {
 pub mod tests {
     use crate::{
         backend::{
-            tests::{test_determinism, TestBackendFactory},
+            tests::{test_determinism, ManagerFor, TestBackendFactory},
             Backend, BackendManagement, Layout, Region,
         },
-        csregisters::{self, Exception},
+        csregisters::{CSRegister, Exception},
         mode::Mode,
     };
 
@@ -1382,9 +1382,6 @@ pub mod tests {
     fn test_write_read<F: TestBackendFactory>() {
         #![allow(clippy::identity_op)]
 
-        use super::{CSRegister, CSRegisters, CSRegistersLayout};
-        use crate::backend::BackendManagement;
-
         let mut backend = F::new::<CSRegistersLayout>();
         let placed = CSRegistersLayout::placed().into_location();
 
@@ -1447,10 +1444,10 @@ pub mod tests {
     }
 
     fn test_reset<F: TestBackendFactory>() {
-        let test = || {
-            test_determinism::<F, CSRegistersLayout, _>(|space| {
-                let csregs: CSRegisters<M<'_, F, CSRegistersLayout>> = CSRegisters::bind(space);
-            })
-        };
+        test_determinism::<F, CSRegistersLayout, _>(|space| {
+            let mut csregs: CSRegisters<ManagerFor<'_, F, CSRegistersLayout>> =
+                CSRegisters::bind(space);
+            csregs.reset();
+        });
     }
 }

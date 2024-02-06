@@ -241,7 +241,7 @@ pub mod tests {
         data
     }
 
-    type ManagerFor<'a, F, L> =
+    pub type ManagerFor<'a, F, L> =
         <<F as TestBackendFactory>::Backend<L> as BackendManagement>::Manager<'a>;
 
     /// Run `f` twice against two different randomised backends and see if the
