@@ -53,7 +53,7 @@
 //! }
 //!
 //! fn make_outbox_message(level: u32, index: u32) -> OutboxMessageTransaction<MichelsonString> {
-//!    let message = format!("message at level {level} and index {index}");  
+//!    let message = format!("message at level {level} and index {index}");
 //!    OutboxMessageTransaction {
 //!      parameters: message.into(),
 //!      destination: Contract::from_b58check("KT1NgXQ6Mwu3XKFDcKdYFS6dkkY3iNKdBKEc").unwrap(),
