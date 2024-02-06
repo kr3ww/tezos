@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "fde99973d0afe292fe2ecc8476bb7ca6f922127a",
-  "head": "007faa7270b825a6bc42308872aabf254fa0aab3",
-  "applied": [
-    "evm-fast-paths"
-  ],
+  "prev": "0071a2052994dc92329ff9852ab166b98a8e5725",
+  "head": "b41fa4a570c69ac3b741082a455ac4add1875522",
+  "applied": [],
   "unapplied": [
+    "evm-fast-paths",
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
     "eth-flatten-arith",
