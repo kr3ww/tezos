@@ -4,15 +4,10 @@ use std::time::Duration;
 
 use dsn_e2e_tests::node::DsnNode;
 use dsn_rpc::proto;
-use log::LevelFilter;
 use tokio::time::sleep;
 
 #[tokio::test]
 async fn test_single_dsn_node_fifo() -> anyhow::Result<()> {
-    env_logger::builder()
-        .filter(None, LevelFilter::Debug)
-        .init();
-
     let mut node = DsnNode::run();
     let mut client = node.connect().await;
 

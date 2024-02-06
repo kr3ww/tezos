@@ -71,7 +71,7 @@ pub trait StorageBackend: std::fmt::Debug + Send + Sync + Clone + 'static {
     type WriteBatch: WriteBatch;
 
     /// Create a new snapshot
-    fn snapshot<'b>(&'b self) -> Result<Self::Snapshot<'_>, StorageError>;
+    fn snapshot(&self) -> Result<Self::Snapshot<'_>, StorageError>;
 
     /// Write batch atomically
     fn write(&mut self, batch: Self::WriteBatch) -> Result<(), StorageError>;

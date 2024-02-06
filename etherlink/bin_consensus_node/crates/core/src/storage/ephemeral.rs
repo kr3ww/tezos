@@ -2,14 +2,15 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Non-presistent in-memory storage backend.
+//! Non-persistent, in-memory storage backend.
 //!
-//! Uses `flashmap` crate to implement an eventually consistent hashmap
-//! with multiple non-blocking readers and a single writer thread.
+//! Uses `flashmap` crate under the hood for an eventually
+//! consistent hashmap with multiple non-blocking readers and exclusive
+//! writer.
 //!
-//! Additionally enables multiple blocking writers allowing to use the
-//! backend across multiple threads. But it's still very inefficient
-//! and generally not recommended to have more than one writer thread.
+//! Additionally enables multiple blocking writers so that the backend
+//! can be shared between multiple threads. But it's not very inefficient
+//! and generally not recommended to have more than one writer.
 
 use flashmap::{self, ReadGuard, ReadHandle, View, WriteHandle};
 use std::sync::{Arc, Mutex};
@@ -62,7 +63,7 @@ impl StorageBackend for EphemeralStorage {
     type Snapshot<'a> = EphemeralSnapshot<'a>;
     type WriteBatch = EphemeralWriteBatch;
 
-    fn snapshot<'b>(&'b self) -> Result<Self::Snapshot<'_>, StorageError> {
+    fn snapshot(&self) -> Result<Self::Snapshot<'_>, StorageError> {
         Ok(EphemeralSnapshot {
             rh: self.rh.guard(),
         })

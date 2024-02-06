@@ -17,6 +17,8 @@ use tonic::transport::{Channel, Uri};
 
 const MIN_PORT: u16 = 49_152;
 const MAX_PORT: u16 = 65_535;
+const CONNECTION_ATTEMPTS: usize = 360;
+const CONNECTION_ATTEMPT_DELAY_MS: u64 = 500;
 
 #[derive(Debug)]
 /// A wrapper over the DSN node process handle
@@ -99,7 +101,7 @@ impl DsnNode {
     }
 
     pub async fn connect(&mut self) -> DsnClient<Channel> {
-        let mut attempts = 120;
+        let mut attempts = CONNECTION_ATTEMPTS;
         loop {
             match DsnClient::connect(self.endpoint().clone()).await {
                 Ok(client) => return client,
@@ -108,17 +110,13 @@ impl DsnNode {
                         panic!("DSN node exited early with {}", status);
                     }
                     if attempts == 0 {
-                        panic!(
-                            "Failed to connect to {}: {}",
-                            self.endpoint(),
-                            err.to_string()
-                        );
+                        panic!("Failed to connect to {}: {}", self.endpoint(), err);
                     }
                 }
             };
 
             attempts -= 1;
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            tokio::time::sleep(Duration::from_millis(CONNECTION_ATTEMPT_DELAY_MS)).await;
         }
     }
 }

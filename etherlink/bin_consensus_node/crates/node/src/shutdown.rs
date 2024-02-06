@@ -14,12 +14,14 @@ pub struct Shutdown {
     tx_shutdown: broadcast::Sender<()>,
 }
 
-impl Shutdown {
-    pub fn new() -> Self {
+impl Default for Shutdown {
+    fn default() -> Self {
         let (tx_shutdown, _) = broadcast::channel(1);
         Self { tx_shutdown }
     }
+}
 
+impl Shutdown {
     pub fn subscribe(&self) -> broadcast::Receiver<()> {
         self.tx_shutdown.subscribe()
     }
@@ -28,12 +30,11 @@ impl Shutdown {
         let mut sigterm = signal(SignalKind::terminate()).unwrap();
         let mut sigint = signal(SignalKind::interrupt()).unwrap();
 
-        loop {
-            tokio::select! {
-                _ = sigterm.recv() => info!("Received SIGTERM, initiating shutdown..."),
-                _ = sigint.recv() => info!("Received SIGINT, initiating shutdown..."),
-            };
-            return self.tx_shutdown.send(()).map(|_| ()).map_err(|_| ());
-        }
+        tokio::select! {
+            _ = sigterm.recv() => info!("Received SIGTERM, initiating shutdown..."),
+            _ = sigint.recv() => info!("Received SIGINT, initiating shutdown..."),
+        };
+
+        self.tx_shutdown.send(()).map(|_| ()).map_err(|_| ())
     }
 }

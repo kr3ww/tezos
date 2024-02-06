@@ -9,9 +9,9 @@ use dsn_core::types::{PreBlock, PreBlockHeader};
 
 use crate::error::ProtocolError;
 
-const PRE_BLOCKS_SCOPE: &'static str = "pre_blocks";
-const HEAD_SCOPE: &'static str = "head";
-const LATEST_PRE_BLOCK_HEADER_KEY: &'static [u8] = &[0u8];
+const PRE_BLOCKS_SCOPE: &str = "pre_blocks";
+const HEAD_SCOPE: &str = "head";
+const LATEST_PRE_BLOCK_HEADER_KEY: &[u8] = &[0u8];
 
 #[derive(Debug)]
 pub struct ProtocolState<S: StorageBackend> {

@@ -24,7 +24,7 @@ async fn main() {
 
     info!("DSN node is launching...");
 
-    let shutdown = shutdown::Shutdown::new();
+    let shutdown = shutdown::Shutdown::default();
     let storage = EphemeralStorage::default();
 
     let proto_cfg = ProtocolConfig::default();

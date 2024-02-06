@@ -216,10 +216,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "dsn-rpc",
- "env_logger",
  "tokio",
  "tonic",
- "tracing",
 ]
 
 [[package]]
