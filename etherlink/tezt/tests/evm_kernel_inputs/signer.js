@@ -43,5 +43,5 @@ for (let i = 0; i < 100; i++) {
     const signed = tx.sign(privateKey);
     const hash = signed.hash();
 
-    console.log(`${stripHexPrefix(bytesToHex(tx.sign(privateKey).serialize()))} ${bytesToHex(hash)}`);
+    console.log(`${stripHexPrefix(bytesToHex(signed.serialize()))} ${bytesToHex(hash)}`);
 }
