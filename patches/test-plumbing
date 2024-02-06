@@ -1,6 +1,6 @@
-Bottom: 2cacddf2997705a571275bf89d8277e3d4460237
-Top:    a4cacb327323709e3c2b5852794bc634bd7d2877
+Bottom: b4314c494c8037d4e8a21d27ae69c9140ffd2ea0
+Top:    7b3a922d6c16bad072233c97fcf2e0aa84334abe
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-06 16:24:50 +0000
+Date:   2024-02-06 17:06:18 +0000
 
 RISC-V: Straighten test plumbing to achieve better test granularity
