@@ -233,27 +233,23 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 #[cfg(test)]
 mod tests {
     use super::{
-        backend::tests::{test_determinism, ManagerFor, TestBackendFactory},
+        backend::tests::{test_determinism, ManagerFor},
         bus::main_memory::tests::T1K,
         mode, HartState, HartStateLayout, MachineState, MachineStateLayout,
     };
+    use crate::backend_test;
     use strum::IntoEnumIterator;
 
-    pub fn test_backend<F: TestBackendFactory>() {
-        test_hart_state_reset::<F>();
-        test_machine_state_reset::<F>();
-    }
-
-    fn test_hart_state_reset<F: TestBackendFactory>() {
+    backend_test!(test_hart_state_reset, F, {
         mode::Mode::iter().for_each(|mode: mode::Mode| {
             test_determinism::<F, HartStateLayout, _>(|space| {
                 let mut hart = HartState::bind(space);
                 hart.reset(mode);
             });
         });
-    }
+    });
 
-    fn test_machine_state_reset<F: TestBackendFactory>() {
+    backend_test!(test_machine_state_reset, F, {
         mode::Mode::iter().for_each(|mode: mode::Mode| {
             test_determinism::<F, MachineStateLayout<T1K>, _>(|space| {
                 let mut hart: MachineState<T1K, ManagerFor<'_, F, MachineStateLayout<T1K>>> =
@@ -261,5 +257,5 @@ mod tests {
                 hart.reset(mode);
             });
         });
-    }
+    });
 }
