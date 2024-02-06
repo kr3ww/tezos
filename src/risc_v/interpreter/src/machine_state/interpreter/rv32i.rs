@@ -22,19 +22,16 @@ where
 }
 
 #[cfg(test)]
-pub mod tests {
-    use crate::machine_state::{
-        backend::tests::TestBackendFactory,
-        registers::{a1, a2, t2, t3, t4},
-        HartState, HartStateLayout,
+mod tests {
+    use crate::{
+        backend_test, create_backend, create_state,
+        machine_state::{
+            registers::{a1, a2, t2, t3, t4},
+            HartState, HartStateLayout,
+        },
     };
-    use crate::{create_backend, create_state};
 
-    pub fn test<F: TestBackendFactory>() {
-        test_addi::<F>();
-    }
-
-    fn test_addi<F: TestBackendFactory>() {
+    backend_test!(test_addi, F, {
         let imm_rs1_rd_res = [
             (0_i64, 0_u64, t3, 0_u64),
             (0, 0xFFF0_0420, t2, 0xFFF0_0420),
@@ -63,5 +60,5 @@ pub mod tests {
             // check against wrapping addition performed on the lowest 32 bits
             assert_eq!(state.xregisters.read(rd), res)
         }
-    }
+    });
 }
