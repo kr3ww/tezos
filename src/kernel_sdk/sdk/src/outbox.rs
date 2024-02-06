@@ -75,7 +75,7 @@
 pub use tezos_smart_rollup_encoding::outbox::*;
 
 use tezos_data_encoding::enc::BinWriter;
-use tezos_smart_rollup_core::{MAX_FILE_CHUNK_SIZE, MAX_OUTPUT_SIZE};
+use tezos_smart_rollup_core::MAX_OUTPUT_SIZE;
 use tezos_smart_rollup_encoding::michelson::Michelson;
 use tezos_smart_rollup_host::path::{concat, Path, PathError};
 use tezos_smart_rollup_host::Error;
@@ -187,7 +187,7 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
     /// executed twice - leading to double spending of an L2 account's funds on L1 - this would result
     /// later in some accounts being unable to execute otherwise valid withdrawals on L1.
     pub fn flush_queue(&self, host: &mut impl Runtime) -> usize {
-        let mut buffer = [0; MAX_OUTPUT_SIZE];
+        // Consider: `store_read_extend(&mut Vec)`
         let mut num_flushed = 0;
         let (mut start, mut len) = self.read_meta(host);
 
@@ -197,22 +197,10 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
             }
 
             let next = self.message_path(start);
+            // We know this path exists according to `meta`.
+            let read = host.store_read_all(&next).unwrap();
 
-            // store_read_slice should handle this loop
-            let mut read = host
-                .store_read_slice(&next, 0, &mut buffer[..MAX_FILE_CHUNK_SIZE])
-                .unwrap();
-            if read == MAX_FILE_CHUNK_SIZE {
-                read += host
-                    .store_read_slice(
-                        &next,
-                        MAX_FILE_CHUNK_SIZE,
-                        &mut buffer[MAX_FILE_CHUNK_SIZE..],
-                    )
-                    .unwrap();
-            };
-
-            if host.write_output(&buffer[..read]).is_err() {
+            if host.write_output(&read).is_err() {
                 // Outbox is full
                 return num_flushed;
             };
@@ -221,6 +209,7 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
             len = len.saturating_sub(1);
             start = start.wrapping_add(1);
 
+            // We just read from this path
             host.store_delete(&next).unwrap();
             self.save_meta(host, start, len);
         }
@@ -237,6 +226,7 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
 
         let path = RefPath::assert_from(path.as_slice());
 
+        // We know this path fits into `PATH_MAX_LEN` from `Self::new`
         path::concat(self.root, &path).unwrap()
     }
 
@@ -262,7 +252,8 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
     #[inline(always)]
     fn save_meta(&self, host: &mut impl Runtime, start: u32, len: u32) {
         if len == 0 {
-            host.store_delete(self.root).unwrap();
+            // We only call this when we've just emptied the queue
+            let _ = host.store_delete(self.root);
             return;
         }
 
@@ -287,6 +278,7 @@ mod test {
     use crate::testing::prelude::*;
     use crate::types::{Contract, Entrypoint};
     use tezos_data_encoding::nom::NomReader;
+    use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 
     #[test]
     fn flushing_empty_queue_no_op() {
