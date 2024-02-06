@@ -1,17 +1,16 @@
 {
   "version": 5,
-  "prev": "473d6dd4c0c73ca84d554e9bf41fa755bbe613f7",
-  "head": "f23831cf30de4c37f84f9f35eb8d40186e571694",
-  "applied": [
+  "prev": "2ae8920249a3e359ab4b11e18447b912d3ca5f83",
+  "head": "f6816b325a76bd74049ee450c24f4f8881114762",
+  "applied": [],
+  "unapplied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
     "eth-flatten-arith",
     "etherlink-base-fee",
     "eth-tezt-gas-int64",
     "eth-inputs-regen",
-    "eth-da-fee"
-  ],
-  "unapplied": [
+    "eth-da-fee",
     "evm-fast-paths",
     "eth-store-burned",
     "sdk-outbox-queue",
