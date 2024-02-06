@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: MIT
 
 use dsn_rpc::{proto::dsn_client::DsnClient, DEFAULT_RPC_SERVER_PORT};
-use log::error;
 use std::{
     env,
     fs::{create_dir_all, File},

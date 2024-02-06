@@ -72,7 +72,7 @@ impl<S: StorageBackend> ProtocolState<S> {
     }
 
     pub fn update_head(&mut self, pre_block: PreBlock) -> Result<(), ProtocolError> {
-        let mut batch = self.storage.batch()?;
+        let mut batch = S::batch();
 
         let pre_block_bytes = bcs::to_bytes(&pre_block)?;
         batch.insert(

@@ -10,6 +10,7 @@ use dsn_core::{
     storage::StorageBackend,
     types::{PreBlock, PreBlockHeader, Transaction},
 };
+use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, mpsc};
 
 use crate::error::ProtocolError;
@@ -68,10 +69,10 @@ impl<S: StorageBackend> DsnApi for ProtocolClient<S> {
     }
 
     async fn next_pre_block(&mut self) -> Result<PreBlock, ApiError> {
-        self.rx_pre_blocks
-            .recv()
-            .await
-            .map_err(|_| ApiError::ShutdownInProgress)
+        self.rx_pre_blocks.recv().await.map_err(|e| match e {
+            RecvError::Closed => ApiError::ShutdownInProgress,
+            RecvError::Lagged(_) => ApiError::OutOfSync,
+        })
     }
 
     async fn clear_queue(&mut self) -> Result<(), ApiError> {

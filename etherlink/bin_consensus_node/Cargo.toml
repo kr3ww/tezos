@@ -33,6 +33,7 @@ tokio-stream = { version = "0.1.14", features = ["sync", "net"] }
 tonic = { version = "0.10" }
 tonic-build = { version = "0.10" }
 thiserror = "1.0.40"
+anyhow = "*"
 
 # DSN
 dsn-core = { path = "crates/core" }

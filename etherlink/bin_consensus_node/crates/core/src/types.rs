@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 pub struct Transaction(pub Vec<u8>);
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
-pub struct PreBlockMetadata {
-    pub author: u16,
+pub struct PreBlock {
+    pub header: PreBlockHeader,
+    pub transactions: Vec<Transaction>,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -21,9 +22,8 @@ pub struct PreBlockHeader {
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
-pub struct PreBlock {
-    pub header: PreBlockHeader,
-    pub transactions: Vec<Transaction>,
+pub struct PreBlockMetadata {
+    pub author: u16,
 }
 
 impl Transaction {
