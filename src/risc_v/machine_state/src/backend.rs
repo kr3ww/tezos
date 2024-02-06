@@ -241,6 +241,9 @@ pub mod tests {
         data
     }
 
+    type ManagerFor<'a, F, L> =
+        <<F as TestBackendFactory>::Backend<L> as BackendManagement>::Manager<'a>;
+
     /// Run `f` twice against two different randomised backends and see if the
     /// resulting backend state is the same afterwards.
     pub fn test_determinism<F: TestBackendFactory, L: Layout, T>(f: T)

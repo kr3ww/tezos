@@ -1184,10 +1184,15 @@ impl<M: backend::Manager> CSRegisters<M> {
 #[cfg(test)]
 pub mod tests {
     use crate::{
-        backend::{tests::TestBackendFactory, Backend, Layout, Region},
-        csregisters::Exception,
+        backend::{
+            tests::{test_determinism, TestBackendFactory},
+            Backend, BackendManagement, Layout, Region,
+        },
+        csregisters::{self, Exception},
         mode::Mode,
     };
+
+    use super::{CSRegisters, CSRegistersLayout};
 
     #[test]
     pub fn test_privilege_access() {
@@ -1371,6 +1376,7 @@ pub mod tests {
 
     pub fn test_backend<F: TestBackendFactory>() {
         test_write_read::<F>();
+        test_reset::<F>();
     }
 
     fn test_write_read<F: TestBackendFactory>() {
@@ -1438,5 +1444,13 @@ pub mod tests {
         // SXL should be 0 (WPRI), MBE, MPP, MPIE should be 0 (WPRI for sstatus), SD bit also 1
         let read_sstatus = csrs.read(CSRegister::sstatus);
         assert_eq!(read_sstatus, 1 << 63 | 0b10 << 32 | 0b11 << 9 | 0 << 8);
+    }
+
+    fn test_reset<F: TestBackendFactory>() {
+        let test = || {
+            test_determinism::<F, CSRegistersLayout, _>(|space| {
+                let csregs: CSRegisters<M<'_, F, CSRegistersLayout>> = CSRegisters::bind(space);
+            })
+        };
     }
 }
