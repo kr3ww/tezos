@@ -283,18 +283,22 @@ impl<M: backend::Manager> FRegisters<M> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::backend::{tests::TestBackendFactory, Backend, BackendManagement, Layout};
+    use crate::backend::{
+        tests::{test_determinism, ManagerFor, TestBackendFactory},
+        Backend, Layout,
+    };
 
     pub fn test_backend<F: TestBackendFactory>() {
         test_zero::<F>();
         test_arbitrary_register::<F>();
+        test_xregs_reset::<F>();
+        test_fregs_reset::<F>();
     }
 
     fn test_zero<F: TestBackendFactory>() {
         let mut backend = F::new::<XRegistersLayout>();
-        let mut registers: XRegisters<
-            <F::Backend<XRegistersLayout> as BackendManagement>::Manager<'_>,
-        > = XRegisters::bind(backend.allocate(XRegistersLayout::placed().into_location()));
+        let mut registers: XRegisters<ManagerFor<'_, F, XRegistersLayout>> =
+            XRegisters::bind(backend.allocate(XRegistersLayout::placed().into_location()));
 
         // x0 should always read 0.
         assert_eq!(registers.read(x0), 0);
@@ -311,9 +315,8 @@ pub mod tests {
 
     fn test_arbitrary_register<F: TestBackendFactory>() {
         let mut backend = F::new::<XRegistersLayout>();
-        let mut registers: XRegisters<
-            <F::Backend<XRegistersLayout> as BackendManagement>::Manager<'_>,
-        > = XRegisters::bind(backend.allocate(XRegistersLayout::placed().into_location()));
+        let mut registers: XRegisters<ManagerFor<'_, F, XRegistersLayout>> =
+            XRegisters::bind(backend.allocate(XRegistersLayout::placed().into_location()));
 
         // Initialise the registers with something.
         for reg in NONZERO_REGISTERS {
@@ -336,5 +339,21 @@ pub mod tests {
             let after = NONZERO_REGISTERS.map(|r| registers.read(r));
             assert_eq!(after, expected);
         }
+    }
+
+    fn test_xregs_reset<F: TestBackendFactory>() {
+        test_determinism::<F, XRegistersLayout, _>(|space| {
+            let mut registers: XRegisters<ManagerFor<'_, F, XRegistersLayout>> =
+                XRegisters::bind(space);
+            registers.reset();
+        });
+    }
+
+    fn test_fregs_reset<F: TestBackendFactory>() {
+        test_determinism::<F, FRegistersLayout, _>(|space| {
+            let mut registers: FRegisters<ManagerFor<'_, F, FRegistersLayout>> =
+                FRegisters::bind(space);
+            registers.reset();
+        });
     }
 }
