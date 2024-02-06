@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "0d680b32b9af8204f7e65c1e0c47b65f1bac6c1d",
-  "head": "66089244ca27072535efbab3d0bc3dcc3d7d6181",
+  "prev": "230e921ef47d5efba3d844e0ff7a9d68d54ab764",
+  "head": "87b3fe0a5eb2802ce2c6e7a5401c79a9c23564a1",
   "applied": [
     "eth-tezt-gas-int64"
   ],
@@ -36,7 +36,7 @@
       "oid": "5443974fbf46c1d4e045f8738b9906bd7cdcf414"
     },
     "eth-tezt-gas-int64": {
-      "oid": "66089244ca27072535efbab3d0bc3dcc3d7d6181"
+      "oid": "87b3fe0a5eb2802ce2c6e7a5401c79a9c23564a1"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
