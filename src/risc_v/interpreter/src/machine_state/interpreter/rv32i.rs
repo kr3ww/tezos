@@ -2,7 +2,7 @@
 //!
 //! Chapter 2 - Unprivileged spec
 
-use crate::{
+use crate::machine_state::{
     backend,
     registers::{XRegister, XRegisters},
 };
@@ -23,12 +23,12 @@ where
 
 #[cfg(test)]
 pub mod tests {
-    use crate::{
+    use crate::machine_state::{
         backend::tests::TestBackendFactory,
-        create_backend, create_state,
         registers::{a1, a2, t2, t3, t4},
         HartState, HartStateLayout,
     };
+    use crate::{create_backend, create_state};
 
     pub fn test<F: TestBackendFactory>() {
         test_addi::<F>();
