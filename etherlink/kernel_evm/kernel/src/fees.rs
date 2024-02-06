@@ -15,10 +15,13 @@
 //!
 //! Additionally, we charge a _data-availability_ fee, for each tx posted through L1.
 
+use core::mem::size_of;
+
 use evm_execution::account_storage::{account_path, EthereumAccountStorage};
 use evm_execution::handler::ExecutionOutcome;
 use evm_execution::EthereumError;
-use primitive_types::{H160, U256};
+use primitive_types::{H160, H256, U256};
+use tezos_ethereum::access_list::AccessListItem;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_smart_rollup_host::runtime::Runtime;
@@ -80,7 +83,7 @@ impl FeeUpdates {
         execution_gas_used: U256,
     ) -> Self {
         let execution_gas_fees = execution_gas_used * block_fees.base_fee_per_gas();
-        let da_fee = da_fee(tx.data.len());
+        let da_fee = da_fee(&tx.data, &tx.access_list);
 
         let initial_added_fees = block_fees.flat_fee() + da_fee;
         let initial_total_fees = initial_added_fees + execution_gas_fees;
@@ -153,9 +156,10 @@ pub fn simulation_add_gas_for_fees(
     mut outcome: ExecutionOutcome,
     block_fees: &BlockFees,
     tx_gas_price: U256,
-    tx_data_size: usize,
+    tx_data: &[u8],
 ) -> Result<ExecutionOutcome, EthereumError> {
-    let gas_for_fees = gas_for_fees(block_fees.flat_fee(), tx_gas_price, tx_data_size)?;
+    // Simulation does not have an access list
+    let gas_for_fees = gas_for_fees(block_fees.flat_fee(), tx_gas_price, tx_data, &[])?;
 
     outcome.gas_used = outcome.gas_used.saturating_add(gas_for_fees);
     Ok(outcome)
@@ -172,7 +176,12 @@ pub fn tx_execution_gas_limit(
     tx: &EthereumTransactionCommon,
     fees: &BlockFees,
 ) -> Result<u64, EthereumError> {
-    let gas_for_fees = gas_for_fees(fees.flat_fee(), tx.max_fee_per_gas, tx.data.len())?;
+    let gas_for_fees = gas_for_fees(
+        fees.flat_fee(),
+        tx.max_fee_per_gas,
+        &tx.data,
+        &tx.access_list,
+    )?;
 
     tx.gas_limit_with_fees()
         .checked_sub(gas_for_fees)
@@ -183,18 +192,25 @@ pub fn tx_execution_gas_limit(
 pub(crate) fn gas_for_fees(
     flat_fee: U256,
     gas_price: U256,
-    tx_data_size: usize,
+    tx_data: &[u8],
+    tx_access_list: &[AccessListItem],
 ) -> Result<u64, EthereumError> {
-    let fees = flat_fee.saturating_add(da_fee(tx_data_size));
+    let fees = flat_fee.saturating_add(da_fee(tx_data, tx_access_list));
 
     let gas_for_fees = cdiv(fees, gas_price);
     gas_as_u64(gas_for_fees)
 }
 
 /// Data availability fee for a transaction with given data size.
-pub(crate) fn da_fee(tx_data_size: usize) -> U256 {
-    U256::from(tx_data_size)
+pub(crate) fn da_fee(tx_data: &[u8], access_list: &[AccessListItem]) -> U256 {
+    let access_data_size: usize = access_list
+        .iter()
+        .map(|ali| size_of::<H160>() + size_of::<H256>() * ali.storage_keys.len())
+        .sum();
+
+    U256::from(tx_data.len())
         .saturating_add(ASSUMED_TX_ENCODED_SIZE.into())
+        .saturating_add(access_data_size.into())
         .saturating_mul(DA_FEE_PER_BYTE.into())
 }
 
@@ -254,14 +270,14 @@ mod tests {
     #[test]
     fn simulation_covers_extra_fees() {
         let flat_fee = 15;
-        let tx_data_size = 3;
+        let tx_data = &[0, 1, 2];
 
         let fee = flat_fee
-            + ((tx_data_size + ASSUMED_TX_ENCODED_SIZE) as u64) * DA_FEE_PER_BYTE;
+            + ((tx_data.len() + ASSUMED_TX_ENCODED_SIZE) as u64) * DA_FEE_PER_BYTE;
 
-        expect_extra_gas(fee / 4 + 1, 4, flat_fee, tx_data_size);
-        expect_extra_gas(fee / 5, 5, flat_fee, tx_data_size);
-        expect_extra_gas(fee / 6 + 1, 6, flat_fee, tx_data_size);
+        expect_extra_gas(fee / 4 + 1, 4, flat_fee, tx_data);
+        expect_extra_gas(fee / 5, 5, flat_fee, tx_data);
+        expect_extra_gas(fee / 6 + 1, 6, flat_fee, tx_data);
     }
 
     #[test]
@@ -318,6 +334,28 @@ mod tests {
         assert!(result.is_err());
         let new_balance = get_balance(&mut host, &mut evm_account_storage, address);
         assert_eq!(balance, new_balance);
+    }
+
+    #[test]
+    fn da_fee_includes_access_lists() {
+        // Arrange
+        let ali = AccessListItem {
+            address: H160::zero(),
+            storage_keys: vec![H256::zero(), H256::zero()],
+        };
+        let al = &[ali.clone(), ali];
+
+        let data = &[1, 2, 3];
+
+        // Act
+        let fee = da_fee(data, al);
+
+        // Assert
+        let expected_bytes = data.len() + 2 * (20 /* address */ + 2 * 32/* keys */);
+        let expected_fee =
+            (expected_bytes + ASSUMED_TX_ENCODED_SIZE) as u64 * DA_FEE_PER_BYTE;
+
+        assert_eq!(fee, expected_fee.into());
     }
 
     fn address_from_str(s: &str) -> H160 {
@@ -379,12 +417,7 @@ mod tests {
         )
     }
 
-    fn expect_extra_gas(
-        extra: u64,
-        tx_gas_price: u64,
-        flat_fee: u64,
-        tx_encoded_size: usize,
-    ) {
+    fn expect_extra_gas(extra: u64, tx_gas_price: u64, flat_fee: u64, tx_data: &[u8]) {
         // Arrange
         let initial_gas_used = 100;
         let block_fees = BlockFees::new(U256::one(), U256::from(flat_fee));
@@ -396,7 +429,7 @@ mod tests {
             simulated_outcome,
             &block_fees,
             tx_gas_price.into(),
-            tx_encoded_size,
+            tx_data,
         );
 
         // Assert

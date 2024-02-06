@@ -148,7 +148,7 @@ impl Evaluation {
                     outcome,
                     &block_fees,
                     gas_price,
-                    self.data.len(),
+                    &self.data,
                 )
                 .map_err(Error::Simulation)?;
 
