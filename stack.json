@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "e0364d6afa4d969f5215e21922184f7d41cb9642",
-  "head": "026a8cbb31ecac6aacfca19c1a452088f845497e",
+  "prev": "0e8ae9c9d9f352c45c00f9e80f849949363a3c58",
+  "head": "8f3a65fa7f8f47fc0e8c9747a17d4ef8b95e2a6b",
   "applied": [
-    "eth-tezt-fee-checking"
+    "eth-tezt-fee-checking",
+    "eth-thread-flat-fee"
   ],
   "unapplied": [
-    "eth-thread-flat-fee",
     "eth-flatten-arith",
     "etherlink-base-fee",
     "evm-fast-paths",
@@ -49,7 +49,7 @@
       "oid": "f99bed6d2a25046c9a2b9b67f7ffc7aa1b3d200e"
     },
     "eth-thread-flat-fee": {
-      "oid": "b5d50cac3dbe90761c4c22801755f20322031fb0"
+      "oid": "8f3a65fa7f8f47fc0e8c9747a17d4ef8b95e2a6b"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
