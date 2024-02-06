@@ -1,14 +1,15 @@
 {
   "version": 5,
-  "prev": "af8355f63ef293a7b6395bd802b691b9a49282d3",
-  "head": "f6816b325a76bd74049ee450c24f4f8881114762",
-  "applied": [],
-  "unapplied": [
-    "sdk-outbox-queue",
+  "prev": "70d72397a4ca86fc2f3575077f06d7c231e6bf74",
+  "head": "1f3f2fdfb55f63eaaa1dfd73acc3868279d4f3cb",
+  "applied": [
     "eth-tezt-fee-checking",
     "eth-thread-flat-fee",
     "eth-flatten-arith",
-    "etherlink-base-fee",
+    "etherlink-base-fee"
+  ],
+  "unapplied": [
+    "sdk-outbox-queue",
     "eth-tezt-gas-int64",
     "eth-inputs-regen",
     "eth-da-fee",
