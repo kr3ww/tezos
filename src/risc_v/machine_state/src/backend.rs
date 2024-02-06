@@ -247,9 +247,10 @@ pub mod tests {
     pub type ManagerFor<'a, F, L> =
         <<F as TestBackendFactory>::Backend<L> as BackendManagement>::Manager<'a>;
 
-    struct VoidRegion;
+    /// Dummy region that does nothing
+    struct DummyRegion;
 
-    impl<E: Elem> Region<E> for VoidRegion {
+    impl<E: Elem> Region<E> for DummyRegion {
         fn read(&self, _index: usize) -> E {
             unimplemented!()
         }
@@ -279,7 +280,7 @@ pub mod tests {
         }
     }
 
-    impl<E: Elem> VolatileRegion<E> for VoidRegion {
+    impl<E: Elem> VolatileRegion<E> for DummyRegion {
         fn read(&self, _index: usize) -> E {
             unimplemented!()
         }
@@ -306,29 +307,31 @@ pub mod tests {
     }
 
     impl Manager for TraceManager {
-        type Region<E: Elem, const LEN: usize> = VoidRegion;
+        type Region<E: Elem, const LEN: usize> = DummyRegion;
 
         fn allocate_region<E: Elem, const LEN: usize>(
             &mut self,
             loc: Location<[E; LEN]>,
         ) -> Self::Region<E, LEN> {
             self.regions.push_back((loc.offset(), loc.size()));
-            VoidRegion
+            DummyRegion
         }
 
-        type VolatileRegion<E: Elem, const LEN: usize> = VoidRegion;
+        type VolatileRegion<E: Elem, const LEN: usize> = DummyRegion;
 
         fn allocate_volatile_region<E: Elem, const LEN: usize>(
             &mut self,
             loc: Volatile<Location<[E; LEN]>>,
         ) -> Self::VolatileRegion<E, LEN> {
             self.regions.push_back((loc.offset(), loc.size()));
-            VoidRegion
+            DummyRegion
         }
 
         fn allocate_cell<E: Elem>(&mut self, loc: Location<E>) -> Cell<E, Self> {
             self.regions.push_back((loc.offset(), loc.size()));
-            Cell { region: VoidRegion }
+            Cell {
+                region: DummyRegion,
+            }
         }
     }
 
