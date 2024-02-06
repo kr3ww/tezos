@@ -6,7 +6,7 @@
 //! to devices.
 
 use super::Addressable;
-use crate::backend;
+use crate::backend::{self, Region};
 
 /// Length of the devices address space
 pub const DEVICES_ADDRESS_SPACE_LENGTH: u64 = 1024 * 1024 * 1024;
@@ -32,7 +32,7 @@ impl<M: backend::Manager> Devices<M> {
 
     /// Reset the devices state.
     pub fn reset(&mut self) {
-        // There is nothing to reset yet.
+        self._placeholder.write(0, 0);
     }
 }
 

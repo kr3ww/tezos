@@ -82,7 +82,6 @@ impl<L: Layout> backend::Backend for InMemoryBackend<L> {
         placed: backend::PlacedOf<Self::Layout>,
     ) -> backend::AllocatedOf<Self::Layout, Self::Manager<'_>> {
         let mut manager = SliceManager::new(self.borrow_mut());
-
         L::allocate(&mut manager, placed)
     }
 

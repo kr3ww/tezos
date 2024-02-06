@@ -219,6 +219,7 @@ pub mod tests {
     use super::*;
     use crate::{bus, interpreter, mode, registers};
     use rand::Fill;
+    use std::collections::VecDeque;
 
     /// Fill the backend with random data.
     pub fn randomise_backend<B: Backend>(backend: &mut B) {
@@ -246,11 +247,98 @@ pub mod tests {
     pub type ManagerFor<'a, F, L> =
         <<F as TestBackendFactory>::Backend<L> as BackendManagement>::Manager<'a>;
 
+    struct VoidRegion;
+
+    impl<E: Elem> Region<E> for VoidRegion {
+        const LEN: usize = 0;
+
+        fn read(&self, _index: usize) -> E {
+            unimplemented!()
+        }
+
+        fn read_all(&self) -> Vec<E> {
+            unimplemented!()
+        }
+
+        fn read_some(&self, _offset: usize, _buffer: &mut [E]) {
+            unimplemented!()
+        }
+
+        fn write(&mut self, _index: usize, _value: E) {
+            unimplemented!()
+        }
+
+        fn write_all(&mut self, _value: &[E]) {
+            unimplemented!()
+        }
+
+        fn write_some(&mut self, _index: usize, _buffer: &[E]) {
+            unimplemented!()
+        }
+
+        fn replace(&mut self, _index: usize, _value: E) -> E {
+            unimplemented!()
+        }
+    }
+
+    impl<E: Elem> VolatileRegion<E> for VoidRegion {
+        fn read(&self, _index: usize) -> E {
+            unimplemented!()
+        }
+
+        fn write(&mut self, _index: usize, _value: E) {
+            unimplemented!()
+        }
+    }
+
+    /// A tracing [Manager] that only keeps track of a layout's locations.
+    struct TraceManager {
+        pub regions: VecDeque<(usize, usize)>,
+    }
+
+    impl TraceManager {
+        /// Trace the locations of `L`.
+        fn trace<L: Layout>(placed: L::Placed) -> VecDeque<(usize, usize)> {
+            let mut mgr = Self {
+                regions: VecDeque::new(),
+            };
+            L::allocate(&mut mgr, placed);
+            mgr.regions
+        }
+    }
+
+    impl Manager for TraceManager {
+        type Region<E: Elem, const LEN: usize> = VoidRegion;
+
+        fn allocate_region<E: Elem, const LEN: usize>(
+            &mut self,
+            loc: Location<[E; LEN]>,
+        ) -> Self::Region<E, LEN> {
+            self.regions.push_back((loc.offset(), loc.size()));
+            VoidRegion
+        }
+
+        type VolatileRegion<E: Elem, const LEN: usize> = VoidRegion;
+
+        fn allocate_volatile_region<E: Elem, const LEN: usize>(
+            &mut self,
+            loc: Volatile<Location<[E; LEN]>>,
+        ) -> Self::VolatileRegion<E, LEN> {
+            self.regions.push_back((loc.offset(), loc.size()));
+            VoidRegion
+        }
+
+        fn allocate_cell<E: Elem>(&mut self, loc: Location<E>) -> Cell<E, Self> {
+            self.regions.push_back((loc.offset(), loc.size()));
+            Cell { region: VoidRegion }
+        }
+    }
+
     /// Run `f` twice against two different randomised backends and see if the
     /// resulting backend state is the same afterwards.
     pub fn test_determinism<F: TestBackendFactory, L: Layout, T>(f: T)
     where
-        T: Fn(AllocatedOf<L, <F::Backend<L> as BackendManagement>::Manager<'_>>),
+        T: Fn(AllocatedOf<L, ManagerFor<'_, F, L>>),
     {
         let mut backend1 = F::new::<L>();
         randomise_backend(&mut backend1);
@@ -261,10 +349,24 @@ pub mod tests {
             randomise_backend(&mut backend2);
         }
 
+        let locs = TraceManager::trace::<L>(L::placed().into_location());
+        eprintln!("{locs:?}");
+
         f(backend1.allocate(L::placed().into_location()));
         f(backend2.allocate(L::placed().into_location()));
 
-        assert_eq!(read_backend(&backend1), read_backend(&backend2));
+        for (offset, size) in locs {
+            let mut buffer1 = vec![0u8; size];
+            backend1.read(offset, &mut buffer1);
+
+            let mut buffer2 = vec![0u8; size];
+            backend2.read(offset, &mut buffer2);
+
+            assert_eq!(
+                buffer1, buffer2,
+                "Location {offset}+{size} is different: {buffer1:?} != {buffer2:?}"
+            );
+        }
     }
 
     /// This lets you construct backends for any layout.
