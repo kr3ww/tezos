@@ -108,13 +108,17 @@ where
 
 #[cfg(test)]
 pub mod tests {
-    use crate::backend::tests::TestBackendFactory;
+    use super::{main_memory::tests::T1K, Bus, BusLayout};
+    use crate::backend::tests::{test_determinism, ManagerFor, TestBackendFactory};
 
     pub fn test_backend<F: TestBackendFactory>() {
         test_reset::<F>();
     }
 
     fn test_reset<F: TestBackendFactory>() {
-        todo!()
+        test_determinism::<F, BusLayout<T1K>, _>(|space| {
+            let mut bus: Bus<T1K, ManagerFor<'_, F, BusLayout<T1K>>> = Bus::bind(space);
+            bus.reset();
+        });
     }
 }
