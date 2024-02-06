@@ -23,7 +23,7 @@
 //!
 //! ## Example usage
 //!
-//! Say we wanted to send a message to the outbox, for every inbox message receieved. There may be more
+//! Say we wanted to send a message to the outbox, for every inbox message received. There may be more
 //! than 100 inbox messages, so we need to use the outbox queue. There is a [default] instance provided
 //! by the SDK, ready for use.
 //!
