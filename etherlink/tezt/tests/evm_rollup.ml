@@ -85,17 +85,20 @@ let check_tx_failed ~endpoint ~tx =
   Check.(is_false status) ~error_msg:"Expected transaction to fail." ;
   unit
 
-(* Check simple transfer flat fee is correct
+(* Check simple transfer fee is correct
 
    We apply a flat base fee to every tx - which is paid through an
    increase in in either/both gas_used, gas_price.
+
+   We also apply a data availability fee, roughly proportional to the size of the
+   tx.
 
    We prefer to keep [gas_used == execution_gas_used] where possible, but
    when this results in [gas_price > tx.max_price_per_gas], we set gas_price to
    tx.max_price_per_gas, and increase the gas_used in the receipt.
 *)
-let check_tx_gas_for_flat_fee ~flat_fee ~expected_execution_gas ~gas_price
-    ~gas_used ~base_fee_per_gas =
+let check_tx_gas_for_fee ~flat_fee ~expected_execution_gas ~gas_price ~gas_used
+    ~base_fee_per_gas =
   (* execution gas fee *)
   let expected_execution_gas = Z.of_int expected_execution_gas in
   let expected_base_fee_per_gas = Z.of_int32 base_fee_per_gas in
@@ -1482,7 +1485,7 @@ let transfer ?data ~flat_fee ~expected_execution_gas ~evm_setup () =
     ~error_msg:"Unexpected transaction's receiver" ;
   Check.((tx_object.value = value) Wei.typ)
     ~error_msg:"Unexpected transaction's value" ;
-  check_tx_gas_for_flat_fee
+  check_tx_gas_for_fee
     ~flat_fee
     ~expected_execution_gas
     ~gas_used
