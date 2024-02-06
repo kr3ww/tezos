@@ -231,4 +231,27 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 }
 
 #[cfg(test)]
-mod tests {}
+mod tests {
+    use strum::IntoEnumIterator;
+
+    use crate::{
+        backend::tests::{test_determinism, TestBackendFactory},
+        mode, HartState, HartStateLayout,
+    };
+
+    pub fn test_backend<F: TestBackendFactory>() {
+        test_hart_state_reset::<F>();
+        test_machine_state_reset::<F>();
+    }
+
+    fn test_hart_state_reset<F: TestBackendFactory>() {
+        mode::Mode::iter().for_each(|mode: mode::Mode| {
+            test_determinism::<F, HartStateLayout, _>(|space| {
+                let mut hart = HartState::bind(space);
+                hart.reset(mode);
+            });
+        });
+    }
+
+    fn test_machine_state_reset<F: TestBackendFactory>() {}
+}

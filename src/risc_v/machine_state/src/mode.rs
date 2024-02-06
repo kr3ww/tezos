@@ -8,7 +8,7 @@ use crate::{
 };
 
 /// Modes the hardware state can be in when running code
-#[derive(Debug, PartialEq, PartialOrd, Eq, Copy, Clone)]
+#[derive(Debug, PartialEq, PartialOrd, Eq, Copy, Clone, strum::EnumIter)]
 #[repr(u8)]
 pub enum Mode {
     User = 0b000,
@@ -80,6 +80,8 @@ impl<M: backend::Manager> ModeCell<M> {
 
 #[cfg(test)]
 pub mod tests {
+    use strum::IntoEnumIterator;
+
     use crate::{
         backend::{
             tests::{test_determinism, TestBackendFactory},
@@ -94,28 +96,18 @@ pub mod tests {
     }
 
     fn test_mode_reset<F: TestBackendFactory>() {
-        use proptest::strategy::Just;
-        let strat = proptest::prop_oneof![
-            Just(Mode::Debug),
-            Just(Mode::Machine),
-            Just(Mode::Supervisor),
-            Just(Mode::User)
-        ];
-
-        let test = |mode| {
+        Mode::iter().for_each(|mode| {
             test_determinism::<F, ModeLayout, _>(|space| {
                 let mut mode1 = ModeCell::bind(space);
                 mode1.reset(mode);
             });
-        };
-
-        proptest::proptest!(|(mode in strat)| test(mode));
+        });
     }
 
     fn test_mode_read_write<F: TestBackendFactory>() {
         let mut backend = F::new::<ModeLayout>();
 
-        let test_mode = |mode| {
+        Mode::iter().for_each(|mode| {
             let first_value = mode;
             let offset = {
                 let loc = ModeLayout::placed().into_location();
@@ -132,9 +124,7 @@ pub mod tests {
             backend.read(offset, first_value_read);
             let value_read = first_value_read[0];
             assert_eq!(Mode::try_from(value_read), Ok(first_value));
-        };
-
-        [Mode::Debug, Mode::Machine, Mode::Supervisor, Mode::User].map(test_mode);
+        });
 
         assert!(Mode::try_from(42).is_err());
     }

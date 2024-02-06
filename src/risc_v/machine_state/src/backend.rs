@@ -312,6 +312,7 @@ pub mod tests {
         mode::tests::test_mode::<F>();
         interpreter::tests::test::<F>();
         test_example::<F>();
+        crate::tests::test_backend::<F>();
     }
 
     fn test_example<F: TestBackendFactory>() {
