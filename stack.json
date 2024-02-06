@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "dd638e952881bc9111d85b4975d94cfee24da2ac",
-  "head": "72ae144eb5745d3fc3288d7572b5800cc20f8e20",
-  "applied": [
-    "initial-state",
-    "merge-crates"
-  ],
+  "prev": "324bcad1f571eb4699e973d8196d70b147fc3773",
+  "head": "a9addf23c2a8559f668fc9610813158f397fc12b",
+  "applied": [],
   "unapplied": [
+    "initial-state",
+    "merge-crates",
     "pvm-state",
     "jstz-demo"
   ],
