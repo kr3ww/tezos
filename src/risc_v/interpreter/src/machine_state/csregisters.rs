@@ -1182,6 +1182,7 @@ impl<M: backend::Manager> CSRegisters<M> {
 }
 
 #[cfg(test)]
+#[allow(clippy::identity_op)]
 mod tests {
     use crate::{
         backend_test,
