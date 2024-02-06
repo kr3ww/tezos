@@ -7,8 +7,6 @@ use std::mem;
 
 /// Dedicated region in a [`super::Backend`]
 pub trait Region<E: Elem> {
-    const LEN: usize;
-
     /// Read an element in the region.
     fn read(&self, index: usize) -> E;
 
@@ -32,8 +30,6 @@ pub trait Region<E: Elem> {
 }
 
 impl<E: Elem, const LEN: usize> Region<E> for [E; LEN] {
-    const LEN: usize = LEN;
-
     #[inline(always)]
     fn read(&self, index: usize) -> E {
         E::from_stored(&self[index])
@@ -110,8 +106,6 @@ impl<E: Elem, const LEN: usize> Region<E> for [E; LEN] {
 }
 
 impl<E: Elem, T: Region<E>> Region<E> for &mut T {
-    const LEN: usize = T::LEN;
-
     #[inline(always)]
     fn read(&self, index: usize) -> E {
         (self as &T).read(index)

@@ -250,8 +250,6 @@ pub mod tests {
     struct VoidRegion;
 
     impl<E: Elem> Region<E> for VoidRegion {
-        const LEN: usize = 0;
-
         fn read(&self, _index: usize) -> E {
             unimplemented!()
         }
