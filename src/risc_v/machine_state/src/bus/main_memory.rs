@@ -187,7 +187,7 @@ impl_volatile_region!(doublewords, u64);
 pub mod tests {
     use crate::{
         backend::{
-            tests::{randomise_backend, read_backend, TestBackendFactory},
+            tests::{test_determinism, TestBackendFactory},
             Backend, Layout,
         },
         bus::Addressable,
@@ -233,25 +233,8 @@ pub mod tests {
     }
 
     fn test_reset<F: TestBackendFactory>() {
-        let mut backend1 = F::new::<T1K>();
-        randomise_backend(&mut backend1);
-        let data1 = read_backend(&backend1);
-
-        let mut backend2 = F::new::<T1K>();
-        while data1 == read_backend(&backend2) {
-            randomise_backend(&mut backend2);
-        }
-
-        {
-            let mut mem1 = backend1.allocate(T1K::placed().into_location());
-            mem1.reset();
-        }
-
-        {
-            let mut mem2 = backend2.allocate(T1K::placed().into_location());
-            mem2.reset();
-        }
-
-        assert_eq!(read_backend(&backend1), read_backend(&backend2));
+        test_determinism::<F, T1K, _>(|mut memory| {
+            memory.reset();
+        });
     }
 }

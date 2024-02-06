@@ -113,6 +113,7 @@ pub mod tests {
 
     pub fn test_backend<F: TestBackendFactory>() {
         super::main_memory::tests::test_backend::<F>();
+        super::devices::tests::test_backend::<F>();
         test_reset::<F>();
     }
 

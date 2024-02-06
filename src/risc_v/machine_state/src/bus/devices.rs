@@ -45,3 +45,20 @@ impl<E: backend::Elem, M: backend::Manager> Addressable<E> for Devices<M> {
         Err(super::OutOfBounds)
     }
 }
+
+#[cfg(test)]
+pub mod tests {
+    use super::{Devices, DevicesLayout};
+    use crate::backend::tests::{test_determinism, ManagerFor, TestBackendFactory};
+
+    pub fn test_backend<F: TestBackendFactory>() {
+        test_reset::<F>();
+    }
+
+    fn test_reset<F: TestBackendFactory>() {
+        test_determinism::<F, DevicesLayout, _>(|space| {
+            let mut devices: Devices<ManagerFor<'_, F, DevicesLayout>> = Devices::bind(space);
+            devices.reset();
+        });
+    }
+}
