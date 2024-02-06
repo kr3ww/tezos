@@ -1,24 +1,25 @@
 {
   "version": 5,
-  "prev": "c91c24fb8e6269e1bfd6da15c013bb4a4a754329",
-  "head": "fb531eccee19bd2e7a85ea8d93680f747b75a69c",
-  "applied": [],
-  "unapplied": [
+  "prev": "13552996a8e71e7481119f6b5ffc2bf28b3a87c8",
+  "head": "d05e559b5726495eed19783a10e8b8dee9a6ad01",
+  "applied": [
     "initial-state",
-    "merge-crates",
+    "merge-crates"
+  ],
+  "unapplied": [
     "pvm-state",
     "jstz-demo"
   ],
   "hidden": [],
   "patches": {
     "initial-state": {
-      "oid": "460c2d9f4a9345d3ed99035a4054d86b6f028c13"
+      "oid": "4e29f45d42fa369567d1693e4d353f0236e184b1"
     },
     "jstz-demo": {
       "oid": "bf4d81db645dfa0085459e8388130e3d1683d066"
     },
     "merge-crates": {
-      "oid": "72ae144eb5745d3fc3288d7572b5800cc20f8e20"
+      "oid": "d05e559b5726495eed19783a10e8b8dee9a6ad01"
     },
     "pvm-state": {
       "oid": "ef406779017a1ff87a565edda35bf63cd12a2687"
