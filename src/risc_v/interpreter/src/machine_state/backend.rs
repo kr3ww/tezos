@@ -344,7 +344,7 @@ pub mod tests {
         randomise_backend(&mut backend1);
 
         let mut backend2 = F::new::<L>();
-        randomise_backend(&mut backend1);
+        randomise_backend(&mut backend2);
 
         // Ensure both backends start off sufficiently different.
         let data1 = read_backend(&backend1);
