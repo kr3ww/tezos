@@ -119,6 +119,17 @@ let encode_tx tx =
   in
   return @@ List.map encode_message messages
 
+type simulated_exection_result =
+  | Valid of address
+  | Result of hash option
+  | Revert of hash
+  | Error of string
+
+type simulation_result = {
+  execution : simulated_exection_result;
+  gas_used : quantity option;
+}
+
 module Encodings = struct
   open Data_encoding
 
@@ -232,6 +243,51 @@ module Encodings = struct
             gas;
           }
     | _ -> None
+  (* Implements optional types decoding as in the RLP library from the
+     kernel's library. *)
+  let option_from_rlp decode_value =
+    let open Result_syntax in
+    function
+    | Rlp.List [] -> return_none
+    | List [v] ->
+        let* value = decode_value v in
+        return_some value
+    | _ -> error_with "Inconsistent encoding for optional type"
+
+  let decode_data =
+    let open Result_syntax in
+    function
+    | Rlp.Value v -> return (decode_hash v)
+    | Rlp.List _ -> error_with "The simulation returned an unexpected format"
+
+  let simulated_exection_result_from_rlp tag payload =
+    let open Result_syntax in
+    let (Qty tag) = decode_number tag in
+    match (Z.to_int tag, payload) with
+    | 0, Rlp.Value caller -> return @@ Valid (decode_address caller)
+    | 1, result ->
+        let* data = option_from_rlp decode_data result in
+        return @@ Result data
+    | 2, Rlp.Value reason -> return @@ Revert (decode_hash reason)
+    | 3, Rlp.Value msg -> return @@ Error (Bytes.to_string msg)
+    | _, _ -> error_with "The simulation returned an unexpected format"
+
+  let decode_gas_used =
+    let open Result_syntax in
+    function
+    | Rlp.Value v -> return (decode_number v)
+    | Rlp.List _ -> error_with "The simulation returned an unexpected format"
+
+  let simulation_result_from_rlp bytes =
+    let open Result_syntax in
+    match Rlp.decode bytes with
+    | Ok (Rlp.List [List [Value tag; payload]; gas_used]) ->
+        let* execution = simulated_exection_result_from_rlp tag payload in
+        let* gas_used = option_from_rlp decode_gas_used gas_used in
+        return {execution; gas_used}
+    | Ok v ->
+        error_with "The simulation returned an unexpected format: %a" Rlp.pp v
+    | Error _ -> error_with "RLP failed"
 
   let eval_result =
     conv
