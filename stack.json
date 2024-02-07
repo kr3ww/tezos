@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "4d9c83d183dcecb4d993f5891d91e5dc9a1efcd5",
-  "head": "77f73d545d69cf601fda805a0f292cd7e3c229f8",
+  "prev": "f42811f8be542b7b99066f9462a2fe2a790d2bd6",
+  "head": "f48e5321afbe22e2438318a739cc2d49720d0dc6",
   "applied": [
     "eth-cli-not-eth",
-    "eth-tezt-gas-int64",
-    "eth-inputs-regen",
-    "eth-da-fee"
+    "eth-tezt-gas-int64"
   ],
   "unapplied": [
+    "eth-inputs-regen",
+    "eth-da-fee",
     "eth-vary-gas-price",
     "sdk-outbox-queue",
     "evm-fast-paths",
