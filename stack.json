@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "32be2353a042be444d909aa8d1735306dac9131d",
-  "head": "c79b90b8ba4eaa596d49ba662f3d5d6936676cb1",
+  "prev": "3efd48121e7eebd520c813fe59ecac8a0df614d5",
+  "head": "6fe4519528e7b6b44dabb9d9d9b97d0997af5aaf",
   "applied": [
     "initial-state",
     "merge-crates",
@@ -23,7 +23,7 @@
       "oid": "d7e0c12c93bece9ac83299854b2c85e164627965"
     },
     "pvm-state": {
-      "oid": "c79b90b8ba4eaa596d49ba662f3d5d6936676cb1"
+      "oid": "6fe4519528e7b6b44dabb9d9d9b97d0997af5aaf"
     },
     "test-plumbing": {
       "oid": "a79f407ed243d2b2fef26434737aa9e68175bfef"
