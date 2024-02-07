@@ -1,13 +1,12 @@
 {
   "version": 5,
-  "prev": "3a1700f7c9806990f87cf8265fe70d696f024475",
-  "head": "4bc7d1e9d738f24df3c9b247fb3385a8edf11d21",
+  "prev": "ea1c41ab8f4710dd970a99e337688e6cce87b496",
+  "head": "da8704bfd8b8a3853649a3b4bdf843c6216ddcc4",
   "applied": [
     "initial-state",
     "merge-crates",
     "test-plumbing",
-    "pvm-state",
-    "refresh-temp"
+    "pvm-state"
   ],
   "unapplied": [
     "jstz-demo"
@@ -24,10 +23,7 @@
       "oid": "d7e0c12c93bece9ac83299854b2c85e164627965"
     },
     "pvm-state": {
-      "oid": "614e19b6aecf659d1c2eb9e028825ef4cd9fa402"
-    },
-    "refresh-temp": {
-      "oid": "4bc7d1e9d738f24df3c9b247fb3385a8edf11d21"
+      "oid": "da8704bfd8b8a3853649a3b4bdf843c6216ddcc4"
     },
     "test-plumbing": {
       "oid": "a79f407ed243d2b2fef26434737aa9e68175bfef"
