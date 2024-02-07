@@ -17,11 +17,11 @@ type MemoryLayout = main_memory::M1G;
 type MachineStateLayout = machine_state::MachineStateLayout<MemoryLayout>;
 
 ///
-pub struct State {
+pub struct FlatState {
     storage: memory_backend::InMemoryBackend<MachineStateLayout>,
 }
 
-impl State {
+impl FlatState {
     ///
     pub fn new() -> Self {
         let (storage, _locations) = memory_backend::InMemoryBackend::new();
@@ -42,7 +42,7 @@ impl State {
     }
 }
 
-impl Default for State {
+impl Default for FlatState {
     fn default() -> Self {
         Self::new()
     }
