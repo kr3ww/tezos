@@ -355,6 +355,10 @@ pub fn check_skip(test_file_path: &Path) -> bool {
         | "refund_CallA.json"
         | "refund50percentCap.json"
         | "refund600.json"
+
+        // Reason: The following tests rely on the gas price but it is never set in those files.
+        | "eip1559.json"
+        | "mergeTest.json"
     )
 }
 
