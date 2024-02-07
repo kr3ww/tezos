@@ -37,6 +37,7 @@
   Withdrawal contract address is now 'ff00000000000000000000000000000000000001'. (!11556)
   
 ### Internal
+- Implement warm/cold access for state access opcodes. (!11580)
 
 ## Version 9978f3a5f8bee0be78686c5c568109d2e6148f13
 
