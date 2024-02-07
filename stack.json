@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "11825ab271c5f3f6da4c2845c5407476e5f4c4f1",
-  "head": "d2a203bf10fc33c753f4dae05e0d1827175fabab",
+  "prev": "7ce374db51ad78cc336c28173f7fdf644d80ef0b",
+  "head": "8f17b89db55d47240a61c7de5dd1bd3b4904a406",
   "applied": [
-    "eth-tezt-gas-int64",
-    "refresh-temp"
+    "eth-tezt-gas-int64"
   ],
   "unapplied": [
     "eth-inputs-regen",
@@ -38,7 +37,7 @@
       "oid": "5443974fbf46c1d4e045f8738b9906bd7cdcf414"
     },
     "eth-tezt-gas-int64": {
-      "oid": "f3b18a02e4e8b80f219fdbe19c5e7264bf516114"
+      "oid": "8f17b89db55d47240a61c7de5dd1bd3b4904a406"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
@@ -51,9 +50,6 @@
     },
     "evm-storage-no-alloc": {
       "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
-    },
-    "refresh-temp": {
-      "oid": "d2a203bf10fc33c753f4dae05e0d1827175fabab"
     },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"
