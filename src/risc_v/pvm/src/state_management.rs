@@ -10,15 +10,19 @@ use risc_v_interpreter::machine_state::{
     memory_backend::{self, SliceManager},
 };
 
+///
 type MemoryLayout = main_memory::M1G;
 
+///
 type MachineStateLayout = machine_state::MachineStateLayout<MemoryLayout>;
 
+///
 pub struct State {
     storage: memory_backend::InMemoryBackend<MachineStateLayout>,
 }
 
 impl State {
+    ///
     pub fn new() -> Self {
         let (storage, _locations) = memory_backend::InMemoryBackend::new();
         let mut myself = Self { storage };
@@ -30,6 +34,7 @@ impl State {
         myself
     }
 
+    ///
     pub fn bind(&mut self) -> machine_state::MachineState<MemoryLayout, SliceManager<'_>> {
         let locations = MachineStateLayout::placed().into_location();
         let space = self.storage.allocate(locations);
