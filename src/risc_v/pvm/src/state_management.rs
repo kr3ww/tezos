@@ -11,7 +11,7 @@ use risc_v_interpreter::machine_state::{
 };
 
 ///
-type MemoryLayout = main_memory::M1G;
+type MemoryLayout = main_memory::M4G;
 
 ///
 type MachineStateLayout = machine_state::MachineStateLayout<MemoryLayout>;
