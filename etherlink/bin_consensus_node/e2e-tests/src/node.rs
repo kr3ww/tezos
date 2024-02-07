@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! A helper class for spawning DSN node in E2E tests.
+
 use dsn_rpc::{proto::dsn_client::DsnClient, DEFAULT_RPC_SERVER_PORT};
 use std::{
     env,

@@ -9,8 +9,11 @@ use dsn_core::types::{PreBlock, PreBlockHeader};
 
 use crate::error::ProtocolError;
 
+/// Pre-blocks are stored under `pre_blocks/<id>`
 const PRE_BLOCKS_SCOPE: &str = "pre_blocks";
+/// Head scope contains latest protocol state
 const HEAD_SCOPE: &str = "head";
+/// Latest pre-block header is stored under `head/0x00`
 const LATEST_PRE_BLOCK_HEADER_KEY: &[u8] = &[0u8];
 
 #[derive(Debug)]

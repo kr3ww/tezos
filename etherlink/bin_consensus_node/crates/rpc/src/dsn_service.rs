@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! DSN RPC service implementation.
+
 use async_trait::async_trait;
 use dsn_core::api::DsnApi;
 use tokio::sync::mpsc;

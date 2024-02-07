@@ -2,6 +2,13 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! Task for handling a single pre-blocks live query.
+//!
+//! Live query is basically a composition of a historical query
+//! and a subscription. Informally client is asking server:
+//! "Give me all pre-blocks starting from this particular ID
+//! and continue to send new ones".
+
 use dsn_core::api::DsnApi;
 use dsn_core::types::PreBlock;
 use tokio::sync::mpsc;
@@ -12,9 +19,9 @@ use crate::proto;
 
 #[derive(Debug)]
 pub struct LiveQueryPreBlocks<Client: DsnApi> {
-    pub from_id: u64,
-    pub client: Client,
-    pub tx_results: mpsc::Sender<Result<proto::PreBlock, Status>>,
+    pub(crate) from_id: u64,
+    pub(crate) client: Client,
+    pub(crate) tx_results: mpsc::Sender<Result<proto::PreBlock, Status>>,
 }
 
 impl<Client: DsnApi> LiveQueryPreBlocks<Client> {

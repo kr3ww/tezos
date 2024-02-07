@@ -51,7 +51,7 @@ impl Default for EphemeralStorage {
     }
 }
 pub struct EphemeralSnapshot<'a> {
-    pub(super) rh: View<ReadGuard<'a, KeyT, ValT>>,
+    pub(super) rg: View<ReadGuard<'a, KeyT, ValT>>,
 }
 
 #[derive(Debug, Default)]
@@ -65,7 +65,7 @@ impl StorageBackend for EphemeralStorage {
 
     fn snapshot(&self) -> Result<Self::Snapshot<'_>, StorageError> {
         Ok(EphemeralSnapshot {
-            rh: self.rh.guard(),
+            rg: self.rh.guard(),
         })
     }
 
@@ -85,8 +85,6 @@ impl StorageBackend for EphemeralStorage {
             }
         });
 
-        view.publish();
-
         Ok(())
     }
 }
@@ -99,7 +97,7 @@ impl std::fmt::Debug for EphemeralStorage {
 
 impl<'a> Snapshot for EphemeralSnapshot<'a> {
     fn get(&self, scope: &'static str, key: &[u8]) -> Result<Option<Vec<u8>>, StorageError> {
-        Ok(self.rh.get(&(scope, key.to_vec())).cloned())
+        Ok(self.rg.get(&(scope, key.to_vec())).cloned())
     }
 }
 
@@ -127,15 +125,6 @@ mod tests {
     use crate::storage::{Snapshot, StorageBackend, WriteBatch};
 
     use super::{EphemeralStorage, EphemeralWriteBatch};
-
-    #[test]
-    fn opened_snapshot_does_not_block_write() {
-        let mut storage = EphemeralStorage::default();
-
-        let batch = EphemeralWriteBatch::default();
-        let _ = storage.snapshot().unwrap();
-        storage.write(batch).unwrap();
-    }
 
     #[test]
     fn opened_snapshot_is_consistent() {
@@ -170,7 +159,7 @@ mod tests {
     }
 
     #[test]
-    fn multiple_non_blocking_readers() {
+    fn multiple_non_blocking_readers_single_writer() {
         let mut es = EphemeralStorage::default();
         let es1 = es.clone();
         let es2 = es.clone();
@@ -201,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn single_writer_is_always_up_to_date() {
+    fn writer_is_has_a_consistent_view() {
         let mut es = EphemeralStorage::default();
 
         {

@@ -13,9 +13,12 @@ use futures::future::try_join_all;
 use tracing::{info, subscriber::set_global_default};
 use tracing_subscriber::filter::EnvFilter;
 
+const DEFAULT_LOG_LEVEL: &'static str = "debug";
+
 #[tokio::main]
 async fn main() {
-    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("debug"));
+    let env_filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_LEVEL));
     let subscriber_builder =
         tracing_subscriber::fmt::Subscriber::builder().with_env_filter(env_filter);
 

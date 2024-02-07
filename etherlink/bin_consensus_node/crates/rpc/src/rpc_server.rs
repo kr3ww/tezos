@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! RPC server implementation.
+
 use dsn_core::api::DsnApi;
 use futures::FutureExt;
 use std::sync::Arc;
