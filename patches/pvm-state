@@ -1,6 +1,6 @@
 Bottom: 7b3a922d6c16bad072233c97fcf2e0aa84334abe
-Top:    653749d0e464218ed40d83cc9a8d0b7b98f94b8d
+Top:    a0f50805b97252bd9ad443621d089fc132220350
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-07 15:57:14 +0000
+Date:   2024-02-07 16:10:40 +0000
 
 RISC-V: Implement the PVM state interface
