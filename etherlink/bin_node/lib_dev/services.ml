@@ -408,8 +408,12 @@ let dispatch_request (config : 'a Configuration.t)
           | None -> return missing_parameter
           | Some (call, _) -> (
               let* call_result = Backend_rpc.simulate_call call in
-              match call_result with
-              | Ok result -> return (Either.Left result)
+              match call_result.execution with
+              | Valid _address ->
+                  return (Either.Right "Unexpected result from simulation")
+              | Result (Some data) -> return (Either.Left data)
+              | Result None -> return (Either.Left (hash_of_string ""))
+              | Revert _reason -> return (Either.Right "execution reverted:")
               | Error reason ->
                   (* TODO: https://gitlab.com/tezos/tezos/-/issues/6229 *)
                   return (Either.Right reason))
@@ -421,10 +425,27 @@ let dispatch_request (config : 'a Configuration.t)
           match input with
           | None -> return missing_parameter
           | Some (call, _) -> (
-              let* gas_result = Backend_rpc.estimate_gas call in
-              match gas_result with
-              | Ok gas -> return (Either.Left gas)
-              | Error reason ->
+              let* result = Backend_rpc.estimate_gas call in
+              match result with
+              | Simulation.{execution = Valid _address; _} ->
+                  return (Either.Right "Unexpected result from simulation")
+              | {execution = Result _; gas_used = Some (Qty gas)} ->
+                  (* See EIP2200 for reference. But the tl;dr is: we cannot do the
+                     opcode SSTORE if we have less than 2300 gas available, even
+                     if we don't consume it. The simulated amount then gives an
+                     amount of gas insufficient to execute the transaction.
+
+                     The extra gas units, i.e. 2300, will be refunded.
+                  *)
+                  return (Either.Left (quantity_of_z Z.(add gas (of_int 2300))))
+              | {execution = Result _; gas_used = None} ->
+                  return
+                    (Either.Right
+                       "Simulation failed before execution, cannot estimate \
+                        gas.")
+              | {execution = Revert _reason; _} ->
+                  return (Either.Right "execution reverted:")
+              | {execution = Error reason; _} ->
                   (* TODO: https://gitlab.com/tezos/tezos/-/issues/6229 *)
                   return (Either.Right reason))
         in

@@ -250,14 +250,14 @@ let on_normal_transaction state tx_raw =
   let {rollup_node = (module Rollup_node); pool; _} = state in
   let* is_valid = Rollup_node.is_tx_valid tx_raw in
   let* (Qty base_fee) = Rollup_node.base_fee_per_gas () in
-  match is_valid with
+  match is_valid.execution with
   | Error err ->
       let*! () =
         Tx_pool_events.invalid_transaction
           ~transaction:(Hex.of_string tx_raw |> Hex.show)
       in
       return (Error err)
-  | Ok pkey ->
+  | Valid pkey ->
       (* Add the tx to the pool*)
       let*? pool = Pool.add pool pkey base_fee tx_raw in
       (* compute the hash *)
@@ -271,6 +271,12 @@ let on_normal_transaction state tx_raw =
       in
       state.pool <- pool ;
       return (Ok hash)
+  | Result _ | Revert _ ->
+      let*! () =
+        Tx_pool_events.invalid_transaction
+          ~transaction:(Hex.of_string tx_raw |> Hex.show)
+      in
+      return (Error "Validation returned an inconsistent result")
 
 let on_delayed_transaction state delayed_tx =
   let open Lwt_result_syntax in
