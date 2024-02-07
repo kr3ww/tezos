@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "c1616fb167fae88fbbd6ac2b5ce24080490d768c",
-  "head": "9d601ad5a15e690f3715bafd468f55cf5a32e6bc",
-  "applied": [],
+  "prev": "7d64e0288c1a0097453f486c6d28d652d447dee7",
+  "head": "d6cc0da8ae7c4c718b5137a658425d0422cc053d",
+  "applied": [
+    "eth-cli-not-eth"
+  ],
   "unapplied": [
     "eth-tezt-gas-int64",
     "eth-inputs-regen",
@@ -25,6 +27,9 @@
   "patches": {
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
+    },
+    "eth-cli-not-eth": {
+      "oid": "d6cc0da8ae7c4c718b5137a658425d0422cc053d"
     },
     "eth-da-fee": {
       "oid": "e8b069bc0ca92abbf1c9ad34b7d7bdfd6f5d5d95"
