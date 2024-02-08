@@ -165,8 +165,11 @@ impl<E: Elem, const LEN: usize> Elem for [E; LEN] {
 
 /// Manager of the state backend storage
 pub trait Manager {
+    ///
+    type Mutability;
+
     /// Region that has been allocated in the state storage
-    type Region<E: Elem, const LEN: usize>: Region<Elem = E, Mutability = Mutable>;
+    type Region<E: Elem, const LEN: usize>: Region<Elem = E, Mutability = Self::Mutability>;
 
     /// Allocate a region in the state storage.
     fn allocate_region<E: Elem, const LEN: usize>(
@@ -175,7 +178,10 @@ pub trait Manager {
     ) -> Self::Region<E, LEN>;
 
     /// Like [`Self::Region`] but all element accesses are "volatile"
-    type VolatileRegion<E: Elem, const LEN: usize>: VolatileRegion<Elem = E, Mutability = Mutable>;
+    type VolatileRegion<E: Elem, const LEN: usize>: VolatileRegion<
+        Elem = E,
+        Mutability = Self::Mutability,
+    >;
 
     /// Allocate a volatile region in the state storage.
     fn allocate_volatile_region<E: Elem, const LEN: usize>(
@@ -319,6 +325,8 @@ pub mod tests {
     }
 
     impl Manager for TraceManager {
+        type Mutability = Mutable;
+
         type Region<E: Elem, const LEN: usize> = DummyRegion<E>;
 
         fn allocate_region<E: Elem, const LEN: usize>(
