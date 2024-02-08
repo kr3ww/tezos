@@ -71,7 +71,7 @@ impl<T> Clone for InMemoryBackend<T> {
 }
 
 impl<L: Layout> backend::BackendManagement for InMemoryBackend<L> {
-    type Manager<'backend> = SliceManager<'backend>;
+    type ManagerMut<'backend> = SliceManager<'backend>;
 }
 
 impl<L: Layout> backend::Backend for InMemoryBackend<L> {
@@ -80,7 +80,7 @@ impl<L: Layout> backend::Backend for InMemoryBackend<L> {
     fn allocate_mut(
         &mut self,
         placed: backend::PlacedOf<Self::Layout>,
-    ) -> backend::AllocatedOf<Self::Layout, Self::Manager<'_>> {
+    ) -> backend::AllocatedOf<Self::Layout, Self::ManagerMut<'_>> {
         let mut manager = SliceManager::new(self.borrow_mut());
         L::allocate(&mut manager, placed)
     }

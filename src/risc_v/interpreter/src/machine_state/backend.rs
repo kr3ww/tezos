@@ -192,7 +192,7 @@ pub trait Manager {
 /// State backend with manager
 pub trait BackendManagement {
     /// Backend manager
-    type Manager<'backend>: Manager;
+    type ManagerMut<'backend>: Manager;
 }
 
 /// State backend storage
@@ -207,7 +207,7 @@ pub trait Backend: BackendManagement + Sized {
     fn allocate_mut(
         &mut self,
         placed: PlacedOf<Self::Layout>,
-    ) -> AllocatedOf<Self::Layout, Self::Manager<'_>>;
+    ) -> AllocatedOf<Self::Layout, Self::ManagerMut<'_>>;
 
     /// Read bytes from the backing storage.
     fn read(&self, index: usize, buffer: &mut [u8]);
@@ -246,7 +246,7 @@ pub mod tests {
     /// Construct the manager for a given backend lifetime `'a`, a test backend
     /// factory `F` and a specific layout `L`.
     pub type ManagerFor<'a, F, L> =
-        <<F as TestBackendFactory>::Backend<L> as BackendManagement>::Manager<'a>;
+        <<F as TestBackendFactory>::Backend<L> as BackendManagement>::ManagerMut<'a>;
 
     /// Dummy region that does nothing
     struct DummyRegion;
@@ -416,7 +416,7 @@ pub mod tests {
                 use $crate::machine_state::backend::{Backend, BackendManagement, Layout};
                 let loc = <$StateLayout>::placed().into_location();
                 let new_state =
-                    $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::Manager<'_>>::bind(
+                    $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::ManagerMut<'_>>::bind(
                         $backend.allocate_mut(loc),
                     );
 
