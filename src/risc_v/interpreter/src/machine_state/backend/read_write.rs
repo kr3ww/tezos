@@ -5,45 +5,49 @@
 // We need a private module containing the super trait to allow us to seal the
 // [ReadWritePerms] trait.
 mod seal {
-    pub trait Sealed {}
+    pub trait Marker {}
 
-    impl Sealed for super::ReadOnly {}
+    impl Marker for super::Immutable {}
 
-    impl Sealed for super::ReadWrite {}
+    impl Marker for super::Mutable {}
 
     pub enum Void {}
 }
 
-pub struct ReadOnly(seal::Void);
+pub struct Immutable(seal::Void);
 
-pub struct ReadWrite(seal::Void);
+pub struct Mutable(seal::Void);
 
-pub trait ReadPerms: seal::Sealed {
+pub trait Readable: seal::Marker {
     type Ref<'a, T: 'a>;
 
     type Ptr<T>;
 }
 
-impl ReadPerms for ReadOnly {
+impl Readable for Immutable {
     type Ref<'a, T: 'a> = &'a T;
 
     type Ptr<T> = *const T;
 }
 
-impl ReadPerms for ReadWrite {
+impl Readable for Mutable {
     type Ref<'a, T: 'a> = &'a T;
 
     type Ptr<T> = *const T;
 }
 
-pub trait WritePerms: ReadPerms {
+pub trait Writable: Readable {
     type MutRef<'a, T: 'a>;
 
     type MutPtr<T>;
 }
 
-impl WritePerms for ReadWrite {
+impl Writable for Mutable {
     type MutRef<'a, T: 'a> = &'a mut T;
 
     type MutPtr<T> = *mut T;
+}
+
+pub trait Permissioned {
+    type Marker: seal::Marker;
 }
