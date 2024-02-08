@@ -53,3 +53,17 @@ val verify_shard :
   eval:scalar ->
   x_g2:G2.t ->
   bool
+
+val verify_shard_multi :
+  commitment:commitment ->
+  commitment_remainder_list:commitment list ->
+  srs_point:G2.t ->
+  domain_length:int ->
+  root_list:scalar list ->
+  proof_list:G1.t list ->
+  pi_kzg_list:G1.t list ->
+  challenge_point_list:scalar list ->
+  batching_alpha:scalar ->
+  eval_list:scalar list ->
+  x_g2:G2.t ->
+  bool
