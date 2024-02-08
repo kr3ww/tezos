@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "c5105f909af72a87e63c277f130ec1f8302cd03e",
-  "head": "6c5ae25cc2704adfbf524150ba96561c4d71ff27",
+  "prev": "abf178c6291b2549f4c08a11d09df03e7aebb86b",
+  "head": "4c509c37bac6ccb5581bdb97ed9f7777ac4721b6",
   "applied": [
     "eth-signer-script",
     "eth-tezt-gas-int64",
-    "eth-inputs-regen"
+    "eth-inputs-regen",
+    "eth-da-fee"
   ],
   "unapplied": [
     "eth-cli-not-eth",
-    "eth-da-fee",
     "eth-vary-gas-price",
     "sdk-outbox-queue",
     "evm-fast-paths",
@@ -33,7 +33,7 @@
       "oid": "10361d4ac9dcd112bbded66466d590e4c502e31f"
     },
     "eth-da-fee": {
-      "oid": "77f73d545d69cf601fda805a0f292cd7e3c229f8"
+      "oid": "4c509c37bac6ccb5581bdb97ed9f7777ac4721b6"
     },
     "eth-inputs-regen": {
       "oid": "6c5ae25cc2704adfbf524150ba96561c4d71ff27"
