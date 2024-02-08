@@ -1,6 +1,6 @@
-Bottom: 67529f698edf9aeb26e2c1c84b0c98361ee90839
-Top:    9a98dfd436b9f10934caa3fccc7ba1aa5f475431
+Bottom: e961c695e507044104c304e2ea63d38d732270e1
+Top:    e961c695e507044104c304e2ea63d38d732270e1
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-08 15:17:49 +0000
+Date:   2024-02-08 15:42:04 +0000
 
 RISC-V: Support read-only states bound to the backend storage
