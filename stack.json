@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "323a33fd6ac56eccb489632b82f1d7b180efd507",
-  "head": "9d601ad5a15e690f3715bafd468f55cf5a32e6bc",
-  "applied": [],
+  "prev": "e03354629ad5d78eb7d120456de871c37a78497c",
+  "head": "1416039d4430eb3291e5a620abeff63159940876",
+  "applied": [
+    "eth-signer-script"
+  ],
   "unapplied": [
     "eth-cli-not-eth",
     "eth-tezt-gas-int64",
@@ -35,6 +37,9 @@
     },
     "eth-inputs-regen": {
       "oid": "ab872d4fc0b709191498890a4c41dba13c31a629"
+    },
+    "eth-signer-script": {
+      "oid": "1416039d4430eb3291e5a620abeff63159940876"
     },
     "eth-store-burned": {
       "oid": "5443974fbf46c1d4e045f8738b9906bd7cdcf414"
