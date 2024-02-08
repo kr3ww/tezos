@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "52755d4d34e196a7a9773eb7c984b624110f778a",
-  "head": "133301beeac8f6d649696eee0e06aeab6e0a9bb6",
+  "prev": "7d279844d3b8806adb61ed9623fbe76987c7a307",
+  "head": "6d41c4b802c0dfcb162898a66db1f5164687ea2c",
   "applied": [
     "eth-signer-script",
     "eth-tezt-gas-int64",
@@ -33,7 +33,7 @@
       "oid": "10361d4ac9dcd112bbded66466d590e4c502e31f"
     },
     "eth-da-fee": {
-      "oid": "133301beeac8f6d649696eee0e06aeab6e0a9bb6"
+      "oid": "6d41c4b802c0dfcb162898a66db1f5164687ea2c"
     },
     "eth-inputs-regen": {
       "oid": "a7adfd802055ba7eba31973cb3fea4478221e850"
