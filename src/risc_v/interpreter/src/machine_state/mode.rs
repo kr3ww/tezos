@@ -2,9 +2,12 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::machine_state::{
-    backend::{self, Cell},
-    csregisters::Privilege,
+use crate::{
+    machine_state::{
+        backend::{self, Cell},
+        csregisters::Privilege,
+    },
+    state_backend::read_write::AllowsMut,
 };
 
 /// Modes the hardware state can be in when running code
@@ -52,14 +55,19 @@ pub struct ModeCell<M: backend::Manager> {
 
 impl<M: backend::Manager> ModeCell<M> {
     #[inline(always)]
-    pub fn write(&mut self, mode: Mode) {
-        self.cell.write(mode as u8)
-    }
-
-    #[inline(always)]
     pub fn read(&self) -> Mode {
         let data = self.cell.read();
         Mode::try_from(data).unwrap()
+    }
+}
+
+impl<M: backend::Manager> ModeCell<M>
+where
+    M::Mutability: AllowsMut,
+{
+    #[inline(always)]
+    pub fn write(&mut self, mode: Mode) {
+        self.cell.write(mode as u8)
     }
 }
 
@@ -71,7 +79,12 @@ impl<M: backend::Manager> ModeCell<M> {
     pub fn bind(space: backend::AllocatedOf<ModeLayout, M>) -> Self {
         Self { cell: space }
     }
+}
 
+impl<M: backend::Manager> ModeCell<M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Reset to the initial state.
     pub fn reset(&mut self, mode: Mode) {
         self.write(mode);

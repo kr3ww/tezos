@@ -190,7 +190,12 @@ impl<E: Elem, M: Manager + ?Sized> Cell<E, M> {
     pub fn read(&self) -> E {
         self.region.read(0)
     }
+}
 
+impl<E: Elem, M: Manager + ?Sized> Cell<E, M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Write the value managed by the cell.
     #[inline(always)]
     pub fn write(&mut self, value: E) {

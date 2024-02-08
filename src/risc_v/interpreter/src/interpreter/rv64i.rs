@@ -3,11 +3,12 @@
 //! Chapter 5 - Unprivileged spec
 
 use crate::machine_state::registers::{XRegister, XRegisters};
-use crate::state_backend as backend;
+use crate::state_backend::{self as backend, read_write::AllowsMut};
 
 impl<M> XRegisters<M>
 where
     M: backend::Manager,
+    M::Mutability: AllowsMut,
 {
     /// `ADDIW` I-type instruction
     pub fn run_addiw(&mut self, imm: i64, rs1: XRegister, rd: XRegister) {

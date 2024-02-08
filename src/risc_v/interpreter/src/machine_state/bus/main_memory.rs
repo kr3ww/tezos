@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::state_backend::{self as backend, read_write::Mutable, VolatileRegion};
+use crate::state_backend::{self as backend, read_write::AllowsMut, VolatileRegion};
 use std::mem;
 
 /// Configuration object for memory size
@@ -145,7 +145,12 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
     pub fn bind(space: backend::AllocatedOf<L, M>) -> Self {
         L::refl(space)
     }
+}
 
+impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Reset to the initial state.
     pub fn reset(&mut self) {
         for i in 0..L::LEN64 {
@@ -159,6 +164,8 @@ macro_rules! impl_volatile_region {
         impl<L: MainMemoryLayout, M: backend::Manager> super::Addressable<$int>
             for MainMemory<L, M>
         {
+            type Mutability = M::Mutability;
+
             #[inline(always)]
             fn read(&self, addr: super::Address) -> Result<$int, super::OutOfBounds> {
                 if addr as usize >= L::LEN8 {
@@ -171,11 +178,10 @@ macro_rules! impl_volatile_region {
             }
 
             #[inline(always)]
-            fn write(
-                &mut self,
-                addr: super::Address,
-                value: $int,
-            ) -> Result<(), super::OutOfBounds> {
+            fn write(&mut self, addr: super::Address, value: $int) -> Result<(), super::OutOfBounds>
+            where
+                Self::Mutability: AllowsMut,
+            {
                 if addr as usize >= L::LEN8 {
                     return Err(super::OutOfBounds);
                 }

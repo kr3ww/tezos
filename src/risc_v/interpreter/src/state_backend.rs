@@ -201,7 +201,7 @@ pub trait Manager {
 /// State backend with manager
 pub trait BackendManagement {
     /// Backend manager
-    type Manager<'backend>: Manager;
+    type Manager<'backend>: Manager<Mutability = Mutable>;
 }
 
 /// State backend storage
@@ -432,10 +432,10 @@ pub mod tests {
     macro_rules! create_state {
         ($State:tt, $StateLayout:ty, $Factory:ty, $backend:ident) => {
             {
-                use $crate::state_backend::{Backend, BackendManagement, Layout};
+                use $crate::state_backend::{Backend, Layout, tests::ManagerFor};
                 let loc = <$StateLayout>::placed().into_location();
                 let new_state =
-                    $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::Manager<'_>>::bind(
+                    $State::<ManagerFor<'_, $Factory, $StateLayout>>::bind(
                         $backend.allocate(loc),
                     );
 

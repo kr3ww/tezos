@@ -6,7 +6,10 @@
 // specification.
 #![allow(non_upper_case_globals)]
 
-use crate::machine_state::backend::{self, Region};
+use crate::{
+    machine_state::backend::{self, Region},
+    state_backend::read_write::AllowsMut,
+};
 
 /// Integer register index
 #[allow(non_camel_case_types)] // To make names consistent with specification
@@ -114,7 +117,12 @@ impl<M: backend::Manager> XRegisters<M> {
 
         self.registers.read(reg as usize)
     }
+}
 
+impl<M: backend::Manager> XRegisters<M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Write an integer to the registers.
     #[inline]
     pub fn write(&mut self, reg: XRegister, val: XValue) {
@@ -134,7 +142,12 @@ impl<M: backend::Manager> XRegisters<M> {
     pub fn bind(space: backend::AllocatedOf<XRegistersLayout, M>) -> Self {
         XRegisters { registers: space }
     }
+}
 
+impl<M: backend::Manager> XRegisters<M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Reset the integer registers.
     pub fn reset(&mut self) {
         for i in 0..31 {
@@ -255,7 +268,12 @@ impl<M: backend::Manager> FRegisters<M> {
     pub fn read(&self, reg: FRegister) -> FValue {
         self.registers.read(reg as usize)
     }
+}
 
+impl<M: backend::Manager> FRegisters<M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Write a floating-point number to the registers.
     #[inline(always)]
     pub fn write(&mut self, reg: FRegister, val: FValue) {
@@ -271,7 +289,11 @@ impl<M: backend::Manager> FRegisters<M> {
     pub fn bind(space: backend::AllocatedOf<FRegistersLayout, M>) -> Self {
         FRegisters { registers: space }
     }
-
+}
+impl<M: backend::Manager> FRegisters<M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Reset the floating-point registers.
     pub fn reset(&mut self) {
         for i in 0..32 {

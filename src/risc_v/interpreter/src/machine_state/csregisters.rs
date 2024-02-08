@@ -6,6 +6,7 @@ mod xstatus;
 
 use crate::machine_state::backend::{self, Region};
 use crate::machine_state::mode::Mode;
+use crate::state_backend::read_write::AllowsMut;
 use strum::IntoEnumIterator;
 
 /// Privilege required to access a CSR
@@ -1094,7 +1095,12 @@ impl<M: backend::Manager> CSRegisters<M> {
             _ => self.registers.read(reg as usize),
         }
     }
+}
 
+impl<M: backend::Manager> CSRegisters<M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Write to a CSR.
     #[inline(always)]
     pub fn write(&mut self, reg: CSRegister, value: CSRValue) {
@@ -1166,7 +1172,12 @@ impl<M: backend::Manager> CSRegisters<M> {
     pub fn bind(space: backend::AllocatedOf<CSRegistersLayout, M>) -> Self {
         Self { registers: space }
     }
+}
 
+impl<M: backend::Manager> CSRegisters<M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Reset the control and state registers.
     pub fn reset(&mut self) {
         // First we clear out all values unconditionally.
@@ -1189,7 +1200,7 @@ mod tests {
         machine_state::{
             backend::{
                 tests::{test_determinism, ManagerFor},
-                Backend, BackendManagement, Layout, Region,
+                Backend, Layout, Region,
             },
             csregisters::{CSRegister, CSRegisters, CSRegistersLayout, Exception},
             mode::Mode,
@@ -1380,9 +1391,8 @@ mod tests {
         let mut backend = F::new::<CSRegistersLayout>();
         let placed = CSRegistersLayout::placed().into_location();
 
-        let mut csrs: CSRegisters<
-            <F::Backend<CSRegistersLayout> as BackendManagement>::Manager<'_>,
-        > = CSRegisters::bind(backend.allocate(placed));
+        let mut csrs: CSRegisters<ManagerFor<'_, F, CSRegistersLayout>> =
+            CSRegisters::bind(backend.allocate(placed));
 
         // write to MBE, SXL, UXL, MPP, MPIE, VS, SPP (through mstatus)
         csrs.write(

@@ -5,7 +5,10 @@
 pub mod devices;
 pub mod main_memory;
 
-use crate::machine_state::{backend, registers};
+use crate::{
+    machine_state::{backend, registers},
+    state_backend::read_write::AllowsMut,
+};
 
 /// Bus address
 pub type Address = registers::XValue;
@@ -16,11 +19,16 @@ pub struct OutOfBounds;
 
 /// Addressable space
 pub trait Addressable<E: backend::Elem> {
+    ///
+    type Mutability;
+
     /// Read an element of type `E` from the given address.
     fn read(&self, addr: Address) -> Result<E, OutOfBounds>;
 
     /// Write an element of type `E` to the given address.
-    fn write(&mut self, addr: Address, value: E) -> Result<(), OutOfBounds>;
+    fn write(&mut self, addr: Address, value: E) -> Result<(), OutOfBounds>
+    where
+        Self::Mutability: AllowsMut;
 }
 
 /// Address space identifier
@@ -69,7 +77,12 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
             memory: main_memory::MainMemory::bind(space.1),
         }
     }
+}
 
+impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Reset the bus state.
     pub fn reset(&mut self) {
         self.devices.reset();
@@ -82,9 +95,11 @@ where
     E: backend::Elem,
     ML: main_memory::MainMemoryLayout,
     M: backend::Manager,
-    devices::Devices<M>: Addressable<E>,
-    main_memory::MainMemory<ML, M>: Addressable<E>,
+    devices::Devices<M>: Addressable<E, Mutability = M::Mutability>,
+    main_memory::MainMemory<ML, M>: Addressable<E, Mutability = M::Mutability>,
 {
+    type Mutability = M::Mutability;
+
     #[inline(always)]
     fn read(&self, addr: Address) -> Result<E, OutOfBounds> {
         let (addr_space, local_address) = AddressSpace::locate::<ML>(addr);
@@ -96,7 +111,10 @@ where
     }
 
     #[inline(always)]
-    fn write(&mut self, addr: Address, value: E) -> Result<(), OutOfBounds> {
+    fn write(&mut self, addr: Address, value: E) -> Result<(), OutOfBounds>
+    where
+        Self::Mutability: AllowsMut,
+    {
         let (addr_space, local_address) = AddressSpace::locate::<ML>(addr);
         match addr_space {
             AddressSpace::Devices => self.devices.write(local_address, value),

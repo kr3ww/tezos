@@ -2,16 +2,20 @@
 //!
 //! Chapter 2 - Unprivileged spec
 
-use crate::machine_state::{
-    bus::Address,
-    registers::{XRegister, XRegisters},
-    HartState,
-};
 use crate::state_backend as backend;
+use crate::{
+    machine_state::{
+        bus::Address,
+        registers::{XRegister, XRegisters},
+        HartState,
+    },
+    state_backend::read_write::AllowsMut,
+};
 
 impl<M> XRegisters<M>
 where
     M: backend::Manager,
+    M::Mutability: AllowsMut,
 {
     /// `ADDI` I-type instruction
     pub fn run_addi(&mut self, imm: i64, rs1: XRegister, rd: XRegister) {
@@ -35,6 +39,7 @@ where
 impl<M> HartState<M>
 where
     M: backend::Manager,
+    M::Mutability: AllowsMut,
 {
     /// `AUIPC` U-type instruction
     pub fn run_auipc(&mut self, imm: i64, rd: XRegister) {
