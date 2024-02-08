@@ -1,17 +1,17 @@
 {
   "version": 5,
-  "prev": "aaefc29dc6c2a3b9de46372bce19f0c9d34bfe3e",
-  "head": "5ce78ef2ad22b0ff075b3ab97ce5fbf5eeeda874",
+  "prev": "6cabf6d49cadeeecf401f66b8fdaa03974ebb8b2",
+  "head": "63b4ccb35349e2ae8cf32cd8b11e22bad7493b36",
   "applied": [
     "initial-state",
     "merge-crates",
     "test-plumbing",
     "interp-mods",
-    "split-state-framework",
-    "ro-state",
-    "non-index-regions"
+    "split-state-framework"
   ],
   "unapplied": [
+    "ro-state",
+    "non-index-regions",
     "pvm-state",
     "jstz-demo"
   ],
