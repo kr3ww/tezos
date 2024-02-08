@@ -961,11 +961,12 @@ module Inner = struct
     let shards_array =
       Seq.fold_left (fun acc elt -> elt :: acc) [] shards |> Array.of_list
     in
-    let quotients_shard = Array.combine quotients shards_array in
+    (*Here we need to sort by index*)
     Array.sort
       (fun {index = shard_index_1; share = _} {index = shard_index_2; share = _} ->
         shard_index_1 - shard_index_2)
       shards_array ;
+    let quotients_shard = Array.combine quotients shards_array in
     let domain = Domain.build t.shard_length in
     let remainder_proofs =
       Array.map

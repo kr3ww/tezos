@@ -385,7 +385,7 @@ let verify_page t ~commitment ~srs_point ~domain ~root ~evaluations ~proof =
   let root_pow = Scalar.pow root (Z.of_int (Domain.length domain)) in
   (* Compute [τ^l]_2 - [w^{i * l}]_2). *)
   let commit_srs_point_minus_root_pow =
-    G2.(add srs_point (negate (mul (copy one) root_pow)))
+    G2.(add srs_point (negate (mul one root_pow)))
   in
   (* Compute [r_i(τ)]_1-c. *)
   let diff_commits = G1.(add commitment_remainder (negate commitment)) in
@@ -394,4 +394,4 @@ let verify_page t ~commitment ~srs_point ~domain ~root ~evaluations ~proof =
      [0]_1 ?= -e(c-[r_i(τ)]_1, g_2) + e(π, [τ^l]_2 - [w^{i * l}]_2)
             = e([r_i(τ)]_1-c, g_2) + e(π, [τ^l]_2 - [w^{i * l}]_2). *)
   Pairing.pairing_check
-    [(diff_commits, G2.(copy one)); (proof, commit_srs_point_minus_root_pow)]
+    [(diff_commits, G2.one); (proof, commit_srs_point_minus_root_pow)]
