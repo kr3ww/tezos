@@ -30,6 +30,7 @@ protobuf-src = "1.1.0"
 serde = { version = "1.0.144", features = ["derive", "rc"] }
 tokio = "1.28.1"
 tokio-stream = { version = "0.1.14", features = ["sync", "net"] }
+tokio-util = { version = "0.7.3", features = ["codec"] }
 tonic = { version = "0.10" }
 tonic-build = { version = "0.10" }
 thiserror = "1.0.40"

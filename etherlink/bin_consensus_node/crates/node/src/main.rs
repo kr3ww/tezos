@@ -6,7 +6,10 @@
 
 pub mod shutdown;
 
-use dsn_core::storage::ephemeral::EphemeralStorage;
+use dsn_core::{
+    network::eznet::{eznet, EznetConfig},
+    storage::ephemeral::EphemeralStorage,
+};
 use dsn_protocol::{protocol, ProtocolConfig};
 use dsn_rpc::{RpcConfig, RpcServer};
 use futures::future::try_join_all;
@@ -30,17 +33,21 @@ async fn main() {
     let shutdown = shutdown::Shutdown::default();
     let storage = EphemeralStorage::default();
 
+    let eznet_cfg = EznetConfig::default();
+    let (mut eznet_manager, _) = eznet(eznet_cfg, shutdown.subscribe());
+
     let proto_cfg = ProtocolConfig::default();
     let (mut proto_runner, proto_client) = protocol(storage, proto_cfg, shutdown.subscribe());
 
     let rpc_cfg = RpcConfig::default();
     let mut rpc_server = RpcServer::new(proto_client, rpc_cfg, shutdown.subscribe());
 
+    let eznet_handle = tokio::spawn(async move { eznet_manager.run().await });
     let proto_handle = tokio::spawn(async move { proto_runner.run().await });
     let rpc_handle = tokio::spawn(async move { rpc_server.run().await });
     let shutdown_handle = tokio::spawn(async move { shutdown.run().await });
 
-    try_join_all([proto_handle, rpc_handle, shutdown_handle])
+    try_join_all([eznet_handle, proto_handle, rpc_handle, shutdown_handle])
         .await
         .unwrap();
 }

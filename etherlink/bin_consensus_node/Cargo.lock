@@ -205,9 +205,12 @@ dependencies = [
  "async-trait",
  "bcs",
  "flashmap",
+ "futures",
  "serde",
  "thiserror",
  "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
