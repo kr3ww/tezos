@@ -10,7 +10,7 @@ use std::mem;
 
 /// Dedicated region in a [`super::Backend`]
 pub trait Region {
-    ///
+    /// Mutability marker for this region
     type Mutability;
 
     /// Type of elements in the region
@@ -211,7 +211,7 @@ impl<E: Elem, M: Manager> Cell<E, M> {
 
 /// Like [`Region<E>`] but accesses are treated as if the entire region is volatile
 pub trait VolatileRegion {
-    ///
+    /// Mutability marker for this region
     type Mutability;
 
     /// Type of elements in the volatile region
