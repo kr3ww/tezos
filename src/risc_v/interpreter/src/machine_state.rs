@@ -4,14 +4,12 @@
 
 #![deny(rustdoc::broken_intra_doc_links)]
 
-pub mod backend;
 pub mod bus;
 pub mod csregisters;
-pub mod memory_backend;
 mod mode;
 pub mod registers;
 
-use backend::{Atom, Cell};
+use crate::state_backend::{self as backend, Atom, Cell};
 use bus::{main_memory, Address, Bus};
 
 /// RISC-V hart state
@@ -26,10 +24,10 @@ pub struct HartState<M: backend::Manager> {
     pub csregisters: csregisters::CSRegisters<M>,
 
     /// Current running mode of hart
-    mode: mode::ModeCell<M>,
+    pub mode: mode::ModeCell<M>,
 
     /// Program counter
-    pc: Cell<Address, M>,
+    pub pc: Cell<Address, M>,
 }
 
 impl<M: backend::Manager> HartState<M> {
