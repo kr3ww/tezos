@@ -272,7 +272,7 @@ mod tests {
             // Assert
             let assumed_execution_gas_cost = base_fee_per_gas * execution_gas_used;
             let total_fee = updates.overall_gas_price * updates.overall_gas_used;
-            let expected_sequencer_comp = assumed_execution_gas_cost + U256::from(da_fee) * (data_size + ASSUMED_TX_ENCODED_SIZE);
+            let expected_sequencer_comp = assumed_execution_gas_cost + da_fee * (data_size + ASSUMED_TX_ENCODED_SIZE);
 
             assert!(updates.burn_amount >= flat_fee, "burn amount should cover flat fee");
             assert_eq!(updates.charge_user_amount, total_fee - assumed_execution_gas_cost, "inconsistent user charge");
