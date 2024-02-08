@@ -1,0 +1,6 @@
+Bottom: bd314e44ac6c6f77d7ab7e053a8348a186d2f7a7
+Top:    bd314e44ac6c6f77d7ab7e053a8348a186d2f7a7
+Author: Ole Krüger <ole.kruger@trili.tech>
+Date:   2024-02-08 12:18:24 +0000
+
+RISC-V: Support read-only states bound to the backend storage
