@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "47e4b2eb3730ed96080525091cbf8019d22a9347",
-  "head": "948908245cb8b7c88bf4fae00f46dcc864a25b76",
+  "prev": "d4a68740a481f5b4b18c1afddc30fabf8328dd8b",
+  "head": "6c5ae25cc2704adfbf524150ba96561c4d71ff27",
   "applied": [
     "eth-signer-script",
-    "eth-tezt-gas-int64"
+    "eth-tezt-gas-int64",
+    "eth-inputs-regen"
   ],
   "unapplied": [
     "eth-da-fee",
-    "eth-inputs-regen",
     "eth-cli-not-eth",
     "eth-vary-gas-price",
     "sdk-outbox-queue",
