@@ -30,6 +30,7 @@
   in initialisation code. (!11637)
 - Fix a bug where SELFDESTRUCT deletes contracts immediately rather than at the end of the transaction. (!11658)
 - `CallTooDeep` is treated as a simple error (not as fatal). (!11794)
+- Fix bug where CALLCODE shouldn't send the balance to the "to" address (!11907)
 
 ### Breaking changes
 
