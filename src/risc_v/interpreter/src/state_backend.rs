@@ -56,6 +56,7 @@
 //! [Locations]: Location
 
 pub mod memory_backend;
+pub mod read_write;
 
 mod layout;
 pub use layout::*;
@@ -65,6 +66,8 @@ pub use alloc::*;
 
 mod region;
 pub use region::*;
+
+use self::read_write::Mutable;
 
 /// Elements that may be stored using a [Backend]
 pub trait Elem: Copy + 'static {
@@ -163,7 +166,7 @@ impl<E: Elem, const LEN: usize> Elem for [E; LEN] {
 /// Manager of the state backend storage
 pub trait Manager {
     /// Region that has been allocated in the state storage
-    type Region<E: Elem, const LEN: usize>: Region<Elem = E>;
+    type Region<E: Elem, const LEN: usize>: Region<Elem = E, Mutability = Mutable>;
 
     /// Allocate a region in the state storage.
     fn allocate_region<E: Elem, const LEN: usize>(
@@ -172,7 +175,7 @@ pub trait Manager {
     ) -> Self::Region<E, LEN>;
 
     /// Like [`Self::Region`] but all element accesses are "volatile"
-    type VolatileRegion<E: Elem, const LEN: usize>: VolatileRegion<Elem = E>;
+    type VolatileRegion<E: Elem, const LEN: usize>: VolatileRegion<Elem = E, Mutability = Mutable>;
 
     /// Allocate a volatile region in the state storage.
     fn allocate_volatile_region<E: Elem, const LEN: usize>(
@@ -218,7 +221,7 @@ pub trait Backend: BackendManagement + Sized {
 
 #[cfg(test)]
 pub mod tests {
-    use super::*;
+    use super::{read_write::Mutable, *};
     use rand::{Fill, Rng};
     use std::{collections::VecDeque, marker::PhantomData};
 
@@ -252,6 +255,8 @@ pub mod tests {
     struct DummyRegion<E>(PhantomData<E>);
 
     impl<E: Elem> Region for DummyRegion<E> {
+        type Mutability = Mutable;
+
         type Elem = E;
 
         fn read(&self, _index: usize) -> E {
@@ -284,6 +289,8 @@ pub mod tests {
     }
 
     impl<E: Elem> VolatileRegion for DummyRegion<E> {
+        type Mutability = Mutable;
+
         type Elem = E;
 
         fn read(&self, _index: usize) -> E {
