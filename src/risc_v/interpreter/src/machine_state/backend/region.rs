@@ -168,12 +168,14 @@ impl<E: Elem, M: Manager + ?Sized> Cell<E, M> {
 }
 
 /// Like [`Region<E>`] but accesses are treated as if the entire region is volatile
-pub trait VolatileRegion<E: Elem> {
+pub trait VolatileRegion {
+    type E: Elem;
+
     /// Read an element at the given index.
-    fn read(&self, index: usize) -> E;
+    fn read(&self, index: usize) -> Self::E;
 
     /// Write an element at the given index.
-    fn write(&mut self, index: usize, value: E);
+    fn write(&mut self, index: usize, value: Self::E);
 }
 
 #[cfg(test)]

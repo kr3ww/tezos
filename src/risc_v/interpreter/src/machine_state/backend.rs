@@ -170,7 +170,7 @@ pub trait Manager {
     ) -> Self::Region<E, LEN>;
 
     /// Like [`Self::Region`] but all element accesses are "volatile"
-    type VolatileRegion<E: Elem, const LEN: usize>: VolatileRegion<E>;
+    type VolatileRegion<E: Elem, const LEN: usize>: VolatileRegion<E = E>;
 
     /// Allocate a volatile region in the state storage.
     fn allocate_volatile_region<E: Elem, const LEN: usize>(
@@ -281,7 +281,9 @@ pub mod tests {
         }
     }
 
-    impl<E: Elem> VolatileRegion<E> for DummyRegion<E> {
+    impl<E: Elem> VolatileRegion for DummyRegion<E> {
+        type E = E;
+
         fn read(&self, _index: usize) -> E {
             unimplemented!()
         }
