@@ -147,7 +147,7 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
     ) -> Result<usize, RuntimeError> {
         let (start, len) = self.read_meta(host);
 
-        if len == self.max {
+        if len >= self.max {
             return Err(RuntimeError::HostErr(Error::FullOutbox));
         }
 
@@ -201,7 +201,14 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
             let read = host.store_read_all(&next).unwrap();
 
             if host.write_output(&read).is_err() {
-                // Outbox is full
+                // Either:
+                // - outbox is full (stop flushing)
+                // - outbox message too large
+                // We return at that point too. This condition is checked by 'queue_message'
+                // and if it fails here, then a user's withdrawal could have been 'accepted'
+                // but breaks here. We choose to block the outbox at this point, and require
+                // a kernel upgrade to intervene/fix the issue. This could be relaxed in the
+                // future.
                 return num_flushed;
             };
 
