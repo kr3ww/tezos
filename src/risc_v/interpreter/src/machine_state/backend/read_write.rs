@@ -47,15 +47,3 @@ impl MutHandles for Mutable {
 
     type MutPtr<T> = *mut T;
 }
-
-// pub trait Permissioned {
-//     type Handles: Handles;
-// }
-
-// pub trait Writable: Permissioned
-// where
-//     <Self as Permissioned>::Handles: MutHandles,
-// {
-// }
-
-// impl<T: Permissioned> Writable for T where <Self as Permissioned>::Handles: MutHandles {}
