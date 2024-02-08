@@ -19,10 +19,10 @@ pub trait Layout {
     }
 
     /// Representation of the allocated regions in the state backend
-    type Allocated<M: super::Manager>;
+    type Allocated<B: super::Manager>;
 
     /// Allocate regions in the given state backend.
-    fn allocate<M: super::Manager>(manager: &mut M, placed: Self::Placed) -> Self::Allocated<M>;
+    fn allocate<B: super::Manager>(backend: &mut B, placed: Self::Placed) -> Self::Allocated<B>;
 }
 
 /// `L::Placed`
