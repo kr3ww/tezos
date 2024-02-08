@@ -71,16 +71,16 @@ impl<T> Clone for InMemoryBackend<T> {
 }
 
 impl<L: Layout> backend::BackendManagement for InMemoryBackend<L> {
-    type Manager<'backend> = SliceManager<'backend>;
+    type ManagerMut<'backend> = SliceManager<'backend>;
 }
 
 impl<L: Layout> backend::Backend for InMemoryBackend<L> {
     type Layout = L;
 
-    fn allocate(
+    fn allocate_mut(
         &mut self,
         placed: backend::PlacedOf<Self::Layout>,
-    ) -> backend::AllocatedOf<Self::Layout, Self::Manager<'_>> {
+    ) -> backend::AllocatedOf<Self::Layout, Self::ManagerMut<'_>> {
         let mut manager = SliceManager::new(self.borrow_mut());
         L::allocate(&mut manager, placed)
     }
@@ -210,13 +210,13 @@ pub mod tests {
         const SECOND: [u32; 4] = [1, 3, 3, 7];
 
         {
-            let mut instance = T::bind(backend.allocate(placed));
+            let mut instance = T::bind(backend.allocate_mut(placed));
             instance.first.write(FIRST);
             instance.second.write_all(&SECOND);
         }
 
         {
-            let instance = T::bind(backend.allocate(L::placed().into_location()));
+            let instance = T::bind(backend.allocate_mut(L::placed().into_location()));
             assert_eq!(instance.first.read(), FIRST);
             assert_eq!(instance.second.read_all(), SECOND);
         }

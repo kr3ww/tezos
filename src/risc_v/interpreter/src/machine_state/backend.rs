@@ -55,6 +55,8 @@
 //! [Layouts]: Layout
 //! [Locations]: Location
 
+mod read_write;
+
 mod layout;
 pub use layout::*;
 
@@ -190,7 +192,7 @@ pub trait Manager {
 /// State backend with manager
 pub trait BackendManagement {
     /// Backend manager
-    type Manager<'backend>: Manager;
+    type ManagerMut<'backend>: Manager;
 }
 
 /// State backend storage
@@ -202,10 +204,10 @@ pub trait Backend: BackendManagement + Sized {
     type Layout: layout::Layout;
 
     /// Allocate regions for the given layout placement.
-    fn allocate(
+    fn allocate_mut(
         &mut self,
         placed: PlacedOf<Self::Layout>,
-    ) -> AllocatedOf<Self::Layout, Self::Manager<'_>>;
+    ) -> AllocatedOf<Self::Layout, Self::ManagerMut<'_>>;
 
     /// Read bytes from the backing storage.
     fn read(&self, index: usize, buffer: &mut [u8]);
@@ -244,7 +246,7 @@ pub mod tests {
     /// Construct the manager for a given backend lifetime `'a`, a test backend
     /// factory `F` and a specific layout `L`.
     pub type ManagerFor<'a, F, L> =
-        <<F as TestBackendFactory>::Backend<L> as BackendManagement>::Manager<'a>;
+        <<F as TestBackendFactory>::Backend<L> as BackendManagement>::ManagerMut<'a>;
 
     /// Dummy region that does nothing
     struct DummyRegion;
@@ -366,8 +368,8 @@ pub mod tests {
         let locs = TraceManager::trace::<L>(L::placed().into_location());
 
         // Run the procedure against both backends.
-        f(backend1.allocate(L::placed().into_location()));
-        f(backend2.allocate(L::placed().into_location()));
+        f(backend1.allocate_mut(L::placed().into_location()));
+        f(backend2.allocate_mut(L::placed().into_location()));
 
         // Loop over the locations that have regions allocated to them.
         // If we were to compare the entire backend storage, we would also
@@ -414,8 +416,8 @@ pub mod tests {
                 use $crate::machine_state::backend::{Backend, BackendManagement, Layout};
                 let loc = <$StateLayout>::placed().into_location();
                 let new_state =
-                    $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::Manager<'_>>::bind(
-                        $backend.allocate(loc),
+                    $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::ManagerMut<'_>>::bind(
+                        $backend.allocate_mut(loc),
                     );
 
                 new_state
@@ -472,7 +474,7 @@ pub mod tests {
         let second_value: [u32; 4] = rand::random();
 
         {
-            let mut instance = Example::bind(backend.allocate(placed));
+            let mut instance = Example::bind(backend.allocate_mut(placed));
 
             instance.first.write(first_value);
             assert_eq!(instance.first.read(), first_value);
