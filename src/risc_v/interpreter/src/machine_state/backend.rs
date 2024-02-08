@@ -417,7 +417,7 @@ pub mod tests {
                 let loc = <$StateLayout>::placed().into_location();
                 let new_state =
                     $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::Manager<'_>>::bind(
-                        $backend.allocate(loc),
+                        $backend.allocate_mut(loc),
                     );
 
                 new_state
