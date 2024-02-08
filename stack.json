@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "dc678cf442cceb72f1aed742a4cc98e1e6da4e36",
-  "head": "29db447ff0b4cdd8a2783bf6dff466d4d6c891bb",
+  "prev": "231c7aa752f3c20116c51d1ed22843e5f04b7935",
+  "head": "272686116a66020cccc09fc1008e66aeed2e6fc2",
   "applied": [
     "initial-state",
     "merge-crates",
@@ -9,8 +9,7 @@
     "interp-mods",
     "split-state-framework",
     "non-index-regions",
-    "ro-state",
-    "refresh-temp"
+    "ro-state"
   ],
   "unapplied": [
     "pvm-state",
@@ -36,11 +35,8 @@
     "pvm-state": {
       "oid": "bfb689bc334d81b12b08640b3f4f947b9a416731"
     },
-    "refresh-temp": {
-      "oid": "29db447ff0b4cdd8a2783bf6dff466d4d6c891bb"
-    },
     "ro-state": {
-      "oid": "dc237fa57c636f4b3aab9c467efc715147de130e"
+      "oid": "272686116a66020cccc09fc1008e66aeed2e6fc2"
     },
     "split-state-framework": {
       "oid": "7e11030ab0bca1bd5c983967e3506bd5eb9cf1b9"
