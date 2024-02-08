@@ -1,0 +1,6 @@
+Bottom: 3cafaae84608bd47bc2810480a24504bdc062f8f
+Top:    3cafaae84608bd47bc2810480a24504bdc062f8f
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-02-08 12:57:11 +0000
+
+Tezt/Etherlink: set da fee mutliplier to zero by default
