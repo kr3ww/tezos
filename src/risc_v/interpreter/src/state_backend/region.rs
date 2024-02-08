@@ -193,10 +193,7 @@ impl<E: Elem, M: Manager + ?Sized> Cell<E, M> {
 
     /// Write the value managed by the cell.
     #[inline(always)]
-    pub fn write(&mut self, value: E)
-    where
-        <M::Region<E, 1> as Region>::Mutability: AllowsMut,
-    {
+    pub fn write(&mut self, value: E) {
         self.region.write(0, value)
     }
 }
