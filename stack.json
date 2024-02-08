@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "d09498133cf93cd3d5de556471c9689b06211c39",
-  "head": "6477ea6eb1e123d5f7a2c2bab731d5659bf921d6",
+  "prev": "8c88523075f3404108e44ce085f1fb64f0ad3ae2",
+  "head": "2aff4afb893a2979d7374ba9fa42ce7bd4c7bc2a",
   "applied": [
-    "initial-state",
-    "merge-crates",
-    "test-plumbing",
-    "pvm-state"
+    "initial-state"
   ],
   "unapplied": [
+    "merge-crates",
+    "test-plumbing",
+    "pvm-state",
     "jstz-demo"
   ],
   "hidden": [],
