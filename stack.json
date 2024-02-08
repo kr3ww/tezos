@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "06784706ddf0cb60c29b00d5a7c06339d40a9b10",
-  "head": "97a6070b96cfacd0ae6a23865113f6afc347fcbc",
-  "applied": [],
+  "prev": "f52927f6b850449723736b7c156ee46b233556b8",
+  "head": "d18df11c67bc1b81202ce0e77452e9eb352c27aa",
+  "applied": [
+    "sdk-outbox-queue"
+  ],
   "unapplied": [
     "eth-tezt-gas-int64",
     "eth-da-fee",
@@ -10,7 +12,6 @@
     "eth-inputs-regen",
     "eth-cli-not-eth",
     "eth-vary-gas-price",
-    "sdk-outbox-queue",
     "evm-fast-paths",
     "eth-store-burned",
     "tx-outbox-queue",
@@ -65,7 +66,7 @@
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
     },
     "sdk-outbox-queue": {
-      "oid": "147aec0ad37de05503b0eed5f27c038e4288d303"
+      "oid": "d18df11c67bc1b81202ce0e77452e9eb352c27aa"
     },
     "sdk-patch-tezedge": {
       "oid": "185fa5795b559802698d7943b46d9b4daa5fed6b"
