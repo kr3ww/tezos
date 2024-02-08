@@ -31,13 +31,19 @@ pub trait Region {
         Self::Mutability: AllowsMut;
 
     /// Update all elements in the region.
-    fn write_all(&mut self, value: &[Self::Elem]);
+    fn write_all(&mut self, value: &[Self::Elem])
+    where
+        Self::Mutability: AllowsMut;
 
     /// Update a subset of elements in the region starting at `index`.
-    fn write_some(&mut self, index: usize, buffer: &[Self::Elem]);
+    fn write_some(&mut self, index: usize, buffer: &[Self::Elem])
+    where
+        Self::Mutability: AllowsMut;
 
     /// Update the element in the region and return the previous value.
-    fn replace(&mut self, index: usize, value: Self::Elem) -> Self::Elem;
+    fn replace(&mut self, index: usize, value: Self::Elem) -> Self::Elem
+    where
+        Self::Mutability: AllowsMut;
 }
 
 impl<E: Elem, const LEN: usize> Region for [E; LEN] {
@@ -149,16 +155,25 @@ impl<E: Elem, T: Region<Elem = E>> Region for &mut T {
     }
 
     #[inline(always)]
-    fn write_all(&mut self, value: &[E]) {
+    fn write_all(&mut self, value: &[E])
+    where
+        Self::Mutability: AllowsMut,
+    {
         (self as &mut T).write_all(value)
     }
 
     #[inline(always)]
-    fn write_some(&mut self, index: usize, buffer: &[E]) {
+    fn write_some(&mut self, index: usize, buffer: &[E])
+    where
+        Self::Mutability: AllowsMut,
+    {
         (self as &mut T).write_some(index, buffer)
     }
 
-    fn replace(&mut self, index: usize, value: E) -> E {
+    fn replace(&mut self, index: usize, value: E) -> E
+    where
+        Self::Mutability: AllowsMut,
+    {
         (self as &mut T).replace(index, value)
     }
 }
