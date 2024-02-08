@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::state_backend::{self as backend, Layout};
+use crate::state_backend::{self as backend, read_write::Mutable, Layout};
 use std::{alloc, marker::PhantomData, mem, ptr, slice};
 
 /// In-memory state backend
@@ -153,6 +153,8 @@ pub struct VolatileRegion<'backend, E, const LEN: usize> {
 impl<'backend, E: backend::Elem, const LEN: usize> backend::VolatileRegion
     for VolatileRegion<'backend, E, LEN>
 {
+    type Mutability = Mutable;
+
     type Elem = E;
 
     #[inline(always)]
