@@ -1,16 +1,16 @@
 {
   "version": 5,
-  "prev": "c374ea648681baa524f3837fab3d045879a92bc1",
-  "head": "63b4ccb35349e2ae8cf32cd8b11e22bad7493b36",
+  "prev": "9f71378281b2690cca04b05abea38a0013b697ac",
+  "head": "cb62a8eeb8334a03eed7a2ea39ec4c81e1250c2a",
   "applied": [
     "initial-state",
     "merge-crates",
     "test-plumbing",
     "interp-mods",
-    "split-state-framework"
+    "split-state-framework",
+    "ro-state"
   ],
   "unapplied": [
-    "ro-state",
     "pvm-state",
     "jstz-demo"
   ],
@@ -32,7 +32,7 @@
       "oid": "bfb689bc334d81b12b08640b3f4f947b9a416731"
     },
     "ro-state": {
-      "oid": "080f0570d3904d4e372b5ff54b66a4b013a82a1b"
+      "oid": "cb62a8eeb8334a03eed7a2ea39ec4c81e1250c2a"
     },
     "split-state-framework": {
       "oid": "63b4ccb35349e2ae8cf32cd8b11e22bad7493b36"
