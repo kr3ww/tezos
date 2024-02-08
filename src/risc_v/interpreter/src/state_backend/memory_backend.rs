@@ -47,6 +47,18 @@ where
         // [self.layout] (u8 makes this easy). This slice is lifetime safe because of `'backend`.
         unsafe { slice::from_raw_parts_mut(self.backing_storage, self.layout.size()) }
     }
+
+    ///
+    pub fn allocate_immutable(
+        &self,
+        placed: backend::PlacedOf<<Self as backend::Backend>::Layout>,
+    ) -> backend::AllocatedOf<
+        <Self as backend::Backend>::Layout,
+        <Self as backend::BackendManagement>::Manager<'_>,
+    > {
+        let mut manager = SliceManager::new_immutable(self.borrow());
+        L::allocate(&mut manager, placed)
+    }
 }
 
 impl<T> Drop for InMemoryBackend<T> {
@@ -109,6 +121,14 @@ impl<'backend> SliceManager<'backend> {
     pub fn new(backing_storage: &'backend mut [u8]) -> Self {
         Self {
             backing_storage: backing_storage.as_mut_ptr() as usize,
+            _lifetime: PhantomData,
+        }
+    }
+
+    ///
+    pub fn new_immutable(backing_storage: &'backend [u8]) -> Self {
+        Self {
+            backing_storage: backing_storage.as_ptr() as usize,
             _lifetime: PhantomData,
         }
     }
