@@ -228,6 +228,29 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         self.hart.reset(mode);
         self.bus.reset();
     }
+
+    /// Perform one instruction.
+    pub fn step(&mut self) {
+        todo!("Step function is not implemented yet")
+    }
+
+    /// Perform multiple instructions.
+    pub fn step_many(&mut self, steps: usize) {
+        for _ in 0..steps {
+            self.step()
+        }
+    }
+
+    /// Get the current machine status.
+    pub fn status(&self) -> Status {
+        Status::Eval
+    }
+}
+
+/// Machine status
+pub enum Status {
+    /// Evaluating normally
+    Eval,
 }
 
 #[cfg(test)]
