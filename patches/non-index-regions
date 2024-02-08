@@ -1,6 +1,6 @@
 Bottom: bd314e44ac6c6f77d7ab7e053a8348a186d2f7a7
-Top:    ef5e8528c930cf3ea8b4fc73080fcfcb4501592a
+Top:    b098592d4ce7ace2441f9cefabb9b2c47e362bcd
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-08 14:55:16 +0000
+Date:   2024-02-08 15:00:15 +0000
 
 RISC-V: Remove indices from traits Region and VolatileRegion
