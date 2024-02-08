@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::machine_state::backend::{self, VolatileRegion};
+use crate::state_backend::{self as backend, read_write::Mutable, VolatileRegion};
 use std::mem;
 
 /// Configuration object for memory size
@@ -46,10 +46,10 @@ gen_memory_layout!(M4G = 4 GiB);
 // inherent associated types are unstable. Hence we must go through a dummy
 // trait.
 pub trait MainMemoryLayout: backend::Layout {
-    type Region8<M: backend::Manager>: backend::VolatileRegion<Elem = u8>;
-    type Region16<M: backend::Manager>: backend::VolatileRegion<Elem = u16>;
-    type Region32<M: backend::Manager>: backend::VolatileRegion<Elem = u32>;
-    type Region64<M: backend::Manager>: backend::VolatileRegion<Elem = u64>;
+    type Region8<M: backend::Manager>: backend::VolatileRegion<Elem = u8, Mutability = Mutable>;
+    type Region16<M: backend::Manager>: backend::VolatileRegion<Elem = u16, Mutability = Mutable>;
+    type Region32<M: backend::Manager>: backend::VolatileRegion<Elem = u32, Mutability = Mutable>;
+    type Region64<M: backend::Manager>: backend::VolatileRegion<Elem = u64, Mutability = Mutable>;
 
     const LEN8: usize;
     const LEN16: usize;

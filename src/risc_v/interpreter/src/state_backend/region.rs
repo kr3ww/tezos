@@ -2,11 +2,17 @@
 //
 // SPDX-License-Identifier: MIT
 
-use super::{AllocatedOf, Atom, Elem, Manager};
+use super::{
+    read_write::{AllowsMut, Mutable},
+    AllocatedOf, Atom, Elem, Manager,
+};
 use std::mem;
 
 /// Dedicated region in a [`super::Backend`]
 pub trait Region {
+    ///
+    type Mutability;
+
     /// Type of elements in the region
     type Elem: Elem;
 
@@ -20,7 +26,9 @@ pub trait Region {
     fn read_some(&self, offset: usize, buffer: &mut [Self::Elem]);
 
     /// Update an element in the region.
-    fn write(&mut self, index: usize, value: Self::Elem);
+    fn write(&mut self, index: usize, value: Self::Elem)
+    where
+        Self::Mutability: AllowsMut;
 
     /// Update all elements in the region.
     fn write_all(&mut self, value: &[Self::Elem]);
@@ -33,6 +41,8 @@ pub trait Region {
 }
 
 impl<E: Elem, const LEN: usize> Region for [E; LEN] {
+    type Mutability = Mutable;
+
     type Elem = E;
 
     #[inline(always)]
@@ -111,6 +121,8 @@ impl<E: Elem, const LEN: usize> Region for [E; LEN] {
 }
 
 impl<E: Elem, T: Region<Elem = E>> Region for &mut T {
+    type Mutability = T::Mutability;
+
     type Elem = E;
 
     #[inline(always)]
@@ -129,7 +141,10 @@ impl<E: Elem, T: Region<Elem = E>> Region for &mut T {
     }
 
     #[inline(always)]
-    fn write(&mut self, index: usize, value: E) {
+    fn write(&mut self, index: usize, value: E)
+    where
+        Self::Mutability: AllowsMut,
+    {
         (self as &mut T).write(index, value)
     }
 
@@ -163,7 +178,10 @@ impl<E: Elem, M: Manager + ?Sized> Cell<E, M> {
 
     /// Write the value managed by the cell.
     #[inline(always)]
-    pub fn write(&mut self, value: E) {
+    pub fn write(&mut self, value: E)
+    where
+        <M::Region<E, 1> as Region>::Mutability: AllowsMut,
+    {
         self.region.write(0, value)
     }
 }
@@ -178,6 +196,9 @@ impl<E: Elem, M: Manager> Cell<E, M> {
 
 /// Like [`Region<E>`] but accesses are treated as if the entire region is volatile
 pub trait VolatileRegion {
+    ///
+    type Mutability;
+
     /// Type of elements in the volatile region
     type Elem: Elem;
 
@@ -185,7 +206,9 @@ pub trait VolatileRegion {
     fn read(&self, index: usize) -> Self::Elem;
 
     /// Write an element at the given index.
-    fn write(&mut self, index: usize, value: Self::Elem);
+    fn write(&mut self, index: usize, value: Self::Elem)
+    where
+        Self::Mutability: AllowsMut;
 }
 
 #[cfg(test)]

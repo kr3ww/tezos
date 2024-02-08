@@ -18,31 +18,31 @@ pub struct Immutable(seal::Void);
 
 pub struct Mutable(seal::Void);
 
-pub trait Handles: seal::Seal {
+pub trait AllowsImmut: seal::Seal {
     type Ref<'a, T: 'a>;
 
     type Ptr<T>;
 }
 
-impl Handles for Immutable {
+impl AllowsImmut for Immutable {
     type Ref<'a, T: 'a> = &'a T;
 
     type Ptr<T> = *const T;
 }
 
-impl Handles for Mutable {
+impl AllowsImmut for Mutable {
     type Ref<'a, T: 'a> = &'a T;
 
     type Ptr<T> = *const T;
 }
 
-pub trait MutHandles: Handles {
+pub trait AllowsMut: AllowsImmut {
     type MutRef<'a, T: 'a>;
 
     type MutPtr<T>;
 }
 
-impl MutHandles for Mutable {
+impl AllowsMut for Mutable {
     type MutRef<'a, T: 'a> = &'a mut T;
 
     type MutPtr<T> = *mut T;
