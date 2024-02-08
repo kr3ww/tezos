@@ -203,11 +203,12 @@ impl<M: backend::Manager> HartState<M> {
     }
 
     /// Reset the hart state.
-    pub fn reset(&mut self, mode: mode::Mode) {
+    pub fn reset(&mut self, mode: mode::Mode, pc: Address) {
         self.xregisters.reset();
         self.fregisters.reset();
         self.csregisters.reset();
         self.mode.reset(mode);
+        self.pc.write(pc);
     }
 }
 
@@ -230,8 +231,8 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     }
 
     /// Reset the machine state.
-    pub fn reset(&mut self, mode: mode::Mode) {
-        self.hart.reset(mode);
+    pub fn reset(&mut self, mode: mode::Mode, pc: Address) {
+        self.hart.reset(mode, pc);
         self.bus.reset();
     }
 }
@@ -252,19 +253,23 @@ mod tests {
 
     fn test_hart_state_reset<F: TestBackendFactory>() {
         mode::Mode::iter().for_each(|mode: mode::Mode| {
-            test_determinism::<F, HartStateLayout, _>(|space| {
-                let mut hart = HartState::bind(space);
-                hart.reset(mode);
+            proptest::proptest!(|(pc: u64)| {
+                test_determinism::<F, HartStateLayout, _>(|space| {
+                    let mut hart = HartState::bind(space);
+                    hart.reset(mode, pc);
+                });
             });
         });
     }
 
     fn test_machine_state_reset<F: TestBackendFactory>() {
         mode::Mode::iter().for_each(|mode: mode::Mode| {
-            test_determinism::<F, MachineStateLayout<T1K>, _>(|space| {
-                let mut hart: MachineState<T1K, ManagerFor<'_, F, MachineStateLayout<T1K>>> =
-                    MachineState::bind(space);
-                hart.reset(mode);
+            proptest::proptest!(|(pc: u64)| {
+                test_determinism::<F, MachineStateLayout<T1K>, _>(|space| {
+                    let mut hart: MachineState<T1K, ManagerFor<'_, F, MachineStateLayout<T1K>>> =
+                        MachineState::bind(space);
+                    hart.reset(mode, pc);
+                });
             });
         });
     }
