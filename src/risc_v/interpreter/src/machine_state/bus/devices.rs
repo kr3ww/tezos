@@ -6,7 +6,10 @@
 //! to devices.
 
 use super::Addressable;
-use crate::machine_state::backend::{self, Region};
+use crate::{
+    machine_state::backend::{self, Region},
+    state_backend::read_write::AllowsMut,
+};
 
 /// Length of the devices address space
 pub const DEVICES_ADDRESS_SPACE_LENGTH: u64 = 1024 * 1024 * 1024;
@@ -29,7 +32,12 @@ impl<M: backend::Manager> Devices<M> {
             _placeholder: space,
         }
     }
+}
 
+impl<M: backend::Manager> Devices<M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Reset the devices state.
     pub fn reset(&mut self) {
         self._placeholder.write(0, 0);
@@ -37,11 +45,16 @@ impl<M: backend::Manager> Devices<M> {
 }
 
 impl<E: backend::Elem, M: backend::Manager> Addressable<E> for Devices<M> {
+    type Mutability = M::Mutability;
+
     fn read(&self, _addr: super::Address) -> Result<E, super::OutOfBounds> {
         Err(super::OutOfBounds)
     }
 
-    fn write(&mut self, _addr: super::Address, _value: E) -> Result<(), super::OutOfBounds> {
+    fn write(&mut self, _addr: super::Address, _value: E) -> Result<(), super::OutOfBounds>
+    where
+        Self::Mutability: AllowsMut,
+    {
         Err(super::OutOfBounds)
     }
 }

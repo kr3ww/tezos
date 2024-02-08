@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::state_backend::{self as backend, Layout};
+use crate::state_backend::{self as backend, read_write::Mutable, Layout};
 use std::{alloc, marker::PhantomData, mem, ptr, slice};
 
 /// In-memory state backend
@@ -71,7 +71,7 @@ impl<T> Clone for InMemoryBackend<T> {
 }
 
 impl<L: Layout> backend::BackendManagement for InMemoryBackend<L> {
-    type Manager<'backend> = SliceManager<'backend>;
+    type Manager<'backend> = SliceManager<'backend, Mutable>;
 }
 
 impl<L: Layout> backend::Backend for InMemoryBackend<L> {
@@ -99,12 +99,12 @@ impl<L: Layout> backend::Backend for InMemoryBackend<L> {
 }
 
 /// Manager for in-memory backing storage
-pub struct SliceManager<'backend> {
+pub struct SliceManager<'backend, Mutability> {
     backing_storage: usize,
-    _lifetime: PhantomData<&'backend mut [u8]>,
+    _lifetime: PhantomData<(&'backend mut [u8], Mutability)>,
 }
 
-impl<'backend> SliceManager<'backend> {
+impl<'backend, Mutability> SliceManager<'backend, Mutability> {
     /// Manage the given slice.
     pub fn new(backing_storage: &'backend mut [u8]) -> Self {
         Self {
@@ -114,7 +114,9 @@ impl<'backend> SliceManager<'backend> {
     }
 }
 
-impl<'backend> backend::Manager for SliceManager<'backend> {
+impl<'backend> backend::Manager for SliceManager<'backend, Mutable> {
+    type Mutability = Mutable;
+
     type Region<E: backend::Elem, const LEN: usize> = &'backend mut [E; LEN];
 
     fn allocate_region<E: backend::Elem, const LEN: usize>(
@@ -153,6 +155,8 @@ pub struct VolatileRegion<'backend, E, const LEN: usize> {
 impl<'backend, E: backend::Elem, const LEN: usize> backend::VolatileRegion
     for VolatileRegion<'backend, E, LEN>
 {
+    type Mutability = Mutable;
+
     type Elem = E;
 
     #[inline(always)]

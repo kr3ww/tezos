@@ -9,7 +9,7 @@ pub mod csregisters;
 mod mode;
 pub mod registers;
 
-use crate::state_backend::{self as backend, Atom, Cell};
+use crate::state_backend::{self as backend, read_write::AllowsMut, Atom, Cell};
 use bus::{main_memory, Address, Bus};
 
 /// RISC-V hart state
@@ -30,7 +30,10 @@ pub struct HartState<M: backend::Manager> {
     pub pc: Cell<Address, M>,
 }
 
-impl<M: backend::Manager> HartState<M> {
+impl<M: backend::Manager> HartState<M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Execute a CSRRW instruction.
     #[inline(always)]
     pub fn csrrw(
@@ -198,7 +201,12 @@ impl<M: backend::Manager> HartState<M> {
             pc: Cell::bind(space.4),
         }
     }
+}
 
+impl<M: backend::Manager> HartState<M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Reset the hart state.
     pub fn reset(&mut self, mode: mode::Mode, pc: Address) {
         self.xregisters.reset();
@@ -226,7 +234,12 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             bus: Bus::bind(space.1),
         }
     }
+}
 
+impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
+where
+    M::Mutability: AllowsMut,
+{
     /// Reset the machine state.
     pub fn reset(&mut self, mode: mode::Mode, pc: Address) {
         self.hart.reset(mode, pc);
