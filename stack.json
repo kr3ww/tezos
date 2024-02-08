@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "7964c94cd48c8790f38ccc5e40785fa8242f484d",
-  "head": "709f66e93cbd132ec59751997c81dffc4d41bf09",
+  "prev": "87e898add600d0374cc8f73e67e7ce9aec036cd8",
+  "head": "38698940a9d170db315ea8a259692fa50273187a",
   "applied": [
     "initial-state",
     "merge-crates",
@@ -36,7 +36,7 @@
       "oid": "bfb689bc334d81b12b08640b3f4f947b9a416731"
     },
     "ro-state": {
-      "oid": "709f66e93cbd132ec59751997c81dffc4d41bf09"
+      "oid": "38698940a9d170db315ea8a259692fa50273187a"
     },
     "split-state-framework": {
       "oid": "63b4ccb35349e2ae8cf32cd8b11e22bad7493b36"
