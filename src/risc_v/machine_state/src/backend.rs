@@ -218,7 +218,7 @@ pub trait Backend: BackendManagement + Sized {
 pub mod tests {
     use super::*;
     use crate::{bus, interpreter, mode, registers};
-    use rand::Fill;
+    use rand::{Fill, Rng};
     use std::collections::VecDeque;
 
     /// Fill the backend with random data.
@@ -345,13 +345,22 @@ pub mod tests {
         randomise_backend(&mut backend1);
 
         let mut backend2 = F::new::<L>();
-        randomise_backend(&mut backend2);
 
         // Ensure both backends start off sufficiently different.
         let data1 = read_backend(&backend1);
-        while data1 == read_backend(&backend2) {
-            randomise_backend(&mut backend2);
+        let mut data2 = vec![0; data1.len()];
+
+        let mut rng = rand::thread_rng();
+        for (offset, val) in data1.iter().copied().enumerate() {
+            data2[offset] = loop {
+                let select: u8 = rng.gen();
+                if val != select {
+                    break select;
+                }
+            };
         }
+
+        backend2.write(0, &data2);
 
         // Trace the location allocation process in order to find where in the
         // backend storage we have placed regions.
