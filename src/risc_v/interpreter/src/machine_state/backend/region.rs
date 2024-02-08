@@ -6,30 +6,34 @@ use super::{Elem, Manager};
 use std::mem;
 
 /// Dedicated region in a [`super::Backend`]
-pub trait Region<E: Elem> {
+pub trait Region {
+    type E: Elem;
+
     /// Read an element in the region.
-    fn read(&self, index: usize) -> E;
+    fn read(&self, index: usize) -> Self::E;
 
     /// Read all elements in the region.
-    fn read_all(&self) -> Vec<E>;
+    fn read_all(&self) -> Vec<Self::E>;
 
     /// Read `buffer.len()` elements from the region, starting at `offset`.
-    fn read_some(&self, offset: usize, buffer: &mut [E]);
+    fn read_some(&self, offset: usize, buffer: &mut [Self::E]);
 
     /// Update an element in the region.
-    fn write(&mut self, index: usize, value: E);
+    fn write(&mut self, index: usize, value: Self::E);
 
     /// Update all elements in the region.
-    fn write_all(&mut self, value: &[E]);
+    fn write_all(&mut self, value: &[Self::E]);
 
     /// Update a subset of elements in the region starting at `index`.
-    fn write_some(&mut self, index: usize, buffer: &[E]);
+    fn write_some(&mut self, index: usize, buffer: &[Self::E]);
 
     /// Update the element in the region and return the previous value.
-    fn replace(&mut self, index: usize, value: E) -> E;
+    fn replace(&mut self, index: usize, value: Self::E) -> Self::E;
 }
 
-impl<E: Elem, const LEN: usize> Region<E> for [E; LEN] {
+impl<E: Elem, const LEN: usize> Region for [E; LEN] {
+    type E = E;
+
     #[inline(always)]
     fn read(&self, index: usize) -> E {
         E::from_stored(&self[index])
@@ -105,7 +109,9 @@ impl<E: Elem, const LEN: usize> Region<E> for [E; LEN] {
     }
 }
 
-impl<E: Elem, T: Region<E>> Region<E> for &mut T {
+impl<E: Elem, T: Region<E = E>> Region for &mut T {
+    type E = E;
+
     #[inline(always)]
     fn read(&self, index: usize) -> E {
         (self as &T).read(index)
