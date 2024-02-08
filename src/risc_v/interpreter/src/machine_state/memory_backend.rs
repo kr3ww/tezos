@@ -153,7 +153,7 @@ pub struct VolatileRegion<'backend, E, const LEN: usize> {
 impl<'backend, E: backend::Elem, const LEN: usize> backend::VolatileRegion
     for VolatileRegion<'backend, E, LEN>
 {
-    type E = E;
+    type Elem = E;
 
     #[inline(always)]
     fn read(&self, index: usize) -> E {

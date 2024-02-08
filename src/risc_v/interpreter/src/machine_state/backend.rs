@@ -161,7 +161,7 @@ impl<E: Elem, const LEN: usize> Elem for [E; LEN] {
 /// Manager of the state backend storage
 pub trait Manager {
     /// Region that has been allocated in the state storage
-    type Region<E: Elem, const LEN: usize>: Region<E = E>;
+    type Region<E: Elem, const LEN: usize>: Region<Elem = E>;
 
     /// Allocate a region in the state storage.
     fn allocate_region<E: Elem, const LEN: usize>(
@@ -170,7 +170,7 @@ pub trait Manager {
     ) -> Self::Region<E, LEN>;
 
     /// Like [`Self::Region`] but all element accesses are "volatile"
-    type VolatileRegion<E: Elem, const LEN: usize>: VolatileRegion<E = E>;
+    type VolatileRegion<E: Elem, const LEN: usize>: VolatileRegion<Elem = E>;
 
     /// Allocate a volatile region in the state storage.
     fn allocate_volatile_region<E: Elem, const LEN: usize>(
@@ -250,7 +250,7 @@ pub mod tests {
     struct DummyRegion<E>(PhantomData<E>);
 
     impl<E: Elem> Region for DummyRegion<E> {
-        type E = E;
+        type Elem = E;
 
         fn read(&self, _index: usize) -> E {
             unimplemented!()
@@ -282,7 +282,7 @@ pub mod tests {
     }
 
     impl<E: Elem> VolatileRegion for DummyRegion<E> {
-        type E = E;
+        type Elem = E;
 
         fn read(&self, _index: usize) -> E {
             unimplemented!()
