@@ -363,7 +363,7 @@ pub mod tests {
 
         // Loop over the locations that have regions allocated to them.
         // If we were to compare the entire backend storage, we would also
-        // include regions that the states can't write to (e.g. padding in from
+        // include regions that the states can't write to (e.g. padding in front
         // of alignment).
         for (offset, size) in locs {
             let mut buffer1 = vec![0u8; size];
