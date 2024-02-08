@@ -57,6 +57,7 @@ impl FlatState {
 
     /// Retrieve the machine state.
     pub fn status(&mut self) -> machine_state::Status {
+        // XXX: Self is bound mutably.
         let state = self.bind_mut();
         state.status()
     }
