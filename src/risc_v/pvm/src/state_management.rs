@@ -43,16 +43,9 @@ impl FlatState {
         machine_state::MachineState::bind(space)
     }
 
-    /// Instantiate the machine state interface.
-    pub fn bind(&self) -> machine_state::MachineState<MemoryLayout, SliceManager<'_>> {
-        let locations = MachineStateLayout::placed().into_location();
-        let space = self.storage.allocate_immutable(locations);
-        machine_state::MachineState::bind(space)
-    }
-
     /// Perform one step on the machine state.
     pub fn step(&mut self) {
-        let mut state = self.bind();
+        let mut state = self.bind_mut();
         state.step()
     }
 
@@ -63,8 +56,8 @@ impl FlatState {
     }
 
     /// Retrieve the machine state.
-    pub fn status(&self) -> machine_state::Status {
-        let state = self.bind();
+    pub fn status(&mut self) -> machine_state::Status {
+        let state = self.bind_mut();
         state.status()
     }
 }
