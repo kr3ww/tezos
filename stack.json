@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "8d97a880cb632238c7b29409b7a0897d8b4a11ab",
-  "head": "c7ad8b38861dc5616c49344e76827b2c75462843",
-  "applied": [],
-  "unapplied": [
+  "prev": "6332bf9c45b3a64aca9551952c43aefa2e0d1c3b",
+  "head": "9f2ae803333eb49a0d1fbd7e4e63bdcf0ad229ed",
+  "applied": [
     "test-plumbing",
     "split-state-framework",
     "non-index-regions",
-    "unaligned-ptrs",
+    "unaligned-ptrs"
+  ],
+  "unapplied": [
     "pvm-state",
     "jstz-demo"
   ],
@@ -17,19 +18,19 @@
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "non-index-regions": {
-      "oid": "de0ed86ca65032b09d84a6bba63f81173a2e8a30"
+      "oid": "712eafefbcf83292a31dde24bfaf4172b59219ce"
     },
     "pvm-state": {
       "oid": "50767cd657607055c0d0deac2aabb0e748241d7d"
     },
     "split-state-framework": {
-      "oid": "c731b0b6b30daa5091927fa33aec84cdb3fc11ee"
+      "oid": "66f94a379b618ce9c59d4aa5fdb5b896d24d75fd"
     },
     "test-plumbing": {
-      "oid": "476e4d0ebe8617964ad34a9f16f24a2c7cdc3c5b"
+      "oid": "3802c6d6a6c9e0966d476103d2a7a7a73db7b051"
     },
     "unaligned-ptrs": {
-      "oid": "3aaf6af637993413bb45d4ce662170bc66127f7f"
+      "oid": "9f2ae803333eb49a0d1fbd7e4e63bdcf0ad229ed"
     }
   }
 }
