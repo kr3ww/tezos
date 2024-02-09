@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "0fd6ae2af08c9213c95d599f5091c38d2ee9900f",
-  "head": "5ac38dfd934c75239046d30a9934f46ae23886aa",
-  "applied": [],
+  "prev": "910df4d36aa43e4e200e6253151664debeda2f7d",
+  "head": "737eda425365ecb26872345b1e97c802b48dca08",
+  "applied": [
+    "eth-da-fee"
+  ],
   "unapplied": [
     "sdk-outbox-queue",
-    "eth-da-fee",
     "eth-signer-script",
     "eth-inputs-regen",
     "eth-cli-not-eth",
@@ -28,7 +29,7 @@
       "oid": "10361d4ac9dcd112bbded66466d590e4c502e31f"
     },
     "eth-da-fee": {
-      "oid": "2a7c5aa13916c39bd18d770606093d275db33cdc"
+      "oid": "737eda425365ecb26872345b1e97c802b48dca08"
     },
     "eth-inputs-regen": {
       "oid": "a7adfd802055ba7eba31973cb3fea4478221e850"
