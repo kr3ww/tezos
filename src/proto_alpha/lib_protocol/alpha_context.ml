@@ -728,6 +728,8 @@ module Unstake_requests = struct
           {delegate; requests}
       in
       return {delegate; requests}
+
+    include Unstake_requests_storage.For_RPC
   end
 end
 
