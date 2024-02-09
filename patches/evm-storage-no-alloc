@@ -1,6 +1,0 @@
-Bottom: 3a0ddaf8cc7674655d9ee26f12f218afaf79f642
-Top:    3a0ddaf8cc7674655d9ee26f12f218afaf79f642
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-01-16 14:45:15 +0000
-
-Kernel/EVM: remove unneeded allocs from storage

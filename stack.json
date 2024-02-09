@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "prev": "924890bd124e717ed080ae1ab8cbc993db440e5d",
+  "prev": "cbec9fd10ee144cd235b667fcc2d04e0ef91ab85",
   "head": "5ac38dfd934c75239046d30a9934f46ae23886aa",
   "applied": [],
   "unapplied": [
@@ -10,15 +10,12 @@
     "eth-signer-script",
     "eth-inputs-regen",
     "eth-cli-not-eth",
-    "eth-vary-gas-price",
     "evm-fast-paths",
     "eth-store-burned",
     "tx-outbox-queue",
     "sdk-installer-large-values",
     "eth-tx-inbox-size",
-    "evm-storage-no-alloc",
     "eth-cli",
-    "sdk-patch-tezedge",
     "tx-kernel-rm-sig-hash",
     "sdk-path-not-found",
     "sdk-mock-debug"
@@ -49,14 +46,8 @@
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
     },
-    "eth-vary-gas-price": {
-      "oid": "96d8a51aeb6bdd7287b71d17f8a294fb376b7da2"
-    },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "evm-storage-no-alloc": {
-      "oid": "ca875241cc12eae40204d39ec3c8efb97bafb87e"
     },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"
@@ -66,9 +57,6 @@
     },
     "sdk-outbox-queue": {
       "oid": "8831fb67b8b916bd1316c4e924455729a37e912f"
-    },
-    "sdk-patch-tezedge": {
-      "oid": "185fa5795b559802698d7943b46d9b4daa5fed6b"
     },
     "sdk-path-not-found": {
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"

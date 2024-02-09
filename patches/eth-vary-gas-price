@@ -1,6 +1,0 @@
-Bottom: 35342cb132ab8305f89ef4eaa0d1828f5881244c
-Top:    35342cb132ab8305f89ef4eaa0d1828f5881244c
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-02-06 15:24:46 +0000
-
-Kernel/EVM: vary gas price with usage
