@@ -41,9 +41,6 @@ type prepared_finalize_unstake = {
   unfinalizable : stored_requests;
 }
 
-val prepared_finalize_unstake_encoding :
-  prepared_finalize_unstake Data_encoding.encoding
-
 (** [prepare_finalize_unstake ctxt ~for_next_cycle_use_only_after_slashing contract]
     preprocesses a [finalize_unstake] for [contract]. It returns a
     list of transfers [(d, c, a)] to do from delegate's [d] unstaked frozen
@@ -86,15 +83,6 @@ val add :
 
 (** Slow functions only used for RPCs *)
 module For_RPC : sig
-  (** Apply current slash history to unfinalizable unstake requests.
-      [prepare_finalize_unstake] does not compute this value because it is never
-      used internally. However, we need to apply slashes anyways when trying to
-      compute the accurate balance of a staker *)
-  val apply_slash_to_unstaked_unfinalizable :
-    Raw_context.t ->
-    stored_requests ->
-    (Cycle_repr.t * Tez_repr.t) list tzresult Lwt.t
-
   type finalizable_requests_wps
 
   type unfinalizable_requests_wps
