@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "cbec9fd10ee144cd235b667fcc2d04e0ef91ab85",
-  "head": "5ac38dfd934c75239046d30a9934f46ae23886aa",
-  "applied": [],
+  "prev": "609cde1b9e2fcaf48008abda19846fc650d17186",
+  "head": "651566668ddb468a468b6e818ce90d6e735888d5",
+  "applied": [
+    "eth-tezt-gas-int64"
+  ],
   "unapplied": [
     "sdk-outbox-queue",
-    "eth-tezt-gas-int64",
     "eth-da-fee",
     "eth-signer-script",
     "eth-inputs-regen",
@@ -41,7 +42,7 @@
       "oid": "5443974fbf46c1d4e045f8738b9906bd7cdcf414"
     },
     "eth-tezt-gas-int64": {
-      "oid": "54465825b092572737280ea04d8837a097b51e02"
+      "oid": "651566668ddb468a468b6e818ce90d6e735888d5"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
