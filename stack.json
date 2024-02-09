@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "0034ecb015a03b1805f4eea5a5a5eb012b409e79",
-  "head": "ef062c0ac3f5bb1fe6a1a6740a235caf88c923bc",
-  "applied": [
-    "eth-cli-not-eth"
-  ],
+  "prev": "e7db4748f26759d16734dc47fa758bde2e695ace",
+  "head": "5ac38dfd934c75239046d30a9934f46ae23886aa",
+  "applied": [],
   "unapplied": [
     "sdk-outbox-queue",
     "eth-signer-script",
@@ -23,9 +21,6 @@
   "patches": {
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
-    },
-    "eth-cli-not-eth": {
-      "oid": "ef062c0ac3f5bb1fe6a1a6740a235caf88c923bc"
     },
     "eth-inputs-regen": {
       "oid": "a7adfd802055ba7eba31973cb3fea4478221e850"
