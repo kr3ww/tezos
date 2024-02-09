@@ -200,6 +200,9 @@ pub trait VolatileRegion {
 
 /// Dynamic region
 pub trait DynRegion {
+    /// Number of bytes in the region
+    const LEN: usize;
+
     /// Read an element in the region. [address] is in bytes.
     fn read<E: Elem>(&self, address: usize) -> E;
 
@@ -208,6 +211,8 @@ pub trait DynRegion {
 }
 
 impl<T, const LEN: usize> DynRegion for [T; LEN] {
+    const LEN: usize = mem::size_of::<T>() * LEN;
+
     fn read<E: Elem>(&self, address: usize) -> E {
         assert!(address + mem::size_of::<E>() <= LEN);
         unsafe {
@@ -228,6 +233,18 @@ impl<T, const LEN: usize> DynRegion for [T; LEN] {
                 .cast::<E>()
                 .write_unaligned(value)
         }
+    }
+}
+
+impl<T: DynRegion> DynRegion for &mut T {
+    const LEN: usize = T::LEN;
+
+    fn read<E: Elem>(&self, address: usize) -> E {
+        (self as &T).read(address)
+    }
+
+    fn write<E: Elem>(&mut self, address: usize, value: E) {
+        (self as &mut T).write(address, value)
     }
 }
 

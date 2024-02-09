@@ -180,6 +180,15 @@ pub trait Manager {
         loc: Volatile<Location<[E; LEN]>>,
     ) -> Self::VolatileRegion<E, LEN>;
 
+    /// Dynamic region that has been allocated in the state storage
+    type DynRegion<const LEN: usize>: DynRegion;
+
+    ///
+    fn allocate_dyn_region<const LEN: usize>(
+        &mut self,
+        loc: Location<[u8; LEN]>,
+    ) -> Self::DynRegion<LEN>;
+
     /// Allocate a cell in the state storage.
     #[inline]
     fn allocate_cell<E: Elem>(&mut self, loc: Location<E>) -> Cell<E, Self> {
@@ -299,6 +308,18 @@ pub mod tests {
         }
     }
 
+    impl DynRegion for DummyRegion<u8> {
+        const LEN: usize = 0;
+
+        fn read<E: Elem>(&self, _address: usize) -> E {
+            unimplemented!()
+        }
+
+        fn write<E: Elem>(&mut self, _address: usize, _value: E) {
+            unimplemented!()
+        }
+    }
+
     /// A tracing [Manager] that only keeps track of a layout's locations.
     struct TraceManager {
         pub regions: VecDeque<(usize, usize)>,
@@ -334,6 +355,15 @@ pub mod tests {
         ) -> Self::VolatileRegion<E, LEN> {
             self.regions.push_back((loc.offset(), loc.size()));
             DummyRegion(PhantomData)
+        }
+
+        type DynRegion<const LEN: usize> = DummyRegion<u8>;
+
+        fn allocate_dyn_region<const LEN: usize>(
+            &mut self,
+            loc: Location<[u8; LEN]>,
+        ) -> Self::DynRegion<LEN> {
+            self.allocate_region::<u8, LEN>(loc)
         }
 
         fn allocate_cell<E: Elem>(&mut self, loc: Location<E>) -> Cell<E, Self> {
