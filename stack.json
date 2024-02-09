@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "5e236e8e9cc8f992b3ba380312275e9aa357cb8d",
-  "head": "5ac38dfd934c75239046d30a9934f46ae23886aa",
-  "applied": [],
+  "prev": "e05bf88bcc924831cdf7e0ff90cc03c243612f20",
+  "head": "cd95563b67be442a2b973a07f7dcdc880a348dd2",
+  "applied": [
+    "eth-disable-flat-da-fee"
+  ],
   "unapplied": [
     "eth-inputs-regen",
     "sdk-outbox-queue",
@@ -21,6 +23,9 @@
   "patches": {
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
+    },
+    "eth-disable-flat-da-fee": {
+      "oid": "cd95563b67be442a2b973a07f7dcdc880a348dd2"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
