@@ -188,6 +188,9 @@ pub trait VolatileRegion {
     /// Type of elements in the volatile region
     type Elem: Elem;
 
+    /// Number of elements in the region
+    const LEN: usize;
+
     /// Read an element at the given index.
     fn read(&self, index: usize) -> Self::Elem;
 

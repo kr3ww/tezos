@@ -155,6 +155,8 @@ impl<'backend, E: backend::Elem, const LEN: usize> backend::VolatileRegion
 {
     type Elem = E;
 
+    const LEN: usize = LEN;
+
     #[inline(always)]
     fn read(&self, index: usize) -> E {
         // Make sure the access is within bounds.
