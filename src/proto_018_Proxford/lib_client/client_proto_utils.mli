@@ -28,6 +28,7 @@ val sign_message :
   src_sk:Client_keys.sk_uri ->
   block:Block_hash.t ->
   message:string ->
+  timeout:int option ->
   Signature.t tzresult Lwt.t
 
 val check_message :

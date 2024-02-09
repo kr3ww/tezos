@@ -1067,3 +1067,11 @@ let fee_parameter_args =
           force_low_fee_arg
           fee_cap_arg
           burn_cap_arg))
+
+let timeout_arg =
+  Tezos_clic.(
+    arg
+      ~long:"timeout"
+      ~placeholder:"timeout"
+      ~doc:"timeout for signing"
+      int_parameter)

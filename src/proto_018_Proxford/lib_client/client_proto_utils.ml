@@ -36,13 +36,18 @@ let to_json_and_bytes branch message =
   ( Data_encoding.Json.construct encoding op,
     Data_encoding.Binary.to_bytes_exn encoding op )
 
-let sign_message (cctxt : #full) ~src_sk ~block ~message =
+let sign_message (cctxt : #full) ~src_sk ~block ~message ~timeout =
   let open Lwt_result_syntax in
   let json, bytes = to_json_and_bytes block message in
   let*! () =
     cctxt#message "signed content: @[%a@]" Data_encoding.Json.pp json
   in
-  Client_keys.sign cctxt ~watermark:Signature.Generic_operation src_sk bytes
+  Client_keys.sign
+    ?timeout
+    cctxt
+    ~watermark:Signature.Generic_operation
+    src_sk
+    bytes
 
 let check_message (cctxt : #full) ~block ~key_locator ~quiet ~message ~signature
     =
