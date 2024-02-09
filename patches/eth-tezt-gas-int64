@@ -1,8 +1,0 @@
-Bottom: c83a50eb6046dbb52c605299dccc8b5ef994eb6e
-Top:    c83a50eb6046dbb52c605299dccc8b5ef994eb6e
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-02-09 12:57:47 +0000
-
-Tezt/Etherlink: use int64 rather than int32 for gasUsed
-
-Due to introduction of DA fee, gas used now can be above int32::max

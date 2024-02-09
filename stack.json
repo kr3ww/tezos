@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "609cde1b9e2fcaf48008abda19846fc650d17186",
-  "head": "651566668ddb468a468b6e818ce90d6e735888d5",
-  "applied": [
-    "eth-tezt-gas-int64"
-  ],
+  "prev": "0fd6ae2af08c9213c95d599f5091c38d2ee9900f",
+  "head": "5ac38dfd934c75239046d30a9934f46ae23886aa",
+  "applied": [],
   "unapplied": [
     "sdk-outbox-queue",
     "eth-da-fee",
@@ -40,9 +38,6 @@
     },
     "eth-store-burned": {
       "oid": "5443974fbf46c1d4e045f8738b9906bd7cdcf414"
-    },
-    "eth-tezt-gas-int64": {
-      "oid": "651566668ddb468a468b6e818ce90d6e735888d5"
     },
     "eth-tx-inbox-size": {
       "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
