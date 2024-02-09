@@ -1,12 +1,13 @@
 {
   "version": 5,
-  "prev": "e7db4748f26759d16734dc47fa758bde2e695ace",
-  "head": "5ac38dfd934c75239046d30a9934f46ae23886aa",
-  "applied": [],
+  "prev": "2a83d6a7b336f397bdeb181f65333996b09f660b",
+  "head": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b",
+  "applied": [
+    "eth-inputs-regen"
+  ],
   "unapplied": [
     "sdk-outbox-queue",
     "eth-signer-script",
-    "eth-inputs-regen",
     "evm-fast-paths",
     "eth-store-burned",
     "tx-outbox-queue",
@@ -23,7 +24,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-inputs-regen": {
-      "oid": "a7adfd802055ba7eba31973cb3fea4478221e850"
+      "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-signer-script": {
       "oid": "e11f227f4e8510c79276f043cad5655cc4360957"
