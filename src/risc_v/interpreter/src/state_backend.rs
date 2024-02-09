@@ -183,7 +183,7 @@ pub trait Manager {
     /// Dynamic region that has been allocated in the state storage
     type DynRegion<const LEN: usize>: DynRegion;
 
-    ///
+    /// Allocate a dynamic region in the state storage.
     fn allocate_dyn_region<const LEN: usize>(
         &mut self,
         loc: Location<[u8; LEN]>,
