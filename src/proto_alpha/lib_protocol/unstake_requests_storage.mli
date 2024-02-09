@@ -94,4 +94,40 @@ module For_RPC : sig
     Raw_context.t ->
     stored_requests ->
     (Cycle_repr.t * Tez_repr.t) list tzresult Lwt.t
+
+  type finalizable_requests_wps
+
+  type unfinalizable_requests_wps
+
+  val finalizable_requests_wps_encoding :
+    finalizable_requests_wps Data_encoding.t
+
+  val unfinalizable_requests_wps_encoding :
+    unfinalizable_requests_wps Data_encoding.t
+
+  type unstake_requests = {
+    finalizable_requests_wps : finalizable_requests_wps;
+    unfinalizable_requests_wps : unfinalizable_requests_wps;
+  }
+
+  val extend_stored_requests_with_pending_slash :
+    Raw_context.t ->
+    delegate:Signature.public_key_hash ->
+    requests:(Cycle_repr.t * Tez_repr.t) list ->
+    unfinalizable_requests_wps tzresult Lwt.t
+
+  val unstake_requests_encoding : unstake_requests Data_encoding.t
+
+  val get_unstake_requests_opt :
+    Raw_context.t -> Contract_repr.t -> unstake_requests option tzresult Lwt.t
+
+  type unstake_requests_sum = {
+    unfinalizable_pending_slash : bool;
+    unfinalizable_requests_sum : Tez_repr.t;
+    finalizable_pending_slash : bool;
+    finalizable_requests_sum : Tez_repr.t;
+  }
+
+  val sum_of_unstake_requests :
+    unstake_requests -> unstake_requests_sum tzresult Lwt.t
 end

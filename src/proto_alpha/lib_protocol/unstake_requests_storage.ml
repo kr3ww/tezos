@@ -261,4 +261,244 @@ module For_RPC = struct
         in
         return (request_cycle, new_amount))
       requests
+
+  type finalizable_request_wps = {
+    fr_delegate : Signature.Public_key_hash.t;
+    fr_cycle : Cycle_repr.t;
+    fr_amount : Tez_repr.t;
+    fr_pending_slash : bool;
+  }
+
+  type finalizable_requests_wps = finalizable_request_wps list
+
+  type unfinalizable_request_wps = {
+    ur_cycle : Cycle_repr.t;
+    ur_amount : Tez_repr.t;
+    ur_pending_slash : bool;
+  }
+
+  type unfinalizable_requests_wps = {
+    delegate : Signature.Public_key_hash.t;
+    u_requests : unfinalizable_request_wps list;
+  }
+
+  let finalizable_request_wps_encoding : finalizable_request_wps Data_encoding.t
+      =
+    let open Data_encoding in
+    conv
+      (fun {fr_delegate; fr_cycle; fr_amount; fr_pending_slash} ->
+        (fr_delegate, fr_cycle, fr_amount, fr_pending_slash))
+      (fun (fr_delegate, fr_cycle, fr_amount, fr_pending_slash) ->
+        {fr_delegate; fr_cycle; fr_amount; fr_pending_slash})
+      (obj4
+         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "cycle" Cycle_repr.encoding)
+         (req "amount" Tez_repr.encoding)
+         (req "pending_slash" bool))
+
+  let unfinalizable_request_wps_encoding :
+      unfinalizable_request_wps Data_encoding.t =
+    let open Data_encoding in
+    let encoding =
+      obj3
+        (req "cycle" Cycle_repr.encoding)
+        (req "amount" Tez_repr.encoding)
+        (req "pending_slash" bool)
+    in
+    conv
+      (fun {ur_cycle; ur_amount; ur_pending_slash} ->
+        (ur_cycle, ur_amount, ur_pending_slash))
+      (fun (ur_cycle, ur_amount, ur_pending_slash) ->
+        {ur_cycle; ur_amount; ur_pending_slash})
+      encoding
+
+  let finalizable_requests_wps_encoding :
+      finalizable_requests_wps Data_encoding.t =
+    Data_encoding.list finalizable_request_wps_encoding
+
+  let unfinalizable_requests_wps_encoding :
+      unfinalizable_requests_wps Data_encoding.t =
+    let open Data_encoding in
+    conv
+      (fun {delegate; u_requests} -> (delegate, u_requests))
+      (fun (delegate, u_requests) -> {delegate; u_requests})
+      (obj2
+         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "requests" (list unfinalizable_request_wps_encoding)))
+
+  type unstake_requests = {
+    finalizable_requests_wps : finalizable_requests_wps;
+    unfinalizable_requests_wps : unfinalizable_requests_wps;
+  }
+
+  let unstake_requests_encoding : unstake_requests Data_encoding.t =
+    let open Data_encoding in
+    conv
+      (fun {finalizable_requests_wps; unfinalizable_requests_wps} ->
+        (finalizable_requests_wps, unfinalizable_requests_wps))
+      (fun (finalizable_requests_wps, unfinalizable_requests_wps) ->
+        {finalizable_requests_wps; unfinalizable_requests_wps})
+      (obj2
+         (req "finalizable_requests" finalizable_requests_wps_encoding)
+         (req "unfinalizable_requests" unfinalizable_requests_wps_encoding))
+
+  (* Prepare for RPCs. *)
+
+  let exists_pending_slash ~preserved_cycles slashing_history ~from_cycle =
+    let first_cycle_to_apply_slash = from_cycle in
+    let last_cycle_to_apply_slash =
+      Cycle_repr.add from_cycle preserved_cycles
+    in
+    List.exists
+      (fun (slashing_cycle, _) ->
+        Cycle_repr.(
+          slashing_cycle >= first_cycle_to_apply_slash
+          && slashing_cycle <= last_cycle_to_apply_slash))
+      slashing_history
+
+  let get_finalizable_requests ctxt contract =
+    let open Lwt_result_syntax in
+    let preserved_cycles = Constants_storage.preserved_cycles ctxt in
+    let max_slashing_period = Constants_repr.max_slashing_period in
+    let preserved_plus_slashing = preserved_cycles + max_slashing_period in
+    let current_cycle = (Raw_context.current_level ctxt).cycle in
+    let* requests_opt = Storage.Contract.Unstake_requests.find ctxt contract in
+    match requests_opt with
+    | None | Some {delegate = _; requests = []} -> return_none
+    | Some {delegate; requests} -> (
+        match Cycle_repr.sub current_cycle preserved_plus_slashing with
+        | None (* no finalizable cycle *) ->
+            return_some ([], {delegate; requests})
+        | Some greatest_finalizable_cycle ->
+            let* slashing_history_opt =
+              Storage.Contract.Slashed_deposits.find
+                ctxt
+                (Contract_repr.Implicit delegate)
+            in
+            let is_finalizable_pending_slash request_cycle =
+              Option.fold
+                ~none:false
+                ~some:(fun slashing_history ->
+                  exists_pending_slash
+                    ~preserved_cycles
+                    slashing_history
+                    ~from_cycle:request_cycle)
+                slashing_history_opt
+            in
+            let prepared_finalizable_requests, unfinalizable_requests =
+              List.partition_map
+                (fun ((cycle, amount) as request) ->
+                  if Cycle_repr.(cycle <= greatest_finalizable_cycle) then
+                    let fr_pending_slash = is_finalizable_pending_slash cycle in
+                    Left
+                      {
+                        fr_delegate = delegate;
+                        fr_amount = amount;
+                        fr_cycle = cycle;
+                        fr_pending_slash;
+                      }
+                  else Right request)
+                requests
+            in
+            let unfinalizable_requests =
+              Storage.Unstake_request.
+                {delegate; requests = unfinalizable_requests}
+            in
+            return_some (prepared_finalizable_requests, unfinalizable_requests))
+
+  let is_stored_request_pending_slash ~preserved_cycles slashing_history
+      ~from_cycle =
+    let first_cycle_to_apply_slash = from_cycle in
+    let last_cycle_to_apply_slash =
+      Cycle_repr.add from_cycle preserved_cycles
+    in
+    List.exists
+      (fun (slashing_cycle, slashing_percentage) ->
+        Cycle_repr.(
+          slashing_cycle >= first_cycle_to_apply_slash
+          && slashing_cycle <= last_cycle_to_apply_slash)
+        && Percentage.Compare.(slashing_percentage >= Percentage.p0))
+      slashing_history
+
+  let extend_stored_requests_with_pending_slash ctxt ~delegate ~requests =
+    let open Lwt_result_syntax in
+    let preserved_cycles = Constants_storage.preserved_cycles ctxt in
+    let* slashing_history =
+      get_slashing_history_for_stored_requests ctxt delegate
+    in
+    match slashing_history with
+    | [] ->
+        let u_requests =
+          List.map
+            (fun (ur_cycle, ur_amount) ->
+              {ur_cycle; ur_amount; ur_pending_slash = false})
+            requests
+        in
+        return {delegate; u_requests}
+    | slashing_history ->
+        let* u_requests =
+          List.map_es
+            (fun (ur_cycle, ur_amount) ->
+              let ur_pending_slash =
+                is_stored_request_pending_slash
+                  ~preserved_cycles
+                  slashing_history
+                  ~from_cycle:ur_cycle
+              in
+              return {ur_cycle; ur_amount; ur_pending_slash})
+            requests
+        in
+        return {delegate; u_requests}
+
+  let get_unstake_requests_opt ctxt contract =
+    let open Lwt_result_syntax in
+    let* result = get_finalizable_requests ctxt contract in
+    match result with
+    | None -> return_none
+    | Some (finalizable_requests_wps, unfinalizable_requests) ->
+        let* unfinalizable_requests_wps =
+          extend_stored_requests_with_pending_slash
+            ctxt
+            ~delegate:unfinalizable_requests.delegate
+            ~requests:unfinalizable_requests.requests
+        in
+        return_some {finalizable_requests_wps; unfinalizable_requests_wps}
+
+  type unstake_requests_sum = {
+    unfinalizable_pending_slash : bool;
+    unfinalizable_requests_sum : Tez_repr.t;
+    finalizable_pending_slash : bool;
+    finalizable_requests_sum : Tez_repr.t;
+  }
+
+  let sum_of_unstake_requests unstake_requests =
+    let open Lwt_result_syntax in
+    let sum a p xs =
+      List.fold_left_e
+        (fun (pending_slash, total) req ->
+          let open Result_syntax in
+          let+ total = Tez_repr.(total +? a req) in
+          (pending_slash || p req, total))
+        (false, Tez_repr.zero)
+        xs
+    in
+    let*? unfinalizable_pending_slash, unfinalizable_requests_sum =
+      sum
+        (fun r -> r.ur_amount)
+        (fun r -> r.ur_pending_slash)
+        unstake_requests.unfinalizable_requests_wps.u_requests
+    in
+    let*? finalizable_pending_slash, finalizable_requests_sum =
+      sum
+        (fun r -> r.fr_amount)
+        (fun r -> r.fr_pending_slash)
+        unstake_requests.finalizable_requests_wps
+    in
+    return
+      {
+        unfinalizable_pending_slash;
+        unfinalizable_requests_sum;
+        finalizable_pending_slash;
+        finalizable_requests_sum;
+      }
 end
