@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "4f63dc62caa8e52c788acf72aaab588cfd968647",
-  "head": "1eb518fd857998853b1ed1fc49aae7a72525ab58",
+  "prev": "4b391ec8af1ae7844b921b69e23d8d893679cd4a",
+  "head": "2611e61102967c52b7c7e6b821f6d99001b155a7",
   "applied": [
     "test-plumbing",
     "split-state-framework",
-    "non-index-regions",
-    "pvm-state"
+    "non-index-regions"
   ],
   "unapplied": [
+    "pvm-state",
     "jstz-demo"
   ],
   "hidden": [],
