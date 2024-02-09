@@ -1147,12 +1147,14 @@ let get_balance_from_context ctxt contract =
   let* unstaked_frozen_b =
     Context.Contract.unstaked_frozen_balance ctxt contract
   in
-  let unstaked_frozen_b = Option.value ~default:Tez.zero unstaked_frozen_b in
+  let unstaked_frozen_b =
+    Option.value ~default:(Tez.zero, false) unstaked_frozen_b
+  in
   let* unstaked_finalizable_b =
     Context.Contract.unstaked_finalizable_balance ctxt contract
   in
   let unstaked_finalizable_b =
-    Option.value ~default:Tez.zero unstaked_finalizable_b
+    Option.value ~default:(Tez.zero, false) unstaked_finalizable_b
   in
   let* total_balance = Context.Contract.full_balance ctxt contract in
   let* staking_delegator_numerator_b =
@@ -1173,8 +1175,8 @@ let get_balance_from_context ctxt contract =
       liquid_b;
       bonds_b;
       staked_b;
-      unstaked_frozen_b;
-      unstaked_finalizable_b;
+      unstaked_frozen_b = fst unstaked_frozen_b;
+      unstaked_finalizable_b = fst unstaked_finalizable_b;
       staking_delegator_numerator_b;
       staking_delegate_denominator_b;
     }

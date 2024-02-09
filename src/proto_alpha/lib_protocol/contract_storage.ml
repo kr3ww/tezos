@@ -879,48 +879,35 @@ module For_RPC = struct
     function
     | Contract_repr.Originated _ -> return_none
     | Implicit _ as contract -> (
-        let* result =
-          Unstake_requests_storage.prepare_finalize_unstake
+        let* unstake_requests_opt =
+          Unstake_requests_storage.For_RPC.get_unstake_requests_opt
             ctxt
-            ~for_next_cycle_use_only_after_slashing:false
             contract
         in
-        match result with
-        | None -> return_some (Tez_repr.zero, Tez_repr.zero)
-        | Some {finalizable; unfinalizable} ->
-            let* unfinalizable_requests =
-              Unstake_requests_storage.For_RPC
-              .apply_slash_to_unstaked_unfinalizable
-                ctxt
-                unfinalizable
+        match unstake_requests_opt with
+        | None -> return_none
+        | Some unstake_requests ->
+            let* x =
+              Unstake_requests_storage.For_RPC.sum_of_unstake_requests
+                unstake_requests
             in
-            let*? sum_unfinalizable =
-              List.fold_left_e
-                (fun acc (_cycle, tz) -> Tez_repr.(acc +? tz))
-                Tez_repr.zero
-                unfinalizable_requests
-            in
-            let*? sum_finalizable =
-              List.fold_left_e
-                (fun acc (_, _cycle, tz) -> Tez_repr.(acc +? tz))
-                Tez_repr.zero
-                finalizable
-            in
-            return_some (sum_unfinalizable, sum_finalizable))
+            return_some x)
 
   let get_unstaked_frozen_balance ctxt contract =
     let open Lwt_result_syntax in
     let* balance_opt = get_unstaked_balance ctxt contract in
     match balance_opt with
     | None -> return_none
-    | Some (amount, _) -> return_some amount
+    | Some {unfinalizable_requests_sum; unfinalizable_pending_slash; _} ->
+        return_some (unfinalizable_requests_sum, unfinalizable_pending_slash)
 
   let get_unstaked_finalizable_balance ctxt contract =
     let open Lwt_result_syntax in
     let* balance_opt = get_unstaked_balance ctxt contract in
     match balance_opt with
     | None -> return_none
-    | Some (_, amount) -> return_some amount
+    | Some {finalizable_requests_sum; finalizable_pending_slash; _} ->
+        return_some (finalizable_requests_sum, finalizable_pending_slash)
 
   let get_full_balance ctxt contract =
     let open Lwt_result_syntax in
@@ -929,7 +916,12 @@ module For_RPC = struct
     let staked = Option.value ~default:Tez_repr.zero s in
     let* us = get_unstaked_balance ctxt contract in
     let u_frozen, u_final =
-      Option.value ~default:(Tez_repr.zero, Tez_repr.zero) us
+      Option.fold
+        ~none:(Tez_repr.zero, Tez_repr.zero)
+        ~some:(fun us ->
+          let open Unstake_requests_storage.For_RPC in
+          (us.unfinalizable_requests_sum, us.finalizable_requests_sum))
+        us
     in
     Tez_repr.(
       let*? x = balance_n_frozen +? staked in

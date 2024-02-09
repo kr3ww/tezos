@@ -249,15 +249,6 @@ let participation_info_encoding =
        (req "remaining_allowed_missed_slots" int31)
        (req "expected_attesting_rewards" Tez.encoding))
 
-type deposit_per_cycle = {cycle : Cycle.t; deposit : Tez.t}
-
-let deposit_per_cycle_encoding : deposit_per_cycle Data_encoding.t =
-  let open Data_encoding in
-  conv
-    (fun {cycle; deposit} -> (cycle, deposit))
-    (fun (cycle, deposit) -> {cycle; deposit})
-    (obj2 (req "cycle" Cycle.encoding) (req "deposit" Tez.encoding))
-
 type pending_staking_parameters = Cycle.t * Staking_parameters_repr.t
 
 let pending_staking_parameters_encoding :
@@ -348,7 +339,7 @@ module S = struct
          this cycle. Cycles go from the last unslashable cycle to the current \
          cycle."
       ~query:RPC_query.empty
-      ~output:(Data_encoding.list deposit_per_cycle_encoding)
+      ~output:Unstake_requests.For_RPC.unfinalizable_requests_wps_encoding
       RPC_path.(path / "unstaked_frozen_deposits")
 
   let staking_balance =
@@ -644,16 +635,11 @@ let register () =
             return (cycle, deposit))
           cycles
       in
-      let* slashed_requests =
-        Alpha_context.Unstake_requests.For_RPC
-        .apply_slash_to_unstaked_unfinalizable
-          ctxt
-          ~delegate:pkh
-          ~requests
-      in
-      List.map_es
-        (fun (cycle, deposit) -> return {cycle; deposit})
-        slashed_requests) ;
+      Alpha_context.Unstake_requests.For_RPC
+      .extend_stored_requests_with_pending_slash
+        ctxt
+        ~delegate:pkh
+        ~requests) ;
   register1 ~chunked:false S.staking_balance (fun ctxt pkh () () ->
       let* () = check_delegate_registered ctxt pkh in
       Delegate.For_RPC.staking_balance ctxt pkh) ;

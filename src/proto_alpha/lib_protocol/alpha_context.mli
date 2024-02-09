@@ -1860,10 +1860,10 @@ module Contract : sig
     val get_staked_balance : context -> t -> Tez.t option tzresult Lwt.t
 
     val get_unstaked_frozen_balance :
-      context -> t -> Tez.t option tzresult Lwt.t
+      context -> t -> (Tez.t * bool) option tzresult Lwt.t
 
     val get_unstaked_finalizable_balance :
-      context -> t -> Tez.t option tzresult Lwt.t
+      context -> t -> (Tez.t * bool) option tzresult Lwt.t
 
     val get_full_balance : context -> t -> Tez.t tzresult Lwt.t
   end

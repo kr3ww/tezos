@@ -215,10 +215,11 @@ module Contract : sig
 
   val staked_balance : t -> Contract.t -> Tez.t option tzresult Lwt.t
 
-  val unstaked_frozen_balance : t -> Contract.t -> Tez.t option tzresult Lwt.t
+  val unstaked_frozen_balance :
+    t -> Contract.t -> (Tez.t * bool) option tzresult Lwt.t
 
   val unstaked_finalizable_balance :
-    t -> Contract.t -> Tez.t option tzresult Lwt.t
+    t -> Contract.t -> (Tez.t * bool) option tzresult Lwt.t
 
   val full_balance : t -> Contract.t -> Tez.t tzresult Lwt.t
 

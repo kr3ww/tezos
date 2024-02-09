@@ -348,34 +348,19 @@ module For_RPC = struct
         ~contract:(Contract_repr.Implicit delegate)
     in
     let* unstaked_frozen =
-      let* result =
-        Unstake_requests_storage.prepare_finalize_unstake
-          ctxt
-          ~for_next_cycle_use_only_after_slashing:false
-          (Contract_repr.Implicit delegate)
+      let open Unstake_requests_storage.For_RPC in
+      let* unstake_requests_opt =
+        get_unstake_requests_opt ctxt (Contract_repr.Implicit delegate)
       in
-      match result with
+      match unstake_requests_opt with
       | None -> return Tez_repr.zero
-      | Some {finalizable; unfinalizable} ->
-          let* unfinalizable_requests =
-            Unstake_requests_storage.For_RPC
-            .apply_slash_to_unstaked_unfinalizable
-              ctxt
-              unfinalizable
+      | Some unstake_requests ->
+          let* sum = sum_of_unstake_requests unstake_requests in
+          let*? res =
+            Tez_repr.(
+              sum.unfinalizable_requests_sum +? sum.finalizable_requests_sum)
           in
-          let*? sum_unfinalizable =
-            List.fold_left_e
-              (fun acc (_cycle, tz) -> Tez_repr.(acc +? tz))
-              Tez_repr.zero
-              unfinalizable_requests
-          in
-          let*? sum =
-            List.fold_left_e
-              (fun acc (_, _cycle, tz) -> Tez_repr.(acc +? tz))
-              sum_unfinalizable
-              finalizable
-          in
-          return sum
+          return res
     in
     let*? all_frozen = Tez_repr.(own_frozen_deposits +? unstaked_frozen) in
     let delegate_contract = Contract_repr.Implicit delegate in
