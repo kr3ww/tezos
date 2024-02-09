@@ -171,15 +171,6 @@ pub trait Manager {
         loc: Location<[E; LEN]>,
     ) -> Self::Region<E, LEN>;
 
-    /// Like [`Self::Region`] but all element accesses are "volatile"
-    type VolatileRegion<E: Elem, const LEN: usize>: VolatileRegion<Elem = E>;
-
-    /// Allocate a volatile region in the state storage.
-    fn allocate_volatile_region<E: Elem, const LEN: usize>(
-        &mut self,
-        loc: Volatile<Location<[E; LEN]>>,
-    ) -> Self::VolatileRegion<E, LEN>;
-
     /// Dynamic region that has been allocated in the state storage
     type DynRegion<const LEN: usize>: DynRegion;
 
@@ -343,16 +334,6 @@ pub mod tests {
             &mut self,
             loc: Location<[E; LEN]>,
         ) -> Self::Region<E, LEN> {
-            self.regions.push_back((loc.offset(), loc.size()));
-            DummyRegion(PhantomData)
-        }
-
-        type VolatileRegion<E: Elem, const LEN: usize> = DummyRegion<E>;
-
-        fn allocate_volatile_region<E: Elem, const LEN: usize>(
-            &mut self,
-            loc: Volatile<Location<[E; LEN]>>,
-        ) -> Self::VolatileRegion<E, LEN> {
             self.regions.push_back((loc.offset(), loc.size()));
             DummyRegion(PhantomData)
         }

@@ -127,19 +127,6 @@ impl<'backend> backend::Manager for SliceManager<'backend> {
         }
     }
 
-    type VolatileRegion<E: backend::Elem, const LEN: usize> = VolatileRegion<'backend, E, LEN>;
-
-    fn allocate_volatile_region<E: backend::Elem, const LEN: usize>(
-        &mut self,
-        loc: backend::Volatile<backend::Location<[E; LEN]>>,
-    ) -> Self::VolatileRegion<E, LEN> {
-        let backing_storage = (self.backing_storage + loc.offset()) as *mut E;
-        VolatileRegion {
-            backing_storage,
-            _pd: PhantomData,
-        }
-    }
-
     type DynRegion<const LEN: usize> = &'backend mut [u8; LEN];
 
     fn allocate_dyn_region<const LEN: usize>(
