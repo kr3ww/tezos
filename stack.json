@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "b392193b6d9d03c924c3b750ecda18249ef4396b",
-  "head": "3032e231b2510c32c2a0dd4563e9028197ceb525",
+  "prev": "e4fc593c9891d78a080cfa9b473682616b532e01",
+  "head": "1bdda97a1491999eaef0d63b0c58c4dd1cc8d89f",
   "applied": [
     "test-plumbing",
     "split-state-framework",
-    "non-index-regions",
-    "refresh-temp"
+    "non-index-regions"
   ],
   "unapplied": [
     "pvm-state",
@@ -18,13 +17,10 @@
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "non-index-regions": {
-      "oid": "2611e61102967c52b7c7e6b821f6d99001b155a7"
+      "oid": "1bdda97a1491999eaef0d63b0c58c4dd1cc8d89f"
     },
     "pvm-state": {
       "oid": "1eb518fd857998853b1ed1fc49aae7a72525ab58"
-    },
-    "refresh-temp": {
-      "oid": "3032e231b2510c32c2a0dd4563e9028197ceb525"
     },
     "split-state-framework": {
       "oid": "c731b0b6b30daa5091927fa33aec84cdb3fc11ee"
