@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "4c73789181b4308b635fc71354009e5e952af08d",
-  "head": "8831fb67b8b916bd1316c4e924455729a37e912f",
-  "applied": [
-    "sdk-outbox-queue"
-  ],
+  "prev": "5d95ac182dba9ef1a8d64b8314aa51d4642bc399",
+  "head": "97a6070b96cfacd0ae6a23865113f6afc347fcbc",
+  "applied": [],
   "unapplied": [
+    "sdk-outbox-queue",
     "eth-tezt-gas-int64",
     "eth-da-fee",
     "eth-signer-script",
