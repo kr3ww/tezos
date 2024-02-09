@@ -198,6 +198,39 @@ pub trait VolatileRegion {
     fn write(&mut self, index: usize, value: Self::Elem);
 }
 
+/// Dynamic region
+pub trait DynRegion {
+    /// Read an element in the region. [address] is in bytes.
+    fn read<E: Elem>(&self, address: usize) -> E;
+
+    /// Update an element in the region. [address] is in bytes.
+    fn write<E: Elem>(&mut self, address: usize, value: E);
+}
+
+impl<T, const LEN: usize> DynRegion for [T; LEN] {
+    fn read<E: Elem>(&self, address: usize) -> E {
+        assert!(address + mem::size_of::<E>() <= LEN);
+        unsafe {
+            self.as_ptr()
+                .cast::<u8>() // Calculate the offset in bytes
+                .add(address)
+                .cast::<E>()
+                .read_unaligned()
+        }
+    }
+
+    fn write<E: Elem>(&mut self, address: usize, value: E) {
+        assert!(address + mem::size_of::<E>() <= LEN);
+        unsafe {
+            self.as_mut_ptr()
+                .cast::<u8>() // Calculate the offset in bytes
+                .add(address)
+                .cast::<E>()
+                .write_unaligned(value)
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use crate::{
