@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "8804ecaabeddc8c0e87f7a8c567b2342e2532e27",
-  "head": "de0ed86ca65032b09d84a6bba63f81173a2e8a30",
+  "prev": "4df4835448d8898a36c88427ff5a0a4bc742a097",
+  "head": "e5031dee16bf07e1c5d10b53a82e8b93d33720a9",
   "applied": [
     "test-plumbing",
     "split-state-framework",
-    "non-index-regions"
+    "non-index-regions",
+    "unaligned-ptrs"
   ],
   "unapplied": [
     "pvm-state",
@@ -27,6 +28,9 @@
     },
     "test-plumbing": {
       "oid": "476e4d0ebe8617964ad34a9f16f24a2c7cdc3c5b"
+    },
+    "unaligned-ptrs": {
+      "oid": "e5031dee16bf07e1c5d10b53a82e8b93d33720a9"
     }
   }
 }
