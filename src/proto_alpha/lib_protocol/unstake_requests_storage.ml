@@ -292,7 +292,8 @@ module For_RPC = struct
 
   (* Prepare for RPCs. *)
 
-  let exists_pending_slash ~preserved_cycles slashing_history ~from_cycle =
+  let is_finalizable_request_cycle_pending_slash ~preserved_cycles
+      slashing_history ~from_cycle =
     let first_cycle_to_apply_slash = from_cycle in
     let last_cycle_to_apply_slash =
       Cycle_repr.add from_cycle preserved_cycles
@@ -327,7 +328,7 @@ module For_RPC = struct
               Option.fold
                 ~none:false
                 ~some:(fun slashing_history ->
-                  exists_pending_slash
+                  is_finalizable_request_cycle_pending_slash
                     ~preserved_cycles
                     slashing_history
                     ~from_cycle:request_cycle)
@@ -354,7 +355,7 @@ module For_RPC = struct
             in
             return_some (prepared_finalizable_requests, unfinalizable_requests))
 
-  let is_stored_request_pending_slash ~preserved_cycles slashing_history
+  let is_stored_request_cycle_pending_slash ~preserved_cycles slashing_history
       ~from_cycle =
     let first_cycle_to_apply_slash = from_cycle in
     let last_cycle_to_apply_slash =
@@ -370,7 +371,6 @@ module For_RPC = struct
 
   let extend_stored_requests_with_pending_slash ctxt ~delegate ~requests =
     let open Lwt_result_syntax in
-    let preserved_cycles = Constants_storage.preserved_cycles ctxt in
     let* slashing_history =
       get_slashing_history_for_stored_requests ctxt delegate
     in
@@ -384,15 +384,17 @@ module For_RPC = struct
         in
         return {delegate; u_requests}
     | slashing_history ->
+        let preserved_cycles = Constants_storage.preserved_cycles ctxt in
+        let is_stored_request_pending_slash from_cycle =
+          is_stored_request_cycle_pending_slash
+            ~preserved_cycles
+            slashing_history
+            ~from_cycle
+        in
         let* u_requests =
           List.map_es
             (fun (ur_cycle, ur_amount) ->
-              let ur_pending_slash =
-                is_stored_request_pending_slash
-                  ~preserved_cycles
-                  slashing_history
-                  ~from_cycle:ur_cycle
-              in
+              let ur_pending_slash = is_stored_request_pending_slash ur_cycle in
               return {ur_cycle; ur_amount; ur_pending_slash})
             requests
         in
