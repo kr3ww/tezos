@@ -10,6 +10,9 @@ pub trait Region {
     /// Type of elements in the region
     type Elem: Elem;
 
+    /// Number of elements in the region
+    const LEN: usize;
+
     /// Read an element in the region.
     fn read(&self, index: usize) -> Self::Elem;
 
@@ -34,6 +37,8 @@ pub trait Region {
 
 impl<E: Elem, const LEN: usize> Region for [E; LEN] {
     type Elem = E;
+
+    const LEN: usize = LEN;
 
     #[inline(always)]
     fn read(&self, index: usize) -> E {
@@ -112,6 +117,8 @@ impl<E: Elem, const LEN: usize> Region for [E; LEN] {
 
 impl<E: Elem, T: Region<Elem = E>> Region for &mut T {
     type Elem = E;
+
+    const LEN: usize = T::LEN;
 
     #[inline(always)]
     fn read(&self, index: usize) -> E {

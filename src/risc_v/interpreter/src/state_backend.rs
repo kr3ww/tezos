@@ -254,6 +254,8 @@ pub mod tests {
     impl<E: Elem> Region for DummyRegion<E> {
         type Elem = E;
 
+        const LEN: usize = 0;
+
         fn read(&self, _index: usize) -> E {
             unimplemented!()
         }
