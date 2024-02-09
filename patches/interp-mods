@@ -1,6 +1,0 @@
-Bottom: 5d7e902b6e9b7e4a905c5f65f5fca21af5f0d1d4
-Top:    5d7e902b6e9b7e4a905c5f65f5fca21af5f0d1d4
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-09 10:18:35 +0000
-
-RISC-V: Move interpreter-related modules into top interpreter crate

@@ -1,11 +1,8 @@
 {
   "version": 5,
-  "prev": "2878cb7587b69571bf573fa1a80bcd15c5cbd8e7",
-  "head": "26de71c8c5501abbb0c4339443e2b61630d6a0c1",
+  "prev": "4f63dc62caa8e52c788acf72aaab588cfd968647",
+  "head": "1eb518fd857998853b1ed1fc49aae7a72525ab58",
   "applied": [
-    "initial-state",
-    "merge-crates",
-    "interp-mods",
     "test-plumbing",
     "split-state-framework",
     "non-index-regions",
@@ -16,29 +13,20 @@
   ],
   "hidden": [],
   "patches": {
-    "initial-state": {
-      "oid": "f5f8c715888d17906f44a8369c08330fa094be24"
-    },
-    "interp-mods": {
-      "oid": "573641c0cf5b5faebcfabd09542e5c3293e26c65"
-    },
     "jstz-demo": {
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
-    "merge-crates": {
-      "oid": "1b0befce3f53d8eb1313c873d435b490ec9c0445"
-    },
     "non-index-regions": {
-      "oid": "a00f925e86aecc20824f7f71cd846621a85b1791"
+      "oid": "2611e61102967c52b7c7e6b821f6d99001b155a7"
     },
     "pvm-state": {
-      "oid": "26de71c8c5501abbb0c4339443e2b61630d6a0c1"
+      "oid": "1eb518fd857998853b1ed1fc49aae7a72525ab58"
     },
     "split-state-framework": {
-      "oid": "24a968cda3a375129e1bb835264f4b7f9a64be30"
+      "oid": "c731b0b6b30daa5091927fa33aec84cdb3fc11ee"
     },
     "test-plumbing": {
-      "oid": "0965892365de04ee8848942e801dbc76a3a78650"
+      "oid": "476e4d0ebe8617964ad34a9f16f24a2c7cdc3c5b"
     }
   }
 }
