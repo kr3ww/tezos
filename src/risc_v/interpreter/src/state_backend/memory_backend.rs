@@ -139,6 +139,15 @@ impl<'backend> backend::Manager for SliceManager<'backend> {
             _pd: PhantomData,
         }
     }
+
+    type DynRegion<const LEN: usize> = &'backend mut [u8; LEN];
+
+    fn allocate_dyn_region<const LEN: usize>(
+        &mut self,
+        loc: backend::Location<[u8; LEN]>,
+    ) -> Self::DynRegion<LEN> {
+        self.allocate_region::<u8, LEN>(loc)
+    }
 }
 
 /// Region whose memory accesses are marked as "volatile"
