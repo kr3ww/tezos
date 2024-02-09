@@ -183,21 +183,6 @@ impl<E: Elem, M: Manager> Cell<E, M> {
     }
 }
 
-/// Like [`Region<E>`] but accesses are treated as if the entire region is volatile
-pub trait VolatileRegion {
-    /// Type of elements in the volatile region
-    type Elem: Elem;
-
-    /// Number of elements in the region
-    const LEN: usize;
-
-    /// Read an element at the given index.
-    fn read(&self, index: usize) -> Self::Elem;
-
-    /// Write an element at the given index.
-    fn write(&mut self, index: usize, value: Self::Elem);
-}
-
 /// Dynamic region
 pub trait DynRegion {
     /// Number of bytes in the region

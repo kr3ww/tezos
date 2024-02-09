@@ -285,20 +285,6 @@ pub mod tests {
         }
     }
 
-    impl<E: Elem> VolatileRegion for DummyRegion<E> {
-        type Elem = E;
-
-        const LEN: usize = 0;
-
-        fn read(&self, _index: usize) -> E {
-            unimplemented!()
-        }
-
-        fn write(&mut self, _index: usize, _value: E) {
-            unimplemented!()
-        }
-    }
-
     impl DynRegion for DummyRegion<u8> {
         const LEN: usize = 0;
 
