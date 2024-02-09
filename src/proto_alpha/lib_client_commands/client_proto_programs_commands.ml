@@ -1029,14 +1029,16 @@ let commands () =
       ~group
       ~desc:
         "Sign a raw sequence of bytes and display it using the format expected \
-         by Michelson instruction `CHECK_SIGNATURE`."
-      no_options
+         by Michelson instruction `CHECK_SIGNATURE`. The timeout option \
+         enforces a retry if the signer takes too much time, the default is \
+         proportional to the interblock time."
+      (args1 timeout_arg)
       (prefixes ["sign"; "bytes"]
       @@ bytes_parameter ~name:"data" ~desc:"the raw data to sign"
       @@ prefixes ["for"] @@ Client_keys.Secret_key.source_param @@ stop)
-      (fun () bytes sk cctxt ->
+      (fun timeout bytes sk cctxt ->
         let open Lwt_result_syntax in
-        let* signature = Client_keys.sign cctxt sk bytes in
+        let* signature = Client_keys.sign ?timeout cctxt sk bytes in
         let*! () = cctxt#message "Signature: %a" Signature.pp signature in
         return_unit);
     command

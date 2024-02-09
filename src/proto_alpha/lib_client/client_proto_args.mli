@@ -301,3 +301,5 @@ module Dal : sig
 end
 
 val fee_parameter_args : (Injection.fee_parameter, full) Tezos_clic.arg
+
+val timeout_arg : (int option, full) Tezos_clic.arg
