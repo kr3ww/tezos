@@ -46,7 +46,9 @@ const ASSUMED_TX_ENCODED_SIZE: usize = 150;
 // Since multiple messages are grouped up into a single operation of
 // 'add smart rollup messages', together they will cover the larger base
 // fee for this operation.
-pub(crate) const DA_FEE_PER_BYTE: u64 = 2 * 10_u64.pow(12);
+//
+// Disabled: set to zero.
+pub(crate) const DA_FEE_PER_BYTE: u64 = 0;
 
 /// Instructions for 'balancing the books'.
 #[derive(Debug)]
