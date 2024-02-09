@@ -12,6 +12,8 @@ use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::path::PathError;
 use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError};
+#[cfg(feature = "debug")]
+use tezos_smart_rollup_debug::debug_msg;
 
 use super::v1::verifiable::VerifiableOperation;
 
@@ -217,8 +219,13 @@ impl IteratorState {
         }
         let buffer_offset = self.buffer_offset as usize;
         let next_element_buf = &self.buffer[buffer_offset..self.buffer.len()];
+        debug_msg!(host, "Parsing: {next_element_buf:?}\n");
         let (remaining, verifiable_operation) = VerifiableOperation::parse(next_element_buf)
-            .map_err(|_| IteratorStateError::DecodeError)?;
+            .map_err(|_err| {
+                #[cfg(feature = "debug")]
+                debug_msg!(host, "Failed to read msg {_err:?}\n");
+                IteratorStateError::DecodeError
+            })?;
         // Bump buffer_offset to match remaining portion of buffer.
         self.buffer_offset = (self.buffer.len() - remaining.len()) as u32;
         Ok(Some(verifiable_operation))
@@ -252,7 +259,10 @@ impl IteratorState {
     /// a new one is created that can be used to traverse the whole DAC payload
     pub fn load<Host: Runtime>(host: &mut Host, idx: u32) -> Result<Self, IteratorStateError> {
         let dac_iterator_state_path = Self::dac_iterator_state_path(idx)?;
-        if let Ok(None) = host.store_has(&dac_iterator_state_path) {
+        let result = host.store_has(&dac_iterator_state_path);
+        #[cfg(feature = "debug")]
+        debug_msg!(host, "Reading dac iterator from {dac_iterator_state_path}, {result:?}\n");
+        if let Ok(None) = result {
             IteratorState::new(host, idx)
         } else {
             let serialized_iterator_state = host
