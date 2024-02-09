@@ -4,15 +4,10 @@
 
 use async_trait::async_trait;
 use std::net::SocketAddr;
-use tokio::sync::broadcast;
 
 use crate::network::{NetworkClient, NetworkError};
 
-#[derive(Debug)]
-pub struct EznetClient {
-    pub(super) rx_recv_bus: broadcast::Receiver<(SocketAddr, Vec<u8>)>,
-    pub(super) tx_send_bus: broadcast::Sender<(Option<SocketAddr>, Vec<u8>)>,
-}
+use super::EznetClient;
 
 impl Clone for EznetClient {
     fn clone(&self) -> Self {

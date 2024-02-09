@@ -2,20 +2,12 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::net::SocketAddr;
-use tokio::{net::TcpListener, sync::broadcast};
+use tokio::net::TcpListener;
 use tracing::{error, info};
 
 use crate::network::eznet::{receiver::EznetReceiver, sender::EznetSender};
 
-use super::{EznetConfig, EznetError};
-
-pub struct EznetManager {
-    pub(super) config: EznetConfig,
-    pub(super) tx_recv_bus: broadcast::Sender<(SocketAddr, Vec<u8>)>,
-    pub(super) rx_send_bus: broadcast::Receiver<(Option<SocketAddr>, Vec<u8>)>,
-    pub(super) rx_shutdown: broadcast::Receiver<()>,
-}
+use super::{error::EznetError, EznetManager};
 
 impl EznetManager {
     async fn run_inner(&mut self) -> Result<(), EznetError> {

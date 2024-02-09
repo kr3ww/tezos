@@ -7,32 +7,36 @@
 //! Currently implements a single node "echo" consensus that aggregates
 //! incoming transactions into pre-blocks on regular time intervals.
 
-pub mod client;
-pub mod error;
-pub mod runner;
+mod client;
+mod config;
+mod error;
+mod messages;
+mod network;
+mod proposer;
+mod runner;
 mod state;
+mod types;
 
+use config::ProtocolConfig;
 use dsn_core::{
     config::ConfigProvider,
+    network::NetworkClient,
     storage::StorageBackend,
     types::{PreBlock, Transaction},
 };
-use serde::{Deserialize, Serialize};
+use network::ProtocolNetwork;
 use state::ProtocolState;
 use tokio::sync::{broadcast, mpsc};
 
 pub const PROTO_CONFIG_SECTION: &'static str = "proto";
-pub const DEFAULT_COMMIT_DELAY_MS: u64 = 500;
-pub const DEFAULT_MAX_PRE_BLOCK_TXS_COUNT: usize = 200;
-pub const DEFAULT_MAX_PRE_BLOCK_TXS_SIZE: usize = 86400;
-pub const DEFAULT_PRE_BLOCKS_BUS_CAPACITY: usize = 1024;
-pub const DEFAULT_MEMPOOL_CHANNEL_CAPACITY: usize = 1024;
 
 /// Protocol runner is a singleton for spawning main protocol thread.
 #[derive(Debug)]
-pub struct ProtocolRunner<S: StorageBackend> {
+pub struct ProtocolRunner<S: StorageBackend, N: NetworkClient> {
     /// Protocol state.
     state: ProtocolState<S>,
+    /// Network client.
+    network: ProtocolNetwork<N>,
     /// A broadcast channel for sending new pre-blocks to the clients.
     tx_pre_blocks: broadcast::Sender<PreBlock>,
     /// A mpsc channel for receiving new transactions from clients.
@@ -59,51 +63,25 @@ pub struct ProtocolClient<S: StorageBackend> {
     tx_mempool: mpsc::Sender<Transaction>,
 }
 
-/// Protocol configuration.
-#[derive(Debug, Serialize, Deserialize)]
-pub struct ProtocolConfig {
-    /// Time between pre-blocks
-    pub commit_delay_ms: u64,
-    /// Max number of transaction per single pre-block.
-    /// New transactions will be delayed if this limit is reached.
-    pub max_pre_block_txs_count: usize,
-    /// Max total size of transactions per single pre-block.
-    /// New transactions will be delayed if this limit is reached.
-    pub max_pre_block_txs_size: usize,
-    /// Maximum queue size for a pre-blocks broadcast channel subscriber.
-    pub pre_blocks_bus_capacity: usize,
-    /// Maximum queue size for the mempool mpsc channel.
-    pub mempool_channel_capacity: usize,
-}
-
-impl Default for ProtocolConfig {
-    fn default() -> Self {
-        Self {
-            commit_delay_ms: DEFAULT_COMMIT_DELAY_MS,
-            max_pre_block_txs_count: DEFAULT_MAX_PRE_BLOCK_TXS_COUNT,
-            max_pre_block_txs_size: DEFAULT_MAX_PRE_BLOCK_TXS_SIZE,
-            pre_blocks_bus_capacity: DEFAULT_PRE_BLOCKS_BUS_CAPACITY,
-            mempool_channel_capacity: DEFAULT_MEMPOOL_CHANNEL_CAPACITY,
-        }
-    }
-}
-
 /// Protocol factory.
 ///
 /// Creates new protocol runner and client.
-pub fn protocol<S: StorageBackend, CP: ConfigProvider>(
+pub fn protocol<S: StorageBackend, N: NetworkClient, CP: ConfigProvider>(
     storage: S,
+    net_client: N,
     cfg_provider: CP,
     rx_shutdown: broadcast::Receiver<()>,
-) -> (ProtocolRunner<S>, ProtocolClient<S>) {
+) -> (ProtocolRunner<S, N>, ProtocolClient<S>) {
     let config: ProtocolConfig = cfg_provider.get_config(PROTO_CONFIG_SECTION).unwrap();
     let (tx_mempool, rx_mempool) = mpsc::channel(config.mempool_channel_capacity);
     let (tx_pre_blocks, rx_pre_blocks) = broadcast::channel(config.pre_blocks_bus_capacity);
 
     let state = ProtocolState::new(storage);
+    let network = ProtocolNetwork::new(net_client);
 
     let runner = ProtocolRunner::new(
         state.clone(),
+        network,
         tx_pre_blocks,
         rx_mempool,
         rx_shutdown,

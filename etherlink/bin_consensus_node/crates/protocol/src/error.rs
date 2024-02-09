@@ -4,7 +4,7 @@
 
 //! Protocol specific errors.
 
-use dsn_core::{api::ApiError, storage::StorageError, types::Transaction};
+use dsn_core::{api::ApiError, network::NetworkError, storage::StorageError, types::Transaction};
 use tokio::sync::mpsc;
 
 #[derive(Debug, thiserror::Error)]
@@ -14,6 +14,9 @@ pub enum ProtocolError {
 
     #[error("Storage backend error: {0}")]
     StorageBackend(#[from] StorageError),
+
+    #[error("Network client error: {0}")]
+    NetworkClient(#[from] NetworkError),
 
     #[error("BCS encoding error: {0}")]
     BcsEncoding(#[from] bcs::Error),

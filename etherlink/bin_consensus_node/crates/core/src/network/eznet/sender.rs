@@ -11,7 +11,7 @@ use tokio_util::{
 };
 use tracing::{info, warn};
 
-use super::{EznetConfig, EznetError};
+use super::{error::EznetError, EznetConfig};
 
 #[derive(Debug)]
 pub struct EznetSender {

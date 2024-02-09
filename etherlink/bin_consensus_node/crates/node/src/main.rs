@@ -46,17 +46,21 @@ fn tracing_init(level: &str) {
 async fn main() {
     let args = Args::parse();
     tracing_init(&args.log_level);
-    
+
     info!("DSN node is launching...");
 
     let cfg_provider = YamlComposeProvider::load(args.file).unwrap();
     let storage = EphemeralStorage::default();
     let shutdown = shutdown::Shutdown::default();
 
-    let (mut eznet_manager, _) = eznet(cfg_provider.clone(), shutdown.subscribe());
+    let (mut eznet_manager, eznet_client) = eznet(cfg_provider.clone(), shutdown.subscribe());
 
-    let (mut proto_runner, proto_client) =
-        protocol(storage, cfg_provider.clone(), shutdown.subscribe());
+    let (mut proto_runner, proto_client) = protocol(
+        storage,
+        eznet_client,
+        cfg_provider.clone(),
+        shutdown.subscribe(),
+    );
 
     let mut rpc_server = rpc(proto_client, cfg_provider, shutdown.subscribe());
 

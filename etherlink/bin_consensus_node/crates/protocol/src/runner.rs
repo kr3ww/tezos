@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use dsn_core::network::NetworkClient;
 use dsn_core::storage::StorageBackend;
 use dsn_core::types::{PreBlock, PreBlockHeader, Transaction};
 use tokio::sync::{broadcast, mpsc};
@@ -13,12 +14,14 @@ use tokio::time::Instant;
 use tracing::{debug, error, info, warn};
 
 use crate::error::ProtocolError;
+use crate::network::ProtocolNetwork;
 use crate::state::ProtocolState;
 use crate::{ProtocolConfig, ProtocolRunner};
 
-impl<S: StorageBackend> ProtocolRunner<S> {
+impl<S: StorageBackend, N: NetworkClient> ProtocolRunner<S, N> {
     pub fn new(
         state: ProtocolState<S>,
+        network: ProtocolNetwork<N>,
         tx_pre_blocks: broadcast::Sender<PreBlock>,
         rx_mempool: mpsc::Receiver<Transaction>,
         rx_shutdown: broadcast::Receiver<()>,
@@ -26,6 +29,7 @@ impl<S: StorageBackend> ProtocolRunner<S> {
     ) -> Self {
         Self {
             state,
+            network,
             tx_pre_blocks,
             rx_mempool,
             rx_shutdown,
@@ -66,6 +70,9 @@ impl<S: StorageBackend> ProtocolRunner<S> {
                         txs_size += transaction.size();
                         transactions.push(transaction);
                     }
+                },
+                Ok((peer, message)) = self.network.recv() => {
+
                 },
                 () = &mut timer => {
                     debug!("New pre-block #{pre_block_id}: {txs_count} txs of total size {txs_size} B");
