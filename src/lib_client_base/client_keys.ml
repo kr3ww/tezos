@@ -463,6 +463,7 @@ module type SIMPLE_SIGNER = sig
   include COMMON_SIGNER with type pk_uri = pk_uri and type sk_uri = sk_uri
 
   val sign :
+    ?timeout:int ->
     ?watermark:Tezos_crypto.Signature.watermark ->
     sk_uri ->
     Bytes.t ->
@@ -520,6 +521,7 @@ module type S = sig
   val neuterize : sk_uri -> pk_uri tzresult Lwt.t
 
   val sign :
+    ?timeout:int ->
     #Client_context.wallet ->
     ?watermark:watermark ->
     sk_uri ->
@@ -893,9 +895,9 @@ module Make (Signature : Signature_S) :
       let*? pk = Option.map_e Signature.Adapter.public_key pk in
       return (pkh, pk)
 
-    let sign ?watermark sk msg =
+    let sign ?timeout ?watermark sk msg =
       let open Lwt_result_syntax in
-      let* signature = S.sign ?watermark sk msg in
+      let* signature = S.sign ?timeout ?watermark sk msg in
       let*? signature = Signature.Adapter.signature signature in
       return signature
 
@@ -951,10 +953,10 @@ module Make (Signature : Signature_S) :
     with_scheme_simple_signer pk_uri (fun (module Signer) ->
         Signer.import_secret_key ~io pk_uri)
 
-  let sign cctxt ?watermark sk_uri buf =
+  let sign ?timeout cctxt ?watermark sk_uri buf =
     let open Lwt_result_syntax in
     with_scheme_simple_signer sk_uri (fun (module Signer) ->
-        let* signature = Signer.sign ?watermark sk_uri buf in
+        let* signature = Signer.sign ?timeout ?watermark sk_uri buf in
         let* pk_uri = Signer.neuterize sk_uri in
         let* pubkey =
           let* o = Secret_key.rev_find cctxt sk_uri in

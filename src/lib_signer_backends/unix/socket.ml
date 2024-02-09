@@ -98,14 +98,19 @@ struct
     in
     loop 3
 
-  let sign ?watermark path pkh msg =
+  let sign ?timeout ?watermark path pkh msg =
     let msg =
       match watermark with
       | None -> msg
       | Some watermark ->
           Bytes.cat (Tezos_crypto.Signature.bytes_of_watermark watermark) msg
     in
-    with_signer_operation path pkh msg Sign_request Sign.Response.encoding
+    let apply_timeout = function
+      | Some timeout -> Lwt_unix.with_timeout (float_of_int timeout)
+      | None -> fun f -> f ()
+    in
+    apply_timeout timeout (fun () ->
+        with_signer_operation path pkh msg Sign_request Sign.Response.encoding)
 
   let deterministic_nonce path pkh msg =
     with_signer_operation
@@ -191,10 +196,10 @@ struct
 
     let import_secret_key ~io:_ = public_key_hash
 
-    let sign ?watermark uri msg =
+    let sign ?timeout ?watermark uri msg =
       let open Lwt_result_syntax in
       let* path, pkh = parse (uri : sk_uri :> Uri.t) in
-      sign ?watermark path pkh msg
+      sign ?timeout ?watermark path pkh msg
 
     let deterministic_nonce uri msg =
       let open Lwt_result_syntax in
@@ -258,10 +263,10 @@ struct
 
     let import_secret_key ~io:_ = public_key_hash
 
-    let sign ?watermark uri msg =
+    let sign ?timeout ?watermark uri msg =
       let open Lwt_result_syntax in
       let* path, pkh = parse (uri : sk_uri :> Uri.t) in
-      sign ?watermark path pkh msg
+      sign ?timeout ?watermark path pkh msg
 
     let deterministic_nonce uri msg =
       let open Lwt_result_syntax in

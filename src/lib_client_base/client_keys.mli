@@ -197,6 +197,7 @@ module type SIGNER = sig
   (** [sign ?watermark sk data] is signature obtained by signing [data] with
         [sk]. *)
   val sign :
+    ?timeout:int ->
     ?watermark:Tezos_crypto.Signature.watermark ->
     sk_uri ->
     Bytes.t ->
@@ -322,6 +323,7 @@ module type S = sig
   val neuterize : sk_uri -> pk_uri tzresult Lwt.t
 
   val sign :
+    ?timeout:int ->
     #Client_context.wallet ->
     ?watermark:watermark ->
     sk_uri ->

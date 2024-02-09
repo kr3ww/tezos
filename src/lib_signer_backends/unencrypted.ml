@@ -111,10 +111,15 @@ include Make_common (struct
   let scheme = scheme
 end)
 
-let sign ?watermark sk_uri buf =
+let sign ?timeout ?watermark sk_uri buf =
   let open Lwt_result_syntax in
   let* sk = secret_key sk_uri in
-  return (Tezos_crypto.Signature.sign ?watermark sk buf)
+  let apply_timeout = function
+    | Some timeout -> Lwt_unix.with_timeout (float_of_int timeout)
+    | None -> fun f -> f ()
+  in
+  apply_timeout timeout (fun () ->
+      return (Tezos_crypto.Signature.sign ?watermark sk buf))
 
 let deterministic_nonce sk_uri buf =
   let open Lwt_result_syntax in

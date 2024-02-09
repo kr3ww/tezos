@@ -832,17 +832,22 @@ module Signer_implementation : Client_keys.SIGNER = struct
   let import_secret_key ~io pk_uri =
     public_key_hash_maybe_prompt ~first_import:io pk_uri
 
-  let sign ?watermark (sk_uri : sk_uri) msg =
+  let sign ?timeout ?watermark (sk_uri : sk_uri) msg =
     let open Lwt_result_syntax in
     let* ledger_uri = Ledger_uri.parse (sk_uri :> Uri.t) in
     let* {curve; path; _} = Ledger_uri.full_account ledger_uri in
     use_ledger_or_fail
       ~ledger_uri
       (fun hidapi (version, _git_commit) ~device_path:_ _ledger_id ->
-        let* bytes =
-          Ledger_commands.sign ?watermark ~version hidapi curve path msg
+        let apply_timeout = function
+          | Some timeout -> Lwt_unix.with_timeout (float_of_int timeout)
+          | None -> fun f -> f ()
         in
-        return_some bytes)
+        apply_timeout timeout (fun () ->
+            let* bytes =
+              Ledger_commands.sign ?watermark ~version hidapi curve path msg
+            in
+            return_some bytes))
 
   let deterministic_nonce (sk_uri : sk_uri) msg =
     let open Lwt_result_syntax in

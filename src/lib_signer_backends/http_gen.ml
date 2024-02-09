@@ -159,7 +159,7 @@ struct
           return_some signature
       | None -> return_none
 
-    let sign ?watermark uri msg =
+    let sign ?timeout ?watermark uri msg =
       let open Lwt_result_syntax in
       let* base, pkh = parse (uri : sk_uri :> Uri.t) in
       let msg =
@@ -169,15 +169,20 @@ struct
             Bytes.cat (Tezos_crypto.Signature.bytes_of_watermark watermark) msg
       in
       let* signature = get_signature base pkh msg in
-      RPC_client.call_service
-        ~logger:P.logger
-        ?headers
-        Media_type.all_media_types
-        ~base
-        Signer_services.sign
-        ((), pkh)
-        signature
-        msg
+      let apply_timeout = function
+        | Some timeout -> Lwt_unix.with_timeout (float_of_int timeout)
+        | None -> fun f -> f ()
+      in
+      apply_timeout timeout (fun () ->
+          RPC_client.call_service
+            ~logger:P.logger
+            ?headers
+            Media_type.all_media_types
+            ~base
+            Signer_services.sign
+            ((), pkh)
+            signature
+            msg)
 
     let deterministic_nonce uri msg =
       let open Lwt_result_syntax in
