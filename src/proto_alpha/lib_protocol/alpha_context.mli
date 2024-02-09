@@ -5287,6 +5287,42 @@ module Unstake_requests : sig
 
     val apply_slash_to_unstaked_unfinalizable_stored_requests :
       context -> stored_requests -> stored_requests tzresult Lwt.t
+
+    type finalizable_requests_wps
+
+    type unfinalizable_requests_wps
+
+    val finalizable_requests_wps_encoding :
+      finalizable_requests_wps Data_encoding.t
+
+    val unfinalizable_requests_wps_encoding :
+      unfinalizable_requests_wps Data_encoding.t
+
+    val extend_stored_requests_with_pending_slash :
+      t ->
+      delegate:public_key_hash ->
+      requests:(Cycle.t * Tez.t) list ->
+      unfinalizable_requests_wps tzresult Lwt.t
+
+    type unstake_requests = {
+      finalizable_requests_wps : finalizable_requests_wps;
+      unfinalizable_requests_wps : unfinalizable_requests_wps;
+    }
+
+    val unstake_requests_encoding : unstake_requests Data_encoding.t
+
+    val get_unstake_requests_opt :
+      t -> Contract.t -> unstake_requests option tzresult Lwt.t
+
+    type unstake_requests_sum = {
+      unfinalizable_pending_slash : bool;
+      unfinalizable_requests_sum : Tez.t;
+      finalizable_pending_slash : bool;
+      finalizable_requests_sum : Tez.t;
+    }
+
+    val sum_of_unstake_requests :
+      unstake_requests -> unstake_requests_sum tzresult Lwt.t
   end
 end
 
