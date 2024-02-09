@@ -182,6 +182,7 @@ pub struct TransactionParts {
     pub to: Option<H160>,
     pub value: Vec<U256>,
     pub max_priority_fee_per_gas: Option<U256>,
+    pub max_fee_per_gas: Option<U256>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -221,6 +222,7 @@ pub struct TxEnv {
     pub value: U256,
     #[cfg_attr(feature = "serde", serde(with = "crate::utilities::serde_hex_bytes"))]
     pub data: Bytes,
+    pub max_fee_per_gas: Option<U256>,
 }
 
 impl Default for TxEnv {
@@ -232,6 +234,7 @@ impl Default for TxEnv {
             transact_to: Some(H160::zero()), // will do nothing
             value: U256::zero(),
             data: Bytes::new(),
+            max_fee_per_gas: None,
         }
     }
 }

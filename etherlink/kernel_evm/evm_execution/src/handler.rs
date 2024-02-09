@@ -307,6 +307,8 @@ pub struct EvmHandler<'a, Host: Runtime> {
     /// Whether warm/cold storage and address access is enabled
     /// If not, all access are considered warm
     pub enable_warm_cold_access: bool,
+
+    pub max_fee_per_gas: Option<U256>,
 }
 
 impl<'a, Host: Runtime> EvmHandler<'a, Host> {
@@ -322,6 +324,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         ticks_allocated: u64,
         effective_gas_price: U256,
         enable_warm_cold_access: bool,
+        max_fee_per_gas: Option<U256>,
     ) -> Self {
         Self {
             host,
@@ -335,6 +338,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             estimated_ticks_used: 0,
             effective_gas_price,
             enable_warm_cold_access,
+            max_fee_per_gas,
         }
     }
 
@@ -566,7 +570,8 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         let Some(gas_limit) = gas_limit else { return Ok(true) };
 
         let amount = U256::from(gas_limit)
-            .checked_mul(effective_gas_price)
+            .checked_mul(self.max_fee_per_gas.unwrap_or(effective_gas_price))
+            // .checked_mul(effective_gas_price)
             .ok_or(EthereumError::GasPaymentOverflow)?;
 
         log!(
@@ -590,7 +595,8 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         let Some(unused_gas) = unused_gas else { return Ok(()) };
 
         let amount = U256::from(unused_gas)
-            .checked_mul(effective_gas_price)
+            .checked_mul(self.max_fee_per_gas.unwrap_or(effective_gas_price))
+            // .checked_mul(effective_gas_price)
             .ok_or(EthereumError::GasPaymentOverflow)?;
 
         log!(

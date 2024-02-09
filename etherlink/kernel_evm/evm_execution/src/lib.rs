@@ -149,6 +149,7 @@ pub fn run_transaction<'a, Host>(
     allocated_ticks: u64,
     retriable: bool,
     enable_warm_cold_access: bool,
+    max_fee_per_gas: Option<U256>,
 ) -> Result<Option<handler::ExecutionOutcome>, EthereumError>
 where
     Host: Runtime,
@@ -173,6 +174,7 @@ where
         allocated_ticks,
         effective_gas_price,
         enable_warm_cold_access,
+        max_fee_per_gas,
     );
 
     if (!pay_for_gas)

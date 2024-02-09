@@ -176,6 +176,9 @@ fn initialize_env(unit: &TestUnit) -> Result<Env, TestError> {
                 .max_priority_fee_per_gas
                 .unwrap_or_default(),
     );
+
+    env.tx.max_fee_per_gas = unit.transaction.max_fee_per_gas;
+
     Ok(env)
 }
 
@@ -214,6 +217,7 @@ fn execute_transaction(
     let gas_limit = Some(env.tx.gas_limit);
     let transaction_value = Some(env.tx.value);
     let pay_for_gas = true; // always, for now
+    let max_fee_per_gas = env.tx.max_fee_per_gas;
 
     write_host!(
         host,
@@ -241,6 +245,7 @@ fn execute_transaction(
         u64::MAX, // don't account for ticks during the test
         false,
         true,
+        max_fee_per_gas,
     )
 }
 
