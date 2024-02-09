@@ -1,0 +1,9 @@
+(executable
+   (link_flags -linkall -cclib -lblst -cclib -loctez_rustzcash_deps)
+ (name test)
+ (libraries
+   octez-shell-libs.client-base-unix
+   bls12-381.archive
+   bls12-381
+    octez-rustzcash-deps
+   octez-libs.crypto))
