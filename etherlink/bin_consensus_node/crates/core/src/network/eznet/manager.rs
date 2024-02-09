@@ -19,20 +19,18 @@ pub struct EznetManager {
 
 impl EznetManager {
     async fn run_inner(&mut self) -> Result<(), EznetError> {
-        let addr: SocketAddr = self.config.bind_address.parse()?;
-        info!("Starting network listener on {}", addr);
+        info!("Starting network listener on {}", self.config.bind_address);
 
-        let listener = TcpListener::bind(&addr).await?;
+        let listener = TcpListener::bind(&self.config.bind_address).await?;
 
-        for address in self.config.peer_addresses.iter() {
-            if address == &self.config.bind_address {
+        for peer_addr in self.config.peer_addresses.iter() {
+            if peer_addr == &self.config.bind_address {
                 continue;
             }
 
-            let peer_addr: SocketAddr = address.parse()?;
             let mut sender = EznetSender {
                 config: self.config.clone(),
-                peer_addr,
+                peer_addr: peer_addr.clone(),
                 rx_send_bus: self.rx_send_bus.resubscribe(),
                 rx_shutdown: self.rx_shutdown.resubscribe(),
             };
@@ -43,6 +41,7 @@ impl EznetManager {
             res = async {
                 loop {
                     let (socket, peer_addr) = listener.accept().await?;
+                    // NOTE: no auth
                     let mut receiver = EznetReceiver::new(peer_addr, socket, self.tx_recv_bus.clone());
                     tokio::spawn(async move { receiver.run().await });
                 }

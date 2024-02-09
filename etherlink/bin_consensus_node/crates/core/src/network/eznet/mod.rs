@@ -15,6 +15,9 @@ use tokio::sync::broadcast;
 use client::EznetClient;
 use manager::EznetManager;
 
+use crate::config::ConfigProvider;
+
+const EZNET_CONFIG_SECTION: &'static str = "eznet";
 const DEFAULT_BIND_ADDRESS: &'static str = "127.0.0.1:8999";
 const DEFAULT_RECV_BUS_CAPACITY: usize = 1024;
 const DEFAULT_SEND_BUS_CAPACITY: usize = 1024;
@@ -22,8 +25,8 @@ const DEFAULT_RECONNECT_DELAY_MS: u64 = 1000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EznetConfig {
-    bind_address: String,
-    peer_addresses: Vec<String>,
+    bind_address: SocketAddr,
+    peer_addresses: Vec<SocketAddr>,
     recv_bus_capacity: usize,
     send_bus_capacity: usize,
     reconnect_delay_ms: u64,
@@ -32,7 +35,7 @@ pub struct EznetConfig {
 impl Default for EznetConfig {
     fn default() -> Self {
         Self {
-            bind_address: DEFAULT_BIND_ADDRESS.into(),
+            bind_address: DEFAULT_BIND_ADDRESS.parse().unwrap(),
             peer_addresses: vec![],
             recv_bus_capacity: DEFAULT_RECV_BUS_CAPACITY,
             send_bus_capacity: DEFAULT_SEND_BUS_CAPACITY,
@@ -68,10 +71,11 @@ pub enum EznetError {
     PeerRxReply(SocketAddr, #[source] std::io::Error),
 }
 
-pub fn eznet(
-    config: EznetConfig,
+pub fn eznet<CP: ConfigProvider>(
+    cfg_provider: CP,
     rx_shutdown: broadcast::Receiver<()>,
 ) -> (EznetManager, EznetClient) {
+    let config: EznetConfig = cfg_provider.get_config(EZNET_CONFIG_SECTION).unwrap();
     let (tx_recv_bus, rx_recv_bus) = broadcast::channel(config.recv_bus_capacity);
     let (tx_send_bus, rx_send_bus) = broadcast::channel(config.send_bus_capacity);
 

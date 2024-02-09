@@ -13,6 +13,7 @@ pub mod runner;
 mod state;
 
 use dsn_core::{
+    config::ConfigProvider,
     storage::StorageBackend,
     types::{PreBlock, Transaction},
 };
@@ -20,11 +21,12 @@ use serde::{Deserialize, Serialize};
 use state::ProtocolState;
 use tokio::sync::{broadcast, mpsc};
 
+pub const PROTO_CONFIG_SECTION: &'static str = "proto";
 pub const DEFAULT_COMMIT_DELAY_MS: u64 = 500;
-pub const DEFAUT_MAX_PRE_BLOCK_TXS_COUNT: usize = 200;
-pub const DEFAUT_MAX_PRE_BLOCK_TXS_SIZE: usize = 86400;
-pub const PRE_BLOCKS_CHANNEL_CAPACITY: usize = 128;
-pub const MEMPOOL_CHANNEL_CAPACITY: usize = 1024;
+pub const DEFAULT_MAX_PRE_BLOCK_TXS_COUNT: usize = 200;
+pub const DEFAULT_MAX_PRE_BLOCK_TXS_SIZE: usize = 86400;
+pub const DEFAULT_PRE_BLOCKS_BUS_CAPACITY: usize = 1024;
+pub const DEFAULT_MEMPOOL_CHANNEL_CAPACITY: usize = 1024;
 
 /// Protocol runner is a singleton for spawning main protocol thread.
 #[derive(Debug)]
@@ -68,14 +70,20 @@ pub struct ProtocolConfig {
     /// Max total size of transactions per single pre-block.
     /// New transactions will be delayed if this limit is reached.
     pub max_pre_block_txs_size: usize,
+    /// Maximum queue size for a pre-blocks broadcast channel subscriber.
+    pub pre_blocks_bus_capacity: usize,
+    /// Maximum queue size for the mempool mpsc channel.
+    pub mempool_channel_capacity: usize,
 }
 
 impl Default for ProtocolConfig {
     fn default() -> Self {
         Self {
             commit_delay_ms: DEFAULT_COMMIT_DELAY_MS,
-            max_pre_block_txs_count: DEFAUT_MAX_PRE_BLOCK_TXS_COUNT,
-            max_pre_block_txs_size: DEFAUT_MAX_PRE_BLOCK_TXS_SIZE,
+            max_pre_block_txs_count: DEFAULT_MAX_PRE_BLOCK_TXS_COUNT,
+            max_pre_block_txs_size: DEFAULT_MAX_PRE_BLOCK_TXS_SIZE,
+            pre_blocks_bus_capacity: DEFAULT_PRE_BLOCKS_BUS_CAPACITY,
+            mempool_channel_capacity: DEFAULT_MEMPOOL_CHANNEL_CAPACITY,
         }
     }
 }
@@ -83,13 +91,14 @@ impl Default for ProtocolConfig {
 /// Protocol factory.
 ///
 /// Creates new protocol runner and client.
-pub fn protocol<S: StorageBackend>(
+pub fn protocol<S: StorageBackend, CP: ConfigProvider>(
     storage: S,
-    config: ProtocolConfig,
+    cfg_provider: CP,
     rx_shutdown: broadcast::Receiver<()>,
 ) -> (ProtocolRunner<S>, ProtocolClient<S>) {
-    let (tx_mempool, rx_mempool) = mpsc::channel(MEMPOOL_CHANNEL_CAPACITY);
-    let (tx_pre_blocks, rx_pre_blocks) = broadcast::channel(PRE_BLOCKS_CHANNEL_CAPACITY);
+    let config: ProtocolConfig = cfg_provider.get_config(PROTO_CONFIG_SECTION).unwrap();
+    let (tx_mempool, rx_mempool) = mpsc::channel(config.mempool_channel_capacity);
+    let (tx_pre_blocks, rx_pre_blocks) = broadcast::channel(config.pre_blocks_bus_capacity);
 
     let state = ProtocolState::new(storage);
 

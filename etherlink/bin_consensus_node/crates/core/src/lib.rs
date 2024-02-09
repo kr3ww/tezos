@@ -5,6 +5,7 @@
 //! DSN core primitives.
 
 pub mod api;
+pub mod config;
 pub mod network;
 pub mod storage;
 pub mod types;

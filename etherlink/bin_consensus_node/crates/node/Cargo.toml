@@ -16,6 +16,7 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 futures = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
+clap = { version = "4.4", features = ["derive", "wrap_help"] }
 
 # DSN
 dsn-rpc = { workspace = true }

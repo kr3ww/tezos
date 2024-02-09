@@ -25,13 +25,15 @@ mod dsn_service;
 mod live_query;
 mod primitives_cast;
 
-use dsn_core::api::DsnApi;
+use std::net::SocketAddr;
+
+use dsn_core::{api::DsnApi, config::ConfigProvider};
 pub use error::RpcError;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
-pub const DEFAULT_RPC_SERVER_HOST: &str = "127.0.0.1";
-pub const DEFAULT_RPC_SERVER_PORT: u16 = 8998;
+pub const RPC_CONFIG_SECTION: &'static str = "rpc";
+pub const DEFAULT_RPC_SERVER_ADDRESS: &str = "127.0.0.1:8998";
 
 /// A singleton for spawning main RPC server thread.
 #[derive(Debug)]
@@ -47,15 +49,22 @@ pub struct RpcServer<Client: DsnApi> {
 /// RPC server configuration.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RpcConfig {
-    host: String,
-    port: u16,
+    bind_address: SocketAddr,
 }
 
 impl Default for RpcConfig {
     fn default() -> Self {
         Self {
-            host: DEFAULT_RPC_SERVER_HOST.into(),
-            port: DEFAULT_RPC_SERVER_PORT,
+            bind_address: DEFAULT_RPC_SERVER_ADDRESS.parse().unwrap(),
         }
     }
+}
+
+pub fn rpc<Client: DsnApi, CP: ConfigProvider>(
+    client: Client,
+    cfg_provider: CP,
+    rx_shutdown: broadcast::Receiver<()>,
+) -> RpcServer<Client> {
+    let config: RpcConfig = cfg_provider.get_config(RPC_CONFIG_SECTION).unwrap();
+    RpcServer::new(client, config, rx_shutdown)
 }
