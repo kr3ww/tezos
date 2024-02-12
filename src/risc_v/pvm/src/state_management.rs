@@ -34,7 +34,7 @@ impl FlatState {
     }
 
     /// Instantiate the machine state interface.
-    pub fn bind_mut(
+    fn bind_mut(
         &mut self,
     ) -> machine_state::MachineState<MemoryLayout, memory_backend::SliceManager<'_>> {
         let locations = MachineStateLayout::placed().into_location();
