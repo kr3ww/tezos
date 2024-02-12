@@ -57,7 +57,7 @@ impl FlatState {
         state.step()
     }
 
-    /// Perform `steps` on the machine state.
+    /// Perform multiple steps on the machine state.
     pub fn step_many(&mut self, steps: usize) {
         let mut state = self.bind_mut();
         state.step_many(steps);
