@@ -109,6 +109,9 @@ module type S = sig
   (** [inject_kernel_upgrade ~payload] injects the kernel upgrade
       payload [payload] in the local state. *)
   val inject_kernel_upgrade : payload:string -> unit tzresult Lwt.t
+
+  (** [load_kernel ~path] loads the kernel at [path] instead. *)
+  val load_kernel : path:string -> unit tzresult Lwt.t
 end
 
 module type Backend = sig
@@ -121,6 +124,8 @@ module type Backend = sig
   module SimulatorBackend : Simulator.SimulationBackend
 
   val inject_kernel_upgrade : payload:string -> unit tzresult Lwt.t
+
+  val load_kernel : path:string -> unit tzresult Lwt.t
 end
 
 module Make (Backend : Backend) : S = struct
@@ -129,4 +134,6 @@ module Make (Backend : Backend) : S = struct
   include Simulator.Make (Backend.SimulatorBackend)
 
   let inject_kernel_upgrade = Backend.inject_kernel_upgrade
+
+  let load_kernel = Backend.load_kernel
 end

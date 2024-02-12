@@ -86,6 +86,15 @@ end) : Services_backend_sig.Backend = struct
     in
     let* _ctxt = Evm_context.commit Ctxt.ctxt evm_state in
     return_unit
+
+  let load_kernel ~path =
+    let open Lwt_result_syntax in
+    let kernel_key = "/kernel/boot.wasm" in
+    let*! boot = Lwt_utils_unix.read_file path in
+    let*! evm_state = Evm_context.evm_state Ctxt.ctxt in
+    let*! evm_state = Evm_state.modify ~key:kernel_key ~value:boot evm_state in
+    let* _ctxt = Evm_context.commit Ctxt.ctxt evm_state in
+    return_unit
 end
 
 module Make (Ctxt : sig
