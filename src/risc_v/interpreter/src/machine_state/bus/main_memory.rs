@@ -2,10 +2,9 @@
 //
 // SPDX-License-Identifier: MIT
 
+use super::{Address, Addressable};
 use crate::state_backend::{self as backend, DynRegion};
 use std::mem;
-
-use super::Addressable;
 
 /// Configuration object for memory size
 pub enum Sizes<const BYTES: usize> {}
@@ -88,6 +87,13 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
     pub fn reset(&mut self) {
         for i in 0..L::BYTES {
             self.data.write(i, 0u8);
+        }
+    }
+
+    /// Write a segment to the main memory.
+    pub fn write_segment(&mut self, address: Address, data: &[u8]) {
+        for (offset, byte) in data.iter().copied().enumerate() {
+            self.data.write(address as usize + offset, byte);
         }
     }
 }
