@@ -505,7 +505,8 @@ mod tests {
 
             let (data, code) = line.split_once(char::is_whitespace)?;
             let data = data.trim();
-            let data = hex::decode(data).ok()?;
+            let mut data = hex::decode(data).ok()?;
+            data.reverse();
 
             let code = code.split_once('#').map(|(code, _)| code).unwrap_or(code);
             let code = code.trim().replace(char::is_whitespace, " ");
