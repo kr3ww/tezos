@@ -38,7 +38,7 @@ exports.transfer = function (playera, playerb, amount, options = {}) {
     tx.to = playerb.addr;
     // Enforce amount to be in Eth, not Wei
     tx.value = Math.round(amount * 1_000_000_000_000_000_000);
-    tx.gasLimit = 21000;
+    tx.gasLimit = 10_000_000_000_000;
     let rawTx = sign(tx, playera.privateKey)
     return rawTx.rawTx;
 }
@@ -53,6 +53,7 @@ exports.create = function (player, amount, data, options = {}) {
     player.nonce += 1;
     tx.value = Math.round(amount * 1_000_000_000_000_000_000);
     tx.data = data;
+    tx.gasLimit = 10_000_000_000_000;
     let rawTx = sign(tx, player.privateKey)
     return {
         addr: address,
@@ -70,6 +71,7 @@ exports.send = function (player, contract_addr, amount, data, options = {}) {
     tx.to = contract_addr;
     tx.value = Math.round(amount * 1_000_000_000_000_000_000);
     tx.data = data;
+    tx.gasLimit = 10_000_000_000_000;
     let rawTx = sign(tx, player.privateKey)
     return rawTx.rawTx;
 }
