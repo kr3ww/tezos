@@ -236,17 +236,27 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         self.bus.reset();
     }
 
-    /// Perform one instruction.
-    pub fn step(&mut self) {
-        // TODO: Implement stepper function
+    /// Perform one instruction. Returns `false` if the machine state is not in
+    /// `Status::Eval` status.
+    pub fn step(&mut self) -> bool {
+        // TODO: https://gitlab.com/tezos/tezos/-/issues/6944
+        // Implement stepper function
         todo!("Step function is not implemented yet")
     }
 
     /// Perform multiple instructions.
-    pub fn step_many(&mut self, steps: usize) {
+    pub fn step_many(&mut self, steps: usize) -> usize {
+        let mut steps_done = 0;
+
         for _ in 0..steps {
-            self.step()
+            if !self.step() {
+                break;
+            }
+
+            steps_done += 1;
         }
+
+        steps_done
     }
 
     /// Get the current machine status.
