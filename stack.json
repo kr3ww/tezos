@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "5ae7ac93628987f5212b0371b6147378bb51bd76",
-  "head": "e3f8aeb685aeb453fac8dcdbfc2d7c660059e26c",
+  "prev": "8263b9f08212971841dc05c7b4be27ca4627f5fc",
+  "head": "d8866cb57ddc6c733aaaf139c1eafec62a4bb5a4",
   "applied": [
-    "test-plumbing"
+    "test-plumbing",
+    "split-state-framework"
   ],
   "unapplied": [
-    "split-state-framework",
     "non-index-regions",
     "unaligned-ptrs",
     "pvm-state",
