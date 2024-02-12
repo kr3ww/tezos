@@ -49,7 +49,8 @@ impl AddressSpace {
         }
 
         // Address is entirely out of bounds.
-        (AddressSpace::OutOfBounds, addr.saturating_sub(mem_size))
+        let oob_addr = addr.saturating_sub(mem_size);
+        (AddressSpace::OutOfBounds, oob_addr)
     }
 
     /// Get the start of the address space.
