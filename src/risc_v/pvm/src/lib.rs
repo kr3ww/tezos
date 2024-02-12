@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 pub mod api;
+
+/// cbindgen:ignore
 mod state_management;
 
 use risc_v_interpreter::add;
