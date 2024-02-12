@@ -49,7 +49,7 @@ impl AddressSpace {
         }
 
         // Address is entirely out of bounds.
-        (AddressSpace::OutOfBounds, addr)
+        (AddressSpace::OutOfBounds, addr.saturating_sub(mem_size))
     }
 
     /// Get the start of the address space.
