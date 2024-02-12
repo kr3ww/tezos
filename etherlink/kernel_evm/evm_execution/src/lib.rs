@@ -3027,4 +3027,34 @@ mod test {
         assert_eq!(caller_nonce, U256::one());
         assert_eq!(internal_address_nonce, U256::from(2));
     }
+    #[test]
+    fn call_not_enough_gas() {
+        let mut host = MockHost::default();
+        let block = dummy_first_block();
+        let precompiles = precompiles::precompile_set::<MockHost>();
+        let mut evm_account_storage = init_evm_account_storage().unwrap();
+
+        let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
+        let callee = H160::from_str("b94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
+
+        let result = run_transaction(
+            &mut host,
+            &block,
+            &mut evm_account_storage,
+            &precompiles,
+            CONFIG,
+            Some(callee),
+            caller,
+            vec![],
+            Some(1000),
+            U256::one(),
+            None,
+            false,
+            DUMMY_ALLOCATED_TICKS,
+            false,
+            false,
+        ).unwrap();
+
+        assert!(result.is_none());
+    }
 }
