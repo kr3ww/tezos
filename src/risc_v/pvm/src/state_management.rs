@@ -56,7 +56,7 @@ impl FlatState {
 
     /// Retrieve the machine state.
     pub fn status(&mut self) -> machine_state::Status {
-        // XXX: Self is bound mutably.
+        // XXX: Backend is mutable. While [state] is not, it's still dangerous.
         let state = self.bind_mut();
         state.status()
     }
