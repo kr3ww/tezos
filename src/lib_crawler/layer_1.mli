@@ -60,10 +60,6 @@ val create :
   #Client_context.full ->
   t
 
-(** Connect a Layer 1 context created with {!create} to the L1 node for
-    monitoring.  *)
-val connect : t -> t tzresult Lwt.t
-
 (** [shutdown t] properly shuts the layer 1 down. *)
 val shutdown : t -> unit Lwt.t
 
