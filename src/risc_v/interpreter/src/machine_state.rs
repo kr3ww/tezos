@@ -263,7 +263,8 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         // Set booting Hart ID (a0) to 0
         self.hart.xregisters.write(registers::a0, 0);
 
-        // TODO: Write device tree
+        // TODO: https://gitlab.com/tezos/tezos/-/issues/6941
+        // Write device tree
 
         // Point DTB boot argument (a1) at the written device tree
         let dtb_addr = pc + boot_sector.len() as u64;
