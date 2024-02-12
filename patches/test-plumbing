@@ -1,6 +1,0 @@
-Bottom: fdf833b4918b0d9f90164dea246ae6d4453c3708
-Top:    fdf833b4918b0d9f90164dea246ae6d4453c3708
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-12 17:30:20 +0000
-
-RISC-V: Straighten test plumbing to achieve better test granularity
