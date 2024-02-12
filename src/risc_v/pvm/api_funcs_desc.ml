@@ -23,9 +23,9 @@ module Functions (S : FOREIGN) = struct
       "octez_risc_v_pvm_state_setup_boot"
       (ptr State.t @-> ptr uint8_t @-> size_t @-> returning (opt_box State.t))
 
-  let state_setup_hash =
+  let state_hash =
     foreign "octez_risc_v_pvm_state_hash" (ptr State.t @-> returning uint64_t)
 
-  let state_setup_status =
+  let state_status =
     foreign "octez_risc_v_pvm_state_status" (ptr State.t @-> returning Status.t)
 end
