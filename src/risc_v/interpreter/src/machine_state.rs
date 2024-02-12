@@ -238,6 +238,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 
     /// Perform one instruction.
     pub fn step(&mut self) {
+        // TODO: Implement stepper function
         todo!("Step function is not implemented yet")
     }
 
