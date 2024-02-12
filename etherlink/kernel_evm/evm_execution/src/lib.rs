@@ -42,6 +42,9 @@ use precompiles::PrecompileSet;
 
 use crate::handler::ExtendedExitReason;
 
+// See: https://ethereum.org/developers/docs/gas#what-is-gas-limit
+const MIN_GAS_LIMIT: u64 = 21000;
+
 #[derive(Error, Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DurableStorageError {
     /// Some runtime error happened while using durable storage
@@ -158,6 +161,19 @@ where
             ExtendedExitReason::Exit(ExitReason::Revert(_))
             | ExtendedExitReason::OutOfTicks => pay_for_gas,
             _ => pay_for_gas && outcome.is_success,
+        }
+    }
+
+    if let Some(v) = gas_limit {
+        if v < MIN_GAS_TX {
+            log!(
+                host,
+                Debug,
+                "Intrinsic gas too low. Gas : {}, Min : {}",
+                v,
+                MIN_GAS_TX
+            );
+            return Ok(None);
         }
     }
 
