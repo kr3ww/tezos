@@ -17,6 +17,7 @@ use delayed_inbox::DelayedInbox;
 use evm_execution::Config;
 use migration::MigrationStatus;
 use primitive_types::U256;
+use reveal_storage::reveal_storage;
 use storage::{
     read_base_fee_per_gas, read_chain_id, read_da_fee, read_flat_fee,
     read_kernel_version, read_last_info_per_level_timestamp,
@@ -46,6 +47,7 @@ mod linked_list;
 mod migration;
 mod mock_internal;
 mod parsing;
+mod reveal_storage;
 mod safe_storage;
 mod sequencer_blueprint;
 mod simulation;
@@ -251,12 +253,15 @@ pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
     // In order to setup the temporary directory, we need to move something
     // from /evm to /tmp, so /evm must be non empty, this only happen
     // at the first run.
+
     let evm_subkeys = host
         .store_count_subkeys(&EVM_PATH)
         .expect("The kernel failed to read the number of /evm subkeys");
     if evm_subkeys == 0 {
-        host.store_write(&EVM_PATH, "Un festival de GADT".as_bytes(), 0)
-            .unwrap();
+        // TODO: This needs to be trigerred if a certain path is written,
+        // more precisely with the CONFIG_ROOT_HASH
+
+        reveal_storage(host, None, None);
     }
 
     host.store_copy(&EVM_PATH, &TMP_PATH)
