@@ -36,6 +36,7 @@ impl FlatState {
 
         myself
     }
+
     /// Instantiate the machine state interface.
     fn bind_mut(
         &mut self,
