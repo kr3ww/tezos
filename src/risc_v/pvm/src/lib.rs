@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 pub mod api;
-pub mod state_management;
+mod state_management;
 
 use risc_v_interpreter::add;
 
