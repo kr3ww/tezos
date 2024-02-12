@@ -1,0 +1,6 @@
+Bottom: f535577c0ece6d564ceac8c194d1318e0ac0fc63
+Top:    f535577c0ece6d564ceac8c194d1318e0ac0fc63
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-02-12 17:37:03 +0000
+
+Kernel/TX: remove unused dac_message module

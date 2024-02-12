@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "c173dd7b810ab92f3243fe6a4298eb9068269b29",
-  "head": "a1a6b3f95db35dae5a96a97e16e0a8f5b43789f4",
-  "applied": [],
+  "prev": "c1e63915370df5ae22e5dc47d1d18ea9bb2393a5",
+  "head": "0bfe699470b75fc5630a12329f22766d319f5f4c",
+  "applied": [
+    "tx-kernel-rm-dac-message"
+  ],
   "unapplied": [
     "dac-tezt-kernel",
     "eth-inputs-regen",
@@ -52,6 +54,9 @@
     },
     "sdk-path-not-found": {
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
+    },
+    "tx-kernel-rm-dac-message": {
+      "oid": "0bfe699470b75fc5630a12329f22766d319f5f4c"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"
