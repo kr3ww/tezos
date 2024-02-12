@@ -6,6 +6,10 @@ use risc_v_interpreter::{
     machine_state::{self, bus::main_memory},
     state_backend::{memory_backend, Backend, Layout},
 };
+use std::{
+    collections::hash_map::DefaultHasher,
+    hash::{Hash, Hasher},
+};
 
 /// Layout for the main memory
 type MemoryLayout = main_memory::M4G;
@@ -59,6 +63,13 @@ impl FlatState {
         // XXX: Backend is mutable. While [state] is not, it's still dangerous.
         let state = self.bind_mut();
         state.status()
+    }
+
+    /// Hash the current state.
+    pub fn hash(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.storage.borrow().hash(&mut hasher);
+        hasher.finish()
     }
 }
 
