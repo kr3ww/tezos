@@ -236,23 +236,27 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         self.bus.reset();
     }
 
+    /// Provide input. Returns `false` if the machine state is not in
+    /// `Status::Input` status.
+    pub fn provide_input(&mut self, _level: u64, _counter: u64, _payload: &[u8]) -> bool {
+        // TODO: https://gitlab.com/tezos/tezos/-/issues/6945
+        // Implement input provider
+        todo!("Input function is not implemented")
+    }
+
     /// Perform one instruction. Returns `false` if the machine state is not in
     /// `Status::Eval` status.
     pub fn step(&mut self) -> bool {
         // TODO: https://gitlab.com/tezos/tezos/-/issues/6944
         // Implement stepper function
-        todo!("Step function is not implemented yet")
+        todo!("Step function is not implemented")
     }
 
     /// Perform multiple instructions.
     pub fn step_many(&mut self, steps: usize) -> usize {
         let mut steps_done = 0;
 
-        for _ in 0..steps {
-            if !self.step() {
-                break;
-            }
-
+        while steps_done < steps && self.step() {
             steps_done += 1;
         }
 
@@ -289,6 +293,9 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 pub enum Status {
     /// Evaluating normally
     Eval,
+
+    /// Input has been request
+    Input,
 }
 
 #[cfg(test)]
