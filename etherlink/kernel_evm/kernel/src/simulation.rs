@@ -40,6 +40,14 @@ pub const EVALUATION_TAG: u8 = 0x00;
 /// Tag indicating simulation is a validation.
 pub const VALIDATION_TAG: u8 = 0x01;
 
+const INCORRECT_SIGNATURE: &str = "Incorrect signature.";
+const INVALID_CHAIN_ID: &str = "Invalid chain id.";
+const NONCE_TOO_LOW: &str = "Nonce too low.";
+const MAX_GAS_FEE_TOO_LOW: &str = "Max gas fee too low.";
+const OUT_OF_TICKS_MSG: &str = "The transaction would exhaust all the ticks it
+    is allocated. Try reducing its gas consumption or splitting the call in
+    multiple steps, if possible.";
+
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum SimulatedExecutionResult {
     Valid(H160),
@@ -227,11 +235,8 @@ impl From<Result<Option<ExecutionOutcome>, EthereumError>> for SimulationResult 
                 reason: ExtendedExitReason::OutOfTicks,
                 ..
             })) => {
-                let execution = SimulatedExecutionResult::Error(String::from(
-                    "The transaction would exhaust all the ticks it is allocated. \
-                     Try reducing its gas consumption or splitting the call in \
-                     multiple steps, if possible.",
-                ));
+                let execution =
+                    SimulatedExecutionResult::Error(String::from(OUT_OF_TICKS_MSG));
                 Self {
                     execution,
                     gas_used: None,
@@ -381,16 +386,6 @@ struct TxValidation {
     transaction: EthereumTransactionCommon,
 }
 
-#[derive(Debug, PartialEq)]
-enum TxValidationOutcome {
-    Valid(H160),
-    NonceTooLow,
-    NotCorrectSignature,
-    InvalidChainId,
-    MaxGasFeeTooLow,
-    OutOfTicks,
-}
-
 impl TxValidation {
     // Run the transaction and checks if it fails with "OutOfTicks". It might
     // fail for other reasons, but in that case it is still correct.
@@ -445,15 +440,22 @@ impl TxValidation {
         }
     }
 
+    pub fn to_error(msg: &str) -> Result<SimulationResult, anyhow::Error> {
+        Ok(SimulationResult {
+            execution: SimulatedExecutionResult::Error(String::from(msg)),
+            gas_used: None,
+        })
+    }
+
     /// Execute the simulation
     pub fn run<Host: Runtime>(
         &self,
         host: &mut Host,
-    ) -> Result<TxValidationOutcome, anyhow::Error> {
+    ) -> Result<SimulationResult, anyhow::Error> {
         let tx = &self.transaction;
         let evm_account_storage = account_storage::init_account_storage()?;
         // Get the caller
-        let Ok(caller) = tx.caller() else {return Ok(TxValidationOutcome::NotCorrectSignature)};
+        let Ok(caller) = tx.caller() else {return  Self::to_error(INCORRECT_SIGNATURE)};
         // Get the caller account
         let caller_account_path = evm_execution::account_storage::account_path(&caller)?;
         let caller_account = evm_account_storage.get(host, &caller_account_path)?;
@@ -467,24 +469,27 @@ impl TxValidation {
         let chain_id = storage::read_chain_id(host)?;
         // Check if nonce is too low
         if tx.nonce < caller_nonce {
-            return Ok(TxValidationOutcome::NonceTooLow);
+            return Self::to_error(NONCE_TOO_LOW);
         }
         // Check if the chain id is correct
         if tx.chain_id.is_some() && tx.chain_id != Some(chain_id) {
-            return Ok(TxValidationOutcome::InvalidChainId);
+            return Self::to_error(INVALID_CHAIN_ID);
         }
         // Check if running the transaction (assuming it is valid) would run out
         // of ticks.
         if let Ok(true) = Self::would_exhaust_ticks(host, tx, &caller) {
-            return Ok(TxValidationOutcome::OutOfTicks);
+            return Self::to_error(OUT_OF_TICKS_MSG);
         }
         // Check if the gas price is high enough
         if tx.max_fee_per_gas < block_fees.base_fee_per_gas() {
-            return Ok(TxValidationOutcome::MaxGasFeeTooLow);
+            return Self::to_error(MAX_GAS_FEE_TOO_LOW);
         }
         // TODO: #6498
         // check PRE_PAY condition
-        Ok(TxValidationOutcome::Valid(caller))
+        Ok(SimulationResult {
+            execution: SimulatedExecutionResult::Valid(caller),
+            gas_used: None,
+        })
     }
 }
 
@@ -611,51 +616,6 @@ fn parse_inbox<Host: Runtime>(host: &mut Host) -> Result<Message, Error> {
     }
 }
 
-        }
-        }
-    }
-}
-
-fn store_tx_validation_outcome<Host: Runtime>(
-    host: &mut Host,
-    outcome: TxValidationOutcome,
-) -> Result<(), anyhow::Error> {
-    match outcome {
-        TxValidationOutcome::Valid(caller) => {
-            storage::store_simulation_status(host, true)?;
-            storage::store_simulation_result(host, Some(caller.to_fixed_bytes().to_vec()))
-        }
-        TxValidationOutcome::NonceTooLow => {
-            storage::store_simulation_status(host, false)?;
-            storage::store_simulation_result(host, Some(b"Nonce too low.".to_vec()))
-        }
-        TxValidationOutcome::NotCorrectSignature => {
-            storage::store_simulation_status(host, false)?;
-            storage::store_simulation_result(host, Some(b"Incorrect signature.".to_vec()))
-        }
-        TxValidationOutcome::InvalidChainId => {
-            storage::store_simulation_status(host, false)?;
-            storage::store_simulation_result(host, Some(b"Invalid chain id.".to_vec()))
-        }
-        TxValidationOutcome::MaxGasFeeTooLow => {
-            storage::store_simulation_status(host, false)?;
-            storage::store_simulation_result(host, Some(b"Max gas fee too low.".to_vec()))
-        }
-        TxValidationOutcome::OutOfTicks => {
-            storage::store_simulation_status(host, false)?;
-            storage::store_simulation_result(
-                host,
-                Some(
-                    b"The transaction would exhaust all the ticks it is allocated. \
-                      Try reducing its gas consumption or splitting the call in \
-                      multiple steps, if possible."
-                        .to_vec(),
-                ),
-            )
-        }
-    }
-}
-
 pub fn start_simulation_mode<Host: Runtime>(
     host: &mut Host,
 ) -> Result<(), anyhow::Error> {
@@ -668,7 +628,7 @@ pub fn start_simulation_mode<Host: Runtime>(
         }
         Message::TxValidation(tx_validation) => {
             let outcome = tx_validation.run(host)?;
-            store_tx_validation_outcome(host, outcome)
+            storage::store_simulation_result(host, outcome)
         }
     }
 }
@@ -1092,7 +1052,10 @@ mod tests {
         let result = simulation.run(&mut host);
         println!("{result:?}");
         assert!(result.is_ok());
-        assert_eq!(TxValidationOutcome::MaxGasFeeTooLow, result.unwrap());
+        assert_eq!(
+            SimulatedExecutionResult::Error(String::from(super::MAX_GAS_FEE_TOO_LOW)),
+            result.unwrap().execution
+        );
     }
 
     #[test]
