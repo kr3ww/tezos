@@ -16,6 +16,16 @@ pub fn next<'a, 'v>(decoder: &mut RlpIterator<'a, 'v>) -> Result<Rlp<'a>, Decode
     decoder.next().ok_or(DecoderError::RlpIncorrectListLen)
 }
 
+pub fn check_list(decoder: &Rlp<'_>, length: usize) -> Result<(), DecoderError> {
+    if !decoder.is_list() {
+        Err(DecoderError::RlpExpectedToBeList)
+    } else if decoder.item_count() != Ok(length) {
+        Err(DecoderError::RlpIncorrectListLen)
+    } else {
+        Ok(())
+    }
+}
+
 pub fn decode_field<T: Decodable>(
     decoder: &Rlp<'_>,
     field_name: &'static str,
@@ -252,4 +262,11 @@ pub fn decode_timestamp(decoder: &Rlp<'_>) -> Result<Timestamp, DecoderError> {
     })?)
     .into();
     Ok(timestamp)
+}
+
+pub fn check_roundtrip<R: Decodable + Encodable + core::fmt::Debug + PartialEq>(v: R) {
+    let bytes = v.rlp_bytes();
+    let decoder = Rlp::new(&bytes);
+    let decoded = R::decode(&decoder).expect("Transaction object should be decodable");
+    assert_eq!(v, decoded, "Roundtrip failed on {:?}", v)
 }

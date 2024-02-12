@@ -15,13 +15,16 @@ use crate::{
     tick_model, CONFIG,
 };
 
+use evm::ExitReason;
 use evm_execution::handler::ExtendedExitReason;
 use evm_execution::{account_storage, handler::ExecutionOutcome, precompiles};
 use evm_execution::{run_transaction, EthereumError};
 use primitive_types::{H160, U256};
-use rlp::{Decodable, DecoderError, Rlp};
+use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use tezos_ethereum::block::BlockConstants;
-use tezos_ethereum::rlp_helpers::{decode_field, decode_option, next};
+use tezos_ethereum::rlp_helpers::{
+    append_u64_le, check_list, decode_field, decode_field_u64_le, decode_option, next,
+};
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_host::runtime::Runtime;
@@ -36,6 +39,111 @@ pub const SIMULATION_CHUNK_TAG: u8 = 3;
 pub const EVALUATION_TAG: u8 = 0x00;
 /// Tag indicating simulation is a validation.
 pub const VALIDATION_TAG: u8 = 0x01;
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub enum SimulatedExecutionResult {
+    Valid(H160),
+    Result(Option<Vec<u8>>),
+    Revert(Vec<u8>),
+    Error(String),
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct SimulationResult {
+    execution: SimulatedExecutionResult,
+    gas_used: Option<u64>,
+}
+
+impl Encodable for SimulatedExecutionResult {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        stream.begin_list(2);
+        match self {
+            Self::Valid(value) => {
+                stream.append(&0_u8);
+                stream.append(value)
+            }
+            Self::Result(value) => {
+                stream.append(&1_u8);
+                stream.append(value)
+            }
+            Self::Revert(reason) => {
+                stream.append(&2_u8);
+                stream.append(reason)
+            }
+            Self::Error(msg) => {
+                stream.append(&3_u8);
+                stream.append(msg)
+            }
+        };
+    }
+}
+
+impl Decodable for SimulatedExecutionResult {
+    fn decode(decoder: &Rlp<'_>) -> Result<Self, DecoderError> {
+        check_list(decoder, 2)?;
+
+        let mut it = decoder.iter();
+        match decode_field(&next(&mut it)?, "tag")? {
+            0_u8 => Ok(Self::Valid(decode_field(&next(&mut it)?, "caller")?)),
+            1_u8 => Ok(Self::Result(decode_field(&next(&mut it)?, "value")?)),
+            2_u8 => Ok(Self::Revert(decode_field(&next(&mut it)?, "reason")?)),
+            3_u8 => Ok(Self::Error(decode_field(&next(&mut it)?, "msg")?)),
+            _ => Err(DecoderError::Custom("Invalid execution tag")),
+        }
+    }
+}
+
+/// Hardcoding the option RLP encoding for u64 in little endian. This is
+/// unfortunately necessary as we cannot redefine the u64 encoding.
+fn append_option_u64_le(v: &Option<u64>, stream: &mut rlp::RlpStream) {
+    match v {
+        None => {
+            stream.begin_list(0);
+        }
+        Some(value) => {
+            stream.begin_list(1);
+            append_u64_le(stream, value);
+        }
+    }
+}
+
+impl Encodable for SimulationResult {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        stream.begin_list(2);
+        stream.append(&self.execution);
+        append_option_u64_le(&self.gas_used, stream);
+    }
+}
+
+/// See [append_option_u64_le]
+fn decode_option_u64_le(
+    decoder: &Rlp<'_>,
+    field_name: &'static str,
+) -> Result<Option<u64>, DecoderError> {
+    let items = decoder.item_count()?;
+    match items {
+        1 => {
+            let mut it = decoder.iter();
+            Ok(Some(decode_field_u64_le(&next(&mut it)?, field_name)?))
+        }
+        0 => Ok(None),
+        _ => Err(DecoderError::RlpIncorrectListLen),
+    }
+}
+
+impl Decodable for SimulationResult {
+    fn decode(decoder: &Rlp<'_>) -> Result<Self, DecoderError> {
+        check_list(decoder, 2)?;
+
+        let mut it = decoder.iter();
+        let execution = decode_field(&next(&mut it)?, "execution")?;
+        let gas_used = decode_option_u64_le(&next(&mut it)?, "gas_used")?;
+        Ok(SimulationResult {
+            execution,
+            gas_used,
+        })
+    }
+}
 
 /// Container for eth_call data, used in messages sent by the rollup node
 /// simulation.
@@ -983,5 +1091,34 @@ mod tests {
         println!("{result:?}");
         assert!(result.is_ok());
         assert_eq!(TxValidationOutcome::MaxGasFeeTooLow, result.unwrap());
+    }
+
+    #[test]
+    fn test_simulation_result_encoding_roundtrip() {
+        let valid = SimulationResult {
+            execution: SimulatedExecutionResult::Valid(
+                address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9").unwrap(),
+            ),
+            gas_used: None,
+        };
+        let result = SimulationResult {
+            execution: SimulatedExecutionResult::Result(Some(vec![0, 1, 2, 3])),
+            gas_used: Some(123),
+        };
+        let revert = SimulationResult {
+            execution: SimulatedExecutionResult::Revert(vec![3, 2, 1, 0]),
+            gas_used: Some(3210),
+        };
+        let error = SimulationResult {
+            execution: SimulatedExecutionResult::Error(String::from(
+                "Un festival de GADTs",
+            )),
+            gas_used: None,
+        };
+
+        check_roundtrip(valid);
+        check_roundtrip(result);
+        check_roundtrip(revert);
+        check_roundtrip(error)
     }
 }
