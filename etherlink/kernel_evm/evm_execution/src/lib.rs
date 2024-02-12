@@ -164,14 +164,14 @@ where
         }
     }
 
-    if let Some(v) = gas_limit {
-        if v < MIN_GAS_TX {
+    if let Some(gas_limit) = gas_limit {
+        if gas_limit < MIN_GAS_LIMIT {
             log!(
                 host,
                 Debug,
-                "Intrinsic gas too low. Gas : {}, Min : {}",
-                v,
-                MIN_GAS_TX
+                "A standard ETH transfer requires a gas limit of {} units of gas, but go {}.",
+                MIN_GAS_LIMIT,
+                gas_limit
             );
             return Ok(None);
         }
