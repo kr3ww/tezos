@@ -1464,9 +1464,15 @@ module Make
 
   let worker =
     lazy
-      (match Lwt.state worker_promise with
-      | Lwt.Return (Ok worker) -> worker
-      | Lwt.Return (Error _) | Lwt.Fail _ | Lwt.Sleep -> assert false)
+      (Lwt_preemptive.run_in_main (fun () ->
+           let open Lwt_syntax in
+           let* result = worker_promise in
+           match result with
+           | Ok promise -> Lwt.return promise
+           | Error err ->
+               (* This case should not happen since [on_launch] cannot fail. *)
+               Format.eprintf "%a@." Error_monad.pp_print_trace err ;
+               assert false))
 end
 
 let mk_tools chain_db : Tools.tools =
