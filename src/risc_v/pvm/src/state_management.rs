@@ -4,10 +4,7 @@
 
 use risc_v_interpreter::{
     machine_state::{self, bus::main_memory},
-    state_backend::{
-        memory_backend::{self, SliceManager},
-        Backend, Layout,
-    },
+    state_backend::{memory_backend, Backend, Layout},
 };
 
 /// Layout for the main memory
@@ -37,7 +34,9 @@ impl FlatState {
     }
 
     /// Instantiate the machine state interface.
-    pub fn bind_mut(&mut self) -> machine_state::MachineState<MemoryLayout, SliceManager<'_>> {
+    pub fn bind_mut(
+        &mut self,
+    ) -> machine_state::MachineState<MemoryLayout, memory_backend::SliceManager<'_>> {
         let locations = MachineStateLayout::placed().into_location();
         let space = self.storage.allocate(locations);
         machine_state::MachineState::bind(space)
