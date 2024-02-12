@@ -1120,6 +1120,7 @@ name = "risc-v-interpreter"
 version = "0.0.0"
 dependencies = [
  "goblin",
+ "hex",
  "paste",
  "proptest",
  "rand 0.8.5",
