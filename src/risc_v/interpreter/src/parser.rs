@@ -368,6 +368,8 @@ pub fn parse_segment(contents: &[u8], range: Range<usize>) -> Vec<Instr> {
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, io::BufRead};
+
     use super::*;
     use crate::machine_state::registers::XRegister::*;
     use instruction::{ITypeArgs, SBTypeArgs, UJTypeArgs};
@@ -493,5 +495,46 @@ mod tests {
         ];
         let instructions = parse_block(&bytes);
         assert_eq!(instructions, expected)
+    }
+
+    #[ignore]
+    #[test]
+    fn test_jstz_objdump() {
+        fn parse_line(line: String) -> Option<(Vec<u8>, String)> {
+            let line = line.strip_prefix(char::is_whitespace)?;
+
+            let (data, code) = line.split_once(char::is_whitespace)?;
+            let data = data.trim();
+            let data = hex::decode(data).ok()?;
+
+            let code = code.split_once('#').map(|(code, _)| code).unwrap_or(code);
+            let code = code.trim().replace(char::is_whitespace, " ");
+
+            Some((data, code))
+        }
+
+        let contents = fs::read("/Users/ole/Workspace/tezos/src/risc_v/jstz.dump").unwrap();
+        for (data, code) in contents
+            .as_slice()
+            .lines()
+            .map_while(Result::ok)
+            .filter_map(parse_line)
+        {
+            let instrs = crate::parser::parse_block(data.as_slice());
+
+            if instrs.is_empty() {
+                eprintln!(
+                    "Failed to parse {data:?} ({code}) correctly, got {} instructions instead of 1",
+                    instrs.len()
+                );
+                continue;
+            } else if instrs.len() > 1 {
+                eprintln!("Invalid parser result for {data:?} ({code}): {instrs:?}");
+                continue;
+            }
+
+            let instr = instrs[0];
+            eprintln!("> {code} == {instr:?}");
+        }
     }
 }
