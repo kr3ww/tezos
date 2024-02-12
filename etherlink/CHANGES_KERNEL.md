@@ -7,6 +7,7 @@
 ### Bug fixes
 
 - Fix bug where CALLCODE shouldn't send the balance to the "to" address. (!11907)
+- Fix a bug where a transaction could be runned with less than 21000 as gas limit. (!11951)
 
 ### Breaking changes
 
