@@ -1066,6 +1066,9 @@ module Inner = struct
         (*this alpha is not used by the prover so we can throw the transcript.
                We could also use the OS RNG.*)
         let batching_alpha, _transcript =
+          let transcript =
+            Kzg.Utils.Transcript.expand Proof.t eval_proof transcript
+          in
           Kzg.Utils.Fr_generation.random_fr transcript
         in
         let pi_kzg = eval_proof in
@@ -1171,6 +1174,13 @@ module Inner = struct
         (*this alpha is not used by the prover so we can throw the transcript.
             We could also use the OS RNG.*)
         let batching_alpha, _transcript =
+          let transcript =
+            List.fold_left
+              (fun tr proof ->
+                Kzg.Utils.Transcript.expand Proof.t proof.eval_proof tr)
+              transcript
+              proof_list
+          in
           Kzg.Utils.Fr_generation.random_fr transcript
         in
         let evaluations_list = List.map (fun shard -> shard.share) shard_list in
