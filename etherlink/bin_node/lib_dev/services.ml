@@ -530,6 +530,16 @@ let dispatch_private_request (_config : 'a Configuration.t)
               return (Either.Left ())
         in
         build ~f module_ parameters
+    | Method (Load_kernel.Method, module_) ->
+        let f input =
+          let open Lwt_result_syntax in
+          match input with
+          | None -> return missing_parameter
+          | Some path ->
+              let* () = Backend_rpc.load_kernel ~path in
+              return (Either.Left ())
+        in
+        build ~f module_ parameters
     | _ -> Stdlib.failwith "The pattern matching of methods is not exhaustive"
   in
   return JSONRPC.{value; id}

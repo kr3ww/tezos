@@ -92,6 +92,8 @@ end) : Services_backend_sig.Backend = struct
   end
 
   let inject_kernel_upgrade ~payload:_ = Lwt_result_syntax.return_unit
+
+  let load_kernel ~path:_ = Lwt_result_syntax.return_unit
 end
 
 module Make (Base : sig
