@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "07713034b0d4393b7f16eac2791c25402825e8db",
-  "head": "6de027357ab8c324db25a7b673aaad17160d5522",
+  "prev": "d725bf2e9a9551546d95a6873f65f8b090e5e4b6",
+  "head": "d9cd4f8ae01a191c31a2434555d7ba2e94d949c0",
   "applied": [
     "dac-tezt-kernel"
   ],
@@ -22,7 +22,7 @@
   "hidden": [],
   "patches": {
     "dac-tezt-kernel": {
-      "oid": "6de027357ab8c324db25a7b673aaad17160d5522"
+      "oid": "d9cd4f8ae01a191c31a2434555d7ba2e94d949c0"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
