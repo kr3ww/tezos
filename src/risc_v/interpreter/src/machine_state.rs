@@ -6,13 +6,16 @@
 
 pub mod bus;
 pub mod csregisters;
-mod mode;
+pub mod mode;
 pub mod registers;
 
 #[cfg(test)]
 extern crate proptest;
 
-use crate::state_backend::{self as backend, Atom, Cell};
+use crate::{
+    program::Program,
+    state_backend::{self as backend, Atom, Cell},
+};
 use bus::{main_memory, Address, Bus};
 
 /// RISC-V hart state
@@ -235,6 +238,73 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         self.hart.reset(mode, pc);
         self.bus.reset();
     }
+
+    /// Provide input. Returns `false` if the machine state is not in
+    /// `Status::Input` status.
+    pub fn provide_input(&mut self, _level: u64, _counter: u64, _payload: &[u8]) -> bool {
+        // TODO: https://gitlab.com/tezos/tezos/-/issues/6945
+        // Implement input provider
+        todo!("Input function is not implemented")
+    }
+
+    /// Perform one instruction. Returns `false` if the machine state is not in
+    /// `Status::Eval` status.
+    pub fn step(&mut self) -> bool {
+        // TODO: https://gitlab.com/tezos/tezos/-/issues/6944
+        // Implement stepper function
+        todo!("Step function is not implemented")
+    }
+
+    /// Perform multiple instructions.
+    pub fn step_many(&mut self, steps: usize) -> usize {
+        let mut steps_done = 0;
+
+        while steps_done < steps && self.step() {
+            steps_done += 1;
+        }
+
+        steps_done
+    }
+
+    /// Get the current machine status.
+    pub fn status(&self) -> Status {
+        Status::Eval
+    }
+
+    /// Install a program and set the program counter to its start.
+    pub fn setup_boot(&mut self, program: &Program) {
+        // Write program to main memory and point the PC at its start
+        self.bus
+            .write_program(program.segments.iter().map(|(base, data)| (*base, *data)));
+        self.hart.pc.write(program.entrypoint);
+
+        // Set booting Hart ID (a0) to 0
+        self.hart.xregisters.write(registers::a0, 0);
+
+        // TODO: https://gitlab.com/tezos/tezos/-/issues/6941
+        // Write device tree
+        let dtb_addr = program
+            .segments
+            .iter()
+            .map(|(base, data)| base + data.len() as Address)
+            .max()
+            .unwrap_or(bus::start_of_main_memory::<ML>());
+
+        // Point DTB boot argument (a1) at the written device tree
+        self.hart.xregisters.write(registers::a1, dtb_addr);
+
+        // Start in supervisor mode
+        self.hart.mode.write(mode::Mode::Supervisor);
+    }
+}
+
+/// Machine status
+pub enum Status {
+    /// Evaluating normally
+    Eval,
+
+    /// Input has been request
+    Input,
 }
 
 #[cfg(test)]
