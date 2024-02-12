@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "791a60ab283da39f3c9da9c10535a0fd4b32179b",
-  "head": "f60125407453e1c33a6e83e162dd209f0be47088",
+  "prev": "57846266578efc9269b3e768c1e6d27c511a4ae1",
+  "head": "a40ca18580911f9cd8e488fbdf1ae38d7756247f",
   "applied": [
-    "tx-kernel-rm-dac-message",
-    "refresh-temp"
+    "tx-kernel-rm-dac-message"
   ],
   "unapplied": [
     "dac-tezt-kernel",
@@ -44,9 +43,6 @@
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
-    "refresh-temp": {
-      "oid": "f60125407453e1c33a6e83e162dd209f0be47088"
-    },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"
     },
@@ -60,7 +56,7 @@
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
     },
     "tx-kernel-rm-dac-message": {
-      "oid": "0bfe699470b75fc5630a12329f22766d319f5f4c"
+      "oid": "a40ca18580911f9cd8e488fbdf1ae38d7756247f"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"
