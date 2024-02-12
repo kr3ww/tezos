@@ -65,7 +65,8 @@ impl FlatState {
 
     /// Retrieve the machine state.
     pub fn status(&mut self) -> machine_state::Status {
-        // XXX: Backend is mutable. While [state] is not, it's still dangerous.
+        // XXX: https://gitlab.com/tezos/tezos/-/issues/6940
+        // Backend is mutable while bound state is not.
         let state = self.bind_mut();
         state.status()
     }
