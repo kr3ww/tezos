@@ -49,7 +49,7 @@ impl AddressSpace {
         }
 
         // Address is entirely out of bounds.
-        let oob_addr = addr.saturating_sub(mem_size);
+        let oob_addr = mem_addr.saturating_sub(mem_size);
         (AddressSpace::OutOfBounds, oob_addr)
     }
 
@@ -148,6 +148,7 @@ mod tests {
         for addr_space in AddressSpace::iter() {
             let start = addr_space.start::<T1K>();
             let (round_trip, in_addr_space) = AddressSpace::locate::<T1K>(start);
+            eprintln!("{addr_space:?} {start} => {round_trip:?} {in_addr_space}");
             assert_eq!(addr_space, round_trip);
             assert_eq!(in_addr_space, 0);
         }
