@@ -152,6 +152,7 @@
         "Sapling_storage_costs_generated",
         "Sapling_storage_costs",
         "Sapling_storage",
+        "Counter_storage",
         "Lazy_storage_diff",
         "Commitment_storage",
         "Voting_period_storage",

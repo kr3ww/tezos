@@ -171,6 +171,7 @@
   Sapling_storage_costs_generated
   Sapling_storage_costs
   Sapling_storage
+  Counter_storage
   Lazy_storage_diff
   Commitment_storage
   Voting_period_storage
@@ -467,6 +468,7 @@
   sapling_storage_costs_generated.ml
   sapling_storage_costs.ml
   sapling_storage.ml
+  counter_storage.ml counter_storage.mli
   lazy_storage_diff.ml lazy_storage_diff.mli
   commitment_storage.ml commitment_storage.mli
   voting_period_storage.ml voting_period_storage.mli
@@ -733,6 +735,7 @@
   commitment_repr.ml commitment_repr.mli
   parameters_repr.ml parameters_repr.mli
   sapling_repr.ml
+  counter_storage.ml counter_storage.mli
   lazy_storage_kind.ml lazy_storage_kind.mli
   full_staking_balance_repr.ml full_staking_balance_repr.mli
   unstaked_frozen_staker_repr.ml unstaked_frozen_staker_repr.mli
@@ -1047,6 +1050,7 @@
   sapling_storage_costs_generated.ml
   sapling_storage_costs.ml
   sapling_storage.ml
+  counter_storage.ml counter_storage.mli
   lazy_storage_diff.ml lazy_storage_diff.mli
   commitment_storage.ml commitment_storage.mli
   voting_period_storage.ml voting_period_storage.mli

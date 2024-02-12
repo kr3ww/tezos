@@ -2271,3 +2271,14 @@ module Legacy = struct
       end)
       (Tenderbake.Branch)
 end
+
+(* Counter storage for the dummy task                                        *)
+(* Stores one value, type Z (int), and has a name.                           *)
+(* Makes use of Single_data_storage and encoding Z                           *)
+module Counter_storage :
+  Single_data_storage with type t = Raw_context.t and type value = Z.t = 
+  Make_single_data_storage (Registered) (Raw_context)
+    (struct
+      let name = ["AC_counter"]
+    end)
+    (Encoding.Z)

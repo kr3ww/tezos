@@ -75,6 +75,7 @@
   test_adaptive_issuance
   test_adaptive_issuance_ema
   test_percentage))
+  ; test_counter_storage))
 
 (executable
  (name main)
