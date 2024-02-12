@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "e0a6aac4db29827284825702600d817c8870da91",
-  "head": "77613536badd4cfadadb543568931b443486dffb",
+  "prev": "7693517c214645af71ff07d1b2f0acd35ee4ec4e",
+  "head": "ee68cec77053a0025d8ea788e06d88bd4e10fe82",
   "applied": [
     "test-plumbing",
     "split-state-framework",
@@ -22,7 +22,7 @@
       "oid": "536fe41671d5268084fffe15fd5391f900e00b9c"
     },
     "pvm-ish": {
-      "oid": "77613536badd4cfadadb543568931b443486dffb"
+      "oid": "ee68cec77053a0025d8ea788e06d88bd4e10fe82"
     },
     "pvm-state": {
       "oid": "c9c53f264051ff184f467ebace31266664b1be62"
