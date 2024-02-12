@@ -105,14 +105,6 @@ module WASM = struct
   let tx_kernel = Uses.make ~tag:"tx_kernel" ~path:"tx_kernel.wasm"
 
   let tx_kernel_dal = Uses.make ~tag:"tx_kernel_dal" ~path:"tx_kernel_dal.wasm"
-
-  (* Note: this should probably depend on the protocol,
-     and thus be in the [Protocol] module? *)
-  let tx_kernel_fixed_dac =
-    Uses.make
-      ~tag:"tx_kernel_fixed_dac"
-      ~path:
-        "src/proto_alpha/lib_protocol/test/integration/wasm_kernel/tx-kernel-fixed-dac.wasm"
 end
 
 (* TODO: tezos/tezos#4803

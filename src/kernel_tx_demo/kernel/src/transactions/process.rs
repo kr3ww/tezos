@@ -263,7 +263,7 @@ fn process_revealed(
         Ok(_) => i32::from_le_bytes(tx_per_kernel_run_buffer),
         Err(_e) => {
             #[cfg(feature = "debug")]
-            debug_msg!(host, "Could not read transactions per kernel run value: {}\nSetting a default value of 150", _e);
+            debug_msg!(host, "Could not read transactions per kernel run value: {}\nSetting a default value of 150\n", _e);
             150
         }
     };

@@ -35,6 +35,8 @@ pub fn reveal_and_store_dac_message<Host: Runtime>(
     idx: u32,
 ) -> Result<(), ProcessExtMsgError> {
     let dac_payload_path = dac_payload_path(idx).map_err(ProcessExtMsgError::Path)?;
+    #[cfg(feature = "debug")]
+    debug_msg!(host, "Revealing DAC message to {dac_payload_path}\n");
     // preallocate with maximum expected size of DAC content
     parsed_dac_message.reveal_to_store(host, &dac_payload_path)?;
     Ok(())
