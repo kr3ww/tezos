@@ -18,6 +18,7 @@ type MemoryLayout = main_memory::M4G;
 type MachineStateLayout = machine_state::MachineStateLayout<MemoryLayout>;
 
 /// Flat in-memory state
+#[derive(Clone)]
 pub struct FlatState {
     storage: memory_backend::InMemoryBackend<MachineStateLayout>,
 }
