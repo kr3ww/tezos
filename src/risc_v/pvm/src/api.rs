@@ -4,13 +4,13 @@
 
 use crate::state_management::FlatState;
 
-pub struct ApiState {
+pub struct State {
     inner: FlatState,
 }
 
 #[no_mangle]
-pub extern "C" fn octez_risc_v_pvm_state_new() -> Box<ApiState> {
-    Box::new(ApiState {
+pub extern "C" fn octez_risc_v_pvm_state_new() -> Box<State> {
+    Box::new(State {
         inner: FlatState::new(),
     })
 }
