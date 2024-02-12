@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "65c898fc00266f231b41383425cbaffd3f99bc13",
+  "prev": "98f5953c286a41cd4ea6e8a4dc58c8bd07def3f3",
   "head": "f760df294586333c94298dbe27fa85bfd705584c",
-  "applied": [
-    "eth-disable-flat-da-fee"
-  ],
+  "applied": [],
   "unapplied": [
     "dac-tezt-kernel",
     "eth-inputs-regen",
@@ -27,9 +25,6 @@
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
-    },
-    "eth-disable-flat-da-fee": {
-      "oid": "f760df294586333c94298dbe27fa85bfd705584c"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"

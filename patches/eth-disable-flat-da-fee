@@ -1,6 +1,0 @@
-Bottom: c83a50eb6046dbb52c605299dccc8b5ef994eb6e
-Top:    ccffb2fc133027ea15b97aada5ef1e96c47838bc
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-02-12 13:14:11 +0000
-
-Kernel/EVM: disable flat_fee
