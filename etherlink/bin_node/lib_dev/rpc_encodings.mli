@@ -259,6 +259,8 @@ module Produce_block :
 
 module Inject_upgrade : METHOD with type input = string and type output = unit
 
+module Load_kernel : METHOD with type input = string and type output = unit
+
 type map_result =
   | Method :
       ('input, 'output) method_

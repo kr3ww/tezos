@@ -653,6 +653,20 @@ module Inject_upgrade = struct
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+module Load_kernel = struct
+  type input = string
+
+  type output = unit
+
+  let input_encoding = Data_encoding.(tup1 string)
+
+  let output_encoding = Data_encoding.unit
+
+  let method_ = "loadKernel"
+
+  type ('input, 'output) method_ += Method : (input, output) method_
+end
+
 type map_result =
   | Method :
       ('input, 'output) method_
@@ -695,6 +709,7 @@ let supported_methods : (module METHOD) list =
     (module Web3_sha3);
     (module Produce_block);
     (module Inject_upgrade);
+    (module Load_kernel);
   ]
 
 let unsupported_methods : string list =

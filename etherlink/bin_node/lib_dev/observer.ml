@@ -69,6 +69,8 @@ end) : Services_backend_sig.Backend = struct
     in
     let* () = Evm_context.commit Ctxt.ctxt evm_state in
     return_unit
+
+  let load_kernel ~path:_ = Lwt_result_syntax.return_unit
 end
 
 let on_new_blueprint (ctxt : Evm_context.t) (blueprint : Blueprint_types.t) =
