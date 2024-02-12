@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "57846266578efc9269b3e768c1e6d27c511a4ae1",
-  "head": "a40ca18580911f9cd8e488fbdf1ae38d7756247f",
+  "prev": "de071d0605bfd27211856ff7bccc14f34e19ab35",
+  "head": "591c6e43baffe82da5b29ad03c0ca1a20fb19b55",
   "applied": [
-    "tx-kernel-rm-dac-message"
+    "tx-kernel-rm-dac-message",
+    "dac-tezt-kernel"
   ],
   "unapplied": [
-    "dac-tezt-kernel",
     "eth-inputs-regen",
     "sdk-outbox-queue",
     "eth-signer-script",
@@ -23,7 +23,7 @@
   "hidden": [],
   "patches": {
     "dac-tezt-kernel": {
-      "oid": "4d7645bb37d2a31c4af354ba32705bdd887b23ff"
+      "oid": "591c6e43baffe82da5b29ad03c0ca1a20fb19b55"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
