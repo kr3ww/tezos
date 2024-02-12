@@ -1540,9 +1540,8 @@ module Tx_kernel_e2e = struct
              ~ticketer
              ~ticket_content
              ~amount:10
-        |> make_encoded_batch ~wrap_with:`Raw)
+        |> make_encoded_batch)
     in
-    Printf.printf "transfer: %s\n" (Hex.of_string transfer_message |> Hex.show) ;
     (* Construct withdrawal mesage to send to rollup. *)
     (* pk withdraws part of their tickets, pk2 withdraws all of their tickets *)
     let sc_rollup_hash =
@@ -1807,23 +1806,12 @@ module Tx_kernel_e2e = struct
        Retrieve certificate after committee members have signed.
        Prepare L1 Dac message hex encoded.
     *)
-    (* Tx kernel dac messages expects the root hash page to be a content page containing
-       a list of hashes that references the actually payload's merkle tree root hash.
-       Rollup id in tx kernel is hard-coded to `0` to select the list head. *)
-    let* _, hexed_preimage_hash =
-      prepare_dac_external_message
-        ~coordinator_node
-        ~committee_members_nodes
-        ~sc_rollup_address
-        payload
-    in
     let* `Hex l1_external_message, _ =
       prepare_dac_external_message
         ~coordinator_node
         ~committee_members_nodes
         ~sc_rollup_address
-        ~should_run_committee_member_nodes:false
-        (Hex.to_string hexed_preimage_hash)
+        payload
     in
 
     (* Send DAC certificate as an External Message to L1 *)
@@ -1975,23 +1963,12 @@ module Tx_kernel_e2e = struct
        Retrieve certificate after committee members have signed.
        Prepare L1 Dac message hex encoded.
     *)
-    (* Tx kernel dac messages expects the root hash page to be a content page containing
-       a list of hashes that references the actually payload's merkle tree root hash.
-       Rollup id in tx kernel is hard-coded to `0` to select the list head. *)
-    let* _, transfer_messages_preimage_hash =
+    let* `Hex l1_external_message, transfer_messages_preimage_hash =
       prepare_dac_external_message
         ~sc_rollup_address
         ~coordinator_node
         ~committee_members_nodes
         payload
-    in
-    let* `Hex l1_external_message, hexed_perimage_hash =
-      prepare_dac_external_message
-        ~sc_rollup_address
-        ~coordinator_node
-        ~committee_members_nodes
-        ~should_run_committee_member_nodes:false
-        (Hex.to_string transfer_messages_preimage_hash)
     in
 
     (* Delay Observer start up to simulate it missing coordinator's streamed
@@ -2010,7 +1987,9 @@ module Tx_kernel_e2e = struct
 
     Check.(
       (false
-      = List.exists (String.equal (Hex.show hexed_perimage_hash)) filenames)
+      = List.exists
+          (String.equal (Hex.show transfer_messages_preimage_hash))
+          filenames)
         ~__LOC__
         bool
         ~error_msg:

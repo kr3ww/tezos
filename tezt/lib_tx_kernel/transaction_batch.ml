@@ -113,7 +113,6 @@ let make_encoded_batch ?(wrap_with = `None) t =
   let encoded_batch_body = String.concat "" encoded_verifiable_operations in
   let encoded_batch = Binary.to_string_exn string encoded_batch_body in
   match wrap_with with
-  | `Raw -> encoded_batch_body
   | `None -> encoded_batch
   | `External_message_frame sc_rollup_addr ->
       let batch_tag = "\001" in

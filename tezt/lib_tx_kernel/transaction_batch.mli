@@ -119,7 +119,6 @@ val add_withdraw :
     Raises [Invalid_argument] if you pass [wrap_with = `External_message_frame sc_rollup_addr]
     and the resulting encoded batch exceeds the external message limit. *)
 val make_encoded_batch :
-  ?wrap_with:
-    [`External_message_frame of Hashed.Smart_rollup_address.t | `None | `Raw] ->
+  ?wrap_with:[`External_message_frame of Hashed.Smart_rollup_address.t | `None] ->
   t ->
   string
