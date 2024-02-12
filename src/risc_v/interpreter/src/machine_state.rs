@@ -253,6 +253,12 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     pub fn status(&self) -> Status {
         Status::Eval
     }
+
+    /// Install the boot sector.
+    pub fn setup_boot(&mut self, boot_sector: &[u8]) {
+        let pc = self.bus.write_boot_sector(boot_sector);
+        self.hart.pc.write(pc);
+    }
 }
 
 /// Machine status

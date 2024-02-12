@@ -36,7 +36,6 @@ impl FlatState {
 
         myself
     }
-
     /// Instantiate the machine state interface.
     fn bind_mut(
         &mut self,
@@ -44,6 +43,12 @@ impl FlatState {
         let locations = MachineStateLayout::placed().into_location();
         let space = self.storage.allocate(locations);
         machine_state::MachineState::bind(space)
+    }
+
+    ///
+    pub fn write_boot_sector(&mut self, boot_sector: &[u8]) {
+        let mut state = self.bind_mut();
+        state.setup_boot(boot_sector);
     }
 
     /// Perform one step on the machine state.
