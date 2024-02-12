@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "fb80bb458cd23721ab30263c609ea48aff257214",
-  "head": "7100531102dd3af6546e672c1ddd983922e3ad4f",
+  "prev": "d968d4e862c96e4d8d5ead454652a3bfaf5f8ff2",
+  "head": "4d7645bb37d2a31c4af354ba32705bdd887b23ff",
   "applied": [
-    "dac-tezt-kernel",
-    "refresh-temp"
+    "dac-tezt-kernel"
   ],
   "unapplied": [
     "eth-inputs-regen",
@@ -23,7 +22,7 @@
   "hidden": [],
   "patches": {
     "dac-tezt-kernel": {
-      "oid": "d9cd4f8ae01a191c31a2434555d7ba2e94d949c0"
+      "oid": "4d7645bb37d2a31c4af354ba32705bdd887b23ff"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
@@ -42,9 +41,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "7100531102dd3af6546e672c1ddd983922e3ad4f"
     },
     "sdk-installer-large-values": {
       "oid": "0977b8a917ef3e5771152bd31a3a19dbf565b6ba"
