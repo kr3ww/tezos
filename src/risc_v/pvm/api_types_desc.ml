@@ -16,4 +16,10 @@ module Types (F : Ctypes.TYPE) = struct
   module State = MakeType (struct
     let name = "State"
   end)
+
+  module Status = struct
+    type t = Eval
+
+    let t : t typ = enum "Status" [(Eval, constant "Eval" int64_t)]
+  end
 end

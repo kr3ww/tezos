@@ -2,9 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::{panic::catch_unwind, slice::from_raw_parts};
+use risc_v_interpreter::machine_state;
 
 use crate::state_management::FlatState;
+use std::{panic::catch_unwind, slice::from_raw_parts};
 
 pub struct State {
     inner: FlatState,
@@ -53,4 +54,21 @@ pub unsafe extern "C" fn octez_risc_v_pvm_state_setup_boot(
         state
     })
     .ok()
+}
+
+#[no_mangle]
+pub extern "C" fn octez_risc_v_pvm_state_hash(state: &State) -> u64 {
+    state.inner.hash()
+}
+
+#[repr(C)]
+pub enum Status {
+    Eval,
+}
+
+#[no_mangle]
+pub extern "C" fn octez_risc_v_pvm_state_status(state: &mut State) -> Status {
+    match state.inner.status() {
+        machine_state::Status::Eval => Status::Eval,
+    }
 }

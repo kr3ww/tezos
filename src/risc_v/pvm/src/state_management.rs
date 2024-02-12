@@ -53,18 +53,6 @@ impl FlatState {
         state.setup_boot(boot_sector);
     }
 
-    /// Perform one step on the machine state.
-    pub fn step(&mut self) {
-        let mut state = self.bind_mut();
-        state.step()
-    }
-
-    /// Perform multiple steps on the machine state.
-    pub fn step_many(&mut self, steps: usize) {
-        let mut state = self.bind_mut();
-        state.step_many(steps);
-    }
-
     /// Retrieve the machine state.
     pub fn status(&mut self) -> machine_state::Status {
         // XXX: https://gitlab.com/tezos/tezos/-/issues/6940
