@@ -184,11 +184,81 @@ pub struct Evaluation {
     pub data: Vec<u8>,
 }
 
-#[derive(Debug, PartialEq)]
-pub enum EvaluationOutcome {
-    EvaluationError(EthereumError),
-    Outcome(Option<ExecutionOutcome>),
-    OutOfTicks,
+impl From<EthereumError> for SimulationResult {
+    fn from(err: EthereumError) -> Self {
+        let msg = format!("The transaction failed: {:?}.", err);
+        let execution = SimulatedExecutionResult::Error(msg);
+        Self {
+            execution,
+            gas_used: None,
+        }
+    }
+}
+
+impl From<Result<Option<ExecutionOutcome>, EthereumError>> for SimulationResult {
+    fn from(result: Result<Option<ExecutionOutcome>, EthereumError>) -> Self {
+        match result {
+            Ok(Some(ExecutionOutcome {
+                gas_used,
+                reason: ExtendedExitReason::Exit(ExitReason::Succeed(_)),
+                result,
+                ..
+            })) => {
+                let execution = SimulatedExecutionResult::Result(result);
+                Self {
+                    execution,
+                    gas_used: Some(gas_used),
+                }
+            }
+            Ok(Some(ExecutionOutcome {
+                gas_used,
+                reason: ExtendedExitReason::Exit(ExitReason::Revert(_)),
+                result,
+                ..
+            })) => {
+                let execution =
+                    SimulatedExecutionResult::Revert(result.unwrap_or_default());
+                Self {
+                    execution,
+                    gas_used: Some(gas_used),
+                }
+            }
+            Ok(Some(ExecutionOutcome {
+                reason: ExtendedExitReason::OutOfTicks,
+                ..
+            })) => {
+                let execution = SimulatedExecutionResult::Error(String::from(
+                    "The transaction would exhaust all the ticks it is allocated. \
+                     Try reducing its gas consumption or splitting the call in \
+                     multiple steps, if possible.",
+                ));
+                Self {
+                    execution,
+                    gas_used: None,
+                }
+            }
+            Ok(Some(ExecutionOutcome {
+                gas_used, reason, ..
+            })) => {
+                let msg = format!("The transaction failed: {:?}.", reason);
+                let execution = SimulatedExecutionResult::Error(msg);
+                Self {
+                    execution,
+                    gas_used: Some(gas_used),
+                }
+            }
+            Ok(None) => {
+                let execution = SimulatedExecutionResult::Error(String::from(
+                    "No outcome was produced when the transaction was ran",
+                ));
+                Self {
+                    execution,
+                    gas_used: None,
+                }
+            }
+            Err(err) => err.into(),
+        }
+    }
 }
 
 impl Evaluation {
@@ -199,10 +269,7 @@ impl Evaluation {
     }
 
     /// Execute the simulation
-    pub fn run<Host: Runtime>(
-        &self,
-        host: &mut Host,
-    ) -> Result<EvaluationOutcome, Error> {
+    pub fn run<Host: Runtime>(&self, host: &mut Host) -> Result<SimulationResult, Error> {
         let chain_id = retrieve_chain_id(host)?;
         let block_fees = retrieve_block_fees(host)?;
 
@@ -249,15 +316,6 @@ impl Evaluation {
             false,
             false,
         ) {
-            Ok(Some(ExecutionOutcome {
-                reason: ExtendedExitReason::OutOfTicks,
-                ..
-            }))
-            | Err(evm_execution::EthereumError::OutOfTicks) => {
-                Ok(EvaluationOutcome::OutOfTicks)
-            }
-            Err(err) => Ok(EvaluationOutcome::EvaluationError(err)),
-            Ok(None) => Ok(EvaluationOutcome::Outcome(None)),
             Ok(Some(outcome)) => {
                 let outcome = simulation_add_gas_for_fees(
                     outcome,
@@ -267,8 +325,11 @@ impl Evaluation {
                 )
                 .map_err(Error::Simulation)?;
 
-                Ok(EvaluationOutcome::Outcome(Some(outcome)))
+                let result: SimulationResult = Ok(Some(outcome)).into();
+
+                Ok(result)
             }
+            result => Ok(result.into()),
         }
     }
 }
@@ -550,40 +611,7 @@ fn parse_inbox<Host: Runtime>(host: &mut Host) -> Result<Message, Error> {
     }
 }
 
-fn store_simulation_outcome<Host: Runtime>(
-    host: &mut Host,
-    outcome: EvaluationOutcome,
-) -> Result<(), anyhow::Error> {
-    log!(host, Debug, "outcome={:?} ", outcome);
-    match outcome {
-        EvaluationOutcome::Outcome(Some(outcome)) => {
-            storage::store_simulation_status(host, outcome.is_success)?;
-            storage::store_evaluation_gas(host, outcome.gas_used)?;
-            storage::store_simulation_result(host, outcome.result)
         }
-        EvaluationOutcome::Outcome(None) => {
-            storage::store_simulation_status(host, false)?;
-            storage::store_simulation_result(
-                host,
-                Some(b"No outcome was produced when the transaction was ran".to_vec()),
-            )
-        }
-        EvaluationOutcome::OutOfTicks => {
-            storage::store_simulation_status(host, false)?;
-            storage::store_simulation_result(
-                host,
-                Some(
-                    b"The transaction would exhaust all the ticks it is allocated. \
-                      Try reducing its gas consumption or splitting the call in \
-                      multiple steps, if possible."
-                        .to_vec(),
-                ),
-            )
-        }
-        EvaluationOutcome::EvaluationError(err) => {
-            storage::store_simulation_status(host, false)?;
-            let msg = format!("The transaction failed: {:?}.", err);
-            storage::store_simulation_result(host, Some(msg.as_bytes().to_vec()))
         }
     }
 }
@@ -636,7 +664,7 @@ pub fn start_simulation_mode<Host: Runtime>(
     match simulation {
         Message::Evaluation(simulation) => {
             let outcome = simulation.run(host)?;
-            store_simulation_outcome(host, outcome)
+            storage::store_simulation_result(host, outcome)
         }
         Message::TxValidation(tx_validation) => {
             let outcome = tx_validation.run(host)?;
@@ -650,7 +678,8 @@ mod tests {
 
     use primitive_types::H256;
     use tezos_ethereum::{
-        block::BlockConstants, transaction::TransactionType, tx_signature::TxSignature,
+        block::BlockConstants, rlp_helpers::check_roundtrip,
+        transaction::TransactionType, tx_signature::TxSignature,
     };
     use tezos_smart_rollup_mock::MockHost;
 
@@ -807,17 +836,8 @@ mod tests {
         assert!(outcome.is_ok(), "evaluation should have succeeded");
         let outcome = outcome.unwrap();
 
-        if let EvaluationOutcome::Outcome(outcome) = outcome {
-            assert!(
-                outcome.is_some(),
-                "simulation should have produced some outcome"
-            );
-            let outcome = outcome.unwrap();
-            assert_eq!(
-                Some(vec![0u8; 32]),
-                outcome.result,
-                "simulation result should be 0"
-            );
+        if let SimulatedExecutionResult::Result(result) = outcome.execution {
+            assert_eq!(Some(vec![0u8; 32]), result, "simulation result should be 0");
         } else {
             panic!("evaluation should have reached outcome");
         }
@@ -835,17 +855,8 @@ mod tests {
 
         assert!(outcome.is_ok(), "simulation should have succeeded");
         let outcome = outcome.unwrap();
-        if let EvaluationOutcome::Outcome(outcome) = outcome {
-            assert!(
-                outcome.is_some(),
-                "simulation should have produced some outcome"
-            );
-            let outcome = outcome.unwrap();
-            assert_eq!(
-                Some(vec![0u8; 32]),
-                outcome.result,
-                "evaluation result should be 0"
-            );
+        if let SimulatedExecutionResult::Result(result) = outcome.execution {
+            assert_eq!(Some(vec![0u8; 32]), result, "evaluation result should be 0");
         } else {
             panic!("evaluation should have reached outcome");
         }
@@ -870,17 +881,8 @@ mod tests {
 
         assert!(outcome.is_ok(), "evaluation should have succeeded");
         let outcome = outcome.unwrap();
-        if let EvaluationOutcome::Outcome(outcome) = outcome {
-            assert!(
-                outcome.is_some(),
-                "simulation should have produced some outcome"
-            );
-            let outcome = outcome.unwrap();
-            assert_eq!(
-                Some(vec![0u8; 32]),
-                outcome.result,
-                "evaluation result should be 0"
-            );
+        if let SimulatedExecutionResult::Result(result) = outcome.execution {
+            assert_eq!(Some(vec![0u8; 32]), result, "evaluation result should be 0");
         } else {
             panic!("evaluation should have reached outcome");
         }
