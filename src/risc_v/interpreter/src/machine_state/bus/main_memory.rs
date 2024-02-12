@@ -2,10 +2,9 @@
 //
 // SPDX-License-Identifier: MIT
 
+use super::{Address, Addressable};
 use crate::state_backend::{self as backend, DynRegion};
 use std::mem;
-
-use super::Addressable;
 
 /// Configuration object for memory size
 pub enum Sizes<const BYTES: usize> {}
