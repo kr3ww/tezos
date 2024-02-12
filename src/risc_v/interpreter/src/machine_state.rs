@@ -254,7 +254,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         Status::Eval
     }
 
-    /// Install the boot sector.
+    /// Install the boot sector and set the program counter to its start.
     pub fn setup_boot(&mut self, boot_sector: &[u8]) {
         let pc = self.bus.write_boot_sector(boot_sector);
         self.hart.pc.write(pc);

@@ -45,8 +45,8 @@ impl FlatState {
         machine_state::MachineState::bind(space)
     }
 
-    ///
-    pub fn write_boot_sector(&mut self, boot_sector: &[u8]) {
+    /// Install the boot sector and prepare the machine state to run it.
+    pub fn setup_boot(&mut self, boot_sector: &[u8]) {
         let mut state = self.bind_mut();
         state.setup_boot(boot_sector);
     }
