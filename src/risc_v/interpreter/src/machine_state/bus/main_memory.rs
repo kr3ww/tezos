@@ -5,7 +5,7 @@
 use crate::state_backend::{self as backend, DynRegion};
 use std::mem;
 
-use super::Addressable;
+use super::{Address, Addressable};
 
 /// Configuration object for memory size
 pub enum Sizes<const BYTES: usize> {}
@@ -88,6 +88,20 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
     pub fn reset(&mut self) {
         for i in 0..L::BYTES {
             self.data.write(i, 0u8);
+        }
+    }
+
+    /// Write a segment to the main memory.
+    pub fn write_segment(&mut self, address: Address, data: &[u8]) {
+        for (offset, byte) in data.iter().copied().enumerate() {
+            self.data.write(address as usize + offset, byte);
+        }
+    }
+
+    /// Write multiple segments to the main memory.
+    pub fn write_segments<'a>(&mut self, contents: impl IntoIterator<Item = (Address, &'a [u8])>) {
+        for (base, data) in contents {
+            self.write_segment(base, data);
         }
     }
 }
