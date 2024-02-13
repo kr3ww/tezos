@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "cf5c9f7652e97a42711c3b6254b4e7c731dfd3cb",
-  "head": "4bb3b01136d2aa77cae31d909c7b756593d9436c",
+  "prev": "8ff5d71d20ea085ab6c6e599d31c4c716b4d43db",
+  "head": "73a8f78ebd2b9f124a68ac516ea85f921b468feb",
   "applied": [
     "eth-raise-minimum-gas-price"
   ],
@@ -36,7 +36,7 @@
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-raise-minimum-gas-price": {
-      "oid": "4bb3b01136d2aa77cae31d909c7b756593d9436c"
+      "oid": "73a8f78ebd2b9f124a68ac516ea85f921b468feb"
     },
     "eth-signer-script": {
       "oid": "e11f227f4e8510c79276f043cad5655cc4360957"
