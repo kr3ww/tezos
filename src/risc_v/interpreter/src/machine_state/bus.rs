@@ -54,12 +54,12 @@ impl AddressSpace {
     }
 
     /// Get the start of the address space.
-    fn start<ML: main_memory::MainMemoryLayout>(&self) -> Address {
+    const fn start<ML: main_memory::MainMemoryLayout>(&self) -> Address {
         match self {
             AddressSpace::Devices => 0,
             AddressSpace::MainMemory => devices::DEVICES_ADDRESS_SPACE_LENGTH,
             AddressSpace::OutOfBounds => {
-                let mem_size: u64 = ML::BYTES.try_into().expect("ML::BYTES out of bounds");
+                let mem_size: u64 = ML::BYTES as u64;
                 devices::DEVICES_ADDRESS_SPACE_LENGTH + mem_size
             }
         }
@@ -90,12 +90,15 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
         self.memory.reset();
     }
 
-    /// Write the boot sector to the main memory and return the address of the
-    /// first byte that has been written.
-    pub fn write_boot_sector(&mut self, boot_sector: &[u8]) -> Address {
+    /// Write a program to the start of the main memory.
+    pub fn write_program(&mut self, boot_sector: &[u8]) {
         self.memory.populate(boot_sector);
-        AddressSpace::MainMemory.start::<ML>()
     }
+}
+
+/// Address of where the main memory starts.
+pub const fn start_of_main_memory<ML: main_memory::MainMemoryLayout>() -> Address {
+    AddressSpace::MainMemory.start::<ML>()
 }
 
 impl<E, ML, M> Addressable<E> for Bus<ML, M>
