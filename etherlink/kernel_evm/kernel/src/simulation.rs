@@ -225,7 +225,7 @@ enum TxValidationOutcome {
 impl TxValidation {
     // Run the transaction and ensure
     // - it won't fail with  out-of-ticks
-    // - it won't fail due to not-enough gas fees
+    // - it won't fail due to not-enough gas fees to cover da fee
     pub fn validate<Host: Runtime>(
         host: &mut Host,
         transaction: &EthereumTransactionCommon,
