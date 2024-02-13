@@ -91,7 +91,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
     }
 
     /// Write a program to the start of the main memory.
-    pub fn write_program(&mut self, program: &[u8]) {
+    pub fn write_program<'a>(&mut self, program: impl IntoIterator<Item = (Address, &'a [u8])>) {
         self.memory.populate(program);
     }
 }

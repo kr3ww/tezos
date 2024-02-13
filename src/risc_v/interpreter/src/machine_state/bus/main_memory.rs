@@ -5,7 +5,7 @@
 use crate::state_backend::{self as backend, DynRegion};
 use std::mem;
 
-use super::Addressable;
+use super::{Address, Addressable};
 
 /// Configuration object for memory size
 pub enum Sizes<const BYTES: usize> {}
@@ -92,9 +92,11 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
     }
 
     /// Populate the main memory from its start with the given `contents`.
-    pub fn populate(&mut self, contents: &[u8]) {
-        for (address, byte) in contents.iter().copied().enumerate() {
-            self.data.write(address, byte);
+    pub fn populate<'a>(&mut self, contents: impl IntoIterator<Item = (Address, &'a [u8])>) {
+        for (base, data) in contents {
+            for (offset, byte) in data.iter().copied().enumerate() {
+                self.data.write(base as usize + offset, byte);
+            }
         }
     }
 }

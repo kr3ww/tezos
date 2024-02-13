@@ -12,7 +12,10 @@ pub mod registers;
 #[cfg(test)]
 extern crate proptest;
 
-use crate::state_backend::{self as backend, Atom, Cell};
+use crate::{
+    program::Program,
+    state_backend::{self as backend, Atom, Cell},
+};
 use bus::{main_memory, Address, Bus};
 
 /// RISC-V hart state
@@ -269,21 +272,26 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     }
 
     /// Install a program and set the program counter to its start.
-    pub fn setup_boot(&mut self, program: &[u8]) {
+    pub fn setup_boot(&mut self, program: &Program) {
         // Write program to main memory and point the PC at its start
-        self.bus.write_program(program);
+        self.bus
+            .write_program(program.segments.iter().map(|(base, data)| (*base, *data)));
 
-        let program_start = bus::start_of_main_memory::<ML>();
-        self.hart.pc.write(program_start);
+        self.hart.pc.write(program.entrypoint);
 
         // Set booting Hart ID (a0) to 0
         self.hart.xregisters.write(registers::a0, 0);
 
         // TODO: https://gitlab.com/tezos/tezos/-/issues/6941
         // Write device tree
+        let dtb_addr = program
+            .segments
+            .iter()
+            .map(|(base, data)| base + data.len() as u64)
+            .max()
+            .unwrap_or(bus::start_of_main_memory::<ML>());
 
         // Point DTB boot argument (a1) at the written device tree
-        let dtb_addr = program_start + program.len() as u64;
         self.hart.xregisters.write(registers::a1, dtb_addr);
 
         // Start in supervisor mode
