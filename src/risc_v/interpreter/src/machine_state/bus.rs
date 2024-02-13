@@ -90,11 +90,6 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
         self.devices.reset();
         self.memory.reset();
     }
-
-    /// Write segments to the bus.
-    pub fn write_segments<'a>(&mut self, segments: impl IntoIterator<Item = (Address, &'a [u8])>) {
-        for (base, data) in segments {}
-    }
 }
 
 /// Address of where the main memory starts.
