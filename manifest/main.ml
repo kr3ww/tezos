@@ -5503,6 +5503,7 @@ end = struct
       let _unit =
         let modules =
           [
+            ("test_counter_storage", number == Alpha);
             ("test_bond_id_repr", true);
             ("test_consensus_key", true);
             ("test_contract_repr", true);
