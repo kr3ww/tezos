@@ -188,10 +188,10 @@ pub trait DynRegion {
     /// Number of bytes in the region
     const LEN: usize;
 
-    /// Read an element in the region. [address] is in bytes.
+    /// Read an element in the region. `address` is in bytes.
     fn read<E: Elem>(&self, address: usize) -> E;
 
-    /// Update an element in the region. [address] is in bytes.
+    /// Update an element in the region. `address` is in bytes.
     fn write<E: Elem>(&mut self, address: usize, value: E);
 }
 
