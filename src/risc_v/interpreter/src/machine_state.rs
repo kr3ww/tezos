@@ -286,7 +286,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         let dtb_addr = program
             .segments
             .iter()
-            .map(|(base, data)| base + data.len() as u64)
+            .map(|(base, data)| base + data.len() as Address)
             .max()
             .unwrap_or(bus::start_of_main_memory::<ML>());
 
