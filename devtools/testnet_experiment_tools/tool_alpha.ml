@@ -887,9 +887,7 @@ let patch_block_time ctxt ~head_level ~block_time_target =
       constants.proof_of_work_threshold
       (max 0 (log speedup_ratio /. log 2. |> int_of_float))
   in
-  let max_operations_time_to_live =
-    float constants.max_operations_time_to_live *. speedup_ratio |> int_of_float
-  in
+  let max_operations_time_to_live = constants.max_operations_time_to_live in
   let minimal_block_delay =
     Period_repr.of_seconds_exn (Int64.of_int block_time_target)
   in
