@@ -331,7 +331,6 @@ Therefore, when creating your MR, observe the following rules:
 
     + ``ci--opam`` is for triggering the opam packaging tests pipeline.
     + ``ci--docs`` is for testing some scripts in the documentation (e.g. Octez installation scenarios).
-    + ``ci--docker`` is for publishing the Docker image of the MR.
     + ``ci--arm64`` is for building on the ARM64 architecture.
     + ``ci--no-coverage`` disables the job ``unified_coverage`` (but it does not disable coverage instrumentation).
 
