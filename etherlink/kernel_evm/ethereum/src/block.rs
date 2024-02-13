@@ -18,7 +18,7 @@ use sha3::{Digest, Keccak256};
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
 /// Container for fee calculation.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BlockFees {
     base_fee_per_gas: U256,
     flat_fee: U256,
@@ -90,7 +90,7 @@ pub struct BlockConstants {
     pub chain_id: U256,
     /// A random number depending on previous block
     /// NB: this field is not relevant for Etherlink but is required to enable other
-    /// relevant test from the Ethereum test suit   
+    /// relevant test from the Ethereum test suit
     pub prevrandao: Option<H256>,
 }
 
