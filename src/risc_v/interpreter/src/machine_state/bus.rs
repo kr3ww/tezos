@@ -91,8 +91,8 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
     }
 
     /// Write a program to the start of the main memory.
-    pub fn write_program(&mut self, boot_sector: &[u8]) {
-        self.memory.populate(boot_sector);
+    pub fn write_program(&mut self, program: &[u8]) {
+        self.memory.populate(program);
     }
 }
 

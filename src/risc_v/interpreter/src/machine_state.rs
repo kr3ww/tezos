@@ -268,13 +268,13 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         Status::Eval
     }
 
-    /// Install the boot sector and set the program counter to its start.
-    pub fn setup_boot(&mut self, boot_sector: &[u8]) {
-        // Write boot sector to main memory and point the PC at its start
-        self.bus.write_program(boot_sector);
+    /// Install a program and set the program counter to its start.
+    pub fn setup_boot(&mut self, program: &[u8]) {
+        // Write program to main memory and point the PC at its start
+        self.bus.write_program(program);
 
-        let pc = bus::start_of_main_memory::<ML>();
-        self.hart.pc.write(pc);
+        let program_start = bus::start_of_main_memory::<ML>();
+        self.hart.pc.write(program_start);
 
         // Set booting Hart ID (a0) to 0
         self.hart.xregisters.write(registers::a0, 0);
@@ -283,7 +283,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         // Write device tree
 
         // Point DTB boot argument (a1) at the written device tree
-        let dtb_addr = pc + boot_sector.len() as u64;
+        let dtb_addr = program_start + program.len() as u64;
         self.hart.xregisters.write(registers::a1, dtb_addr);
 
         // Start in supervisor mode
