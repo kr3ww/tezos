@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "5728b0d7e9b13bf28c80be5a2600d476360cd1e5",
-  "head": "03733dd3a35e10fbbccffae5a559ea41ea425e01",
-  "applied": [],
+  "prev": "431514e173d63d96beaf8b547a7cbb704e382295",
+  "head": "f4774921c9f9817d41c0078699f81e64d0d85470",
+  "applied": [
+    "eth-flat-fee-rm"
+  ],
   "unapplied": [
     "eth-raise-minimum-gas-price",
     "tx-kernel-rm-dac-message",
@@ -25,6 +27,9 @@
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
+    },
+    "eth-flat-fee-rm": {
+      "oid": "f4774921c9f9817d41c0078699f81e64d0d85470"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
