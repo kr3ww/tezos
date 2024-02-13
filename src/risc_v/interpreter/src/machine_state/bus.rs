@@ -6,6 +6,7 @@ pub mod devices;
 pub mod main_memory;
 
 use crate::machine_state::{backend, registers};
+use std::mem;
 
 /// Bus address
 pub type Address = registers::XValue;
@@ -90,9 +91,9 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
         self.memory.reset();
     }
 
-    /// Write segments  to the bus.
+    /// Write segments to the bus.
     pub fn write_segments<'a>(&mut self, segments: impl IntoIterator<Item = (Address, &'a [u8])>) {
-        for segment in segments {}
+        for (base, data) in segments {}
     }
 }
 

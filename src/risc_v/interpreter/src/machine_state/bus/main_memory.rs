@@ -89,13 +89,6 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
             self.data.write(i, 0u8);
         }
     }
-
-    /// Write a segment to the main memory.
-    pub fn write_segment(&mut self, address: Address, data: &[u8]) {
-        for (offset, byte) in data.iter().copied().enumerate() {
-            self.data.write(address as usize + offset, byte);
-        }
-    }
 }
 
 impl<E: backend::Elem, L: MainMemoryLayout, M: backend::Manager> Addressable<E>
