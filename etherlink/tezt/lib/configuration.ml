@@ -10,7 +10,7 @@ let default_bootstrap_account_balance = Wei.of_eth_int 9999
 
 let make_config ?bootstrap_accounts ?ticketer ?administrator
     ?sequencer_administrator ?sequencer ?delayed_bridge
-    ?(da_fee_per_byte = Wei.zero) () =
+    ?(da_fee_per_byte = Wei.zero) ?minimum_base_fee_per_gas () =
   let open Sc_rollup_helpers.Installer_kernel_config in
   let ticketer =
     Option.fold
@@ -76,9 +76,20 @@ let make_config ?bootstrap_accounts ?ticketer ?administrator
     let value = Wei.(to_le_bytes da_fee_per_byte) |> Hex.of_bytes |> Hex.show in
     [Set {value; to_}]
   in
+  let minimum_base_fee_per_gas =
+    Option.fold
+      ~some:(fun minimum_base_fee_per_gas ->
+        let to_ = Durable_storage_path.minimum_base_fee_per_gas in
+        let value =
+          Wei.(to_le_bytes minimum_base_fee_per_gas) |> Hex.of_bytes |> Hex.show
+        in
+        [Set {value; to_}])
+      ~none:[]
+      minimum_base_fee_per_gas
+  in
   match
     ticketer @ bootstrap_accounts @ administrator @ sequencer_administrator
-    @ sequencer @ delayed_bridge @ da_fee_per_byte
+    @ sequencer @ delayed_bridge @ da_fee_per_byte @ minimum_base_fee_per_gas
   with
   | [] -> None
   | res -> Some (`Config res)
