@@ -1043,4 +1043,50 @@ mod tests {
         assert!(result.is_ok());
         assert_eq!(TxValidationOutcome::MaxGasFeeTooLow, result.unwrap());
     }
+
+    #[test]
+    fn test_tx_validation_da_fees_not_covered() {
+        let mut host = MockHost::default();
+        let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
+
+        let transaction = EthereumTransactionCommon::new(
+            TransactionType::Eip1559,
+            Some(U256::from(1)),
+            U256::from(0),
+            U256::from(0),
+            block_fees.base_fee_per_gas(),
+            21000, // not covering da_fee
+            Some(H160::zero()),
+            U256::zero(),
+            vec![],
+            vec![],
+            None,
+        );
+        let signed = transaction
+            .sign_transaction(
+                "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
+                    .to_string(),
+            )
+            .unwrap();
+        let simulation = TxValidation {
+            transaction: signed,
+        };
+        storage::store_chain_id(&mut host, U256::from(1))
+            .expect("should be able to store a chain id");
+        let evm_account_storage = account_storage::init_account_storage().unwrap();
+        let _account = evm_account_storage
+            .get_or_create(
+                &host,
+                &account_storage::account_path(
+                    &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
+                        .unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let result = simulation.run(&mut host);
+
+        assert!(result.is_ok());
+        assert_eq!(TxValidationOutcome::MaxGasFeeTooLow, result.unwrap());
+    }
 }
