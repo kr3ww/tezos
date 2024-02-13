@@ -12,7 +12,7 @@ use serde_yaml::{Mapping, Value};
 use std::{fs::File, path::PathBuf};
 use tracing::warn;
 
-use super::{ConfigProvider, ConfigProviderError};
+use dsn_core::config::{ConfigProvider, ConfigProviderError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum YamlComposeError {

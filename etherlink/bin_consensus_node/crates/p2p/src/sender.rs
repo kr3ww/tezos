@@ -3,46 +3,56 @@
 // SPDX-License-Identifier: MIT
 
 use futures::{SinkExt, StreamExt};
-use std::{net::SocketAddr, time::Duration};
+use rustls_pki_types::ServerName;
+use std::time::Duration;
 use tokio::{net::TcpStream, sync::broadcast};
+use tokio_rustls::TlsConnector;
 use tokio_util::{
     bytes::Bytes,
     codec::{Framed, LengthDelimitedCodec},
 };
 use tracing::{info, warn};
 
-use super::{error::EznetError, EznetConfig};
+use crate::{config::SenderConfig, PeerId, P2P_SUBJECT_NAME};
+
+use super::error::P2PError;
 
 #[derive(Debug)]
-pub struct EznetSender {
-    pub(super) config: EznetConfig,
-    pub(super) peer_addr: SocketAddr,
-    pub(super) rx_send_bus: broadcast::Receiver<(Option<SocketAddr>, Vec<u8>)>,
-    pub(super) rx_shutdown: broadcast::Receiver<()>,
+pub struct P2PSender {
+    pub(crate) config: SenderConfig,
+    pub(crate) rx_send_bus: broadcast::Receiver<(Option<PeerId>, Vec<u8>)>,
 }
 
-impl EznetSender {
-    fn is_applicable(&self, peer_addr: Option<SocketAddr>) -> bool {
-        match peer_addr {
-            Some(value) => value == self.peer_addr,
+impl P2PSender {
+    fn eligible(&self, peer_id: Option<PeerId>) -> bool {
+        match peer_id {
+            Some(value) => value == self.config.peer.id,
             None => true, // broadcast
         }
     }
 
-    async fn run_inner(&mut self) -> Result<(), EznetError> {
-        let stream = TcpStream::connect(self.peer_addr).await?;
+    async fn run_inner(&mut self) -> Result<(), P2PError> {
+        let mtls_connector = TlsConnector::from(self.config.client_cfg.clone());
+        let network_name = ServerName::try_from(P2P_SUBJECT_NAME).unwrap();
+
+        let tcp_stream = TcpStream::connect(self.config.peer.address).await?;
+        let mtls_stream = mtls_connector.connect(network_name, tcp_stream).await?;
+
         let (mut tx_frames, mut rx_replies) =
-            Framed::new(stream, LengthDelimitedCodec::new()).split();
-        info!("Outgoing connection established with {}", self.peer_addr);
+            Framed::new(mtls_stream, LengthDelimitedCodec::new()).split();
+        info!(
+            "Outgoing connection established with {:?}",
+            self.config.peer
+        );
 
         loop {
             // Check if there are any new messages to send or if we get an ACK for messages we already sent.
             tokio::select! {
                 request = self.rx_send_bus.recv() => {
                     match request {
-                        Ok((peer_addr, message)) if self.is_applicable(peer_addr) => {
+                        Ok((peer_id, message)) if self.eligible(peer_id) => {
                             if let Err(err) = tx_frames.send(Bytes::from(message)).await {
-                                return Err(EznetError::PeerSend(self.peer_addr, err));
+                                return Err(P2PError::PeerSend(self.config.peer.address, err));
                             }
                         },
                         Err(broadcast::error::RecvError::Lagged(_)) => {
@@ -61,7 +71,7 @@ impl EznetSender {
                             // TODO: measure RTT
                         },
                         Some(Err(err)) => {
-                            return Err(EznetError::PeerRxReply(self.peer_addr, err));
+                            return Err(P2PError::PeerRxReply(self.config.peer.address, err));
                         }
                         None => {
                             // Channel dropped
@@ -69,9 +79,6 @@ impl EznetSender {
                         }
                     }
                 },
-                _ = self.rx_shutdown.recv() => {
-                    return Ok(())
-                }
             }
         }
     }
@@ -82,15 +89,15 @@ impl EznetSender {
             match self.run_inner().await {
                 Err(err) => {
                     warn!(
-                        "Eznet sender for {} failed with {} (reconnecting after {} ms)",
-                        self.config.reconnect_delay_ms, self.peer_addr, err
+                        "P2P sender for {:?} failed with {} (reconnecting after {} ms)",
+                        self.config.peer, err, self.config.reconnect_delay_ms
                     );
                     tokio::time::sleep(Duration::from_millis(self.config.reconnect_delay_ms)).await;
                 }
                 Ok(()) => {
                     info!(
-                        "Eznet sender for {} terminated (channel closed)",
-                        self.peer_addr
+                        "P2P sender for {:?} terminated (channel closed)",
+                        self.config.peer
                     );
                     return;
                 }

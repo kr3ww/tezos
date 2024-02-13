@@ -27,7 +27,6 @@
 //! Readers are non-blocking and writers acquire lock only for a short time span required
 //! to store batched changes.
 
-#[cfg(feature = "storage")]
 pub mod ephemeral;
 
 /// An abstraction over the particular storage backend error type.

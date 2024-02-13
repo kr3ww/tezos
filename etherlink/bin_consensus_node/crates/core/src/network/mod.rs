@@ -5,8 +5,7 @@
 
 //! Network client abstraction.
 
-#[cfg(feature = "network")]
-pub mod eznet;
+pub mod ephemeral;
 
 use async_trait::async_trait;
 
@@ -15,6 +14,9 @@ pub enum NetworkError {
     /// Implement `From<YourErrorType>` for `NetworkError` for convenience.
     #[error("Internal network error: {0}")]
     Internal(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
+
+    #[error("Shutdown in progress")]
+    ShutdownInProgress,
 }
 
 #[async_trait]

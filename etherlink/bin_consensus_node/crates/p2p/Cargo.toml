@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2024 TriliTech <contact@trili.tech>
+#
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "dsn-p2p"
+publish = false
+license = { workspace = true }
+authors = { workspace = true }
+edition = { workspace = true }
+version = { workspace = true }
+
+[dependencies]
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+bcs = { workspace = true }
+ed25519 = { workspace = true }
+rcgen = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true }
+tokio-rustls = { workspace = true }
+futures = { workspace = true }
+webpki = { workspace = true }
+x509-parser = { workspace = true }
+hex = { workspace = true }
+rustls = { workspace = true }
+rustls-pki-types = { workspace = true }
+pkcs8 = { workspace = true }
+rand = { workspace = true }
+
+# DSN
+dsn-core = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+rand = { workspace = true }

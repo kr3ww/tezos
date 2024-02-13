@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use clap::Parser;
 use dsn_core::{
-    config::compose::YamlComposeProvider, network::eznet::eznet,
+    config::default::DefaultConfigProvider, network::ephemeral::EphemeralPeer,
     storage::ephemeral::EphemeralStorage,
 };
 use dsn_protocol::protocol;
@@ -49,15 +49,15 @@ async fn main() {
 
     info!("DSN node is launching...");
 
-    let cfg_provider = YamlComposeProvider::load(args.file).unwrap();
+    let cfg_provider = DefaultConfigProvider::default();
     let storage = EphemeralStorage::default();
     let shutdown = shutdown::Shutdown::default();
 
-    let (mut eznet_manager, eznet_client) = eznet(cfg_provider.clone(), shutdown.subscribe());
+    let net_client = EphemeralPeer::new(shutdown.subscribe());
 
     let (mut proto_runner, proto_client) = protocol(
         storage,
-        eznet_client,
+        net_client,
         cfg_provider.clone(),
         shutdown.subscribe(),
     );
@@ -65,7 +65,6 @@ async fn main() {
     let mut rpc_server = rpc(proto_client, cfg_provider, shutdown.subscribe());
 
     let handles = [
-        tokio::spawn(async move { eznet_manager.run().await }),
         tokio::spawn(async move { proto_runner.run().await }),
         tokio::spawn(async move { rpc_server.run().await }),
         tokio::spawn(async move { shutdown.run().await }),

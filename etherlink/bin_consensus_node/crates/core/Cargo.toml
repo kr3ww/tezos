@@ -16,14 +16,5 @@ serde = { workspace = true }
 bcs = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-flashmap = { version = "0.1.0", optional = true }
-serde_yaml = { version = "0.9", optional = true }
-tokio = { workspace = true, features = ["full"], optional = true }
-tokio-util = { workspace = true, optional = true }
-futures = { workspace = true, optional = true }
-
-[features]
-default = ["network", "storage", "config"]
-config = ["dep:serde_yaml"]
-storage = ["dep:flashmap"]
-network = ["dep:tokio", "dep:tokio-util", "dep:futures"]
+tokio = { workspace = true, features = ["sync"] }
+flashmap = { version = "0.1.0" }

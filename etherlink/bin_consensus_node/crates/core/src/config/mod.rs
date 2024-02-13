@@ -4,8 +4,7 @@
 
 //! DSN config interface.
 
-#[cfg(feature = "config")]
-pub mod compose;
+pub mod default;
 
 use serde::de::DeserializeOwned;
 
