@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "cc509ac2215a91c545d90d884c56f3bb5dad0f36",
-  "head": "6427ceef980af8d8d4508b0e3f0a66fba9cbb792",
-  "applied": [],
-  "unapplied": [
+  "prev": "83092495293633fbbdca753894cdb08df4d8d5df",
+  "head": "cbaa63fd8b0e48f06512a1e75ffd3134265e204a",
+  "applied": [
     "split-state-framework",
     "non-index-regions",
     "unaligned-ptrs",
-    "pvm-ish",
+    "pvm-ish"
+  ],
+  "unapplied": [
     "pvm-state",
     "jstz-demo"
   ],
@@ -17,19 +18,19 @@
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "non-index-regions": {
-      "oid": "7436fe1b814f0877e039e0ac9298cbbe08cfb1cb"
+      "oid": "2dda4f409dc895e9aa6476f727b3080db0321f80"
     },
     "pvm-ish": {
-      "oid": "56d84fc32cd2ad4ad4df34e761e942f943ecf01c"
+      "oid": "cbaa63fd8b0e48f06512a1e75ffd3134265e204a"
     },
     "pvm-state": {
       "oid": "fd77477f33650e66740c8b7e5837a200b30ee8bc"
     },
     "split-state-framework": {
-      "oid": "8712207e7ab85e18864f3cc68605f30dbe2a1450"
+      "oid": "b3734fe1a226d647d881b05a3b7243c087c21db4"
     },
     "unaligned-ptrs": {
-      "oid": "ac860ca3e8b307ad054185b721c260d0fe97ef5a"
+      "oid": "14fcd62452bbdd28cf37af4c20f942c172e82cec"
     }
   }
 }

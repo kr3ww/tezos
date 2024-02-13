@@ -1,6 +1,6 @@
-Bottom: 9b9a30be6b8fd1f7adca45721754c10eef935455
-Top:    1913f8ec9990c6457a44a74c7545c90796fcf52e
+Bottom: dd8c4e86ffd0e9c81cd7c961ca17dc96dee99071
+Top:    d97cd9ba63011cc041f928bfd04633624ad6874c
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-13 09:26:17 +0000
+Date:   2024-02-13 10:12:39 +0000
 
 RISC-V: Allow memory access through unaligned addresses
