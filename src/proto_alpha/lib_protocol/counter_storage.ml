@@ -23,27 +23,25 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let get ctxt = 
-  let open Lwt_result_syntax in
-  let*! exists = Storage.Counter_storage.mem ctxt in
-  match exists with
-  | true -> Storage.Counter_storage.get ctxt (*this is always true*)
-  | false -> Lwt.return @@ Ok Z.zero  (*todo: Need to decide if this returns 0 or an error*)
-
-let get_or_init ctxt = 
+let get_or_init ctxt =
   let open Lwt_syntax in
   let* res = Storage.Counter_storage.get ctxt in
   match res with
   | Ok value -> Lwt.return (value, ctxt)
-  | Error _ -> let* init = Storage.Counter_storage.init ctxt Z.zero in
-      match init with
-      | Ok init -> Lwt.return (Z.zero, init)
-      | Error _ -> assert false
+  | Error _ -> (
+      let* init = Storage.Counter_storage.add ctxt Z.zero in
+      Lwt.return (Z.zero, init))
 
-let increment_or_init ctxt value = 
+let incr_or_init ctxt value = 
   let open Lwt_syntax in
-    let* new_ctxt = Storage.Counter_storage.add ctxt value in
-      let* value = Storage.Counter_storage.get new_ctxt in
-        match value with
-        | Ok value -> Lwt.return (value, new_ctxt)
-        | Error _ -> assert false
+  let* res = Storage.Counter_storage.get ctxt in
+  match res with
+  | Ok (v) -> 
+    let new_v = Z.add v value in
+    let* update_res = Storage.Counter_storage.add ctxt new_v in
+    Lwt.return(new_v, update_res)
+  | Error _ -> 
+    let* update_res = Storage.Counter_storage.add ctxt value in
+    Lwt.return(value, update_res)
+
+  

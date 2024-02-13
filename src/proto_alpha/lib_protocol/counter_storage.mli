@@ -23,13 +23,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(* Gets value, TODO: currently always returns success, so should either remuve 
-   the tzresult, or have it return error if not present (rather than zero)   *)
-val get : Raw_context.t -> Z.t tzresult Lwt.t
-
 (* Gets value stored in counter, or initialises it to zero *)
 val get_or_init : Raw_context.t -> (Z.t * Raw_context.t) Lwt.t
 
 (* Increments by a value, from current value or initialises it
    if it does not exist *)
-val increment_or_init : Raw_context.t -> Z.t -> (Z.t * Raw_context.t) Lwt.t
+val incr_or_init : Raw_context.t -> Z.t -> (Z.t * Raw_context.t) Lwt.t

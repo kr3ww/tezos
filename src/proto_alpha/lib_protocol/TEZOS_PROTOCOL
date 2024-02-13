@@ -140,6 +140,8 @@
         "Storage_functors",
         "Storage",
 
+        "Counter_storage",
+
         "Global_constants_costs_generated",
         "Global_constants_costs",
         "Ticket_hash_builder",
@@ -152,7 +154,6 @@
         "Sapling_storage_costs_generated",
         "Sapling_storage_costs",
         "Sapling_storage",
-        "Counter_storage",
         "Lazy_storage_diff",
         "Commitment_storage",
         "Voting_period_storage",

@@ -1045,12 +1045,12 @@ module Legacy : sig
       great-grand parent hash and the grand parent's payload *)
   module Grand_parent_branch :
     Single_data_storage
-      with type value = Block_hash.t * Block_payload_hash.t
+      with type value = (Block_hash.t * Block_payload_hash.t)
        and type t := Raw_context.t
 end
 
 (* Counter storage for the dummy task *)
 module Counter_storage :
   Single_data_storage
-    with type t = Raw_context.t 
-     and type value = Z.t
+    with type value = Z.t
+     and type t = Raw_context.t 
