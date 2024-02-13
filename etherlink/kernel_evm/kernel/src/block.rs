@@ -400,7 +400,7 @@ mod tests {
     }
 
     fn dummy_eth_gen_transaction(
-        nonce: U256,
+        nonce: u64,
         v: U256,
         r: H256,
         s: H256,
@@ -440,7 +440,7 @@ mod tests {
     fn dummy_eth_transaction_zero() -> EthereumTransactionCommon {
         // corresponding caller's address is 0xf95abdf6ede4c3703e0e9453771fbee8592d31e9
         // private key 0xe922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158
-        let nonce = U256::zero();
+        let nonce = 0;
         let v = U256::from(37);
         let r = string_to_h256_unsafe(
             "4b0afbd9e1d9e8f9eb89dc0c97d9ef94a04ceea1fee1e96d5684bca317d4626b",
@@ -454,7 +454,7 @@ mod tests {
     fn dummy_eth_transaction_one() -> EthereumTransactionCommon {
         // corresponding caller's address is 0xf95abdf6ede4c3703e0e9453771fbee8592d31e9
         // private key 0xe922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158
-        let nonce = U256::one();
+        let nonce = 1;
         let v = U256::from(38);
         let r = string_to_h256_unsafe(
             "d9642333535b12060e81d94903cf9d73551e69723be1539ba558b06eaf0849cd",
@@ -469,7 +469,6 @@ mod tests {
         nonce: u64,
         private_key: &str,
     ) -> EthereumTransactionCommon {
-        let nonce = U256::from(nonce);
         let gas_price = U256::from(21000u64);
         // gas limit was estimated using Remix on Shanghai network (256,842)
         // plus a safety margin for gas accounting discrepancies
@@ -1178,7 +1177,7 @@ mod tests {
             .get_or_create(&host, &account_path(&caller).unwrap())
             .unwrap();
         let default_nonce = caller_account.nonce(&host).unwrap();
-        assert_eq!(default_nonce, U256::zero(), "default nonce should be 0");
+        assert_eq!(default_nonce, 0, "default nonce should be 0");
 
         let tx = dummy_eth_transaction_zero();
         // Ensures the caller has enough balance to pay for the fees, but not
@@ -1335,7 +1334,7 @@ mod tests {
         let unsigned_tx = EthereumTransactionCommon::new(
             TransactionType::Eip1559,
             Some(DUMMY_CHAIN_ID),
-            U256::from(nonce),
+            nonce,
             U256::from(DUMMY_BASE_FEE_PER_GAS),
             U256::from(DUMMY_BASE_FEE_PER_GAS),
             gas_limit + gas_for_fees,
@@ -1390,8 +1389,7 @@ mod tests {
         // - call `loop(4600)`
         let create_transaction =
             create_and_sign_transaction(CREATE_LOOP_DATA, 0, 3_000_000, None, TEST_SK);
-        let loop_addr: H160 =
-            evm_execution::handler::create_address_legacy(&sender, &U256::zero());
+        let loop_addr: H160 = evm_execution::handler::create_address_legacy(&sender, &0);
         let loop_1200_tx =
             create_and_sign_transaction(LOOP_1300, 1, 900_000, Some(loop_addr), TEST_SK);
         let loop_4600_tx = create_and_sign_transaction(
@@ -1462,8 +1460,7 @@ mod tests {
         // - call `loop(4600)`
         let create_transaction =
             create_and_sign_transaction(CREATE_LOOP_DATA, 0, 3_000_000, None, TEST_SK);
-        let loop_addr: H160 =
-            evm_execution::handler::create_address_legacy(&sender, &U256::zero());
+        let loop_addr: H160 = evm_execution::handler::create_address_legacy(&sender, &0);
         let loop_1200_tx =
             create_and_sign_transaction(LOOP_1300, 1, 900_000, Some(loop_addr), TEST_SK);
         let loop_4600_tx = create_and_sign_transaction(
@@ -1625,8 +1622,7 @@ mod tests {
         // - call `loop(5800)`
         let create_transaction =
             create_and_sign_transaction(CREATE_LOOP_DATA, 0, 3_000_000, None, TEST_SK);
-        let loop_addr: H160 =
-            evm_execution::handler::create_address_legacy(&sender, &U256::zero());
+        let loop_addr: H160 = evm_execution::handler::create_address_legacy(&sender, &0);
         let loop_5800_tx = create_and_sign_transaction(
             LOOP_5800,
             1,
