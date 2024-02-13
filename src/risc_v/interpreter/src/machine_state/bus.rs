@@ -127,6 +127,7 @@ where
         }
     }
 
+    #[inline(always)]
     fn write_all(&mut self, addr: Address, values: &[E]) -> Result<(), OutOfBounds> {
         for (offset, value) in values.iter().copied().enumerate() {
             self.write(addr + offset as Address, value)?;
