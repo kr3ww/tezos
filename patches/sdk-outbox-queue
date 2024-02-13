@@ -1,9 +1,0 @@
-Bottom: 3bf3b325562490e87e98ca894714f6a77dc824fd
-Top:    3bf3b325562490e87e98ca894714f6a77dc824fd
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-02-13 11:18:02 +0000
-
-Kernel/SDK: outbox queue
-
-The number of outbox messages that can be written is limited to 100 (as of time of writing).
-Instead, we implement a queue that allows messages to be queued, so that a temporary burst fills up the outbox, and the remainder may be flushed on subsequent levels.

@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "d689097871d3406f611eb4db692542e7b33bebed",
-  "head": "189be8e45bbf6a14fe28d4f7b6d35d1b37893916",
-  "applied": [
-    "sdk-outbox-queue"
-  ],
+  "prev": "7e9b05f1c4138723420da976d4c37b40839c2c90",
+  "head": "03733dd3a35e10fbbccffae5a559ea41ea425e01",
+  "applied": [],
   "unapplied": [
     "tx-kernel-rm-dac-message",
     "dac-tezt-kernel",
@@ -48,9 +46,6 @@
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
-    },
-    "sdk-outbox-queue": {
-      "oid": "189be8e45bbf6a14fe28d4f7b6d35d1b37893916"
     },
     "sdk-path-not-found": {
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
