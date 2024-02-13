@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "e1ccebf3ac91c6789dad1727afb122325a2682ba",
-  "head": "407efec4199ded96fd002b10cf573e61b96107a2",
+  "prev": "78217f40ecf763995f1b1799ce6e0a45abc2331b",
+  "head": "b347df556208bd4d641874e0e58be6212db90fe9",
   "applied": [
-    "unaligned-ptrs"
+    "unaligned-ptrs",
+    "dyn-region-size"
   ],
   "unapplied": [
-    "dyn-region-size",
     "pvm-ish",
     "pvm-state",
     "jstz-demo"
