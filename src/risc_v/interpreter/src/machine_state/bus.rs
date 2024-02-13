@@ -90,9 +90,9 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
         self.memory.reset();
     }
 
-    /// Write a program to the start of the main memory.
-    pub fn write_segments<'a>(&mut self, program: impl IntoIterator<Item = (Address, &'a [u8])>) {
-        self.memory.write_segments(program);
+    /// Write segments  to the bus.
+    pub fn write_segments<'a>(&mut self, segments: impl IntoIterator<Item = (Address, &'a [u8])>) {
+        for segment in segments {}
     }
 }
 

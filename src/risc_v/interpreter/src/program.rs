@@ -7,11 +7,10 @@ use std::collections::BTreeMap;
 
 /// RISC-V program
 pub struct Program<'a> {
-    /// Address of the program's entrypoint relative to the main memory start address
+    /// Address of the program's entrypoint
     pub entrypoint: Address,
 
-    /// Segments to be written to the main memory; addresses are relative to the
-    /// main memory start address
+    /// Segments to be written to the main memory
     pub segments: BTreeMap<Address, &'a [u8]>,
 }
 
