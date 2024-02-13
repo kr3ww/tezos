@@ -22,7 +22,7 @@ pub trait Addressable<E: backend::Elem> {
     /// Write an element of type `E` to the given address.
     fn write(&mut self, addr: Address, value: E) -> Result<(), OutOfBounds>;
 
-    /// Write consecutive elements of type `E` starting from the givenn address.
+    /// Write consecutive elements of type `E` starting from the given address.
     fn write_all(&mut self, addr: Address, values: &[E]) -> Result<(), OutOfBounds>;
 }
 
