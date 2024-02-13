@@ -1,6 +1,6 @@
-Bottom: 97ce348a929690dd24b31b43ac0275eaba90ca1f
-Top:    cfd56e43ff16a729142bd142b4a20a32a0e11cec
+Bottom: e43a3ce7348880787db1d098d91a567255b4fd83
+Top:    a567e95ad9939c6caddc9e3e6cde1c5a10526bc8
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-13 12:10:34 +0000
+Date:   2024-02-13 12:10:40 +0000
 
 RISC-V: Fix DynRegion length check
