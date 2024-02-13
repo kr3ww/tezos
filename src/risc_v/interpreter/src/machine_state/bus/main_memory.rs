@@ -112,6 +112,18 @@ impl<E: backend::Elem, L: MainMemoryLayout, M: backend::Manager> Addressable<E>
 
         Ok(())
     }
+
+    fn write_all(&mut self, addr: Address, values: &[E]) -> Result<(), super::OutOfBounds> {
+        let addr = addr as usize;
+
+        if addr + mem::size_of_val(values) > L::BYTES {
+            return Err(super::OutOfBounds);
+        }
+
+        self.data.write_all(addr, values);
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]
