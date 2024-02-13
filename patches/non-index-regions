@@ -1,6 +1,0 @@
-Bottom: dd8c4e86ffd0e9c81cd7c961ca17dc96dee99071
-Top:    dd8c4e86ffd0e9c81cd7c961ca17dc96dee99071
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-13 10:12:39 +0000
-
-RISC-V: Remove indices from traits Region and VolatileRegion
