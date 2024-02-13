@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "71c849d53dc8dacbd7da4addee5371b5d7c516a6",
-  "head": "091f8fe01f42bd9a7cf21006acd9f3368f2731af",
+  "prev": "3e4f3d045788c1ea66ee151d5136620bfba8d056",
+  "head": "26a0c76523835f60214aad09b2fdf4ba35d20753",
   "applied": [
     "unaligned-ptrs",
-    "dyn-region-size"
+    "dyn-region-size",
+    "pvm-ish"
   ],
   "unapplied": [
-    "pvm-ish",
     "pvm-state",
     "jstz-demo"
   ],
@@ -20,7 +20,7 @@
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "pvm-ish": {
-      "oid": "3ea2056995d31058519fafaa0447f4a39db96722"
+      "oid": "26a0c76523835f60214aad09b2fdf4ba35d20753"
     },
     "pvm-state": {
       "oid": "fd77477f33650e66740c8b7e5837a200b30ee8bc"
