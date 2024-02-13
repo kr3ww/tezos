@@ -199,7 +199,7 @@ impl<T, const LEN: usize> DynRegion for [T; LEN] {
     const LEN: usize = mem::size_of::<T>() * LEN;
 
     fn read<E: Elem>(&self, address: usize) -> E {
-        assert!(address + mem::size_of::<E>() <= LEN);
+        assert!(address + mem::size_of::<E>() <= Self::LEN);
         unsafe {
             self.as_ptr()
                 .cast::<u8>() // Calculate the offset in bytes
@@ -210,7 +210,7 @@ impl<T, const LEN: usize> DynRegion for [T; LEN] {
     }
 
     fn write<E: Elem>(&mut self, address: usize, value: E) {
-        assert!(address + mem::size_of::<E>() <= LEN);
+        assert!(address + mem::size_of_val(&value) <= Self::LEN);
         unsafe {
             self.as_mut_ptr()
                 .cast::<u8>() // Calculate the offset in bytes
