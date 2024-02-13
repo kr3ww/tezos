@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "e9fccdbe909c0c23f6a63958451771a91b26857c",
-  "head": "03733dd3a35e10fbbccffae5a559ea41ea425e01",
-  "applied": [],
+  "prev": "850e299252d3dd599a0a85bf798c39491c067e0c",
+  "head": "3d99bc1684f5ced93815c165095514441a73a7b3",
+  "applied": [
+    "eth-simulate-max-gas-too-low"
+  ],
   "unapplied": [
     "eth-flat-fee-rm",
     "eth-raise-minimum-gas-price",
@@ -38,6 +40,9 @@
     },
     "eth-signer-script": {
       "oid": "e11f227f4e8510c79276f043cad5655cc4360957"
+    },
+    "eth-simulate-max-gas-too-low": {
+      "oid": "3d99bc1684f5ced93815c165095514441a73a7b3"
     },
     "eth-store-burned": {
       "oid": "5443974fbf46c1d4e045f8738b9906bd7cdcf414"
