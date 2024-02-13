@@ -91,12 +91,17 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
         }
     }
 
-    /// Populate the main memory from its start with the given `contents`.
-    pub fn populate<'a>(&mut self, contents: impl IntoIterator<Item = (Address, &'a [u8])>) {
+    /// Write a segment to the main memory.
+    pub fn write_segment(&mut self, address: Address, data: &[u8]) {
+        for (offset, byte) in data.iter().copied().enumerate() {
+            self.data.write(address as usize + offset, byte);
+        }
+    }
+
+    /// Write multiple segments to the main memory.
+    pub fn write_segments<'a>(&mut self, contents: impl IntoIterator<Item = (Address, &'a [u8])>) {
         for (base, data) in contents {
-            for (offset, byte) in data.iter().copied().enumerate() {
-                self.data.write(base as usize + offset, byte);
-            }
+            self.write_segment(base, data);
         }
     }
 }

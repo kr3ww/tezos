@@ -275,7 +275,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     pub fn setup_boot(&mut self, program: &Program) {
         // Write program to main memory and point the PC at its start
         self.bus
-            .write_program(program.segments.iter().map(|(base, data)| (*base, *data)));
+            .write_segments(program.segments.iter().map(|(base, data)| (*base, *data)));
         self.hart.pc.write(program.entrypoint);
 
         // Set booting Hart ID (a0) to 0
