@@ -6,7 +6,6 @@ pub mod devices;
 pub mod main_memory;
 
 use crate::machine_state::{backend, registers};
-use std::mem;
 
 /// Bus address
 pub type Address = registers::XValue;
@@ -22,6 +21,9 @@ pub trait Addressable<E: backend::Elem> {
 
     /// Write an element of type `E` to the given address.
     fn write(&mut self, addr: Address, value: E) -> Result<(), OutOfBounds>;
+
+    /// Write consecutive elements of type `E` starting from the givenn address.
+    fn write_all(&mut self, addr: Address, values: &[E]) -> Result<(), OutOfBounds>;
 }
 
 /// Address space identifier
@@ -123,6 +125,14 @@ where
             AddressSpace::MainMemory => self.memory.write(local_address, value),
             AddressSpace::OutOfBounds => Err(OutOfBounds),
         }
+    }
+
+    fn write_all(&mut self, addr: Address, values: &[E]) -> Result<(), OutOfBounds> {
+        for (offset, value) in values.iter().copied().enumerate() {
+            self.write(addr + offset as Address, value)?;
+        }
+
+        Ok(())
     }
 }
 
