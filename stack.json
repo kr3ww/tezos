@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "523d9ea99dfa4b62943cf17f9c69c14991c44285",
-  "head": "03733dd3a35e10fbbccffae5a559ea41ea425e01",
-  "applied": [],
+  "prev": "2b11a1ea58a44a42b37100e81fd008d8e7795ac5",
+  "head": "90a1fd4dfcd21a8bf6016e3dbdc16ec2c0fdbc49",
+  "applied": [
+    "eth-flat-fee-rm"
+  ],
   "unapplied": [
     "eth-simulate-max-gas-too-low",
-    "eth-flat-fee-rm",
     "eth-raise-minimum-gas-price",
     "tx-kernel-rm-dac-message",
     "dac-tezt-kernel",
