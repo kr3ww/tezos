@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "f541524a7b52fdec836f3915b0a310637703890b",
-  "head": "1f80b2245bb8bf07ccec2f7438536891eeae4b3b",
+  "prev": "6c864dc71ab0ef45f434c905511cd3af98e99498",
+  "head": "8dd25ce8bf9b3e36a6ea0f183e3f3b670f5df54f",
   "applied": [
     "unaligned-ptrs",
-    "pvm-ish"
+    "pvm-ish",
+    "dyn-region-size"
   ],
   "unapplied": [
     "pvm-state",
@@ -12,6 +13,9 @@
   ],
   "hidden": [],
   "patches": {
+    "dyn-region-size": {
+      "oid": "8dd25ce8bf9b3e36a6ea0f183e3f3b670f5df54f"
+    },
     "jstz-demo": {
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
