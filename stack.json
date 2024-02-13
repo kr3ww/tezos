@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "0b843727746098da34278a71818090cdf00fc90f",
-  "head": "03733dd3a35e10fbbccffae5a559ea41ea425e01",
-  "applied": [],
+  "prev": "9ed5931784dafec619052b21be07f9a7dec3419a",
+  "head": "b68a0928d2b39f3d2ccd8c5596e47266ee9daa9c",
+  "applied": [
+    "eth-raise-minimum-gas-price"
+  ],
   "unapplied": [
     "tx-kernel-rm-dac-message",
     "dac-tezt-kernel",
@@ -27,6 +29,9 @@
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
+    },
+    "eth-raise-minimum-gas-price": {
+      "oid": "b68a0928d2b39f3d2ccd8c5596e47266ee9daa9c"
     },
     "eth-signer-script": {
       "oid": "e11f227f4e8510c79276f043cad5655cc4360957"
