@@ -54,12 +54,12 @@ impl AddressSpace {
     }
 
     /// Get the start of the address space.
-    const fn start<ML: main_memory::MainMemoryLayout>(&self) -> Address {
+    fn start<ML: main_memory::MainMemoryLayout>(&self) -> Address {
         match self {
             AddressSpace::Devices => 0,
             AddressSpace::MainMemory => devices::DEVICES_ADDRESS_SPACE_LENGTH,
             AddressSpace::OutOfBounds => {
-                let mem_size: u64 = ML::BYTES as u64;
+                let mem_size: u64 = ML::BYTES.try_into().expect("ML::BYTES out of bounds");
                 devices::DEVICES_ADDRESS_SPACE_LENGTH + mem_size
             }
         }
@@ -97,7 +97,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
 }
 
 /// Address of where the main memory starts.
-pub const fn start_of_main_memory<ML: main_memory::MainMemoryLayout>() -> Address {
+pub fn start_of_main_memory<ML: main_memory::MainMemoryLayout>() -> Address {
     AddressSpace::MainMemory.start::<ML>()
 }
 
