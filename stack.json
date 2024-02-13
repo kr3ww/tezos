@@ -1,12 +1,13 @@
 {
   "version": 5,
-  "prev": "f3f29a3f7a2d482328b92019fc7036a8b22f5033",
-  "head": "db3fb75971dc9833ca85d17685754a8b456c48bf",
-  "applied": [],
-  "unapplied": [
+  "prev": "9bfaa84c8e552779ee09684b1142995c24b3b525",
+  "head": "34bca95a9e298ab4e56475d939c4ef92d8f494e3",
+  "applied": [
     "split-state-framework",
     "non-index-regions",
-    "unaligned-ptrs",
+    "unaligned-ptrs"
+  ],
+  "unapplied": [
     "pvm-ish",
     "pvm-state",
     "wip-parser",
@@ -18,7 +19,7 @@
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "non-index-regions": {
-      "oid": "616efe864f4780881d3e34a4e76c77b44699722d"
+      "oid": "7436fe1b814f0877e039e0ac9298cbbe08cfb1cb"
     },
     "pvm-ish": {
       "oid": "a3cd3ca544ce22d86d9b8f74d9bd4574bf5016e9"
@@ -27,10 +28,10 @@
       "oid": "fd77477f33650e66740c8b7e5837a200b30ee8bc"
     },
     "split-state-framework": {
-      "oid": "f9a86d94b759ab7d32a4f86cdd188d3dda1d86b4"
+      "oid": "8712207e7ab85e18864f3cc68605f30dbe2a1450"
     },
     "unaligned-ptrs": {
-      "oid": "0e20ff9072b8d3d279f74f44b2ee342161bd24df"
+      "oid": "34bca95a9e298ab4e56475d939c4ef92d8f494e3"
     },
     "wip-parser": {
       "oid": "56d2746a28527bb1f23aa86c8f38eca164fce1c8"
