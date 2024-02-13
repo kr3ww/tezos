@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "ac0594f37452896c23ef3d2e26d23c17f099d954",
-  "head": "375c3cf6798d77a712880efdfdaf8162851f7658",
-  "applied": [
-    "sdk-installer-large-values"
-  ],
+  "prev": "0b843727746098da34278a71818090cdf00fc90f",
+  "head": "03733dd3a35e10fbbccffae5a559ea41ea425e01",
+  "applied": [],
   "unapplied": [
     "tx-kernel-rm-dac-message",
     "dac-tezt-kernel",
@@ -41,9 +39,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "sdk-installer-large-values": {
-      "oid": "375c3cf6798d77a712880efdfdaf8162851f7658"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
