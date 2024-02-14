@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "8bcd5d977f31b1902881e61b0f430763058963f8",
-  "head": "ee253ec96cc9647b257c8b1234e798aa49afa436",
+  "prev": "42fdcce0272fa4c8d4f3a8fa42a5bf243d6bc800",
+  "head": "8254531903c358f0860a52525db071d2dfba26c7",
   "applied": [
-    "tx-kernel-rm-dac-message"
+    "tx-kernel-rm-dac-message",
+    "dac-tezt-kernel"
   ],
   "unapplied": [
     "eth-raise-minimum-gas-price",
     "eth-simulate-max-gas-too-low",
     "eth-flat-fee-rm",
-    "dac-tezt-kernel",
     "eth-inputs-regen",
     "eth-signer-script",
     "evm-fast-paths",
@@ -24,7 +24,7 @@
   "hidden": [],
   "patches": {
     "dac-tezt-kernel": {
-      "oid": "591c6e43baffe82da5b29ad03c0ca1a20fb19b55"
+      "oid": "8254531903c358f0860a52525db071d2dfba26c7"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
