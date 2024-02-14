@@ -985,3 +985,28 @@ pub fn read_delayed_transaction_bridge<Host: Runtime>(
 ) -> Option<ContractKt1Hash> {
     read_b58_kt1(host, &DELAYED_BRIDGE.into())
 }
+
+#[cfg(test)]
+mod tests {
+    use tezos_smart_rollup_mock::MockHost;
+
+    #[test]
+    fn update_burned_fees() {
+        // Arrange
+        let mut host = MockHost::default();
+
+        let fst = 17.into();
+        let snd = 19.into();
+
+        // Act
+        let result_fst = super::update_burned_fees(&mut host, fst);
+        let result_snd = super::update_burned_fees(&mut host, snd);
+
+        // Assert
+        assert!(result_fst.is_ok());
+        assert!(result_fst.is_ok());
+
+        let burned = super::read_burned_fees(&mut host);
+        assert_eq!(fst + snd, burned);
+    }
+}
