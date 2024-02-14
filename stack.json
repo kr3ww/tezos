@@ -1,15 +1,16 @@
 {
   "version": 5,
-  "prev": "cefc2234fb778b7b396953aa4e187c90fa8d3279",
-  "head": "dc2302496207eed96447eaa6ebbec42d9cde5ea6",
-  "applied": [],
+  "prev": "92381ef9dbd61bd53507c87151fd94f716a4e0b3",
+  "head": "c8c0c785a722794f6efced802b0c8c84d86476a4",
+  "applied": [
+    "eth-store-burned"
+  ],
   "unapplied": [
     "tx-kernel-rm-dac-message",
     "dac-tezt-kernel",
     "eth-raise-minimum-gas-price",
     "eth-inputs-regen",
     "evm-fast-paths",
-    "eth-store-burned",
     "tx-outbox-queue",
     "eth-cli",
     "tx-kernel-rm-sig-hash",
@@ -31,7 +32,7 @@
       "oid": "1226907c1d851c9e5536da8186a2f5084940770b"
     },
     "eth-store-burned": {
-      "oid": "5443974fbf46c1d4e045f8738b9906bd7cdcf414"
+      "oid": "c8c0c785a722794f6efced802b0c8c84d86476a4"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
