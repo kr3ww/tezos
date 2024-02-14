@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "569333f5bd6e2212a42308baab46c106f4ea125b",
-  "head": "dae7bcae8618990d49f1a639db64c3a81bcd1c2e",
+  "prev": "ecb5f208b77fa0ad52733dea7496e2979226365d",
+  "head": "1237593db344dcf70e7eaeb41bf11142045bd889",
   "applied": [
     "tx-kernel-rm-dac-message",
-    "dac-tezt-kernel",
-    "refresh-temp"
+    "dac-tezt-kernel"
   ],
   "unapplied": [
     "eth-raise-minimum-gas-price",
@@ -25,7 +24,7 @@
   "hidden": [],
   "patches": {
     "dac-tezt-kernel": {
-      "oid": "8254531903c358f0860a52525db071d2dfba26c7"
+      "oid": "1237593db344dcf70e7eaeb41bf11142045bd889"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
@@ -53,9 +52,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "dae7bcae8618990d49f1a639db64c3a81bcd1c2e"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
