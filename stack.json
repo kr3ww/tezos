@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "prev": "9013bc99792e916f15f37b3dd16638182497d137",
+  "prev": "20fe854a82b14fca7e061194612a940af75a8e96",
   "head": "dc2302496207eed96447eaa6ebbec42d9cde5ea6",
   "applied": [],
   "unapplied": [
@@ -13,7 +13,6 @@
     "evm-fast-paths",
     "eth-store-burned",
     "tx-outbox-queue",
-    "eth-tx-inbox-size",
     "eth-cli",
     "tx-kernel-rm-sig-hash",
     "sdk-path-not-found",
@@ -41,9 +40,6 @@
     },
     "eth-store-burned": {
       "oid": "5443974fbf46c1d4e045f8738b9906bd7cdcf414"
-    },
-    "eth-tx-inbox-size": {
-      "oid": "6d86e8ab36d7dc8b4c4da3cbaf2fbd3ab12c51ea"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
