@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "947f27a1545a641f8cac17475105e8fecf0be565",
-  "head": "8e5c7e2db5704e5979b168015ce8a42a5c0f9831",
+  "prev": "6d5798d09431ba462c2de98cc1a8143777477cf3",
+  "head": "be6832905402285e2d6d777af7003305ea4534cd",
   "applied": [
     "pvm-ish",
-    "cargo-lock",
-    "refresh-temp"
+    "cargo-lock"
   ],
   "unapplied": [
     "jstz-demo"
@@ -13,16 +12,13 @@
   "hidden": [],
   "patches": {
     "cargo-lock": {
-      "oid": "a746edd6c66bc99cd13d942928aa8a6031a401fc"
+      "oid": "be6832905402285e2d6d777af7003305ea4534cd"
     },
     "jstz-demo": {
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "pvm-ish": {
       "oid": "bc2d165f6e459cf595ad11005fa60acca1239442"
-    },
-    "refresh-temp": {
-      "oid": "8e5c7e2db5704e5979b168015ce8a42a5c0f9831"
     }
   }
 }
