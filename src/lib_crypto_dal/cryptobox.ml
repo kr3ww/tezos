@@ -963,7 +963,7 @@ module Inner = struct
     in
     (*Here we need to sort by index*)
     Array.sort
-      (fun {index = shard_index_1; share = _} {index = shard_index_2; share = _} ->
+      (fun {index = shard_index_1; _} {index = shard_index_2; _} ->
         shard_index_1 - shard_index_2)
       shards_array ;
     let quotients_shard = Array.combine quotients shards_array in
