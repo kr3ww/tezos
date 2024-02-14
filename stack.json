@@ -1,13 +1,12 @@
 {
   "version": 5,
-  "prev": "f41dc67c3044757e5c53e06bfcbca94b06f61ae2",
+  "prev": "cefc2234fb778b7b396953aa4e187c90fa8d3279",
   "head": "dc2302496207eed96447eaa6ebbec42d9cde5ea6",
   "applied": [],
   "unapplied": [
     "tx-kernel-rm-dac-message",
     "dac-tezt-kernel",
     "eth-raise-minimum-gas-price",
-    "eth-flat-fee-rm",
     "eth-inputs-regen",
     "evm-fast-paths",
     "eth-store-burned",
@@ -24,9 +23,6 @@
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
-    },
-    "eth-flat-fee-rm": {
-      "oid": "8805e582d710943bc0b13958df9ab28c0a8c9b7d"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
