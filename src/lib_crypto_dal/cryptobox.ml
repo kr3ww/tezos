@@ -983,6 +983,15 @@ module Inner = struct
             remainder ))
         shards_array
     in
+    let commitment =
+      Kzg.Polynomial_commitment.simple_commit t.kate_amortized.srs_g1 polynomial
+    in
+    let transcript =
+      Kzg.Utils.Transcript.expand
+        Commitment.t
+        commitment
+        Kzg.Utils.Transcript.empty
+    in
     Array.map2
       (fun (quotient, shard) (commit_remainder, remainder) ->
         let fst_round = {quotient; remainder = commit_remainder} in
@@ -990,7 +999,7 @@ module Inner = struct
           Kzg.Utils.Transcript.expand
             shard_proof_fst_round_t
             fst_round
-            Kzg.Utils.Transcript.empty
+            transcript
           |> Kzg.Utils.Transcript.expand share_t shard.share
         in
         let challenge_point, _transcript =
@@ -1054,9 +1063,15 @@ module Inner = struct
         let x_g2 = t.srs_verifier.shards_x in
         let transcript =
           Kzg.Utils.Transcript.expand
+            Commitment.t
+            commitment
+            Kzg.Utils.Transcript.empty
+        in
+        let transcript =
+          Kzg.Utils.Transcript.expand
             shard_proof_fst_round_t
             {quotient; remainder}
-            Kzg.Utils.Transcript.empty
+            transcript
           |> Kzg.Utils.Transcript.expand share_t evaluations
         in
         let challenge_point, transcript =
@@ -1140,7 +1155,12 @@ module Inner = struct
         let generator = Domain.primitive_root_of_unity t.shard_length in
         let srs_point = t.srs_verifier.shards in
         let x_g2 = t.srs_verifier.shards_x in
-
+        let transcript =
+          Kzg.Utils.Transcript.expand
+            Commitment.t
+            commitment
+            Kzg.Utils.Transcript.empty
+        in
         let challenge_point_list =
           List.map2
             (fun proof shard ->
@@ -1148,14 +1168,13 @@ module Inner = struct
                 Kzg.Utils.Transcript.expand
                   shard_proof_fst_round_t
                   proof.fst_round
-                  Kzg.Utils.Transcript.empty
+                  transcript
                 |> Kzg.Utils.Transcript.expand share_t shard.share
               in
               Kzg.Utils.Fr_generation.random_fr transcript |> fst)
             proof_list
             shard_list
         in
-
         let transcript =
           List.fold_left
             (fun tr proof ->
