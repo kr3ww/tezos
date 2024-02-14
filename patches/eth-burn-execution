@@ -1,0 +1,8 @@
+Bottom: d1ab64bb8f9bdbfc29ce3e0105ef9a815de82955
+Top:    d1ab64bb8f9bdbfc29ce3e0105ef9a815de82955
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-02-14 13:57:29 +0000
+
+Kernel/EVM: execution gas should be burned
+
+Previously, was slated to be paid to the sequencer

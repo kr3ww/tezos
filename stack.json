@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "2e5a8cd3f59402f022f19e53b2071ad75d816d61",
-  "head": "dc0b1d3966c2a7df62b1d4b3cacf7a57a4cfd2e4",
+  "prev": "18f2339df63e1cccdf882da57329a975385759a6",
+  "head": "b878278b09b7df3c6d38734a37edc4bdbb3c6040",
   "applied": [
-    "eth-store-burned"
+    "eth-store-burned",
+    "eth-burn-execution"
   ],
   "unapplied": [
     "tx-kernel-rm-dac-message",
@@ -21,6 +22,9 @@
   "patches": {
     "dac-tezt-kernel": {
       "oid": "1237593db344dcf70e7eaeb41bf11142045bd889"
+    },
+    "eth-burn-execution": {
+      "oid": "b878278b09b7df3c6d38734a37edc4bdbb3c6040"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
