@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "2659665d3ba130b552a724851ac7f330b019f995",
-  "head": "f38e322f976e27b99b28657e22bd38fe44e06d81",
+  "prev": "357d46cae4f5e1685f7fcf31db963cce6e7daceb",
+  "head": "443128e1d06b6c4a2d372835d58e2da715aa93a1",
   "applied": [
-    "eth-burn-execution"
+    "eth-burn-execution",
+    "eth-store-burned"
   ],
   "unapplied": [
-    "eth-store-burned",
     "tx-kernel-rm-dac-message",
     "dac-tezt-kernel",
     "eth-raise-minimum-gas-price",
@@ -36,7 +36,7 @@
       "oid": "1226907c1d851c9e5536da8186a2f5084940770b"
     },
     "eth-store-burned": {
-      "oid": "dc0b1d3966c2a7df62b1d4b3cacf7a57a4cfd2e4"
+      "oid": "443128e1d06b6c4a2d372835d58e2da715aa93a1"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
