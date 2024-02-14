@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::machine_state::bus::{self, main_memory::MainMemoryLayout, Address};
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 /// RISC-V program
 pub struct Program<'a> {
@@ -11,7 +11,10 @@ pub struct Program<'a> {
     pub entrypoint: Address,
 
     /// Segments to be written to the main memory
-    pub segments: BTreeMap<Address, &'a [u8]>,
+    // Note: `[u8]` owned is `Vec<u8>`. The segment is either re-using an
+    // existing slice (e.g. from an open ELF file), or a vector in case the
+    // bytes were dynamically created (e.g. chunks for zero-ed memory).
+    pub segments: BTreeMap<Address, Cow<'a, [u8]>>,
 }
 
 impl<'a> Program<'a> {
