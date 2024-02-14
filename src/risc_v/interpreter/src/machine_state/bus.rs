@@ -129,13 +129,22 @@ where
     }
 
     #[inline(always)]
-    fn write_all(&mut self, mut addr: Address, values: &[E]) -> Result<(), OutOfBounds> {
-        for value in values.iter().copied() {
-            self.write(addr, value)?;
-            addr += mem::size_of::<E>() as Address;
+    fn write_all(&mut self, addr: Address, values: &[E]) -> Result<(), OutOfBounds> {
+        let end_addr = addr + mem::size_of_val(values) as Address;
+
+        let (addr_space, local_addr) = AddressSpace::locate::<ML>(addr);
+        let (end_addr_space, _) = AddressSpace::locate::<ML>(end_addr);
+
+        if addr_space != end_addr_space {
+            // We don't allow cross-address space writes
+            return Err(OutOfBounds);
         }
 
-        Ok(())
+        match addr_space {
+            AddressSpace::Devices => self.devices.write_all(local_addr, values),
+            AddressSpace::MainMemory => self.memory.write_all(local_addr, values),
+            AddressSpace::OutOfBounds => Err(OutOfBounds),
+        }
     }
 }
 
