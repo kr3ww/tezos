@@ -60,3 +60,5 @@ let delayed_bridge_path = evm "/delayed_bridge"
 let flat_fee_path = evm "/flat_fee"
 
 let da_fee_per_byte_path = evm "/fees/da_fee_per_byte"
+
+let minimum_base_fee_per_gas = evm "/fees/minimum_base_fee_per_gas"

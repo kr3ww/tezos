@@ -69,3 +69,5 @@ val flat_fee_path : path
 
 (** [da_fee_per_byte_path] is the path to the da fee per byte, charged on every transaction. *)
 val da_fee_per_byte_path : path
+
+val minimum_base_fee_per_gas : path
