@@ -1004,7 +1004,7 @@ mod tests {
 
         // Assert
         assert!(result_fst.is_ok());
-        assert!(result_fst.is_ok());
+        assert!(result_snd.is_ok());
 
         let burned = super::read_burned_fees(&mut host);
         assert_eq!(fst + snd, burned);
