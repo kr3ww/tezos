@@ -6,6 +6,7 @@ pub mod devices;
 pub mod main_memory;
 
 use crate::machine_state::{backend, registers};
+use std::mem;
 
 /// Bus address
 pub type Address = registers::XValue;
@@ -128,9 +129,10 @@ where
     }
 
     #[inline(always)]
-    fn write_all(&mut self, addr: Address, values: &[E]) -> Result<(), OutOfBounds> {
-        for (offset, value) in values.iter().copied().enumerate() {
-            self.write(addr + offset as Address, value)?;
+    fn write_all(&mut self, mut addr: Address, values: &[E]) -> Result<(), OutOfBounds> {
+        for value in values.iter().copied() {
+            self.write(addr, value)?;
+            addr += mem::size_of::<E>() as Address;
         }
 
         Ok(())
