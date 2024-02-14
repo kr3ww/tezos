@@ -270,3 +270,35 @@ pub fn check_roundtrip<R: Decodable + Encodable + core::fmt::Debug + PartialEq>(
     let decoded = R::decode(&decoder).expect("Transaction object should be decodable");
     assert_eq!(v, decoded, "Roundtrip failed on {:?}", v)
 }
+
+#[macro_export]
+macro_rules! impl_rlp_encodable_decodable_for_enum {
+    ($enum_name:ident, $($variant_name:ident($variant_type:ty) => $tag:expr),+) => {
+        impl Encodable for $enum_name {
+            fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+                stream.begin_list(2);
+                match self {
+                    $(Self::$variant_name(value) => {
+                        stream.append(&$tag);
+                        stream.append(value);
+                    }),+
+                }
+            }
+        }
+
+        impl Decodable for $enum_name {
+            fn decode(decoder: &rlp::Rlp<'_>) -> Result<Self, rlp::DecoderError> {
+
+                $crate::rlp_helpers::check_list(decoder, 2)?;
+
+                let tag: u8 = decoder.val_at(0)?;
+                let item = decoder.at(1)?;
+
+                match tag {
+                    $($tag => Ok(Self::$variant_name(item.as_val()?)),)+
+                    _ => Err(rlp::DecoderError::Custom("Invalid tag")),
+                }
+            }
+        }
+    };
+}

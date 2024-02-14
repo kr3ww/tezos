@@ -12,7 +12,6 @@ use crate::storage::{
 use crate::{delayed_inbox, DelayedInbox};
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
-use tezos_ethereum::rlp_helpers;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError};
@@ -37,47 +36,10 @@ enum StoreBlueprint {
     InboxBlueprint(Blueprint),
 }
 
-const SEQUENCER_CHUNK_TAG: u8 = 0;
-const INBOX_BLUEPRINT_TAG: u8 = 1;
-
-impl Encodable for StoreBlueprint {
-    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(2);
-        match &self {
-            StoreBlueprint::SequencerChunk(chunk) => {
-                stream.append(&SEQUENCER_CHUNK_TAG);
-                stream.append(chunk);
-            }
-            StoreBlueprint::InboxBlueprint(blueprint) => {
-                stream.append(&INBOX_BLUEPRINT_TAG);
-                stream.append(blueprint);
-            }
-        }
-    }
-}
-
-impl Decodable for StoreBlueprint {
-    fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        if !decoder.is_list() {
-            return Err(DecoderError::RlpExpectedToBeList);
-        }
-        if decoder.item_count()? != 2 {
-            return Err(DecoderError::RlpIncorrectListLen);
-        }
-        let tag: u8 = decoder.at(0)?.as_val()?;
-        let rest = decoder.at(1)?;
-        match tag {
-            SEQUENCER_CHUNK_TAG => {
-                let chunk: Vec<u8> = rest.as_val()?;
-                Ok(Self::SequencerChunk(chunk))
-            }
-            INBOX_BLUEPRINT_TAG => {
-                let blueprint = rlp_helpers::decode_field(&rest, "blueprint")?;
-                Ok(Self::InboxBlueprint(blueprint))
-            }
-            _ => Err(DecoderError::Custom("Unknown store blueprint tag.")),
-        }
-    }
+tezos_ethereum::impl_rlp_encodable_decodable_for_enum! {
+  StoreBlueprint,
+  SequencerChunk(Vec<u8>) => 0u8,
+  InboxBlueprint(Blueprint) => 1u8
 }
 
 fn read_u256_default<Host: Runtime>(

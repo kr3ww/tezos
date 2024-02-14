@@ -56,49 +56,18 @@ pub enum SimulatedExecutionResult {
     Error(String),
 }
 
+tezos_ethereum::impl_rlp_encodable_decodable_for_enum! {
+  SimulatedExecutionResult,
+  Valid(H160) => 0u8,
+  Result(u64) => 1u8,
+  Revert(Vec<u8>) => 2u8,
+  Error(String) => 3u8
+}
+
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct SimulationResult {
     execution: SimulatedExecutionResult,
     gas_used: Option<u64>,
-}
-
-impl Encodable for SimulatedExecutionResult {
-    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(2);
-        match self {
-            Self::Valid(value) => {
-                stream.append(&0_u8);
-                stream.append(value)
-            }
-            Self::Result(value) => {
-                stream.append(&1_u8);
-                stream.append(value)
-            }
-            Self::Revert(reason) => {
-                stream.append(&2_u8);
-                stream.append(reason)
-            }
-            Self::Error(msg) => {
-                stream.append(&3_u8);
-                stream.append(msg)
-            }
-        };
-    }
-}
-
-impl Decodable for SimulatedExecutionResult {
-    fn decode(decoder: &Rlp<'_>) -> Result<Self, DecoderError> {
-        check_list(decoder, 2)?;
-
-        let mut it = decoder.iter();
-        match decode_field(&next(&mut it)?, "tag")? {
-            0_u8 => Ok(Self::Valid(decode_field(&next(&mut it)?, "caller")?)),
-            1_u8 => Ok(Self::Result(decode_field(&next(&mut it)?, "value")?)),
-            2_u8 => Ok(Self::Revert(decode_field(&next(&mut it)?, "reason")?)),
-            3_u8 => Ok(Self::Error(decode_field(&next(&mut it)?, "msg")?)),
-            _ => Err(DecoderError::Custom("Invalid execution tag")),
-        }
-    }
 }
 
 /// Hardcoding the option RLP encoding for u64 in little endian. This is
