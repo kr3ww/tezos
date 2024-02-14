@@ -24,8 +24,9 @@ run:
 
 .PHONY: check
 check:
-	@cargo fmt --check
-	cargo clippy -- --deny warnings
+	@cargo check --locked
+	@cargo format --check
+	@cargo clippy -- --deny warnings
 
 .PHONY: clean
 clean:
