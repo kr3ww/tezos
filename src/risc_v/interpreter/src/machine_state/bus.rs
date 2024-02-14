@@ -130,7 +130,7 @@ where
 
     #[inline(always)]
     fn write_all(&mut self, addr: Address, values: &[E]) -> Result<(), OutOfBounds> {
-        let end_addr = addr + mem::size_of_val(values) as Address;
+        let end_addr = (addr + mem::size_of_val(values) as Address).saturating_sub(1);
 
         let (addr_space, local_addr) = AddressSpace::locate::<ML>(addr);
         let (end_addr_space, _) = AddressSpace::locate::<ML>(end_addr);
