@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "357d46cae4f5e1685f7fcf31db963cce6e7daceb",
-  "head": "443128e1d06b6c4a2d372835d58e2da715aa93a1",
+  "prev": "a279f176bfaec969048970381be2c9a73abc6b35",
+  "head": "20396c63880b598168c49b0abac0a729392718fd",
   "applied": [
     "eth-burn-execution",
     "eth-store-burned"
@@ -36,7 +36,7 @@
       "oid": "1226907c1d851c9e5536da8186a2f5084940770b"
     },
     "eth-store-burned": {
-      "oid": "443128e1d06b6c4a2d372835d58e2da715aa93a1"
+      "oid": "20396c63880b598168c49b0abac0a729392718fd"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
