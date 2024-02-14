@@ -1,6 +1,0 @@
-Bottom: e3212fd34f77a2f572c7883b911601349c0c9b3e
-Top:    e3212fd34f77a2f572c7883b911601349c0c9b3e
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-14 14:37:39 +0000
-
-RISC-V: Allow memory access through unaligned addresses
