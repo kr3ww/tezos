@@ -37,6 +37,7 @@ test:
 check:
 	@cargo check --workspace --all-targets --locked
 	@cargo clippy --workspace --all-targets -- --deny warnings
+	@cargo fmt --workspace
 	@taplo format --check $(shell git ls-files '**/Cargo.toml')
 	@make -C dummy_kernel check
 	@make -C jstz check
