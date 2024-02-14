@@ -1,14 +1,12 @@
 {
   "version": 5,
-  "prev": "a279f176bfaec969048970381be2c9a73abc6b35",
+  "prev": "c012d3a59f323a7d1ba3794090a94b29c140e55f",
   "head": "20396c63880b598168c49b0abac0a729392718fd",
   "applied": [
     "eth-burn-execution",
     "eth-store-burned"
   ],
   "unapplied": [
-    "tx-kernel-rm-dac-message",
-    "dac-tezt-kernel",
     "eth-raise-minimum-gas-price",
     "eth-inputs-regen",
     "evm-fast-paths",
@@ -20,9 +18,6 @@
   ],
   "hidden": [],
   "patches": {
-    "dac-tezt-kernel": {
-      "oid": "1237593db344dcf70e7eaeb41bf11142045bd889"
-    },
     "eth-burn-execution": {
       "oid": "f38e322f976e27b99b28657e22bd38fe44e06d81"
     },
@@ -46,9 +41,6 @@
     },
     "sdk-path-not-found": {
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
-    },
-    "tx-kernel-rm-dac-message": {
-      "oid": "ee253ec96cc9647b257c8b1234e798aa49afa436"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"
