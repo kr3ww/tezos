@@ -1,6 +1,0 @@
-Bottom: e1798e5ea83bdea51f6fb6f5079b9f8626275b1b
-Top:    2d1b689f37fa599b3d450fe4e6f6e734d91897b4
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-02-14 13:50:50 +0000
-
-Kernel/EVM: ensure simulation fails when fees not covered
