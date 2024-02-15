@@ -1850,9 +1850,6 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
     }
 
     fn code(&self, address: H160) -> Vec<u8> {
-        // TODO: mark address as hot
-        // issue: https://gitlab.com/tezos/tezos/-/issues/4866
-
         self.get_account(address)
             .and_then(|a| a.code(self.host).ok())
             .unwrap_or_default()
