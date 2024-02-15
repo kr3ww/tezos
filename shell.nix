@@ -27,6 +27,10 @@ let
 
       # Formatter/LSP for Cargo manifests (and TOML in general)
       pkgs.taplo
+
+      # Get inkwell running
+      pkgs.llvm_16.dev
+      pkgs.libxml2
     ]
     ++ (pkgs.lib.optional pkgs.stdenv.isDarwin sources.riscv64Pkgs.libiconvReal);
 
