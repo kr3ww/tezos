@@ -256,7 +256,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         todo!("Step function is not implemented")
     }
 
-    /// Perform multiple instructions.
+    /// Perform at most `steps` instructions. Returns the actual number of steps performed.
     pub fn step_many(&mut self, steps: usize) -> usize {
         let mut steps_done = 0;
 
