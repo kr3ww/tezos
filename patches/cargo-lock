@@ -1,6 +1,6 @@
-Bottom: 6b692ac618f53ba8ace4dc52375d11df86966674
-Top:    220cf15a898bde990b262bc6eb144d7f5c42a6ce
+Bottom: 2dadac4a45ecad25c28547496b6959108b90b52f
+Top:    203cebbb080d93d6addf5b6bffbfec2d692d768b
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-15 12:41:14 +0000
+Date:   2024-02-15 12:47:40 +0000
 
 RISC-V: Check that Cargo.lock files aren't changed in CI
