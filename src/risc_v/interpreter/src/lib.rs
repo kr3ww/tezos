@@ -1,3 +1,4 @@
+mod code_gen;
 mod interpreter;
 pub mod machine_state;
 pub mod parser;
