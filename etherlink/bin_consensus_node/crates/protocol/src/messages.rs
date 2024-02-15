@@ -2,27 +2,27 @@
 //
 // SPDX-License-Identifier: MIT
 
+use dsn_core::types::Transaction;
 use serde::{Deserialize, Serialize};
-
-use crate::types::Block;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Message {
-    Batch(Batch),
-    Proposal(Proposal),
+    Mempool(TxnBatch),
+    Replication(SmrMessage),
     SyncRequest(SyncRequest),
     SyncResponse(SyncResponse),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Batch {
-    pub payload: Vec<Vec<u8>>,
+pub struct TxnBatch {
+    pub transactions: Vec<Transaction>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Proposal {
-    pub block: Block,
-}
+pub enum SmrMessage {}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum IndexingMessage {}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncRequest {
@@ -32,5 +32,5 @@ pub struct SyncRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncResponse {
-    pub blocks: Vec<Block>,
+    //pub blocks: Vec<Block>,
 }

@@ -56,29 +56,22 @@ impl EphemeralPeer {
 impl NetworkClient for EphemeralPeer {
     type PeerId = u8;
 
-    async fn broadcast(&mut self, message: Vec<u8>) -> Result<(), NetworkError> {
+    async fn send_bytes(
+        &mut self,
+        peer: Option<&Self::PeerId>,
+        message: Vec<u8>,
+    ) -> Result<(), NetworkError> {
         self.tx_bus
             .send(Message {
                 sender: self.peer_id,
-                receiver: None,
+                receiver: peer.cloned(),
                 payload: message,
             })
             .map_err(|err| NetworkError::Internal(Box::new(err)))
             .map(|_| ())
     }
 
-    async fn send(&mut self, peer: &Self::PeerId, message: Vec<u8>) -> Result<(), NetworkError> {
-        self.tx_bus
-            .send(Message {
-                sender: self.peer_id,
-                receiver: Some(peer.clone()),
-                payload: message,
-            })
-            .map_err(|err| NetworkError::Internal(Box::new(err)))
-            .map(|_| ())
-    }
-
-    async fn recv(&mut self) -> Result<(Self::PeerId, Vec<u8>), NetworkError> {
+    async fn recv_bytes(&mut self) -> Result<(Self::PeerId, Vec<u8>), NetworkError> {
         tokio::select! {
             res = async {
                 loop {

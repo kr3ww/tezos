@@ -2,27 +2,29 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! DSN protocol runner implementation.
-
-use std::time::Duration;
+//! DSN protocol runner.
+//!
+//! Responsible for:
+//!   - Spawning and maintaining the state machine replication thread
+//!   - Routing messages to and from SMR
+//!   - Running a mempool protocol (handling incoming & broadcasting own txs)
+//!   - Responding to synchronization requests
 
 use dsn_core::network::NetworkClient;
 use dsn_core::storage::StorageBackend;
-use dsn_core::types::{PreBlock, PreBlockHeader, Transaction};
+use dsn_core::types::Transaction;
 use tokio::sync::{broadcast, mpsc};
-use tokio::time::Instant;
-use tracing::{debug, error, info, warn};
+use tracing::{error, info};
 
 use crate::error::ProtocolError;
-use crate::network::ProtocolNetwork;
+use crate::messages::{Message, TxnBatch};
 use crate::state::ProtocolState;
-use crate::{ProtocolConfig, ProtocolRunner};
+use crate::{smr::smr, ProtocolConfig, ProtocolRunner};
 
 impl<S: StorageBackend, N: NetworkClient> ProtocolRunner<S, N> {
     pub fn new(
         state: ProtocolState<S>,
-        network: ProtocolNetwork<N>,
-        tx_pre_blocks: broadcast::Sender<PreBlock>,
+        network: N,
         rx_mempool: mpsc::Receiver<Transaction>,
         rx_shutdown: broadcast::Receiver<()>,
         config: ProtocolConfig,
@@ -30,7 +32,6 @@ impl<S: StorageBackend, N: NetworkClient> ProtocolRunner<S, N> {
         Self {
             state,
             network,
-            tx_pre_blocks,
             rx_mempool,
             rx_shutdown,
             config,
@@ -38,66 +39,55 @@ impl<S: StorageBackend, N: NetworkClient> ProtocolRunner<S, N> {
     }
 
     async fn run_inner(&mut self) -> Result<(), ProtocolError> {
-        info!(
-            "Starting protocol runner with {} ms commit delay",
-            self.config.commit_delay_ms
-        );
-        let timer_delay = Duration::from_millis(self.config.commit_delay_ms);
-        let timer = tokio::time::sleep(timer_delay);
-        tokio::pin!(timer);
+        info!("Starting protocol runner");
 
-        let mut pre_block_id = match self.state.get_head() {
-            Ok(header) => header.id + 1,
-            Err(ProtocolError::MissingPreBlockHead) => 0,
-            Err(err) => return Err(err),
-        };
+        let (mut smr_proto, mut smr_shell) =
+            smr(self.state.clone(), self.rx_shutdown.resubscribe());
+        tokio::task::spawn_blocking(move || smr_proto.run());
 
-        let mut transactions = Vec::with_capacity(self.config.max_pre_block_txs_count);
-        let mut txs_count = 0;
-        let mut txs_size = 0;
+        let mut shutdown_in_progress = false;
 
         loop {
             tokio::select! {
-                Some(transaction) = self.rx_mempool.recv() => {
-                    if txs_count >= self.config.max_pre_block_txs_count {
-                        warn!("Transactions are getting delayed because of max count limit hit");
-                        tokio::task::yield_now().await;
-                    } else if txs_size >= self.config.max_pre_block_txs_size {
-                        warn!("Transactions are getting delayed because of max size limit hit");
-                        tokio::task::yield_now().await;
-                    } else {
-                        txs_count += 1;
-                        txs_size += transaction.size();
-                        transactions.push(transaction);
+                Some(txn) = self.rx_mempool.recv() => {
+                    if !shutdown_in_progress {
+                        smr_shell.tx_txn_queue.send(txn.clone()).await?;
                     }
+                    self.network.broadcast(&Message::Mempool(TxnBatch {
+                        transactions: vec![txn]
+                    })).await?;
                 },
-                Ok((peer, message)) = self.network.recv() => {
-
-                },
-                () = &mut timer => {
-                    debug!("New pre-block #{pre_block_id}: {txs_count} txs of total size {txs_size} B");
-                    let pre_block = PreBlock {
-                        header: PreBlockHeader {
-                            id: pre_block_id,
-                            ..Default::default()
+                Ok((peer, msg)) = self.network.recv::<Message>() => if !shutdown_in_progress {
+                    match msg {
+                        Message::Mempool(txn_batch) => {
+                            for txn in txn_batch.transactions {
+                                smr_shell.tx_txn_queue.send(txn).await?;
+                            }
                         },
-                        transactions: transactions.drain(..).collect(),
-                    };
+                        Message::Replication(smr_in) => {
+                            smr_shell.tx_smr_in.send(smr_in).await?;
+                        },
+                        Message::SyncRequest(sync_req_in) => {
 
-                    if self.tx_pre_blocks.send(pre_block.clone()).is_err() {
-                        warn!("All pre-block subscribers are dropped (shutdown in progress?)");
+                        },
+                        Message::SyncResponse(sync_res_in) => {
+                            smr_shell.tx_sync_res.send(sync_res_in).await?;
+                        }
                     }
+                },
+                Some(sync_req_out) = smr_shell.rx_sync_req.recv() => if !shutdown_in_progress {
 
-                    self.state.update_head(pre_block)?;
-
-                    pre_block_id += 1;
-                    txs_count = 0;
-                    txs_size = 0;
-
-                    timer.as_mut().reset(Instant::now() + timer_delay);
+                },
+                smr_out_msg = smr_shell.rx_smr_out.recv() => {
+                    if let Some(smr_out) = smr_out_msg {
+                        self.network.broadcast(&Message::Replication(smr_out)).await?;
+                    } else {
+                        // Channel is empty and closed
+                        return Ok(())
+                    }
                 },
                 _ = self.rx_shutdown.recv() => {
-                    return Ok(())
+                    shutdown_in_progress = true;
                 },
             }
         }

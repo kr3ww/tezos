@@ -4,7 +4,7 @@
 
 use std::net::SocketAddr;
 
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc};
 use x509_parser::error::X509Error;
 
 use crate::PeerId;
@@ -17,11 +17,11 @@ pub enum P2PError {
     #[error(transparent)]
     AddrParse(#[from] std::net::AddrParseError),
 
-    #[error("Failed to send broadcast message: {0}")]
-    BroadcastSend(#[from] broadcast::error::SendError<(PeerId, Vec<u8>)>),
+    #[error("Failed to forward message to a sender: {0}")]
+    ForwardToSender(#[from] mpsc::error::SendError<Vec<u8>>),
 
-    #[error("Failed to recv broadcast message: {0}")]
-    BroadcastRecv(#[from] broadcast::error::RecvError),
+    #[error("Failed to send broadcast message: {0}")]
+    BroadcastFromReceiver(#[from] broadcast::error::SendError<(PeerId, Vec<u8>)>),
 
     #[error("Rustls error: {0}")]
     Rustls(#[from] rustls::Error),
