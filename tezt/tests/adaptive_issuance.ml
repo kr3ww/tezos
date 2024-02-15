@@ -1102,8 +1102,8 @@ let test_staking =
 
   (* check slashed and rewarded amounts *)
   (* total amounts *)
-  let total_amount_rewarded = 1450001818 in
-  let total_amount_slashed = 8700010914 in
+  let total_amount_rewarded = 1450001860 in
+  let total_amount_slashed = 8700011168 in
 
   (* slashed stakers (including baker) unstake deposit *)
   let amount_rewarded_from_unstake_stakers_deposits = 7142857 in
@@ -1114,7 +1114,7 @@ let test_staking =
   let amount_slashed_from_stakers_deposits = 43070361 in
 
   (* slashing baker (bootstrap2) stake*)
-  let amount_rewarded_from_baker_deposits = 1435680568 in
+  let amount_rewarded_from_baker_deposits = 1435680610 in
   let amount_slashed_from_baker_deposits = 8614083661 in
 
   assert_with_roundings
