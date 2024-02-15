@@ -11,7 +11,7 @@ use risc_v_interpreter::{machine_state, state_backend};
 type MemorySize = machine_state::bus::main_memory::M1G;
 
 /// PVM state layout
-type PvmLayout = (
+pub type PvmLayout = (
     state_backend::Atom<u64>,
     machine_state::MachineStateLayout<MemorySize>,
 );
