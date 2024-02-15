@@ -24,7 +24,7 @@ run:
 
 .PHONY: check
 check:
-	@cargo check --locked
+	@cargo check --workspace --locked
 	@cargo fmt --check
 	@cargo clippy -- --deny warnings
 
