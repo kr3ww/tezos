@@ -1004,12 +1004,6 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             stack_depth
         );
 
-        // TODO: check gas
-        // issue: https://gitlab.com/tezos/tezos/-/issues/5120
-
-        // TODO: add transfer to gas (if it is there)
-        // issue: https://gitlab.com/tezos/tezos/-/issues/5121
-
         if let Some(ref transfer) = transfer {
             match self.execute_transfer(
                 transaction_context.context.caller,
