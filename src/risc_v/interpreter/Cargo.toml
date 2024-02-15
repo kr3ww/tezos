@@ -11,6 +11,10 @@ derive_more = "0.99.17"
 version = "0.26.1"
 features = ["derive"]
 
+[dependencies.inkwell]
+git = "https://github.com/TheDan64/inkwell.git"
+features = ["llvm16-0"]
+
 [dev-dependencies]
 goblin = "0.7.1"
 rand = "0.8.5"
