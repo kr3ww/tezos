@@ -193,6 +193,8 @@ mod tests {
                 },
             );
 
+            regs.commit(&builder);
+
             builder
                 .build_return(Some(&context.i64_type().const_int(1337, false)))
                 .unwrap();
