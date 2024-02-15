@@ -9,3 +9,8 @@ members = [
   "sandbox",
 ]
 exclude = ["jstz", "dummy_kernel", "tests"]
+
+[workspace.dependencies.rvemu]
+path = "/Users/ole/Workspace/rvemu"
+# git = "https://github.com/vapourismo/rvemu.git"
+# branch = "pub-translate"
