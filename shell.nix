@@ -27,6 +27,9 @@ let
 
       # Formatter/LSP for Cargo manifests (and TOML in general)
       pkgs.taplo
+
+      # LLVM 16 as a library
+      pkgs.llvm_16.dev
     ]
     ++ (pkgs.lib.optional pkgs.stdenv.isDarwin sources.riscv64Pkgs.libiconvReal);
 
