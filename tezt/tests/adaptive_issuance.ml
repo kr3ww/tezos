@@ -54,10 +54,11 @@ module Helpers = struct
       ~error_msg:"expected current_period = %R, got %L" ;
     unit
 
-  let bake ?ai_vote
+  let bake ?count ?ai_vote
       ?(keys = List.map (fun x -> x.Account.alias) bootstrap_accounts) ~endpoint
       ~protocol client =
     Client.bake_for
+      ?count
       ~endpoint
       ~minimal_timestamp:true
       ~protocol
@@ -65,17 +66,25 @@ module Helpers = struct
       client
       ?ai_vote
 
-  let bake_n_cycles bake ?keys n client =
+  let bake_n_cycles (bake : ?count:int -> ?keys:'a -> Client.t -> 'b Lwt.t)
+      ?keys n client =
     let* current_level = get_current_level client in
-    let current_level = current_level.level in
-    let nb_baked_blocks_in_cycle = current_level mod blocks_per_cycle in
-    let nb_blocks_to_bake = (n * blocks_per_cycle) - nb_baked_blocks_in_cycle in
+    let nb_blocks_to_bake =
+      (n * blocks_per_cycle) - current_level.cycle_position
+    in
     Log.info
       "Bake %d cycle(s) (from level %d to %d)"
       n
-      current_level
-      (current_level + nb_blocks_to_bake) ;
-    repeat nb_blocks_to_bake (fun () -> bake ?keys client)
+      current_level.level
+      (current_level.level + nb_blocks_to_bake) ;
+    let* () = bake ~count:nb_blocks_to_bake ?keys client in
+    let* current_level = get_current_level client in
+    Log.info
+      "Baked %d cycle(s) (until  level %d cycle %d)"
+      n
+      current_level.level
+      current_level.cycle ;
+    Lwt.return_unit
 end
 
 let log_step counter msg =
@@ -181,8 +190,14 @@ let activate_ai protocol sandbox_client sandbox_endpoint =
   in
   assert (JSON.is_null launch_cycle) ;
   (* Make delegate vote for AI activation*)
-  let bake ?keys client =
-    Helpers.bake ~ai_vote:On ~endpoint:sandbox_endpoint ~protocol ?keys client
+  let bake ?count ?keys client =
+    Helpers.bake
+      ?count
+      ~ai_vote:On
+      ~endpoint:sandbox_endpoint
+      ~protocol
+      ?keys
+      client
   in
   (* The vote should have passed during the first cycle *)
   let* () =
@@ -246,8 +261,8 @@ let test_AI_activation =
   in
 
   log_step 1 "Bake 3 cycles for new parameters to be taken into account" ;
-  let bake ?keys client =
-    Client.bake_for_and_wait ~endpoint ~protocol ?keys client
+  let bake ?count ?keys client =
+    Helpers.bake ?count ~endpoint ~protocol ?keys client
   in
   let* () = Helpers.bake_n_cycles bake 3 client in
   let* () = set_delegate_parameters |> Process.check in
@@ -348,8 +363,8 @@ let test_AI_activation_bypass_vote =
   in
 
   log_step 1 "Bake 3 cycles for new parameters to be taken into account" ;
-  let bake ?keys client =
-    Client.bake_for_and_wait ~endpoint ~protocol ?keys client
+  let bake ?count ?keys client =
+    Helpers.bake ?count ~endpoint ~protocol ?keys client
   in
   let* () = Helpers.bake_n_cycles bake 3 client in
   let* () = set_delegate_parameters |> Process.check in
@@ -394,14 +409,14 @@ let get_hash_of operation =
   | Some hash -> return hash
 
 let bake_n ~endpoint ~protocol client i =
-  repeat i (fun () ->
-      Client.bake_for_and_wait
-        ~endpoint
-        ~protocol
-        ~minimal_timestamp:true
-        ~keys:[Constant.bootstrap2.alias]
-        client
-        ~ai_vote:On)
+  Client.bake_for_and_wait
+    ~count:i
+    ~endpoint
+    ~protocol
+    ~minimal_timestamp:true
+    ~keys:[Constant.bootstrap2.alias]
+    client
+    ~ai_vote:On
 
 type bu_check = {
   pred : Operation_receipt.Balance_updates.t -> bool;
