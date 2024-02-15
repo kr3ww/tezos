@@ -215,7 +215,7 @@ fn check_storage(
                     let storage_value = value;
                     if current_storage_value != *storage_value {
                         *invalid_state = true;
-                        write_host!( host, "Account {}: storage don't match current one for index {}, {} was expected, but got {}.", hex_address, index, storage_value, current_storage_value);
+                        write_host!( host, "Account {}: storage don't match current one for index {}, {} was expected, but got {:?}.", hex_address, index, storage_value, current_storage_value);
                     } else {
                         write_host!(
                             host,
