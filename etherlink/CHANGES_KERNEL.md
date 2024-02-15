@@ -5,6 +5,7 @@
 ### Features
 
 - Implement EIP-3860. (!11831)
+- Implement EIP-2681. (!11976)
 
 ### Bug fixes
 
