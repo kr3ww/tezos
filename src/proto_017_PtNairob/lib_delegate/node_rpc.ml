@@ -295,7 +295,7 @@ let monitor_valid_proposals cctxt ~chain ?cache () =
   let stream =
     let map (_chain_id, block_hash, block_header, operations) =
       Profiler.record_s
-        ("received valid proposal " ^ Block_hash.to_short_b58check block_hash)
+        (Block_hash.to_b58check block_hash ^ " received valid proposal")
       @@ fun () ->
       let*! map_result =
         proposal cctxt ?cache ~operations ~chain block_hash block_header

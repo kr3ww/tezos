@@ -780,11 +780,23 @@ let may_reset_profiler =
       let curr_head_hash = proposal.block.hash in
       match !prev_head with
       | None ->
-          Baking_profiler.record (Block_hash.to_b58check curr_head_hash) ;
+          let tm = proposal.block.shell.timestamp in
+          Baking_profiler.record
+            (Format.asprintf
+               "%s %a"
+               (Block_hash.to_b58check curr_head_hash)
+               Time.Protocol.pp_hum
+               tm) ;
           prev_head := Some curr_head_hash
       | Some prev_head_hash when prev_head_hash <> curr_head_hash ->
           Baking_profiler.stop () ;
-          Baking_profiler.record (Block_hash.to_b58check curr_head_hash) ;
+          let tm = proposal.block.shell.timestamp in
+          Baking_profiler.record
+            (Format.asprintf
+               "%s %a"
+               (Block_hash.to_b58check curr_head_hash)
+               Time.Protocol.pp_hum
+               tm) ;
           prev_head := Some curr_head_hash
       | _ -> ())
   | _ -> ()
@@ -802,7 +814,7 @@ let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
   let*! state', action =
     Format.kasprintf
       Baking_profiler.record_s
-      "do step with event '%a'"
+      "do step with event FIXME '%a'"
       pp_short_event
       event
     @@ fun () -> State_transitions.step state event

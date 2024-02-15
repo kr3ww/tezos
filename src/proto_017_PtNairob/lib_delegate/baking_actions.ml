@@ -419,8 +419,13 @@ let inject_block ~updated_state state signed_block =
   let {round; delegate; block_header; operations} = signed_block in
   Events.(emit injecting_block (block_header.shell.level, round, delegate))
   >>= fun () ->
+  let block_hash = Block_header.hash block_header in
   let cctxt = state.global_state.cctxt in
-  Baking_profiler.record_s "inject block to node" (fun () ->
+  Baking_profiler.record_s
+    (Format.asprintf
+       "inject block %s to node"
+       (Block_hash.to_b58check block_hash))
+    (fun () ->
       Node_rpc.inject_block
         cctxt
         ~force:state.global_state.config.force
