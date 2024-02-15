@@ -17,8 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 struct Registers<'ctx> {
     global_registers: BTreeMap<XRegister, PointerValue<'ctx>>,
     read_registers: BTreeMap<XRegister, IntValue<'ctx>>,
-    written_registers: BTreeSet<XRegister>,
     reg_type: IntType<'ctx>,
+    written_registers: BTreeSet<XRegister>,
 }
 
 impl<'ctx> Registers<'ctx> {
@@ -114,7 +114,7 @@ fn build_sub<'ctx>(builder: &Builder<'ctx>, registers: &mut Registers<'ctx>, arg
 
 #[cfg(test)]
 mod tests {
-    use super::{build_add, build_addi, build_sub, Registers};
+    use super::*;
     use crate::{
         machine_state::registers::{self, XRegister::*},
         parser::instruction::{ITypeArgs, RTypeArgs},
