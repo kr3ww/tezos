@@ -310,6 +310,12 @@ let test_AI_activation_bypass_vote =
       protocol
   in
 
+  let* ai_activated =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_adaptive_issuance_launch_cycle ()
+  in
+  assert (JSON.as_int ai_activated = 0) ;
+
   let* staking_parameters =
     Client.RPC.call client
     @@ RPC.get_chain_block_context_delegate_active_staking_parameters
