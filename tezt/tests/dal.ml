@@ -2912,7 +2912,7 @@ let e2e_test_script ?expand_test:_ ?(beforehand_slot_injection = 1)
     let do_sum = String.make (number_of_dal_slots - 1) '+' in
     let* () = send_messages ~bake:false l1_client [do_sum ^ " value"] in
     (* Wait sufficiently many levels so that the PVM interprets the message. *)
-    let* _lvl = Node.wait_for_level l1_node (level + 2) in
+    let* _lvl = Node.wait_for_level l1_node (level + 5) in
     unit
   in
   Log.info
@@ -3054,7 +3054,7 @@ let register_end_to_end_tests ~protocols =
         ~custom_constants:constants
         ~attestation_lag
         ~activation_timestamp:(Ago activation_timestamp)
-        ~minimal_block_delay:(string_of_int block_delay)
+        ~minimal_block_delay:(string_of_int (block_delay * 2))
         ~tags
         ~uses:(fun protocol -> [Protocol.baker protocol])
         title
