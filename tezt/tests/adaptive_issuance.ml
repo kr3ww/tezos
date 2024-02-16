@@ -48,6 +48,31 @@ module Helpers = struct
   let get_current_level client =
     Client.RPC.call client @@ RPC.get_chain_block_helper_current_level ()
 
+  let log_debug_level client =
+    let* current_level = get_current_level client in
+    Log.debug
+      "Current level: %d, current cycle: %d, position in cycle %d"
+      current_level.level
+      current_level.cycle
+      current_level.cycle_position ;
+    Lwt.return_unit
+
+  let log_debug_unstake_request client staker =
+    let* () = log_debug_level client in
+    let* unstake_requests =
+      Client.RPC.call client
+      @@ RPC.get_chain_block_context_contract_unstake_requests
+           staker.Account.public_key_hash
+    in
+    Log.debug "%s" (JSON.encode unstake_requests) ;
+    let* delegates =
+      Client.RPC.call client
+      @@ RPC.get_chain_block_context_delegate
+           Constant.bootstrap2.public_key_hash
+    in
+    Log.debug "%s" (JSON.encode delegates) ;
+    Lwt.return_unit
+
   let check_current_level client expected_level =
     let* level = get_current_level client in
     Check.((level = expected_level) level_type)
@@ -66,11 +91,35 @@ module Helpers = struct
       client
       ?ai_vote
 
+  (* Bake until last block of current cycle. *)
+  let bake_until_end_of_cycle
+      (bake : ?count:int -> ?keys:'a -> Client.t -> 'b Lwt.t) ?bake_one_more
+      ?keys client =
+    let* current_level = get_current_level client in
+    let nb_blocks_to_bake = current_level.cycle_position - 1 in
+    Log.info
+      "Bake until cycle end (from level %d to %d)"
+      current_level.level
+      (current_level.level + nb_blocks_to_bake) ;
+    let* () = bake ~count:nb_blocks_to_bake ?keys client in
+    let* current_level = get_current_level client in
+    Log.info
+      "Baked until cycle end (until  level %d cycle %d)"
+      current_level.level
+      current_level.cycle ;
+    match bake_one_more with
+    | Some () ->
+        Log.info "Bake one more block" ;
+        bake ?keys client
+    | None -> Lwt.return_unit
+
+  (* Bake until the last block of cycle (current + n).
+     The last block of the last cycle is baked. *)
   let bake_n_cycles (bake : ?count:int -> ?keys:'a -> Client.t -> 'b Lwt.t)
-      ?keys n client =
+      ?bake_one_more ?keys n client =
     let* current_level = get_current_level client in
     let nb_blocks_to_bake =
-      (n * blocks_per_cycle) - current_level.cycle_position
+      ((n + 1) * blocks_per_cycle) - current_level.cycle_position - 1
     in
     Log.info
       "Bake %d cycle(s) (from level %d to %d)"
@@ -84,7 +133,16 @@ module Helpers = struct
       n
       current_level.level
       current_level.cycle ;
-    Lwt.return_unit
+    match bake_one_more with
+    | Some () ->
+        Log.info "Bake one more block" ;
+        bake ?keys client
+    | None -> Lwt.return_unit
+
+  let is_operation_in_operations ops oph =
+    let open JSON in
+    let ops_list = ops |=> 2 |> as_list in
+    List.exists (fun e -> e |-> "hash" |> as_string = oph) ops_list
 end
 
 let log_step counter msg =
@@ -180,6 +238,8 @@ let init ?(overrides = default_overrides) protocol =
        sandbox_client,
        sandbox_node )
 
+(** move to first block with AI activated, unless it is already activate
+(in which case we move to cycle end)  *)
 let activate_ai protocol sandbox_client sandbox_endpoint =
   let* ema_threshold = launch_ema_threshold sandbox_client in
   Log.info "EMA threshold: %d" ema_threshold ;
@@ -201,9 +261,9 @@ let activate_ai protocol sandbox_client sandbox_endpoint =
   in
   (* The vote should have passed during the first cycle *)
   let* () =
-    Helpers.bake_n_cycles
+    Helpers.bake_until_end_of_cycle
+      ~bake_one_more:()
       bake
-      1
       ~keys:[Constant.bootstrap2.alias]
       sandbox_client
   in
@@ -217,11 +277,14 @@ let activate_ai protocol sandbox_client sandbox_endpoint =
 
   (* Wait for <launch_cycle> to have AI fully activated *)
   let* current_level = Helpers.get_current_level sandbox_client in
-
-  Helpers.bake_n_cycles
-    bake
-    (JSON.as_int launch_cycle - current_level.cycle)
-    sandbox_client
+  let launch_cycle = JSON.as_int launch_cycle in
+  if current_level.cycle >= launch_cycle then Lwt.return_unit
+  else
+    Helpers.bake_n_cycles
+      ~bake_one_more:()
+      bake
+      (launch_cycle - 1 - current_level.cycle)
+      sandbox_client
 
 (** This test starts from a protocol with AI feature flag enabled. It
     tests the correct activation of AI features behind the
@@ -306,6 +369,7 @@ let test_AI_activation =
     Client.bake_for_and_wait
       ~endpoint
       ~protocol
+      ~minimal_timestamp:true
       ~keys:(List.map (fun x -> x.Account.alias) bootstrap_accounts)
       client
       ~ai_vote:On
@@ -393,6 +457,7 @@ let test_AI_activation_bypass_vote =
     Client.bake_for_and_wait
       ~endpoint
       ~protocol
+      ~minimal_timestamp:true
       ~keys:(List.map (fun x -> x.Account.alias) bootstrap_accounts)
       client
       ~ai_vote:On
@@ -444,7 +509,7 @@ let check_balance_updates balance_updates (predicates : bu_check list) =
   List.iter
     (fun {pred; change; msg} ->
       let pre_filtered = List.filter pred balance_updates in
-      if pre_filtered = [] then Test.fail "Inconsistant balance update: %s" msg
+      if pre_filtered = [] then Test.fail "Balance update not found for %s" msg
       else if
         not
           (List.exists
@@ -595,6 +660,7 @@ let test_staking =
       client_1
   in
 
+  let* () = Node.wait_for_request ~request:`Inject node_1 in
   log_step
     7
     "Check balances while waiting for parameters to be taken into account" ;
@@ -831,7 +897,7 @@ let test_staking =
   let* () = Process.check ~expect_failure:false unstake_baker in
 
   log_step 11 "Check reward increase with each blocks" ;
-  let check_and_return_balances ?check contract =
+  let check_and_return_balances ?check ~__LOC__ contract =
     let open Account in
     let* balance = Client.get_balance_for ~account:contract.alias client_1 in
 
@@ -841,7 +907,8 @@ let test_staking =
            contract.public_key_hash
     in
     Log.info
-      "Balance of %s: spendable : %s, staked_balance : %d"
+      "%s: Balance of %s: spendable : %s, staked_balance : %d"
+      __LOC__
       contract.alias
       (Tez.to_string balance)
       staked_balance ;
@@ -852,9 +919,9 @@ let test_staking =
     | None -> ()) ;
     Lwt.return (balance, staked_balance)
   in
-  let* balances0 = check_and_return_balances staker0 in
-  let* balances1 = check_and_return_balances staker1 in
-  let* balances_dlgt = check_and_return_balances Constant.bootstrap2 in
+  let* balances0 = check_and_return_balances ~__LOC__ staker0 in
+  let* balances1 = check_and_return_balances ~__LOC__ staker1 in
+  let* balances_dlgt = check_and_return_balances ~__LOC__ Constant.bootstrap2 in
   let balances0 = ref balances0 in
   let balances1 = ref balances1 in
   let balances_dlgt = ref balances_dlgt in
@@ -863,10 +930,17 @@ let test_staking =
   let* () =
     repeat 7 (fun () ->
         let* () = bake_n ~endpoint ~protocol client_1 1 in
-        let* b0 = check_and_return_balances ~check:!balances0 staker0 in
-        let* b1 = check_and_return_balances ~check:!balances1 staker1 in
+        let* b0 =
+          check_and_return_balances ~__LOC__ ~check:!balances0 staker0
+        in
+        let* b1 =
+          check_and_return_balances ~__LOC__ ~check:!balances1 staker1
+        in
         let* b_dlgt =
-          check_and_return_balances ~check:!balances_dlgt Constant.bootstrap2
+          check_and_return_balances
+            ~__LOC__
+            ~check:!balances_dlgt
+            Constant.bootstrap2
         in
         balances0 := b0 ;
         balances1 := b1 ;
@@ -973,17 +1047,13 @@ let test_staking =
   let unstake0 =
     Client.spawn_unstake (Tez.of_int 500000) ~staker:staker0.alias client_1
   in
+  let* () = Node.wait_for_request ~request:`Inject node_1 in
 
   let* _ = Helpers.bake_n_cycles bake 2 client_1 in
 
   let* () = Process.check ~expect_failure:false unstake0 in
 
-  let is_operation_in_operations ops oph =
-    let open JSON in
-    let ops_list = ops |=> 2 |> as_list in
-    List.exists (fun e -> e |-> "hash" |> as_string = oph) ops_list
-  in
-
+  let* () = Helpers.log_debug_unstake_request client_1 staker0 in
   (* Steps 13 to 20 are largely duplicated in [remote_tests/double_baking.ml]
      and [double_bake.ml]. Any modification to this test should be reported there
      too. *)
@@ -1085,6 +1155,7 @@ let test_staking =
   log_step 19 "Bake a block on Node 3 and wait for everybody to catch up." ;
   let* () =
     Client.bake_for_and_wait
+      ~minimal_timestamp:true
       ~keys:[Constant.bootstrap1.public_key_hash]
       client_3
   in
@@ -1097,10 +1168,10 @@ let test_staking =
   let* ops = Client.RPC.call client_1 @@ RPC.get_chain_block_operations () in
   let* () = Accuser.terminate accuser_3 in
   let* () =
-    if is_operation_in_operations ops denunciation_oph then unit
+    if Helpers.is_operation_in_operations ops denunciation_oph then unit
     else Test.fail "Double baking evidence was not found"
   in
-
+  let* () = Helpers.log_debug_unstake_request client_1 staker0 in
   let* bu = Operation_receipt.get_block_metadata client_1 in
   let* bu = Operation_receipt.Balance_updates.from_result [bu] in
 
@@ -1151,6 +1222,24 @@ let test_staking =
     total_amount_slashed ;
   let check_opr ~kind ~category ~change ~staker ~msg ~delayed_operation_hash =
     let open Operation_receipt.Balance_updates in
+    let bus =
+      Operation_receipt.Balance_updates.to_string
+        {
+          kind;
+          contract = None;
+          change;
+          staker;
+          category;
+          delayed_operation_hash;
+          origin = "not specified";
+        }
+    in
+    let msg =
+      Format.asprintf
+        "@[<v 2>%s@;@[<v 2>Looking for receipt@ @[%s@]@]@]."
+        msg
+        bus
+    in
     {
       pred =
         (fun opr ->
