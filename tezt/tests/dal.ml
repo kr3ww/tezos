@@ -4715,7 +4715,7 @@ let register ~protocols =
     (* We need to set the prevalidator's event level to [`Debug]
        in order to capture the errors thrown in the validation phase. *)
     ~event_sections_levels:[("prevalidator", `Debug)]
-    ~number_of_shards:16
+    ~number_of_shards:32
     ~consensus_committee_size:1024
     protocols ;
   scenario_with_layer1_node
