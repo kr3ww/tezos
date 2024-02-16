@@ -1,3 +1,5 @@
+use std::fmt::{Display, Formatter, Result};
+
 use alloc::collections::btree_set::BTreeSet;
 use primitive_types::{H160, H256};
 
@@ -10,6 +12,22 @@ struct AddressIndex(H160, H256);
 pub struct AccessRecord {
     accessed_storage_keys: BTreeSet<AddressIndex>,
     accessed_addresses: BTreeSet<H160>,
+}
+
+impl Display for AccessRecord {
+    fn fmt(&self, f: &mut Formatter) -> Result {
+        writeln!(f, "↓ Address & Storage Index ↓").unwrap_or_default();
+        for AddressIndex(address, index) in self.accessed_storage_keys.iter() {
+            writeln!(f, "{}, {}", address, index).unwrap_or_default();
+        }
+
+        writeln!(f, "↓ Addresses ↓").unwrap_or_default();
+        for address in self.accessed_addresses.iter() {
+            writeln!(f, "{}", address).unwrap_or_default();
+        }
+
+        Ok(())
+    }
 }
 
 impl AccessRecord {
