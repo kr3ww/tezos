@@ -20,7 +20,7 @@ use super::error::P2PError;
 #[derive(Debug)]
 pub struct P2PSender {
     pub(crate) config: SenderConfig,
-    pub(crate) rx_send_queue: mpsc::Receiver<Vec<u8>>,
+    pub(crate) send_queue: mpsc::Receiver<(u8, Vec<u8>)>,
 }
 
 impl P2PSender {
@@ -41,9 +41,10 @@ impl P2PSender {
         loop {
             // Check if there are any new messages to send or if we get an ACK for messages we already sent.
             tokio::select! {
-                request = self.rx_send_queue.recv() => {
+                request = self.send_queue.recv() => {
                     match request {
-                        Some(message) => {
+                        Some((topic, mut message)) => {
+                            message.insert(0, topic);
                             if let Err(err) = tx_frames.send(Bytes::from(message)).await {
                                 return Err(P2PError::PeerSend(self.config.peer.address, err));
                             }

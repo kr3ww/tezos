@@ -4,6 +4,7 @@
 
 use std::net::SocketAddr;
 
+use dsn_core::router::RouterError;
 use tokio::sync::{broadcast, mpsc};
 use x509_parser::error::X509Error;
 
@@ -43,6 +44,9 @@ pub enum P2PError {
 
     #[error("Failed to decode from hex: {0}")]
     HexDecode(#[from] hex::FromHexError),
+
+    #[error("Router error: {0}")]
+    Router(#[from] RouterError),
 
     #[error("Failed to recv message from peer {0}: {1}")]
     PeerRecv(SocketAddr, #[source] std::io::Error),

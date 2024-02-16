@@ -1,53 +1,43 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
-use tokio::sync::broadcast;
+use tokio::sync::mpsc::{self, error::TryRecvError};
+
+use crate::router::Router;
 
 use super::{NetworkClient, NetworkError};
-
-const EPHEMERAL_NETWORK_BUS_CAPACITY: usize = 1024;
 
 #[derive(Debug)]
 pub struct EphemeralPeer {
     peer_id: u8,
-    tx_bus: broadcast::Sender<Message>,
-    rx_bus: broadcast::Receiver<Message>,
-    rx_shutdown: broadcast::Receiver<()>,
-}
-
-#[derive(Debug, Clone)]
-struct Message {
-    pub sender: u8,
-    pub receiver: Option<u8>,
-    pub payload: Vec<u8>,
+    send_router: Router<u16, (u8, Vec<u8>)>,
+    recv_queues: HashMap<u8, mpsc::Receiver<(u8, Vec<u8>)>>,
 }
 
 impl Clone for EphemeralPeer {
     fn clone(&self) -> Self {
         Self {
             peer_id: self.peer_id,
-            tx_bus: self.tx_bus.clone(),
-            rx_bus: self.rx_bus.resubscribe(),
-            rx_shutdown: self.rx_shutdown.resubscribe(),
+            send_router: self.send_router.clone(),
+            recv_queues: HashMap::new(),
         }
     }
 }
 
 impl EphemeralPeer {
-    pub fn new(rx_shutdown: broadcast::Receiver<()>) -> Self {
-        let (tx_bus, rx_bus) = broadcast::channel(EPHEMERAL_NETWORK_BUS_CAPACITY);
+    pub fn new() -> Self {
         Self {
             peer_id: 0u8,
-            tx_bus,
-            rx_bus,
-            rx_shutdown,
+            send_router: Router::new(),
+            recv_queues: HashMap::new(),
         }
     }
 
-    pub fn connect(&self, peer_id: u8) -> Self {
+    pub fn spawn(&self, peer_id: u8) -> Self {
         Self {
             peer_id,
-            tx_bus: self.tx_bus.clone(),
-            rx_bus: self.rx_bus.resubscribe(),
-            rx_shutdown: self.rx_shutdown.resubscribe(),
+            send_router: self.send_router.clone(),
+            recv_queues: HashMap::new(),
         }
     }
 }
@@ -56,44 +46,55 @@ impl EphemeralPeer {
 impl NetworkClient for EphemeralPeer {
     type PeerId = u8;
 
-    async fn send_bytes(
-        &mut self,
-        peer: Option<&Self::PeerId>,
-        message: Vec<u8>,
-    ) -> Result<(), NetworkError> {
-        self.tx_bus
-            .send(Message {
-                sender: self.peer_id,
-                receiver: peer.cloned(),
-                payload: message,
-            })
-            .map_err(|err| NetworkError::Internal(Box::new(err)))
-            .map(|_| ())
+    fn subscribe(self, topic: u8, queue_size: usize) -> Result<Self, NetworkError> {
+        let mut client = self;
+        let route = u16::from_be_bytes([client.peer_id, topic]);
+        let rx = client
+            .send_router
+            .add_handler(route, queue_size)
+            .map_err(|e| NetworkError::Internal(Box::new(e)))?;
+        client.recv_queues.insert(topic, rx);
+        Ok(client)
     }
 
-    async fn recv_bytes(&mut self) -> Result<(Self::PeerId, Vec<u8>), NetworkError> {
-        tokio::select! {
-            res = async {
-                loop {
-                    let msg = self.rx_bus
-                        .recv()
-                        .await
-                        .map_err(|err| NetworkError::Internal(Box::new(err)))?;
+    fn broadcast_bytes(&mut self, topic: u8, message: Vec<u8>) -> Result<usize, NetworkError> {
+        self.send_router
+            .multicast(
+                |route| route.to_be_bytes()[1] == topic,
+                (self.peer_id, message),
+            )
+            .map_err(|err| NetworkError::Internal(Box::new(err)))
+    }
 
-                    match msg.receiver {
-                        Some(receiver) if receiver == self.peer_id => {},
-                        None => {},
-                        _ => continue,
-                    }
+    fn send_bytes(
+        &mut self,
+        topic: u8,
+        peer: &Self::PeerId,
+        message: Vec<u8>,
+    ) -> Result<(), NetworkError> {
+        let route = u16::from_be_bytes([peer.clone(), topic]);
+        self.send_router
+            .unicast(&route, (self.peer_id, message))
+            .map_err(|err| NetworkError::Internal(Box::new(err)))
+    }
 
-                    break Ok((msg.sender, msg.payload));
-                }
-            } => {
-                res
-            }
-            _ = self.rx_shutdown.recv() => {
-                Err(NetworkError::ShutdownInProgress)
-            }
-        }
+    async fn recv_bytes(&mut self, topic: u8) -> Result<(Self::PeerId, Vec<u8>), NetworkError> {
+        self.recv_queues
+            .get_mut(&topic)
+            .ok_or_else(|| NetworkError::NotSubscribed(topic.to_string()))?
+            .recv()
+            .await
+            .ok_or(NetworkError::ShutdownInProgress)
+    }
+
+    fn try_recv_bytes(&mut self, topic: u8) -> Result<(Self::PeerId, Vec<u8>), NetworkError> {
+        self.recv_queues
+            .get_mut(&topic)
+            .ok_or_else(|| NetworkError::NotSubscribed(topic.to_string()))?
+            .try_recv()
+            .map_err(|err| match err {
+                TryRecvError::Disconnected => NetworkError::ShutdownInProgress,
+                TryRecvError::Empty => NetworkError::NoData,
+            })
     }
 }

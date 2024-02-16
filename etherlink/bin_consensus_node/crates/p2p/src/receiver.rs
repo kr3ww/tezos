@@ -4,8 +4,9 @@
 
 use std::net::SocketAddr;
 
+use dsn_core::router::Router;
 use futures::{SinkExt, StreamExt};
-use tokio::{net::TcpStream, sync::broadcast};
+use tokio::net::TcpStream;
 use tokio_rustls::TlsAcceptor;
 use tokio_util::{
     bytes::Bytes,
@@ -22,7 +23,7 @@ pub struct P2PReceiver {
     pub(crate) peer_addr: SocketAddr,
     pub(crate) config: ReceiverConfig,
     pub(crate) tcp_stream: Option<TcpStream>,
-    pub(crate) tx_recv_bus: broadcast::Sender<(PeerId, Vec<u8>)>,
+    pub(crate) recv_router: Router<u8, (PeerId, Vec<u8>)>,
 }
 
 impl P2PReceiver {
@@ -42,17 +43,24 @@ impl P2PReceiver {
             Framed::new(mtls_stream, LengthDelimitedCodec::new()).split();
 
         while let Some(frame) = rx_frames.next().await {
-            let message = frame
+            let mut message = frame
                 .map_err(|err| P2PError::PeerRecv(self.peer_addr, err))?
                 .freeze()
                 .to_vec();
 
-            self.tx_recv_bus.send((peer_id, message))?;
+            if message.len() > 0 {
+                let topic = message.remove(0);
 
-            tx_replies
-                .send(Bytes::from_static(&[]))
-                .await
-                .map_err(|err| P2PError::PeerTxReply(self.peer_addr, err))?;
+                match self.recv_router.unicast(&topic, (peer_id, message)) {
+                    Ok(()) => tx_replies
+                        .send(Bytes::from_static(&[]))
+                        .await
+                        .map_err(|err| P2PError::PeerTxReply(self.peer_addr, err))?,
+                    Err(err) => {
+                        error!("Failed to deliver the message: {}", err);
+                    }
+                }
+            }
         }
         Ok(())
     }

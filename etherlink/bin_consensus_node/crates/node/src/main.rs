@@ -53,14 +53,10 @@ async fn main() {
     let storage = EphemeralStorage::default();
     let shutdown = shutdown::Shutdown::default();
 
-    let net_client = EphemeralPeer::new(shutdown.subscribe());
+    let network = EphemeralPeer::new();
 
-    let (mut proto_runner, proto_client) = protocol(
-        storage,
-        net_client,
-        cfg_provider.clone(),
-        shutdown.subscribe(),
-    );
+    let (mut proto_runner, proto_client) =
+        protocol(storage, network, cfg_provider.clone(), shutdown.subscribe());
 
     let mut rpc_server = rpc(proto_client, cfg_provider, shutdown.subscribe());
 

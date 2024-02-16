@@ -416,6 +416,7 @@ dependencies = [
  "async-trait",
  "bcs",
  "flashmap",
+ "futures-util",
  "serde",
  "thiserror",
  "tokio",

@@ -26,6 +26,7 @@ bcs = "0.1.4"
 env_logger = "0.10.0"
 ed25519 = { version = "1.5.0", features = ["pkcs8", "alloc", "zeroize"] }
 futures = "0.3.28"
+futures-util = "0.3.21"
 mockall = "0.12.1"
 prost = "0.12.1"
 prost-build = "0.12.1"

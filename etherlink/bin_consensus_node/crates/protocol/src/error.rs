@@ -29,6 +29,9 @@ pub enum ProtocolError {
     #[error("BCS encoding error: {0}")]
     BcsEncoding(#[from] bcs::Error),
 
+    #[error("Failed to join task: {0}")]
+    JoinTask(#[from] tokio::task::JoinError),
+
     #[error("Latest pre-block header not found")]
     MissingPreBlockHead,
 

@@ -61,7 +61,7 @@ impl Default for P2PConfig {
 }
 
 impl P2PConfig {
-    pub fn configure_connections(&self) -> Result<(ReceiverConfig, Vec<SenderConfig>), P2PError> {
+    pub fn init_mtls(&self) -> Result<(ReceiverConfig, Vec<SenderConfig>), P2PError> {
         let cert_key = CertKey::try_from(&self.cert_key_cfg)?;
         let cert = cert_key.generate_cert()?;
 

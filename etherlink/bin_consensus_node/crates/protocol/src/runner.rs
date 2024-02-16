@@ -10,16 +10,16 @@
 //!   - Running a mempool protocol (handling incoming & broadcasting own txs)
 //!   - Responding to synchronization requests
 
-use dsn_core::network::NetworkClient;
+use dsn_core::network::{NetworkClient, Topic};
 use dsn_core::storage::StorageBackend;
 use dsn_core::types::Transaction;
 use tokio::sync::{broadcast, mpsc};
 use tracing::{error, info};
 
 use crate::error::ProtocolError;
-use crate::messages::{Message, TxnBatch};
+use crate::messages::{SmrMessage, SyncRequest, SyncResponse, TxnBatch};
 use crate::state::ProtocolState;
-use crate::{smr::smr, ProtocolConfig, ProtocolRunner};
+use crate::{smr::StateMachineReplication, ProtocolConfig, ProtocolRunner};
 
 impl<S: StorageBackend, N: NetworkClient> ProtocolRunner<S, N> {
     pub fn new(
@@ -41,56 +41,47 @@ impl<S: StorageBackend, N: NetworkClient> ProtocolRunner<S, N> {
     async fn run_inner(&mut self) -> Result<(), ProtocolError> {
         info!("Starting protocol runner");
 
-        let (mut smr_proto, mut smr_shell) =
-            smr(self.state.clone(), self.rx_shutdown.resubscribe());
-        tokio::task::spawn_blocking(move || smr_proto.run());
+        let (tx_transactions, rx_transactions) =
+            mpsc::channel(self.config.mempool_channel_capacity);
+        let mut smr = StateMachineReplication {
+            state: self.state.clone(),
+            network: self
+                .network
+                .clone()
+                .subscribe(SmrMessage::topic(), 1024)?
+                .subscribe(SyncResponse::topic(), 1024)?,
+            rx_shutdown: self.rx_shutdown.resubscribe(),
+            rx_transactions,
+        };
+        let smr_thread = tokio::task::spawn_blocking(move || smr.run());
 
-        let mut shutdown_in_progress = false;
+        let mut txn_batches = self.network.clone().subscribe(TxnBatch::topic(), 1024)?;
+        let mut sync_requests = self.network.clone().subscribe(SyncRequest::topic(), 1024)?;
 
         loop {
             tokio::select! {
                 Some(txn) = self.rx_mempool.recv() => {
-                    if !shutdown_in_progress {
-                        smr_shell.tx_txn_queue.send(txn.clone()).await?;
-                    }
-                    self.network.broadcast(&Message::Mempool(TxnBatch {
+                    tx_transactions.send(txn.clone()).await?;
+                    self.network.broadcast(&TxnBatch {
                         transactions: vec![txn]
-                    })).await?;
+                    })?;
                 },
-                Ok((peer, msg)) = self.network.recv::<Message>() => if !shutdown_in_progress {
-                    match msg {
-                        Message::Mempool(txn_batch) => {
-                            for txn in txn_batch.transactions {
-                                smr_shell.tx_txn_queue.send(txn).await?;
-                            }
-                        },
-                        Message::Replication(smr_in) => {
-                            smr_shell.tx_smr_in.send(smr_in).await?;
-                        },
-                        Message::SyncRequest(sync_req_in) => {
-
-                        },
-                        Message::SyncResponse(sync_res_in) => {
-                            smr_shell.tx_sync_res.send(sync_res_in).await?;
-                        }
+                Ok((_, txn_batch)) = txn_batches.recv::<TxnBatch>() => {
+                    for txn in txn_batch.transactions {
+                        tx_transactions.send(txn).await?;
                     }
                 },
-                Some(sync_req_out) = smr_shell.rx_sync_req.recv() => if !shutdown_in_progress {
-
-                },
-                smr_out_msg = smr_shell.rx_smr_out.recv() => {
-                    if let Some(smr_out) = smr_out_msg {
-                        self.network.broadcast(&Message::Replication(smr_out)).await?;
-                    } else {
-                        // Channel is empty and closed
-                        return Ok(())
+                Ok((peer, sync_req)) = sync_requests.recv::<SyncRequest>() => {
+                    // TODO: consider running a separate sync server thread
+                    if let Ok(pre_blocks) = self.state.get_pre_blocks(sync_req.from_id, sync_req.max_count as usize) {
+                        self.network.send(&peer, &SyncResponse { pre_blocks })?;
                     }
                 },
-                _ = self.rx_shutdown.recv() => {
-                    shutdown_in_progress = true;
-                },
+                _ = self.rx_shutdown.recv() => break
             }
         }
+
+        smr_thread.await?
     }
 
     pub async fn run(&mut self) -> Result<(), ()> {
