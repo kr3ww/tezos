@@ -21,9 +21,14 @@ impl Display for AccessRecord {
             writeln!(f, "{}, {}", address, index).unwrap_or_default();
         }
 
+        let nb_address = self.accessed_addresses.len();
         writeln!(f, "↓ Addresses ↓").unwrap_or_default();
-        for address in self.accessed_addresses.iter() {
-            writeln!(f, "{}", address).unwrap_or_default();
+        for (i, address) in self.accessed_addresses.iter().enumerate() {
+            if i == nb_address - 1 {
+                write!(f, "{}", address).unwrap_or_default();
+            } else {
+                writeln!(f, "{}", address).unwrap_or_default();
+            }
         }
 
         Ok(())
