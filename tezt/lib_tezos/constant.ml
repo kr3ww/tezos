@@ -92,6 +92,9 @@ module WASM = struct
 
   let evm_kernel = Uses.make ~tag:"evm_kernel" ~path:"evm_kernel.wasm"
 
+  let evm_reveal_storage =
+    Uses.make ~tag:"evm_reveal_storage" ~path:"evm_reveal_storage.wasm"
+
   let failed_migration =
     Uses.make
       ~tag:"failed_migration"

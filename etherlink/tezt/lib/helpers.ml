@@ -56,7 +56,7 @@ let hex_string_to_int x = `Hex x |> Hex.to_string |> Z.of_bits |> Z.to_int
 let next_rollup_node_level ~sc_rollup_node ~node ~client =
   let* () = Client.bake_for_and_wait ~keys:[] client in
   let* level = Node.get_level node in
-  Sc_rollup_node.wait_for_level ~timeout:30. sc_rollup_node level
+  Sc_rollup_node.wait_for_level sc_rollup_node level
 
 let next_evm_level ~evm_node ~sc_rollup_node ~node ~client =
   match Evm_node.mode evm_node with

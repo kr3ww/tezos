@@ -62,6 +62,12 @@ evm_benchmark_installer.wasm::
 evm_installer_dev.wasm::
 	@${MAKE} -f etherlink.mk EVM_CONFIG=etherlink/config/dev.yaml evm_installer.wasm
 
+evm_reveal_storage.wasm::
+	@${MAKE} -f etherlink.mk \
+	EVM_KERNEL_FEATURES=reveal_storage \
+	evm_kernel_unstripped.wasm
+	cp evm_kernel_unstripped.wasm $@
+
 .PHONY: build
 build: ${KERNELS} evm-evaluation-assessor evm-execution kernel_sdk
 

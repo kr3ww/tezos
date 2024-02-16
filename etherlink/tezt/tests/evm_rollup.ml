@@ -4498,6 +4498,155 @@ let test_transaction_exhausting_ticks_is_rejected =
   | Error _ -> ()) ;
   unit
 
+let test_reveal_storage =
+  Protocol.register_test
+    ~__FILE__
+    ~tags:["evm"; "sequencer"; "reveal_storage"]
+    ~title:"Reveal storage"
+    ~uses:(fun _protocol ->
+      [
+        Constant.octez_smart_rollup_node;
+        Constant.octez_evm_node;
+        Constant.smart_rollup_installer;
+        Constant.WASM.evm_kernel;
+        Constant.WASM.evm_reveal_storage;
+      ])
+  @@ fun protocol ->
+  (* Start a regular rollup with balances for bootstraps initialized *)
+  let* {evm_node; sc_rollup_node; node; client; _} =
+    setup_evm_kernel ~admin:None protocol
+  in
+
+  let* () =
+    repeat 2 (fun () ->
+        let* _ = next_rollup_node_level ~node ~client ~sc_rollup_node in
+        unit)
+  in
+
+  let endpoint = Evm_node.endpoint evm_node in
+  let bootstrap = Eth_account.bootstrap_accounts.(1).address in
+  let* balance = Eth_cli.balance ~account:bootstrap ~endpoint in
+  Check.((balance = Configuration.default_bootstrap_account_balance) Wei.typ)
+    ~error_msg:"Bootstrap account should have a balance of %R instead of %L" ;
+
+  let dump_json = Temp.file "dump.json" in
+  let dump_rlp = Temp.file "dump.rlp" in
+
+  (* Dump the storage *)
+  let* () =
+    Sc_rollup_node.dump_durable_storage ~sc_rollup_node ~dump:dump_json ()
+  in
+
+  (* Convert the dump into RLP *)
+  let* () = Evm_node.transform_dump ~dump_json ~dump_rlp in
+
+  (* Get root hash of the storage configuration *)
+  let preimages_dir = Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0" in
+
+  let* configuration_root_hash =
+    let process =
+      Process.spawn
+        ~name:dump_rlp
+        (project_root // Uses.path Constant.smart_rollup_installer)
+        [
+          "get-reveal-installer";
+          "--upgrade-to";
+          dump_rlp;
+          "--output";
+          "ignored";
+          "--preimages-dir";
+          preimages_dir;
+          "--display-root-hash";
+        ]
+    in
+    let* installer_output =
+      Runnable.run
+      @@ Runnable.{value = process; run = Process.check_and_read_stdout}
+    in
+    let root_hash =
+      match installer_output =~* rex "ROOT_HASH: ?(\\w*)" with
+      | Some root_hash -> root_hash
+      | None -> Test.fail "Failed to parse the root hash"
+    in
+    return root_hash
+  in
+
+  let config =
+    `Config
+      Sc_rollup_helpers.Installer_kernel_config.
+        [
+          Set
+            {
+              value = Hex.of_string configuration_root_hash |> Hex.show;
+              to_ = Durable_storage_path.config_root_hash;
+            };
+        ]
+  in
+
+  (* let* node, client = setup_l1 protocol in
+     let sc_rollup_node =
+       Sc_rollup_node.create
+         ~default_operator:Constant.bootstrap2.public_key_hash
+         Batcher
+         node
+         ~base_dir:(Client.base_dir client)
+     in
+
+     let new_preimages_dir =
+       Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0"
+     in
+     let* () = Lwt_unix.mkdir new_preimages_dir in
+     let* _ =
+       let command = Format.sprintf "cp %s/* %s" preimages_dir new_preimages_dir in
+       Lwt_unix.system command
+     in
+     let* {output; _} =
+       prepare_installer_kernel
+         ~preimages_dir
+         ~config
+         Constant.WASM.evm_reveal_storage
+     in
+     let* sc_rollup_address =
+       originate_sc_rollup
+         ~kind:"wasm_2_0_0"
+         ~boot_sector:("file:" ^ output)
+         ~parameters_ty:Helpers.evm_type
+         client
+     in
+     let* () =
+       Sc_rollup_node.run sc_rollup_node sc_rollup_address [Log_kernel_debug]
+     in
+     let* proxy =
+       Evm_node.init
+         ~mode:(Proxy {devmode = true})
+         (Sc_rollup_node.endpoint sc_rollup_node)
+     in *)
+  let* {evm_node; sc_rollup_node; node; client; _} =
+    setup_evm_kernel
+      ~admin:None
+      ~config
+      ~kernel_installee:Constant.WASM.evm_reveal_storage
+      protocol
+  in
+
+  let new_preimages_dir =
+    Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0"
+  in
+  let* _ =
+    let command = Format.sprintf "cp %s/* %s" preimages_dir new_preimages_dir in
+    Lwt_unix.system command
+  in
+  let* () =
+    repeat 2 (fun () ->
+        let* _ = next_evm_level ~evm_node ~node ~client ~sc_rollup_node in
+        unit)
+  in
+  let endpoint = Evm_node.endpoint evm_node in
+  let* balance = Eth_cli.balance ~account:bootstrap ~endpoint in
+  Check.((balance = Configuration.default_bootstrap_account_balance) Wei.typ)
+    ~error_msg:"Bootstrap account should have a balance of %R instead of %L" ;
+  unit
+
 let register_evm_node ~protocols =
   test_originate_evm_kernel protocols ;
   test_evm_node_connection protocols ;
@@ -4576,7 +4725,8 @@ let register_evm_node ~protocols =
   test_ghostnet_kernel protocols ;
   test_estimate_gas_out_of_ticks protocols ;
   test_l2_call_selfdetruct_contract_in_same_transaction protocols ;
-  test_transaction_exhausting_ticks_is_rejected protocols
+  test_transaction_exhausting_ticks_is_rejected protocols ;
+  test_reveal_storage protocols
 
 let () =
   register_evm_node ~protocols:[Alpha] ;
