@@ -307,7 +307,7 @@ pub enum Status {
     /// Evaluating normally
     Eval,
 
-    /// Input has been request
+    /// Input has been requested
     Input,
 }
 
