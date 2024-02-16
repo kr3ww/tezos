@@ -16,9 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 struct Registers<'ctx> {
     global_registers: BTreeMap<XRegister, PointerValue<'ctx>>,
-    read_registers: BTreeMap<XRegister, IntValue<'ctx>>,
-    reg_type: IntType<'ctx>,
+    cached_registers: BTreeMap<XRegister, IntValue<'ctx>>,
     written_registers: BTreeSet<XRegister>,
+    reg_type: IntType<'ctx>,
 }
 
 impl<'ctx> Registers<'ctx> {
@@ -29,14 +29,14 @@ impl<'ctx> Registers<'ctx> {
         let reg_type = context.i64_type();
         Self {
             global_registers,
-            read_registers: BTreeMap::new(),
+            cached_registers: BTreeMap::new(),
             written_registers: BTreeSet::new(),
             reg_type,
         }
     }
 
     fn get(&mut self, builder: &Builder<'ctx>, reg: XRegister) -> IntValue<'ctx> {
-        if let Some(value) = self.read_registers.get(&reg) {
+        if let Some(value) = self.cached_registers.get(&reg) {
             return *value;
         }
 
@@ -49,13 +49,13 @@ impl<'ctx> Registers<'ctx> {
             .unwrap()
             .into_int_value();
 
-        self.read_registers.insert(reg, value);
+        self.cached_registers.insert(reg, value);
 
         value
     }
 
     fn put(&mut self, reg: XRegister, val: IntValue<'ctx>) {
-        self.read_registers.insert(reg, val);
+        self.cached_registers.insert(reg, val);
         self.written_registers.insert(reg);
     }
 
@@ -64,7 +64,7 @@ impl<'ctx> Registers<'ctx> {
             builder
                 .build_store(
                     *self.global_registers.get(reg).unwrap(),
-                    *self.read_registers.get(reg).unwrap(),
+                    *self.cached_registers.get(reg).unwrap(),
                 )
                 .unwrap();
         }
