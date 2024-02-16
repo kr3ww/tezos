@@ -1013,18 +1013,20 @@ let test_staking =
      [node_1_branch_size], baked by bootstrap1. *)
   let* () =
     (* Base branch is baked by bootstrap1. *)
-    repeat base_branch_size (fun () ->
-        Client.bake_for_and_wait
-          ~keys:[Constant.bootstrap2.public_key_hash]
-          client_1)
+    Client.bake_for_and_wait
+      ~count:base_branch_size
+      ~minimal_timestamp:true
+      ~keys:[Constant.bootstrap2.public_key_hash]
+      client_1
   in
 
   (* Two other bake to make this branch longer than Node 2's one. *)
   let* () =
-    repeat 2 (fun () ->
-        Client.bake_for_and_wait
-          ~keys:[Constant.bootstrap2.public_key_hash]
-          client_1)
+    Client.bake_for_and_wait
+      ~count:2
+      ~minimal_timestamp:true
+      ~keys:[Constant.bootstrap2.public_key_hash]
+      client_1
   in
 
   let* _ = Node.wait_for_level node_1 (common_ancestor + node_1_branch_size) in
@@ -1037,17 +1039,19 @@ let test_staking =
   (* Craft a branch from [common_ancestor] of size
      [node_2_branch_size], the first block is baked by bootstrap2. *)
   let* () =
-    (* Base branch is baked by bootstrap2. *)
-    repeat base_branch_size (fun () ->
-        Client.bake_for_and_wait
-          ~keys:[Constant.bootstrap1.public_key_hash]
-          client_2)
+    (* Base branch is baked by bootstrap1. *)
+    Client.bake_for_and_wait
+      ~count:base_branch_size
+      ~minimal_timestamp:true
+      ~keys:[Constant.bootstrap1.public_key_hash]
+      client_2
   in
 
   (* The second block is baked by bootstrap2 to simulate a
      double bake. *)
   let* () =
     Client.bake_for_and_wait
+      ~minimal_timestamp:true
       ~keys:[Constant.bootstrap2.public_key_hash]
       client_2
   in
