@@ -2,29 +2,29 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::ops::Add;
+mod inkwell;
 
 use crate::{
     machine_state::registers::{XRegister, XValue},
     parser::instruction::{ITypeArgs, RTypeArgs},
 };
 
-pub trait ContextXValue
+pub trait BuilderXValue
 where
-    for<'a> Self: Add<&'a Self, Output = Self>,
     Self: From<XValue>,
 {
+    fn add(&self, rhs: &Self) -> Self;
 }
 
-pub trait Context {
-    type XValue: ContextXValue;
+pub trait Builder {
+    type XValue: BuilderXValue;
 
     fn get_xreg(&mut self, reg: XRegister) -> Self::XValue;
 
     fn put_xreg(&mut self, reg: XRegister, val: &Self::XValue);
 }
 
-fn build_add(context: &mut impl Context, args: &RTypeArgs) {
+fn build_add(context: &mut impl Builder, args: &RTypeArgs) {
     if args.rd.is_zero() {
         return;
     }
@@ -36,7 +36,7 @@ fn build_add(context: &mut impl Context, args: &RTypeArgs) {
     context.put_xreg(args.rd, &rd);
 }
 
-fn build_addi<C: Context>(context: &mut C, args: &ITypeArgs) {
+fn build_addi<C: Builder>(context: &mut C, args: &ITypeArgs) {
     if args.rd.is_zero() {
         return;
     }
@@ -48,7 +48,7 @@ fn build_addi<C: Context>(context: &mut C, args: &ITypeArgs) {
     context.put_xreg(args.rd, &rd);
 }
 
-fn build_sub<'ctx>(context: &mut impl Context, args: &RTypeArgs) {
+fn build_sub<'ctx>(context: &mut impl Builder, args: &RTypeArgs) {
     if args.rd.is_zero() {
         return;
     }
