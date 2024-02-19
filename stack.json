@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "79712e3b003e095823913344cdea1082bcc12d81",
-  "head": "94fb59418aea6834313bd2cb64b33c3707f57891",
+  "prev": "b250644ba5ec94ce56c5155b7411bbb350bc66e3",
+  "head": "56f8430835fb5175c6054f1c1adae68a14d27225",
   "applied": [
-    "pvm-ish",
-    "refresh-temp"
+    "pvm-ish"
   ],
   "unapplied": [
     "cargo-lock",
@@ -23,10 +22,7 @@
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "pvm-ish": {
-      "oid": "f576f57875858fc2be6fe49b77e5f909f1a40130"
-    },
-    "refresh-temp": {
-      "oid": "94fb59418aea6834313bd2cb64b33c3707f57891"
+      "oid": "56f8430835fb5175c6054f1c1adae68a14d27225"
     }
   }
 }
