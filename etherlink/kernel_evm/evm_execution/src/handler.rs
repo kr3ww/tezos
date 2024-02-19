@@ -2110,7 +2110,7 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
 
                 let gas_limit = self.nested_call_gas_limit(target_gas);
 
-                if let Err(err) = self.record_cost(gas_limit.unwrap_or(0)) {
+                if let Err(err) = self.record_cost(gas_limit.unwrap_or_default()) {
                     log!(
                         self.host,
                         Debug,
