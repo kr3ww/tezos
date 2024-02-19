@@ -10,14 +10,14 @@ resource "google_compute_network" "vpc_network" {
 
 resource "google_compute_subnetwork" "subnetwork" {
   count         = length(var.regions)
-  name          = "dsn-subnetwork-${var.regions[count.index]}"
+  name          = "dsn-subnetwork-${var.regions[count.index]}-${var.network_name}"
   ip_cidr_range = "10.10.${count.index + 1}.0/24"
   region        = var.regions[count.index]
   network       = google_compute_network.vpc_network.id
 }
 
 resource "google_compute_firewall" "ssh" {
-  name    = "allow-ssh-inbound"
+  name    = "allow-ssh-inbound-${var.network_name}"
   network = google_compute_network.vpc_network.name
 
   allow {
@@ -30,7 +30,7 @@ resource "google_compute_firewall" "ssh" {
 }
 
 resource "google_compute_firewall" "icmp" {
-  name    = "allow-icmp"
+  name    = "allow-icmp-${var.network_name}"
   network = google_compute_network.vpc_network.name
 
   allow {
@@ -42,12 +42,12 @@ resource "google_compute_firewall" "icmp" {
 }
 
 resource "google_compute_firewall" "dsn_inbound" {
-  name    = "allow-dsn-connections-inbound"
+  name    = "allow-dsn-connections-inbound-${var.network_name}"
   network = google_compute_network.vpc_network.name
 
   allow {
     protocol = "tcp"
-    ports    = ["64000-64100"]
+    ports    = ["1024-65535"]
   }
 
   direction     = "INGRESS"
@@ -55,7 +55,7 @@ resource "google_compute_firewall" "dsn_inbound" {
 }
 
 resource "google_compute_firewall" "dsn_outbound" {
-  name    = "allow-dsn-connections-outbound"
+  name    = "allow-dsn-connections-outbound-${var.network_name}"
   network = google_compute_network.vpc_network.name
 
   allow {

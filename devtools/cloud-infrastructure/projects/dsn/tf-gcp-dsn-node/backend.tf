@@ -1,6 +1,6 @@
 terraform {
   backend "gcs" {
     bucket = "dsn-benchmark-tfstate"
-    prefix = "terraform/state/dsn-node"
+    prefix = "terraform/julien/state/dsn-node"
   }
 }

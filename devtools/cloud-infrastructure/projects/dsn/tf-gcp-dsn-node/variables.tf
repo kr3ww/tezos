@@ -13,13 +13,13 @@ variable "machine_type" {
 variable "testbed_id" {
   description = "The id of the testbed that will be used for benchmarking"
   type        = string
-  default     = "benchmark"
+  default     = "julien-threshold"
 }
 
 variable "docker_image" {
   description = "The image to be pulled by dsn nodes at startup"
   type        = string
-  default     = "hello-world"
+  default     = "sequencer"
 }
 
 variable "docker_registry" {

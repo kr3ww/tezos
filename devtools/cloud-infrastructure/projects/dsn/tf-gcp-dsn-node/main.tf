@@ -1,5 +1,5 @@
 resource "google_service_account" "dsn_nodes_service_account" {
-  account_id   = "dsn-nodes-service-account"
+  account_id   = "service-account-${data.terraform_remote_state.network.outputs.network_name}"
   display_name = "Service Account used by DSN nodes"
 }
 

@@ -3,6 +3,6 @@ data "terraform_remote_state" "network" {
 
   config = {
     bucket = "dsn-benchmark-tfstate"
-    prefix = "terraform/state/dsn-vpc"
+    prefix = "terraform/julien/state/dsn-vpc"
   }
 }

@@ -7,7 +7,7 @@ variable "project_id" {
 variable "network_name" {
   description = "The GCP VPC name"
   type        = string
-  default     = "dsn-vpc"
+  default     = "dsn-julien-vpc"
 }
 
 variable "regions" {
@@ -20,5 +20,6 @@ variable "regions" {
     "us-east1",
     "asia-south1",
     "asia-east1",
+    "us-central1",
   ]
 }
