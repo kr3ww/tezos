@@ -37,28 +37,34 @@ type state = {
   cycle_cache : Block_hash.t list Cycle_cache.t;
 }
 
+type nonce_data = {
+  nonce : Nonce.t;
+  block_level : int32 option;
+      (*cycle_levels : (Raw_level.t * Raw_level.t) option; *)
+}
+
 type t = state
 
-type nonces = Nonce.t Block_hash.Map.t
+type nonces = nonce_data Block_hash.Map.t
 
-val empty : Nonce.t Block_hash.Map.t
+val empty : nonces
 
-val encoding : Nonce.t Block_hash.Map.t Data_encoding.t
+val encoding : nonces Data_encoding.t
 
 val load :
   #Client_context.wallet ->
   [< `Highwatermarks | `Nonce | `State] Baking_files.location ->
-  Nonce.t Block_hash.Map.t tzresult Lwt.t
+  nonces tzresult Lwt.t
 
 val save :
   #Client_context.wallet ->
   [< `Highwatermarks | `Nonce | `State] Baking_files.location ->
-  Nonce.t Block_hash.Map.t ->
+  nonces ->
   unit tzresult Lwt.t
 
-val mem : Nonce.t Block_hash.Map.t -> Block_hash.t -> bool
+val mem : nonces -> Block_hash.t -> bool
 
-val find_opt : Nonce.t Block_hash.Map.t -> Block_hash.t -> Nonce.t option
+val find_opt : nonces -> Block_hash.t -> nonce_data option
 
 val get_block_level_opt :
   #Tezos_rpc.Context.simple ->
@@ -66,28 +72,25 @@ val get_block_level_opt :
   block:Block_services.block ->
   int32 option Lwt.t
 
-val get_outdated_nonces :
-  t ->
-  Nonce.t Block_hash.Map.t ->
-  (Nonce.t Block_hash.Map.t * Nonce.t Block_hash.Map.t) tzresult Lwt.t
+val get_outdated_nonces : t -> nonces -> (nonces * nonces) tzresult Lwt.t
 
-val filter_outdated_nonces :
-  t -> Nonce.t Block_hash.Map.t -> Nonce.t Block_hash.Map.t tzresult Lwt.t
+val filter_outdated_nonces : t -> nonces -> nonces tzresult Lwt.t
 
-val get_unrevealed_nonces :
-  t -> Nonce.t Block_hash.Map.t -> (Raw_level.t * Nonce.t) list tzresult Lwt.t
+val get_unrevealed_nonces : t -> nonces -> nonce_data list tzresult Lwt.t
 
 val generate_seed_nonce :
   Baking_configuration.nonce_config ->
   Baking_state.consensus_key ->
   Raw_level.t ->
-  (Nonce_hash.t * Nonce.t) tzresult Lwt.t
+  (Nonce_hash.t * (Nonce.t * Raw_level.t)) tzresult Lwt.t
 
+(* Entrypoint to add a nonce to the file where nonces are locally stored *)
 val register_nonce :
   #Protocol_client_context.full ->
   chain_id:Chain_id.t ->
   Block_hash.t ->
   Nonce.t ->
+  Raw_level.t ->
   unit tzresult Lwt.t
 
 val inject_seed_nonce_revelation :
@@ -95,7 +98,7 @@ val inject_seed_nonce_revelation :
   chain:Chain_services.chain ->
   block:Block_services.block ->
   branch:Block_hash.t ->
-  (Raw_level.t * Nonce.t) list ->
+  nonce_data list ->
   unit tzresult Lwt.t
 
 val reveal_potential_nonces : t -> Baking_state.proposal -> unit tzresult Lwt.t

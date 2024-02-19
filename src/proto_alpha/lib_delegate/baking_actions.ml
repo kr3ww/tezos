@@ -405,9 +405,9 @@ let forge_signed_block ~state_recorder ~updated_state block_to_bake state =
     | None ->
         (* Nothing to do *)
         return_unit
-    | Some (_, nonce) ->
+    | Some (_, (nonce, level)) ->
         let block_hash = Block_header.hash signed_block_header in
-        Baking_nonces.register_nonce cctxt ~chain_id block_hash nonce
+        Baking_nonces.register_nonce cctxt ~chain_id block_hash nonce level
   in
   let* () = state_recorder ~new_state:updated_state in
   let signed_block =

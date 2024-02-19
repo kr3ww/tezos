@@ -91,7 +91,7 @@ val generate_seed_nonce_hash :
   Baking_configuration.nonce_config ->
   consensus_key ->
   Level.t ->
-  (Nonce_hash.t * Nonce.t) option tzresult Lwt.t
+  (Nonce_hash.t * (Nonce.t * Raw_level.t)) option tzresult Lwt.t
 
 val inject_block :
   updated_state:state -> state -> signed_block -> state tzresult Lwt.t

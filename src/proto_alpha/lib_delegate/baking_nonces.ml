@@ -42,11 +42,25 @@ type state = {
           until a proper refactoring happens. *)
 }
 
+type nonce_data = {
+  nonce : Nonce.t;
+  block_level : int32 option;
+      (*cycle_levels : (Raw_level.t * Raw_level.t) option; *)
+}
+
 type t = state
 
-type nonces = Nonce.t Block_hash.Map.t
+type nonces = nonce_data Block_hash.Map.t
 
 let empty = Block_hash.Map.empty
+
+let nonce_data_encoding =
+  let open Data_encoding in
+  def "nonce_data"
+  @@ conv
+       (fun {nonce; block_level} -> (nonce, block_level))
+       (fun (nonce, block_level) -> {nonce; block_level})
+       (obj2 (req "nonce" Nonce.encoding) (req "block_level" (option int32)))
 
 let encoding =
   let open Data_encoding in
@@ -59,7 +73,10 @@ let encoding =
            (fun map (hash, nonce) -> Block_hash.Map.add hash nonce map)
            Block_hash.Map.empty
            l)
-  @@ list (obj2 (req "block" Block_hash.encoding) (req "nonce" Nonce.encoding))
+  @@ list
+       (obj2
+          (req "block" Block_hash.encoding)
+          (req "nonce_data" nonce_data_encoding))
 
 let may_migrate (wallet : Protocol_client_context.full) location =
   let open Lwt_syntax in
@@ -91,14 +108,14 @@ let mem nonces hash = Block_hash.Map.mem hash nonces
 
 let find_opt nonces hash = Block_hash.Map.find hash nonces
 
-let add nonces hash nonce = Block_hash.Map.add hash nonce nonces
+let add nonces hash nonce_data = Block_hash.Map.add hash nonce_data nonces
 
 let remove nonces hash = Block_hash.Map.remove hash nonces
 
-let remove_all nonces nonces_to_remove =
+let remove_all nonces nonces_data_to_remove =
   Block_hash.Map.fold
     (fun hash _ acc -> remove acc hash)
-    nonces_to_remove
+    nonces_data_to_remove
     nonces
 
 let get_block_level_opt cctxt ~chain ~block =
@@ -136,17 +153,14 @@ let get_outdated_nonces {cctxt; constants; chain; _} nonces =
         > Int32.of_int consensus_rights_delay
       in
       Block_hash.Map.fold
-        (fun hash nonce acc ->
+        (fun hash nonce_data acc ->
           let* orphans, outdated = acc in
-          let*! level =
-            get_block_level_opt cctxt ~chain ~block:(`Hash (hash, 0))
-          in
-          match level with
-          | Some level ->
-              if is_older_than_consensus_rights_delay level then
-                return (orphans, add outdated hash nonce)
+          match nonce_data.block_level with
+          | Some block_level ->
+              if is_older_than_consensus_rights_delay block_level then
+                return (orphans, add outdated hash nonce_data)
               else acc
-          | None -> return (add orphans hash nonce, outdated))
+          | None -> return (add orphans hash nonce_data, outdated))
         nonces
         (return (empty, empty))
 
@@ -233,14 +247,12 @@ let get_unrevealed_nonces ({cctxt; chain; _} as state) nonces =
     (fun hash ->
       match find_opt nonces hash with
       | None -> return_none
-      | Some nonce -> (
-          let*! level =
-            get_block_level_opt cctxt ~chain ~block:(`Hash (hash, 0))
-          in
-          match level with
-          | Some level -> (
+      | Some nonce_data -> (
+          let {nonce; block_level} = nonce_data in
+          match block_level with
+          | Some block_level -> (
               let*? level =
-                Environment.wrap_tzresult (Raw_level.of_int32 level)
+                Environment.wrap_tzresult (Raw_level.of_int32 block_level)
               in
               let* nonce_info =
                 Alpha_services.Nonce.get cctxt (chain, `Head 0) level
@@ -248,14 +260,11 @@ let get_unrevealed_nonces ({cctxt; chain; _} as state) nonces =
               match nonce_info with
               | Missing nonce_hash when Nonce.check_hash nonce nonce_hash ->
                   let*! () =
-                    Events.(
-                      emit found_nonce_to_reveal (hash, Raw_level.to_int32 level))
+                    Events.(emit found_nonce_to_reveal (hash, block_level))
                   in
-                  return_some (level, nonce)
+                  return_some {nonce; block_level = Some block_level}
               | Missing _nonce_hash ->
-                  let*! () =
-                    Events.(emit incoherent_nonce (Raw_level.to_int32 level))
-                  in
+                  let*! () = Events.(emit incoherent_nonce block_level) in
                   return_none
               | Forgotten -> return_none
               | Revealed _ -> return_none)
@@ -282,17 +291,19 @@ let generate_seed_nonce (nonce_config : Baking_configuration.nonce_config)
         | Error _errs -> assert false
         | Ok nonce -> return nonce)
   in
-  return (Nonce.hash nonce, nonce)
+  return (Nonce.hash nonce, (nonce, level))
 
 let register_nonce (cctxt : #Protocol_client_context.full) ~chain_id block_hash
-    nonce =
+    nonce level =
   let open Lwt_result_syntax in
   let*! () = Events.(emit registering_nonce block_hash) in
   (* Register the nonce *)
   let nonces_location = Baking_files.resolve_location ~chain_id `Nonce in
   cctxt#with_lock @@ fun () ->
   let* nonces = load cctxt nonces_location in
-  let nonces = add nonces block_hash nonce in
+  let nonces =
+    add nonces block_hash {nonce; block_level = Some (Raw_level.to_int32 level)}
+  in
   let* () = save cctxt nonces_location nonces in
   return_unit
 
@@ -305,27 +316,37 @@ let inject_seed_nonce_revelation (cctxt : #Protocol_client_context.full) ~chain
       return_unit
   | _ ->
       List.iter_es
-        (fun (level, nonce) ->
-          let* bytes =
-            Plugin.RPC.Forge.seed_nonce_revelation
-              cctxt
-              (chain, block)
-              ~branch
-              ~level
-              ~nonce
-              ()
-          in
-          let bytes = Signature.concat bytes Signature.zero in
-          let* oph =
-            Shell_services.Injection.operation ~async:true cctxt ~chain bytes
-          in
-          let*! () =
-            Events.(
-              emit
-                revealing_nonce
-                (Raw_level.to_int32 level, Chain_services.to_string chain, oph))
-          in
-          return_unit)
+        (fun {nonce; block_level} ->
+          match block_level with
+          | Some block_level ->
+              let*? level =
+                Environment.wrap_tzresult (Raw_level.of_int32 block_level)
+              in
+              let* bytes =
+                Plugin.RPC.Forge.seed_nonce_revelation
+                  cctxt
+                  (chain, block)
+                  ~branch
+                  ~level
+                  ~nonce
+                  ()
+              in
+              let bytes = Signature.concat bytes Signature.zero in
+              let* oph =
+                Shell_services.Injection.operation
+                  ~async:true
+                  cctxt
+                  ~chain
+                  bytes
+              in
+              let*! () =
+                Events.(
+                  emit
+                    revealing_nonce
+                    (block_level, Chain_services.to_string chain, oph))
+              in
+              return_unit
+          | None -> return_unit)
         nonces
 
 (** [reveal_potential_nonces] reveal registered nonces *)
@@ -349,8 +370,8 @@ let reveal_potential_nonces state new_proposal =
         let*! () = Events.(emit cannot_read_nonces err) in
         return_unit
     | Ok nonces -> (
-        let*! nonces_to_reveal = get_unrevealed_nonces state nonces in
-        match nonces_to_reveal with
+        let*! nonces_data_to_reveal = get_unrevealed_nonces state nonces in
+        match nonces_data_to_reveal with
         | Error err ->
             let*! () = Events.(emit cannot_retrieve_unrevealed_nonces err) in
             return_unit
