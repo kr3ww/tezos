@@ -7,10 +7,10 @@
 
 use risc_v_interpreter::{machine_state, state_backend};
 
-///
+/// Memory configuration
 type MemorySize = machine_state::bus::main_memory::M1G;
 
-///
+/// PVM state layout
 type PvmLayout = (
     state_backend::Atom<u64>,
     machine_state::MachineStateLayout<MemorySize>,
@@ -19,7 +19,7 @@ type PvmLayout = (
 /// Value for the initial version
 const INITIAL_VERSION: u64 = 0;
 
-///
+/// Proof-generating virtual machine
 pub struct Pvm<M: state_backend::Manager> {
     version: state_backend::Cell<u64, M>,
     machine_state: machine_state::MachineState<MemorySize, M>,
