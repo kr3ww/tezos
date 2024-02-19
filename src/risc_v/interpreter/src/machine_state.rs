@@ -100,36 +100,28 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         self.bus.reset();
     }
 
-    /// Provide input. Returns `false` if the machine state is not in
-    /// `Status::Input` status.
-    pub fn provide_input(&mut self, _level: u64, _counter: u64, _payload: &[u8]) -> bool {
-        // TODO: https://gitlab.com/tezos/tezos/-/issues/6945
-        // Implement input provider
-        todo!("Input function is not implemented")
-    }
-
-    /// Perform one instruction. Returns `false` if the machine state is not in
-    /// `Status::Eval` status.
-    pub fn step(&mut self) -> bool {
+    /// Perform one instruction.
+    pub fn step(&mut self) {
         // TODO: https://gitlab.com/tezos/tezos/-/issues/6944
         // Implement stepper function
         todo!("Step function is not implemented")
     }
 
-    /// Perform at most `steps` instructions. Returns the actual number of steps performed.
-    pub fn step_many(&mut self, steps: usize) -> usize {
+    /// Perform at most `max` instructions. Returns the actual number of
+    /// instructions that have been performed.
+    pub fn step_many<F: FnMut(&Self) -> bool>(
+        &mut self,
+        max: usize,
+        mut should_continue: F,
+    ) -> usize {
         let mut steps_done = 0;
 
-        while steps_done < steps && self.step() {
+        while steps_done < max && should_continue(self) {
+            self.step();
             steps_done += 1;
         }
 
         steps_done
-    }
-
-    /// Get the current machine status.
-    pub fn status(&self) -> Status {
-        Status::Eval
     }
 
     /// Install a program and set the program counter to its start.
@@ -160,15 +152,6 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 
         Ok(())
     }
-}
-
-/// Machine status
-pub enum Status {
-    /// Evaluating normally
-    Eval,
-
-    /// Input has been requested
-    Input,
 }
 
 /// Errors that occur from interacting with the [MachineState]
