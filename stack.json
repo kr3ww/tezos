@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "6e05c1951a101723018613c94551fbd8b8e51363",
-  "head": "e68256309cf3c008e867bf5a00c944102c94a20b",
+  "prev": "025a9d8b6a29084e7030bd26a39151cbcb885ed6",
+  "head": "22e3a3e344de381f463d00b6f9aa01f4ed75a28a",
   "applied": [
     "eth-burn-execution",
-    "eth-store-burned"
+    "eth-store-burned",
+    "refresh-temp"
   ],
   "unapplied": [
     "eth-pay-sequencer-da-fee",
@@ -39,6 +40,9 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
+    },
+    "refresh-temp": {
+      "oid": "22e3a3e344de381f463d00b6f9aa01f4ed75a28a"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
