@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "9cfc4c8a327df464939976bc7f50d072665bbcae",
-  "head": "3ac7af50479cba7ea1a72846f21e51edc1d05062",
+  "prev": "1d88340ab19867c7e523095862bea6fa01a643f0",
+  "head": "6ea7068b4850b1ace16d2166b18972fc540010ce",
   "applied": [
     "eth-burn-execution",
-    "eth-store-burned"
+    "eth-store-burned",
+    "eth-pay-sequencer-da-fee"
   ],
   "unapplied": [
-    "eth-pay-sequencer-da-fee",
     "eth-raise-minimum-gas-price",
     "eth-raise-da-fee",
     "eth-inputs-regen",
@@ -30,7 +30,7 @@
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-pay-sequencer-da-fee": {
-      "oid": "28f3d3270210a0b8808f3dde446f3e671b06dc18"
+      "oid": "6ea7068b4850b1ace16d2166b18972fc540010ce"
     },
     "eth-raise-da-fee": {
       "oid": "53e357719b7c32d47d3a1b71d45b6a9d73c131b7"
