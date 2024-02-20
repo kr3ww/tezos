@@ -1,0 +1,23 @@
+tezos-rust-sdk:
+  stage: client-libs
+  needs: [trigger]
+  image: rust:1.66.0
+  script:
+    - apt-get update -qy && apt-get install -y openssl libssl-dev clang
+    - rustup update
+    - rustup component add rustfmt clippy
+    - rustup target add wasm32-unknown-unknown
+    - cd contrib/tezos-rust-sdk
+    - cargo check --locked
+    - cargo build --release
+    - cargo test
+    - cargo fmt -- --check
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"'
+      when: always
+    - if: '$CI_MERGE_REQUEST_ID'
+      changes:
+        - contrib/tezos-rust-sdk/**/*
+        - contrib/kaitai-struct-files/**/*
+      when: on_success
+    - when: manual
