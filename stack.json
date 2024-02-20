@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "0cb911b49e31ed54516b7f33cd59495cae6beef3",
-  "head": "799cc2cff8d024e0a579df5ffa1f62a090aee7f1",
-  "applied": [
-    "eth-raise-minimum-gas-price"
-  ],
+  "prev": "81f3f1e927a082e3bf28fca23d9342117e77fd62",
+  "head": "b5445d972ee102091d3a269fda9cdd73a7895613",
+  "applied": [],
   "unapplied": [
+    "eth-raise-minimum-gas-price",
     "eth-raise-da-fee",
     "eth-burn-execution",
     "eth-store-burned",
