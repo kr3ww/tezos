@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "f393233539a76f9f6e1f8b4f0e2343aa307bcb27",
-  "head": "cebcf7954b09540e1032c2e29bd6fb97fe8c519f",
-  "applied": [],
+  "prev": "71a357e3f71ad462f77cc187ce80e81e5857c8eb",
+  "head": "f5cb99880097e4be8fc846ba5bf0af8ef27b2471",
+  "applied": [
+    "eth-pay-sequencer-da-fee"
+  ],
   "unapplied": [
     "eth-raise-minimum-gas-price",
     "eth-raise-da-fee",
@@ -26,6 +28,9 @@
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
+    },
+    "eth-pay-sequencer-da-fee": {
+      "oid": "f5cb99880097e4be8fc846ba5bf0af8ef27b2471"
     },
     "eth-raise-da-fee": {
       "oid": "53e357719b7c32d47d3a1b71d45b6a9d73c131b7"
