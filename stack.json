@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "332befa300f0dfc04f6f911f675ee3799e4a3012",
-  "head": "28f3d3270210a0b8808f3dde446f3e671b06dc18",
-  "applied": [
-    "eth-pay-sequencer-da-fee"
-  ],
+  "prev": "bb88f576c9fe747c548343bba3a782e1b7244d5d",
+  "head": "cebcf7954b09540e1032c2e29bd6fb97fe8c519f",
+  "applied": [],
   "unapplied": [
+    "eth-pay-sequencer-da-fee",
     "eth-raise-minimum-gas-price",
     "eth-raise-da-fee",
     "eth-burn-execution",
