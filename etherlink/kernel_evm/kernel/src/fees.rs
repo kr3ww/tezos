@@ -24,6 +24,8 @@ use primitive_types::{H160, H256, U256};
 use tezos_ethereum::access_list::AccessListItem;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
+use tezos_evm_logging::{log, Level::Debug};
+use tezos_smart_rollup_host::path::RefPath;
 use tezos_smart_rollup_host::runtime::Runtime;
 
 /// Minimum base fee per gas, set to 0.05Gwei.
@@ -50,6 +52,13 @@ const ASSUMED_TX_ENCODED_SIZE: usize = 150;
 // 'add smart rollup messages', together they will cover the larger base
 // fee for this operation.
 pub(crate) const DA_FEE_PER_BYTE: u64 = 4 * 10_u64.pow(12);
+
+/// The sequencer pool is the designated account that the data-availability fees are sent to.
+///
+/// This may be updated by the governance mechanism over time. If it is not set, the data-availability
+/// fees are instead burned.
+pub const SEQUENCER_POOL_PATH: RefPath =
+    RefPath::assert_from(b"/fees/sequencer_pool_address");
 
 /// Instructions for 'balancing the books'.
 #[derive(Debug)]
@@ -144,7 +153,25 @@ impl FeeUpdates {
             ));
         }
 
-        crate::storage::update_burned_fees(host, self.burn_amount)?;
+        let sequencer = match read_sequencer_pool_address(host) {
+            None => {
+                let burned_fee = self
+                    .burn_amount
+                    .saturating_add(self.compensate_sequencer_amount);
+
+                crate::storage::update_burned_fees(host, burned_fee)?;
+                return Ok(());
+            }
+            Some(sequencer) => {
+                crate::storage::update_burned_fees(host, self.burn_amount)?;
+                sequencer
+            }
+        };
+
+        let sequencer_account_path = account_path(&sequencer)?;
+        accounts
+            .get_or_create(host, &sequencer_account_path)?
+            .balance_add(host, self.compensate_sequencer_amount)?;
 
         Ok(())
     }
@@ -201,6 +228,15 @@ pub(crate) fn gas_for_fees(
 
     let gas_for_fees = cdiv(fees, gas_price);
     gas_as_u64(gas_for_fees)
+}
+
+fn read_sequencer_pool_address(host: &impl Runtime) -> Option<H160> {
+    let mut bytes = [0; size_of::<H160>()];
+    let Ok(20) = host.store_read_slice(&SEQUENCER_POOL_PATH, 0, bytes.as_mut_slice()) else {
+        log!(host, Debug, "No sequencer pool address set");
+        return None;
+    };
+    Some(bytes.into())
 }
 
 /// Data availability fee for a transaction with given data size.
@@ -290,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_deducts_balance_from_user_and_burns() {
+    fn apply_updates_balances_no_sequencer() {
         // Arrange
         let mut host = MockHost::default();
         let mut evm_account_storage =
@@ -301,13 +337,62 @@ mod tests {
         set_balance(&mut host, &mut evm_account_storage, address, balance);
 
         let burn_amount = balance / 3;
+        let compensate_sequencer_amount = balance / 4;
 
         let fee_updates = FeeUpdates {
             overall_gas_used: U256::zero(),
             overall_gas_price: U256::zero(),
-            burn_amount: balance / 3,
+            burn_amount,
             charge_user_amount: balance / 2,
-            compensate_sequencer_amount: U256::zero(),
+            compensate_sequencer_amount,
+        };
+
+        // Act
+        let result = fee_updates.apply(&mut host, &mut evm_account_storage, address);
+
+        // Assert
+        assert!(result.is_ok());
+        let new_balance = get_balance(&mut host, &mut evm_account_storage, address);
+        assert_eq!(balance / 2, new_balance);
+
+        let burned = crate::storage::read_burned_fees(&mut host);
+
+        // no sequencer reward address set - so everything is burned
+        assert_eq!(burn_amount + compensate_sequencer_amount, burned);
+    }
+
+    #[test]
+    fn apply_updates_balances_with_sequencer() {
+        // Arrange
+        let mut host = MockHost::default();
+        let sequencer_address =
+            address_from_str("0123456789ABCDEF0123456789ABCDEF01234567");
+        set_sequencer_pool(&mut host, sequencer_address);
+
+        let mut evm_account_storage =
+            evm_execution::account_storage::init_account_storage().unwrap();
+
+        let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
+        let balance = U256::from(1000);
+        set_balance(&mut host, &mut evm_account_storage, address, balance);
+
+        let sequencer_balance = U256::from(500);
+        set_balance(
+            &mut host,
+            &mut evm_account_storage,
+            sequencer_address,
+            sequencer_balance,
+        );
+
+        let burn_amount = balance / 3;
+        let compensate_sequencer_amount = balance / 4;
+
+        let fee_updates = FeeUpdates {
+            overall_gas_used: U256::zero(),
+            overall_gas_price: U256::zero(),
+            burn_amount,
+            charge_user_amount: balance / 2,
+            compensate_sequencer_amount,
         };
 
         // Act
@@ -320,6 +405,13 @@ mod tests {
 
         let burned = crate::storage::read_burned_fees(&mut host);
         assert_eq!(burn_amount, burned);
+
+        let sequencer_new_balance =
+            get_balance(&mut host, &mut evm_account_storage, sequencer_address);
+        assert_eq!(
+            sequencer_new_balance,
+            sequencer_balance + compensate_sequencer_amount
+        );
     }
 
     #[test]
@@ -454,5 +546,11 @@ mod tests {
             "unexpected extra gas at price {tx_gas_price} and data_len {}",
             tx_data.len()
         );
+    }
+
+    fn set_sequencer_pool(host: &mut impl Runtime, address: H160) {
+        let bytes = address.to_fixed_bytes();
+        host.store_write_all(&super::SEQUENCER_POOL_PATH, bytes.as_slice())
+            .unwrap();
     }
 }
