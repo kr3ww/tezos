@@ -25,6 +25,8 @@ use tezos_ethereum::access_list::AccessListItem;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_smart_rollup_host::runtime::Runtime;
+use tezos_smart_rollup_host::path::{RefPath, Path};
+use tezos_evm_logging::{log, Level::Debug};
 
 /// Minimum base fee per gas, set to 0.05Gwei.
 pub const MINIMUM_BASE_FEE_PER_GAS: u64 = 5 * 10_u64.pow(7);
@@ -50,6 +52,12 @@ const ASSUMED_TX_ENCODED_SIZE: usize = 150;
 // 'add smart rollup messages', together they will cover the larger base
 // fee for this operation.
 pub(crate) const DA_FEE_PER_BYTE: u64 = 4 * 10_u64.pow(12);
+
+/// The sequencer pool is the designated account that the data-availability fees are sent to.
+///
+/// This may be updated by the governance mechanism over time. If it is not set, the data-availability
+/// fees are instead burned.
+pub const SEQUENCER_POOL_PATH: RefPath = RefPath::assert_from(b"/fees/sequencer_pool_address");
 
 /// Instructions for 'balancing the books'.
 #[derive(Debug)]
@@ -201,6 +209,15 @@ pub(crate) fn gas_for_fees(
 
     let gas_for_fees = cdiv(fees, gas_price);
     gas_as_u64(gas_for_fees)
+}
+
+fn read_sequencer_pool_address(host: &impl Runtime) -> Option<H160> {
+    let mut bytes = [0; size_of::<H160>()];
+    let Ok(20) = host.store_read_slice(&SEQUENCER_POOL_PATH, 0, bytes.as_mut_slice()) else {
+        log!(host, Debug, "No sequencer pool address set");
+        return None;
+    };
+    Some(bytes.into())
 }
 
 /// Data availability fee for a transaction with given data size.
