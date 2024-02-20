@@ -9,15 +9,6 @@ use crate::{
     parser::instruction::{ITypeArgs, RTypeArgs, SBTypeArgs},
 };
 
-pub trait BuilderXValue
-where
-    Self: From<XValue>,
-{
-    type Builder: Builder;
-
-    fn add(&self, rhs: &Self) -> Self;
-}
-
 pub enum CompareOp {
     Equal,
     NotEqual,
@@ -28,7 +19,13 @@ pub enum CompareOp {
 }
 
 pub trait Builder {
-    type XValue: BuilderXValue<Builder = Self>;
+    type XValue;
+
+    fn x_const(&mut self, value: XValue) -> Self::XValue;
+
+    fn x_add(&mut self, lhs: &Self::XValue, rhs: &Self::XValue) -> Self::XValue;
+
+    fn x_sub(&mut self, lhs: &Self::XValue, rhs: &Self::XValue) -> Self::XValue;
 
     fn get_xreg(&mut self, reg: XRegister) -> Self::XValue;
 
@@ -42,8 +39,8 @@ pub trait Builder {
 
     fn branch(
         self,
-        comparison: CompareOp,
         lhs: &Self::XValue,
+        comparison: CompareOp,
         rhs: &Self::XValue,
         true_offset: XValue,
         false_offset: XValue,
@@ -58,7 +55,7 @@ fn build_add<B: Builder>(mut context: B, args: &RTypeArgs) -> B::Result {
     let rs1 = context.get_xreg(args.rs1);
     let rs2 = context.get_xreg(args.rs2);
 
-    let rd = rs1.add(&rs2);
+    let rd = context.x_add(&rs1, &rs2);
     context.put_xreg(args.rd, &rd);
 
     context.finish(4)
@@ -70,9 +67,9 @@ fn build_addi<B: Builder>(mut context: B, args: &ITypeArgs) -> B::Result {
     }
 
     let rs1 = context.get_xreg(args.rs1);
-    let rs2 = B::XValue::from(args.imm as u64);
+    let rs2 = context.x_const(args.imm as u64);
 
-    let rd = rs1.add(&rs2);
+    let rd = context.x_add(&rs1, &rs2);
     context.put_xreg(args.rd, &rd);
 
     context.finish(4)
@@ -86,7 +83,7 @@ fn build_sub<B: Builder>(mut context: B, args: &RTypeArgs) -> B::Result {
     let rs1 = context.get_xreg(args.rs1);
     let rs2 = context.get_xreg(args.rs2);
 
-    let rd = rs1.add(&rs2);
+    let rd = context.x_sub(&rs1, &rs2);
     context.put_xreg(args.rd, &rd);
 
     context.finish(4)
@@ -94,9 +91,9 @@ fn build_sub<B: Builder>(mut context: B, args: &RTypeArgs) -> B::Result {
 
 fn build_jalr<B: Builder>(mut context: B, args: &ITypeArgs) -> B::Result {
     let rs1 = context.get_xreg(args.rs1);
-    let rs2 = B::XValue::from(args.imm as u64);
+    let rs2 = context.x_const(args.imm as u64);
 
-    let pc = rs1.add(&rs2);
+    let pc = context.x_add(&rs1, &rs2);
     context.jump(&pc)
 }
 
@@ -104,7 +101,7 @@ fn build_bne<B: Builder>(mut context: B, args: &SBTypeArgs) -> B::Result {
     let rs1 = context.get_xreg(args.rs1);
     let rs2 = context.get_xreg(args.rs2);
 
-    context.branch(CompareOp::NotEqual, &rs1, &rs2, args.imm as u64, 4)
+    context.branch(&rs1, CompareOp::NotEqual, &rs2, args.imm as u64, 4)
 }
 
 #[cfg(test)]
