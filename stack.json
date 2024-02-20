@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "a6c765e5952d645dc3c80c82f357e848beef83ce",
-  "head": "a3879845f8e6d97b1ad136e23dcaff7c50dff797",
-  "applied": [
-    "eth-burn-execution",
-    "eth-store-burned"
-  ],
+  "prev": "8c5ab534363147971913e763b2be3bd4135bb92a",
+  "head": "66e0e6708d4f32ef4d2234e9d44bde0f418085fc",
+  "applied": [],
   "unapplied": [
+    "eth-burn-execution",
+    "eth-store-burned",
     "eth-raise-minimum-gas-price",
     "eth-inputs-regen",
     "evm-fast-paths",
