@@ -1,14 +1,15 @@
 {
   "version": 5,
-  "prev": "bb88f576c9fe747c548343bba3a782e1b7244d5d",
-  "head": "cebcf7954b09540e1032c2e29bd6fb97fe8c519f",
-  "applied": [],
+  "prev": "9cfc4c8a327df464939976bc7f50d072665bbcae",
+  "head": "3ac7af50479cba7ea1a72846f21e51edc1d05062",
+  "applied": [
+    "eth-burn-execution",
+    "eth-store-burned"
+  ],
   "unapplied": [
     "eth-pay-sequencer-da-fee",
     "eth-raise-minimum-gas-price",
     "eth-raise-da-fee",
-    "eth-burn-execution",
-    "eth-store-burned",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
@@ -20,7 +21,7 @@
   "hidden": [],
   "patches": {
     "eth-burn-execution": {
-      "oid": "3d8bd124f2190b23165883144c87a6ab7ff4f443"
+      "oid": "8dc59e496b85d0070b8eef20a67b1b124a21a2c7"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
@@ -38,7 +39,7 @@
       "oid": "acfeec079e28a32342254f6187ac356362d087f4"
     },
     "eth-store-burned": {
-      "oid": "a3879845f8e6d97b1ad136e23dcaff7c50dff797"
+      "oid": "3ac7af50479cba7ea1a72846f21e51edc1d05062"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
