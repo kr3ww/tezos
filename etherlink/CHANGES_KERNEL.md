@@ -22,6 +22,7 @@
 - Require a minimal number of L1 blocks to have been backed before a delayed transaction is considered overdue. (!11811)
 - Raise minimum base fee per gas to 0.05 gwei. (!12001)
 - Raise da fee to 4 mutez/byte. (!12101)
+- Da fee is sent to sequencer pool address. (!12113)
 
 ### Bug fixes
 
