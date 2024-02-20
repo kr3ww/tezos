@@ -142,15 +142,19 @@ module Inner = struct
 
   type commitment = Commitment.t
 
-  type shard_proof = Proof.t
+  type page_proof = Proof.t
 
   type commitment_proof = Commitment_proof.t
 
-  type page_proof = Proof.t
+  type shard_proof_fst_round = {quotient : Proof.t; remainder : Proof.t}
+  [@@deriving repr]
+
+  type shard_proof = {fst_round : shard_proof_fst_round; eval_proof : Proof.t}
+  [@@deriving repr]
 
   type page = bytes
 
-  type share = Scalar.t array
+  type share = Scalar.t array [@@deriving repr]
 
   type shard = {index : int; share : share}
 
@@ -165,7 +169,22 @@ module Inner = struct
 
     let share_encoding = array Scalar.encoding
 
-    let shard_proof_encoding = Proof.encoding
+    let shard_proof_encoding =
+      let to_encoding repr =
+        let of_string repr bs =
+          Stdlib.Result.map_error (fun (`Msg msg) -> msg)
+          @@ Repr.(unstage @@ of_bin_string repr) bs
+        in
+        let to_string repr e = Repr.(unstage @@ to_bin_string repr) e in
+        let data_encoding_of_repr repr =
+          Data_encoding.conv_with_guard
+            (to_string repr)
+            (of_string repr)
+            (Data_encoding.string' Hex)
+        in
+        data_encoding_of_repr repr
+      in
+      to_encoding shard_proof_t
 
     let shard_encoding =
       conv
@@ -932,13 +951,95 @@ module Inner = struct
     let p_length = Poly.degree polynomial + 1 in
     let p = Poly.to_dense_coefficients polynomial in
     Array.blit p 0 coefficients 0 p_length ;
-    Kate_amortized.multiple_multi_reveals
-      t.kate_amortized
-      ~preprocess:precomputation
-      ~coefficients
+    let quotients =
+      Kate_amortized.multiple_multi_reveals
+        t.kate_amortized
+        ~preprocess:precomputation
+        ~coefficients
+    in
+    let shards = shards_from_polynomial t polynomial in
+    let shards_array =
+      Seq.fold_left (fun acc elt -> elt :: acc) [] shards |> Array.of_list
+    in
+    (*Here we need to sort by index*)
+    Array.sort
+      (fun {index = shard_index_1; _} {index = shard_index_2; _} ->
+        shard_index_1 - shard_index_2)
+      shards_array ;
+    let quotients_shard = Array.combine quotients shards_array in
+    let domain = Domain.build t.shard_length in
+    let remainder_proofs =
+      Array.map
+        (fun {index = shard_index; share = evaluations} ->
+          let root =
+            Domain.get t.domain_erasure_encoded_polynomial_length shard_index
+          in
+          let remainder =
+            Kate_amortized.interpolation_poly ~root ~domain ~evaluations
+          in
+          ( Kzg.Polynomial_commitment.simple_commit
+              t.kate_amortized.srs_g1
+              remainder,
+            remainder ))
+        shards_array
+    in
+    let commitment =
+      Kzg.Polynomial_commitment.simple_commit t.kate_amortized.srs_g1 polynomial
+    in
+    let transcript =
+      Kzg.Utils.Transcript.expand
+        Commitment.t
+        commitment
+        Kzg.Utils.Transcript.empty
+    in
+    Array.map2
+      (fun (quotient, shard) (commit_remainder, remainder) ->
+        let fst_round = {quotient; remainder = commit_remainder} in
+        let transcript =
+          Kzg.Utils.Transcript.expand
+            shard_proof_fst_round_t
+            fst_round
+            transcript
+          |> Kzg.Utils.Transcript.expand share_t shard.share
+        in
+        let challenge_point, _transcript =
+          Kzg.Utils.Fr_generation.random_fr transcript
+        in
+        let eval = Poly.evaluate remainder challenge_point in
+        let eval_proof =
+          Kzg.Polynomial_commitment.simple_proof
+            t.kate_amortized.srs_g1
+            remainder
+            ~query:challenge_point
+            ~answer:eval
+        in
+        {fst_round; eval_proof})
+      quotients_shard
+      remainder_proofs
+
+  (*TODO: MB move somewhere else
+    This computes P(x) where P is the interpolation of
+    evals on shift*domain. Adapted from the second part of
+    https://hackmd.io/@vbuterin/barycentric_evaluation
+    Computes : (x^n - shift^n)/(N*shift^(n-1))*
+    sum_i evals.(i)*generator^i/(x - shift * generator^i)
+  *)
+  let baryentric_evaluation x evals generator shift =
+    let init = (Scalar.zero, Scalar.one) in
+    let f (acc, omega_i) eval_i =
+      let den = Scalar.(sub x (omega_i * shift)) in
+      (Scalar.(acc + (eval_i * omega_i / den)), Scalar.(omega_i * generator))
+    in
+    let sum, _ = Array.fold_left f init evals in
+    let n = Array.length evals in
+    let xn = Scalar.pow x (Z.of_int n) in
+    let shiftn = Scalar.pow shift (Z.of_int n) in
+    let xn_min_shiftn_div_n = Scalar.(sub xn shiftn / of_int n) in
+    let n_min_1 = n - 1 in
+    Scalar.(xn_min_shiftn_div_n / pow shift (Z.of_int n_min_1) * sum)
 
   let verify_shard (t : t) commitment {index = shard_index; share = evaluations}
-      proof =
+      ({fst_round = {quotient; remainder}; eval_proof} : shard_proof) =
     if shard_index < 0 || shard_index >= t.number_of_shards then
       Error
         (`Shard_index_out_of_range
@@ -957,17 +1058,173 @@ module Inner = struct
         let root =
           Domain.get t.domain_erasure_encoded_polynomial_length shard_index
         in
-        let domain = Domain.build t.shard_length in
+        let generator = Domain.primitive_root_of_unity t.shard_length in
         let srs_point = t.srs_verifier.shards in
+        let x_g2 = t.srs_verifier.shards_x in
+        let transcript =
+          Kzg.Utils.Transcript.expand
+            Commitment.t
+            commitment
+            Kzg.Utils.Transcript.empty
+        in
+        let transcript =
+          Kzg.Utils.Transcript.expand
+            shard_proof_fst_round_t
+            {quotient; remainder}
+            transcript
+          |> Kzg.Utils.Transcript.expand share_t evaluations
+        in
+        let challenge_point, transcript =
+          Kzg.Utils.Fr_generation.random_fr transcript
+        in
+
+        (*this alpha is not used by the prover so we can throw the transcript.
+               We could also use the OS RNG.*)
+        let batching_alpha, _transcript =
+          let transcript =
+            Kzg.Utils.Transcript.expand Proof.t eval_proof transcript
+          in
+          Kzg.Utils.Fr_generation.random_fr transcript
+        in
+        let pi_kzg = eval_proof in
+        let eval =
+          baryentric_evaluation challenge_point evaluations generator root
+        in
         if
-          Kate_amortized.verify
-            t.kate_amortized
+          Kate_amortized.verify_shard
             ~commitment
+            ~commitment_remainder:remainder
             ~srs_point
-            ~domain
+            ~domain_length:t.shard_length
             ~root
-            ~evaluations
-            ~proof
+            ~proof:quotient
+            ~pi_kzg
+            ~challenge_point
+            ~batching_alpha
+            ~eval
+            ~x_g2
+        then Ok ()
+        else Error `Invalid_shard
+
+  let verify_shard_multi (t : t) commitment shard_list
+      (proof_list : shard_proof list) =
+    let out_of_range_list =
+      List.filter
+        (fun shard -> shard.index < 0 || shard.index >= t.number_of_shards)
+        shard_list
+    in
+    let error_message =
+      String.concat
+        "\n"
+        (List.map
+           (fun shard ->
+             Printf.sprintf
+               "Shard index out of range: got index %d, expected index within \
+                range [%d, %d]."
+               shard.index
+               0
+               (t.number_of_shards - 1))
+           out_of_range_list)
+    in
+    if out_of_range_list != [] then
+      Error (`Shard_index_out_of_range error_message)
+    else
+      let length_mismatch_list =
+        let expected_shard_length = t.shard_length in
+
+        List.filter
+          (fun shard ->
+            let got_shard_length = Array.length shard.share in
+            expected_shard_length <> got_shard_length)
+          shard_list
+      in
+      if length_mismatch_list != [] then Error `Shard_length_mismatch
+      else
+        let root_list =
+          List.map
+            (fun shard ->
+              Domain.get t.domain_erasure_encoded_polynomial_length shard.index)
+            shard_list
+        in
+        let commitment_remainder_list, commitment_quotient_list =
+          List.map
+            (fun proof -> (proof.fst_round.remainder, proof.fst_round.quotient))
+            proof_list
+          |> List.split
+        in
+        let generator = Domain.primitive_root_of_unity t.shard_length in
+        let srs_point = t.srs_verifier.shards in
+        let x_g2 = t.srs_verifier.shards_x in
+        let transcript =
+          Kzg.Utils.Transcript.expand
+            Commitment.t
+            commitment
+            Kzg.Utils.Transcript.empty
+        in
+        let challenge_point_list =
+          List.map2
+            (fun proof shard ->
+              let transcript =
+                Kzg.Utils.Transcript.expand
+                  shard_proof_fst_round_t
+                  proof.fst_round
+                  transcript
+                |> Kzg.Utils.Transcript.expand share_t shard.share
+              in
+              Kzg.Utils.Fr_generation.random_fr transcript |> fst)
+            proof_list
+            shard_list
+        in
+        let transcript =
+          List.fold_left
+            (fun tr proof ->
+              Kzg.Utils.Transcript.expand
+                shard_proof_fst_round_t
+                proof.fst_round
+                tr)
+            Kzg.Utils.Transcript.empty
+            proof_list
+          |> fun tr ->
+          List.fold_left
+            (fun tr shard -> Kzg.Utils.Transcript.expand share_t shard.share tr)
+            tr
+            shard_list
+        in
+        (*this alpha is not used by the prover so we can throw the transcript.
+            We could also use the OS RNG.*)
+        let batching_alpha, _transcript =
+          let transcript =
+            List.fold_left
+              (fun tr proof ->
+                Kzg.Utils.Transcript.expand Proof.t proof.eval_proof tr)
+              transcript
+              proof_list
+          in
+          Kzg.Utils.Fr_generation.random_fr transcript
+        in
+        let evaluations_list = List.map (fun shard -> shard.share) shard_list in
+        let pi_kzg_list = List.map (fun proof -> proof.eval_proof) proof_list in
+        let eval_list =
+          List.map2
+            (fun evaluations (root, challenge_point) ->
+              baryentric_evaluation challenge_point evaluations generator root)
+            evaluations_list
+            (List.combine root_list challenge_point_list)
+        in
+
+        if
+          Kate_amortized.verify_shard_multi
+            ~commitment
+            ~commitment_remainder_list
+            ~srs_point
+            ~domain_length:t.shard_length
+            ~root_list
+            ~proof_list:commitment_quotient_list
+            ~pi_kzg_list
+            ~challenge_point_list
+            ~batching_alpha
+            ~eval_list
+            ~x_g2
         then Ok ()
         else Error `Invalid_shard
 
@@ -1026,7 +1283,7 @@ module Inner = struct
         let root = Domain.get t.domain_polynomial_length page_index in
         let srs_point = t.srs_verifier.pages in
         if
-          Kate_amortized.verify
+          Kate_amortized.verify_page
             t.kate_amortized
             ~commitment
             ~srs_point
@@ -1077,7 +1334,10 @@ module Internal_for_tests = struct
 
   let alter_page_proof (proof : page_proof) = Proof.alter_proof proof
 
-  let alter_shard_proof (proof : shard_proof) = Proof.alter_proof proof
+  let alter_shard_proof
+      ({fst_round = {quotient; remainder}; eval_proof} : shard_proof) =
+    let quotient = Proof.alter_proof quotient in
+    {fst_round = {quotient; remainder}; eval_proof}
 
   let alter_commitment_proof (proof : commitment_proof) =
     Commitment_proof.alter_proof proof
@@ -1093,7 +1353,12 @@ module Internal_for_tests = struct
 
   let dummy_page_proof ~state () = Proof.random ~state ()
 
-  let dummy_shard_proof ~state () = Proof.random ~state ()
+  let dummy_shard_proof ~state () =
+    {
+      fst_round =
+        {quotient = Proof.random ~state (); remainder = Proof.random ~state ()};
+      eval_proof = Proof.random ~state ();
+    }
 
   let make_dummy_shard ~state ~index ~length =
     {index; share = Array.init length (fun _ -> Scalar.(random ~state ()))}

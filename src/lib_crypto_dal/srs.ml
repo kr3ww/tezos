@@ -56,16 +56,22 @@ let read_srs ?len ~srs_g1_path ~srs_g2_path () =
   let*? srs_g2 = Srs_g2.of_bigstring srs_g2_bigstring ?len in
   return (srs_g1, srs_g2)
 
-type srs_verifier = {shards : G2.t; pages : G2.t; commitment : G2.t}
+type srs_verifier = {
+  shards : G2.t;
+  shards_x : G2.t;
+  pages : G2.t;
+  commitment : G2.t;
+}
 
 let max_verifier_srs_size = Srs_g1.size srs_g1
 
 let get_verifier_srs2_aux max_srs_size get_srs2 ~max_polynomial_length
     ~page_length_domain ~shard_length =
   let shards = get_srs2 shard_length in
+  let shards_x = get_srs2 1 in
   let pages = get_srs2 page_length_domain in
   let commitment = get_srs2 (max_srs_size - max_polynomial_length) in
-  {shards; pages; commitment}
+  {shards; shards_x; pages; commitment}
 
 let max_srs_size = max_srs_g1_size
 

@@ -1972,6 +1972,7 @@ let octez_crypto_dal =
     ~internal_name:"tezos_crypto_dal"
     ~path:"src/lib_crypto_dal"
     ~synopsis:"DAL cryptographic primitives"
+    ~preprocess:[pps ppx_repr]
     ~deps:
       [
         octez_stdlib |> open_;
@@ -1981,6 +1982,7 @@ let octez_crypto_dal =
         octez_bls12_381_polynomial;
         lwt_unix;
         octez_kzg;
+        repr;
       ]
 
 let _octez_crypto_dal_tests =

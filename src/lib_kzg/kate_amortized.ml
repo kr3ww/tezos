@@ -15,7 +15,9 @@ let preprocess_encoding : preprocess t =
   let open Data_encoding in
   tup2 Domain.encoding (array G1_carray.encoding)
 
-type shard_proof = G1.t
+type commitment = Commitment.t
+
+type proof = Commitment.t
 
 let commit t = Commitment.commit t.srs_g1
 
@@ -253,7 +255,7 @@ let preprocess_multiple_multi_reveals t =
 
    Implements the "Multiple multi-reveals" section above. *)
 let multiple_multi_reveals t ~preprocess:(domain, sj) ~coefficients :
-    shard_proof array =
+    proof array =
   (* [t.max_polynomial_length > l] where [l = t.shard_length]. *)
   assert (t.shard_length < t.max_polynomial_length) ;
   (* Step 2. *)
@@ -341,7 +343,133 @@ let interpolation_poly ~root ~domain ~evaluations =
    [l]-th root of unity
 
    Implements the "Multi-reveals" section above. *)
-let verify t ~commitment ~srs_point ~domain ~root ~evaluations ~proof =
+
+let verify_shard ~commitment ~commitment_remainder ~srs_point ~domain_length
+    ~root ~proof ~pi_kzg ~challenge_point ~batching_alpha ~eval ~x_g2 =
+  let open Bls12_381 in
+  (* Compute [w^{i * l}]. *)
+  let root_pow = Scalar.pow root (Z.of_int domain_length) in
+  (* Compute [τ^l]_2 - [w^{i * l}]_2). *)
+  let commit_srs_point_minus_root_pow =
+    G2.(add srs_point (negate (mul one root_pow)))
+  in
+  (* Compute [r_i(τ)]_1-c. *)
+  let diff_commits = G1.(add commitment (negate commitment_remainder)) in
+
+  (* Checks e(c-[r_i(τ)]_1, g_2) ?= e(π, [τ^l]_2 - [w^{i * l}]_2)
+     by checking
+     [0]_1 ?= -e(c-[r_i(τ)]_1, g_2) + e(π, [τ^l]_2 - [w^{i * l}]_2)
+            = e([r_i(τ)]_1-c, g_2) + e(π, [τ^l]_2 - [w^{i * l}]_2). *)
+  let kzg_part =
+    G1.(mul (add commitment_remainder (negate (mul one eval))) batching_alpha)
+  in
+  let left_t = G1.add diff_commits kzg_part in
+  let kzg_left_t = G1.mul pi_kzg batching_alpha in
+  let kzg_right_t = G2.(add x_g2 (negate (mul one challenge_point))) in
+
+  (* Compute [τ^l]_2 - [w^{i * l}]_2). *)
+  Pairing.pairing_check
+    [
+      (G1.negate left_t, G2.one);
+      (kzg_left_t, kzg_right_t);
+      (proof, commit_srs_point_minus_root_pow);
+    ]
+
+(*We check two identites for two lists:
+    commitment = proof_i*(x^l - root_i^l) + commitment_remainder_i (shard identity)
+    commitment_remainder_i - eval_i = pi_kzg_i * (X-challenge_point_i) (kzg identity)
+    We put everything on the right hand side.
+    let n = list.length proof_list
+    To batch the pairing we use alpha to generate 2*n pseudo random numbers.
+    We use the first half two check the shard identity, and the second for the kzg identity.
+    Denoting sum_i_1 when we sum on the alpha^i for i = 0 to n -1 and sum_i_2 for i=n to 2*n-1
+    We get a term to be paired with 1:
+    sum_i_1 [ - C  + commitment_remainder_i - root_i^l*proof_i]
+    + sum_i_2 [- commitment_remainder_i + eval_i - challenge_point_i * proof_kzg_i]
+    We get a term to be paired with X:
+    sum_i_2 pi_kzg_i
+    We get a term to be paired bith X^l:
+    sum_i_1 proof_i
+*)
+let verify_shard_multi ~commitment ~commitment_remainder_list ~srs_point
+    ~domain_length ~root_list ~proof_list ~pi_kzg_list ~challenge_point_list
+    ~batching_alpha ~eval_list ~x_g2 =
+  let open Bls12_381 in
+  (* Compute [r_i(τ)]_1-c. *)
+
+  (*Comppute a bunch of usefull aux variables*)
+  let n = List.length proof_list in
+  (*TODO optimize*)
+  let alpha_list_full =
+    List.init (2 * n) (fun i -> Scalar.pow batching_alpha (Z.of_int i))
+  in
+  let alpha_first_half =
+    List.filteri (fun i _ -> i < n) alpha_list_full |> Array.of_list
+  in
+  let alpha_snd_half =
+    List.filteri (fun i _ -> i >= n) alpha_list_full |> Array.of_list
+  in
+  let sum_alpha_i_first_half =
+    Array.fold_left Scalar.add Scalar.zero alpha_first_half
+  in
+
+  let array_one = Array.init n (fun _ -> G1.one) in
+
+  (*Compute the to be paired with one term*)
+  let batched_commitment =
+    G1.mul commitment sum_alpha_i_first_half |> G1.negate
+  in
+  let batched_remainders_fst_half =
+    G1.pippenger (commitment_remainder_list |> Array.of_list) alpha_first_half
+  in
+  let batched_remainders_snd_half =
+    G1.pippenger (commitment_remainder_list |> Array.of_list) alpha_snd_half
+    |> G1.negate
+  in
+  let batched_root_proof =
+    let root_pow =
+      Array.map
+        (fun root -> Scalar.pow root (Z.of_int domain_length))
+        (root_list |> Array.of_list)
+    in
+    let alpha_root_pow = Array.map2 Scalar.mul alpha_first_half root_pow in
+
+    G1.pippenger (Array.of_list proof_list) alpha_root_pow |> G1.negate
+  in
+  let batched_challenge_points =
+    let challenge_point_alpha =
+      Array.map2
+        Scalar.mul
+        alpha_snd_half
+        (challenge_point_list |> Array.of_list)
+    in
+    G1.pippenger (pi_kzg_list |> Array.of_list) challenge_point_alpha
+    |> G1.negate
+  in
+  let batched_eval =
+    let eval_alpha_list =
+      Array.map2 Scalar.mul alpha_snd_half (eval_list |> Array.of_list)
+    in
+    G1.pippenger array_one eval_alpha_list
+  in
+  let one_term =
+    G1.(
+      add batched_commitment batched_remainders_fst_half
+      |> add batched_remainders_snd_half
+      |> add batched_root_proof
+      |> add batched_challenge_points
+      |> add batched_eval)
+  in
+  (*Compute the term to be paired with X*)
+  let x_term = G1.(pippenger (pi_kzg_list |> Array.of_list) alpha_snd_half) in
+  (*Compute the term to be paired with X^l*)
+  let x_l_term =
+    G1.(pippenger (proof_list |> Array.of_list) alpha_first_half)
+  in
+  Pairing.pairing_check
+    [(one_term, G2.one); (x_term, x_g2); (x_l_term, srs_point)]
+
+let verify_page t ~commitment ~srs_point ~domain ~root ~evaluations ~proof =
   let open Bls12_381 in
   (* Compute r_i(x). *)
   let remainder = interpolation_poly ~root ~domain ~evaluations in
@@ -351,7 +479,7 @@ let verify t ~commitment ~srs_point ~domain ~root ~evaluations ~proof =
   let root_pow = Scalar.pow root (Z.of_int (Domain.length domain)) in
   (* Compute [τ^l]_2 - [w^{i * l}]_2). *)
   let commit_srs_point_minus_root_pow =
-    G2.(add srs_point (negate (mul (copy one) root_pow)))
+    G2.(add srs_point (negate (mul one root_pow)))
   in
   (* Compute [r_i(τ)]_1-c. *)
   let diff_commits = G1.(add commitment_remainder (negate commitment)) in
@@ -360,4 +488,4 @@ let verify t ~commitment ~srs_point ~domain ~root ~evaluations ~proof =
      [0]_1 ?= -e(c-[r_i(τ)]_1, g_2) + e(π, [τ^l]_2 - [w^{i * l}]_2)
             = e([r_i(τ)]_1-c, g_2) + e(π, [τ^l]_2 - [w^{i * l}]_2). *)
   Pairing.pairing_check
-    [(diff_commits, G2.(copy one)); (proof, commit_srs_point_minus_root_pow)]
+    [(diff_commits, G2.one); (proof, commit_srs_point_minus_root_pow)]
