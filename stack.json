@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "85f3a1f0524204d5c0b8c10253eec5e8d678e7c0",
-  "head": "1719aadc0e324a38eebcc481001600841fb63cc4",
+  "prev": "b17c1e35eed693915778fffe1204a1ef64382653",
+  "head": "daae1e56ee720115fb3892bac156dfb7c1796e7a",
   "applied": [
     "eth-pay-sequencer-da-fee"
   ],
@@ -23,7 +23,7 @@
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-pay-sequencer-da-fee": {
-      "oid": "1719aadc0e324a38eebcc481001600841fb63cc4"
+      "oid": "daae1e56ee720115fb3892bac156dfb7c1796e7a"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
