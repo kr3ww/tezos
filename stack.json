@@ -1,12 +1,13 @@
 {
   "version": 5,
-  "prev": "ce4f1d0f20ff1fe1097a21319c1cd1eef9655d21",
-  "head": "66e0e6708d4f32ef4d2234e9d44bde0f418085fc",
-  "applied": [],
+  "prev": "75fe408dfcfab41da91ad634808fbcbab62150af",
+  "head": "afb338693727ab9959dae0e26b22f0afde4e8e79",
+  "applied": [
+    "eth-raise-minimum-gas-price"
+  ],
   "unapplied": [
     "eth-burn-execution",
     "eth-store-burned",
-    "eth-raise-minimum-gas-price",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
@@ -27,7 +28,7 @@
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-raise-minimum-gas-price": {
-      "oid": "1226907c1d851c9e5536da8186a2f5084940770b"
+      "oid": "afb338693727ab9959dae0e26b22f0afde4e8e79"
     },
     "eth-store-burned": {
       "oid": "1bcbc38114fc6c7c5bdc007058447677347fe316"
