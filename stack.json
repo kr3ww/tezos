@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "8b9d85034e9e0c3dcb06fc579b484a8d47db89f6",
-  "head": "693ee1288016a407a07273c9e0bcb85ffc62f54c",
+  "prev": "c745ae3dae4b3ecdbc405909fd8a78473afcee5c",
+  "head": "d049a44d606848aaf5c4307660f02246370ed016",
   "applied": [
-    "eth-raise-minimum-gas-price",
-    "refresh-temp"
+    "eth-raise-minimum-gas-price"
   ],
   "unapplied": [
     "eth-burn-execution",
@@ -29,16 +28,13 @@
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-raise-minimum-gas-price": {
-      "oid": "5b3a0b2efe40328ddb34a524c3587ea73b1e98d7"
+      "oid": "d049a44d606848aaf5c4307660f02246370ed016"
     },
     "eth-store-burned": {
       "oid": "1bcbc38114fc6c7c5bdc007058447677347fe316"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "693ee1288016a407a07273c9e0bcb85ffc62f54c"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
