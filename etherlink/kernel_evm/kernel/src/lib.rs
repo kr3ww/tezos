@@ -19,10 +19,9 @@ use migration::MigrationStatus;
 use primitive_types::U256;
 use reveal_storage::{is_revealed_storage, reveal_storage};
 use storage::{
-    read_base_fee_per_gas, read_chain_id, read_da_fee,
-    read_kernel_version, read_last_info_per_level_timestamp,
-    read_last_info_per_level_timestamp_stats, read_minimum_base_fee_per_gas,
-    store_base_fee_per_gas, store_chain_id, store_da_fee,
+    read_base_fee_per_gas, read_chain_id, read_da_fee, read_kernel_version,
+    read_last_info_per_level_timestamp, read_last_info_per_level_timestamp_stats,
+    read_minimum_base_fee_per_gas, store_base_fee_per_gas, store_chain_id, store_da_fee,
     store_kernel_version, store_storage_version, STORAGE_VERSION, STORAGE_VERSION_PATH,
 };
 use tezos_ethereum::block::BlockFees;
@@ -539,7 +538,6 @@ mod tests {
         // Assert
         let expected = BlockFees::new(
             fees::MINIMUM_BASE_FEE_PER_GAS.into(),
-            U256::zero(),
             fees::DA_FEE_PER_BYTE.into(),
         );
 
@@ -563,11 +561,7 @@ mod tests {
         let base_fee = storage::read_base_fee_per_gas(&mut host);
 
         // Assert
-        let expected = BlockFees::new(
-            min_base_fee,
-            U256::zero(),
-            fees::DA_FEE_PER_BYTE.into(),
-        );
+        let expected = BlockFees::new(min_base_fee, fees::DA_FEE_PER_BYTE.into());
 
         assert!(result.is_ok());
         assert_eq!(expected, result.unwrap());
