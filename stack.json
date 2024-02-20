@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "54e1ca49febcc74c3d3f7f687ae20fa6d99b058b",
-  "head": "5bb8fd589cc8777f44c795b71acf3e0a5dcac06f",
-  "applied": [],
+  "prev": "85f3a1f0524204d5c0b8c10253eec5e8d678e7c0",
+  "head": "1719aadc0e324a38eebcc481001600841fb63cc4",
+  "applied": [
+    "eth-pay-sequencer-da-fee"
+  ],
   "unapplied": [
-    "eth-pay-sequencer-da-fee",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
@@ -22,7 +23,7 @@
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-pay-sequencer-da-fee": {
-      "oid": "da959f89600287133dfb537348ff48f791cb8e1b"
+      "oid": "1719aadc0e324a38eebcc481001600841fb63cc4"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
