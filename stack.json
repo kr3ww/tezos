@@ -1,13 +1,12 @@
 {
   "version": 5,
-  "prev": "de60c9f56976246d934d39f749d1535758aeaff2",
-  "head": "ef432b68e1f4c3327f3b3a23fb7f73e2630c4468",
-  "applied": [
+  "prev": "aa95cc0208bd4e8857320fd6110f4697c5e08a9e",
+  "head": "44934fd2b9b0f175b84845f10d73083e5712da9a",
+  "applied": [],
+  "unapplied": [
     "eth-raise-da-fee",
     "eth-burn-execution",
-    "eth-store-burned"
-  ],
-  "unapplied": [
+    "eth-store-burned",
     "eth-pay-sequencer-da-fee",
     "eth-inputs-regen",
     "evm-fast-paths",
