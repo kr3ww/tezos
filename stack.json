@@ -1,14 +1,15 @@
 {
   "version": 5,
-  "prev": "8b0f97be011c834dfd2a65159d6e69c1b3ff0e8c",
-  "head": "cebcf7954b09540e1032c2e29bd6fb97fe8c519f",
-  "applied": [],
+  "prev": "ba6347e3406212dc56d5b5b475335fe45f9d3d97",
+  "head": "53e357719b7c32d47d3a1b71d45b6a9d73c131b7",
+  "applied": [
+    "eth-raise-da-fee"
+  ],
   "unapplied": [
     "eth-burn-execution",
     "eth-store-burned",
     "eth-pay-sequencer-da-fee",
     "eth-raise-minimum-gas-price",
-    "eth-raise-da-fee",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
