@@ -1,12 +1,13 @@
 {
   "version": 5,
-  "prev": "4fcaa0b53f7a2152d95bd349909afa939da35223",
-  "head": "5bb8fd589cc8777f44c795b71acf3e0a5dcac06f",
-  "applied": [],
-  "unapplied": [
+  "prev": "40ead9a8f85a36abab6b239b545da4ba6ca398b6",
+  "head": "e3bd7ee406c0f658d1c0b64ecb2efcac2372c8ef",
+  "applied": [
     "eth-raise-da-fee",
     "eth-burn-execution",
-    "eth-store-burned",
+    "eth-store-burned"
+  ],
+  "unapplied": [
     "eth-pay-sequencer-da-fee",
     "eth-inputs-regen",
     "evm-fast-paths",
@@ -19,7 +20,7 @@
   "hidden": [],
   "patches": {
     "eth-burn-execution": {
-      "oid": "6cc4f14aee9b782b0a7b082c4d6b05a3538beb79"
+      "oid": "213b9878ebd5c5df2d3abbfaff2e80fa3ad3aa5f"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
@@ -31,10 +32,10 @@
       "oid": "da959f89600287133dfb537348ff48f791cb8e1b"
     },
     "eth-raise-da-fee": {
-      "oid": "f860ac1f325c73fd8eb6f249fab219d3ef3b370f"
+      "oid": "f90cd245b2021f88e1a32ba6c84640ab968a3711"
     },
     "eth-store-burned": {
-      "oid": "ef432b68e1f4c3327f3b3a23fb7f73e2630c4468"
+      "oid": "e3bd7ee406c0f658d1c0b64ecb2efcac2372c8ef"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
