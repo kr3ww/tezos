@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "9a4ce7ce87c425818054fd79cd3d2e9970599222",
-  "head": "cebcf7954b09540e1032c2e29bd6fb97fe8c519f",
-  "applied": [],
+  "prev": "341632aa4e15dea9673069ccdc10e3736fb490eb",
+  "head": "12560ebcc037e7ba6f7cff29f208181cfcc94dbb",
+  "applied": [
+    "eth-raise-minimum-gas-price"
+  ],
   "unapplied": [
-    "eth-raise-minimum-gas-price",
     "eth-raise-da-fee",
     "eth-burn-execution",
     "eth-store-burned",
@@ -31,7 +32,7 @@
       "oid": "6aedb35bf9b43564494f1f12afa7ad9f558cd3b4"
     },
     "eth-raise-minimum-gas-price": {
-      "oid": "799cc2cff8d024e0a579df5ffa1f62a090aee7f1"
+      "oid": "12560ebcc037e7ba6f7cff29f208181cfcc94dbb"
     },
     "eth-store-burned": {
       "oid": "a3879845f8e6d97b1ad136e23dcaff7c50dff797"
