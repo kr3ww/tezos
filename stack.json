@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "2992bb8ecea62f932a96a50f6d842b896741c1dd",
-  "head": "cc61f574f775a015659bfd63103a57f441293ff6",
-  "applied": [
-    "eth-raise-da-fee"
-  ],
+  "prev": "d9d52a42bcd424e9069f1c91d7bb353e768306f4",
+  "head": "cebcf7954b09540e1032c2e29bd6fb97fe8c519f",
+  "applied": [],
   "unapplied": [
+    "eth-raise-da-fee",
     "eth-burn-execution",
     "eth-store-burned",
     "eth-pay-sequencer-da-fee",
