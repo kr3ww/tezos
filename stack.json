@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "f13d463768fb32584fc33a31525b34179515955e",
-  "head": "f50d890d5456ab03af9b0a73b508e44be7beb9bf",
+  "prev": "332befa300f0dfc04f6f911f675ee3799e4a3012",
+  "head": "28f3d3270210a0b8808f3dde446f3e671b06dc18",
   "applied": [
-    "eth-pay-sequencer-da-fee",
-    "refresh-temp"
+    "eth-pay-sequencer-da-fee"
   ],
   "unapplied": [
     "eth-raise-minimum-gas-price",
@@ -31,7 +30,7 @@
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-pay-sequencer-da-fee": {
-      "oid": "f5cb99880097e4be8fc846ba5bf0af8ef27b2471"
+      "oid": "28f3d3270210a0b8808f3dde446f3e671b06dc18"
     },
     "eth-raise-da-fee": {
       "oid": "53e357719b7c32d47d3a1b71d45b6a9d73c131b7"
@@ -44,9 +43,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "f50d890d5456ab03af9b0a73b508e44be7beb9bf"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
