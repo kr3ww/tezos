@@ -1,13 +1,12 @@
 {
   "version": 5,
-  "prev": "b3c80ad2df6fa510bdbc3ecf2b67d39061975603",
-  "head": "b5fe0b4130523eb8ebd07f781a875973285cc1b8",
-  "applied": [
+  "prev": "8b0f97be011c834dfd2a65159d6e69c1b3ff0e8c",
+  "head": "cebcf7954b09540e1032c2e29bd6fb97fe8c519f",
+  "applied": [],
+  "unapplied": [
     "eth-burn-execution",
     "eth-store-burned",
-    "eth-pay-sequencer-da-fee"
-  ],
-  "unapplied": [
+    "eth-pay-sequencer-da-fee",
     "eth-raise-minimum-gas-price",
     "eth-raise-da-fee",
     "eth-inputs-regen",
