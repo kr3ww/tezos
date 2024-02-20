@@ -1,12 +1,13 @@
 {
   "version": 5,
-  "prev": "2dac7818a7e1cf751ec8cf48ea4eaab2ff1cdfce",
-  "head": "66e0e6708d4f32ef4d2234e9d44bde0f418085fc",
-  "applied": [],
+  "prev": "a6c765e5952d645dc3c80c82f357e848beef83ce",
+  "head": "a3879845f8e6d97b1ad136e23dcaff7c50dff797",
+  "applied": [
+    "eth-burn-execution",
+    "eth-store-burned"
+  ],
   "unapplied": [
     "eth-raise-minimum-gas-price",
-    "eth-burn-execution",
-    "eth-store-burned",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
@@ -18,7 +19,7 @@
   "hidden": [],
   "patches": {
     "eth-burn-execution": {
-      "oid": "3c60805382660f51630cc093784d04f894d5a714"
+      "oid": "3d8bd124f2190b23165883144c87a6ab7ff4f443"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
@@ -30,7 +31,7 @@
       "oid": "d049a44d606848aaf5c4307660f02246370ed016"
     },
     "eth-store-burned": {
-      "oid": "1bcbc38114fc6c7c5bdc007058447677347fe316"
+      "oid": "a3879845f8e6d97b1ad136e23dcaff7c50dff797"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
