@@ -1,6 +1,0 @@
-Bottom: af90fd6d5b33f186c2345ba88a645f9c8e56bb0a
-Top:    af90fd6d5b33f186c2345ba88a645f9c8e56bb0a
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-20 17:27:30 +0000
-
-RISC-V: Check that Cargo.lock files aren't changed in CI
