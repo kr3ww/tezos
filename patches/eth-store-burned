@@ -1,8 +1,0 @@
-Bottom: d5b67b47a230150ac45b5c261dc62924f882c397
-Top:    d5b67b47a230150ac45b5c261dc62924f882c397
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-02-20 16:58:20 +0000
-
-Kernel/EVM: track burned fees
-
-Each tx pays execution gas fees, which are burned. We track this amount explicitly.
