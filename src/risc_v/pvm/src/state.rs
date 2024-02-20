@@ -74,6 +74,6 @@ pub enum Status {
     /// Evaluating normally
     Eval,
 
-    /// Input has been requested
+    /// Input has been requested by the PVM
     Input,
 }
