@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "bb68a30822dfde3bb673e8a0864b3d76322f2dd7",
-  "head": "e68256309cf3c008e867bf5a00c944102c94a20b",
-  "applied": [
-    "eth-burn-execution",
-    "eth-store-burned"
-  ],
+  "prev": "17ae6dbe8e1d4d0f2998299fd1942e14112df273",
+  "head": "44934fd2b9b0f175b84845f10d73083e5712da9a",
+  "applied": [],
   "unapplied": [
+    "eth-burn-execution",
+    "eth-store-burned",
     "eth-pay-sequencer-da-fee",
     "eth-raise-da-fee",
     "eth-inputs-regen",
