@@ -1,8 +1,8 @@
 Bottom: a8164d9aced82a0c8f08930a2c51e9e280889310
 Top:    f2bc286e3550f8047ad420e85998fe0dff387491
 Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-02-20 15:49:59 +0000
+Date:   2024-02-20 15:50:23 +0000
 
 Kernel/EVM: track burned fees
 
-Each tx pays a flat fee, which gets burned. We track this explicitly.
+Each tx pays execution gas fees, which are burned. We track this amount explicitly.
