@@ -64,7 +64,7 @@ let of_gwei_string gwei =
   | [gwei] -> of_string (gwei ^ String.make shift '0')
   | [gwei; decimal] ->
       if String.length decimal > 9 then
-        Test.fail "Too many decimals for GWEI : %s" decimals
+        Test.fail "Too many decimals for GWEI : %s" decimal
       else
         let decimal =
           decimal ^ String.make (shift - String.length decimal) '0'
