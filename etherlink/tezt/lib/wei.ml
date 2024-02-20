@@ -63,8 +63,13 @@ let of_gwei_string gwei =
   match String.split_on_char '.' (String.trim gwei) with
   | [gwei] -> of_string (gwei ^ String.make shift '0')
   | [gwei; decimal] ->
-      let decimal = decimal ^ String.make (shift - String.length decimal) '0' in
-      Z.add (of_string gwei) (of_string decimal)
+      if String.length decimal > 9 then
+        Test.fail "Too many decimals for GWEI : %s" decimals
+      else
+        let decimal =
+          decimal ^ String.make (shift - String.length decimal) '0'
+        in
+        Z.add (of_string gwei) (of_string decimal)
   | _ -> Test.fail "Invalid GWEI amount: %s" gwei
 
 let ( + ) = Z.add
