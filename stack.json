@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "1d88340ab19867c7e523095862bea6fa01a643f0",
-  "head": "6ea7068b4850b1ace16d2166b18972fc540010ce",
+  "prev": "b45dbec4b56511dc9f2110367f3d1bad2b78e8c5",
+  "head": "e43f691005e9226f3f1c8817b32f1578ec2fd2e8",
   "applied": [
     "eth-burn-execution",
     "eth-store-burned",
@@ -30,7 +30,7 @@
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-pay-sequencer-da-fee": {
-      "oid": "6ea7068b4850b1ace16d2166b18972fc540010ce"
+      "oid": "e43f691005e9226f3f1c8817b32f1578ec2fd2e8"
     },
     "eth-raise-da-fee": {
       "oid": "53e357719b7c32d47d3a1b71d45b6a9d73c131b7"
