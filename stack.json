@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "b81ed8163272f3c0e1fa11d50c1dbe27ec934174",
-  "head": "44934fd2b9b0f175b84845f10d73083e5712da9a",
-  "applied": [],
+  "prev": "ee1d91458bca61b21c6e8b0bdeeae5bf8e1ede64",
+  "head": "da959f89600287133dfb537348ff48f791cb8e1b",
+  "applied": [
+    "eth-pay-sequencer-da-fee"
+  ],
   "unapplied": [
     "eth-raise-da-fee",
     "eth-burn-execution",
     "eth-store-burned",
-    "eth-pay-sequencer-da-fee",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
@@ -28,7 +29,7 @@
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-pay-sequencer-da-fee": {
-      "oid": "b5fe0b4130523eb8ebd07f781a875973285cc1b8"
+      "oid": "da959f89600287133dfb537348ff48f791cb8e1b"
     },
     "eth-raise-da-fee": {
       "oid": "cc61f574f775a015659bfd63103a57f441293ff6"
