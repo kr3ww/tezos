@@ -166,6 +166,11 @@ fn next_bip_from_blueprints<Host: Runtime>(
                 current_constants,
                 tick_counter.c,
             );
+            tezos_evm_logging::log!(
+                host,
+                tezos_evm_logging::Level::Debug,
+                "bip: {bip:?}"
+            );
             Ok(Some(bip))
         }
         None => Ok(None),
@@ -206,6 +211,7 @@ fn compute_bip<Host: KernelRuntime>(
             host.mark_for_reboot()?
         }
         ComputationResult::Finished => {
+            log!(host, Debug, "bip finished {block_in_progress:?}");
             *tick_counter = TickCounter::finalize(block_in_progress.estimated_ticks);
             let new_block = block_in_progress
                 .finalize_and_store(host)
