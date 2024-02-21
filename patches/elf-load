@@ -1,6 +1,6 @@
-Bottom: cd76cefa65106939b5e01b119b410159db47257e
-Top:    a2a965d53b042389af05d1727a943d1746bdae68
+Bottom: 561093f183fda3108d737f5487c4fa23470b806a
+Top:    78729dbfad451ff97f505d4f8ceed449394338ba
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-21 16:12:03 +0000
+Date:   2024-02-21 16:21:56 +0000
 
 RISC-V: Load ELF programs
