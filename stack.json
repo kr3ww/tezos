@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "0b99bcbc3eb7d92fd8bd614f1ae6d483dc98a734",
-  "head": "c5af91358217884cb378af22dbc186f9403aa250",
-  "applied": [
-    "eth-pay-sequencer-da-fee"
-  ],
+  "prev": "b7ec3dba8b52cb3f1e5a99351b792bfc27524dcd",
+  "head": "33b55275e9cb1660ded8df358be80d5d74e3b854",
+  "applied": [],
   "unapplied": [
+    "eth-pay-sequencer-da-fee",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
