@@ -603,19 +603,21 @@ module History = struct
       in
       List.fold_left_e (add_cell ~number_of_slots) (t, cache) slot_headers
 
-    let add_confirmed_slot_headers_no_cache =
-      let empty_cache = History_cache.empty ~capacity:0L in
-      fun t published_level ~number_of_slots slots ->
-        let open Result_syntax in
-        let+ cell, (_ : History_cache.t) =
-          add_confirmed_slot_headers
-            t
-            empty_cache
-            published_level
-            ~number_of_slots
-            slots
-        in
-        cell
+    let add_confirmed_slot_headers_no_cache t published_level ~number_of_slots
+        slots =
+      let open Result_syntax in
+      let empty_cache =
+        History_cache.empty ~capacity:(Int64.of_int number_of_slots)
+      in
+      let+ cell, (cache : History_cache.t) =
+        add_confirmed_slot_headers
+          t
+          empty_cache
+          published_level
+          ~number_of_slots
+          slots
+      in
+      (cell, History_cache.view cache |> History_cache.Map.bindings)
 
     (* Dal proofs section *)
 

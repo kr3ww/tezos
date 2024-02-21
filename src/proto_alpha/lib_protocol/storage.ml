@@ -2206,6 +2206,20 @@ module Dal = struct
 
           let encoding = Dal_slot_repr.History.encoding
         end)
+
+    module History_delta =
+      Make_single_data_storage (Registered) (Raw_context)
+        (struct
+          let name = ["slot_headers_history_delta"]
+        end)
+        (struct
+          module H = Dal_slot_repr.History
+
+          type t = (H.Pointer_hash.t * H.t) list
+
+          let encoding =
+            Data_encoding.(list (tup2 H.Pointer_hash.encoding H.encoding))
+        end)
   end
 end
 

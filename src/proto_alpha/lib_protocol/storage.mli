@@ -1030,6 +1030,12 @@ module Dal : sig
       Single_data_storage
         with type t := Raw_context.t
          and type value = Dal_slot_repr.History.t
+
+    module History_delta :
+      Single_data_storage
+        with type t := Raw_context.t
+         and type value =
+          (Dal_slot_repr.History.hash * Dal_slot_repr.History.t) list
   end
 end
 

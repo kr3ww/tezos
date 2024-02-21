@@ -70,8 +70,7 @@ struct
         [slot]
         ~number_of_slots:Parameters.dal_parameters.number_of_slots
     in
-
-    check_result result
+    result |> Result.map (fun (skip_list, _delta) -> skip_list) |> check_result
 
   (** This test attempts to add a slot on top of genesis cell zero which would
       break the ordering. In fact, confirmed slots' skip list is ordered by slots

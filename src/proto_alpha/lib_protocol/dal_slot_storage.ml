@@ -56,7 +56,7 @@ let update_skip_list ctxt ~confirmed_slot_headers ~level_attested
     ~number_of_slots =
   let open Lwt_result_syntax in
   let* slots_history = get_slot_headers_history ctxt in
-  let*? slots_history =
+  let*? slots_history, delta_cells =
     Dal_slot_repr.History.add_confirmed_slot_headers_no_cache
       ~number_of_slots
       slots_history
@@ -64,6 +64,7 @@ let update_skip_list ctxt ~confirmed_slot_headers ~level_attested
       confirmed_slot_headers
   in
   let*! ctxt = Storage.Dal.Slot.History.add ctxt slots_history in
+  let*! ctxt = Storage.Dal.Slot.History_delta.add ctxt delta_cells in
   return ctxt
 
 let finalize_pending_slot_headers ctxt ~number_of_slots =

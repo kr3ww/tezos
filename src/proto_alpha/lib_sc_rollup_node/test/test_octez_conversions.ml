@@ -262,7 +262,8 @@ let gen_slot_history =
         ~number_of_slots
         hist
         published_level
-        attested_slots)
+        attested_slots
+      |> Result.map (fun (hist, _delta_cells) -> hist))
     Dal.Slots_history.genesis
     l
   |> function

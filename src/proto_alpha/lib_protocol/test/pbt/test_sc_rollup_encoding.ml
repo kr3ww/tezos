@@ -197,7 +197,7 @@ let gen_dal_slots_history () =
             level
             slot_headers)
         |> function
-        | Ok history -> loop history llist
+        | Ok (history, _delta_cells) -> loop history llist
         | Error e ->
             return
             @@ Stdlib.failwith

@@ -2929,7 +2929,7 @@ module Dal : sig
       Raw_level.t ->
       number_of_slots:int ->
       Slot.Header.t list ->
-      t tzresult
+      (t * (hash * t) list) tzresult
 
     val add_confirmed_slot_headers :
       t ->

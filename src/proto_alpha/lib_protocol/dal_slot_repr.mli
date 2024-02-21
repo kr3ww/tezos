@@ -278,10 +278,15 @@ module History : sig
     Header.t list ->
     (t * History_cache.t) tzresult
 
-  (** Similiar to {!add_confirmed_slot_headers}, but no cache is provided or
-      updated. *)
+  (** Similar to {!add_confirmed_slot_headers}, but no cache is provided. However,
+    the list of successive intermediate cells of the skip list is returned
+    alongside their hashes. *)
   val add_confirmed_slot_headers_no_cache :
-    t -> Raw_level_repr.t -> number_of_slots:int -> Header.t list -> t tzresult
+    t ->
+    Raw_level_repr.t ->
+    number_of_slots:int ->
+    Header.t list ->
+    (t * (hash * t) list) tzresult
 
   (** [equal a b] returns true iff a is equal to b. *)
   val equal : t -> t -> bool
