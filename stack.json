@@ -1,10 +1,10 @@
 {
   "version": 5,
-  "prev": "434394bef669e3c9846d03101e615353df110abe",
-  "head": "04fec14c7475e5433a6ecd552f9944dd722ac518",
+  "prev": "76a15e538ce147820264ed86334b912cb838091c",
+  "head": "7cec7a15a50e61b53835e24260d98a6fd3af7ffa",
   "applied": [
     "pvm-ish",
-    "interp-elf"
+    "static-reset"
   ],
   "unapplied": [
     "code-gen",
@@ -15,14 +15,14 @@
     "code-gen": {
       "oid": "e8c01c335363d43e077893ab936ba0c26461fd41"
     },
-    "interp-elf": {
-      "oid": "04fec14c7475e5433a6ecd552f9944dd722ac518"
-    },
     "jstz-demo": {
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "pvm-ish": {
       "oid": "6494e52a71aabc489fe386c226a8d418f83723c6"
+    },
+    "static-reset": {
+      "oid": "7cec7a15a50e61b53835e24260d98a6fd3af7ffa"
     }
   }
 }
