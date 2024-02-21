@@ -58,7 +58,9 @@ end
 
 module KVS = Key_value_store
 
-module Make (X : ARG) : S = struct
+module Make (X : ARG) :
+  S with type value = X.value and type hash = X.hash and type level = X.level =
+struct
   type level = X.level
 
   type hash = X.hash
@@ -170,7 +172,6 @@ module Make (X : ARG) : S = struct
     |> KVS.write_values ~override:true hashes_store
 
   let find {values_store; hashes_store = _} hash =
-    let open Lwt_result_syntax in
     KVS.read_value values_store hash ()
 
   let remove {values_store; hashes_store} level =
