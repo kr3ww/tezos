@@ -1,0 +1,6 @@
+Bottom: db9647b4d34741446e5e6bdf91292e0c1cb675c7
+Top:    db9647b4d34741446e5e6bdf91292e0c1cb675c7
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-02-21 10:16:11 +0000
+
+Kernel/EVM: increase gas price in response to high load
