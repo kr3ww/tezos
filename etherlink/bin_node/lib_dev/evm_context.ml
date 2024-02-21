@@ -52,10 +52,10 @@ let commit ~number (ctxt : t) evm_state =
 let evm_state {context; _} = Irmin_context.PVMState.get context
 
 let execution_config ctxt =
-  Config.config
+  Evm_state.Config.config
     ~preimage_directory:ctxt.preimages
     ~kernel_debug:true
-    ~destination:ctxt.smart_rollup_address
+    ~rollup_address:ctxt.smart_rollup_address
     ()
 
 let execute ?wasm_entrypoint ctxt inbox =
