@@ -17,6 +17,43 @@ type t = {
   store : Store.t;
 }
 
+module Version = struct
+  type version = V0
+
+  let current = V0
+
+  let encoding =
+    let open Data_encoding in
+    union
+      [case ~title:"v0" (Tag 0) unit (function V0 -> Some ()) (fun () -> V0)]
+
+  let path data_dir = Filename.Infix.(data_dir // "version")
+
+  type error += Cannot_store_version
+
+  let set data_dir version =
+    let open Lwt_syntax in
+    let path = path data_dir in
+    let* res =
+      Lwt_utils_unix.with_open_out ~overwrite:true path (fun fd ->
+          let content = Data_encoding.Binary.to_string_exn encoding version in
+          Lwt_utils_unix.write_string fd content)
+    in
+    return (Result.map_error (fun _ -> [Cannot_store_version]) res)
+
+  let get data_dir =
+    let open Lwt_result_syntax in
+    let path = path data_dir in
+    let*! version_exists = Lwt_unix.file_exists path in
+    if version_exists then
+      let*! content = Lwt_utils_unix.read_file path in
+      let version = Data_encoding.Binary.of_string_exn encoding content in
+      return version
+    else
+      let* () = set data_dir current in
+      return current
+end
+
 let store_path ~data_dir = Filename.Infix.(data_dir // "store")
 
 let load ~data_dir index =
@@ -133,6 +170,7 @@ let apply_and_publish_blueprint (ctxt : t) (blueprint : Sequencer_blueprint.t) =
 
 let init ?kernel_path ~data_dir ~preimages ~smart_rollup_address () =
   let open Lwt_result_syntax in
+  let*! _version = Version.get data_dir in
   let* index =
     Irmin_context.load ~cache_size:100_000 Read_write (store_path ~data_dir)
   in
