@@ -1,13 +1,12 @@
 {
   "version": 5,
-  "prev": "54c2c9ea0a82b190fdb8cf6b75678ffa7ae4e73d",
-  "head": "53c3f09e81cfa5f5b74ce3621dc622d6d836b7ca",
-  "applied": [
+  "prev": "bcd3442dec566efd90f7673b61abe5701c68be14",
+  "head": "5bb8fd589cc8777f44c795b71acf3e0a5dcac06f",
+  "applied": [],
+  "unapplied": [
     "pvm-ish",
     "static-reset",
-    "elf-load"
-  ],
-  "unapplied": [
+    "elf-load",
     "code-gen",
     "jstz-demo"
   ],
