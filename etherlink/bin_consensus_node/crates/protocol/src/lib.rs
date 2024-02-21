@@ -72,9 +72,7 @@ pub fn protocol<S: StorageBackend, N: NetworkClient, CP: ConfigProvider>(
     let (tx_pre_blocks, rx_pre_blocks) = broadcast::channel(config.pre_blocks_bus_capacity);
 
     let state = ProtocolState::new(storage, tx_pre_blocks);
-
     let runner = ProtocolRunner::new(state.clone(), network, rx_mempool, rx_shutdown, config);
-
     let client = ProtocolClient::new(state, rx_pre_blocks, tx_mempool);
 
     (runner, client)

@@ -16,7 +16,6 @@ pub enum SmrMessage {}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncRequest {
     pub from_id: u64,
-    pub max_count: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

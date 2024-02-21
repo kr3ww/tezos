@@ -43,20 +43,27 @@ impl<S: StorageBackend, N: NetworkClient> ProtocolRunner<S, N> {
 
         let (tx_transactions, rx_transactions) =
             mpsc::channel(self.config.mempool_channel_capacity);
+
         let mut smr = StateMachineReplication {
             state: self.state.clone(),
             network: self
                 .network
                 .clone()
-                .subscribe(SmrMessage::topic(), 1024)?
-                .subscribe(SyncResponse::topic(), 1024)?,
+                .subscribe(SmrMessage::topic(), self.config.topic_queue_capacity)?
+                .subscribe(SyncResponse::topic(), self.config.topic_queue_capacity)?,
             rx_shutdown: self.rx_shutdown.resubscribe(),
             rx_transactions,
         };
         let smr_thread = tokio::task::spawn_blocking(move || smr.run());
 
-        let mut txn_batches = self.network.clone().subscribe(TxnBatch::topic(), 1024)?;
-        let mut sync_requests = self.network.clone().subscribe(SyncRequest::topic(), 1024)?;
+        let mut txn_batches = self
+            .network
+            .clone()
+            .subscribe(TxnBatch::topic(), self.config.topic_queue_capacity)?;
+        let mut sync_requests = self
+            .network
+            .clone()
+            .subscribe(SyncRequest::topic(), self.config.topic_queue_capacity)?;
 
         loop {
             tokio::select! {
@@ -73,7 +80,8 @@ impl<S: StorageBackend, N: NetworkClient> ProtocolRunner<S, N> {
                 },
                 Ok((peer, sync_req)) = sync_requests.recv::<SyncRequest>() => {
                     // TODO: consider running a separate sync server thread
-                    if let Ok(pre_blocks) = self.state.get_pre_blocks(sync_req.from_id, sync_req.max_count as usize) {
+                    // TODO: avoid deserialization/serialization rt
+                    if let Ok(pre_blocks) = self.state.get_pre_blocks(sync_req.from_id, self.config.max_sync_response_size) {
                         self.network.send(&peer, &SyncResponse { pre_blocks })?;
                     }
                 },
