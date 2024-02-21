@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "55756a29d0d73b53ff0e0e7d1b0a0b7de770a9b5",
-  "head": "6494e52a71aabc489fe386c226a8d418f83723c6",
+  "prev": "07fea1e3e45fcffb6547a3f880b4c11363d90984",
+  "head": "2398b2c258b9378031b4384a06bc135b9efec899",
   "applied": [
-    "pvm-ish"
+    "pvm-ish",
+    "interp-elf"
   ],
   "unapplied": [
     "code-gen",
@@ -13,6 +14,9 @@
   "patches": {
     "code-gen": {
       "oid": "e8c01c335363d43e077893ab936ba0c26461fd41"
+    },
+    "interp-elf": {
+      "oid": "2398b2c258b9378031b4384a06bc135b9efec899"
     },
     "jstz-demo": {
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
