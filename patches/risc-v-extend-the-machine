@@ -1,6 +1,8 @@
 Bottom: 4507af5d429c0c2092fce607fe8a86bc9d7a5e5d
-Top:    d5065ef5a14fe7644145c418ac9c1cd71c72b47b
+Top:    6faab0a3fc0a797e209e074fcd4201af91172ccd
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-21 16:21:55 +0000
+Date:   2024-02-21 16:23:00 +0000
 
 RISC-V: Extend the machine state with more PVM-like methods
+
+Refresh of elf-load
