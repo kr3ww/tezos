@@ -97,8 +97,9 @@ const ratio_target = 50/100;
 const ratio_radius =  2/100;
 
 // Denotes the minimal duration (in days) of a Tezos cycle.
-// Fixme. 16384 ?
-const delta = (16384 * 10) / 86400;     // 2.8444..
+// Fixme. We need to update the blogpost ?
+// (blocks_per_cycle * minimal_block_time) / seconds per day
+const delta = (24576 * minimal_block_time) / 86400;
 
 // Denotes the (absolute) distance between the staked funds ratio
 // and the interval [ratio_target − ratio_radius, ratio_target + ratio_radius].
@@ -108,8 +109,7 @@ const dist = (c) => Math.max(0, Math.abs(staked_ratio(c) - ratio_target) - ratio
 const compute_static = (c) => (1 / 1600) * (1 / staked_ratio(c) ** 2);
 
 // Compute dynamic ratio.
-// Later we will use an array to allow memoization for compute_dynamic.
-
+// Later we will use an array to allow memoization for the compute_dynamic function.
 const compute_dynamic = (c) => {
     if (c == ai_activation_cycle) { return 0 }
     else {
