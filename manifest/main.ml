@@ -6609,6 +6609,7 @@ let hash = Protocol.hash
             octez_dal_node_lib |> open_;
             client |> if_some |> open_;
             plugin |> if_some |> open_;
+            octez_layer2_store |> if_ N.(number >= 019) |> open_;
             embedded |> open_;
             layer2_utils |> if_some |> open_;
             main |> open_;

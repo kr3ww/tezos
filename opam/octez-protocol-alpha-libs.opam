@@ -25,10 +25,10 @@ depends: [
   "tezt" { >= "4.0.0" & < "5.0.0" }
   "octez-protocol-compiler"
   "tezos-dal-node-lib"
+  "octez-l2-libs"
   "tezos-dac-lib"
   "tezos-dac-client-lib"
   "octez-injector"
-  "octez-l2-libs"
   "octez-alcotezt" {with-test}
   "tezos-dac-node-lib" {with-test}
 ]

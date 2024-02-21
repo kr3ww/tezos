@@ -12,6 +12,7 @@
   tezos-dal-node-lib
   octez-protocol-alpha-libs.client
   octez-protocol-alpha-libs.plugin
+  octez-l2-libs.layer2_store
   tezos-protocol-alpha.embedded-protocol
   octez-protocol-alpha-libs.layer2-utils
   tezos-protocol-alpha.protocol)
@@ -27,6 +28,7 @@
   -open Tezos_dal_node_lib
   -open Tezos_client_alpha
   -open Tezos_protocol_plugin_alpha
+  -open Tezos_layer2_store
   -open Tezos_embedded_protocol_alpha
   -open Tezos_layer2_utils_alpha
   -open Tezos_protocol_alpha))
