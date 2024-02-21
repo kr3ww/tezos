@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="app.css" rel="stylesheet">
+  </head>
+  <body>
+    <div class="md:container md:mx-auto">
+      <hr/>
+      <div>
+        <canvas id="staked-chart"></canvas>
+      </div>
+      <div>
+        <canvas id="ai-curve"></canvas>
+      </div>
+      <div class="flex flex-col">
+        <div class="overflow-x-auto sm:-mx-6 lg:-mx-8">
+          <div class="inline-block min-w-full py-2 sm:px-6 lg:px-8">
+            <table class="w-full table-fixed">
+              <thead>
+                <tr>
+                  <th>ι</th>
+                  <th>target staked funds ratio</th>
+                  <th>target radius</th>
+                  <th>min. ratio</th>
+                  <th>max. ratio</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-k">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-col">
+        <div class="overflow-x-auto sm:-mx-6 lg:-mx-8">
+          <div class="inline-block min-w-full py-2 sm:px-6 lg:px-8">
+            <table class="w-full table-fixed">
+              <thead>
+                <tr>
+                  <th>cycle</th>
+                  <th>staked funds</th>
+                  <th>static rate</th>
+                  <th>distance</th>
+                  <th>dynamic rate</th>
+                  <th>adaptive issuance</th>
+                  <th>min. ratio</th>
+                  <th>max. ratio</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-dyn" class="content-center">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
