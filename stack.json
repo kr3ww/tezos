@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "198c0172f1be546f202e8464eb548d708679dc7b",
-  "head": "c0d87335ef128487a70a6854ad23901d52a5324b",
+  "prev": "bc27c74c649be3d1388ad81a40dd5cf3fe4e249e",
+  "head": "66ae478e1cb123eb8bc32d537331f6d2c4830989",
   "applied": [
     "pvm-ish",
-    "static-reset"
+    "static-reset",
+    "elf-load"
   ],
   "unapplied": [
     "code-gen",
@@ -14,6 +15,9 @@
   "patches": {
     "code-gen": {
       "oid": "e8c01c335363d43e077893ab936ba0c26461fd41"
+    },
+    "elf-load": {
+      "oid": "66ae478e1cb123eb8bc32d537331f6d2c4830989"
     },
     "jstz-demo": {
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
