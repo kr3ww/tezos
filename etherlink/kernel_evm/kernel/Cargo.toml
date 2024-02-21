@@ -21,6 +21,7 @@ anyhow.workspace = true
 
 primitive-types.workspace = true
 num-traits.workspace = true
+softfloat.workspace = true
 
 rlp.workspace = true
 hex.workspace = true
@@ -54,7 +55,7 @@ tezos-smart-rollup-mock.workspace = true
 tezos-smart-rollup-panic-hook.workspace = true
 
 [features]
-default = ["panic-hook"]
+default = ["panic-hook", "debug"]
 panic-hook = []
 debug = ["tezos-evm-logging/debug"]
 testing = ["proptest", "debug"]
