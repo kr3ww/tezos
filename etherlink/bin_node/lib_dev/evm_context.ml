@@ -18,14 +18,29 @@ type t = {
 }
 
 module Version = struct
-  type version = V0
+  type version = V0 | V1
 
   let current = V0
 
   let encoding =
     let open Data_encoding in
     union
-      [case ~title:"v0" (Tag 0) unit (function V0 -> Some ()) (fun () -> V0)]
+      [
+        case
+          ~title:"v0"
+          (Tag 0)
+          unit
+          (function V0 -> Some () | _ -> None)
+          (fun () -> V0);
+        case
+          ~title:"v1"
+          (Tag 1)
+          unit
+          (function V1 -> Some () | _ -> None)
+          (fun () -> V1);
+      ]
+
+  let to_int = function V0 -> 0 | V1 -> 1
 
   let path data_dir = Filename.Infix.(data_dir // "version")
 
@@ -168,9 +183,65 @@ let apply_and_publish_blueprint (ctxt : t) (blueprint : Sequencer_blueprint.t) =
   let* () = Blueprints_publisher.publish level blueprint.to_publish in
   return ctxt
 
+module Migration = struct
+  type metadata = {
+    checkpoint : Context_hash.t;
+    next_blueprint_number : Ethereum_types.quantity;
+    current_block_hash : Ethereum_types.block_hash;
+  }
+
+  let metadata_encoding =
+    let open Data_encoding in
+    conv
+      (fun {checkpoint; next_blueprint_number; current_block_hash} ->
+        (checkpoint, next_blueprint_number, current_block_hash))
+      (fun (checkpoint, next_blueprint_number, current_block_hash) ->
+        {checkpoint; next_blueprint_number; current_block_hash})
+      (obj3
+         (req "checkpoint" Context_hash.encoding)
+         (req "next_blueprint_number" Ethereum_types.quantity_encoding)
+         (req "current_block_hash" Ethereum_types.block_hash_encoding))
+end
+
+let migrate_if_needed ~data_dir version =
+  let open Lwt_result_syntax in
+  match version with
+  | Version.V0 ->
+      let open Filename.Infix in
+      let after = Version.V1 in
+      let*! () =
+        Events.migrating_data_dir
+          ~before:(Version.to_int version)
+          ~after:(Version.to_int after)
+      in
+      let metadata_path = data_dir // "metadata" in
+      let*! exists = Lwt_unix.file_exists metadata_path in
+      if exists then
+        let*! contents = Lwt_utils_unix.read_file metadata_path in
+        let json =
+          match Data_encoding.Json.from_string contents with
+          | Ok json -> json
+          | Error _ -> Stdlib.failwith "Cannot parse metadata file"
+        in
+        let metadata =
+          Data_encoding.Json.(destruct Migration.metadata_encoding json)
+        in
+        let current =
+          match metadata.Migration.next_blueprint_number with
+          | Qty x -> Ethereum_types.Qty Z.(pred x)
+        in
+        let* store = Store.init ~data_dir in
+        let* () =
+          Store.Context_hashes.store store current metadata.checkpoint
+        in
+        Version.set data_dir after
+      else return_unit
+  | V1 -> return_unit
+
 let init ?kernel_path ~data_dir ~preimages ~smart_rollup_address () =
   let open Lwt_result_syntax in
-  let*! _version = Version.get data_dir in
+  let* version = Version.get data_dir in
+  let* () = migrate_if_needed ~data_dir version in
   let* index =
     Irmin_context.load ~cache_size:100_000 Read_write (store_path ~data_dir)
   in

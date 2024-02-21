@@ -63,6 +63,15 @@ let event_callback_log =
     ("method", Data_encoding.string)
     ("body", Data_encoding.string)
 
+let migrating_data_dir =
+  Internal_event.Simple.declare_2
+    ~section
+    ~name:"migration_data_dir"
+    ~msg:"Migrating from {before} to {after}"
+    ~level:Notice
+    ("before", Data_encoding.int8)
+    ("after", Data_encoding.int8)
+
 let received_upgrade payload = emit received_upgrade payload
 
 let ignored_kernel_arg () = emit ignored_kernel_arg ()
@@ -75,3 +84,5 @@ let shutdown_rpc_server ~private_ =
 let shutdown_node ~exit_status = emit event_shutdown_node exit_status
 
 let callback_log ~uri ~meth ~body = emit event_callback_log (uri, meth, body)
+
+let migrating_data_dir ~before ~after = emit migrating_data_dir (before, after)

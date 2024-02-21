@@ -35,3 +35,7 @@ val shutdown_node : exit_status:int -> unit Lwt.t
 (** [callback_log ~uri ~meth ~body] is used as the debug event used as
     callback for resto to logs the requests. *)
 val callback_log : uri:string -> meth:string -> body:string -> unit Lwt.t
+
+(** [migrating_data_dir ~before ~after] advertises that the node is running
+    a data dir migration from [before] to [after]. *)
+val migrating_data_dir : before:int -> after:int -> unit Lwt.t
