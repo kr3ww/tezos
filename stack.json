@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "5b73d5541265b8c7ed3fcc1f97b27dd953e9fee3",
-  "head": "da4f42f9f5be314ad0d88b8c14a62848bc7c1a28",
+  "prev": "198c0172f1be546f202e8464eb548d708679dc7b",
+  "head": "c0d87335ef128487a70a6854ad23901d52a5324b",
   "applied": [
     "pvm-ish",
     "static-reset"
@@ -22,7 +22,7 @@
       "oid": "6494e52a71aabc489fe386c226a8d418f83723c6"
     },
     "static-reset": {
-      "oid": "da4f42f9f5be314ad0d88b8c14a62848bc7c1a28"
+      "oid": "c0d87335ef128487a70a6854ad23901d52a5324b"
     }
   }
 }
