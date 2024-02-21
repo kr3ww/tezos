@@ -39,6 +39,7 @@ const ai_activation_cycle = 0;
 
 // As defined in the next protocol.
 const minimal_block_time = 10;
+const blocks_per_cycle = 24576;
 
 // TBD. The initial supply at ai_activation_cycle. Should correspond to
 // https://gitlab.com/tezos/tezos/-/merge_requests/11996/diffs#f0fe2bdc157b1b877f016cbdc1330398675b8632_225_230
@@ -54,6 +55,12 @@ const issuance_ratio_initial_max = 5.5/100; // 5.5%
 
 const issuance_ratio_global_min = 0.25/100; // 0.25%
 const issuance_ratio_global_max = 10/100;   // 10%
+
+const total_supply = (c) => {
+    if (c == ai_activation_cycle) { return initial_supply; }
+    else {return (c * total_rewards + initial_supply) }
+};
+
 
 const kmin = (issuance_ratio_initial_min - issuance_ratio_global_min) / transition_period;
 
@@ -83,11 +90,6 @@ const maximum_ratio = (c) => {
     { return issuance_ratio_global_max }
 };
 
-const total_supply = (c) => {
-    if (c == ai_activation_cycle) { return initial_supply; }
-    else {return (c * total_rewards + total_supply(c - 1)) }
-};
-
 // Controls the speed at which the dynamic rate adjusts.
 const iota = 0.01;
 
@@ -96,9 +98,8 @@ const ratio_target = 50/100;
 const ratio_radius =  2/100;
 
 // Denotes the minimal duration (in days) of a Tezos cycle.
-// Fixme. We need to update the blogpost ?
-// (blocks_per_cycle * minimal_block_time) / seconds per day
-const delta = (24576 * minimal_block_time) / 86400;
+const seconds_per_day = 60 * 60 * 24; // 86400
+const delta = (blocks_per_cycle * minimal_block_time) / seconds_per_day;
 
 // Denotes the (absolute) distance between the staked funds ratio
 // and the interval [ratio_target − ratio_radius, ratio_target + ratio_radius].
