@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "80734f9423996b3ca8b5b0f15216421235461a3c",
-  "head": "5bb8fd589cc8777f44c795b71acf3e0a5dcac06f",
+  "prev": "fb597f8e6f18a751fb394816a514cabb237b2c9b",
+  "head": "33b55275e9cb1660ded8df358be80d5d74e3b854",
   "applied": [],
   "unapplied": [
     "eth-pay-sequencer-da-fee",
