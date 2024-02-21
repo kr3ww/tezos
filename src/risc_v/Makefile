@@ -40,7 +40,7 @@ endif
 	@find . -iname 'rust-toolchain*' -execdir rustup show active-toolchain \; 2>/dev/null
 
 .PHONY: test
-test:
+test: build
 	@cargo test --workspace
 	@make -C dummy_kernel test
 	@make -C jstz test
