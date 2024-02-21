@@ -38,9 +38,9 @@ impl<M: state_backend::Manager> Pvm<M> {
     }
 
     /// Reset the PVM state.
-    pub fn reset(&mut self, mode: machine_state::mode::Mode) {
+    pub fn reset(&mut self) {
         self.version.write(INITIAL_VERSION);
-        self.machine_state.reset(mode);
+        self.machine_state.reset();
     }
 
     /// Provide input. Returns `false` if the machine state is not in
