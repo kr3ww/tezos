@@ -95,8 +95,8 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     }
 
     /// Reset the machine state.
-    pub fn reset(&mut self, mode: mode::Mode, pc: Address) {
-        self.hart.reset(mode, pc);
+    pub fn reset(&mut self, mode: mode::Mode) {
+        self.hart.reset(mode, bus::start_of_main_memory::<ML>());
         self.bus.reset();
     }
 
@@ -183,12 +183,10 @@ mod tests {
 
     backend_test!(test_machine_state_reset, F, {
         mode::Mode::iter().for_each(|mode: mode::Mode| {
-            proptest::proptest!(|(pc: u64)| {
-                test_determinism::<F, MachineStateLayout<T1K>, _>(|space| {
-                    let mut hart: MachineState<T1K, ManagerFor<'_, F, MachineStateLayout<T1K>>> =
-                        MachineState::bind(space);
-                    hart.reset(mode, pc);
-                });
+            test_determinism::<F, MachineStateLayout<T1K>, _>(|space| {
+                let mut hart: MachineState<T1K, ManagerFor<'_, F, MachineStateLayout<T1K>>> =
+                    MachineState::bind(space);
+                hart.reset(mode);
             });
         });
     });
