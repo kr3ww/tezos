@@ -29,8 +29,7 @@ const vdf_tip = 1;
 
 // Total sum of all weights.
 const total_rewards =
-      attestation_rewards + fixed_baking_rewards + bonus_baking_rewards +
-      lb_subsidy + nonce_revelation + vdf_tip;
+      attestation_rewards + fixed_baking_rewards + bonus_baking_rewards + nonce_revelation + vdf_tip;
 
 // This sum is expected to be 21762.
 console.assert(total_rewards === 21762, "unexpected total reward sum of all weights.",);
@@ -145,6 +144,3 @@ const tip_vdf = (c) => 128 * tip_vdf_ratio * issuance_block(c);
 
 const tip_nr_ratio = nonce_revelation / total_rewards;
 const tip_nr = (c) => 128 * tip_vdf_ratio * issuance_block(c);
-
-const subsidy_lb_ratio = lb_subsidy / total_rewards;
-const subsidy_lb = (c) => subsidy_lb_ratio * issuance_block(c);
