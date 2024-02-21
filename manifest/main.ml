@@ -8463,7 +8463,8 @@ let evm_node_lib_dev =
         octez_context_encoding;
         octez_scoru_wasm;
         octez_scoru_wasm_helpers |> open_;
-        octez_scoru_wasm_debugger_lib |> open_;
+        Protocol.(client_exn alpha);
+        (* octez_scoru_wasm_debugger_lib |> open_; *)
         octez_layer2_store |> open_;
         octez_smart_rollup_lib |> open_;
       ]

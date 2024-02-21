@@ -7,12 +7,29 @@
 
 type t = Irmin_context.PVMState.value
 
+module Config : sig
+  type t = {
+    rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t;
+    preimage_directory : string;
+    dal_pages_directory : string;
+    kernel_debug : bool;
+  }
+
+  val config :
+    rollup_address:Tezos_crypto.Hashed.Smart_rollup_address.t ->
+    preimage_directory:string ->
+    ?dal_pages_directory:string ->
+    kernel_debug:bool ->
+    unit ->
+    t
+end
+
 (** [execute ~wasm_entrypoint ~config evm_state messages] executes the
     [wasm_entrypoint] function (default to [kernel_run]) with [messages] within
     the inbox of [evm_state]. *)
 val execute :
   ?wasm_entrypoint:string ->
-  config:Config.config ->
+  config:Config.t ->
   t ->
   [< `Input of string] list ->
   t tzresult Lwt.t
@@ -33,7 +50,7 @@ val inspect : t -> string -> bytes option Lwt.t
     within the inbox of [evm_state], and returns [input.insights_requests]. *)
 val execute_and_inspect :
   ?wasm_entrypoint:string ->
-  config:Config.config ->
+  config:Config.t ->
   input:Simulation.Encodings.simulate_input ->
   t ->
   bytes option list tzresult Lwt.t
@@ -53,7 +70,4 @@ type apply_result =
     top of [evm_state]. If the payload produces a block, the new updated EVM
     state is returned along with the new block’s height. *)
 val apply_blueprint :
-  config:Config.config ->
-  t ->
-  Blueprint_types.payload ->
-  apply_result tzresult Lwt.t
+  config:Config.t -> t -> Blueprint_types.payload -> apply_result tzresult Lwt.t
