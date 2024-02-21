@@ -137,7 +137,7 @@ pub fn store_read_slice<Host: Runtime, T: Path>(
 }
 
 /// Read a single unsigned 256 bit value from storage at the path given.
-fn read_u256(host: &impl Runtime, path: &OwnedPath) -> Result<U256, Error> {
+pub fn read_u256(host: &impl Runtime, path: &OwnedPath) -> Result<U256, Error> {
     let bytes = host.store_read(path, 0, WORD_SIZE)?;
     Ok(Wei::from_little_endian(&bytes))
 }
@@ -572,10 +572,16 @@ pub fn read_base_fee_per_gas<Host: Runtime>(host: &mut Host) -> Result<U256, Err
     read_u256(host, &EVM_BASE_FEE_PER_GAS.into())
 }
 
-pub fn read_minimum_base_fee_per_gas<Host: Runtime>(
-    host: &mut Host,
-) -> Result<U256, Error> {
+pub fn read_minimum_base_fee_per_gas<Host: Runtime>(host: &Host) -> Result<U256, Error> {
     read_u256(host, &EVM_MINIMUM_BASE_FEE_PER_GAS.into())
+}
+
+#[cfg(test)]
+pub fn store_minimum_base_fee_per_gas<Host: Runtime>(
+    host: &mut Host,
+    price: U256,
+) -> Result<(), Error> {
+    write_u256(host, &EVM_MINIMUM_BASE_FEE_PER_GAS.into(), price)
 }
 
 pub fn store_da_fee(

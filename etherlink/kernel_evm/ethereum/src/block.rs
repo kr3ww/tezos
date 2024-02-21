@@ -91,6 +91,10 @@ impl BlockConstants {
     pub const fn base_fee_per_gas(&self) -> U256 {
         self.block_fees.base_fee_per_gas
     }
+
+    pub fn set_base_fee_per_gas(&mut self, price: U256) {
+        self.block_fees.base_fee_per_gas = price
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
