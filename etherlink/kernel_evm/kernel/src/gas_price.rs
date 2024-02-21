@@ -1,0 +1,199 @@
+// SPDX-FileCopyrightText: 2024 TriliTech <contact@trili.tech>
+//
+// SPDX-License-Identifier: MIT
+
+//! Adjustments of the gas price (a.k.a `base_fee_per_gas`), in response to load.
+#![allow(unused)]
+
+use crate::block_in_progress::BlockInProgress;
+use crate::fees;
+use crate::storage::{
+    read_base_fee_per_gas, read_minimum_base_fee_per_gas, store_base_fee_per_gas,
+};
+
+use primitive_types::U256;
+use tezos_ethereum::block::{BlockConstants, BlockFees};
+use tezos_smart_rollup_encoding::timestamp::Timestamp;
+use tezos_smart_rollup_host::path::RefPath;
+use tezos_smart_rollup_host::runtime::Runtime;
+
+use std::mem::size_of;
+
+/// Load the current base fee per gas from storage.
+pub fn load_gas_price(host: &mut impl Runtime) -> Result<U256, crate::Error> {
+    let minimum_base_fee_per_gas = minimum_gas_price(host);
+
+    let base_fee_per_gas = match read_base_fee_per_gas(host) {
+        Ok(base_fee_per_gas) if base_fee_per_gas > minimum_base_fee_per_gas => {
+            base_fee_per_gas
+        }
+        _ => {
+            store_base_fee_per_gas(host, minimum_base_fee_per_gas)?;
+            minimum_base_fee_per_gas
+        }
+    };
+
+    Ok(base_fee_per_gas)
+}
+
+/// Register a completed block into the tick backlog
+pub fn register_block(
+    host: &mut impl Runtime,
+    bip: &BlockInProgress,
+) -> anyhow::Result<()> {
+    if bip.queue_length() > 0 {
+        anyhow::bail!("update_gas_price on non-empty block");
+    }
+
+    update_tick_backlog(host, bip.estimated_ticks, bip.timestamp)
+}
+
+pub fn store(
+    host: &mut impl Runtime,
+    gas_price: U256,
+    constants: &mut BlockConstants,
+) -> anyhow::Result<()> {
+    crate::storage::store_base_fee_per_gas(host, gas_price)?;
+    constants.set_base_fee_per_gas(gas_price);
+    println!("-- set gas price to: {gas_price:?}");
+    Ok(())
+}
+
+pub fn gas_price(host: &impl Runtime, timestamp: Timestamp) -> anyhow::Result<U256> {
+    println!("-- gas price at {timestamp:?}");
+    let timestamp = timestamp.as_u64();
+
+    let mut buff = [0; size_of::<u64>()];
+    let last_timestamp = if host
+        .store_read_slice(&LAST_TIMESTAMP_PATH, 0, buff.as_mut_slice())
+        .is_err()
+    {
+        u64::from_le_bytes(buff)
+    } else {
+        timestamp
+    };
+
+    let diff = timestamp
+        .saturating_sub(last_timestamp)
+        .saturating_mul(SPEED_LIMIT);
+
+    let backlog = crate::storage::read_u256(host, &TICK_BACKLOG_PATH.into())
+        .map(|b| b.as_u64())
+        .unwrap_or_default()
+        .saturating_sub(diff);
+    println!("-- diff {diff:?} backlog {backlog:?}");
+
+    Ok(price_from_tick_backlog(backlog, minimum_gas_price(host).as_u64()).into())
+}
+
+// actual ~34M, allow some overhead for less effecient ERC20 transfers.
+const ERC20_TICKS: u64 = 50_000_000;
+const SPEED_LIMIT: u64 = 50 * ERC20_TICKS;
+const TOLERANCE: u64 = 10 * SPEED_LIMIT;
+
+fn minimum_gas_price(host: &impl Runtime) -> U256 {
+    read_minimum_base_fee_per_gas(host)
+        .unwrap_or_else(|_| fees::MINIMUM_BASE_FEE_PER_GAS.into())
+}
+
+const TICK_BACKLOG_PATH: RefPath = RefPath::assert_from(b"/fees/backlog");
+const LAST_TIMESTAMP_PATH: RefPath = RefPath::assert_from(b"/fees/last_timestamp");
+
+fn update_tick_backlog(
+    host: &mut impl Runtime,
+    ticks_in_block: u64,
+    timestamp: Timestamp,
+) -> anyhow::Result<()> {
+    let timestamp = timestamp.as_u64();
+
+    let mut buff = [0; size_of::<u64>()];
+    let last_timestamp = if host
+        .store_read_slice(&LAST_TIMESTAMP_PATH, 0, buff.as_mut_slice())
+        .is_err()
+    {
+        u64::from_le_bytes(buff)
+    } else {
+        timestamp
+    };
+
+    let diff = if timestamp > last_timestamp {
+        host.store_write_all(&LAST_TIMESTAMP_PATH, timestamp.to_le_bytes().as_slice())?;
+
+        timestamp - last_timestamp
+    } else {
+        0
+    };
+
+    let backlog = crate::storage::read_u256(host, &TICK_BACKLOG_PATH.into())
+        .unwrap_or_else(|_| U256::zero());
+
+    let diff = U256::from(SPEED_LIMIT).saturating_mul(diff.into());
+    let backlog = backlog
+        .saturating_add(U256::from(ticks_in_block))
+        .saturating_sub(diff);
+
+    println!("-- tick backlog {backlog:?}");
+
+    crate::storage::write_u256(host, &TICK_BACKLOG_PATH.into(), backlog)?;
+
+    Ok(())
+}
+
+use softfloat::F64;
+const ALPHA: F64 = softfloat::f64!(0.000_000_000_007);
+
+fn price_from_tick_backlog(backlog: u64, minimum: u64) -> u64 {
+    if backlog <= TOLERANCE {
+        return minimum;
+    }
+
+    let backlog = backlog - TOLERANCE;
+    let backlog = u64_to_f64(backlog);
+    let term = ALPHA * backlog;
+    let factor = F64::exp(term);
+    let min = u64_to_f64(minimum);
+    let price = min * factor;
+    let price = f64_to_u64(price);
+
+    if price < minimum {
+        minimum
+    } else {
+        price
+    }
+}
+
+fn u64_to_f64(i: u64) -> F64 {
+    F64::from_bits(u64_to_f64_bits(i))
+}
+
+// compiler builtins
+fn u64_to_f64_bits(i: u64) -> u64 {
+    if i == 0 {
+        return 0;
+    }
+    let n = i.leading_zeros();
+    let a = (i << n) >> 11; // Significant bits, with bit 53 still in tact.
+    let b = (i << n) << 53; // Insignificant bits, only relevant for rounding.
+    let m = a + ((b - (b >> 63 & !a)) >> 63); // Add one when we need to round up. Break ties to even.
+    let e = 1085 - n as u64; // Exponent plus 1023, minus one.
+    (e << 52) + m // + not |, so the mantissa can overflow into the exponent.
+}
+
+fn f64_to_u64(f: F64) -> u64 {
+    let fbits = f.to_bits();
+    if fbits < 1023 << 52 {
+        // >= 0, < 1
+        0
+    } else if fbits < 1087 << 52 {
+        // >= 1, < max
+        let m = 1 << 63 | fbits << 11; // Mantissa and the implicit 1-bit.
+        let s = 1086 - (fbits >> 52); // Shift based on the exponent and bias.
+        m >> s
+    } else if fbits <= 2047 << 52 {
+        // >= max (incl. inf)
+        u64::MAX
+    } else {
+        // Negative or NaN
+        0
+    }
+}
