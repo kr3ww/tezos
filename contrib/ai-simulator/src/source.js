@@ -1,5 +1,9 @@
-import { tip_nr } from "./adaptive.js";
+const config = {
+    staked_ratio: c => 16.5/100
+};
 
-var r = tip_nr(10000);
+const simulation = require("./adaptive")(config);
+
+var r = simulation.adaptive(0);
 
 console.log(r);
