@@ -3,6 +3,7 @@
 (* Open Source License                                                       *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
 (* Copyright (c) 2023 Marigold <contact@marigold.dev>                        *)
+(* Copyright (c) 2024 Functori <contact@functori.com>                        *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -213,21 +214,6 @@ type transaction_log = {
   removed : bool option;
 }
 
-let transaction_log_body_from_rlp = function
-  | Rlp.List [List [Value address; List topics; Value data]; Value index] ->
-      ( decode_address address,
-        List.map
-          (function
-            | Rlp.Value bytes -> decode_hash bytes
-            | _ -> raise (Invalid_argument "Expected hash representing topic"))
-          topics,
-        decode_hex data,
-        decode_number index )
-  | _ ->
-      raise
-        (Invalid_argument
-           "Expected list of 2 elements representing an indexed log body")
-
 let transaction_log_encoding =
   let open Data_encoding in
   conv
@@ -298,78 +284,6 @@ type transaction_receipt = {
   status : quantity;
   contractAddress : address option;
 }
-
-let transaction_receipt_from_rlp block_hash bytes =
-  match Rlp.decode bytes with
-  | Ok
-      (Rlp.List
-        [
-          Value hash;
-          Value index;
-          Value block_number;
-          Value from;
-          Value to_;
-          Value cumulative_gas_used;
-          Value effective_gas_price;
-          Value gas_used;
-          Value contract_address;
-          List logs;
-          Value bloom;
-          Value type_;
-          Value status;
-        ]) ->
-      let hash = decode_hash hash in
-      let index = decode_number index in
-      let block_number = decode_number block_number in
-      let from = decode_address from in
-      let to_ = if to_ = Bytes.empty then None else Some (decode_address to_) in
-      let cumulative_gas_used = decode_number cumulative_gas_used in
-      let effective_gas_price = decode_number effective_gas_price in
-      let gas_used = decode_number gas_used in
-      let contract_address =
-        if contract_address = Bytes.empty then None
-        else Some (decode_address contract_address)
-      in
-      let logs_body = List.map transaction_log_body_from_rlp logs in
-      let logs_objects =
-        List.map
-          (fun (address, topics, data, logIndex) ->
-            {
-              address;
-              topics;
-              data;
-              blockHash = Some block_hash;
-              blockNumber = Some block_number;
-              transactionHash = Some hash;
-              transactionIndex = Some index;
-              logIndex = Some logIndex;
-              removed = Some false;
-            })
-          logs_body
-      in
-      let bloom = decode_hex bloom in
-      let type_ = decode_number type_ in
-      let status = decode_number status in
-      {
-        transactionHash = hash;
-        transactionIndex = index;
-        blockHash = block_hash;
-        blockNumber = block_number;
-        from;
-        to_;
-        cumulativeGasUsed = cumulative_gas_used;
-        effectiveGasPrice = effective_gas_price;
-        gasUsed = gas_used;
-        logs = logs_objects;
-        logsBloom = bloom;
-        type_;
-        status;
-        contractAddress = contract_address;
-      }
-  | _ ->
-      raise
-        (Invalid_argument
-           "Expected a RlpList of 13 elements in transaction receipt")
 
 let transaction_receipt_encoding =
   let open Data_encoding in
@@ -463,56 +377,6 @@ type transaction_object = {
   r : hash;
   s : hash;
 }
-
-let transaction_object_from_rlp block_hash bytes =
-  match Rlp.decode bytes with
-  | Ok
-      (Rlp.List
-        [
-          Value block_number;
-          Value from;
-          Value gas_used;
-          Value gas_price;
-          Value hash;
-          Value input;
-          Value nonce;
-          Value to_;
-          Value index;
-          Value value;
-          Value v;
-          Value r;
-          Value s;
-        ]) ->
-      let block_number = decode_number block_number in
-      let from = decode_address from in
-      let gas = decode_number gas_used in
-      let gas_price = decode_number gas_price in
-      let hash = decode_hash hash in
-      let input = decode_hash input in
-      let nonce = decode_number nonce in
-      let to_ = if to_ = Bytes.empty then None else Some (decode_address to_) in
-      let index = decode_number index in
-      let value = decode_number value in
-      let v = decode_number v in
-      let r = decode_hash r in
-      let s = decode_hash s in
-      {
-        blockHash = block_hash;
-        blockNumber = block_number;
-        from;
-        gas;
-        gasPrice = gas_price;
-        hash;
-        input;
-        nonce;
-        to_;
-        transactionIndex = index;
-        value;
-        v;
-        r;
-        s;
-      }
-  | _ -> raise (Invalid_argument "Expected a List of 13 elements")
 
 let transaction_object_encoding =
   let open Data_encoding in
@@ -646,97 +510,6 @@ let decode_option ~default decoder bytes =
   (if bytes = Bytes.empty then None else Some (decoder bytes))
   |> Option.value ~default
 
-let block_from_rlp bytes =
-  match Rlp.decode bytes with
-  | Ok
-      (Rlp.List
-        [
-          Value number;
-          Value hash;
-          Value parent_hash;
-          Value logsBloom;
-          Value transactionRoot;
-          Value stateRoot;
-          Value receiptRoot;
-          Value miner;
-          Value extraData;
-          Value gasLimit;
-          List transactions;
-          Value gasUsed;
-          Value timestamp;
-        ]) ->
-      let (Qty number) = decode_number number in
-      let hash = decode_block_hash hash in
-      let parent = decode_block_hash parent_hash in
-      let logsBloom =
-        decode_option ~default:(Hex (String.make 512 'a')) decode_hex logsBloom
-      in
-      (* Post merge: this field is now used for the "fee recipient". We don't
-         have that, potentially this could be the sequencer. *)
-      let miner =
-        decode_option
-          ~default:(Hex "0000000000000000000000000000000000000000")
-          decode_hex
-          miner
-      in
-      let transactionRoot =
-        decode_option
-          ~default:(Hash (Hex (String.make 64 'a')))
-          decode_hash
-          transactionRoot
-      in
-      let stateRoot =
-        decode_option
-          ~default:(Hash (Hex (String.make 64 'a')))
-          decode_hash
-          stateRoot
-      in
-      let receiptRoot =
-        decode_option
-          ~default:(Hash (Hex (String.make 64 'a')))
-          decode_hash
-          receiptRoot
-      in
-      let extraData = decode_option ~default:(Hex "") decode_hex extraData in
-      let gasLimit =
-        decode_option ~default:(Qty Z.zero) decode_number gasLimit
-      in
-      let transactions = TxHash (decode_list decode_hash transactions) in
-      let gasUsed = decode_number gasUsed in
-      let timestamp = decode_number timestamp in
-      {
-        number = Block_height number;
-        hash;
-        parent;
-        (* Post merge: always 0. *)
-        nonce = Hex "0000000000000000";
-        (* Post merge: uncles are always empty, therefore this is the "empty"
-           hash of these uncles. *)
-        sha3Uncles =
-          Hash
-            (Hex
-               "1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347");
-        logsBloom;
-        transactionRoot;
-        stateRoot;
-        receiptRoot;
-        miner;
-        (* Post merge: always zero. *)
-        difficulty = Qty Z.zero;
-        (* Post merge: sum of difficulty will always be zero because difficulty
-           has and will always be zero. *)
-        totalDifficulty = Qty Z.zero;
-        extraData;
-        size = Qty (Z.of_int (Bytes.length bytes));
-        gasLimit;
-        gasUsed;
-        timestamp;
-        transactions;
-        (* Post merge: always empty. *)
-        uncles = [];
-      }
-  | _ -> raise (Invalid_argument "Expected a List of 13 elements")
-
 let block_encoding =
   let open Data_encoding in
   conv
@@ -842,6 +615,280 @@ let block_encoding =
           (req "timestamp" quantity_encoding)
           (req "transactions" block_transactions_encoding)
           (req "uncles" (list hash_encoding))))
+
+module type Encoding = sig
+  val transaction_log_body_from_rlp :
+    Rlp.item -> address * hash trace * hex * quantity
+
+  val transaction_receipt_from_rlp : block_hash -> bytes -> transaction_receipt
+
+  val transaction_object_from_rlp : block_hash -> bytes -> transaction_object
+
+  val block_from_rlp : bytes -> block
+end
+
+module EncodingV0 : Encoding = struct
+  let transaction_log_body_from_rlp = function
+    | Rlp.List [List [Value address; List topics; Value data]; Value index] ->
+        ( decode_address address,
+          List.map
+            (function
+              | Rlp.Value bytes -> decode_hash bytes
+              | _ -> raise (Invalid_argument "Expected hash representing topic"))
+            topics,
+          decode_hex data,
+          decode_number index )
+    | _ ->
+        raise
+          (Invalid_argument
+             "Expected list of 2 elements representing an indexed log body")
+
+  let transaction_receipt_from_rlp block_hash bytes =
+    match Rlp.decode bytes with
+    | Ok
+        (Rlp.List
+          [
+            Value hash;
+            Value index;
+            Value block_number;
+            Value from;
+            Value to_;
+            Value cumulative_gas_used;
+            Value effective_gas_price;
+            Value gas_used;
+            Value contract_address;
+            List logs;
+            Value bloom;
+            Value type_;
+            Value status;
+          ]) ->
+        let hash = decode_hash hash in
+        let index = decode_number index in
+        let block_number = decode_number block_number in
+        let from = decode_address from in
+        let to_ =
+          if to_ = Bytes.empty then None else Some (decode_address to_)
+        in
+        let cumulative_gas_used = decode_number cumulative_gas_used in
+        let effective_gas_price = decode_number effective_gas_price in
+        let gas_used = decode_number gas_used in
+        let contract_address =
+          if contract_address = Bytes.empty then None
+          else Some (decode_address contract_address)
+        in
+        let logs_body = List.map transaction_log_body_from_rlp logs in
+        let logs_objects =
+          List.map
+            (fun (address, topics, data, logIndex) ->
+              {
+                address;
+                topics;
+                data;
+                blockHash = Some block_hash;
+                blockNumber = Some block_number;
+                transactionHash = Some hash;
+                transactionIndex = Some index;
+                logIndex = Some logIndex;
+                removed = Some false;
+              })
+            logs_body
+        in
+        let bloom = decode_hex bloom in
+        let type_ = decode_number type_ in
+        let status = decode_number status in
+        {
+          transactionHash = hash;
+          transactionIndex = index;
+          blockHash = block_hash;
+          blockNumber = block_number;
+          from;
+          to_;
+          cumulativeGasUsed = cumulative_gas_used;
+          effectiveGasPrice = effective_gas_price;
+          gasUsed = gas_used;
+          logs = logs_objects;
+          logsBloom = bloom;
+          type_;
+          status;
+          contractAddress = contract_address;
+        }
+    | _ -> raise (Invalid_argument "Expected a list of 13 elements")
+
+  let transaction_object_from_rlp block_hash bytes =
+    match Rlp.decode bytes with
+    | Ok
+        (Rlp.List
+          [
+            Value block_number;
+            Value from;
+            Value gas_used;
+            Value gas_price;
+            Value hash;
+            Value input;
+            Value nonce;
+            Value to_;
+            Value index;
+            Value value;
+            Value v;
+            Value r;
+            Value s;
+          ]) ->
+        let block_number = decode_number block_number in
+        let from = decode_address from in
+        let gas = decode_number gas_used in
+        let gas_price = decode_number gas_price in
+        let hash = decode_hash hash in
+        let input = decode_hash input in
+        let nonce = decode_number nonce in
+        let to_ =
+          if to_ = Bytes.empty then None else Some (decode_address to_)
+        in
+        let index = decode_number index in
+        let value = decode_number value in
+        let v = decode_number v in
+        let r = decode_hash r in
+        let s = decode_hash s in
+        {
+          blockHash = block_hash;
+          blockNumber = block_number;
+          from;
+          gas;
+          gasPrice = gas_price;
+          hash;
+          input;
+          nonce;
+          to_;
+          transactionIndex = index;
+          value;
+          v;
+          r;
+          s;
+        }
+    | _ -> raise (Invalid_argument "Expected a List of 13 elements")
+
+  let block_from_rlp block =
+    match Rlp.decode block with
+    | Ok
+        (Rlp.List
+          [
+            Value number;
+            Value hash;
+            Value parent_hash;
+            Value logsBloom;
+            Value transactionRoot;
+            Value stateRoot;
+            Value receiptRoot;
+            Value miner;
+            Value extraData;
+            Value gasLimit;
+            List transactions;
+            Value gasUsed;
+            Value timestamp;
+          ]) ->
+        let (Qty number) = decode_number number in
+        let hash = decode_block_hash hash in
+        let parent = decode_block_hash parent_hash in
+        let logsBloom =
+          decode_option
+            ~default:(Hex (String.make 512 'a'))
+            decode_hex
+            logsBloom
+        in
+        (* Post merge: this field is now used for the "fee recipient". We don't
+           have that, potentially this could be the sequencer. *)
+        let miner =
+          decode_option
+            ~default:(Hex "0000000000000000000000000000000000000000")
+            decode_hex
+            miner
+        in
+        let transactionRoot =
+          decode_option
+            ~default:(Hash (Hex (String.make 64 'a')))
+            decode_hash
+            transactionRoot
+        in
+        let stateRoot =
+          decode_option
+            ~default:(Hash (Hex (String.make 64 'a')))
+            decode_hash
+            stateRoot
+        in
+        let receiptRoot =
+          decode_option
+            ~default:(Hash (Hex (String.make 64 'a')))
+            decode_hash
+            receiptRoot
+        in
+        let extraData = decode_option ~default:(Hex "") decode_hex extraData in
+        let gasLimit =
+          decode_option ~default:(Qty Z.zero) decode_number gasLimit
+        in
+        let transactions = TxHash (decode_list decode_hash transactions) in
+        let gasUsed = decode_number gasUsed in
+        let timestamp = decode_number timestamp in
+        {
+          number = Block_height number;
+          hash;
+          parent;
+          (* Post merge: always 0. *)
+          nonce = Hex "0000000000000000";
+          (* Post merge: uncles are always empty, therefore this is the "empty"
+             hash of these uncles. *)
+          sha3Uncles =
+            Hash
+              (Hex
+                 "1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347");
+          logsBloom;
+          transactionRoot;
+          stateRoot;
+          receiptRoot;
+          miner;
+          (* Post merge: always zero. *)
+          difficulty = Qty Z.zero;
+          (* Post merge: sum of difficulty will always be zero because difficulty
+             has and will always be zero. *)
+          totalDifficulty = Qty Z.zero;
+          extraData;
+          size = Qty (Z.of_int (Bytes.length block));
+          gasLimit;
+          gasUsed;
+          timestamp;
+          transactions;
+          (* Post merge: always empty. *)
+          uncles = [];
+        }
+    | _ -> raise (Invalid_argument "Expected a List of 13 elements")
+end
+
+module EncodingV1 = EncodingV0
+
+let from_rlp bytes : (module Encoding) * bytes =
+  let version = Bytes.get bytes 0 in
+  let sub_bytes = Bytes.sub bytes 1 (Bytes.length bytes - 1) in
+
+  match Char.code version with
+  (* In V0 the three elements encoded with the version start with a list
+     greater than 55 bytes, so the first byte is between 0xf7 and 0xff *)
+  | v when v > 246 -> ((module EncodingV0), bytes)
+  (* The V1 start by the byte 0x01 *)
+  | 1 -> ((module EncodingV1), sub_bytes)
+  | _ ->
+      raise
+        (Invalid_argument
+           (Format.sprintf "Unsupported %C version of encoding" version))
+
+let block_from_rlp bytes =
+  let (module Encoding), bytes = from_rlp bytes in
+  Encoding.block_from_rlp bytes
+
+let transaction_object_from_rlp block_hash bytes =
+  let (module Encoding), bytes = from_rlp bytes in
+  Encoding.transaction_object_from_rlp block_hash bytes
+
+let transaction_receipt_from_rlp block_hash bytes =
+  let (module Encoding), bytes = from_rlp bytes in
+  Encoding.transaction_receipt_from_rlp block_hash bytes
 
 type transaction = {
   from : address;
