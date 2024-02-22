@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::machine_state::bus::{self, main_memory::MainMemoryLayout, Address};
-use std::{borrow::Cow, cmp, collections::BTreeMap, marker::PhantomData};
+use std::{borrow::Cow, collections::BTreeMap, marker::PhantomData};
 
 /// RISC-V program
 pub struct Program<'a, ML> {
@@ -33,61 +33,49 @@ impl<'a, ML> kernel_loader::Memory for Program<'a, ML> {
         // chunk potentially overlaps with the location we want to write.
         if let Some((&prev_paddr, prev_bytes)) = self.segments.range_mut(..paddr).last() {
             if (paddr as usize) < (prev_paddr as usize) + prev_bytes.len() {
-                // The if-block body applies to this scenario:
-                //
-                // prev_addr
-                // ˇ
-                // xxxxxxxxxxxxxxxxx <- prev_bytes
-                //          yyyyyyyy <- written to previous chunk
-                //          yyyyyyyyzzzzzzzzz <- bytes
-                //                  zzzzzzzzz <- new bytes
-                //          ^       ^
-                //          paddr   new paddr
-                //
-                // We write yyyyyyyy to the previous chunk, and then update
-                // `paddr` and `bytes` to refer to the remaining data.
-
-                // Mutable handle to the previous chunk
-                let prev_bytes = prev_bytes.to_mut();
-
-                // Offset into the previous chunk
-                let offset = (paddr - prev_paddr) as usize;
-
-                // Offset after the last byte to be written
-                let offset_after = cmp::min(offset + bytes.len(), prev_bytes.len());
-
-                // Copy from the new chunk to the previous chunk
-                let len_written = offset_after - offset;
-                prev_bytes[offset..offset_after].copy_from_slice(&bytes[..len_written]);
-
-                // Update `paddr` and `bytes` so we can continue correctly
-                paddr = prev_paddr + offset_after as u64;
-                bytes = &bytes[len_written..];
+                // If there is an overlap, we simple shrink the existing chunk.
+                // This eliminates the overlap on the left side given we would
+                // have overridden that section anyway.
+                prev_bytes.to_mut().resize((paddr - prev_paddr) as usize, 0);
             }
+        }
+
+        // If there is a chunk after [paddr] then we need to check if that
+        // chunk potentially overlaps with the location we want to write.
+        let paddr_after = paddr + bytes.len() as u64;
+        if let Some((&next_paddr, _)) = self.segments.range(paddr..paddr_after).next() {
+            let nonoverlapping_len = next_paddr - paddr;
+            let (nonoverlapping, overlapping) = bytes.split_at(nonoverlapping_len as usize);
+
+            if !nonoverlapping.is_empty() {
+                self.segments
+                    .insert(paddr, Cow::Owned(nonoverlapping.to_owned()));
+            }
+
+            // Continue with the new overlapping chunk that starts exactly at
+            // the boundary of the next chunk.
+            paddr = next_paddr;
+            bytes = overlapping;
         }
 
         if bytes.is_empty() {
             return Ok(());
         }
 
-        // If there is a chunk after [paddr] then we need to check if that
-        // chunk potentially overlaps with the location we want to write.
-        let paddr_after = paddr + bytes.len() as u64;
-        if let Some((&addr, data)) = self.segments.range_mut(paddr..paddr_after).next() {
-            let bytes_offset = (addr - paddr) as usize;
-            let to_write = std::cmp::min(bytes.len(), data.len() - bytes_offset);
+        // After this point we don't need to dissect `bytes` any further.
+        // This means there either is or isn't a chunk to be written to at the
+        // exact address `paddr` and no overlaps would occur.
 
-            // Write the chunk that overlaps.
-            data.to_mut().as_mut_slice()[..to_write]
-                .copy_from_slice(&bytes[bytes_offset..bytes_offset + to_write]);
+        if let Some(chunk) = self.segments.get_mut(&paddr) {
+            if chunk.len() >= bytes.len() {
+                // There is a chunk at this exact address, and it has space to
+                // be written to.
+                chunk.to_mut()[..bytes.len()].copy_from_slice(bytes);
+                return Ok(());
+            }
 
-            // Write the chunk before.
-            self.segments
-                .insert(paddr, Cow::Owned(bytes[..bytes_offset].to_owned()));
-
-            // Write the chunk after.
-            let leftover_offset = bytes_offset + to_write;
-            return self.write_bytes(paddr + leftover_offset as u64, &bytes[leftover_offset..]);
+            // We don't need an else case here because the code below deals with
+            // overriding the entire chunk already.
         }
 
         self.segments.insert(paddr, Cow::Owned(bytes.to_owned()));
