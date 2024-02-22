@@ -3120,8 +3120,8 @@ module Dal = struct
       let query = RPC_query.(seal @@ query ()) in
       RPC_service.get_service
         ~description:
-          "Returns the current head of then DAL skip list if DAL is enabled, \
-           or [None] otherwise."
+          "Returns the current head of the DAL skip list if DAL is enabled, or \
+           [None] otherwise."
         ~output
         ~query
         RPC_path.(path / "confirmed_slot_headers_history")
