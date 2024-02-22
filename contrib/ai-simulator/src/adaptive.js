@@ -68,7 +68,7 @@ const issuance_ratio_initial_max = 5.5 / 100; // 5.5%
 const issuance_ratio_global_min = 0.25 / 100; // 0.25%
 const issuance_ratio_global_max = 10 / 100; // 10%
 
-const consensus_rights_delay = 5;
+const consensus_rights_delay = 2;
 
 const kmin =
   (issuance_ratio_initial_min - issuance_ratio_global_min) / transition_period;
@@ -129,6 +129,32 @@ const tip_nr_ratio = nonce_revelation / total_rewards;
 
 module.exports = (config) => {
   return {
+    minimum_ratio: function (c) {
+      if (c <= ai_activation_cycle + initial_period) {
+        return issuance_ratio_initial_min;
+      } else if (
+        c <=
+        ai_activation_cycle + initial_period + transition_period
+      ) {
+        return transition_min(c);
+      } else {
+        return issuance_ratio_global_min;
+      }
+    },
+
+    maximum_ratio: function (c) {
+      if (c <= ai_activation_cycle + initial_period) {
+        return issuance_ratio_initial_max;
+      } else if (
+        c <=
+        ai_activation_cycle + initial_period + transition_period
+      ) {
+        return transition_max(c);
+      } else {
+        return issuance_ratio_global_max;
+      }
+    },
+
     // Denotes the (absolute) distance between the staked funds ratio
     // and the interval [ratio_target − ratio_radius, ratio_target + ratio_radius].
     dist: function (c) {
@@ -166,10 +192,10 @@ module.exports = (config) => {
       return r * total_supply(target_cycle);
     },
     tip_nr: function (c) {
-      return 128 * tip_nr_ratio * this.issuance_block(c);
+      return 192 * tip_nr_ratio * this.issuance_block(c);
     },
     tip_vdf: function (c) {
-      return 128 * tip_vdf_ratio * this.issuance_block(c);
+      return 192 * tip_vdf_ratio * this.issuance_block(c);
     },
     reward_attestation: function (c) {
       return attestation_baking_rewards_ratio * this.issuance_block(c);
