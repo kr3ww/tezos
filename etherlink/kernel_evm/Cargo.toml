@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
 # SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
-# SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
+# SPDX-FileCopyrightText: 2023-2024 Functori <contact@functori.com>
 # SPDX-FileCopyrightText: 2023 PK Lab <contact@pklab.io>
 #
 # SPDX-License-Identifier: MIT
@@ -29,6 +29,7 @@ hex-literal = "0.4.1"
 tezos_data_encoding = "0.5.2"
 const-decoder = { version = "0.3.0" }
 rlp = "0.5.2"
+bytes = "1.5.0"
 
 # ethereum VM
 evm = { version = "0.39.1", default-features = false }

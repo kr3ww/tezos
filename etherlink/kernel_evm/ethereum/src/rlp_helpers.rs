@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
 // SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
+// SPDX-FileCopyrightText: 2024 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
 
@@ -8,12 +9,32 @@
 use crate::transaction::{
     TransactionHash, TransactionStatus, TransactionType, TRANSACTION_HASH_SIZE,
 };
+use bytes::BytesMut;
 use primitive_types::{H160, H256, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpIterator, RlpStream};
 use tezos_smart_rollup_encoding::{public_key::PublicKey, timestamp::Timestamp};
 
+pub const RLP_VERSION: u8 = 1;
+
+pub fn rlp_to_bytes<T: Encodable>(item: &T) -> BytesMut {
+    let mut s = RlpStream::new();
+    s.append_raw(&[RLP_VERSION], 1);
+    item.rlp_append(&mut s);
+    s.out()
+}
+
 pub fn next<'a, 'v>(decoder: &mut RlpIterator<'a, 'v>) -> Result<Rlp<'a>, DecoderError> {
     decoder.next().ok_or(DecoderError::RlpIncorrectListLen)
+}
+
+pub fn check_rlp_version<'a>(rlp: &'a Rlp<'a>) -> Result<Rlp<'a>, DecoderError> {
+    let raw = rlp.as_raw();
+    let version = raw[0];
+
+    if RLP_VERSION != version {
+        return Err(DecoderError::Custom("RLP version not supported"));
+    }
+    Ok(Rlp::new(&raw[1..]))
 }
 
 pub fn check_list(decoder: &Rlp<'_>, length: usize) -> Result<(), DecoderError> {

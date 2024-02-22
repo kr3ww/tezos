@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2022-2024 TriliTech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
+// SPDX-FileCopyrightText: 2024 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
 
@@ -7,10 +8,12 @@ use crate::eth_gen::OwnedHash;
 use crate::helpers::{bytes_of_u256, hex_of_option};
 use crate::rlp_helpers::{
     append_option_explicit, append_timestamp, append_u256_le, append_u64_le,
-    decode_field, decode_field_h256, decode_field_u256_le, decode_field_u64_le,
-    decode_option_explicit, decode_timestamp, decode_transaction_hash_list, next,
+    check_rlp_version, decode_field, decode_field_h256, decode_field_u256_le,
+    decode_field_u64_le, decode_option_explicit, decode_timestamp,
+    decode_transaction_hash_list, next, rlp_to_bytes,
 };
 use crate::transaction::TransactionHash;
+use bytes::BytesMut;
 use ethbloom::Bloom;
 use primitive_types::{H160, H256, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
@@ -258,10 +261,15 @@ impl Encodable for L2Block {
         append_u256_le(s, &self.gas_used);
         append_timestamp(s, self.timestamp);
     }
+
+    fn rlp_bytes(&self) -> BytesMut {
+        rlp_to_bytes(self)
+    }
 }
 
 impl Decodable for L2Block {
     fn decode(decoder: &Rlp) -> Result<Self, DecoderError> {
+        let decoder = check_rlp_version(decoder)?;
         if decoder.is_list() {
             if Ok(13) == decoder.item_count() {
                 let mut it = decoder.iter();

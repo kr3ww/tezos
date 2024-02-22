@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
+// SPDX-FileCopyrightText: 2024 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
 
@@ -6,6 +7,7 @@ use crate::{
     rlp_helpers::*,
     tx_signature::{rlp_append_opt, rlp_decode_opt, TxSignature},
 };
+use bytes::BytesMut;
 use ethbloom::{Bloom, Input};
 use ethereum::Log;
 use primitive_types::{H160, U256};
@@ -159,6 +161,7 @@ impl TransactionReceipt {
 
 impl Decodable for TransactionReceipt {
     fn decode(decoder: &Rlp<'_>) -> Result<Self, DecoderError> {
+        let decoder = check_rlp_version(decoder)?;
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
@@ -224,6 +227,10 @@ impl Encodable for TransactionReceipt {
         stream.append::<u8>(&self.type_.into());
         stream.append::<u8>(&self.status.into());
     }
+
+    fn rlp_bytes(&self) -> BytesMut {
+        rlp_to_bytes(self)
+    }
 }
 
 impl TryFrom<&[u8]> for TransactionReceipt {
@@ -268,6 +275,7 @@ pub struct TransactionObject {
 
 impl Decodable for TransactionObject {
     fn decode(decoder: &Rlp<'_>) -> Result<Self, DecoderError> {
+        let decoder = check_rlp_version(decoder)?;
         if decoder.is_list() {
             if Ok(13) == decoder.item_count() {
                 let mut it = decoder.iter();
@@ -322,6 +330,10 @@ impl Encodable for TransactionObject {
         stream.append(&self.index);
         append_u256_le(stream, &self.value);
         rlp_append_opt(&self.signature, stream);
+    }
+
+    fn rlp_bytes(&self) -> BytesMut {
+        rlp_to_bytes(self)
     }
 }
 

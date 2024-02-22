@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
+# SPDX-FileCopyrightText: 2023-2024 Functori <contact@functori.com>
 #
 # SPDX-License-Identifier: MIT
 
@@ -21,7 +21,7 @@ tezos-smart-rollup-core.workspace = true
 hex.workspace = true
 hex-literal.workspace = true
 
-bytes = "1.5"
+bytes.workspace = true
 walkdir = "2.4"
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
