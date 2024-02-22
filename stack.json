@@ -1,10 +1,10 @@
 {
   "version": 5,
-  "prev": "55a2baa1c4c8b365fd0966c2f2b066b0b6e637e7",
+  "prev": "abf25583a4056c96648e08cc74900a032ec25111",
   "head": "80a579302109f994758176c0b7c3f801a7fd2d7d",
   "applied": [
     "static-reset",
-    "elf-program-load"
+    "elf-load"
   ],
   "unapplied": [
     "code-gen",
@@ -15,7 +15,7 @@
     "code-gen": {
       "oid": "e8c01c335363d43e077893ab936ba0c26461fd41"
     },
-    "elf-program-load": {
+    "elf-load": {
       "oid": "80a579302109f994758176c0b7c3f801a7fd2d7d"
     },
     "jstz-demo": {
