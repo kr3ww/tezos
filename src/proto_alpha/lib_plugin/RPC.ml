@@ -3115,13 +3115,13 @@ module Dal = struct
     RPC_path.(open_root / "context" / "dal")
 
   module S = struct
-    let dal_confirmed_slot_headers_history =
+    let confirmed_slot_headers_history =
       let output = Data_encoding.option Dal.Slots_history.encoding in
       let query = RPC_query.(seal @@ query ()) in
       RPC_service.get_service
         ~description:
-          "Returns the value of the DAL confirmed slots history skip list if \
-           DAL is enabled, or [None] otherwise."
+          "Returns the current head of then DAL skip list if DAL is enabled, \
+           or [None] otherwise."
         ~output
         ~query
         RPC_path.(path / "confirmed_slot_headers_history")
@@ -3144,11 +3144,11 @@ module Dal = struct
         RPC_path.(path / "shards")
   end
 
-  let register_dal_confirmed_slot_headers_history () =
+  let register_confirmed_slot_headers_history () =
     let open Lwt_result_syntax in
     Registration.register0
       ~chunked:false
-      S.dal_confirmed_slot_headers_history
+      S.confirmed_slot_headers_history
       (fun ctxt () () ->
         if (Constants.parametric ctxt).dal.feature_enable then
           let+ result = Dal_services.slot_headers_history ctxt in
@@ -3156,7 +3156,7 @@ module Dal = struct
         else return_none)
 
   let dal_confirmed_slots_history ctxt block =
-    RPC_context.make_call0 S.dal_confirmed_slot_headers_history ctxt block () ()
+    RPC_context.make_call0 S.confirmed_slot_headers_history ctxt block () ()
 
   let dal_shards ctxt block ?level () =
     RPC_context.make_call0 S.shards ctxt block level ()
@@ -3167,7 +3167,7 @@ module Dal = struct
     Dal_services.shards ctxt ~level
 
   let register () =
-    register_dal_confirmed_slot_headers_history () ;
+    register_confirmed_slot_headers_history () ;
     register_shards ()
 end
 
