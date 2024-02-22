@@ -243,11 +243,13 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
     ~typecheck_smart_rollup ~level ~timestamp ~predecessor =
   let open Lwt_result_syntax in
   let* previous_protocol, previous_proto_constants, ctxt =
+    Profiler.record_s "Raw_context.prepare_first_block" @@ fun () ->
     Raw_context.prepare_first_block ~level ~timestamp chain_id ctxt
   in
   let parametric = Raw_context.constants ctxt in
   let*! ctxt =
     let*! ctxt =
+      Profiler.record_s "Raw_context.Cache.set_cache_layout" @@ fun () ->
       Raw_context.Cache.set_cache_layout
         ctxt
         (Constants_repr.cache_layout parametric)
@@ -323,10 +325,15 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
                inbox migration message. see `sc_rollup_inbox_storage`. *)
         let*? level = Raw_level_repr.of_int32 level in
         let* ctxt =
+          Profiler.record_s "Storage.Tenderbake.First_level_of_protocol.update"
+          @@ fun () ->
           Storage.Tenderbake.First_level_of_protocol.update ctxt level
         in
         (* Migration of refutation games needs to be kept for each protocol. *)
         let* ctxt =
+          Profiler.record_s
+            "Sc_rollup_refutation_storage.migrate_clean_refutation_games"
+          @@ fun () ->
           Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
         in
         (* Adaptive Issuance-related migrations from Oxford to P. *)
@@ -335,31 +342,61 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
            Possible consequence: the slashing history could be inconsistent with
            the pending denunciations, i.e., there could be unstaked_frozen_deposits
            that are not slashed whereas unstake_requests are slashed. *)
-        let*! ctxt = Pending_denunciations_storage.clear ctxt in
-        let*! ctxt = migrate_already_denounced_from_Oxford ctxt in
-        let* ctxt = migrate_staking_balance_and_active_delegates_for_p ctxt in
-        let* ctxt = clean_frozen_deposits_for_p ctxt in
-        let*! ctxt = Raw_context.remove ctxt ["last_snapshot"] in
+        let*! ctxt =
+          Profiler.record_s "Pending_denunciations_storage.clear" @@ fun () ->
+          Pending_denunciations_storage.clear ctxt
+        in
+        let*! ctxt =
+          Profiler.record_s "migrate_already_denounced_from_Oxford" @@ fun () ->
+          migrate_already_denounced_from_Oxford ctxt
+        in
         let* ctxt =
+          Profiler.record_s "migrate_staking_balance_and_active_delegates_for_p"
+          @@ fun () -> migrate_staking_balance_and_active_delegates_for_p ctxt
+        in
+        let* ctxt =
+          Profiler.record_s "clean_frozen_deposits_for_p" @@ fun () ->
+          clean_frozen_deposits_for_p ctxt
+        in
+        let*! ctxt =
+          Profiler.record_s "Raw_context.remove last_snapshot" @@ fun () ->
+          Raw_context.remove ctxt ["last_snapshot"]
+        in
+        let* ctxt =
+          Profiler.record_s "cleanup_values_for_protocol_p" @@ fun () ->
           cleanup_values_for_protocol_p ctxt previous_proto_constants level
         in
         (* Update the percentage representation of the stored slashes *)
         let* ctxt =
+          Profiler.record_s
+            "Delegate_slashed_deposits_storage.update_slashing_storage_for_p"
+          @@ fun () ->
           Delegate_slashed_deposits_storage.update_slashing_storage_for_p ctxt
         in
-        let* ctxt = update_total_supply_for_p chain_id ctxt in
+        let* ctxt =
+          Profiler.record_s "update_total_supply_for_p" @@ fun () ->
+          update_total_supply_for_p chain_id ctxt
+        in
         return (ctxt, [])
   in
   let* ctxt =
+    Profiler.record_s "patch_script" @@ fun () ->
     List.fold_left_es patch_script ctxt Legacy_script_patches.addresses_to_patch
   in
-  let*? balance_updates = Receipt_repr.group_balance_updates balance_updates in
+  let*? balance_updates =
+    Profiler.record_f "Receipt_repr.groupd_balance_updates" @@ fun () ->
+    Receipt_repr.group_balance_updates balance_updates
+  in
   let*! ctxt =
+    Profiler.record_s "Storage.Pending_migration.Balance_updates.add"
+    @@ fun () ->
     Storage.Pending_migration.Balance_updates.add ctxt balance_updates
   in
   if Constants_storage.adaptive_issuance_force_activation ctxt then
     let ctxt = Raw_context.set_adaptive_issuance_enable ctxt in
     let* ctxt =
+      Profiler.record_s "Storage.Adaptive_issuance.Activation.update"
+      @@ fun () ->
       let current_cycle = (Level_storage.current ctxt).cycle in
       Storage.Adaptive_issuance.Activation.update ctxt (Some current_cycle)
     in
