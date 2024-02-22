@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "860dd3353787f89b18a905e328a16adfed18ab18",
-  "head": "26bd91e2e80931d434fb92aed50891e5ef087137",
-  "applied": [
-    "eth-exp-gas-pricing"
-  ],
+  "prev": "2b3793be8aafd93a3f4ead6bf78ead3c7879d72e",
+  "head": "33b55275e9cb1660ded8df358be80d5d74e3b854",
+  "applied": [],
   "unapplied": [
+    "eth-exp-gas-pricing",
     "eth-pay-sequencer-da-fee",
     "eth-inputs-regen",
     "evm-fast-paths",
