@@ -173,11 +173,15 @@ where
     Cursor<T>: Write + Seek,
 {
     fn write_bytes(&mut self, paddr: u64, bytes: &[u8]) -> Result<(), Error> {
-        self.seek(SeekFrom::Start(paddr))
-            .and_then(|_| self.write_all(bytes))
-            .map_err(|err| Error::Write {
-                msg: Some(err.to_string()),
-                addr: paddr,
-            })
+        // XXX: Use try-block when it becomes stable.
+        // https://doc.rust-lang.org/beta/unstable-book/language-features/try-blocks.html
+        (|| {
+            self.seek(SeekFrom::Start(paddr))?;
+            self.write_all(bytes)
+        })()
+        .map_err(|err| Error::Write {
+            msg: Some(err.to_string()),
+            addr: paddr,
+        })
     }
 }
