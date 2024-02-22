@@ -50,6 +50,8 @@ tezos-smart-rollup-storage.workspace = true
 rand = { workspace = true, optional = true }
 proptest = { workspace = true, optional = true }
 
+bzte = { git = "https://github.com/Silur/bzte" }
+
 [dev-dependencies]
 tezos-smart-rollup-mock.workspace = true
 tezos_data_encoding.workspace = true

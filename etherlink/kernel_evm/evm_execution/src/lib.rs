@@ -29,6 +29,7 @@ pub mod modexp;
 pub mod precompiles;
 pub mod storage;
 pub mod tick_model_opcodes;
+pub mod tpke_precompile;
 pub mod transaction;
 pub mod utilities;
 pub mod zk_precompiled;

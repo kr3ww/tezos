@@ -263,6 +263,8 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     match rlp::decode(bytes) {
         Err(e) => Ok(BlueprintValidity::DecoderError(e)),
         Ok(blueprint_with_hashes) => {
+            // TODO: Validate quorum certificate here
+
             // Validate parent hash
             if !valid_parent_hash(host, &blueprint_with_hashes) {
                 Ok(BlueprintValidity::InvalidParentHash)

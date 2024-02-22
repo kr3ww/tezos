@@ -53,6 +53,8 @@ proptest = { workspace = true, optional = true }
 tezos-smart-rollup-mock.workspace = true
 tezos-smart-rollup-panic-hook.workspace = true
 
+proptest.workspace = true
+
 [features]
 default = ["panic-hook"]
 panic-hook = []

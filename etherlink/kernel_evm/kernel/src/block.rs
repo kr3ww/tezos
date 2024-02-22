@@ -8,6 +8,7 @@
 use crate::apply::{apply_transaction, ExecutionInfo, ExecutionResult};
 use crate::blueprint_storage::{drop_head_blueprint, read_next_blueprint};
 use crate::error::Error;
+use crate::inbox::{Transaction, TransactionContent};
 use crate::indexable_storage::IndexableStorage;
 use crate::safe_storage::KernelRuntime;
 use crate::storage;
@@ -21,8 +22,10 @@ use block_in_progress::BlockInProgress;
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
 use evm_execution::precompiles;
 use evm_execution::precompiles::PrecompileBTreeMap;
-use primitive_types::{H256, U256};
+use evm_execution::tpke_precompile::{bytes_hash, TPKE_PRECOMPILE_ADDRESS};
+use primitive_types::{H160, H256, U256};
 use tezos_ethereum::block::BlockFees;
+use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_host::runtime::Runtime;
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
@@ -97,6 +100,19 @@ fn compute<Host: Runtime>(
                 object_info,
                 estimated_ticks_used,
             }) => {
+                // Try to extract TPKE precompile result
+                let tpke_res = if object_info.to
+                    == Some(H160::from_low_u64_be(TPKE_PRECOMPILE_ADDRESS))
+                {
+                    receipt_info
+                        .execution_outcome
+                        .as_ref()
+                        .map(|out| out.result.clone())
+                        .unwrap_or_default()
+                } else {
+                    None
+                };
+
                 block_in_progress.register_valid_transaction(
                     &transaction,
                     object_info,
@@ -110,6 +126,16 @@ fn compute<Host: Runtime>(
                     "Estimated ticks after tx: {}",
                     block_in_progress.estimated_ticks
                 );
+
+                // If TPKE precompile returns an unbundled tx push it to the queue front
+                if let Some(tx_bytes) = tpke_res {
+                    // It was encoded by us (the precompile), so decoding errors are not expected
+                    let tx = EthereumTransactionCommon::from_bytes(&tx_bytes).unwrap();
+                    block_in_progress.repush_tx(Transaction {
+                        tx_hash: bytes_hash(&tx_bytes).0,
+                        content: TransactionContent::Ethereum(tx),
+                    });
+                }
             }
 
             ExecutionResult::Retriable(_) => {
