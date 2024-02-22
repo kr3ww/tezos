@@ -150,7 +150,7 @@ module.exports = (config) => {
       } else {
         let s = Math.sign(ratio_target - config.staked_ratio(c));
         let d = s * iota * this.dist(c) * delta;
-        let res = d + compute_dynamic(c - 1);
+        let res = d + this.compute_dynamic(c - 1);
         return Math.clip(
           res,
           0,
