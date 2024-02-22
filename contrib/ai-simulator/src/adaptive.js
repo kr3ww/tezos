@@ -42,7 +42,7 @@ console.assert(
 const minimal_block_time = 10;
 const blocks_per_cycle = 24576;
 
-// TBD. The initial supply at ai_activation_cycle.
+// TBD. The initial supply.
 const initial_supply = 992_695_499;
 const initial_supply_cycle = 707;
 
