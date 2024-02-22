@@ -3126,6 +3126,24 @@ module Dal = struct
         ~query
         RPC_path.(path / "confirmed_slot_headers_history")
 
+    let confirmed_slot_headers_history_delta =
+      let output =
+        Data_encoding.(
+          list
+            (tup2
+               Dal.Slots_history.Pointer_hash.encoding
+               Dal.Slots_history.encoding))
+      in
+      let query = RPC_query.(seal @@ query ()) in
+      (* TODO: fixup to always have the cells of the same level *)
+      RPC_service.get_service
+        ~description:
+          "Returns the last internal skip list cells with their hash that lead \
+           to the current head."
+        ~output
+        ~query
+        RPC_path.(path / "confirmed_slot_headers_history_delta")
+
     let shards_query =
       RPC_query.(
         query (fun level -> level)
@@ -3155,8 +3173,26 @@ module Dal = struct
           Option.some result
         else return_none)
 
+  let register_confirmed_slot_headers_history_delta () =
+    let open Lwt_result_syntax in
+    Registration.register0
+      ~chunked:false
+      S.confirmed_slot_headers_history_delta
+      (fun ctxt () () ->
+        if (Constants.parametric ctxt).dal.feature_enable then
+          Dal_services.slot_headers_history_delta ctxt
+        else return [])
+
   let dal_confirmed_slots_history ctxt block =
     RPC_context.make_call0 S.confirmed_slot_headers_history ctxt block () ()
+
+  let dal_confirmed_slots_history_delta ctxt block =
+    RPC_context.make_call0
+      S.confirmed_slot_headers_history_delta
+      ctxt
+      block
+      ()
+      ()
 
   let dal_shards ctxt block ?level () =
     RPC_context.make_call0 S.shards ctxt block level ()
@@ -3168,6 +3204,7 @@ module Dal = struct
 
   let register () =
     register_confirmed_slot_headers_history () ;
+    register_confirmed_slot_headers_history_delta () ;
     register_shards ()
 end
 
