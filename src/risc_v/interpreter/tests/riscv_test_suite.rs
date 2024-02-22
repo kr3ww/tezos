@@ -8,6 +8,10 @@ use risc_v_interpreter::parser::instruction::Instr;
 use risc_v_interpreter::parser::parse_block;
 
 fn compute_offset(src: &str, dest: &str) -> i64 {
+    // LLVM objdump adds 0x to hexadecimal immediates
+    let src = src.strip_prefix("0x").unwrap_or(src);
+    let dest = dest.strip_prefix("0x").unwrap_or(dest);
+
     i64::from_str_radix(dest, 16).unwrap() - i64::from_str_radix(src, 16).unwrap()
 }
 
@@ -16,6 +20,9 @@ fn compute_offset(src: &str, dest: &str) -> i64 {
 /// prints the computed branching address, rather than the offset, which is what
 /// these instructions actually encode in their immediate field.
 fn transform_objdump_instr<'a>(address: &'a str, instr: &'a str, args: &'a str) -> String {
+    // LLVM objdump separates arguments with ', '. We need to clean that up.
+    let args = args.replace(", ", ",");
+
     let op = instr.trim();
     let args = args.split(' ').next().unwrap().trim();
     match op {
@@ -70,15 +77,25 @@ fn objdump(file_path: &str, disassembled: bool) -> Vec<(String, Instr, String)> 
         let Some((address, rest)) = line.split_once(':') else {
             continue;
         };
-        let Some((encoded, raw_objdump_instr)) = rest.trim().split_once(' ') else {
+        let Some((encoded, raw_objdump_instr)) = rest.trim().split_once("  ") else {
             continue;
         };
+
+        // LLVM objdump separates the instruction bytes with a space.
+        let encoded = if encoded.contains(' ') {
+            // LLVM displays the bytes in wrong order
+            let str: String = encoded.chars().rev().collect();
+            str.replace(' ', "")
+        } else {
+            encoded.to_owned()
+        };
+
         let raw_objdump_instr = raw_objdump_instr.trim();
         let (instr, args) = raw_objdump_instr
             .split_once('\t')
             .unwrap_or((raw_objdump_instr, ""));
         let address = address.trim();
-        let parsed_instr = parse_encoded(encoded);
+        let parsed_instr = parse_encoded(&encoded);
         let objdump_instr = transform_objdump_instr(address, instr, args);
         instructions.push((address.to_string(), parsed_instr, objdump_instr))
     }
