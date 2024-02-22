@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::machine_state::bus::{self, main_memory::MainMemoryLayout, Address};
-use std::{borrow::Cow, collections::BTreeMap, marker::PhantomData};
+use std::{borrow::Cow, cmp, collections::BTreeMap, marker::PhantomData};
 
 /// RISC-V program
 pub struct Program<'a, ML> {
@@ -20,27 +20,54 @@ pub struct Program<'a, ML> {
 }
 
 impl<'a, ML> kernel_loader::Memory for Program<'a, ML> {
-    fn write_bytes(&mut self, paddr: u64, bytes: &[u8]) -> Result<(), kernel_loader::Error> {
+    fn write_bytes(
+        &mut self,
+        mut paddr: u64,
+        mut bytes: &[u8],
+    ) -> Result<(), kernel_loader::Error> {
         if bytes.is_empty() {
             return Ok(());
         }
 
         // If there is a chunk before [paddr] then we need to check if that
         // chunk potentially overlaps with the location we want to write.
-        if let Some((&addr, data)) = self.segments.range_mut(..paddr).last() {
-            if (paddr as usize) < (addr as usize) + data.len() {
-                let data_mut = data.to_mut();
-                let offset = (paddr - addr) as usize;
-                let offset_after = offset + bytes.len();
+        if let Some((&prev_paddr, prev_bytes)) = self.segments.range_mut(..paddr).last() {
+            if (paddr as usize) < (prev_paddr as usize) + prev_bytes.len() {
+                // The if-block body applies to this scenario:
+                //
+                // prev_addr
+                // ˇ
+                // xxxxxxxxxxxxxxxxx <- prev_bytes
+                //          yyyyyyyy <- written to previous chunk
+                //          yyyyyyyyzzzzzzzzz <- bytes
+                //                  zzzzzzzzz <- new bytes
+                //          ^       ^
+                //          paddr   new paddr
+                //
+                // We write yyyyyyyy to the previous chunk, and then update
+                // `paddr` and `bytes` to refer to the remaining data.
 
-                // Extend the chunk's size if needed.
-                if offset_after > data_mut.len() {
-                    data_mut.resize(offset_after, 0);
-                }
+                // Mutable handle to the previous chunk
+                let prev_bytes = prev_bytes.to_mut();
 
-                data_mut[offset..offset_after].copy_from_slice(bytes);
-                return Ok(());
+                // Offset into the previous chunk
+                let offset = (paddr - prev_paddr) as usize;
+
+                // Offset after the last byte to be written
+                let offset_after = cmp::min(offset + bytes.len(), prev_bytes.len());
+
+                // Copy from the new chunk to the previous chunk
+                let len_written = offset_after - offset;
+                prev_bytes[offset..offset_after].copy_from_slice(&bytes[..len_written]);
+
+                // Update `paddr` and `bytes` so we can continue correctly
+                paddr = prev_paddr + offset_after as u64;
+                bytes = &bytes[len_written..];
             }
+        }
+
+        if bytes.is_empty() {
+            return Ok(());
         }
 
         // If there is a chunk after [paddr] then we need to check if that
