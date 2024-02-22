@@ -34,3 +34,10 @@ val shards :
 
 val slot_headers_history :
   Alpha_context.t -> Alpha_context.Dal.Slots_history.t tzresult Lwt.t
+
+val slot_headers_history_delta :
+  Alpha_context.t ->
+  (Alpha_context.Dal.Slots_history.hash * Alpha_context.Dal.Slots_history.t)
+  list
+  tzresult
+  Lwt.t

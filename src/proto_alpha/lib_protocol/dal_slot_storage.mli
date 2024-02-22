@@ -72,3 +72,9 @@ val finalize_pending_slot_headers :
    in [ctxt], or Slots_history.genesis if no value is stored yet. *)
 val get_slot_headers_history :
   Raw_context.t -> Dal_slot_repr.History.t tzresult Lwt.t
+
+(** [get_slot_headers_history_delta ctxt] returns the last succesive cells of the skip list
+that lead to the head returned by {!get_slot_headers_history}. *)
+val get_slot_headers_history_delta :
+  Raw_context.t ->
+  (Dal_slot_repr.History.hash * Dal_slot_repr.History.t) list tzresult Lwt.t

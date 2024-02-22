@@ -52,6 +52,11 @@ let get_slot_headers_history ctxt =
   | None -> Dal_slot_repr.History.genesis
   | Some slots_history -> slots_history
 
+let get_slot_headers_history_delta ctxt =
+  let open Lwt_result_syntax in
+  let+ slots_history_delta = Storage.Dal.Slot.History_delta.find ctxt in
+  match slots_history_delta with None -> [] | Some delta -> delta
+
 let update_skip_list ctxt ~confirmed_slot_headers ~level_attested
     ~number_of_slots =
   let open Lwt_result_syntax in

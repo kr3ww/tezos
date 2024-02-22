@@ -24,6 +24,7 @@
 (*****************************************************************************)
 
 open Alpha_context
+open Dal
 
 let assert_dal_feature_enabled ctxt =
   let open Constants in
@@ -34,7 +35,7 @@ let assert_dal_feature_enabled ctxt =
 
 let shards ctxt ~level =
   let open Lwt_result_syntax in
-  let open Dal.Attestation in
+  let open Attestation in
   let*? () = assert_dal_feature_enabled ctxt in
   let level = Level.from_raw ctxt level in
   (* We do not cache this committee. This function being used by RPCs
@@ -42,5 +43,6 @@ let shards ctxt ~level =
   let+ committee = Dal_apply.compute_committee ctxt level in
   Signature.Public_key_hash.Map.bindings committee.pkh_to_shards
 
-let slot_headers_history =
-  Alpha_context.Dal.Slots_storage.get_slot_headers_history
+let slot_headers_history = Slots_storage.get_slot_headers_history
+
+let slot_headers_history_delta = Slots_storage.get_slot_headers_history_delta
