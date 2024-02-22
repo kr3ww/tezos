@@ -82,7 +82,13 @@ fn objdump(file_path: &str, disassembled: bool) -> Vec<(String, Instr, String)> 
         };
 
         // LLVM objdump separates the instruction bytes with a space.
-        let encoded = encoded.replace(' ', "");
+        let encoded = if encoded.contains(' ') {
+            // LLVM displays the bytes in wrong order
+            let str: String = encoded.chars().rev().collect();
+            str.replace(' ', "")
+        } else {
+            encoded.to_owned()
+        };
 
         let raw_objdump_instr = raw_objdump_instr.trim();
         let (instr, args) = raw_objdump_instr
