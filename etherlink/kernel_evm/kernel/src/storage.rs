@@ -577,7 +577,7 @@ pub fn read_base_fee_per_gas<Host: Runtime>(host: &mut Host) -> Result<U256, Err
 }
 
 pub fn read_minimum_base_fee_per_gas<Host: Runtime>(
-    host: &mut Host,
+    host: &Host,
 ) -> Result<U256, Error> {
     read_u256(host, &EVM_MINIMUM_BASE_FEE_PER_GAS.into())
 }
