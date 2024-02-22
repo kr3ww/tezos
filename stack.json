@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "583aef3a44cc16eb4b119040f5502b6687f19255",
-  "head": "dc55db75eb6874c1702f9ee4a64fcd832fce3e01",
+  "prev": "43873d69c567544896a8dff1ec458975763eb68a",
+  "head": "44866c1f027615551c404bd7105a2bcfb1d39a0e",
   "applied": [
-    "static-reset"
+    "static-reset",
+    "refresh-temp"
   ],
   "unapplied": [
     "elf-load",
@@ -24,6 +25,9 @@
     },
     "local-test": {
       "oid": "706a56f7d97cbf6234beca9c0394b5025b5e8f09"
+    },
+    "refresh-temp": {
+      "oid": "44866c1f027615551c404bd7105a2bcfb1d39a0e"
     },
     "static-reset": {
       "oid": "dc55db75eb6874c1702f9ee4a64fcd832fce3e01"
