@@ -158,12 +158,6 @@ macro_rules! r_instr {
 
 macro_rules! i_instr {
     ($f:expr, $op:expr, $args:expr) => {
-        write!($f, "{} {:?},{:?},{}", $op, $args.rd, $args.rs1, $args.imm)
-    };
-}
-
-macro_rules! i_instr_hex {
-    ($f:expr, $op:expr, $args:expr) => {
         write!(
             $f,
             "{} {:?},{:?},0x{:x}",
@@ -216,7 +210,7 @@ macro_rules! csr_instr {
 
 macro_rules! csri_instr {
     ($f:expr, $op:expr, $args:expr) => {
-        write!($f, "{} {:?},{},{}", $op, $args.rd, $args.csr, $args.imm)
+        write!($f, "{} {:?},{},0x{:x}", $op, $args.rd, $args.csr, $args.imm)
     };
 }
 
@@ -271,11 +265,11 @@ impl fmt::Display for Instr {
             Xori(args) => i_instr!(f, "xori", args),
             Ori(args) => i_instr!(f, "ori", args),
             Andi(args) => i_instr!(f, "andi", args),
-            Slli(args) => i_instr_hex!(f, "slli", args),
-            Srli(args) => i_instr_hex!(f, "srli", args),
+            Slli(args) => i_instr!(f, "slli", args),
+            Srli(args) => i_instr!(f, "srli", args),
             // For consistency with objdump, only the shift amount is printed
             Srai(args) => {
-                i_instr_hex!(
+                i_instr!(
                     f,
                     "srai",
                     ITypeArgs {
@@ -284,10 +278,10 @@ impl fmt::Display for Instr {
                     }
                 )
             }
-            Slliw(args) => i_instr_hex!(f, "slliw", args),
-            Srliw(args) => i_instr_hex!(f, "srliw", args),
+            Slliw(args) => i_instr!(f, "slliw", args),
+            Srliw(args) => i_instr!(f, "srliw", args),
             Sraiw(args) => {
-                i_instr_hex!(
+                i_instr!(
                     f,
                     "sraiw",
                     ITypeArgs {
