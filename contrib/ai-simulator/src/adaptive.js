@@ -166,15 +166,11 @@ module.exports = (config) => {
     issuance_block: function (c) {
       return (
         (this.compute_adaptive(c) / maximum_number_of_blocks) *
-        total_supply(c - 5)
+        total_supply(c - 5) // here
       );
     },
     tip_nr: function (c) {
-      return (
-        128 *
-        tip_vdf_ratio *
-        this.issuance_block(c - consensus_rights_delay - 1)
-      );
+      return 128 * tip_nr_ratio * this.issuance_block(c);
     },
     tip_vdf: function (c) {
       return 128 * tip_vdf_ratio * this.issuance_block(c);
