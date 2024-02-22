@@ -132,10 +132,8 @@ module.exports = (config) => {
     // Denotes the (absolute) distance between the staked funds ratio
     // and the interval [ratio_target − ratio_radius, ratio_target + ratio_radius].
     dist: function (c) {
-      return Math.max(
-        0,
-        Math.abs(config.staked_ratio(c) - ratio_target) - ratio_radius,
-      );
+      let v = Math.abs(config.staked_ratio(c) - ratio_target) - ratio_radius;
+      return Math.max(0, v);
     },
 
     // Compute static rate.
@@ -151,23 +149,21 @@ module.exports = (config) => {
         let s = Math.sign(ratio_target - config.staked_ratio(c));
         let d = s * iota * this.dist(c) * delta;
         let res = d + this.compute_dynamic(c - 1);
-        return Math.clip(
-          res,
-          0,
-          maximum_ratio(c) - this.compute_static(config.staked_ratio(c)),
-        );
+        let min = 0;
+        let max = maximum_ratio(c) - this.compute_static(c);
+        return Math.clip(res, min, max);
       }
     },
     adaptive: function (c) {
-      let v =
-        this.compute_dynamic(c) + this.compute_static(config.staked_ratio(c));
-      return Math.clip(v, minimum_ratio(c), maximum_ratio(c));
+      let dr = this.compute_dynamic(c);
+      let sr = this.compute_static(c);
+      return Math.clip(dr + sr, minimum_ratio(c), maximum_ratio(c));
     },
     issuance_block: function (c) {
-      return (
-        (this.compute_adaptive(c) / maximum_number_of_blocks) *
-        total_supply(c - 5) // here
-      );
+      let target_cycle = c - consensus_rights_delay - 1;
+      let num = this.compute_adaptive(target_cycle);
+      let r = num / maximum_number_of_blocks;
+      return r * total_supply(target_cycle);
     },
     tip_nr: function (c) {
       return 128 * tip_nr_ratio * this.issuance_block(c);
