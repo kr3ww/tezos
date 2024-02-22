@@ -193,7 +193,8 @@ let cycle_end ctxt last_cycle =
     distribute_attesting_rewards ctxt last_cycle unrevealed_nonces
   in
   let* ctxt, slashings, slashing_balance_updates =
-    Delegate_slashed_deposits_storage
+ Profiler.record_s "apply and clear current cycle denunciations" @@ fun () ->
+       Delegate_slashed_deposits_storage
     .apply_and_clear_current_cycle_denunciations
       ctxt
   in
@@ -210,6 +211,8 @@ let cycle_end ctxt last_cycle =
     Delegate_consensus_key.activate ctxt ~new_cycle
   in
   let*! ctxt =
+     Profiler.record_s "clear_outdated_slashed_deposits" @@ fun () ->
+
     Delegate_slashed_deposits_storage.clear_outdated_slashed_deposits
       ctxt
       ~new_cycle
@@ -228,8 +231,10 @@ let cycle_end ctxt last_cycle =
     Profiler.record_s "update forbidden delegates" @@ fun () ->
     Forbidden_delegates_storage.update_at_cycle_end ctxt ~new_cycle
   in
-  let* ctxt = Stake_storage.clear_at_cycle_end ctxt ~new_cycle in
-  let* ctxt = Delegate_sampler.clear_outdated_sampling_data ctxt ~new_cycle in
+  let* ctxt =  Profiler.record_s "clear stake storage" @@ fun () ->
+   Stake_storage.clear_at_cycle_end ctxt ~new_cycle in
+  let* ctxt =  Profiler.record_s "clear outdated sampling data" @@ fun () ->
+   Delegate_sampler.clear_outdated_sampling_data ctxt ~new_cycle in
   let*! ctxt =
     Profiler.record_s "activate staking parameters" @@ fun () ->
     Delegate_staking_parameters.activate ctxt ~new_cycle

@@ -207,6 +207,7 @@ let cycle_end ctxt last_cycle =
   in
   (* Applying slashing related to expiring denunciations *)
   let* ctxt, slashing_balance_updates =
+    Profiler.record_s "apply and clear denunciations" @@ fun () ->
     Delegate_slashed_deposits_storage.apply_and_clear_denunciations ctxt
   in
   let new_cycle = Cycle_repr.add last_cycle 1 in
@@ -229,10 +230,14 @@ let cycle_end ctxt last_cycle =
   in
   (* Computing future staking rights *)
   let* ctxt =
+    Profiler.record_s "select new distribution at cycle end" @@ fun () ->
     Delegate_sampler.select_new_distribution_at_cycle_end ctxt ~new_cycle
   in
   (* Activating consensus key for the cycle to come *)
-  let*! ctxt = Delegate_consensus_key.activate ctxt ~new_cycle in
+  let*! ctxt =
+    Profiler.record_s "activate consensus key" @@ fun () ->
+    Delegate_consensus_key.activate ctxt ~new_cycle
+  in
   (* trying to unforbid delegates for the cycle to come.  *)
   let* ctxt =
     Profiler.record_s "update at cycle end after slashing" @@ fun () ->
@@ -241,8 +246,14 @@ let cycle_end ctxt last_cycle =
       ~new_cycle
   in
   (* clear deprecated cycles data.  *)
-  let* ctxt = Stake_storage.clear_at_cycle_end ctxt ~new_cycle in
-  let* ctxt = Delegate_sampler.clear_outdated_sampling_data ctxt ~new_cycle in
+  let* ctxt =
+    Profiler.record_s "clear stake storage" @@ fun () ->
+    Stake_storage.clear_at_cycle_end ctxt ~new_cycle
+  in
+  let* ctxt =
+    Profiler.record_s "clear outdated sampling data" @@ fun () ->
+    Delegate_sampler.clear_outdated_sampling_data ctxt ~new_cycle
+  in
   (* activate delegate parameters for the cycle to come.  *)
   let*! ctxt =
     Profiler.record_s "activate staking parameters" @@ fun () ->
