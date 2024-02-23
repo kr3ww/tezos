@@ -3,19 +3,16 @@
 // SPDX-License-Identifier: MIT
 
 //! Adjustments of the gas price (a.k.a `base_fee_per_gas`), in response to load.
-#![allow(unused)]
 
 use crate::block_in_progress::BlockInProgress;
-use crate::fees;
 use crate::storage::{
     read_base_fee_per_gas, read_minimum_base_fee_per_gas, store_base_fee_per_gas,
 };
 
 use primitive_types::U256;
 use softfloat::F64;
-use tezos_ethereum::block::{BlockConstants, BlockFees};
+use tezos_ethereum::block::BlockConstants;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
-use tezos_smart_rollup_host::path::RefPath;
 use tezos_smart_rollup_host::runtime::Runtime;
 
 use std::mem::size_of;
