@@ -1271,19 +1271,26 @@ module type Remote_params = sig
   val logger : Tezos_rpc_http_client_unix.RPC_client_unix.logger
 end
 
+let other_registration_of_uri = function
+  | None -> None
+  | Some remote_signer_uri ->
+      Some
+        (fun (module Remote_params : Remote_params) ->
+          Client_keys.register_signer
+            (module Tezos_signer_backends_unix.Remote.Make
+                      (Tezos_rpc_http_client_unix.RPC_client_unix)
+                      (struct
+                        let default = remote_signer_uri
+
+                        include Remote_params
+                      end)))
+
 let other_registrations : (_ -> (module Remote_params) -> _) option =
   Some
-    (fun parsed_config_file (module Remote_params) ->
-      parsed_config_file.Cfg_file.remote_signer
-      |> Option.iter (fun signer ->
-             Client_keys.register_signer
-               (module Tezos_signer_backends_unix.Remote.Make
-                         (Tezos_rpc_http_client_unix.RPC_client_unix)
-                         (struct
-                           let default = signer
-
-                           include Remote_params
-                         end))))
+    (fun config remote_signer ->
+      match other_registration_of_uri config.Cfg_file.remote_signer with
+      | Some f -> f remote_signer
+      | None -> ())
 
 let clic_commands ~base_dir:_ ~config_commands ~builtin_commands ~other_commands
     ~require_auth:_ =
