@@ -569,6 +569,14 @@ pub fn read_minimum_base_fee_per_gas<Host: Runtime>(host: &Host) -> Result<U256,
     read_u256(host, &EVM_MINIMUM_BASE_FEE_PER_GAS.into())
 }
 
+#[cfg(test)]
+pub fn store_minimum_base_fee_per_gas<Host: Runtime>(
+    host: &mut Host,
+    price: U256,
+) -> Result<(), Error> {
+    write_u256(host, &EVM_MINIMUM_BASE_FEE_PER_GAS.into(), price)
+}
+
 pub fn store_da_fee(
     host: &mut impl Runtime,
     base_fee_per_gas: U256,

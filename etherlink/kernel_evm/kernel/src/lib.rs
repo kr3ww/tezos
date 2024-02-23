@@ -440,6 +440,12 @@ mod tests {
             internal: &mut internal,
         };
 
+        crate::storage::store_minimum_base_fee_per_gas(
+            &mut host,
+            DUMMY_BASE_FEE_PER_GAS.into(),
+        )
+        .unwrap();
+
         // sanity check: no current block
         assert!(
             storage::read_current_block_number(&host).is_err(),
