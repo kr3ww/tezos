@@ -44,6 +44,52 @@ fn transform_objdump_instr<'a>(address: &'a str, instr: &'a str, args: &'a str) 
     }
 }
 
+fn reassembly_objdump_instr(address: i64, instr: &OInstr) -> String {
+    match instr.op.as_str() {
+        "beq" | "bne" | "blt" | "bge" | "bltu" | "bgeu" => {
+            let OArg::Name(ref rs1) = instr.args[0] else {
+                todo!()
+            };
+            let OArg::Name(ref rs2) = instr.args[1] else {
+                todo!()
+            };
+            let OArg::Immediate(branch_address) = instr.args[2] else {
+                todo!()
+            };
+            let offset = branch_address - address;
+            format!("{} {},{},{}", instr.op, rs1, rs2, offset)
+        }
+        "jal" => {
+            let OArg::Name(ref rd) = instr.args[0] else {
+                todo!()
+            };
+            let OArg::Immediate(branch_address) = instr.args[1] else {
+                todo!()
+            };
+            let offset = branch_address - address;
+            format!("{} {},{}", instr.op, rd, offset)
+        }
+        op => {
+            let args = instr
+                .args
+                .iter()
+                .map(|arg| match arg {
+                    OArg::Name(str) => str.clone(),
+                    OArg::Immediate(imm) => format!("0x{imm:x}"),
+                    OArg::Offset(off, reg) => format!("{off}({reg})"),
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+
+            if args.is_empty() {
+                op.to_owned()
+            } else {
+                format!("{} {}", op, args)
+            }
+        }
+    }
+}
+
 const OBJDUMP: &str = "objdump";
 const OBJDUMP_OPTS: [&str; 3] = ["--disassemble", "-M", "no-aliases,numeric"];
 
@@ -120,6 +166,65 @@ fn gnu_objdump(file_path: &str, disassembled: bool) -> Vec<(String, Instr, Strin
     instructions
 }
 
+#[derive(Debug, Clone)]
+struct OInstr {
+    op: String,
+    args: Vec<OArg>,
+}
+
+impl OInstr {
+    fn from_line(line: &str) -> Option<Self> {
+        let line = line.trim();
+        let (op, args) = line.split_once('\t').unwrap_or((line, ""));
+        let args = args
+            .trim()
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(OArg::from_str)
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self {
+            op: op.trim().to_owned(),
+            args,
+        })
+    }
+}
+
+fn parse_imm(imm: &str) -> Option<i64> {
+    imm.strip_prefix("0x")
+        .and_then(|s| i64::from_str_radix(s, 16).ok())
+        .or_else(|| imm.parse().ok())
+}
+
+#[derive(Debug, Clone)]
+enum OArg {
+    Name(String),
+    Immediate(i64),
+    Offset(i64, String),
+}
+
+impl OArg {
+    fn from_str(arg: &str) -> Option<Self> {
+        let offset_split = arg
+            .split(|c| c == '(' || c == ')')
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>();
+        match offset_split.as_slice() {
+            ["", reg] => Some(Self::Offset(0, reg.to_string())),
+            [offset, reg] => Some(Self::Offset(parse_imm(offset).unwrap(), reg.to_string())),
+            [one] => Some(
+                parse_imm(one)
+                    .map(Self::Immediate)
+                    .unwrap_or_else(|| Self::Name(one.to_string())),
+            ),
+            _ => {
+                eprintln!("> oarg = {offset_split:?}");
+                None
+            }
+        }
+    }
+}
+
 /// LLVM-specific implementation of [objdump]
 fn llvm_objdump(file_path: &str) -> Vec<(String, Instr, String)> {
     let contents = {
@@ -138,19 +243,23 @@ fn llvm_objdump(file_path: &str) -> Vec<(String, Instr, String)> {
         // 80000004: 6f 20 80 2c   jal     x0, 0x800022cc <wtf>
 
         let line = line.trim();
-        let (address, tail) = line.split_once(':')?;
+
+        let (address_str, tail) = line.split_once(':')?;
         let (hex_instr, tail) = tail.trim().split_once("  ")?;
-        let (instr, tail) = tail.trim().split_once(' ')?;
-        let args = tail
+        let line = tail
             .trim()
             .split_once(|c| c == '<' || c == '#')
             .unwrap_or((tail, ""))
             .0
-            .replace(", ", ",");
+            .trim();
+
+        let address = i64::from_str_radix(address_str, 16).unwrap();
+        let instr = OInstr::from_line(line)?;
 
         let parsed_instr = parse_hex_instr(hex_instr.replace(' ', "").as_str(), false);
+        let objdump_instr = reassembly_objdump_instr(address, &instr);
 
-        todo!()
+        Some((address_str.to_string(), parsed_instr, objdump_instr))
     };
 
     contents.lines().skip(4).filter_map(parse_line).collect()
@@ -192,7 +301,7 @@ fn parser_riscv_test_suite() {
         }
         let path = file.path();
         let fname = path.to_string_lossy();
-        let instructions = gnu_objdump(&fname, false);
+        let instructions = objdump(&fname, false);
         check_instructions(&fname, instructions)
     }
 }
@@ -205,6 +314,6 @@ fn parser_riscv_jstz() {
     // To run locally, generate a dump on the compiled jstz kernel:
     // `objdump -d -M no-aliases,numeric jstz/target/riscv64gc-unknown-hermit/release/jstz > interpreter/tests/jstz_objdump`
     let fname = "tests/jstz_objdump";
-    let instructions = gnu_objdump(fname, true);
+    let instructions = objdump(fname, true);
     check_instructions(fname, instructions)
 }
