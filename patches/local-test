@@ -1,6 +1,0 @@
-Bottom: 073461d9a9115885f744b671cf249e42010b2218
-Top:    3219b4e1b7b20394d5c9fd81dce85aa7b7febd92
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-23 14:06:30 +0000
-
-RISC-V: Fix running 'parser_riscv_test_suite' locally
