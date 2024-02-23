@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "fcc6a922823b1b8638b0d3db6a4d7294684b0a59",
-  "head": "6437e77e108d2f99e3601c5c8df8f52d205312a9",
+  "prev": "f7220c62fe4682cc8f3e01344893cf484bf6fffa",
+  "head": "5010671c8f150d148ffa1bd433b0a267206cccec",
   "applied": [
     "static-reset",
     "elf-load",
-    "local-test",
-    "refresh-temp"
+    "local-test"
   ],
   "unapplied": [
     "code-gen",
@@ -24,10 +23,7 @@
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "local-test": {
-      "oid": "16909881d29e9802cb29ea317540f2d69f015966"
-    },
-    "refresh-temp": {
-      "oid": "6437e77e108d2f99e3601c5c8df8f52d205312a9"
+      "oid": "5010671c8f150d148ffa1bd433b0a267206cccec"
     },
     "static-reset": {
       "oid": "0061dd250572bfa8ae321d35e5d238723ced1fd5"
