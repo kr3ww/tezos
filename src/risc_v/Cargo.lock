@@ -1175,6 +1175,7 @@ dependencies = [
  "goblin",
  "hex",
  "kernel-loader",
+ "lazy_static",
  "num_enum",
  "paste",
  "proptest",
