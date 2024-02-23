@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "b25f7e31feeef40b618108b59aaf94f43b494b0b",
-  "head": "02ef7c71c10df2dd725aeaf92ab065be8edd2cfb",
+  "prev": "45dc06db4077da22f6744c40997d9f5ad5c34284",
+  "head": "6582a7b214c2315f31d1b548d599ac03c5bc1823",
   "applied": [
     "static-reset",
     "elf-load",
@@ -23,7 +23,7 @@
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "local-test": {
-      "oid": "02ef7c71c10df2dd725aeaf92ab065be8edd2cfb"
+      "oid": "6582a7b214c2315f31d1b548d599ac03c5bc1823"
     },
     "static-reset": {
       "oid": "0061dd250572bfa8ae321d35e5d238723ced1fd5"
