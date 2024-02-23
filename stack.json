@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "ecf303633a383069d4a5742d7f66b710c415a543",
-  "head": "4a289fc62f9520a5a2d448baaf3d8da8e4ea35ec",
+  "prev": "20c90a8f14dd22f4792ad181c199ac4e657ee229",
+  "head": "885b8da335dbabf5ae65d67ac50d8fd2c15ca4ce",
   "applied": [
-    "local-objdump"
+    "local-objdump",
+    "static-reset"
   ],
   "unapplied": [
-    "static-reset",
     "elf-load",
     "code-gen",
     "jstz-demo"
@@ -26,7 +26,7 @@
       "oid": "4a289fc62f9520a5a2d448baaf3d8da8e4ea35ec"
     },
     "static-reset": {
-      "oid": "af011833c20618685f768d8dd0f8dd8d1413f324"
+      "oid": "885b8da335dbabf5ae65d67ac50d8fd2c15ca4ce"
     }
   }
 }
