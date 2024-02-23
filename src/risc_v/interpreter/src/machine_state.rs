@@ -74,7 +74,7 @@ impl<M: backend::Manager> HartState<M> {
         self.xregisters.reset();
         self.fregisters.reset();
         self.csregisters.reset();
-        self.mode.reset(mode::Mode::Supervisor);
+        self.mode.reset(mode::Mode::Machine);
         self.pc.write(pc);
     }
 }
@@ -152,6 +152,14 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 
         // Start in supervisor mode
         self.hart.mode.write(mode::Mode::Supervisor);
+
+        // Make sure to forward all exceptions and interrupts to supervisor mode
+        self.hart
+            .csregisters
+            .write(csregisters::CSRegister::medeleg, !0);
+        self.hart
+            .csregisters
+            .write(csregisters::CSRegister::mideleg, !0);
 
         Ok(())
     }
