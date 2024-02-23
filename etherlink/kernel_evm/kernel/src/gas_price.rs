@@ -21,7 +21,8 @@ use tezos_smart_rollup_host::runtime::Runtime;
 use std::mem::size_of;
 
 // actual ~34M, allow some overhead for less effecient ERC20 transfers.
-const ERC20_TICKS: u64 = 50_000_000;
+const ERC20_TICKS: u64 = 40_000_000;
+// 50 TPS of ERC20 transfers should be sustained without increasing price.
 const SPEED_LIMIT: u64 = 50 * ERC20_TICKS;
 const TOLERANCE: u64 = 10 * SPEED_LIMIT;
 
@@ -57,7 +58,8 @@ pub fn register_block(
     update_tick_backlog(host, bip.estimated_ticks, bip.timestamp)
 }
 
-pub fn store(
+/// Update the kernel-wide base fee per gas with a new value.
+pub fn store_new_base_fee_per_gas(
     host: &mut impl Runtime,
     gas_price: U256,
     constants: &mut BlockConstants,
@@ -67,7 +69,7 @@ pub fn store(
     Ok(())
 }
 
-pub fn gas_price(host: &impl Runtime, timestamp: Timestamp) -> anyhow::Result<U256> {
+pub fn base_fee_per_gas(host: &impl Runtime, timestamp: Timestamp) -> U256 {
     let timestamp = timestamp.as_u64();
 
     let last_timestamp =
@@ -85,7 +87,7 @@ pub fn gas_price(host: &impl Runtime, timestamp: Timestamp) -> anyhow::Result<U2
         .map(|p| p.as_u64())
         .unwrap_or(crate::fees::MINIMUM_BASE_FEE_PER_GAS);
 
-    Ok(price_from_tick_backlog(backlog, minimum_gas_price).into())
+    price_from_tick_backlog(backlog, minimum_gas_price).into()
 }
 
 fn update_tick_backlog(
@@ -142,6 +144,9 @@ fn u64_to_f64(i: u64) -> F64 {
 }
 
 // compiler builtins
+// https://github.com/rust-lang/compiler-builtins/blob/351d48e4b95f1665cfd3360e3ba8f3dd4d3fb3c1/src/float/conv.rs
+//
+// SPDX-License-Identifier: MIT
 fn u64_to_f64_bits(i: u64) -> u64 {
     if i == 0 {
         return 0;
@@ -172,6 +177,7 @@ fn f64_to_u64(f: F64) -> u64 {
         0
     }
 }
+// end 'compiler builtins'
 
 #[cfg(test)]
 mod test {
