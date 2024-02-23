@@ -5,6 +5,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+use std::str::FromStr;
+
 use crate::apply::{apply_transaction, ExecutionInfo, ExecutionResult};
 use crate::blueprint_storage::{drop_head_blueprint, read_next_blueprint};
 use crate::error::Error;
@@ -102,7 +104,7 @@ fn compute<Host: Runtime>(
             }) => {
                 // Try to extract TPKE precompile result
                 let tpke_res = if object_info.to
-                    == Some(H160::from_low_u64_be(TPKE_PRECOMPILE_ADDRESS))
+                    == Some(H160::from_str(TPKE_PRECOMPILE_ADDRESS).unwrap())
                 {
                     receipt_info
                         .execution_outcome

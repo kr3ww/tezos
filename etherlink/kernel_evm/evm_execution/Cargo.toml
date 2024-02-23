@@ -51,10 +51,17 @@ rand = { workspace = true, optional = true }
 proptest = { workspace = true, optional = true }
 
 bzte = { git = "https://github.com/Silur/bzte" }
+ark-bls12-381 = "0.4.0"
+ark-serialize = { version = "0.4", features = ["derive"] }
+chacha20 = "0.8.1"
 
 [dev-dependencies]
 tezos-smart-rollup-mock.workspace = true
 tezos_data_encoding.workspace = true
+
+ethabi = { version = "16.0.0" }
+ethabi-contract = { version = "16.0.0" }
+ethabi-derive = { version = "16.0.0" }
 
 [features]
 default = ["evm_execution"]

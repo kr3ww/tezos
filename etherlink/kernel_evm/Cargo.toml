@@ -74,3 +74,9 @@ tezos-smart-rollup-storage = { path = "../../src/kernel_sdk/storage" }
 # property based testing
 rand = { version = "0.8" }
 proptest = { version = "1.0" }
+
+# hack
+getrandom = { version = "=0.2.11" }
+
+[patch.crates-io]
+getrandom = { git = "https://github.com/baking-bad/getrandom", branch = "patch/0.2" }
