@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "f46d2a64dea9a5327c2fcbe223aea2ce4e7a36ef",
-  "head": "5d229c9d65137d4c9863f1c90e694e749f7ac489",
-  "applied": [
-    "eth-pay-sequencer-da-fee"
-  ],
+  "prev": "776068be3f520e263c9a0a5aea4ceae561026028",
+  "head": "3cf409e13e1ad412ef2169d8773c9fc77cd3b67e",
+  "applied": [],
   "unapplied": [
     "eth-exp-gas-pricing",
     "eth-inputs-regen",
@@ -25,9 +23,6 @@
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
-    },
-    "eth-pay-sequencer-da-fee": {
-      "oid": "5d229c9d65137d4c9863f1c90e694e749f7ac489"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
