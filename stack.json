@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "a2886f9206144af3a759ecf0866ec80200c0c190",
-  "head": "e1a3dfdea8dfecf09d43336dc5587bc17748ebfb",
-  "applied": [],
+  "prev": "709b5270ae3448338d30bc1158a3703f2121f5f0",
+  "head": "d8582fa78f108c4e583c26f7d07a876601971a1a",
+  "applied": [
+    "eth-exp-gas-pricing"
+  ],
   "unapplied": [
-    "eth-exp-gas-pricing",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
@@ -19,7 +20,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-exp-gas-pricing": {
-      "oid": "f378e2edb792644c9fdb67cf6deee82e0ba7743a"
+      "oid": "d8582fa78f108c4e583c26f7d07a876601971a1a"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
