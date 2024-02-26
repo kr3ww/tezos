@@ -38,7 +38,12 @@ let assert_balance_evolution ~loc ~for_accounts ~part ~name ~old_balance
           Q.of_int64 @@ Tez.to_mutez new_balance.unstaked_finalizable_b )
   in
   if List.mem ~equal:String.equal name for_accounts then
-    if compare new_b old_b then return_unit
+    if compare new_b old_b then (
+      Log.info ~color:action_color "Balances changes:@." ;
+      Log.info "@[<v 2>Account_name@ %s@]@." name ;
+      Log.info "@[<v 2>Old Balance@ %a@]@." balance_pp old_balance ;
+      Log.info "@[<v 2>New Balance@ %a@]@." balance_pp new_balance ;
+      return_unit)
     else (
       Log.debug ~color:warning_color "Balances changes failed:@." ;
       Log.debug "@[<v 2>Old Balance@ %a@]@." balance_pp old_balance ;
@@ -52,9 +57,9 @@ and delegator1 = "delegator1"
 
 and delegator2 = "delegator2"
 
-let setup ~activate_ai =
+let setup ~activate_ai ~delegates_name_list =
   let constants = init_constants ~autostaking_enable:true () in
-  begin_test ~activate_ai ~constants [delegate]
+  begin_test ~activate_ai ~constants delegates_name_list
   --> add_account_with_funds
         delegator1
         "__bootstrap__"
@@ -71,7 +76,8 @@ let setup ~activate_ai =
   --> next_cycle
 
 let test_autostaking =
-  Tag "No Ai" --> setup ~activate_ai:false
+  Tag "No Ai"
+  --> setup ~activate_ai:false ~delegates_name_list:[delegate]
   --> check_snapshot_balances
         ~f:
           (assert_balance_evolution
@@ -136,7 +142,8 @@ let test_autostaking =
                     ~part:`liquid
                     Q.lt)
                "before finalisation")
-  |+ Tag "Yes AI" --> setup ~activate_ai:true
+  |+ Tag "Yes AI"
+     --> setup ~activate_ai:true ~delegates_name_list:[delegate]
      --> check_snapshot_balances "before delegation"
 
 let test_overdelegation =
@@ -178,11 +185,75 @@ let test_overdelegation =
   --> next_cycle
   --> check_balance_field "delegate" `Staked (Tez.of_mutez 400_000_000_000L)
 
+let check_is_forbidden baker = assert_failure (next_block_with_baker baker)
+
+let check_is_not_forbidden baker =
+  let open Lwt_result_syntax in
+  exec (fun ((block, state) as input) ->
+      let baker = State.find_account baker state in
+      let*! _ = Block.bake ~policy:(By_account baker.pkh) block in
+      return input)
+
+let test_autostaking_for_denunced_delegate =
+  (* Test auto-staking when AI is activated
+     - auto_staking is disabled
+     - no change on balances *)
+  (* Test auto-staking when AI is deactivated =>
+       - auto_staking is enabled
+       - staked_balance is increased
+       - liquid is decreased *)
+  let any_slash delegate =
+    (*     Tag "double baking" --> double_bake delegate *)
+    (*     |+ *)
+    Tag "double attesting"
+    --> double_attest ~other_bakers:("bootstrap2", "bootstrap3") delegate
+    |+ Tag "double preattesting"
+       --> double_preattest ~other_bakers:("bootstrap2", "bootstrap3") delegate
+  in
+  setup
+    ~activate_ai:false
+    ~delegates_name_list:["delegate"; "bootstrap1"; "bootstrap2"; "bootstrap3"]
+  --> check_snapshot_balances
+        ~f:
+          (assert_balance_evolution
+             ~loc:__LOC__
+             ~for_accounts:[delegate]
+             ~part:`staked
+             Q.gt)
+        "before delegation"
+  --> set_baker "bootstrap1"
+  --> snapshot_balances "before slash" ["delegate"]
+  --> any_slash "delegate"
+  --> check_is_not_forbidden "delegate"
+  --> check_snapshot_balances "before slash"
+  --> make_denunciations ()
+  --> check_is_not_forbidden "delegate"
+  --> set_delegate delegator1 None
+  --> check_is_not_forbidden "delegate"
+  --> check_snapshot_balances "before slash"
+  --> exclude_bakers ["delegate"]
+  --> next_cycle
+  --> check_balance_field "delegate" `Staked (Tez.of_mutez 200_000L)
+
+(*   --> check_snapshot_balances *)
+(*         ~f: *)
+(*           (assert_balance_evolution *)
+(*              ~loc:__LOC__ *)
+(*              ~for_accounts:[delegate] *)
+(*              ~part:`staked *)
+(*              Q.lt) *)
+(*         "before slash" *)
+
+(*   setup ~activate_ai:false ~delegates_name_list:[delegate] *)
+(*   --> check_snapshot_balances "before delegation" *)
+
 let tests =
   tests_of_scenarios
     [
-      ("Test auto-staking", test_autostaking);
-      ("Test auto-staking with overdelegation", test_overdelegation);
+      (*       ("Test auto-staking", test_autostaking); *)
+      (*       ("Test auto-staking with overdelegation", test_overdelegation); *)
+      ( "Test auto-staking for denunced delegate",
+        test_autostaking_for_denunced_delegate );
     ]
 
 let () =

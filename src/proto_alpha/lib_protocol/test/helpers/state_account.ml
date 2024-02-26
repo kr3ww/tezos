@@ -676,6 +676,31 @@ let assert_balance_equal ~loc account_name
       staking_delegator_numerator_b = b_staking_delegator_numerator_b;
       staking_delegate_denominator_b = b_staking_delegate_denominator_b;
     } =
+  Log.info "@[<v 2>Account_name@ %s@]@." account_name ;
+  Log.info
+    "@[<v 2>Old Balance@ %a@]@."
+    balance_pp
+    {
+      liquid_b = a_liquid_b;
+      bonds_b = a_bonds_b;
+      staked_b = a_staked_b;
+      unstaked_frozen_b = a_unstaked_frozen_b;
+      unstaked_finalizable_b = a_unstaked_finalizable_b;
+      staking_delegator_numerator_b = a_staking_delegator_numerator_b;
+      staking_delegate_denominator_b = a_staking_delegate_denominator_b;
+    } ;
+  Log.info
+    "@[<v 2>New Balance@ %a@]@."
+    balance_pp
+    {
+      liquid_b = b_liquid_b;
+      bonds_b = b_bonds_b;
+      staked_b = b_staked_b;
+      unstaked_frozen_b = b_unstaked_frozen_b;
+      unstaked_finalizable_b = b_unstaked_finalizable_b;
+      staking_delegator_numerator_b = b_staking_delegator_numerator_b;
+      staking_delegate_denominator_b = b_staking_delegate_denominator_b;
+    } ;
   let open Lwt_result_syntax in
   let f s = Format.asprintf "%s: %s" account_name s in
   let* () =
