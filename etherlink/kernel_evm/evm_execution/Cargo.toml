@@ -60,8 +60,6 @@ tezos-smart-rollup-mock.workspace = true
 tezos_data_encoding.workspace = true
 
 ethabi = { version = "16.0.0" }
-ethabi-contract = { version = "16.0.0" }
-ethabi-derive = { version = "16.0.0" }
 
 [features]
 default = ["evm_execution"]

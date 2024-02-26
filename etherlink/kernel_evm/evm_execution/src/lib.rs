@@ -21,6 +21,9 @@ use thiserror::Error;
 
 mod eip152;
 
+#[cfg(test)]
+mod tpke_precompile_test;
+
 pub mod abi;
 mod access_record;
 pub mod account_storage;

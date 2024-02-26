@@ -672,25 +672,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ethabi-contract"
-version = "16.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4632b1b766fbf59872eb7a41e7ebaa10727b7f7000aef5bb626b87e472041c83"
-
-[[package]]
-name = "ethabi-derive"
-version = "16.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6766474553be4cd1042a20e5c67bb067846c7796975e67fc59147faf1020f467"
-dependencies = [
- "ethabi",
- "heck",
- "proc-macro2",
- "quote",
- "syn 1.0.109",
-]
-
-[[package]]
 name = "ethbloom"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -821,8 +802,6 @@ dependencies = [
  "chacha20",
  "const-decoder",
  "ethabi",
- "ethabi-contract",
- "ethabi-derive",
  "evm",
  "hex",
  "libsecp256k1",

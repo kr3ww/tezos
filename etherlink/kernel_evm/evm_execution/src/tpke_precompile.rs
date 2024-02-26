@@ -9,6 +9,7 @@
 use std::{
     borrow::Cow,
     collections::{BTreeMap, HashMap},
+    str::FromStr,
 };
 
 use ark_bls12_381::G1Projective as G1;
@@ -32,24 +33,35 @@ use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::blake2b::Blake2bError;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::log;
-use tezos_evm_logging::Level::Info;
+use tezos_evm_logging::Level::{Error, Info};
 
 use crate::{
     abi::bytes_parameter, fail_if_too_much, handler::EvmHandler,
     precompiles::PrecompileOutcome, EthereumError,
 };
 
-pub const TPKE_PRECOMPILE_ADDRESS: &'static str =
-    "ff00000000000000000000000000000000000002";
+pub const MIN_INPUT_DATA_LEN: usize = 4 + 4 * 32;
+pub const UNBUNDLE_SHORT_METHOD_SIG: [u8; 4] = [0xc4, 0x59, 0xe5, 0x3c];
+pub const TPKE_PRECOMPILE_ADDRESS: &str = "ff00000000000000000000000000000000000002";
 pub const KEY_SHARES_PATH: RefPath = RefPath::assert_from(b"/tpke/key_shares");
 pub const PUBLIC_KEY_PATH: RefPath = RefPath::assert_from(b"/tpke/public_key");
 
-#[derive(Debug, CanonicalSerialize, CanonicalDeserialize)]
-pub struct KeyShares(BTreeMap<u8, G1>);
+#[derive(Debug, Clone, PartialEq, Eq, CanonicalSerialize, CanonicalDeserialize)]
+pub struct KeyShares(pub BTreeMap<u8, G1>);
 
-impl Into<HashMap<usize, G1>> for KeyShares {
-    fn into(self) -> HashMap<usize, G1> {
-        self.0.into_iter().map(|(k, v)| (k as usize, v)).collect()
+impl From<KeyShares> for HashMap<usize, G1> {
+    fn from(val: KeyShares) -> Self {
+        val.0.into_iter().map(|(k, v)| (k as usize, v)).collect()
+    }
+}
+
+impl KeyShares {
+    #[cfg(test)]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut output = Vec::new();
+        self.serialize_compressed(&mut output)
+            .expect("Failed to serialize key shares");
+        output
     }
 }
 
@@ -97,25 +109,25 @@ pub enum TpkeError {
 
 impl TpkeError {
     pub fn is_user_fault(&self) -> bool {
-        match self {
-            Self::AbiDecode => true,
-            Self::EncryptedSymKeyDecode(_) => true,
-            Self::BundledTransactionDecode(_) => true,
-            Self::BundledTransactionDecrypt(_) => true,
-            Self::InvalidSymKeyLen(_) => true,
-            Self::Tpke(TPKEError::InvalidCiphertext) => true,
-            _ => false,
-        }
+        matches!(
+            self,
+            Self::AbiDecode
+                | Self::EncryptedSymKeyDecode(_)
+                | Self::BundledTransactionDecode(_)
+                | Self::BundledTransactionDecrypt(_)
+                | Self::InvalidSymKeyLen(_)
+                | Self::Tpke(TPKEError::InvalidCiphertext)
+        )
     }
 
     pub fn is_sequencer_fault(&self) -> bool {
-        match self {
-            Self::NoSymKeyShares(_) => true,
-            Self::NoTePublicKey => true,
-            Self::SymKeySharesDecode(_) => true,
-            Self::Tpke(TPKEError::InvalidShare) => true,
-            _ => false,
-        }
+        matches!(
+            self,
+            Self::NoSymKeyShares(_)
+                | Self::NoTePublicKey
+                | Self::SymKeySharesDecode(_)
+                | Self::Tpke(TPKEError::InvalidShare)
+        )
     }
 }
 
@@ -126,10 +138,18 @@ pub fn path_from_h256(index: &H256) -> Result<OwnedPath, PathError> {
 }
 
 /// Return TE master public key + public keys of all participants
-fn read_te_public_key(host: &impl Runtime) -> Result<TPKEPublicKey, TpkeError> {
+pub(crate) fn read_te_public_key(
+    host: &impl Runtime,
+) -> Result<TPKEPublicKey, TpkeError> {
+    if cfg!(feature = "benchmark") {
+        const PK: &str = include_str!("./tpke_mock_data/public_key");
+        log!(host, Info, "[BENCHMARK] Using static TE public keys");
+        return Ok(TPKEPublicKey::from_bytes(&hex::decode(PK).unwrap()).unwrap());
+    }
+
     match host.store_read_all(&PUBLIC_KEY_PATH) {
         Ok(bytes) => {
-            TPKEPublicKey::from_bytes(&bytes).map_err(|e| TpkeError::TePublicKeyDecode(e))
+            TPKEPublicKey::from_bytes(&bytes).map_err(TpkeError::TePublicKeyDecode)
         }
         Err(RuntimeError::PathNotFound) => Err(TpkeError::NoTePublicKey),
         Err(err) => Err(err.into()),
@@ -137,23 +157,34 @@ fn read_te_public_key(host: &impl Runtime) -> Result<TPKEPublicKey, TpkeError> {
 }
 
 /// Return TE master public key + public keys of all participants
-fn read_sym_key_shares(
+pub(crate) fn read_sym_key_shares(
     host: &impl Runtime,
     payload_hash: &H256,
 ) -> Result<KeyShares, TpkeError> {
+    if cfg!(feature = "benchmark") {
+        const HASH: &str = include_str!("./tpke_mock_data/payload_hash");
+        if *payload_hash != H256::from_str(HASH).unwrap() {
+            panic!("[BENCHMARK] Expected static payload hash {}", HASH);
+        }
+        const KEY_SHARES: &str = include_str!("./tpke_mock_data/key_shares");;
+        log!(host, Info, "[BENCHMARK] Using static key shares");
+        return Ok(KeyShares::deserialize_compressed(
+            hex::decode(KEY_SHARES).unwrap().as_slice(),
+        )
+        .unwrap());
+    }
+
     let path = concat(&KEY_SHARES_PATH, &path_from_h256(payload_hash)?)?;
     match host.store_read_all(&path) {
         Ok(bytes) => KeyShares::deserialize_compressed(&bytes[..])
-            .map_err(|e| TpkeError::SymKeySharesDecode(e)),
-        Err(RuntimeError::PathNotFound) => {
-            Err(TpkeError::NoSymKeyShares(payload_hash.clone()))
-        }
+            .map_err(TpkeError::SymKeySharesDecode),
+        Err(RuntimeError::PathNotFound) => Err(TpkeError::NoSymKeyShares(*payload_hash)),
         Err(err) => Err(err.into()),
     }
 }
 
 /// Encrypt or decrypt raw input using ChaCha20 stream cipher
-fn chacha20_apply(input: &[u8], key: &[u8]) -> Result<Vec<u8>, TpkeError> {
+pub(crate) fn chacha20_apply(input: &[u8], key: &[u8]) -> Result<Vec<u8>, TpkeError> {
     // 12 bytes nonce (FIXME)
     let nonce = Nonce::from_slice(b"secret nonce");
     // Key is expected to be 32 bytes
@@ -161,7 +192,7 @@ fn chacha20_apply(input: &[u8], key: &[u8]) -> Result<Vec<u8>, TpkeError> {
     let mut output = input.to_vec();
     cipher
         .try_apply_keystream(&mut output)
-        .map_err(|e| TpkeError::BundledTransactionDecrypt(e))?;
+        .map_err(TpkeError::BundledTransactionDecrypt)?;
     Ok(output)
 }
 
@@ -171,7 +202,7 @@ pub fn bytes_hash(bytes: &[u8]) -> H256 {
 }
 
 /// Combine (threshold) decrypted key shares and apply ChaCha20 stream cipher
-fn combine_and_decrypt(
+pub(crate) fn combine_and_decrypt(
     encrypted_tx: &[u8],
     encrypted_sym_key: TPKECipherText,
     te_public_key: TPKEPublicKey,
@@ -183,20 +214,28 @@ fn combine_and_decrypt(
         return Err(TpkeError::InvalidSymKeyLen(sym_key.len()));
     }
 
-    Ok(chacha20_apply(encrypted_tx, &sym_key)?)
+    chacha20_apply(encrypted_tx, &sym_key)
 }
 
 /// ABI decode precompile call: unbundle(bytes,bytes) | 0xc459e53c
-fn abi_decode_bundled_tx(input: &[u8]) -> Result<BundledTransaction, TpkeError> {
+pub(crate) fn abi_decode_bundled_tx(
+    input: &[u8],
+) -> Result<BundledTransaction, TpkeError> {
+    if input.len() < MIN_INPUT_DATA_LEN {
+        return Err(TpkeError::AbiDecode);
+    }
+
     let payload_hash = bytes_hash(input);
-    match input {
-        [0xc4, 0x59, 0xe5, 0x3c, input_data @ ..] => {
+    let (method_sig, input_data) = input.split_at(4);
+
+    match method_sig {
+        _ if method_sig == &UNBUNDLE_SHORT_METHOD_SIG => {
             let encrypted_tx =
                 bytes_parameter(input_data, 0).ok_or(TpkeError::AbiDecode)?;
             let encrypted_key = TPKECipherText::from_bytes(
                 bytes_parameter(input_data, 1).ok_or(TpkeError::AbiDecode)?,
             )
-            .map_err(|e| TpkeError::EncryptedSymKeyDecode(e))?;
+            .map_err(TpkeError::EncryptedSymKeyDecode)?;
             Ok(BundledTransaction {
                 payload_hash,
                 encrypted_tx: encrypted_tx.to_vec(),
@@ -208,31 +247,40 @@ fn abi_decode_bundled_tx(input: &[u8]) -> Result<BundledTransaction, TpkeError> 
 }
 
 /// Precompile business logic
-fn unbundle_transaction(host: &impl Runtime, input: &[u8]) -> Result<Vec<u8>, TpkeError> {
+pub(crate) fn unbundle_transaction(
+    host: &impl Runtime,
+    input: &[u8],
+) -> Result<Vec<u8>, TpkeError> {
     // 1. ABI decode encrypted transaction and ChaCha key from calldata
-    let bundled_tx = abi_decode_bundled_tx(input)?;
+    let BundledTransaction {
+        payload_hash,
+        encrypted_tx,
+        encrypted_key,
+    } = abi_decode_bundled_tx(input)?;
 
     // 2. Load TPKE keys and decrypted shares from the store
     let te_public_key = read_te_public_key(host)?;
-    let sym_key_shares = read_sym_key_shares(host, &bundled_tx.payload_hash)?;
+    let sym_key_shares = read_sym_key_shares(host, &payload_hash)?;
 
     // 3. Combine decrypted shares and decrypt the bundled transaction
     let tx_bytes = combine_and_decrypt(
-        &bundled_tx.encrypted_tx,
-        bundled_tx.encrypted_key,
+        &encrypted_tx,
+        encrypted_key,
         te_public_key,
         &sym_key_shares.into(),
     )?;
 
     // 4. Ensure we can parse Ethereum transaction from the decrypted bytes
     let _ = EthereumTransactionCommon::from_bytes(&tx_bytes)
-        .map_err(|e| TpkeError::BundledTransactionDecode(e))?;
+        .map_err(TpkeError::BundledTransactionDecode)?;
+
+    // Should we also do the validation here? Or just charge for that anyways?
 
     Ok(tx_bytes)
 }
 
-fn estimate_ticks(_input_len: usize) -> u64 {
-    // TODO
+pub(crate) fn estimate_ticks(_input_len: usize) -> u64 {
+    // TODO(benchmark)
     100_000_000
 }
 
@@ -247,6 +295,7 @@ pub fn tpke_precompile<Host: Runtime>(
     let estimated_ticks = fail_if_too_much!(estimate_ticks(input.len()), handler);
 
     match unbundle_transaction(handler.borrow_host(), input) {
+        // TODO(benchmark): handler.record_cost(cost)
         Ok(output) => Ok(PrecompileOutcome {
             estimated_ticks,
             exit_status: ExitReason::Succeed(ExitSucceed::Returned),
@@ -255,7 +304,13 @@ pub fn tpke_precompile<Host: Runtime>(
         }),
         Err(err) => {
             if err.is_user_fault() {
-                // Charge fee anyways
+                // TODO(benchmark): handler.record_cost(cost)
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "TPKE execution failed (user's fault): {}",
+                    err
+                );
                 Ok(PrecompileOutcome {
                     estimated_ticks,
                     exit_status: ExitReason::Error(ExitError::Other(Cow::from(
@@ -265,7 +320,12 @@ pub fn tpke_precompile<Host: Runtime>(
                     withdrawals: vec![],
                 })
             } else if err.is_sequencer_fault() {
-                // Make full refund
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "TPKE execution reverted (sequencer's fault): {}",
+                    err
+                );
                 Ok(PrecompileOutcome {
                     estimated_ticks,
                     exit_status: ExitReason::Revert(ExitRevert::Reverted),
@@ -273,119 +333,16 @@ pub fn tpke_precompile<Host: Runtime>(
                     withdrawals: vec![],
                 })
             } else {
+                log!(
+                    handler.borrow_host(),
+                    Error,
+                    "TPKE precompile failed: {}",
+                    err
+                );
                 Err(EthereumError::PrecompileFailed(PrecompileFailure::Fatal {
                     exit_status: ExitFatal::Other(Cow::from(err.to_string())),
                 }))
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::{collections::HashMap, str::FromStr};
-
-    use ark_bls12_381::G1Projective as G1;
-    use bzte::keygen;
-    use evm::Config;
-    use host::runtime::Runtime;
-    use primitive_types::{H160, U256};
-    use tezos_ethereum::block::{BlockConstants, BlockFees};
-    use tezos_smart_rollup_mock::MockHost;
-
-    use crate::{
-        account_storage::init_account_storage,
-        handler::{EvmHandler, ExecutionOutcome},
-        precompiles::{self, PrecompileFn},
-    };
-
-    use super::{
-        chacha20_apply, combine_and_decrypt, tpke_precompile, TPKE_PRECOMPILE_ADDRESS,
-    };
-
-    #[test]
-    fn test_combine_and_decrypt() {
-        // Bundled transaction
-        let inner_tx = [1u8; 100];
-
-        // Random sym key
-        let chacha_key = [2u8; 32];
-
-        // Encrypted transaction
-        let encrypted_tx = chacha20_apply(&inner_tx, &chacha_key).unwrap();
-
-        // DKG
-        let (te_public_key, sks) = keygen(7, 3);
-
-        // Sym key encryption
-        let encrypted_sym_key = te_public_key.encrypt(&chacha_key).unwrap();
-
-        // Decrypt shares
-        let shares: Vec<G1> = sks
-            .iter()
-            .map(|sk| sk.decrypt_share(&encrypted_sym_key).unwrap())
-            .collect();
-
-        // Take 3
-        let mut sym_key_shares: HashMap<usize, G1> = HashMap::new();
-        for i in 0..3 {
-            sym_key_shares.insert(i, shares[i]);
-        }
-
-        // Combine and decrypt
-        let res = combine_and_decrypt(
-            &encrypted_tx,
-            encrypted_sym_key,
-            te_public_key,
-            &sym_key_shares,
-        )
-        .unwrap();
-
-        // That's our bundled tx
-        assert_eq!(res, inner_tx.to_vec());
-    }
-
-    fn execute_precompile<Host: Runtime>(
-        host: &mut Host,
-        input: Vec<u8>,
-    ) -> ExecutionOutcome {
-        let mut evm_account_storage = init_account_storage().unwrap();
-
-        let block = BlockConstants::first_block(
-            U256::zero(),
-            U256::one(),
-            BlockFees::new(U256::from(21000), U256::from(1000)),
-        );
-        let config = Config::shanghai();
-        let callee = H160::from_str(TPKE_PRECOMPILE_ADDRESS).unwrap();
-        let origin = H160::zero();
-
-        let mut precompiles = precompiles::precompile_set::<Host>();
-        precompiles.insert(callee, tpke_precompile as PrecompileFn<Host>);
-
-        let mut handler = EvmHandler::new(
-            host,
-            &mut evm_account_storage,
-            origin,
-            &block,
-            &config,
-            &precompiles,
-            1_000_000_000,
-            U256::from(21000),
-            false,
-        );
-
-        handler
-            .call_contract(origin, callee, None, input, None, false)
-            .expect("Failed to call precompile")
-    }
-
-    #[test]
-    fn test_execute_precompile() {
-        let mut host = MockHost::default();
-
-        let res = execute_precompile(&mut host, vec![]);
-
-        println!("{:#?}", res);
     }
 }
