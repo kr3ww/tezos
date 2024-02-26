@@ -20,6 +20,7 @@
 ### Bug fixes
 
 - Fix `address` parameter to `eth_getLogs` RPC service. (!11990)
+- Fix the encoding of `KernelUpgrade` event. (!12206)
 
 ### Breaking Changes
 
