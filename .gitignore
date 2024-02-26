@@ -153,3 +153,6 @@ terraform.rc
 
 # Terraform lock files
 *.lock.hcl
+
+# Ignore etherlink benchmark script node modules.
+etherlink/kernel_evm/benchmarks/node_modules/*

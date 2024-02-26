@@ -11,7 +11,7 @@ let long_string = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed 
 let sha_precompile_address = "0000000000000000000000000000000000000002"
 let ripemd_precompile_address = "0000000000000000000000000000000000000003"
 let identity_precompile_address = "0000000000000000000000000000000000000004"
-let withdrawal_precompile_address = "0000000000000000000000000000000000000020"
+let withdrawal_precompile_address = "ff00000000000000000000000000000000000020"
 
 let withdraw_calldata_prefix =  "0xcda4fee2"
 
@@ -28,7 +28,7 @@ for (var i = 0; i < 10; i++) {
     txs.push(build_precompile_call(sha_precompile_address, i * 32));
     txs.push(build_precompile_call(ripemd_precompile_address, i * 32));
     txs.push(build_precompile_call(identity_precompile_address, i * 32));
-}   
+}
 
 txs.push(utils.send(player1, withdrawal_precompile_address, 0, withdraw_calldata_prefix + valid_withdraw_destination))
 txs.push(utils.send(player1, withdrawal_precompile_address, 1000, withdraw_calldata_prefix + valid_withdraw_destination))
