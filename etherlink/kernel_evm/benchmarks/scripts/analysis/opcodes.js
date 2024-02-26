@@ -8,6 +8,7 @@ const fs = require('fs');
 const process = require("process");
 const csv = require("csv-stringify/sync");
 let { parse } = require('csv-parse/sync')
+const utils = require("./utils");
 
 function sumArray(arr) {
     return arr.reduce((acc, curr) => acc + curr, 0);
@@ -48,6 +49,12 @@ function check_no_gas_expected(opcode) {
     return no_gas_opcodes.some((elem) => Number(opcode) == Number(elem))
 }
 
+
+function make_lr(opcode, opcode_data) {
+    return utils.make_lr(opcode_data, (data) => data.gas, (data) => data.ticks);
+}
+
+
 /// compute_results takes a set of result for a given opcode and computes the
 /// meaningful data to analyze and produce the tick model.
 ///
@@ -69,8 +76,9 @@ function check_no_gas_expected(opcode) {
 ///   shouldn't.
 function compute_results(opcode, opcode_data) {
     /// Prepare the samples, removing the inconsistencies
-    let results = opcode_data
-        .filter((x) => !is_inconsistent(opcode, x))
+    let data_without_inconsistencies = opcode_data
+        .filter((x) => !is_inconsistent(opcode, x));
+    let results = data_without_inconsistencies
         .map(compute_ticks_per_gas)
     // Quoting @Pilou097: `!!x` it will convert `x` to boolean and then negate
     // the boolean. It's equal to `false` when x is `null`, `undefined` or `NaN`
@@ -106,6 +114,10 @@ function compute_results(opcode, opcode_data) {
         if (is_inconsistent(opcode, value)) { return count + 1; } else { return count; }
     }, 0);
 
+    let lr = make_lr(opcode, data_without_inconsistencies);
+    console.log(lr);
+    let average_with_model = lr?.predict([average_gas]);
+
     return {
         average,
         min,
@@ -120,7 +132,9 @@ function compute_results(opcode, opcode_data) {
         average_ticks,
         ticks_standard_deviation,
         inconsistencies,
-        opcode
+        opcode,
+        lr,
+        average_with_model
     };
 
 }
@@ -171,6 +185,8 @@ function produce_opcodes_csv(result, file) {
     let columns = {
         opcode: "opcode",
         no_gas_expected: "no gas expected",
+        lr: 'computed linear regression',
+        average_with_model: 'predicted ticks with average gas from model',
         cardinal: "cardinal",
         average: "average t/g",
         median: "median t/g",
@@ -187,9 +203,11 @@ function produce_opcodes_csv(result, file) {
     let rows = [];
     for (const line in result) {
         let no_gas_expected = result[line].no_gas_expected ? 'true' : '';
+        let lr =  utils.print_lr(result[line].lr, "gas");
         rows.push({
             ...result[line],
             no_gas_expected,
+            lr,
         });
     };
     fs.writeFileSync(
