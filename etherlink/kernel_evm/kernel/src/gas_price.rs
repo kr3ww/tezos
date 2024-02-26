@@ -21,6 +21,8 @@ const ERC20_TICKS: u64 = 40_000_000;
 const SPEED_LIMIT: u64 = 50 * ERC20_TICKS;
 const TOLERANCE: u64 = 10 * SPEED_LIMIT;
 
+// chosen so that gas price will decrease ~7/8 if there's no usage for
+// ~12 seconds.
 const ALPHA: F64 = softfloat::f64!(0.000_000_000_007);
 
 /// Load the current base fee per gas from storage.
