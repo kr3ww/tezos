@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "bbe7157ec7ec8869e72a00e2876a0a9a16ef0e15",
-  "head": "885b8da335dbabf5ae65d67ac50d8fd2c15ca4ce",
+  "prev": "a9c75443260d5e7442afbd2f9a234dba614275b5",
+  "head": "4b001e7f797ddf1c7853361cc7c9a749afc20ceb",
   "applied": [
     "local-objdump",
-    "static-reset"
+    "static-reset",
+    "elf-load"
   ],
   "unapplied": [
-    "elf-load",
     "code-gen",
     "jstz-demo"
   ],
