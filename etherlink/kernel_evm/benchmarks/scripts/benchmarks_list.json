@@ -1,4 +1,5 @@
 [
+    "benchmarks/bench_threshold_decryption.js",
     "benchmarks/bench_storage_1.js",
     "benchmarks/bench_storage_2.js",
     "benchmarks/bench_transfers_1.js",

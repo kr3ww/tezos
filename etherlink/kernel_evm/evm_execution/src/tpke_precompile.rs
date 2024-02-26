@@ -166,7 +166,7 @@ pub(crate) fn read_sym_key_shares(
         if *payload_hash != H256::from_str(HASH).unwrap() {
             panic!("[BENCHMARK] Expected static payload hash {}", HASH);
         }
-        const KEY_SHARES: &str = include_str!("./tpke_mock_data/key_shares");;
+        const KEY_SHARES: &str = include_str!("./tpke_mock_data/key_shares");
         log!(host, Info, "[BENCHMARK] Using static key shares");
         return Ok(KeyShares::deserialize_compressed(
             hex::decode(KEY_SHARES).unwrap().as_slice(),
