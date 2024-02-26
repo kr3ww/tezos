@@ -1,6 +1,6 @@
-Bottom: 52d546b35da935490f550b00bdfa4324354e6f8c
-Top:    1d6977eafe8794c1032bcc289171953aaa548d82
+Bottom: e2f06e0b044324ed4da5f10c0043d683b65a3ad8
+Top:    832a56fe531664e3ae7aa721a542ab21637981a0
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-23 14:33:47 +0000
+Date:   2024-02-26 15:52:20 +0000
 
 RISC-V: Make the machine state reset static
