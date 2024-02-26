@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "ba373d01012344757070e7547ff282f538c9693e",
-  "head": "c831256ccbeb845e1024679b0bee826efa18fb0f",
+  "prev": "8568df279a17211159c0f213ed52c94265d5866f",
+  "head": "49aece3faa83c2ef247e93f2b887a02f04ce97a5",
   "applied": [
-    "eth-exp-gas-pricing"
+    "eth-exp-gas-pricing",
+    "eth-firehose"
   ],
   "unapplied": [
     "eth-inputs-regen",
@@ -21,6 +22,9 @@
     },
     "eth-exp-gas-pricing": {
       "oid": "c831256ccbeb845e1024679b0bee826efa18fb0f"
+    },
+    "eth-firehose": {
+      "oid": "49aece3faa83c2ef247e93f2b887a02f04ce97a5"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
