@@ -163,7 +163,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
             crate::gas_price::store_new_base_fee_per_gas(
                 host,
                 gas_price,
-                current_constants,
+                &mut current_constants.block_fees,
             )?;
 
             let bip = block_in_progress::BlockInProgress::from_blueprint(

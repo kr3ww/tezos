@@ -11,7 +11,7 @@ use crate::storage::{
 
 use primitive_types::U256;
 use softfloat::F64;
-use tezos_ethereum::block::BlockConstants;
+use tezos_ethereum::block::BlockFees;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::runtime::Runtime;
 
@@ -59,13 +59,14 @@ pub fn register_block(
 pub fn store_new_base_fee_per_gas(
     host: &mut impl Runtime,
     gas_price: U256,
-    constants: &mut BlockConstants,
+    constants: &mut BlockFees,
 ) -> anyhow::Result<()> {
     crate::storage::store_base_fee_per_gas(host, gas_price)?;
     constants.set_base_fee_per_gas(gas_price);
     Ok(())
 }
 
+/// Retrieve *base fee per gas*, according to the current timestamp.
 pub fn base_fee_per_gas(host: &impl Runtime, timestamp: Timestamp) -> U256 {
     let timestamp = timestamp.as_u64();
 
@@ -97,7 +98,7 @@ fn update_tick_backlog(
     let last_timestamp =
         crate::storage::read_tick_backlog_timestamp(host).unwrap_or(timestamp);
 
-    let diff = if timestamp > last_timestamp {
+    let diff = if timestamp >= last_timestamp {
         crate::storage::store_tick_backlog_timestamp(host, timestamp)?;
 
         timestamp - last_timestamp
@@ -179,6 +180,8 @@ fn f64_to_u64(f: F64) -> u64 {
 mod test {
     use super::*;
     use proptest::prelude::*;
+    use std::collections::VecDeque;
+    use tezos_smart_rollup_mock::MockHost;
 
     proptest! {
         #[test]
@@ -203,5 +206,46 @@ mod test {
                 assert_eq!(expected as u64, price);
             }
         }
+    }
+
+    #[test]
+    fn gas_price_responds_to_load() {
+        let mut host = MockHost::default();
+        let timestamp = 0_i64;
+        let mut block_fees = BlockFees::new(U256::zero(), U256::zero());
+
+        let bip = BlockInProgress::new_with_ticks(
+            U256::zero(),
+            Default::default(),
+            U256::zero(),
+            VecDeque::new(),
+            // estimated ticks
+            TOLERANCE,
+            timestamp.into(),
+        );
+
+        register_block(&mut host, &bip).unwrap();
+
+        // At tolerance, gas price should be min.
+        let gas_price = load_gas_price(&mut host).unwrap();
+        assert_eq!(gas_price, crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
+        let gas_price_now = base_fee_per_gas(&host, timestamp.into());
+        assert_eq!(gas_price, gas_price_now);
+
+        // register more blocks - now double tolerance
+        register_block(&mut host, &bip).unwrap();
+        let gas_price_now = base_fee_per_gas(&host, timestamp.into());
+        store_new_base_fee_per_gas(&mut host, gas_price_now, &mut block_fees).unwrap();
+
+        let gas_price = load_gas_price(&mut host).unwrap();
+        assert!(gas_price > crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
+        assert_eq!(gas_price, gas_price_now);
+
+        // after 10 seconds, reduces back to tolerance
+        let gas_price_after_10 = base_fee_per_gas(&host, (timestamp + 10).into());
+        assert_eq!(
+            gas_price_after_10,
+            crate::fees::MINIMUM_BASE_FEE_PER_GAS.into()
+        );
     }
 }
