@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "934f1b507112c8e2f1333f9474d16bb22c4a10fc",
-  "head": "3561f7910449acfb8e3e82d2b1a292bedbd15b05",
+  "prev": "f1fe46b0cfb08093c56cb74128b6f2834c947235",
+  "head": "375aa93544f723505b4cf3b2d41b29ac6a044897",
   "applied": [
-    "eth-exp-gas-pricing"
-  ],
-  "unapplied": [
+    "eth-exp-gas-pricing",
     "eth-firehose-init",
     "eth-firehose-config",
-    "eth-firehose-status",
+    "eth-firehose-status"
+  ],
+  "unapplied": [
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
@@ -26,13 +26,13 @@
       "oid": "3561f7910449acfb8e3e82d2b1a292bedbd15b05"
     },
     "eth-firehose-config": {
-      "oid": "27d4bd780b14a4222709d881704cde66680a0737"
+      "oid": "10e632d54087b1faf21e45a50df6229c271635a8"
     },
     "eth-firehose-init": {
-      "oid": "507e996f4e0cb60a910aad06c707e59fe38e66c3"
+      "oid": "b877e30b21001070e5f09d3c025c8c3bb4c3d391"
     },
     "eth-firehose-status": {
-      "oid": "8ccf6fa69c743c47153fe2e2d0dc7d889fa2ddd2"
+      "oid": "375aa93544f723505b4cf3b2d41b29ac6a044897"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
