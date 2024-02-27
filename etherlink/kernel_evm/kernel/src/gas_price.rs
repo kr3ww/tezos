@@ -125,12 +125,10 @@ fn price_from_tick_backlog(backlog: u64, minimum: u64) -> u64 {
         return minimum;
     }
 
-    let backlog = backlog - TOLERANCE;
-    let backlog = u64_to_f64(backlog);
-    let term = ALPHA * backlog;
-    let factor = F64::exp(term);
     let min = u64_to_f64(minimum);
-    let price = min * factor;
+
+    let price = min * F64::exp(ALPHA * u64_to_f64(backlog - TOLERANCE));
+
     let price = f64_to_u64(price);
 
     if price < minimum {
