@@ -6,8 +6,10 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use tokio::task::spawn_blocking;
 
+mod client;
 mod config;
 
+use client::Client;
 use config::Config;
 
 #[derive(Debug, Parser)]
@@ -29,10 +31,7 @@ enum Commands {
         #[arg(long, value_name = "COORDINATOR_SK")]
         coordinator: Option<String>,
     },
-    Status {
-        // current gas price
-        // current balances
-    },
+    Status,
     Start {
         // Type (erc-20/transfers/etc)
         // Target TPS
@@ -53,8 +52,18 @@ async fn main() -> Result<()> {
             endpoint,
             coordinator,
         } => Config::configure(&config_path, endpoint, coordinator).await?,
+        Commands::Status => {
+            let config = Config::load(&config_path).await?;
+            status_check(&config).await?;
+        },
         command => todo!("handle command {command:?}"),
     };
 
     Ok(())
+}
+
+// retrieve coordinator balance & current gas price
+async fn status_check(config: &Config) -> Result<()> {
+    let client = Client::new(config);
+    todo!()
 }
