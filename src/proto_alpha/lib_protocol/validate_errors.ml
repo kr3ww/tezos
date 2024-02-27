@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2022 Nomadic Labs <contact@nomadic-labs.com>                *)
-(* Copyright (c) 2023 Marigold, <contact@marigold.dev>                       *)
+(* Copyright (c) 2023 Marigold <contact@marigold.dev>                       *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -1101,6 +1101,12 @@ module Manager = struct
     | Sc_rollup_riscv_pvm_disabled
     | Zk_rollup_feature_disabled
     | Sponsored_transaction_feature_disabled
+    | Sponsored_transaction_incorrect_reveal_position of public_key_hash
+    | Sponsored_transaction_amount_more_than_zero
+    | Sponsored_transaction_source_hosted_twice of public_key_hash
+    | Sponsored_transaction_attempting_to_sponsor_non_hosted_source of
+        public_key_hash
+    | Sponsored_transaction_hosted_zero_operations
 
   let () =
     register_error_kind
@@ -1243,7 +1249,107 @@ module Manager = struct
       ~pp:(fun ppf () -> Format.fprintf ppf "%s" sptx_disabled)
       Data_encoding.unit
       (function Sponsored_transaction_feature_disabled -> Some () | _ -> None)
-      (fun () -> Sponsored_transaction_feature_disabled)
+      (fun () -> Sponsored_transaction_feature_disabled) ;
+    let sptx_incorrect_reveal_position =
+      "Sponsored transaction: incorrect reveal position"
+    in
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.sponsored_transaction_incorrect_reveal_position"
+      ~title:"Sponsored transaction incorrect reveal position"
+      ~description:sptx_incorrect_reveal_position
+      ~pp:(fun ppf pkh ->
+        Format.fprintf
+          ppf
+          "Sponsored transaction invalid.\n\
+           reason: incorrect reveal position of %a"
+          Signature.Public_key_hash.pp
+          pkh)
+      Data_encoding.(obj1 (req "sponsored" Signature.Public_key_hash.encoding))
+      (function
+        | Sponsored_transaction_incorrect_reveal_position pkh -> Some pkh
+        | _ -> None)
+      (fun pkh -> Sponsored_transaction_incorrect_reveal_position pkh) ;
+    let sptx_incorrect_amount =
+      "Sponsored transaction: amount more than zero"
+    in
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.sponsored_transaction_amount_more_than_zero"
+      ~title:"Sponsored transaction amount more than zero"
+      ~description:sptx_incorrect_amount
+      ~pp:(fun ppf () ->
+        Format.fprintf
+          ppf
+          "Sponsored transaction invalid:\n\
+           reason: manager operations with amount > 0 are forbidden")
+      Data_encoding.unit
+      (function
+        | Sponsored_transaction_amount_more_than_zero -> Some () | _ -> None)
+      (fun () -> Sponsored_transaction_amount_more_than_zero) ;
+    let sptx_incorrect_hosted_zero_ops =
+      "Sponsored transaction: hosted zero operations"
+    in
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.sponsored_transaction_hosted_zero_operations"
+      ~title:"Sponsored transaction hosted zero operations"
+      ~description:sptx_incorrect_hosted_zero_ops
+      ~pp:(fun ppf () ->
+        Format.fprintf
+          ppf
+          "Sponsored transaction invalid:\n\
+           reason: host operation must be succeded by at least one operation \
+           either by the sponsor or the guest ")
+      Data_encoding.unit
+      (function
+        | Sponsored_transaction_hosted_zero_operations -> Some () | _ -> None)
+      (fun () -> Sponsored_transaction_hosted_zero_operations) ;
+    let sptx_incorrect_hosted_twice =
+      "Sponsored transaction: incorrect reveal position"
+    in
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.sponsored_transaction_source_hosted_twice"
+      ~title:"Sponsored transaction incorrect reveal position"
+      ~description:sptx_incorrect_hosted_twice
+      ~pp:(fun ppf pkh ->
+        Format.fprintf
+          ppf
+          "Sponsored transaction invalid.\n\
+           reason: hosting the same guest multiple times in the same operation \
+           is forbidden.\n\
+           guest source = %a"
+          Signature.Public_key_hash.pp
+          pkh)
+      Data_encoding.(obj1 (req "sponsored" Signature.Public_key_hash.encoding))
+      (function
+        | Sponsored_transaction_source_hosted_twice pkh -> Some pkh | _ -> None)
+      (fun pkh -> Sponsored_transaction_source_hosted_twice pkh) ;
+    let sptx_incorrect_attempting_to_sponsor_non_hosted_source =
+      "Sponsored transaction: attempting to sponsor non hosted source"
+    in
+    register_error_kind
+      `Permanent
+      ~id:
+        "validate.operation.sponsored_transaction_attempting_to_sponsor_non_hosted_source"
+      ~title:"Sponsored transaction attempting to sponsor non hosted source"
+      ~description:sptx_incorrect_attempting_to_sponsor_non_hosted_source
+      ~pp:(fun ppf pkh ->
+        Format.fprintf
+          ppf
+          "Sponsored transaction invalid.\n\
+           reason: sponsoring source %a is impossible since it hasn't been \
+           hosted"
+          Signature.Public_key_hash.pp
+          pkh)
+      Data_encoding.(obj1 (req "sponsored" Signature.Public_key_hash.encoding))
+      (function
+        | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+            Some pkh
+        | _ -> None)
+      (fun pkh ->
+        Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh)
 end
 
 type error += Failing_noop_error
