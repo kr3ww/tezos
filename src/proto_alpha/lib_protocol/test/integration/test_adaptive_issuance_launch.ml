@@ -124,12 +124,6 @@ let test_launch threshold expected_vote_duration () =
   (* Initialize the state with a single delegate. *)
   let constants =
     let default_constants = Default_parameters.constants_test in
-    let default_constants =
-      {
-        default_constants with
-        dal = {default_constants.dal with feature_enable = false};
-      }
-    in
     let adaptive_issuance =
       {
         default_constants.adaptive_issuance with
@@ -409,12 +403,6 @@ let test_does_not_launch_without_feature_flag threshold vote_duration () =
   (* Initialize the state with a single delegate. *)
   let constants =
     let default_constants = Default_parameters.constants_test in
-    let default_constants =
-      {
-        default_constants with
-        dal = {default_constants.dal with feature_enable = false};
-      }
-    in
     let adaptive_issuance =
       {
         default_constants.adaptive_issuance with
