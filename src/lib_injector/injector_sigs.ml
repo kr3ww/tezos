@@ -236,6 +236,46 @@ module type PROTOCOL_CLIENT = sig
   val checks : state -> unit tzresult
 end
 
+module type SINGLE = sig
+  type state
+
+  type tag
+
+  type operation
+
+  type worker
+
+  type inj_operation_hash
+
+  type status
+
+  val init :
+    #Client_context.full ->
+    data_dir:string ->
+    ?retention_period:int ->
+    ?allowed_attempts:int ->
+    ?injection_ttl:int ->
+    state ->
+    signers:Signature.public_key_hash list ->
+    strategy:injection_strategy ->
+    tags:tag list ->
+    worker tzresult Lwt.t
+
+  (** Add an operation as pending injection in the injector. It returns the
+        hash of the operation in the injector queue. *)
+  val add_pending_operation :
+    worker -> operation -> inj_operation_hash tzresult Lwt.t
+
+  (** Trigger an injection of the pending operations. *)
+  val inject : worker -> unit Lwt.t
+
+  (** The status of an operation in the injector.  *)
+  val operation_status : worker -> inj_operation_hash -> status option
+
+  (** Shutdown the injector, waiting for the ongoing request to be processed. *)
+  val shutdown : worker -> unit Lwt.t
+end
+
 (** Output signature for functor {!Injector_functor.Make}. *)
 module type S = sig
   type state
@@ -278,6 +318,8 @@ module type S = sig
         (** The operation has been injected successfully in the node. *)
     | Included of included_info
         (** The operation has been included in a L1 block. *)
+
+  type worker
 
   (** Initializes the injector with the rollup node state, for a list
       of signers, and start the workers. Each signer's list has its
@@ -333,4 +375,13 @@ module type S = sig
        with type operation = operation
         and type state = state) ->
     unit
+
+  module Single :
+    SINGLE
+      with type operation := operation
+       and type tag := tag
+       and type state := state
+       and type worker := worker
+       and type inj_operation_hash := Inj_operation.Id.t
+       and type status := status
 end

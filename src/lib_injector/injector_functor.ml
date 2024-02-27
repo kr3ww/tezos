@@ -347,7 +347,8 @@ module Make (Parameters : PARAMETERS) = struct
 
   (** Add an operation to the pending queue corresponding to the signer for this
     operation.  *)
-  let add_pending_operation ?(retry = false) state (op : Inj_operation.t) =
+  let add_pending_operation_to_injector ?(retry = false) state
+      (op : Inj_operation.t) =
     let open Lwt_result_syntax in
     if already_exists state op.id then
       (* Ignore operations which already exist in the injector *)
@@ -937,7 +938,7 @@ module Make (Parameters : PARAMETERS) = struct
         in
         add_included_operations state block level (List.rev included) ;
         List.iter_es
-          (add_pending_operation ~retry:true state)
+          (add_pending_operation_to_injector ~retry:true state)
           (List.rev to_retry)
 
   (** Retrieve operation hashes of a block with a small LRU cache. *)
@@ -1001,7 +1002,7 @@ module Make (Parameters : PARAMETERS) = struct
             Other_branch
         in
         match requeue with
-        | Retry -> add_pending_operation ~retry:true state op
+        | Retry -> add_pending_operation_to_injector ~retry:true state op
         | _ -> return_unit)
       revert_infos
 
@@ -1063,7 +1064,7 @@ module Make (Parameters : PARAMETERS) = struct
         in
         match retry with
         | Abort err -> fail err
-        | Retry -> add_pending_operation ~retry:true state info.op
+        | Retry -> add_pending_operation_to_injector ~retry:true state info.op
         | Forget -> return_unit)
       (List.rev expired_infos)
 
@@ -1288,17 +1289,20 @@ module Make (Parameters : PARAMETERS) = struct
           ignore promise ;
           return_unit
 
-  let inject ?tags ?header () =
+  let inject_for_worker w =
+    let open Lwt_syntax in
+    let worker_state = Worker.state w in
+    delay_strategy worker_state @@ fun () ->
+    Worker.Dropbox.put_request w Request.Inject ;
+    return_unit
+
+  let inject ?tags () =
     let workers = Worker.list table in
     let tags = Option.map Tags.of_list tags in
     List.iter_p
       (fun (_signer, w) ->
-        let open Lwt_syntax in
         let worker_state = Worker.state w in
-        if has_tag_in ~tags worker_state then (
-          delay_strategy worker_state header @@ fun () ->
-          Worker.Dropbox.put_request w Request.Inject ;
-          return_unit)
+        if has_tag_in ~tags worker_state then inject_for_worker w
         else Lwt.return_unit)
       workers
 
@@ -1414,7 +1418,7 @@ module Make (Parameters : PARAMETERS) = struct
         (module Handlers)
     in
     let () = Tags.iter (fun tag -> Tags_table.add tags_table tag worker) tags in
-    return_unit
+    return worker
 
   let register_disjoint_signers (cctxt : #Client_context.full) l1_ctxt ~data_dir
       retention_period ~allowed_attempts ~injection_ttl state
@@ -1434,7 +1438,7 @@ module Make (Parameters : PARAMETERS) = struct
           let*? () = check_tag_is_not_already_registered registered_tags tags in
           let*? () = Inj_proto.check_registered_proto_clients state in
           let* head_protocols = protocols_of_head cctxt in
-          let* _ =
+          let* (_ : _ Worker.t) =
             register_worker
               cctxt
               l1_ctxt
@@ -1495,7 +1499,7 @@ module Make (Parameters : PARAMETERS) = struct
     let open Lwt_result_syntax in
     let operation = Inj_operation.make op in
     let*? w = worker_of_tag (Parameters.operation_tag op) in
-    let* () = add_pending_operation (Worker.state w) operation in
+    let* () = add_pending_operation_to_injector (Worker.state w) operation in
     return operation.id
 
   let shutdown () =
@@ -1527,4 +1531,50 @@ module Make (Parameters : PARAMETERS) = struct
       workers
 
   let register_proto_client = Inj_proto.register
+
+  module Single = struct
+    let init (cctxt : #Client_context.full) ~data_dir ?(retention_period = 0)
+        ?(allowed_attempts = 10) ?(injection_ttl = 120) state ~signers ~strategy
+        ~tags =
+      let open Lwt_result_syntax in
+      assert (retention_period >= 0) ;
+      assert (allowed_attempts >= 0) ;
+      assert (injection_ttl > 0) ;
+      let tags = Tags.of_list tags in
+      let* head_protocols = protocols_of_head cctxt in
+      let*! l1_ctxt =
+        Layer_1.start ~name:"injector" ~reconnection_delay:2.0 cctxt
+      in
+      let* worker =
+        register_worker
+          (cctxt : #Client_context.full)
+          l1_ctxt
+          head_protocols
+          ~data_dir
+          state
+          retention_period
+          allowed_attempts
+          injection_ttl
+          signers
+          strategy
+          tags
+      in
+      async_monitor_l1_chain cctxt l1_ctxt ;
+      return worker
+
+    let add_pending_operation w op =
+      let open Lwt_result_syntax in
+      let operation = Inj_operation.make op in
+      let state = Worker.state w in
+      assert (Tags.mem (Parameters.operation_tag op) state.tags) ;
+      let* () = add_pending_operation_to_injector state operation in
+      return operation.id
+
+    let inject w = inject_for_worker w
+
+    let operation_status w l1_hash =
+      op_status_in_worker (Worker.state w) l1_hash
+
+    let shutdown w = Worker.shutdown w
+  end
 end
