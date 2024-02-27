@@ -198,7 +198,7 @@ struct
       | Error
       | Fatal
 
-    let logging_function = ref None
+    let logging_function = ref (Some (fun _ str -> Format.eprintf "%s@." str))
 
     let name_colon_space = Param.name ^ ": "
 
@@ -209,10 +209,14 @@ struct
       | None -> Format.ikfprintf ignore null_formatter
       | Some f -> Format.kasprintf (fun s -> f level (name_colon_space ^ s))
 
+    let gettimeofday () = Unix.gettimeofday ()
+
     let log_string (level : Internal_event.level) s =
       match !logging_function with
       | None -> ()
       | Some f -> f level (name_colon_space ^ s)
+
+    let ( -. ) = ( -. )
   end
 
   module Compare = Compare
@@ -1282,7 +1286,7 @@ struct
       let+ r = init chain_id c bh in
       wrap_tzresult r
 
-    let set_log_message_consumer f = Logging.logging_function := Some f
+    let set_log_message_consumer _f = ()
 
     module Mempool = struct
       include Mempool

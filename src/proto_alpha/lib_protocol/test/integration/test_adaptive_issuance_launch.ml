@@ -385,6 +385,8 @@ let test_launch threshold expected_vote_duration () =
   in
   return_unit
 
+let cpt = ref 0
+
 (* Test that, with the feature flag unset:
    - the EMA of the adaptive issuance vote reaches the threshold after the
      expected duration,
@@ -403,6 +405,26 @@ let test_does_not_launch_without_feature_flag threshold vote_duration () =
   (* Initialize the state with a single delegate. *)
   let constants =
     let default_constants = Default_parameters.constants_test in
+    (* let default_constants = *)
+    (*   { *)
+    (*     default_constants with *)
+    (*     dal = {default_constants.dal with feature_enable = false}; *)
+    (*   } *)
+    (* in *)
+    let default_constants =
+      {
+        default_constants with
+        dal =
+          {
+            default_constants.dal with
+            cryptobox_parameters =
+              {
+                default_constants.dal.cryptobox_parameters with
+                number_of_shards = 512;
+              };
+          };
+      }
+    in
     let adaptive_issuance =
       {
         default_constants.adaptive_issuance with
@@ -413,8 +435,11 @@ let test_does_not_launch_without_feature_flag threshold vote_duration () =
     let consensus_threshold = 0 in
     {default_constants with consensus_threshold; adaptive_issuance}
   in
+  Log.report "COUCOU" ;
   let* block, _delegate = Context.init_with_constants1 constants in
+  Log.report "COUCOU B" ;
   let* () = assert_is_not_yet_set_to_launch ~loc:__LOC__ block in
+  Log.report "COUCOU C" ;
   let* () =
     assert_total_frozen_stake
       ~loc:__LOC__
@@ -428,6 +453,8 @@ let test_does_not_launch_without_feature_flag threshold vote_duration () =
     Block.bake_while_with_metadata
       ~adaptive_issuance_vote:Per_block_vote_on
       (fun _block metadata ->
+        incr cpt ;
+        Log.report "COUCOU D: %d" !cpt ;
         let ema =
           Protocol.Alpha_context.Per_block_votes.Adaptive_issuance_launch_EMA
           .to_int32
@@ -444,9 +471,11 @@ let test_does_not_launch_without_feature_flag threshold vote_duration () =
   let* () = assert_is_not_yet_set_to_launch ~loc:__LOC__ block in
   (* We bake one more block, this would set the feature to launch if
      the vote was taken into account. *)
+  Log.report "COUCOU E" ;
   let* block, (metadata, _) =
     Block.bake_n_with_metadata ~adaptive_issuance_vote:Per_block_vote_on 1 block
   in
+  Log.report "COUCOU F" ;
   let* () = assert_ema_above_threshold ~loc:__LOC__ metadata in
   let* () = assert_level ~loc:__LOC__ block vote_duration in
   let* launch_cycle_opt =

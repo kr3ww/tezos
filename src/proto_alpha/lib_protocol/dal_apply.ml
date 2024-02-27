@@ -124,7 +124,9 @@ let finalisation ctxt =
     ctxt
     ~default:(fun ctxt -> return (ctxt, Dal.Attestation.empty))
     (fun ctxt ->
+      let a = Logging.gettimeofday () in
       let*! ctxt = Dal.Slot.finalize_current_slot_headers ctxt in
+      let b = Logging.gettimeofday () in
       (* The fact that slots confirmation is done at finalization is very
          important for the assumptions made by the Dal refutation game. In fact:
          - {!Dal.Slot.finalize_current_slot_headers} updates the Dal skip list
@@ -144,6 +146,9 @@ let finalisation ctxt =
       let+ ctxt, attestation =
         Dal.Slot.finalize_pending_slot_headers ctxt ~number_of_slots
       in
+      let c = Logging.gettimeofday () in
+      let ( -. ) = Logging.( -. ) in
+      Logging.log Error "A: %f.B: %f@." (b -. a) (c -. b) ;
       (ctxt, attestation))
 
 let compute_committee ctxt level =

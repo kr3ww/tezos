@@ -1901,6 +1901,7 @@ module Dal = struct
      level, a percentage of DAL attestations cannot be received. *)
   let compute_committee ctxt pkh_from_tenderbake_slot =
     let open Lwt_result_syntax in
+    let a = Logging.gettimeofday () in
     let Constants_parametric_repr.
           {
             dal = {cryptobox_parameters = {number_of_shards; _}; _};
@@ -1965,6 +1966,9 @@ module Dal = struct
         (0, empty_dal_committee)
       |> snd
     in
+    let b = Logging.gettimeofday () in
+    let ( -. ) = Logging.( -. ) in
+    Logging.log Error "A: %f@." (b -. a) ;
     return dal_committee
 
   let init_committee ctxt committee =

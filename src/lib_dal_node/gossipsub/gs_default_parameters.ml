@@ -133,9 +133,9 @@ module Limits = struct
 
   let gossip_factor = 0.25
 
-  let history_length = 5
+  let history_length = 300
 
-  let history_gossip_length = 3
+  let history_gossip_length = 200
 
   let opportunistic_graft_ticks = 60L
 

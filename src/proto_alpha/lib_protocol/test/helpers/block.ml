@@ -997,6 +997,7 @@ let rec bake_while_with_metadata ?baking_mode ?policy
     predicate b =
   let open Lwt_result_syntax in
   let* () = invariant b in
+  let before = Unix.gettimeofday () in
   let* new_block, (metadata, _) =
     bake_with_metadata
       ?baking_mode
@@ -1005,6 +1006,8 @@ let rec bake_while_with_metadata ?baking_mode ?policy
       ?adaptive_issuance_vote
       b
   in
+  let after = Unix.gettimeofday () in
+  Log.info "TIME: %f" (Float.sub after before) ;
   if predicate new_block metadata then
     (bake_while_with_metadata [@ocaml.tailcall])
       ?baking_mode

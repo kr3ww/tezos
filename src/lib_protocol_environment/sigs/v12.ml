@@ -2326,6 +2326,10 @@ val log : level -> ('a, Format.formatter, unit, unit) format4 -> 'a
 
 (** Same as [log] but more efficient with a simpler interface. *)
 val log_string : level -> string -> unit
+
+val gettimeofday : unit -> float
+
+val ( -. ) : float -> float -> float
 end
 # 24 "v12.in.ml"
 
