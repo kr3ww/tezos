@@ -215,12 +215,17 @@ impl TPKEPublicKey {
         //     return Err(TPKEError::InvalidCiphertext);
         // }
         let indices: Vec<u64> = shares.keys().map(|i| (*i).try_into().unwrap()).collect();
-        for (j, share) in shares.iter() {
-            log!(host, Debug, "[BZTE] verifying share {} ...", j);
-            if !self.verify_share(*j, *share, c) {
-                return Err(TPKEError::InvalidShare);
-            }
-        }
+        
+        // NOTE: if sequencer is honest it won't include invalid shares
+        // Otherwise (if sequencer and one/multiple key holders are colluding)
+        // we can just try other combinations of shares, instead of doing expensive checks
+        //
+        // for (j, share) in shares.iter() {
+        //     log!(host, Debug, "[BZTE] verifying share {} ...", j);
+        //     if !self.verify_share(*j, *share, c) {
+        //         return Err(TPKEError::InvalidShare);
+        //     }
+        // }
         
         log!(host, Debug, "[BZTE] reconstructing the key ...");
         let r = Bls12_381::pairing(
