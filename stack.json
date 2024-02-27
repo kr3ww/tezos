@@ -1,31 +1,32 @@
 {
   "version": 5,
-  "prev": "3e554c17bdeb9a6f45df49f82825b027b9cc2d24",
-  "head": "f6c990c89a214a287507c25e80a52c4cc9b449ae",
-  "applied": [],
-  "unapplied": [
+  "prev": "57d66277b7b06bbd98151429cf7f30f6cd06dd0e",
+  "head": "4d50be4187974a0cf4798ef29028fb171d44d5ac",
+  "applied": [
     "local-objdump",
     "static-reset",
     "elf-load",
-    "code-gen",
+    "code-gen"
+  ],
+  "unapplied": [
     "jstz-demo"
   ],
   "hidden": [],
   "patches": {
     "code-gen": {
-      "oid": "c5338b7c11968f8d268d983e27c2a935a2ca85fe"
+      "oid": "4d50be4187974a0cf4798ef29028fb171d44d5ac"
     },
     "elf-load": {
-      "oid": "b1ab34dd5c9515308833d9aa214781a0be643a13"
+      "oid": "4b864a8d5a265a652a612f29d38708776d8215eb"
     },
     "jstz-demo": {
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
     },
     "local-objdump": {
-      "oid": "a6119642592ef93f60a70b1e26c0da09d9381702"
+      "oid": "31d864af178ad0b213444aa6ab9697f395559578"
     },
     "static-reset": {
-      "oid": "6c3a9a389f60311fd4ed460e6c4f5ea8fb074619"
+      "oid": "b3aa336d12030215ec642c12c41cfac5c049b6dd"
     }
   }
 }
