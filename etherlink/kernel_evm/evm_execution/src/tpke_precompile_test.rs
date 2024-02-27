@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, str::FromStr};
 
-use ark_bls12_381::G1Projective as G1;
+use ark_bls12_381::G1Affine as G1;
 use crate::bzte::{keygen, TPKECipherText, TPKEPrivateKey, TPKEPublicKey};
 use ethabi::{ParamType, Token};
 use evm::Config;
