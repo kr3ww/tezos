@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "7972c7b0b24ec038ce350a54bed0aca8fb3a1dbf",
-  "head": "48abe91f5c180f3868f0bfe979c4d21c2c3108cd",
+  "prev": "a56467d03f27e63d2a8cf96f9eadaeca34764d87",
+  "head": "124510d697998f18d1b73591c9be8d2d277702c7",
   "applied": [
-    "eth-exp-gas-pricing",
-    "refresh-temp"
+    "eth-exp-gas-pricing"
   ],
   "unapplied": [
     "eth-firehose-init",
@@ -24,7 +23,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-exp-gas-pricing": {
-      "oid": "c831256ccbeb845e1024679b0bee826efa18fb0f"
+      "oid": "124510d697998f18d1b73591c9be8d2d277702c7"
     },
     "eth-firehose-config": {
       "oid": "27d4bd780b14a4222709d881704cde66680a0737"
@@ -40,9 +39,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "48abe91f5c180f3868f0bfe979c4d21c2c3108cd"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
