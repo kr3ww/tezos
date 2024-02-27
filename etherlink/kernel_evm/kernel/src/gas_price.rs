@@ -21,8 +21,8 @@ const ERC20_TICKS: u64 = 40_000_000;
 const SPEED_LIMIT: u64 = 50 * ERC20_TICKS;
 const TOLERANCE: u64 = 10 * SPEED_LIMIT;
 
-// chosen so that gas price will decrease ~7/8 if there's no usage for
-// ~12 seconds.
+// chosen so that gas price will decrease ~7/8 if there's no usage for ~10 seconds.
+// ALPHA = -ln(7/8)/(SPEED_LIMIT * 10)
 const ALPHA: F64 = softfloat::f64!(0.000_000_000_007);
 
 /// Load the current base fee per gas from storage.
@@ -73,19 +73,29 @@ pub fn base_fee_per_gas(host: &impl Runtime, timestamp: Timestamp) -> U256 {
     let last_timestamp =
         crate::storage::read_tick_backlog_timestamp(host).unwrap_or(timestamp);
 
-    let diff = timestamp
-        .saturating_sub(last_timestamp)
-        .saturating_mul(SPEED_LIMIT);
-
-    let backlog = crate::storage::read_tick_backlog(host)
-        .unwrap_or_default()
-        .saturating_sub(diff);
+    let backlog = backlog_with_time_elapsed(host, 0, timestamp, last_timestamp);
 
     let minimum_gas_price = read_minimum_base_fee_per_gas(host)
         .map(|p| p.as_u64())
         .unwrap_or(crate::fees::MINIMUM_BASE_FEE_PER_GAS);
 
     price_from_tick_backlog(backlog, minimum_gas_price).into()
+}
+
+fn backlog_with_time_elapsed(
+    host: &impl Runtime,
+    extra_ticks: u64,
+    current_timestamp: u64,
+    last_timestamp: u64,
+) -> u64 {
+    let diff = current_timestamp
+        .saturating_sub(last_timestamp)
+        .saturating_mul(SPEED_LIMIT);
+
+    crate::storage::read_tick_backlog(host)
+        .unwrap_or_default()
+        .saturating_sub(diff) // first take into account time elapsed
+        .saturating_add(extra_ticks) // then add the extra ticks just consumed
 }
 
 fn update_tick_backlog(
@@ -98,18 +108,12 @@ fn update_tick_backlog(
     let last_timestamp =
         crate::storage::read_tick_backlog_timestamp(host).unwrap_or(timestamp);
 
-    let diff = if timestamp >= last_timestamp {
+    if timestamp >= last_timestamp {
         crate::storage::store_tick_backlog_timestamp(host, timestamp)?;
-
-        timestamp - last_timestamp
-    } else {
-        0
     };
 
-    let backlog = crate::storage::read_tick_backlog(host).unwrap_or_default();
-
-    let diff = SPEED_LIMIT.saturating_mul(diff);
-    let backlog = backlog.saturating_add(ticks_in_block).saturating_sub(diff);
+    let backlog =
+        backlog_with_time_elapsed(host, ticks_in_block, timestamp, last_timestamp);
 
     crate::storage::store_tick_backlog(host, backlog)?;
 
