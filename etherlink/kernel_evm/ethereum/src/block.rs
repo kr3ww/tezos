@@ -7,9 +7,9 @@
 use crate::eth_gen::OwnedHash;
 use crate::helpers::{bytes_of_u256, hex_of_option};
 use crate::rlp_helpers::{
-    append_option_explicit, append_timestamp, append_u256_le, append_u64_le,
-    check_rlp_version, decode_field, decode_field_h256, decode_field_u256_le,
-    decode_field_u64_le, decode_option_explicit, decode_timestamp,
+    append_option, append_option_explicit, append_timestamp, append_u256_le,
+    append_u64_le, check_rlp_version, decode_field, decode_field_h256,
+    decode_field_u256_le, decode_field_u64_le, decode_option_explicit, decode_timestamp,
     decode_transaction_hash_list, next, rlp_to_bytes,
 };
 use crate::transaction::TransactionHash;
@@ -252,8 +252,8 @@ impl Encodable for L2Block {
         s.append(&self.transactions_root);
         s.append(&self.state_root);
         s.append(&self.receipts_root);
-        append_option_explicit(s, &self.miner, RlpStream::append);
-        append_option_explicit(s, &self.extra_data, RlpStream::append);
+        append_option(s, &self.miner);
+        append_option(s, &self.extra_data);
         append_option_explicit(s, &self.gas_limit, append_u64_le);
         let transactions_bytes: Vec<Vec<u8>> =
             self.transactions.iter().map(|x| x.to_vec()).collect();

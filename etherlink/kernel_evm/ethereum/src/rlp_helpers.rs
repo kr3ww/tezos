@@ -162,9 +162,10 @@ where
     Enc: Fn(&'a mut RlpStream, &T) -> &'a mut RlpStream,
 {
     if let Some(value) = data {
+        stream.begin_list(1);
         encoder(stream, value)
     } else {
-        stream.append_empty_data()
+        stream.begin_list(0)
     }
 }
 
