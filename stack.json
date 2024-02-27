@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "57d66277b7b06bbd98151429cf7f30f6cd06dd0e",
-  "head": "4d50be4187974a0cf4798ef29028fb171d44d5ac",
+  "prev": "5cb9b7b46997093ed54c8f0d531d79816a389420",
+  "head": "8ae90af478f6c9a8f913d4058cb32b4f20cdbaa6",
   "applied": [
-    "local-objdump",
-    "static-reset",
     "elf-load",
     "code-gen"
   ],
@@ -14,19 +12,13 @@
   "hidden": [],
   "patches": {
     "code-gen": {
-      "oid": "4d50be4187974a0cf4798ef29028fb171d44d5ac"
+      "oid": "8ae90af478f6c9a8f913d4058cb32b4f20cdbaa6"
     },
     "elf-load": {
-      "oid": "4b864a8d5a265a652a612f29d38708776d8215eb"
+      "oid": "cc8e2fbee9e8e44d7c312d4a405bc98239a817f8"
     },
     "jstz-demo": {
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
-    },
-    "local-objdump": {
-      "oid": "31d864af178ad0b213444aa6ab9697f395559578"
-    },
-    "static-reset": {
-      "oid": "b3aa336d12030215ec642c12c41cfac5c049b6dd"
     }
   }
 }

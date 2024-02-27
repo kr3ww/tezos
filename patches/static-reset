@@ -1,6 +1,0 @@
-Bottom: b6c1a09a8104861c286c9a59f9acb143ff400f3b
-Top:    b6c1a09a8104861c286c9a59f9acb143ff400f3b
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-02-27 22:32:40 +0000
-
-RISC-V: Make the machine state reset static
