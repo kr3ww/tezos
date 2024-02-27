@@ -35,6 +35,8 @@ let u16_to_bytes n =
   Bytes.set_uint16_le bytes 0 n ;
   Bytes.to_string bytes
 
+let rlp_list_to_option = function Rlp.Value elt :: _ -> Some elt | _ -> None
+
 (** Ethereum data, as Hex-encoded strings *)
 type hex = Hex of string [@@ocaml.unboxed]
 
@@ -506,9 +508,14 @@ let decode_list decoder list =
       | List _ -> raise (Invalid_argument "Expected a list of atomic data"))
     list
 
+let optional_rlp ~apply bytes =
+  if bytes = Bytes.empty then None else Some (apply bytes)
+
 let decode_option ~default decoder bytes =
-  (if bytes = Bytes.empty then None else Some (decoder bytes))
-  |> Option.value ~default
+  optional_rlp ~apply:decoder bytes |> Option.value ~default
+
+let decode_explicit_option ~default decoder opt =
+  Option.fold ~none:default ~some:(fun bytes -> decoder bytes) opt
 
 let block_encoding =
   let open Data_encoding in
@@ -627,7 +634,7 @@ module type Encoding = sig
   val block_from_rlp : bytes -> block
 end
 
-module EncodingV0 : Encoding = struct
+module EncodingV0 = struct
   let transaction_log_body_from_rlp = function
     | Rlp.List [List [Value address; List topics; Value data]; Value index] ->
         ( decode_address address,
@@ -766,6 +773,83 @@ module EncodingV0 : Encoding = struct
         }
     | _ -> raise (Invalid_argument "Expected a List of 13 elements")
 
+  (* Function to decode a block that is mutual to V0 and V1 *)
+  let decode_block ~miner ~extraData ~gasLimit ~number ~hash ~parent_hash
+      ~logsBloom ~transactionRoot ~stateRoot ~receiptRoot ~transactions ~gasUsed
+      ~timestamp size =
+    let (Qty number) = decode_number number in
+    let hash = decode_block_hash hash in
+    let parent = decode_block_hash parent_hash in
+    let logsBloom =
+      decode_option ~default:(Hex (String.make 512 'a')) decode_hex logsBloom
+    in
+    (* Post merge: this field is now used for the "fee recipient". We don't
+       have that, potentially this could be the sequencer. *)
+    let miner =
+      decode_explicit_option
+        ~default:(Hex "0000000000000000000000000000000000000000")
+        decode_hex
+        miner
+    in
+    let transactionRoot =
+      decode_option
+        ~default:(Hash (Hex (String.make 64 'a')))
+        decode_hash
+        transactionRoot
+    in
+    let stateRoot =
+      decode_option
+        ~default:(Hash (Hex (String.make 64 'a')))
+        decode_hash
+        stateRoot
+    in
+    let receiptRoot =
+      decode_option
+        ~default:(Hash (Hex (String.make 64 'a')))
+        decode_hash
+        receiptRoot
+    in
+    let extraData =
+      decode_explicit_option ~default:(Hex "") decode_hex extraData
+    in
+    let gasLimit =
+      decode_explicit_option ~default:(Qty Z.zero) decode_number gasLimit
+    in
+    let transactions = TxHash (decode_list decode_hash transactions) in
+    let gasUsed = decode_number gasUsed in
+    let timestamp = decode_number timestamp in
+    {
+      number = Block_height number;
+      hash;
+      parent;
+      (* Post merge: always 0. *)
+      nonce = Hex "0000000000000000";
+      (* Post merge: uncles are always empty, therefore this is the "empty"
+         hash of these uncles. *)
+      sha3Uncles =
+        Hash
+          (Hex
+             "1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347");
+      logsBloom;
+      transactionRoot;
+      stateRoot;
+      receiptRoot;
+      miner;
+      (* Post merge: always zero. *)
+      difficulty = Qty Z.zero;
+      (* Post merge: sum of difficulty will always be zero because difficulty
+         has and will always be zero. *)
+      totalDifficulty = Qty Z.zero;
+      extraData;
+      size = Qty (Z.of_int size);
+      gasLimit;
+      gasUsed;
+      timestamp;
+      transactions;
+      (* Post merge: always empty. *)
+      uncles = [];
+    }
+
   let block_from_rlp block =
     match Rlp.decode block with
     | Ok
@@ -785,83 +869,74 @@ module EncodingV0 : Encoding = struct
             Value gasUsed;
             Value timestamp;
           ]) ->
-        let (Qty number) = decode_number number in
-        let hash = decode_block_hash hash in
-        let parent = decode_block_hash parent_hash in
-        let logsBloom =
-          decode_option
-            ~default:(Hex (String.make 512 'a'))
-            decode_hex
-            logsBloom
-        in
-        (* Post merge: this field is now used for the "fee recipient". We don't
-           have that, potentially this could be the sequencer. *)
-        let miner =
-          decode_option
-            ~default:(Hex "0000000000000000000000000000000000000000")
-            decode_hex
-            miner
-        in
-        let transactionRoot =
-          decode_option
-            ~default:(Hash (Hex (String.make 64 'a')))
-            decode_hash
-            transactionRoot
-        in
-        let stateRoot =
-          decode_option
-            ~default:(Hash (Hex (String.make 64 'a')))
-            decode_hash
-            stateRoot
-        in
-        let receiptRoot =
-          decode_option
-            ~default:(Hash (Hex (String.make 64 'a')))
-            decode_hash
-            receiptRoot
-        in
-        let extraData = decode_option ~default:(Hex "") decode_hex extraData in
-        let gasLimit =
-          decode_option ~default:(Qty Z.zero) decode_number gasLimit
-        in
-        let transactions = TxHash (decode_list decode_hash transactions) in
-        let gasUsed = decode_number gasUsed in
-        let timestamp = decode_number timestamp in
-        {
-          number = Block_height number;
-          hash;
-          parent;
-          (* Post merge: always 0. *)
-          nonce = Hex "0000000000000000";
-          (* Post merge: uncles are always empty, therefore this is the "empty"
-             hash of these uncles. *)
-          sha3Uncles =
-            Hash
-              (Hex
-                 "1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347");
-          logsBloom;
-          transactionRoot;
-          stateRoot;
-          receiptRoot;
-          miner;
-          (* Post merge: always zero. *)
-          difficulty = Qty Z.zero;
-          (* Post merge: sum of difficulty will always be zero because difficulty
-             has and will always be zero. *)
-          totalDifficulty = Qty Z.zero;
-          extraData;
-          size = Qty (Z.of_int (Bytes.length block));
-          gasLimit;
-          gasUsed;
-          timestamp;
-          transactions;
-          (* Post merge: always empty. *)
-          uncles = [];
-        }
+        let option_rlp = optional_rlp ~apply:(fun a -> a) in
+        decode_block
+          ~number
+          ~hash
+          ~parent_hash
+          ~logsBloom
+          ~transactionRoot
+          ~stateRoot
+          ~receiptRoot
+          ~miner:(option_rlp miner)
+          ~extraData:(option_rlp extraData)
+          ~gasLimit:(option_rlp gasLimit)
+          ~transactions
+          ~gasUsed
+          ~timestamp
+          (Bytes.length block)
     | _ -> raise (Invalid_argument "Expected a List of 13 elements")
 end
 
-module EncodingV1 = EncodingV0
+module EncodingV1 = struct
+  include EncodingV0
+
+  let block_from_rlp block =
+    match Rlp.decode block with
+    | Ok
+        (Rlp.List
+          [
+            Value number;
+            Value hash;
+            Value parent_hash;
+            Value logsBloom;
+            Value transactionRoot;
+            Value stateRoot;
+            Value receiptRoot;
+            List miner;
+            List extraData;
+            List gasLimit;
+            List transactions;
+            Value gasUsed;
+            Value timestamp;
+          ]) ->
+        decode_block
+          ~number
+          ~hash
+          ~parent_hash
+          ~logsBloom
+          ~miner:(rlp_list_to_option miner)
+          ~transactionRoot
+          ~stateRoot
+          ~receiptRoot
+          ~extraData:(rlp_list_to_option extraData)
+          ~gasLimit:(rlp_list_to_option gasLimit)
+          ~transactions
+          ~gasUsed
+          ~timestamp
+          (Bytes.length block)
+    | Ok (Rlp.List l) ->
+        raise
+          (Invalid_argument
+             (Format.sprintf
+                "Expected a List of 13 elements for version 1 but got %d \
+                 element"
+                (List.length l)))
+    | _ ->
+        raise
+          (Invalid_argument
+             "An error has occured during the decode of the rlp for version 1")
+end
 
 let from_rlp bytes : (module Encoding) * bytes =
   let version = Bytes.get bytes 0 in
