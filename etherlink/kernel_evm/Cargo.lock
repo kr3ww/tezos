@@ -359,23 +359,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2bd12c1caf447e69cd4528f47f94d203fd2582878ecb9e9465484c4148a8223"
 
 [[package]]
-name = "bzte"
-version = "0.1.1"
-source = "git+https://github.com/Silur/bzte#7f7c16b1832cacb3375ac599be8b9662b5efea67"
-dependencies = [
- "ark-bls12-381",
- "ark-crypto-primitives",
- "ark-ec",
- "ark-ff",
- "ark-serialize",
- "ark-std",
- "hex",
- "rand 0.8.5",
- "serde",
- "sha2 0.10.6",
-]
-
-[[package]]
 name = "cc"
 version = "1.0.79"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -796,9 +779,12 @@ name = "evm-execution"
 version = "0.1.0"
 dependencies = [
  "ark-bls12-381",
+ "ark-crypto-primitives",
+ "ark-ec",
+ "ark-ff",
  "ark-serialize",
+ "ark-std",
  "aurora-engine-modexp",
- "bzte",
  "chacha20",
  "const-decoder",
  "ethabi",

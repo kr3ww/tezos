@@ -20,6 +20,7 @@ use tezos_smart_rollup_storage::StorageError;
 use thiserror::Error;
 
 mod eip152;
+mod bzte;
 
 #[cfg(test)]
 mod tpke_precompile_test;

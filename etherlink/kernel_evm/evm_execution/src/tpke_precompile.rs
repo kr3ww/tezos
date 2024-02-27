@@ -14,7 +14,7 @@ use std::{
 
 use ark_bls12_381::G1Projective as G1;
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize, SerializationError};
-use bzte::{TPKECipherText, TPKEError, TPKEPublicKey};
+use crate::bzte::{TPKECipherText, TPKEError, TPKEPublicKey};
 use chacha20::{
     cipher::{errors::LoopError, NewCipher, StreamCipher},
     ChaCha20, Key, Nonce,
@@ -33,7 +33,7 @@ use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::blake2b::Blake2bError;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::log;
-use tezos_evm_logging::Level::{Error, Info};
+use tezos_evm_logging::Level::{Debug, Error, Info};
 
 use crate::{
     abi::bytes_parameter, fail_if_too_much, handler::EvmHandler,
@@ -143,7 +143,7 @@ pub(crate) fn read_te_public_key(
 ) -> Result<TPKEPublicKey, TpkeError> {
     if cfg!(feature = "benchmark") {
         const PK: &str = include_str!("./tpke_mock_data/public_key");
-        log!(host, Info, "[BENCHMARK] Using static TE public keys");
+        log!(host, Info, "[BENCHMARK] Using mocked TE public keys");
         return Ok(TPKEPublicKey::from_bytes(&hex::decode(PK).unwrap()).unwrap());
     }
 
@@ -164,10 +164,10 @@ pub(crate) fn read_sym_key_shares(
     if cfg!(feature = "benchmark") {
         const HASH: &str = include_str!("./tpke_mock_data/payload_hash");
         if *payload_hash != H256::from_str(HASH).unwrap() {
-            panic!("[BENCHMARK] Expected static payload hash {}", HASH);
+            panic!("[BENCHMARK] Expected mocked payload hash {}", HASH);
         }
         const KEY_SHARES: &str = include_str!("./tpke_mock_data/key_shares");
-        log!(host, Info, "[BENCHMARK] Using static key shares");
+        log!(host, Info, "[BENCHMARK] Using mocked key shares");
         return Ok(KeyShares::deserialize_compressed(
             hex::decode(KEY_SHARES).unwrap().as_slice(),
         )
@@ -203,12 +203,13 @@ pub fn bytes_hash(bytes: &[u8]) -> H256 {
 
 /// Combine (threshold) decrypted key shares and apply ChaCha20 stream cipher
 pub(crate) fn combine_and_decrypt(
+    host: &impl Runtime,
     encrypted_tx: &[u8],
     encrypted_sym_key: TPKECipherText,
     te_public_key: TPKEPublicKey,
     sym_key_shares: &HashMap<usize, G1>,
 ) -> Result<Vec<u8>, TpkeError> {
-    let sym_key = te_public_key.combine_shares(&encrypted_sym_key, sym_key_shares)?;
+    let sym_key = te_public_key.combine_shares(host, &encrypted_sym_key, sym_key_shares)?;
 
     if sym_key.len() != 32 {
         return Err(TpkeError::InvalidSymKeyLen(sym_key.len()));
@@ -251,26 +252,27 @@ pub(crate) fn unbundle_transaction(
     host: &impl Runtime,
     input: &[u8],
 ) -> Result<Vec<u8>, TpkeError> {
-    // 1. ABI decode encrypted transaction and ChaCha key from calldata
+    log!(host, Debug, "1. ABI decode encrypted transaction and ChaCha key from calldata ...");
     let BundledTransaction {
         payload_hash,
         encrypted_tx,
         encrypted_key,
     } = abi_decode_bundled_tx(input)?;
 
-    // 2. Load TPKE keys and decrypted shares from the store
+    log!(host, Debug, "2. Load TPKE keys and decrypted shares from the store ...");
     let te_public_key = read_te_public_key(host)?;
     let sym_key_shares = read_sym_key_shares(host, &payload_hash)?;
 
-    // 3. Combine decrypted shares and decrypt the bundled transaction
+    log!(host, Debug, "3. Combine decrypted shares and decrypt the bundled transaction ...");
     let tx_bytes = combine_and_decrypt(
+        host,
         &encrypted_tx,
         encrypted_key,
         te_public_key,
         &sym_key_shares.into(),
     )?;
 
-    // 4. Ensure we can parse Ethereum transaction from the decrypted bytes
+    log!(host, Debug, "4. Ensure we can parse Ethereum transaction from the decrypted bytes ...");
     let _ = EthereumTransactionCommon::from_bytes(&tx_bytes)
         .map_err(TpkeError::BundledTransactionDecode)?;
 
@@ -291,7 +293,7 @@ pub fn tpke_precompile<Host: Runtime>(
     _is_static: bool,
     _transfer: Option<Transfer>,
 ) -> Result<PrecompileOutcome, EthereumError> {
-    log!(handler.borrow_host(), Info, "Calling identity precompile");
+    log!(handler.borrow_host(), Info, "Calling TPKE precompile");
     let estimated_ticks = fail_if_too_much!(estimate_ticks(input.len()), handler);
 
     match unbundle_transaction(handler.borrow_host(), input) {

@@ -5,7 +5,7 @@
 use std::{collections::BTreeMap, str::FromStr};
 
 use ark_bls12_381::G1Projective as G1;
-use bzte::{keygen, TPKECipherText, TPKEPrivateKey, TPKEPublicKey};
+use crate::bzte::{keygen, TPKECipherText, TPKEPrivateKey, TPKEPublicKey};
 use ethabi::{ParamType, Token};
 use evm::Config;
 use host::{
@@ -97,6 +97,8 @@ fn decrypt_shares(
 
 #[test]
 fn test_combine_and_decrypt() {
+    let host = MockHost::default();
+
     // DKG
     let (te_public_key, sks) = keygen(7, 3);
 
@@ -109,6 +111,7 @@ fn test_combine_and_decrypt() {
 
     // Combine and decrypt transaction
     let res = combine_and_decrypt(
+        &host,
         &bundled_tx.encrypted_tx,
         bundled_tx.encrypted_key,
         te_public_key,
