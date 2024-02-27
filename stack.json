@@ -1,20 +1,20 @@
 {
   "version": 5,
-  "prev": "db2bf8f3e9fc92cbec5eec040c58cb0e19d5571d",
-  "head": "22fbb8cba145241649ce28cb02d8a63e35eff4cc",
+  "prev": "b073088920d224beff3f646720c11feb5f6f6bf7",
+  "head": "8a9859028508f340f33914d8a3c755ca0da0196f",
   "applied": [
     "local-objdump",
     "static-reset",
-    "elf-load"
+    "elf-load",
+    "code-gen"
   ],
   "unapplied": [
-    "code-gen",
     "jstz-demo"
   ],
   "hidden": [],
   "patches": {
     "code-gen": {
-      "oid": "e8c01c335363d43e077893ab936ba0c26461fd41"
+      "oid": "8a9859028508f340f33914d8a3c755ca0da0196f"
     },
     "elf-load": {
       "oid": "22fbb8cba145241649ce28cb02d8a63e35eff4cc"
