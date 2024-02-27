@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "b679b054f1304439d6a53e0b4a24adf9f84b2632",
-  "head": "2f888861ec264acba5647c4deaebbf0f2d022da7",
+  "prev": "934f1b507112c8e2f1333f9474d16bb22c4a10fc",
+  "head": "3561f7910449acfb8e3e82d2b1a292bedbd15b05",
   "applied": [
-    "eth-exp-gas-pricing",
-    "refresh-temp"
+    "eth-exp-gas-pricing"
   ],
   "unapplied": [
     "eth-firehose-init",
@@ -40,9 +39,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "2f888861ec264acba5647c4deaebbf0f2d022da7"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
