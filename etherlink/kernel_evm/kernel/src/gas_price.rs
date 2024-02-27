@@ -105,12 +105,12 @@ fn update_tick_backlog(
 ) -> anyhow::Result<()> {
     let timestamp = timestamp.as_u64();
 
-    let last_timestamp =
-        crate::storage::read_tick_backlog_timestamp(host).unwrap_or(timestamp);
+    let last_timestamp_opt = crate::storage::read_tick_backlog_timestamp(host).ok();
+    let last_timestamp = last_timestamp_opt.unwrap_or(timestamp);
 
-    if timestamp >= last_timestamp {
+    if last_timestamp_opt.is_none() || timestamp > last_timestamp {
         crate::storage::store_tick_backlog_timestamp(host, timestamp)?;
-    };
+    }
 
     let backlog =
         backlog_with_time_elapsed(host, ticks_in_block, timestamp, last_timestamp);
