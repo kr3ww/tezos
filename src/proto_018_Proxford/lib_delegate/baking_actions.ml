@@ -453,7 +453,12 @@ let forge_signed_block ~state_recorder ~updated_state block_to_bake state =
     | Some (_, nonce) ->
         let block_hash = Block_header.hash signed_block_header in
         Baking_profiler.record_s "register nonce" @@ fun () ->
-        Baking_nonces.register_nonce cctxt ~chain_id block_hash nonce
+        Baking_nonces.register_nonce
+          cctxt
+          ~chain_id
+          block_hash
+          nonce
+          ~cycle:injection_level.cycle
   in
   let* () = state_recorder ~new_state:updated_state in
   let signed_block =
