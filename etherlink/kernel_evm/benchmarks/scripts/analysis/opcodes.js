@@ -119,22 +119,25 @@ function compute_results(opcode, opcode_data) {
     let average_with_model = lr?.predict([average_gas]);
 
     return {
-        average,
-        min,
-        max,
-        median,
-        standard_deviation,
-        no_gas_expected,
-        cardinal,
-        total_gas,
-        average_gas,
-        total_ticks,
-        average_ticks,
-        ticks_standard_deviation,
-        inconsistencies,
-        opcode,
-        lr,
-        average_with_model
+        analysis: {
+            average,
+            min,
+            max,
+            median,
+            standard_deviation,
+            no_gas_expected,
+            cardinal,
+            total_gas,
+            average_gas,
+            total_ticks,
+            average_ticks,
+            ticks_standard_deviation,
+            inconsistencies,
+            opcode,
+            lr,
+            average_with_model
+        },
+        data: data_without_inconsistencies
     };
 
 }
@@ -202,10 +205,10 @@ function produce_opcodes_csv(result, file) {
     };
     let rows = [];
     for (const line in result) {
-        let no_gas_expected = result[line].no_gas_expected ? 'true' : '';
-        let lr =  utils.print_lr(result[line].lr, "gas");
+        let no_gas_expected = result[line].analysis.no_gas_expected ? 'true' : '';
+        let lr =  utils.print_lr(result[line].analysis.lr, "gas");
         rows.push({
-            ...result[line],
+            ...result[line].analysis,
             no_gas_expected,
             lr,
         });
@@ -301,7 +304,7 @@ function create_model_template(results, opcodes_complete_list, file) {
             constants.push(create_constant_without_data(opcode));
             branches.push(match_branch(opcode, check_no_gas_expected(opcode)));
         } else {
-            let { median, standard_deviation, no_gas_expected } = results[opcode];
+            let { median, standard_deviation, no_gas_expected } = results[opcode].analysis;
 
             constants.push(create_constant(opcode, median, standard_deviation));
             branches.push(match_branch(opcode, no_gas_expected));
@@ -406,14 +409,14 @@ function generate_model() {
     let output = fs.readFileSync(filename);
     let all_bench_opcodes = JSON.parse(output);
     let opcodes = merge_all_benchmark_opcodes(all_bench_opcodes);
-    let analysis = compute_opcodes_analysis_results(opcodes);
+    let full_analysis = compute_opcodes_analysis_results(opcodes);
 
     console.log(`The opcodes analysis is in ${analysis_output}`);
-    produce_opcodes_csv(analysis, analysis_output);
+    produce_opcodes_csv(full_analysis, analysis_output);
     var opcodes_complete_list = build_opcodes_list();
     console.log(`The template for the tick model is in ${model_rs_output}`);
-    create_model_template(analysis, opcodes_complete_list, model_rs_output);
-    warn_for_missing_opcodes(analysis, opcodes_complete_list);
+    create_model_template(full_analysis, opcodes_complete_list, model_rs_output);
+    warn_for_missing_opcodes(full_analysis, opcodes_complete_list);
 }
 
 generate_model()
