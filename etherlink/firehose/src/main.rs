@@ -22,7 +22,7 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    #[command(long_about = "Set the ")]
+    #[command(long_about = "Set the RPC endpoint to be used, and optionally the controller private key.")]
     Configure {
         #[arg(long)]
         endpoint: String,
