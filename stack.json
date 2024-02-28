@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "527689218e3aa2562570a87c2f409b02d4713790",
+  "prev": "cbdc09f02bc18c69d202c8a0771134f93590f794",
   "head": "96d7d16256d729d882b8d96ef05249bcebffce49",
-  "applied": [
-    "eth-exp-gas-pricing"
-  ],
+  "applied": [],
   "unapplied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -21,9 +19,6 @@
   "patches": {
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
-    },
-    "eth-exp-gas-pricing": {
-      "oid": "96d7d16256d729d882b8d96ef05249bcebffce49"
     },
     "eth-firehose-config": {
       "oid": "6e05af6f0affa9c59e7c39b29bba88147b4cc3b2"
