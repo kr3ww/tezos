@@ -33,7 +33,7 @@ impl<'a, ML> kernel_loader::Memory for Program<'a, ML> {
         // chunk potentially overlaps with the location we want to write.
         if let Some((&prev_paddr, prev_bytes)) = self.segments.range_mut(..paddr).last() {
             if (paddr as usize) < (prev_paddr as usize) + prev_bytes.len() {
-                // If there is an overlap, we simple shrink the existing chunk.
+                // If there is an overlap, we simply shrink the existing chunk.
                 // This eliminates the overlap on the left side given we would
                 // have overridden that section anyway.
                 prev_bytes.to_mut().resize((paddr - prev_paddr) as usize, 0);
