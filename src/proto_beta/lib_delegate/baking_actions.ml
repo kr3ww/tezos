@@ -44,6 +44,7 @@ module Operations_source = struct
     function
     | None -> Lwt.return_none
     | Some operations -> (
+        Baking_profiler.record_s "retrieve external operations" @@ fun () ->
         let fail reason details =
           let path =
             match operations with
@@ -187,6 +188,7 @@ let sign_block_header global_state proposer unsigned_block_header =
     unsigned_block_header
   in
   let unsigned_header =
+    Baking_profiler.record_f "serializing" @@ fun () ->
     Data_encoding.Binary.to_bytes_exn
       Alpha_context.Block_header.unsigned_encoding
       (shell, contents)
@@ -194,12 +196,15 @@ let sign_block_header global_state proposer unsigned_block_header =
   let level = shell.level in
   let*? round = Baking_state.round_of_shell_header shell in
   let open Baking_highwatermarks in
+  Baking_profiler.record "waiting for lockfile" ;
   let* result =
     cctxt#with_lock (fun () ->
+        Baking_profiler.stop () ;
         let block_location =
           Baking_files.resolve_location ~chain_id `Highwatermarks
         in
         let* may_sign =
+          Baking_profiler.record_s "check highwatermark" @@ fun () ->
           may_sign_block
             cctxt
             block_location
@@ -210,6 +215,7 @@ let sign_block_header global_state proposer unsigned_block_header =
         match may_sign with
         | true ->
             let* () =
+              Baking_profiler.record_s "record highwatermark" @@ fun () ->
               record_block
                 cctxt
                 block_location
@@ -226,6 +232,7 @@ let sign_block_header global_state proposer unsigned_block_header =
   | false -> tzfail (Block_previously_baked {level; round})
   | true ->
       let* signature =
+        Baking_profiler.record_s "signing block" @@ fun () ->
         Client_keys.sign
           cctxt
           proposer.secret_key_uri
@@ -257,6 +264,7 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
   let simulation_mode = global_state.validation_mode in
   let round_durations = global_state.round_durations in
   let*? timestamp =
+    Baking_profiler.record_f "timestamp of round" @@ fun () ->
     Environment.wrap_tzresult
       (Round.timestamp_of_round
          round_durations
@@ -293,12 +301,14 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
       emit forging_block (Int32.succ predecessor.shell.level, round, delegate))
   in
   let* injection_level =
+    Baking_profiler.record_s "retrieve injection level" @@ fun () ->
     Plugin.RPC.current_level
       cctxt
       ~offset:1l
       (`Hash global_state.chain_id, `Hash (predecessor.hash, 0))
   in
   let* seed_nonce_opt =
+    Baking_profiler.record_s "generate seed nonce" @@ fun () ->
     generate_seed_nonce_hash
       global_state.config.Baking_configuration.nonce
       consensus_key
@@ -334,6 +344,7 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
   let chain = `Hash global_state.chain_id in
   let pred_block = `Hash (predecessor.hash, 0) in
   let* pred_resulting_context_hash =
+    Baking_profiler.record_s "retrieve resulting context hash" @@ fun () ->
     Shell_services.Blocks.resulting_context_hash
       cctxt
       ~chain
@@ -341,6 +352,7 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
       ()
   in
   let* pred_live_blocks =
+    Baking_profiler.record_s "retrieve live blocks" @@ fun () ->
     Chain_services.Blocks.live_blocks cctxt ~chain ~block:pred_block ()
   in
   let* {unsigned_block_header; operations} =
@@ -364,6 +376,7 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
       global_state.constants.parametric
   in
   let* signed_block_header =
+    Baking_profiler.record_s "sign block header" @@ fun () ->
     sign_block_header global_state consensus_key unsigned_block_header
   in
   let* () =
@@ -373,6 +386,7 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
         return_unit
     | Some (_, nonce) ->
         let block_hash = Block_header.hash signed_block_header in
+        Baking_profiler.record_s "register nonce" @@ fun () ->
         Baking_nonces.register_nonce
           cctxt
           ~chain_id
@@ -548,8 +562,20 @@ let authorized_consensus_votes global_state
   (* Filter all operations that don't satisfy the highwatermark and
      record the ones that do. *)
   let* authorized_votes, unauthorized_votes =
+    Baking_profiler.record_s
+      (Format.sprintf
+         "filter consensus votes: %s"
+         (match batch_kind with
+         | Preattestation -> "preattestation"
+         | Attestation -> "attestation"))
+    @@ fun () ->
+    Baking_profiler.record "wait for lock" ;
     cctxt#with_lock (fun () ->
-        let* highwatermarks = Baking_highwatermarks.load cctxt block_location in
+        Baking_profiler.stop () ;
+        let* highwatermarks =
+          Baking_profiler.record_s "load highwatermarks" @@ fun () ->
+          Baking_highwatermarks.load cctxt block_location
+        in
         let authorized_votes, unauthorized_votes =
           List.partition
             (fun consensus_vote ->
@@ -569,6 +595,13 @@ let authorized_consensus_votes global_state
         in
         (* We exit the client's lock as soon as this function returns *)
         let* () =
+          Baking_profiler.record_s
+            (Format.sprintf
+               "record consensus votes: %s"
+               (match batch_kind with
+               | Preattestation -> "preattestation"
+               | Attestation -> "attestation"))
+          @@ fun () ->
           record_all_consensus_vote
             highwatermarks
             cctxt
@@ -649,6 +682,13 @@ let sign_consensus_votes (global_state : global_state)
             unsigned_consensus_vote) ->
         let*! () = Events.(emit signing_consensus_vote (vote_kind, delegate)) in
         let*! signed_consensus_vote_r =
+          Baking_profiler.record_s
+            (Format.sprintf
+               "forge and sign consensus vote: %s"
+               (match vote_kind with
+               | Preattestation -> "preattestation"
+               | Attestation -> "attestation"))
+          @@ fun () ->
           forge_and_sign_consensus_vote
             global_state
             ~branch:batch_branch
@@ -702,6 +742,13 @@ let inject_consensus_vote state (signed_consensus_vote : signed_consensus_vote)
       return_unit)
     (fun () ->
       let* oph =
+        Baking_profiler.record_s
+          (Format.sprintf
+             "injecting consensus vote: %s"
+             (match unsigned_consensus_vote.vote_kind with
+             | Preattestation -> "preattestation"
+             | Attestation -> "attestation"))
+        @@ fun () ->
         Node_rpc.inject_operation
           cctxt
           ~chain:(`Hash chain_id)
@@ -752,6 +799,7 @@ let inject_block ?(force_injection = false) ?(asynchronous = true) state
         emit injecting_block (signed_block_header.shell.level, round, delegate))
     in
     let* bh =
+      Baking_profiler.record_s "inject block to node" @@ fun () ->
       Node_rpc.inject_block
         state.global_state.cctxt
         ~force:state.global_state.config.force
@@ -857,6 +905,7 @@ let compute_round proposal round_durations =
   let open Baking_state in
   let timestamp = Time.System.now () |> Time.System.to_protocol in
   let predecessor_block = proposal.predecessor in
+  Baking_profiler.record_f "compute round" @@ fun () ->
   Environment.wrap_tzresult
   @@ Alpha_context.Round.round_of_timestamp
        round_durations
@@ -881,6 +930,7 @@ let update_to_level state level_update =
     if Int32.(new_level = succ state.level_state.current_level) then
       return state.level_state.next_level_delegate_slots
     else
+      Baking_profiler.record_s "compute predecessor delegate slots" @@ fun () ->
       Baking_state.compute_delegate_slots
         cctxt
         delegates
@@ -888,6 +938,7 @@ let update_to_level state level_update =
         ~chain
   in
   let* next_level_delegate_slots =
+    Baking_profiler.record_s "compute current delegate slots" @@ fun () ->
     Baking_state.compute_delegate_slots
       cctxt
       delegates
@@ -989,25 +1040,31 @@ let rec perform_action state (action : action) =
       in
       return new_state
   | Inject_preattestation {signed_preattestation} ->
+      Baking_profiler.record_s "inject preattestations" @@ fun () ->
       let* () = inject_consensus_vote state signed_preattestation in
       (* Here, we do not need to wait for the prequorum, it has
          already been triggered by the
          [Prepare_(preattestation|consensus_votes)] action *)
       return state
   | Inject_attestations {signed_attestations} ->
+      Baking_profiler.record_s "inject attestations" @@ fun () ->
       let* () = inject_consensus_votes state signed_attestations in
       (* We wait for attestations to trigger the [Quorum_reached]
          event *)
       perform_action state Watch_quorum
   | Update_to_level level_update ->
+      Baking_profiler.record_s "update to level" @@ fun () ->
       let* new_state, new_action = update_to_level state level_update in
       perform_action new_state new_action
   | Synchronize_round round_update ->
+      Baking_profiler.record_s "synchronize round" @@ fun () ->
       let* new_state, new_action = synchronize_round state round_update in
       perform_action new_state new_action
   | Watch_prequorum ->
+      Baking_profiler.record_s "wait for preattestation quorum" @@ fun () ->
       let*! () = start_waiting_for_preattestation_quorum state in
       return state
   | Watch_quorum ->
+      Baking_profiler.record_s "wait for attestation quorum" @@ fun () ->
       let*! () = start_waiting_for_attestation_quorum state in
       return state
