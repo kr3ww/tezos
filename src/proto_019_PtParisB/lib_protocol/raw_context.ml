@@ -1276,6 +1276,7 @@ let prepare_first_block ~level ~timestamp _chain_id ctxt =
               update_block_time_related_constants constants
             in
             let* ctxt =
+              Profiler.record_s "update_cycle_eras" @@ fun () ->
               update_cycle_eras
                 ctxt
                 level
@@ -1290,6 +1291,7 @@ let prepare_first_block ~level ~timestamp _chain_id ctxt =
         return (ctxt, Some c)
   in
   let+ ctxt =
+    Profiler.record_s "Prepare" @@ fun () ->
     prepare
       ctxt
       ~level
