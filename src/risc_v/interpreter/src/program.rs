@@ -109,7 +109,33 @@ mod tests {
         machine_state::bus::{main_memory::M1G, start_of_main_memory},
         program::Program,
     };
-    use std::{fs, io::Cursor};
+    use kernel_loader::Memory;
+    use std::{cell::RefCell, collections::BTreeMap, fs, io::Cursor, marker::PhantomData};
+
+    #[test]
+    fn test_impl_memory_program() {
+        let mut program: Program<'_, M1G> = Program {
+            _pd: PhantomData,
+            entrypoint: 0,
+            segments: BTreeMap::new(),
+        };
+        let mut buffer = Cursor::new(vec![0; 2048]);
+
+        let test = RefCell::new(|addr, data: Vec<u8>| {
+            program.write_bytes(addr, data.as_slice()).unwrap();
+            buffer.write_bytes(addr, data.as_slice()).unwrap();
+        });
+
+        proptest::proptest!(|(addr in 0..1024u64, len in 0..1024usize, data: [u8; 1024])| {
+            test.borrow_mut()(addr, data[..len].to_vec());
+        });
+
+        let buffer = buffer.into_inner();
+        for (addr, segment) in program.segments {
+            let addr = addr as usize;
+            assert_eq!(&buffer[addr..addr + segment.len()], segment.as_ref());
+        }
+    }
 
     #[test]
     fn test_program_from_elf() {
