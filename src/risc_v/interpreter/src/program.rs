@@ -43,13 +43,13 @@ impl<'a, ML> kernel_loader::Memory for Program<'a, ML> {
         // If there is a chunk at or after [paddr] then we need to check if that
         // chunk potentially overlaps with the location we want to write.
         let paddr_after = paddr + bytes.len() as u64;
-        if let Some((&next_paddr, _)) = self.segments.range(paddr..paddr_after).next() {
+        let mut new_segments = BTreeMap::new();
+        for (&next_paddr, _) in self.segments.range(paddr..paddr_after) {
             let nonoverlapping_len = next_paddr - paddr;
             let (nonoverlapping, overlapping) = bytes.split_at(nonoverlapping_len as usize);
 
             if !nonoverlapping.is_empty() {
-                self.segments
-                    .insert(paddr, Cow::Owned(nonoverlapping.to_owned()));
+                new_segments.insert(paddr, Cow::Owned(nonoverlapping.to_owned()));
             }
 
             // Continue with the new overlapping chunk that starts exactly at
@@ -57,6 +57,9 @@ impl<'a, ML> kernel_loader::Memory for Program<'a, ML> {
             paddr = next_paddr;
             bytes = overlapping;
         }
+
+        // Commit new entries
+        self.segments.append(&mut new_segments);
 
         if bytes.is_empty() {
             return Ok(());
