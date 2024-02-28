@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "7ce57ebd2974bb649e86211c60a03d95c3c219ee",
-  "head": "a484539dfd9f067b4a322dc58507268c615e8930",
-  "applied": [],
+  "prev": "36f5c1b1b7fc8bdced6af1f9ff71acb0e494fce5",
+  "head": "ca5c5fcd86a2f48ab99f0ab65761a87d7d413e3d",
+  "applied": [
+    "eth-exp-gas-pricing"
+  ],
   "unapplied": [
-    "eth-exp-gas-pricing",
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
@@ -22,7 +23,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-exp-gas-pricing": {
-      "oid": "e4cd9c5c114dfd54a48ed099b1944e32cc913dea"
+      "oid": "ca5c5fcd86a2f48ab99f0ab65761a87d7d413e3d"
     },
     "eth-firehose-config": {
       "oid": "6e05af6f0affa9c59e7c39b29bba88147b4cc3b2"
