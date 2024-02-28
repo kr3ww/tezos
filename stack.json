@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "99d8888814d1516d4a27d34ae40dcefb8826a23d",
-  "head": "797f9a9e478f4c75ddaf845c8f84f1a1386bb1a4",
+  "prev": "58894a8c7441f039892e99211710cb0aa2598bb7",
+  "head": "e4cd9c5c114dfd54a48ed099b1944e32cc913dea",
   "applied": [
-    "eth-exp-gas-pricing",
-    "eth-firehose-init",
-    "eth-firehose-config",
-    "eth-firehose-status"
+    "eth-exp-gas-pricing"
   ],
   "unapplied": [
+    "eth-firehose-init",
+    "eth-firehose-config",
+    "eth-firehose-status",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
