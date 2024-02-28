@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use ark_bls12_381::{Bls12_381, Fr, G1Affine, G1Affine as G1, G2Affine, G2Affine as G2};
+use ark_bls12_381::{Bls12_381, Fr, G1Projective as G1, G1Affine, G2Affine, G2Projective as G2};
 use ark_ec::AffineRepr;
 use ark_ff::{One, Zero};
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize, SerializationError};
@@ -32,7 +32,7 @@ fn hash_to_g1(b: &[u8]) -> G1 {
         match G1Affine::from_random_bytes(&sha256(&c)) {
             Some(v) => {
                 // if v.is_in_correct_subgroup_assuming_on_curve() { return v.into(); }
-                return v.mul_by_cofactor_to_group().into();
+                return v.mul_by_cofactor_to_group();
             }
             None => nonce += 1,
         }
@@ -46,7 +46,7 @@ fn hash_to_g2(b: &[u8]) -> G2 {
         match G2Affine::from_random_bytes(&sha256(&c)) {
             Some(v) => {
                 // if v.is_in_correct_subgroup_assuming_on_curve() { return v.into(); }
-                return v.mul_by_cofactor_to_group().into();
+                return v.mul_by_cofactor_to_group();
             }
             None => nonce += 1,
         }
@@ -165,7 +165,7 @@ impl TPKEPublicKey {
         }
         let mut rng = rand::thread_rng();
         let r = Fr::rand(&mut rng);
-        let u = self.g1.mul(r).into();
+        let u = self.g1.mul(r);
         let vkr = Bls12_381::pairing(self.g1, self.vk.mul(r));
         let mut v = Vec::new();
         vkr.serialize_uncompressed(&mut v).unwrap();
@@ -174,7 +174,7 @@ impl TPKEPublicKey {
             v[i] ^= m[i];
         }
         let h = hash_h(u, &v);
-        let w = h.mul(r).into();
+        let w = h.mul(r);
         // let p1 = Bls12_381::pairing(self.g1, w);
         // let p2 = Bls12_381::pairing(u, h);
         // assert_eq!(p1, p2);
@@ -313,7 +313,7 @@ impl TPKEPrivateKey {
 
     /// recover a ciphertext share locally
     pub fn decrypt_share(&self, c: &TPKECipherText) -> Result<G1, TPKEError> {
-        Ok(c.u.mul(&self.sk).into())
+        Ok(c.u.mul(&self.sk))
         // match self.pk.verify_ciphertext(c) {
         //     true => Ok(c.u.mul(&self.sk)),
         //     false => Err(TPKEError::InvalidCiphertext),
@@ -386,8 +386,8 @@ pub fn keygen(l: u64, k: u64) -> (TPKEPublicKey, Vec<TPKEPrivateKey>) {
     let sks: Vec<Fr> = (1..l + 1).map(eval).collect();
 
     let g2 = hash_to_g2(b"generator");
-    let vk = g2.mul(sk).into();
-    let vks: Vec<G2> = sks.iter().map(|x| g2.mul(x).into()).collect();
+    let vk = g2.mul(sk);
+    let vks: Vec<G2> = sks.iter().map(|x| g2.mul(x)).collect();
 
     let tpk = TPKEPublicKey::new(l, k, vk, &vks);
     let tsks = sks
@@ -432,7 +432,7 @@ mod tests {
         assert_eq!(check, m);
 
         let shr = shares.get(1).unwrap();
-        partial_shares.insert(1, shr.add(shr).into());
+        partial_shares.insert(1, shr.add(shr));
         assert!(pk.combine_shares(&host, &c, &partial_shares).is_err());
 
         let pk_serialized = pk.to_bytes().unwrap();

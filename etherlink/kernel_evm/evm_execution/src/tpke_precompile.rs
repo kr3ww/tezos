@@ -12,7 +12,7 @@ use std::{
     str::FromStr,
 };
 
-use ark_bls12_381::G1Affine as G1;
+use ark_bls12_381::G1Projective as G1;
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize, SerializationError};
 use crate::bzte::{TPKECipherText, TPKEError, TPKEPublicKey};
 use chacha20::{
