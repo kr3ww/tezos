@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# set -x
+set -x
 # This script is used to run the weekly tests for the project.
 
 # Options are:
@@ -45,6 +45,7 @@ function help() {
 }
 
 weeklynet=""
+report_file="report.md"
 
 # initialize the tests at the beginning of the week
 function init_node() {
@@ -55,7 +56,7 @@ function init_node() {
     [ -f ./octez-node ] && [ -f ./octez-client ] && echo "octez is compiled" || echo "octez is not compiled"
 
     # download a fresh snapshot from teztnets
-    wget -O snapshot_file https://snapshots.eu.tzinit.org/weeklynet/rolling
+    #wget -O snapshot_file https://snapshots.eu.tzinit.org/weeklynet/rolling
 
     # create weekly data-dir
     data_dir="datadir_$weeklynet"
@@ -66,9 +67,6 @@ function init_node() {
     ./octez-node config init --data-dir "$data_dir" --network https://teztnets.com/"$weeklynet"
     ##./octez-node snapshot import snapshot_file --data-dir "$data_dir" --no-check
 
-    # start the main node
-    ./octez-node run --data-dir "$data_dir" --rpc-addr 127.0.0.1:8732
-
     #copy test wallet
     wallet_dir=~/octez_teztnets_wallet_"$weeklynet"
     rm -rf "$wallet_dir"
@@ -76,11 +74,207 @@ function init_node() {
 
     client="./octez-client -d $wallet_dir"
 
+    # start the main node
+    ./octez-node run --data-dir "$data_dir" --rpc-addr 127.0.0.1:8732
+
     # wait for delegate to be activated
 
     # delegate and stake to delegate1 with 2 out of 5 staker accounts
 
     # delegate and stake to delegate2 with 3 out of 5 staker accounts
+
+}
+
+function stake() {
+    wallet_dir=~/octez_teztnets_wallet_"$weeklynet"
+    client="./octez-client -d $wallet_dir"
+    pkh=$($client -d "$wallet_dir" show address "$2" | grep Hash | grep -oE '[^ ]+$')
+    staked_balance_before=$($client rpc get /chains/main/blocks/head/context/contracts/"$pkh"/staked_balance)
+    output=$(echo "" | $client stake "$1" for "$2")
+    line=$(echo "$output" | grep "found in block")
+    block=$(sed -e 's/.*block: \(.*\) (.*/\1/' <<<"$line")
+    staked_balance_after=$($client rpc get /chains/main/blocks/head/context/contracts/"$pkh"/staked_balance)
+    operation_receipt=$($client rpc get /chains/main/blocks/"$block"/operations/3)
+    date=$((2 + $(date +%u)))
+    cat <<EOF >>report_"$weeklynet"_day_"$date".md
+### Stake $1 tez for $2
+- Observe staked balance before
+\`\`\`
+octez-client rpc get /chains/main/blocks/head/context/contracts/"$pkh"/staked_balance
+
+$staked_balance_before
+\`\`\`
+
+- Stake $1 tez for $2
+
+\`\`\`
+octez-client stake $1 for $2
+
+$output
+
+\`\`\`
+
+- Observe staked balance after
+\`\`\`
+octez-client rpc get /chains/main/blocks/head/context/contracts/"$pkh"/staked_balance
+
+$staked_balance_after
+\`\`\`
+- Observe operation receipt
+\`\`\`
+client rpc get /chains/main/blocks/$block/operations/3
+
+
+$operation_receipt
+\`\`\`
+
+EOF
+}
+
+# [report_unstake staker_alias] generates a report for the unstake request of the staker
+function report_unstake() {
+    unstaker=$1
+
+    if [ -f "$report_file" ]; then
+        cat "$report_file" >>"$report_file".bak
+    fi
+
+    wallet_dir=~/octez_teztnets_wallet_"$weeklynet"
+    client="./octez-client -d $wallet_dir"
+    # get unstake requests for unstaker
+    #pkh=$($client -d ../octez_teztnets_wallet_weeklynet-2024-02-21/ show address "$1" | grep Hash | grep -oE '[^ ]+$')
+    pkh=$1
+    if [ "$($client rpc get /chains/main/blocks/head/context/contracts/"$pkh"/unstake_requests | jq .finalizable)" = null ]; then
+        echo "No unstake request for $unstaker"
+        return
+    else
+
+        request_cycle=$($client rpc get /chains/main/blocks/head/context/contracts/"$pkh"/unstake_requests | jq .unfinalizable[0].cycle)
+        if request_cycle = null; then
+            request_cycle=$($client rpc get /chains/main/blocks/head/context/contracts/"$pkh"/unstake_requests | jq .finalizable[0].cycle)
+        fi
+        output1=$($client rpc get /chains/main/blocks/head/context/contracts/"$pkh"/unstake_requests | jq)
+        output2=$($client rpc get /chains/main/blocks/$(((request_cycle + 1) * 128))/context/contracts/"$pkh"/unstake_requests | jq)
+        output3=$($client rpc get /chains/main/blocks/$(((request_cycle + 5) * 128))/context/contracts/"$pkh"/unstake_requests | jq)
+
+        cat <<EOF
+### Unstake requests for $unstaker
+- Observe current status
+\`\`\`
+octez-client rpc get /chains/main/blocks/head/context/contracts/"$pkh"/unstake_requests
+
+"$output1"
+\`\`\`
+Using this shows the current status of the unstake request and the cycle of the request which can be used to follow the progress of the request over time.
+- Observe status at block in cycle following request_cycle
+\`\`\`
+octez-client rpc get /chains/main/blocks/$(((request_cycle + 1) * 128))/context/contracts/"$pkh"/unstake_requests
+"$output2"
+\`\`\`
+- Observe status at block in 5 cycles following request_cycle
+\`\`\`
+octez-client rpc get /chains/main/blocks/$(((request_cycle + 5) * 128))/context/contracts/"$pkh"/unstake_requests
+"$output3"
+\`\`\`
+Note that the unstake request state changed from unfinalizable to finalizable
+EOF
+    fi
+}
+
+function delegate_report() {
+    date=$((2 + $(date +%u)))
+    date=$((2 + $(date +%u)))
+    report_file=report_"$weeklynet"_day_"$date".md
+    wallet_dir=~/octez_teztnets_wallet_"$weeklynet"
+    client="./octez-client -d $wallet_dir"
+
+    delegate1_pkh=tz1dLg1FCT9HahvrfjsjyRdg3io5BjuRHCYk
+    delegate2_pkh=tz1dLG2tSWJzYXRNEeQQWoYpF5rCB5WF33yT
+
+    st_params1=$($client rpc get /chains/main/blocks/head/context/delegates/"$delegate1_pkh"/active_staking_parameters)
+    st_params2=$($client rpc get /chains/main/blocks/head/context/delegates/"$delegate2_pkh"/active_staking_parameters)
+
+    dlg1_infos=$($client rpc get /chains/main/blocks/head/context/delegates/"$delegate1_pkh")
+    dlg2_infos=$($client rpc get /chains/main/blocks/head/context/delegates/"$delegate2_pkh")
+
+    cat <<EOF >>"$report_file"
+# Delegates 
+
+## delegate1
+
+### Staking parameters:
+octez-client rpc get /chains/main/blocks/head/context/delegates/"$delegate1_pkh"/active_staking_parameters
+
+$st_params1
+
+### Delegate infos:
+
+octez-client rpc get /chains/main/blocks/head/context/delegates/"$delegate1_pkh"
+
+$dlg1_infos
+
+## delegate2
+
+### Staking parameters:
+
+octez-client rpc get /chains/main/blocks/head/context/delegates/"$delegate2_pkh"/active_staking_parameters
+
+$st_params2
+
+### Delegate infos:
+
+octez-client rpc get /chains/main/blocks/head/context/delegates/"$delegate2_pkh"
+
+$dlg2_infos
+
+EOF
+}
+
+function stakers_report() {
+    date=$((2 + $(date +%u)))
+    report_file=report_"$weeklynet"_day_"$date".md
+    wallet_dir=~/octez_teztnets_wallet_"$weeklynet"
+    client="./octez-client -d $wallet_dir"
+
+    staker1_pkh=tz1StA1g3ZuXALEcSYnh5bGFpv6mUg1SYd9Q
+    staker2_pkh=tz1STA2CG3Z7XGKCcmWkuYbbBjQYQcVmgJ6C
+    staker3_pkh=tz1STa3McBCrYBXvcA5bCW4KFQQxCQyxDnXG
+    staker4_pkh=tz1STA4fbG657scmYahaLnFSxz4s2MqzH2bY
+    staker5_pkh=tz1Sta5sAAHotnBvcecV2Cr41c4Uczv23TvT
+
+    echo "# Stakers" >>"$report_file"
+
+    for staker_pkh in "$staker1_pkh" "$staker2_pkh" "$staker3_pkh" "$staker4_pkh" "$staker5_pkh"; do
+        staker_infos=$($client rpc get /chains/main/blocks/head/context/contracts/"$staker_pkh")
+        staker_staked_balance=$($client rpc get /chains/main/blocks/head/context/contracts/"$staker_pkh"/staked_balance)
+        report_unstake=$(report_unstake "$staker_pkh")
+        cat <<EOF >>"$report_file"
+# Staker $staker_pkh
+
+## Infos
+
+\`\`\`
+octez-client rpc get /chains/main/blocks/head/context/contracts/"$staker_pkh"
+
+$staker_infos
+\`\`\`
+
+## Staked balance
+
+\`\`\`
+octez-client rpc get /chains/main/blocks/head/context/contracts/"$staker_pkh"/staked_balance
+
+$staker_staked_balance
+\`\`\`
+
+
+## Unstake requests
+
+$report_unstake
+
+
+EOF
+    done
 
 }
 
@@ -182,17 +376,17 @@ function init_baker() {
     wallet_dir=~/octez_teztnets_wallet_"$weeklynet"
     client="./octez-client -d $wallet_dir"
 
-    # create 5 staker accounts
-    echo "" | $client transfer 400000 from mathias_test1 to delegate1 --burn-cap 0.257
-    echo "" | $client transfer 400000 from mathias_test1 to delegate2 --burn-cap 0.257
+    # allocate funds to delegate1 and delegate2
+    #echo "" | $client transfer 400000 from mathias_test1 to delegate1 --burn-cap 0.257
+    #echo "" | $client transfer 400000 from mathias_test1 to delegate2 --burn-cap 0.257
 
     echo "" | $client register key delegate1 as delegate
-    echo "" | $client stake 100000 for delegate1
-    $client set delegate parameters for delegate1 --edge-of-baking-over-staking 1 --limit-of-staking-over-baking 0.1
+    #stake 100000 delegate1
+    #$client set delegate parameters for delegate1 --edge-of-baking-over-staking 1 --limit-of-staking-over-baking 0.1
 
-    echo "" | $client register key delegate2 as delegate
-    echo "" | $client stake 399000 for delegate2
-    $client set delegate parameters for delegate2 --edge-of-baking-over-staking 0.1 --limit-of-staking-over-baking 5
+    #echo "" | $client register key delegate2 as delegate
+    #stake 399000 delegate2
+    #$client set delegate parameters for delegate2 --edge-of-baking-over-staking 0.1 --limit-of-staking-over-baking 5
 
     # start baker for all keys
     ./octez-baker-alpha -d "$wallet_dir" run with local node "$data_dir" --liquidity-baking-toggle-vote pass --adaptive-issuance-vote on
@@ -238,15 +432,18 @@ function day1() {
     done
 
     # Stake 7000 tez
-    echo "" | $client stake 7000 for staker1
-    # Stake 10000 tez
-    echo "" | $client stake 10000 for staker2
+    stake 7000 staker1
+    # Stake 9900 tez
+    stake 9900 staker2
     # Stake 1000 tez
-    echo "" | $client stake 1000 for staker3
+    stake 1000 staker3
     # Stake 3000 tez
-    echo "" | $client stake 3000 for staker5
+    stake 3000 staker5
 }
 
+function report_day1() {
+    echo "Reporting day 1"
+}
 # Thursday
 function day2() {
 
@@ -257,11 +454,11 @@ function day2() {
     # unstake 5000 tez after 2 days for staker1
     echo "" | $client unstake 5000 for staker1
     # Stake 1000 tez more for staker3
-    echo "" | $client stake 1000 for staker3
+    stake 1000 staker3
     # Unstake all for staker5
     echo "" | $client unstake 4000 for staker5
     # Stake 3000 tez directly after unstaking
-    echo "" | $client stake 3000 for staker5
+    stake 3000 staker5
     # Change delegate to delegate1 directly after staking
     echo "" | $client set delegate for staker5 to delegate1
 }
@@ -290,13 +487,13 @@ function day3() {
     # Change delegate to delegate2 after 3 days for staker1
     echo "" | $client set delegate for staker1 to delegate2
     # Stake 1000 tez more for staker3
-    echo "" | $client stake 1000 for staker3
+    stake 1000 staker3
     # Unstake 4000 tez for staker5
     echo "" | $client unstake 4000 for staker5
 
     # delegate 1 updates staking factor to 5 and reduce edge to 0.5 and stakes 3000 more tez
     $client set delegate parameters for delegate1 --edge-of-baking-over-staking 0.5 --limit-of-staking-over-baking 5
-    echo "" | $client stake 3000 for delegate1
+    stake 3000 delegate1
 
     double_bake_commands
 }
@@ -309,11 +506,11 @@ function day4() {
 
     client="./octez-client -d $wallet_dir"
     # Stake 5000 tez for staker1
-    echo "" | $client stake 5000 for delegate1
+    stake 5000 delegate1
     # Unstake all for staker2
     echo "" | $client unstake 100000 for staker2
     # Stake 1000 tez for staker3
-    echo "" | $client stake 1000 for staker3
+    stake 1000 staker3
     # Transfer 1000 tez to staker1
     echo "" | $client transfer 1000 from staker5 to staker1
     # Transfer 1000 tez to staker2
@@ -324,12 +521,12 @@ function day4() {
     echo "" | $client transfer 1000 from staker5 to staker4
 
     # Stake all for delegate1
-    full_balance=$($client rpc get /chains/main/blocks/head/context/delegates/tz1dLg1FCT9HahvrfjsjyRdg3io5BjuRHCYk/full_balance)
-    frozen_deposits=$($client rpc get /chains/main/blocks/head/context/delegates/tz1dLg1FCT9HahvrfjsjyRdg3io5BjuRHCYk/current_frozen_deposits)
+    full_balance=$($client rpc get /chains/main/blocks/head/context/delegates/tz1dLg1FCT9HahvrfjsjyRdg3io5BjuRHCYk/full_balance | tr -d '"')
+    frozen_deposits=$($client rpc get /chains/main/blocks/head/context/delegates/tz1dLg1FCT9HahvrfjsjyRdg3io5BjuRHCYk/current_frozen_deposits | tr -d '"')
     to_stake=$((full_balance - frozen_deposits))
     to_stake_utez_to_tez=$((to_stake / 1000000))
     #echo stake all but 1 tez with delegate1
-    echo "" | $client stake $((to_stake_utez_to_tez - 1)) for delegate1
+    stake $((to_stake_utez_to_tez - 1)) delegate1
 }
 
 # Sunday
@@ -365,6 +562,10 @@ function day7() {
     client="./octez-client -d $wallet_dir"
     # Unstake all for staker3
     echo "" | $client unstake 100000 for staker3
+}
+
+function report_stake() {
+    echo
 }
 
 # Stakers persona/scenario
@@ -474,11 +675,14 @@ function report() {
     # Print the report
 }
 
-while getopts ":hnDtBNacb:d:w:r:" opt; do
+while getopts ":hznuDtBNacbd:w:r:" opt; do
     case $opt in
     h)
         help
         exit 0
+        ;;
+    u)
+        report_unstake delegate1
         ;;
     D)
         double_bake_commands
@@ -512,6 +716,9 @@ while getopts ":hnDtBNacb:d:w:r:" opt; do
         ;;
     t)
         double_bake_node
+        ;;
+    z)
+        stakers_report
         ;;
     \?)
         echo "Invalid option: -$OPTARG" >&2
