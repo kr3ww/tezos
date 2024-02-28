@@ -49,7 +49,7 @@ impl<'a, ML> kernel_loader::Memory for Program<'a, ML> {
 
             if !nonoverlapping.is_empty() {
                 self.segments
-                    .insert(paddr, Cow::Owned(nonoverlapping.to_owned()));
+                    .insert(next_paddr, Cow::Owned(nonoverlapping.to_owned()));
             }
 
             // Continue with the new overlapping chunk that starts exactly at
