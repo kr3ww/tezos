@@ -1184,6 +1184,7 @@ let prepare_first_block ~level ~timestamp _chain_id ctxt =
         return (ctxt, Some c)
   in
   let+ ctxt =
+    Profiler.record_s "Prepare" @@ fun () ->
     prepare
       ctxt
       ~level
