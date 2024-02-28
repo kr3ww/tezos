@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "58894a8c7441f039892e99211710cb0aa2598bb7",
-  "head": "e4cd9c5c114dfd54a48ed099b1944e32cc913dea",
-  "applied": [
-    "eth-exp-gas-pricing"
-  ],
+  "prev": "75b1c137862e5f4555ac4b22e9daa32b95507707",
+  "head": "11dba78b8e1f5f5394ecafae0104aa94318d87d0",
+  "applied": [],
   "unapplied": [
+    "eth-exp-gas-pricing",
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
