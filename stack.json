@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "f3b78e74329647d99e7233cb8bc7d079872b9633",
-  "head": "92ec65514e0c75f756199aa5f3f8805015a1abf8",
+  "prev": "d4f298a58bb5f43b4fe7679b8db490494d2565a4",
+  "head": "14a5c9a7a54937d3fffac2323daa7e71fba278f0",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
-    "eth-firehose-status"
+    "eth-firehose-status",
+    "eth-firehose-deposit"
   ],
   "unapplied": [
     "eth-inputs-regen",
@@ -23,6 +24,9 @@
     },
     "eth-firehose-config": {
       "oid": "e5d86be698204c23ba4d416382b8659c57bc4526"
+    },
+    "eth-firehose-deposit": {
+      "oid": "14a5c9a7a54937d3fffac2323daa7e71fba278f0"
     },
     "eth-firehose-init": {
       "oid": "c01e42083030c543915dd52870daa0357679f41c"
