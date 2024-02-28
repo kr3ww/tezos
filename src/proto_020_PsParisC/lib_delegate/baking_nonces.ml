@@ -28,6 +28,8 @@ open Protocol
 open Alpha_context
 module Events = Baking_events.Nonces
 
+module Profiler = (val Profiler.wrap Baking_profiler.nonce_profiler)
+
 type state = {
   cctxt : Protocol_client_context.full;
   chain : Chain_services.chain;
@@ -305,9 +307,9 @@ let try_migrate_legacy_nonces state =
   | Error _ -> return_unit
 
 (** [partition_unrevealed_nonces state nonces current_cycle current_level] partitions
-    nonces into 2 groups: 
+    nonces into 2 groups:
      - nonces that need to be re/revealed
-     - nonces that are live 
+     - nonces that are live
     Nonces that are not relevant can be dropped.
 *)
 let partition_unrevealed_nonces {cctxt; chain; _} nonces current_cycle
@@ -419,7 +421,7 @@ let register_nonce (cctxt : #Protocol_client_context.full) ~chain_id block_hash
   in
   return_unit
 
-(** [inject_seed_nonce_revelation cctxt ~chain ~block ~branch nonces] forges one 
+(** [inject_seed_nonce_revelation cctxt ~chain ~block ~branch nonces] forges one
     [Seed_nonce_revelation] operation per each nonce to be revealed, together with
     a signature and then injects these operations. *)
 let inject_seed_nonce_revelation (cctxt : #Protocol_client_context.full) ~chain
@@ -454,7 +456,7 @@ let inject_seed_nonce_revelation (cctxt : #Protocol_client_context.full) ~chain
           return_unit)
         nonces
 
-(** [reveal_potential_nonces state new_proposal] updates the internal [state] 
+(** [reveal_potential_nonces state new_proposal] updates the internal [state]
     of the worker each time a proposal with a new predecessor is received; this means
     revealing the necessary nonces. *)
 let reveal_potential_nonces state new_proposal =
@@ -480,8 +482,12 @@ let reveal_potential_nonces state new_proposal =
     let block = `Head 0 in
     let branch = new_predecessor_hash in
     (* improve concurrency *)
+    Profiler.record "waiting lock" ;
     cctxt#with_lock @@ fun () ->
-    let*! nonces = load cctxt ~stateful_location in
+    let*! nonces =
+      Profiler.record_s "load nonce file" @@ fun () ->
+      load cctxt ~stateful_location
+    in
     match nonces with
     | Error err ->
         let*! () = Events.(emit cannot_read_nonces err) in
@@ -491,6 +497,7 @@ let reveal_potential_nonces state new_proposal =
           Plugin.RPC.current_level cctxt (chain, `Head 0)
         in
         let*! partitioned_nonces =
+          Profiler.record_s "get unrevealed nonces" @@ fun () ->
           partition_unrevealed_nonces state nonces cycle level
         in
         match partitioned_nonces with
@@ -570,6 +577,7 @@ let start_revelation_worker cctxt config chain_id constants block_stream =
      format.
   *)
   let* () = try_migrate_legacy_nonces state in
+  let last_proposal = ref None in
   let rec worker_loop () =
     Lwt_canceler.on_cancel canceler (fun () ->
         should_shutdown := true ;
@@ -581,9 +589,16 @@ let start_revelation_worker cctxt config chain_id constants block_stream =
            with the node was interrupted: exit *)
         return_unit
     | Some new_proposal ->
+        Option.iter (fun _ -> Profiler.stop ()) !last_proposal ;
+        Profiler.record
+          (Block_hash.to_b58check new_proposal.Baking_state.block.hash) ;
+        last_proposal := Some new_proposal.Baking_state.block.hash ;
         if !should_shutdown then return_unit
         else
-          let* _ = reveal_potential_nonces state new_proposal in
+          let* _ =
+            Profiler.record_s "reveal potential nonces" @@ fun () ->
+            reveal_potential_nonces state new_proposal
+          in
           worker_loop ()
   in
   Lwt.dont_wait
