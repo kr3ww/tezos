@@ -137,6 +137,9 @@ module type PARAMETERS = sig
   (** A module for the injector operations *)
   module Operation : PARAM_OPERATION
 
+  (** Encoding for parameters state  *)
+  val state_encoding : state Data_encoding.t
+
   (** Where to put the events for this injector  *)
   val events_section : string list
 
@@ -278,11 +281,13 @@ end
 
 (** Output signature for functor {!Injector_functor.Make}. *)
 module type S = sig
-  type state
+  module Parameters : PARAMETERS
 
-  type tag
+  type state := Parameters.state
 
-  type operation
+  type tag := Parameters.Tag.t
+
+  type operation := Parameters.Operation.t
 
   module Inj_operation : INJECTOR_OPERATION with type operation = operation
 

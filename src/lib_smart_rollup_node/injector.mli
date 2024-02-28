@@ -30,11 +30,13 @@ type state = {
   delay_increment_per_round : int64;
 }
 
-include
-  Injector_sigs.S
-    with type state := state
-     and type tag := Operation_kind.t
-     and type operation := L1_operation.t
+module Inj_parameters :
+  Injector_sigs.PARAMETERS
+    with type state = state
+     and type Tag.t = Operation_kind.t
+     and type Operation.t = L1_operation.t
+
+include Injector_sigs.S with module Parameters = Inj_parameters
 
 (** Checks if an operation can be added as a pending operation in the specified
     mode. If allowed, adds it to the pending operation. Returns [None] when the

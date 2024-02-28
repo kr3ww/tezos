@@ -31,12 +31,27 @@ type state = {
   delay_increment_per_round : int64;
 }
 
-module Parameters :
+module Inj_parameters :
   PARAMETERS
     with type state = state
      and type Tag.t = Operation_kind.t
      and type Operation.t = L1_operation.t = struct
   type nonrec state = state
+
+  let state_encoding =
+    let open Data_encoding in
+    conv
+      (fun {fee_parameters; minimal_block_delay; delay_increment_per_round} ->
+        (fee_parameters, minimal_block_delay, delay_increment_per_round))
+      (fun (fee_parameters, minimal_block_delay, delay_increment_per_round) ->
+        {fee_parameters; minimal_block_delay; delay_increment_per_round})
+    @@ obj3
+         (req
+            "fee_parameters"
+            (Operation_kind.fee_parameters_encoding
+               ~default_fee_parameter:Configuration.default_fee_parameter))
+         (req "minimal_block_delay" int64)
+         (req "delay_increment_per_round" int64)
 
   let events_section = ["smart_rollup_node"]
 
@@ -147,7 +162,7 @@ module Parameters :
         return Forget
 end
 
-include Injector_functor.Make (Parameters)
+include Injector_functor.Make (Inj_parameters)
 
 let check_and_add_pending_operation (mode : Configuration.mode)
     (operation : L1_operation.t) =

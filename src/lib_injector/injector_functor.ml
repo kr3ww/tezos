@@ -62,6 +62,7 @@ let injector_context (cctxt : #Client_context.full) : Client_context.full =
   end
 
 module Make (Parameters : PARAMETERS) = struct
+  module Parameters = Parameters
   module Tags = Injector_tags.Make (Parameters.Tag)
   module Tags_table = Hashtbl.Make (Parameters.Tag)
   module POperation = Parameters.Operation
