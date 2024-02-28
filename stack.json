@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "b4027dcfbcad29ada2722d7578030e4a20cfb549",
-  "head": "f9547ce1bf923e438ad76b6bd1a4d9eb1f3e2340",
+  "prev": "4382547c47bd46b93448c63303f6755ea736cc82",
+  "head": "923c6eca7b86e82b6bc2ee98e2884dc0548f9850",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
-    "eth-firehose-status",
-    "eth-firehose-chainid"
+    "eth-firehose-status"
   ],
   "unapplied": [
     "eth-inputs-regen",
@@ -21,9 +20,6 @@
   "patches": {
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
-    },
-    "eth-firehose-chainid": {
-      "oid": "f9547ce1bf923e438ad76b6bd1a4d9eb1f3e2340"
     },
     "eth-firehose-config": {
       "oid": "e5d86be698204c23ba4d416382b8659c57bc4526"
