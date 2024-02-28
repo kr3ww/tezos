@@ -40,7 +40,7 @@ impl<'a, ML> kernel_loader::Memory for Program<'a, ML> {
             }
         }
 
-        // If there is a chunk after [paddr] then we need to check if that
+        // If there is a chunk at or after [paddr] then we need to check if that
         // chunk potentially overlaps with the location we want to write.
         let paddr_after = paddr + bytes.len() as u64;
         if let Some((&next_paddr, _)) = self.segments.range(paddr..paddr_after).next() {
