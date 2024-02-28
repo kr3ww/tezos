@@ -6,6 +6,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use ethers::utils::format_units;
 use tokio::task::spawn_blocking;
+use tokio::try_join;
 
 mod client;
 mod config;
@@ -66,11 +67,15 @@ async fn main() -> Result<()> {
 // retrieve controller balance & current gas price
 async fn status_check(config: &Config) -> Result<()> {
     let client = Client::new(config)?;
-    let gas_price = client.gas_price().await?;
-    let controller_balance = client.controller_balance().await?;
-    println!("gas_price\t{}\t\tGwei", format_units(gas_price, "gwei")?);
+    let (chain_id, gas_price, controller_balance) = try_join!(
+        client.chain_id(),
+        client.gas_price(),
+        client.controller_balance()
+    )?;
+    println!("chain_id\t\t{chain_id}");
+    println!("gas_price\t\t{}\t\tGwei", format_units(gas_price, "gwei")?);
     println!(
-        "controller\t{}\tXTZ",
+        "controller_balance\t{}\tXTZ",
         format_units(controller_balance, "ether")?
     );
     Ok(())
