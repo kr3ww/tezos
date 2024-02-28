@@ -73,7 +73,10 @@ async fn status_check(config: &Config) -> Result<()> {
         client.controller_balance()
     )?;
     println!("chain_id\t\t{chain_id}");
-    println!("gas_price\t\t{}\t\tGwei", format_units(gas_price, "gwei")?);
+    println!("gas_price\t\t{}\tGwei", format_units(gas_price, "gwei")?);
+    println!(
+        "\ncontroller_address\t{:?}", client.controller_address()
+    );
     println!(
         "controller_balance\t{}\tXTZ",
         format_units(controller_balance, "ether")?
