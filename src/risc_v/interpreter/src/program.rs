@@ -113,8 +113,9 @@ mod tests {
 
     #[test]
     fn test_program_from_elf() {
-        const PATH: &str = "../../../risc-v-dummy.elf";
-        let contents = fs::read(PATH).unwrap();
+        const PATH: &str = "../risc-v-dummy.elf";
+        let contents = fs::read(PATH)
+            .expect("Failed read dummy RISC-V kernel (try: make -C src/risc_v build)");
 
         let mut buffer = Cursor::new(Vec::new());
         kernel_loader::load_elf(&mut buffer, start_of_main_memory::<M1G>(), &contents).unwrap();
