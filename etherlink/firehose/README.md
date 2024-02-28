@@ -8,7 +8,7 @@ SPDX-License-Identifier: MIT
 
 A tool for stress-testing etherlink TPS.
 
-## Setup
+## Getting started
 
 > If running from source, a handy alias is: `alias firehose='cargo run -q --release --'`
 
@@ -36,7 +36,7 @@ controller_balance      0.000000000000000000    XTZ
 
 Your output should look similar to the above - you can see Firehose is fetching information from the RPC endpoint correctly.
 
-## Deposit
+### Deposit
 
 In order to run scenarios, we need the controller to be funded. We can do so with the following command:
 
@@ -50,3 +50,11 @@ $ octez-client --endpoint <L1_ENDPOINT> \
 ```
 
 After a short time, `firehose status` should indeed show an increase in the `controller_balance`.
+
+## Commands
+
+We are now in a position to play around with the various commands Firehose provides.
+
+### Transfer
+
+Firehose allows you to perform simple transfers between accounts.
