@@ -16,7 +16,7 @@ use std::{
     cmp::Ordering,
     collections::HashMap,
     fmt,
-    ops::{Add, Div, Mul, Sub},
+    ops::{Add, Div, Mul, Sub, AddAssign},
 };
 
 fn sha256(b: &[u8]) -> Vec<u8> {
@@ -226,20 +226,24 @@ impl TPKEPublicKey {
         //         return Err(TPKEError::InvalidShare);
         //     }
         // }
+
+        log!(host, Debug, "[BZTE] evaluating polynomial ...");
+        let mut p = G1::zero();
+        for (j, share) in shares.iter() {
+            log!(host, Debug, "[BZTE] calc langrange coeff ...");
+            let coef = self.lagrange(&indices, (*j).try_into().unwrap()).unwrap();
+            
+            log!(host, Debug, "[BZTE] mult key share ...");
+            let prod = share.mul(coef);
+
+            log!(host, Debug, "[BZTE] sum prod...");
+            p.add_assign(prod);
+        }
         
-        log!(host, Debug, "[BZTE] reconstructing the key ...");
-        let r = Bls12_381::pairing(
-            shares
-                .iter()
-                .map(|(k, v)| {
-                    v.mul(
-                        self.lagrange(&indices, (*k).try_into().unwrap())
-                            .unwrap(),
-                    )
-                })
-                .fold(G1::zero(), |acc, x| acc.add(x).into()),
-            self.g2,
-        );
+        log!(host, Debug, "[BZTE] pairing ...");
+        let r = Bls12_381::pairing(p, self.g2);
+    
+        log!(host, Debug, "[BZTE] decrypting ...");
         let mut ret = Vec::new();
         r.serialize_uncompressed(&mut ret).unwrap();
         ret = sha256(&ret);
