@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "d956120bc5b853ffe7f845ca91a12c79320e46b4",
-  "head": "d89450ba6f46293474c278c6ab3abdb7a4e15980",
+  "prev": "f26caf6f20f8723365ea2466826144b5723f4b38",
+  "head": "01314f01e359222a9e04859d2f035e574ddadb79",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config"
@@ -22,7 +22,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-firehose-config": {
-      "oid": "d89450ba6f46293474c278c6ab3abdb7a4e15980"
+      "oid": "01314f01e359222a9e04859d2f035e574ddadb79"
     },
     "eth-firehose-init": {
       "oid": "c01e42083030c543915dd52870daa0357679f41c"
