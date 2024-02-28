@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "376f13e540205f88fe1a914cefbef834ec8c03d2",
-  "head": "526a01c77f53a32ace65406b04a91ee250f00dc0",
+  "prev": "029e06c9deb112ce2dc6be5578ee08221ad865cb",
+  "head": "d95b715cb2eb3d9bc0cd49f4d87c4020df45d58d",
   "applied": [
     "eth-firehose-init",
-    "eth-firehose-config",
-    "refresh-temp"
+    "eth-firehose-config"
   ],
   "unapplied": [
     "eth-firehose-status",
@@ -44,9 +43,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "526a01c77f53a32ace65406b04a91ee250f00dc0"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
