@@ -63,6 +63,5 @@ clean:
 	@cargo clean
 	@make -C dummy_kernel clean
 	@make -C jstz clean
-	@make -C risc-v-sandbox clean
 	@make -C tests clean
 	@rm -f risc-v-sandbox risc-v-dummy.elf
