@@ -83,6 +83,7 @@ type ordered_slots = {
 let attesting_rights (ctxt : t) level =
   let consensus_committee_size = Constants.consensus_committee_size ctxt in
   let open Lwt_result_syntax in
+  Profiler.record_s "attesting_rights_by_first_slot" @@ fun () ->
   let*? slots = Slot.Range.create ~min:0 ~count:consensus_committee_size in
   Slot.Range.rev_fold_es
     (fun (ctxt, map) slot ->

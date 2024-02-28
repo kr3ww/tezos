@@ -197,10 +197,12 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
     | ParisB_019 ->
         let*? level = Raw_level_repr.of_int32 level in
         let* ctxt =
+          Profiler.record_s "Tenderbake.First_level_of_protocol.update" @@ fun () ->
           Storage.Tenderbake.First_level_of_protocol.update ctxt level
         in
         (* Migration of refutation games needs to be kept for each protocol. *)
         let* ctxt =
+           Profiler.record_s "Sc_rollup_refutation_storage.migrate_clean_refutation_games" @@ fun () ->
           Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
         in
 
@@ -224,11 +226,13 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
            commitments posted during previous protocol but not yet cemented
            when this protocol was activated. *)
         let*! ctxt =
+           Profiler.record_s "Sc_rollup_storage.set_previous_commitment_period" @@ fun () ->
           Sc_rollup_storage.set_previous_commitment_period
             ctxt
             previous_commitment_period
         in
         let*! ctxt =
+           Profiler.record_s "Storage.Sc_rollup.Parisb2_activation_level.add" @@ fun () ->
           Storage.Sc_rollup.Parisb2_activation_level.add
             ctxt
             parisb2_activation_level
@@ -237,15 +241,18 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         return (ctxt, [])
   in
   let* ctxt =
+    Profiler.record_s "patch_script" @@ fun () ->
     List.fold_left_es patch_script ctxt Legacy_script_patches.addresses_to_patch
   in
   let*? balance_updates = Receipt_repr.group_balance_updates balance_updates in
   let*! ctxt =
+    Profiler.record_s "Storage.Pending_migration.Balance_updates.add" @@ fun () ->
     Storage.Pending_migration.Balance_updates.add ctxt balance_updates
   in
   if Constants_storage.adaptive_issuance_force_activation ctxt then
     let ctxt = Raw_context.set_adaptive_issuance_enable ctxt in
     let* ctxt =
+      Profiler.record_s "Storage.Adaptive_issuance.Activation.update" @@ fun () ->
       let current_cycle = (Level_storage.current ctxt).cycle in
       Storage.Adaptive_issuance.Activation.update ctxt (Some current_cycle)
     in
