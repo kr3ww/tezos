@@ -544,7 +544,7 @@ mod tests {
     }
 
     fn large_transaction() -> (Vec<u8>, EthereumTransactionCommon) {
-        let data: Vec<u8> = hex::decode(["f917e180843b9aca0082520894b53dc01974176e5dff2298c5a94343c2585e3c548a021dfe1f5c5363780000b91770".to_string(), "a".repeat(12_000), "820a96a07fd9567a72223bbc8f70bd2b42011339b61044d16b5a2233534db8ca01f3e57aa03ea489c4bb2b2b52f3c1a18966881114767654c9ab61d46b1fbff78a498043c2".to_string()].join("")).unwrap();
+        let data: Vec<u8> = hex::decode(["f917e280843b9aca00825208d594b53dc01974176e5dff2298c5a94343c2585e3c548a021dfe1f5c5363780000b91770".to_string(), "a".repeat(12_000), "820a96a07fd9567a72223bbc8f70bd2b42011339b61044d16b5a2233534db8ca01f3e57aa03ea489c4bb2b2b52f3c1a18966881114767654c9ab61d46b1fbff78a498043c2".to_string()].join("")).unwrap();
         let tx = EthereumTransactionCommon::from_bytes(&data).unwrap();
         (data, tx)
     }
@@ -553,7 +553,7 @@ mod tests {
     fn parse_valid_simple_transaction() {
         let mut host = MockHost::default();
 
-        let tx_bytes = &hex::decode("f86d80843b9aca00825208940b52d4d3be5d18a7ab5e4476a2f5382bbf2b38d888016345785d8a000080820a95a0d9ef1298c18c88604e3f08e14907a17dfa81b1dc6b37948abe189d8db5cb8a43a06fc7040a71d71d3cb74bd05ead7046b10668ad255da60391c017eea31555f156").unwrap();
+        let tx_bytes = &hex::decode("f86e80843b9aca00825208d5940b52d4d3be5d18a7ab5e4476a2f5382bbf2b38d888016345785d8a000080820a95a0d9ef1298c18c88604e3f08e14907a17dfa81b1dc6b37948abe189d8db5cb8a43a06fc7040a71d71d3cb74bd05ead7046b10668ad255da60391c017eea31555f156").unwrap();
         let tx = EthereumTransactionCommon::from_bytes(tx_bytes).unwrap();
         let tx_hash = Keccak256::digest(tx_bytes).into();
         let input = Input::SimpleTransaction(Box::new(Transaction {
@@ -881,7 +881,7 @@ mod tests {
 
         let mut host = MockHost::with_address(&address);
 
-        let tx_bytes = &hex::decode("f86d80843b9aca00825208940b52d4d3be5d18a7ab5\
+        let tx_bytes = &hex::decode("f86e80843b9aca00825208d5940b52d4d3be5d18a7ab5\
         e4476a2f5382bbf2b38d888016345785d8a000080820a95a0d9ef1298c18c88604e3f08e14907a17dfa81b1dc6b37948abe189d8db5cb8a43a06\
         fc7040a71d71d3cb74bd05ead7046b10668ad255da60391c017eea31555f156").unwrap();
         let tx_hash = Keccak256::digest(tx_bytes).into();

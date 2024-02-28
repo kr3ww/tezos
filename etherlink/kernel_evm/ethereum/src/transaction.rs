@@ -323,10 +323,7 @@ impl Encodable for TransactionObject {
         stream.append(&self.hash.to_vec());
         stream.append(&self.input);
         append_u64_le(stream, &self.nonce);
-        match &self.to {
-            Some(to) => stream.append(to),
-            None => stream.append_empty_data(),
-        };
+        append_option(stream, &self.to);
         stream.append(&self.index);
         append_u256_le(stream, &self.value);
         rlp_append_opt(&self.signature, stream);

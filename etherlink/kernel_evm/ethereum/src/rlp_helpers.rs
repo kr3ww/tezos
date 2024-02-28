@@ -115,11 +115,17 @@ pub fn decode_option_explicit<T, Dec>(
 where
     Dec: Fn(&Rlp<'_>, &'static str) -> Result<T, DecoderError>,
 {
-    if decoder.is_empty() {
-        Ok(None)
+    if decoder.is_list() {
+        match decoder.item_count()? {
+            0 => Ok(None),
+            1 => {
+                let inner: T = dec_field(&decoder.at(0)?, field_name)?;
+                Ok(Some(inner))
+            }
+            _ => Err(DecoderError::RlpIncorrectListLen),
+        }
     } else {
-        let inner: T = dec_field(decoder, field_name)?;
-        Ok(Some(inner))
+        Err(DecoderError::RlpExpectedToBeList)
     }
 }
 
@@ -321,15 +327,7 @@ pub fn decode_timestamp(decoder: &Rlp<'_>) -> Result<Timestamp, DecoderError> {
 /// Hardcoding the option RLP encoding for u64 in little endian. This is
 /// unfortunately necessary as we cannot redefine the u64 encoding.
 pub fn append_option_u64_le(v: &Option<u64>, stream: &mut rlp::RlpStream) {
-    match v {
-        None => {
-            stream.begin_list(0);
-        }
-        Some(value) => {
-            stream.begin_list(1);
-            append_u64_le(stream, value);
-        }
-    }
+    append_option_explicit(stream, v, |s, v| append_u64_le(s, v));
 }
 
 /// See [append_option_u64_le]
@@ -337,15 +335,7 @@ pub fn decode_option_u64_le(
     decoder: &Rlp<'_>,
     field_name: &'static str,
 ) -> Result<Option<u64>, DecoderError> {
-    let items = decoder.item_count()?;
-    match items {
-        1 => {
-            let mut it = decoder.iter();
-            Ok(Some(decode_field_u64_le(&next(&mut it)?, field_name)?))
-        }
-        0 => Ok(None),
-        _ => Err(DecoderError::RlpIncorrectListLen),
-    }
+    decode_option_explicit(decoder, field_name, decode_field_u64_le)
 }
 
 pub fn append_public_key(stream: &mut RlpStream, public_key: &PublicKey) {
