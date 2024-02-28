@@ -121,20 +121,22 @@ mod tests {
         };
         let mut buffer = Cursor::new(vec![0; 2048]);
 
-        let test = RefCell::new(|addr, data: Vec<u8>| {
+        let test = RefCell::new(move |addr, data: Vec<u8>| {
             program.write_bytes(addr, data.as_slice()).unwrap();
             buffer.write_bytes(addr, data.as_slice()).unwrap();
+
+            for (&addr, segment) in &program.segments {
+                let addr = addr as usize;
+                assert_eq!(
+                    &buffer.get_ref()[addr..addr + segment.len()],
+                    segment.as_ref()
+                );
+            }
         });
 
         proptest::proptest!(|(addr in 0..1024u64, len in 0..1024usize, data: [u8; 1024])| {
             test.borrow_mut()(addr, data[..len].to_vec());
         });
-
-        let buffer = buffer.into_inner();
-        for (addr, segment) in program.segments {
-            let addr = addr as usize;
-            assert_eq!(&buffer[addr..addr + segment.len()], segment.as_ref());
-        }
     }
 
     #[test]
