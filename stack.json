@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "7a10416cb70d515f92e3fecab2c72601559702ec",
-  "head": "e5d86be698204c23ba4d416382b8659c57bc4526",
+  "prev": "12d8e75e7f8f1c6efa0d86e4b024e8fbf9095c67",
+  "head": "a25772198ce87c97153423ac9915d0feaef71478",
   "applied": [
     "eth-firehose-init",
-    "eth-firehose-config"
+    "eth-firehose-config",
+    "eth-firehose-status"
   ],
   "unapplied": [
-    "eth-firehose-status",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
@@ -28,7 +28,7 @@
       "oid": "c01e42083030c543915dd52870daa0357679f41c"
     },
     "eth-firehose-status": {
-      "oid": "5e3afddbeb8d55951f467d366a4956c5d9ebf06b"
+      "oid": "a25772198ce87c97153423ac9915d0feaef71478"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
