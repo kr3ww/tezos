@@ -582,7 +582,6 @@ let run ({node_ctxt; configuration; plugin; _} as state) =
       node_ctxt.cctxt
       (Layer1.raw_l1_connection node_ctxt.l1_ctxt)
       {
-        cctxt = (node_ctxt.cctxt :> Client_context.full);
         fee_parameters = configuration.fee_parameters;
         minimal_block_delay =
           node_ctxt.current_protocol.constants.minimal_block_delay;

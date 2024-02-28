@@ -28,7 +28,6 @@ module Configuration : sig
 end
 
 type state = {
-  cctxt : Client_context.full;
   fee_parameters : Configuration.fee_parameters;
       (** [minimal_block_delay] and [delay_increment_per_round] are protocol
       constants required for the injector plugin to compute the time remaining

@@ -30,7 +30,6 @@ end
    [lib_smart_rollup_node/injector.ml] *)
 
 type state = {
-  cctxt : Client_context.full;
   fee_parameters : Configuration.fee_parameters;
   minimal_block_delay : int64;
   delay_increment_per_round : int64;

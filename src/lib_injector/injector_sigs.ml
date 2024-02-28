@@ -179,12 +179,12 @@ module type PROTOCOL_CLIENT = sig
   (** The validation pass of manager operations. *)
   val manager_pass : int
 
-  (** [operation_status block oph ~index] returns the status of the operation at
-      position [index] in the L1 batch [oph] included in the block [block]. It
-      returns [None] if the operation with the given index is not in the
-      block. *)
+  (** [operation_status cctxt block oph ~index] returns the status of the
+      operation at position [index] in the L1 batch [oph] included in the block
+      [block]. It returns [None] if the operation with the given index is not in
+      the block. *)
   val operation_status :
-    state ->
+    #Client_context.full ->
     Block_hash.t ->
     Operation_hash.t ->
     index:int ->

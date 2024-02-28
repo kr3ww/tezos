@@ -896,7 +896,7 @@ module Make (Parameters : PARAMETERS) = struct
             (fun (included, to_retry) (info : injected_info) ->
               let* status =
                 Proto_client.operation_status
-                  state.state
+                  state.cctxt
                   block
                   oph
                   ~index:info.op_index
