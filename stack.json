@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "a54851f601003c1292f6906fbeb960a0a41008ad",
-  "head": "fcdc119ee862094d9175c7dbce81b80d5f0e3cf4",
-  "applied": [],
+  "prev": "8ba0104108fb9a6cb8c456839565ba7212aa8907",
+  "head": "9b4399535d88c770d0f39071ba8338be61386207",
+  "applied": [
+    "elf-load"
+  ],
   "unapplied": [
-    "elf-load",
     "code-gen",
     "jstz-demo"
   ],
@@ -14,7 +15,7 @@
       "oid": "8ae90af478f6c9a8f913d4058cb32b4f20cdbaa6"
     },
     "elf-load": {
-      "oid": "cc8e2fbee9e8e44d7c312d4a405bc98239a817f8"
+      "oid": "9b4399535d88c770d0f39071ba8338be61386207"
     },
     "jstz-demo": {
       "oid": "a2e1d650ab97c474b59c5870d675677cb6c74b9e"
