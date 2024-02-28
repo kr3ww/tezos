@@ -107,4 +107,58 @@ module Make (I : Injector_sigs.S) = struct
 
   include
     Tezos_base_unix.External_process_main.Make (External_injection) (Processing)
+
+  module Command_line = struct
+    let parse_args () =
+      let socket_dir = ref None in
+      let args =
+        Arg.
+          [
+            ( "--socket-dir",
+              String
+                (fun s ->
+                  if not (Sys.file_exists s && Sys.is_directory s) then
+                    raise
+                      (Arg.Bad
+                         (Format.sprintf "File '%s' is not a valid directory" s))
+                  else socket_dir := Some s),
+              {|<dir>
+      When provided, the injector will communicate through a socket located
+      at '<dir>/octez-injector-socket-<pid>' where <pid> is the
+      octez-injector's process identifier. By default, the injector will
+      communicate through its standard input and output.|}
+            );
+            ( "--version",
+              Unit
+                (fun () ->
+                  Format.printf
+                    "%s\n"
+                    Tezos_version_value.Bin_version.octez_version_string ;
+                  Stdlib.exit 0),
+              " Display version information" );
+          ]
+      in
+      let usage_msg =
+        Format.sprintf "%s [--version] [--socket-dir <dir>]" Sys.argv.(0)
+      in
+      Arg.parse
+        args
+        (fun s -> raise (Arg.Bad (Format.sprintf "Unexpected argument: %s" s)))
+        usage_msg ;
+      !socket_dir
+
+    let run () =
+      let socket_dir = parse_args () in
+      let main_promise = main ?socket_dir () in
+      Stdlib.exit
+        (let open Lwt_syntax in
+        Lwt.Exception_filter.(set handle_all_except_runtime) ;
+        Lwt_main.run
+          (let* r = Lwt_exit.wrap_and_exit main_promise in
+           match r with
+           | Ok () -> Lwt_exit.exit_and_wait 0
+           | Error err ->
+               Format.eprintf "%a\n%!" pp_print_trace err ;
+               Lwt_exit.exit_and_wait 1))
+  end
 end

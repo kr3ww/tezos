@@ -577,4 +577,9 @@ module Daemon_node_config = struct
     other_commands
 end
 
-let () = Client_main_run.run (module Daemon_node_config) ~select_commands
+let () =
+  if Filename.basename Sys.argv.(0) = "octez-injector" then
+    let module External_injector =
+      Octez_injector.External_injector.Make (Injector) in
+    External_injector.Command_line.run ()
+  else Client_main_run.run (module Daemon_node_config) ~select_commands
