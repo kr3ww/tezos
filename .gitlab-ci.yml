@@ -69,6 +69,7 @@ variables:
   FF_USE_FASTZIP: "true"
   RUNTEZTALIAS: "false"
   FF_KUBERNETES_HONOR_ENTRYPOINT: "false"
+  FF_SCRIPT_SECTIONS: "true"
 stages:
 - trigger
 - sanity

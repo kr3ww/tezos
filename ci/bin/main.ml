@@ -105,6 +105,7 @@ let variables : variables =
        This should be fixed at the runner level but we reset it to the
        default here in the meantime. *)
     ("FF_KUBERNETES_HONOR_ENTRYPOINT", "false");
+    ("FF_SCRIPT_SECTIONS", "true");
   ]
 
 (* Register images.
