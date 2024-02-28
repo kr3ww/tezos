@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "5531ae47da077a107eaabebcd2156e2f51ed630b",
-  "head": "5e3afddbeb8d55951f467d366a4956c5d9ebf06b",
+  "prev": "d956120bc5b853ffe7f845ca91a12c79320e46b4",
+  "head": "d89450ba6f46293474c278c6ab3abdb7a4e15980",
   "applied": [
     "eth-firehose-init",
-    "eth-firehose-config",
-    "eth-firehose-status"
+    "eth-firehose-config"
   ],
   "unapplied": [
+    "eth-firehose-status",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
