@@ -6,8 +6,10 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use tokio::task::spawn_blocking;
 
+mod client;
 mod config;
 
+use client::Client;
 use config::Config;
 
 #[derive(Debug, Parser)]
@@ -62,5 +64,6 @@ async fn main() -> Result<()> {
 
 // retrieve coordinator balance & current gas price
 async fn status_check(config: &Config) -> Result<()> {
+    let client = Client::new(config);
     todo!()
 }

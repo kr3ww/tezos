@@ -90,6 +90,10 @@ impl Config {
 
         Ok(path)
     }
+
+    pub const fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
 }
 
 /// An account, formed of a secret key and nonce
