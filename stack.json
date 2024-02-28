@@ -1,12 +1,13 @@
 {
   "version": 5,
-  "prev": "225cf632680dc2f56029d78e83fb071dd39b3826",
-  "head": "95eebb0dc855c0da2e5b9c597501aa8e01dfa90f",
+  "prev": "51fbf7f70dd7106d4e3aa7c14cdfb937132005ab",
+  "head": "7bc9df0fdccd7effe6666ba17544aed94a3c05cc",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
-    "eth-firehose-readme"
+    "eth-firehose-readme",
+    "eth-firehose"
   ],
   "unapplied": [
     "eth-firehose-transfer",
@@ -22,6 +23,9 @@
   "patches": {
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
+    },
+    "eth-firehose": {
+      "oid": "7bc9df0fdccd7effe6666ba17544aed94a3c05cc"
     },
     "eth-firehose-config": {
       "oid": "a8bec359770cc31f9e92eaa9d0fbfef9b6626587"
