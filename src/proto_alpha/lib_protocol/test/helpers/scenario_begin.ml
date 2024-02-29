@@ -84,6 +84,8 @@ let init_constants ?(default = Test) ?(reward_per_block = 0L)
          (Protocol.Issuance_bonus_repr.max_bonus_parameter_of_Q_exn Q.zero)
       else Empty)
   --> set S.Adaptive_issuance.ns_enable false
+  (* Similarly to !12229: reduce the number of shards to reduce the impact of DAL on tests *)
+  --> set S.Dal.Cryptobox_parameters.number_of_shards 32
 
 (** Initialize the test, given some initial parameters *)
 let begin_test ?(burn_rewards = false) delegates_name_list :

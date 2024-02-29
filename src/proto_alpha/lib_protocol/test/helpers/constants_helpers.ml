@@ -117,6 +117,18 @@ module Set = struct
 
   let dal (c : t) dal = {c with dal}
 
+  module Dal = struct
+    let cryptobox_parameters (c : t) cryptobox_parameters =
+      dal c {c.dal with cryptobox_parameters}
+
+    module Cryptobox_parameters = struct
+      let number_of_shards (c : t) number_of_shards =
+        cryptobox_parameters
+          c
+          {c.dal.cryptobox_parameters with number_of_shards}
+    end
+  end
+
   let sc_rollup (c : t) sc_rollup = {c with sc_rollup}
 
   let zk_rollup (c : t) zk_rollup = {c with zk_rollup}
