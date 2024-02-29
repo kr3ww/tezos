@@ -290,10 +290,17 @@ module Handler = struct
             in
             return @@ Node_context.set_profile_ctxt ctxt pctxt
           in
+          let*! skip_list_cells_store =
+            Skip_list_cells_store.init
+              ~node_store_dir:"todo"
+              ~skip_list_store_dir:"todo"
+              ~max_encoded_cell_size:3333
+          in
           let*? () =
             Node_context.set_ready
               ctxt
               plugin
+              skip_list_cells_store
               cryptobox
               shards_proofs_precomputation
               proto_parameters
@@ -346,12 +353,13 @@ module Handler = struct
       | Ready ready_ctxt -> (
           let Node_context.
                 {
-                  plugin = (module Plugin);
+                  plugin = (module Plugin) as plugin;
                   proto_parameters;
                   cryptobox;
                   shards_proofs_precomputation = _;
                   plugin_proto;
                   last_processed_level;
+                  skip_list_cells_store;
                 } =
             ready_ctxt
           in
@@ -378,6 +386,16 @@ module Handler = struct
             let shell_header = Plugin.block_shell_header block_info in
             let*? block_round = Plugin.get_round shell_header.fitness in
             let* slot_headers = Plugin.get_published_slot_headers block_info in
+            let* cells_of_level =
+              Plugin.Skip_list.cells_of_level block_info cctxt
+            in
+            let* () =
+              Skip_list_cells_store.insert
+                skip_list_cells_store
+                plugin
+                ~level:head_level
+                cells_of_level
+            in
             let* () =
               Slot_manager.store_slot_headers
                 ~number_of_slots:proto_parameters.number_of_slots
