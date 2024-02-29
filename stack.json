@@ -1,16 +1,16 @@
 {
   "version": 5,
-  "prev": "bae05ab6801109bb7a1e0d14094828b2a384edd7",
-  "head": "ad313b9b8ba4ec1a07e193c967e563ee48e508b8",
+  "prev": "bfa6448ef822947b75cb22bf0018c5446220a826",
+  "head": "2f835e3a89a7b06f91f36e4823aa62eb5444144b",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
     "eth-firehose-readme",
-    "stg-firehose-transfer",
-    "eth-firehose"
+    "stg-firehose-transfer"
   ],
   "unapplied": [
+    "eth-firehose",
     "eth-firehose-transfer",
     "eth-inputs-regen",
     "evm-fast-paths",
