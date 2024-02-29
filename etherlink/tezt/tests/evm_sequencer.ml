@@ -583,7 +583,7 @@ let test_send_transaction_to_delayed_inbox =
     setup_sequencer protocol
   in
   let raw_transfer =
-    "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
+    "f86e80843b9aca00825b04d594b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
   in
   let send ~amount ?expect_failure () =
     send_raw_transaction_to_delayed_inbox
@@ -786,7 +786,7 @@ let test_delayed_transfer_is_included =
   (* This is a transfer from Eth_account.bootstrap_accounts.(0) to
      Eth_account.bootstrap_accounts.(1). *)
   let raw_transfer =
-    "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
+    "f86e80843b9aca00825b04d594b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a00142335dea009d8d213e17950ecbd0c4a2bf2760f6ff2d26302e32fc4f00d674a04b4f7826c0f7246e66aea54b4a9a2a0a3d59fdb622ddbc9af7b21bc198472609"
   in
   let sender = Eth_account.bootstrap_accounts.(0).address in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
@@ -1162,7 +1162,7 @@ let test_delayed_transfer_timeout =
   (* This is a transfer from Eth_account.bootstrap_accounts.(0) to
      Eth_account.bootstrap_accounts.(1). *)
   let raw_transfer =
-    "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
+    "f86e80843b9aca00825b04d594b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
@@ -1225,7 +1225,7 @@ let test_delayed_transfer_timeout_fails_l1_levels =
   (* This is a transfer from Eth_account.bootstrap_accounts.(0) to
      Eth_account.bootstrap_accounts.(1). *)
   let raw_transfer =
-    "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
+    "f86e80843b9aca00825b04d594b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
@@ -1506,7 +1506,7 @@ let test_delayed_inbox_flushing =
   (* Send the first transaction, this one is dummy (from [100-inputs-for-proxy])
      as we only use it for the timeout. *)
   let tx1 =
-    "f863808252088252089400000000000000000000000000000000000000000a80820a95a0aedf43a765be7e57167a732fb460bec1c73f29bc8c2f7e753b652918ea19cd8da04062403d1ddcdf9d80dc69cab4509400a21604f0ec42f82289597f8476792648"
+    "f86480825208825208d59400000000000000000000000000000000000000000a80820a95a0aedf43a765be7e57167a732fb460bec1c73f29bc8c2f7e753b652918ea19cd8da04062403d1ddcdf9d80dc69cab4509400a21604f0ec42f82289597f8476792648"
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
@@ -1527,7 +1527,7 @@ let test_delayed_inbox_flushing =
      Eth_account.bootstrap_accounts.(0) to Eth_account.bootstrap_accounts.(1).
   *)
   let tx2 =
-    "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
+    "f86e80843b9aca00825b04d594b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
