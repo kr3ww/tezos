@@ -211,17 +211,11 @@ impl Encodable for TransactionReceipt {
         stream.append(&self.index);
         append_u256_le(stream, &self.block_number);
         stream.append(&self.from);
-        match &self.to {
-            Some(to) => stream.append(to),
-            None => stream.append_empty_data(),
-        };
+        append_option(stream, &self.to);
         append_u256_le(stream, &self.cumulative_gas_used);
         append_u256_le(stream, &self.effective_gas_price);
         append_u256_le(stream, &self.gas_used);
-        match &self.contract_address {
-            Some(address) => stream.append(address),
-            None => stream.append_empty_data(),
-        };
+        append_option(stream, &self.contract_address);
         stream.append_list(&self.logs);
         stream.append(&self.logs_bloom);
         stream.append::<u8>(&self.type_.into());
