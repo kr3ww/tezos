@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "51fbf7f70dd7106d4e3aa7c14cdfb937132005ab",
-  "head": "7bc9df0fdccd7effe6666ba17544aed94a3c05cc",
+  "prev": "a499dabc4098f19ff090f1234ec4adc0e1ff390f",
+  "head": "c56ab51d1c84f1d7546a0867317f2d7f70e2328e",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
     "eth-firehose-readme",
-    "eth-firehose"
+    "eth-firehose",
+    "stg-firehose-transfer"
   ],
   "unapplied": [
     "eth-firehose-transfer",
@@ -53,6 +54,9 @@
     },
     "sdk-path-not-found": {
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
+    },
+    "stg-firehose-transfer": {
+      "oid": "c56ab51d1c84f1d7546a0867317f2d7f70e2328e"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"
