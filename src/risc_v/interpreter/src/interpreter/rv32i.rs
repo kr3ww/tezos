@@ -179,6 +179,7 @@ where
 
     /// `ECALL` instruction
     pub fn run_ecall(&self) -> Exception {
+        println!("Got to ecall at {:x}", self.pc.read());
         match self.mode.read() {
             Mode::User => Exception::EnvCallFromUMode,
             Mode::Supervisor => Exception::EnvCallFromSMode,
