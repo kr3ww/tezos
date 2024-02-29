@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "a499dabc4098f19ff090f1234ec4adc0e1ff390f",
-  "head": "c56ab51d1c84f1d7546a0867317f2d7f70e2328e",
+  "prev": "bae05ab6801109bb7a1e0d14094828b2a384edd7",
+  "head": "ad313b9b8ba4ec1a07e193c967e563ee48e508b8",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
     "eth-firehose-readme",
-    "eth-firehose",
-    "stg-firehose-transfer"
+    "stg-firehose-transfer",
+    "eth-firehose"
   ],
   "unapplied": [
     "eth-firehose-transfer",
@@ -26,7 +26,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-firehose": {
-      "oid": "7bc9df0fdccd7effe6666ba17544aed94a3c05cc"
+      "oid": "ad313b9b8ba4ec1a07e193c967e563ee48e508b8"
     },
     "eth-firehose-config": {
       "oid": "a8bec359770cc31f9e92eaa9d0fbfef9b6626587"
@@ -56,7 +56,7 @@
       "oid": "b00a19d6d1d2ce9a42c9a512607c82f99a204265"
     },
     "stg-firehose-transfer": {
-      "oid": "c56ab51d1c84f1d7546a0867317f2d7f70e2328e"
+      "oid": "2f835e3a89a7b06f91f36e4823aa62eb5444144b"
     },
     "tx-kernel-rm-sig-hash": {
       "oid": "70a668173d37b3ba679faa0a42be94b9d2f342b6"
