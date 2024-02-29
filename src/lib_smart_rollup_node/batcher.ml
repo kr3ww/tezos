@@ -36,13 +36,27 @@ end
 
 module Batched_messages = Hash_queue.Make (L2_message.Hash) (L2_batched_message)
 
+module Int_cache =
+  Aches_lwt.Lache.Make_result
+    (Aches.Rache.Transfer
+       (Aches.Rache.LRU)
+       (struct
+         include Int
+
+         let hash x = x
+       end))
+
 type status = Pending_batch | Batched of Injector.Inj_operation.hash
 
+type last_seen_head = {block_hash : Block_hash.t; level : int32}
+
 type state = {
-  node_ctxt : Node_context.ro;
+  config : Configuration.t;
   messages : Message_queue.t;
   batched : Batched_messages.t;
   mutable plugin : (module Protocol_plugin_sig.S);
+  mutable last_seen_head : last_seen_head option;
+  mutable stop : unit -> unit Lwt.t;
 }
 
 let message_size s =
@@ -54,9 +68,7 @@ let inject_batch state (l2_messages : L2_message.t list) =
   let messages = List.map L2_message.content l2_messages in
   let operation = L1_operation.Add_messages {messages} in
   let* l1_hash =
-    Injector.check_and_add_pending_operation
-      state.node_ctxt.config.mode
-      operation
+    Injector.check_and_add_pending_operation state.config.mode operation
   in
   let+ l1_hash =
     match l1_hash with
@@ -74,10 +86,10 @@ let inject_batch state (l2_messages : L2_message.t list) =
 
 let inject_batches state = List.iter_es (inject_batch state)
 
-let max_batch_size {node_ctxt; plugin; _} =
+let max_batch_size {config; plugin; _} =
   let module Plugin = (val plugin) in
   Option.value
-    node_ctxt.config.batcher.max_batch_size
+    config.batcher.max_batch_size
     ~default:Plugin.Batcher_constants.protocol_max_batch_size
 
 let get_batches state ~only_full =
@@ -97,8 +109,7 @@ let get_batches state ~only_full =
         let new_batch_elements = current_batch_elements + 1 in
         if
           new_batch_size <= max_batch_size state
-          && new_batch_elements
-             <= state.node_ctxt.config.batcher.max_batch_elements
+          && new_batch_elements <= state.config.batcher.max_batch_elements
         then
           (* We can add the message to the current batch because we are still
              within the bounds. *)
@@ -120,9 +131,8 @@ let get_batches state ~only_full =
   let batches =
     if
       (not only_full)
-      || current_batch_size >= state.node_ctxt.config.batcher.min_batch_size
-         && current_batch_elements
-            >= state.node_ctxt.config.batcher.min_batch_elements
+      || current_batch_size >= state.config.batcher.min_batch_size
+         && current_batch_elements >= state.config.batcher.min_batch_elements
     then
       (* We have enough to make a batch with the last non-full batch. *)
       List.rev current_rev_batch :: full_batches
@@ -185,19 +195,21 @@ let on_register state (messages : string list) =
 
 let on_new_head state = produce_batches state ~only_full:false
 
-let init_batcher_state plugin node_ctxt =
+let init_batcher_state plugin config =
   {
-    node_ctxt;
+    config;
     messages = Message_queue.create 100_000 (* ~ 400MB *);
     batched = Batched_messages.create 100_000 (* ~ 400MB *);
     plugin;
+    last_seen_head = None;
+    stop = (fun () -> Lwt.return_unit);
   }
 
 module Types = struct
   type nonrec state = state
 
   type parameters = {
-    node_ctxt : Node_context.ro;
+    config : Configuration.t;
     plugin : (module Protocol_plugin_sig.S);
   }
 end
@@ -235,9 +247,9 @@ module Handlers = struct
 
   type launch_error = error trace
 
-  let on_launch _w () Types.{node_ctxt; plugin} =
+  let on_launch _w () Types.{config; plugin} =
     let open Lwt_result_syntax in
-    let state = init_batcher_state plugin node_ctxt in
+    let state = init_batcher_state plugin config in
     return state
 
   let on_error (type a b) _w st (r : (a, b) Request.t) (errs : b) :
@@ -277,13 +289,9 @@ let check_batcher_config (module Plugin : Protocol_plugin_sig.S)
         Plugin.Batcher_constants.protocol_max_batch_size
   | _ -> Ok ()
 
-let start plugin node_ctxt =
+let start plugin config =
   let open Lwt_result_syntax in
-  let*? () =
-    check_batcher_config plugin node_ctxt.Node_context.config.batcher
-  in
-  let node_ctxt = Node_context.readonly node_ctxt in
-  let+ worker = Worker.launch table () {node_ctxt; plugin} (module Handlers) in
+  let+ worker = Worker.launch table () {config; plugin} (module Handlers) in
   Lwt.wakeup worker_waker worker
 
 let start_in_mode mode =
@@ -293,7 +301,7 @@ let start_in_mode mode =
   | Observer | Accuser | Bailout | Maintenance -> false
   | Custom ops -> purpose_matches_mode (Custom ops) Batching
 
-let init plugin (node_ctxt : _ Node_context.t) =
+let init plugin (config : Configuration.t) =
   let open Lwt_result_syntax in
   match Lwt.state worker_promise with
   | Lwt.Return _ ->
@@ -304,8 +312,7 @@ let init plugin (node_ctxt : _ Node_context.t) =
       fail [Rollup_node_errors.No_batcher; Exn exn]
   | Lwt.Sleep ->
       (* Never started, start it. *)
-      if start_in_mode node_ctxt.config.mode then start plugin node_ctxt
-      else return_unit
+      if start_in_mode config.mode then start plugin config else return_unit
 
 (* This is a batcher worker for a single scoru *)
 let worker =
@@ -360,22 +367,230 @@ let produce_batches () =
       |> handle_request_error
 
 let shutdown () =
+  let open Lwt_syntax in
   match Lazy.force worker with
   | Error _ ->
       (* There is no batcher, nothing to do *)
-      Lwt.return_unit
-  | Ok w -> Worker.shutdown w
+      return_unit
+  | Ok w ->
+      let state = Worker.state w in
+      let* () = state.stop () in
+      Worker.shutdown w
 
 let message_status state msg_hash =
+  let open Result_syntax in
   match Message_queue.find_opt state.messages msg_hash with
-  | Some msg -> Some (Pending_batch, L2_message.content msg)
+  | Some msg ->
+      return (Some (L2_message.content msg), Rollup_node_services.Pending_batch)
   | None -> (
       match Batched_messages.find_opt state.batched msg_hash with
-      | Some {content; l1_hash} -> Some (Batched l1_hash, content)
-      | None -> None)
+      | None -> return (None, Rollup_node_services.Unknown)
+      | Some {content = msg; l1_hash} -> (
+          let return status = return (Some msg, status) in
+          match Injector.operation_status l1_hash with
+          | None -> return Rollup_node_services.Unknown
+          | Some (Pending op) ->
+              return (Rollup_node_services.Pending_injection op)
+          | Some (Injected {op; oph; op_index}) ->
+              return
+                (Rollup_node_services.Injected
+                   {op = op.operation; oph; op_index})
+          | Some (Included {op; oph; op_index; l1_block; l1_level}) ->
+              let* w = Result.map_error TzTrace.make (Lazy.force worker) in
+              let state = Worker.state w in
+              let finalized =
+                match state.last_seen_head with
+                | None -> false
+                | Some {level; _} -> level >= Int32.add l1_level 2l
+              in
+              let cemented =
+                (* Default value, cementation status is not known by
+                   autonomous batcher *)
+                false
+              in
+              return
+                (Rollup_node_services.Included
+                   {
+                     op = op.operation;
+                     oph;
+                     op_index;
+                     l1_block;
+                     l1_level;
+                     finalized;
+                     cemented;
+                   })))
 
 let message_status msg_hash =
   let open Result_syntax in
-  let+ w = Result.map_error TzTrace.make (Lazy.force worker) in
+  let* w = Result.map_error TzTrace.make (Lazy.force worker) in
   let state = Worker.state w in
   message_status state msg_hash
+
+module RPC_directory = struct
+  module Local_directory = Rpc_directory_helpers.Make_directory (struct
+    include Rollup_node_services.Local
+
+    type context = unit
+
+    type subcontext = unit
+
+    let context_of_prefix () () = Lwt_result.return ()
+  end)
+
+  module Global_directory = Rpc_directory_helpers.Make_directory (struct
+    include Rollup_node_services.Global
+
+    type context = Configuration.t
+
+    type subcontext = Configuration.t
+
+    let context_of_prefix config () = Lwt_result.return config
+  end)
+
+  let () =
+    Global_directory.register0 Rollup_node_services.Global.sc_rollup_address
+    @@ fun config () () -> Lwt_result.return config.sc_rollup_address
+
+  let () =
+    Local_directory.register0 Rollup_node_services.Local.injection
+    @@ fun _node_ctxt () messages -> register_messages messages
+
+  let () =
+    Local_directory.register0 Rollup_node_services.Local.batcher_queue
+    @@ fun _node_ctxt () () ->
+    let open Lwt_result_syntax in
+    let*? queue = get_queue () in
+    return queue
+
+  let () =
+    Local_directory.register1 Rollup_node_services.Local.batcher_message
+    @@ fun () hash () () -> message_status hash |> Lwt.return
+end
+
+let rpc_directory config =
+  Tezos_rpc.Directory.merge
+    (RPC_directory.Global_directory.build_directory config)
+    (RPC_directory.Local_directory.build_directory ())
+
+(** Retrieve next protocol of a block with a small cache from protocol levels to
+    protocol hashes. *)
+let next_protocol_of_block =
+  let proto_levels_cache = Int_cache.create 7 in
+  fun (cctxt : Client_context.full) (block_hash, (block_header : Block_header.t))
+      ->
+    let open Lwt_result_syntax in
+    let proto_level = block_header.shell.proto_level in
+    Int_cache.bind_or_put
+      proto_levels_cache
+      proto_level
+      (fun _proto_level ->
+        let+ protos =
+          Tezos_shell_services.Shell_services.Blocks.protocols
+            cctxt
+            ~chain:cctxt#chain
+            ~block:(`Hash (block_hash, 0))
+            ()
+        in
+        protos.next_protocol)
+      Lwt.return
+
+let update_plugin state protocol =
+  let open Result_syntax in
+  let+ plugin = Protocol_plugins.proto_plugin_for_protocol protocol in
+  state.plugin <- plugin
+
+let rec monitor_l1_chain l1_ctxt cctxt state =
+  let open Lwt_result_syntax in
+  let*! res =
+    Layer_1.iter_heads l1_ctxt @@ fun (head_hash, header) ->
+    let head = {block_hash = head_hash; level = header.shell.level} in
+    let* next_protocol = next_protocol_of_block cctxt (head_hash, header) in
+    let*? () = update_plugin state next_protocol in
+    (* Produces batches on level change *)
+    let* () =
+      match state.last_seen_head with
+      | Some {level = last_level; _} when last_level >= header.shell.level ->
+          return_unit
+      | _ -> produce_batches ()
+    in
+    state.last_seen_head <- Some head ;
+    let*! () = Injector.inject ~header:header.shell () in
+    (* Event for tests *)
+    let*! () =
+      Daemon_event.new_head_processed
+        head_hash
+        header.shell.level
+        Ptime.Span.zero
+    in
+    return_unit
+  in
+  (* Ignore errors *)
+  let*! () =
+    match res with
+    | Error error ->
+        Internal_event.Simple.emit Batcher_events.monitoring_error error
+    | Ok () -> Lwt.return_unit
+  in
+  monitor_l1_chain l1_ctxt cctxt state
+
+module Autonomous = struct
+  let run ~data_dir config cctxt =
+    let open Lwt_result_syntax in
+    let*? plugin =
+      Protocol_plugins.(proto_plugin_for_protocol @@ last_registered ())
+    in
+    let*? () = check_batcher_config plugin config.Configuration.batcher in
+    let*? signers =
+      match Purpose.find_operator Batching config.operators with
+      | None -> error_with "No signers configured for batcher"
+      | Some (Multiple []) -> error_with "No signers configured for batcher"
+      | Some (Multiple pkhs) ->
+          (* For the batcher we delay of 0.5 sec to allow more
+             operations to get in. *)
+          Ok
+            [
+              (pkhs, `Delay_block 0.5, Purpose.operation_kind (Purpose Batching));
+            ]
+    in
+    let (module Plugin) = plugin in
+    let* constants = Plugin.Layer1_helpers.retrieve_constants cctxt in
+    let* () =
+      Injector.init
+        cctxt
+        ~reconnection_delay:config.reconnection_delay
+        {
+          cctxt = (cctxt :> Client_context.full);
+          fee_parameters = config.fee_parameters;
+          minimal_block_delay = constants.minimal_block_delay;
+          delay_increment_per_round = constants.delay_increment_per_round;
+        }
+        ~data_dir
+        ~signers
+        ~retention_period:config.injector.retention_period
+        ~allowed_attempts:config.injector.attempts
+    in
+    let*! l1_ctxt =
+      Layer_1.start
+        ~name:"batcher"
+        ~reconnection_delay:config.reconnection_delay
+        cctxt
+    in
+    let* worker = Worker.launch table () {config; plugin} (module Handlers) in
+    let state = Worker.state worker in
+    Lwt.wakeup worker_waker worker ;
+    let* rpc_server = Rpc_server.start config (rpc_directory config) in
+    let*! () =
+      Event.node_is_ready ~rpc_addr:config.rpc_addr ~rpc_port:config.rpc_port
+    in
+    let monitoring_promise = monitor_l1_chain l1_ctxt cctxt state in
+    state.stop <-
+      (fun () ->
+        let*! () = Rpc_server.shutdown rpc_server in
+        let*! () =
+          Injector.shutdown ~tags:(Purpose.operation_kind (Purpose Batching)) ()
+        in
+        Lwt.cancel monitoring_promise ;
+        let*! () = Layer_1.shutdown l1_ctxt in
+        Lwt.return_unit) ;
+    Lwt_utils.never_ending ()
+end

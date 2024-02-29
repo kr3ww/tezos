@@ -50,7 +50,7 @@ let start_workers (plugin : (module Protocol_plugin_sig.S))
     (node_ctxt : _ Node_context.t) =
   let open Lwt_result_syntax in
   let* () = Publisher.init node_ctxt in
-  let* () = Batcher.init plugin node_ctxt in
+  let* () = Batcher.init plugin node_ctxt.config in
   let* () = Refutation_coordinator.init node_ctxt in
   return_unit
 
@@ -563,8 +563,7 @@ let run ({node_ctxt; configuration; plugin; _} as state) =
   protect start ~on_error:(function
       | Rollup_node_errors.(
           ( Lost_game _ | Unparsable_boot_sector _ | Invalid_genesis_state _
-          | Operator_not_in_whitelist | Purpose.Missing_operator _
-          | Purpose.Too_many_operators _ ))
+          | Operator_not_in_whitelist | Purpose.Missing_operator _ ))
         :: _ as e ->
           fatal_error_exit e
       | Rollup_node_errors.Could_not_open_preimage_file _ :: _ as e ->

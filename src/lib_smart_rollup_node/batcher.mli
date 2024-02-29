@@ -30,13 +30,13 @@ type status =
       (** The message has already been batched and sent to the injector in an L1
           operation whose hash is given. *)
 
-(** [init plugin node_ctxt] initializes and starts the batcher for
-    [signer].  [plugin] is the protocol plugin with which the batcher
-    is started, but it will automatically change plugins on protocol
-    migrations. The batcher worker is launched only if the current
-    rollup node mode supports batching L2 operations. *)
+(** [init plugin config] initializes and starts the batcher for [signer].
+    [plugin] is the protocol plugin with which the batcher is started, but it
+    will automatically change plugins on protocol migrations. The batcher worker
+    is launched only if the current rollup node mode supports batching L2
+    operations. *)
 val init :
-  (module Protocol_plugin_sig.S) -> _ Node_context.t -> unit tzresult Lwt.t
+  (module Protocol_plugin_sig.S) -> Configuration.t -> unit tzresult Lwt.t
 
 (** Create L2 batches of operations from the queue and pack each batch
     in an L1 operation. The L1 operations (i.e. L2 batches) are queued
@@ -61,7 +61,20 @@ val get_queue : unit -> (L2_message.hash * L2_message.t) list tzresult
     when the application fails, the messages are not queued.  *)
 val register_messages : string list -> L2_message.hash list tzresult Lwt.t
 
-(** The status of a message in the batcher. Returns [None] if the message is not
-    known by the batcher (the batcher only keeps the batched status of the last
-    500000 messages). *)
-val message_status : L2_message.hash -> (status * string) option tzresult
+(** The status of a message in the batcher. Returns [(None, Unkwnown)] if the
+    message is not known by the batcher (the batcher only keeps the batched
+    status of the last 500000 messages). *)
+val message_status :
+  L2_message.hash ->
+  (string option * Rollup_node_services.message_status) tzresult
+
+val rpc_directory : Configuration.t -> unit Tezos_rpc.Directory.t
+
+module Autonomous : sig
+  (** Run an autonmous batcher with its own injector and RPC server. *)
+  val run :
+    data_dir:string ->
+    Configuration.t ->
+    Client_context.full ->
+    unit tzresult Lwt.t
+end
