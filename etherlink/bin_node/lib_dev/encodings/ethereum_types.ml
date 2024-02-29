@@ -508,12 +508,6 @@ let decode_list decoder list =
       | List _ -> raise (Invalid_argument "Expected a list of atomic data"))
     list
 
-let optional_rlp ~apply bytes =
-  if bytes = Bytes.empty then None else Some (apply bytes)
-
-let decode_option ~default decoder bytes =
-  optional_rlp ~apply:decoder bytes |> Option.value ~default
-
 let decode_explicit_option ~default decoder opt =
   Option.fold ~none:default ~some:(fun bytes -> decoder bytes) opt
 
@@ -635,6 +629,15 @@ module type Encoding = sig
 end
 
 module EncodingV0 = struct
+  (* Those functions are specific to V0 because None is rlp encoded as empty *)
+  let optional_rlp ~apply bytes =
+    if bytes = Bytes.empty then None else Some (apply bytes)
+
+  let option_rlp = optional_rlp ~apply:(fun a -> a)
+
+  let decode_option ~default decoder bytes =
+    optional_rlp ~apply:decoder bytes |> Option.value ~default
+
   let transaction_log_body_from_rlp = function
     | Rlp.List [List [Value address; List topics; Value data]; Value index] ->
         ( decode_address address,
@@ -649,6 +652,55 @@ module EncodingV0 = struct
         raise
           (Invalid_argument
              "Expected list of 2 elements representing an indexed log body")
+
+  let decode_transaction_receipt ~block_hash ~hash ~index ~block_number ~from
+      ~to_ ~cumulative_gas_used ~effective_gas_price ~gas_used ~contract_address
+      ~logs ~bloom ~type_ ~status =
+    let hash = decode_hash hash in
+    let index = decode_number index in
+    let block_number = decode_number block_number in
+    let from = decode_address from in
+    let to_ = Option.map decode_address to_ in
+    let cumulative_gas_used = decode_number cumulative_gas_used in
+    let effective_gas_price = decode_number effective_gas_price in
+    let gas_used = decode_number gas_used in
+    let contract_address = Option.map decode_address contract_address in
+    let logs_body = List.map transaction_log_body_from_rlp logs in
+    let logs_objects =
+      List.map
+        (fun (address, topics, data, logIndex) ->
+          {
+            address;
+            topics;
+            data;
+            blockHash = Some block_hash;
+            blockNumber = Some block_number;
+            transactionHash = Some hash;
+            transactionIndex = Some index;
+            logIndex = Some logIndex;
+            removed = Some false;
+          })
+        logs_body
+    in
+    let bloom = decode_hex bloom in
+    let type_ = decode_number type_ in
+    let status = decode_number status in
+    {
+      transactionHash = hash;
+      transactionIndex = index;
+      blockHash = block_hash;
+      blockNumber = block_number;
+      from;
+      to_;
+      cumulativeGasUsed = cumulative_gas_used;
+      effectiveGasPrice = effective_gas_price;
+      gasUsed = gas_used;
+      logs = logs_objects;
+      logsBloom = bloom;
+      type_;
+      status;
+      contractAddress = contract_address;
+    }
 
   let transaction_receipt_from_rlp block_hash bytes =
     match Rlp.decode bytes with
@@ -669,57 +721,54 @@ module EncodingV0 = struct
             Value type_;
             Value status;
           ]) ->
-        let hash = decode_hash hash in
-        let index = decode_number index in
-        let block_number = decode_number block_number in
-        let from = decode_address from in
-        let to_ =
-          if to_ = Bytes.empty then None else Some (decode_address to_)
-        in
-        let cumulative_gas_used = decode_number cumulative_gas_used in
-        let effective_gas_price = decode_number effective_gas_price in
-        let gas_used = decode_number gas_used in
-        let contract_address =
-          if contract_address = Bytes.empty then None
-          else Some (decode_address contract_address)
-        in
-        let logs_body = List.map transaction_log_body_from_rlp logs in
-        let logs_objects =
-          List.map
-            (fun (address, topics, data, logIndex) ->
-              {
-                address;
-                topics;
-                data;
-                blockHash = Some block_hash;
-                blockNumber = Some block_number;
-                transactionHash = Some hash;
-                transactionIndex = Some index;
-                logIndex = Some logIndex;
-                removed = Some false;
-              })
-            logs_body
-        in
-        let bloom = decode_hex bloom in
-        let type_ = decode_number type_ in
-        let status = decode_number status in
-        {
-          transactionHash = hash;
-          transactionIndex = index;
-          blockHash = block_hash;
-          blockNumber = block_number;
-          from;
-          to_;
-          cumulativeGasUsed = cumulative_gas_used;
-          effectiveGasPrice = effective_gas_price;
-          gasUsed = gas_used;
-          logs = logs_objects;
-          logsBloom = bloom;
-          type_;
-          status;
-          contractAddress = contract_address;
-        }
+        decode_transaction_receipt
+          ~block_hash
+          ~hash
+          ~index
+          ~block_number
+          ~from
+          ~to_:(option_rlp to_)
+          ~cumulative_gas_used
+          ~effective_gas_price
+          ~gas_used
+          ~contract_address:(option_rlp contract_address)
+          ~logs
+          ~bloom
+          ~type_
+          ~status
     | _ -> raise (Invalid_argument "Expected a list of 13 elements")
+
+  let decode_transaction_object ~block_hash ~block_number ~from ~gas_used
+      ~gas_price ~hash ~input ~nonce ~to_ ~index ~value ~v ~r ~s =
+    let block_number = decode_number block_number in
+    let from = decode_address from in
+    let gas = decode_number gas_used in
+    let gas_price = decode_number gas_price in
+    let hash = decode_hash hash in
+    let input = decode_hash input in
+    let nonce = decode_number nonce in
+    let to_ = Option.map decode_address to_ in
+    let index = decode_number index in
+    let value = decode_number value in
+    let v = decode_number v in
+    let r = decode_hash r in
+    let s = decode_hash s in
+    {
+      blockHash = block_hash;
+      blockNumber = block_number;
+      from;
+      gas;
+      gasPrice = gas_price;
+      hash;
+      input;
+      nonce;
+      to_;
+      transactionIndex = index;
+      value;
+      v;
+      r;
+      s;
+    }
 
   let transaction_object_from_rlp block_hash bytes =
     match Rlp.decode bytes with
@@ -740,37 +789,21 @@ module EncodingV0 = struct
             Value r;
             Value s;
           ]) ->
-        let block_number = decode_number block_number in
-        let from = decode_address from in
-        let gas = decode_number gas_used in
-        let gas_price = decode_number gas_price in
-        let hash = decode_hash hash in
-        let input = decode_hash input in
-        let nonce = decode_number nonce in
-        let to_ =
-          if to_ = Bytes.empty then None else Some (decode_address to_)
-        in
-        let index = decode_number index in
-        let value = decode_number value in
-        let v = decode_number v in
-        let r = decode_hash r in
-        let s = decode_hash s in
-        {
-          blockHash = block_hash;
-          blockNumber = block_number;
-          from;
-          gas;
-          gasPrice = gas_price;
-          hash;
-          input;
-          nonce;
-          to_;
-          transactionIndex = index;
-          value;
-          v;
-          r;
-          s;
-        }
+        decode_transaction_object
+          ~block_hash
+          ~block_number
+          ~from
+          ~gas_used
+          ~gas_price
+          ~hash
+          ~input
+          ~nonce
+          ~to_:(option_rlp to_)
+          ~index
+          ~value
+          ~v
+          ~r
+          ~s
     | _ -> raise (Invalid_argument "Expected a List of 13 elements")
 
   (* Function to decode a block that is mutual to V0 and V1 *)
@@ -869,7 +902,6 @@ module EncodingV0 = struct
             Value gasUsed;
             Value timestamp;
           ]) ->
-        let option_rlp = optional_rlp ~apply:(fun a -> a) in
         decode_block
           ~number
           ~hash
@@ -890,6 +922,80 @@ end
 
 module EncodingV1 = struct
   include EncodingV0
+
+  (* Now None is not rlp encoded as empty value but as empty list *)
+  (* See this thread to know why: https://gitlab.com/tezos/tezos/-/merge_requests/11897#note_1771763382 *)
+  let transaction_receipt_from_rlp block_hash bytes =
+    match Rlp.decode bytes with
+    | Ok
+        (Rlp.List
+          [
+            Value hash;
+            Value index;
+            Value block_number;
+            Value from;
+            List to_;
+            Value cumulative_gas_used;
+            Value effective_gas_price;
+            Value gas_used;
+            List contract_address;
+            List logs;
+            Value bloom;
+            Value type_;
+            Value status;
+          ]) ->
+        decode_transaction_receipt
+          ~block_hash
+          ~hash
+          ~index
+          ~block_number
+          ~from
+          ~to_:(rlp_list_to_option to_)
+          ~cumulative_gas_used
+          ~effective_gas_price
+          ~gas_used
+          ~contract_address:(rlp_list_to_option contract_address)
+          ~logs
+          ~bloom
+          ~type_
+          ~status
+    | _ -> raise (Invalid_argument "Expected a list of 13 elements")
+
+  let transaction_object_from_rlp block_hash bytes =
+    match Rlp.decode bytes with
+    | Ok
+        (Rlp.List
+          [
+            Value block_number;
+            Value from;
+            Value gas_used;
+            Value gas_price;
+            Value hash;
+            Value input;
+            Value nonce;
+            List to_;
+            Value index;
+            Value value;
+            Value v;
+            Value r;
+            Value s;
+          ]) ->
+        decode_transaction_object
+          ~block_hash
+          ~block_number
+          ~from
+          ~gas_used
+          ~gas_price
+          ~hash
+          ~input
+          ~nonce
+          ~to_:(rlp_list_to_option to_)
+          ~index
+          ~value
+          ~v
+          ~r
+          ~s
+    | _ -> raise (Invalid_argument "Expected a List of 13 elements")
 
   let block_from_rlp block =
     match Rlp.decode block with
