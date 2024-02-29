@@ -216,27 +216,27 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             Instr::Csrrw(args) => self
                 .hart
                 .run_csrrw(args.csr, args.rs1, args.rd)
-                .map(|_| JumpAddr(instr.width())),
+                .map(|_| UpdatePC(instr.width())),
             Instr::Csrrs(args) => self
                 .hart
                 .run_csrrs(args.csr, args.rs1, args.rd)
-                .map(|_| JumpAddr(instr.width())),
+                .map(|_| UpdatePC(instr.width())),
             Instr::Csrrc(args) => self
                 .hart
                 .run_csrrc(args.csr, args.rs1, args.rd)
-                .map(|_| JumpAddr(instr.width())),
+                .map(|_| UpdatePC(instr.width())),
             Instr::Csrrwi(args) => self
                 .hart
                 .run_csrrwi(args.csr, args.imm as u64, args.rd)
-                .map(|_| JumpAddr(instr.width())),
+                .map(|_| UpdatePC(instr.width())),
             Instr::Csrrsi(args) => self
                 .hart
                 .run_csrrsi(args.csr, args.imm as u64, args.rd)
-                .map(|_| JumpAddr(instr.width())),
+                .map(|_| UpdatePC(instr.width())),
             Instr::Csrrci(args) => self
                 .hart
                 .run_csrrci(args.csr, args.imm as u64, args.rd)
-                .map(|_| JumpAddr(instr.width())),
+                .map(|_| UpdatePC(instr.width())),
 
             // Privileged instructions
             Instr::Mret => self.hart.run_mret().map(JumpAddr),
@@ -314,7 +314,11 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     }
 
     /// Install a program and set the program counter to its start.
-    pub fn setup_boot(&mut self, program: &Program<ML>) -> Result<(), MachineError> {
+    pub fn setup_boot(
+        &mut self,
+        program: &Program<ML>,
+        mode: mode::Mode,
+    ) -> Result<(), MachineError> {
         // Write program to main memory and point the PC at its start
         for (addr, data) in program.segments.iter() {
             self.bus.write_all(*addr, data)?;
@@ -336,8 +340,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         // Point DTB boot argument (a1) at the written device tree
         self.hart.xregisters.write(registers::a1, dtb_addr);
 
-        // Start in supervisor mode
-        self.hart.mode.write(mode::Mode::Supervisor);
+        self.hart.mode.write(mode);
 
         // Make sure to forward all exceptions and interrupts to supervisor mode
         self.hart
