@@ -65,12 +65,20 @@ impl Client {
     }
 
     pub async fn controller_xtz_transfer(&self, to: H160, amount: U256) -> Result<()> {
-        let from = self.controller.address();
+        let receipt = self.transfer_xtz(&self.controller, to, amount).await?;
+        println!("{receipt:#?}");
+        Ok(())
+    }
 
-        let (gas_price, nonce) = try_join!(
-            self.gas_price(),
-            self.nonce(from)
-        )?;
+    async fn transfer_xtz(
+        &self,
+        from_wallet: &LocalWallet,
+        to: H160,
+        amount: U256,
+    ) -> Result<TransactionReceipt> {
+        let from = from_wallet.address();
+
+        let (gas_price, nonce) = try_join!(self.gas_price(), self.nonce(from))?;
 
         let mut tx: TypedTransaction = TransactionRequest::new()
             .from(from)
@@ -84,17 +92,11 @@ impl Client {
         let gas_limit = self.client.estimate_gas(&tx, None).await?;
         tx.set_gas(gas_limit);
 
-        let sig = self.controller.sign_transaction_sync(&tx)?;
+        let sig = from_wallet.sign_transaction_sync(&tx)?;
         let raw_tx = tx.rlp_signed(&sig);
 
-        let receipt = self
-            .client
-            .send_raw_transaction(raw_tx)
-            .await?
-            .log_msg("Transfer submitted (hash)")
-            .await?;
+        let receipt = self.client.send_raw_transaction(raw_tx).await?.await?;
 
-        println!("{receipt:#?}");
-        Ok(())
+        receipt.ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))
     }
 }
