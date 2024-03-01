@@ -22,10 +22,10 @@ pub struct Setup<'a> {
 }
 
 impl<'a> Setup<'a> {
-    pub fn new(config: &'a Config, client: &'a Client, required_workers: usize) -> Result<Self> {
-        if config.workers().len() < required_workers {
+    pub fn new(config: &'a Config, client: &'a Client, workers: usize) -> Result<Self> {
+        if config.workers().len() < workers {
             anyhow::bail!(
-                "Required {required_workers}, configuration contains {}",
+                "Required {workers}, configuration contains {}",
                 config.workers().len()
             );
         }
@@ -33,7 +33,7 @@ impl<'a> Setup<'a> {
         let workers = config
             .workers()
             .iter()
-            .take(required_workers)
+            .take(workers)
             .cloned()
             .map(Into::into)
             .map(|worker: LocalWallet| (worker.address(), worker))
@@ -64,8 +64,8 @@ impl<'a> Setup<'a> {
     /// aiming to match the requested tps.
     ///
     /// Each transfer is only 1 wei, by default.
-    pub async fn xtz_transfers(&self, tps: usize) -> Result<()> {
-        println!("[SCENARIO] xtz transfers at {tps} tps");
+    pub async fn xtz_transfers(&self) -> Result<()> {
+        println!("[SCENARIO] xtz transfers with {} workers", self.workers.len());
 
         let to = self.client.controller_address();
 
