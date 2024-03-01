@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2022-2023 TriliTech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023-2024 Nomadic Labs <contact@nomadic-labs.com>
+// SPDX-FileCopyrightText: 2024 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
 
@@ -9,7 +10,11 @@ use evm::executor::stack::Log;
 use evm::gasometer::Gasometer;
 use evm::Config;
 use primitive_types::H160;
+use primitive_types::H256;
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+
+type TransientStorage = BTreeMap<H256, H256>;
 
 /// Data related to the current transaction layer
 pub struct TransactionLayerData<'config> {
@@ -32,6 +37,8 @@ pub struct TransactionLayerData<'config> {
     /// Keep track of accessed adresses and storages indices.
     /// See EIP-2929 and YP section 6.1
     pub accessed_storage_keys: AccessRecord,
+    /// Transient storage as decribed in EIP-1153.
+    pub transient_storage: TransientStorage,
 }
 
 impl<'config> TransactionLayerData<'config> {
@@ -45,6 +52,7 @@ impl<'config> TransactionLayerData<'config> {
         gas_limit: Option<u64>,
         config: &'config Config,
         accessed_storage_keys: AccessRecord,
+        transient_storage: TransientStorage,
     ) -> Self {
         TransactionLayerData {
             gasometer: gas_limit.map(|gl| Gasometer::new(gl, config)),
@@ -53,6 +61,7 @@ impl<'config> TransactionLayerData<'config> {
             deleted_contracts: BTreeSet::new(),
             withdrawals: vec![],
             accessed_storage_keys,
+            transient_storage,
         }
     }
 }

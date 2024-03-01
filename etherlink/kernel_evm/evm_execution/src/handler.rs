@@ -36,6 +36,7 @@ use host::runtime::Runtime;
 use primitive_types::{H160, H256, U256};
 use sha3::{Digest, Keccak256};
 use std::cmp::min;
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, Level::*};
@@ -1419,6 +1420,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             gas_limit,
             self.config,
             AccessRecord::default(),
+            BTreeMap::new(),
         ));
 
         self.evm_account_storage
@@ -1658,12 +1660,14 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         };
 
         let accessed_storage_keys = current_top.accessed_storage_keys.clone();
+        let transient_storage = current_top.transient_storage.clone();
 
         self.transaction_data.push(TransactionLayerData::new(
             self.is_static() || is_static,
             gas_limit,
             self.config,
             accessed_storage_keys,
+            transient_storage,
         ));
 
         self.evm_account_storage
@@ -2007,6 +2011,17 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
             .unwrap_or_default()
     }
 
+    fn transient_storage(&self, index: H256) -> H256 {
+        let Some(current_top) = self.transaction_data.last() else {
+            return H256::zero()
+        };
+        current_top
+            .transient_storage
+            .get(&index)
+            .copied()
+            .unwrap_or_default()
+    }
+
     fn original_storage(&self, address: H160, index: H256) -> H256 {
         self.get_original_account(address)
             .ok()
@@ -2065,6 +2080,11 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
 
     fn block_base_fee_per_gas(&self) -> U256 {
         self.block.base_fee_per_gas()
+    }
+
+    fn block_blob_base_fee(&self) -> U256 {
+        // TODO
+        U256::zero()
     }
 
     fn block_randomness(&self) -> Option<H256> {
@@ -2142,6 +2162,18 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
         }
 
         storage_result
+    }
+
+    fn set_transient_storage(
+        &mut self,
+        index: H256,
+        value: H256,
+    ) -> Result<(), ExitError> {
+        let Some(current_top) = self.transaction_data.last_mut() else {
+            return Err(ExitError::Other(Cow::from("Could not get transient storage")))
+        };
+        let _ignore_update = current_top.transient_storage.insert(index, value);
+        Ok(())
     }
 
     fn log(
