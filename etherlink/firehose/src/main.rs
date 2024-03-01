@@ -13,6 +13,7 @@ use std::str::FromStr;
 
 mod client;
 mod config;
+mod erc20;
 mod scenario;
 
 use client::Client;
