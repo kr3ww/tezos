@@ -1,6 +1,8 @@
 import { total_frozen_stake_storage } from "./total_frozen_stake_storage";
 import { total_supply_storage } from "./total_supply_storage";
 
+import bigInt from "big-integer";
+
 // weeklynet
 const config = {
   attestation_rewards: 10_240,
@@ -10,11 +12,13 @@ const config = {
   vdf_tip: 1,
   minimal_block_delay: 7,
   blocks_per_cycle: 128,
-  vdf_revelation: 16, // fixme
-  seed_nonce_revelation: 16,
+  blocks_per_commitment: 16,
   ai_activation_cycle: 18,
   get_total_supply: (c) => total_supply_storage[c],
   get_total_frozen_stake: (c) => total_frozen_stake_storage[c],
+  consensus_committee_size: 7000,
+  consensus_threshold: 4667,
+  max_bonus: bigInt(50_000_000_000_000),
 };
 
 const simulator = require("./adaptive")(config);
@@ -28,9 +32,9 @@ const decorate_row = (el, cycle) => {
     if (simulator.in_initial_period(cycle)) {
       el.classList.add("bg-blue-100");
     } else if (simulator.in_transition_period(cycle)) {
-      el.classList.add("bg-yellow-100");
+      el.classList.add("bg-pink-100");
     } else {
-      el.classList.add("bg-orange-100");
+      el.classList.add("bg-green-100");
     }
   } else {
     el.classList.add("bg-gray-100");
@@ -62,11 +66,11 @@ for (let cycle = 0; cycle <= 110; cycle++) {
 
   const first_block = 1 + 128 * cycle;
 
-  new_cell(first_block, false);
+  new_cell(first_block);
 
   const last_block = first_block + 127;
 
-  new_cell(last_block, false);
+  new_cell(last_block);
 
   simulator.compute_reward_coeff(cycle);
 
@@ -81,11 +85,11 @@ for (let cycle = 0; cycle <= 110; cycle++) {
   new_cell(simulator.get_bonus_rate(cycle));
 
   let coeff = simulator.get_coeff(cycle);
-  console.log("for cycle " + cycle + ", got coeff " + coeff.toString());
-  new_cell(coeff, false);
-
-  new_cell(simulator.baking_reward_fixed_portion(coeff));
+  new_cell(coeff);
   new_cell(simulator.attestation_reward_per_slot(coeff));
-
+  new_cell(simulator.baking_reward_fixed_portion(coeff));
+  new_cell(simulator.baking_reward_bonus_per_slot(coeff));
+  new_cell(simulator.seed_nonce_revelation_tip(coeff));
+  new_cell(simulator.vdf_revelation_tip(coeff));
   tableBody.appendChild(new_row);
 }

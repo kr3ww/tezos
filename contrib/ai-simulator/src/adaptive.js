@@ -63,22 +63,71 @@ module.exports = (config) => {
     return res;
   };
 
-  const reward_from_constants = (coeff, weight) => {
+  const reward_from_constants = (coeff, weight, d = 1) => {
     let rewards = tez_from_weights(weight);
     console.log("reward_from_constants: rewards = " + rewards.toString());
-    return mul_ratio_z(rewards, coeff.numerator, coeff.denominator);
+    if (d == 1) {
+      let res = mul_ratio_z(rewards, coeff.numerator, coeff.denominator);
+      console.log("reward_from_constants: res = " + res.toString());
+      return res;
+    } else {
+      let base_rewards = rewards.divide(d);
+      console.log(
+        "reward_from_constants: base_rewards = " + rewards.toString(),
+      );
+      let res = mul_ratio_z(base_rewards, coeff.numerator, coeff.denominator);
+      console.log("reward_from_constants: res = " + res.toString());
+      return res;
+    }
   };
 
   const baking_reward_fixed_portion = (coeff) => {
-    let r = reward_from_constants(coeff, config.fixed_baking_rewards);
-    console.log("baking_reward_fixed_portion: " + r.toString());
-    return r;
+    let res = reward_from_constants(coeff, config.fixed_baking_rewards);
+    console.log("baking_reward_fixed_portion: " + res.toString());
+    return res;
+  };
+
+  const baking_reward_bonus_per_slot = (coeff) => {
+    let bonus_committee_size =
+      config.consensus_committee_size - config.consensus_threshold;
+    if (bonus_committee_size == 0) {
+      return 0;
+    }
+    let res = reward_from_constants(
+      coeff,
+      config.bonus_baking_rewards,
+      bonus_committee_size,
+    );
+    console.log("baking_reward_bonus_per_slot: " + res.toString());
+    return res;
   };
 
   const attestation_reward_per_slot = (coeff) => {
-    let r = reward_from_constants(coeff, config.attestation_rewards);
-    console.log("baking_reward_fixed_portion: " + r.toString());
-    return r.divide(7000);
+    let res = reward_from_constants(
+      coeff,
+      config.attestation_rewards,
+      config.consensus_committee_size,
+    );
+    console.log("attestation_reward_per_slot: " + res.toString());
+    return res;
+  };
+
+  const seed_nonce_revelation_tip = (coeff) => {
+    let res = reward_from_constants(
+      coeff,
+      bigInt(config.nonce_revelation).multiply(config.blocks_per_commitment),
+    );
+    console.log("seed_nonce_revelation_tip: " + res.toString());
+    return res;
+  };
+
+  const vdf_revelation_tip = (coeff) => {
+    let res = reward_from_constants(
+      coeff,
+      bigInt(config.vdf_tip).multiply(config.blocks_per_commitment),
+    );
+    console.log("vdf_revelation_tip: " + res.toString());
+    return res;
   };
 
   const get_coeff = (c) => {
@@ -166,6 +215,9 @@ module.exports = (config) => {
     in_transition_period: in_transition_period,
     baking_reward_fixed_portion: baking_reward_fixed_portion,
     attestation_reward_per_slot: attestation_reward_per_slot,
+    baking_reward_bonus_per_slot: baking_reward_bonus_per_slot,
+    seed_nonce_revelation_tip: seed_nonce_revelation_tip,
+    vdf_revelation_tip: vdf_revelation_tip,
     get_coeff: get_coeff,
     get_staked_ratio: get_staked_ratio,
     get_static_rate: get_static_rate,
@@ -187,7 +239,23 @@ module.exports = (config) => {
       base_reward_coeff_ratio,
       previous_bonus,
     ) {
-      return 0;
+      let base_reward_coeff_dist_to_max = issuance_ratio_max.minus(
+        base_reward_coeff_ratio,
+      );
+      let udist = staked_ratio.minus(ratio_target).abs().minus(ratio_radius);
+      let dist = staked_ratio.geq(ratio_target) ? udist.negate() : udist;
+      let days_per_cycle = bigRat(seconds_per_cycle).divide(86_400);
+      var new_bonus = previous_bonus.add(
+        dist.multiply(growth_rate).multiply(days_per_cycle),
+      );
+      new_bonus = Math.max(new_bonus, bigRat.zero);
+      let max_new_bonus = Math.min(
+        base_reward_coeff_dist_to_max,
+        config.max_bonus,
+      );
+      new_bonus = Math.min(new_bonus, max_new_bonus);
+      return new_bonus;
+      // Issuance_bonus_repr.of_Q ~max_bonus new_bonus
     },
     compute_coeff: function (
       issuance_ratio_max,
@@ -241,7 +309,7 @@ module.exports = (config) => {
         return 1;
       } else {
         console.log("compute_reward_coeff: before_cycle = " + before_for_cycle);
-        let previous_bonus = 0; // storage_issuance_bonus[before_for_cycle];
+        let previous_bonus = bigRat(storage_issuance_bonus[before_for_cycle]);
         console.log("compute_reward_coeff: previous_bonus = " + previous_bonus);
         let seconds_per_cycle =
           config.blocks_per_cycle * config.minimal_block_delay;
