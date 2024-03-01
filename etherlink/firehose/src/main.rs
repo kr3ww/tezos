@@ -4,7 +4,7 @@
 
 use anyhow::Result;
 use clap::{Parser, Subcommand, ValueEnum};
-use ethers::types::H160;
+use ethers::types::{H160, U256};
 use ethers::utils::{format_units, parse_units, ConversionError, Units};
 use tokio::task::spawn_blocking;
 use tokio::try_join;
@@ -13,6 +13,7 @@ use std::str::FromStr;
 
 mod client;
 mod config;
+mod contracts;
 mod scenario;
 
 use client::Client;
@@ -100,6 +101,17 @@ async fn main() -> Result<()> {
         Commands::Status => {
             let config = Config::load(&config_path).await?;
             status_check(&config).await?;
+        }
+        Commands::Transfer {
+            kind: TransferKind::Erc20,
+            amount,
+            to,
+        } => {
+            let mut config = Config::load(&config_path).await?;
+            let client = Client::new(&config).await?;
+            let setup = Setup::new(&config, &client, config.workers().len())?;
+
+            setup.deploy_erc20().await?;
         }
         Commands::Transfer { kind, amount, to } => {
             let amount = parse_units(amount, kind)?.into();
