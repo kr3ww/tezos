@@ -134,7 +134,10 @@ impl Config {
             }
         }
 
-        println!("Deleting {} empty worker accounts", self.workers.len() - workers.len());
+        println!(
+            "Deleting {} empty worker accounts",
+            self.workers.len() - workers.len()
+        );
 
         self.workers = workers;
 
