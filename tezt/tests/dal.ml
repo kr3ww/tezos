@@ -4424,7 +4424,7 @@ module Amplification_tests = struct
   let test_amplification _protocol dal_parameters _cryptobox node client
       dal_bootstrap =
     let number_of_banned_attesters = 2 in
-    let amplification_is_implemented = false in
+    let amplification_is_implemented = true in
     let slot_index = 0 in
     (* Parameters and constants. *)
     let number_of_slots = dal_parameters.Dal.Parameters.number_of_slots in
@@ -4821,8 +4821,7 @@ module Amplification_tests = struct
           unit
       in
 
-      (* TODO: let*() = wait_banned_promise in *)
-      ignore wait_banned_promise ;
+      let* () = wait_banned_promise in
       unit
     in
     let* publication_level_bis, _commitment =
