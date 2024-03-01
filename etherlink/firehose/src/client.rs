@@ -14,7 +14,12 @@ use ethers::types::transaction::eip2718::TypedTransaction;
 use ethers::types::U256;
 use tokio::try_join;
 
+use std::time::Duration;
+
 use crate::config::Config;
+
+const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(200);
+const DEFAULT_CONFIRMATIONS: usize = 0;
 
 /// Client for etherlink RPCs
 #[derive(Debug)]
@@ -26,7 +31,9 @@ pub struct Client {
 
 impl Client {
     pub async fn new(config: &Config) -> Result<Self> {
-        let provider = Provider::<Http>::try_from(config.endpoint())?;
+        let provider = Provider::<Http>::try_from(config.endpoint())?
+            .interval(DEFAULT_POLL_INTERVAL);
+
         let chain_id = provider.get_chainid().await?.as_u64();
 
         let controller = config.controller().with_chain_id(chain_id);
@@ -95,7 +102,12 @@ impl Client {
         let sig = from_wallet.sign_transaction_sync(&tx)?;
         let raw_tx = tx.rlp_signed(&sig);
 
-        let receipt = self.client.send_raw_transaction(raw_tx).await?.await?;
+        let receipt = self
+            .client
+            .send_raw_transaction(raw_tx)
+            .await?
+            .confirmations(DEFAULT_CONFIRMATIONS)
+            .await?;
 
         receipt.ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))
     }
