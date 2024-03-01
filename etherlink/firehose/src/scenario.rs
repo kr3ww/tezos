@@ -6,6 +6,14 @@
 
 use anyhow::Result;
 use ethers::prelude::*;
+use futures::stream::FuturesUnordered;
+use futures::StreamExt;
+use tokio::io::{stdout, AsyncWriteExt};
+use tokio::time::Instant;
+
+use std::collections::VecDeque;
+use std::future::Future;
+use std::pin::Pin;
 
 use crate::client::Client;
 use crate::config::Config;
@@ -51,6 +59,78 @@ impl<'a> Setup<'a> {
         }
 
         println!("[SCENARIO] fund workers (xtz) done");
+        Ok(())
+    }
+
+    /// Perform xtz transfers from the workers back to the controller account,
+    /// aiming to match the requested tps.
+    ///
+    /// Each transfer is only 1 wei, by default.
+    pub async fn xtz_transfers(&self, tps: usize) -> Result<()> {
+        let target = tps as f32;
+        println!("[SCENARIO] xtz transfers at {tps} tps");
+
+        let to = self.client.controller_address();
+
+        let mut tasks = FuturesUnordered::<
+            Pin<
+                Box<
+                    dyn Future<
+                        Output = std::result::Result<
+                            (TransactionReceipt, LocalWallet),
+                            LocalWallet,
+                        >,
+                    >,
+                >,
+            >,
+        >::new();
+        let mut queue: VecDeque<LocalWallet> = VecDeque::with_capacity(self.workers.len());
+
+        macro_rules! queue_transfer {
+            ($worker:ident) => {
+                let task = Box::pin(async move {
+                    let receipt = self
+                        .client
+                        .transfer_xtz(&$worker, to, U256::one())
+                        .await
+                        .map_err(|_| $worker.clone())?;
+                    Ok((receipt, $worker))
+                });
+                tasks.push(task);
+            };
+        }
+
+        for (_, worker) in self.workers.iter().cloned() {
+            queue_transfer!(worker);
+        }
+
+        let mut total_failed = 0;
+        let mut total_transfers = 0 as f32;
+        let start_time = Instant::now();
+
+        while let Some(result) = tasks.next().await {
+            let (receipt, worker) = match result {
+                Ok((receipt, worker)) => (receipt, worker),
+                Err(worker) => {
+                    total_failed += 1;
+                    queue.push_back(worker);
+                    continue;
+                }
+            };
+            total_transfers += 1.0;
+            let tps = total_transfers / Instant::now().duration_since(start_time).as_secs_f32();
+
+            if tps > target && !tasks.is_empty() {
+                queue.push_back(worker.clone());
+            } else if queue.is_empty() {
+                queue_transfer!(worker);
+            } else {
+                for worker in queue.drain(0..queue.len()) {
+                    queue_transfer!(worker);
+                }
+            }
+        }
+
         Ok(())
     }
 }
