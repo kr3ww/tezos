@@ -107,9 +107,7 @@ async fn main() -> Result<()> {
             let client = Client::new(&config).await?;
             client.controller_xtz_transfer(to, amount).await?;
         }
-        Commands::Flood {
-            workers,
-        } => {
+        Commands::Flood { workers } => {
             let mut config = Config::load(&config_path).await?;
             config.generate_workers(workers);
             config.save(&config_path).await?;

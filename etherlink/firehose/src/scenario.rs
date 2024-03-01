@@ -65,7 +65,10 @@ impl<'a> Setup<'a> {
     ///
     /// Each transfer is only 1 wei, by default.
     pub async fn xtz_transfers(&self) -> Result<()> {
-        println!("[SCENARIO] xtz transfers with {} workers", self.workers.len());
+        println!(
+            "[SCENARIO] xtz transfers with {} workers",
+            self.workers.len()
+        );
 
         let to = self.client.controller_address();
 
