@@ -104,8 +104,6 @@ impl<'a> Setup<'a> {
             queue_transfer!(worker);
         }
 
-        // let mut stdout = stdout();
-
         let mut total_failed = 0;
         let mut total_transfers = 0 as f32;
         let start_time = Instant::now();
@@ -121,15 +119,6 @@ impl<'a> Setup<'a> {
             };
             total_transfers += 1.0;
             let tps = total_transfers / Instant::now().duration_since(start_time).as_secs_f32();
-            // stdout
-            //     .write(
-            //         format!(
-            //             "\rfailed {total_failed} / {total_transfers} total\t\t@ {} TPS\t\t| gas_price {:?}\t\t",
-            //             tps, receipt.effective_gas_price
-            //         )
-            //         .as_bytes(),
-            //     )
-            //     .await?;
 
             if tps > target && !tasks.is_empty() {
                 queue.push_back(worker.clone());
