@@ -8,10 +8,8 @@ use anyhow::Result;
 use ethers::prelude::*;
 use futures::stream::FuturesUnordered;
 use futures::StreamExt;
-use tokio::io::{stdout, AsyncWriteExt};
 use tokio::time::Instant;
 
-use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -67,7 +65,6 @@ impl<'a> Setup<'a> {
     ///
     /// Each transfer is only 1 wei, by default.
     pub async fn xtz_transfers(&self, tps: usize) -> Result<()> {
-        let target = tps as f32;
         println!("[SCENARIO] xtz transfers at {tps} tps");
 
         let to = self.client.controller_address();
@@ -84,7 +81,6 @@ impl<'a> Setup<'a> {
                 >,
             >,
         >::new();
-        let mut queue: VecDeque<LocalWallet> = VecDeque::with_capacity(self.workers.len());
 
         macro_rules! queue_transfer {
             ($worker:ident) => {
@@ -125,15 +121,7 @@ impl<'a> Setup<'a> {
 
             print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total\t\t| gas_price: {gas_price:?}\t\t\t");
 
-            // if tps > target && !tasks.is_empty() {
-            //     queue.push_back(worker.clone());
-            // } else if queue.is_empty() {
-            //     queue_transfer!(worker);
-            // } else {
             queue_transfer!(worker);
-            // for worker in queue.drain(0..queue.len()) {
-            //     queue_transfer!(worker);
-            // }
         }
 
         Ok(())
