@@ -10,4 +10,6 @@ include: .gitlab/ci/jobs/test/common.yml
     TESTS: "/ci_disabled slow"
     TEZT_PARALLEL: 3
     TEZT_VARIANT: "-slow"
+    # Increase timeout to 45 minutes for slow tests.
+    TEZT_GLOBAL_TIMEOUT: 2700
   parallel: 10
