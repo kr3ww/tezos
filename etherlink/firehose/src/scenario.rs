@@ -15,6 +15,7 @@ use std::pin::Pin;
 
 use crate::client::Client;
 use crate::config::Config;
+use crate::contracts::ERC20;
 
 pub struct Setup<'a> {
     client: &'a Client,
@@ -149,6 +150,19 @@ impl<'a> Setup<'a> {
             }
         }
 
+        Ok(())
+    }
+
+    pub async fn deploy_erc20(&self) -> Result<()> {
+        println!("[SCENARIO] Deploying ERC20 contract.");
+
+        let provider = self.client.provider();
+        let deploy = ERC20::deploy(provider, ())?.deployer.tx;
+
+        println!("{deploy:?}");
+
+        let receipt = self.client.send(self.client.controller.clone(), deploy).await?;
+        println!("Receipt {receipt:?}");
         Ok(())
     }
 }
