@@ -659,6 +659,7 @@ dependencies = [
 [[package]]
 name = "evm"
 version = "0.39.1"
+source = "git+https://github.com/functori/evm?branch=rodi@sp-release-039-1@dencun#eac728f0ffab3b7c47e75eed13cc90040d4a518a"
 dependencies = [
  "auto_impl",
  "ethereum",
@@ -674,6 +675,7 @@ dependencies = [
 [[package]]
 name = "evm-core"
 version = "0.39.0"
+source = "git+https://github.com/functori/evm?branch=rodi@sp-release-039-1@dencun#eac728f0ffab3b7c47e75eed13cc90040d4a518a"
 dependencies = [
  "primitive-types",
 ]
@@ -740,6 +742,7 @@ dependencies = [
 [[package]]
 name = "evm-gasometer"
 version = "0.39.0"
+source = "git+https://github.com/functori/evm?branch=rodi@sp-release-039-1@dencun#eac728f0ffab3b7c47e75eed13cc90040d4a518a"
 dependencies = [
  "evm-core",
  "evm-runtime",
@@ -749,6 +752,7 @@ dependencies = [
 [[package]]
 name = "evm-runtime"
 version = "0.39.0"
+source = "git+https://github.com/functori/evm?branch=rodi@sp-release-039-1@dencun#eac728f0ffab3b7c47e75eed13cc90040d4a518a"
 dependencies = [
  "auto_impl",
  "evm-core",
