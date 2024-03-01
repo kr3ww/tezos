@@ -19,7 +19,7 @@ use std::time::Duration;
 use crate::config::Config;
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(200);
-const DEFAULT_CONFIRMATIONS: usize = 0;
+const DEFAULT_CONFIRMATIONS: usize = 1;
 
 /// Client for etherlink RPCs
 #[derive(Debug)]
@@ -31,8 +31,8 @@ pub struct Client {
 
 impl Client {
     pub async fn new(config: &Config) -> Result<Self> {
-        let provider = Provider::<Http>::try_from(config.endpoint())?
-            .interval(DEFAULT_POLL_INTERVAL);
+        let provider =
+            Provider::<Http>::try_from(config.endpoint())?.interval(DEFAULT_POLL_INTERVAL);
 
         let chain_id = provider.get_chainid().await?.as_u64();
 
