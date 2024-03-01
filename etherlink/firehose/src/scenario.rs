@@ -107,28 +107,33 @@ impl<'a> Setup<'a> {
         let mut total_failed = 0;
         let mut total_transfers = 0 as f32;
         let start_time = Instant::now();
+        let mut gas_price = None;
 
         while let Some(result) = tasks.next().await {
-            let (receipt, worker) = match result {
-                Ok((receipt, worker)) => (receipt, worker),
+            let worker = match result {
+                Ok((receipt, worker)) => {
+                    gas_price = receipt.effective_gas_price;
+                    worker
+                }
                 Err(worker) => {
                     total_failed += 1;
-                    queue.push_back(worker);
-                    continue;
+                    worker
                 }
             };
             total_transfers += 1.0;
             let tps = total_transfers / Instant::now().duration_since(start_time).as_secs_f32();
 
-            if tps > target && !tasks.is_empty() {
-                queue.push_back(worker.clone());
-            } else if queue.is_empty() {
-                queue_transfer!(worker);
-            } else {
-                for worker in queue.drain(0..queue.len()) {
-                    queue_transfer!(worker);
-                }
-            }
+            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total\t\t| gas_price: {gas_price:?}\t\t\t");
+
+            // if tps > target && !tasks.is_empty() {
+            //     queue.push_back(worker.clone());
+            // } else if queue.is_empty() {
+            //     queue_transfer!(worker);
+            // } else {
+            queue_transfer!(worker);
+            // for worker in queue.drain(0..queue.len()) {
+            //     queue_transfer!(worker);
+            // }
         }
 
         Ok(())
