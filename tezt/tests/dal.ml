@@ -4674,7 +4674,7 @@ module Amplification = struct
   let test_amplification _protocol dal_parameters _cryptobox node client
       dal_bootstrap =
     let number_of_banned_attesters = 2 in
-    let amplification_is_implemented = false in
+    let amplification_is_implemented = true in
     let slot_index = 0 in
     (* Parameters and constants. *)
     let {
