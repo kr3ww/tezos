@@ -31,10 +31,17 @@
    the (costly) precomputation needed to get shard proofs.
 *)
 
+type plugin =
+  | E :
+      (module Dal_plugin.T
+         with type Skip_list.cell = 'cell
+          and type Skip_list.hash = 'hash)
+      -> plugin
+
 type ready_ctxt = {
   cryptobox : Cryptobox.t;
   proto_parameters : Dal_plugin.proto_parameters;
-  plugin : (module Dal_plugin.T);
+  plugin : plugin;
   shards_proofs_precomputation : Cryptobox.shards_proofs_precomputation option;
   plugin_proto : int;  (** Protocol level of the plugin. *)
   last_processed_level : int32 option;
@@ -71,7 +78,7 @@ exception Status_already_ready
     @raise Status_already_ready when the status is already [Ready _] *)
 val set_ready :
   t ->
-  (module Dal_plugin.T) ->
+  plugin ->
   Skip_list_cells_store.t ->
   Cryptobox.t ->
   Cryptobox.shards_proofs_precomputation option ->
@@ -80,7 +87,7 @@ val set_ready :
   unit tzresult
 
 (** Updates the plugin and the protocol level. *)
-val update_plugin_in_ready : t -> (module Dal_plugin.T) -> int -> unit
+val update_plugin_in_ready : t -> plugin -> int -> unit
 
 type error += Node_not_ready
 

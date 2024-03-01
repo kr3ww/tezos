@@ -25,10 +25,17 @@
 
 exception Status_already_ready
 
+type plugin =
+  | E :
+      (module Dal_plugin.T
+         with type Skip_list.cell = 'cell
+          and type Skip_list.hash = 'hash)
+      -> plugin
+
 type ready_ctxt = {
   cryptobox : Cryptobox.t;
   proto_parameters : Dal_plugin.proto_parameters;
-  plugin : (module Dal_plugin.T);
+  plugin : plugin;
   shards_proofs_precomputation : Cryptobox.shards_proofs_precomputation option;
   plugin_proto : int;  (** Protocol level of the plugin. *)
   last_processed_level : int32 option;
@@ -156,7 +163,7 @@ let fetch_committee ctxt ~level =
   match Committee_cache.find cache ~level with
   | Some committee -> return committee
   | None ->
-      let*? {plugin = (module Plugin); _} = get_ready ctxt in
+      let*? {plugin = E (module Plugin); _} = get_ready ctxt in
       let+ committee = Plugin.get_committee cctxt ~level in
       let committee =
         Tezos_crypto.Signature.Public_key_hash.Map.map

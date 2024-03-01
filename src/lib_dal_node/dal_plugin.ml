@@ -102,8 +102,14 @@ end
 
 let table : (module T) Protocol_hash.Table.t = Protocol_hash.Table.create 5
 
-let register (module Plugin : T) =
+let register (type hash cell)
+    (module Plugin : T
+      with type Skip_list.cell = cell
+       and type Skip_list.hash = hash) =
   assert (not (Protocol_hash.Table.mem table Plugin.Proto.hash)) ;
   Protocol_hash.Table.add table Plugin.Proto.hash (module Plugin)
 
-let get hash = Protocol_hash.Table.find table hash
+let get (type hash cell) hash :
+    (module T with type Skip_list.cell = cell and type Skip_list.hash = hash)
+    option =
+  Protocol_hash.Table.find table hash

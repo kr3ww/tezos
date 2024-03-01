@@ -27,14 +27,18 @@
     [protocols.next_protocol]. We use [next_protocol] because we use the
     returned plugin to process the block at the next level, the block at the
     previous level being processed by the previous plugin (if any). *)
-let resolve_plugin
+let resolve_plugin (type cell hash)
     (protocols : Tezos_shell_services.Chain_services.Blocks.protocols) =
   let open Lwt_syntax in
   let plugin_opt = Dal_plugin.get protocols.next_protocol in
   let* () =
     Option.iter_s
       (fun plugin ->
-        let (module Plugin : Dal_plugin.T) = plugin in
+        let (module Plugin : Dal_plugin.T
+              with type Skip_list.cell = cell
+               and type Skip_list.hash = hash) =
+          plugin
+        in
         Event.(emit protocol_plugin_resolved Plugin.Proto.hash))
       plugin_opt
   in
@@ -248,7 +252,11 @@ module Handler = struct
       let*! plugin_opt = resolve_plugin protocols in
       match plugin_opt with
       | Some plugin ->
-          let (module Dal_plugin : Dal_plugin.T) = plugin in
+          let (module Dal_plugin : Dal_plugin.T
+                with type Skip_list.cell = 'cell
+                 and type Skip_list.hash = 'hash) =
+            plugin
+          in
           let* proto_parameters = Dal_plugin.get_constants `Main block cctxt in
           (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5743
 
@@ -353,7 +361,7 @@ module Handler = struct
       | Ready ready_ctxt -> (
           let Node_context.
                 {
-                  plugin = (module Plugin) as plugin;
+                  plugin = E ((module Plugin) as plugin);
                   proto_parameters;
                   cryptobox;
                   shards_proofs_precomputation = _;
