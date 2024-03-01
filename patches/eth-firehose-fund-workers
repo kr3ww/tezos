@@ -1,0 +1,8 @@
+Bottom: a7b675ae0b721c9210f6bccb439a687dfe4e290d
+Top:    a7b675ae0b721c9210f6bccb439a687dfe4e290d
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-03-01 11:17:57 +0000
+
+Etherlink/firehose: fund workers
+
+Scenario: funds workers with XTZ before beginning stress-testing
