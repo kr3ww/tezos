@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "b32e65baccec6e268c3f5efbfe30ae76253fe6c7",
-  "head": "22ae35ef2e3783e5e802a446d2aa4c25ea9941e6",
+  "prev": "9b8934e5adc2936895e528fadea78f786f195dbe",
+  "head": "38bd09794009104779750f064f7c0d1b87cd4acb",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -9,8 +9,7 @@
     "eth-firehose-readme",
     "eth-firehose-transfer",
     "eth-firehose-fund-workers",
-    "eth-firehose-transfer-tps",
-    "refresh-temp"
+    "eth-firehose-transfer-tps"
   ],
   "unapplied": [
     "eth-firehose",
@@ -49,16 +48,13 @@
       "oid": "fc2986f1eb3f6b53a892b28a95db0dc84df17792"
     },
     "eth-firehose-transfer-tps": {
-      "oid": "15e8c38bffc995b5a7fdeab754177d088f8792cd"
+      "oid": "38bd09794009104779750f064f7c0d1b87cd4acb"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "22ae35ef2e3783e5e802a446d2aa4c25ea9941e6"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
