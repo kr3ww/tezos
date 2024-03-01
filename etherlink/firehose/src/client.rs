@@ -82,7 +82,7 @@ impl Client {
         Ok(())
     }
 
-    async fn transfer_xtz(
+    pub async fn transfer_xtz(
         &self,
         from_wallet: &LocalWallet,
         to: H160,

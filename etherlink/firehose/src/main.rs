@@ -51,7 +51,7 @@ enum Commands {
         kind: TransferKind,
     },
     Flood {
-        #[arg(default_value = "wei")]
+        #[arg(default_value = "xtz")]
         kind: TransferKind,
         #[arg(long, default_value = "1")]
         fund_amount: String,
@@ -126,7 +126,7 @@ async fn main() -> Result<()> {
             let setup = Setup::new(&config, &client, required_workers)?;
 
             setup.fund_workers_xtz(fund_amount).await?;
-            //    scenario::fund_workers(&config, &client, required_workers).await?;
+            setup.xtz_transfers(tps).await?;
         }
     };
 
