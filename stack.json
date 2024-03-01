@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "dc6512e662912c278c45d7c3c03843c4bf6e1fd9",
-  "head": "30608544cc2b50732eebf7e81889457ddd7ba5af",
+  "prev": "773bb9b62b5f86fcb197ec03ddec63fe99b77aa8",
+  "head": "927ac00baa2988ee4fc2c4a9eb3c56623b2a8091",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
     "eth-firehose-readme",
-    "eth-firehose-transfer"
+    "eth-firehose-transfer",
+    "eth-firehose-transfer-tps"
   ],
   "unapplied": [
     "eth-firehose",
@@ -41,6 +42,9 @@
     },
     "eth-firehose-transfer": {
       "oid": "30608544cc2b50732eebf7e81889457ddd7ba5af"
+    },
+    "eth-firehose-transfer-tps": {
+      "oid": "927ac00baa2988ee4fc2c4a9eb3c56623b2a8091"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
