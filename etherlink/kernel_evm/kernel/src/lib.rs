@@ -57,6 +57,7 @@ mod stage_one;
 mod storage;
 mod tick_model;
 mod upgrade;
+mod tpke_header;
 
 extern crate alloc;
 
