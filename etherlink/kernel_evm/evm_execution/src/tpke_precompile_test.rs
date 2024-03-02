@@ -58,11 +58,12 @@ fn dummy_transaction() -> EthereumTransactionCommon {
 fn bundle_transaction(
     tx: EthereumTransactionCommon,
     te_public_key: &TPKEPublicKey,
+    dispute: bool
 ) -> (BundledTransaction, Vec<u8>) {
     let tx_payload = tx.to_bytes();
     let chacha_key = [2u8; 32];
     let nonce = [3u8; 12];
-    let key_hash = keccak256(&chacha_key);
+    let key_hash = if dispute { H256::zero() } else { keccak256(&chacha_key) };
     let encrypted_tx = chacha20_apply(&tx_payload, &chacha_key, &nonce).unwrap();
     let encrypted_key = te_public_key
         .encrypt(&chacha_key)
@@ -121,7 +122,7 @@ fn test_combine_and_decrypt_sym_key() {
 
     // Bundle transaction
     let tx = dummy_transaction();
-    let (bundled_tx, _) = bundle_transaction(tx.clone(), &te_public_key);
+    let (bundled_tx, _) = bundle_transaction(tx.clone(), &te_public_key, false);
 
     // Decrypt shares
     let ciphertext = TPKECipherText::from_bytes(&bundled_tx.encrypted_key).unwrap();
@@ -232,7 +233,38 @@ fn test_execute_precompile_fails() {
 }
 
 #[test]
-fn test_execute_precompile_succeeds() {
+fn test_fast_path() {
+    let mut host = MockHost::default();
+
+    // DKG
+    let (te_public_key, _) = keygen(7, 3);
+
+    // Bundle transaction and ABI encode input
+    let tx = dummy_transaction();
+    let (bundled_tx, input) = bundle_transaction(tx.clone(), &te_public_key, false);
+    println!("[BENCHMARK] INPUT: 0x{}", hex::encode(&input));
+
+    // Store pre-combined key (per each bundled tx)
+    let path = concat(
+        &PRE_COMBINED_PATH,
+        &path_from_h256(&bundled_tx.bundle_hash).unwrap(),
+    )
+    .unwrap();
+    host.store_write_all(&path, &[2u8; 32]).unwrap();
+    println!("[BENCHMARK] PRE-COMBINED KEY: {}", hex::encode(&[2u8; 32]));
+
+    // Execute precompile
+    let res = execute_precompile(&mut host, input, 11_000_000_000);
+    //println!("{:#?}", res);
+    assert!(res.is_success);
+
+    // Decode tx
+    let res_tx = EthereumTransactionCommon::from_bytes(&res.result.unwrap()).unwrap();
+    assert_eq!(tx, res_tx);
+}
+
+#[test]
+fn test_slow_path() {
     let mut host = MockHost::default();
 
     // DKG
@@ -240,18 +272,14 @@ fn test_execute_precompile_succeeds() {
 
     // Bundle transaction and ABI encode input
     let tx = dummy_transaction();
-    let (bundled_tx, input) = bundle_transaction(tx.clone(), &te_public_key);
-    println!(
-        "[BENCHMARK] HASH: 0x{}",
-        hex::encode(&bundled_tx.bundle_hash.0)
-    );
+    let (bundled_tx, input) = bundle_transaction(tx.clone(), &te_public_key, true);
     println!("[BENCHMARK] INPUT: 0x{}", hex::encode(&input));
 
     // Decrypt shares
     let ciphertext = TPKECipherText::from_bytes(&bundled_tx.encrypted_key).unwrap();
     let key_shares = decrypt_shares(&ciphertext, &sks, 3);
     println!(
-        "[BENCHMARK] KEY_SHARES: 0x{}",
+        "[BENCHMARK] KEY SHARES: {}",
         hex::encode(&key_shares.to_bytes())
     );
 
@@ -262,14 +290,6 @@ fn test_execute_precompile_succeeds() {
     )
     .unwrap();
     host.store_write_all(&path, &key_shares.to_bytes()).unwrap();
-
-    // Store pre-combined key (per each bundled tx)
-    let path = concat(
-        &PRE_COMBINED_PATH,
-        &path_from_h256(&bundled_tx.bundle_hash).unwrap(),
-    )
-    .unwrap();
-    host.store_write_all(&path, &[2u8; 32]).unwrap();
 
     // Execute precompile
     let res = execute_precompile(&mut host, input, 11_000_000_000);

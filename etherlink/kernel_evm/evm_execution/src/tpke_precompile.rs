@@ -10,7 +10,6 @@ use std::{
     borrow::Cow,
     collections::BTreeMap,
     ops::{AddAssign, Div, Mul, Sub},
-    str::FromStr,
 };
 
 use crate::abi::{fixed_bytes_parameter, h256_parameter};
@@ -43,6 +42,8 @@ use crate::{
     precompiles::PrecompileOutcome, EthereumError,
 };
 
+pub const FAST_PATH_TICKS: u64 = 2_210_000;
+pub const SLOW_PATH_TICKS: u64 = 1_024_000_000;
 pub const ENCRYPTED_KEY_LEN: usize = 96 + 192 + 32; // G1, G2, payload
 pub const UNBUNDLE_SHORT_METHOD_SIG: [u8; 4] = [85, 61, 81, 177];
 pub const TPKE_PRECOMPILE_ADDRESS: &str = "ff00000000000000000000000000000000000002";
@@ -191,10 +192,6 @@ pub(crate) fn read_key_shares(
     bundle_hash: &H256,
 ) -> Result<KeyShares, TpkeError> {
     if cfg!(feature = "benchmark") {
-        const HASH: &str = include_str!("./tpke_mock_data/payload_hash");
-        if *bundle_hash != H256::from_str(HASH).unwrap() {
-            panic!("[BENCHMARK] Expected mocked payload hash {}", HASH);
-        }
         const KEY_SHARES: &str = include_str!("./tpke_mock_data/key_shares");
         log!(host, Info, "[BENCHMARK] Using mocked key shares");
         return Ok(KeyShares::deserialize_uncompressed_unchecked(
@@ -369,6 +366,7 @@ pub(crate) fn abi_decode_bundled_tx(
 pub(crate) fn unbundle_transaction(
     host: &impl Runtime,
     input: &[u8],
+    estimated_ticks: &mut u64,
 ) -> Result<Vec<u8>, TpkeError> {
     log!(
         host,
@@ -388,6 +386,7 @@ pub(crate) fn unbundle_transaction(
         Ok(pre_combined_key) => {
             if keccak256(&pre_combined_key) == key_hash {
                 log!(host, Info, "3a. Key hash matches pre-combined key!");
+                *estimated_ticks = FAST_PATH_TICKS;
                 pre_combined_key
             } else {
                 log!(
@@ -447,11 +446,6 @@ pub(crate) fn unbundle_transaction(
     Ok(tx_bytes)
 }
 
-pub(crate) fn estimate_ticks(_input_len: usize) -> u64 {
-    // TODO(benchmark)
-    1_100_000_000
-}
-
 pub fn tpke_precompile<Host: Runtime>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
@@ -460,9 +454,9 @@ pub fn tpke_precompile<Host: Runtime>(
     _transfer: Option<Transfer>,
 ) -> Result<PrecompileOutcome, EthereumError> {
     log!(handler.borrow_host(), Info, "Calling TPKE precompile");
-    let estimated_ticks = fail_if_too_much!(estimate_ticks(input.len()), handler);
+    let mut estimated_ticks = fail_if_too_much!(SLOW_PATH_TICKS, handler);
 
-    match unbundle_transaction(handler.borrow_host(), input) {
+    match unbundle_transaction(handler.borrow_host(), input, &mut estimated_ticks) {
         // TODO(benchmark): handler.record_cost(general cost)
         Ok(output) => Ok(PrecompileOutcome {
             estimated_ticks,
