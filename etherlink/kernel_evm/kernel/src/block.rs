@@ -24,7 +24,7 @@ use block_in_progress::BlockInProgress;
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
 use evm_execution::precompiles;
 use evm_execution::precompiles::PrecompileBTreeMap;
-use evm_execution::tpke_precompile::{bytes_hash, TPKE_PRECOMPILE_ADDRESS};
+use evm_execution::tpke_precompile::{keccak256, TPKE_PRECOMPILE_ADDRESS};
 use primitive_types::{H160, H256, U256};
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
@@ -134,7 +134,7 @@ fn compute<Host: Runtime>(
                     // It was encoded by us (the precompile), so decoding errors are not expected
                     let tx = EthereumTransactionCommon::from_bytes(&tx_bytes).unwrap();
                     block_in_progress.repush_tx(Transaction {
-                        tx_hash: bytes_hash(&tx_bytes).0,
+                        tx_hash: keccak256(&tx_bytes).0,
                         content: TransactionContent::Ethereum(tx),
                     });
                 }

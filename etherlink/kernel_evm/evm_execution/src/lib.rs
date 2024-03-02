@@ -20,6 +20,8 @@ use tezos_smart_rollup_storage::StorageError;
 use thiserror::Error;
 
 mod eip152;
+
+#[cfg(test)]
 mod bzte;
 
 #[cfg(test)]

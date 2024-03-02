@@ -2,21 +2,20 @@
 //
 // SPDX-License-Identifier: MIT
 
-use ark_bls12_381::{Bls12_381, Fr, G1Projective as G1, G1Affine, G2Affine, G2Projective as G2};
+use ark_bls12_381::{
+    Bls12_381, Fr, G1Affine, G1Projective as G1, G2Affine, G2Projective as G2,
+};
+use ark_ec::pairing::Pairing;
 use ark_ec::AffineRepr;
 use ark_ff::{One, Zero};
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize, SerializationError};
 use ark_std::UniformRand;
-use ark_ec::pairing::Pairing;
-use host::runtime::Runtime;
 use sha2::Digest;
-use tezos_evm_logging::log;
-use tezos_evm_logging::Level::Debug;
 use std::{
     cmp::Ordering,
     collections::HashMap,
     fmt,
-    ops::{Add, Div, Mul, Sub, AddAssign},
+    ops::{Add, AddAssign, Div, Mul, Sub},
 };
 
 fn sha256(b: &[u8]) -> Vec<u8> {
@@ -59,7 +58,7 @@ pub struct TPKEPublicKey {
     l: u64,
     k: u64,
     g1: G1,
-    g2: G2,
+    pub g2: G2,
     vk: G2,
     vks: Vec<G2>,
 }
@@ -74,7 +73,7 @@ pub struct TPKEPrivateKey {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TPKECipherText {
     u: G1,
-    v: Vec<u8>,
+    pub v: Vec<u8>,
     w: G2,
 }
 
@@ -168,7 +167,7 @@ impl TPKEPublicKey {
         let u = self.g1.mul(r);
         let vkr = Bls12_381::pairing(self.g1, self.vk.mul(r));
         let mut v = Vec::new();
-        vkr.serialize_uncompressed(&mut v).unwrap();
+        vkr.serialize_compressed(&mut v).unwrap();
         v = sha256(&v);
         for i in 0..32 {
             v[i] ^= m[i];
@@ -203,7 +202,6 @@ impl TPKEPublicKey {
     /// decrypts a message using the provided key shares
     pub fn combine_shares(
         &self,
-        host: &impl Runtime,
         c: &TPKECipherText,
         shares: &HashMap<usize, G1>,
     ) -> Result<Vec<u8>, TPKEError> {
@@ -211,39 +209,30 @@ impl TPKEPublicKey {
         // Otherwise key holders would not provide key shares / attestations which means
         // the rollup would not be able to advance.
         //
-        // if !self.verify_ciphertext(c) {
-        //     return Err(TPKEError::InvalidCiphertext);
-        // }
+        if !self.verify_ciphertext(c) {
+            return Err(TPKEError::InvalidCiphertext);
+        }
         let indices: Vec<u64> = shares.keys().map(|i| (*i).try_into().unwrap()).collect();
-        
+
         // NOTE: if sequencer is honest it won't include invalid shares
         // Otherwise (if sequencer and one/multiple key holders are colluding)
         // we can just try other combinations of shares, instead of doing expensive checks
         //
-        // for (j, share) in shares.iter() {
-        //     log!(host, Debug, "[BZTE] verifying share {} ...", j);
-        //     if !self.verify_share(*j, *share, c) {
-        //         return Err(TPKEError::InvalidShare);
-        //     }
-        // }
+        for (j, share) in shares.iter() {
+            if !self.verify_share(*j, *share, c) {
+                return Err(TPKEError::InvalidShare);
+            }
+        }
 
-        log!(host, Debug, "[BZTE] evaluating polynomial ...");
         let mut p = G1::zero();
         for (j, share) in shares.iter() {
-            log!(host, Debug, "[BZTE] calc langrange coeff ...");
             let coef = self.lagrange(&indices, (*j).try_into().unwrap()).unwrap();
-            
-            log!(host, Debug, "[BZTE] mult key share ...");
             let prod = share.mul(coef);
-
-            log!(host, Debug, "[BZTE] sum prod...");
             p.add_assign(prod);
         }
-        
-        log!(host, Debug, "[BZTE] pairing ...");
+
         let r = Bls12_381::pairing(p, self.g2);
-    
-        log!(host, Debug, "[BZTE] decrypting ...");
+
         let mut ret = Vec::new();
         r.serialize_uncompressed(&mut ret).unwrap();
         ret = sha256(&ret);
@@ -251,7 +240,6 @@ impl TPKEPublicKey {
             *ri ^= c.v[i];
         }
 
-        log!(host, Debug, "[BZTE] done");
         Ok(ret)
     }
 
@@ -275,7 +263,7 @@ impl TPKEPublicKey {
     }
 
     /// create a public key from a byte slice
-    /// 
+    ///
     /// NOTE: we do not verify that the points end up in the correct group
     /// for the sake of the speed. That should be done once upon storing
     /// public keys in the kernel store.
@@ -309,10 +297,7 @@ impl TPKEPublicKey {
 
 impl TPKEPrivateKey {
     pub fn new(sk: Fr, i: u64) -> Self {
-        Self {
-            sk: sk,
-            index: i,
-        }
+        Self { sk: sk, index: i }
     }
 
     /// recover a ciphertext share locally
@@ -413,17 +398,15 @@ pub fn keygen(l: u64, k: u64) -> (TPKEPublicKey, Vec<TPKEPrivateKey>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ark_ec::Group;
-    use tezos_smart_rollup_mock::MockHost;
+
     #[test]
     fn it_works() {
-        let host = MockHost::default();
-
         let (pk, sks) = keygen(10, 5);
         let m = sha256(b"thats my kung fu");
         let c = pk.encrypt(&m).unwrap();
         assert!(pk.verify_ciphertext(&c));
-        let shares: Vec<G1> = sks.iter().map(|sk| sk.decrypt_share(&c).unwrap()).collect();
+        let shares: Vec<G1> =
+            sks.iter().map(|sk| sk.decrypt_share(&c).unwrap()).collect();
         for (i, share) in shares.iter().enumerate() {
             assert!(pk.verify_share(i, *share, &c));
         }
@@ -432,12 +415,12 @@ mod tests {
         for i in 0..5 {
             partial_shares.insert(i, shares[i]);
         }
-        let check = pk.combine_shares(&host, &c, &partial_shares).unwrap();
+        let check = pk.combine_shares(&c, &partial_shares).unwrap();
         assert_eq!(check, m);
 
         let shr = shares.get(1).unwrap();
         partial_shares.insert(1, shr.add(shr));
-        assert!(pk.combine_shares(&host, &c, &partial_shares).is_err());
+        assert!(pk.combine_shares(&c, &partial_shares).is_err());
 
         let pk_serialized = pk.to_bytes().unwrap();
         let pk_deserialized = TPKEPublicKey::from_bytes(&pk_serialized).unwrap();
