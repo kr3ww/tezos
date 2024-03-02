@@ -35,6 +35,8 @@ val init :
   unit ->
   (t * bool) tzresult Lwt.t
 
+val load : data_dir:string -> smart_rollup_address:string -> t tzresult Lwt.t
+
 (** [init_from_rollup_node ~data_dir
     ~rollup_node_data_dir ~inspect_current_blueprint_number]
     initialises the irmin context and metadata of the evm using the
@@ -51,6 +53,8 @@ val commit :
 
 (** [evm_state ctxt] returns the freshest EVM state stored under [ctxt]. *)
 val evm_state : t -> Evm_state.t Lwt.t
+
+val inspect : t -> string -> bytes option Lwt.t
 
 (** [execute ?wasm_entrypoint ?commit ctxt messages] executes the
     [wasm_entrypoint] function with [messages] in the inbox of the freshest EVM

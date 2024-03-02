@@ -1097,6 +1097,96 @@ let make_sequencer_upgrade_command =
       Printf.printf "%s%!" Hex.(of_bytes payload |> show) ;
       return_unit)
 
+let rebase_command =
+  let open Tezos_clic in
+  let smart_rollup_address_param =
+    Tezos_clic.param
+      ~name:"smart-rollup-address"
+      ~desc:"The address of the rollup node"
+      Params.string
+  in
+  let sqlite_db_param =
+    Tezos_clic.param
+      ~name:"sqlite-db"
+      ~desc:"The path to the sqlite database containing blueprints to replay"
+      Params.string
+  in
+  let sequencer_param =
+    Tezos_clic.param
+      ~name:"sequencer"
+      ~desc:"sequencer alias or key"
+      Params.string
+  in
+  let from_arg =
+    Tezos_clic.arg
+      ~long:"from"
+      ~placeholder:"number"
+      ~doc:"The blueprint number to start with"
+      Params.int
+  in
+  command
+    ~desc:
+      "initialises the EVM node data-dir using the data-dir of a rollup node."
+    (args4 data_dir_arg devmode_arg wallet_dir_arg from_arg)
+    (prefixes ["rebase"; "blueprints"; "from"]
+    @@ sqlite_db_param
+    @@ prefixes ["signing"; "with"]
+    @@ sequencer_param @@ prefixes ["for"] @@ smart_rollup_address_param @@ stop
+    )
+    (fun (data_dir, devmode, wallet_dir, from)
+         sqlite_db_path
+         sequencer_str
+         smart_rollup_address
+         () ->
+      let open Lwt_result_syntax in
+      let wallet_ctxt = register_wallet ~wallet_dir in
+      let* sequencer =
+        Client_keys.Secret_key.parse_source_string wallet_ctxt sequencer_str
+      in
+      let*! () =
+        let open Tezos_base_unix.Internal_event_unix in
+        let verbosity = Some Internal_event.Debug in
+        let config =
+          make_with_defaults
+            ?verbosity
+            ~enable_default_daily_logs_at:
+              Filename.Infix.(data_dir // "daily_logs")
+              (* Show only above Info rpc_server events, they are not
+                 relevant as we do not have a REST-API server. If not
+                 set, the daily logs are polluted with these
+                 uninformative logs. *)
+            ~daily_logs_section_prefixes:
+              [
+                ("rpc_server", Notice);
+                ("rpc_server", Warning);
+                ("rpc_server", Error);
+                ("rpc_server", Fatal);
+              ]
+            ()
+        in
+        init ~config ()
+      in
+      let*! () = Internal_event.Simple.emit Event.event_starting "replay" in
+
+      let smart_rollup_address =
+        Tezos_crypto.Hashed.Smart_rollup_address.of_b58check_exn
+          smart_rollup_address
+      in
+      let smart_rollup_address =
+        Tezos_crypto.Hashed.Smart_rollup_address.to_string smart_rollup_address
+      in
+
+      if devmode then
+        Evm_node_lib_dev.Sequencer.rebase
+          ?from_number:from
+          ~data_dir
+          ~cctxt:(wallet_ctxt :> Client_context.wallet)
+          ~sequencer
+          ~sqlite_db_path
+          ~smart_rollup_address
+          ()
+      else failwith "not implemented yet")
+
 let init_from_rollup_node_command =
   let open Tezos_clic in
   let rollup_node_data_dir_param =
@@ -1241,6 +1331,7 @@ let commands =
     chunker_command;
     make_upgrade_command;
     make_sequencer_upgrade_command;
+    rebase_command;
     init_from_rollup_node_command;
     dump_to_rlp;
     decode_blueprint;

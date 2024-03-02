@@ -232,6 +232,116 @@ let loop_sequencer :
   let now = Helpers.now () in
   loop now
 
+let rebase_one_blueprint ~cctxt ~sequencer ~smart_rollup_address ~foreign_store
+    (ctxt : Evm_context.t) number =
+  let open Lwt_result_syntax in
+  let* to_publish, to_execute =
+    if number = Z.of_int 1250510 then
+      let* to_execute =
+        Store.Executable_blueprints.find foreign_store (Qty number)
+      in
+      return (to_execute, to_execute)
+    else
+      let* to_publish =
+        Store.Publishable_blueprints.find foreign_store (Qty number)
+      in
+      let* to_execute =
+        Store.Executable_blueprints.find foreign_store (Qty number)
+      in
+      return (to_publish, to_execute)
+  in
+
+  match (to_publish, to_execute) with
+  | Some to_publish, Some to_execute ->
+      let publishable_blueprints_chunks =
+        to_publish
+        |> List.map (fun (`External chunk) -> chunk |> Bytes.of_string)
+      in
+      let executable_blueprints_chunks =
+        to_execute
+        |> List.map (fun (`External chunk) -> chunk |> Bytes.of_string)
+      in
+
+      let*? _, delayed_transactions, transactions, timestamp =
+        Sequencer_blueprint_decoder.decode_blueprint_from_chunks
+          publishable_blueprints_chunks
+      in
+
+      let*? _, _, executable_raw_transactions, _ =
+        Sequencer_blueprint_decoder.decode_blueprint_from_chunks
+          executable_blueprints_chunks
+      in
+
+      let* delayed_transactions =
+        List.filter_map_es (fun (hash_, raw) ->
+            let open Ethereum_types in
+            let (`Hex hex) = Hex.of_string hash_ in
+            let hash_ = Hash (Hex hex) in
+            let path =
+              Durable_storage_path.Delayed_transaction.transaction hash_
+            in
+            let*! delayed_candidate = Evm_context.inspect ctxt path in
+            if Option.is_some delayed_candidate then
+              return
+                (Some Delayed_transaction.{kind = Deposit; hash = hash_; raw})
+            else return None)
+        @@ List.take_n
+             (List.length delayed_transactions)
+             executable_raw_transactions
+      in
+
+      let* blueprint =
+        Sequencer_blueprint.create
+          ~cctxt
+          ~sequencer_key:sequencer
+          ~timestamp
+          ~smart_rollup_address
+          ~number:ctxt.next_blueprint_number
+          ~parent_hash:ctxt.current_block_hash
+          ~delayed_transactions
+          ~transactions:(List.map snd transactions)
+      in
+
+      let* _ctxt = Evm_context.apply_and_publish_blueprint ctxt blueprint in
+
+      return_unit
+  | _, _ -> failwith "Missing blueprint to publish"
+
+let rebase ?from_number ~data_dir ~cctxt ~sequencer ~smart_rollup_address
+    ~sqlite_db_path () =
+  let open Lwt_result_syntax in
+  let* ctxt = Evm_context.load ~data_dir ~smart_rollup_address in
+  let (Qty next_blueprint_number) = ctxt.next_blueprint_number in
+  let (Qty local_head) = Ethereum_types.Qty (Z.pred next_blueprint_number) in
+
+  let* foreign_store = Store.load (`Path sqlite_db_path) in
+  let* foreign_head = Store.Context_hashes.find_latest foreign_store in
+  match foreign_head with
+  | Some (Qty foreign_head, _) ->
+      Format.printf "Foreign head: %a\n%!" Z.pp_print foreign_head ;
+      Format.printf "Local head: %a\n%!" Z.pp_print local_head ;
+
+      let rec go number =
+        let* () =
+          rebase_one_blueprint
+            ~cctxt
+            ~sequencer
+            ~smart_rollup_address
+            ~foreign_store
+            ctxt
+            number
+        in
+        if Z.Compare.(number = foreign_head) then return_unit
+        else go Z.(succ number)
+      in
+
+      let start =
+        match from_number with Some i -> Z.of_int i | None -> local_head
+      in
+
+      go start
+  | None -> failwith "Nothing to replay"
+
 let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
     ~max_blueprints_catchup ~catchup_cooldown
     ?(genesis_timestamp = Helpers.now ()) ~cctxt ~sequencer

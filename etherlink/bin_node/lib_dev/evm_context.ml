@@ -129,7 +129,10 @@ let apply_and_publish_blueprint (ctxt : t) (blueprint : Sequencer_blueprint.t) =
       (Qty level)
       blueprint.to_publish
   in
-  let* () = Blueprints_publisher.publish level blueprint.to_publish in
+  let* () =
+    when_ (Blueprints_publisher.is_running ()) (fun () ->
+        Blueprints_publisher.publish level blueprint.to_publish)
+  in
   return ctxt
 
 let init ?kernel_path ~data_dir ~preimages ~preimages_endpoint
@@ -178,6 +181,45 @@ let init ?kernel_path ~data_dir ~preimages ~preimages_endpoint
   in
 
   return (ctxt, loaded)
+
+let load ~data_dir ~smart_rollup_address =
+  let open Lwt_result_syntax in
+  let* index =
+    Irmin_context.load ~cache_size:100_000 Read_write (store_path ~data_dir)
+  in
+  let destination =
+    Tezos_crypto.Hashed.Smart_rollup_address.of_string_exn smart_rollup_address
+  in
+  let* store = Store.load (`Data_dir data_dir) in
+  let* latest = Store.Context_hashes.find_latest store in
+  let* store, context, next_blueprint_number, current_block_hash =
+    match latest with
+    | Some (Qty latest_blueprint_number, checkpoint) ->
+        let*! context = Irmin_context.checkout_exn index checkpoint in
+        let*! evm_state = Irmin_context.PVMState.get context in
+        let+ current_block_hash = Evm_state.current_block_hash evm_state in
+        ( store,
+          context,
+          Ethereum_types.Qty Z.(succ latest_blueprint_number),
+          current_block_hash )
+    | None -> failwith "Missing EVM context"
+  in
+  let ctxt =
+    {
+      index;
+      context;
+      data_dir;
+      (* TODO: support for preimages *)
+      preimages = Filename.Infix.(data_dir // "wasm_2_0_0");
+      preimages_endpoint = None;
+      smart_rollup_address = destination;
+      next_blueprint_number;
+      current_block_hash;
+      blueprint_watcher = Lwt_watcher.create_input ();
+      store;
+    }
+  in
+  return ctxt
 
 let init_from_rollup_node ~data_dir ~rollup_node_data_dir =
   let open Lwt_result_syntax in
@@ -245,6 +287,11 @@ let execute_and_inspect ?wasm_entrypoint ~input ctxt =
   let config = execution_config ctxt in
   let*! evm_state = evm_state ctxt in
   Evm_state.execute_and_inspect ?wasm_entrypoint ~config ~input evm_state
+
+let inspect ctxt path =
+  let open Lwt_result_syntax in
+  let*! evm_state = evm_state ctxt in
+  Evm_state.inspect evm_state path
 
 let last_produced_blueprint (ctxt : t) =
   let open Lwt_result_syntax in

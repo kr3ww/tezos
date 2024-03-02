@@ -13,6 +13,12 @@ type t
     existing ([false]). *)
 val init : data_dir:string -> t tzresult Lwt.t
 
+type location = [`Data_dir of string | `Path of string]
+
+(** [load loc] returns the store located in [loc]. This will fail if the
+    store is not up to date with the latest version of the EVM node. *)
+val load : location -> t tzresult Lwt.t
+
 module Executable_blueprints : sig
   val store :
     t ->

@@ -244,6 +244,11 @@ let worker =
     | Lwt.Fail e -> Error (TzTrace.make @@ error_of_exn e)
     | Lwt.Sleep -> Error (TzTrace.make No_worker))
 
+let is_running () =
+  match Lwt.state worker_promise with
+  | Lwt.Return _ -> true
+  | Lwt.Fail _ | Lwt.Sleep -> false
+
 let worker_add_request ~request =
   let open Lwt_result_syntax in
   let*? w = Lazy.force worker in

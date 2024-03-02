@@ -205,6 +205,29 @@ module Migrations = struct
     return (publishable && executable && context_hashes)
 end
 
+type location = [`Data_dir of string | `Path of string]
+
+let load location =
+  let open Lwt_result_syntax in
+  let path =
+    match location with
+    | `Data_dir dir -> dir // "store.sqlite"
+    | `Path path -> path
+  in
+  let uri = Uri.of_string Format.(sprintf "sqlite3:%s" path) in
+  let store = {db_uri = uri} in
+  let* table_exists = Migrations.table_exists store in
+  let* () =
+    when_ (not table_exists) (fun () -> failwith "Not a valid EVM node store")
+  in
+  let* migrations = Migrations.missing_migrations store in
+  let* () =
+    when_
+      (not (migrations = []))
+      (fun () -> failwith "Not an up-to-date node store")
+  in
+  return store
+
 let init ~data_dir =
   let open Lwt_result_syntax in
   let path = data_dir // "store.sqlite" in

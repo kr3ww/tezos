@@ -23,3 +23,5 @@ val publish : Z.t -> [`External of string] list -> unit tzresult Lwt.t
 (** [new_l2_head rollup_head] tells the worker that a new L2 head has been
     published and that the rollup head is now [rollup_head]. *)
 val new_l2_head : Z.t -> unit tzresult Lwt.t
+
+val is_running : unit -> bool
