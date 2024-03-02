@@ -1177,6 +1177,61 @@ let dump_to_rlp =
 
       return_unit)
 
+let decode_blueprint =
+  let open Tezos_clic in
+  let open Lwt_result_syntax in
+  let open Evm_node_lib_dev in
+  (* let open Evm_node_lib_dev_encoding in *)
+  command
+    ~desc:"Decode"
+    no_options
+    (prefixes ["decode"; "chunks"]
+    (* @@ seq_of_param *)
+    @@ param ~desc:"" ~name:"chunk" Params.string
+    @@ stop)
+    (fun () chunks () ->
+      let decoded_chunks =
+        Hex.to_bytes_exn (`Hex chunks)
+        |> Data_encoding.Binary.of_bytes_exn Blueprint_types.payload_encoding
+        |> List.map (fun (`External chunk) -> chunk |> Bytes.of_string)
+      in
+      Format.printf "Number of chunks: %d\n%!" @@ List.length decoded_chunks ;
+
+      let*? parent, delayed_hashes, messages, timestamp =
+        Sequencer_blueprint_decoder.decode_blueprint_from_chunks decoded_chunks
+      in
+      let pp_hash ppf hash =
+        let hash = Hex.of_string hash in
+        Format.fprintf ppf "%a" Hex.pp hash
+      in
+      let pp_hashes ppf hashes =
+        Format.pp_print_list
+          ~pp_sep:(fun ppf () -> Format.fprintf ppf "\n")
+          pp_hash
+          ppf
+          hashes
+      in
+      let pp_hash_and_hash ppf htxs =
+        Format.pp_print_list
+          ~pp_sep:(fun ppf () -> Format.fprintf ppf "\n")
+          (fun ppf (hash, raw) ->
+            Format.fprintf ppf "%a: %a" pp_hash hash pp_hash raw)
+          ppf
+          htxs
+      in
+
+      Format.printf
+        "parent: %a\ndelayed_hashes:[\n%a]\nmessages:[\n%a]\ntimestamp: %a\n%!"
+        pp_hash
+        parent
+        pp_hashes
+        delayed_hashes
+        pp_hash_and_hash
+        messages
+        Time.Protocol.pp
+        timestamp ;
+      return_unit)
+
 (* List of program commands *)
 let commands =
   [
@@ -1188,6 +1243,7 @@ let commands =
     make_sequencer_upgrade_command;
     init_from_rollup_node_command;
     dump_to_rlp;
+    decode_blueprint;
   ]
 
 let global_options = Tezos_clic.no_options
