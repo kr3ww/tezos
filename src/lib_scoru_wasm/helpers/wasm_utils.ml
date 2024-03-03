@@ -242,9 +242,14 @@ module Make (Ctx : Tezos_tree_encoding.Encodings_util.S) :
     in
     Wasm.set_input_step (input_info level Z.one) sol_input tree
 
+  let now () =
+    let now = Ptime_clock.now () in
+    let now = Ptime.to_rfc3339 now in
+    Time.Protocol.of_notation_exn now
+
   let set_info_per_level_input ?(migration_block = false) level tree =
     let block_hash = Block_hash.zero in
-    let timestamp = Time.Protocol.epoch in
+    let timestamp = now () in
     let info_res =
       Data_encoding.(
         Binary.to_string
