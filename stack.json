@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "1a3a251aedf5c8ddbb110d9417a251c7f6b7a49a",
-  "head": "026e43cba61d3b286ab894bd5f59446c95500e65",
+  "prev": "2f0afdc1a52d96888861662a72935997324aab9a",
+  "head": "cdc4623dadccefdb97d6d88548c97bae70233c40",
   "applied": [
-    "eth-bip-ticks",
-    "refresh-temp"
+    "eth-bip-ticks"
   ],
   "unapplied": [
     "eth-firehose-init",
@@ -27,7 +26,7 @@
   "hidden": [],
   "patches": {
     "eth-bip-ticks": {
-      "oid": "1484cc8c2eade85b79324ef182fbf086f1c6ba39"
+      "oid": "cdc4623dadccefdb97d6d88548c97bae70233c40"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
@@ -64,9 +63,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "026e43cba61d3b286ab894bd5f59446c95500e65"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
