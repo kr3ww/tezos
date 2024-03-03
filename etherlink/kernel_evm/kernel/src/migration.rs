@@ -89,6 +89,36 @@ fn patch_block<Host: Runtime>(
     Ok(patched_block)
 }
 
+use crate::blueprint_storage::*;
+use tezos_smart_rollup_host::path::*;
+
+fn wipe_blueprints<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
+    let last_blueprint_number = read_last_blueprint_number(host)?;
+    let next_blueprint = read_next_blueprint_number(host)?;
+    let path = blueprint_path(next_blueprint)?;
+    let tmp = concat(&RefPath::assert_from(b"/tmp"), &path)?;
+    if host.store_move(&path, &tmp).is_err() {
+        log!(
+            host,
+            Info,
+            "Moving the next blueprint failed, but it can be expected."
+        )
+    };
+    if let Err(e) = host.store_delete(&crate::blueprint_storage::EVM_BLUEPRINTS) {
+        log!(host, Info, "Deleting the blueprints failed");
+        return Err(e).context("store delete");
+    };
+    if host.store_move(&tmp, &path).is_err() {
+        log!(
+            host,
+            Info,
+            "Moving back the next blueprint failed, but it can be expected."
+        );
+    };
+    store_last_blueprint_number(host, last_blueprint_number)
+        .context("store last blueprint")
+}
+
 // The workflow for migration is the following:
 //
 // - bump `storage::STORAGE_VERSION` by one
@@ -123,6 +153,7 @@ fn migration<Host: Runtime>(host: &mut Host) -> anyhow::Result<MigrationStatus> 
         }
 
         wipe_blueprints(host)?;
+        log!(host, Info, "Removed all old blueprints");
         // MIGRATION CODE - END
         store_storage_version(host, STORAGE_VERSION)?;
         return Ok(MigrationStatus::Done);
