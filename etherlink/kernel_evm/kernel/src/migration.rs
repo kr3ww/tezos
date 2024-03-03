@@ -6,13 +6,13 @@
 use crate::error::Error;
 use crate::error::UpgradeProcessError::Fallback;
 use crate::storage::{
-    read_storage_version, store_storage_version, EVM_BASE_FEE_PER_GAS, EVM_BLOCKS,
-    EVM_INDEXES, EVM_TRANSACTIONS_OBJECTS, EVM_TRANSACTIONS_RECEIPTS, SEQUENCER_ADMIN,
-    SEQUENCER_POOL_PATH, STORAGE_VERSION,
+    block_path, init_blocks_index, read_current_block_number, read_rlp,
+    read_storage_version, store_block_by_hash_no_index, store_storage_version,
+    STORAGE_VERSION,
 };
-use evm_execution::account_storage::EVM_ACCOUNTS_PATH;
-use tezos_smart_rollup_host::path::RefPath;
-use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError};
+use tezos_smart_rollup_host::runtime::Runtime;
+
+use primitive_types::H256;
 
 pub enum MigrationStatus {
     None,
@@ -20,51 +20,73 @@ pub enum MigrationStatus {
     Done,
 }
 
-fn allow_path_not_found(res: Result<(), RuntimeError>) -> Result<(), RuntimeError> {
-    match res {
-        Ok(()) => Ok(()),
-        Err(RuntimeError::PathNotFound) => Ok(()),
-        Err(err) => Err(err),
-    }
+use crate::indexable_storage::IndexableStorage;
+use primitive_types::U256;
+use tezos_ethereum::block::L2Block;
+use tezos_smart_rollup_encoding::timestamp::Timestamp;
+
+use anyhow::Context;
+use tezos_evm_logging::{log, Level::*};
+
+fn read_block<Host: Runtime>(
+    host: &mut Host,
+    blocks_index: &mut IndexableStorage,
+    block_number: u64,
+) -> anyhow::Result<L2Block> {
+    let hash = H256::from_slice(&blocks_index.unsafe_get_value(host, block_number)?);
+    let block_path = block_path(hash)?;
+    let block = read_rlp(host, &block_path)?;
+    Ok(block)
 }
 
-fn migrate_world_state(host: &mut impl Runtime) -> Result<(), Error> {
-    allow_path_not_found(
-        host.store_move(&RefPath::assert_from(b"/eth_accounts"), &EVM_ACCOUNTS_PATH),
-    )?;
-    allow_path_not_found(host.store_move(
-        &RefPath::assert_from(b"/transactions_receipts"),
-        &EVM_TRANSACTIONS_RECEIPTS,
-    ))?;
-    allow_path_not_found(host.store_move(
-        &RefPath::assert_from(b"/transactions_objects"),
-        &EVM_TRANSACTIONS_OBJECTS,
-    ))?;
-    allow_path_not_found(
-        host.store_move(&RefPath::assert_from(b"/blocks"), &EVM_BLOCKS),
-    )?;
-    allow_path_not_found(
-        host.store_move(&RefPath::assert_from(b"/indexes"), &EVM_INDEXES),
-    )?;
-    allow_path_not_found(host.store_move(
-        &RefPath::assert_from(b"/fees/sequencer_pool_address"),
-        &SEQUENCER_POOL_PATH,
-    ))?;
-    allow_path_not_found(host.store_move(
-        &RefPath::assert_from(b"/fees"),
-        &RefPath::assert_from(b"/world_state/fees"),
-    ))?;
-    allow_path_not_found(host.store_move(
-        &RefPath::assert_from(b"/base_fee_per_gas"),
-        &EVM_BASE_FEE_PER_GAS,
-    ))?;
-    Ok(())
+fn patch_block_no_debug<Host: Runtime>(
+    host: &mut Host,
+    block_number: U256,
+    timestamp: Timestamp,
+    parent_hash: H256,
+    index: &mut IndexableStorage,
+) -> anyhow::Result<()> {
+    let block_index: u64 = block_number.as_u64();
+    let block = read_block(host, index, block_index)?;
+    let patched_block = L2Block::new(
+        block_number,
+        block.transactions,
+        timestamp,
+        parent_hash,
+        block.logs_bloom,
+        block.transactions_root,
+        block.state_root,
+        block.receipts_root,
+        block.gas_used,
+    );
+    index.store_index(host, block_index, patched_block.hash.as_bytes())?;
+    store_block_by_hash_no_index(host, &patched_block).context("store block by hash")
 }
-fn update_sequencer_admin(host: &mut impl Runtime) -> Result<(), Error> {
-    let contract_b58 = "KT1Cy5nsZnCMVLhwMafYDQ46QQLngYifb1Yh";
-    let bytes = contract_b58.as_bytes();
-    host.store_write_all(&SEQUENCER_ADMIN, bytes)
-        .map_err(Into::into)
+
+fn patch_block<Host: Runtime>(
+    host: &mut Host,
+    parent: L2Block,
+    index: &mut IndexableStorage,
+) -> anyhow::Result<L2Block> {
+    let block_number = parent.number + U256::one();
+    let block = read_block(host, index, block_number.as_u64())?;
+    log!(
+        host,
+        Info,
+        "Initial block at {}:\n{:?}",
+        block_number,
+        block
+    );
+    patch_block_no_debug(host, block_number, parent.timestamp, parent.hash, index)?;
+    let patched_block = read_block(host, index, block_number.as_u64())?;
+    log!(
+        host,
+        Info,
+        "Patched block {}:\n{:?}",
+        block_number,
+        patched_block
+    );
+    Ok(patched_block)
 }
 
 // The workflow for migration is the following:
@@ -89,8 +111,18 @@ fn migration<Host: Runtime>(host: &mut Host) -> anyhow::Result<MigrationStatus> 
     let current_version = read_storage_version(host)?;
     if STORAGE_VERSION == current_version + 1 {
         // MIGRATION CODE - START
-        migrate_world_state(host)?;
-        update_sequencer_admin(host)?;
+        let mut index = init_blocks_index()?;
+        log!(host, Info, "Reading block 810");
+        let block_810 = read_block(host, &mut index, 1232810)?;
+        log!(host, Info, "Initial block 810:\n{:?}", block_810);
+        let head = read_current_block_number(host)?;
+        let mut parent = block_810;
+        while parent.number != head {
+            let next_block = patch_block(host, parent, &mut index)?;
+            parent = next_block
+        }
+
+        wipe_blueprints(host)?;
         // MIGRATION CODE - END
         store_storage_version(host, STORAGE_VERSION)?;
         return Ok(MigrationStatus::Done);

@@ -31,7 +31,7 @@ use tezos_ethereum::wei::Wei;
 
 use primitive_types::{H160, H256, U256};
 
-pub const STORAGE_VERSION: u64 = 7;
+pub const STORAGE_VERSION: u64 = 8;
 pub const STORAGE_VERSION_PATH: RefPath = RefPath::assert_from(b"/storage_version");
 
 const KERNEL_VERSION_PATH: RefPath = RefPath::assert_from(b"/kernel_version");
@@ -264,6 +264,14 @@ fn store_block<Host: Runtime>(
     let mut index = init_blocks_index()?;
     index_block(host, &block.hash, &mut index)?;
     store_rlp(block, host, block_path)
+}
+
+pub fn store_block_by_hash_no_index<Host: Runtime>(
+    host: &mut Host,
+    block: &L2Block,
+) -> Result<(), Error> {
+    let block_path = block_path(block.hash)?;
+    store_rlp(block, host, &block_path)
 }
 
 pub fn store_block_by_hash<Host: Runtime>(

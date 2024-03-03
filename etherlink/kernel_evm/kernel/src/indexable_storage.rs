@@ -53,7 +53,7 @@ impl IndexableStorage {
         concat(&self.path, &index_subkey).map_err(StorageError::from)
     }
 
-    fn store_index<Host: Runtime>(
+    pub fn store_index<Host: Runtime>(
         &self,
         host: &mut Host,
         index: u64,
