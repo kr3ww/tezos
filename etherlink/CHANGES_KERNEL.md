@@ -6,6 +6,8 @@
 
 ### Bug fixes
 
+- Ticks for gas price adjustments are counted per block, rather than per run. (!12279)
+
 ### Breaking changes
 
 ### Internal
@@ -25,7 +27,6 @@
 
 - `BLOCKHASH` opcode now returns the actual block hash instead of `0x00..0`. (!12130)
 - Withdrawals are now compatible with sequencer. (!11733)
-
 
 ### Breaking changes
 
