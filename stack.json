@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "e65ea3b1c10ea9651a6735396fdfb76389445d38",
-  "head": "672fe944feff52b844481b153b41840a9f042dba",
-  "applied": [
-    "ocli-rollup-ticket-balance",
-    "ocli-rollup-ticket-balance-oxford"
-  ],
+  "prev": "99676d20183715a76c076b21b026b821d21647db",
+  "head": "9503f41772ac95c65b715aa5c5c2d136175b3ded",
+  "applied": [],
   "unapplied": [
+    "ocli-rollup-ticket-balance",
+    "ocli-rollup-ticket-balance-oxford",
     "eth-bip-ticks",
     "eth-firehose-init",
     "eth-firehose-config",
