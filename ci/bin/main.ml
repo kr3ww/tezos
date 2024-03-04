@@ -120,7 +120,7 @@ let variables : variables =
    {{:https://gitlab.com/tezos/opam-repository/}
    tezos/opam-repository}. *)
 module Images = struct
-  let _runtime_e2etest_dependencies =
+  let runtime_e2etest_dependencies =
     Image.register
       ~name:"runtime_e2etest_dependencies"
       ~image_path:
@@ -264,6 +264,20 @@ let enable_sccache ?(sccache_dir = "$CI_PROJECT_DIR/_sccache") :
     tezos_job -> tezos_job =
   Tezos_ci.append_variables
     [("SCCACHE_DIR", sccache_dir); ("RUSTC_WRAPPER", "sccache")]
+
+(** Add variables for bisect_ppx output and store the traces as an
+    artifact.
+
+    This function should be applied to test jobs that produce coverage. *)
+let enable_coverage_output_artifact ?(expire_in = Days 1) :
+    tezos_job -> tezos_job =
+ fun job ->
+  job |> enable_coverage_location
+  |> Tezos_ci.add_artifacts
+       ~expire_in
+       ~name:"coverage-files-$CI_JOB_ID"
+       ~when_:On_success
+       ["$BISECT_FILE"]
 
 let changeset_octez =
   [
@@ -973,7 +987,7 @@ let job_build_arm64_exp_dev_extra : tezos_job =
   |> job_external
 
 (* Used in [before_merging] and [schedule_extended_test] pipelines *)
-let _job_build_x86_64_release =
+let job_build_x86_64_release =
   job_build_dynamic_binaries
     ~__POS__
     ~arch:Amd64
@@ -984,7 +998,7 @@ let _job_build_x86_64_release =
   |> job_external
 
 (* Used in [before_merging] and [schedule_extended_test] pipelines *)
-let _job_build_x86_64_exp_dev_extra =
+let job_build_x86_64_exp_dev_extra =
   job_build_dynamic_binaries
     ~__POS__
     ~arch:Amd64
@@ -1165,7 +1179,7 @@ let enable_kernels =
     ]
 
 (* Used in [before_merging] and [schedule_extended_tests] pipeline *)
-let _job_build_kernels : tezos_job =
+let job_build_kernels : tezos_job =
   job
     ~__POS__
     ~name:"oc.build_kernels"
@@ -1352,7 +1366,7 @@ let _jobs_install_octez : tezos_job list =
    Fetch records for Tezt generated on the last merge request pipeline
    on the most recently merged MR and makes them available in artifacts
    for future merge request pipelines. *)
-let _job_tezt_fetch_records : tezos_job =
+let job_tezt_fetch_records : tezos_job =
   job
     ~__POS__
     ~name:"oc.tezt:fetch-records"
@@ -1391,7 +1405,7 @@ let _job_tezt_fetch_records : tezos_job =
    Fetch records for Tezt generated on the last merge request pipeline
    on the most recently merged MR and makes them available in artifacts
    for future merge request pipelines. *)
-let _job_select_tezts : tezos_job =
+let job_select_tezts : tezos_job =
   job
     ~__POS__
     ~name:"select_tezts"
@@ -1406,6 +1420,179 @@ let _job_select_tezts : tezos_job =
     ~artifacts:
       (artifacts ~expire_in:(Days 3) ~when_:Always ["selected_tezts.tsl"])
   |> job_external
+
+let job_tezt ~__POS__ ?rules ?parallel ?(tags = ["gcp_tezt"]) ~name ~tezt_tests
+    ?(retry = 2) ?(tezt_retry = 1) ?(tezt_parallel = 1) ?(tezt_variant = "")
+    ?(before_script = before_script ~source_version:true ~eval_opam:true [])
+    ~dependencies () : tezos_job =
+  let variables =
+    [
+      ("JUNIT", "tezt-junit.xml");
+      ("TEZT_VARIANT", tezt_variant);
+      ("TESTS", tezt_tests);
+      ("TEZT_RETRY", string_of_int tezt_retry);
+      ("TEZT_PARALLEL", string_of_int tezt_parallel);
+    ]
+  in
+  let artifacts =
+    artifacts
+      ~reports:(reports ~junit:"$JUNIT" ())
+      [
+        "selected_tezts.tsv";
+        "tezt.log";
+        "tezt-*.log";
+        "tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json";
+        "$JUNIT";
+      ]
+      (* The record artifacts [tezt-results-$CI_NODE_INDEX.json]
+         should be stored for as long as a given commit on master is
+         expected to be HEAD in order to support auto-balancing. At
+         the time of writing, we have approximately 6 merges per day,
+         so 1 day should more than enough. However, we set it to 3
+         days to keep records over the weekend. The tezt artifacts
+         (including records and coverage) take up roughly 2MB /
+         job. Total artifact storage becomes [N*P*T*W] where [N] is
+         the days of retention (3 atm), [P] the number of pipelines
+         per day (~200 atm), [T] the number of Tezt jobs per pipeline
+         (60) and [W] the artifact size per tezt job (2MB). This makes
+         35GB which is less than 0.5% than our
+         {{:https://gitlab.com/tezos/tezos/-/artifacts}total artifact
+         usage}. *)
+      ~expire_in:(Days 7)
+      ~when_:Always
+  in
+  let print_variables =
+    [
+      "TESTS";
+      "JUNIT";
+      "CI_NODE_INDEX";
+      "CI_NODE_TOTAL";
+      "TEZT_PARALLEL";
+      "TEZT_VARIANT";
+    ]
+  in
+  let retry = if retry = 0 then None else Some retry in
+  job
+    ~__POS__
+    ~image:Images.runtime_e2etest_dependencies
+    ~name
+    ?parallel
+    ~tags
+    ~stage:Stages.test
+    ?rules
+    ~artifacts
+    ~variables
+    ~dependencies
+    ?retry
+    ~before_script
+    [
+      (* Print [print_variables] in a shell-friendly manner for easier debugging *)
+      "echo \""
+      ^ String.concat
+          " "
+          (List.map (fun var -> sf {|%s=\"${%s}\"|} var var) print_variables)
+      ^ "\"";
+      (* Store the list of tests that have been scheduled for execution for later debugging.
+         It is imperative this this first call to tezt receives any flags passed to the
+         second call that affect test selection. *)
+      "./scripts/ci/tezt.sh ${TESTS} --from-record tezt/records --job \
+       ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv";
+      (* For Tezt tests, there are multiple timeouts:
+         - --global-timeout is the internal timeout of Tezt, which only works if tests
+           are cooperative;
+         - the "timeout" command, which we set to send SIGTERM to Tezt 60s after --global-timeout
+           in case tests are not cooperative;
+         - the "timeout" command also sends SIGKILL 60s after having sent SIGTERM in case
+           Tezt is still stuck;
+         - the CI timeout.
+         The use of the "timeout" command is to make sure that Tezt eventually exits,
+         because if the CI timeout is reached, there are no artefacts,
+         and thus no logs to investigate.
+         See also: https://gitlab.com/gitlab-org/gitlab/-/issues/19818 *)
+      "./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh \
+       ${TESTS} --color --log-buffer-size 5000 --log-file tezt.log \
+       --global-timeout 1800 --on-unknown-regression-files fail --junit \
+       ${JUNIT} --from-record tezt/records --job \
+       ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record \
+       tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json --job-count \
+       ${TEZT_PARALLEL:-3} --retry ${TEZT_RETRY:-1}";
+      "if [ -n \"${BISECT_FILE:-}\" ]; then ./scripts/ci/merge_coverage.sh; fi";
+    ]
+
+(** Tezt tags for tests that should never be executed in the CI. *)
+let tezt_tags_always_disable = ["ci_disabled"]
+
+(** [tezt_tags_exclusive_tags] partitions the set of tests into separate jobs.
+
+    In other words, the tests corresponding to each of these tags will
+    run in their own job. *)
+let tezt_tags_exclusive_tags =
+  ["memory_3k"; "memory_4k"; "time_sensitive"; "slow"; "flaky"]
+
+(** [tezt_tests tags] the tag selector string for jobs running [tags].
+
+    It returns the tag selector that:
+     - deselects all tests from {!tezt_tags_always_disable};
+     - deselects all tests from {!tezt_tags_exclusive_tags} except those in [tags];
+     - selects [tags]. *)
+let tezt_tests tags =
+  let always_disable = String_set.of_list tezt_tags_always_disable in
+  let exclusive_tags = String_set.of_list tezt_tags_exclusive_tags in
+  String_set.(
+    union always_disable (diff exclusive_tags (of_list tags))
+    |> map (fun tag -> "/" ^ tag)
+    |> elements)
+  @ tags
+  |> String.concat " "
+
+let job_tezt_flaky ~__POS__ ~rules ~job_select_tezts ~job_build_x86_64_release
+    ~job_build_x86_64_exp_dev_extra ~job_build_kernels ~job_tezt_fetch_records :
+    tezos_job =
+  job_tezt
+    ~__POS__
+    ~name:"tezt-flaky"
+    ~rules
+    ~tezt_tests:(tezt_tests ["flaky"])
+    ~tezt_variant:"-flaky"
+      (* To handle flakiness, consider tweaking [~tezt_parallel] (passed to
+         Tezt's '--job-count'), and [~tezt_retry] (passed to Tezt's
+         '--retry') *)
+    ~retry:2
+    ~tezt_retry:3
+    ~tezt_parallel:1
+    ~dependencies:
+      (Dependent
+         [
+           Artifacts job_select_tezts;
+           Artifacts job_build_x86_64_release;
+           Artifacts job_build_x86_64_exp_dev_extra;
+           Artifacts job_build_kernels;
+           Artifacts job_tezt_fetch_records;
+         ])
+    ()
+  |> enable_coverage_output_artifact
+
+let _job_tezt_flaky_before_merging : tezos_job =
+  job_tezt_flaky
+    ~__POS__
+    ~rules:[job_rule ~changes:changeset_octez ~when_:Manual ()]
+    ~job_select_tezts
+    ~job_build_x86_64_release
+    ~job_build_x86_64_exp_dev_extra
+    ~job_build_kernels
+    ~job_tezt_fetch_records
+  |> job_external ~filename_suffix:"before_merging"
+
+let _job_tezt_flaky_schedule_extended_test : tezos_job =
+  job_tezt_flaky
+    ~__POS__
+    ~rules:[job_rule ~changes:changeset_octez ~when_:On_success ()]
+    ~job_select_tezts
+    ~job_build_x86_64_release
+    ~job_build_x86_64_exp_dev_extra
+    ~job_build_kernels
+    ~job_tezt_fetch_records
+  |> job_external ~filename_suffix:"schedule_extended_test"
 
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
