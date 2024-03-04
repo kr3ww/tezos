@@ -7,6 +7,7 @@
 
 use crate::apply::{apply_transaction, ExecutionInfo, ExecutionResult};
 use crate::blueprint_storage::{drop_blueprint, read_next_blueprint};
+use crate::configuration::ConfigurationMode;
 use crate::error::Error;
 use crate::indexable_storage::IndexableStorage;
 use crate::internal_storage::InternalRuntime;
@@ -56,6 +57,7 @@ pub enum ComputationResult {
 #[allow(clippy::too_many_arguments)]
 fn compute<Host: Runtime>(
     host: &mut Host,
+    is_sequencer_mode: bool,
     block_in_progress: &mut BlockInProgress,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
@@ -138,6 +140,11 @@ fn compute<Host: Runtime>(
                     "Estimated ticks after tx: {}",
                     block_in_progress.estimated_ticks
                 );
+                if is_sequencer_mode {
+                    // Sequencer doesn't allow invalid transactions, the blueprint
+                    // is reverted.
+                    anyhow::bail!("Transaction is invalid")
+                }
             }
         };
         is_first_transaction = false;
@@ -193,6 +200,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
 #[allow(clippy::too_many_arguments)]
 fn compute_bip<Host: KernelRuntime>(
     host: &mut Host,
+    is_sequencer_mode: bool,
     mut block_in_progress: BlockInProgress,
     current_constants: &mut BlockConstants,
     current_block_number: &mut U256,
@@ -206,6 +214,7 @@ fn compute_bip<Host: KernelRuntime>(
 ) -> anyhow::Result<ComputationResult> {
     let result = compute(
         host,
+        is_sequencer_mode,
         &mut block_in_progress,
         current_constants,
         precompiles,
@@ -281,6 +290,14 @@ pub fn produce<Host: Runtime>(
     block_fees: BlockFees,
     config: &mut Configuration,
 ) -> Result<ComputationResult, anyhow::Error> {
+    let is_sequencer_mode = matches!(
+        &config.mode,
+        ConfigurationMode::Sequencer {
+            delayed_bridge: _,
+            delayed_inbox: _,
+            sequencer: _
+        }
+    );
     let kernel_upgrade = upgrade::read_kernel_upgrade(host)?;
 
     let (mut current_constants, mut current_block_number, mut current_block_parent_hash) =
@@ -323,6 +340,7 @@ pub fn produce<Host: Runtime>(
             let processed_blueprint = block_in_progress.number;
             match compute_bip(
                 &mut safe_host,
+                is_sequencer_mode,
                 block_in_progress,
                 &mut current_constants,
                 &mut current_block_number,
@@ -366,6 +384,7 @@ pub fn produce<Host: Runtime>(
 
         match compute_bip(
             &mut safe_host,
+            is_sequencer_mode,
             block_in_progress,
             &mut current_constants,
             &mut current_block_number,
