@@ -21,8 +21,14 @@ pub trait Layout {
     /// Representation of the allocated regions in the state backend
     type Allocated<B: super::Manager>;
 
+    /// Representation of the allocated regions in the state backend
+    type AllocatedRO<B: super::ManagerRO>;
+
     /// Allocate regions in the given state backend.
     fn allocate<B: super::Manager>(backend: &mut B, placed: Self::Placed) -> Self::Allocated<B>;
+
+    /// Allocate regions in the given state backend.
+    fn allocate_ro<B: super::ManagerRO>(backend: &B, placed: Self::Placed) -> Self::AllocatedRO<B>;
 }
 
 /// `L::Placed`
@@ -30,6 +36,8 @@ pub type PlacedOf<L> = <L as Layout>::Placed;
 
 /// `L::Allocated`
 pub type AllocatedOf<L, M> = <L as Layout>::Allocated<M>;
+
+pub type AllocatedOfRO<L, M> = <L as Layout>::AllocatedRO<M>;
 
 /// Layout for a single value
 #[repr(transparent)]
@@ -44,10 +52,16 @@ impl<T: super::Elem> Layout for Atom<T> {
         alloc.alloc()
     }
 
-    type Allocated<B: super::Manager> = super::Cell<T, B>;
+    type Allocated<B: super::Manager> = super::Cell<T, B, B::Region<T, 1>>;
 
     fn allocate<B: super::Manager>(backend: &mut B, placed: Self::Placed) -> Self::Allocated<B> {
         backend.allocate_cell(placed)
+    }
+
+    type AllocatedRO<B: super::ManagerRO> = super::Cell<T, B, B::RegionRO<T, 1>>;
+
+    fn allocate_ro<B: super::ManagerRO>(backend: &B, placed: Self::Placed) -> Self::AllocatedRO<B> {
+        backend.allocate_cell_ro(placed)
     }
 }
 
@@ -68,6 +82,12 @@ impl<T: super::Elem, const LEN: usize> Layout for Array<T, LEN> {
 
     fn allocate<B: super::Manager>(backend: &mut B, placed: Self::Placed) -> Self::Allocated<B> {
         backend.allocate_region(placed)
+    }
+
+    type AllocatedRO<B: super::ManagerRO> = B::RegionRO<T, LEN>;
+
+    fn allocate_ro<B: super::ManagerRO>(backend: &B, placed: Self::Placed) -> Self::AllocatedRO<B> {
+        backend.allocate_region_ro(placed)
     }
 }
 
@@ -91,6 +111,19 @@ where
         (
             A::allocate(backend, placed.0),
             B::allocate(backend, placed.1),
+        )
+    }
+
+    type AllocatedRO<Back: super::ManagerRO> =
+        (A::AllocatedRO<Back>, B::AllocatedRO<Back>);
+
+    fn allocate_ro<Back: super::ManagerRO>(
+        backend: &Back,
+        placed: Self::Placed,
+    ) -> Self::AllocatedRO<Back> {
+        (
+            A::allocate_ro(backend, placed.0),
+            B::allocate_ro(backend, placed.1),
         )
     }
 }
@@ -122,6 +155,20 @@ where
             A::allocate(backend, placed.0),
             B::allocate(backend, placed.1),
             C::allocate(backend, placed.2),
+        )
+    }
+
+    type AllocatedRO<Back: super::ManagerRO> =
+        (A::AllocatedRO<Back>, B::AllocatedRO<Back>, C::AllocatedRO<Back>);
+
+    fn allocate_ro<Back: super::ManagerRO>(
+        backend: &Back,
+        placed: Self::Placed,
+    ) -> Self::AllocatedRO<Back> {
+        (
+            A::allocate_ro(backend, placed.0),
+            B::allocate_ro(backend, placed.1),
+            C::allocate_ro(backend, placed.2),
         )
     }
 }
@@ -160,6 +207,21 @@ where
             B::allocate(backend, placed.1),
             C::allocate(backend, placed.2),
             D::allocate(backend, placed.3),
+        )
+    }
+
+    type AllocatedRO<Back: super::ManagerRO> =
+        (A::AllocatedRO<Back>, B::AllocatedRO<Back>, C::AllocatedRO<Back>, D::AllocatedRO<Back>);
+
+    fn allocate_ro<Back: super::ManagerRO>(
+        backend: &Back,
+        placed: Self::Placed,
+    ) -> Self::AllocatedRO<Back> {
+        (
+            A::allocate_ro(backend, placed.0),
+            B::allocate_ro(backend, placed.1),
+            C::allocate_ro(backend, placed.2),
+            D::allocate_ro(backend, placed.3),
         )
     }
 }
@@ -204,6 +266,22 @@ where
             E::allocate(backend, placed.4),
         )
     }
+
+    type AllocatedRO<Back: super::ManagerRO> =
+        (A::AllocatedRO<Back>, B::AllocatedRO<Back>, C::AllocatedRO<Back>, D::AllocatedRO<Back>, E::AllocatedRO<Back>);
+
+    fn allocate_ro<Back: super::ManagerRO>(
+        backend: &Back,
+        placed: Self::Placed,
+    ) -> Self::AllocatedRO<Back> {
+        (
+            A::allocate_ro(backend, placed.0),
+            B::allocate_ro(backend, placed.1),
+            C::allocate_ro(backend, placed.2),
+            D::allocate_ro(backend, placed.3),
+            E::allocate_ro(backend, placed.4),
+        )
+    }
 }
 
 impl<T, const LEN: usize> Layout for [T; LEN]
@@ -220,5 +298,11 @@ where
 
     fn allocate<B: super::Manager>(backend: &mut B, placed: Self::Placed) -> Self::Allocated<B> {
         placed.map(|placed| T::allocate(backend, placed))
+    }
+
+    type AllocatedRO<B: super::ManagerRO> = [T::AllocatedRO<B>; LEN];
+
+    fn allocate_ro<B: super::ManagerRO>(backend: &B, placed: Self::Placed) -> Self::AllocatedRO<B> {
+        placed.map(|placed| T::allocate_ro(backend, placed))
     }
 }

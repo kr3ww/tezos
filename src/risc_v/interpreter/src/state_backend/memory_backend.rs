@@ -71,7 +71,8 @@ impl<T> Clone for InMemoryBackend<T> {
 }
 
 impl<L: Layout> backend::BackendManagement for InMemoryBackend<L> {
-    type Manager<'backend> = SliceManager<'backend>;
+    type Manager<'backend> = SliceManager<&'backend mut [u8]>;
+    type ManagerRO<'backend> = SliceManager<&'backend [u8]>;
 }
 
 impl<L: Layout> backend::Backend for InMemoryBackend<L> {
@@ -83,6 +84,14 @@ impl<L: Layout> backend::Backend for InMemoryBackend<L> {
     ) -> backend::AllocatedOf<Self::Layout, Self::Manager<'_>> {
         let mut manager = SliceManager::new(self.borrow_mut());
         L::allocate(&mut manager, placed)
+    }
+
+    fn allocate_ro(
+        &self,
+        placed: backend::PlacedOf<Self::Layout>,
+    ) -> backend::AllocatedOfRO<Self::Layout, Self::ManagerRO<'_>> {
+        let manager = SliceManager::new_ro(self.borrow());
+        L::allocate_ro(&manager, placed)
     }
 
     fn read(&self, index: usize, buffer: &mut [u8]) {
@@ -99,12 +108,12 @@ impl<L: Layout> backend::Backend for InMemoryBackend<L> {
 }
 
 /// Manager for in-memory backing storage
-pub struct SliceManager<'backend> {
+pub struct SliceManager<L> {
     backing_storage: usize,
-    _lifetime: PhantomData<&'backend mut [u8]>,
+    _lifetime: PhantomData<L>,
 }
 
-impl<'backend> SliceManager<'backend> {
+impl<'backend> SliceManager<&'backend mut [u8]> {
     /// Manage the given slice.
     pub fn new(backing_storage: &'backend mut [u8]) -> Self {
         Self {
@@ -114,7 +123,17 @@ impl<'backend> SliceManager<'backend> {
     }
 }
 
-impl<'backend> backend::Manager for SliceManager<'backend> {
+impl<'backend> SliceManager<&'backend [u8]> {
+    /// Manage the given slice.
+    pub fn new_ro(backing_storage: &'backend [u8]) -> Self {
+        Self {
+            backing_storage: backing_storage.as_ptr() as usize,
+            _lifetime: PhantomData,
+        }
+    }
+}
+
+impl<'backend> backend::Manager for SliceManager<&'backend mut [u8]> {
     type Region<E: backend::Elem, const LEN: usize> = &'backend mut [E; LEN];
 
     fn allocate_region<E: backend::Elem, const LEN: usize>(
@@ -134,6 +153,52 @@ impl<'backend> backend::Manager for SliceManager<'backend> {
         loc: backend::Location<[u8; LEN]>,
     ) -> Self::DynRegion<LEN> {
         self.allocate_region::<u8, LEN>(loc)
+    }
+}
+
+impl<'backend> backend::ManagerRO for SliceManager<&'backend mut [u8]> {
+    type RegionRO<E: backend::Elem, const LEN: usize> = &'backend [E; LEN];
+
+    fn allocate_region_ro<E: backend::Elem, const LEN: usize>(
+        &self,
+        loc: backend::Location<[E; LEN]>,
+    ) -> Self::RegionRO<E, LEN> {
+        unsafe {
+            let ptr = self.backing_storage + loc.offset();
+            &*(ptr as *const [E; LEN])
+        }
+    }
+
+    type DynRegionRO<const LEN: usize> = &'backend [u8; LEN];
+
+    fn allocate_dyn_region_ro<const LEN: usize>(
+        &self,
+        loc: backend::Location<[u8; LEN]>,
+    ) -> Self::DynRegionRO<LEN> {
+        self.allocate_region_ro::<u8, LEN>(loc)
+    }
+}
+
+impl<'backend> backend::ManagerRO for SliceManager<&'backend [u8]> {
+    type RegionRO<E: backend::Elem, const LEN: usize> = &'backend [E; LEN];
+
+    fn allocate_region_ro<E: backend::Elem, const LEN: usize>(
+        &self,
+        loc: backend::Location<[E; LEN]>,
+    ) -> Self::RegionRO<E, LEN> {
+        unsafe {
+            let ptr = self.backing_storage + loc.offset();
+            &*(ptr as *const [E; LEN])
+        }
+    }
+
+    type DynRegionRO<const LEN: usize> = &'backend [u8; LEN];
+
+    fn allocate_dyn_region_ro<const LEN: usize>(
+        &self,
+        loc: backend::Location<[u8; LEN]>,
+    ) -> Self::DynRegionRO<LEN> {
+        self.allocate_region_ro::<u8, LEN>(loc)
     }
 }
 

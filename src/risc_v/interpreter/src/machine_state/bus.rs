@@ -76,7 +76,7 @@ pub type BusLayout<ML> = (devices::DevicesLayout, ML);
 /// Bus connects to the main memory and other devices.
 pub struct Bus<ML: main_memory::MainMemoryLayout, M: backend::Manager> {
     devices: devices::Devices<M>,
-    memory: main_memory::MainMemory<ML, M>,
+    memory: main_memory::MainMemory<ML, M, ML::Data<M>>,
 }
 
 impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> Bus<ML, M> {
@@ -106,7 +106,7 @@ where
     ML: main_memory::MainMemoryLayout,
     M: backend::Manager,
     devices::Devices<M>: Addressable<E>,
-    main_memory::MainMemory<ML, M>: Addressable<E>,
+    main_memory::MainMemory<ML, M, ML::Data<M>>: Addressable<E>,
 {
     #[inline(always)]
     fn read(&self, addr: Address) -> Result<E, OutOfBounds> {

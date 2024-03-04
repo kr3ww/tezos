@@ -15,7 +15,7 @@ use crate::{
         },
         hart_state::HartState,
         mode::Mode,
-        registers::{XRegister, XRegisters},
+        registers::{XRegister, XRegisters, XValue},
         MachineState,
     },
     parser::instruction::FenceSet,
@@ -23,7 +23,7 @@ use crate::{
     traps::Exception,
 };
 
-impl<M> XRegisters<M>
+impl<M> XRegisters<M, M::Region<XValue, 31>>
 where
     M: backend::Manager,
 {

@@ -6,7 +6,7 @@
 // specification.
 #![allow(non_upper_case_globals)]
 
-use crate::machine_state::backend::{self, Region};
+use crate::machine_state::backend::{self, Region, RegionRO};
 
 /// Integer register index
 #[allow(non_camel_case_types)] // To make names consistent with specification
@@ -139,39 +139,42 @@ impl XRegister {
 pub type XValue = u64;
 
 /// Integer registers
-pub struct XRegisters<M: backend::Manager> {
-    registers: M::Region<XValue, 31>,
+pub struct XRegisters<M: backend::ManagerRO, R: RegionRO> {
+    // registers: M::RegionRO<XValue, 31>,
+    registers: R,
+    _m: std::marker::PhantomData<M>
 }
 
-impl<M: backend::Manager> XRegisters<M> {
+impl<M: backend::ManagerRO, R: RegionRO<Elem = XValue>> XRegisters<M, R> {
     /// Read an integer from the registers.
     #[inline]
-    pub fn read(&self, reg: XRegister) -> XValue {
+    pub fn read(&self, reg: XRegister) -> XValue
+ {
         if reg.is_zero() {
             return 0;
         }
 
         self.registers.read(reg as usize)
     }
+}
 
+impl<M: backend::Manager> XRegisters<M, M::Region<XValue, 31>>
+where
+ {
     /// Write an integer to the registers.
     #[inline]
     pub fn write(&mut self, reg: XRegister, val: XValue) {
+        self.read(reg);
         if reg.is_zero() {
             return;
         }
 
         self.registers.write(reg as usize, val)
     }
-}
 
-/// Layout for [XRegisters]
-pub type XRegistersLayout = backend::Array<XValue, 31>;
-
-impl<M: backend::Manager> XRegisters<M> {
     /// Bind the integer register state to the given allocated space.
     pub fn bind(space: backend::AllocatedOf<XRegistersLayout, M>) -> Self {
-        XRegisters { registers: space }
+        XRegisters { registers: space, _m: std::marker::PhantomData }
     }
 
     /// Reset the integer registers.
@@ -179,6 +182,16 @@ impl<M: backend::Manager> XRegisters<M> {
         for i in 0..31 {
             self.registers.write(i, XValue::default());
         }
+    }
+}
+
+/// Layout for [XRegisters]
+pub type XRegistersLayout = backend::Array<XValue, 31>;
+
+impl<M: backend::ManagerRO> XRegisters<M, M::RegionRO<XValue, 31>> {
+    /// Bind the integer register state to the given allocated space.
+    pub fn bind_ro(space: backend::AllocatedOfRO<XRegistersLayout, M>) -> Self {
+        XRegisters { registers: space, _m: std::marker::PhantomData }
     }
 }
 

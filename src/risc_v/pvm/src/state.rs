@@ -15,7 +15,7 @@ use risc_v_interpreter::{
 type MemorySize = machine_state::bus::main_memory::M1G;
 
 /// PVM state layout
-type PvmLayout = (
+pub type PvmLayout = (
     state_backend::Atom<u64>,
     machine_state::MachineStateLayout<MemorySize>,
 );
@@ -25,7 +25,7 @@ const INITIAL_VERSION: u64 = 0;
 
 /// Proof-generating virtual machine
 pub struct Pvm<M: state_backend::Manager> {
-    version: state_backend::Cell<u64, M>,
+    version: state_backend::Cell<u64, M, M::Region<u64, 1>>,
     machine_state: machine_state::MachineState<MemorySize, M>,
 }
 
@@ -38,6 +38,16 @@ impl<M: state_backend::Manager> Pvm<M> {
         Self {
             version: space.0,
             machine_state: machine_state::MachineState::bind(space.1),
+        }
+    }
+
+    pub fn bind_ro(space: state_backend::AllocatedOfRO<PvmLayout, M>) -> Self {
+        // Ensure we're binding a version we can deal with
+        assert_eq!(space.0.read(), INITIAL_VERSION);
+
+        Self {
+            version: space.0,
+            machine_state: machine_state::MachineState::bind_ro(space.1),
         }
     }
 

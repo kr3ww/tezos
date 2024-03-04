@@ -9,14 +9,14 @@
 use crate::{
     machine_state::{
         bus::{main_memory::MainMemoryLayout, Addressable, OutOfBounds},
-        registers::{XRegister, XRegisters},
+        registers::{XRegister, XRegisters, XValue},
         MachineState,
     },
     state_backend as backend,
     traps::Exception,
 };
 
-impl<M> XRegisters<M>
+impl<M> XRegisters<M, M::Region<XValue, 31>>
 where
     M: backend::Manager,
 {

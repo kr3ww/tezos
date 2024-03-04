@@ -6,7 +6,7 @@ use crate::{
 /// RISC-V hart state
 pub struct HartState<M: backend::Manager> {
     /// Integer registers
-    pub xregisters: registers::XRegisters<M>,
+    pub xregisters: registers::XRegisters<M, M::RegionRO<registers::XValue, 31>>,
 
     /// Floating-point number registers
     pub fregisters: registers::FRegisters<M>,
@@ -18,7 +18,7 @@ pub struct HartState<M: backend::Manager> {
     pub mode: mode::ModeCell<M>,
 
     /// Program counter
-    pub pc: Cell<Address, M>,
+    pub pc: Cell<Address, M, M::Region<Address, 1>>,
 }
 
 /// Layout of [HartState]
