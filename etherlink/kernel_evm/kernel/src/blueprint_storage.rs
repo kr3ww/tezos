@@ -230,9 +230,16 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     delayed_inbox: &mut DelayedInbox,
 ) -> anyhow::Result<BlueprintValidity> {
     // Decode
-    match rlp::decode(bytes) {
+    match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
         Err(e) => Ok(BlueprintValidity::DecoderError(e)),
         Ok(blueprint_with_hashes) => {
+            if blueprint_with_hashes.blueprint.block_hash.is_none() {
+                log!(
+                    host,
+                    Info,
+                    "The blueprint without announced block hash is permitted for now. It will soon become an error."
+                );
+            }
             // Validate parent hash
             if !valid_parent_hash(host, &blueprint_with_hashes) {
                 Ok(BlueprintValidity::InvalidParentHash)

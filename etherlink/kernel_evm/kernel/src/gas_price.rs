@@ -218,6 +218,7 @@ mod test {
 
         let bip = BlockInProgress::new_with_ticks(
             U256::zero(),
+            None,
             Default::default(),
             U256::zero(),
             VecDeque::new(),
