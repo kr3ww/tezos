@@ -237,3 +237,6 @@ Internal
   ``adaptive_issuance_activation_delay``, ``tolerated_inactivity_period``,
   ``consensus_key_activation_delay``, ``slashable_deposits_period`` (MR
   :gl:`!11188`, :gl:`!11280`, :gl:`!11279`, :gl:`!11629`)
+
+- Internal representation of percentages are converted on the fly from their
+  Oxford representation to their new one. (MR :gl:`!12152`)
