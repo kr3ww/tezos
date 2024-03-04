@@ -35,6 +35,7 @@ pub fn fetch_inbox_blueprints<Host: Runtime>(
         let timestamp = current_timestamp(host);
         let blueprint = Blueprint {
             transactions,
+            block_hash: None,
             timestamp,
         };
         // Store the blueprint.
@@ -63,6 +64,7 @@ fn fetch_delayed_transactions<Host: Runtime>(
         // Create a new blueprint with the timed out transactions
         let blueprint = Blueprint {
             transactions: timed_out,
+            block_hash: None,
             timestamp,
         };
         // Store the blueprint.

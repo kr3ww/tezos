@@ -219,6 +219,7 @@ fn fetch_delayed_txs<Host: Runtime>(
     delayed_txs.extend(blueprint_with_hashes.blueprint.transactions);
     Ok(BlueprintValidity::Valid(Blueprint {
         transactions: delayed_txs,
+        block_hash: None,
         timestamp: blueprint_with_hashes.blueprint.timestamp,
     }))
 }
@@ -366,6 +367,7 @@ mod tests {
         // Create empty blueprint with an invalid delayed hash
         let empty_blueprint = Blueprint {
             timestamp: Timestamp::from(42),
+            block_hash: None,
             transactions: vec![],
         };
         let dummy_tx_hash = Hash([0u8; TRANSACTION_HASH_SIZE]);

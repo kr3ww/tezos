@@ -28,6 +28,7 @@ impl Encodable for BlueprintWithDelayedHashes {
             blueprint:
                 Blueprint {
                     transactions,
+                    block_hash: _,
                     timestamp,
                 },
         } = self;
@@ -62,6 +63,7 @@ impl Decodable for BlueprintWithDelayedHashes {
             parent_hash,
             blueprint: Blueprint {
                 transactions,
+                block_hash: None,
                 timestamp,
             },
         })
@@ -195,6 +197,7 @@ mod tests {
         let timestamp = Timestamp::from(42);
         let blueprint = Blueprint {
             timestamp,
+            block_hash: None,
             transactions,
         };
         let chunk = rlp::Encodable::rlp_bytes(&blueprint);

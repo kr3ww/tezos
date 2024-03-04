@@ -359,6 +359,7 @@ mod tests {
     fn blueprint(transactions: Vec<Transaction>) -> Blueprint {
         Blueprint {
             transactions,
+            block_hash: None,
             timestamp: Timestamp::from(0i64),
         }
     }

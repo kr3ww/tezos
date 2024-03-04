@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::inbox::Transaction;
+use primitive_types::H256;
 use rlp::{Decodable, DecoderError, Encodable};
 use tezos_ethereum::rlp_helpers::{self, append_timestamp, decode_timestamp};
 
@@ -15,6 +16,9 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 #[derive(PartialEq, Debug, Clone)]
 pub struct Blueprint {
     pub transactions: Vec<Transaction>,
+    pub block_hash: Option<H256>,
+    /// If the block was executed in advance, i.e. by the sequencer, it provides
+    /// the expected block hash.
     pub timestamp: Timestamp,
 }
 
@@ -42,6 +46,7 @@ impl Decodable for Blueprint {
 
         Ok(Blueprint {
             transactions,
+            block_hash: None,
             timestamp,
         })
     }
@@ -89,6 +94,7 @@ mod tests {
     fn test_encode_blueprint() {
         let proposal = Blueprint {
             transactions: vec![dummy_transaction(0), dummy_transaction(1)],
+            block_hash: None,
             timestamp: Timestamp::from(0i64),
         };
         let encoded = proposal.rlp_bytes();
