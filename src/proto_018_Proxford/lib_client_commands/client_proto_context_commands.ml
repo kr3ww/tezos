@@ -580,9 +580,7 @@ let commands_ro () =
          type, and content."
       no_options
       (prefixes ["get"; "ticket"; "balance"; "for"]
-      @@ Destination_alias.destination_param
-           ~name:"src"
-           ~desc:"Source contract."
+      @@ Destination_alias.destination_param ~name:"src" ~desc:"Source address."
       @@ prefixes ["with"; "ticketer"]
       @@ Contract_alias.destination_param
            ~name:"ticketer"
