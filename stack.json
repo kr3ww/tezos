@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "65dd0d60557eb7dfac30c47039ff4abf21ace9c2",
-  "head": "dea8b96555f9a5c45f12ca841716b15e83458809",
+  "prev": "bf5ba28e2c4b7d186cac536f47f9ab0fd4aebd53",
+  "head": "bed476642a9476dc968f18c30b10796a46447bb1",
   "applied": [
-    "ocli-rollup-ticket-balance",
-    "refresh-temp"
+    "ocli-rollup-ticket-balance"
   ],
   "unapplied": [
     "eth-bip-ticks",
@@ -67,10 +66,7 @@
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
     "ocli-rollup-ticket-balance": {
-      "oid": "bf6aeab1e170b48022615a2fb18f74bf105a0606"
-    },
-    "refresh-temp": {
-      "oid": "dea8b96555f9a5c45f12ca841716b15e83458809"
+      "oid": "bed476642a9476dc968f18c30b10796a46447bb1"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
