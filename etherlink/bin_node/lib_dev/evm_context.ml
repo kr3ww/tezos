@@ -255,3 +255,11 @@ let last_produced_blueprint (ctxt : t) =
   | Some blueprint ->
       return Blueprint_types.{number = current; payload = blueprint}
   | None -> failwith "Could not fetch the last produced blueprint"
+
+let modify_head ctxt ~path ~payload =
+  let open Lwt_result_syntax in
+  let*! evm_state = evm_state ctxt in
+  let*! evm_state = Evm_state.modify ~key:path ~value:payload evm_state in
+  let (Qty next) = ctxt.next_blueprint_number in
+  let* () = commit ~number:(Qty Z.(pred next)) ctxt evm_state in
+  return_unit

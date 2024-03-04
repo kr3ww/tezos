@@ -85,3 +85,7 @@ val apply_blueprint : t -> Blueprint_types.payload -> t tzresult Lwt.t
 (** Same as {!apply_blueprint}, but additionally publish the blueprint if it is
     correct. *)
 val apply_and_publish_blueprint : t -> Sequencer_blueprint.t -> t tzresult Lwt.t
+
+(** [modify_head ctxt ~path ~payload] writes [payload] at [path] and commits
+    the modified state. The commit overrides the value of the current head. *)
+val modify_head : t -> path:string -> payload:string -> unit tzresult Lwt.t

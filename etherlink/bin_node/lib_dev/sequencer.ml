@@ -79,34 +79,16 @@ end) : Services_backend_sig.Backend = struct
   end
 
   let inject_kernel_upgrade ~payload =
-    let open Lwt_result_syntax in
-    let*! evm_state = Evm_context.evm_state Ctxt.ctxt in
-    let*! evm_state =
-      Evm_state.modify
-        ~key:Durable_storage_path.kernel_upgrade
-        ~value:payload
-        evm_state
-    in
-    let (Qty next) = Ctxt.ctxt.next_blueprint_number in
-    let* () =
-      Evm_context.commit ~number:(Qty Z.(pred next)) Ctxt.ctxt evm_state
-    in
-    return_unit
+    Evm_context.modify_head
+      ~path:Durable_storage_path.kernel_upgrade
+      ~payload
+      Ctxt.ctxt
 
   let inject_sequencer_upgrade ~payload =
-    let open Lwt_result_syntax in
-    let*! evm_state = Evm_context.evm_state Ctxt.ctxt in
-    let*! evm_state =
-      Evm_state.modify
-        ~key:Durable_storage_path.sequencer_upgrade
-        ~value:payload
-        evm_state
-    in
-    let (Qty next) = Ctxt.ctxt.next_blueprint_number in
-    let* () =
-      Evm_context.commit ~number:(Qty Z.(pred next)) Ctxt.ctxt evm_state
-    in
-    return_unit
+    Evm_context.modify_head
+      ~path:Durable_storage_path.sequencer_upgrade
+      ~payload
+      Ctxt.ctxt
 end
 
 module Make (Ctxt : sig
