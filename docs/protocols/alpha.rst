@@ -98,7 +98,7 @@ Adaptive Issuance (ongoing)
   a strong incentive against potential consensus attacks. (MR
   :gl:`!11854`)
 
-- Activating adaptive issuance per-block vote (MR :gl:`!11935`)
+- Activating adaptive issuance per-block vote (MR :gl:`!11935`, :gl:`!12169`)
 
 - Adjust total supply tracked for AI (estimated in O) so that it matches the
   actual total supply. (MR :gl:`!11996`)
