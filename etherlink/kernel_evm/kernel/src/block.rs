@@ -5,9 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::apply::{
-    apply_transaction, ExecutionInfo, ExecutionResult, WITHDRAWAL_OUTBOX_QUEUE,
-};
+use crate::apply::{apply_transaction, ExecutionInfo, ExecutionResult};
 use crate::blueprint_storage::{drop_blueprint, read_next_blueprint};
 use crate::error::Error;
 use crate::indexable_storage::IndexableStorage;
@@ -28,8 +26,6 @@ use primitive_types::{H256, U256};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockFees;
 use tezos_evm_logging::{log, Level::*};
-use tezos_smart_rollup::outbox::OutboxQueue;
-use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::runtime::Runtime;
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
 
@@ -60,7 +56,6 @@ pub enum ComputationResult {
 #[allow(clippy::too_many_arguments)]
 fn compute<Host: Runtime>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress: &mut BlockInProgress,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
@@ -92,7 +87,6 @@ fn compute<Host: Runtime>(
         // ignored, i.e. invalid signature or nonce.
         match apply_transaction(
             host,
-            outbox_queue,
             block_constants,
             precompiles,
             &transaction,
@@ -199,7 +193,6 @@ fn next_bip_from_blueprints<Host: Runtime>(
 #[allow(clippy::too_many_arguments)]
 fn compute_bip<Host: KernelRuntime>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
     mut block_in_progress: BlockInProgress,
     current_constants: &mut BlockConstants,
     current_block_number: &mut U256,
@@ -213,7 +206,6 @@ fn compute_bip<Host: KernelRuntime>(
 ) -> anyhow::Result<ComputationResult> {
     let result = compute(
         host,
-        outbox_queue,
         &mut block_in_progress,
         current_constants,
         precompiles,
@@ -271,7 +263,6 @@ fn revert_block<Host: Runtime>(
 
 fn promote_block<Host: Runtime>(
     safe_host: &mut SafeStorage<&mut Host, &mut impl InternalRuntime>,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress: bool,
     number: U256,
 ) -> anyhow::Result<()> {
@@ -280,19 +271,6 @@ fn promote_block<Host: Runtime>(
     }
     safe_host.promote()?;
     drop_blueprint(safe_host.host, number)?;
-
-    let written = outbox_queue.flush_queue(safe_host.host);
-    // Log to Info only if we flushed messages.
-    let mut level = Debug;
-    if written > 0 {
-        level = Info;
-    }
-    log!(
-        safe_host,
-        level,
-        "Flushed outbox queue messages ({} flushed)",
-        written
-    );
 
     Ok(())
 }
@@ -336,7 +314,6 @@ pub fn produce<Host: Runtime>(
         host,
         internal: &mut internal_storage,
     };
-    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let precompiles = precompiles::precompile_set::<SafeStorage<&mut Host, _>>();
 
     // Check if there's a BIP in storage to resume its execution
@@ -346,7 +323,6 @@ pub fn produce<Host: Runtime>(
             let processed_blueprint = block_in_progress.number;
             match compute_bip(
                 &mut safe_host,
-                &outbox_queue,
                 block_in_progress,
                 &mut current_constants,
                 &mut current_block_number,
@@ -358,12 +334,9 @@ pub fn produce<Host: Runtime>(
                 &mut first_block_of_reboot,
                 &config.tezos_contracts.ticketer,
             ) {
-                Ok(ComputationResult::Finished) => promote_block(
-                    &mut safe_host,
-                    &outbox_queue,
-                    true,
-                    processed_blueprint,
-                )?,
+                Ok(ComputationResult::Finished) => {
+                    promote_block(&mut safe_host, true, processed_blueprint)?
+                }
                 Ok(ComputationResult::RebootNeeded) => {
                     // The computation still needs to reboot, we do nothing.
                     return Ok(ComputationResult::RebootNeeded);
@@ -393,7 +366,6 @@ pub fn produce<Host: Runtime>(
 
         match compute_bip(
             &mut safe_host,
-            &outbox_queue,
             block_in_progress,
             &mut current_constants,
             &mut current_block_number,
@@ -406,7 +378,7 @@ pub fn produce<Host: Runtime>(
             &config.tezos_contracts.ticketer,
         ) {
             Ok(ComputationResult::Finished) => {
-                promote_block(&mut safe_host, &outbox_queue, false, processed_blueprint)?
+                promote_block(&mut safe_host, false, processed_blueprint)?
             }
             Ok(ComputationResult::RebootNeeded) => {
                 // The computation will resume at next reboot, we leave the
@@ -1210,7 +1182,6 @@ mod tests {
         // act
         compute(
             &mut host,
-            &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
             &mut block_in_progress,
             &block_constants,
             &precompiles,

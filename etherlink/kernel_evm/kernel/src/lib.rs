@@ -5,6 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::apply::WITHDRAWAL_OUTBOX_QUEUE;
 use crate::configuration::{fetch_configuration, Configuration};
 use crate::error::Error;
 use crate::error::UpgradeProcessError::Fallback;
@@ -26,6 +27,7 @@ use storage::{
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockFees;
 use tezos_evm_logging::{log, Level::*};
+use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_entrypoint::kernel_entry;
@@ -209,7 +211,23 @@ pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
     // Start processing blueprints
     block::produce(host, chain_id, block_fees, &mut configuration)
         .map(|_| ())
-        .context("Failed during stage 2")
+        .context("Failed during stage 2")?;
+
+    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
+
+    let written = outbox_queue.flush_queue(host);
+    // Log to Info only if we flushed messages.
+    let mut level = Debug;
+    if written > 0 {
+        level = Info;
+    }
+    log!(
+        host,
+        level,
+        "Flushed outbox queue messages ({} flushed)",
+        written
+    );
+    Ok(())
 }
 
 pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
