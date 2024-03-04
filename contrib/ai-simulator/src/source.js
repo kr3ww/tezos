@@ -1,5 +1,6 @@
 import { total_frozen_stake_storage } from "./total_frozen_stake_storage";
 import { total_supply_storage } from "./total_supply_storage";
+import { total_delegated_storage } from "./total_delegated_storage";
 
 import bigInt from "big-integer";
 
@@ -14,11 +15,28 @@ const config = {
   blocks_per_cycle: 128,
   blocks_per_commitment: 16,
   ai_activation_cycle: 18,
-  get_total_supply: (c) => total_supply_storage[c],
-  get_total_frozen_stake: (c) => total_frozen_stake_storage[c],
   consensus_committee_size: 7000,
   consensus_threshold: 4667,
   max_bonus: bigInt(50_000_000_000_000),
+  base_total_issued_per_minute: 80_007_812,
+
+  // chain
+  get_total_supply: (c) => total_supply_storage[c],
+  get_total_frozen_stake: (c) => total_frozen_stake_storage[c],
+  get_total_delegated: (c) => total_delegated_storage[c],
+
+  // baker init
+  delegate_spendable_balance: 1_000_000_000,
+  delegate_third_party_delegated_balance: 10_000_000_000,
+  delegate_own_staked_balance: 3_000_000_000,
+  delegate_third_party_staked_balance: 9_000_000_000,
+
+  // delegate policy
+  delegate_policy: {
+    fee: 0.07, // between 0 and 1
+    edge_of_baking_over_staking: 0.15, // between 0 and 1
+    limit_of_staking_over_baking: 3, // between 0 and 5 by Oxford
+  },
 };
 
 const simulator = require("./adaptive")(config);
@@ -55,7 +73,7 @@ const new_cell_for = (parent, content, rounded = true) => {
   return el;
 };
 
-for (let cycle = 0; cycle <= 110; cycle++) {
+for (let cycle = 0; cycle < total_supply_storage.length; cycle++) {
   const new_row = document.createElement("tr");
   new_row.classList.add("hover:bg-gray-200");
 
@@ -75,6 +93,7 @@ for (let cycle = 0; cycle <= 110; cycle++) {
   simulator.compute_reward_coeff(cycle);
 
   new_cell(config.get_total_supply(cycle));
+  new_cell(config.get_total_delegated(cycle));
   new_cell(config.get_total_frozen_stake(cycle));
 
   new_cell(simulator.get_staked_ratio(cycle));
@@ -86,10 +105,57 @@ for (let cycle = 0; cycle <= 110; cycle++) {
 
   let coeff = simulator.get_coeff(cycle);
   new_cell(coeff);
-  new_cell(simulator.attestation_reward_per_slot(coeff));
-  new_cell(simulator.baking_reward_fixed_portion(coeff));
-  new_cell(simulator.baking_reward_bonus_per_slot(coeff));
-  new_cell(simulator.seed_nonce_revelation_tip(coeff));
-  new_cell(simulator.vdf_revelation_tip(coeff));
+
+  let attestation_reward_per_slot =
+    simulator.attestation_reward_per_slot(cycle);
+  let baking_reward_fixed_portion =
+    simulator.baking_reward_fixed_portion(cycle);
+  let baking_reward_bonus_per_slot =
+    simulator.baking_reward_bonus_per_slot(cycle);
+  let seed_nonce_revelation_tip = simulator.seed_nonce_revelation_tip(cycle);
+  let vdf_revelation_tip = simulator.vdf_revelation_tip(cycle);
+
+  new_cell(attestation_reward_per_slot);
+  new_cell(baking_reward_fixed_portion);
+  new_cell(baking_reward_bonus_per_slot);
+  new_cell(seed_nonce_revelation_tip);
+  new_cell(vdf_revelation_tip);
+
+  let total_rewards =
+    attestation_reward_per_slot +
+    baking_reward_fixed_portion +
+    baking_reward_bonus_per_slot +
+    seed_nonce_revelation_tip +
+    vdf_revelation_tip;
+
+  new_cell(total_rewards);
+
+  // delegate
+
+  simulator.compute_new_balances(cycle);
+
+  new_cell(config.delegate_policy.fee);
+  new_cell(config.delegate_policy.edge_of_baking_over_staking);
+  new_cell(config.delegate_policy.limit_of_staking_over_baking);
+
+  new_cell(simulator.get_delegate_spendable_balance(cycle));
+  new_cell(simulator.get_delegate_own_staked_balance(cycle));
+  new_cell(simulator.get_delegate_third_party_staked_balance(cycle));
+  new_cell(simulator.get_delegate_third_party_delegated_balance(cycle));
+
+  simulator.compute_delegate_baking_power(cycle);
+  new_cell(simulator.get_delegate_baking_power(cycle));
+
+  simulator.compute_rewards_ratio_for_delegating(cycle);
+  simulator.compute_rewards_ratio_for_staking(cycle);
+
+  new_cell(simulator.get_rewards_ratio_for_delegating(cycle));
+  new_cell(simulator.get_rewards_ratio_for_staking(cycle));
+
+  new_cell(simulator.get_total_estimated_rewards(cycle));
+
+  new_cell(simulator.get_estimated_rewards_for_delegating(cycle));
+  new_cell(simulator.get_estimated_rewards_for_staking(cycle));
+
   tableBody.appendChild(new_row);
 }
