@@ -74,6 +74,44 @@ let missing_blueprint =
     ~level:Error
     ("level", Data_encoding.n)
 
+let missing_publishable_blueprint =
+  declare_1
+    ~section
+    ~name:"publishable_blueprint_missing"
+    ~msg:
+      "Missing the publishable blueprint for level {level}, using the \
+       executable one instead"
+    ~level:Warning
+    ("level", Data_encoding.n)
+
+let rebasing_blueprint =
+  declare_1
+    ~section
+    ~name:"rebasing_blueprint"
+    ~msg:"Rebasing blueprint {level} from original branch"
+    ~level:Notice
+    ("level", Data_encoding.n)
+
+let dropping_delayed_transaction_during_rebase =
+  declare_2
+    ~section
+    ~name:"dropping_delayed_transaction_during_rebase"
+    ~msg:
+      "Dropping delayed transaction {hash} during rebase of blueprint {level}"
+    ~level:Warning
+    ("hash", Ethereum_types.hash_encoding)
+    ("level", Data_encoding.n)
+
+let including_delayed_transaction_during_rebase =
+  declare_2
+    ~section
+    ~name:"including_delayed_transaction_during_rebase"
+    ~msg:
+      "Including delayed transaction {hash} during rebase of blueprint {level}"
+    ~level:Warning
+    ("hash", Ethereum_types.hash_encoding)
+    ("level", Data_encoding.n)
+
 let publisher_is_ready () = emit publisher_ready ()
 
 let publisher_shutdown () = emit publisher_shutdown ()
@@ -89,3 +127,13 @@ let invalid_blueprint_produced level = emit invalid_blueprint level
 let catching_up min max = emit blueprint_catchup (min, max)
 
 let missing_blueprint level = emit missing_blueprint level
+
+let missing_publishable_blueprint n = emit missing_publishable_blueprint n
+
+let rebasing_blueprint n = emit rebasing_blueprint n
+
+let dropping_delayed_transaction_during_rebase hash level =
+  emit dropping_delayed_transaction_during_rebase (hash, level)
+
+let including_delayed_transaction_during_rebase hash level =
+  emit including_delayed_transaction_during_rebase (hash, level)

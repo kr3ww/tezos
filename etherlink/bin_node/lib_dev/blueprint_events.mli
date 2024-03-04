@@ -42,3 +42,13 @@ val missing_blueprint : Z.t -> unit Lwt.t
 (** [catching_up min max] advertizes that the sequencer is reinjecting
     blueprints from level [min] to [max] because the rollup node is lagging. *)
 val catching_up : Z.t -> Z.t -> unit Lwt.t
+
+val missing_publishable_blueprint : Z.t -> unit Lwt.t
+
+val rebasing_blueprint : Z.t -> unit Lwt.t
+
+val dropping_delayed_transaction_during_rebase :
+  Ethereum_types.hash -> Z.t -> unit Lwt.t
+
+val including_delayed_transaction_during_rebase :
+  Ethereum_types.hash -> Z.t -> unit Lwt.t
