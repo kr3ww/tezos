@@ -4365,6 +4365,192 @@ let test_attestation_through_p2p _protocol dal_parameters _cryptobox node client
   Log.info "Slot sucessfully attested" ;
   unit
 
+let test_republish_lost_shards _protocol dal_parameters _cryptobox node client
+    dal_bootstrap =
+  (* This is a variant of the previous test
+     (test_attestation_through_p2p) in which the attester DAL node
+     arrives after the initial publication of the shards.
+  *)
+  let index = 0 in
+  let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
+  let num_slots = dal_parameters.Dal.Parameters.number_of_slots in
+  let attestation_lag = dal_parameters.Dal.Parameters.attestation_lag in
+  let number_of_shards =
+    dal_parameters.Dal.Parameters.cryptobox.number_of_shards
+  in
+  let peers = [Dal_node.listen_addr dal_bootstrap] in
+  let peer_id dal_node = Dal_node.read_identity dal_node in
+  let bootstrap_peer_id = peer_id dal_bootstrap in
+
+  (* Check that the attestation threshold for this test is 100%. If
+     not, this means that we forgot to register the test with
+     ~attestation_threshold:100 *)
+  Check.((dal_parameters.Dal.Parameters.attestation_threshold = 100) int)
+    ~error_msg:"attestation_threshold value (%L) should be 100" ;
+  (* Check that the dal node passed as argument to this test function
+     is a running bootstrap DAL node. If not, this means that we
+     forgot to register the test with ~bootstrap_profile:true *)
+  let* () = check_profiles ~__LOC__ dal_bootstrap ~expected:Dal_RPC.Bootstrap in
+  Log.info "Bootstrap DAL node is running" ;
+
+  let producer = Dal_node.create ~name:"producer" ~node () in
+  let* () = Dal_node.init_config ~producer_profiles:[index] ~peers producer in
+  let* () = Dal_node.run ~wait_ready:true producer in
+  let producer_peer_id = peer_id producer in
+  let* () =
+    check_profiles
+      ~__LOC__
+      producer
+      ~expected:Dal_RPC.(Operator [Producer index])
+  in
+  Log.info "Slot producer DAL node is running" ;
+
+  let all_pkhs =
+    Account.Bootstrap.keys |> Array.to_list
+    |> List.map (fun account -> account.Account.public_key_hash)
+  in
+  let attester = Dal_node.create ~name:"attester" ~node () in
+  let* () = Dal_node.init_config ~attester_profiles:all_pkhs ~peers attester in
+
+  (* Do not launch the attester yet, first produce the slot and send
+     the shards to noone. *)
+  let source = Constant.bootstrap1 in
+  let slot_content = "content" in
+  let slot = Helpers.make_slot ~slot_size slot_content in
+  let* publication_level, commitment =
+    publish_store_and_wait_slot
+      node
+      client
+      producer
+      source
+      ~index
+      ~wait_slot:(fun _commitment -> unit)
+      ~number_of_extra_blocks_to_bake:2
+      slot
+  in
+
+  let* () = Dal_node.run ~wait_ready:true attester in
+  let attester_peer_id = peer_id attester in
+
+  (* The connections between attesters and the slot producer have no
+     reason to be grafted on other slot indices than the one the slot
+     producer is subscribed to, so we instruct
+     [check_events_with_topic] to skip all events but the one for
+     [index]. *)
+  let already_seen_slots =
+    Array.init num_slots (fun slot_index -> slot_index <> index)
+  in
+  (* Wait for a GRAFT message between the attester and the producer,
+     in any direction. *)
+  let check_graft pkh =
+    let graft_from_attester =
+      check_events_with_topic
+        ~event_with_topic:(Graft attester_peer_id)
+        producer
+        ~num_slots
+        ~already_seen_slots
+        pkh
+    in
+    let graft_from_producer =
+      check_events_with_topic
+        ~event_with_topic:(Graft producer_peer_id)
+        attester
+        ~num_slots
+        ~already_seen_slots
+        pkh
+    in
+    Lwt.pick [graft_from_attester; graft_from_producer]
+  in
+  let check_graft_promises = List.map check_graft all_pkhs in
+  Log.info "Waiting for grafting of the attester - producer connection" ;
+  let* () =
+    check_profiles
+      ~__LOC__
+      attester
+      ~expected:Dal_RPC.(Operator (List.map (fun pkh -> Attester pkh) all_pkhs))
+  in
+  (* We need to bake a block so that the L1 node notifies the
+     attester DAL node that some L1 block is final and it has DAL
+     attestation rights in it. *)
+  let* () = bake_for client in
+  let* () = Lwt.join check_graft_promises in
+  Log.info "Attester - producer connection grafted" ;
+
+  (* Attester should be connected to:
+     - the bootstrap DAL node on all the topics,
+     - the producer on all topics with slot_index=index *)
+  let* () =
+    let expected topic_pkh =
+      Seq.ints 0 |> Seq.take num_slots
+      |> Seq.map (fun topic_slot_index ->
+             ( {Dal_RPC.topic_slot_index; topic_pkh},
+               bootstrap_peer_id
+               :: (if topic_slot_index = index then [producer_peer_id] else [])
+             ))
+      |> List.of_seq
+    in
+    let expected = List.concat (List.map expected all_pkhs) in
+    check_topics_peers ~__LOC__ attester ~subscribed:true ~expected
+  in
+
+  (* The slot producer should be connected to:
+     - the attester and the bootstrap DAL node on all topics with slot_index=index,
+  *)
+  let* () =
+    let expected =
+      all_pkhs
+      |> List.map (fun topic_pkh ->
+             ( {Dal_RPC.topic_slot_index = index; topic_pkh},
+               [bootstrap_peer_id; attester_peer_id] ))
+    in
+    check_topics_peers ~__LOC__ producer ~subscribed:true ~expected
+  in
+
+  (* Resend the slot to the DAL node to force it to send the shards to
+     the attester. *)
+  let all_shard_indices =
+    Seq.ints 0 |> Seq.take number_of_shards |> List.of_seq
+  in
+  let wait_slot_promise =
+    Lwt.join
+    @@ List.map
+         (fun shard_index ->
+           wait_for_stored_slot ~shard_index attester commitment)
+         all_shard_indices
+  in
+  let attester_dal_node_endpoint = Dal_node.rpc_endpoint attester in
+  let* new_commitment, _proof =
+    Helpers.store_slot ~with_proof:true producer slot
+  in
+  assert (new_commitment = commitment) ;
+  let* () = wait_slot_promise in
+
+  let* () =
+    bake_until_processed
+      ~dal_node_endpoint:attester_dal_node_endpoint
+      ~level:(publication_level + attestation_lag)
+      client
+      [attester]
+  in
+
+  let* slot_headers =
+    Dal_RPC.(call attester @@ get_published_level_headers publication_level)
+  in
+  let expected_slot_header =
+    Dal_RPC.
+      {
+        slot_level = publication_level;
+        slot_index = index;
+        status = "attested";
+        commitment;
+      }
+  in
+  Check.([expected_slot_header] = slot_headers)
+    Dal.Check.slot_headers_typ
+    ~error_msg:"Expected slot headers %L (got %R)" ;
+  Log.info "Slot sucessfully attested" ;
+  unit
+
 module Tx_kernel_e2e = struct
   open Tezos_protocol_alpha.Protocol
   open Tezt_tx_kernel
@@ -5065,6 +5251,13 @@ let register ~protocols =
     ~bootstrap_profile:true
     "attestation through p2p"
     test_attestation_through_p2p
+    protocols ;
+  scenario_with_layer1_and_dal_nodes
+    ~tags:["republish"; "lost"; "shards"]
+    ~attestation_threshold:100
+    ~bootstrap_profile:true
+    "republish lost shards"
+    test_republish_lost_shards
     protocols ;
 
   (* Tests with all nodes *)
