@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "7a24041f83c1a04dd73e0a43b58eb25c3d38527f",
-  "head": "30aeb57e057e0a0f6fafb08c6a8e476a6d25e755",
+  "prev": "83761678857473a58c75dd47ddbf28ea1d86fb18",
+  "head": "bf6aeab1e170b48022615a2fb18f74bf105a0606",
   "applied": [
     "ocli-rollup-ticket-balance"
   ],
@@ -66,7 +66,7 @@
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
     "ocli-rollup-ticket-balance": {
-      "oid": "30aeb57e057e0a0f6fafb08c6a8e476a6d25e755"
+      "oid": "bf6aeab1e170b48022615a2fb18f74bf105a0606"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
