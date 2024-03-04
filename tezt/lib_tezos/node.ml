@@ -206,6 +206,14 @@ let wait node =
         (name node)
   | Running {process; _} -> Process.wait process
 
+let process node =
+  match node.status with
+  | Not_running ->
+      Test.fail
+        "node %s is not running, cannot wait for it to terminate"
+        (name node)
+  | Running {process; _} -> process
+
 let name node = node.name
 
 let net_port node = node.persistent_state.net_port

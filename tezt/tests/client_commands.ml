@@ -895,9 +895,58 @@ module Account_activation = struct
   let register protocols = test_activate_accounts protocols
 end
 
+module Monitor = struct
+  let heads =
+    Protocol.register_test
+      ~__FILE__
+      ~title:"Test monitor_operations heads leak"
+      ~tags:["monitor"; "heads"]
+    @@ fun protocol ->
+    (* Step 1 *)
+    (* initialize the node and the client *)
+    let* node, client = Client.init_with_protocol `Client ~protocol () in
+    (* Step 2 *)
+    (* test *)
+    let client_proc =
+      Process.spawn
+        (Uses.path Constant.octez_client)
+        ["-E"; Node.rpc_endpoint node; "test"; "monitor"; "20"]
+    in
+    let* () = Client.bake_for_and_wait client in
+    let* () = Lwt_unix.sleep 2. in
+    let* () = Client.bake_for_and_wait client in
+    let* () = Client.bake_for_and_wait client in
+    let* () = Client.bake_for_and_wait client in
+    Log.info "Client connections:" ;
+    let* client_conns =
+      Process.run_and_read_stdout
+        "lsof"
+        ["-i"; "-a"; "-p"; string_of_int @@ Process.pid client_proc]
+    in
+    let connections =
+      String.split_on_char '\n' client_conns
+      |> List.filter (fun s -> s =~ rex "ESTABLISHED")
+    in
+    Log.info "Node connections:" ;
+    let* () =
+      Process.run
+        "lsof"
+        ["-i"; "-a"; "-p"; string_of_int @@ Process.pid @@ Node.process node]
+    in
+    Process.terminate client_proc ;
+    if connections <> [] then
+      Test.fail
+        "%d connections still opened in client"
+        (List.length connections) ;
+    unit
+
+  let register protocols = heads protocols
+end
+
 let register ~protocols =
   Simulation.register protocols ;
   Transfer.register protocols ;
   Dry_run.register protocols ;
   Signatures.register protocols ;
-  Account_activation.register protocols
+  Account_activation.register protocols ;
+  Monitor.register protocols
