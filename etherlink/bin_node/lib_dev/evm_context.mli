@@ -82,9 +82,16 @@ val last_produced_blueprint : t -> Blueprint_types.t tzresult Lwt.t
     the expected block. *)
 val apply_blueprint : t -> Blueprint_types.payload -> t tzresult Lwt.t
 
-(** Same as {!apply_blueprint}, but additionally publish the blueprint if it is
-    correct. *)
-val apply_and_publish_blueprint : t -> Sequencer_blueprint.t -> t tzresult Lwt.t
+(** [apply_and_publish_blueprint ~cctxt ~sequencer_key ~smart_rollup_address ctxt
+    blueprint] signs and encode [blueprint] to execute it locally via
+    {!apply_blueprint}. *)
+val apply_and_publish_blueprint :
+  cctxt:Client_context.wallet ->
+  sequencer_key:Client_keys.sk_uri ->
+  smart_rollup_address:string ->
+  t ->
+  Sequencer_blueprint.t ->
+  t tzresult Lwt.t
 
 (** [modify_head ctxt ~path ~payload] writes [payload] at [path] and commits
     the modified state. The commit overrides the value of the current head. *)

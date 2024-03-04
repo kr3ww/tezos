@@ -951,16 +951,20 @@ let make_dev_messages ~kind ~smart_rollup_address data =
   let* messages =
     match kind with
     | `Blueprint (cctxt, sk_uri, timestamp, number, parent_hash) ->
-        let* Sequencer_blueprint.{to_publish; _} =
+        let blueprint =
           Sequencer_blueprint.create
-            ~cctxt
-            ~sequencer_key:sk_uri
             ~timestamp
-            ~smart_rollup_address
             ~number:(Ethereum_types.quantity_of_z number)
             ~parent_hash:(Ethereum_types.block_hash_of_string parent_hash)
             ~transactions
             ~delayed_transactions:[]
+        in
+        let* Sequencer_blueprint.{to_publish; _} =
+          Sequencer_blueprint.encode
+            ~cctxt
+            ~sequencer_key:sk_uri
+            ~smart_rollup_address
+            blueprint
         in
         return @@ List.map (fun (`External s) -> s) to_publish
     | `Transaction ->

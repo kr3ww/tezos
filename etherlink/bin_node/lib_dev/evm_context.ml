@@ -119,17 +119,22 @@ let apply_blueprint ctxt payload =
       let*! () = Blueprint_events.invalid_blueprint_produced next in
       tzfail (Cannot_apply_blueprint {local_state_level = Z.pred next})
 
-let apply_and_publish_blueprint (ctxt : t) (blueprint : Sequencer_blueprint.t) =
+let apply_and_publish_blueprint ~cctxt ~sequencer_key ~smart_rollup_address
+    (ctxt : t) (blueprint : Sequencer_blueprint.t) =
   let open Lwt_result_syntax in
   let (Qty level) = ctxt.next_blueprint_number in
-  let* ctxt = apply_blueprint ctxt blueprint.to_execute in
-  let* () =
-    Store.Publishable_blueprints.store
-      ctxt.store
-      (Qty level)
-      blueprint.to_publish
+  let* ({to_publish; to_execute} : Sequencer_blueprint.encoded) =
+    Sequencer_blueprint.encode
+      ~cctxt
+      ~sequencer_key
+      ~smart_rollup_address
+      blueprint
   in
-  let* () = Blueprints_publisher.publish level blueprint.to_publish in
+  let* ctxt = apply_blueprint ctxt to_execute in
+  let* () =
+    Store.Publishable_blueprints.store ctxt.store (Qty level) to_publish
+  in
+  let* () = Blueprints_publisher.publish level to_publish in
   return ctxt
 
 let init ?kernel_path ~data_dir ~preimages ~preimages_endpoint

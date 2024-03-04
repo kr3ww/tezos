@@ -51,12 +51,9 @@ end) : Services_backend_sig.Backend = struct
     let publish_messages ~timestamp ~smart_rollup_address ~messages =
       let open Lwt_result_syntax in
       (* Create the blueprint with the messages. *)
-      let* blueprint =
+      let blueprint =
         Sequencer_blueprint.create
-          ~sequencer_key:Ctxt.sequencer_key
-          ~cctxt:Ctxt.cctxt
           ~timestamp
-          ~smart_rollup_address
           ~transactions:messages.TxEncoder.raw
           ~delayed_transactions:messages.TxEncoder.delayed
           ~parent_hash:Ctxt.ctxt.current_block_hash
@@ -64,7 +61,12 @@ end) : Services_backend_sig.Backend = struct
       in
       (* Apply the blueprint *)
       let* _ctxt =
-        Evm_context.apply_and_publish_blueprint Ctxt.ctxt blueprint
+        Evm_context.apply_and_publish_blueprint
+          ~sequencer_key:Ctxt.sequencer_key
+          ~cctxt:Ctxt.cctxt
+          ~smart_rollup_address
+          Ctxt.ctxt
+          blueprint
       in
       return_unit
   end
@@ -244,18 +246,20 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
   let* ctxt =
     if not loaded then
       (* Create the first empty block. *)
-      let* genesis =
+      let genesis =
         Sequencer_blueprint.create
-          ~cctxt
-          ~sequencer_key:sequencer
           ~timestamp:genesis_timestamp
-          ~smart_rollup_address
           ~transactions:[]
           ~delayed_transactions:[]
           ~number:Ethereum_types.(Qty Z.zero)
           ~parent_hash:Ethereum_types.genesis_parent_hash
       in
-      Evm_context.apply_and_publish_blueprint ctxt genesis
+      Evm_context.apply_and_publish_blueprint
+        ~cctxt
+        ~sequencer_key:sequencer
+        ~smart_rollup_address
+        ctxt
+        genesis
     else return ctxt
   in
 
