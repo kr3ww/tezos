@@ -109,3 +109,5 @@ module Evm_events = struct
 
   let nth_event i = events ^ "/" ^ string_of_int i
 end
+
+let __internal_local_execution = "/evm/__internal_local_execution"

@@ -864,6 +864,17 @@ let observer_command =
       ()
   in
 
+  (* Tells the kernel the code is executed locally on the sequencer. *)
+  (* TODO: The modify isn't in `Evm_context.init` because we need at least
+     a block to exist to run `modify_head`. This call is useless (or even fails?)
+     if the observer is ran with no history. *)
+  let* () =
+    Evm_context.modify_head
+      ctxt
+      ~path:Durable_storage_path.__internal_local_execution
+      ~payload:""
+  in
+
   let observer_backend =
     (module Observer.Make (struct
       let ctxt = ctxt

@@ -85,3 +85,9 @@ module Evm_events : sig
   (** Path to the nth event of the kernel. *)
   val nth_event : int -> path
 end
+
+(**/**)
+
+(** [__internal_local_execution] is the path to the internal value denoting
+    whether the kernel is executed in local execution or not. *)
+val __internal_local_execution : string

@@ -9,6 +9,7 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_debug::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
+use tezos_smart_rollup_host::path::RefPath;
 
 pub enum ConfigurationMode {
     Proxy,
@@ -16,6 +17,7 @@ pub enum ConfigurationMode {
         delayed_bridge: ContractKt1Hash,
         delayed_inbox: Box<DelayedInbox>,
         sequencer: PublicKey,
+        local_execution: bool,
     },
 }
 
@@ -27,10 +29,11 @@ impl std::fmt::Display for ConfigurationMode {
                 delayed_bridge,
                 delayed_inbox: _, // Ignoring delayed_inbox
                 sequencer,
+                local_execution,
             } => write!(
                 f,
-                "Sequencer {{ delayed_bridge: {:?}, sequencer: {:?} }}",
-                delayed_bridge, sequencer
+                "Sequencer {{ delayed_bridge: {:?}, sequencer: {:?}, local_execution: {} }}",
+                delayed_bridge, sequencer, local_execution
             ),
         }
     }
@@ -124,12 +127,18 @@ fn fetch_tezos_contracts(host: &mut impl Runtime) -> TezosContracts {
     }
 }
 
+const LOCAL_EXECUTION: RefPath = RefPath::assert_from(b"/evm/__internal_local_execution");
+
+fn local_execution(host: &impl Runtime) -> bool {
+    matches!(host.store_read(&LOCAL_EXECUTION, 0, 0), Ok(_))
+}
+
 pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
     let tezos_contracts = fetch_tezos_contracts(host);
-
     let sequencer = sequencer(host).unwrap_or_default();
     match sequencer {
         Some(sequencer) => {
+            let local_execution = local_execution(host);
             let delayed_bridge = read_delayed_transaction_bridge(host)
                 // The sequencer must declare a delayed transaction bridge. This
                 // default value is only to facilitate the testing.
@@ -146,6 +155,7 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
                         delayed_bridge,
                         delayed_inbox: Box::new(delayed_inbox),
                         sequencer,
+                        local_execution,
                     },
                 },
                 Err(err) => {

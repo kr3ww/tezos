@@ -361,6 +361,7 @@ mod tests {
                 delayed_bridge,
                 delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
+                local_execution: false,
             },
         };
 

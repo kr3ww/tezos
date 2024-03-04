@@ -135,6 +135,7 @@ pub fn fetch<Host: Runtime>(
             delayed_bridge,
             delayed_inbox,
             sequencer,
+            local_execution: _,
         } => fetch_sequencer_blueprints(
             host,
             smart_rollup_address,

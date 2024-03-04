@@ -259,6 +259,14 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
     else return ctxt
   in
 
+  (* Tells the kernel the code is executed locally on the sequencer. *)
+  let* () =
+    Evm_context.modify_head
+      ctxt
+      ~path:Durable_storage_path.__internal_local_execution
+      ~payload:""
+  in
+
   let module Sequencer = Make (struct
     let ctxt = ctxt
 
