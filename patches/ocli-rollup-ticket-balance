@@ -1,0 +1,8 @@
+Bottom: afbb6579466ffc719a7492c78fa976a900257285
+Top:    afbb6579466ffc719a7492c78fa976a900257285
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-03-04 11:38:06 +0000
+
+Proto/client: retrieve ticket balances for smart rollups
+
+Currently, one can use the client command for retrieving the ticket balance of an implicit & originated account, but cannot retrieve the balance of a smart rollup address.

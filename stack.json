@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "414f8816b836bc2ec51f7600f77709a7a5971420",
-  "head": "28795b7730e674ad796e4c83a88175ca0ced87bc",
-  "applied": [],
+  "prev": "6c6f8133b33397c4036e2b66073fb703633d9138",
+  "head": "b124bee522c0b0525705e30895c70aca3025deb9",
+  "applied": [
+    "ocli-rollup-ticket-balance"
+  ],
   "unapplied": [
     "eth-bip-ticks",
     "eth-firehose-init",
@@ -62,6 +64,9 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
+    },
+    "ocli-rollup-ticket-balance": {
+      "oid": "b124bee522c0b0525705e30895c70aca3025deb9"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
