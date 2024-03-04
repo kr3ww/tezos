@@ -31,7 +31,7 @@ module Stages = struct
 
   let build = Stage.register "build"
 
-  let _test = Stage.register "test"
+  let test = Stage.register "test"
 
   let test_coverage = Stage.register "test_coverage"
 
@@ -183,12 +183,39 @@ module Images = struct
   let debian_bookworm =
     Image.register ~name:"debian_bookworm" ~image_path:"debian:bookworm"
 
+  let ubuntu_focal =
+    Image.register
+      ~name:"ubuntu_focal"
+      ~image_path:"public.ecr.aws/lts/ubuntu:20.04_stable"
+
+  let ubuntu_jammy =
+    Image.register
+      ~name:"ubuntu_jammy"
+      ~image_path:"public.ecr.aws/lts/ubuntu:22.04_stable"
+
+  let fedora_37 = Image.register ~name:"fedora_37" ~image_path:"fedora:37"
+
   let fedora_39 = Image.register ~name:"fedora_39" ~image_path:"fedora:39"
 
   let ci_release =
     Image.register
       ~name:"ci_release"
       ~image_path:"${CI_REGISTRY}/tezos/docker-images/ci-release:v1.1.0"
+
+  let opam_ubuntu_focal =
+    Image.register
+      ~name:"opam_ubuntu_focal"
+      ~image_path:"ocaml/opam:ubuntu-20.04"
+
+  let opam_ubuntu_mantic =
+    Image.register
+      ~name:"opam_ubuntu_mantic"
+      ~image_path:"ocaml/opam:ubuntu-23.10"
+
+  let opam_debian_bullseye =
+    Image.register
+      ~name:"opam_debian_bullseye"
+      ~image_path:"ocaml/opam:debian-11"
 end
 
 let before_script ?(take_ownership = false) ?(source_version = false)
@@ -1158,6 +1185,145 @@ let _job_build_kernels : tezos_job =
         {key = "kernels-sccache"; paths = ["_sccache"]};
       ]
   |> enable_kernels |> enable_sccache |> job_external
+
+type install_octez_distribution = Ubuntu_focal | Ubuntu_jammy | Fedora_37
+
+let image_of_distribution = function
+  | Ubuntu_focal -> Images.ubuntu_focal
+  | Ubuntu_jammy -> Images.ubuntu_jammy
+  | Fedora_37 -> Images.fedora_37
+
+(** The set of installation test jobs *)
+let _jobs_install_octez : tezos_job list =
+  let changeset_install_jobs =
+    ["docs/introduction/install*.sh"; "docs/introduction/compile*.sh"]
+  in
+  let install_octez_rules =
+    [
+      job_rule ~if_:Rules.schedule_extended_tests ~when_:Always ();
+      job_rule
+        ~if_:Rules.merge_request
+        ~changes:changeset_install_jobs
+        ~when_:On_success
+        ();
+      job_rule ~when_:Manual ~allow_failure:Yes ();
+    ]
+  in
+  let dependencies = Dependent [Optional job_trigger] in
+  let job_install_bin ~__POS__ ~name ?allow_failure ?(rc = false) distribution =
+    let distribution_string =
+      match distribution with
+      | Ubuntu_focal | Ubuntu_jammy -> "ubuntu"
+      | Fedora_37 -> "fedora"
+    in
+    let script =
+      sf "./docs/introduction/install-bin-%s.sh" distribution_string
+      ^ if rc then " rc" else ""
+    in
+    job
+      ?allow_failure
+      ~__POS__
+      ~name
+      ~image:(image_of_distribution distribution)
+      ~dependencies
+      ~rules:install_octez_rules
+      ~stage:Stages.test
+      [script]
+  in
+  let job_install_opam_focal ~__POS__ ~name ~image =
+    job
+      ~__POS__
+      ~name
+      ~image
+      ~dependencies
+      ~rules:
+        [
+          job_rule
+            ~if_:Rules.schedule_extended_tests
+            ~when_:Always
+            ~allow_failure:Yes
+            ();
+          (* temporarily disable until these jobs are optimized *)
+          job_rule ~when_:Manual ~allow_failure:Yes ();
+        ]
+      ~stage:Stages.test
+        (* The default behavior of opam is to use `nproc` to determine its level of
+           parallelism. This returns the number of CPU of the "host" CI runner
+           instead of the number of cores a single CI job can reasonably use. *)
+      ~variables:[("OPAMJOBS", "4")]
+      ["./docs/introduction/install-opam.sh"]
+  in
+  let job_compile_sources ~__POS__ ~name ~image ~project ~branch =
+    job
+      ~__POS__
+      ~name
+      ~image
+      ~dependencies
+      ~rules:install_octez_rules
+      ~stage:Stages.test
+      [sf "./docs/introduction/compile-sources.sh %s %s" project branch]
+  in
+  [
+    (* Test installing binary / binary RC distributions in all distributions *)
+    job_install_bin ~__POS__ ~name:"oc.install_bin_fedora_37" Fedora_37;
+    job_install_bin
+      ~__POS__
+      ~name:"oc.install_bin_rc_fedora_37"
+      ~rc:true
+      Fedora_37;
+    (* The Ubuntu jobs currently fail because the last rc packages can't be installed anymore.
+       See https://gitlab.com/tezos/tezos/-/issues/6902.
+       TODO: https://gitlab.com/tezos/tezos/-/issues/6915
+       This should be removed after the next release candidate. *)
+    job_install_bin
+      ~__POS__
+      ~name:"oc.install_bin_ubuntu_focal"
+      ~allow_failure:Yes
+      Ubuntu_focal;
+    job_install_bin
+      ~__POS__
+      ~name:"oc.install_bin_ubuntu_jammy"
+      ~allow_failure:Yes
+      Ubuntu_jammy;
+    job_install_bin
+      ~__POS__
+      ~name:"oc.install_bin_rc_ubuntu_focal"
+      ~allow_failure:Yes
+      ~rc:true
+      Ubuntu_focal;
+    job_install_bin
+      ~__POS__
+      ~name:"oc.install_bin_rc_ubuntu_jammy"
+      ~allow_failure:Yes
+      ~rc:true
+      Ubuntu_jammy;
+    (* Test installing through opam *)
+    job_install_opam_focal
+      ~__POS__
+      ~name:"oc.install_opam_focal"
+      ~image:Images.opam_ubuntu_focal;
+    (* Test compiling the [latest-release] branch on Bullseye *)
+    job_compile_sources
+      ~__POS__
+      ~name:"oc.compile_release_sources_bullseye"
+      ~image:Images.opam_debian_bullseye
+      ~project:"tezos/tezos"
+      ~branch:"latest-release";
+    (* Test compiling the [master] branch on Bullseye *)
+    job_compile_sources
+      ~__POS__
+      ~name:"oc.compile_sources_bullseye"
+      ~image:Images.opam_debian_bullseye
+      ~project:"${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos}"
+      ~branch:"${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}";
+    job_compile_sources
+      ~__POS__
+      ~name:"oc.compile_sources_mantic"
+      ~image:Images.opam_ubuntu_mantic
+      ~project:"${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos}"
+      ~branch:"${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}";
+  ]
+  |> jobs_external ~path:"test/install_octez.yml"
 
 (* Used on [before_merging] and [schedule_extended_tests].
 
