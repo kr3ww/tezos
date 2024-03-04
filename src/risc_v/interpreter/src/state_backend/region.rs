@@ -155,6 +155,46 @@ impl<E: Elem, T: Region<Elem = E>> Region for &mut T {
     }
 }
 
+impl<E: Elem, T: Region<Elem = E>> Region for &T {
+    type Elem = E;
+
+    const LEN: usize = T::LEN;
+
+    #[inline(always)]
+    fn read(&self, index: usize) -> E {
+        (self as &T).read(index)
+    }
+
+    #[inline(always)]
+    fn read_all(&self) -> Vec<E> {
+        (self as &T).read_all()
+    }
+
+    #[inline(always)]
+    fn read_some(&self, offset: usize, buffer: &mut [E]) {
+        (self as &T).read_some(offset, buffer)
+    }
+
+    #[inline(always)]
+    fn write<T: DerefMut<T>>(&mut self, index: usize, value: E) {
+        loop {}
+    }
+
+    #[inline(always)]
+    fn write_all(&mut self, value: &[E]) {
+        loop {}
+    }
+
+    #[inline(always)]
+    fn write_some(&mut self, index: usize, buffer: &[E]) {
+        loop {}
+    }
+
+    fn replace(&mut self, index: usize, value: E) -> E {
+        loop {}
+    }
+}
+
 /// Convenience wrapper for [`Manager::Region<E, 1>`]
 #[repr(transparent)]
 pub struct Cell<E: Elem, M: Manager + ?Sized> {
