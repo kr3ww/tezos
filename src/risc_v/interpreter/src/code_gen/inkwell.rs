@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use super::Instr;
 use crate::machine_state::{
     bus::Address,
     registers::{XRegister, XValue},
@@ -19,23 +20,23 @@ pub struct InkwellContext<'ctx> {
     program_counter: Address,
     context: &'ctx Context,
     int_registers: BTreeMap<XRegister, InkwellXValue<'ctx>>,
-    init_int_registers: BTreeMap<XRegister, IntValue<'ctx>>,
+    uninit_int_registers: BTreeMap<XRegister, IntValue<'ctx>>,
 }
 
 impl<'ctx> InkwellContext<'ctx> {
-    pub fn const_int(&self, value: XValue) -> InkwellXValue {
+    fn const_int(&self, value: XValue) -> InkwellXValue {
         InkwellXValue {
             ir_value: self.context.i64_type().const_int(value, false),
             value: Some(value),
         }
     }
 
-    pub fn read_int_register(&mut self, reg: XRegister) -> InkwellXValue<'ctx> {
+    fn read_int_register(&mut self, reg: XRegister) -> InkwellXValue<'ctx> {
         self.int_registers
             .entry(reg)
             .or_insert_with(|| {
                 let ir_value = self.context.i64_type().const_zero();
-                self.init_int_registers.insert(reg, ir_value);
+                self.uninit_int_registers.insert(reg, ir_value);
                 InkwellXValue {
                     ir_value,
                     value: None,
@@ -44,18 +45,43 @@ impl<'ctx> InkwellContext<'ctx> {
             .clone()
     }
 
-    pub fn write_int_register(&mut self, reg: XRegister, value: InkwellXValue<'ctx>) {
+    fn write_int_register(&mut self, reg: XRegister, value: InkwellXValue<'ctx>) {
         self.int_registers.insert(reg, value);
     }
 
-    pub fn init_int_register(&mut self, reg: XRegister, value: IntValue<'ctx>) -> bool {
-        self.init_int_registers
+    fn init_int_register(&mut self, reg: XRegister, value: IntValue<'ctx>) -> bool {
+        self.uninit_int_registers
             .remove(&reg)
             .map(|int_value| int_value.replace_all_uses_with(value))
             .is_some()
     }
 
-    pub fn pc(&self) -> Address {
-        self.program_counter
+    pub fn interp(&mut self, instr: Instr) {
+        match instr {
+            Instr::Branch {
+                pred,
+                lhs,
+                rhs,
+                offset,
+            } => todo!(),
+
+            Instr::Jump { link, dest } => todo!(),
+
+            Instr::JumpRel { link, dest, offset } => todo!(),
+
+            Instr::Add {
+                lhs,
+                rhs,
+                res,
+                next,
+            } => todo!(),
+
+            Instr::Sub {
+                lhs,
+                rhs,
+                res,
+                next,
+            } => todo!(),
+        }
     }
 }
