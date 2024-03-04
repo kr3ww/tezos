@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "f3fa0eaaef68298f0ad2d050b640683e1a4bb6d9",
-  "head": "9503f41772ac95c65b715aa5c5c2d136175b3ded",
-  "applied": [],
-  "unapplied": [
+  "prev": "e65ea3b1c10ea9651a6735396fdfb76389445d38",
+  "head": "672fe944feff52b844481b153b41840a9f042dba",
+  "applied": [
     "ocli-rollup-ticket-balance",
-    "ocli-rollup-ticket-balance-oxford",
+    "ocli-rollup-ticket-balance-oxford"
+  ],
+  "unapplied": [
     "eth-bip-ticks",
     "eth-firehose-init",
     "eth-firehose-config",
@@ -66,10 +67,10 @@
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
     "ocli-rollup-ticket-balance": {
-      "oid": "7a4a15ca3ceb04c4658b1225fc062e866de01118"
+      "oid": "2d066d1db09bb3a376d700467ebba1701d308cb3"
     },
     "ocli-rollup-ticket-balance-oxford": {
-      "oid": "fd75ce220454c11e749697cfd749d11d7dd4d1eb"
+      "oid": "672fe944feff52b844481b153b41840a9f042dba"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
