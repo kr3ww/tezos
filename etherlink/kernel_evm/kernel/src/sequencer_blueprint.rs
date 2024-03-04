@@ -28,11 +28,19 @@ impl Encodable for BlueprintWithDelayedHashes {
             blueprint:
                 Blueprint {
                     transactions,
-                    block_hash: _,
+                    block_hash,
                     timestamp,
                 },
         } = self;
-        stream.begin_list(4);
+        if block_hash.is_some() {
+            stream.begin_list(5);
+        } else {
+            stream.begin_list(4);
+        }
+        let stream = match block_hash {
+            Some(block_hash) => rlp_helpers::append_h256(stream, *block_hash),
+            None => stream,
+        };
         rlp_helpers::append_h256(stream, *parent_hash);
         stream.append_list(delayed_hashes);
         stream.append_list(transactions);
@@ -45,11 +53,22 @@ impl Decodable for BlueprintWithDelayedHashes {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 4 {
+        let item_count = decoder.item_count()?;
+        if item_count != 4 && item_count != 5 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
         let mut it = decoder.iter();
+
+        let block_hash = if item_count == 5 {
+            Some(rlp_helpers::decode_field_h256(
+                &rlp_helpers::next(&mut it)?,
+                "parent_hash",
+            )?)
+        } else {
+            None
+        };
+
         let parent_hash =
             rlp_helpers::decode_field_h256(&rlp_helpers::next(&mut it)?, "parent_hash")?;
         let delayed_hashes =
@@ -63,7 +82,7 @@ impl Decodable for BlueprintWithDelayedHashes {
             parent_hash,
             blueprint: Blueprint {
                 transactions,
-                block_hash: None,
+                block_hash,
                 timestamp,
             },
         })

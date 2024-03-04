@@ -951,7 +951,7 @@ let make_dev_messages ~kind ~smart_rollup_address data =
   let* messages =
     match kind with
     | `Blueprint (cctxt, sk_uri, timestamp, number, parent_hash) ->
-        let blueprint =
+        let blueprint_to_execute =
           Sequencer_blueprint.create
             ~timestamp
             ~number:(Ethereum_types.quantity_of_z number)
@@ -959,12 +959,18 @@ let make_dev_messages ~kind ~smart_rollup_address data =
             ~transactions
             ~delayed_transactions:[]
         in
-        let* Sequencer_blueprint.{to_publish; _} =
-          Sequencer_blueprint.encode
+        (* The block hash will be ignored during benchmarks. *)
+        let blueprint_to_publish =
+          Sequencer_blueprint.to_publish_from_to_execute
+            ~block_hash:(Ethereum_types.block_hash_of_string "todo")
+            blueprint_to_execute
+        in
+        let* to_publish =
+          Sequencer_blueprint.encode_to_publish
             ~cctxt
             ~sequencer_key:sk_uri
             ~smart_rollup_address
-            blueprint
+            blueprint_to_publish
         in
         return @@ List.map (fun (`External s) -> s) to_publish
     | `Transaction ->

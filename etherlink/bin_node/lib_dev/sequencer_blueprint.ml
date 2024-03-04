@@ -9,6 +9,7 @@ open Ethereum_types
 
 type to_publish = {
   number : quantity;
+  block_hash : block_hash;
   parent_hash : block_hash;
   delayed_hashes : hash list;
   transactions : string list;
@@ -21,13 +22,6 @@ type to_execute = {
   delayed_transactions : Delayed_transaction.t list;
   transactions : string list;
   timestamp : Time.Protocol.t;
-}
-
-type t = {to_publish : to_publish; to_execute : to_execute}
-
-type encoded = {
-  to_publish : Blueprint_types.payload;
-  to_execute : Blueprint_types.payload;
 }
 
 (* U256 *)
@@ -90,15 +84,8 @@ let encode_u16_le i =
   bytes
 
 let create ~timestamp ~number ~parent_hash ~delayed_transactions ~transactions :
-    t =
-  let to_execute : to_execute =
-    {number; parent_hash; delayed_transactions; transactions; timestamp}
-  in
-  let delayed_hashes = List.map Delayed_transaction.hash delayed_transactions in
-  let to_publish : to_publish =
-    {number; parent_hash; delayed_hashes; transactions; timestamp}
-  in
-  {to_publish; to_execute}
+    to_execute =
+  {number; parent_hash; delayed_transactions; transactions; timestamp}
 
 let message_from_chunk ~number ~cctxt ~sequencer_key ~smart_rollup_address
     nb_chunks chunk_index chunk =
@@ -127,9 +114,17 @@ let message_from_chunk ~number ~cctxt ~sequencer_key ~smart_rollup_address
   |> return
 
 let encode_to_publish : to_publish -> string list =
- fun {number = _; parent_hash; delayed_hashes; transactions; timestamp} ->
+ fun {
+       number = _;
+       block_hash;
+       parent_hash;
+       delayed_hashes;
+       transactions;
+       timestamp;
+     } ->
   let open Rlp in
   let timestamp = Value (Ethereum_types.timestamp_to_bytes timestamp) in
+  let block_hash = Value (block_hash_to_bytes block_hash |> Bytes.of_string) in
   let parent_hash =
     Value (block_hash_to_bytes parent_hash |> Bytes.of_string)
   in
@@ -148,7 +143,8 @@ let encode_to_publish : to_publish -> string list =
          transactions)
   in
   let to_publish =
-    List [parent_hash; delayed_hashes; messages; timestamp] |> encode
+    List [block_hash; parent_hash; delayed_hashes; messages; timestamp]
+    |> encode
   in
   match String.chunk_bytes max_chunk_size to_publish with
   | Ok to_publish -> to_publish
@@ -187,29 +183,37 @@ let encode_to_execute : to_execute -> string list =
          the case in this call, this branch is impossible. *)
       assert false
 
-let encode ~cctxt ~sequencer_key ~smart_rollup_address :
-    t -> encoded tzresult Lwt.t =
- fun {to_publish; to_execute} ->
-  let open Lwt_result_syntax in
+let encode_to_execute ~cctxt ~sequencer_key ~smart_rollup_address :
+    to_execute -> Blueprint_types.payload tzresult Lwt.t =
+ fun to_execute ->
   let open Rlp in
-  (* Number must be the same on both. *)
-  assert (to_publish.number = to_execute.number) ;
-  let number = Value (encode_u256_le to_publish.number) in
-  let to_publish_chunks = encode_to_publish to_publish in
+  let number = Value (encode_u256_le to_execute.number) in
   let to_execute_chunks = encode_to_execute to_execute in
-  let nb_chunks_publish =
-    Rlp.Value (encode_u16_le @@ List.length to_publish_chunks)
-  in
   let nb_chunks_execute =
-    Rlp.Value (encode_u16_le @@ List.length to_execute_chunks)
+    Value (encode_u16_le @@ List.length to_execute_chunks)
   in
   let message_from_chunk =
     message_from_chunk ~number ~cctxt ~sequencer_key ~smart_rollup_address
   in
-  let* to_publish =
-    List.mapi_ep (message_from_chunk nb_chunks_publish) to_publish_chunks
+  List.mapi_ep (message_from_chunk nb_chunks_execute) to_execute_chunks
+
+let encode_to_publish ~cctxt ~sequencer_key ~smart_rollup_address :
+    to_publish -> Blueprint_types.payload tzresult Lwt.t =
+ fun to_publish ->
+  let open Rlp in
+  let number = Value (encode_u256_le to_publish.number) in
+  let to_publish_chunks = encode_to_publish to_publish in
+  let nb_chunks_execute =
+    Value (encode_u16_le @@ List.length to_publish_chunks)
   in
-  let* to_execute =
-    List.mapi_ep (message_from_chunk nb_chunks_execute) to_execute_chunks
+  let message_from_chunk =
+    message_from_chunk ~number ~cctxt ~sequencer_key ~smart_rollup_address
   in
-  return {to_publish; to_execute}
+  List.mapi_ep (message_from_chunk nb_chunks_execute) to_publish_chunks
+
+let to_publish_from_to_execute :
+    block_hash:block_hash -> to_execute -> to_publish =
+ fun ~block_hash
+     {number; parent_hash; delayed_transactions; transactions; timestamp} ->
+  let delayed_hashes = List.map Delayed_transaction.hash delayed_transactions in
+  {number; block_hash; parent_hash; delayed_hashes; transactions; timestamp}

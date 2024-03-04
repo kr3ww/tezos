@@ -21,6 +21,10 @@ open Ethereum_types
 
 type to_publish = {
   number : quantity;
+  block_hash : block_hash;
+      (** The block hash is for now an opt-in feature. The kernel will
+          temporarily accept with and without block hash to facilitate
+          the migration. *)
   parent_hash : block_hash;
   delayed_hashes : hash list;
   transactions : string list;
@@ -35,13 +39,6 @@ type to_execute = {
   timestamp : Time.Protocol.t;
 }
 
-type t = {to_publish : to_publish; to_execute : to_execute}
-
-type encoded = {
-  to_publish : Blueprint_types.payload;
-  to_execute : Blueprint_types.payload;
-}
-
 (** [create ~timestamp ~number ~parent_hash ~delayed_transactions
     ~transactions] creates a sequencer blueprint at [timestamp] with a
     given [number] containing [transactions]
@@ -52,14 +49,21 @@ val create :
   parent_hash:block_hash ->
   delayed_transactions:Delayed_transaction.t list ->
   transactions:string list ->
-  t
+  to_execute
 
-(** [encode ~cctxt ~sequencer_key ~smart_rollup_address blueprint]
-    signs [blueprint] with [secret_key].  Returns valid list of
-    external messages inputs to put in the inbox. *)
-val encode :
+val encode_to_execute :
   cctxt:#Client_context.wallet ->
   sequencer_key:Client_keys.sk_uri ->
   smart_rollup_address:string ->
-  t ->
-  encoded tzresult Lwt.t
+  to_execute ->
+  Blueprint_types.payload tzresult Lwt.t
+
+val encode_to_publish :
+  cctxt:#Client_context.wallet ->
+  sequencer_key:Client_keys.sk_uri ->
+  smart_rollup_address:string ->
+  to_publish ->
+  Blueprint_types.payload tzresult Lwt.t
+
+val to_publish_from_to_execute :
+  block_hash:block_hash -> to_execute -> to_publish

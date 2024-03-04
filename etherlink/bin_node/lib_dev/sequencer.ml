@@ -51,7 +51,7 @@ end) : Services_backend_sig.Backend = struct
     let publish_messages ~timestamp ~smart_rollup_address ~messages =
       let open Lwt_result_syntax in
       (* Create the blueprint with the messages. *)
-      let blueprint =
+      let blueprint_to_execute =
         Sequencer_blueprint.create
           ~timestamp
           ~transactions:messages.TxEncoder.raw
@@ -66,7 +66,7 @@ end) : Services_backend_sig.Backend = struct
           ~cctxt:Ctxt.cctxt
           ~smart_rollup_address
           Ctxt.ctxt
-          blueprint
+          blueprint_to_execute
       in
       return_unit
   end

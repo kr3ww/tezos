@@ -120,17 +120,30 @@ let apply_blueprint ctxt payload =
       tzfail (Cannot_apply_blueprint {local_state_level = Z.pred next})
 
 let apply_and_publish_blueprint ~cctxt ~sequencer_key ~smart_rollup_address
-    (ctxt : t) (blueprint : Sequencer_blueprint.t) =
+    (ctxt : t) (blueprint_to_execute : Sequencer_blueprint.to_execute) =
   let open Lwt_result_syntax in
   let (Qty level) = ctxt.next_blueprint_number in
-  let* ({to_publish; to_execute} : Sequencer_blueprint.encoded) =
-    Sequencer_blueprint.encode
+  let* to_execute =
+    Sequencer_blueprint.encode_to_execute
       ~cctxt
       ~sequencer_key
       ~smart_rollup_address
-      blueprint
+      blueprint_to_execute
   in
   let* ctxt = apply_blueprint ctxt to_execute in
+  (* Produce the blueprint to publish as everything was a success. *)
+  let blueprint_to_publish =
+    Sequencer_blueprint.to_publish_from_to_execute
+      ~block_hash:ctxt.current_block_hash
+      blueprint_to_execute
+  in
+  let* to_publish =
+    Sequencer_blueprint.encode_to_publish
+      ~cctxt
+      ~sequencer_key
+      ~smart_rollup_address
+      blueprint_to_publish
+  in
   let* () =
     Store.Publishable_blueprints.store ctxt.store (Qty level) to_publish
   in
