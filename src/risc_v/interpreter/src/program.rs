@@ -16,6 +16,9 @@ pub struct Program<'a, ML> {
     // Note: `[u8]` owned is `Vec<u8>`. The segment is either re-using an
     // existing slice (e.g. from an open ELF file), or a vector in case the
     // bytes were dynamically created (e.g. chunks for zero-ed memory).
+    // Invariant: `segments[index]` corresponds to an array
+    // representing bytes at `index..index+length` and
+    // all the arrays are non-overlapping
     pub segments: BTreeMap<Address, Cow<'a, [u8]>>,
 }
 
