@@ -170,6 +170,8 @@ val create :
   argument list ->
   t
 
+val process : t -> Process.t
+
 (** Add an argument to a node as if it was passed to {!create}.
 
     The argument is passed to the next run of [octez-node config init].
