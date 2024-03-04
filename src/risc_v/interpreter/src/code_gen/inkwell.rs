@@ -3,7 +3,13 @@
 // SPDX-License-Identifier: MIT
 
 use crate::machine_state::registers::{XRegister, XValue};
-use inkwell::{basic_block::BasicBlock, builder::Builder, context::Context, values::IntValue};
+use inkwell::{
+    builder::Builder,
+    context::Context,
+    execution_engine::JitFunction,
+    values::{AnyValue, IntValue},
+    AddressSpace,
+};
 use std::collections::BTreeMap;
 
 #[derive(Clone)]
@@ -155,5 +161,51 @@ impl<'ctx> InkwellContext<'ctx> {
         self.bump_pc(4);
 
         res
+    }
+}
+
+unsafe extern "C" fn hello() -> i64 {
+    1335
+}
+
+pub fn foo() {
+    let ctx = Context::create();
+    let modul = ctx.create_module("foo");
+
+    let fun = modul.add_function("bar", ctx.i64_type().fn_type(&[], false), None);
+    let blk = ctx.append_basic_block(fun, "entry");
+
+    let bld = ctx.create_builder();
+    bld.position_at_end(blk);
+
+    let ext_fn_type = ctx.i64_type().fn_type(&[], false);
+    let ptr = ctx
+        .i64_type()
+        .const_int(hello as usize as u64, false)
+        .const_to_pointer(ext_fn_type.ptr_type(AddressSpace::default()));
+    let res = bld
+        .build_indirect_call(ext_fn_type, ptr, &[], "ext")
+        .unwrap()
+        .try_as_basic_value()
+        .left()
+        .unwrap();
+    bld.build_return(Some(&res)).unwrap();
+
+    unsafe {
+        let ee = modul
+            .create_jit_execution_engine(inkwell::OptimizationLevel::Aggressive)
+            .unwrap();
+        let jfun: JitFunction<'_, unsafe extern "C" fn() -> i64> = ee.get_function("bar").unwrap();
+        let r = jfun.call();
+
+        eprintln!("> {r}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_foo() {
+        super::foo()
     }
 }
