@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "544845e41a7e4406c89a2dfd36499d4b69516752",
-  "head": "9503f41772ac95c65b715aa5c5c2d136175b3ded",
-  "applied": [],
+  "prev": "35493f05830aeabccc13df0d0c6c14c4ff48271a",
+  "head": "ac142e48d2769fbeaf7a2c75fd5be38f1ea7dfb0",
+  "applied": [
+    "eth-bip-ticks"
+  ],
   "unapplied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -16,7 +18,6 @@
     "riscv-backend-manager-scope-mutability",
     "ocli-rollup-ticket-balance",
     "ocli-rollup-ticket-balance-oxford",
-    "eth-bip-ticks",
     "eth-firehose",
     "eth-inputs-regen",
     "evm-fast-paths",
@@ -29,7 +30,7 @@
   "hidden": [],
   "patches": {
     "eth-bip-ticks": {
-      "oid": "0bb13e83f0cbb287d8fd36bd6221003ae95c9329"
+      "oid": "ac142e48d2769fbeaf7a2c75fd5be38f1ea7dfb0"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
