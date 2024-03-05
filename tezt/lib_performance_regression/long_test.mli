@@ -475,7 +475,7 @@ val update_grafana_dashboard : Grafana.dashboard -> unit
             "max_alert_lines": 20
         },
         "influxdb": {
-            "url": "https://localhost:8086",
+            "url": "https://[Constant.localhost]:8086",
             "database": "db",
             "credentials": {
                 "username": "user",
@@ -486,7 +486,7 @@ val update_grafana_dashboard : Grafana.dashboard -> unit
             "timeout": 20
         },
         "grafana": {
-            "url": "https://localhost/api",
+            "url": "https://[Constant.localhost]/api",
             "api_token": "123456789",
             "data_source": "InfluxDB",
             "timeout": 20
