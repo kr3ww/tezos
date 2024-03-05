@@ -6,9 +6,8 @@
 use crate::error::Error;
 use crate::error::UpgradeProcessError::Fallback;
 use crate::storage::{
-    block_path, init_blocks_index, read_current_block_number, read_rlp,
-    read_storage_version, store_block_by_hash_no_index, store_rlp, store_storage_version,
-    STORAGE_VERSION,
+    block_path, init_blocks_index, read_rlp, read_storage_version,
+    store_block_by_hash_no_index, store_rlp, store_storage_version, STORAGE_VERSION,
 };
 use tezos_smart_rollup_host::runtime::Runtime;
 
@@ -28,6 +27,7 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use anyhow::Context;
 use tezos_evm_logging::{log, Level::*};
 
+#[allow(dead_code)]
 fn read_block<Host: Runtime>(
     host: &mut Host,
     blocks_index: &mut IndexableStorage,
@@ -39,6 +39,7 @@ fn read_block<Host: Runtime>(
     Ok(block)
 }
 
+#[allow(dead_code)]
 fn patch_block_no_debug<Host: Runtime>(
     host: &mut Host,
     block_number: U256,
@@ -63,6 +64,7 @@ fn patch_block_no_debug<Host: Runtime>(
     store_block_by_hash_no_index(host, &patched_block).context("store block by hash")
 }
 
+#[allow(dead_code)]
 fn patch_block<Host: Runtime>(
     host: &mut Host,
     parent: L2Block,
@@ -92,7 +94,7 @@ fn patch_block<Host: Runtime>(
 use crate::blueprint_storage::*;
 use tezos_smart_rollup_host::path::*;
 
-fn wipe_blueprints<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
+fn _wipe_blueprints<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
     let last_blueprint_number = read_last_blueprint_number(host)?;
     let next_blueprint = read_next_blueprint_number(host)?;
     let path = blueprint_path(next_blueprint)?;
