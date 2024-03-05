@@ -3,36 +3,47 @@
 // SPDX-License-Identifier: MIT
 
 use crate::blueprint::Blueprint;
-use crate::blueprint_storage::{
-    store_immediate_blueprint, store_inbox_blueprint, store_sequencer_blueprint,
-};
+use crate::blueprint_storage::{store_immediate_blueprint, store_inbox_blueprint};
 use crate::configuration::{Configuration, ConfigurationMode, TezosContracts};
 use crate::current_timestamp;
 use crate::delayed_inbox::DelayedInbox;
 use crate::inbox::read_inbox;
-use crate::inbox::InboxContent;
+use crate::inbox::{InboxContent, Transaction};
+use crate::indexable_storage::IndexableStorage;
 use crate::read_last_info_per_level_timestamp;
 use crate::storage::read_l1_level;
 use anyhow::Ok;
+use rlp::Decodable;
 use std::ops::Add;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::metadata::RAW_ROLLUP_ADDRESS_SIZE;
-
 use tezos_smart_rollup_host::runtime::Runtime;
+
+fn flush_transactions_buffer<Host: Runtime>(
+    host: &mut Host,
+    buffer: &mut IndexableStorage,
+) -> anyhow::Result<Vec<Transaction>> {
+    let mut transactions = vec![];
+    for bytes in buffer.iter(host) {
+        let decoder = rlp::Rlp::new(&bytes);
+        transactions.push(Transaction::decode(&decoder)?)
+    }
+    buffer.flush(host)?;
+    Ok(transactions)
+}
 
 pub fn fetch_inbox_blueprints<Host: Runtime>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
 ) -> Result<(), anyhow::Error> {
-    if let Some(InboxContent {
-        transactions,
-        sequencer_blueprints: _,
-    }) = read_inbox(host, smart_rollup_address, tezos_contracts, None, None)?
+    if let Some(InboxContent { mut transactions }) =
+        read_inbox(host, smart_rollup_address, tezos_contracts, None, None)?
     {
         let timestamp = current_timestamp(host);
+        let transactions = flush_transactions_buffer(host, &mut transactions)?;
         let blueprint = Blueprint {
             transactions,
             timestamp,
@@ -81,10 +92,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
     delayed_inbox: &mut DelayedInbox,
     sequencer: PublicKey,
 ) -> Result<(), anyhow::Error> {
-    if let Some(InboxContent {
-        transactions,
-        sequencer_blueprints,
-    }) = read_inbox(
+    if let Some(InboxContent { mut transactions }) = read_inbox(
         host,
         smart_rollup_address,
         tezos_contracts,
@@ -94,7 +102,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
         let previous_timestamp = read_last_info_per_level_timestamp(host)?;
         let level = read_l1_level(host)?;
         // Store the transactions in the delayed inbox.
-        for transaction in transactions {
+        for transaction in flush_transactions_buffer(host, &mut transactions)? {
             delayed_inbox.save_transaction(
                 host,
                 transaction,
@@ -106,18 +114,6 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
         let timed_out = delayed_inbox.first_has_timed_out(host)?;
         if timed_out {
             fetch_delayed_transactions(host, delayed_inbox)?
-        } else {
-            // Store the sequencer blueprints.
-            for seq_blueprint in sequencer_blueprints {
-                log!(
-                    host,
-                    Debug,
-                    "Storing chunk {} of sequencer blueprint number {}",
-                    seq_blueprint.blueprint.chunk_index,
-                    seq_blueprint.blueprint.number
-                );
-                store_sequencer_blueprint(host, seq_blueprint)?
-            }
         }
     }
     Ok(())

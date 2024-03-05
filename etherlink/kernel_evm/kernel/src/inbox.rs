@@ -5,15 +5,16 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::blueprint_storage::store_sequencer_blueprint;
 use crate::configuration::TezosContracts;
+use crate::indexable_storage::IndexableStorage;
 use crate::parsing::{Input, InputResult, MAX_SIZE_PER_CHUNK};
-use crate::sequencer_blueprint::SequencerBlueprint;
 use crate::storage::{
     chunked_hash_transaction_path, chunked_transaction_num_chunks,
     chunked_transaction_path, clear_events, create_chunked_transaction,
-    get_and_increment_deposit_nonce, read_last_info_per_level_timestamp,
-    remove_chunked_transaction, remove_sequencer, store_l1_level,
-    store_last_info_per_level_timestamp, store_transaction_chunk,
+    get_and_increment_deposit_nonce, init_inbox_transactions_index,
+    read_last_info_per_level_timestamp, remove_chunked_transaction, remove_sequencer,
+    store_l1_level, store_last_info_per_level_timestamp, store_transaction_chunk,
 };
 use crate::upgrade::*;
 use crate::Error;
@@ -164,8 +165,7 @@ impl Transaction {
 
 #[derive(Debug, PartialEq)]
 pub struct InboxContent {
-    pub transactions: Vec<Transaction>,
-    pub sequencer_blueprints: Vec<SequencerBlueprint>,
+    pub transactions: IndexableStorage,
 }
 
 pub fn read_input<Host: Runtime>(
@@ -296,7 +296,9 @@ pub fn handle_input(
     inbox_content: &mut InboxContent,
 ) -> anyhow::Result<()> {
     match input {
-        Input::SimpleTransaction(tx) => inbox_content.transactions.push(*tx),
+        Input::SimpleTransaction(tx) => inbox_content
+            .transactions
+            .push_value(host, &tx.rlp_bytes())?,
         Input::NewChunkedTransaction {
             tx_hash,
             num_chunks,
@@ -311,7 +313,9 @@ pub fn handle_input(
             if let Some(tx) =
                 handle_transaction_chunk(host, tx_hash, i, chunk_hash, data)?
             {
-                inbox_content.transactions.push(tx)
+                inbox_content
+                    .transactions
+                    .push_value(host, &tx.rlp_bytes())?
             }
         }
         Input::Upgrade(kernel_upgrade) => store_kernel_upgrade(host, &kernel_upgrade)?,
@@ -325,11 +329,19 @@ pub fn handle_input(
             store_last_info_per_level_timestamp(host, info.info.predecessor_timestamp)?;
             store_l1_level(host, info.level)?
         }
-        Input::Deposit(deposit) => inbox_content
-            .transactions
-            .push(handle_deposit(host, deposit)?),
+        Input::Deposit(deposit) => {
+            let deposit = handle_deposit(host, deposit)?.rlp_bytes();
+            inbox_content.transactions.push_value(host, &deposit)?
+        }
         Input::SequencerBlueprint(seq_blueprint) => {
-            inbox_content.sequencer_blueprints.push(seq_blueprint)
+            log!(
+                host,
+                Debug,
+                "Storing chunk {} of sequencer blueprint number {}",
+                seq_blueprint.blueprint.chunk_index,
+                seq_blueprint.blueprint.number
+            );
+            store_sequencer_blueprint(host, seq_blueprint)?
         }
         Input::ForceKernelUpgrade => force_kernel_upgrade(host)?,
     }
@@ -395,8 +407,7 @@ pub fn read_inbox<Host: Runtime>(
     sequencer: Option<PublicKey>,
 ) -> Result<Option<InboxContent>, anyhow::Error> {
     let mut res = InboxContent {
-        transactions: vec![],
-        sequencer_blueprints: vec![],
+        transactions: init_inbox_transactions_index()?,
     };
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the

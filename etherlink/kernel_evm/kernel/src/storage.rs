@@ -110,6 +110,9 @@ const BLOCKS_INDEX: RefPath = RefPath::assert_from(b"/blocks");
 /// Subpath where transactions are indexed
 const TRANSACTIONS_INDEX: RefPath = RefPath::assert_from(b"/transactions");
 
+/// Subpath where the buffer of transactions from the inbox is kept
+const INBOX_TRANSACTIONS_INDEX: RefPath = RefPath::assert_from(b"/inbox_transactions");
+
 // Path to the number of seconds until delayed txs are timed out.
 const EVM_DELAYED_INBOX_TIMEOUT: RefPath =
     RefPath::assert_from(b"/evm/delayed_inbox_timeout");
@@ -760,6 +763,12 @@ pub fn init_blocks_index() -> Result<IndexableStorage, StorageError> {
 /// Get the index of transactions
 pub fn init_transaction_hashes_index() -> Result<IndexableStorage, StorageError> {
     let path = concat(&EVM_INDEXES, &TRANSACTIONS_INDEX)?;
+    IndexableStorage::new(&RefPath::from(&path))
+}
+
+/// Get the index of transactions
+pub fn init_inbox_transactions_index() -> Result<IndexableStorage, StorageError> {
+    let path = concat(&EVM_INDEXES, &INBOX_TRANSACTIONS_INDEX)?;
     IndexableStorage::new(&RefPath::from(&path))
 }
 
