@@ -7,7 +7,7 @@ use crate::error::Error;
 use crate::error::UpgradeProcessError::Fallback;
 use crate::storage::{
     block_path, init_blocks_index, read_current_block_number, read_rlp,
-    read_storage_version, store_block_by_hash_no_index, store_storage_version,
+    read_storage_version, store_block_by_hash_no_index, store_rlp, store_storage_version,
     STORAGE_VERSION,
 };
 use tezos_smart_rollup_host::runtime::Runtime;
@@ -143,17 +143,18 @@ fn migration<Host: Runtime>(host: &mut Host) -> anyhow::Result<MigrationStatus> 
         // MIGRATION CODE - START
         let mut index = init_blocks_index()?;
         log!(host, Info, "Reading block 810");
-        let block_810 = read_block(host, &mut index, 1232810)?;
-        log!(host, Info, "Initial block 810:\n{:?}", block_810);
-        let head = read_current_block_number(host)?;
-        let mut parent = block_810;
-        while parent.number != head {
-            let next_block = patch_block(host, parent, &mut index)?;
-            parent = next_block
-        }
+        let block_813 = read_block(host, &mut index, 1232813)?;
+        log!(host, Info, "Block 813: {:?}", block_813);
+        let block_814 = read_block(host, &mut index, 1232814)?;
+        log!(host, Info, "Block 814: {:?}", block_814);
+        let patched_block_814 = L2Block {
+            parent_hash: block_813.hash,
+            ..block_814
+        };
+        let path_814 = block_path(patched_block_814.hash)?;
+        store_rlp(&patched_block_814, host, &path_814)?;
+        log!(host, Info, "Block 814 replaced by: {:?}", patched_block_814);
 
-        wipe_blueprints(host)?;
-        log!(host, Info, "Removed all old blueprints");
         // MIGRATION CODE - END
         store_storage_version(host, STORAGE_VERSION)?;
         return Ok(MigrationStatus::Done);
