@@ -31,7 +31,7 @@ export full_opam_repository_tag=fe987bae028e480ab5f88cb98a66fdfce5945d35
 ## opam_repository is an additional, tezos-specific opam repository.
 ## This value MUST be the same as `build_deps_image_version` in `.gitlab-ci.yml`
 export opam_repository_url=https://gitlab.com/tezos/opam-repository
-export opam_repository_tag="${OPAM_REPOSITORY_TAG:-d8bd1a0e555b2f9a32bce18a4022f6851c700bca}"
+export opam_repository_tag="${OPAM_REPOSITORY_TAG:-e03c15181a0278566d7049dc96927b913bf2d113}"
 export opam_repository_git="$opam_repository_url.git"
 export opam_repository="$opam_repository_git"\#"$opam_repository_tag"
 
