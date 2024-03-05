@@ -1722,7 +1722,7 @@ let register protocols =
       `Client_rpc_proxy_server;
     ] ;
 
-  let addresses = [Constant.localhost; "127.0.0.1"] in
+  let addresses = [Constant.localhost; Constant.ipv4_loopback] in
   let mk_title list_type address =
     Format.sprintf "Test RPC %s @@ %s" list_type address
   in

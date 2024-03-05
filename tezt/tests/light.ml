@@ -109,7 +109,7 @@ let test_endpoint_not_in_sources () =
    * We use the port to disambiguate, because disambiguating
    * with the host is complicated, because of Client.address
    * that delegates to Runner.address; which, to make it short,
-   * defaults the host to "127.0.0.1". *)
+   * defaults the host to [Constant.ipv4_loopback]. *)
   let endpoint = mk_node_endpoint 666 in
   let sources_ports = [667; 668] in
   let endpoints =

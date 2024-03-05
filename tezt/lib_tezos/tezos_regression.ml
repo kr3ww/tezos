@@ -49,7 +49,7 @@ let replace_variables string =
       ("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z", "[TIMESTAMP]");
       (* Ports are non-deterministic when using -j. *)
       ("/" ^ Constant.localhost ^ ":\\d{4,5}/", "/[HOST]:[PORT]/");
-      ("/127.0.0.1:\\d{4,5}/", "/[HOST]:[PORT]/");
+      ("/" ^ Constant.ipv4_loopback ^ ":\\d{4,5}/", "/[HOST]:[PORT]/");
       ("/\\[::1\\]:\\d{4,5}/", "/[HOST]:[PORT]/");
       ( "sandbox/src/commands/rvemu.rs:\\d+:\\d+:",
         "sandbox/src/commands/rvemu.rs:[LOCATION]:" );
