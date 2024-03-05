@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "a8f54b8a7d7b08437fe8942a1a310e553782d743",
-  "head": "439271c9d2f66db862b280128a9cdb94cc46b2bf",
-  "applied": [],
-  "unapplied": [
+  "prev": "024c30210d52d002d317d801346e0bd2de8386c8",
+  "head": "f71b2e189ec580f8f1d4e41a5a90839e575e2782",
+  "applied": [
     "eth-bip-ticks",
-    "eth-bip-ticks-lower",
+    "eth-bip-ticks-lower"
+  ],
+  "unapplied": [
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
@@ -30,10 +31,10 @@
   "hidden": [],
   "patches": {
     "eth-bip-ticks": {
-      "oid": "536c4cee889bfc665ceaf7bfc547b42789865e44"
+      "oid": "c5435e9bdc94529ad3f4d69e5c8033cb5f7fb99e"
     },
     "eth-bip-ticks-lower": {
-      "oid": "282307485c63d8618328142fda4c528236d2c0cb"
+      "oid": "f71b2e189ec580f8f1d4e41a5a90839e575e2782"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
