@@ -144,5 +144,5 @@ git diff HEAD -- packages > "$target"
 echo
 echo "Wrote proposed update in: $target."
 echo 'Please add this patch to: https://gitlab.com/tezos/opam-repository'
-echo 'And update accordingly the commit hash in: .gitlab/ci/templates.yml and scripts/version.sh'
+echo 'And update accordingly the commit hash in: scripts/version.sh'
 echo
