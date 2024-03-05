@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "2e24ad530af0eb23bc9dcea54834b2203746f331",
-  "head": "62070d6afcfa396717422c2c5298a9b1b73a5e87",
+  "prev": "d373f6f4b7a2bfb29982519cf0232c54109151fd",
+  "head": "5263d2bc66b1ce832d7db7815e672c18f6392106",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -64,7 +64,7 @@
       "oid": "284c29cf621e4477bf6fd77a0d6d7b16cfa29ab1"
     },
     "eth-firehose-transfer-erc20": {
-      "oid": "62070d6afcfa396717422c2c5298a9b1b73a5e87"
+      "oid": "5263d2bc66b1ce832d7db7815e672c18f6392106"
     },
     "eth-firehose-transfer-tps": {
       "oid": "884be4e5965899ef5219b774e00e76e3d0cb8d0f"
