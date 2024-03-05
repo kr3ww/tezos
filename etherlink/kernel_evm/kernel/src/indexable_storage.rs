@@ -33,6 +33,7 @@ fn store_u64<Host: Runtime>(
 /// An indexable storage is a push-only mapping between increasing integers to
 /// bytes. It can serve as a replacement for the combination of the host
 /// functions `store_get_nth` and `store_list_size` that are unsafe.
+#[derive(Debug, PartialEq)]
 pub struct IndexableStorage {
     /// An indexable storage is stored at a given path and consists of:
     /// - `/length`: the number of keys
@@ -130,6 +131,57 @@ impl IndexableStorage {
     ) -> Result<(), StorageError> {
         let new_index = self.get_length_and_increment(host)?;
         self.store_index(host, new_index, value)
+    }
+
+    pub fn iter<'a, Host: Runtime>(
+        &self,
+        host: &'a Host,
+    ) -> IterableIndexableStorage<'a, Host> {
+        IterableIndexableStorage {
+            index: 0,
+            host,
+            storage: Self {
+                path: self.path.clone(),
+            },
+        }
+    }
+
+    pub fn flush<Host: Runtime>(&mut self, host: &mut Host) -> Result<(), StorageError> {
+        match host.store_delete(&self.path) {
+            Ok(())
+            | Err(
+                RuntimeError::PathNotFound
+                | RuntimeError::HostErr(tezos_smart_rollup_host::Error::StoreInvalidAccess),
+                // An InvalidAccess implies that the path does not exist at all
+                // in the storage
+            ) => Ok(()),
+            Err(e) => Err(e.into()),
+        }
+    }
+}
+
+pub struct IterableIndexableStorage<'a, Host: Runtime> {
+    index: u64,
+    host: &'a Host,
+    storage: IndexableStorage,
+}
+
+impl<'a, Host: Runtime> Iterator for IterableIndexableStorage<'a, Host> {
+    type Item = Vec<u8>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let length = self.storage.length(self.host).unwrap_or(0);
+        if self.index == length {
+            None
+        } else {
+            match self.storage.unsafe_get_value(self.host, self.index) {
+                Ok(v) => {
+                    self.index += 1;
+                    Some(v)
+                }
+                Err(_) => None,
+            }
+        }
     }
 }
 
