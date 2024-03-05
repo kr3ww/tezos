@@ -1,15 +1,14 @@
 {
   "version": 5,
-  "prev": "5b2dacd0e1dc56896ea0c20137aa8e282f38eb22",
-  "head": "99a1e0743de2a0210fbf8dce1ffbf15dd8a36a9a",
+  "prev": "4643084e271d3766037d914b25f1c13be231ac60",
+  "head": "a1d5085aedd5f513aa57b86edcafbf63574729ab",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
     "eth-firehose-readme",
     "eth-firehose-transfer",
-    "eth-firehose-fund-workers",
-    "refresh-temp"
+    "eth-firehose-fund-workers"
   ],
   "unapplied": [
     "eth-firehose-transfer-tps",
@@ -77,9 +76,6 @@
     },
     "ocli-rollup-ticket-balance-oxford": {
       "oid": "672fe944feff52b844481b153b41840a9f042dba"
-    },
-    "refresh-temp": {
-      "oid": "99a1e0743de2a0210fbf8dce1ffbf15dd8a36a9a"
     },
     "riscv-backend-manager-scope-mutability": {
       "oid": "b9b5b20cc818f5767b36d0144c884e8f8305c38e"
