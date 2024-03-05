@@ -19,6 +19,8 @@ use client::Client;
 use config::Config;
 use scenario::Setup;
 
+const ONE_XTZ_IN_WEI: u64 = 10_u64.pow(18);
+
 #[derive(Debug, Parser)]
 #[command(long_about = "CLI-tool for stress-testing etherlink")]
 struct Cli {
