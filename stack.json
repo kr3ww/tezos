@@ -1,10 +1,12 @@
 {
   "version": 5,
-  "prev": "0cf06140149c030046dc1f75599b6a25fcc93977",
-  "head": "ca64b80395b594950ffea97c751e93c2f2324f45",
-  "applied": [],
+  "prev": "6ed7d318837b1afc375243bbcb4a3fc3b938a1c5",
+  "head": "282307485c63d8618328142fda4c528236d2c0cb",
+  "applied": [
+    "eth-bip-ticks",
+    "eth-bip-ticks-lower"
+  ],
   "unapplied": [
-    "eth-bip-ticks-lower",
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
@@ -14,7 +16,6 @@
     "eth-firehose-transfer-tps",
     "eth-firehose-cleanup",
     "eth-firehose-transfer-erc20",
-    "eth-bip-ticks",
     "eth-firehose",
     "riscv-backend-manager-scope-mutability",
     "ocli-rollup-ticket-balance",
@@ -33,7 +34,7 @@
       "oid": "536c4cee889bfc665ceaf7bfc547b42789865e44"
     },
     "eth-bip-ticks-lower": {
-      "oid": "e3f9e6055ab71379c4c0acb00e03fe45cafda936"
+      "oid": "282307485c63d8618328142fda4c528236d2c0cb"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
