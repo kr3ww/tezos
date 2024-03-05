@@ -303,7 +303,7 @@ pub fn foo2() {
         let rpc = compiled.call(regs.as_mut_ptr());
 
         eprintln!("> pc = {rpc}");
-        eprintln!("> pc = {regs:?}");
+        eprintln!("> regs = {regs:?}");
     }
 }
 
