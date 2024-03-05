@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "a4fba75fad63d2adad7cd56c37cd5a3b786bb283",
-  "head": "9fb96cb3396c7dfa614221a1dae2680dd958aa74",
+  "prev": "190f1d6f4eb5acb5f79ca66d469a1fd67e9ead21",
+  "head": "06bb2663f7def59be80685db87f258134a7d68ea",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -9,7 +9,8 @@
     "eth-firehose-readme",
     "eth-firehose-transfer",
     "eth-firehose-fund-workers",
-    "eth-firehose-transfer-tps"
+    "eth-firehose-transfer-tps",
+    "eth-firehose-cleanup"
   ],
   "unapplied": [
     "eth-firehose-transfer-erc20",
@@ -36,6 +37,9 @@
     },
     "eth-firehose": {
       "oid": "ad313b9b8ba4ec1a07e193c967e563ee48e508b8"
+    },
+    "eth-firehose-cleanup": {
+      "oid": "06bb2663f7def59be80685db87f258134a7d68ea"
     },
     "eth-firehose-config": {
       "oid": "d4fd95dae88f91200ec0230055ca8f789519f65d"

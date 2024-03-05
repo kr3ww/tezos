@@ -1,0 +1,8 @@
+Bottom: 9a838984edd21188d49886ebb155b161e70f6724
+Top:    9a838984edd21188d49886ebb155b161e70f6724
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-03-05 09:35:28 +0000
+
+Etherlink/firehose: cleanup worker accounts
+
+Transfer all XTZ from worker accounts back to controller
