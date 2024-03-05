@@ -5179,7 +5179,64 @@ let test_outbox_size_limit_resilience ~slow =
     unit)
   else unit
 
+let scenario_traverse_history =
+  Protocol.register_test
+    ~__FILE__
+    ~tags:["traverse"]
+    ~title:"Traverses the history from head"
+    (fun _protocol ->
+      let endpoint = "https://node.ghostnet.etherlink.com" in
+      let get_block_by_number ~block =
+        let* json =
+          Evm_node.call_endpoint
+            endpoint
+            (Rpc.Request.eth_getBlockByNumber
+               ~block:(string_of_int @@ Int32.to_int block)
+               ~full_tx_objects:false)
+        in
+        let result = JSON.(json |-> "result") in
+        let number = JSON.(result |-> "number" |> as_int32) in
+        let hash = JSON.(result |-> "hash" |> as_string) in
+        let parent_hash = JSON.(result |-> "parentHash" |> as_string) in
+        return (number, hash, parent_hash)
+      in
+      let* level, hash, parent_hash =
+        get_block_by_number ~block:(Int32.of_string "1232820")
+      in
+
+      let _get_block_by_hash hash =
+        let* json =
+          Evm_node.call_endpoint
+            endpoint
+            (Rpc.Request.eth_getBlockByHash ~hash ~full_tx_objects:false)
+        in
+        let result = JSON.(json |-> "result") in
+        let number = JSON.(result |-> "number" |> as_int32) in
+        let hash = JSON.(result |-> "hash" |> as_string) in
+        let parent_hash = JSON.(result |-> "parentHash" |> as_string) in
+        return (number, hash, parent_hash)
+      in
+
+      let rec traverse (current_number, _current_hash, current_parent_hash) =
+        if current_number = 0l then unit
+        else
+          let* number, hash, parent_hash =
+            get_block_by_number ~block:(Int32.pred current_number)
+          in
+          Check.((hash = current_parent_hash) string)
+            ~error_msg:
+              (sf
+                 "Parent hash inconsistent at current_number %ld"
+                 current_number) ;
+          traverse (number, hash, parent_hash)
+      in
+
+      let* () = traverse (level, hash, parent_hash) in
+
+      unit)
+
 let register_evm_node ~protocols =
+  scenario_traverse_history protocols ;
   test_originate_evm_kernel protocols ;
   test_evm_node_connection protocols ;
   test_consistent_block_hashes protocols ;

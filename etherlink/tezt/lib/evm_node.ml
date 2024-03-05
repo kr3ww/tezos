@@ -432,6 +432,9 @@ let call_evm_rpc ?(private_ = false) evm_node request =
   let endpoint = endpoint ~private_ evm_node in
   Curl.post endpoint (build_request request) |> Runnable.run
 
+let call_endpoint endpoint requests =
+  Curl.post endpoint (build_request requests) |> Runnable.run
+
 let batch_evm_rpc ?(private_ = false) evm_node requests =
   let endpoint = endpoint ~private_ evm_node in
   Curl.post endpoint (batch_requests requests) |> Runnable.run

@@ -44,6 +44,12 @@ module Request = struct
       parameters = `A [`String block; `Bool full_tx_objects];
     }
 
+  let eth_getBlockByHash ~hash ~full_tx_objects =
+    {
+      method_ = "eth_getBlockByHash";
+      parameters = `A [`String hash; `Bool full_tx_objects];
+    }
+
   let produceBlock ?timestamp () =
     let parameters =
       match timestamp with None -> `Null | Some timestamp -> `String timestamp

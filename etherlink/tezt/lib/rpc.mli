@@ -15,6 +15,9 @@ module Request : sig
   val eth_getBlockByNumber :
     block:string -> full_tx_objects:bool -> Evm_node.request
 
+  val eth_getBlockByHash :
+    hash:string -> full_tx_objects:bool -> Evm_node.request
+
   val produceBlock : ?timestamp:string -> unit -> Evm_node.request
 
   val eth_sendRawTransaction : raw_tx:string -> Evm_node.request

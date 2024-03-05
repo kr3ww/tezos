@@ -149,6 +149,8 @@ type request = {method_ : string; parameters : JSON.u}
     server. *)
 val call_evm_rpc : ?private_:bool -> t -> request -> JSON.t Lwt.t
 
+val call_endpoint : string -> request -> JSON.t Lwt.t
+
 (** [batch_evm_rpc ?private_ evm_node ~requests] sends multiple JSON-RPC requests
     to the [evm_node], for the given [requests].
     If [private_] is true, the requests are sent to the private RPC
