@@ -94,6 +94,7 @@ module Make_raw
         | Get_protocols _ -> Protocols
         | Get_operations_for_blocks _ -> Operations_for_block
         | Get_operations_hashes_for_blocks _ -> Operation_hashes_for_block
+        | Get_operations_for_blocks_by_hashes _ -> Operations_for_block
         | _ -> Other
       in
       let meta = P2p.get_peer_metadata state.p2p gid in

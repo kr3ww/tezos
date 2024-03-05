@@ -393,6 +393,9 @@ let handle_msg state msg =
       Lwt.return_unit
   | Get_operations_hashes_for_blocks _ -> Stdlib.failwith "not yet implemented"
   | Operations_hashes_for_block _ -> Stdlib.failwith "not yet implemented"
+  | Get_operations_for_blocks_by_hashes _ ->
+      Stdlib.failwith "not yet implemented"
+  | Operations_for_block_by_hashes _ -> Stdlib.failwith "not yet implemented"
   | Get_operations_for_blocks blocks ->
       Profiler.span_s ["Get_operations_for_blocks"] @@ fun () ->
       Peer_metadata.incr meta @@ Received_request Operations_for_block ;

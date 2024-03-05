@@ -214,6 +214,9 @@ type t =
   | Get_operations_hashes_for_blocks of (Block_hash.t * int) list
   | Operations_hashes_for_block of
       Block_hash.t * int * Operation_hash.t list * Operation_list_list_hash.path
+  | Get_operations_for_blocks_by_hashes of (Block_hash.t * int * int list) list
+  | Operations_for_block_by_hashes of
+      Block_hash.t * int * (int * Operation.t) list
   | Get_operations_for_blocks of (Block_hash.t * int) list
   | Operations_for_block of
       Block_hash.t * int * Operation.t list * Operation_list_list_hash.path
@@ -340,6 +343,38 @@ let encoding =
         | _ -> None)
       (fun ((block, ofs), (path, ops)) ->
         Operations_hashes_for_block (block, ofs, ops, path));
+    case
+      ~tag:0x52
+      ~title:"Get_operations_for_blocks_by_hashes"
+      (obj1
+         (req
+            "get_operations_for_blocks_by_hashes"
+            (list
+               ~max_length:10
+               (obj3
+                  (req "hash" Block_hash.encoding)
+                  (req "validation_pass" int8)
+                  (req "operation_offset" (list ~max_length:1000 int16))))))
+      (function
+        | Get_operations_for_blocks_by_hashes keys -> Some keys | _ -> None)
+      (fun keys -> Get_operations_for_blocks_by_hashes keys);
+    case
+      ~tag:0x53
+      ~title:"Operations_for_block_by_hashes "
+      (obj3
+         (req "hash" Block_hash.encoding)
+         (req "validation_pass" int8)
+         (req
+            "operations_for_block_by_hashes"
+            (list
+               ~max_length:1000
+               (obj2
+                  (req "operation_offset" int16)
+                  (req "operation" (dynamic_size Bounded_encoding.operation))))))
+      (function
+        | Operations_for_block_by_hashes (hash, vp, ops) -> Some (hash, vp, ops)
+        | _ -> None)
+      (fun (hash, vp, ops) -> Operations_for_block_by_hashes (hash, vp, ops));
     case
       ~tag:0x60
       ~title:"Get_operations_for_blocks"

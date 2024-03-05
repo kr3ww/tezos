@@ -43,6 +43,9 @@ type t =
   | Get_operations_hashes_for_blocks of (Block_hash.t * int) list
   | Operations_hashes_for_block of
       Block_hash.t * int * Operation_hash.t list * Operation_list_list_hash.path
+  | Get_operations_for_blocks_by_hashes of (Block_hash.t * int * int list) list
+  | Operations_for_block_by_hashes of
+      Block_hash.t * int * (int * Operation.t) list
   | Get_operations_for_blocks of (Block_hash.t * int) list
   | Operations_for_block of
       Block_hash.t * int * Operation.t list * Operation_list_list_hash.path
