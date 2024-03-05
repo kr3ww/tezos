@@ -129,6 +129,9 @@ module Bounded_encoding = struct
 
   let operation_list_max_length, set_operation_list_max_length = M.create None
 
+  let operation_hash_list_max_length, set_operation_hash_list_max_length =
+    M.create None
+
   let operation_max_pass, set_operation_max_pass = M.create (Some 8)
 
   let protocol_max_size, set_protocol_max_size =
@@ -160,6 +163,8 @@ module Bounded_encoding = struct
       (M.map2 z t (fun z t -> (z, t)))
       (fun (x, y) (z, t) -> f x y z t)
 
+  let map2 x y f = M.map2 x y f
+
   let operation_list =
     map4
       operation_list_max_length
@@ -173,6 +178,14 @@ module Bounded_encoding = struct
           ?max_operation_size
           ?max_pass
           ())
+    |> M.encoding
+
+  let operation_hash_list =
+    map2
+      operation_hash_list_max_length
+      operation_max_pass
+      (fun max_length max_pass ->
+        Operation.bounded_hash_list_encoding ?max_length ?max_pass ())
     |> M.encoding
 
   let protocol =
@@ -198,6 +211,9 @@ type t =
   | Operation of Operation.t
   | Get_protocols of Protocol_hash.t list
   | Protocol of Protocol.t
+  | Get_operations_hashes_for_blocks of (Block_hash.t * int) list
+  | Operations_hashes_for_block of
+      Block_hash.t * int * Operation_hash.t list * Operation_list_list_hash.path
   | Get_operations_for_blocks of (Block_hash.t * int) list
   | Operations_for_block of
       Block_hash.t * int * Operation.t list * Operation_list_list_hash.path
@@ -293,6 +309,37 @@ let encoding =
       (obj1 (req "protocol" Bounded_encoding.protocol))
       (function Protocol proto -> Some proto | _ -> None)
       (fun proto -> Protocol proto);
+    case
+      ~tag:0x50
+      ~title:"Get_operations_hashes_for_blocks"
+      (obj1
+         (req
+            "get_operations_hashes_for_blocks"
+            (list
+               ~max_length:10
+               (obj2
+                  (req "hash" Block_hash.encoding)
+                  (req "validation_pass" int8)))))
+      (function
+        | Get_operations_hashes_for_blocks keys -> Some keys | _ -> None)
+      (fun keys -> Get_operations_hashes_for_blocks keys);
+    case
+      ~tag:0x51
+      ~title:"Operations_hashes_for_blocks"
+      (merge_objs
+         (obj1
+            (req
+               "operations_hashes_for_block"
+               (obj2
+                  (req "hash" Block_hash.encoding)
+                  (req "validation_pass" int8))))
+         Bounded_encoding.operation_hash_list)
+      (function
+        | Operations_hashes_for_block (block, ofs, ops, path) ->
+            Some ((block, ofs), (path, ops))
+        | _ -> None)
+      (fun ((block, ofs), (path, ops)) ->
+        Operations_hashes_for_block (block, ofs, ops, path));
     case
       ~tag:0x60
       ~title:"Get_operations_for_blocks"

@@ -363,6 +363,9 @@ module Distributed_db = struct
         | Get_protocols _ ->
             Prometheus.Counter.inc_one (action_sr get_protocols)
         | Protocol _ -> Prometheus.Counter.inc_one (action_sr protocol)
+        | Get_operations_hashes_for_blocks _ ->
+            () (* TODO: Not yet implemented *)
+        | Operations_hashes_for_block _ -> () (* TODO: Not yet implemented *)
         | Get_operations_for_blocks _ ->
             Prometheus.Counter.inc_one (action_sr get_operations_for_blocks)
         | Operations_for_block _ ->
