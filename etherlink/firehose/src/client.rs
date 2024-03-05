@@ -14,17 +14,18 @@ use ethers::types::transaction::eip2718::TypedTransaction;
 use ethers::types::U256;
 use tokio::try_join;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::config::Config;
 
-const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(100);
-const DEFAULT_CONFIRMATIONS: usize = 0;
+const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(500);
+const DEFAULT_CONFIRMATIONS: usize = 1;
 
 /// Client for etherlink RPCs
 #[derive(Debug)]
 pub struct Client {
-    client: Provider<Http>,
+    client: Arc<SignerMiddleware<Provider<Http>, LocalWallet>>,
     controller: LocalWallet,
     chain_id: u64,
 }
@@ -35,14 +36,19 @@ impl Client {
             Provider::<Http>::try_from(config.endpoint())?.interval(DEFAULT_POLL_INTERVAL);
 
         let chain_id = provider.get_chainid().await?.as_u64();
-
         let controller = config.controller().with_chain_id(chain_id);
 
+        let provider = provider.with_signer(controller.clone());
+
         Ok(Self {
-            client: provider,
+            client: provider.into(),
             controller,
             chain_id,
         })
+    }
+
+    pub fn provider(&self) -> Arc<impl Middleware> {
+        self.client.clone()
     }
 
     pub async fn gas_price(&self) -> Result<U256> {
