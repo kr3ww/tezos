@@ -18,8 +18,8 @@ use tezos_smart_rollup_host::runtime::Runtime;
 // actual ~34M, allow some overhead for less effecient ERC20 transfers.
 const ERC20_TICKS: u64 = 40_000_000;
 // 50 TPS of ERC20 transfers should be sustained without increasing price.
-const SPEED_LIMIT: u64 = 50 * ERC20_TICKS;
-const TOLERANCE: u64 = 10 * SPEED_LIMIT;
+const SPEED_LIMIT: u64 = 5 * ERC20_TICKS;
+const TOLERANCE: u64 = 2 * SPEED_LIMIT;
 
 // chosen so that gas price will decrease ~7/8 if there's no usage for ~10 seconds.
 // ALPHA = -ln(7/8)/(SPEED_LIMIT * 10)
