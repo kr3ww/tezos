@@ -148,23 +148,36 @@ module Make (Reader : READER) = struct
 
   let blocks_by_number ~full_transaction_object ~number =
     let open Lwt_result_syntax in
-    let* (Ethereum_types.Block_height level) = block_number number in
-    let* block_hash_opt =
-      inspect_durable_and_decode_opt
-        (Durable_storage_path.Indexes.block_by_number (Nth level))
-        decode_block_hash
+    let get_block level =
+      let* block_hash_opt =
+        inspect_durable_and_decode_opt
+          (Durable_storage_path.Indexes.block_by_number (Nth level))
+          decode_block_hash
+      in
+      match block_hash_opt with
+      | None -> raise @@ Invalid_block_index level
+      | Some block_hash -> (
+          let* block_opt =
+            inspect_durable_and_decode_opt
+              (Durable_storage_path.Block.by_hash block_hash)
+              Ethereum_types.block_from_rlp
+          in
+          match block_opt with
+          | None -> raise @@ Invalid_block_structure "Couldn't decode bytes"
+          | Some block -> populate_tx_objects ~full_transaction_object block)
     in
-    match block_hash_opt with
-    | None -> raise @@ Invalid_block_index level
-    | Some block_hash -> (
-        let* block_opt =
-          inspect_durable_and_decode_opt
-            (Durable_storage_path.Block.by_hash block_hash)
-            Ethereum_types.block_from_rlp
-        in
-        match block_opt with
-        | None -> raise @@ Invalid_block_structure "Couldn't decode bytes"
-        | Some block -> populate_tx_objects ~full_transaction_object block)
+
+    let* (Ethereum_types.Block_height level) = block_number number in
+    if level = Z.of_int 1232814 then
+      let* block_814 = get_block level in
+      return
+        {
+          block_814 with
+          parent =
+            block_hash_of_string
+              "0x14bbcd952130cedbf1918e6340e7c9d87c5aa5647e6cff64eac812392e2a1111";
+        }
+    else get_block level
 
   let current_block ~full_transaction_object =
     blocks_by_number
@@ -178,14 +191,30 @@ module Make (Reader : READER) = struct
 
   let block_by_hash ~full_transaction_object block_hash =
     let open Lwt_result_syntax in
-    let* block_opt =
-      inspect_durable_and_decode_opt
-        (Durable_storage_path.Block.by_hash block_hash)
-        Ethereum_types.block_from_rlp
+    let get_block block_hash =
+      let* block_opt =
+        inspect_durable_and_decode_opt
+          (Durable_storage_path.Block.by_hash block_hash)
+          Ethereum_types.block_from_rlp
+      in
+      match block_opt with
+      | None -> raise @@ Invalid_block_structure "Couldn't decode bytes"
+      | Some block -> populate_tx_objects ~full_transaction_object block
     in
-    match block_opt with
-    | None -> raise @@ Invalid_block_structure "Couldn't decode bytes"
-    | Some block -> populate_tx_objects ~full_transaction_object block
+    let block_hash_814 =
+      block_hash_of_string
+        "0x869af22f5bec95e8a285e7ef54dd7e02c36f269cab9771ac0d1e3964afef9c74"
+    in
+    if block_hash = block_hash_814 then
+      let* block_814 = get_block block_hash in
+      return
+        {
+          block_814 with
+          parent =
+            block_hash_of_string
+              "0x14bbcd952130cedbf1918e6340e7c9d87c5aa5647e6cff64eac812392e2a1111";
+        }
+    else get_block block_hash
 
   let chain_id () =
     inspect_durable_and_decode Durable_storage_path.chain_id decode_number
