@@ -8,8 +8,17 @@ semgrep \
   --metrics=off \
   --error \
   -l ocaml \
-  -c scripts/semgrep/ \
+  -c scripts/semgrep/fold-over-e-or-s.yaml \
+  -c scripts/semgrep/list.yaml \
   --exclude "src/proto_[0-9]*/lib_protocol/*.ml*" \
   --exclude "src/lib_webassembly/*" \
   --exclude "src/bin_testnet_scenarios/*" \
   src/
+
+semgrep \
+  --metrics=off \
+  --error \
+  -l ocaml \
+  -c scripts/semgrep/explicit-localhost.yaml \
+  --exclude "tezt/lib_tezos/constant.ml" \
+  tezt/

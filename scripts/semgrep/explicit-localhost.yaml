@@ -1,0 +1,23 @@
+rules:
+- id: ocamllint-localhost
+  pattern-either:
+  - pattern: '"localhost"'
+  - pattern-regex: \"((https?:\/)?\/localhost:)
+  message: You probably want to use Constant.default_host instead of "localhost". If "localhost" is the only valid value, you can use Constant.localhost.
+  languages: [ocaml]
+  severity: ERROR
+  metadata:
+    category: best-practice
+    technology:
+    - ocaml
+- id: ocamllint-ipv4-loopback
+  pattern-either: 
+  - pattern: '"127.0.0.1"'
+  - pattern-regex: \"((https?:\/)?\/127.0.0.1:)
+  message: You probably want to use Constant.default_host instead of "127.0.0.1". If "127.0.0.1" is the only valid value, you can use Constant.ipv4_loopback.
+  languages: [ocaml]
+  severity: ERROR
+  metadata:
+    category: best-practice
+    technology:
+    - ocaml
