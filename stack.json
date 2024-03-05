@@ -1,13 +1,8 @@
 {
   "version": 5,
-  "prev": "1a9cb3621b88ecb62e25b1135780a4eaf699f557",
-  "head": "9503f41772ac95c65b715aa5c5c2d136175b3ded",
-  "applied": [],
-  "unapplied": [
-    "riscv-backend-manager-scope-mutability",
-    "ocli-rollup-ticket-balance",
-    "ocli-rollup-ticket-balance-oxford",
-    "eth-bip-ticks",
+  "prev": "0119a5f6d7106d882d5fb1af6f8d50b45368b556",
+  "head": "70588800ee519494b8365419cc0f7bcc0008b3a0",
+  "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
@@ -15,7 +10,13 @@
     "eth-firehose-transfer",
     "eth-firehose-fund-workers",
     "eth-firehose-transfer-tps",
-    "eth-firehose-transfer-erc20",
+    "eth-firehose-transfer-erc20"
+  ],
+  "unapplied": [
+    "riscv-backend-manager-scope-mutability",
+    "ocli-rollup-ticket-balance",
+    "ocli-rollup-ticket-balance-oxford",
+    "eth-bip-ticks",
     "eth-firehose",
     "eth-inputs-regen",
     "evm-fast-paths",
@@ -37,28 +38,28 @@
       "oid": "ad313b9b8ba4ec1a07e193c967e563ee48e508b8"
     },
     "eth-firehose-config": {
-      "oid": "a8bec359770cc31f9e92eaa9d0fbfef9b6626587"
+      "oid": "d4fd95dae88f91200ec0230055ca8f789519f65d"
     },
     "eth-firehose-fund-workers": {
-      "oid": "20f23e45e29c4ef7dd6ae011b61ec10b85a017df"
+      "oid": "118b9eff86e1f86ac5f2423a8172ae0f8716b6a7"
     },
     "eth-firehose-init": {
-      "oid": "c01e42083030c543915dd52870daa0357679f41c"
+      "oid": "48d148331536df0a284f4933c55d17dc78dbd578"
     },
     "eth-firehose-readme": {
-      "oid": "95eebb0dc855c0da2e5b9c597501aa8e01dfa90f"
+      "oid": "619a45b5ca49dd4db20a987bcc6cfb5ae1574418"
     },
     "eth-firehose-status": {
-      "oid": "533ad6ec0650c7fbf0dd2312c631fc8d3da6354b"
+      "oid": "e11be3befd46b2df94662d3d757ee3694df2de39"
     },
     "eth-firehose-transfer": {
-      "oid": "c51af1350cde26a561315ae109a03f5fd72d1990"
+      "oid": "99253e3febb0c7d33bd6cfcfebc87d94498ae5b7"
     },
     "eth-firehose-transfer-erc20": {
-      "oid": "781b65978da26b5c588cab748e82b3d6e19e9973"
+      "oid": "70588800ee519494b8365419cc0f7bcc0008b3a0"
     },
     "eth-firehose-transfer-tps": {
-      "oid": "d08521825e3d943631144974b7bd1e7f0ab4114c"
+      "oid": "9fb96cb3396c7dfa614221a1dae2680dd958aa74"
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
