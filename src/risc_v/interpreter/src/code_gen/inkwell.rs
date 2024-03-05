@@ -4,8 +4,12 @@
 
 use crate::machine_state::registers::{XRegister, XValue};
 use inkwell::{
-    basic_block::BasicBlock, builder::Builder, context::Context, execution_engine::JitFunction,
-    values::IntValue, AddressSpace,
+    basic_block::BasicBlock,
+    builder::Builder,
+    context::Context,
+    execution_engine::JitFunction,
+    values::{IntValue, PointerValue},
+    AddressSpace,
 };
 use std::collections::BTreeMap;
 
@@ -19,12 +23,17 @@ pub struct InkwellContext<'ctx> {
     program_counter: InkwellXValue<'ctx>,
     context: &'ctx Context,
     builder: Builder<'ctx>,
+    int_registers_ptr: PointerValue<'ctx>,
     int_registers: BTreeMap<XRegister, InkwellXValue<'ctx>>,
-    uninit_int_registers: BTreeMap<XRegister, IntValue<'ctx>>,
 }
 
 impl<'ctx> InkwellContext<'ctx> {
-    pub fn new(context: &'ctx Context, pc: XValue, block: BasicBlock) -> Self {
+    pub fn new(
+        context: &'ctx Context,
+        pc: XValue,
+        block: BasicBlock,
+        int_registers_ptr: PointerValue<'ctx>,
+    ) -> Self {
         let builder = context.create_builder();
         builder.position_at_end(block);
 
@@ -35,12 +44,12 @@ impl<'ctx> InkwellContext<'ctx> {
             },
             context,
             builder,
+            int_registers_ptr,
             int_registers: BTreeMap::new(),
-            uninit_int_registers: BTreeMap::new(),
         }
     }
 
-    fn const_int(&self, value: XValue) -> InkwellXValue<'ctx> {
+    pub fn const_int(&self, value: XValue) -> InkwellXValue<'ctx> {
         InkwellXValue {
             ir_value: self.context.i64_type().const_int(value, false),
             value: Some(value),
@@ -51,8 +60,26 @@ impl<'ctx> InkwellContext<'ctx> {
         self.int_registers
             .entry(reg)
             .or_insert_with(|| {
-                let ir_value = self.context.i64_type().const_zero();
-                self.uninit_int_registers.insert(reg, ir_value);
+                let ir_value = if reg.is_zero() {
+                    self.context.i64_type().const_zero()
+                } else {
+                    let ptr = unsafe {
+                        self.builder
+                            .build_gep(
+                                self.context.i64_type().ptr_type(AddressSpace::default()),
+                                self.int_registers_ptr,
+                                &[self.context.i64_type().const_int(reg as u64, false)],
+                                "reg_src",
+                            )
+                            .unwrap()
+                    };
+                    let ir_value = self
+                        .builder
+                        .build_load(self.context.i64_type(), ptr, "reg")
+                        .unwrap();
+                    ir_value.into_int_value()
+                };
+
                 InkwellXValue {
                     ir_value,
                     value: None,
@@ -62,14 +89,11 @@ impl<'ctx> InkwellContext<'ctx> {
     }
 
     fn write_int_register(&mut self, reg: XRegister, value: InkwellXValue<'ctx>) {
-        self.int_registers.insert(reg, value);
-    }
+        if reg.is_zero() {
+            return;
+        }
 
-    fn init_int_register(&mut self, reg: XRegister, value: IntValue<'ctx>) -> bool {
-        self.uninit_int_registers
-            .remove(&reg)
-            .map(|int_value| int_value.replace_all_uses_with(value))
-            .is_some()
+        self.int_registers.insert(reg, value);
     }
 
     fn int_add(
@@ -168,14 +192,11 @@ impl<'ctx> InkwellContext<'ctx> {
             program_counter: self.int_add(&self.program_counter.clone(), &self.const_int(off)),
             context: self.context,
             builder: next_builder,
+            int_registers_ptr: self.int_registers_ptr,
             int_registers: self.int_registers.clone(),
-            uninit_int_registers: BTreeMap::new(),
         };
 
         let res = k(&mut next_context);
-
-        self.uninit_int_registers
-            .append(&mut next_context.uninit_int_registers);
 
         self.bump_pc(4);
 
@@ -183,6 +204,21 @@ impl<'ctx> InkwellContext<'ctx> {
     }
 
     pub fn return_pc(&mut self) {
+        for (reg, value) in &self.int_registers {
+            let ptr = unsafe {
+                self.builder
+                    .build_gep(
+                        self.context.i64_type().ptr_type(AddressSpace::default()),
+                        self.int_registers_ptr,
+                        &[self.context.i64_type().const_int(*reg as u64, false)],
+                        "reg_src",
+                    )
+                    .unwrap()
+            };
+
+            self.builder.build_store(ptr, value.ir_value).unwrap();
+        }
+
         self.builder
             .build_return(Some(&self.program_counter.ir_value))
             .unwrap();
@@ -233,18 +269,23 @@ pub fn foo2() {
     let ctx = Context::create();
     let modul = ctx.create_module("foo");
 
-    let fun = modul.add_function("bar", ctx.i64_type().fn_type(&[], false), None);
+    let reg_array_ty = ctx.i64_type().ptr_type(AddressSpace::default());
+    let fun = modul.add_function(
+        "bar",
+        ctx.i64_type().fn_type(&[reg_array_ty.into()], false),
+        None,
+    );
     let blk = ctx.append_basic_block(fun, "entry");
 
-    let mut ic = InkwellContext::new(&ctx, 0, blk);
+    let int_registers_ptr = fun.get_first_param().unwrap().into_pointer_value();
 
-    let fudge = 1;
+    let mut ic = InkwellContext::new(&ctx, 0, blk, int_registers_ptr);
 
     ic.li(XRegister::x1, 1337);
-    ic.add(XRegister::x1, XRegister::x1, XRegister::x2);
+    ic.sub(XRegister::x1, XRegister::x1, XRegister::x2);
     ic.li(XRegister::x2, 7331);
     ic.add(XRegister::x3, XRegister::x2, XRegister::x1);
-    ic.li(XRegister::x4, 7331 + 1337 + fudge);
+    ic.li(XRegister::x4, 7331 + 1337);
     ic.beq(XRegister::x3, XRegister::x4, 8, |ic| {
         ic.return_pc();
     });
@@ -254,11 +295,15 @@ pub fn foo2() {
         let ee = modul
             .create_jit_execution_engine(inkwell::OptimizationLevel::Aggressive)
             .unwrap();
-        let compiled: JitFunction<'_, unsafe extern "C" fn() -> i64> =
+
+        let compiled: JitFunction<'_, unsafe extern "C" fn(*mut u64) -> i64> =
             ee.get_function("bar").unwrap();
-        let rpc = compiled.call();
+
+        let mut regs = [1u64; 31];
+        let rpc = compiled.call(regs.as_mut_ptr());
 
         eprintln!("> pc = {rpc}");
+        eprintln!("> pc = {regs:?}");
     }
 }
 
