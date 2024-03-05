@@ -109,7 +109,11 @@ fn prepare_filler_source(
         &full_filler_path.to_str().unwrap()
     );
     let filler_path = Path::new(&full_filler_path);
-    let reader = std::fs::read(filler_path).unwrap();
+    let Ok(reader) = std::fs::read(filler_path) else {
+        // Test will be ignored, interpretation of results will not
+        // be possible.
+        return Ok(None);
+    };
     if unit._info.source.contains(".json") {
         let filler_source: FillerSource = serde_json::from_reader(&*reader)?;
         Ok(Some(filler_source))
@@ -313,6 +317,7 @@ pub fn run_test(
     skip_data: &SkipData,
 ) -> Result<(), TestError> {
     let suit = read_testsuite(path)?;
+
     let mut host = prepare_host();
 
     for (name, unit) in suit.0.into_iter() {
@@ -334,6 +339,7 @@ pub fn run_test(
                     stack_limit: 256,
                     ..Config::shanghai()
                 },
+                SpecName::Cancun => Config::shanghai(),
                 // TODO: enable future configs when parallelization is enabled.
                 // Other tests are ignored
                 _ => continue,

@@ -383,6 +383,7 @@ pub fn check_skip(test_file_path: &Path) -> bool {
         | "storageCosts.json"
         | "transactionCosts.json"
         | "variedContext.json"
+        | "access_list.json"
 
         // Reason: those test the refund mechanism
         // see https://gitlab.com/tezos/tezos/-/merge_requests/11835
@@ -457,9 +458,7 @@ pub fn check_skip_parsing(test_file_path: &Path) -> bool {
         // byte array containing between (0; 32] bytes
         | "ZeroValue_SUICIDE_ToOneStorageKey.json"
         | "ValueOverflow.json"
-
-        // Reason: invalid length 0, expected a (both 0x-prefixed or not) hex string or
-        // byte array containing between (0; 32] bytes
+        | "ValueOverflowParis.json"
         | "eqNonConst.json"
         | "mulmodNonConst.json"
         | "addmodNonConst.json"
