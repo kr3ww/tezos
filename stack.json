@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "0119a5f6d7106d882d5fb1af6f8d50b45368b556",
-  "head": "70588800ee519494b8365419cc0f7bcc0008b3a0",
+  "prev": "a4fba75fad63d2adad7cd56c37cd5a3b786bb283",
+  "head": "9fb96cb3396c7dfa614221a1dae2680dd958aa74",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -9,10 +9,10 @@
     "eth-firehose-readme",
     "eth-firehose-transfer",
     "eth-firehose-fund-workers",
-    "eth-firehose-transfer-tps",
-    "eth-firehose-transfer-erc20"
+    "eth-firehose-transfer-tps"
   ],
   "unapplied": [
+    "eth-firehose-transfer-erc20",
     "riscv-backend-manager-scope-mutability",
     "ocli-rollup-ticket-balance",
     "ocli-rollup-ticket-balance-oxford",
