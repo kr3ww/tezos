@@ -1594,6 +1594,42 @@ let _job_tezt_flaky_schedule_extended_test : tezos_job =
     ~job_tezt_fetch_records
   |> job_external ~filename_suffix:"schedule_extended_test"
 
+let job_documentation_linkcheck ~__POS__ ?rules () : tezos_job =
+  job
+    ?rules
+    ~__POS__
+    ~name:"documentation:linkcheck"
+    ~image:Images.runtime_build_test_dependencies
+    ~stage:Stages.doc
+    ~dependencies:(Dependent [])
+    ~allow_failure:Yes
+    ~before_script:
+      (before_script
+         ~source_version:true
+         ~eval_opam:true
+         ~init_python_venv:true
+         [])
+    [
+      "make all";
+      "make -C docs html";
+      "make -C docs redirectcheck";
+      "make -C docs linkcheck";
+    ]
+
+(** The [documentation:linkcheck] job as included on [before_merging] and
+    [schedule_extended_test] pipelines. *)
+let _job_documentation_linkcheck_before_merging_scheduled : tezos_job =
+  job_documentation_linkcheck
+    ~__POS__
+    ~rules:
+      [
+        job_rule ~if_:Rules.schedule_extended_tests ~when_:Always ();
+        job_rule ~if_:(Rules.has_mr_label "ci--docs") ();
+        job_rule ~when_:Manual ();
+      ]
+    ()
+  |> job_external
+
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
    pipeline is defined. At the moment, all these pipelines are defined
