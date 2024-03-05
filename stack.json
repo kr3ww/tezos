@@ -1,12 +1,11 @@
 {
   "version": 5,
-  "prev": "024c30210d52d002d317d801346e0bd2de8386c8",
-  "head": "f71b2e189ec580f8f1d4e41a5a90839e575e2782",
-  "applied": [
-    "eth-bip-ticks",
-    "eth-bip-ticks-lower"
-  ],
+  "prev": "454ac0b5443ccc353ad031641cc20ba4967481f2",
+  "head": "439271c9d2f66db862b280128a9cdb94cc46b2bf",
+  "applied": [],
   "unapplied": [
+    "eth-bip-ticks",
+    "eth-bip-ticks-lower",
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
