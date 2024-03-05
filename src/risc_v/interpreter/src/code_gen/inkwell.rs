@@ -4,11 +4,8 @@
 
 use crate::machine_state::registers::{XRegister, XValue};
 use inkwell::{
-    builder::Builder,
-    context::Context,
-    execution_engine::JitFunction,
-    values::{AnyValue, IntValue},
-    AddressSpace,
+    basic_block::BasicBlock, builder::Builder, context::Context, execution_engine::JitFunction,
+    values::IntValue, AddressSpace,
 };
 use std::collections::BTreeMap;
 
@@ -27,6 +24,22 @@ pub struct InkwellContext<'ctx> {
 }
 
 impl<'ctx> InkwellContext<'ctx> {
+    pub fn new(context: &'ctx Context, pc: XValue, block: BasicBlock) -> Self {
+        let builder = context.create_builder();
+        builder.position_at_end(block);
+
+        Self {
+            program_counter: InkwellXValue {
+                ir_value: context.i64_type().const_int(pc, false),
+                value: Some(pc),
+            },
+            context,
+            builder,
+            int_registers: BTreeMap::new(),
+            uninit_int_registers: BTreeMap::new(),
+        }
+    }
+
     fn const_int(&self, value: XValue) -> InkwellXValue<'ctx> {
         InkwellXValue {
             ir_value: self.context.i64_type().const_int(value, false),
@@ -101,6 +114,12 @@ impl<'ctx> InkwellContext<'ctx> {
         self.program_counter = self.int_add(&self.program_counter.clone(), &self.const_int(offset));
     }
 
+    pub fn li(&mut self, rd: XRegister, imm: XValue) {
+        let val = self.const_int(imm);
+        self.write_int_register(rd, val);
+        self.bump_pc(4);
+    }
+
     pub fn add(&mut self, rd: XRegister, rs1: XRegister, rs2: XRegister) {
         let lhs = self.read_int_register(rs1);
         let rhs = self.read_int_register(rs2);
@@ -162,13 +181,20 @@ impl<'ctx> InkwellContext<'ctx> {
 
         res
     }
+
+    pub fn return_pc(&mut self) {
+        self.builder
+            .build_return(Some(&self.program_counter.ir_value))
+            .unwrap();
+    }
 }
 
 unsafe extern "C" fn hello() -> i64 {
     1335
 }
 
-pub fn foo() {
+#[allow(dead_code)]
+pub fn foo1() {
     let ctx = Context::create();
     let modul = ctx.create_module("foo");
 
@@ -202,10 +228,49 @@ pub fn foo() {
     }
 }
 
+#[allow(dead_code)]
+pub fn foo2() {
+    let ctx = Context::create();
+    let modul = ctx.create_module("foo");
+
+    let fun = modul.add_function("bar", ctx.i64_type().fn_type(&[], false), None);
+    let blk = ctx.append_basic_block(fun, "entry");
+
+    let mut ic = InkwellContext::new(&ctx, 0, blk);
+
+    let fudge = 1;
+
+    ic.li(XRegister::x1, 1337);
+    ic.add(XRegister::x1, XRegister::x1, XRegister::x2);
+    ic.li(XRegister::x2, 7331);
+    ic.add(XRegister::x3, XRegister::x2, XRegister::x1);
+    ic.li(XRegister::x4, 7331 + 1337 + fudge);
+    ic.beq(XRegister::x3, XRegister::x4, 8, |ic| {
+        ic.return_pc();
+    });
+    ic.return_pc();
+
+    unsafe {
+        let ee = modul
+            .create_jit_execution_engine(inkwell::OptimizationLevel::Aggressive)
+            .unwrap();
+        let compiled: JitFunction<'_, unsafe extern "C" fn() -> i64> =
+            ee.get_function("bar").unwrap();
+        let rpc = compiled.call();
+
+        eprintln!("> pc = {rpc}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
-    fn test_foo() {
-        super::foo()
+    fn test_foo1() {
+        super::foo1()
+    }
+
+    #[test]
+    fn test_foo2() {
+        super::foo2()
     }
 }
