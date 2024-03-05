@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "75662976448d79958a51b53f1ee6b05a78e62680",
-  "head": "0b26f7c40b8e4b18f4b1343f755b653b5b901028",
+  "prev": "4e367ca98b87dddf07254d7dddb3d501e4a404dd",
+  "head": "08e5a74a69d3a11336f02e52e863a351046730cd",
   "applied": [
     "eth-bip-ticks",
-    "eth-bip-ticks-lower",
-    "refresh-temp"
+    "eth-bip-ticks-lower"
   ],
   "unapplied": [
     "eth-firehose-init",
@@ -81,9 +80,6 @@
     },
     "ocli-rollup-ticket-balance-oxford": {
       "oid": "672fe944feff52b844481b153b41840a9f042dba"
-    },
-    "refresh-temp": {
-      "oid": "0b26f7c40b8e4b18f4b1343f755b653b5b901028"
     },
     "riscv-backend-manager-scope-mutability": {
       "oid": "b9b5b20cc818f5767b36d0144c884e8f8305c38e"
