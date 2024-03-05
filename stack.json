@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "2d2c416f683ddc81af71b116a0ffa35daaca2b6a",
-  "head": "9eda53ef31f61cc0012c16efa933cee57f2f048b",
+  "prev": "08b1f2eed513a8bb73067cd3aeb711af99dea279",
+  "head": "40f9310638af7c123432ab4da9791e9644f7ea6b",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -11,8 +11,7 @@
     "eth-firehose-fund-workers",
     "eth-firehose-transfer-tps",
     "eth-firehose-cleanup",
-    "eth-firehose-transfer-erc20",
-    "refresh-temp"
+    "eth-firehose-transfer-erc20"
   ],
   "unapplied": [
     "eth-firehose",
@@ -61,7 +60,7 @@
       "oid": "284c29cf621e4477bf6fd77a0d6d7b16cfa29ab1"
     },
     "eth-firehose-transfer-erc20": {
-      "oid": "07de80b3328c703eb7da4ceddb4b7c1cd0e2a859"
+      "oid": "40f9310638af7c123432ab4da9791e9644f7ea6b"
     },
     "eth-firehose-transfer-tps": {
       "oid": "884be4e5965899ef5219b774e00e76e3d0cb8d0f"
@@ -77,9 +76,6 @@
     },
     "ocli-rollup-ticket-balance-oxford": {
       "oid": "672fe944feff52b844481b153b41840a9f042dba"
-    },
-    "refresh-temp": {
-      "oid": "9eda53ef31f61cc0012c16efa933cee57f2f048b"
     },
     "riscv-backend-manager-scope-mutability": {
       "oid": "b9b5b20cc818f5767b36d0144c884e8f8305c38e"
