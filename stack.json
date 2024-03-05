@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "d723f996239acc76058c0426432f35887b3bdf39",
-  "head": "058fcf5570f47ff4c27b7ec20dd2e460e905d2b8",
+  "prev": "8b16197640580cdc650f249a027cce8dfe29bf4c",
+  "head": "b65ba9cd935c103119b25c23c15329f0e19b37af",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -10,10 +10,10 @@
     "eth-firehose-transfer",
     "eth-firehose-fund-workers",
     "eth-firehose-transfer-tps",
-    "eth-firehose-cleanup",
-    "eth-firehose-transfer-erc20"
+    "eth-firehose-cleanup"
   ],
   "unapplied": [
+    "eth-firehose-transfer-erc20",
     "eth-bip-ticks",
     "riscv-backend-manager-scope-mutability",
     "ocli-rollup-ticket-balance",
