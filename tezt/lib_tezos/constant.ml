@@ -141,6 +141,12 @@ let default_host =
   *)
   "127.0.0.1"
 
+(* The following two constants are set to make the tezt developers avoid
+   magic values in favour of explicit constants. *)
+let localhost = "localhost"
+
+let ipv4_loopback = "127.0.0.1"
+
 (** Key pair used to activate a protocol from genesis with [--network sandbox].
     The public key is hard-coded in the node. *)
 let activator : Account.key =
