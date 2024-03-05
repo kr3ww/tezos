@@ -98,6 +98,81 @@ let init_cryptobox config dal_config
       return (cryptobox, shards_proofs_precomputation)
   | Error (`Fail msg) -> fail [Cryptobox_initialisation_failed msg]
 
+module Amplification = struct
+  module Table = Stdlib.Hashtbl
+
+  type t = {
+    max : int; (* Maximum number of shards. *)
+    threshold : int; (* Threshold triggering the reconstruction *)
+    table : (Cryptobox.commitment, (int, Cryptobox.share) Table.t) Table.t;
+        (* Storing current number of known shards for the commitment. *)
+    levels : (Cryptobox.commitment, int32) Table.t;
+    (* Storing the publication level *)
+    indexes : (Cryptobox.commitment, int) Table.t;
+        (* Storing the publication level *)
+    mutable may_reconstruct : Cryptobox.commitment list;
+  }
+
+  let init ~max ~threshold =
+    {
+      table = Table.create 101;
+      levels = Table.create 101;
+      indexes = Table.create 101;
+      threshold;
+      max;
+      may_reconstruct = [];
+    }
+
+  let clear t commitment =
+    t.may_reconstruct <-
+      List.filter (fun c -> c <> commitment) t.may_reconstruct ;
+    Table.remove t.table commitment ;
+    Table.remove t.levels commitment ;
+    Table.remove t.indexes commitment
+
+  let increment t level commitment index shard_index share =
+    (* This does not work if commitment were cleared out *)
+    match Table.find_opt t.table commitment with
+    | None ->
+        let table = Table.create 101 in
+        Table.replace table shard_index share ;
+        Table.replace t.table commitment table ;
+        Table.replace t.levels commitment level ;
+        Table.replace t.indexes commitment index
+    | Some table ->
+        Table.replace table shard_index share ;
+        (* Only trigger the amplification once *)
+        if Table.length table = t.threshold then
+          (* Todo we need to remember commitments that were cleared out. *)
+          t.may_reconstruct <- commitment :: t.may_reconstruct ;
+        (* All the shards have been received from the network or
+           propagated. *)
+        if Table.length table >= t.max then clear t commitment
+
+  let to_reconstruct t condition =
+    List.filter_map
+      (fun commitment ->
+        match Table.find_opt t.levels commitment with
+        | None -> None
+        | Some level -> (
+            match Table.find_opt t.indexes commitment with
+            | None -> None
+            | Some index -> (
+                match Table.find_opt t.table commitment with
+                | None -> None
+                | Some table ->
+                    let shards =
+                      Table.to_seq table
+                      |> Seq.map (fun (index, share) ->
+                             Cryptobox.{index; share})
+                    in
+                    (* Reconstruct only commitments which verify some condition. *)
+                    if condition level then
+                      Some (commitment, level, index, shards)
+                    else None)))
+      t.may_reconstruct
+end
+
 module Handler = struct
   (** [make_stream_daemon handler streamed_call] calls [handler] on each newly
       received value from [streamed_call].
@@ -342,7 +417,7 @@ module Handler = struct
      least two other blocks on top of it, as guaranteed by Tenderbake. Note that
      this means that shard propagation is delayed by two levels with respect to
      the publication level of the corresponding slot header. *)
-  let new_head ctxt cctxt =
+  let new_head ctxt cctxt amplificator =
     let open Lwt_result_syntax in
     let handler _stopper (head_hash, (header : Tezos_base.Block_header.t)) =
       match Node_context.get_status ctxt with
@@ -353,7 +428,7 @@ module Handler = struct
                   plugin = (module Plugin);
                   proto_parameters;
                   cryptobox;
-                  shards_proofs_precomputation = _;
+                  shards_proofs_precomputation;
                   plugin_proto;
                   last_processed_level;
                 } =
@@ -415,6 +490,45 @@ module Handler = struct
                         slot_index
                   | Dal_plugin.Failed -> return_unit)
                 slot_headers
+            in
+            let to_reconstruct =
+              Amplification.to_reconstruct amplificator (fun level ->
+                  let delta = 1l in
+                  Int32.(sub (sub block_level 2l) delta) > level)
+            in
+            let* () =
+              List.iter_ep
+                (fun (commitment, published_level, slot_index, shards) ->
+                  match Cryptobox.polynomial_from_shards cryptobox shards with
+                  | Ok polynomial ->
+                      let shards =
+                        Cryptobox.shards_from_polynomial cryptobox polynomial
+                      in
+                      let precomputation =
+                        match shards_proofs_precomputation with
+                        | None -> assert false
+                        | Some precomputation -> precomputation
+                      in
+                      let shards_proofs =
+                        Cryptobox.prove_shards
+                          cryptobox
+                          ~precomputation
+                          ~polynomial
+                      in
+                      let _ =
+                        assert false (* store shards and there proofs *)
+                      in
+                      Slot_manager.publish_slot_data
+                        ~level_committee:(Node_context.fetch_committee ctxt)
+                        (Node_context.get_store ctxt)
+                        (Node_context.get_gs_worker ctxt)
+                        cryptobox
+                        proto_parameters
+                        commitment
+                        published_level
+                        slot_index
+                  | Error _err -> assert false)
+                to_reconstruct
             in
             let*? attested_slots =
               Plugin.attested_slot_headers
@@ -541,13 +655,22 @@ let daemonize handlers =
    return_unit)
   |> lwt_map_error (List.fold_left (fun acc errs -> errs @ acc) [])
 
-let connect_gossipsub_with_p2p gs_worker transport_layer node_store =
+let connect_gossipsub_with_p2p amplificator gs_worker transport_layer node_store
+    =
   let open Gossipsub in
   let shards_handler ({shard_store; shards_watcher; _} : Store.node_store) =
     let save_and_notify =
       Store.Shards.save_and_notify shard_store shards_watcher
     in
-    fun Types.Message.{share; _} Types.Message_id.{commitment; shard_index; _} ->
+    fun Types.Message.{share; _}
+        Types.Message_id.{commitment; shard_index; level; slot_index; _} ->
+      Amplification.increment
+        amplificator
+        level
+        commitment
+        slot_index
+        shard_index
+        share ;
       Seq.return {Cryptobox.share; index = shard_index}
       |> save_and_notify commitment |> Errors.to_tzresult
   in
@@ -690,7 +813,8 @@ let run ~data_dir configuration_override =
       metrics_server
   in
   let* rpc_server = RPC_server.(start config ctxt) in
-  connect_gossipsub_with_p2p gs_worker transport_layer store ;
+  let amplificator = Amplification.init ~max:512 ~threshold:64 in
+  connect_gossipsub_with_p2p amplificator gs_worker transport_layer store ;
   (* activate the p2p instance. *)
   let*! () =
     Gossipsub.Transport_layer.activate ~additional_points:points transport_layer
@@ -707,6 +831,7 @@ let run ~data_dir configuration_override =
   in
   (* Start never-ending monitoring daemons *)
   let* () =
-    daemonize (Handler.new_head ctxt cctxt :: Handler.new_slot_header ctxt)
+    daemonize
+      (Handler.new_head ctxt cctxt amplificator :: Handler.new_slot_header ctxt)
   in
   return_unit
