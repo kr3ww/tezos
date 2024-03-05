@@ -183,6 +183,9 @@ module Images = struct
   let debian_bookworm =
     Image.register ~name:"debian_bookworm" ~image_path:"debian:bookworm"
 
+  let debian_bullseye =
+    Image.register ~name:"debian_bullseye" ~image_path:"debian:bullseye"
+
   let ubuntu_focal =
     Image.register
       ~name:"ubuntu_focal"
@@ -1629,6 +1632,49 @@ let _job_documentation_linkcheck_before_merging_scheduled : tezos_job =
       ]
     ()
   |> job_external
+
+(** Creates a job that tests installation of the python environment in [image] *)
+let job_install_python ~__POS__ ~name ~image =
+  job
+    ~__POS__
+    ~name
+    ~image
+    ~stage:Stages.doc
+    ~dependencies:(Dependent [Optional job_trigger])
+    ~rules:
+      [
+        job_rule ~if_:Rules.schedule_extended_tests ~when_:Always ();
+        job_rule
+          ~if_:Rules.merge_request
+          ~changes:["docs/developer/install-python-debian-ubuntu.sh"]
+          ~when_:On_success
+          ();
+        job_rule ~if_:(Rules.has_mr_label "ci--docs") ();
+        job_rule ~when_:Manual ~allow_failure:Yes ();
+      ]
+    [
+      "./docs/developer/install-python-debian-ubuntu.sh \
+       ${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos} \
+       ${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}";
+    ]
+
+(** The set of python installation test jobs. *)
+let _jobs_install_python =
+  [
+    job_install_python
+      ~__POS__
+      ~name:"oc.install_python_focal"
+      ~image:Images.ubuntu_focal;
+    job_install_python
+      ~__POS__
+      ~name:"oc.install_python_jammy"
+      ~image:Images.ubuntu_jammy;
+    job_install_python
+      ~__POS__
+      ~name:"oc.install_python_bullseye"
+      ~image:Images.debian_bullseye;
+  ]
+  |> jobs_external ~path:"doc/oc.install_python.yml"
 
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
