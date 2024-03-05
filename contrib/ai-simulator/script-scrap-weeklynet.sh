@@ -30,16 +30,19 @@ for n in $(seq 0 $l); do
         sum=0
 
         for pkh in $public_keys; do
-            balance=$(curl -s https://rpc.weeklynet-2024-02-28.teztnets.com/chains/main/blocks/$block/context/delegates/$pkh/delegated_balance)
-            balance=$(echo $balance | tr -d '"')
-            if ! [[ $balance =~ ^[0-9]+$ ]]; then
-                balance=0
-            fi
+            balance1=$(curl -s https://rpc.weeklynet-2024-02-28.teztnets.com/chains/main/blocks/$block/context/delegates/$pkh/delegated_balance | tr -d '"')
+
+            balance2=$(curl -s https://rpc.weeklynet-2024-02-28.teztnets.com/chains/main/blocks/$block/context/delegates/$pkh/full_balance | tr -d '"')
+
+            balance=$(($balance1 + $balance2))
+
             sum=$(($sum + $balance))
         done
 
         echo "$sum" >> "/tmp/ai-sim-delegated/$n.txt"
     ) &
+
+    sleep 1
 
 done
 

@@ -1,9 +1,11 @@
 import bigRat from "big-rational";
 import bigInt from "big-integer";
 
-const seconds_per_day = bigRat(60 * 60 * 24); // 86400
+const clip = (number, min, max) => Math.max(min, Math.min(number, max));
 
-Math.clip = (number, min, max) => Math.max(min, Math.min(number, max));
+// Constants
+
+const seconds_per_day = bigRat(60 * 60 * 24); // 86400
 
 const initial_period = 10; // in cycles
 const transition_period = 50; // in cycles
@@ -20,30 +22,49 @@ const ratio_radius = bigRat(2, 100);
 
 // Storage
 
-var storage_issuance_static = Array(1000).fill(0);
-var storage_issuance_bonus = Array(1000).fill(0);
-var storage_issuance_coeff = Array(1000).fill(bigRat.one);
-var storage_staked_ratio = Array(1000).fill(0);
-var storage_min_ratio = Array(1000).fill(0);
-var storage_max_ratio = Array(1000).fill(0);
-var storage_baking_power = Array(1000).fill(0);
-var storage_rewards_ratio_for_delegating = Array(1000).fill(0);
-var storage_rewards_ratio_for_staking = Array(1000).fill(0);
-var storage_baking_reward_fixed_portion = Array(1000).fill(0);
-var storage_baking_reward_bonus_per_slot = Array(1000).fill(0);
-var storage_attestation_reward_per_slot = Array(1000).fill(0);
-var storage_seed_nonce_revelation_tip = Array(1000).fill(0);
-var storage_vdf_revelation_tip = Array(1000).fill(0);
-var storage_estimated_rewards = Array(1000).fill(0);
+const storage_issuance_static = Array(1000).fill(0);
+const storage_issuance_bonus = Array(1000).fill(0);
+const storage_issuance_coeff = Array(1000).fill(bigRat.one);
+const storage_staked_ratio = Array(1000).fill(0);
 
-//
+const storage_min_ratio = Array(1000).fill(0);
+const storage_max_ratio = Array(1000).fill(0);
 
-const get_coeff = (c) => {
-  let coeff = storage_issuance_coeff[c];
-  return coeff;
-};
+const storage_baking_reward_fixed_portion = Array(1000).fill(0);
+const storage_baking_reward_bonus_per_slot = Array(1000).fill(0);
+const storage_attestation_reward_per_slot = Array(1000).fill(0);
+const storage_seed_nonce_revelation_tip = Array(1000).fill(0);
+const storage_vdf_revelation_tip = Array(1000).fill(0);
+const storage_estimated_rewards = Array(1000).fill(0);
 
-//
+const storage_baking_power = Array(1000).fill(0);
+const storage_rewards_ratio_for_delegating = Array(1000).fill(1);
+const storage_rewards_ratio_for_staking = Array(1000).fill(1);
+
+const storage_delegate_spendable_balance = Array(1000).fill(0);
+const storage_delegate_third_party_delegated_balance = Array(1000).fill(0);
+const storage_delegate_own_staked_balance = Array(1000).fill(0);
+const storage_delegate_third_party_staked_balance = Array(1000).fill(0);
+
+const storage_delegate_considered_staked_balance = Array(1000).fill(0);
+const storage_delegate_considered_delegated_balance = Array(1000).fill(0);
+const storage_delegate_over_staked_balance = Array(1000).fill(0);
+const storage_delegate_over_delegated_balance = Array(1000).fill(0);
+
+const storage_delegate_available_staked_balance = Array(1000).fill(0);
+const storage_delegate_available_delegated_balance = Array(1000).fill(0);
+
+const storage_delegate_rewards_baking_fee = Array(1000).fill(0);
+
+const storage_current_yearly_rate_value = Array(1000).fill(0);
+
+const storage_estimated_rewards_for_staking = Array(1000).fill(0);
+
+const storage_estimated_rewards_for_delegating = Array(1000).fill(0);
+
+// Getters.
+
+const get_coeff = (c) => bigRat(storage_issuance_coeff[c]);
 
 const get_staked_ratio = (c) => bigRat(storage_staked_ratio[c]);
 
@@ -55,11 +76,75 @@ const get_min_ratio = (c) => bigRat(storage_min_ratio[c]);
 
 const get_max_ratio = (c) => bigRat(storage_max_ratio[c]);
 
-//
+const get_delegate_spendable_balance = (c) =>
+  storage_delegate_spendable_balance[c];
+
+const get_delegate_third_party_delegated_balance = (c) =>
+  storage_delegate_third_party_delegated_balance[c];
+
+const get_delegate_own_staked_balance = (c) =>
+  storage_delegate_own_staked_balance[c];
+
+const get_delegate_third_party_staked_balance = (c) =>
+  storage_delegate_third_party_staked_balance[c];
+
+const get_delegate_baking_power = (c) => storage_baking_power[c];
+
+const get_rewards_ratio_for_delegating = (c) =>
+  storage_rewards_ratio_for_delegating[c];
+
+const get_rewards_ratio_for_staking = (c) =>
+  storage_rewards_ratio_for_staking[c];
 
 const get_total_estimated_rewards = (c) => storage_estimated_rewards[c];
 
-//
+const get_delegate_over_staked_balance = (c) =>
+  storage_delegate_over_staked_balance[c];
+
+const get_delegate_over_delegated_balance = (c) =>
+  storage_delegate_over_delegated_balance[c];
+
+const get_delegate_considered_staked_balance = (c) =>
+  storage_delegate_considered_staked_balance[c];
+
+const get_delegate_considered_delegated_balance = (c) =>
+  storage_delegate_considered_delegated_balance[c];
+
+const get_delegate_available_staked_balance = (c) =>
+  storage_delegate_available_staked_balance[c];
+
+const get_delegate_available_delegated_balance = (c) =>
+  storage_delegate_available_delegated_balance[c];
+
+const get_delegate_rewards_baking_fee = (c) =>
+  storage_delegate_rewards_baking_fee[c];
+
+const get_current_yearly_rate_value = (c) =>
+  storage_current_yearly_rate_value[c];
+
+const get_baking_reward_fixed_portion = (c) =>
+  storage_baking_reward_fixed_portion[c];
+
+const get_baking_reward_bonus_per_slot = (c) =>
+  storage_baking_reward_bonus_per_slot[c];
+
+const get_attestation_reward_per_slot = (c) =>
+  storage_attestation_reward_per_slot[c];
+
+const get_seed_nonce_revelation_tip = (c) =>
+  storage_seed_nonce_revelation_tip[c];
+
+const get_vdf_revelation_tip = (c) => storage_vdf_revelation_tip[c];
+
+const get_estimated_rewards = (c) => storage_estimated_rewards[c];
+
+const get_estimated_rewards_for_staking = (c) =>
+  storage_estimated_rewards_for_staking[c];
+
+const get_estimated_rewards_for_delegating = (c) =>
+  storage_estimated_rewards_for_delegating[c];
+
+// Export
 
 module.exports = (config) => {
   const sum_weight =
@@ -71,8 +156,11 @@ module.exports = (config) => {
 
   const is_ai_activated = (cycle) => config.chain.ai_activation_cycle <= cycle;
 
-  const in_initial_period = (cycle) =>
-    cycle <= initial_period + config.chain.ai_activation_cycle;
+  const in_initial_period = (cycle) => {
+    let l = config.chain.ai_activation_cycle < cycle;
+    let r = cycle <= initial_period + config.chain.ai_activation_cycle;
+    return l && r;
+  };
 
   const in_transition_period = (cycle) => {
     let l = initial_period + config.chain.ai_activation_cycle <= cycle;
@@ -137,194 +225,563 @@ module.exports = (config) => {
     let rewards = tez_from_weights(weight);
     let num = coeff.numerator;
     let den = coeff.denominator;
-    if (d == 1) {
-      let res = mul_ratio_z(rewards, num, den);
-      return res;
+    let base_rewards = rewards.divide(d);
+    return mul_ratio_z(base_rewards, num, den);
+  };
+
+  const compute_baking_reward_bonus_per_slot = (c) => {
+    let coeff = get_coeff(c);
+    let bonus_committee_size =
+      config.proto.consensus_committee_size - config.proto.consensus_threshold;
+    if (bonus_committee_size == 0) {
+      return 0;
+    }
+    let res = reward_from_constants(
+      coeff,
+      config.proto.bonus_baking_rewards,
+      bonus_committee_size,
+    );
+    storage_baking_reward_bonus_per_slot[c] = res;
+  };
+
+  const current_rewards_per_minute = (c) => {
+    return bigRat(get_coeff(c)).times(
+      config.proto.base_total_issued_per_minute,
+    );
+  };
+
+  const compute_current_yearly_rate_value = (c) => {
+    let min_per_year = 525600;
+    let total_supply = config.chain.get_total_supply(c);
+    let f = current_rewards_per_minute(c);
+    f = f.divide(total_supply); // issuance rate per minute
+    f = f.times(min_per_year); // issuance rate per year
+    let res = f.times(100);
+    storage_current_yearly_rate_value[c] = res;
+  };
+
+  const compute_attestation_reward_per_slot = (c) => {
+    let coeff = get_coeff(c);
+    let res = reward_from_constants(
+      coeff,
+      config.proto.attestation_rewards,
+      config.proto.consensus_committee_size,
+    );
+    storage_attestation_reward_per_slot[c] = res;
+  };
+
+  const compute_seed_nonce_revelation_tip = (c) => {
+    let coeff = get_coeff(c);
+    let res = reward_from_constants(
+      coeff,
+      config.proto.nonce_revelation * config.proto.blocks_per_commitment,
+    );
+    storage_seed_nonce_revelation_tip[c] = res;
+  };
+
+  const compute_baking_reward_fixed_portion = (c) => {
+    let coeff = get_coeff(c);
+    let res = reward_from_constants(coeff, config.proto.fixed_baking_rewards);
+    storage_baking_reward_fixed_portion[c] = res;
+  };
+
+  const compute_vdf_revelation_tip = (c) => {
+    let coeff = get_coeff(c);
+    let res = reward_from_constants(
+      coeff,
+      config.proto.vdf_tip * config.proto.blocks_per_commitment,
+    );
+    storage_vdf_revelation_tip[c] = res;
+  };
+
+  const compute_static = (staked_ratio) => {
+    let res = bigRat(1600).multiply(staked_ratio.pow(2)).reciprocate();
+    return res;
+  };
+
+  const compute_bonus = (
+    issuance_ratio_max,
+    staked_ratio,
+    seconds_per_cycle,
+    base_reward_coeff_ratio,
+    previous_bonus,
+  ) => {
+    let base_reward_coeff_dist_to_max = issuance_ratio_max.minus(
+      base_reward_coeff_ratio,
+    );
+    let udist = staked_ratio.minus(ratio_target).abs().minus(ratio_radius);
+    let dist = staked_ratio.geq(ratio_target) ? udist.negate() : udist;
+    let days_per_cycle = bigRat(seconds_per_cycle).divide(86_400);
+    var new_bonus = previous_bonus.add(
+      dist.multiply(growth_rate).multiply(days_per_cycle),
+    );
+    new_bonus = Math.max(new_bonus, bigRat.zero);
+    let max_new_bonus = Math.min(
+      base_reward_coeff_dist_to_max,
+      config.proto.max_bonus,
+    );
+    return Math.min(new_bonus, max_new_bonus);
+    // Issuance_bonus_repr.of_Q ~max_bonus new_bonus
+  };
+
+  const compute_coeff = (
+    issuance_ratio_max,
+    issuance_ratio_min,
+    base_reward_coeff_ratio,
+    total_supply,
+    bonus,
+  ) => {
+    let min_per_year = 525_600;
+    if (config.proto.base_total_issued_per_minute == 0) {
+      return 1;
     } else {
-      let base_rewards = rewards.divide(d);
-      let res = mul_ratio_z(base_rewards, num, den);
-      return res;
+      let f1 = bigRat(base_reward_coeff_ratio).add(bonus);
+      let f2 = clip(f1, issuance_ratio_min, issuance_ratio_max);
+      let f3 = bigRat(f2).divide(min_per_year);
+      let f4 = f3.multiply(total_supply);
+      let f5 = f4.divide(config.proto.base_total_issued_per_minute);
+      return f5;
     }
   };
 
-  return {
-    //
-
-    is_ai_activated: is_ai_activated,
-
-    in_initial_period: in_initial_period,
-
-    in_transition_period: in_transition_period,
-
-    in_after_period: in_after_period,
-
-    //
-
-    get_coeff: get_coeff,
-
-    get_staked_ratio: get_staked_ratio,
-
-    get_static_rate: get_static_rate,
-
-    get_bonus_rate: get_bonus_rate,
-
-    get_total_estimated_rewards: get_total_estimated_rewards,
-
-    get_min_ratio: get_min_ratio,
-
-    get_max_ratio: get_max_ratio,
-
-    //
-
-    baking_reward_fixed_portion: function (c) {
-      let coeff = get_coeff(c);
-      let res = reward_from_constants(coeff, config.proto.fixed_baking_rewards);
-      storage_baking_reward_fixed_portion[c] = res;
-      return res;
-    },
-
-    baking_reward_bonus_per_slot: function (c) {
-      let coeff = get_coeff(c);
-      let bonus_committee_size =
-        config.proto.consensus_committee_size -
-        config.proto.consensus_threshold;
-      if (bonus_committee_size == 0) {
-        return 0;
-      }
-      let res = reward_from_constants(
-        coeff,
-        config.proto.bonus_baking_rewards,
-        bonus_committee_size,
-      );
-      storage_baking_reward_bonus_per_slot[c] = res;
-      return res;
-    },
-
-    attestation_reward_per_slot: function (c) {
-      let coeff = get_coeff(c);
-      let res = reward_from_constants(
-        coeff,
-        config.proto.attestation_rewards,
-        config.proto.consensus_committee_size,
-      );
-      storage_attestation_reward_per_slot[c] = res;
-      return res;
-    },
-
-    seed_nonce_revelation_tip: function (c) {
-      let coeff = get_coeff(c);
-      let res = reward_from_constants(
-        coeff,
-        config.proto.nonce_revelation * config.proto.blocks_per_commitment,
-      );
-      storage_seed_nonce_revelation_tip[c] = res;
-      return res;
-    },
-
-    vdf_revelation_tip: function (c) {
-      let coeff = get_coeff(c);
-      let res = reward_from_constants(
-        coeff,
-        config.proto.vdf_tip * config.proto.blocks_per_commitment,
-      );
-      storage_vdf_revelation_tip[c] = res;
-      return res;
-    },
-
-    //
-
-    compute_static: function (c, staked_ratio, issuance_min, issuance_max) {
-      let x = bigRat(1600).multiply(staked_ratio.pow(2));
-      let res = x.reciprocate();
-      storage_issuance_static[c] = res;
-      return Math.clip(res, issuance_min, issuance_max);
-    },
-
-    compute_bonus: function (
-      issuance_ratio_max,
-      staked_ratio,
-      seconds_per_cycle,
-      base_reward_coeff_ratio,
-      previous_bonus,
-    ) {
-      let base_reward_coeff_dist_to_max = issuance_ratio_max.minus(
+  const compute_reward_coeff = (current_cycle) => {
+    let new_cycle = current_cycle + 1;
+    let for_cycle = new_cycle + config.proto.consensus_rights_delay;
+    let before_for_cycle = for_cycle - 1;
+    let total_supply = config.chain.get_total_supply(current_cycle);
+    let total_frozen_stake = config.chain.get_total_frozen_stake(for_cycle);
+    let staked_ratio = bigRat(total_frozen_stake).divide(total_supply);
+    storage_staked_ratio[new_cycle] = staked_ratio;
+    if (current_cycle < config.chain.ai_activation_cycle) {
+      return 1;
+    } else {
+      let previous_bonus = bigRat(storage_issuance_bonus[before_for_cycle]);
+      let seconds_per_cycle =
+        config.proto.blocks_per_cycle * config.proto.minimal_block_delay;
+      let issuance_ratio_min = minimum_ratio(new_cycle);
+      let issuance_ratio_max = maximal_ratio(new_cycle);
+      let base_reward_coeff_ratio = compute_static(staked_ratio);
+      storage_issuance_static[new_cycle] = base_reward_coeff_ratio;
+      base_reward_coeff_ratio = clip(
         base_reward_coeff_ratio,
+        issuance_ratio_min,
+        issuance_ratio_max,
       );
-      let udist = staked_ratio.minus(ratio_target).abs().minus(ratio_radius);
-      let dist = staked_ratio.geq(ratio_target) ? udist.negate() : udist;
-      let days_per_cycle = bigRat(seconds_per_cycle).divide(86_400);
-      var new_bonus = previous_bonus.add(
-        dist.multiply(growth_rate).multiply(days_per_cycle),
+      let bonus = compute_bonus(
+        issuance_ratio_max,
+        staked_ratio,
+        seconds_per_cycle,
+        base_reward_coeff_ratio,
+        previous_bonus,
       );
-      new_bonus = Math.max(new_bonus, bigRat.zero);
-      let max_new_bonus = Math.min(
-        base_reward_coeff_dist_to_max,
-        config.proto.max_bonus,
+      let coeff = compute_coeff(
+        issuance_ratio_max,
+        issuance_ratio_min,
+        base_reward_coeff_ratio,
+        total_supply,
+        bonus,
       );
-      new_bonus = Math.min(new_bonus, max_new_bonus);
-      return new_bonus;
-      // Issuance_bonus_repr.of_Q ~max_bonus new_bonus
-    },
 
-    compute_coeff: function (
-      issuance_ratio_max,
-      issuance_ratio_min,
-      base_reward_coeff_ratio,
-      total_supply,
-      bonus,
-    ) {
-      let min_per_year = 525_600;
-      if (config.proto.base_total_issued_per_minute == 0) {
-        return 1;
-      } else {
-        let f1 = bigRat(base_reward_coeff_ratio).add(bonus);
-        let f2 = Math.clip(f1, issuance_ratio_min, issuance_ratio_max);
-        let f3 = bigRat(f2).divide(min_per_year);
-        let f4 = f3.multiply(total_supply);
-        let f5 = f4.divide(config.proto.base_total_issued_per_minute);
-        return f5;
-      }
-    },
+      storage_issuance_bonus[for_cycle] = bonus;
+      storage_issuance_coeff[for_cycle] = coeff;
+    }
+  };
 
-    compute_reward_coeff: function (current_cycle) {
-      let new_cycle = current_cycle + 1;
-      let for_cycle = new_cycle + config.proto.consensus_rights_delay;
-      let before_for_cycle = for_cycle - 1;
-      let total_supply = config.chain.get_total_supply(current_cycle);
-      let total_frozen_stake = config.chain.get_total_frozen_stake(for_cycle);
-      let staked_ratio = bigRat(total_frozen_stake).divide(total_supply);
-      storage_staked_ratio[new_cycle] = staked_ratio;
-      if (current_cycle < config.chain.ai_activation_cycle) {
-        return 1;
-      } else {
-        let previous_bonus = bigRat(storage_issuance_bonus[before_for_cycle]);
-        let seconds_per_cycle =
-          config.proto.blocks_per_cycle * config.proto.minimal_block_delay;
-        let issuance_ratio_min = minimum_ratio(new_cycle);
-        let issuance_ratio_max = maximal_ratio(new_cycle);
-        let base_reward_coeff_ratio = this.compute_static(
-          new_cycle,
-          staked_ratio,
-          issuance_ratio_min,
-          issuance_ratio_max,
-        );
-        let bonus = this.compute_bonus(
-          issuance_ratio_max,
-          staked_ratio,
-          seconds_per_cycle,
-          base_reward_coeff_ratio,
-          previous_bonus,
-        );
-        let coeff = this.compute_coeff(
-          issuance_ratio_max,
-          issuance_ratio_min,
-          base_reward_coeff_ratio,
-          total_supply,
-          bonus,
-        );
-        storage_issuance_bonus[for_cycle] = bonus;
-        storage_issuance_coeff[for_cycle] = coeff;
-      }
-    },
+  const compute_delegate_baking_power = (cycle) => {
+    let own_staked = bigInt(get_delegate_own_staked_balance(cycle));
+
+    let third_party_staked = bigInt(
+      get_delegate_third_party_staked_balance(cycle),
+    );
+
+    let max_third_party_staked = own_staked.times(
+      Math.min(
+        config.delegate_policy.limit_of_staking_over_baking,
+        config.proto.max_limit_of_staking_over_baking,
+      ),
+    );
+
+    let over_staked = third_party_staked.gt(max_third_party_staked)
+      ? third_party_staked.minus(max_third_party_staked)
+      : bigInt.zero;
+
+    storage_delegate_over_staked_balance[cycle] = over_staked;
+
+    let considered_staked = own_staked
+      .add(third_party_staked)
+      .minus(over_staked);
+
+    storage_delegate_considered_staked_balance[cycle] = considered_staked;
+
+    let available_staked = third_party_staked.gt(max_third_party_staked)
+      ? bigInt.zero
+      : max_third_party_staked.minus(third_party_staked);
+
+    storage_delegate_available_staked_balance[cycle] = available_staked;
+
+    let own_delegated = bigInt(get_delegate_spendable_balance(cycle));
+
+    let third_party_delegated = bigInt(
+      get_delegate_third_party_delegated_balance(cycle),
+    );
+
+    let extended_delegated = own_delegated
+      .add(third_party_delegated)
+      .add(over_staked);
+
+    let max_delegated = considered_staked.times(9);
+
+    let over_delegated = extended_delegated.gt(max_delegated)
+      ? extended_delegated.minus(max_delegated)
+      : bigInt.zero;
+
+    storage_delegate_over_delegated_balance[cycle] = over_delegated;
+
+    let available_delegated = extended_delegated.gt(max_delegated)
+      ? bigInt.zero
+      : max_delegated.minus(extended_delegated);
+
+    storage_delegate_available_delegated_balance[cycle] = available_delegated;
+
+    let considered_delegated = extended_delegated.minus(over_delegated);
+
+    storage_delegate_considered_delegated_balance[cycle] = considered_delegated;
+
+    let ratio_for_staking = bigRat(considered_staked.times(2)).divide(
+      considered_staked.times(2).add(considered_delegated),
+    );
+
+    let ratio_for_delegating = bigRat(considered_delegated).divide(
+      considered_staked.times(2).add(considered_delegated),
+    );
+
+    storage_rewards_ratio_for_staking[
+      cycle + config.proto.consensus_rights_delay + 2
+    ] = ratio_for_staking;
+
+    storage_rewards_ratio_for_delegating[
+      cycle + config.proto.consensus_rights_delay + 2
+    ] = ratio_for_delegating;
+
+    let total_staked = bigInt(config.chain.get_total_frozen_stake(cycle));
+    let total_delegated = bigInt(config.chain.get_total_delegated(cycle));
+
+    let baking_power = bigRat(
+      considered_staked.times(2).add(considered_delegated),
+    ).divide(total_staked.times(2).add(total_delegated));
+
+    storage_baking_power[cycle + config.proto.consensus_rights_delay + 2] =
+      baking_power;
+  };
+
+  const compute_total_estimated_rewards = (cycle) => {
+    let coeff = get_coeff(cycle);
+
+    let total_blocks = bigInt(get_baking_reward_fixed_portion(cycle)).times(
+      config.proto.blocks_per_cycle,
+    );
+
+    let total_bonus = bigInt(
+      get_baking_reward_bonus_per_slot(
+        cycle,
+        config.proto.bonus_baking_rewards,
+      ),
+    ).times(config.proto.blocks_per_cycle);
+
+    let total_attestations = bigInt(
+      reward_from_constants(coeff, config.proto.attestation_rewards),
+    ).times(config.proto.blocks_per_cycle);
+
+    let total_rewards = total_blocks
+      .add(total_bonus)
+      .add(total_attestations)
+      .add(get_seed_nonce_revelation_tip(cycle))
+      .add(get_vdf_revelation_tip(cycle));
+
+    let res = bigRat(total_rewards)
+      .times(get_delegate_baking_power(cycle))
+      .round();
+
+    storage_estimated_rewards[cycle] = res;
+  };
+
+  const compute_estimated_rewards_for_staking = (c) => {
+    let res = bigRat(get_rewards_ratio_for_staking(c))
+      .times(get_total_estimated_rewards(c))
+      .round();
+    storage_estimated_rewards_for_staking[c] = res;
+  };
+
+  const compute_estimated_rewards_for_delegating = (c) => {
+    let res = bigRat(get_rewards_ratio_for_delegating(c))
+      .times(get_total_estimated_rewards(c))
+      .round();
+    storage_estimated_rewards_for_delegating[c] = res;
+  };
+
+  let compute_estimated_rewards_from_fees = (c) => {
+    let res = bigRat(get_estimated_rewards_for_delegating(c))
+      .times(config.delegate_policy.fee)
+      .round();
+    storage_delegate_rewards_baking_fee[c] = res;
+  };
+
+  const compute_delegate_own_spendable_balance = (cycle) => {
+    let rewards_from_delegating = get_estimated_rewards_for_delegating(
+      cycle - 1,
+    );
+
+    let own_rewards_from_delegating_fees = rewards_from_delegating
+      .times(config.delegate_policy.fee)
+      .round();
+
+    let rewards_from_delegating_stripped = rewards_from_delegating.minus(
+      own_rewards_from_delegating_fees,
+    );
+
+    let num = get_delegate_spendable_balance(cycle - 1);
+
+    let den =
+      get_delegate_spendable_balance(cycle - 1) +
+      get_delegate_third_party_delegated_balance(cycle - 1);
+
+    let ratio = bigRat(num).divide(den);
+
+    let own_rewards_from_delegating_stripped = rewards_from_delegating_stripped
+      .times(ratio)
+      .round();
+
+    storage_delegate_spendable_balance[cycle] =
+      storage_delegate_spendable_balance[cycle - 1] +
+      own_rewards_from_delegating_stripped +
+      own_rewards_from_delegating_fees;
+  };
+
+  const compute_delegate_third_party_delegated_balance = (cycle) => {
+    let rewards_from_delegating_stripped = get_estimated_rewards_for_delegating(
+      cycle - 1,
+    ).times(1 - config.delegate_policy.fee);
+
+    let num = get_delegate_third_party_delegated_balance(cycle - 1);
+
+    let den =
+      get_delegate_spendable_balance(cycle - 1) +
+      get_delegate_third_party_delegated_balance(cycle - 1);
+
+    let ratio = bigRat(num).divide(den);
+
+    let third_party_rewards_from_delegating_stripped =
+      rewards_from_delegating_stripped.times(ratio).round();
+
+    storage_delegate_third_party_delegated_balance[cycle] =
+      storage_delegate_third_party_delegated_balance[cycle - 1] +
+      third_party_rewards_from_delegating_stripped;
+  };
+
+  const compute_delegate_own_staked_balance = (cycle) => {
+    let rewards_from_staking = get_estimated_rewards_for_staking(cycle - 1);
+
+    let own_rewards_from_staking_edge = rewards_from_staking
+      .times(config.delegate_policy.edge_of_baking_over_staking)
+      .round();
+
+    let rewards_from_staking_stripped = rewards_from_staking.minus(
+      own_rewards_from_staking_edge,
+    );
+
+    let num = get_delegate_own_staked_balance(cycle - 1);
+
+    let den =
+      get_delegate_own_staked_balance(cycle - 1) +
+      get_delegate_third_party_staked_balance(cycle - 1);
+
+    let ratio = bigRat(num).divide(den);
+
+    let own_rewards_from_staking_stripped = rewards_from_staking_stripped
+      .times(ratio)
+      .round();
+
+    storage_delegate_own_staked_balance[cycle] =
+      storage_delegate_own_staked_balance[cycle - 1] +
+      own_rewards_from_staking_stripped +
+      own_rewards_from_staking_edge;
+  };
+
+  const compute_delegate_third_party_staked_balance = (cycle) => {
+    let rewards_from_staking = get_estimated_rewards_for_staking(cycle - 1);
+
+    let own_rewards_from_staking_edge = rewards_from_staking
+      .times(config.delegate_policy.edge_of_baking_over_staking)
+      .round();
+
+    let rewards_from_staking_stripped = rewards_from_staking.minus(
+      own_rewards_from_staking_edge,
+    );
+
+    let num = get_delegate_third_party_staked_balance(cycle - 1);
+
+    let den =
+      get_delegate_own_staked_balance(cycle - 1) +
+      get_delegate_third_party_staked_balance(cycle - 1);
+
+    let ratio = bigRat(num).divide(den);
+
+    let third_party_rewards_from_staking_stripped =
+      rewards_from_staking_stripped.times(ratio).round();
+
+    storage_delegate_third_party_staked_balance[cycle] =
+      storage_delegate_third_party_staked_balance[cycle - 1] +
+      third_party_rewards_from_staking_stripped;
+  };
+
+  const storage_set_handler = (f, store, n, g) => {
+    f(n) == -1 ? g(n) : (store[n] = f(n));
+  };
+
+  const compute_balances = (cycle) => {
+    if (cycle == 0) {
+      storage_set_handler(
+        config.chain.get_delegate_spendable_balance,
+        storage_delegate_spendable_balance,
+        0,
+        (_) => 0,
+      );
+      storage_set_handler(
+        config.chain.get_delegate_third_party_delegated_balance,
+        storage_delegate_third_party_delegated_balance,
+        0,
+        (_) => 0,
+      );
+      storage_set_handler(
+        config.chain.get_delegate_own_staked_balance,
+        storage_delegate_own_staked_balance,
+        0,
+        (_) => 0,
+      );
+      storage_set_handler(
+        config.chain.get_delegate_third_party_staked_balance,
+        storage_delegate_third_party_staked_balance,
+        0,
+        (_) => 0,
+      );
+    } else if (cycle > 0) {
+      storage_set_handler(
+        config.chain.get_delegate_spendable_balance,
+        storage_delegate_spendable_balance,
+        cycle,
+        compute_delegate_own_spendable_balance,
+      );
+      storage_set_handler(
+        config.chain.get_delegate_third_party_delegated_balance,
+        storage_delegate_third_party_delegated_balance,
+        cycle,
+        compute_delegate_third_party_delegated_balance,
+      );
+      storage_set_handler(
+        config.chain.get_delegate_own_staked_balance,
+        storage_delegate_own_staked_balance,
+        cycle,
+        compute_delegate_own_staked_balance,
+      );
+      storage_set_handler(
+        config.chain.get_delegate_third_party_staked_balance,
+        storage_delegate_third_party_staked_balance,
+        cycle,
+        compute_delegate_third_party_staked_balance,
+      );
+    }
+  };
+
+  for (
+    let cycle = 0;
+    cycle < config.data.cycles - config.proto.consensus_rights_delay - 3;
+    cycle++
+  ) {
+    compute_reward_coeff(cycle);
+
+    compute_seed_nonce_revelation_tip(cycle);
+    compute_vdf_revelation_tip(cycle);
+    compute_attestation_reward_per_slot(cycle);
+    compute_baking_reward_fixed_portion(cycle);
+    compute_baking_reward_bonus_per_slot(cycle);
+
+    compute_total_estimated_rewards(cycle);
+
+    compute_balances(cycle);
+    compute_delegate_baking_power(cycle);
+    compute_current_yearly_rate_value(cycle);
+    compute_estimated_rewards_for_staking(cycle);
+    compute_estimated_rewards_for_delegating(cycle);
+    compute_estimated_rewards_from_fees(cycle);
+  }
+
+  return {
+    is_ai_activated,
+
+    in_initial_period,
+
+    in_transition_period,
+
+    in_after_period,
+
+    get_coeff,
+
+    get_staked_ratio,
+
+    get_static_rate,
+
+    get_bonus_rate,
+
+    get_total_estimated_rewards,
+
+    get_min_ratio,
+
+    get_max_ratio,
+
+    get_delegate_spendable_balance,
+
+    get_delegate_third_party_delegated_balance,
+
+    get_delegate_own_staked_balance,
+
+    get_delegate_third_party_staked_balance,
+
+    get_delegate_baking_power,
+
+    get_rewards_ratio_for_delegating,
+
+    get_rewards_ratio_for_staking,
+
+    get_delegate_over_staked_balance,
+
+    get_delegate_over_delegated_balance,
+
+    get_delegate_considered_staked_balance,
+
+    get_delegate_considered_delegated_balance,
+
+    get_delegate_available_staked_balance,
+
+    get_delegate_available_delegated_balance,
+
+    get_delegate_rewards_baking_fee,
+
+    get_current_yearly_rate_value,
+
+    get_baking_reward_fixed_portion,
+
+    get_baking_reward_bonus_per_slot,
+
+    get_attestation_reward_per_slot,
+
+    get_seed_nonce_revelation_tip,
+
+    get_vdf_revelation_tip,
+
+    get_estimated_rewards,
+
+    get_estimated_rewards_for_staking,
+
+    get_estimated_rewards_for_delegating,
   };
 };
