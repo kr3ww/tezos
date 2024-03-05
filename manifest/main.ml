@@ -88,11 +88,11 @@ let camlzip = external_lib "camlzip" V.(at_least "1.11" && less_than "1.12")
 
 let caqti = external_lib "caqti" V.True
 
-let caqti_lwt = external_lib "caqti-lwt" V.(at_least "2.0.1")
+let caqti_lwt = external_lib "caqti-lwt" V.(at_least "2.1.1")
 
 let caqti_lwt_unix = external_sublib caqti_lwt "caqti-lwt.unix"
 
-let caqti_sqlite = external_lib "caqti-driver-sqlite3" V.(at_least "2.0.1")
+let caqti_sqlite = external_lib "caqti-driver-sqlite3" V.(at_least "2.1.1")
 
 let caqti_dynload = external_lib "caqti-dynload" V.True
 
