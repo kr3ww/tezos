@@ -246,6 +246,7 @@ module For_snapshots = struct
           l2_blocks_cache_size;
           index_buffer_size = Some index_buffer_size;
           irmin_cache_size = Some irmin_cache_size;
+          l1_node_access = Configuration.default_l1_node_access;
           prefetch_blocks = None;
           log_kernel_debug = false;
           no_degraded = false;
@@ -343,6 +344,7 @@ module Internal_for_tests = struct
           l2_blocks_cache_size;
           index_buffer_size = Some index_buffer_size;
           irmin_cache_size = Some irmin_cache_size;
+          l1_node_access = Configuration.default_l1_node_access;
           prefetch_blocks = None;
           l1_rpc_timeout;
           log_kernel_debug = false;

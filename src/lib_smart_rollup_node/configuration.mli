@@ -79,6 +79,12 @@ type history_mode =
       (** Only the history necessary to play refutation games is kept
           (i.e. after the LCC only) *)
 
+type l1_node_access =
+  | Remote  (** The L1 node is accessed remotely only by RPC *)
+  | Local of {path : string}
+      (** The L1 node runs on the same machine and its data directory can be
+          read at [path] *)
+
 type t = {
   sc_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t;
   boot_sector_file : string option;
@@ -103,6 +109,7 @@ type t = {
   l1_blocks_cache_size : int;
   l2_blocks_cache_size : int;
   prefetch_blocks : int option;
+  l1_node_access : l1_node_access;
   l1_rpc_timeout : float;
   index_buffer_size : int option;
   irmin_cache_size : int option;
@@ -178,6 +185,8 @@ val default_gc_parameters : gc_parameters
 (** [default_history_mode] is the default history mode for the rollup node
     ({!Full}).  *)
 val default_history_mode : history_mode
+
+val default_l1_node_access : l1_node_access
 
 val history_mode_encoding : history_mode Data_encoding.t
 
@@ -269,6 +278,7 @@ module Cli : sig
     no_degraded:bool ->
     gc_frequency:int32 option ->
     history_mode:history_mode option ->
+    l1_node_access:l1_node_access option ->
     allowed_origins:string list option ->
     allowed_headers:string list option ->
     t tzresult
@@ -300,6 +310,7 @@ module Cli : sig
     no_degraded:bool ->
     gc_frequency:int32 option ->
     history_mode:history_mode option ->
+    l1_node_access:l1_node_access option ->
     allowed_origins:string list option ->
     allowed_headers:string list option ->
     t tzresult Lwt.t

@@ -50,6 +50,8 @@ type gc_parameters = {
 
 type history_mode = Archive | Full
 
+type l1_node_access = Remote | Local of {path : string}
+
 type t = {
   sc_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t;
   boot_sector_file : string option;
@@ -70,6 +72,7 @@ type t = {
   l1_blocks_cache_size : int;
   l2_blocks_cache_size : int;
   prefetch_blocks : int option;
+  l1_node_access : l1_node_access;
   l1_rpc_timeout : float;
   index_buffer_size : int option;
   irmin_cache_size : int option;
@@ -214,6 +217,8 @@ let default_l1_blocks_cache_size = 64
 let default_l2_blocks_cache_size = 64
 
 let default_l1_rpc_timeout = 60. (* seconds *)
+
+let default_l1_node_access = Remote
 
 let default_gc_parameters =
   {
@@ -401,6 +406,24 @@ let cors_encoding : Resto_cohttp.Cors.t Data_encoding.t =
        (req "allowed_headers" (list string))
        (req "allowed_origins" (list string))
 
+let l1_node_access_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        (Tag 0)
+        ~title:"remote"
+        (constant "remote")
+        (function Remote -> Some () | _ -> None)
+        (fun () -> Remote);
+      case
+        (Tag 1)
+        ~title:"local"
+        (obj1 (req "local" string))
+        (function Local {path} -> Some path | _ -> None)
+        (fun path -> Local {path});
+    ]
+
 let encoding : t Data_encoding.t =
   let open Data_encoding in
   conv
@@ -424,6 +447,7 @@ let encoding : t Data_encoding.t =
            l1_blocks_cache_size;
            l2_blocks_cache_size;
            prefetch_blocks;
+           l1_node_access;
            l1_rpc_timeout;
            index_buffer_size;
            irmin_cache_size;
@@ -452,7 +476,8 @@ let encoding : t Data_encoding.t =
             l1_blocks_cache_size,
             l2_blocks_cache_size,
             prefetch_blocks ),
-          ( l1_rpc_timeout,
+          ( l1_node_access,
+            l1_rpc_timeout,
             index_buffer_size,
             irmin_cache_size,
             log_kernel_debug,
@@ -479,7 +504,8 @@ let encoding : t Data_encoding.t =
                l1_blocks_cache_size,
                l2_blocks_cache_size,
                prefetch_blocks ),
-             ( l1_rpc_timeout,
+             ( l1_node_access,
+               l1_rpc_timeout,
                index_buffer_size,
                irmin_cache_size,
                log_kernel_debug,
@@ -507,6 +533,7 @@ let encoding : t Data_encoding.t =
         l1_blocks_cache_size;
         l2_blocks_cache_size;
         prefetch_blocks;
+        l1_node_access;
         l1_rpc_timeout;
         index_buffer_size;
         irmin_cache_size;
@@ -566,7 +593,11 @@ let encoding : t Data_encoding.t =
              (dft "l1_blocks_cache_size" int31 default_l1_blocks_cache_size)
              (dft "l2_blocks_cache_size" int31 default_l2_blocks_cache_size)
              (opt "prefetch_blocks" int31))
-          (obj8
+          (obj9
+             (dft
+                "l1_node_access"
+                l1_node_access_encoding
+                default_l1_node_access)
              (dft "l1_rpc_timeout" Data_encoding.float default_l1_rpc_timeout)
              (opt "index_buffer_size" int31)
              (opt "irmin_cache_size" int31)
@@ -669,7 +700,8 @@ module Cli = struct
       ~pre_images_endpoint ~injector_retention_period ~injector_attempts
       ~injection_ttl ~mode ~sc_rollup_address ~boot_sector_file ~operators
       ~index_buffer_size ~irmin_cache_size ~log_kernel_debug ~no_degraded
-      ~gc_frequency ~history_mode ~allowed_origins ~allowed_headers =
+      ~gc_frequency ~history_mode ~l1_node_access ~allowed_origins
+      ~allowed_headers =
     let open Result_syntax in
     let* purposed_operator, default_operator =
       get_purposed_and_default_operators operators
@@ -712,6 +744,8 @@ module Cli = struct
       l1_blocks_cache_size = default_l1_blocks_cache_size;
       l2_blocks_cache_size = default_l2_blocks_cache_size;
       prefetch_blocks = None;
+      l1_node_access =
+        Option.value ~default:default_l1_node_access l1_node_access;
       l1_rpc_timeout = default_l1_rpc_timeout;
       index_buffer_size;
       irmin_cache_size;
@@ -742,7 +776,7 @@ module Cli = struct
       ~injector_retention_period ~injector_attempts ~injection_ttl ~mode
       ~sc_rollup_address ~boot_sector_file ~operators ~index_buffer_size
       ~irmin_cache_size ~log_kernel_debug ~no_degraded ~gc_frequency
-      ~history_mode ~allowed_origins ~allowed_headers =
+      ~history_mode ~l1_node_access ~allowed_origins ~allowed_headers =
     let open Result_syntax in
     let mode = Option.value ~default:configuration.mode mode in
     let* () = check_custom_mode mode in
@@ -769,6 +803,8 @@ module Cli = struct
         mode;
         rpc_addr = Option.value ~default:configuration.rpc_addr rpc_addr;
         rpc_port = Option.value ~default:configuration.rpc_port rpc_port;
+        l1_node_access =
+          Option.value ~default:configuration.l1_node_access l1_node_access;
         dal_node_endpoint =
           Option.either dal_node_endpoint configuration.dal_node_endpoint;
         dac_observer_endpoint =
@@ -830,7 +866,7 @@ module Cli = struct
       ~dac_timeout ~pre_images_endpoint ~injector_retention_period
       ~injector_attempts ~injection_ttl ~mode ~sc_rollup_address
       ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
-      ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
+      ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode ~l1_node_access
       ~allowed_origins ~allowed_headers =
     let open Lwt_result_syntax in
     let open Filename.Infix in
@@ -876,6 +912,7 @@ module Cli = struct
           ~no_degraded
           ~gc_frequency
           ~history_mode
+          ~l1_node_access
           ~allowed_origins
           ~allowed_headers
       in
@@ -924,6 +961,7 @@ module Cli = struct
           ~no_degraded
           ~gc_frequency
           ~history_mode
+          ~l1_node_access
           ~allowed_headers
           ~allowed_origins
       in

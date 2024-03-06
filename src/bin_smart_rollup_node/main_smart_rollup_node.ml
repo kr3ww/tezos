@@ -42,11 +42,12 @@ let config_init_command =
   command
     ~group
     ~desc:"Configure the smart rollup node."
-    (args23
+    (args24
        force_switch
        data_dir_arg
        rpc_addr_arg
        rpc_port_arg
+       l1_node_data_dir_arg
        metrics_addr_arg
        loser_mode_arg
        reconnection_delay_arg
@@ -75,6 +76,7 @@ let config_init_command =
            data_dir,
            rpc_addr,
            rpc_port,
+           l1_node_data_dir,
            metrics_addr,
            loser_mode,
            reconnection_delay,
@@ -98,6 +100,9 @@ let config_init_command =
          sc_rollup_address
          operators
          cctxt ->
+      let l1_node_access =
+        Option.map (fun path -> Configuration.Local {path}) l1_node_data_dir
+      in
       let*? config =
         Configuration.Cli.configuration_from_args
           ~rpc_addr
@@ -122,6 +127,7 @@ let config_init_command =
           ~no_degraded
           ~gc_frequency
           ~history_mode
+          ~l1_node_access
           ~allowed_origins
           ~allowed_headers
       in
@@ -140,59 +146,65 @@ let legacy_run_command =
   command
     ~group
     ~desc:"Run the rollup node daemon (deprecated)."
-    (args25
-       data_dir_arg
-       mode_arg
-       sc_rollup_address_arg
-       rpc_addr_arg
-       rpc_port_arg
-       metrics_addr_arg
-       loser_mode_arg
-       reconnection_delay_arg
-       dal_node_endpoint_arg
-       dac_observer_endpoint_arg
-       dac_timeout_arg
-       pre_images_endpoint_arg
-       injector_retention_period_arg
-       injector_attempts_arg
-       injection_ttl_arg
-       index_buffer_size_arg
-       index_buffer_size_arg
-       log_kernel_debug_arg
-       log_kernel_debug_file_arg
-       boot_sector_file_arg
-       no_degraded_arg
-       gc_frequency_arg
-       history_mode_arg
-       cors_allowed_origins_arg
-       cors_allowed_headers_arg)
+    (merge_options
+       (args25
+          data_dir_arg
+          mode_arg
+          sc_rollup_address_arg
+          rpc_addr_arg
+          rpc_port_arg
+          metrics_addr_arg
+          loser_mode_arg
+          reconnection_delay_arg
+          dal_node_endpoint_arg
+          dac_observer_endpoint_arg
+          dac_timeout_arg
+          pre_images_endpoint_arg
+          injector_retention_period_arg
+          injector_attempts_arg
+          injection_ttl_arg
+          index_buffer_size_arg
+          index_buffer_size_arg
+          log_kernel_debug_arg
+          log_kernel_debug_file_arg
+          boot_sector_file_arg
+          no_degraded_arg
+          gc_frequency_arg
+          history_mode_arg
+          cors_allowed_origins_arg
+          cors_allowed_headers_arg)
+       (args1 l1_node_data_dir_arg))
     (prefixes ["run"] @@ stop)
-    (fun ( data_dir,
-           mode,
-           sc_rollup_address,
-           rpc_addr,
-           rpc_port,
-           metrics_addr,
-           loser_mode,
-           reconnection_delay,
-           dal_node_endpoint,
-           dac_observer_endpoint,
-           dac_timeout,
-           pre_images_endpoint,
-           injector_retention_period,
-           injector_attempts,
-           injection_ttl,
-           index_buffer_size,
-           irmin_cache_size,
-           log_kernel_debug,
-           log_kernel_debug_file,
-           boot_sector_file,
-           no_degraded,
-           gc_frequency,
-           history_mode,
-           allowed_origins,
-           allowed_headers )
+    (fun ( ( data_dir,
+             mode,
+             sc_rollup_address,
+             rpc_addr,
+             rpc_port,
+             metrics_addr,
+             loser_mode,
+             reconnection_delay,
+             dal_node_endpoint,
+             dac_observer_endpoint,
+             dac_timeout,
+             pre_images_endpoint,
+             injector_retention_period,
+             injector_attempts,
+             injection_ttl,
+             index_buffer_size,
+             irmin_cache_size,
+             log_kernel_debug,
+             log_kernel_debug_file,
+             boot_sector_file,
+             no_degraded,
+             gc_frequency,
+             history_mode,
+             allowed_origins,
+             allowed_headers ),
+           l1_node_data_dir )
          cctxt ->
+      let l1_node_access =
+        Option.map (fun path -> Configuration.Local {path}) l1_node_data_dir
+      in
       let* configuration =
         Configuration.Cli.create_or_read_config
           ~data_dir
@@ -218,6 +230,7 @@ let legacy_run_command =
           ~no_degraded
           ~gc_frequency
           ~history_mode
+          ~l1_node_access
           ~allowed_origins
           ~allowed_headers
       in
@@ -238,10 +251,11 @@ let run_command =
     ~desc:
       "Run the rollup node daemon. Arguments overwrite values provided in the \
        configuration file."
-    (args23
+    (args24
        data_dir_arg
        rpc_addr_arg
        rpc_port_arg
+       l1_node_data_dir_arg
        metrics_addr_arg
        loser_mode_arg
        reconnection_delay_arg
@@ -269,6 +283,7 @@ let run_command =
     (fun ( data_dir,
            rpc_addr,
            rpc_port,
+           l1_node_data_dir,
            metrics_addr,
            loser_mode,
            reconnection_delay,
@@ -293,6 +308,9 @@ let run_command =
          sc_rollup_address
          operators
          cctxt ->
+      let l1_node_access =
+        Option.map (fun path -> Configuration.Local {path}) l1_node_data_dir
+      in
       let* configuration =
         Configuration.Cli.create_or_read_config
           ~data_dir
@@ -318,6 +336,7 @@ let run_command =
           ~no_degraded
           ~gc_frequency
           ~history_mode
+          ~l1_node_access
           ~allowed_origins
           ~allowed_headers
       in

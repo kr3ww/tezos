@@ -237,6 +237,16 @@ struct
       ~default
       string_parameter
 
+  let l1_node_data_dir_arg =
+    Tezos_clic.arg
+      ~long:"l1-node-data-dir"
+      ~placeholder:"path"
+      ~doc:
+        "The path to the Octez L1 node data directory. This allows for a more \
+         efficient communication when the rollup node and the L1 node run on \
+         the same machine."
+      string_parameter
+
   let boot_sector_file_arg =
     Tezos_clic.arg
       ~long:"boot-sector-file"
