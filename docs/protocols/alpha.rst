@@ -109,6 +109,9 @@ Adaptive Issuance (ongoing)
 
 - Activating new slashing flag (MR :gl:`!12013`)
 
+- When a delegate is marked inactive under Adaptive Issuance, its funds are no
+  longer unfrozen automatically.
+
 Gas improvements
 ----------------
 
