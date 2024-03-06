@@ -6,7 +6,7 @@
 #![allow(dead_code)]
 
 use risc_v_interpreter::{
-    machine_state::{self, MachineState, StepManyResult},
+    machine_state::{self, StepManyResult},
     state_backend,
     traps::EnvironException,
 };
@@ -60,10 +60,8 @@ impl<M: state_backend::Manager> Pvm<M> {
         Status::Eval
     }
 
-    fn execution_environment_trap_handler(
-        _machine_state: &MachineState<MemorySize, M>,
-        _exception: EnvironException,
-    ) {
+    /// Defines how to handle exceptions in the PVM execution environment
+    fn handle_exception(&mut self, _exception: EnvironException) -> bool {
         // TODO: https://app.asana.com/0/1206655199123740/1206682246825814/f
         todo!("PVM Trap handler for execution environment traps not implemented")
     }
@@ -71,8 +69,9 @@ impl<M: state_backend::Manager> Pvm<M> {
     /// Perform one step. Returns `false` if the PVM is not in [`Status::Eval`] status.
     pub fn step(&mut self) -> bool {
         if let Err(exc) = self.machine_state.step() {
-            Pvm::execution_environment_trap_handler(&self.machine_state, exc)
-        };
+            self.handle_exception(exc);
+        }
+
         true
     }
 
@@ -91,13 +90,20 @@ impl<M: state_backend::Manager> Pvm<M> {
     /// (a possible case: the privilege mode access violation is treated in EE,
     /// but a page fault is not)
     pub fn step_many(&mut self, max_steps: usize) -> usize {
+        self.step_many_accum(max_steps, 0)
+    }
+
+    fn step_many_accum(&mut self, max_steps: usize, accum: usize) -> usize {
         let StepManyResult { steps, exception } = self.machine_state.step_many(max_steps, |_| true);
 
         if let Some(exc) = exception {
-            Pvm::execution_environment_trap_handler(&self.machine_state, exc)
+            if self.handle_exception(exc) {
+                // Exception was handled gracefully
+                return self.step_many_accum(max_steps.saturating_sub(steps), accum);
+            }
         }
 
-        steps
+        steps.saturating_add(accum)
     }
 }
 
