@@ -7244,6 +7244,17 @@ let _dal_throughput =
     ~static:false
     ~bisect_ppx:No
 
+let _dal_cloud =
+  private_exe
+    "main"
+    ~path:"devtools/DAL/octogram"
+    ~synopsis:"Enable to run DAL scenarios onto the cloud"
+    ~release_status:Unreleased
+    ~opam:""
+    ~deps:[octogram]
+    ~static:false
+    ~bisect_ppx:No
+
 let _octez_node =
   let protocol_deps =
     let deps_for_protocol protocol =

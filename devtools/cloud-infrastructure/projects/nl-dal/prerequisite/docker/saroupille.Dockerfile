@@ -17,6 +17,8 @@ RUN apt-get update && apt-get install -y \
     rm -rf /var/lib/apt/lists/* && \
 # To create and make the /usr/bin/python binary points to /usr/bin/python3 binary
     update-alternatives --install /usr/bin/python python /usr/bin/python3 1 && \
+# Update certificates
+    update-ca-certificates && \
 # This directory is necessary for running sshd
     mkdir -p /run/sshd && \
 # A server ssh also requires a key. We generate one for all the main schemes
