@@ -74,6 +74,7 @@ val start :
   l1_blocks_cache_size:int ->
   ?protocols:Protocol_hash.t list ->
   ?prefetch_blocks:int ->
+  l1_node_access:Configuration.l1_node_access ->
   #Client_context.full ->
   t tzresult Lwt.t
 
@@ -84,8 +85,9 @@ val create :
   l1_blocks_cache_size:int ->
   ?protocols:Protocol_hash.t trace ->
   ?prefetch_blocks:int ->
+  l1_node_access:Configuration.l1_node_access ->
   #Client_context.full ->
-  t tzresult
+  t tzresult Lwt.t
 
 (** [shutdown t] properly shuts the layer 1 down. *)
 val shutdown : t -> unit Lwt.t
@@ -140,6 +142,7 @@ val fetch_tezos_shell_header :
 val fetch_tezos_block :
   fetch_block_rpc ->
   (block -> Block_header.shell_header) ->
+  (Tezos_store.Store.chain_store -> Block_hash.t -> block tzresult Lwt.t) ->
   t ->
   Block_hash.t ->
   block tzresult Lwt.t
@@ -157,6 +160,7 @@ val make_prefetching_schedule : t -> 'block trace -> ('block * 'block list) list
 val prefetch_tezos_blocks :
   fetch_block_rpc ->
   (block -> Block_header.shell_header) ->
+  (Tezos_store.Store.chain_store -> Block_hash.t -> block tzresult Lwt.t) ->
   t ->
   head list ->
   unit

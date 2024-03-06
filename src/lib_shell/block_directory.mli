@@ -31,3 +31,47 @@ val build_raw_rpc_directory :
 
 val build_rpc_directory :
   Store.chain_store -> Block_services.block -> 'a Tezos_rpc.Directory.t Lwt.t
+
+module Make (Proto : Block_services.PROTO) (Next_proto : Registered_protocol.T) : sig
+  module Block_services :
+      module type of Block_services.Make (Proto) (Next_proto)
+
+  module S = Block_services.S
+
+  val convert_with_metadata :
+    Chain_id.t ->
+    Operation.t ->
+    Block_validation.operation_metadata ->
+    Block_services.operation
+
+  val convert_without_metadata :
+    Chain_id.t -> Operation.t -> Block_services.operation
+
+  val operations_without_metadata :
+    Store.chain_store ->
+    Store.Block.t ->
+    (Block_services.operation trace trace, 'a) result Lwt.t
+
+  val operations :
+    Store.chain_store ->
+    Store.Block.t ->
+    (Block_services.operation trace trace, 'a) result Lwt.t
+
+  val force_operation_metadata :
+    Chain_id.t ->
+    Store.chain_store ->
+    Store.Block.t ->
+    (Block_validation.operation_metadata trace trace, tztrace) result Lwt.t
+
+  val block_metadata :
+    Store.chain_store ->
+    Store.Block.t ->
+    (Block_services.block_metadata, tztrace) result Lwt.t
+
+  val block_info :
+    force_metadata:bool ->
+    metadata:[< `Always | `Never] option ->
+    Store.chain_store ->
+    Store.Block.t ->
+    (Block_services.block_info, tztrace) result Lwt.t
+end

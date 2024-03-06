@@ -27,6 +27,7 @@
   octez-l2-libs.layer2_store
   octez-crawler
   octez-libs.tezos-workers
+  octez-shell-libs.store.unix
   octez-l2-libs.smart-rollup)
  (flags
   (:standard)

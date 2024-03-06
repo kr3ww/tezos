@@ -157,74 +157,12 @@ let with_metadata ~force_metadata ~metadata =
   | _, Some `Never -> Some `Never
   | _, None -> None
 
-let build_raw_rpc_directory (module Proto : Block_services.PROTO)
-    (module Next_proto : Registered_protocol.T) =
-  let open Lwt_result_syntax in
-  let dir : (Store.chain_store * Store.Block.block) Tezos_rpc.Directory.t ref =
-    ref Tezos_rpc.Directory.empty
-  in
-  let merge d = dir := Tezos_rpc.Directory.merge d !dir in
-  let register0 s f =
-    dir :=
-      Tezos_rpc.Directory.register
-        !dir
-        (Tezos_rpc.Service.subst0 s)
-        (fun block p q -> f block p q)
-  in
-  let register1 s f =
-    dir :=
-      Tezos_rpc.Directory.register
-        !dir
-        (Tezos_rpc.Service.subst1 s)
-        (fun (block, a) p q -> f block a p q)
-  in
-  let register2 s f =
-    dir :=
-      Tezos_rpc.Directory.register
-        !dir
-        (Tezos_rpc.Service.subst2 s)
-        (fun ((block, a), b) p q -> f block a b p q)
-  in
-  let module Block_services = Block_services.Make (Proto) (Next_proto) in
-  let module S = Block_services.S in
-  register0 S.live_blocks (fun (chain_store, block) () () ->
-      let* live_blocks, _ =
-        Store.Chain.compute_live_blocks chain_store ~block
-      in
-      return live_blocks) ;
-  (* block metadata *)
-  let block_metadata chain_store block =
-    let* metadata = Store.Block.get_block_metadata chain_store block in
-    let protocol_data =
-      Data_encoding.Binary.of_bytes_exn
-        Proto.block_header_metadata_encoding_with_legacy_attestation_name
-        (Store.Block.block_metadata metadata)
-    in
-    let* test_chain_status, _ =
-      Store.Block.testchain_status chain_store block
-    in
-    let max_operations_ttl = Store.Block.max_operations_ttl metadata in
-    return
-      {
-        Block_services.protocol_data;
-        test_chain_status;
-        max_operations_ttl;
-        max_operation_data_length = Next_proto.max_operation_data_length;
-        max_block_header_length = Next_proto.max_block_length;
-        operation_list_quota =
-          List.map
-            (fun {Tezos_protocol_environment.max_size; max_op} ->
-              {Tezos_shell_services.Block_services.max_size; max_op})
-            Next_proto.validation_passes;
-      }
-  in
-  register0 S.metadata (fun (chain_store, block) q () ->
-      let* res = block_metadata chain_store block in
-      return (q#version, res)) ;
-  let fail_opt = function None -> Lwt.fail Not_found | Some v -> return v in
-  register0 S.metadata_hash (fun (_, block) () () ->
-      fail_opt (Store.Block.block_metadata_hash block)) ;
-  (* operations *)
+module Make (Proto : Block_services.PROTO) (Next_proto : Registered_protocol.T) =
+struct
+  module Block_services = Block_services.Make (Proto) (Next_proto)
+  module S = Block_services.S
+  open Lwt_result_syntax
+
   let convert_with_metadata chain_id (op : Operation.t) metadata :
       Block_services.operation =
     let protocol_data =
@@ -248,7 +186,7 @@ let build_raw_rpc_directory (module Proto : Block_services.PROTO)
       protocol_data;
       receipt;
     }
-  in
+
   let convert_without_metadata chain_id (op : Operation.t) =
     let protocol_data =
       Data_encoding.Binary.of_bytes_exn
@@ -262,12 +200,12 @@ let build_raw_rpc_directory (module Proto : Block_services.PROTO)
       protocol_data;
       receipt = Empty;
     }
-  in
+
   let operations_without_metadata chain_store block =
     let chain_id = Store.Chain.chain_id chain_store in
     let ops = Store.Block.operations block in
     return (List.map (List.map (convert_without_metadata chain_id)) ops)
-  in
+
   let operations chain_store block =
     let chain_id = Store.Chain.chain_id chain_store in
     let ops = Store.Block.operations block in
@@ -291,7 +229,7 @@ let build_raw_rpc_directory (module Proto : Block_services.PROTO)
             | Error () -> raise Not_found)
           (fun _ ->
             return (List.map (List.map (convert_without_metadata chain_id)) ops))
-  in
+
   let force_operation_metadata chain_id chain_store block =
     let block_header = Store.Block.header block in
     let operations = Store.Block.operations block in
@@ -338,8 +276,134 @@ let build_raw_rpc_directory (module Proto : Block_services.PROTO)
           List.map (List.map fst) ops_metadata
     in
     return ops_metadata
+
+  let block_metadata chain_store block =
+    let* metadata = Store.Block.get_block_metadata chain_store block in
+    let protocol_data =
+      Data_encoding.Binary.of_bytes_exn
+        Proto.block_header_metadata_encoding_with_legacy_attestation_name
+        (Store.Block.block_metadata metadata)
+    in
+    let* test_chain_status, _ =
+      Store.Block.testchain_status chain_store block
+    in
+    let max_operations_ttl = Store.Block.max_operations_ttl metadata in
+    return
+      {
+        Block_services.protocol_data;
+        test_chain_status;
+        max_operations_ttl;
+        max_operation_data_length = Next_proto.max_operation_data_length;
+        max_block_header_length = Next_proto.max_block_length;
+        operation_list_quota =
+          List.map
+            (fun {Tezos_protocol_environment.max_size; max_op} ->
+              {Tezos_shell_services.Block_services.max_size; max_op})
+            Next_proto.validation_passes;
+      }
+
+  let block_info ~force_metadata ~metadata chain_store block =
+    let chain_id = Store.Chain.chain_id chain_store in
+    let hash = Store.Block.hash block in
+    let header = Store.Block.header block in
+    let shell = header.shell in
+    let protocol_data =
+      Data_encoding.Binary.of_bytes_exn
+        Proto.block_header_data_encoding
+        header.protocol_data
+    in
+    let* block_metadata =
+      let*! metadata = block_metadata chain_store block in
+      return (Option.of_result metadata)
+    in
+    let* operations =
+      let with_metadata = with_metadata ~force_metadata ~metadata in
+      match with_metadata with
+      | Some `Always -> (
+          let ops = Store.Block.operations block in
+          let* metadata = Store.Block.get_block_metadata chain_store block in
+          let ops_metadata = metadata.operations_metadata in
+          let* ops_metadata =
+            (* Iter through the operations metadata to check if some are
+               considered as too large. *)
+            if
+              List.exists
+                (fun v ->
+                  List.exists
+                    (fun v -> v = Block_validation.Too_large_metadata)
+                    v)
+                ops_metadata
+            then
+              (* The metadatas are stored but contains some too large
+                 metadata, we need te recompute them *)
+              force_operation_metadata chain_id chain_store block
+            else return ops_metadata
+          in
+          List.map2_e
+            ~when_different_lengths:()
+            (List.map2
+               ~when_different_lengths:()
+               (convert_with_metadata chain_id))
+            ops
+            ops_metadata
+          |> function
+          | Ok v -> return v
+          | Error () -> fail_with_exn Not_found)
+      | Some `Never -> operations_without_metadata chain_store block
+      | None -> operations chain_store block
+    in
+    return
+      {
+        Block_services.hash;
+        chain_id;
+        header = {shell; protocol_data};
+        metadata = block_metadata;
+        operations;
+      }
+end
+
+let build_raw_rpc_directory (module Proto : Block_services.PROTO)
+    (module Next_proto : Registered_protocol.T) =
+  let open Lwt_result_syntax in
+  let dir : (Store.chain_store * Store.Block.block) Tezos_rpc.Directory.t ref =
+    ref Tezos_rpc.Directory.empty
   in
-  (*****************************************************************)
+  let merge d = dir := Tezos_rpc.Directory.merge d !dir in
+  let register0 s f =
+    dir :=
+      Tezos_rpc.Directory.register
+        !dir
+        (Tezos_rpc.Service.subst0 s)
+        (fun block p q -> f block p q)
+  in
+  let register1 s f =
+    dir :=
+      Tezos_rpc.Directory.register
+        !dir
+        (Tezos_rpc.Service.subst1 s)
+        (fun (block, a) p q -> f block a p q)
+  in
+  let register2 s f =
+    dir :=
+      Tezos_rpc.Directory.register
+        !dir
+        (Tezos_rpc.Service.subst2 s)
+        (fun ((block, a), b) p q -> f block a b p q)
+  in
+  let open Make (Proto) (Next_proto) in
+  register0 S.live_blocks (fun (chain_store, block) () () ->
+      let* live_blocks, _ =
+        Store.Chain.compute_live_blocks chain_store ~block
+      in
+      return live_blocks) ;
+  (* block metadata *)
+  register0 S.metadata (fun (chain_store, block) q () ->
+      let* res = block_metadata chain_store block in
+      return (q#version, res)) ;
+  let fail_opt = function None -> Lwt.fail Not_found | Some v -> return v in
+  register0 S.metadata_hash (fun (_, block) () () ->
+      fail_opt (Store.Block.block_metadata_hash block)) ;
+  (* operations *)
   register0 S.Operations.operations (fun (chain_store, block) q () ->
       let with_metadata =
         with_metadata ~force_metadata:q#force_metadata ~metadata:q#metadata
@@ -598,66 +662,14 @@ let build_raw_rpc_directory (module Proto : Block_services.PROTO)
           return_some v) ;
   (* info *)
   register0 S.info (fun (chain_store, block) q () ->
-      let chain_id = Store.Chain.chain_id chain_store in
-      let hash = Store.Block.hash block in
-      let header = Store.Block.header block in
-      let shell = header.shell in
-      let protocol_data =
-        Data_encoding.Binary.of_bytes_exn
-          Proto.block_header_data_encoding
-          header.protocol_data
+      let* block_info =
+        block_info
+          ~force_metadata:q#force_metadata
+          ~metadata:q#metadata
+          chain_store
+          block
       in
-      let* metadata =
-        let*! metadata = block_metadata chain_store block in
-        return (Option.of_result metadata)
-      in
-      let* operations =
-        let with_metadata =
-          with_metadata ~force_metadata:q#force_metadata ~metadata:q#metadata
-        in
-        match with_metadata with
-        | Some `Always -> (
-            let ops = Store.Block.operations block in
-            let* metadata = Store.Block.get_block_metadata chain_store block in
-            let ops_metadata = metadata.operations_metadata in
-            let* ops_metadata =
-              (* Iter through the operations metadata to check if some are
-                 considered as too large. *)
-              if
-                List.exists
-                  (fun v ->
-                    List.exists
-                      (fun v -> v = Block_validation.Too_large_metadata)
-                      v)
-                  ops_metadata
-              then
-                (* The metadatas are stored but contains some too large
-                   metadata, we need te recompute them *)
-                force_operation_metadata chain_id chain_store block
-              else return ops_metadata
-            in
-            List.map2_e
-              ~when_different_lengths:()
-              (List.map2
-                 ~when_different_lengths:()
-                 (convert_with_metadata chain_id))
-              ops
-              ops_metadata
-            |> function
-            | Ok v -> return v
-            | Error () -> fail_with_exn Not_found)
-        | Some `Never -> operations_without_metadata chain_store block
-        | None -> operations chain_store block
-      in
-      return
-        ( q#version,
-          {
-            Block_services.hash;
-            chain_id;
-            header = {shell; protocol_data};
-            metadata;
-            operations;
-          } )) ;
+      return (q#version, block_info)) ;
   (* helpers *)
   register0 S.Helpers.Preapply.block (fun (chain_store, block) q p ->
       let timestamp =

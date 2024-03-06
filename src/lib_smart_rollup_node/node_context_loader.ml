@@ -257,11 +257,12 @@ module For_snapshots = struct
           pre_images_endpoint = None;
         }
     in
-    let*? l1_ctxt =
+    let* l1_ctxt =
       Layer1.create
         ~name:"smart_rollup_node.snapshot"
         ~reconnection_delay:config.reconnection_delay
         ~l1_blocks_cache_size
+        ~l1_node_access:config.l1_node_access
         cctxt
     in
     let* lcc = Store.Lcc.read store.Store.lcc in

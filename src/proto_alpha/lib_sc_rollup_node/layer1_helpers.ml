@@ -33,6 +33,77 @@ let fetch cctxt ?metadata ?chain ?block () =
   let+ block = Alpha_block_services.info cctxt ?metadata ?chain ?block () in
   Block block
 
+module Block_access =
+  Tezos_shell.Block_directory.Make
+    (Tezos_protocol_alpha_lifted.Lifted_protocol)
+    (struct
+      include Tezos_protocol_alpha_lifted.Lifted_protocol
+
+      let complete_b58prefix _ = assert false
+    end)
+
+let read_store_block chain_store hash =
+  let open Lwt_result_syntax in
+  let open Tezos_store in
+  let* block = Store.Block.read_block chain_store hash in
+  let+ {chain_id; hash; header = {shell; protocol_data}; metadata; operations} =
+    Block_access.block_info
+      ~force_metadata:true
+      ~metadata:(Some `Always)
+      chain_store
+      block
+  in
+  let metadata =
+    match metadata with
+    | None -> None
+    | Some
+        {
+          protocol_data;
+          test_chain_status;
+          max_operations_ttl;
+          max_operation_data_length;
+          max_block_header_length;
+          operation_list_quota;
+        } ->
+        Some
+          Alpha_block_services.
+            {
+              protocol_data;
+              test_chain_status;
+              max_operations_ttl;
+              max_operation_data_length;
+              max_block_header_length;
+              operation_list_quota;
+            }
+  in
+  let operations =
+    List.map
+      (List.map
+         (fun
+           {
+             Block_access.Block_services.chain_id;
+             hash;
+             shell;
+             protocol_data;
+             receipt;
+           }
+         ->
+           let receipt =
+             match receipt with
+             | Block_access.Block_services.Empty -> Alpha_block_services.Empty
+             | Block_access.Block_services.Too_large ->
+                 Alpha_block_services.Too_large
+             | Block_access.Block_services.Receipt x ->
+                 Alpha_block_services.Receipt x
+           in
+           {Alpha_block_services.chain_id; hash; shell; protocol_data; receipt}))
+      operations
+  in
+  let block : Alpha_block_services.block_info =
+    {chain_id; hash; header = {shell; protocol_data}; metadata; operations}
+  in
+  Block block
+
 let extract_header = function
   | Block block -> block.header.shell
   | _ ->
@@ -40,7 +111,9 @@ let extract_header = function
 
 let fetch_tezos_block l1_ctxt hash =
   let open Lwt_result_syntax in
-  let+ block = Layer1.fetch_tezos_block fetch extract_header l1_ctxt hash in
+  let+ block =
+    Layer1.fetch_tezos_block fetch extract_header read_store_block l1_ctxt hash
+  in
   match block with
   | Block block -> block
   | _ ->
@@ -51,7 +124,8 @@ let fetch_tezos_block l1_ctxt hash =
         hash
         Protocol.name
 
-let prefetch_tezos_blocks = Layer1.prefetch_tezos_blocks fetch extract_header
+let prefetch_tezos_blocks =
+  Layer1.prefetch_tezos_blocks fetch extract_header read_store_block
 
 let get_last_cemented_commitment (cctxt : #Client_context.full) rollup_address :
     Node_context.lcc tzresult Lwt.t =

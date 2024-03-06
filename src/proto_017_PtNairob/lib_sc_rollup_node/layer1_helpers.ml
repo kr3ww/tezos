@@ -38,9 +38,13 @@ let extract_header = function
   | _ ->
       invalid_arg ("Internal error: Block is not of protocol " ^ Protocol.name)
 
+let read_store_block _ _ = assert false
+
 let fetch_tezos_block l1_ctxt hash =
   let open Lwt_result_syntax in
-  let+ block = Layer1.fetch_tezos_block fetch extract_header l1_ctxt hash in
+  let+ block =
+    Layer1.fetch_tezos_block fetch extract_header read_store_block l1_ctxt hash
+  in
   match block with
   | Block block -> block
   | _ ->
@@ -51,7 +55,8 @@ let fetch_tezos_block l1_ctxt hash =
         hash
         Protocol.name
 
-let prefetch_tezos_blocks = Layer1.prefetch_tezos_blocks fetch extract_header
+let prefetch_tezos_blocks =
+  Layer1.prefetch_tezos_blocks fetch extract_header read_store_block
 
 let get_last_cemented_commitment (cctxt : #Client_context.full) rollup_address :
     Node_context.lcc tzresult Lwt.t =

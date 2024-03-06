@@ -56,6 +56,8 @@ let () =
 
 *)
 
+type l1_node_kind = Remote | Local of Tezos_store.Store.t
+
 type header = {
   hash : Block_hash.t;
   level : int32;
@@ -110,10 +112,64 @@ type nonrec t = {
   headers_cache : headers_cache;
       (** Global block headers cache for the smart rollup node. *)
   prefetch_blocks : int;  (** Number of blocks to prefetch by default. *)
+  l1_node_kind : l1_node_kind;
 }
 
+let load_local_octez_store cctxt path =
+  let open Tezos_store_shared in
+  let open Tezos_store in
+  let open Lwt_result_syntax in
+  let* chain_id = Tezos_shell_services.Chain_services.chain_id cctxt () in
+  let store_dir_path = Filename.concat path "store" in
+  let store_dir = Naming.store_dir ~dir_path:store_dir_path in
+  let context_dir = Filename.concat path "context" in
+  let chain_dir = Naming.chain_dir store_dir chain_id in
+  let*! exists_chain_dir =
+    Lwt_utils_unix.dir_exists (Naming.dir_path chain_dir)
+  in
+  let*? () =
+    if not exists_chain_dir then
+      error_with "%s is not a valid Octez node directory" path
+    else Ok ()
+  in
+  let* genesis_data = Stored_data.load (Naming.genesis_block_file chain_dir) in
+  let*! genesis_block = Stored_data.get genesis_data in
+  let* protocols_levels_data =
+    Stored_data.load (Naming.protocol_levels_file chain_dir)
+  in
+  let*! protocol_levels = Stored_data.get protocols_levels_data in
+  Store_types.Protocol_levels.iter
+    (fun i p ->
+      Format.eprintf
+        "proto %d: %a@."
+        i
+        Protocol_hash.pp
+        p.Store_types.Protocol_levels.protocol)
+    protocol_levels ;
+  (* let genesis_protocol = *)
+  (*   Store_types.Protocol_levels.find *)
+  (*     genesis_block.contents.header.shell.proto_level *)
+  (*     protocol_levels *)
+  (*   |> WithExceptions.Option.get ~loc:__LOC__ *)
+  (* in *)
+  let genesis =
+    Genesis.
+      {
+        time = genesis_block.contents.header.shell.timestamp;
+        block = genesis_block.hash;
+        protocol = Protocol_hash.zero;
+      }
+  in
+  Store.init
+    ~readonly:true
+    ~store_dir:store_dir_path
+    ~context_dir
+    ~allow_testchains:false
+    genesis
+
 let start ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
-    ?(prefetch_blocks = l1_blocks_cache_size) cctxt =
+    ?(prefetch_blocks = l1_blocks_cache_size)
+    ~(l1_node_access : Configuration.l1_node_access) cctxt =
   let open Lwt_result_syntax in
   let*? () =
     if prefetch_blocks > l1_blocks_cache_size then
@@ -126,12 +182,20 @@ let start ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
   let blocks_cache = Blocks_cache.create l1_blocks_cache_size in
   let headers_cache = Blocks_cache.create l1_blocks_cache_size in
   let cctxt = (cctxt :> Client_context.full) in
-  return {l1; cctxt; blocks_cache; headers_cache; prefetch_blocks}
+  let* l1_node_kind =
+    match l1_node_access with
+    | Remote -> return Remote
+    | Local {path} ->
+        let+ store = load_local_octez_store cctxt path in
+        Local store
+  in
+  return {l1; cctxt; blocks_cache; headers_cache; prefetch_blocks; l1_node_kind}
 
 let create ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
-    ?(prefetch_blocks = l1_blocks_cache_size) cctxt =
-  let open Result_syntax in
-  let* () =
+    ?(prefetch_blocks = l1_blocks_cache_size)
+    ~(l1_node_access : Configuration.l1_node_access) cctxt =
+  let open Lwt_result_syntax in
+  let*? () =
     if prefetch_blocks > l1_blocks_cache_size then
       error_with
         "Blocks to prefetch must be less than the cache size: %d"
@@ -142,9 +206,21 @@ let create ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
   let blocks_cache = Blocks_cache.create l1_blocks_cache_size in
   let headers_cache = Blocks_cache.create l1_blocks_cache_size in
   let cctxt = (cctxt :> Client_context.full) in
-  return {l1; cctxt; blocks_cache; headers_cache; prefetch_blocks}
+  let* l1_node_kind =
+    match l1_node_access with
+    | Remote -> return Remote
+    | Local {path} ->
+        let+ store = load_local_octez_store cctxt path in
+        Local store
+  in
+  return {l1; cctxt; blocks_cache; headers_cache; prefetch_blocks; l1_node_kind}
 
-let shutdown {l1; _} = shutdown l1
+let shutdown {l1; l1_node_kind; _} =
+  let open Lwt_syntax in
+  let* () = shutdown l1 in
+  match l1_node_kind with
+  | Remote -> return_unit
+  | Local store -> Tezos_store.Store.close_store store
 
 let cache_shell_header {headers_cache; _} hash header =
   Blocks_cache.put headers_cache hash (Lwt.return_ok header)
@@ -177,6 +253,7 @@ module Internal_for_tests = struct
       blocks_cache = Blocks_cache.create 1;
       headers_cache = Blocks_cache.create 1;
       prefetch_blocks = 0;
+      l1_node_kind = Remote;
     }
 end
 
@@ -190,15 +267,25 @@ end
 (** [fetch_tezos_block cctxt hash] returns a block shell header of
     [hash]. Looks for the block in the blocks cache first, and fetches it from
     the L1 node otherwise. *)
-let fetch_tezos_shell_header {cctxt; headers_cache; _} hash =
+let fetch_tezos_shell_header {cctxt; headers_cache; l1_node_kind; _} hash =
   trace (Cannot_find_block hash)
   @@
-  let fetch hash =
-    Tezos_shell_services.Shell_services.Blocks.Header.shell_header
-      cctxt
-      ~chain:`Main
-      ~block:(`Hash (hash, 0))
-      ()
+  let fetch =
+    match l1_node_kind with
+    | Remote ->
+        fun hash ->
+          Tezos_shell_services.Shell_services.Blocks.Header.shell_header
+            cctxt
+            ~chain:`Main
+            ~block:(`Hash (hash, 0))
+            ()
+    | Local store ->
+        let open Lwt_result_syntax in
+        let open Tezos_store in
+        let chain_store = Store.main_chain_store store in
+        fun hash ->
+          let+ block = Store.Block.read_block chain_store hash in
+          Store.Block.shell_header block
   in
   Blocks_cache.bind_or_put headers_cache hash fetch Lwt.return
 
@@ -217,13 +304,24 @@ let fetch_block_no_cache (fetch : fetch_block_rpc) extract_header
     given a block hash. Looks for the block in the blocks cache first, and
     fetches it from the L1 node otherwise. *)
 let fetch_tezos_block (fetch_rpc : fetch_block_rpc) extract_header
-    ({cctxt; blocks_cache; _} as l1_ctxt) hash =
+    read_store_block ({cctxt; blocks_cache; l1_node_kind; _} as l1_ctxt) hash =
   trace (Cannot_find_block hash)
   @@
   let open Lwt_result_syntax in
   let fetch hash =
     let* block =
-      fetch_rpc cctxt ~chain:`Main ~block:(`Hash (hash, 0)) ~metadata:`Always ()
+      match l1_node_kind with
+      | Remote ->
+          fetch_rpc
+            cctxt
+            ~chain:`Main
+            ~block:(`Hash (hash, 0))
+            ~metadata:`Always
+            ()
+      | Local store ->
+          let open Tezos_store in
+          let chain_store = Store.main_chain_store store in
+          read_store_block chain_store hash
     in
     cache_shell_header l1_ctxt hash (extract_header block) ;
     return block
@@ -283,7 +381,8 @@ let make_prefetching_schedule {prefetch_blocks; _} blocks =
   | [], _ | _, [] -> blocks_with_prefetching
   | (first, _) :: rest, _ -> (first, first_prefetch) :: rest
 
-let prefetch_tezos_blocks fetch extract_header l1_ctxt = function
+let prefetch_tezos_blocks fetch extract_header read_store_block l1_ctxt =
+  function
   | [] -> ()
   | blocks ->
       Lwt.async @@ fun () ->
@@ -291,7 +390,7 @@ let prefetch_tezos_blocks fetch extract_header l1_ctxt = function
         (fun {hash; _} ->
           let open Lwt_syntax in
           let+ _maybe_block =
-            fetch_tezos_block fetch extract_header l1_ctxt hash
+            fetch_tezos_block fetch extract_header read_store_block l1_ctxt hash
           in
           ())
         blocks

@@ -324,11 +324,11 @@ let on_layer_1_head ({node_ctxt; _} as state) (head : Layer1.header) =
   in
   let* () =
     List.iter_es
-      (fun (block, to_prefetch) ->
-        let module Plugin = (val state.plugin) in
-        Plugin.Layer1_helpers.prefetch_tezos_blocks
-          node_ctxt.l1_ctxt
-          to_prefetch ;
+      (fun (block, _to_prefetch) ->
+        (* let module Plugin = (val state.plugin) in *)
+        (* Plugin.Layer1_helpers.prefetch_tezos_blocks *)
+        (*   node_ctxt.l1_ctxt *)
+        (*   to_prefetch ; *)
         let* header = get_header block in
         let catching_up = block.level < head.level in
         update_l2_chain state ~catching_up header)
@@ -688,6 +688,7 @@ let run ~data_dir ~irmin_cache_size ~index_buffer_size ?log_kernel_debug_file
       ~reconnection_delay:configuration.reconnection_delay
       ~l1_blocks_cache_size:configuration.l1_blocks_cache_size
       ?prefetch_blocks:configuration.prefetch_blocks
+      ~l1_node_access:configuration.l1_node_access
       cctxt
   in
   let*! head = Layer1.wait_first l1_ctxt in
