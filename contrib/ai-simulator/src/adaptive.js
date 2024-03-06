@@ -35,6 +35,13 @@ const storage_baking_reward_bonus_per_slot = Array(1000).fill(0);
 const storage_attestation_reward_per_slot = Array(1000).fill(0);
 const storage_seed_nonce_revelation_tip = Array(1000).fill(0);
 const storage_vdf_revelation_tip = Array(1000).fill(0);
+
+const storage_estimated_number_of_blocks_baked = Array(1000).fill(0);
+const storage_estimated_number_of_attestations = Array(1000).fill(0);
+const storage_estimated_rewards_for_fixed_portion_baking = Array(1000).fill(0);
+const storage_estimated_rewards_for_baking_bonus = Array(1000).fill(0);
+const storage_estimated_rewards_for_nonce_revelation = Array(1000).fill(0);
+const storage_estimated_rewards_for_vdf_revelation = Array(1000).fill(0);
 const storage_estimated_rewards = Array(1000).fill(0);
 
 const storage_baking_power = Array(1000).fill(0);
@@ -52,6 +59,7 @@ const storage_delegate_over_staked_balance = Array(1000).fill(0);
 const storage_delegate_over_delegated_balance = Array(1000).fill(0);
 
 const storage_delegate_available_staked_balance = Array(1000).fill(0);
+
 const storage_delegate_available_delegated_balance = Array(1000).fill(0);
 
 const storage_delegate_rewards_baking_fee = Array(1000).fill(0);
@@ -95,8 +103,6 @@ const get_rewards_ratio_for_delegating = (c) =>
 
 const get_rewards_ratio_for_staking = (c) =>
   storage_rewards_ratio_for_staking[c];
-
-const get_total_estimated_rewards = (c) => storage_estimated_rewards[c];
 
 const get_delegate_over_staked_balance = (c) =>
   storage_delegate_over_staked_balance[c];
@@ -143,6 +149,24 @@ const get_estimated_rewards_for_staking = (c) =>
 
 const get_estimated_rewards_for_delegating = (c) =>
   storage_estimated_rewards_for_delegating[c];
+
+const get_estimated_number_of_blocks_baked = (c) =>
+  storage_estimated_number_of_blocks_baked[c];
+
+const get_estimated_number_of_attestations = (c) =>
+  storage_estimated_number_of_attestations[c];
+
+const get_estimated_rewards_for_fixed_portion_baking = (c) =>
+  storage_estimated_rewards_for_fixed_portion_baking[c];
+
+const get_estimated_rewards_for_baking_bonus = (c) =>
+  storage_estimated_rewards_for_baking_bonus[c];
+
+const get_estimated_rewards_for_nonce_revelation = (c) =>
+  storage_estimated_rewards_for_nonce_revelation[c];
+
+const get_estimated_rewards_for_vdf_revelation = (c) =>
+  storage_estimated_rewards_for_vdf_revelation[c];
 
 // Export
 
@@ -474,47 +498,83 @@ module.exports = (config) => {
       baking_power;
   };
 
-  const compute_total_estimated_rewards = (cycle) => {
-    let coeff = get_coeff(cycle);
-
-    let total_blocks = bigInt(get_baking_reward_fixed_portion(cycle)).times(
-      config.proto.blocks_per_cycle,
-    );
-
-    let total_bonus = bigInt(
-      get_baking_reward_bonus_per_slot(
-        cycle,
-        config.proto.bonus_baking_rewards,
-      ),
-    ).times(config.proto.blocks_per_cycle);
-
-    let total_attestations = bigInt(
-      reward_from_constants(coeff, config.proto.attestation_rewards),
-    ).times(config.proto.blocks_per_cycle);
-
-    let total_rewards = total_blocks
-      .add(total_bonus)
-      .add(total_attestations)
-      .add(get_seed_nonce_revelation_tip(cycle))
-      .add(get_vdf_revelation_tip(cycle));
-
-    let res = bigRat(total_rewards)
+  const compute_estimated_rewards = (cycle) => {
+    let estimated_number_of_blocks_baked = bigRat(config.proto.blocks_per_cycle)
       .times(get_delegate_baking_power(cycle))
-      .round();
+      .floor();
 
-    storage_estimated_rewards[cycle] = res;
+    let estimated_rewards_for_fixed_portion_baking =
+      estimated_number_of_blocks_baked
+        .times(get_baking_reward_fixed_portion(cycle))
+        .floor();
+
+    let bonus_committee_size =
+      config.proto.consensus_committee_size - config.proto.consensus_threshold;
+
+    let estimated_rewards_for_baking_bonus = estimated_number_of_blocks_baked
+      .times(get_baking_reward_bonus_per_slot(cycle))
+      .times(bonus_committee_size);
+
+    let estimated_number_of_attestations = bigRat(config.proto.blocks_per_cycle)
+      .times(config.proto.consensus_committee_size)
+      .times(get_delegate_baking_power(cycle))
+      .floor();
+
+    let estimated_rewards_for_attestations =
+      estimated_number_of_attestations.times(
+        get_attestation_reward_per_slot(cycle),
+      );
+
+    let estimated_rewards_for_nonce_revelation =
+      cycle == 0
+        ? bigInt.zero
+        : get_estimated_number_of_blocks_baked(cycle - 1).times(
+            get_seed_nonce_revelation_tip(cycle),
+          );
+
+    let estimated_rewards_for_vdf_revelation = bigInt(
+      config.proto.blocks_per_cycle,
+    )
+      .divide(config.proto.blocks_per_commitment)
+      .times(get_vdf_revelation_tip(cycle));
+
+    let estimated_rewards = estimated_rewards_for_fixed_portion_baking
+      .add(estimated_rewards_for_baking_bonus)
+      .add(estimated_rewards_for_attestations)
+      .add(estimated_rewards_for_nonce_revelation)
+      .add(estimated_rewards_for_vdf_revelation);
+
+    storage_estimated_number_of_blocks_baked[cycle] =
+      estimated_number_of_blocks_baked;
+
+    storage_estimated_number_of_attestations[cycle] =
+      estimated_number_of_attestations;
+
+    storage_estimated_rewards_for_fixed_portion_baking[cycle] =
+      estimated_rewards_for_fixed_portion_baking;
+
+    storage_estimated_rewards_for_baking_bonus[cycle] =
+      estimated_rewards_for_baking_bonus;
+
+    storage_estimated_rewards_for_nonce_revelation[cycle] =
+      estimated_rewards_for_nonce_revelation;
+
+    storage_estimated_rewards_for_vdf_revelation[cycle] =
+      estimated_rewards_for_vdf_revelation;
+
+    storage_estimated_rewards[cycle] = estimated_rewards;
   };
 
   const compute_estimated_rewards_for_staking = (c) => {
     let res = bigRat(get_rewards_ratio_for_staking(c))
-      .times(get_total_estimated_rewards(c))
+      .times(get_estimated_rewards(c))
       .round();
     storage_estimated_rewards_for_staking[c] = res;
   };
 
   const compute_estimated_rewards_for_delegating = (c) => {
     let res = bigRat(get_rewards_ratio_for_delegating(c))
-      .times(get_total_estimated_rewards(c))
+      .times(get_estimated_rewards(c))
       .round();
     storage_estimated_rewards_for_delegating[c] = res;
   };
@@ -705,7 +765,7 @@ module.exports = (config) => {
     compute_baking_reward_fixed_portion(cycle);
     compute_baking_reward_bonus_per_slot(cycle);
 
-    compute_total_estimated_rewards(cycle);
+    compute_estimated_rewards(cycle);
 
     compute_balances(cycle);
     compute_delegate_baking_power(cycle);
@@ -731,8 +791,6 @@ module.exports = (config) => {
     get_static_rate,
 
     get_bonus_rate,
-
-    get_total_estimated_rewards,
 
     get_min_ratio,
 
@@ -783,5 +841,17 @@ module.exports = (config) => {
     get_estimated_rewards_for_staking,
 
     get_estimated_rewards_for_delegating,
+
+    get_estimated_number_of_blocks_baked,
+
+    get_estimated_number_of_attestations,
+
+    get_estimated_rewards_for_fixed_portion_baking,
+
+    get_estimated_rewards_for_baking_bonus,
+
+    get_estimated_rewards_for_nonce_revelation,
+
+    get_estimated_rewards_for_vdf_revelation,
   };
 };

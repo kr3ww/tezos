@@ -19,7 +19,7 @@ const config = {
     consensus_rights_delay: 3,
     consensus_threshold: 4667,
     fixed_baking_rewards: 5_120,
-    max_bonus: bigInt(50_000_000_000_000),
+    max_bonus: 50_000_000_000_000,
     minimal_block_delay: 7,
     nonce_revelation: 1,
     vdf_tip: 1,
@@ -172,7 +172,14 @@ for (
 
   new_cell(simulator.get_delegate_baking_power(cycle));
 
-  new_cell(simulator.get_total_estimated_rewards(cycle));
+  new_cell(simulator.get_estimated_number_of_blocks_baked(cycle));
+  new_cell(simulator.get_estimated_number_of_attestations(cycle));
+
+  new_cell(simulator.get_estimated_rewards_for_fixed_portion_baking(cycle));
+  new_cell(simulator.get_estimated_rewards_for_baking_bonus(cycle));
+  new_cell(simulator.get_estimated_rewards_for_nonce_revelation(cycle));
+  new_cell(simulator.get_estimated_rewards_for_vdf_revelation(cycle));
+  new_cell(simulator.get_estimated_rewards(cycle));
 
   new_cell(simulator.get_rewards_ratio_for_staking(cycle));
   new_cell(simulator.get_estimated_rewards_for_staking(cycle));
