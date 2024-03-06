@@ -1740,6 +1740,56 @@ let _job_ocaml_check : tezos_job =
     ["dune build @check"]
   |> job_external
 
+(* Misc checks *)
+
+(* The linting job runs over the set of [source_directories]
+   defined in [scripts/lint.sh] that must be included here: *)
+let changeset_lint_files =
+  [
+    "src/**/*";
+    "tezt/**/*";
+    "devtools/**/*";
+    "scripts/**/*";
+    "docs/**/*";
+    "contrib/**/*";
+    "etherlink/**/*";
+    ".gitlab-ci.yml";
+    ".gitlab/**/*";
+  ]
+
+let job_oc_misc_checks ?rules ~__POS__ ~check_licenses () : tezos_job =
+  job
+    ?rules
+    ~__POS__
+    ~name:"oc.misc_checks"
+    ~image:Images.runtime_build_test_dependencies
+    ~stage:Stages.test
+    ~dependencies:(Dependent [Optional job_trigger])
+    ~before_script:
+      (before_script
+         ~take_ownership:true
+         ~source_version:true
+         ~eval_opam:true
+         ~init_python_venv:true
+         [])
+    ([
+       "./scripts/ci/lint_misc_check.sh";
+       "scripts/check_wasm_pvm_regressions.sh check";
+     ]
+    @ if check_licenses then ["./scripts/ci/lint_check_licenses.sh"] else [])
+
+let _job_oc_misc_checks_before_merging : tezos_job =
+  job_oc_misc_checks
+    ~__POS__
+    ~rules:[job_rule ~changes:changeset_lint_files ()]
+    ~check_licenses:true
+    ()
+  |> job_external ~filename_suffix:"before_merging"
+
+let _job_oc_misc_checks_schedule_extended_test =
+  job_oc_misc_checks ~__POS__ ~check_licenses:false ()
+  |> job_external ~filename_suffix:"schedule_extended_test"
+
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
    pipeline is defined. At the moment, all these pipelines are defined
