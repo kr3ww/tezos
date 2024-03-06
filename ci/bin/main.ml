@@ -219,6 +219,9 @@ module Images = struct
     Image.register
       ~name:"opam_debian_bullseye"
       ~image_path:"ocaml/opam:debian-11"
+
+  let hadolint =
+    Image.register ~name:"hadolint" ~image_path:"hadolint/hadolint:2.9.3-debian"
 end
 
 let before_script ?(take_ownership = false) ?(source_version = false)
@@ -1692,6 +1695,29 @@ let _job_sanity_ci : tezos_job =
       (* Check that .gitlab-ci.yml is up to date. *)
       "make -C ci check";
     ]
+  |> job_external
+
+let changeset_docker_files = ["build.Dockerfile"; "Dockerfile"]
+
+let job_docker_hadolint ?rules ~__POS__ ~name () : tezos_job =
+  job
+    ?rules
+    ~__POS__
+    ~name
+    ~image:Images.hadolint
+    ~stage:Stages.sanity
+    ["hadolint build.Dockerfile"; "hadolint Dockerfile"]
+
+let _job_docker_hadolint_before_merging : tezos_job =
+  job_docker_hadolint
+    ~__POS__
+    ~name:"docker:hadolint-before_merging"
+    ~rules:[job_rule ~changes:changeset_docker_files ()]
+    ()
+  |> job_external
+
+let _job_docker_hadolint_schedule_extended_tests : tezos_job =
+  job_docker_hadolint ~__POS__ ~name:"docker:hadolint-schedule_extended_test" ()
   |> job_external
 
 (* Register pipelines types. Pipelines types are used to generate
