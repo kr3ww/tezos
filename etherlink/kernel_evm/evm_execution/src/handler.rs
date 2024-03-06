@@ -1273,10 +1273,9 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             .map_err(EthereumError::from)
     }
 
-    fn get_nonce(&self, address: H160) -> Result<u64, AccountStorageError> {
-        self.get_account(address)?
-            .map(|account| account.nonce(self.host))
-            .unwrap_or(Ok(0))
+    fn get_nonce(&self, _address: H160) -> Result<u64, AccountStorageError> {
+        // TESTING THE CI | THIS DIFF IS WRONG ON PURPOSE
+        Ok(0)
     }
 
     fn reset_balance(&mut self, address: H160) -> Result<(), AccountStorageError> {
