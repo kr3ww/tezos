@@ -1648,6 +1648,93 @@ let _job_tezt_flaky_schedule_extended_test : tezos_job =
     ~job_tezt_fetch_records
   |> job_external ~filename_suffix:"schedule_extended_test"
 
+(** {2 Documentation jobs} *)
+
+let _jobs_documentation : tezos_job list =
+  let rules = [job_rule ~changes:changeset_octez_docs ()] in
+  let job_odoc =
+    job
+      ~__POS__
+      ~name:"documentation:odoc"
+      ~image:Images.runtime_build_test_dependencies
+      ~stage:Stages.doc
+      ~rules
+      ~dependencies:(Dependent [Optional job_trigger])
+      ~before_script:(before_script ~eval_opam:true [])
+      ~artifacts:
+        (artifacts
+           ~expire_in:(Hours 1)
+           (* Path must be terminated with / to expose artifact (gitlab-org/gitlab#/36706) *)
+           ["docs/_build/api/odoc/"])
+      ["make -C docs odoc-lite"]
+  in
+  let job_manuals =
+    job
+      ~__POS__
+      ~name:"documentation:manuals"
+      ~image:Images.runtime_build_test_dependencies
+      ~stage:Stages.doc
+      ~rules
+      ~dependencies:(Dependent [Optional job_trigger])
+      ~before_script:(before_script ~eval_opam:true [])
+      ~artifacts:
+        (artifacts
+           ~expire_in:(Hours 1)
+           [
+             "docs/*/octez-*.html";
+             "docs/api/octez-*.txt";
+             "docs/developer/metrics.csv";
+             "docs/user/node-config.json";
+           ])
+      ["./.gitlab/ci/jobs/doc/documentation:manuals.sh"]
+  in
+  let job_docgen =
+    job
+      ~__POS__
+      ~name:"documentation:docgen"
+      ~image:Images.runtime_build_test_dependencies
+      ~stage:Stages.doc
+      ~rules
+      ~dependencies:(Dependent [Optional job_trigger])
+      ~before_script:(before_script ~eval_opam:true [])
+      ~artifacts:
+        (artifacts
+           ~expire_in:(Hours 1)
+           [
+             "docs/alpha/rpc.rst";
+             "docs/shell/rpc.rst";
+             "docs/user/default-acl.json";
+             "docs/api/errors.rst";
+             "docs/shell/p2p_api.rst";
+           ])
+      ["make -C docs -j docexes-gen"]
+  in
+  let job_build_all =
+    job
+      ~__POS__
+      ~name:"documentation:build_all"
+      ~image:Images.runtime_build_test_dependencies
+      ~stage:Stages.doc
+        (* Warning: the [documentation:linkcheck] job must have at least the same
+           restrictions in the rules as [documentation:build_all], otherwise the CI
+           may complain that [documentation:linkcheck] depends on [documentation:build_all]
+           which does not exist. *)
+      ~rules
+      ~dependencies:
+        (Dependent
+           [Artifacts job_odoc; Artifacts job_manuals; Artifacts job_docgen])
+      ~before_script:(before_script ~eval_opam:true ~init_python_venv:true [])
+      ~artifacts:
+        (artifacts
+           ~expose_as:"Documentation - excluding old protocols"
+           ~expire_in:(Weeks 1)
+           (* Path must be terminated with / to expose artifact (gitlab-org/gitlab#/36706) *)
+           ["docs/_build/"])
+      ["make -C docs -j sphinx"]
+  in
+  [job_odoc; job_manuals; job_docgen; job_build_all]
+  |> jobs_external ~path:"doc/documentation.yml"
+
 let job_documentation_linkcheck ~__POS__ ?rules () : tezos_job =
   job
     ?rules
