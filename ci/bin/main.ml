@@ -480,7 +480,7 @@ let _job_static_arm64_experimental =
     ()
   |> job_external ~filename_suffix:"experimental"
 
-let _job_static_x86_64_experimental =
+let job_static_x86_64_experimental =
   job_build_static_binaries
     ~__POS__
     ~arch:Amd64
@@ -2266,6 +2266,103 @@ let _job_oc_test_liquidity_baking_scripts : tezos_job =
     ~before_script:(before_script ~source_version:true ~eval_opam:true [])
     ["./scripts/ci/test_liquidity_baking_scripts.sh"]
   |> job_external
+
+let _jobs_tezt =
+  let dependencies =
+    Dependent
+      [
+        Artifacts job_select_tezts;
+        Artifacts job_build_x86_64_release;
+        Artifacts job_build_x86_64_exp_dev_extra;
+        Artifacts job_build_kernels;
+        Artifacts job_tezt_fetch_records;
+      ]
+  in
+  let rules = [job_rule ~changes:changeset_octez ()] in
+  let coverage_expiry = Days 3 in
+  let tezt : tezos_job =
+    job_tezt
+      ~__POS__
+      ~name:"tezt"
+        (* Exclude tests with tags 'ci_disabled', 'flaky' and `memory_{3,4}k`.
+           See tezt/lib_tezos/tag.mli for more information. *)
+      ~tezt_tests:(tezt_tests [])
+      ~tezt_parallel:3
+      ~parallel:60
+      ~rules
+      ~dependencies
+      ()
+    |> enable_coverage_output_artifact ~expire_in:coverage_expiry
+  in
+  let tezt_memory_4k : tezos_job =
+    job_tezt
+      ~__POS__
+      ~name:"tezt-memory-4k"
+      ~tezt_tests:(tezt_tests ["memory_4k"])
+      ~tezt_variant:"-memory_4k"
+      ~parallel:4
+      ~dependencies
+      ~rules
+      ()
+    |> enable_coverage_output_artifact ~expire_in:coverage_expiry
+  in
+
+  let tezt_memory_3k : tezos_job =
+    job_tezt
+      ~__POS__
+      ~name:"tezt-memory-3k"
+      ~tezt_tests:(tezt_tests ["memory_3k"])
+      ~tezt_variant:"-memory_3k"
+      ~dependencies
+      ~rules
+      ()
+    |> enable_coverage_output_artifact ~expire_in:coverage_expiry
+  in
+  let tezt_time_sensitive : tezos_job =
+    (* the following tests are executed with [~tezt_parallel:1] to ensure
+       that other tests do not affect their executions. However, these
+       tests are not particularly cpu/memory-intensive hence they do not
+       need to run on a particular machine contrary to performance
+       regression tests. *)
+    job_tezt
+      ~__POS__
+      ~name:"tezt-time-sensitive"
+      ~tezt_tests:(tezt_tests ["time_sensitive"])
+      ~tezt_variant:"-time_sensitive"
+      ~dependencies
+      ~rules
+      ()
+    |> enable_coverage_output_artifact ~expire_in:coverage_expiry
+  in
+  let tezt_static_binaries : tezos_job =
+    job_tezt (* TODO: this job might as well run on [gcp_tezt] *)
+      ~__POS__
+      ~tags:["gcp"]
+      ~name:"tezt:static-binaries"
+      ~tezt_tests:(tezt_tests ["cli"])
+      ~tezt_parallel:3
+      ~retry:0
+      ~dependencies:
+        (Dependent
+           [
+             Artifacts job_select_tezts;
+             Artifacts job_build_x86_64_exp_dev_extra;
+             Artifacts job_static_x86_64_experimental;
+             Artifacts job_tezt_fetch_records;
+           ])
+      ~rules
+      ~before_script:(before_script ["mv octez-binaries/x86_64/octez-* ."])
+      ()
+  in
+  jobs_external
+    ~path:"test/tezt.yml"
+    [
+      tezt;
+      tezt_memory_4k;
+      tezt_memory_3k;
+      tezt_time_sensitive;
+      tezt_static_binaries;
+    ]
 
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
