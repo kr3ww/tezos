@@ -291,6 +291,8 @@ pub fn foo2() {
     });
     ic.return_pc();
 
+    modul.print_to_stderr();
+
     unsafe {
         let ee = modul
             .create_jit_execution_engine(inkwell::OptimizationLevel::Aggressive)
@@ -300,10 +302,43 @@ pub fn foo2() {
             ee.get_function("bar").unwrap();
 
         let mut regs = [1u64; 31];
+        regs[1] = 0;
         let rpc = compiled.call(regs.as_mut_ptr());
 
         eprintln!("> pc = {rpc}");
         eprintln!("> regs = {regs:?}");
+    }
+}
+
+#[allow(dead_code)]
+pub fn foo3() {
+    let ctx = Context::create();
+    let modul = ctx.create_module("test");
+
+    let f1 = modul.add_function("fun1", ctx.void_type().fn_type(&[], false), None);
+    let b1 = ctx.append_basic_block(f1, "block");
+
+    let f2 = modul.add_function("fun2", ctx.void_type().fn_type(&[], false), None);
+    let b2 = ctx.append_basic_block(f2, "block");
+
+    let bld = ctx.create_builder();
+    bld.position_at_end(b1);
+    bld.build_unconditional_branch(b2).unwrap();
+    bld.build_return(None).unwrap();
+
+    let bld = ctx.create_builder();
+    bld.position_at_end(b2);
+    bld.build_unconditional_branch(b1).unwrap();
+    bld.build_return(None).unwrap();
+
+    modul.print_to_stderr();
+
+    unsafe {
+        let ee = modul
+            .create_jit_execution_engine(inkwell::OptimizationLevel::Aggressive)
+            .unwrap();
+        let compiled: JitFunction<'_, unsafe extern "C" fn()> = ee.get_function("fun1").unwrap();
+        // compiled.call();
     }
 }
 
@@ -317,5 +352,10 @@ mod tests {
     #[test]
     fn test_foo2() {
         super::foo2()
+    }
+
+    #[test]
+    fn test_foo3() {
+        super::foo3()
     }
 }
