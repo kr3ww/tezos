@@ -504,7 +504,7 @@ let job_docker_rust_toolchain ?rules ?dependencies ~__POS__ () =
          [])
     ["./scripts/ci/docker_rust_toolchain_build.sh"]
 
-let _job_docker_rust_toolchain_before_merging =
+let job_docker_rust_toolchain_before_merging =
   job_docker_rust_toolchain
     ~__POS__
     ~dependencies:(Dependent [Optional job_trigger])
@@ -655,7 +655,7 @@ let _job_docker_amd64_test_manual : Tezos_ci.tezos_job =
     ~__POS__
     ~external_:true (* TODO: see above *)
     ~dependencies:
-      (Dependent [Artifacts _job_docker_rust_toolchain_before_merging])
+      (Dependent [Artifacts job_docker_rust_toolchain_before_merging])
     ~arch:Amd64
     Test_manual
 
@@ -664,7 +664,7 @@ let _job_docker_arm64_test_manual : Tezos_ci.tezos_job =
     ~__POS__
     ~external_:true (* TODO: see above *)
     ~dependencies:
-      (Dependent [Artifacts _job_docker_rust_toolchain_before_merging])
+      (Dependent [Artifacts job_docker_rust_toolchain_before_merging])
     ~arch:Arm64
     Test_manual
 
