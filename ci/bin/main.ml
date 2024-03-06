@@ -506,6 +506,32 @@ let _job_docker_rust_toolchain_before_merging =
 let job_docker_rust_toolchain_other =
   job_docker_rust_toolchain ~__POS__ () |> job_external ~filename_suffix:"other"
 
+let job_docker_client_libs_dependencies ?rules ?dependencies ~__POS__ () =
+  job_docker_authenticated
+    ?rules
+    ?dependencies
+    ~__POS__
+    ~skip_docker_initialization:true
+    ~stage:Stages.build
+    ~name:"oc.docker:client-libs-dependencies"
+    ~variables:[("CI_DOCKER_HUB", "false")]
+    ~artifacts:
+      (artifacts
+         ~reports:(reports ~dotenv:"client_libs_dependencies_image_tag.env" ())
+         [])
+    ["./scripts/ci/docker_client_libs_dependencies_build.sh"]
+
+let _job_docker_client_libs_dependencies_before_merging =
+  job_docker_client_libs_dependencies
+    ~__POS__
+    ~rules:[job_rule ~changes:changeset_kaitai_e2e_files ~when_:On_success ()]
+    ()
+  |> job_external ~filename_suffix:"before_merging"
+
+let _job_docker_client_libs_dependencies_other =
+  job_docker_client_libs_dependencies ~__POS__ ()
+  |> job_external ~filename_suffix:"other"
+
 (** Type of Docker build jobs.
 
     The semantics of the type is summed up in this table:
