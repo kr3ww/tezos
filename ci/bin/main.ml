@@ -284,6 +284,11 @@ let enable_sccache ?(sccache_dir = "$CI_PROJECT_DIR/_sccache") :
   Tezos_ci.append_variables
     [("SCCACHE_DIR", sccache_dir); ("RUSTC_WRAPPER", "sccache")]
 
+(* TODO: this will not work very well -- for instance if we had
+   several different pipeline types that both produce and report
+   coverage information, but for which the set of test jobs differs. *)
+let jobs_with_coverage_output : tezos_job list ref = ref []
+
 (** Add variables for bisect_ppx output and store the traces as an
     artifact.
 
@@ -291,6 +296,7 @@ let enable_sccache ?(sccache_dir = "$CI_PROJECT_DIR/_sccache") :
 let enable_coverage_output_artifact ?(expire_in = Days 1) :
     tezos_job -> tezos_job =
  fun job ->
+  jobs_with_coverage_output := job :: !jobs_with_coverage_output ;
   job |> enable_coverage_location
   |> Tezos_ci.add_artifacts
        ~expire_in
@@ -2418,8 +2424,6 @@ let _jobs_tezt =
     job_tezt
       ~__POS__
       ~name:"tezt"
-        (* Exclude tests with tags 'ci_disabled', 'flaky' and `memory_{3,4}k`.
-           See tezt/lib_tezos/tag.mli for more information. *)
       ~tezt_tests:(tezt_tests [])
       ~tezt_parallel:3
       ~parallel:60
@@ -2528,6 +2532,38 @@ let _job_test_kernels : tezos_job =
     ~job_docker_rust_toolchain:job_docker_rust_toolchain_before_merging
     ()
   |> job_external
+
+(* This job fetches coverage files by precedent test stage. It creates
+   the html, summary and cobertura reports. It also provide a coverage %
+   for the merge request. *)
+let _job_unified_coverage_before_merging : tezos_job =
+  let dependencies = List.rev !jobs_with_coverage_output in
+  job
+    ~__POS__
+    ~image:Images.runtime_e2etest_dependencies
+    ~name:"oc.unified_coverage"
+    ~stage:Stages.test_coverage
+    ~coverage:"/Coverage: ([^%]+%)/"
+    ~rules:
+      [
+        job_rule ~if_:Rules.triggered_by_marge_bot ~when_:Never ();
+        job_rule ~changes:changeset_octez ();
+      ]
+    ~variables:
+      [
+        (* This inhibites the Makefile's opam version check, which
+           this job's opam-less image
+           ([runtime_e2etest_dependencies]) cannot pass. *)
+        ("TEZOS_WITHOUT_OPAM", "true");
+      ]
+    ~dependencies:(Staged dependencies)
+    (* On the development branches, we compute coverage.
+       TODO: https://gitlab.com/tezos/tezos/-/issues/6173
+       We propagate the exit code to temporarily allow corrupted coverage files. *)
+    ["./scripts/ci/report_coverage.sh || exit $?"]
+    ~allow_failure:(With_exit_codes [64])
+  |> enable_coverage_location |> enable_coverage_report
+  |> job_external ~directory:"coverage" ~filename_suffix:"before_merging"
 
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
