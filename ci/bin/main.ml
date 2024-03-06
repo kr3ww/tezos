@@ -2572,8 +2572,6 @@ let _job_test_etherlink_kernel_before_merging : tezos_job =
 let _job_test_etherlink_kernel_schedule_extended_test : tezos_job =
   job_test_etherlink_kernel
     ~__POS__
-      (* Note: this rule doesn't make sense and is removed in the next commit. *)
-    ~rules:[job_rule ~changes:changeset_octez_or_kernels ()]
     ~job_docker_rust_toolchain:job_docker_rust_toolchain_other
     ()
   |> job_external ~filename_suffix:"schedule_extended_test"
