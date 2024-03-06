@@ -2576,6 +2576,48 @@ let _job_test_etherlink_kernel_schedule_extended_test : tezos_job =
     ()
   |> job_external ~filename_suffix:"schedule_extended_test"
 
+let changeset_test_risc_v_kernels =
+  [
+    (* Run if the [rust-toolchain] image is updated *)
+    "images/**/*";
+    "src/kernel_sdk/**/*";
+    (* Note: the following line is redundant w.r.t. the one that follows *)
+    "src/risc_v/Makefile";
+    "src/risc_v/**/*";
+    ".gitlab/**/*";
+    ".gitlab-ci.yml";
+  ]
+
+let job_test_risc_v_kernels ?rules ~__POS__ ~job_docker_rust_toolchain () :
+    tezos_job =
+  job
+    ?rules
+    ~__POS__
+    ~name:"test_risc_v_kernels"
+    ~image:Images.rust_toolchain
+    ~stage:Stages.test
+    ~dependencies:(Dependent [Artifacts job_docker_rust_toolchain])
+    ["make -C src/risc_v check"; "make -C src/risc_v test"]
+    ~cache:[{key = "kernels"; paths = ["cargo/"]}]
+  |> enable_kernels
+
+let _job_test_risc_v_kernels_before_merging : tezos_job =
+  job_test_risc_v_kernels
+    ~__POS__
+    ~rules:[job_rule ~changes:changeset_test_risc_v_kernels ()]
+    ~job_docker_rust_toolchain:job_docker_rust_toolchain_before_merging
+    ()
+  |> job_external ~filename_suffix:"before_merging"
+
+let _job_test_risc_v_kernels_schedule_extended_test : tezos_job =
+  job_test_risc_v_kernels
+    ~__POS__
+      (* Note: this rule doesn't make sense and is removed in the next commit. *)
+    ~rules:[job_rule ~changes:changeset_octez_or_kernels ()]
+    ~job_docker_rust_toolchain:job_docker_rust_toolchain_other
+    ()
+  |> job_external ~filename_suffix:"schedule_extended_test"
+
 (* This job fetches coverage files by precedent test stage. It creates
    the html, summary and cobertura reports. It also provide a coverage %
    for the merge request. *)
