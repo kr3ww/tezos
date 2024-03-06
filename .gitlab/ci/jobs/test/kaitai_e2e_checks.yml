@@ -1,22 +1,27 @@
+# This file was automatically generated, do not edit.
+# Edit file ci/bin/main.ml instead.
+
 kaitai_e2e_checks:
-  extends:
-    - .default_settings_template
-    - .image_template__client_libs_dependencies
-    - .rules__octez_kaitai_e2e_changes
+  image: ${client_libs_dependencies_image_name}:${client_libs_dependencies_image_tag}
   stage: test
-  needs: [oc.docker:client-libs-dependencies, kaitai_checks]
-  dependencies: [oc.docker:client-libs-dependencies]
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - images/**/*
+    - src/**/*
+    - contrib/*kaitai*/**/*
+    - .gitlab/**/*
+    - .gitlab-ci.yml
+    when: on_success
+  needs:
+  - oc.docker:client-libs-dependencies
+  - kaitai_checks
+  dependencies:
+  - oc.docker:client-libs-dependencies
   before_script:
-    - . ./scripts/version.sh
-    # TODO: https://gitlab.com/tezos/tezos/-/issues/5026
-    #       As observed for the `unit:js_components` running `npm i`
-    #       everytime we run a job is inefficient.
-    #
-    #       The benefit of this approach is that we specify node version
-    #       and npm dependencies (package.json) in one place, and that the local
-    #       environment is then the same as CI environment.
-    - . ./scripts/install_build_deps.js.sh
+  - . ./scripts/version.sh
+  - . ./scripts/install_build_deps.js.sh
   script:
-    - ./contrib/kaitai-struct-files/scripts/kaitai_e2e.sh
-      contrib/kaitai-struct-files/files
-      contrib/kaitai-struct-files/input
+  - ./contrib/kaitai-struct-files/scripts/kaitai_e2e.sh contrib/kaitai-struct-files/files
+    contrib/kaitai-struct-files/input

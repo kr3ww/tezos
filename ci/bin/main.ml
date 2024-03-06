@@ -144,7 +144,7 @@ module Images = struct
       ~image_path:
         "${build_deps_image_name}:runtime-prebuild-dependencies--${build_deps_image_version}"
 
-  let _client_libs_dependencies =
+  let client_libs_dependencies =
     Image.register
       ~name:"client_libs_dependencies"
       ~image_path:
@@ -521,7 +521,7 @@ let job_docker_client_libs_dependencies ?rules ?dependencies ~__POS__ () =
          [])
     ["./scripts/ci/docker_client_libs_dependencies_build.sh"]
 
-let _job_docker_client_libs_dependencies_before_merging =
+let job_docker_client_libs_dependencies_before_merging =
   job_docker_client_libs_dependencies
     ~__POS__
     ~rules:[job_rule ~changes:changeset_kaitai_e2e_files ~when_:On_success ()]
@@ -1826,7 +1826,7 @@ let _job_oc_misc_checks_schedule_extended_test =
   |> job_external ~filename_suffix:"schedule_extended_test"
 
 (* check that ksy files are still up-to-date with octez *)
-let _job_kaitai_checks : tezos_job =
+let job_kaitai_checks : tezos_job =
   job
     ~__POS__
     ~name:"kaitai_checks"
@@ -1840,6 +1840,38 @@ let _job_kaitai_checks : tezos_job =
        encodings and Kaitai files seem to be out of sync. You might need to \
        run `make check-kaitai-struct-files` and commit the resulting diff.' ; \
        false)";
+    ]
+  |> job_external
+
+let _job_kaitai_e2e_checks =
+  job
+    ~__POS__
+    ~name:"kaitai_e2e_checks"
+    ~image:Images.client_libs_dependencies
+    ~stage:Stages.test
+    ~dependencies:
+      (Dependent
+         [
+           (* TODO: make sure this job is in the same pipeline. *)
+           Artifacts job_docker_client_libs_dependencies_before_merging;
+           Job job_kaitai_checks;
+         ])
+    ~rules:[job_rule ~changes:changeset_kaitai_e2e_files ()]
+    ~before_script:
+      (before_script
+         ~source_version:true
+           (* TODO: https://gitlab.com/tezos/tezos/-/issues/5026
+              As observed for the `unit:js_components` running `npm i`
+              everytime we run a job is inefficient.
+
+              The benefit of this approach is that we specify node version
+              and npm dependencies (package.json) in one place, and that the local
+              environment is then the same as CI environment. *)
+         ~install_js_deps:true
+         [])
+    [
+      "./contrib/kaitai-struct-files/scripts/kaitai_e2e.sh \
+       contrib/kaitai-struct-files/files contrib/kaitai-struct-files/input";
     ]
   |> job_external
 
