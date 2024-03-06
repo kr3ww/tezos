@@ -60,7 +60,8 @@ impl<M: state_backend::Manager> Pvm<M> {
         Status::Eval
     }
 
-    /// Defines how to handle exceptions in the PVM execution environment
+    /// Defines how to handle exceptions in the PVM execution environment.
+    /// Returns `true` in case the PVM may continue evaluation afterwards.
     fn handle_exception(&mut self, _exception: EnvironException) -> bool {
         // TODO: https://app.asana.com/0/1206655199123740/1206682246825814/f
         todo!("PVM Trap handler for execution environment traps not implemented")
@@ -94,16 +95,29 @@ impl<M: state_backend::Manager> Pvm<M> {
     }
 
     fn step_many_accum(&mut self, max_steps: usize, accum: usize) -> usize {
-        let StepManyResult { steps, exception } = self.machine_state.step_many(max_steps, |_| true);
+        let StepManyResult {
+            mut steps,
+            exception,
+        } = self.machine_state.step_many(max_steps, |_| true);
+
+        // Total steps done
+        let mut total_steps = accum.saturating_add(steps);
 
         if let Some(exc) = exception {
+            // Raising the exception is not a completed step. Trying to handle it is.
+            // We don't have to check against `max_steps` because running the
+            // instruction that triggered the exception meant that `max_steps > 0`.
+            total_steps = total_steps.saturating_add(1);
+            steps = steps.saturating_add(1);
+
+            // Exception was handled in a way that allows us to evaluate more.
             if self.handle_exception(exc) {
-                // Exception was handled gracefully
-                return self.step_many_accum(max_steps.saturating_sub(steps), accum);
+                let steps_left = max_steps.saturating_sub(steps);
+                return self.step_many_accum(steps_left, total_steps);
             }
         }
 
-        steps.saturating_add(accum)
+        total_steps
     }
 }
 
