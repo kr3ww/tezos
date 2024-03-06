@@ -1647,6 +1647,55 @@ let _job_tezt_flaky_schedule_extended_test : tezos_job =
     ~job_tezt_fetch_records
   |> job_external ~filename_suffix:"schedule_extended_test"
 
+let job_tezt_slow ~__POS__ ~rules ~job_select_tezts ~job_build_x86_64_release
+    ~job_build_x86_64_exp_dev_extra ~job_build_kernels ~job_tezt_fetch_records :
+    tezos_job =
+  job_tezt
+    ~__POS__
+    ~name:"tezt-slow"
+    ~rules
+    ~tezt_tests:(tezt_tests ["slow"])
+    ~tezt_variant:"-slow"
+      (* To handle flakiness, consider tweaking [~tezt_parallel] (passed to
+         Tezt's '--job-count'), and [~tezt_retry] (passed to Tezt's
+         '--retry') *)
+    ~retry:2
+    ~tezt_parallel:3
+    ~parallel:10
+    ~dependencies:
+      (Dependent
+         [
+           Artifacts job_select_tezts;
+           Artifacts job_build_x86_64_release;
+           Artifacts job_build_x86_64_exp_dev_extra;
+           Artifacts job_build_kernels;
+           Artifacts job_tezt_fetch_records;
+         ])
+    ()
+  |> enable_coverage_output_artifact
+
+let _job_tezt_slow_before_merging : tezos_job =
+  job_tezt_slow
+    ~__POS__
+    ~rules:[job_rule ~changes:changeset_octez ~when_:Manual ()]
+    ~job_select_tezts
+    ~job_build_x86_64_release
+    ~job_build_x86_64_exp_dev_extra
+    ~job_build_kernels
+    ~job_tezt_fetch_records
+  |> job_external ~filename_suffix:"before_merging"
+
+let _job_tezt_slow_schedule_extended_test : tezos_job =
+  job_tezt_slow
+    ~__POS__
+    ~rules:[job_rule ~changes:changeset_octez ~when_:On_success ()]
+    ~job_select_tezts
+    ~job_build_x86_64_release
+    ~job_build_x86_64_exp_dev_extra
+    ~job_build_kernels
+    ~job_tezt_fetch_records
+  |> job_external ~filename_suffix:"schedule_extended_test"
+
 (** {2 Documentation jobs} *)
 
 let _jobs_documentation : tezos_job list =
