@@ -26,7 +26,7 @@ const DEFAULT_CONFIRMATIONS: usize = 1;
 #[derive(Debug)]
 pub struct Client {
     client: Arc<SignerMiddleware<Provider<Http>, LocalWallet>>,
-    controller: LocalWallet,
+    pub(crate) controller: LocalWallet,
     chain_id: u64,
 }
 
@@ -109,6 +109,43 @@ impl Client {
 
         let gas_limit = self.client.estimate_gas(&tx, None).await?;
         tx.set_gas(gas_limit);
+
+        println!("{tx:?}");
+
+        let sig = from_wallet.sign_transaction_sync(&tx)?;
+        let raw_tx = tx.rlp_signed(&sig);
+
+        let receipt = self
+            .client
+            .send_raw_transaction(raw_tx)
+            .await?
+            .confirmations(DEFAULT_CONFIRMATIONS)
+            .await?;
+
+        receipt.ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))
+    }
+
+    pub(crate) async fn send(&self, from_wallet: LocalWallet, create_tx: TypedTransaction) -> Result<TransactionReceipt> {
+        let from = from_wallet.address();
+
+        let (gas_price, nonce) = try_join!(self.gas_price(), self.nonce(from))?;
+
+        let mut tx: TypedTransaction = TransactionRequest::new()
+            .from(from)
+            .value(0)
+            .gas_price(gas_price)
+            .nonce(nonce)
+            .chain_id(self.chain_id)
+            .into();
+
+        if let Some(data) = create_tx.data() {
+            tx.set_data(data.clone());
+        }
+
+        let gas_limit = self.client.estimate_gas(&tx, None).await?;
+        tx.set_gas(gas_limit);
+
+        println!("{tx:?}");
 
         let sig = from_wallet.sign_transaction_sync(&tx)?;
         let raw_tx = tx.rlp_signed(&sig);
