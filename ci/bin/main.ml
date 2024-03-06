@@ -1703,10 +1703,6 @@ let _job_tezt_slow_schedule_extended_test : tezos_job =
 
 (** {2 Documentation jobs} *)
 
-(* TODO:
-   - test_etherlink_kernel
-   - test_risc_v_kernels *)
-
 let _jobs_documentation : tezos_job list =
   let rules = [job_rule ~changes:changeset_octez_docs ()] in
   let job_odoc =
@@ -2612,8 +2608,6 @@ let _job_test_risc_v_kernels_before_merging : tezos_job =
 let _job_test_risc_v_kernels_schedule_extended_test : tezos_job =
   job_test_risc_v_kernels
     ~__POS__
-      (* Note: this rule doesn't make sense and is removed in the next commit. *)
-    ~rules:[job_rule ~changes:changeset_octez_or_kernels ()]
     ~job_docker_rust_toolchain:job_docker_rust_toolchain_other
     ()
   |> job_external ~filename_suffix:"schedule_extended_test"
