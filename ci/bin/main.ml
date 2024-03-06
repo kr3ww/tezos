@@ -2451,6 +2451,37 @@ let _jobs_tezt =
       tezt_static_binaries;
     ]
 
+let changeset_test_kernels =
+  [
+    ".gitlab-ci.yml";
+    (* Run if the [rust-toolchain] image is updated *)
+    "images/**/*";
+    "kernels.mk";
+    "src/kernel_*/**/*";
+    ".gitlab/**/*";
+    ".gitlab-ci.yml";
+  ]
+
+let job_test_kernels ?rules ~__POS__ ~job_docker_rust_toolchain () : tezos_job =
+  job
+    ?rules
+    ~__POS__
+    ~name:"test_kernels"
+    ~image:Images.rust_toolchain
+    ~stage:Stages.test
+    ~dependencies:(Dependent [Artifacts job_docker_rust_toolchain])
+    ["make -f kernels.mk check"; "make -f kernels.mk test"]
+    ~cache:[{key = "kernels"; paths = ["cargo/"]}]
+  |> enable_kernels
+
+let _job_test_kernels : tezos_job =
+  job_test_kernels
+    ~__POS__
+    ~rules:[job_rule ~changes:changeset_test_kernels ()]
+    ~job_docker_rust_toolchain:job_docker_rust_toolchain_before_merging
+    ()
+  |> job_external
+
 (* Register pipelines types. Pipelines types are used to generate
    workflow rules and includes of the files where the jobs of the
    pipeline is defined. At the moment, all these pipelines are defined
