@@ -1,8 +1,11 @@
 {
   "version": 5,
-  "prev": "920e340a779d86f9c5f462c6804f66a618b4ac54",
-  "head": "d5732bede1640d293cb0115cac8fa882ed161563",
-  "applied": [],
+  "prev": "43a57c1b9b7ab722f2b3c992a32707f8a458e61e",
+  "head": "5b2743660ddd253d72b7bacce18d219d6478618f",
+  "applied": [
+    "ocli-rollup-ticket-balance",
+    "ocli-rollup-ticket-balance-oxford"
+  ],
   "unapplied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -17,8 +20,6 @@
     "eth-bip-ticks-lower",
     "eth-firehose",
     "riscv-backend-manager-scope-mutability",
-    "ocli-rollup-ticket-balance",
-    "ocli-rollup-ticket-balance-oxford",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
@@ -75,10 +76,10 @@
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
     "ocli-rollup-ticket-balance": {
-      "oid": "2d066d1db09bb3a376d700467ebba1701d308cb3"
+      "oid": "67f498b0bcbfc1da6204ea5a542489216c8c00ff"
     },
     "ocli-rollup-ticket-balance-oxford": {
-      "oid": "672fe944feff52b844481b153b41840a9f042dba"
+      "oid": "5b2743660ddd253d72b7bacce18d219d6478618f"
     },
     "riscv-backend-manager-scope-mutability": {
       "oid": "b9b5b20cc818f5767b36d0144c884e8f8305c38e"

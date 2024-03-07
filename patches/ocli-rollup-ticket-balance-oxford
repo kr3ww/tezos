@@ -1,7 +1,7 @@
-Bottom: a219545029653a4d853a3027fc49b9e4607e53bf
-Top:    41331949f9c83c248af722c48c1ef63f44cbd5fe
+Bottom: 736f126046c25c7e34fa8713a906485556f87e57
+Top:    cfea008d5d6eeb4a21c9fc7c256dda1fc3e0d3cd
 Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-03-04 14:45:32 +0000
+Date:   2024-03-07 09:14:33 +0000
 
 Proto/client(oxford): retrieve ticket balances for smart rollups
 
