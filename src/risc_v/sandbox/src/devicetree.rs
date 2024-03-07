@@ -14,5 +14,7 @@ pub use risc_v_interpreter::devicetree::InitialRamDisk;
 
 /// Generate a Flattened Device Tree for the current hardware configuration.
 pub fn generate(initrd: Option<InitialRamDisk>) -> Result<Vec<u8>, Box<dyn Error>> {
-    risc_v_interpreter::devicetree::generate_custom(DRAM_BASE, DRAM_SIZE, initrd)
+    Ok(risc_v_interpreter::devicetree::generate_custom(
+        DRAM_BASE, DRAM_SIZE, initrd,
+    )?)
 }

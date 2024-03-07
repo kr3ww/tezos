@@ -10,7 +10,6 @@
 //!   - https://github.com/devicetree-org/devicetree-specification/releases/tag/v0.4
 
 use crate::machine_state::bus::{self, main_memory::MainMemoryLayout};
-use std::error::Error;
 use vm_fdt::FdtWriter;
 
 /// Information about the initial ramdisk.
@@ -48,7 +47,7 @@ pub fn generate_custom(
     main_memory_start: u64,
     main_memory_length: u64,
     initrd: Option<InitialRamDisk>,
-) -> Result<Vec<u8>, Box<dyn Error>> {
+) -> Result<Vec<u8>, vm_fdt::Error> {
     let mut fdt = FdtWriter::new()?;
 
     // /
@@ -115,7 +114,7 @@ pub fn generate_custom(
 /// Generate a Flattened Device Tree for the given hardware configuration.
 pub fn generate<ML: MainMemoryLayout>(
     initrd: Option<InitialRamDisk>,
-) -> Result<Vec<u8>, Box<dyn Error>> {
+) -> Result<Vec<u8>, vm_fdt::Error> {
     let main_memory_start = bus::start_of_main_memory::<ML>();
     generate_custom(main_memory_start, ML::BYTES as u64, initrd)
 }
