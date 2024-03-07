@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "46b9b24a58261b30f4a4e9f4ead222ec0e38768c",
-  "head": "9395d175a63ac6e9f88cbb5064b7b5fce46e44d0",
+  "prev": "ae42f0249d0f0babce5acc686261e61b6e2f078e",
+  "head": "05d0f03ccfd0e42aae5b722953260f4b13f5b923",
   "applied": [
     "dup-syms",
-    "fdt",
-    "fatal-exceptions"
+    "fdt"
   ],
   "unapplied": [
+    "fatal-exceptions",
     "code-gen",
     "jstz-demo"
   ],
