@@ -33,7 +33,7 @@ while getopts "hfi:n:o:" options; do
     CONTAINER_NAME=${OPTARG}
     ;;
   o)
-    OUTPUT=${OPTARG}
+    OUTPUT="$(pwd)/${OPTARG}"
     ;;
   f)
     FORCE=true
@@ -72,6 +72,6 @@ if [ "$(docker ps -a -q -f name=^"$CONTAINER_NAME"$ | wc -c)" -ne 0 ]; then
   echo "Deleting old container $(docker rm -f "$CONTAINER_NAME")"
 fi
 
-echo "Launching new container:"
+echo "Launching new container with option '$*' :"
 # TODO: fix log-driver issue on benchmark server
 docker run --log-driver none --name "$CONTAINER_NAME" -d --mount type=bind,src="$OUTPUT",target=/home/tezos/output "$IMAGE_NAME" "$*"
