@@ -66,6 +66,9 @@ pub use alloc::*;
 mod region;
 pub use region::*;
 
+mod iso_cell;
+pub use iso_cell::*;
+
 /// Elements that may be stored using a [Backend]
 pub trait Elem: Copy + 'static {
     /// Copy from `source` and convert to stored representation.
