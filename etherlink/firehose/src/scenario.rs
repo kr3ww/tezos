@@ -15,6 +15,7 @@ use std::pin::Pin;
 
 use crate::client::Client;
 use crate::config::Config;
+use crate::contracts::ERC20;
 
 pub struct Setup<'a> {
     client: &'a Client,
@@ -150,5 +151,43 @@ impl<'a> Setup<'a> {
         }
 
         Ok(())
+    }
+
+    pub async fn deploy_erc20(&self) -> Result<H160> {
+        println!("[SCENARIO] Deploying ERC20 contract.");
+
+        let provider = self.client.provider();
+        let deploy = ERC20::deploy(provider, ())?.deployer.tx;
+
+        let receipt = self
+            .client
+            .send(&self.client.controller, None, None, deploy.data().cloned())
+            .await?;
+
+        let address = receipt.contract_address.expect("Contract should have been created");
+
+        println!("Deployed ERC20 to {address:?}");
+
+        Ok(address)
+    }
+
+    pub async fn mint_erc20(&self, account: &LocalWallet, contract: H160, amount: U256) -> Result<H160> {
+        println!("[SCENARIO] Deploying ERC20 contract.");
+
+        let provider = self.client.provider();
+        let contract = ERC20::new(contract, provider);
+
+        let data = contract.mint(amount).tx.data().cloned();
+
+        let receipt = self
+            .client
+            .send(&self.client.controller, None, None, Some(data))
+            .await?;
+
+        let address = receipt.contract_address.expect("Contract should have been created");
+
+        println!("Deployed ERC20 to {address:?}");
+
+        Ok(address)
     }
 }
