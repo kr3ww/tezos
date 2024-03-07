@@ -547,7 +547,7 @@ let job_docker_client_libs_dependencies_before_merging =
     ()
   |> job_external ~filename_suffix:"before_merging"
 
-let _job_docker_client_libs_dependencies_other =
+let job_docker_client_libs_dependencies_other =
   job_docker_client_libs_dependencies ~__POS__ ()
   |> job_external ~filename_suffix:"other"
 
@@ -1227,8 +1227,7 @@ let make_opam_packages (packages : opam_package list) : tezos_job list =
   let jobs = List.map job_opam_package packages in
   jobs_external ~path:"packaging/opam_package.yml" jobs
 
-let (_jobs_opam_package : tezos_job list) =
-  make_opam_packages read_opam_packages
+let (jobs_opam_package : tezos_job list) = make_opam_packages read_opam_packages
 
 let enable_kernels =
   Tezos_ci.append_variables
@@ -1290,7 +1289,7 @@ let image_of_distribution = function
   | Fedora_37 -> Images.fedora_37
 
 (** The set of installation test jobs *)
-let _jobs_install_octez : tezos_job list =
+let jobs_install_octez : tezos_job list =
   let changeset_install_jobs =
     ["docs/introduction/install*.sh"; "docs/introduction/compile*.sh"]
   in
@@ -1642,7 +1641,7 @@ let _job_tezt_flaky_before_merging : tezos_job =
     ~job_tezt_fetch_records
   |> job_external ~filename_suffix:"before_merging"
 
-let _job_tezt_flaky_schedule_extended_test : tezos_job =
+let job_tezt_flaky_schedule_extended_test : tezos_job =
   job_tezt_flaky
     ~__POS__
     ~rules:[job_rule ~changes:changeset_octez ~when_:On_success ()]
@@ -1690,7 +1689,7 @@ let _job_tezt_slow_before_merging : tezos_job =
     ~job_tezt_fetch_records
   |> job_external ~filename_suffix:"before_merging"
 
-let _job_tezt_slow_schedule_extended_test : tezos_job =
+let job_tezt_slow_schedule_extended_test : tezos_job =
   job_tezt_slow
     ~__POS__
     ~rules:[job_rule ~changes:changeset_octez ~when_:On_success ()]
@@ -1703,7 +1702,7 @@ let _job_tezt_slow_schedule_extended_test : tezos_job =
 
 (** {2 Documentation jobs} *)
 
-let _jobs_documentation : tezos_job list =
+let jobs_documentation : tezos_job list =
   let rules = [job_rule ~changes:changeset_octez_docs ()] in
   let job_odoc =
     job
@@ -1812,7 +1811,7 @@ let job_documentation_linkcheck ~__POS__ ?rules () : tezos_job =
 
 (** The [documentation:linkcheck] job as included on [before_merging] and
     [schedule_extended_test] pipelines. *)
-let _job_documentation_linkcheck_before_merging_scheduled : tezos_job =
+let job_documentation_linkcheck_before_merging_scheduled : tezos_job =
   job_documentation_linkcheck
     ~__POS__
     ~rules:
@@ -1850,7 +1849,7 @@ let job_install_python ~__POS__ ~name ~image =
     ]
 
 (** The set of python installation test jobs. *)
-let _jobs_install_python =
+let jobs_install_python =
   [
     job_install_python
       ~__POS__
@@ -1867,7 +1866,7 @@ let _jobs_install_python =
   ]
   |> jobs_external ~path:"doc/oc.install_python.yml"
 
-let _job_sanity_ci : tezos_job =
+let job_sanity_ci : tezos_job =
   job
     ~__POS__
     ~name:"sanity_ci"
@@ -1904,14 +1903,14 @@ let _job_docker_hadolint_before_merging : tezos_job =
     ()
   |> job_external
 
-let _job_docker_hadolint_schedule_extended_tests : tezos_job =
+let job_docker_hadolint_schedule_extended_tests : tezos_job =
   job_docker_hadolint ~__POS__ ~name:"docker:hadolint-schedule_extended_test" ()
   |> job_external
 
 let changeset_ocaml_files =
   ["src/**/*"; "tezt/**/*"; ".gitlab/**/*"; ".gitlab-ci.yml"; "devtools/**/*"]
 
-let _job_ocaml_check : tezos_job =
+let job_ocaml_check : tezos_job =
   job
     ~__POS__
     ~name:"ocaml-check"
@@ -1974,7 +1973,7 @@ let _job_oc_misc_checks_before_merging : tezos_job =
     ()
   |> job_external ~filename_suffix:"before_merging"
 
-let _job_oc_misc_checks_schedule_extended_test =
+let job_oc_misc_checks_schedule_extended_test =
   job_oc_misc_checks ~__POS__ ~check_licenses:false ()
   |> job_external ~filename_suffix:"schedule_extended_test"
 
@@ -1996,7 +1995,7 @@ let job_kaitai_checks : tezos_job =
     ]
   |> job_external
 
-let _job_kaitai_e2e_checks =
+let job_kaitai_e2e_checks =
   job
     ~__POS__
     ~name:"kaitai_e2e_checks"
@@ -2036,7 +2035,7 @@ let changeset_lift_limits_patch =
     ".gitlab-ci.yml";
   ]
 
-let _job_oc_check_lift_limits_patch =
+let job_oc_check_lift_limits_patch =
   job
     ~__POS__
     ~name:"oc.check_lift_limits_patch"
@@ -2056,7 +2055,7 @@ let _job_oc_check_lift_limits_patch =
     ]
   |> job_external
 
-let _job_misc_opam_checks =
+let job_misc_opam_checks =
   job
     ~__POS__
     ~name:"misc_opam_checks"
@@ -2083,7 +2082,7 @@ let changeset_semgrep_files =
     ".gitlab-ci.yml";
   ]
 
-let _job_semgrep =
+let job_semgrep =
   job
     ~__POS__
     ~name:"oc.semgrep"
@@ -2100,7 +2099,7 @@ let _job_semgrep =
 
 let changeset_unit_test_arm64 = ["src/**/*"; ".gitlab/**/*"; ".gitlab-ci.yml"]
 
-let _jobs_unit_tests : tezos_job list =
+let jobs_unit_tests : tezos_job list =
   let build_dependencies = function
     | Amd64 ->
         Dependent
@@ -2266,7 +2265,7 @@ let _jobs_unit_tests : tezos_job list =
   ]
   |> jobs_external ~path:"test/oc.unit.yml"
 
-let _job_oc_integration_compiler_rejections : tezos_job =
+let job_oc_integration_compiler_rejections : tezos_job =
   job
     ~__POS__
     ~name:"oc.integration:compiler-rejections"
@@ -2290,7 +2289,7 @@ let changeset_script_snapshot_alpha_and_link =
     "scripts/user_activated_upgrade.sh";
   ]
 
-let _job_oc_script_snapshot_alpha_and_link : tezos_job =
+let job_oc_script_snapshot_alpha_and_link : tezos_job =
   job
     ~__POS__
     ~name:"oc.script:snapshot_alpha_and_link"
@@ -2322,7 +2321,7 @@ let _job_oc_script_snapshot_alpha_and_link : tezos_job =
     ["./.gitlab/ci/jobs/test/script:snapshot_alpha_and_link.sh"]
   |> job_external
 
-let _job_oc_script_test_gen_genesis : tezos_job =
+let job_oc_script_test_gen_genesis : tezos_job =
   job
     ~__POS__
     ~name:"oc.script:test-gen-genesis"
@@ -2334,7 +2333,7 @@ let _job_oc_script_test_gen_genesis : tezos_job =
     ["dune build gen_genesis.exe"]
   |> job_external
 
-let _job_oc_script_test_release_versions : tezos_job =
+let job_oc_script_test_release_versions : tezos_job =
   job
     ~__POS__
     ~name:"oc.script:test_release_versions"
@@ -2361,7 +2360,7 @@ let changeset_script_b58_prefix =
     ".gitlab-ci.yml";
   ]
 
-let _job_oc_script_b58_prefix =
+let job_oc_script_b58_prefix =
   job
     ~__POS__
     ~name:"oc.script:b58_prefix"
@@ -2390,7 +2389,7 @@ let changeset_test_liquidity_baking_scripts =
     ".gitlab-ci.yml";
   ]
 
-let _job_oc_test_liquidity_baking_scripts : tezos_job =
+let job_oc_test_liquidity_baking_scripts : tezos_job =
   job
     ~__POS__
     ~name:"oc.test-liquidity-baking-scripts"
@@ -2407,7 +2406,7 @@ let _job_oc_test_liquidity_baking_scripts : tezos_job =
     ["./scripts/ci/test_liquidity_baking_scripts.sh"]
   |> job_external
 
-let _jobs_tezt =
+let jobs_tezt =
   let dependencies =
     Dependent
       [
@@ -2525,7 +2524,7 @@ let job_test_kernels ?rules ~__POS__ ~job_docker_rust_toolchain () : tezos_job =
     ~cache:[{key = "kernels"; paths = ["cargo/"]}]
   |> enable_kernels
 
-let _job_test_kernels : tezos_job =
+let job_test_kernels : tezos_job =
   job_test_kernels
     ~__POS__
     ~rules:[job_rule ~changes:changeset_test_kernels ()]
@@ -2565,7 +2564,7 @@ let _job_test_etherlink_kernel_before_merging : tezos_job =
     ()
   |> job_external ~filename_suffix:"before_merging"
 
-let _job_test_etherlink_kernel_schedule_extended_test : tezos_job =
+let job_test_etherlink_kernel_schedule_extended_test : tezos_job =
   job_test_etherlink_kernel
     ~__POS__
     ~job_docker_rust_toolchain:job_docker_rust_toolchain_other
@@ -2603,7 +2602,7 @@ let job_test_evm_compatibility ?rules ~__POS__ ~job_docker_rust_toolchain () :
     ~cache:[{key = "kernels"; paths = ["cargo/"]}]
   |> enable_kernels
 
-let _job_test_evm_compatibility : tezos_job =
+let job_test_evm_compatibility : tezos_job =
   job_test_evm_compatibility
     ~__POS__
       (* TODO: change-conditional rules don't make sense in the scheduled pipeline and will be removed in the next commit *)
@@ -2645,7 +2644,7 @@ let _job_test_risc_v_kernels_before_merging : tezos_job =
     ()
   |> job_external ~filename_suffix:"before_merging"
 
-let _job_test_risc_v_kernels_schedule_extended_test : tezos_job =
+let job_test_risc_v_kernels_schedule_extended_test : tezos_job =
   job_test_risc_v_kernels
     ~__POS__
     ~job_docker_rust_toolchain:job_docker_rust_toolchain_other
@@ -2887,7 +2886,60 @@ let () =
     "non_release_tag_test"
     If.(not_on_tezos_namespace && push && has_non_release_tag)
     ~jobs:(release_tag_pipeline ~test:true Non_release_tag) ;
-  register "schedule_extended_test" schedule_extended_tests
+  register
+    "schedule_extended_test"
+    schedule_extended_tests
+    ~jobs:
+      (let sanity =
+         [job_sanity_ci; job_docker_hadolint_schedule_extended_tests]
+       in
+       let build =
+         [
+           job_build_arm64_exp_dev_extra;
+           job_build_arm64_release;
+           (* Check that binary packages build *)
+           job_build_rpm_amd64;
+           job_build_dpkg_amd64;
+           job_select_tezts;
+           job_docker_rust_toolchain_other;
+           job_docker_client_libs_dependencies_other;
+           job_build_x86_64_exp_dev_extra;
+           job_build_x86_64_release;
+           job_build_kernels;
+           job_tezt_fetch_records;
+           job_ocaml_check;
+           job_static_x86_64_experimental;
+         ]
+       in
+       let packaging = job_opam_prepare :: jobs_opam_package in
+       let test =
+         jobs_install_octez @ jobs_unit_tests @ jobs_tezt
+         @ [
+             job_tezt_flaky_schedule_extended_test;
+             job_tezt_slow_schedule_extended_test;
+             job_kaitai_checks;
+             job_kaitai_e2e_checks;
+             job_oc_check_lift_limits_patch;
+             job_oc_misc_checks_schedule_extended_test;
+             job_misc_opam_checks;
+             job_semgrep;
+             job_oc_integration_compiler_rejections;
+             job_oc_script_snapshot_alpha_and_link;
+             job_oc_script_test_gen_genesis;
+             job_oc_script_test_release_versions;
+             job_oc_script_b58_prefix;
+             job_oc_test_liquidity_baking_scripts;
+             job_test_kernels;
+             job_test_etherlink_kernel_schedule_extended_test;
+             job_test_evm_compatibility;
+             job_test_risc_v_kernels_schedule_extended_test;
+           ]
+       in
+       let doc =
+         jobs_documentation @ jobs_install_python
+         @ [job_documentation_linkcheck_before_merging_scheduled]
+       in
+       sanity @ build @ packaging @ test @ doc)
 
 (* Split pipelines and writes image templates *)
 let config () =
