@@ -73,7 +73,7 @@
     (run cargo build --release)
     (run
      helpers/bin/armerge
-     --keep-symbols=^.octez_
+     --keep-symbols=^_?octez_
      target/release/liboctez_risc_v_pvm.a
      --output
      liboctez_risc_v_pvm.a)))))
