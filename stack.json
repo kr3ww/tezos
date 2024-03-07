@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "8b702cd451e1897806d1b0558e0ef74dced9657a",
-  "head": "8b323fbed3d6f40993330de9bb82b5b045f0aa52",
+  "prev": "b6f0bc4bbbc66d337646d87615a7977381840f68",
+  "head": "7962589c9f3d2be5744b0f151b39e786058e8b76",
   "applied": [
     "riscv-backend-manager-scope-mutability"
   ],
@@ -66,7 +66,7 @@
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
     "riscv-backend-manager-scope-mutability": {
-      "oid": "8b323fbed3d6f40993330de9bb82b5b045f0aa52"
+      "oid": "7962589c9f3d2be5744b0f151b39e786058e8b76"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
