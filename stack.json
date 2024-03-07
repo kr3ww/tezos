@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "859a051ffbd2cc66d564b0e636acd7fcd60a32c4",
-  "head": "0521c2c28ae4e26a28d463c78210649a9086f7fb",
+  "prev": "a7792d28972c9a612aa0aa27968a0c60a2b2f568",
+  "head": "a1b87de6a7bb5c7628801348ee9b064757bcbd0c",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -11,7 +11,8 @@
     "eth-firehose-fund-workers",
     "eth-firehose-transfer-tps",
     "eth-firehose-cleanup",
-    "eth-firehose-transfer-erc20"
+    "eth-firehose-transfer-erc20",
+    "refresh-temp"
   ],
   "unapplied": [
     "ocli-rollup-ticket-balance-alpha",
@@ -84,6 +85,9 @@
     },
     "ocli-rollup-ticket-balance-paris": {
       "oid": "1976385d2018548a5c91294f0fc6fb87209af2a6"
+    },
+    "refresh-temp": {
+      "oid": "a1b87de6a7bb5c7628801348ee9b064757bcbd0c"
     },
     "riscv-backend-manager-scope-mutability": {
       "oid": "b9b5b20cc818f5767b36d0144c884e8f8305c38e"
