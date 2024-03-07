@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "prev": "e3d6363c035b2f9b7b3430f94de29e2d9faec524",
+  "prev": "ddcbe53e6644bd0d89677340821089869455defb",
   "head": "5c0026a75bdf769c3bed1d0b1c512ab91783147f",
   "applied": [
     "step-many-exc",
@@ -9,7 +9,6 @@
   ],
   "unapplied": [
     "fdt",
-    "refresh-temp",
     "code-gen",
     "jstz-demo"
   ],
@@ -26,9 +25,6 @@
     },
     "jstz-demo": {
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
-    },
-    "refresh-temp": {
-      "oid": "b501c1647084164166fda661646820b14c386a6a"
     },
     "refresh-temp-1": {
       "oid": "5c0026a75bdf769c3bed1d0b1c512ab91783147f"
