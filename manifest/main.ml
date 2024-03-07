@@ -1032,12 +1032,7 @@ let octez_risc_v_pvm =
     let open Dune in
     make_rust_foreign_library_rule
       ~enable_when:(of_atom_list ["<>"; "%{system}"; "macosx"])
-      ~transform:(fun input output ->
-        (* We use armerge to keep only the essential symbols. This resolves
-           issues on Mac where the linker can't resolve duplicate symbols
-           when the resulting static library is linked with other static
-           Rust libraries. *)
-        of_atom_list ["copy"; input; output])
+      ~transform:(fun input output -> of_atom_list ["copy"; input; output])
       ()
   in
   public_lib
