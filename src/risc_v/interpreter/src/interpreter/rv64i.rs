@@ -374,7 +374,7 @@ mod tests {
     use crate::{
         backend_test, create_backend, create_state,
         machine_state::{
-            bus::{devices::DEVICES_ADDRESS_SPACE_LENGTH, main_memory::tests::T1K},
+            bus::{devices::DEVICES_ADDRESS_SPACE_LENGTH, main_memory::M1K},
             hart_state::{HartState, HartStateLayout},
             registers::{a0, a1, a2, a3, a4, t0, t1, t2, t3, t4},
             MachineState, MachineStateLayout,
@@ -783,8 +783,8 @@ mod tests {
             v_4 in any::<u64>(),
         )|
         {
-            let mut backend = create_backend!(MachineStateLayout<T1K>, F);
-            let mut state = create_state!(MachineState, MachineStateLayout<T1K>, F, backend, T1K);
+            let mut backend = create_backend!(MachineStateLayout<M1K>, F);
+            let mut state = create_state!(MachineState, MachineStateLayout<M1K>, F, backend, M1K);
 
             let mut perform_test = |offset: u64, signed: bool| -> Result<(), Exception> {
                 // Save test values v_i in registers ai

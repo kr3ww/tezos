@@ -26,6 +26,7 @@ macro_rules! gen_memory_layout {
     };
 }
 
+gen_memory_layout!(M1K = 1 KiB);
 gen_memory_layout!(M1G = 1 GiB);
 gen_memory_layout!(M4G = 4 GiB);
 
@@ -132,15 +133,13 @@ pub mod tests {
         backend_test,
         machine_state::{
             backend::{tests::test_determinism, Backend, Layout},
-            bus::Addressable,
+            bus::{main_memory::M1K, Addressable},
         },
     };
 
-    gen_memory_layout!(T1K = 1 KiB);
-
     backend_test!(test_endianess, F, {
-        let mut backend = F::new::<T1K>();
-        let mut memory = backend.allocate(T1K::placed().into_location());
+        let mut backend = F::new::<M1K>();
+        let mut memory = backend.allocate(M1K::placed().into_location());
 
         memory.write(0, 0x1122334455667788u64).unwrap();
 
@@ -171,7 +170,7 @@ pub mod tests {
     });
 
     backend_test!(test_reset, F, {
-        test_determinism::<F, T1K, _>(|mut memory| {
+        test_determinism::<F, M1K, _>(|mut memory| {
             memory.reset();
         });
     });

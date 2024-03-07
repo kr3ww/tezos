@@ -460,7 +460,7 @@ mod tests {
     use crate::{
         backend_test, create_backend, create_state,
         machine_state::{
-            bus::{main_memory::tests::T1K, Address},
+            bus::{main_memory::M1K, Address},
             csregisters::{
                 xstatus,
                 xstatus::{MPPValue, SPPValue},
@@ -771,8 +771,8 @@ mod tests {
     });
 
     backend_test!(test_ebreak, F, {
-        let mut backend = create_backend!(MachineStateLayout<T1K>, F);
-        let state = create_state!(MachineState, MachineStateLayout<T1K>, F, backend, T1K);
+        let mut backend = create_backend!(MachineStateLayout<M1K>, F);
+        let state = create_state!(MachineState, MachineStateLayout<M1K>, F, backend, M1K);
 
         let ret_val = state.hart.run_ebreak();
         assert_eq!(ret_val, Exception::Breakpoint);
@@ -783,8 +783,8 @@ mod tests {
             pred in prop::array::uniform4(any::<bool>()),
             succ in prop::array::uniform4(any::<bool>())
         )| {
-            let mut backend = create_backend!(MachineStateLayout<T1K>, F);
-            let mut state = create_state!(MachineState, MachineStateLayout<T1K>, F, backend, T1K);
+            let mut backend = create_backend!(MachineStateLayout<M1K>, F);
+            let mut state = create_state!(MachineState, MachineStateLayout<M1K>, F, backend, M1K);
 
             let pred = FenceSet { i: pred[0], o: pred[1], r: pred[2], w: pred[3] };
             let succ = FenceSet { i: succ[0], o: succ[1], r: succ[2], w: succ[3] };
