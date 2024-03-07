@@ -94,6 +94,7 @@ impl<M: state_backend::Manager> Pvm<M> {
         self.step_many_accum(max_steps, 0)
     }
 
+    // Tail-recursive helper function for [step_many]
     fn step_many_accum(&mut self, max_steps: usize, accum: usize) -> usize {
         let StepManyResult {
             mut steps,
