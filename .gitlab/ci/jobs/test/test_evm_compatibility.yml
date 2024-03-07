@@ -1,22 +1,34 @@
+# This file was automatically generated, do not edit.
+# Edit file ci/bin/main.ml instead.
+
 test_evm_compatibility:
-  extends:
-    - .oc.kernels_template
+  image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
-  script:
-    - make -f etherlink.mk EVM_EVALUATION_FEATURES=disable-file-logs evm-evaluation-assessor
-    - git clone --depth 1 --branch v13 https://github.com/ethereum/tests ethereum_tests
-    - ./evm-evaluation-assessor --eth-tests ./ethereum_tests/ --resources ./etherlink/kernel_evm/evm_evaluation/resources/ -c
+  tags:
+  - gcp
   rules:
-    - changes:
-        # Run if the `rust-toolchain` image is updated
-        - images/**/*
-        - etherlink.mk
-        - etherlink/kernel_evm/evm_execution/**/*
-        - etherlink/kernel_evm/evm_evaluation/**/*
-        - .gitlab/**/*
-        - .gitlab-ci.yml
-      when: on_success
+  - changes:
+    - images/**/*
+    - etherlink.mk
+    - etherlink/kernel_evm/evm_execution/**/*
+    - etherlink/kernel_evm/evm_evaluation/**/*
+    - .gitlab/**/*
+    - .gitlab-ci.yml
+    when: on_success
+  needs:
+  - oc.docker:rust-toolchain
+  dependencies:
+  - oc.docker:rust-toolchain
   cache:
     key: kernels
     paths:
-      - cargo/
+    - cargo/
+  script:
+  - make -f etherlink.mk EVM_EVALUATION_FEATURES=disable-file-logs evm-evaluation-assessor
+  - git clone --depth 1 --branch v13 https://github.com/ethereum/tests ethereum_tests
+  - ./evm-evaluation-assessor --eth-tests ./ethereum_tests/ --resources ./etherlink/kernel_evm/evm_evaluation/resources/
+    -c
+  variables:
+    CC: clang
+    CARGO_HOME: $CI_PROJECT_DIR/cargo
+    NATIVE_TARGET: x86_64-unknown-linux-musl

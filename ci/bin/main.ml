@@ -2572,6 +2572,46 @@ let _job_test_etherlink_kernel_schedule_extended_test : tezos_job =
     ()
   |> job_external ~filename_suffix:"schedule_extended_test"
 
+let changeset_test_evm_compatibility =
+  [
+    (* Run if the [rust-toolchain] image is updated *)
+    "images/**/*";
+    "etherlink.mk";
+    "etherlink/kernel_evm/evm_execution/**/*";
+    "etherlink/kernel_evm/evm_evaluation/**/*";
+    ".gitlab/**/*";
+    ".gitlab-ci.yml";
+  ]
+
+let job_test_evm_compatibility ?rules ~__POS__ ~job_docker_rust_toolchain () :
+    tezos_job =
+  job
+    ?rules
+    ~__POS__
+    ~name:"test_evm_compatibility"
+    ~image:Images.rust_toolchain
+    ~stage:Stages.test
+    ~dependencies:(Dependent [Artifacts job_docker_rust_toolchain])
+    [
+      "make -f etherlink.mk EVM_EVALUATION_FEATURES=disable-file-logs \
+       evm-evaluation-assessor";
+      "git clone --depth 1 --branch v13 https://github.com/ethereum/tests \
+       ethereum_tests";
+      "./evm-evaluation-assessor --eth-tests ./ethereum_tests/ --resources \
+       ./etherlink/kernel_evm/evm_evaluation/resources/ -c";
+    ]
+    ~cache:[{key = "kernels"; paths = ["cargo/"]}]
+  |> enable_kernels
+
+let _job_test_evm_compatibility : tezos_job =
+  job_test_evm_compatibility
+    ~__POS__
+      (* TODO: change-conditional rules don't make sense in the scheduled pipeline and will be removed in the next commit *)
+    ~rules:[job_rule ~changes:changeset_test_evm_compatibility ()]
+    ~job_docker_rust_toolchain:job_docker_rust_toolchain_before_merging
+    ()
+  |> job_external
+
 let changeset_test_risc_v_kernels =
   [
     (* Run if the [rust-toolchain] image is updated *)
