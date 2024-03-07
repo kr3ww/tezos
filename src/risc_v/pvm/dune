@@ -66,7 +66,7 @@
   (source_tree ../machine_state/src)
   (glob_files ../kernel_loader/*)
   (source_tree ../kernel_loader/src))
- (enabled_if (<> %{system} darwin))
+ (enabled_if (<> %{system} macosx))
  (action
   (no-infer
    (progn
@@ -87,7 +87,7 @@
   (glob_files ../kernel_loader/*)
   (source_tree ../kernel_loader/src)
   (file helpers/bin/armerge))
- (enabled_if (= %{system} darwin))
+ (enabled_if (= %{system} macosx))
  (action
   (no-infer
    (progn
