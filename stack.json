@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "e5e7ca7464a5d4c2d94789f523a05feff215918c",
-  "head": "12b7f2996989ad64718ce52a2a6b25939e0a3bfa",
+  "prev": "5ba42b5c9f4ad3670f42dd519461583e57838388",
+  "head": "d3e0101e5b789d2b6d9bbb02c81082a3a5f48ffd",
   "applied": [
     "step-many-exc",
-    "dup-syms"
+    "dup-syms",
+    "fdt"
   ],
   "unapplied": [
-    "fdt",
     "code-gen",
     "jstz-demo"
   ],
@@ -20,7 +20,7 @@
       "oid": "12b7f2996989ad64718ce52a2a6b25939e0a3bfa"
     },
     "fdt": {
-      "oid": "bac4281098dc705f4b5426c46291781f3fe9c930"
+      "oid": "d3e0101e5b789d2b6d9bbb02c81082a3a5f48ffd"
     },
     "jstz-demo": {
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
