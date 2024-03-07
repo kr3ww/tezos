@@ -108,7 +108,7 @@ pub fn generate_custom(
         });
     });
 
-    Ok(fdt.finish()?)
+    fdt.finish()
 }
 
 /// Generate a Flattened Device Tree for the given hardware configuration.
