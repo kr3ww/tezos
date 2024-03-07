@@ -1,6 +1,0 @@
-Bottom: e3c211e0f60e99d34ca364b5cf7ce9d7eb6a8d25
-Top:    e3c211e0f60e99d34ca364b5cf7ce9d7eb6a8d25
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-07 16:15:03 +0000
-
-RISC-V: Continue in `step_many` if exception is handled
