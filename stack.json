@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "89ec2ef07567c63d17a48868640813e6ec85feb0",
-  "head": "05d0f03ccfd0e42aae5b722953260f4b13f5b923",
+  "prev": "46b9b24a58261b30f4a4e9f4ead222ec0e38768c",
+  "head": "9395d175a63ac6e9f88cbb5064b7b5fce46e44d0",
   "applied": [
     "dup-syms",
-    "fdt"
+    "fdt",
+    "fatal-exceptions"
   ],
   "unapplied": [
     "code-gen",
@@ -17,6 +18,9 @@
     },
     "dup-syms": {
       "oid": "3b271ea4a57a80b8b33fc17389f421ebaae4a583"
+    },
+    "fatal-exceptions": {
+      "oid": "9395d175a63ac6e9f88cbb5064b7b5fce46e44d0"
     },
     "fdt": {
       "oid": "05d0f03ccfd0e42aae5b722953260f4b13f5b923"
