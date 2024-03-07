@@ -57,7 +57,7 @@ enum Commands {
         #[arg(long)]
         workers: usize,
         #[arg(long)]
-        kind: FloodType
+        kind: FloodType,
     },
     #[command(long_about = "Move XTZ funds from any workers back to the controller")]
     Cleanup,
@@ -137,7 +137,10 @@ async fn main() -> Result<()> {
             let client = Client::new(&config).await?;
             client.controller_xtz_transfer(to, amount).await?;
         }
-        Commands::Flood { workers , kind: FloodType::Xtz } => {
+        Commands::Flood {
+            workers,
+            kind: FloodType::Xtz,
+        } => {
             let mut config = Config::load(&config_path).await?;
             config.generate_workers(workers);
             config.save(&config_path).await?;
@@ -148,7 +151,10 @@ async fn main() -> Result<()> {
             setup.fund_workers_xtz(ONE_XTZ_IN_WEI.into()).await?;
             setup.xtz_transfers().await?;
         }
-        Commands::Flood { workers , kind: FloodType::Erc20 } => {
+        Commands::Flood {
+            workers,
+            kind: FloodType::Erc20,
+        } => {
             let config = Config::load(&config_path).await?;
             // deploy erc20 if not already done
             let mut config = ensure_erc20_contract(config).await?;
