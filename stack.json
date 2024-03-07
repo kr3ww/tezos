@@ -1,8 +1,11 @@
 {
   "version": 5,
-  "prev": "9690805d60dab0ca351056fd1c52e4d20bcfca77",
-  "head": "f015127af7c7319631fa6038d30e1d69c98daeaf",
-  "applied": [],
+  "prev": "0726be2f1995f547d3a3fe3dad5f92dd3083dce3",
+  "head": "e199d1db7cfeccd70301c088545b3a23708e92d9",
+  "applied": [
+    "eth-bip-ticks",
+    "eth-bip-ticks-lower"
+  ],
   "unapplied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -13,8 +16,6 @@
     "eth-firehose-transfer-tps",
     "eth-firehose-cleanup",
     "eth-firehose-transfer-erc20",
-    "eth-bip-ticks",
-    "eth-bip-ticks-lower",
     "riscv-backend-manager-scope-mutability",
     "eth-inputs-regen",
     "evm-fast-paths",
@@ -27,10 +28,10 @@
   "hidden": [],
   "patches": {
     "eth-bip-ticks": {
-      "oid": "d78e13157cc028c98d951f02c21b7499f9562079"
+      "oid": "8502b852277978a58b68dbe6ac6b030e50cc5b0f"
     },
     "eth-bip-ticks-lower": {
-      "oid": "7e1cbfbbb14768378d91c53dcad4091e1606f2fe"
+      "oid": "e199d1db7cfeccd70301c088545b3a23708e92d9"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
