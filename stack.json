@@ -1,12 +1,13 @@
 {
   "version": 5,
-  "prev": "f3d64b7c9a939de673383b6f563a8b1a6999dad5",
-  "head": "f015127af7c7319631fa6038d30e1d69c98daeaf",
-  "applied": [],
-  "unapplied": [
+  "prev": "deae9267d6eddfbfaa8cd110368f95df6e5ebf01",
+  "head": "411cc302f5ca31e1ccf26eb3f8ae3b45a3fd4cea",
+  "applied": [
     "ocli-rollup-ticket-balance-alpha",
     "ocli-rollup-ticket-balance-paris",
-    "ocli-rollup-ticket-balance-oxford",
+    "ocli-rollup-ticket-balance-oxford"
+  ],
+  "unapplied": [
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
@@ -72,13 +73,13 @@
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
     "ocli-rollup-ticket-balance-alpha": {
-      "oid": "fb07591a85203b1f9d9a58129339f7a9a12cbc1e"
+      "oid": "4976cd52e3e7ff42891536817228045f5edb2548"
     },
     "ocli-rollup-ticket-balance-oxford": {
-      "oid": "20cbc8a97fd68c7a08f2a0cfb2ea164fca494704"
+      "oid": "411cc302f5ca31e1ccf26eb3f8ae3b45a3fd4cea"
     },
     "ocli-rollup-ticket-balance-paris": {
-      "oid": "1976385d2018548a5c91294f0fc6fb87209af2a6"
+      "oid": "fd5a0b30ceb3eb21a55f2d26406ba9020e466013"
     },
     "riscv-backend-manager-scope-mutability": {
       "oid": "b9b5b20cc818f5767b36d0144c884e8f8305c38e"
