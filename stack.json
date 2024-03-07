@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "f688efff90a19904f7398d5d444de3db360125b5",
-  "head": "6cdf9b9ede8c6ec677e3864f1092bc6a3fa54dba",
+  "prev": "9ad1294196039d40ce42ac901f026b1f02b9f191",
+  "head": "f7ff8eb70cd1a1ee5548ade90863a5c24afd3f93",
   "applied": [
-    "ocli-rollup-ticket-balance-alpha"
+    "ocli-rollup-ticket-balance-alpha",
+    "ocli-rollup-ticket-balance-paris"
   ],
   "unapplied": [
     "ocli-rollup-ticket-balance-oxford",
@@ -80,6 +81,9 @@
     },
     "ocli-rollup-ticket-balance-oxford": {
       "oid": "4c289db36300abd80481c02ec408cf21ef818433"
+    },
+    "ocli-rollup-ticket-balance-paris": {
+      "oid": "f7ff8eb70cd1a1ee5548ade90863a5c24afd3f93"
     },
     "riscv-backend-manager-scope-mutability": {
       "oid": "b9b5b20cc818f5767b36d0144c884e8f8305c38e"
