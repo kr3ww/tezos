@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "1053259af1babc8ee144874ad86492755d32177c",
-  "head": "4055788a47741f2aa8b062e4c7c9288e371b5815",
+  "prev": "c4be09523ef8fcfc52553938da6191b7a153fcd0",
+  "head": "0c7b8d7e125b3347222ecf730b609921c648d81d",
   "applied": [
-    "step-many-exc"
+    "step-many-exc",
+    "dup-syms"
   ],
   "unapplied": [
     "fdt",
@@ -14,6 +15,9 @@
   "patches": {
     "code-gen": {
       "oid": "34aba3ca40bcd30f26e181206b4752766c279440"
+    },
+    "dup-syms": {
+      "oid": "0c7b8d7e125b3347222ecf730b609921c648d81d"
     },
     "fdt": {
       "oid": "6e5248c996663e908eea6cb38439f15b307951ed"
