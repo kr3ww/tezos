@@ -1008,7 +1008,7 @@ let octez_risc_v_pvm =
               [
                 "run";
                 "helpers/bin/armerge";
-                "--keep-symbols=^.octez_";
+                "--keep-symbols=^_?octez_";
                 archive_output_file;
                 "--output";
                 archive_file;
