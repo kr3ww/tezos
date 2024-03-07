@@ -969,7 +969,8 @@ let octez_risc_v_pvm =
       ];
     ]
   in
-  let rust_foreign_library =
+  let make_rust_foreign_library_rule ?(extra_dep = Dune.E) ~enable_when
+      ~transform () =
     let open Dune in
     [
       S "rule";
@@ -990,9 +991,9 @@ let octez_risc_v_pvm =
         [S "source_tree"; S "../machine_state/src"];
         [S "glob_files"; S "../kernel_loader/*"];
         [S "source_tree"; S "../kernel_loader/src"];
-        (* Make sure armerge is built beforehand *)
-        [S "file"; S "helpers/bin/armerge"];
+        extra_dep;
       ];
+      [S "enabled_if"; enable_when];
       [
         S "action";
         [
@@ -1000,23 +1001,44 @@ let octez_risc_v_pvm =
           [
             S "progn";
             of_atom_list ["run"; "cargo"; "build"; "--release"];
-            (* We use armerge to keep only the essential symbols. This resolves
-               issues on Mac where the linker can't resolve duplicate symbols
-               when the resulting static library is linked with other static
-               Rust libraries. *)
-            of_atom_list
-              [
-                "run";
-                "helpers/bin/armerge";
-                "--keep-symbols=^_?octez_";
-                archive_output_file;
-                "--output";
-                archive_file;
-              ];
+            transform archive_output_file archive_file;
           ];
         ];
       ];
     ]
+  in
+  let rust_foreign_library_darwin =
+    let open Dune in
+    make_rust_foreign_library_rule (* Make sure armerge is built beforehand *)
+      ~extra_dep:[S "file"; S "helpers/bin/armerge"]
+      ~enable_when:(of_atom_list ["="; "%{system}"; "darwin"])
+      ~transform:(fun input output ->
+        (* We use armerge to keep only the essential symbols. This resolves
+           issues on Mac where the linker can't resolve duplicate symbols
+           when the resulting static library is linked with other static
+           Rust libraries. *)
+        of_atom_list
+          [
+            "run";
+            "helpers/bin/armerge";
+            "--keep-symbols=^_?octez_";
+            input;
+            "--output";
+            output;
+          ])
+      ()
+  in
+  let rust_foreign_library =
+    let open Dune in
+    make_rust_foreign_library_rule
+      ~enable_when:(of_atom_list ["<>"; "%{system}"; "darwin"])
+      ~transform:(fun input output ->
+        (* We use armerge to keep only the essential symbols. This resolves
+           issues on Mac where the linker can't resolve duplicate symbols
+           when the resulting static library is linked with other static
+           Rust libraries. *)
+        of_atom_list ["copy"; input; output])
+      ()
   in
   public_lib
     "octez-risc-v-pvm"
@@ -1039,7 +1061,7 @@ let octez_risc_v_pvm =
           c_library_flags = [];
           deps = [archive_file; header_file];
         }
-    ~dune:Dune.[armerge; rust_foreign_library]
+    ~dune:Dune.[armerge; rust_foreign_library; rust_foreign_library_darwin]
 
 let _octez_risc_v_pvm_test =
   tezt
