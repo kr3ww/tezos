@@ -1,9 +1,9 @@
 {
   "version": 5,
-  "prev": "92d45d7a43bf2995a75e8f8e4497f9bb16976d4a",
+  "prev": "1058815d7e09ba73c1e76415bd6bc476bcb59c27",
   "head": "67f498b0bcbfc1da6204ea5a542489216c8c00ff",
   "applied": [
-    "ocli-rollup-ticket-balance"
+    "ocli-rollup-ticket-balance-alpha"
   ],
   "unapplied": [
     "ocli-rollup-ticket-balance-oxford",
@@ -75,7 +75,7 @@
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
-    "ocli-rollup-ticket-balance": {
+    "ocli-rollup-ticket-balance-alpha": {
       "oid": "67f498b0bcbfc1da6204ea5a542489216c8c00ff"
     },
     "ocli-rollup-ticket-balance-oxford": {
