@@ -9,6 +9,8 @@ const block_finalization = require('./block_finalization')
 const tx_register = require('./tx_register')
 const tx_overhead = require('./tx_overhead')
 const queue = require('./queue')
+const stage_one = require('./stage_one')
+const { warn } = require('console')
 
 const number_formatter_compact = Intl.NumberFormat('en', { notation: 'compact', compactDisplay: 'long' });
 const number_formatter = Intl.NumberFormat('en', {});
@@ -33,13 +35,21 @@ function init_analysis() {
         block_finalization: [],
         tx_register: [],
         tx_overhead: [],
-        runs_infos: []
+        runs_infos: [],
+        stage_one_data: []
+
+
 
     };
     return empty
 }
 
 function print_analysis(infos) {
+
+    console.info(`-------------------------------------------------------`)
+    console.info(`Stage One analysis`)
+    console.info(`----------------------------------`)
+    let error_stage_one = stage_one.print_analysis(infos)
     console.info(`-------------------------------------------------------`)
     console.info(`Fetch Analysis`)
     console.info(`----------------------------------`)
@@ -80,7 +90,7 @@ function print_analysis(infos) {
     console.info(`Number of kernel run: ${infos.nb_kernel_run}`)
     console.info(`Number of blocks: ${infos.block_finalization.length}`)
     console.info(`-------------------------------------------------------`)
-    return error_fetch + error_block_finalization + error_register + error_queue
+    return error_fetch + error_block_finalization + error_register + error_queue + error_stage_one
 
 }
 
@@ -121,6 +131,15 @@ function process_bench_record(record, acc) {
         } else {
             console.error("[Error] couldn't find correct finalize information")
         }
+    }
+
+    // add stage on infos
+    if(!isNaN(record.stage_one_ticks)) {
+        acc.stage_one_data.push({
+            benchmark_name: record.benchmark_name,
+            ticks: record.stage_one_ticks,
+            nb_chunks: record.blueprint_chunks
+        })
     }
 }
 
