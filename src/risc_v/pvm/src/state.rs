@@ -23,6 +23,13 @@ type PvmLayout = (
 /// Value for the initial version
 const INITIAL_VERSION: u64 = 0;
 
+/// In which mode is the
+#[derive(Clone, Copy, Debug)]
+pub enum SysCallMode {
+    Posix,
+    Sbi,
+}
+
 /// Proof-generating virtual machine
 pub struct Pvm<M: state_backend::Manager> {
     version: state_backend::Cell<u64, M>,
@@ -62,9 +69,17 @@ impl<M: state_backend::Manager> Pvm<M> {
 
     /// Defines how to handle exceptions in the PVM execution environment.
     /// Returns `true` in case the PVM may continue evaluation afterwards.
-    fn handle_exception(&mut self, _exception: EnvironException) -> bool {
+    fn handle_exception(&mut self, exception: EnvironException) -> bool {
         // TODO: https://app.asana.com/0/1206655199123740/1206682246825814/f
-        todo!("PVM Trap handler for execution environment traps not implemented")
+        // Handle fatal exceptions
+
+        match exception {
+            EnvironException::EnvCallFromUMode
+            | EnvironException::EnvCallFromSMode
+            | EnvironException::EnvCallFromMMode => {
+                todo!()
+            }
+        }
     }
 
     /// Perform one step. Returns `false` if the PVM is not in [`Status::Eval`] status.

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::machine_state::{
-    backend::{self, Cell},
+    backend::{IsoCell, IsoCellLayout},
     csregisters::Privilege,
 };
 
@@ -29,57 +29,40 @@ impl Mode {
     }
 }
 
-impl TryFrom<u8> for Mode {
-    type Error = String;
-
-    fn try_from(value: u8) -> Result<Self, Self::Error> {
-        let x = match value {
+impl From<u8> for Mode {
+    fn from(value: u8) -> Self {
+        match value {
             0 => Mode::User,
             1 => Mode::Supervisor,
             3 => Mode::Machine,
             4 => Mode::Debug,
-            _ => return Err(format!("Invalid value for Mode: {}", value)),
-        };
+            _ => panic!("Invalid value for Mode: {}", value),
+        }
+    }
+}
 
-        Ok(x)
+impl From<Mode> for u8 {
+    fn from(value: Mode) -> Self {
+        value as u8
+    }
+}
+
+impl Default for Mode {
+    fn default() -> Self {
+        Self::Machine
     }
 }
 
 /// Hart mode
-pub struct ModeCell<M: backend::Manager> {
-    cell: Cell<u8, M>,
-}
-
-impl<M: backend::Manager> ModeCell<M> {
-    #[inline(always)]
-    pub fn write(&mut self, mode: Mode) {
-        self.cell.write(mode as u8)
-    }
-
-    #[inline(always)]
-    pub fn read(&self) -> Mode {
-        let data = self.cell.read();
-        Mode::try_from(data).unwrap()
-    }
-}
+pub type ModeCell<M> = IsoCell<u8, Mode, M>;
 
 /// Layout for [Mode]
-pub type ModeLayout = backend::Atom<u8>;
-
-impl<M: backend::Manager> ModeCell<M> {
-    /// Bind the mode cell to the given allocated space.
-    pub fn bind(space: backend::AllocatedOf<ModeLayout, M>) -> Self {
-        Self { cell: space }
-    }
-
-    /// Reset to the initial state.
-    pub fn reset(&mut self) {
-        self.write(Mode::Machine);
-    }
-}
+pub type ModeLayout = IsoCellLayout<u8>;
 
 #[cfg(test)]
 mod tests {
+    use std::panic::catch_unwind;
+
     use crate::{
         backend_test,
         machine_state::{
@@ -118,6 +101,6 @@ mod tests {
             assert_eq!(Mode::try_from(value_read), Ok(first_value));
         });
 
-        assert!(Mode::try_from(42).is_err());
+        assert!(catch_unwind(|| Mode::from(42)).is_err());
     });
 }
