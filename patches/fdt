@@ -1,6 +1,6 @@
-Bottom: ae3f96c9eb7ad6d009685598822753bf63b919ad
-Top:    9d723569cb3fb77c4869f0b27950f7a7c7a8066d
+Bottom: 5883c9d7296adde38fcfe9873879e370f997c93d
+Top:    80ba678da4c4ed8423f3e03f71151313cb5b683a
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-07 16:15:10 +0000
+Date:   2024-03-07 16:43:53 +0000
 
 RISC-V: Add generation of device trees to RISC-V interpreter
