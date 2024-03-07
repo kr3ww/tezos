@@ -160,10 +160,14 @@ impl Client {
             .gas_price(gas_price)
             .nonce(nonce)
             .chain_id(self.chain_id)
-            .to(to.unwrap_or_default())
-            .value(value.unwrap_or_default())
             .into();
 
+        if let Some(to) = to {
+            tx.set_to(to);
+        }
+        if let Some(value) = value {
+            tx.set_value(value);
+        }
         if let Some(data) = data {
             tx.set_data(data);
         }
@@ -182,5 +186,29 @@ impl Client {
             .await?;
 
         receipt.ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))
+    }
+
+    pub async fn call(
+        &self,
+        to: Option<H160>,
+        value: Option<U256>,
+        data: Option<Bytes>,
+    ) -> Result<Bytes> {
+        let gas_price = self.gas_price().await?;
+
+        let mut tx: TypedTransaction = TransactionRequest::new()
+            .gas_price(gas_price)
+            .chain_id(self.chain_id)
+            .to(to.unwrap_or_default())
+            .value(value.unwrap_or_default())
+            .into();
+
+        if let Some(data) = data {
+            tx.set_data(data);
+        }
+
+        let bytes = self.client.call(&tx, None).await?;
+
+        Ok(bytes)
     }
 }
