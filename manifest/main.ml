@@ -936,40 +936,87 @@ let octez_risc_v_pvm =
   let archive_file = Format.sprintf "lib%s.a" base_name in
   let archive_output_file = Format.sprintf "target/release/%s" archive_file in
   let header_file = Format.sprintf "%s.h" base_name in
-  let rust_foreign_library =
-    Dune.
+  let armerge =
+    let open Dune in
+    [
+      S "subdir";
+      S "helpers/bin";
       [
         S "rule";
-        [S "targets"; S archive_file; S header_file];
-        [
-          S "deps";
-          [S "source_tree"; S "src"];
-          [S "file"; S "build.rs"];
-          [S "file"; S "Cargo.toml"];
-          [S "file"; S "../Cargo.lock"];
-          (* For the local dependent crates, these patterns only include files
-           * directly contained in the crate's directory, as well as the [src]
-           * directory, excluding all other directories in order to avoid
-           * copying any build artifacts. *)
-          [S "glob_files"; S "../interpreter/*"];
-          [S "source_tree"; S "../interpreter/src"];
-          [S "glob_files"; S "../machine_state/*"];
-          [S "source_tree"; S "../machine_state/src"];
-          [S "glob_files"; S "../kernel_loader/*"];
-          [S "source_tree"; S "../kernel_loader/src"];
-        ];
+        [S "target"; S "armerge"];
         [
           S "action";
           [
-            S "no-infer";
-            [
-              S "progn";
-              [S "run"; S "cargo"; S "build"; S "--release"];
-              [S "copy"; S archive_output_file; S archive_file];
-            ];
+            S "chdir";
+            S "../..";
+            of_atom_list
+              [
+                "run";
+                "cargo";
+                "install";
+                "--locked";
+                "armerge";
+                "--version";
+                "2.0.0";
+                "--bins";
+                "--target-dir";
+                "target";
+                "--root";
+                "helpers";
+              ];
           ];
         ];
-      ]
+      ];
+    ]
+  in
+  let rust_foreign_library =
+    let open Dune in
+    [
+      S "rule";
+      [S "targets"; S archive_file; S header_file];
+      [
+        S "deps";
+        [S "source_tree"; S "src"];
+        [S "file"; S "build.rs"];
+        [S "file"; S "Cargo.toml"];
+        [S "file"; S "../Cargo.lock"];
+        (* For the local dependent crates, these patterns only include files
+         * directly contained in the crate's directory, as well as the [src]
+         * directory, excluding all other directories in order to avoid
+         * copying any build artifacts. *)
+        [S "glob_files"; S "../interpreter/*"];
+        [S "source_tree"; S "../interpreter/src"];
+        [S "glob_files"; S "../machine_state/*"];
+        [S "source_tree"; S "../machine_state/src"];
+        [S "glob_files"; S "../kernel_loader/*"];
+        [S "source_tree"; S "../kernel_loader/src"];
+        (* Make sure armerge is built beforehand *)
+        [S "file"; S "helpers/bin/armerge"];
+      ];
+      [
+        S "action";
+        [
+          S "no-infer";
+          [
+            S "progn";
+            of_atom_list ["run"; "cargo"; "build"; "--release"];
+            (* We use armerge to keep only the essential symbols. This resolves
+               issues on Mac where the linker can't resolve duplicate symbols
+               when the resulting static library is linked with other static
+               Rust libraries. *)
+            of_atom_list
+              [
+                "run";
+                "helpers/bin/armerge";
+                "--keep-symbols=^.octez_";
+                archive_output_file;
+                "--output";
+                archive_file;
+              ];
+          ];
+        ];
+      ];
+    ]
   in
   public_lib
     "octez-risc-v-pvm"
@@ -992,7 +1039,7 @@ let octez_risc_v_pvm =
           c_library_flags = [];
           deps = [archive_file; header_file];
         }
-    ~dune:Dune.[rust_foreign_library]
+    ~dune:Dune.[armerge; rust_foreign_library]
 
 let _octez_risc_v_pvm_test =
   tezt
