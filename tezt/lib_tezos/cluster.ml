@@ -113,4 +113,41 @@ let start ?(public = false) ?event_level ?event_sections_levels
     in
     waiter
   in
+
+  (* Should trigger *)
+  Log.warn "localhost" ;
+  (* Should trigger *)
+  Log.warn "http://localhost:" ;
+  (* Should trigger *)
+  Log.warn "https://localhost:whatever" ;
+  (* Should NOT trigger *)
+  let _localhost = () in
+  (* Should NOT trigger *)
+  (* "localhost" *)
+
+  (* Should trigger *)
+  Log.warn {|localhost|} ;
+  (* Should trigger *)
+  Log.warn {whatever|localhost|whatever} ;
+  (* Should NOT trigger *)
+  Log.warn {localhost|whatever|localhost} ;
+
+  (* Should trigger *)
+  Log.warn "127.0.0.1" ;
+  (* Should NOT trigger *)
+  Log.warn "127.0.0.1:" ;
+  (* Should NOT trigger *)
+  Log.warn ":127.0.0.1" ;
+  (* Should trigger *)
+  Log.warn "http://127.0.0.1:" ;
+  (* Should trigger *)
+  Log.warn "https://127.0.0.1:whatever" ;
+  (* Should NOT trigger *)
+  (* "127.0.0.1" *)
+
+  (* Should trigger *)
+  Log.warn {|127.0.0.1|} ;
+  (* Should trigger *)
+  Log.warn {whatever|127.0.0.1|whatever} ;
+
   Lwt_list.iter_p start_node nodes
