@@ -392,8 +392,38 @@ let handle_msg state msg =
       in
       Peer_metadata.incr meta @@ Received_response Protocols ;
       Lwt.return_unit
-  | Get_operations_hashes_for_blocks _ -> Stdlib.failwith "not yet implemented"
-  | Operations_hashes_for_block _ -> Stdlib.failwith "not yet implemented"
+  | Get_operations_hashes_for_blocks blocks ->
+      Profiler.span_s ["Get_operations_hashes_for_blocks"] @@ fun () ->
+      Peer_metadata.incr meta @@ Received_request Operation_hashes_for_block ;
+      List.iter_p
+        (fun (hash, ofs) ->
+          let* o = read_block state hash in
+          match o with
+          | None -> Lwt.return_unit
+          | Some (_, block) ->
+              let ophs, path = Store.Block.operations_hashes_path block ofs in
+              Peer_metadata.update_responses meta Operation_hashes_for_block
+              @@ P2p.try_send state.p2p state.conn
+              @@ Operations_hashes_for_block (hash, ofs, ophs, path) ;
+              Lwt.return_unit)
+        blocks
+  | Operations_hashes_for_block (block, ofs, ophs, path) -> (
+      Profiler.span_s ["Operations_hashes_for_block"] @@ fun () ->
+      match find_pending_operations state block ofs with
+      | None ->
+          Peer_metadata.incr meta Unexpected_response ;
+          Lwt.return_unit
+      | Some chain_db ->
+          let* () =
+            Distributed_db_requester.Raw_operations_hash.notify
+              chain_db.operations_hash_db
+              state.gid
+              (block, ofs)
+              (ophs, path)
+          in
+          Peer_metadata.incr meta
+          @@ Received_response Operation_hashes_for_block ;
+          Lwt.return_unit)
   | Get_operations_for_blocks_by_hashes _ ->
       Stdlib.failwith "not yet implemented"
   | Operations_for_block_by_hashes _ -> Stdlib.failwith "not yet implemented"
