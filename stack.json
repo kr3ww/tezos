@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "b336a8816f3d8af95d50a11ca99a408305360984",
-  "head": "c1a428e360526a273b1336d28e7745004cf4e3da",
+  "prev": "a40d901ce33f0659c9ee6f5068adc88b11be67b2",
+  "head": "4055788a47741f2aa8b062e4c7c9288e371b5815",
   "applied": [
-    "step-many-exc",
-    "dup-syms"
+    "step-many-exc"
   ],
   "unapplied": [
+    "dup-syms",
     "fdt",
     "code-gen",
     "jstz-demo"
