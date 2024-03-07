@@ -189,6 +189,13 @@ module Operations :
      and type value = Operation.t list
      and type param := Operation_list_list_hash.t
 
+module Operations_hash :
+  Requester.REQUESTER
+    with type t := chain_db
+     and type key = Block_hash.t * int
+     and type value = Operation_hash.t list
+     and type param := Operation_list_list_hash.t
+
 (** Store on disk all the data associated to a valid block. *)
 val commit_block :
   chain_db ->

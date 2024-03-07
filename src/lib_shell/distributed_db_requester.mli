@@ -91,3 +91,17 @@ module Raw_operations :
     (* notified value contain the queried value, plus the merkle tree hashes
           needed to recompute the merkle tree root. *)
      and type notified_value = Operation.t list * Operation_list_list_hash.path
+
+module Raw_operations_hash :
+  EXTENDED_REQUESTER_2
+    with type key = Block_hash.t * int
+     and type request_param = unit request_param
+    (* root of merkle tree for this block, used to check the notified
+        value. *)
+     and type param = Operation_list_list_hash.t
+     and type store = Store.chain_store
+     and type value = Operation_hash.t list
+    (* notified value contain the queried value, plus the merkle tree hashes
+          needed to recompute the merkle tree root. *)
+     and type notified_value =
+      Operation_hash.t list * Operation_list_list_hash.path

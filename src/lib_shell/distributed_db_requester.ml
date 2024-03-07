@@ -344,6 +344,78 @@ module Raw_operations = struct
     List.iter (fun i -> clear_or_cancel table (hash, i)) (0 -- (n - 1))
 end
 
+module Operations_hash_storage = struct
+  type store = Store.chain_store
+
+  type value = Operation_hash.t list
+
+  let known chain_store (h, _) = Store.Block.is_known_valid chain_store h
+
+  let read chain_store (h, i) =
+    let open Lwt_result_syntax in
+    let* b = Store.Block.read_block chain_store h in
+    let ophs =
+      List.nth (Store.Block.all_operation_hashes b) i
+      |> WithExceptions.Option.to_exn ~none:Not_found
+    in
+    return ophs
+
+  let read_opt chain_store (h, i) =
+    let open Lwt_syntax in
+    let* o = Store.Block.read_block_opt chain_store h in
+    match o with
+    | None -> Lwt.return_none
+    | Some b -> Lwt.return (List.nth (Store.Block.all_operation_hashes b) i)
+end
+
+module Raw_operations_hash = struct
+  include
+    Make_raw
+      (struct
+        type t = Block_hash.t * int
+
+        let name = "operations_hash"
+
+        let pp ppf (h, n) = Format.fprintf ppf "%a:%d" Block_hash.pp h n
+
+        let encoding =
+          let open Data_encoding in
+          obj2 (req "block" Block_hash.encoding) (req "index" uint16)
+      end)
+      (Operations_hash_storage)
+      (Operations_table)
+      (struct
+        type param = unit
+
+        let max_length = 10
+
+        let initial_delay = Time.System.Span.of_seconds_exn 1.
+
+        let forge () keys = Message.Get_operations_hashes_for_blocks keys
+      end)
+      (struct
+        type param = Operation_list_list_hash.t
+
+        type notified_value =
+          Operation_hash.t list * Operation_list_list_hash.path
+
+        let probe (_block, expected_ofs) expected_hash (ophs, path) =
+          let received_hash, received_ofs =
+            Operation_list_list_hash.check_path
+              path
+              (Operation_list_hash.compute ophs)
+          in
+          if
+            received_ofs = expected_ofs
+            && Operation_list_list_hash.compare expected_hash received_hash = 0
+          then Some ophs
+          else None
+      end)
+
+  let clear_all table hash n =
+    List.iter (fun i -> clear_or_cancel table (hash, i)) (0 -- (n - 1))
+end
+
 module Protocol_storage = struct
   type store = Store.store
 

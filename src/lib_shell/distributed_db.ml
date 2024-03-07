@@ -179,6 +179,11 @@ let activate
         let operations_db =
           Distributed_db_requester.Raw_operations.create p2p_request chain_store
         in
+        let operations_hash_db =
+          Distributed_db_requester.Raw_operations_hash.create
+            p2p_request
+            chain_store
+        in
         let local_db =
           P2p_reader.
             {
@@ -186,6 +191,7 @@ let activate
               operation_db;
               block_header_db;
               operations_db;
+              operations_hash_db;
               callback;
               active_peers;
               active_connections = P2p_peer.Table.create ~random:true 53;
@@ -385,6 +391,15 @@ module Operations =
       type t = chain_db
 
       let proj chain = chain.reader_chain_db.operations_db
+    end)
+
+module Operations_hash =
+  Make
+    (Distributed_db_requester.Raw_operations_hash)
+    (struct
+      type t = chain_db
+
+      let proj chain = chain.reader_chain_db.operations_hash_db
     end)
 
 module Operation = struct
