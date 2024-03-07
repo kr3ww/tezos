@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "c1347ccace352c2c7f84c0f28b5b0bba8495eeb5",
-  "head": "f015127af7c7319631fa6038d30e1d69c98daeaf",
-  "applied": [],
+  "prev": "8b702cd451e1897806d1b0558e0ef74dced9657a",
+  "head": "8b323fbed3d6f40993330de9bb82b5b045f0aa52",
+  "applied": [
+    "riscv-backend-manager-scope-mutability"
+  ],
   "unapplied": [
     "eth-bip-ticks-lower",
     "eth-firehose-init",
@@ -14,7 +16,6 @@
     "eth-firehose-transfer-tps",
     "eth-firehose-cleanup",
     "eth-firehose-transfer-erc20",
-    "riscv-backend-manager-scope-mutability",
     "eth-inputs-regen",
     "evm-fast-paths",
     "tx-outbox-queue",
@@ -65,7 +66,7 @@
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
     "riscv-backend-manager-scope-mutability": {
-      "oid": "b9b5b20cc818f5767b36d0144c884e8f8305c38e"
+      "oid": "8b323fbed3d6f40993330de9bb82b5b045f0aa52"
     },
     "sdk-mock-debug": {
       "oid": "df7d65d190ab931f11dd6dca25dba3beade1b620"
