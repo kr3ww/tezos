@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "1b1ad56c429681e2a41bda272157dd1e99dc30cd",
-  "head": "7b929e6d6f5f34c324f1728da0d95ba3b280643a",
+  "prev": "940ed84da83727cf9bf83bdafa8a3463ecf2f33b",
+  "head": "52a5ddd0afee7425ce962f614e706fd3a4cb4a53",
   "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -11,8 +11,7 @@
     "eth-firehose-fund-workers",
     "eth-firehose-transfer-tps",
     "eth-firehose-cleanup",
-    "eth-firehose-transfer-erc20",
-    "refresh-temp"
+    "eth-firehose-transfer-erc20"
   ],
   "unapplied": [
     "ocli-rollup-ticket-balance-alpha",
@@ -66,7 +65,7 @@
       "oid": "6ffdd1020ea1bb29663d249fe626979485d1529f"
     },
     "eth-firehose-transfer-erc20": {
-      "oid": "eccb091ee089925a923988de71396d1ec39914a5"
+      "oid": "52a5ddd0afee7425ce962f614e706fd3a4cb4a53"
     },
     "eth-firehose-transfer-tps": {
       "oid": "6cb56c104ce5d5cf95a1261c1aa56ed4d59a47cc"
@@ -85,9 +84,6 @@
     },
     "ocli-rollup-ticket-balance-paris": {
       "oid": "1976385d2018548a5c91294f0fc6fb87209af2a6"
-    },
-    "refresh-temp": {
-      "oid": "7b929e6d6f5f34c324f1728da0d95ba3b280643a"
     },
     "riscv-backend-manager-scope-mutability": {
       "oid": "b9b5b20cc818f5767b36d0144c884e8f8305c38e"
