@@ -1,4 +1,4 @@
-FROM tezos/tezos-debug:amd64_master
+FROM tezos-debug
 
 WORKDIR /home/tezos
 
