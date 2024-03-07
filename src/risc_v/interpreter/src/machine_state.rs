@@ -430,19 +430,20 @@ pub enum MachineError {
 mod tests {
     use super::{
         backend::tests::{test_determinism, ManagerFor},
-        bus,
-        bus::main_memory::tests::T1K,
-        MachineState, MachineStateLayout,
+        bus, MachineState, MachineStateLayout,
     };
     use crate::{
         backend_test, create_backend, create_state,
-        machine_state::registers::{a1, a2, t0, t2},
+        machine_state::{
+            bus::main_memory::M1K,
+            registers::{a1, a2, t0, t2},
+        },
     };
     use proptest::{prop_assert_eq, proptest};
 
     backend_test!(test_machine_state_reset, F, {
-        test_determinism::<F, MachineStateLayout<T1K>, _>(|space| {
-            let mut machine: MachineState<T1K, ManagerFor<'_, F, MachineStateLayout<T1K>>> =
+        test_determinism::<F, MachineStateLayout<M1K>, _>(|space| {
+            let mut machine: MachineState<M1K, ManagerFor<'_, F, MachineStateLayout<M1K>>> =
                 MachineState::bind(space);
             machine.reset();
         });
@@ -453,11 +454,11 @@ mod tests {
             pc_addr_offset in 0..250_u64,
             jump_addr in 0..250_u64,
         )| {
-            let mut backend = create_backend!(MachineStateLayout<T1K>, F);
-            let mut state = create_state!(MachineState, MachineStateLayout<T1K>, F, backend, T1K);
+            let mut backend = create_backend!(MachineStateLayout<M1K>, F);
+            let mut state = create_state!(MachineState, MachineStateLayout<M1K>, F, backend, M1K);
 
-            let init_pc_addr = bus::start_of_main_memory::<T1K>() + pc_addr_offset * 4;
-            let jump_addr = bus::start_of_main_memory::<T1K>() + jump_addr * 4;
+            let init_pc_addr = bus::start_of_main_memory::<M1K>() + pc_addr_offset * 4;
+            let jump_addr = bus::start_of_main_memory::<M1K>() + jump_addr * 4;
 
             // TEST: Instruction which performs a unit op (AUIPC with t0)
             const T2_ENC: u64 = 0b0_0111; // x7

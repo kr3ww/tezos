@@ -150,16 +150,19 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{main_memory::tests::T1K, AddressSpace, Bus, BusLayout};
+    use super::{AddressSpace, Bus, BusLayout};
     use crate::{
         backend_test,
-        machine_state::backend::tests::{test_determinism, ManagerFor},
+        machine_state::{
+            backend::tests::{test_determinism, ManagerFor},
+            bus::main_memory::M1K,
+        },
     };
     use strum::IntoEnumIterator;
 
     backend_test!(test_reset, F, {
-        test_determinism::<F, BusLayout<T1K>, _>(|space| {
-            let mut bus: Bus<T1K, ManagerFor<'_, F, BusLayout<T1K>>> = Bus::bind(space);
+        test_determinism::<F, BusLayout<M1K>, _>(|space| {
+            let mut bus: Bus<M1K, ManagerFor<'_, F, BusLayout<M1K>>> = Bus::bind(space);
             bus.reset();
         });
     });
@@ -167,8 +170,8 @@ mod tests {
     #[test]
     fn test_addr_spaces_start() {
         for addr_space in AddressSpace::iter() {
-            let start = addr_space.start::<T1K>();
-            let (round_trip, in_addr_space) = AddressSpace::locate::<T1K>(start);
+            let start = addr_space.start::<M1K>();
+            let (round_trip, in_addr_space) = AddressSpace::locate::<M1K>(start);
             assert_eq!(addr_space, round_trip);
             assert_eq!(in_addr_space, 0);
         }
