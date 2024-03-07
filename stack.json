@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "prev": "cece5384991779a879144ccb2e6480b550e09914",
+  "prev": "560f7473f42d136a485c4d1b603f9e9582594fd0",
   "head": "20cbc8a97fd68c7a08f2a0cfb2ea164fca494704",
   "applied": [
     "ocli-rollup-ticket-balance-alpha",
@@ -17,7 +17,6 @@
     "eth-firehose-transfer-tps",
     "eth-firehose-cleanup",
     "eth-firehose-transfer-erc20",
-    "eth-firehose",
     "eth-bip-ticks",
     "eth-bip-ticks-lower",
     "riscv-backend-manager-scope-mutability",
@@ -39,9 +38,6 @@
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
-    },
-    "eth-firehose": {
-      "oid": "5a5504d80057470db99e64f67ad1650a9836324a"
     },
     "eth-firehose-cleanup": {
       "oid": "f36b5b169cf081a67d2027428adde4ca39dad72b"
