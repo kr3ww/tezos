@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "c9fb8570f7f5da4e2b1f11d34d968dfdb2d7f89c",
-  "head": "f71957fdf24badcea12d051676309401ffaacff4",
+  "prev": "ce66b0ed68b0ab7ac4fa0491c6d172374cc3ba39",
+  "head": "b7e311cdcc3529e905595e706e4bf0c624d14677",
   "applied": [
     "ocli-rollup-ticket-balance-alpha",
-    "ocli-rollup-ticket-balance-paris"
+    "ocli-rollup-ticket-balance-paris",
+    "ocli-rollup-ticket-balance-oxford"
   ],
   "unapplied": [
-    "ocli-rollup-ticket-balance-oxford",
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
@@ -80,7 +80,7 @@
       "oid": "6cdf9b9ede8c6ec677e3864f1092bc6a3fa54dba"
     },
     "ocli-rollup-ticket-balance-oxford": {
-      "oid": "4c289db36300abd80481c02ec408cf21ef818433"
+      "oid": "b7e311cdcc3529e905595e706e4bf0c624d14677"
     },
     "ocli-rollup-ticket-balance-paris": {
       "oid": "f71957fdf24badcea12d051676309401ffaacff4"
