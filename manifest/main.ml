@@ -988,6 +988,18 @@ let octez_risc_v_pvm =
                  Rust staticlibs (e.g. libwasmer, librustzcash) when linking
                  everything together into one artifact. *)
               replace_symbol "___rdl_oom" "tz_rdl_oo0";
+              replace_symbol "_rust_eh_personality" "tzust_eh_personalit0";
+              replace_symbol
+                "___rust_foreign_exception"
+                "tz_rust_foreign_exceptio0";
+              replace_symbol "___rg_oom" "tz_rg_oo0";
+              replace_symbol "_rust_begin_unwind" "tzust_begin_unwin0";
+              replace_symbol "___rdl_alloc_zeroed" "tz_rdl_alloc_zeroe0";
+              replace_symbol "___rdl_realloc" "tz_rdl_reallo0";
+              replace_symbol "___rdl_dealloc" "tz_rdl_deallo0";
+              replace_symbol "___rdl_alloc" "tz_rdl_allo0";
+              replace_symbol "_rust_panic" "tzust_pani0";
+              replace_symbol "___rust_drop_panic" "tz_rust_drop_pani0";
             ];
           ];
         ];
