@@ -1,12 +1,8 @@
 {
   "version": 5,
-  "prev": "deae9267d6eddfbfaa8cd110368f95df6e5ebf01",
-  "head": "411cc302f5ca31e1ccf26eb3f8ae3b45a3fd4cea",
-  "applied": [
-    "ocli-rollup-ticket-balance-alpha",
-    "ocli-rollup-ticket-balance-paris",
-    "ocli-rollup-ticket-balance-oxford"
-  ],
+  "prev": "9690805d60dab0ca351056fd1c52e4d20bcfca77",
+  "head": "f015127af7c7319631fa6038d30e1d69c98daeaf",
+  "applied": [],
   "unapplied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -71,15 +67,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "ocli-rollup-ticket-balance-alpha": {
-      "oid": "4976cd52e3e7ff42891536817228045f5edb2548"
-    },
-    "ocli-rollup-ticket-balance-oxford": {
-      "oid": "411cc302f5ca31e1ccf26eb3f8ae3b45a3fd4cea"
-    },
-    "ocli-rollup-ticket-balance-paris": {
-      "oid": "fd5a0b30ceb3eb21a55f2d26406ba9020e466013"
     },
     "riscv-backend-manager-scope-mutability": {
       "oid": "b9b5b20cc818f5767b36d0144c884e8f8305c38e"
