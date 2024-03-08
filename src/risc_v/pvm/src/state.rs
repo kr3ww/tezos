@@ -24,12 +24,13 @@ type PvmLayout = (
 const INITIAL_VERSION: u64 = 0;
 
 /// Proof-generating virtual machine
-pub struct Pvm<M: state_backend::Manager> {
+pub struct Pvm<S, M: state_backend::Manager> {
     version: state_backend::Cell<u64, M>,
     machine_state: machine_state::MachineState<MemorySize, M>,
+    syscall_state: S,
 }
 
-impl<M: state_backend::Manager> Pvm<M> {
+impl<S, M: state_backend::Manager> Pvm<S, M> {
     /// Bind the PVM to the given allocated region.
     pub fn bind(space: state_backend::AllocatedOf<PvmLayout, M>) -> Self {
         // Ensure we're binding a version we can deal with
