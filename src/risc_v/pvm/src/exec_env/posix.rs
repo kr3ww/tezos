@@ -114,6 +114,8 @@ mod tests {
         let mut state: Pvm<Posix, M1K, _> = Pvm::bind(space);
         state.reset();
 
+        // The following program invokes the POSIX syscall 93 (exit) with 1337
+        // as the first parameter.
         let code = [
             // 53900513 => li a0, 1337
             u32::from_le(0x53900513),
