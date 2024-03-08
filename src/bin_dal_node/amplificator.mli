@@ -19,5 +19,8 @@ val amplify :
   Store.Shards.t ->
   Store.node_store ->
   Cryptobox.Commitment.t ->
+  int32 ->
+  int ->
+  Gossipsub.Worker.t ->
   Node_context.t ->
   unit tzresult Lwt.t
