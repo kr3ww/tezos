@@ -61,7 +61,11 @@ impl<T: super::Elem, const LEN: usize> Layout for Array<T, LEN> {
     type Placed = Location<[T; LEN]>;
 
     fn place_with(alloc: &mut Choreographer) -> Self::Placed {
-        alloc.alloc()
+        // Most architectures have a 4 KiB minimum page size. We use it to
+        // ensure our main memory is not only well-aligned with respect to the
+        // values you might access in it, but also with respect to host's page
+        // layout.
+        alloc.alloc_min_align(4096)
     }
 
     type Allocated<B: super::Manager> = B::Region<T, LEN>;
