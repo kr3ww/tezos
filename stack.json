@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "09e2692beabdfa7b8c26ed0812d2eb9566d0964a",
-  "head": "4c492407770a7f3f7fce387be73f416e77503010",
+  "prev": "4f6baa0dfb60fb440e68f87de164ce99d5e8346a",
+  "head": "eaf68582b08f540f3a15dff3abfd5f6ea5237722",
   "applied": [
     "dup-syms",
-    "fdt"
+    "fdt",
+    "mem-align"
   ],
   "unapplied": [
     "expose-backend-test",
@@ -28,6 +29,9 @@
     },
     "jstz-demo": {
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
+    },
+    "mem-align": {
+      "oid": "eaf68582b08f540f3a15dff3abfd5f6ea5237722"
     },
     "req-exc": {
       "oid": "383d1bcd69da8fb3f570717eae04f645ad310366"
