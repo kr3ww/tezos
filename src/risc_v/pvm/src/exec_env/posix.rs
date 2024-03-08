@@ -28,9 +28,14 @@ pub struct PosixState<M: Manager> {
 }
 
 impl<M: Manager> PosixState<M> {
-    /// Has an exit been requested? If so, return the exit code.
-    pub fn exited(&self) -> Option<u64> {
-        (self.exited.read() > 0).then(|| self.code.read())
+    /// If an exit has been requested, return the exit code.
+    pub fn exit_code(&self) -> Option<u64> {
+        self.exited().then(|| self.code.read())
+    }
+
+    /// Has an exit been requested?
+    pub fn exited(&self) -> bool {
+        self.exited.read() > 0
     }
 }
 
@@ -53,7 +58,8 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
         &mut self,
         machine: &mut MachineState<ML, M>,
     ) -> EcallOutcome {
-        if self.exited().is_some() {
+        if self.exited() {
+            // Can't exit twice
             return EcallOutcome::Fatal;
         }
 
@@ -148,6 +154,6 @@ mod tests {
         assert_eq!(steps, 3);
 
         // After calling exit, the EE should indicate the right exit code
-        assert_eq!(state.syscall_state.exited(), Some(1337));
+        assert_eq!(state.syscall_state.exit_code(), Some(1337));
     });
 }
