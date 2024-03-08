@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "57019c2aaf7d411903e5d2e21511a62e5f4e68c5",
-  "head": "4c492407770a7f3f7fce387be73f416e77503010",
+  "prev": "42599d877baa5e8626442d61eff4841b147c9eba",
+  "head": "1197c619c43218a72641a579d9733ef860b8b6d3",
   "applied": [
     "dup-syms",
-    "fdt"
+    "fdt",
+    "expose-backend-test"
   ],
   "unapplied": [
     "req-exc",
@@ -18,6 +19,9 @@
     },
     "dup-syms": {
       "oid": "fbacbd63c2dfcbc3d650a5eee15103a660cdeef2"
+    },
+    "expose-backend-test": {
+      "oid": "1197c619c43218a72641a579d9733ef860b8b6d3"
     },
     "fdt": {
       "oid": "4c492407770a7f3f7fce387be73f416e77503010"
