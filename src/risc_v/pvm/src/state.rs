@@ -7,18 +7,15 @@
 
 use crate::exec_env::{self, ExecutionEnvironment, ExecutionEnvironmentState};
 use risc_v_interpreter::{
-    machine_state::{self, StepManyResult},
+    machine_state::{self, bus::main_memory, StepManyResult},
     state_backend,
     traps::EnvironException,
 };
 
-/// Memory configuration
-type MemorySize = machine_state::bus::main_memory::M1G;
-
 /// PVM state layout
-type PvmLayout<EE> = (
+pub type PvmLayout<EE, ML> = (
     state_backend::Atom<u64>,
-    machine_state::MachineStateLayout<MemorySize>,
+    machine_state::MachineStateLayout<ML>,
     <EE as ExecutionEnvironment>::Layout,
 );
 
@@ -26,17 +23,23 @@ type PvmLayout<EE> = (
 const INITIAL_VERSION: u64 = 0;
 
 /// Proof-generating virtual machine
-pub struct Pvm<EE: ExecutionEnvironment, M: state_backend::Manager> {
+pub struct Pvm<
+    EE: ExecutionEnvironment,
+    ML: main_memory::MainMemoryLayout,
+    M: state_backend::Manager,
+> {
     version: state_backend::Cell<u64, M>,
-    machine_state: machine_state::MachineState<MemorySize, M>,
+    pub(crate) machine_state: machine_state::MachineState<ML, M>,
 
     /// Execution environment state
     pub syscall_state: EE::State<M>,
 }
 
-impl<EE: ExecutionEnvironment, M: state_backend::Manager> Pvm<EE, M> {
+impl<EE: ExecutionEnvironment, ML: main_memory::MainMemoryLayout, M: state_backend::Manager>
+    Pvm<EE, ML, M>
+{
     /// Bind the PVM to the given allocated region.
-    pub fn bind(space: state_backend::AllocatedOf<PvmLayout<EE>, M>) -> Self {
+    pub fn bind(space: state_backend::AllocatedOf<PvmLayout<EE, ML>, M>) -> Self {
         // Ensure we're binding a version we can deal with
         assert_eq!(space.0.read(), INITIAL_VERSION);
 
