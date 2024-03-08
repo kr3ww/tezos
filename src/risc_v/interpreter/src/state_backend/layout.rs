@@ -64,7 +64,7 @@ impl<T: super::Elem, const LEN: usize> Layout for Array<T, LEN> {
         // Most architectures have a 4 KiB minimum page size. We use it to
         // ensure our main memory is not only well-aligned with respect to the
         // values you might access in it, but also with respect to host's page
-        // layout.
+        // layout where our main memory lies.
         alloc.alloc_min_align(4096)
     }
 
