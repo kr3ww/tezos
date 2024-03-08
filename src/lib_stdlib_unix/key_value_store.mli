@@ -161,6 +161,12 @@ val read_value :
   'key ->
   'value tzresult Lwt.t
 
+val values :
+  ('file, 'key, 'value) t ->
+  ('file, 'key, 'value) file_layout ->
+  'file ->
+  'value tzresult Seq_s.t
+
 (** [read_values t file_layout keys] produces a sequence of [values] associated to
     the sequence of [keys]. This function is almost instantaneous since no reads
     are performed. Reads are done when the caller consumes the values of the

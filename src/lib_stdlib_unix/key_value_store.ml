@@ -221,6 +221,8 @@ module Files : sig
 
   val read : 'value t -> ('key, 'value) layout -> 'key -> 'value tzresult Lwt.t
 
+  val values : 'value t -> ('key, 'value) layout -> 'value tzresult Seq_s.t
+
   val value_exists :
     'value t -> ('key, 'value) layout -> 'key -> bool tzresult Lwt.t
 
@@ -294,6 +296,7 @@ end = struct
       (* The promise returned by [write] contains the file loaded or
          created, and returns nothing (except if an error occured
          during the write). *)
+    | Values of ('value opened_file option * 'value tzresult Seq_s.t) Lwt.t
     | Value_exists of ('value opened_file option * bool tzresult) Lwt.t
       (* The promise returned by [value_exists] contains the file read,
          if it exists, as well as the existence of the key. *)
@@ -375,6 +378,9 @@ end = struct
     | Write p ->
         let* file, _ = p in
         return_some file
+    | Values p ->
+        let* file, _ = p in
+        return file
     | Value_exists p ->
         let* file, _ = p in
         return file
@@ -400,9 +406,8 @@ end = struct
   let position_of layout index =
     bitset_size + (index * layout.value_size) |> Int64.of_int
 
-  let read_with_opened_file layout opened_file key =
+  let read_with_opened_file layout opened_file index =
     let open Lwt_syntax in
-    let index = layout.index_of key in
     let filepath = layout.filepath in
     match key_exists opened_file index with
     | `Not_found ->
@@ -551,9 +556,20 @@ end = struct
       let on_file_opened opened_file = close_opened_file opened_file in
       generic_action files last_actions filepath ~on_file_closed ~on_file_opened
 
-    let read ~on_file_closed files last_actions layout key =
+    let read ~on_file_closed files last_actions layout index =
       let on_file_opened opened_file =
-        read_with_opened_file layout opened_file key
+        read_with_opened_file layout opened_file index
+      in
+      generic_action
+        files
+        last_actions
+        layout.filepath
+        ~on_file_closed
+        ~on_file_opened
+
+    let indexes ~on_file_closed files last_actions layout =
+      let on_file_opened opened_file =
+        Lwt.return (Some opened_file, opened_file.bitset)
       in
       generic_action
         files
@@ -754,11 +770,11 @@ end = struct
     if !closed then
       Lwt.return (Error (Error_monad.TzTrace.make (Closed {action = "read"})))
     else
+      let index = layout.index_of key in
       let on_file_closed ~on_file_opened =
         let* r = may_load_file files last_actions lru layout.filepath in
         match r with
         | None ->
-            let index = layout.index_of key in
             Lwt.return
               ( None,
                 Error
@@ -770,10 +786,44 @@ end = struct
             let* opened_file = opened_file_promise in
             on_file_opened opened_file
       in
-      let p = Action.read ~on_file_closed files last_actions layout key in
+      let p = Action.read ~on_file_closed files last_actions layout index in
       Table.replace last_actions layout.filepath (Read p) ;
       let+ _file, value = p in
       value
+
+  let values {files; last_actions; lru; closed} layout =
+    let open Lwt_syntax in
+    if !closed then Seq_s.empty
+    else
+      let on_file_closed ~on_file_opened =
+        let* r = may_load_file files last_actions lru layout.filepath in
+        match r with
+        | None -> Lwt.return (None, Lwt_bytes.create 0)
+        | Some opened_file_promise ->
+            Table.replace files layout.filepath (Opening opened_file_promise) ;
+            let* opened_file = opened_file_promise in
+            on_file_opened opened_file
+      in
+      let p =
+        let* file, bitset =
+          Action.indexes ~on_file_closed files last_actions layout
+        in
+        let length = Lwt_bytes.length bitset in
+        let values : (_, _) result Seq_s.t =
+          Seq.ints 0 |> Stdlib.Seq.take length |> Seq_s.of_seq
+          |> Seq_s.S.map (fun index ->
+                 Action.read
+                   ~on_file_closed:(fun ~on_file_opened:_ -> assert false)
+                   files
+                   last_actions
+                   layout
+                   index)
+          |> Seq_s.map (fun (_file, value) -> value)
+        in
+        Lwt.return (file, values)
+      in
+      Table.replace last_actions layout.filepath (Values p) ;
+      Seq_s.return_s p |> Seq_s.concat_map (fun (_file, values) -> values)
 
   (* Very similar to [read] action except we only look at the bitset
      value avoiding one I/O. *)
@@ -1020,6 +1070,16 @@ let read_value :
  fun {files; root_dir; _} file_layout file key ->
   let layout = file_layout ~root_dir file in
   Files.read files layout key
+
+let values :
+    type file key value.
+    (file, key, value) t ->
+    (file, key, value) file_layout ->
+    file ->
+    value tzresult Seq_s.t =
+ fun {files; root_dir; _} file_layout file ->
+  let layout = file_layout ~root_dir file in
+  Files.values files layout
 
 let value_exists :
     type file key value.
