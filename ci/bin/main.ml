@@ -189,6 +189,9 @@ module Images = struct
     Image.register
       ~name:"ci_release"
       ~image_path:"${CI_REGISTRY}/tezos/docker-images/ci-release:v1.1.0"
+
+  let hadolint =
+    Image.register ~name:"hadolint" ~image_path:"hadolint/hadolint:2.9.3-debian"
 end
 
 let before_script ?(take_ownership = false) ?(source_version = false)
@@ -258,6 +261,8 @@ let changeset_octez_docs =
     ".gitlab/**/*";
     ".gitlab-ci.yml";
   ]
+
+let changeset_docker_files = ["build.Dockerfile"; "Dockerfile"]
 
 (* Dummy job.
 
@@ -915,6 +920,22 @@ let code_verification_pipeline pipeline_type =
         ]
       |> job_external_once
     in
+    let _job_docker_hadolint =
+      job
+        ~rules:(automatic_or_conditional ~changes:changeset_docker_files ())
+        ~__POS__
+        ~name:
+          (* TODO: I'm not sure it makes sense to have different names for the same job *)
+          ("docker:hadolint-"
+          ^
+          match pipeline_type with
+          | Before_merging -> "before_merging"
+          | Schedule_extended_test -> "schedule_extended_test")
+        ~image:Images.hadolint
+        ~stage:Stages.sanity
+        ["hadolint build.Dockerfile"; "hadolint Dockerfile"]
+      |> job_external
+    in
     []
   in
   let job_docker_rust_toolchain =
@@ -1299,9 +1320,6 @@ let () =
     | ".gitlab/ci/jobs/packaging/debian_repository.yml"
     | ".gitlab/ci/jobs/packaging/opam:prepare.yml"
     | ".gitlab/ci/jobs/packaging/opam_package.yml"
-    | ".gitlab/ci/jobs/sanity/docker:hadolint-before_merging.yml"
-    | ".gitlab/ci/jobs/sanity/docker:hadolint-schedule_extended_test.yml"
-    | ".gitlab/ci/jobs/sanity/docker:hadolint.yml"
     | ".gitlab/ci/jobs/shared/images.yml"
     | ".gitlab/ci/jobs/shared/templates.yml"
     | ".gitlab/ci/jobs/test/commit_titles.yml"
