@@ -894,6 +894,16 @@ let code_verification_pipeline pipeline_type =
         | None -> [])
         @ [job_rule ~when_:Manual ()]
   in
+  let automatic_or_conditional ?label ~changes () =
+    match pipeline_type with
+    | Schedule_extended_test -> [job_rule ~when_:Always ()]
+    | Before_merging ->
+        (match label with
+        | Some label ->
+            [job_rule ~if_:Rules.(has_mr_label label) ~when_:On_success ()]
+        | None -> [])
+        @ [job_rule ~changes ~when_:On_success ()]
+  in
   (* Stages *)
   (* All stages should be empty, as explained below, until the full pipeline is generated. *)
   let trigger = [] in
@@ -932,7 +942,7 @@ let code_verification_pipeline pipeline_type =
              of pipelines. So we start this job as early as possible,
              without waiting for sanity_ci. *)
         ~dependencies:dependencies_needs_trigger
-        ~rules:[job_rule ~changes:changeset_octez ()]
+        ~rules:(automatic_or_conditional ~changes:changeset_octez ())
         ()
       |> job_external_split
     in
