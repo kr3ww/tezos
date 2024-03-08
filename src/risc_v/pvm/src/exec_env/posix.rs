@@ -29,6 +29,7 @@ pub struct PosixState<M: Manager> {
 
 impl<M: Manager> PosixState<M> {
     /// If an exit has been requested, return the exit code.
+    #[allow(dead_code)]
     pub fn exit_code(&self) -> Option<u64> {
         self.exited().then(|| self.code.read())
     }
