@@ -189,6 +189,9 @@ val base_dir : t -> string
 (** Get the metrics address and port of a node. *)
 val metrics : t -> string * int
 
+(** See [Daemon.Make.log_events]. *)
+val log_events : ?max_length:int -> t -> unit
+
 val string_of_purpose : purpose -> string
 
 (** Wait until an sc node terminates and check its status.
