@@ -969,8 +969,8 @@ let octez_risc_v_pvm =
       ];
     ]
   in
-  let make_rust_foreign_library_rule ?(extra_dep = Dune.E) ~enable_when
-      ~transform () =
+  let make_rust_foreign_library_rule ?(extra_dep = Dune.E) ~enable_if ~transform
+      () =
     let open Dune in
     [
       S "rule";
@@ -993,7 +993,7 @@ let octez_risc_v_pvm =
         [S "source_tree"; S "../kernel_loader/src"];
         extra_dep;
       ];
-      [S "enabled_if"; enable_when];
+      [S "enabled_if"; enable_if];
       [
         S "action";
         [
@@ -1010,8 +1010,8 @@ let octez_risc_v_pvm =
   let rust_foreign_library_darwin =
     let open Dune in
     make_rust_foreign_library_rule (* Make sure armerge is built beforehand *)
-      ~extra_dep:[S "file"; S "helpers/bin/armerge"]
-      ~enable_when:(of_atom_list ["="; "%{system}"; "macosx"])
+      ~extra_dep:(of_atom_list ["file"; "helpers/bin/armerge"])
+      ~enable_if:(of_atom_list ["="; "%{system}"; "macosx"])
       ~transform:(fun input output ->
         (* We use armerge to keep only the essential symbols. This resolves
            issues on Mac where the linker can't resolve duplicate symbols
@@ -1031,7 +1031,7 @@ let octez_risc_v_pvm =
   let rust_foreign_library =
     let open Dune in
     make_rust_foreign_library_rule
-      ~enable_when:(of_atom_list ["<>"; "%{system}"; "macosx"])
+      ~enable_if:(of_atom_list ["<>"; "%{system}"; "macosx"])
       ~transform:(fun input output -> of_atom_list ["copy"; input; output])
       ()
   in
