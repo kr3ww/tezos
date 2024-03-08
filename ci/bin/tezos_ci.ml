@@ -454,17 +454,9 @@ let job_external ?directory ?filename_suffix (tezos_job : tezos_job) : tezos_job
 
 let jobs_external ~path (tezos_jobs : tezos_job list) : tezos_job list =
   let filename = sf ".gitlab/ci/jobs/%s" path in
-  if String_set.mem filename !external_jobs then
-    failwith
-      "[job_external] attempted to write external job file %s twice."
-      filename
-  else (
-    external_jobs := String_set.add filename !external_jobs ;
-    let config =
-      List.map (fun {job; _} -> Gitlab_ci.Types.Job job) tezos_jobs
-    in
-    Gitlab_ci.To_yaml.to_file ~header ~filename config ;
-    tezos_jobs)
+  let config = List.map (fun {job; _} -> Gitlab_ci.Types.Job job) tezos_jobs in
+  to_file ~filename config ;
+  tezos_jobs
 
 let add_artifacts ?name ?expose_as ?reports ?expire_in ?when_ paths
     (tezos_job : tezos_job) =

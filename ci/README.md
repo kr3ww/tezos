@@ -37,7 +37,10 @@ command:
 
 This will work with all the other targets, such that `make -C ci
 docker-TGT` runs `make -C ci TGT` inside a Docker image with the
-required prerequisites installed.
+required prerequisites installed. Be aware that using the Docker
+targets will write build potentially incompatible artifacts into the
+host file system. Therefore, use either only the Docker targets or
+only the non-Docker targets.
 
 For more information, see
 
