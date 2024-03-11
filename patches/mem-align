@@ -1,6 +1,0 @@
-Bottom: 42b34c78545d92910c2538deeb572796e81abdd4
-Top:    42b34c78545d92910c2538deeb572796e81abdd4
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-11 13:28:01 +0000
-
-RISC-V: Ensure that the main memory is well-align for maximum performance
