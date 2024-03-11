@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "3618f7d74cbf84b8f332521852f69319643c3752",
-  "head": "329cca46f1adc810c3ad86c3dd874c5c072fbf11",
+  "prev": "7244bb3e94d18d23e339af0b53cd62263e1ba2c1",
+  "head": "ee4924029ee489447cd6c466722f4d8d7718c8dd",
   "applied": [
     "dup-syms",
     "fdt",
-    "mem-align"
+    "mem-align",
+    "expose-backend-test",
+    "fencei"
   ],
   "unapplied": [
-    "expose-backend-test",
-    "fencei",
     "req-exc",
     "code-gen",
     "jstz-demo"
@@ -23,13 +23,13 @@
       "oid": "2ae98229c23a08f3d6a303bbdea7808a1efc3706"
     },
     "expose-backend-test": {
-      "oid": "6a47b247d84d0b5af7a7d91d22a4b594a194fd5f"
+      "oid": "f33c219dd7363b676e2ec15c31df430dfd274fe2"
     },
     "fdt": {
       "oid": "b2e90abe14380cc608350443b7be6780e408a97e"
     },
     "fencei": {
-      "oid": "afcc09f9c895a3a7bf49b2941e85ae2b48537391"
+      "oid": "ee4924029ee489447cd6c466722f4d8d7718c8dd"
     },
     "jstz-demo": {
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
