@@ -326,9 +326,25 @@ let zarith =
 
 (* The 0.16.1 release matches of the stubs matches the 1.13 release of zarith *)
 let zarith_stubs_js =
-  external_lib ~js_compatible:true "zarith_stubs_js" V.(at_least "0.16.1")
+  external_lib ~js_compatible:true "zarith_stubs_js" V.(at_least "v0.16.1")
 
 let ledgerwallet_tezos = external_lib "ledgerwallet-tezos" V.(at_least "0.4.0")
+
+let crowbar = external_lib ~js_compatible:true "crowbar" V.(at_least "0.2")
+
+let js_of_ocaml =
+  external_lib
+    ~js_compatible:true
+    ~main_module:"Js_of_ocaml"
+    "js_of_ocaml"
+    V.(at_least "3.3.0")
+
+let js_of_ocaml_compiler =
+  external_lib ~js_compatible:true "js_of_ocaml-compiler" V.True
+
+let conf_npm = opam_only "conf-npm" V.True
+
+let ppx_hash = external_lib ~js_compatible:true "ppx_hash" V.True
 
 let tezt_lib =
   external_lib
@@ -374,4 +390,5 @@ let () =
       external_lib "ocaml-lsp-server" V.(at_least "1.17.0");
       external_lib "merge-fmt" V.True;
       external_lib "js_of_ocaml-lwt" V.(at_least "5.2.0");
+      external_lib "md2mld" V.True;
     ]

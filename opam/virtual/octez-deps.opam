@@ -29,11 +29,13 @@ depends: [
   "cmdliner" { >= "1.1.0" }
   "cohttp-lwt-unix" { >= "5.2.0" }
   "conf-libev"
+  "conf-npm"
   "conf-rust"
+  "crowbar" { >= "0.2" }
   "ctypes" { >= "0.18.0" }
   "ctypes-foreign" { >= "0.18.0" }
   "ctypes_stubs_js"
-  "data-encoding" { >= "1.0.1" & < "1.1" }
+  "data-encoding" { = "1.0.1" }
   "digestif"
   "dmap"
   "dune-configurator"
@@ -49,7 +51,9 @@ depends: [
   "integers_stubs_js"
   "ipaddr" { >= "5.3.0" & < "6.0.0" }
   "jingoo"
-  "json-data-encoding" { >= "1.0.1" & < "1.1" }
+  "js_of_ocaml" { >= "3.3.0" }
+  "js_of_ocaml-compiler"
+  "json-data-encoding" { = "1.0.1" }
   "jsonm"
   "lambda-term" { >= "3.3.1" }
   "ledgerwallet-tezos" { >= "0.4.0" }
@@ -69,6 +73,7 @@ depends: [
   "optint"
   "ppx_deriving"
   "ppx_expect"
+  "ppx_hash"
   "ppx_import"
   "ppx_repr" { >= "0.6.0" }
   "ppx_sexp_conv"
@@ -108,7 +113,7 @@ depends: [
   "uutf"
   "yaml" { >= "3.1.0" }
   "zarith" { >= "1.13" & < "1.14" }
-  "zarith_stubs_js" { >= "0.16.1" }
+  "zarith_stubs_js" { >= "v0.16.1" }
 ]
 conflicts: [
   "checkseum" { = "0.5.0" }

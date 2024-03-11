@@ -13,6 +13,7 @@ bug-reports: "https://gitlab.com/tezos/tezos/issues"
 depends: [
   "aches" {= "1.0.0"}
   "aches-lwt" {= "1.0.0"}
+  "afl-persistent" {= "1.4"}
   "alcotest" {= "1.7.0"}
   "angstrom" {= "0.16.0"}
   "asetmap" {= "0.8.1"}
@@ -56,6 +57,7 @@ depends: [
   "conf-hidapi" {= "0"}
   "conf-libev" {= "4-12"}
   "conf-libffi" {= "2.0.0"}
+  "conf-npm" {= "1"}
   "conf-pkg-config" {= "3"}
   "conf-protoc" {= "4.4.0"}
   "conf-rust" {= "0.1"}
@@ -64,6 +66,7 @@ depends: [
   "conf-which" {= "1"}
   "conf-zlib" {= "1"}
   "cppo" {= "1.6.9"}
+  "crowbar" {= "0.2.1"}
   "csexp" {= "1.5.2"}
   "cstruct" {= "6.2.0"}
   "cstruct-lwt" {= "6.2.0"}
@@ -234,6 +237,7 @@ depends: [
   "uri" {= "4.4.0"}
   "uri-sexp" {= "4.4.0"}
   "uucp" {= "15.1.0"}
+  "uunf" {= "15.1.0"}
   "uuseg" {= "15.1.0"}
   "uutf" {= "1.0.3"}
   "vector" {= "1.0.0"}

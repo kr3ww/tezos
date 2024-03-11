@@ -1861,7 +1861,9 @@ module Target = struct
       | Experimental | Released | Auto_opam -> true
     then
       if
-        let prefixes = ["src/"; "tezt/"; "etherlink/"; "irmin/"] in
+        let prefixes =
+          ["src/"; "tezt/"; "etherlink/"; "irmin/"; "data-encoding/"]
+        in
         not
           (List.exists (fun prefix -> String.starts_with ~prefix path) prefixes)
       then
