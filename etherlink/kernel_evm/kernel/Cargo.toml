@@ -56,7 +56,7 @@ tezos-smart-rollup-mock.workspace = true
 tezos-smart-rollup-panic-hook.workspace = true
 
 [features]
-default = ["panic-hook"]
+default = ["panic-hook", "debug"]
 panic-hook = []
 debug = ["tezos-evm-logging/debug"]
 benchmark = ["tezos-evm-logging/benchmark"]
