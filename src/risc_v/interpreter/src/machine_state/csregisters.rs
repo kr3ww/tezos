@@ -1464,7 +1464,7 @@ mod tests {
         assert_eq!(
             check(csreg::mnstatus, 0xFFFF_FFFF_FFFF_FFFF),
             0x0000_0000_0000_1808
-        );
+        );allocate_mut
 
         // non warl register
         assert!(check(csreg::instret, 0x42) == 0x42);
