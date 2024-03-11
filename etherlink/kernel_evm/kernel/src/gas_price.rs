@@ -26,7 +26,9 @@ const TOLERANCE: u64 = 10 * SPEED_LIMIT;
 const ALPHA: F64 = softfloat::f64!(0.000_000_000_007);
 
 /// Load the current base fee per gas from storage.
-pub fn load_gas_price(host: &mut impl Runtime) -> Result<U256, crate::Error> {
+///
+/// Returns `(minimum_base_fee_per_gas, base_fee_per_gas)`.
+pub fn load_gas_price(host: &mut impl Runtime) -> Result<(U256, U256), crate::Error> {
     let minimum_base_fee_per_gas = read_minimum_base_fee_per_gas(host)
         .unwrap_or_else(|_| crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
 
@@ -40,7 +42,7 @@ pub fn load_gas_price(host: &mut impl Runtime) -> Result<U256, crate::Error> {
         }
     };
 
-    Ok(base_fee_per_gas)
+    Ok((minimum_base_fee_per_gas, base_fee_per_gas))
 }
 
 /// Register a completed block into the tick backlog
