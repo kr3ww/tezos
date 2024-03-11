@@ -209,6 +209,11 @@ pub trait Backend: BackendManagement + Sized {
         placed: PlacedOf<Self::Layout>,
     ) -> AllocatedOf<Self::Layout, Self::Manager<'_>>;
 
+    /// Allocate regions for the given layout placement.
+    fn allocate_mut_with<'a, R: 'a, K>(&mut self, placed: PlacedOf<Self::Layout>) -> R
+    where
+        K: FnOnce(&mut AllocatedOf<Self::Layout, Self::Manager<'_>>) -> R;
+
     /// Read bytes from the backing storage.
     fn read(&self, index: usize, buffer: &mut [u8]);
 
@@ -451,7 +456,7 @@ pub mod tests {
                         $ExtraGeneric,
                         <<$Factory>::Backend<$StateLayout> as BackendManagement>::Manager<'_>
                     >::bind(
-                        $backend.allocate(loc),
+                        $backend.allocate_mut(loc),
                     );
 
                 new_state
@@ -464,7 +469,7 @@ pub mod tests {
                 let loc = <$StateLayout>::placed().into_location();
                 let new_state =
                     $State::<<<$Factory>::Backend<$StateLayout> as BackendManagement>::Manager<'_>>::bind(
-                        $backend.allocate(loc),
+                        $backend.allocate_mut(loc),
                     );
 
                 new_state

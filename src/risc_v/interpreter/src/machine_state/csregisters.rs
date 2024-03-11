@@ -1464,7 +1464,7 @@ mod tests {
         assert_eq!(
             check(csreg::mnstatus, 0xFFFF_FFFF_FFFF_FFFF),
             0x0000_0000_0000_1808
-        );allocate_mut
+        );
 
         // non warl register
         assert!(check(csreg::instret, 0x42) == 0x42);
@@ -1476,7 +1476,7 @@ mod tests {
 
         let mut csrs: CSRegisters<
             <F::Backend<CSRegistersLayout> as BackendManagement>::Manager<'_>,
-        > = CSRegisters::bind(backend.allocate(placed));
+        > = CSRegisters::bind(backend.allocate_mut(placed));
 
         // write to MBE, SXL, UXL, MPP, MPIE, VS, SPP (through mstatus)
         csrs.write(

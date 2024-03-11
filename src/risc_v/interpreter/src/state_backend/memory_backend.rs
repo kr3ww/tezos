@@ -85,6 +85,13 @@ impl<L: Layout> backend::Backend for InMemoryBackend<L> {
         L::allocate(&mut manager, placed)
     }
 
+    fn allocate_mut_with<'a, R: 'a, K>(&mut self, placed: backend::PlacedOf<Self::Layout>) -> R
+    where
+        K: FnOnce(&mut backend::AllocatedOf<Self::Layout, Self::Manager<'_>>) -> R,
+    {
+        todo!()
+    }
+
     fn read(&self, index: usize, buffer: &mut [u8]) {
         let len = buffer.len();
         assert!(index <= self.layout.size() - len);
