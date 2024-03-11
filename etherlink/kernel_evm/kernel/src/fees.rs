@@ -212,12 +212,17 @@ impl FeeUpdates {
 pub fn simulation_add_gas_for_fees(
     mut outcome: ExecutionOutcome,
     block_fees: &BlockFees,
-    tx_gas_price: U256,
     tx_data: &[u8],
 ) -> Result<ExecutionOutcome, EthereumError> {
     // Simulation does not have an access list
-    let gas_for_fees =
-        gas_for_fees(block_fees.da_fee_per_byte(), tx_gas_price, tx_data, &[])?;
+    let gas_for_fees = gas_for_fees(
+        block_fees.da_fee_per_byte(),
+        // We select minimum base fee per gas, to ensure that the user has sufficient gas
+        // even if the base_fee_per_gas falls by the time they submit their tx.
+        block_fees.minimum_base_fee_per_gas(),
+        tx_data,
+        &[],
+    )?;
 
     outcome.gas_used = outcome.gas_used.saturating_add(gas_for_fees);
     Ok(outcome)
@@ -241,7 +246,7 @@ pub fn tx_execution_gas_limit(
 
     let gas_for_fees = gas_for_fees(
         fees.da_fee_per_byte(),
-        tx.max_fee_per_gas,
+        fees.base_fee_per_gas(),
         &tx.data,
         &tx.access_list,
     )?;
@@ -549,27 +554,22 @@ mod tests {
         )
     }
 
-    fn expect_extra_gas(extra: u64, tx_gas_price: u64, da_fee: u64, tx_data: &[u8]) {
+    fn expect_extra_gas(extra: u64, min_gas_price: u64, da_fee: u64, tx_data: &[u8]) {
         // Arrange
         let initial_gas_used = 100;
-        let block_fees = BlockFees::new(U256::one(), U256::one(), da_fee.into());
+        let block_fees = BlockFees::new(min_gas_price.into(), U256::one(), da_fee.into());
 
         let simulated_outcome = mock_execution_outcome(initial_gas_used);
 
         // Act
-        let res = simulation_add_gas_for_fees(
-            simulated_outcome,
-            &block_fees,
-            tx_gas_price.into(),
-            tx_data,
-        );
+        let res = simulation_add_gas_for_fees(simulated_outcome, &block_fees, tx_data);
 
         // Assert
         let expected = mock_execution_outcome(initial_gas_used + extra);
         assert_eq!(
             Ok(expected),
             res,
-            "unexpected extra gas at price {tx_gas_price} and data_len {}",
+            "unexpected extra gas at price {min_gas_price} and data_len {}",
             tx_data.len()
         );
     }
