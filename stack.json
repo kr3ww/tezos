@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "b10abfa4192c1b2c5f0c79246adcbdadf63a0904",
-  "head": "f015127af7c7319631fa6038d30e1d69c98daeaf",
-  "applied": [],
+  "prev": "cee36a732c95b7ee4a5bf4e0be7313a7fb1ba994",
+  "head": "3a4bdcb04ee5aa1a41c1f691befec4099767f20a",
+  "applied": [
+    "riscv-alloc-ro"
+  ],
   "unapplied": [
     "riscv-backend-wip-mut",
     "eth-bip-ticks-lower",
@@ -63,6 +65,9 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
+    },
+    "riscv-alloc-ro": {
+      "oid": "3a4bdcb04ee5aa1a41c1f691befec4099767f20a"
     },
     "riscv-backend-wip-mut": {
       "oid": "3f393057428bcf9d95dfe7a866c3917f8f5ae80e"
