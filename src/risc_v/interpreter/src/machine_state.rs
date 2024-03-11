@@ -46,6 +46,7 @@ enum ProgramCounterUpdate {
 }
 
 /// Result type when running multiple steps at a time with [`MachineState::step_many`]
+#[derive(Debug)]
 pub struct StepManyResult {
     pub steps: usize,
     pub exception: Option<EnvironException>,
@@ -428,7 +429,10 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 
         while steps_done < max && should_continue(self) {
             match self.step() {
-                Ok(_) => {}
+                Ok(_) => {
+                    // eprintln!("> step {steps_done} @ {:x}", self.hart.pc.read());
+                }
+
                 Err(e) => {
                     return StepManyResult {
                         steps: steps_done,
