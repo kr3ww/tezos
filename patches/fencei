@@ -1,6 +1,6 @@
 Bottom: 07625032aad640a8cf29988d921c9b54374cd829
-Top:    a916711875eb3c7d8184fad06f9c1bbd1dcb61d9
+Top:    01c6bcfd2362b2f2104a2da3aec7f0093be73480
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-11 11:13:10 +0000
+Date:   2024-03-11 11:14:19 +0000
 
 RISC-V: Implement fence.i instruction
