@@ -154,7 +154,7 @@ fn make_object_info(
         }
         TransactionContent::Deposit(_) => {
             (fee_updates.overall_gas_used, fee_updates.overall_gas_price)
-        }
+        },
     };
 
     Ok(TransactionObjectInfo {
@@ -693,8 +693,11 @@ mod tests {
     const CHAIN_ID: u32 = 1337;
 
     fn mock_block_constants() -> BlockConstants {
-        let block_fees =
-            BlockFees::new(U256::from(12345), U256::from(2_000_000_000_000u64));
+        let block_fees = BlockFees::new(
+            U256::from(12345),
+            U256::from(12345),
+            U256::from(2_000_000_000_000u64),
+        );
         BlockConstants::first_block(
             U256::from(Timestamp::from(0).as_u64()),
             CHAIN_ID.into(),
