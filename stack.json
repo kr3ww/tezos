@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "8777af56f42a641bf3088827d2628abe1d7e7252",
-  "head": "64d564e0f5c84a26a3b33bcfab3d4fe04cb76b2e",
+  "prev": "11e976c6227cb07ec71655a89345a94b6af23515",
+  "head": "72307bf994e3a70110cec0945ded73de020be194",
   "applied": [
-    "riscv-alloc-ro"
+    "riscv-alloc-ro",
+    "refresh-temp"
   ],
   "unapplied": [
     "riscv-backend-wip-mut",
@@ -65,6 +66,9 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
+    },
+    "refresh-temp": {
+      "oid": "72307bf994e3a70110cec0945ded73de020be194"
     },
     "riscv-alloc-ro": {
       "oid": "64d564e0f5c84a26a3b33bcfab3d4fe04cb76b2e"
