@@ -583,6 +583,11 @@ let run ?(legacy = false) ?(restart = false) ?mode ?event_level
         match mode with Some m -> string_of_mode m | None -> default_mode
       in
       ["run"; final_mode] @ cmd @ make_arguments arguments
+      @ [
+          "--log-kernel-debug";
+          "--log-kernel-debug-file";
+          project_root // "kernel.log";
+        ]
   in
   let* () =
     do_runlike_command

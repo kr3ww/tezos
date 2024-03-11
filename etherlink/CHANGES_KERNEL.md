@@ -4,6 +4,8 @@
 
 ### Features
 
+- Delayed EVM transactions no longer pay data-availability fee. (!12401)
+
 ### Bug fixes
 
 ### Breaking changes
