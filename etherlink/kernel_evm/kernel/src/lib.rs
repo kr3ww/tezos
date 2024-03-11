@@ -136,7 +136,7 @@ fn retrieve_chain_id<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
     }
 }
 fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Error> {
-    let base_fee_per_gas = crate::gas_price::load_gas_price(host)?;
+    let (min, base_fee_per_gas) = crate::gas_price::load_gas_price(host)?;
 
     let da_fee = match read_da_fee(host) {
         Ok(da_fee) => da_fee,
@@ -147,7 +147,7 @@ fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Erro
         }
     };
 
-    let block_fees = BlockFees::new(base_fee_per_gas, da_fee);
+    let block_fees = BlockFees::new(min, base_fee_per_gas, da_fee);
 
     Ok(block_fees)
 }
