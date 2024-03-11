@@ -266,7 +266,7 @@ pub(crate) mod tests {
         type OurLayout = (Array<u64, LEN>, Array<u64, LEN>);
         let mut backend = F::new::<OurLayout>();
 
-        let (mut array1, mut array2) = backend.allocate(OurLayout::placed().into_location());
+        let (mut array1, mut array2) = backend.allocate_mut(OurLayout::placed().into_location());
 
         // Allocate two consecutive arrays
         // let mut array1 = manager.allocate_region(array1_place);
@@ -309,7 +309,7 @@ pub(crate) mod tests {
     backend_test!(test_cell_overlap, F, {
         type OurLayout = (Atom<[u64; 4]>, Atom<[u64; 4]>);
         let mut backend = F::new::<OurLayout>();
-        let (mut cell1, mut cell2) = backend.allocate(OurLayout::placed().into_location());
+        let (mut cell1, mut cell2) = backend.allocate_mut(OurLayout::placed().into_location());
 
         // Cell should be zero-initialised.
         assert_eq!(cell1.read(), [0; 4]);
@@ -368,7 +368,7 @@ pub(crate) mod tests {
 
         // Writing to one item of the region must convert to stored format.
         {
-            let mut region = backend.allocate(FlipperLayout::placed().into_location());
+            let mut region = backend.allocate_mut(FlipperLayout::placed().into_location());
 
             region.write(0, Flipper { a: 13, b: 37 });
             assert_eq!(region.read(0), Flipper { a: 13, b: 37 });
@@ -380,7 +380,7 @@ pub(crate) mod tests {
 
         // Replacing a value in the region must convert to and from stored format.
         {
-            let mut region = backend.allocate(FlipperLayout::placed().into_location());
+            let mut region = backend.allocate_mut(FlipperLayout::placed().into_location());
             let old = region.replace(0, Flipper { a: 26, b: 74 });
             assert_eq!(old, Flipper { a: 13, b: 37 });
         }
@@ -391,7 +391,7 @@ pub(crate) mod tests {
 
         // Writing to sub-section must convert to stored format.
         {
-            let mut region = backend.allocate(FlipperLayout::placed().into_location());
+            let mut region = backend.allocate_mut(FlipperLayout::placed().into_location());
 
             region.write_some(1, &[Flipper { a: 1, b: 2 }, Flipper { a: 3, b: 4 }]);
 
@@ -406,7 +406,7 @@ pub(crate) mod tests {
 
         // Writing to the entire region must convert properly to stored format.
         {
-            let mut region = backend.allocate(FlipperLayout::placed().into_location());
+            let mut region = backend.allocate_mut(FlipperLayout::placed().into_location());
 
             region.write_all(&[
                 Flipper { a: 11, b: 22 },

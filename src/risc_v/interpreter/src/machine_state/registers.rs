@@ -335,7 +335,7 @@ mod tests {
     backend_test!(test_zero, F, {
         let mut backend = F::new::<XRegistersLayout>();
         let mut registers: XRegisters<ManagerFor<'_, F, XRegistersLayout>> =
-            XRegisters::bind(backend.allocate(XRegistersLayout::placed().into_location()));
+            XRegisters::bind(backend.allocate_mut(XRegistersLayout::placed().into_location()));
 
         // x0 should always read 0.
         assert_eq!(registers.read(x0), 0);
@@ -353,7 +353,7 @@ mod tests {
     backend_test!(test_arbitrary_register, F, {
         let mut backend = F::new::<XRegistersLayout>();
         let mut registers: XRegisters<ManagerFor<'_, F, XRegistersLayout>> =
-            XRegisters::bind(backend.allocate(XRegistersLayout::placed().into_location()));
+            XRegisters::bind(backend.allocate_mut(XRegistersLayout::placed().into_location()));
 
         // Initialise the registers with something.
         for reg in NONZERO_REGISTERS {

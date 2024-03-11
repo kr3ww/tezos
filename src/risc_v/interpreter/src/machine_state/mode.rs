@@ -104,7 +104,7 @@ mod tests {
         });
     });
 
-    backend_test!(test_mode_read_write, F, {
+    backend_test!(test_mode_read_write, F, {allocate_mut
         let mut backend = F::new::<ModeLayout>();
 
         Mode::iter().for_each(|mode| {
