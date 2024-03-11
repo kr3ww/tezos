@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "cabd8292ec774320e06f2bc7be884c7bf875867e",
-  "head": "49f14d208910a869c5abae141d1180ae71076325",
+  "prev": "08aa5704c9caa3b36adc8220d54b3916039157e3",
+  "head": "7d2592b3045038d05d229aea15bf636f89e90484",
   "applied": [
-    "dup-syms",
+    "dup-syms"
+  ],
+  "unapplied": [
     "fdt",
     "mem-align",
     "expose-backend-test",
-    "req-exc"
-  ],
-  "unapplied": [
+    "req-exc",
     "code-gen",
     "jstz-demo"
   ],
