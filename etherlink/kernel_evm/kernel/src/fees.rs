@@ -321,7 +321,7 @@ mod tests {
             // Arrange
             let data_size = data.len();
             let tx = mock_tx(max_fee_per_gas, data);
-            let block_fees = BlockFees::new(base_fee_per_gas, da_fee);
+            let block_fees = BlockFees::new(base_fee_per_gas, base_fee_per_gas, da_fee);
 
             // Act
             let updates = FeeUpdates::for_tx(&tx, &block_fees, execution_gas_used);
@@ -552,7 +552,7 @@ mod tests {
     fn expect_extra_gas(extra: u64, tx_gas_price: u64, da_fee: u64, tx_data: &[u8]) {
         // Arrange
         let initial_gas_used = 100;
-        let block_fees = BlockFees::new(U256::one(), da_fee.into());
+        let block_fees = BlockFees::new(U256::one(), U256::one(), da_fee.into());
 
         let simulated_outcome = mock_execution_outcome(initial_gas_used);
 

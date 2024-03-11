@@ -136,7 +136,7 @@ fn retrieve_chain_id<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
     }
 }
 fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Error> {
-    let base_fee_per_gas = crate::gas_price::load_gas_price(host)?;
+    let (min, base_fee_per_gas) = crate::gas_price::load_gas_price(host)?;
 
     let da_fee = match read_da_fee(host) {
         Ok(da_fee) => da_fee,
@@ -147,7 +147,7 @@ fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Erro
         }
     };
 
-    let block_fees = BlockFees::new(base_fee_per_gas, da_fee);
+    let block_fees = BlockFees::new(min, base_fee_per_gas, da_fee);
 
     Ok(block_fees)
 }
@@ -316,7 +316,11 @@ mod tests {
     const DUMMY_DA_FEE: u64 = 2_000_000_000_000u64;
 
     fn dummy_block_fees() -> BlockFees {
-        BlockFees::new(U256::from(DUMMY_BASE_FEE_PER_GAS), DUMMY_DA_FEE.into())
+        BlockFees::new(
+            DUMMY_BASE_FEE_PER_GAS.into(),
+            U256::from(DUMMY_BASE_FEE_PER_GAS),
+            DUMMY_DA_FEE.into(),
+        )
     }
 
     fn set_balance<Host: Runtime>(
@@ -508,6 +512,7 @@ mod tests {
         // Assert
         let expected = BlockFees::new(
             fees::MINIMUM_BASE_FEE_PER_GAS.into(),
+            fees::MINIMUM_BASE_FEE_PER_GAS.into(),
             fees::DA_FEE_PER_BYTE.into(),
         );
 
@@ -525,7 +530,8 @@ mod tests {
         let mut host = MockHost::default();
 
         let min_base_fee = U256::from(17);
-        storage::store_base_fee_per_gas(&mut host, U256::one()).unwrap();
+        let curr_base_fee = U256::from(20);
+        storage::store_base_fee_per_gas(&mut host, curr_base_fee).unwrap();
         storage::write_u256(&mut host, &min_path, min_base_fee).unwrap();
 
         // Act
@@ -533,12 +539,13 @@ mod tests {
         let base_fee = storage::read_base_fee_per_gas(&mut host);
 
         // Assert
-        let expected = BlockFees::new(min_base_fee, fees::DA_FEE_PER_BYTE.into());
+        let expected =
+            BlockFees::new(min_base_fee, curr_base_fee, fees::DA_FEE_PER_BYTE.into());
 
         assert!(result.is_ok());
         assert_eq!(expected, result.unwrap());
 
         assert!(base_fee.is_ok());
-        assert_eq!(min_base_fee, base_fee.unwrap());
+        assert_eq!(curr_base_fee, base_fee.unwrap());
     }
 }
