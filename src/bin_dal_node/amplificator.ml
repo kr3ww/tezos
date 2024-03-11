@@ -22,12 +22,10 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
         Store.Shards.count_values shard_store commitment
       in
       (* There are two situations where we don't want to reconstruct:
-         if we don't have enough shards or if we already have all of
-         them. *)
-      if
-        number_of_already_stored_shards < number_of_needed_shards
-        || number_of_already_stored_shards = number_of_shards
-      then return_unit
+         if we don't have enough shards or if we have more shards than needed
+         to reconstruct. *)
+      if number_of_already_stored_shards <> number_of_needed_shards then
+        return_unit
       else
         let*! () = Event.(emit reconstruct_started commitment) in
         (* We have enough shards to reconstruct the whole slot. *)
