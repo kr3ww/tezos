@@ -1,6 +1,6 @@
-Bottom: af211807f085ed3c14dce93da5371accf7351cb9
-Top:    07625032aad640a8cf29988d921c9b54374cd829
+Bottom: 42b34c78545d92910c2538deeb572796e81abdd4
+Top:    e94bc947de04df7b93be471f9344f89a3cdde4a4
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-11 10:45:16 +0000
+Date:   2024-03-11 13:28:02 +0000
 
 RISC-V: Expose backend test macro
