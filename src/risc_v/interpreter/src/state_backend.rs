@@ -204,7 +204,7 @@ pub trait Backend: BackendManagement + Sized {
     type Layout: layout::Layout;
 
     /// Allocate regions for the given layout placement.
-    fn allocate(
+    fn allocate_mut(
         &mut self,
         placed: PlacedOf<Self::Layout>,
     ) -> AllocatedOf<Self::Layout, Self::Manager<'_>>;
@@ -406,8 +406,8 @@ pub mod tests {
         let locs = TraceManager::trace::<L>(L::placed().into_location());
 
         // Run the procedure against both backends.
-        f(backend1.allocate(L::placed().into_location()));
-        f(backend2.allocate(L::placed().into_location()));
+        f(backend1.allocate_mut(L::placed().into_location()));
+        f(backend2.allocate_mut(L::placed().into_location()));
 
         // Loop over the locations that have regions allocated to them.
         // If we were to compare the entire backend storage, we would also
@@ -506,7 +506,7 @@ pub mod tests {
         let second_value: [u32; 4] = rand::random();
 
         {
-            let mut instance = Example::bind(backend.allocate(placed));
+            let mut instance = Example::bind(backend.allocate_mut(placed));
 
             instance.first.write(first_value);
             assert_eq!(instance.first.read(), first_value);
