@@ -73,6 +73,14 @@ macro_rules! run_i_type_instr {
     }};
 }
 
+/// Runs an I-type instruction over [`MachineState`]
+macro_rules! run_i_type_instr_ms {
+    ($state: ident, $instr: ident, $args: ident, $run_fn: ident) => {{
+        $state.$run_fn($args.imm, $args.rs1, $args.rd);
+        Ok(Add($instr.width()))
+    }};
+}
+
 /// Runs a B-type instruction over [`HartState`]
 macro_rules! run_b_type_instr {
     ($state: ident, $args: ident, $run_fn: ident) => {{
@@ -252,6 +260,12 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             Instr::Csrrwi(args) => run_csr_imm_instr!(self, instr, args, run_csrrwi),
             Instr::Csrrsi(args) => run_csr_imm_instr!(self, instr, args, run_csrrsi),
             Instr::Csrrci(args) => run_csr_imm_instr!(self, instr, args, run_csrrci),
+
+            // Zifencei instructions
+            Instr::FenceI => {
+                self.run_fencei();
+                Ok(Add(instr.width()))
+            }
 
             // Privileged instructions
             Instr::Mret => run_xret_instr!(self, run_mret),
