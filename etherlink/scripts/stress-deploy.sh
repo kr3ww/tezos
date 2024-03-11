@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2024 Functori <contact@functori.com>
+#
+# SPDX-License-Identifier: MIT
+
 #!/bin/bash
 
 if [ "$#" -ne 3 ]; then
