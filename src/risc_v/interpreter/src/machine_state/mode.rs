@@ -104,7 +104,7 @@ mod tests {
         });
     });
 
-    backend_test!(test_mode_read_write, F, {allocate_mut
+    backend_test!(test_mode_read_write, F, {
         let mut backend = F::new::<ModeLayout>();
 
         Mode::iter().for_each(|mode| {
@@ -112,7 +112,7 @@ mod tests {
             let offset = {
                 let loc = ModeLayout::placed().into_location();
                 let offset = loc.offset();
-                let mut inst = ModeCell::bind(backend.allocate(loc));
+                let mut inst = ModeCell::bind(backend.allocate_mut(loc));
 
                 inst.write(first_value);
                 assert_eq!(inst.read(), first_value);

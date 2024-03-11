@@ -210,15 +210,26 @@ pub trait Backend: BackendManagement + Sized {
     ) -> AllocatedOf<Self::Layout, Self::Manager<'_>>;
 
     /// Allocate regions for the given layout placement.
-    fn allocate_mut_with<'a, R: 'a, K>(&mut self, placed: PlacedOf<Self::Layout>) -> R
+    fn allocate_mut_with<'a, R, T, K>(&'a mut self, placed: PlacedOf<Self::Layout>, f: K) -> R
     where
-        K: FnOnce(&mut AllocatedOf<Self::Layout, Self::Manager<'_>>) -> R;
+        R: 'a,
+        T: Bound<Self::Manager<'a>, Layout = Self::Layout>,
+        K: FnOnce(&mut T) -> R;
 
     /// Read bytes from the backing storage.
     fn read(&self, index: usize, buffer: &mut [u8]);
 
     /// Write bytes to the backing storage.
     fn write(&mut self, index: usize, buffer: &[u8]);
+}
+
+///
+pub trait Bound<M: Manager> {
+    ///
+    type Layout: layout::Layout;
+
+    ///
+    fn bind(space: AllocatedOf<Self::Layout, M>) -> Self;
 }
 
 pub mod test_helpers {

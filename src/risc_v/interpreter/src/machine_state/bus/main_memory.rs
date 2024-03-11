@@ -144,8 +144,8 @@ pub mod tests {
     gen_memory_layout!(T1K = 1 KiB);
 
     backend_test!(test_endianess, F, {
-        let mut backend = F::new:allocate_mut;
-        let mut memory = backend.allocate(T1K::placed().into_location());
+        let mut backend = F::new::<T1K>();
+        let mut memory = backend.allocate_mut(T1K::placed().into_location());
 
         memory.write(0, 0x1122334455667788u64).unwrap();
 

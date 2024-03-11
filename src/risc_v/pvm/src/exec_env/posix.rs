@@ -110,7 +110,7 @@ mod tests {
         let mut backend = F::new::<L>();
 
         let placed = <L as Layout>::placed().into_location();
-        let space = backend.allocate(placed);
+        let space = backend.allocate_mut(placed);
 
         let mut state: Pvm<Posix, M1K, _> = Pvm::bind(space);
         state.reset();

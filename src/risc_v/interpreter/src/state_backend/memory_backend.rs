@@ -85,11 +85,20 @@ impl<L: Layout> backend::Backend for InMemoryBackend<L> {
         L::allocate(&mut manager, placed)
     }
 
-    fn allocate_mut_with<'a, R: 'a, K>(&mut self, placed: backend::PlacedOf<Self::Layout>) -> R
+    fn allocate_mut_with<'a, R, T, K>(
+        &'a mut self,
+        placed: backend::PlacedOf<Self::Layout>,
+        f: K,
+    ) -> R
     where
-        K: FnOnce(&mut backend::AllocatedOf<Self::Layout, Self::Manager<'_>>) -> R,
+        R: 'a,
+        T: backend::Bound<Self::Manager<'a>, Layout = Self::Layout>,
+        K: FnOnce(&mut T) -> R,
     {
-        todo!()
+        let mut manager = SliceManager::new(self.borrow_mut());
+        let space = L::allocate(&mut manager, placed);
+        let mut t = T::bind(space);
+        f(&mut t)
     }
 
     fn read(&self, index: usize, buffer: &mut [u8]) {
