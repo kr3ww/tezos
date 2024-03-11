@@ -15,6 +15,9 @@ pub fn demo_flaw() {
     let (backend, placed) = InMemoryBackend::<PvmLayout>::new();
 
     let alloc = backend.allocate_ro(placed.clone());
+
+    // This will panic
+    // Pvm::bind(alloc).reset();
     let pvm = &Pvm::bind(alloc);
 
     // This call borrows `pvm` immutably. However, `backend` needs to be mutable in the first place.
