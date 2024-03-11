@@ -1,0 +1,8 @@
+Bottom: b33691e5fda52ea4c5141c53ff33d55e32553fa2
+Top:    b33691e5fda52ea4c5141c53ff33d55e32553fa2
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-03-11 14:07:02 +0000
+
+Kernel/EVM: carry minimum base fee in BlockFees
+
+To be used when calculating da_fee

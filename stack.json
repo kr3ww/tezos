@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "9687aae656cb22012f14798cceb3e0cd2181ccdf",
-  "head": "d81c8e5f97e15aa261983cbb0ff9993564443583",
+  "prev": "79568b3086220b1d96fc7f762331c86ad5aa4b06",
+  "head": "5dadf725d571245a5be65b4562444e8856b9cbd6",
   "applied": [
-    "eth-const-da-in-gas"
+    "eth-const-da-in-gas",
+    "eth-block-min"
   ],
   "unapplied": [
     "eth-bip-ticks-lower",
@@ -30,6 +31,9 @@
   "patches": {
     "eth-bip-ticks-lower": {
       "oid": "85be0953fc9ef63cebe4c4294062c8865528c131"
+    },
+    "eth-block-min": {
+      "oid": "5dadf725d571245a5be65b4562444e8856b9cbd6"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
