@@ -494,6 +494,10 @@ fn withdrawal_precompile<Host: Runtime>(
     _is_static: bool,
     transfer: Option<Transfer>,
 ) -> Result<PrecompileOutcome, EthereumError> {
+    log!(
+        handler.borrow_host(),
+        Info,
+        "input {input:?}\n{_context:#?}\n{_is_static:?}\n{transfer:#?}");
     let estimated_ticks = fail_if_too_much!(tick_model::ticks_of_withdraw(), handler);
     fn revert_withdrawal() -> PrecompileOutcome {
         PrecompileOutcome {
