@@ -25,7 +25,7 @@ mod tests {
     use std::fs;
 
     const TESTS_DIR: &str = "../../../tezt/tests/riscv-tests/generated";
-    const MAX_STEPS: usize = 1_000_000_000;
+    const MAX_STEPS: usize = 1_000_000;
 
     fn interpret_test<F: TestBackendFactory>(contents: &[u8]) {
         let program = Program::<M1G>::from_elf(contents).unwrap();
@@ -49,7 +49,7 @@ mod tests {
             }
         }
 
-        panic!("Timeout {}", result.steps);
+        panic!("Timeout {:?}", result);
     }
 
     macro_rules! test_case {
