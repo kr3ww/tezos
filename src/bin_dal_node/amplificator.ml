@@ -29,6 +29,10 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
       else
         let*! () = Event.(emit reconstruct_started commitment) in
         (* We have enough shards to reconstruct the whole slot. *)
+        (* TODO: add a random time before starting the reconstruction ; this
+           will give some slack to receive all the shards while the
+           reconstruction is not needed, and also could avoid having multiple
+           reconstructions at once. *)
         let shards =
           Store.Shards.read_all shard_store commitment ~number_of_shards
           |> Seq_s.filter_map (function
