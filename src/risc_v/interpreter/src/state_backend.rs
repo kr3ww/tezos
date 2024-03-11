@@ -171,12 +171,24 @@ pub trait Manager {
         loc: Location<[E; LEN]>,
     ) -> Self::Region<E, LEN>;
 
+    /// Allocate a region in the state storage.
+    fn allocate_region_ro<'backend, E: Elem, const LEN: usize>(
+        &self,
+        loc: Location<[E; LEN]>,
+    ) -> Self::Region<E, LEN>;
+
     /// Dynamic region that has been allocated in the state storage
     type DynRegion<const LEN: usize>: DynRegion;
 
     /// Allocate a dynamic region in the state storage.
     fn allocate_dyn_region<const LEN: usize>(
         &mut self,
+        loc: Location<[u8; LEN]>,
+    ) -> Self::DynRegion<LEN>;
+
+    /// Allocate a dynamic region in the state storage.
+    fn allocate_dyn_region_ro<const LEN: usize>(
+        &self,
         loc: Location<[u8; LEN]>,
     ) -> Self::DynRegion<LEN>;
 
@@ -187,12 +199,22 @@ pub trait Manager {
             region: self.allocate_region(loc.as_array()),
         }
     }
+
+    /// Allocate a cell in the state storage.
+    #[inline]
+    fn allocate_cell_ro<E: Elem>(&self, loc: Location<E>) -> Cell<E, Self> {
+        Cell {
+            region: self.allocate_region_ro(loc.as_array()),
+        }
+    }
 }
 
 /// State backend with manager
 pub trait BackendManagement {
     /// Backend manager
     type Manager<'backend>: Manager;
+    /// Backend manager
+    type ManagerRO<'backend>: Manager;
 }
 
 /// State backend storage
@@ -208,6 +230,12 @@ pub trait Backend: BackendManagement + Sized {
         &mut self,
         placed: PlacedOf<Self::Layout>,
     ) -> AllocatedOf<Self::Layout, Self::Manager<'_>>;
+
+    /// Allocate regions for the given layout placement.
+    fn allocate_ro(
+        &self,
+        placed: PlacedOf<Self::Layout>,
+    ) -> AllocatedOf<Self::Layout, Self::ManagerRO<'_>>;
 
     /// Read bytes from the backing storage.
     fn read(&self, index: usize, buffer: &mut [u8]);

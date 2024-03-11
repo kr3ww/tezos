@@ -15,7 +15,7 @@ pub(crate) const fn align_address(mut address: usize, align: usize) -> usize {
 
 /// Location of state backend storage
 #[repr(transparent)]
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
 pub struct Location<T> {
     offset: usize,
     _pd: PhantomData<T>,

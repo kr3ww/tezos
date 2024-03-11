@@ -115,6 +115,46 @@ impl<E: Elem, const LEN: usize> Region for [E; LEN] {
     }
 }
 
+impl<E: Elem, const LEN: usize> Region for &[E; LEN] {
+    type Elem = E;
+
+    const LEN: usize = LEN;
+
+    #[inline(always)]
+    fn read(&self, index: usize) -> E {
+        Region::read(*self, index)
+    }
+
+    #[inline(always)]
+    fn read_all(&self) -> Vec<E> {
+        (*self).read_all()
+    }
+
+    #[inline(always)]
+    fn read_some(&self, offset: usize, buffer: &mut [E]) {
+        (*self).read_some(offset, buffer)
+    }
+
+    #[inline(always)]
+    fn write(&mut self, _index: usize, _value: E) {
+        unreachable!()
+    }
+
+    #[inline(always)]
+    fn write_all(&mut self, _value: &[E]) {
+        unreachable!()
+    }
+
+    #[inline(always)]
+    fn write_some(&mut self, _index: usize, _buffer: &[E]) {
+        unreachable!()
+    }
+
+    fn replace(&mut self, _index: usize, mut _value: E) -> E {
+        unreachable!()
+    }
+}
+
 impl<E: Elem, T: Region<Elem = E>> Region for &mut T {
     type Elem = E;
 
@@ -232,6 +272,22 @@ impl<T, const LEN: usize> DynRegion for [T; LEN] {
                 .cast::<E>()
                 .copy_from(values.as_ptr(), values.len());
         }
+    }
+}
+
+impl<T: Elem, const LEN: usize> DynRegion for &[T; LEN] {
+    const LEN: usize = mem::size_of::<T>() * LEN;
+
+    fn read<E: Elem>(&self, address: usize) -> E {
+        DynRegion::read(*self, address)
+    }
+
+    fn write<E: Elem>(&mut self, _address: usize, _value: E) {
+        unreachable!()
+    }
+
+    fn write_all<E: Elem>(&mut self, _address: usize, _values: &[E]) {
+        unreachable!()
     }
 }
 
