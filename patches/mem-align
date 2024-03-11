@@ -1,6 +1,6 @@
-Bottom: 24bdca109ae4848b5b76d2a539507360ff618cea
-Top:    c8507918ccd09cc046c9e32d1d16c83141a5b621
+Bottom: de2084270c7a7ff25109f09b6f60708fc84cdd2e
+Top:    fcf12e350f1887298fd8244f283d271cc0dc3493
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-08 21:50:42 +0000
+Date:   2024-03-11 10:22:00 +0000
 
 RISC-V: Ensure that the main memory is well-align for maximum performance
