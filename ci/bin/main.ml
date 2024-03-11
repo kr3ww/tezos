@@ -273,6 +273,15 @@ let changeset_octez_docs =
 
 let changeset_docker_files = ["build.Dockerfile"; "Dockerfile"]
 
+let changeset_kaitai_e2e_files =
+  [
+    "images/**/*";
+    "src/**/*";
+    "contrib/*kaitai*/**/*";
+    ".gitlab/**/*";
+    ".gitlab-ci.yml";
+  ]
+
 (* Dummy job.
 
    This fixes the "configuration must contain at least one
@@ -1082,6 +1091,24 @@ let code_verification_pipeline pipeline_type =
       ()
     |> job_external_split
   in
+  let _job_docker_client_libs_dependencies =
+    job_docker_authenticated
+      ~__POS__
+      ~rules:(automatic_or_conditional ~changes:changeset_kaitai_e2e_files ())
+      ~skip_docker_initialization:true
+      ~stage:Stages.build
+      ~name:"oc.docker:client-libs-dependencies"
+      ~variables:[("CI_DOCKER_HUB", "false")]
+      ~artifacts:
+        (artifacts
+           ~reports:
+             (reports ~dotenv:"client_libs_dependencies_image_tag.env" ())
+           [])
+      ["./scripts/ci/docker_client_libs_dependencies_build.sh"]
+    |> job_external_split
+         ~before_merging_suffix:"before_merging"
+         ~scheduled_suffix:"other"
+  in
   let build =
     let build_arm_rules = automatic_or_manual ~label:"ci--arm64" () in
     let _job_build_arm64_release : Tezos_ci.tezos_job =
@@ -1115,7 +1142,9 @@ let code_verification_pipeline pipeline_type =
         let _job_build_rpm_amd64 = job_build_rpm_amd64 () |> job_external in
         ()
     | Before_merging -> ()) ;
-    (* TODO: include the jobs defined above when full pipeline is generated *)
+    (* TODO: include the jobs defined above when full pipeline is
+       generated, as well as rust tool chain and client libs docker
+       builds. *)
     []
   in
   let packaging =
@@ -1469,8 +1498,6 @@ let () =
     | ".gitlab/ci/jobs/build/oc.build_kernels.yml"
     | ".gitlab/ci/jobs/build/oc.build_x86_64-exp-dev-extra.yml"
     | ".gitlab/ci/jobs/build/oc.build_x86_64-released.yml"
-    | ".gitlab/ci/jobs/build/oc.docker:client-libs-dependencies-before_merging.yml"
-    | ".gitlab/ci/jobs/build/oc.docker:client-libs-dependencies-other.yml"
     | ".gitlab/ci/jobs/build/oc.tezt:fetch-records.yml"
     | ".gitlab/ci/jobs/build/ocaml-check.yml"
     | ".gitlab/ci/jobs/build/select_tezts.yml"
