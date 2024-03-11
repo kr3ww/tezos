@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Implementation of Zfencei extension for RISC-V
+//! Implementation of Zifencei extension for RISC-V
 
 use crate::{
     machine_state::{bus::main_memory, registers::XRegister, MachineState},
