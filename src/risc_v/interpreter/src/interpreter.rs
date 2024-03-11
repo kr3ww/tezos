@@ -25,7 +25,7 @@ mod tests {
     use std::fs;
 
     const TESTS_DIR: &str = "../../../tezt/tests/riscv-tests/generated";
-    const MAX_STEPS: usize = 1000000;
+    const MAX_STEPS: usize = 1_000_000_000;
 
     fn interpret_test<F: TestBackendFactory>(contents: &[u8]) {
         let program = Program::<M1G>::from_elf(contents).unwrap();
@@ -34,22 +34,22 @@ mod tests {
         state
             .setup_boot(&program, None, Mode::Machine)
             .expect("Boot failed");
-        for _ in 1..MAX_STEPS {
-            let result = state.step();
-            if let Err(EnvironException::EnvCallFromUMode) = result {
-                match (
-                    state.hart.xregisters.read(a7),
-                    state.hart.xregisters.read(a0),
-                ) {
-                    (93, 0) => return,
-                    (93, tcase) => {
-                        panic!("Failed at test case {}", tcase >> 1)
-                    }
-                    _ => panic!("Failed unexpectedly at {:x}", state.hart.pc.read()),
+
+        let result = state.step_many(MAX_STEPS, |_| true);
+        if let Some(EnvironException::EnvCallFromUMode) = result.exception {
+            match (
+                state.hart.xregisters.read(a7),
+                state.hart.xregisters.read(a0),
+            ) {
+                (93, 0) => return,
+                (93, tcase) => {
+                    panic!("Failed at test case {}", tcase >> 1)
                 }
+                _ => panic!("Failed unexpectedly at {:x}", state.hart.pc.read()),
             }
         }
-        panic!("Timeout")
+
+        panic!("Timeout {}", result.steps);
     }
 
     macro_rules! test_case {
