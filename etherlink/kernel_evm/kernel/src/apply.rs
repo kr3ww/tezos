@@ -247,6 +247,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     // The sender can afford the max gas fee he set, see EIP-1559
     let max_fee = total_gas_limit.saturating_mul(transaction.max_fee_per_gas);
 
+    println!("{total_gas_limit} {cost} {max_fee} {balance}");
     if balance < cost || balance < max_fee {
         log!(host, Benchmarking, "Transaction status: ERROR_PRE_PAY.");
         return Ok(Validity::InvalidPrePay);
@@ -307,6 +308,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     )? {
         Validity::Valid(caller, gas_limit) => (caller, gas_limit),
         _reason => {
+            println!("{_reason:?}");
             log!(host, Benchmarking, "Transaction type: INVALID");
             return Ok(ExecutionResult::Invalid);
         }
@@ -721,13 +723,10 @@ mod tests {
         resign(transaction)
     }
 
-    fn gas_for_fees_no_data(
-        block_constants: &BlockConstants,
-        effective_gas_price: U256,
-    ) -> u64 {
+    fn gas_for_fees_no_data(block_constants: &BlockConstants) -> u64 {
         gas_for_fees(
             block_constants.block_fees.da_fee_per_byte(),
-            effective_gas_price,
+            block_constants.block_fees.minimum_base_fee_per_gas(),
             vec![].as_slice(),
             vec![].as_slice(),
         )
@@ -743,7 +742,7 @@ mod tests {
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
-        let fee_gas = gas_for_fees_no_data(&block_constants, gas_price);
+        let fee_gas = gas_for_fees_no_data(&block_constants);
         let balance = U256::from(fee_gas + 21000) * gas_price;
         let gas_limit = 21000 + fee_gas;
         let transaction = valid_tx(gas_limit);
@@ -775,7 +774,7 @@ mod tests {
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
-        let fee_gas = gas_for_fees_no_data(&block_constants, gas_price);
+        let fee_gas = gas_for_fees_no_data(&block_constants);
         // account doesnt have enough funds for execution
         let balance = U256::from(fee_gas) * gas_price;
         let gas_limit = 21000 + fee_gas;
@@ -808,7 +807,7 @@ mod tests {
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
-        let fee_gas = gas_for_fees_no_data(&block_constants, gas_price);
+        let fee_gas = gas_for_fees_no_data(&block_constants);
         let balance = U256::from(fee_gas + 21000) * gas_price;
         let gas_limit = 21000 + fee_gas;
         let mut transaction = valid_tx(gas_limit);
@@ -841,7 +840,7 @@ mod tests {
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let gas_price = U256::from(21000);
-        let fee_gas = gas_for_fees_no_data(&block_constants, gas_price);
+        let fee_gas = gas_for_fees_no_data(&block_constants);
         let balance = U256::from(fee_gas + 21000) * gas_price;
         let gas_limit = 21000 + fee_gas;
         let mut transaction = valid_tx(gas_limit);
@@ -910,7 +909,7 @@ mod tests {
         let gas_price = U256::from(21000);
         let max_gas_price = U256::one();
         // account doesnt have enough funds for execution
-        let fee_gas = gas_for_fees_no_data(&block_constants, gas_price);
+        let fee_gas = gas_for_fees_no_data(&block_constants);
         let gas_limit = 21000 + fee_gas;
         let mut transaction = valid_tx(gas_limit);
         // set a max base fee too low
