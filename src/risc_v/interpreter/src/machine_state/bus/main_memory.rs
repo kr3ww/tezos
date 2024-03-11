@@ -7,6 +7,7 @@ use crate::state_backend::{self as backend, DynRegion};
 use std::mem;
 
 /// Configuration object for memory size
+#[derive(Clone)]
 pub enum Sizes<const BYTES: usize> {}
 
 /// Generates a variant of [Sizes] with all length parameters instantiated.
@@ -68,6 +69,11 @@ impl<const BYTES: usize> backend::Layout for Sizes<BYTES> {
 
     fn allocate<M: backend::Manager>(backend: &mut M, placed: Self::Placed) -> Self::Allocated<M> {
         let data = backend.allocate_dyn_region(placed);
+        MainMemory { data }
+    }
+
+    fn allocate_ro<M: backend::Manager>(backend: &M, placed: Self::Placed) -> Self::Allocated<M> {
+        let data = backend.allocate_dyn_region_ro(placed);
         MainMemory { data }
     }
 }
