@@ -1,6 +1,0 @@
-Bottom: 72ad101734419b979e49af20a5cb71154c306d28
-Top:    4f7cb2c93008a808b40da805df9b50f17409ede5
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-11 17:34:40 +0000
-
-WIP: Immutable state storage backend

@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "prev": "1bdc6c949f85eb5c006579d88891a711f731c14d",
+  "prev": "206f0794908494c3d1c5b82bdb2c72a8b2a34a0a",
   "head": "ca0a7f7283875ac67e015ae6188f2c7f7034b126",
   "applied": [
     "dup-syms",
@@ -10,7 +10,6 @@
     "req-exc"
   ],
   "unapplied": [
-    "wip",
     "code-gen",
     "jstz-demo"
   ],
@@ -36,9 +35,6 @@
     },
     "req-exc": {
       "oid": "ca0a7f7283875ac67e015ae6188f2c7f7034b126"
-    },
-    "wip": {
-      "oid": "2752367c9a32118ff854d2a6ec0414346a550f50"
     }
   }
 }
