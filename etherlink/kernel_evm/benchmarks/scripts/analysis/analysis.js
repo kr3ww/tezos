@@ -138,7 +138,8 @@ function process_bench_record(record, acc) {
         acc.stage_one_data.push({
             benchmark_name: record.benchmark_name,
             ticks: record.stage_one_ticks,
-            nb_chunks: record.blueprint_chunks
+            nb_chunks: record.blueprint_chunks,
+            nb_msg: record.nb_msg
         })
     }
 }
