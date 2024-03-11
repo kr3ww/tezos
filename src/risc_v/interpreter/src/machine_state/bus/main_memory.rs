@@ -7,6 +7,7 @@ use crate::state_backend::{self as backend, DynRegion};
 use std::mem;
 
 /// Configuration object for memory size
+#[derive(Clone)]
 pub enum Sizes<const BYTES: usize> {}
 
 /// Generates a variant of [Sizes] with all length parameters instantiated.

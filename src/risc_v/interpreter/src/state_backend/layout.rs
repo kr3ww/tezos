@@ -6,7 +6,7 @@ use super::alloc::{Choreographer, Location, Placed};
 use std::{array, marker::PhantomData};
 
 /// Structural description of a state type
-pub trait Layout {
+pub trait Layout: Clone {
     /// Representation of the locations in the state backend
     type Placed;
 
@@ -36,6 +36,7 @@ pub type AllocatedOf<L, M> = <L as Layout>::Allocated<M>;
 
 /// Layout for a single value
 #[repr(transparent)]
+#[derive(Clone)]
 pub struct Atom<T> {
     _pd: PhantomData<T>,
 }
@@ -60,6 +61,7 @@ impl<T: super::Elem> Layout for Atom<T> {
 
 /// Layout for a fixed number of values
 #[repr(transparent)]
+#[derive(Clone)]
 pub struct Array<T, const LEN: usize> {
     _pd: PhantomData<T>,
 }
