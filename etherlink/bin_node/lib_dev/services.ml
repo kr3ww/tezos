@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
-(* Copyright (c) 2023 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2023-2024 Functori <contact@functori.com>                   *)
 (* Copyright (c) 2023 Marigold <contact@marigold.dev>                        *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
@@ -194,8 +194,8 @@ let dispatch_request (config : Configuration.t)
         in
         build ~f module_ parameters
     | Method (Get_balance.Method, module_) ->
-        let f (address, _block_param) =
-          let* balance = Backend_rpc.balance address in
+        let f (address, block_param) =
+          let* balance = Backend_rpc.balance address ~block_param in
           rpc_ok balance
         in
         build_with_input ~f module_ parameters

@@ -2,14 +2,19 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2024 Functori <contact@functori.com>                        *)
 (*                                                                           *)
 (*****************************************************************************)
 
 module type S = sig
   module Reader : Durable_storage.READER
 
-  (** [balance address] returns the [address]'s balance. *)
-  val balance : Ethereum_types.address -> Ethereum_types.quantity tzresult Lwt.t
+  (** [balance ?block_param address] returns the [address]'s balance to a block [block_param],
+        if [block_param] is set, otherwise returns the [address]'s balance at the last block. *)
+  val balance :
+    ?block_param:Ethereum_types.block_param ->
+    Ethereum_types.address ->
+    Ethereum_types.quantity tzresult Lwt.t
 
   (** [nonce address] returns the [address]'s nonce. *)
   val nonce :

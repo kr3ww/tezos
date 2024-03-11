@@ -3,7 +3,7 @@
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
 (* Copyright (c) 2023 Marigold <contact@marigold.dev>                        *)
-(* Copyright (c) 2023 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2023-2024 Functori <contact@functori.com>                   *)
 (* Copyright (c) 2023 Trilitech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
@@ -20,11 +20,19 @@ module EVM = struct
   let make s = root ^ s
 end
 
+module Previous_state = struct
+  let root = "/previous_states"
+
+  let make s = EVM.make (root ^ s)
+end
+
 module World_state = struct
   let root = "/world_state"
 
   let make s = EVM.make (root ^ s)
 end
+
+let previous_num_of_block = Previous_state.make "/num_of_block"
 
 let chain_id = EVM.make "/chain_id"
 
@@ -40,16 +48,16 @@ let sequencer_upgrade = EVM.make "/sequencer_upgrade"
 
 let delayed_inbox = EVM.make "/delayed-inbox"
 
+let balance = "/balance"
+
+let nonce = "/nonce"
+
+let code = "/code"
+
+let storage = "/storage"
+
 module Accounts = struct
   let accounts = World_state.make "/eth_accounts"
-
-  let balance = "/balance"
-
-  let nonce = "/nonce"
-
-  let code = "/code"
-
-  let storage = "/storage"
 
   let account (Address (Hex s)) = accounts ^ "/" ^ s
 
@@ -60,6 +68,18 @@ module Accounts = struct
   let code address = account address ^ code
 
   let storage address index = account address ^ storage ^ "/" ^ index
+end
+
+module Old_accounts = struct
+  let accounts = "/eth_accounts"
+
+  let account (Address (Hex s)) = "/" ^ s
+
+  let block_num block_height = "/" ^ Z.to_string block_height
+
+  let balance address block_height =
+    Previous_state.make
+      (block_num block_height ^ accounts ^ account address ^ balance)
 end
 
 module Block = struct

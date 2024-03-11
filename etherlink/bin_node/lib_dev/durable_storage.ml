@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2024 Functori <contact@functori.com>                        *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -23,14 +24,6 @@ module Make (Reader : READER) = struct
     let open Lwt_result_syntax in
     let* res_opt = inspect_durable_and_decode_opt path decode in
     match res_opt with Some res -> return res | None -> failwith "null"
-
-  let balance address =
-    let open Lwt_result_syntax in
-    let+ answer = Reader.read (Durable_storage_path.Accounts.balance address) in
-    match answer with
-    | Some bytes ->
-        Bytes.to_string bytes |> Z.of_bits |> Ethereum_types.quantity_of_z
-    | None -> Ethereum_types.Qty Z.zero
 
   let nonce address =
     let open Lwt_result_syntax in
@@ -230,4 +223,63 @@ module Make (Reader : READER) = struct
         Bytes.to_string bytes |> Hex.of_string |> Hex.show
         |> Ethereum_types.hex_of_string
     | None -> Ethereum_types.Hex (pad32left0 "0")
+
+  let num_of_block_previous () =
+    let open Lwt_result_syntax in
+    let* size = Reader.read Durable_storage_path.previous_num_of_block in
+
+    match size with
+    | Some bytes -> Lwt.return_ok (Bytes.to_string bytes |> Z.of_bits)
+    | None ->
+        raise
+        @@ Invalid_block_structure
+             "Unexpected [None] value for [num_of_block]'s [answer]"
+
+  type error += Out_of_range
+
+  let gen ?block_param address ~ws ~ps =
+    let open Lwt_result_syntax in
+    match block_param with
+    | Some (Hash_param (Block_height block_number)) ->
+        let* (Block_height current) = current_block_number () in
+        let* size = num_of_block_previous () in
+        let start = Z.max Z.zero (Z.sub current size) in
+
+        if block_number < start || block_number > current then
+          Lwt.return_error (TzTrace.make Out_of_range)
+        else
+          let rec aux block_number =
+            if block_number >= current then ws address
+            else
+              let* answer = ps address block_number in
+              match answer with
+              | Some b -> Lwt.return_ok b
+              | None -> aux (Z.succ block_number)
+          in
+
+          aux (Z.succ block_number)
+    | _ -> ws address
+
+  let previous_balance address block_number =
+    let open Lwt_result_syntax in
+    let* answer =
+      Reader.read
+        (Durable_storage_path.Old_accounts.balance address block_number)
+    in
+
+    match answer with
+    | Some bytes ->
+        Lwt.return_ok
+          (Some (bytes |> Bytes.to_string |> Z.of_bits |> quantity_of_z))
+    | None -> Lwt.return_ok None
+
+  let last_balance address =
+    let open Lwt_result_syntax in
+    let+ answer = Reader.read (Durable_storage_path.Accounts.balance address) in
+    match answer with
+    | Some bytes ->
+        Bytes.to_string bytes |> Z.of_bits |> Ethereum_types.quantity_of_z
+    | None -> Ethereum_types.Qty Z.zero
+
+  let balance = gen ~ws:last_balance ~ps:previous_balance
 end

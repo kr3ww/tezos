@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
-(* Copyright (c) 2023 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2023-2024 Functori <contact@functori.com>                   *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -206,6 +206,25 @@ module Accounts = struct
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+let input_encoding_block_param f =
+  let open Data_encoding in
+  let open Ethereum_types in
+  union
+    [
+      case
+        ~title:"full_parameters"
+        (Tag 0)
+        (tup2 f block_param_encoding)
+        (fun (e, block_param) -> Some (e, block_param))
+        (fun (e, block_param) -> (e, block_param));
+      case
+        ~title:"only_call_parameter"
+        (Tag 1)
+        (tup1 f)
+        (fun (e, _) -> Some e)
+        (fun e -> (e, Latest));
+    ]
+
 module Get_balance = struct
   open Ethereum_types
 
@@ -213,7 +232,7 @@ module Get_balance = struct
 
   type output = quantity
 
-  let input_encoding = Data_encoding.tup2 address_encoding block_param_encoding
+  let input_encoding = input_encoding_block_param address_encoding
 
   let output_encoding = quantity_encoding
 
@@ -535,7 +554,7 @@ module Eth_call = struct
 
   type output = hash
 
-  let input_encoding = Data_encoding.tup2 call_encoding block_param_encoding
+  let input_encoding = input_encoding_block_param call_encoding
 
   let output_encoding = hash_encoding
 
@@ -551,24 +570,7 @@ module Get_estimate_gas = struct
 
   type output = quantity
 
-  let input_encoding =
-    let open Data_encoding in
-    union
-      [
-        case
-          ~title:"full_parameters"
-          (Tag 0)
-          (tup2 call_encoding block_param_encoding)
-          (fun (call, block_param) -> Some (call, block_param))
-          (fun (call, block_param) -> (call, block_param));
-        (* eth-cli doesn't put the block parameter. *)
-        case
-          ~title:"only_call_parameter"
-          (Tag 1)
-          (tup1 call_encoding)
-          (fun (call, _) -> Some call)
-          (fun call -> (call, Latest));
-      ]
+  let input_encoding = input_encoding_block_param call_encoding
 
   let output_encoding = quantity_encoding
 

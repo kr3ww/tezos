@@ -3,7 +3,7 @@
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
 (* Copyright (c) 2023 Marigold <contact@marigold.dev>                        *)
-(* Copyright (c) 2023 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2023-2024 Functori <contact@functori.com>                   *)
 (* Copyright (c) 2023 Trilitech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
@@ -13,6 +13,8 @@ open Ethereum_types
 type path = string
 
 val evm_node_flag : path
+
+val previous_num_of_block : path
 
 val chain_id : path
 
@@ -41,6 +43,12 @@ module Accounts : sig
 
   (** Path to the account's storage at a given index. *)
   val storage : address -> path -> path
+end
+
+(** Paths related to accounts at a block. *)
+module Old_accounts : sig
+  (** Path to the account's balance at a block. *)
+  val balance : address -> Z.t -> path
 end
 
 (** Paths related to blocks. *)
