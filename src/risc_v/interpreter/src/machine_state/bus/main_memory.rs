@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::{Address, Addressable};
-use crate::state_backend::{self as backend, DynRegion};
+use crate::state_backend::{self as backend, DynRegion, DynRegionRO};
 use std::mem;
 
 /// Configuration object for memory size
@@ -35,20 +35,28 @@ gen_memory_layout!(M4G = 4 GiB);
 // trait.
 pub trait MainMemoryLayout: backend::Layout {
     type Data<M: backend::Manager>: backend::DynRegion;
+    type DataRO<M: backend::ManagerRO>: backend::DynRegionRO;
 
     const BYTES: usize;
 
-    fn refl<M: backend::Manager>(space: backend::AllocatedOf<Self, M>) -> MainMemory<Self, M>;
+    fn refl<M: backend::Manager>(space: backend::AllocatedOf<Self, M>) -> MainMemory<Self, M, Self::Data<M>>;
+
+    fn refl_ro<M: backend::ManagerRO>(space: backend::AllocatedOfRO<Self, M>) -> MainMemory<Self, M, Self::DataRO<M>>;
 
     fn offset(loc: &backend::PlacedOf<Self>) -> usize;
 }
 
 impl<const BYTES: usize> MainMemoryLayout for Sizes<BYTES> {
     type Data<M: backend::Manager> = M::DynRegion<BYTES>;
+    type DataRO<M: backend::ManagerRO> = M::DynRegionRO<BYTES>;
 
     const BYTES: usize = BYTES;
 
-    fn refl<M: backend::Manager>(space: backend::AllocatedOf<Self, M>) -> MainMemory<Self, M> {
+    fn refl<M: backend::Manager>(space: backend::AllocatedOf<Self, M>) -> MainMemory<Self, M, Self::Data<M>> {
+        space
+    }
+
+    fn refl_ro<M: backend::ManagerRO>(space: backend::AllocatedOfRO<Self, M>) -> MainMemory<Self, M, Self::DataRO<M>> {
         space
     }
 
@@ -64,20 +72,28 @@ impl<const BYTES: usize> backend::Layout for Sizes<BYTES> {
         backend::Array::<u8, BYTES>::place_with(alloc)
     }
 
-    type Allocated<M: backend::Manager> = MainMemory<Self, M>;
+    type Allocated<M: backend::Manager> = MainMemory<Self, M, <Self as MainMemoryLayout>::Data<M>>;
 
     fn allocate<M: backend::Manager>(backend: &mut M, placed: Self::Placed) -> Self::Allocated<M> {
         let data = backend.allocate_dyn_region(placed);
-        MainMemory { data }
+        MainMemory { data , _m: Default::default() }
+    }
+
+    type AllocatedRO<M: backend::ManagerRO> = MainMemory<Self, M, <Self as MainMemoryLayout>::DataRO<M>>;
+
+    fn allocate_ro<M: backend::ManagerRO>(backend: &M, placed: Self::Placed) -> Self::AllocatedRO<M> {
+        let data = backend.allocate_dyn_region_ro(placed);
+        MainMemory { data, _m: Default::default() }
     }
 }
 
 /// Main memory state for the given layout
-pub struct MainMemory<L: MainMemoryLayout + ?Sized, M: backend::Manager> {
-    pub data: L::Data<M>,
+pub struct MainMemory<L: MainMemoryLayout + ?Sized, M: backend::ManagerRO, D> {
+    pub data: D,
+    _m: std::marker::PhantomData<(M, L)>
 }
 
-impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
+impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M, L::Data<M>> {
     /// Bind the main memory state to the given allocated space.
     pub fn bind(space: backend::AllocatedOf<L, M>) -> Self {
         L::refl(space)
@@ -91,8 +107,15 @@ impl<L: MainMemoryLayout, M: backend::Manager> MainMemory<L, M> {
     }
 }
 
+impl<L: MainMemoryLayout, M: backend::ManagerRO> MainMemory<L, M, L::DataRO<M>> {
+    /// Bind the main memory state to the given allocated space.
+    pub fn bind_ro(space: backend::AllocatedOfRO<L, M>) -> Self {
+        L::refl_ro(space)
+    }
+}
+
 impl<E: backend::Elem, L: MainMemoryLayout, M: backend::Manager> Addressable<E>
-    for MainMemory<L, M>
+    for MainMemory<L, M, L::Data<M>>
 {
     #[inline(always)]
     fn read(&self, addr: super::Address) -> Result<E, super::OutOfBounds> {

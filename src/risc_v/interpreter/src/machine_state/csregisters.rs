@@ -5,7 +5,7 @@
 pub mod xstatus;
 
 use crate::machine_state::{
-    backend::{self, Region},
+    backend::{self, Region, RegionRO},
     mode::Mode,
     Exception,
 };

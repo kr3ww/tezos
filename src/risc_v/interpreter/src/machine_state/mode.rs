@@ -47,7 +47,7 @@ impl TryFrom<u8> for Mode {
 
 /// Hart mode
 pub struct ModeCell<M: backend::Manager> {
-    cell: Cell<u8, M>,
+    cell: Cell<u8, M, M::Region<u8, 1>>,
 }
 
 impl<M: backend::Manager> ModeCell<M> {

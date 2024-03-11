@@ -161,7 +161,37 @@ impl<E: Elem, const LEN: usize> Elem for [E; LEN] {
 }
 
 /// Manager of the state backend storage
-pub trait Manager {
+pub trait ManagerRO {
+    /// Region that has been allocated in the state storage
+    type RegionRO<E: Elem, const LEN: usize>: RegionRO<Elem = E>;
+
+    /// Allocate a region in the state storage.
+    fn allocate_region_ro<E: Elem, const LEN: usize>(
+        &self,
+        loc: Location<[E; LEN]>,
+    ) -> Self::RegionRO<E, LEN>;
+
+    /// Dynamic region that has been allocated in the state storage
+    type DynRegionRO<const LEN: usize>: DynRegionRO;
+
+    /// Allocate a dynamic region in the state storage.
+    fn allocate_dyn_region_ro<const LEN: usize>(
+        &self,
+        loc: Location<[u8; LEN]>,
+    ) -> Self::DynRegionRO<LEN>;
+
+    /// Allocate a cell in the state storage.
+    #[inline]
+    fn allocate_cell_ro<E: Elem>(&self, loc: Location<E>) -> Cell<E, Self, Self::RegionRO<E, 1>> {
+        Cell {
+            region: self.allocate_region_ro(loc.as_array()),
+            _s: Default::default()
+        }
+    }
+}
+
+/// Manager of the state backend storage
+pub trait Manager: ManagerRO {
     /// Region that has been allocated in the state storage
     type Region<E: Elem, const LEN: usize>: Region<Elem = E>;
 
@@ -182,9 +212,11 @@ pub trait Manager {
 
     /// Allocate a cell in the state storage.
     #[inline]
-    fn allocate_cell<E: Elem>(&mut self, loc: Location<E>) -> Cell<E, Self> {
+    fn allocate_cell<E: Elem>(&mut self, loc: Location<E>) -> Cell<E, Self, Self::Region<E, 1>>
+ {
         Cell {
             region: self.allocate_region(loc.as_array()),
+            _s: Default::default()
         }
     }
 }
@@ -193,11 +225,12 @@ pub trait Manager {
 pub trait BackendManagement {
     /// Backend manager
     type Manager<'backend>: Manager;
+    type ManagerRO<'backend>: ManagerRO;
 }
 
 /// State backend storage
 // XXX: Rust doesn't like [BackendManagement::Manager] in this trait therefore
-// it has been moved to the super trait. This seems to be related to the
+// it has been moved tothe super trait. This seems to be related to the
 // lifetime parameter.
 pub trait Backend: BackendManagement + Sized {
     /// Structural representation of the states that this backend supports
@@ -208,6 +241,11 @@ pub trait Backend: BackendManagement + Sized {
         &mut self,
         placed: PlacedOf<Self::Layout>,
     ) -> AllocatedOf<Self::Layout, Self::Manager<'_>>;
+
+    fn allocate_ro(
+        &self,
+        placed: PlacedOf<Self::Layout>,
+    ) -> AllocatedOfRO<Self::Layout, Self::ManagerRO<'_>>;
 
     /// Read bytes from the backing storage.
     fn read(&self, index: usize, buffer: &mut [u8]);

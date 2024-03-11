@@ -2,11 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
-use super::{AllocatedOf, Atom, Elem, Manager};
+use super::{AllocatedOf, AllocatedOfRO, Atom, Elem, Manager, ManagerRO};
 use std::mem;
 
-/// Dedicated region in a [`super::Backend`]
-pub trait Region {
+pub trait RegionRO {
     /// Type of elements in the region
     type Elem: Elem;
 
@@ -21,7 +20,11 @@ pub trait Region {
 
     /// Read `buffer.len()` elements from the region, starting at `offset`.
     fn read_some(&self, offset: usize, buffer: &mut [Self::Elem]);
+}
 
+
+/// Dedicated region in a [`super::Backend`]
+pub trait Region: RegionRO {
     /// Update an element in the region.
     fn write(&mut self, index: usize, value: Self::Elem);
 
@@ -36,43 +39,6 @@ pub trait Region {
 }
 
 impl<E: Elem, const LEN: usize> Region for [E; LEN] {
-    type Elem = E;
-
-    const LEN: usize = LEN;
-
-    #[inline(always)]
-    fn read(&self, index: usize) -> E {
-        E::from_stored(&self[index])
-    }
-
-    #[inline(always)]
-    fn read_all(&self) -> Vec<E> {
-        let mut result = self.to_vec();
-
-        // NOTE: If [E::from_stored_in_place] is inlined and ends up as a no-op, then
-        // the optimiser can hopefully eliminate the entire loop.
-        for elem in result.iter_mut() {
-            elem.from_stored_in_place();
-        }
-
-        result
-    }
-
-    #[inline(always)]
-    fn read_some(&self, offset: usize, buffer: &mut [E]) {
-        let length = buffer.len();
-
-        // We copy first because this allows the compiler to pick a faster
-        // copy mechanism instead of doing the copying in the for loop.
-        buffer.copy_from_slice(&self[offset..offset + length]);
-
-        // NOTE: If [E::from_stored_in_place] is inlined and ends up as a no-op, then
-        // the optimiser can hopefully eliminate the entire loop.
-        for elem in buffer {
-            elem.from_stored_in_place();
-        }
-    }
-
     #[inline(always)]
     fn write(&mut self, index: usize, value: E) {
         self[index].store(&value)
@@ -115,26 +81,86 @@ impl<E: Elem, const LEN: usize> Region for [E; LEN] {
     }
 }
 
-impl<E: Elem, T: Region<Elem = E>> Region for &mut T {
+impl<E: Elem, const LEN: usize> RegionRO for [E; LEN] {
     type Elem = E;
 
-    const LEN: usize = T::LEN;
+    const LEN: usize = LEN;
 
     #[inline(always)]
     fn read(&self, index: usize) -> E {
-        (self as &T).read(index)
+        E::from_stored(&self[index])
     }
 
     #[inline(always)]
     fn read_all(&self) -> Vec<E> {
-        (self as &T).read_all()
+        let mut result = self.to_vec();
+
+        // NOTE: If [E::from_stored_in_place] is inlined and ends up as a no-op, then
+        // the optimiser can hopefully eliminate the entire loop.
+        for elem in result.iter_mut() {
+            elem.from_stored_in_place();
+        }
+
+        result
     }
 
     #[inline(always)]
     fn read_some(&self, offset: usize, buffer: &mut [E]) {
-        (self as &T).read_some(offset, buffer)
+        let length = buffer.len();
+
+        // We copy first because this allows the compiler to pick a faster
+        // copy mechanism instead of doing the copying in the for loop.
+        buffer.copy_from_slice(&self[offset..offset + length]);
+
+        // NOTE: If [E::from_stored_in_place] is inlined and ends up as a no-op, then
+        // the optimiser can hopefully eliminate the entire loop.
+        for elem in buffer {
+            elem.from_stored_in_place();
+        }
+    }
+}
+
+impl<E: Elem, const LEN: usize> RegionRO for &[E; LEN] {
+    type Elem = E;
+
+    const LEN: usize = LEN;
+
+    #[inline(always)]
+    fn read(&self, index: usize) -> E {
+        E::from_stored(&self[index])
     }
 
+    #[inline(always)]
+    fn read_all(&self) -> Vec<E> {
+        let mut result = self.to_vec();
+
+        // NOTE: If [E::from_stored_in_place] is inlined and ends up as a no-op, then
+        // the optimiser can hopefully eliminate the entire loop.
+        for elem in result.iter_mut() {
+            elem.from_stored_in_place();
+        }
+
+        result
+    }
+
+    #[inline(always)]
+    fn read_some(&self, offset: usize, buffer: &mut [E]) {
+        let length = buffer.len();
+
+        // We copy first because this allows the compiler to pick a faster
+        // copy mechanism instead of doing the copying in the for loop.
+        buffer.copy_from_slice(&self[offset..offset + length]);
+
+        // NOTE: If [E::from_stored_in_place] is inlined and ends up as a no-op, then
+        // the optimiser can hopefully eliminate the entire loop.
+        for elem in buffer {
+            elem.from_stored_in_place();
+        }
+    }
+}
+
+impl<E: Elem, T: Region<Elem = E>> Region for &mut T
+{
     #[inline(always)]
     fn write(&mut self, index: usize, value: E) {
         (self as &mut T).write(index, value)
@@ -155,30 +181,69 @@ impl<E: Elem, T: Region<Elem = E>> Region for &mut T {
     }
 }
 
+impl<E: Elem, T: Region<Elem = E>> RegionRO for &mut T {
+    /// Type of elements in the region
+    type Elem = T::Elem;
+
+    /// Number of elements in the region
+    const LEN: usize = T::LEN;
+
+    /// Read an element in the region.
+    fn read(&self, index: usize) -> Self::Elem {
+        T::read(self, index)
+    }
+
+    /// Read all elements in the region.
+    fn read_all(&self) -> Vec<Self::Elem> {
+        T::read_all(self)
+    }
+
+    /// Read `buffer.len()` elements from the region, starting at `offset`.
+    fn read_some(&self, offset: usize, buffer: &mut [Self::Elem]) {
+        T::read_some(self, offset, buffer)
+    }
+}
+
 /// Convenience wrapper for [`Manager::Region<E, 1>`]
 #[repr(transparent)]
-pub struct Cell<E: Elem, M: Manager + ?Sized> {
-    pub region: M::Region<E, 1>,
+pub struct Cell<E: Elem, M: ?Sized, R> {
+    pub region: R,
+    pub _s: std::marker::PhantomData<(E, M)>
 }
 
-impl<E: Elem, M: Manager + ?Sized> Cell<E, M> {
+impl<E: Elem, M: ManagerRO, R> Cell<E, M, R> {
     /// Read the value managed by the cell.
     #[inline(always)]
-    pub fn read(&self) -> E {
+    pub fn read(&self) -> E
+    where R: RegionRO<Elem = E>
+    {
         self.region.read(0)
-    }
-
-    /// Write the value managed by the cell.
-    #[inline(always)]
-    pub fn write(&mut self, value: E) {
-        self.region.write(0, value)
     }
 }
 
-impl<E: Elem, M: Manager> Cell<E, M> {
+impl<E: Elem, M: ManagerRO> Cell<E, M, M::RegionRO<E, 1>> {
+    pub fn bind_ro(space: AllocatedOfRO<Atom<E>, M>) -> Self
+    {
+        Self {
+            region: space.region,
+            _s: Default::default()
+        }
+    }
+}
+
+impl<E: Elem, M: Manager> Cell<E, M, M::Region<E, 1>>
+{
+    /// Write the value managed by the cell.
+    #[inline(always)]
+    pub fn write(&mut self, value: E)
+    {
+        self.region.write(0, value);
+    }
+
     pub fn bind(space: AllocatedOf<Atom<E>, M>) -> Self {
         Self {
             region: space.region,
+            _s: Default::default()
         }
     }
 }
@@ -198,11 +263,30 @@ pub trait DynRegion {
     fn write_all<E: Elem>(&mut self, address: usize, values: &[E]);
 }
 
+/// Dynamic region
+pub trait DynRegionRO {
+    /// Number of bytes in the region
+    const LEN: usize;
+
+    /// Read an element in the region. `address` is in bytes.
+    fn read<E: Elem>(&self, address: usize) -> E;
+}
+
+// impl<R> DynRegionRO for R where R: DynRegion {
+//     /// Number of bytes in the region
+//     const LEN: usize = R::LEN;
+
+//     /// Read an element in the region. `address` is in bytes.
+//     fn read<E: Elem>(&self, address: usize) -> E {
+//         DynRegion::read(self, address)
+//     }
+// }
+
 impl<T, const LEN: usize> DynRegion for [T; LEN] {
     const LEN: usize = mem::size_of::<T>() * LEN;
 
     fn read<E: Elem>(&self, address: usize) -> E {
-        assert!(address + mem::size_of::<E>() <= Self::LEN);
+        assert!(address + mem::size_of::<E>() <= <Self as DynRegion>::LEN);
         unsafe {
             self.as_ptr()
                 .cast::<u8>() // Calculate the offset in bytes
@@ -213,7 +297,7 @@ impl<T, const LEN: usize> DynRegion for [T; LEN] {
     }
 
     fn write<E: Elem>(&mut self, address: usize, value: E) {
-        assert!(address + mem::size_of_val(&value) <= Self::LEN);
+        assert!(address + mem::size_of_val(&value) <= <Self as DynRegion>::LEN);
         unsafe {
             self.as_mut_ptr()
                 .cast::<u8>() // Calculate the offset in bytes
@@ -224,7 +308,7 @@ impl<T, const LEN: usize> DynRegion for [T; LEN] {
     }
 
     fn write_all<E: Elem>(&mut self, address: usize, values: &[E]) {
-        assert!(address + mem::size_of_val(values) <= Self::LEN);
+        assert!(address + mem::size_of_val(values) <= <Self as DynRegion>::LEN);
         unsafe {
             self.as_mut_ptr()
                 .cast::<u8>()
@@ -232,6 +316,14 @@ impl<T, const LEN: usize> DynRegion for [T; LEN] {
                 .cast::<E>()
                 .copy_from(values.as_ptr(), values.len());
         }
+    }
+}
+
+impl<T, const LEN: usize> DynRegionRO for [T; LEN] {
+    const LEN: usize = <Self as DynRegion>::LEN;
+
+    fn read<E: Elem>(&self, address: usize) -> E {
+        DynRegion::read(self, address)
     }
 }
 
@@ -248,6 +340,14 @@ impl<T: DynRegion> DynRegion for &mut T {
 
     fn write_all<E: Elem>(&mut self, address: usize, values: &[E]) {
         (self as &mut T).write_all(address, values)
+    }
+}
+
+impl<T: DynRegionRO> DynRegionRO for &T {
+    const LEN: usize = T::LEN;
+
+    fn read<E: Elem>(&self, address: usize) -> E {
+        (self as &T).read(address)
     }
 }
 
