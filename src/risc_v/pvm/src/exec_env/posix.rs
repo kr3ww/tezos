@@ -152,8 +152,9 @@ mod tests {
             .setup_boot(&program, None, Mode::Machine)
             .unwrap();
 
-        // 3 instructions is enough
-        let steps = state.step_many(usize::MAX);
+        // 3 instructions is enough, but we want to uncover other types of
+        // failures so we set the maximum a little higher
+        let steps = state.step_many(1000);
         assert_eq!(steps, 3);
 
         // After calling exit, the EE should indicate the right exit code
