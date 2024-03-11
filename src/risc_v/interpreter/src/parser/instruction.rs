@@ -437,7 +437,7 @@ impl fmt::Display for Instr {
             Csrrci(args) => csri_instr!(f, "csrrci", args),
 
             // Zifencei instructions
-            FenceI(args) => i_instr!(f, "fence.i", args),
+            FenceI(args) => write!(f, "fence.i"),
 
             // Privileged instructions
             Mret => write!(f, "mret"),
