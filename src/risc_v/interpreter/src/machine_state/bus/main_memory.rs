@@ -70,6 +70,11 @@ impl<const BYTES: usize> backend::Layout for Sizes<BYTES> {
         let data = backend.allocate_dyn_region(placed);
         MainMemory { data }
     }
+
+    fn allocate_ro<M: backend::Manager>(backend: &M, placed: Self::Placed) -> Self::Allocated<M> {
+        let data = backend.allocate_dyn_region_ro(placed);
+        MainMemory { data }
+    }
 }
 
 /// Main memory state for the given layout
