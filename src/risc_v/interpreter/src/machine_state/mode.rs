@@ -112,7 +112,7 @@ mod tests {
             let offset = {
                 let loc = ModeLayout::placed().into_location();
                 let offset = loc.offset();
-                let mut inst = ModeCell::bind(backend.allocate(loc));
+                let mut inst = ModeCell::bind(backend.allocate_mut(loc));
 
                 inst.write(first_value);
                 assert_eq!(inst.read(), first_value);
