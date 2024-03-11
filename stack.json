@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "f944ac93f6b43ec83292523c5bea556e06ca05bf",
-  "head": "329462b4f4818088a1b8566d13be06fbabb78807",
-  "applied": [
-    "riscv-alloc-ro"
-  ],
+  "prev": "46697ce4f29084bbf8eba9a2be895ff54495bb91",
+  "head": "f015127af7c7319631fa6038d30e1d69c98daeaf",
+  "applied": [],
   "unapplied": [
+    "riscv-alloc-ro",
     "riscv-backend-wip-mut",
     "eth-bip-ticks-lower",
     "eth-firehose-init",
