@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2023 TriliTech <contact@trili.tech>
 //
 // SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: 2023 TriliTech <contact@trili.tech>
-//
-// SPDX-License-Identifier: MIT
 
 //! Additional resources on device trees:
 //!   - https://elinux.org/Device_Tree_Usage
