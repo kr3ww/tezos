@@ -167,7 +167,7 @@ where
         }
     }
 
-    log!(host, Info, "Going to run an Ethereum transaction\n  - from address: {}\n  - to address: {:?}", caller, address);
+    log!(host, Info, "Going to run an Ethereum transaction\n  - from address: {}\n  - to address: {:?}\n  - value {:?}", caller, address, value);
 
     let mut handler = handler::EvmHandler::<'_, Host>::new(
         host,

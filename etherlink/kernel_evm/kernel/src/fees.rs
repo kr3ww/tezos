@@ -87,24 +87,43 @@ impl FeeUpdates {
         block_fees: &BlockFees,
         execution_gas_used: U256,
     ) -> Self {
-        let execution_gas_fees = execution_gas_used * block_fees.base_fee_per_gas();
         let da_fee = da_fee(block_fees.da_fee_per_byte(), &tx.data, &tx.access_list);
+
+        Self::of_tx(block_fees, execution_gas_used, da_fee)
+    }
+
+    pub fn for_delayed_tx(
+        block_fees: &BlockFees,
+        execution_gas_used: U256,
+    ) -> Self {
+        let da_fee = U256::zero();
+
+        Self::of_tx(block_fees, execution_gas_used, da_fee)
+    }
+
+    fn of_tx(
+        block_fees: &BlockFees,
+        execution_gas_used: U256,
+        da_fee: U256,
+    ) -> Self {
+        let execution_gas_fees = execution_gas_used * block_fees.base_fee_per_gas();
 
         let initial_added_fees = da_fee;
         let initial_total_fees = initial_added_fees + execution_gas_fees;
 
         // first, we find the price of gas (with all fees), for the given gas used
-        let mut gas_price = cdiv(initial_added_fees, execution_gas_used)
-            .saturating_add(block_fees.base_fee_per_gas());
+        let gas_price = block_fees.base_fee_per_gas(); // cdiv(initial_added_fees, execution_gas_used)
+            // .saturating_add(block_fees.base_fee_per_gas());
 
-        let gas_used = if gas_price > tx.max_fee_per_gas {
+        // let gas_used = if gas_price > tx.max_fee_per_gas {
             // We can't charge more than `max_fee_per_gas`, so bump the gas limit too.
             // added_gas = initial_total_fee / mgp - execution_gas
-            gas_price = tx.max_fee_per_gas;
-            cdiv(initial_total_fees, gas_price)
-        } else {
-            execution_gas_used
-        };
+            // gas_price = tx.max_fee_per_gas;
+            // cdiv(initial_total_fees, gas_price)
+        // } else {
+            // execution_gas_used
+        // };
+        let gas_used = cdiv(initial_total_fees, gas_price);
 
         let total_fees = gas_price * gas_used;
 
@@ -197,7 +216,12 @@ pub fn simulation_add_gas_for_fees(
 pub fn tx_execution_gas_limit(
     tx: &EthereumTransactionCommon,
     fees: &BlockFees,
+    delayed: bool,
 ) -> Result<u64, EthereumError> {
+    if delayed {
+        return Ok(tx.gas_limit_with_fees());
+    }
+
     let gas_for_fees = gas_for_fees(
         fees.da_fee_per_byte(),
         tx.max_fee_per_gas,
@@ -273,9 +297,9 @@ mod tests {
             da_fee in any::<u64>().prop_map(U256::from),
             data in any::<Vec<u8>>(),
             execution_gas_used in (1_u64..).prop_map(U256::from),
-            (max_fee_per_gas, base_fee_per_gas) in (1_u64.., 1_u64..)
-                .prop_map(|(a, b)| if a > b {(a, b)} else {(b, a)})
-                .prop_map(|(a, b)| (a.into(), b.into())),
+            (max_fee_per_gas, base_fee_per_gas) in [1_u64.., 1_u64..]
+                .prop_map(|mut prices| {prices.sort(); prices} )
+                .prop_map(|[a, b]| (a.into(), b.into())),
         ) {
             // Arrange
             let data_size = data.len();
