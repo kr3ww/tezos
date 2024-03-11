@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "490555ff8535a5b75a05e0169f8bc4c0ca18256e",
-  "head": "988d2d430090e3a66fe7d04ec74596008cbbb18b",
+  "prev": "92c5f9b64ad9053c253ec298627cd180a0141d46",
+  "head": "0960654f04e824e7c696219dd0ad2485776ab8f4",
   "applied": [
     "eth-block-min"
   ],
@@ -33,7 +33,7 @@
       "oid": "85be0953fc9ef63cebe4c4294062c8865528c131"
     },
     "eth-block-min": {
-      "oid": "988d2d430090e3a66fe7d04ec74596008cbbb18b"
+      "oid": "0960654f04e824e7c696219dd0ad2485776ab8f4"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
