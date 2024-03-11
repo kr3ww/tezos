@@ -16,5 +16,11 @@ where
 {
     /// Execute a `fence.i` instruction.
     #[inline(always)]
-    pub fn run_fencei(&mut self, _imm: i64, _rs1: XRegister, _rd: XRegister) {}
+    pub fn run_fencei(&mut self, _imm: i64, _rs1: XRegister, _rd: XRegister) {
+        // By default RISC-V does not guarantee that instructions written to
+        // memory are seen by the Hart. The Hart will cache instruction
+        // memory and therefore won't bother re-reading the cache from memory
+        // until `fence.i` is called.
+        // Because we have no instruction cache yet, this operation is a no-op.
+    }
 }
