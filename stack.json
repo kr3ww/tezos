@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "d04a95a8bbb268e2d35f0b1b666166261dd46142",
-  "head": "f87701d7b31bb506b27a2f7663a8fe9471c84172",
+  "prev": "4a9cd782626f6db7e0f3e29375097dc9003c7826",
+  "head": "9f1cd01921cbef9009216054898441fe9819c117",
   "applied": [
-    "eth-block-min"
+    "eth-block-min",
+    "eth-const-da-in-gas"
   ],
   "unapplied": [
-    "eth-const-da-in-gas",
     "eth-bip-ticks-lower",
     "riscv-alloc-ro",
     "riscv-backend-wip-mut",
@@ -39,7 +39,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-const-da-in-gas": {
-      "oid": "2b41c40ad3f8cda16ba4085cf8ccd7d46f55a3e5"
+      "oid": "9f1cd01921cbef9009216054898441fe9819c117"
     },
     "eth-firehose-cleanup": {
       "oid": "f36b5b169cf081a67d2027428adde4ca39dad72b"
