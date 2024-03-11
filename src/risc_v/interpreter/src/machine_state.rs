@@ -430,7 +430,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         while steps_done < max && should_continue(self) {
             match self.step() {
                 Ok(_) => {
-                    eprintln!("> step {steps_done} @ {:x}", self.hart.pc.read());
+                    // eprintln!("> step {steps_done} @ {:x}", self.hart.pc.read());
                 }
 
                 Err(e) => {
