@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "cbfd9878e8b5dab1acec6d8f952652cde62dfbee",
-  "head": "f40db17bf4d8e04a4ab6dfde4436432b5b44e4e9",
+  "prev": "eed99f4d03a8c5de51a6d09e2d75832da51ae9f0",
+  "head": "50a21080f8f9083ec4296306f95264b586be3c07",
   "applied": [
-    "dup-syms",
-    "fdt",
     "expose-backend-test",
     "fencei",
     "req-exc"
@@ -18,23 +16,17 @@
     "code-gen": {
       "oid": "34aba3ca40bcd30f26e181206b4752766c279440"
     },
-    "dup-syms": {
-      "oid": "70d3604b467bb2ec5aa8baa96a4e4a4d939ef433"
-    },
     "expose-backend-test": {
-      "oid": "83d8286fb70ecc270ff1344d644474f808a97b36"
-    },
-    "fdt": {
-      "oid": "c6777585c5ef5028fd299239074e6374a9717b9a"
+      "oid": "d6dd27e0cd2b116ec79015f2e8ffd815e4d3041e"
     },
     "fencei": {
-      "oid": "e18071753cccf530f4a1c28c0a0bacbc0ef441be"
+      "oid": "46d222fc8e0afde896e80fa7800c160c58ffa633"
     },
     "jstz-demo": {
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
     },
     "req-exc": {
-      "oid": "f40db17bf4d8e04a4ab6dfde4436432b5b44e4e9"
+      "oid": "50a21080f8f9083ec4296306f95264b586be3c07"
     }
   }
 }

@@ -1,6 +1,0 @@
-Bottom: 0915784acb8207f7da3459b8f119e1983cc853a2
-Top:    0915784acb8207f7da3459b8f119e1983cc853a2
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-11 18:53:29 +0000
-
-Fix duplicate symbols when building on Mac
