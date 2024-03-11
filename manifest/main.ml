@@ -944,6 +944,7 @@ let octez_risc_v_pvm =
       [
         S "rule";
         [S "target"; S "armerge"];
+        [S "enabled_if"; of_atom_list ["="; "%{system}"; "macosx"]];
         [
           S "action";
           [

@@ -37,6 +37,7 @@
  helpers/bin
  (rule
   (target armerge)
+  (enabled_if (= %{system} macosx))
   (action
    (chdir
     ../..
