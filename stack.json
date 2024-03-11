@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "da6ed202647f6bc85442277926bd3d907f8941c4",
-  "head": "58faa0299b2f7c4b73de531307df90a042d0ec37",
+  "prev": "c126d3cb200446f7d3f548a93ede8416826b803d",
+  "head": "096ea4153dfd81e9f834128448b0fec4e5a0e4fa",
   "applied": [
     "fencei",
-    "req-exc",
-    "refresh-temp"
+    "req-exc"
   ],
   "unapplied": [
     "more-tests",
@@ -26,11 +25,8 @@
     "more-tests": {
       "oid": "f1e06cd345db88b91222fca2375c03d9ddab2999"
     },
-    "refresh-temp": {
-      "oid": "58faa0299b2f7c4b73de531307df90a042d0ec37"
-    },
     "req-exc": {
-      "oid": "a0327d67e0fcc411704e532323baa649e8911ac1"
+      "oid": "096ea4153dfd81e9f834128448b0fec4e5a0e4fa"
     }
   }
 }

@@ -1,6 +1,6 @@
 Bottom: 0e1dc21e234b1fe36f93da2a1135e66c681f5bda
-Top:    46ceaa8e4d7fa4e7bd97cdd194c259e803319218
+Top:    bc08db88bd7ae9014f92fd7534be1cf581eb56e4
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-11 19:09:32 +0000
+Date:   2024-03-11 19:12:02 +0000
 
 RISC-V: Handle requested exceptions
