@@ -46,7 +46,6 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
           Slot_manager.add_commitment slot_store slot cryptobox
           |> Errors.to_tzresult
         in
-        (* TODO: don't compute the shards that we already have *)
         let* (_ : unit option) =
           Slot_manager.add_commitment_shards
             ~shards_proofs_precomputation
