@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "f67e9ea4ff4a2e973eb5125b937b8d8e743d6012",
-  "head": "895ad4fa961390c1b9ad57d046260fb6072850ca",
+  "prev": "3972d14e51dbb286dcfff62b7f01f6b9897c2b01",
+  "head": "a3f4bfe00fcdf8bf87a45c7dabbbc7dad0057424",
   "applied": [
     "dup-syms",
     "fdt",
     "expose-backend-test",
-    "fencei"
+    "fencei",
+    "req-exc"
   ],
   "unapplied": [
-    "req-exc",
     "wip",
     "code-gen",
     "jstz-demo"
