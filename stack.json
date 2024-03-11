@@ -1,12 +1,13 @@
 {
   "version": 5,
-  "prev": "11adc9e84bbb5041bbb9f5ba091a44c638cb3c96",
-  "head": "f6c11e80fdd847a33feb6d5897a904378e2f06c5",
-  "applied": [],
+  "prev": "edd079f6c431811945374f837d64901ff092f9c6",
+  "head": "85be0953fc9ef63cebe4c4294062c8865528c131",
+  "applied": [
+    "eth-bip-ticks-lower"
+  ],
   "unapplied": [
     "riscv-alloc-ro",
     "riscv-backend-wip-mut",
-    "eth-bip-ticks-lower",
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
@@ -27,7 +28,7 @@
   "hidden": [],
   "patches": {
     "eth-bip-ticks-lower": {
-      "oid": "e199d1db7cfeccd70301c088545b3a23708e92d9"
+      "oid": "85be0953fc9ef63cebe4c4294062c8865528c131"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
