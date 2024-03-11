@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "f42a8273c662e097096461d43ef1b9abb09647f0",
-  "head": "2ebefd1dd1b4b1e28f8cb38de2ac3e2b989c9ab4",
+  "prev": "919a733c3090de5c4fea625e7ab3c2966cf2561b",
+  "head": "0b5a73fd9534d848853e8e7f93a37cf2c1a7c079",
   "applied": [
     "eth-block-min",
-    "eth-const-da-in-gas",
-    "refresh-temp"
+    "eth-const-da-in-gas"
   ],
   "unapplied": [
     "eth-bip-ticks-lower",
@@ -40,7 +39,7 @@
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-const-da-in-gas": {
-      "oid": "9f1cd01921cbef9009216054898441fe9819c117"
+      "oid": "0b5a73fd9534d848853e8e7f93a37cf2c1a7c079"
     },
     "eth-firehose-cleanup": {
       "oid": "f36b5b169cf081a67d2027428adde4ca39dad72b"
@@ -74,9 +73,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "2ebefd1dd1b4b1e28f8cb38de2ac3e2b989c9ab4"
     },
     "riscv-alloc-ro": {
       "oid": "329462b4f4818088a1b8566d13be06fbabb78807"
