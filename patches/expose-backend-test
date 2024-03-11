@@ -1,6 +1,0 @@
-Bottom: 80a5778689a83ceb910b696846f60783b525fd48
-Top:    80a5778689a83ceb910b696846f60783b525fd48
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-11 19:09:31 +0000
-
-RISC-V: Expose backend test macro
