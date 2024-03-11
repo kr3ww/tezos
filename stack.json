@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "f2061f308bf729fbaa5b4e59e58ba47eb6b3d86a",
-  "head": "2ae98229c23a08f3d6a303bbdea7808a1efc3706",
+  "prev": "d75a39451afe6e7793c2bc06e8808c134137b1bf",
+  "head": "e27cacf336e1036dccb41bbe33dfe959fa0061b1",
   "applied": [
-    "dup-syms"
+    "dup-syms",
+    "fdt"
   ],
   "unapplied": [
-    "fdt",
     "mem-align",
     "expose-backend-test",
     "req-exc",
@@ -25,7 +25,7 @@
       "oid": "000a5686b75b669e55408a8c73c6cda49eb2c901"
     },
     "fdt": {
-      "oid": "b208d8769f9ee353a3b9e78da0789d2d1603e472"
+      "oid": "e27cacf336e1036dccb41bbe33dfe959fa0061b1"
     },
     "jstz-demo": {
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
