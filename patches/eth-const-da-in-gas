@@ -1,0 +1,10 @@
+Bottom: b33691e5fda52ea4c5141c53ff33d55e32553fa2
+Top:    b33691e5fda52ea4c5141c53ff33d55e32553fa2
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-03-11 13:59:17 +0000
+
+Kernel/EVM: charge da fee at minimum_base_fee_per_gas
+
+Currently, the da fee is a constant charge in XTZ (at a particular gas price). This has the side effect that a higher gas price results in a lower gas usage.
+
+Instead, we charge da fee at the minimum base fee per gas always - which makes it consume a known amount of gas for a particular data size. This results in better consistency across the board.
