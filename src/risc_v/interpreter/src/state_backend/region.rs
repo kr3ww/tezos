@@ -155,6 +155,46 @@ impl<E: Elem, T: Region<Elem = E>> Region for &mut T {
     }
 }
 
+impl<E: Elem, T: Region<Elem = E>> Region for &T {
+    type Elem = E;
+
+    const LEN: usize = T::LEN;
+
+    #[inline(always)]
+    fn read(&self, index: usize) -> E {
+        (self as &T).read(index)
+    }
+
+    #[inline(always)]
+    fn read_all(&self) -> Vec<E> {
+        (self as &T).read_all()
+    }
+
+    #[inline(always)]
+    fn read_some(&self, offset: usize, buffer: &mut [E]) {
+        (self as &T).read_some(offset, buffer)
+    }
+
+    #[inline(always)]
+    fn write(&mut self, index: usize, value: E) {
+        unimplemented!()
+    }
+
+    #[inline(always)]
+    fn write_all(&mut self, value: &[E]) {
+        unimplemented!()
+    }
+
+    #[inline(always)]
+    fn write_some(&mut self, index: usize, buffer: &[E]) {
+        unimplemented!()
+    }
+
+    fn replace(&mut self, index: usize, value: E) -> E {
+        unimplemented!()
+    }
+}
+
 /// Convenience wrapper for [`Manager::Region<E, 1>`]
 #[repr(transparent)]
 pub struct Cell<E: Elem, M: Manager + ?Sized> {
@@ -248,6 +288,22 @@ impl<T: DynRegion> DynRegion for &mut T {
 
     fn write_all<E: Elem>(&mut self, address: usize, values: &[E]) {
         (self as &mut T).write_all(address, values)
+    }
+}
+
+impl<T: DynRegion> DynRegion for &T {
+    const LEN: usize = T::LEN;
+
+    fn read<E: Elem>(&self, address: usize) -> E {
+        (self as &T).read(address)
+    }
+
+    fn write<E: Elem>(&mut self, address: usize, value: E) {
+        unimplemented!()
+    }
+
+    fn write_all<E: Elem>(&mut self, address: usize, values: &[E]) {
+        unimplemented!()
     }
 }
 
