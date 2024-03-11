@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "68a99e211810d0b4a38ffd2d5d53fe85bb85d441",
-  "head": "895ad4fa961390c1b9ad57d046260fb6072850ca",
+  "prev": "65f48ccbaea5ae7ae3add3c5c03fed02072f6fe5",
+  "head": "a3f4bfe00fcdf8bf87a45c7dabbbc7dad0057424",
   "applied": [
     "dup-syms",
     "fdt",
     "expose-backend-test",
-    "fencei"
+    "fencei",
+    "req-exc"
   ],
   "unapplied": [
-    "req-exc",
     "code-gen",
     "jstz-demo"
   ],
@@ -34,7 +34,7 @@
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
     },
     "req-exc": {
-      "oid": "49f14d208910a869c5abae141d1180ae71076325"
+      "oid": "a3f4bfe00fcdf8bf87a45c7dabbbc7dad0057424"
     }
   }
 }
