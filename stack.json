@@ -1,9 +1,9 @@
 {
   "version": 5,
-  "prev": "4a23d02e059f418a83216b499598612741a0b2ca",
+  "prev": "35e61061e34139202c0b1f5dc030c22d03c0a72b",
   "head": "3f393057428bcf9d95dfe7a866c3917f8f5ae80e",
   "applied": [
-    "riscv-backend-manager-scope-mutability"
+    "riscv-backend-wip-mut"
   ],
   "unapplied": [
     "eth-bip-ticks-lower",
@@ -65,7 +65,7 @@
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
-    "riscv-backend-manager-scope-mutability": {
+    "riscv-backend-wip-mut": {
       "oid": "3f393057428bcf9d95dfe7a866c3917f8f5ae80e"
     },
     "sdk-mock-debug": {
