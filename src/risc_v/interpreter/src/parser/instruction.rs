@@ -140,7 +140,7 @@ pub enum Instr {
     Csrrci(CsriArgs),
 
     // Zifencei instructions
-    FenceI(ITypeArgs),
+    FenceI,
 
     // Privileged instructions
     Mret,
@@ -217,7 +217,7 @@ impl Instr {
             | Csrrwi(_)
             | Csrrsi(_)
             | Csrrci(_)
-            | FenceI(_)
+            | FenceI
             | Mret
             | Sret
             | Mnret
@@ -437,7 +437,7 @@ impl fmt::Display for Instr {
             Csrrci(args) => csri_instr!(f, "csrrci", args),
 
             // Zifencei instructions
-            FenceI(_args) => write!(f, "fence.i"),
+            FenceI => write!(f, "fence.i"),
 
             // Privileged instructions
             Mret => write!(f, "mret"),

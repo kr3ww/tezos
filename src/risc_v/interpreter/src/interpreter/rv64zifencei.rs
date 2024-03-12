@@ -5,7 +5,7 @@
 //! Implementation of Zifencei extension for RISC-V
 
 use crate::{
-    machine_state::{bus::main_memory, registers::XRegister, MachineState},
+    machine_state::{bus::main_memory, MachineState},
     state_backend,
 };
 
@@ -16,7 +16,7 @@ where
 {
     /// Execute a `fence.i` instruction.
     #[inline(always)]
-    pub fn run_fencei(&mut self, _imm: i64, _rs1: XRegister, _rd: XRegister) {
+    pub fn run_fencei(&mut self) {
         // By default RISC-V does not guarantee that instructions written to
         // memory are seen by the Hart. The Hart will cache instruction
         // memory and therefore won't bother re-reading the cache from memory

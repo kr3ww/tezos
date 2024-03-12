@@ -262,7 +262,10 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             Instr::Csrrci(args) => run_csr_imm_instr!(self, instr, args, run_csrrci),
 
             // Zifencei instructions
-            Instr::FenceI(args) => run_i_type_instr_ms!(self, instr, args, run_fencei),
+            Instr::FenceI => {
+                self.run_fencei();
+                Ok(Add(instr.width()))
+            }
 
             // Privileged instructions
             Instr::Mret => run_xret_instr!(self, run_mret),
