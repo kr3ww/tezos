@@ -1,6 +1,6 @@
-Bottom: 314d6a4119b7699b6a1bbc91d48ed94d3f2abefc
-Top:    794e4701e43da4a4c50e38bcccf4e53e4cb8d049
+Bottom: c373ef5a1571be053080825d23ef5346b88026d7
+Top:    c373ef5a1571be053080825d23ef5346b88026d7
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-12 14:12:30 +0000
+Date:   2024-03-12 14:12:37 +0000
 
 Kernels: Limit toolchain discovery to relevant directories
