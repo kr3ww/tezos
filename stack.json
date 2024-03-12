@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "3b3dc5d01578ea06b5cafbce69fdbfa85d643214",
-  "head": "c5dec156ed406a2a65a738b2587e3da112cfc27c",
+  "prev": "76cd88ae93e0a32d101ba68cb5a070aa596c8907",
+  "head": "5615aab322f912acbc4a4b410f87f2c02e9f2916",
   "applied": [
     "nix-fix",
-    "fencei",
     "req-exc",
     "more-tests",
     "rv64a"
@@ -18,23 +17,20 @@
     "code-gen": {
       "oid": "34aba3ca40bcd30f26e181206b4752766c279440"
     },
-    "fencei": {
-      "oid": "4884d211476bb7c7f17d7c9033faf8000719b27f"
-    },
     "jstz-demo": {
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
     },
     "more-tests": {
-      "oid": "278785960b57861dab55c47dbcb8cf4dd6332f1c"
+      "oid": "c4c531749fda822a1c22303d8a7fed8dc79381b2"
     },
     "nix-fix": {
       "oid": "49c136a4a858ff40bdfc228e7c08eb31834c2086"
     },
     "req-exc": {
-      "oid": "3cafe9407ac0e8cae5591bbc6e464fd39a61d70b"
+      "oid": "358bcac0247c7d92eabe117109b2673a297917f2"
     },
     "rv64a": {
-      "oid": "c5dec156ed406a2a65a738b2587e3da112cfc27c"
+      "oid": "5615aab322f912acbc4a4b410f87f2c02e9f2916"
     }
   }
 }
