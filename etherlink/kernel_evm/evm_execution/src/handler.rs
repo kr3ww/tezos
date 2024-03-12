@@ -9,13 +9,12 @@
 //! to storage, account balances, block constants, _and transaction state_.
 
 use crate::access_record::AccessRecord;
-use crate::account_storage::{
-    account_path, AccountStorageError, EthereumAccount, EthereumAccountStorage,
-    CODE_HASH_DEFAULT,
-};
 use crate::storage::blocks::get_block_hash;
 use crate::tick_model_opcodes;
 use crate::transaction::TransactionContext;
+use crate::world_state::{
+    account_path, EthereumAccount, WorldState, WorldStateError, CODE_HASH_DEFAULT,
+};
 use crate::EthereumError;
 use crate::PrecompileSet;
 use alloc::borrow::Cow;
@@ -115,7 +114,7 @@ type CreateOutcome = (ExitReason, Option<H160>, Vec<u8>);
 /// called by SputnikVM.
 fn ethereum_error_to_exit_reason(exit_reason: &EthereumError) -> ExitReason {
     match exit_reason {
-        EthereumError::EthereumAccountError(AccountStorageError::NonceOverflow) => {
+        EthereumError::EthereumAccountError(WorldStateError::NonceOverflow) => {
             ExitReason::Error(ExitError::MaxNonce)
         }
         _ => ExitReason::Fatal(ExitFatal::Other(Cow::from(format!("{:?}", exit_reason)))),
@@ -296,7 +295,7 @@ pub struct EvmHandler<'a, Host: Runtime> {
     /// The host
     host: &'a mut Host,
     /// The ethereum accounts storage
-    evm_account_storage: &'a mut EthereumAccountStorage,
+    evm_world_state: &'a mut WorldState,
     /// The original caller initiating the toplevel transaction
     origin: H160,
     /// The constants for the current block
@@ -325,7 +324,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         host: &'a mut Host,
-        evm_account_storage: &'a mut EthereumAccountStorage,
+        evm_world_state: &'a mut WorldState,
         origin: H160,
         block: &'a BlockConstants,
         config: &'a Config,
@@ -336,7 +335,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     ) -> Self {
         Self {
             host,
-            evm_account_storage,
+            evm_world_state,
             origin,
             block,
             config,
@@ -689,10 +688,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         }
     }
 
-    fn create_address(
-        &mut self,
-        scheme: CreateScheme,
-    ) -> Result<H160, AccountStorageError> {
+    fn create_address(&mut self, scheme: CreateScheme) -> Result<H160, WorldStateError> {
         match scheme {
             CreateScheme::Create2 {
                 caller,
@@ -773,7 +769,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     // It's just the number of transaction minus the initial one
     // NB: Different from `stack_depth` in `src/kernel_sdk/storage/src/storage.rs`
     fn stack_depth(&self) -> usize {
-        let number_of_tx_layer = self.evm_account_storage.stack_depth();
+        let number_of_tx_layer = self.evm_world_state.stack_depth();
         number_of_tx_layer.checked_sub(1).unwrap_or_default()
     }
 
@@ -1174,10 +1170,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         &self,
         address: H160,
     ) -> Result<EthereumAccount, EthereumError> {
-        self.evm_account_storage
+        self.evm_world_state
             .get_or_create(
                 self.host,
-                &account_path(&address).map_err(AccountStorageError::from)?,
+                &account_path(&address).map_err(WorldStateError::from)?,
             )
             .map_err(EthereumError::from)
     }
@@ -1191,7 +1187,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         // error handling in all those functions (and those we'll write in the future), we
         // do the error handling here.
         if let Ok(path) = account_path(&address) {
-            self.evm_account_storage.get(self.host, &path)
+            self.evm_world_state.get(self.host, &path)
         } else {
             log!(
                 self.host,
@@ -1210,7 +1206,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         // account path. At this point we are being called from SputnikVM and
         // it does not allow for this to fail, so we just return None.
         if let Ok(path) = account_path(&address) {
-            self.evm_account_storage.get_original(self.host, &path)
+            self.evm_world_state.get_original(self.host, &path)
         } else {
             log!(
                 self.host,
@@ -1224,8 +1220,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     pub fn increment_nonce(&mut self, address: H160) -> Result<(), EthereumError> {
         match account_path(&address) {
             Ok(path) => {
-                let mut account =
-                    self.evm_account_storage.get_or_create(self.host, &path)?;
+                let mut account = self.evm_world_state.get_or_create(self.host, &path)?;
                 account
                     .increment_nonce(self.host)
                     .map_err(EthereumError::from)
@@ -1237,7 +1232,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     "Failed to increment nonce for account {:?}",
                     address
                 );
-                Err(EthereumError::from(AccountStorageError::from(err)))
+                Err(EthereumError::from(WorldStateError::from(err)))
             }
         }
     }
@@ -1245,8 +1240,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     pub fn decrement_nonce(&mut self, address: H160) -> Result<(), EthereumError> {
         match account_path(&address) {
             Ok(path) => {
-                let mut account =
-                    self.evm_account_storage.get_or_create(self.host, &path)?;
+                let mut account = self.evm_world_state.get_or_create(self.host, &path)?;
                 account
                     .decrement_nonce(self.host)
                     .map_err(EthereumError::from)
@@ -1258,7 +1252,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     "Failed to decrement nonce for account {:?}",
                     address
                 );
-                Err(EthereumError::from(AccountStorageError::from(err)))
+                Err(EthereumError::from(WorldStateError::from(err)))
             }
         }
     }
@@ -1273,16 +1267,16 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             .map_err(EthereumError::from)
     }
 
-    fn get_nonce(&self, address: H160) -> Result<u64, AccountStorageError> {
+    fn get_nonce(&self, address: H160) -> Result<u64, WorldStateError> {
         self.get_account(address)?
             .map(|account| account.nonce(self.host))
             .unwrap_or(Ok(0))
     }
 
-    fn reset_balance(&mut self, address: H160) -> Result<(), AccountStorageError> {
+    fn reset_balance(&mut self, address: H160) -> Result<(), WorldStateError> {
         match self.get_account(address)? {
             Some(mut account) => account.set_balance(self.host, U256::zero()),
-            None => Err(AccountStorageError::StorageError(
+            None => Err(WorldStateError::StorageError(
                 StorageError::InvalidAccountsPath,
             )),
         }
@@ -1294,10 +1288,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     fn delete_contract(&mut self, address: H160) -> Result<(), EthereumError> {
         log!(self.host, Debug, "Deleting contract at {:?}", address);
 
-        self.evm_account_storage
+        self.evm_world_state
             .delete(
                 self.host,
-                &account_path(&address).map_err(AccountStorageError::from)?,
+                &account_path(&address).map_err(WorldStateError::from)?,
             )
             .map_err(EthereumError::from)
     }
@@ -1317,7 +1311,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         is_static: bool,
         gas_limit: Option<u64>,
     ) -> Result<(), EthereumError> {
-        let number_of_tx_layer = self.evm_account_storage.stack_depth();
+        let number_of_tx_layer = self.evm_world_state.stack_depth();
         log!(self.host, Debug, "Begin initial transaction");
 
         if number_of_tx_layer > 0 {
@@ -1342,7 +1336,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             AccessRecord::new(),
         ));
 
-        self.evm_account_storage
+        self.evm_world_state
             .begin_transaction(self.host)
             .map_err(EthereumError::from)
     }
@@ -1358,7 +1352,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         result: Vec<u8>,
         reason: ExitReason,
     ) -> Result<ExecutionOutcome, EthereumError> {
-        let number_of_tx_layer = self.evm_account_storage.stack_depth();
+        let number_of_tx_layer = self.evm_world_state.stack_depth();
         log!(self.host, Debug, "Committing initial transaction");
 
         if number_of_tx_layer != 1 {
@@ -1397,7 +1391,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 }
             }
 
-            self.evm_account_storage
+            self.evm_world_state
                 .commit_transaction(self.host)
                 .map_err(EthereumError::from)?;
 
@@ -1428,7 +1422,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         result: Option<Vec<u8>>,
         reason: ExtendedExitReason,
     ) -> Result<ExecutionOutcome, EthereumError> {
-        let number_of_tx_layer = self.evm_account_storage.stack_depth();
+        let number_of_tx_layer = self.evm_world_state.stack_depth();
         log!(self.host, Debug, "Rolling back the initial transaction");
 
         if number_of_tx_layer != 1 {
@@ -1455,7 +1449,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
         let gas_used = self.gas_used();
 
-        self.evm_account_storage
+        self.evm_world_state
             .rollback_transaction(self.host)
             .map_err(EthereumError::from)?;
 
@@ -1561,7 +1555,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         is_static: bool,
         gas_limit: Option<u64>,
     ) -> Result<(), EthereumError> {
-        let number_of_tx_layer = self.evm_account_storage.stack_depth();
+        let number_of_tx_layer = self.evm_world_state.stack_depth();
         log!(
             self.host,
             Debug,
@@ -1587,14 +1581,14 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             accessed_storage_keys,
         ));
 
-        self.evm_account_storage
+        self.evm_world_state
             .begin_transaction(self.host)
             .map_err(EthereumError::from)
     }
 
     /// Commit an intermediate transaction
     fn commit_inter_transaction(&mut self) -> Result<(), EthereumError> {
-        let number_of_tx_layer = self.evm_account_storage.stack_depth();
+        let number_of_tx_layer = self.evm_world_state.stack_depth();
 
         if number_of_tx_layer < 2 {
             return Err(EthereumError::InconsistentTransactionStack(
@@ -1613,7 +1607,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
         let gas_remaining = self.gas_remaining();
 
-        self.evm_account_storage
+        self.evm_world_state
             .commit_transaction(self.host)
             .map_err(EthereumError::from)?;
 
@@ -1656,7 +1650,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         &mut self,
         refund_gas: bool,
     ) -> Result<(), EthereumError> {
-        let number_of_tx_layer = self.evm_account_storage.stack_depth();
+        let number_of_tx_layer = self.evm_world_state.stack_depth();
 
         if number_of_tx_layer < 2 {
             return Err(EthereumError::InconsistentTransactionStack(
@@ -1681,7 +1675,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             let _ = self.transaction_data.pop();
         }
 
-        self.evm_account_storage
+        self.evm_world_state
             .rollback_transaction(self.host)
             .map_err(EthereumError::from)
     }
@@ -2332,8 +2326,8 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::account_storage::init_account_storage;
     use crate::precompiles;
+    use crate::world_state::init_world_state;
     use evm::Config;
     use primitive_types::{H160, H256};
     use std::cmp::Ordering;
@@ -2407,7 +2401,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
 
         let gas_price = U256::from(21000);
@@ -2424,7 +2418,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -2449,7 +2443,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller: H160 =
             H160::from_str("9bbfed6889322e016e0a02ee459d306fc19545d8").unwrap();
@@ -2458,7 +2452,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -2490,7 +2484,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
 
         let gas_price = U256::from(21000);
@@ -2500,7 +2494,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -2535,7 +2529,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(28349_u64);
 
@@ -2546,7 +2540,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             origin,
             &block,
             &config,
@@ -2599,7 +2593,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(28349_u64);
 
@@ -2607,7 +2601,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -2692,7 +2686,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(2340);
 
@@ -2700,7 +2694,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -2786,7 +2780,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(8213);
 
@@ -2794,7 +2788,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -2878,7 +2872,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(444);
 
@@ -2886,7 +2880,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -2949,7 +2943,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(117);
 
@@ -2957,7 +2951,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3005,7 +2999,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(117);
 
@@ -3013,7 +3007,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3070,7 +3064,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(118);
 
@@ -3078,7 +3072,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3132,7 +3126,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -3140,7 +3134,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3193,7 +3187,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -3201,7 +3195,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3263,7 +3257,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -3271,7 +3265,7 @@ mod test {
 
         let handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3290,7 +3284,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::london();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -3298,7 +3292,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3350,7 +3344,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -3358,7 +3352,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3401,7 +3395,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -3409,7 +3403,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3468,7 +3462,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
 
         let config = Config::shanghai();
 
@@ -3495,7 +3489,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3536,14 +3530,14 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3578,7 +3572,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -3586,7 +3580,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3653,7 +3647,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -3661,7 +3655,7 @@ mod test {
 
         let handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3681,7 +3675,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
@@ -3690,7 +3684,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3724,7 +3718,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -3732,7 +3726,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3806,7 +3800,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -3814,7 +3808,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3905,7 +3899,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
 
         let caller = H160::from_str("095e7baea6a6c7c4c2dfeb977efac326af552d87").unwrap();
@@ -3914,7 +3908,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -3970,7 +3964,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
 
         let gas_price = U256::from(21000);
@@ -3979,7 +3973,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -4043,13 +4037,13 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
         let mut handler = EvmHandler::new(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -4101,7 +4095,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -4109,7 +4103,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -4188,7 +4182,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
@@ -4196,7 +4190,7 @@ mod test {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -4227,14 +4221,14 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
@@ -4268,13 +4262,13 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let config = Config::shanghai();
         let caller = H160::from_low_u64_be(523_u64);
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,

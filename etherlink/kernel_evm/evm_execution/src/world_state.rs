@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2022-2023 TriliTech <contact@trili.tech>
-// SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
+// SPDX-FileCopyrightText: 2023-2024 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
 
-//! Ethereum account state and storage
+//! Ethereum World State
 
 use const_decoder::Decoder;
 use host::path::{concat, OwnedPath, Path, RefPath};
@@ -21,7 +21,7 @@ pub const WORD_SIZE: usize = 32_usize;
 /// All errors that may happen as result of using the Ethereum account
 /// interface.
 #[derive(Error, Eq, PartialEq, Clone, Debug)]
-pub enum AccountStorageError {
+pub enum WorldStateError {
     /// Some error happened while using durable storage, either from an invalid
     /// path or a runtime error.
     #[error("Durable storage error: {0:?}")]
@@ -40,21 +40,21 @@ pub enum AccountStorageError {
     NonceOverflow,
 }
 
-impl From<tezos_smart_rollup_storage::StorageError> for AccountStorageError {
+impl From<tezos_smart_rollup_storage::StorageError> for WorldStateError {
     fn from(error: tezos_smart_rollup_storage::StorageError) -> Self {
-        AccountStorageError::StorageError(error)
+        WorldStateError::StorageError(error)
     }
 }
 
-impl From<host::path::PathError> for AccountStorageError {
+impl From<host::path::PathError> for WorldStateError {
     fn from(error: host::path::PathError) -> Self {
-        AccountStorageError::DurableStorageError(DurableStorageError::from(error))
+        WorldStateError::DurableStorageError(DurableStorageError::from(error))
     }
 }
 
-impl From<host::runtime::RuntimeError> for AccountStorageError {
+impl From<host::runtime::RuntimeError> for WorldStateError {
     fn from(error: host::runtime::RuntimeError) -> Self {
-        AccountStorageError::DurableStorageError(DurableStorageError::from(error))
+        WorldStateError::DurableStorageError(DurableStorageError::from(error))
     }
 }
 
@@ -161,7 +161,7 @@ fn read_u256(
     host: &impl Runtime,
     path: &impl Path,
     default: U256,
-) -> Result<U256, AccountStorageError> {
+) -> Result<U256, WorldStateError> {
     match host.store_read_all(path) {
         Ok(bytes) if bytes.len() == WORD_SIZE => Ok(U256::from_little_endian(&bytes)),
         Ok(_) | Err(RuntimeError::PathNotFound) => Ok(default),
@@ -174,13 +174,13 @@ fn read_u64(
     host: &impl Runtime,
     path: &impl Path,
     default: u64,
-) -> Result<u64, AccountStorageError> {
+) -> Result<u64, WorldStateError> {
     match host.store_read(path, 0, 8) {
         Ok(bytes) if bytes.len() == 8 => {
             let bytes_array: [u8; 8] = bytes.try_into().map_err(|_| {
-                AccountStorageError::DurableStorageError(
-                    DurableStorageError::RuntimeError(RuntimeError::DecodingError),
-                )
+                WorldStateError::DurableStorageError(DurableStorageError::RuntimeError(
+                    RuntimeError::DecodingError,
+                ))
             })?;
             Ok(u64::from_le_bytes(bytes_array))
         }
@@ -194,7 +194,7 @@ fn read_h256(
     host: &impl Runtime,
     path: &impl Path,
     default: H256,
-) -> Result<H256, AccountStorageError> {
+) -> Result<H256, WorldStateError> {
     match host.store_read_all(path) {
         Ok(bytes) if bytes.len() == WORD_SIZE => Ok(H256::from_slice(&bytes)),
         Ok(_) | Err(RuntimeError::PathNotFound) => Ok(default),
@@ -204,9 +204,9 @@ fn read_h256(
 
 /// Get the path corresponding to an index of H256. This is used to
 /// find the path to a value a contract stores in durable storage.
-fn path_from_h256(index: &H256) -> Result<OwnedPath, AccountStorageError> {
+fn path_from_h256(index: &H256) -> Result<OwnedPath, WorldStateError> {
     let path_string = alloc::format!("/{}", hex::encode(index.to_fixed_bytes()));
-    OwnedPath::try_from(path_string).map_err(AccountStorageError::from)
+    OwnedPath::try_from(path_string).map_err(WorldStateError::from)
 }
 
 /// Compute Keccak 256 for some bytes
@@ -228,7 +228,7 @@ impl EthereumAccount {
 
     /// Get the **nonce** for the Ethereum account. Default value is zero, so an account will
     /// _always_ have this **nonce**.
-    pub fn nonce(&self, host: &impl Runtime) -> Result<u64, AccountStorageError> {
+    pub fn nonce(&self, host: &impl Runtime) -> Result<u64, WorldStateError> {
         let path = concat(&self.path, &NONCE_PATH)?;
         read_u64(host, &path, NONCE_DEFAULT_VALUE)
     }
@@ -239,25 +239,25 @@ impl EthereumAccount {
     pub fn increment_nonce(
         &mut self,
         host: &mut impl Runtime,
-    ) -> Result<(), AccountStorageError> {
+    ) -> Result<(), WorldStateError> {
         let path = concat(&self.path, &NONCE_PATH)?;
 
         let old_value = self.nonce(host)?;
 
         let new_value = old_value
             .checked_add(1)
-            .ok_or(AccountStorageError::NonceOverflow)?;
+            .ok_or(WorldStateError::NonceOverflow)?;
 
         let new_value_bytes: [u8; NONCE_ENCODING_SIZE] = new_value.to_le_bytes();
 
         host.store_write_all(&path, &new_value_bytes)
-            .map_err(AccountStorageError::from)
+            .map_err(WorldStateError::from)
     }
 
     pub fn decrement_nonce(
         &mut self,
         host: &mut impl Runtime,
-    ) -> Result<(), AccountStorageError> {
+    ) -> Result<(), WorldStateError> {
         let path = concat(&self.path, &NONCE_PATH)?;
 
         let old_value = self.nonce(host)?;
@@ -267,26 +267,26 @@ impl EthereumAccount {
         let new_value_bytes: [u8; NONCE_ENCODING_SIZE] = new_value.to_le_bytes();
 
         host.store_write(&path, &new_value_bytes, 0)
-            .map_err(AccountStorageError::from)
+            .map_err(WorldStateError::from)
     }
 
     pub fn set_nonce(
         &mut self,
         host: &mut impl Runtime,
         nonce: u64,
-    ) -> Result<(), AccountStorageError> {
+    ) -> Result<(), WorldStateError> {
         let path = concat(&self.path, &NONCE_PATH)?;
 
         let value_bytes: [u8; NONCE_ENCODING_SIZE] = nonce.to_le_bytes();
 
         host.store_write_all(&path, &value_bytes)
-            .map_err(AccountStorageError::from)
+            .map_err(WorldStateError::from)
     }
 
     /// Get the **balance** of an account in Wei held by the account.
-    pub fn balance(&self, host: &impl Runtime) -> Result<U256, AccountStorageError> {
+    pub fn balance(&self, host: &impl Runtime) -> Result<U256, WorldStateError> {
         let path = concat(&self.path, &BALANCE_PATH)?;
-        read_u256(host, &path, BALANCE_DEFAULT_VALUE).map_err(AccountStorageError::from)
+        read_u256(host, &path, BALANCE_DEFAULT_VALUE).map_err(WorldStateError::from)
     }
 
     /// Add an amount in Wei to the balance of an account. In theory, this can overflow if the
@@ -295,7 +295,7 @@ impl EthereumAccount {
         &mut self,
         host: &mut impl Runtime,
         amount: U256,
-    ) -> Result<(), AccountStorageError> {
+    ) -> Result<(), WorldStateError> {
         let path = concat(&self.path, &BALANCE_PATH)?;
 
         let value = self.balance(host)?;
@@ -305,9 +305,9 @@ impl EthereumAccount {
             new_value.to_little_endian(&mut new_value_bytes);
 
             host.store_write_all(&path, &new_value_bytes)
-                .map_err(AccountStorageError::from)
+                .map_err(WorldStateError::from)
         } else {
-            Err(AccountStorageError::BalanceOverflow)
+            Err(WorldStateError::BalanceOverflow)
         }
     }
 
@@ -319,7 +319,7 @@ impl EthereumAccount {
         &mut self,
         host: &mut impl Runtime,
         amount: U256,
-    ) -> Result<bool, AccountStorageError> {
+    ) -> Result<bool, WorldStateError> {
         let path = concat(&self.path, &BALANCE_PATH)?;
 
         let value = self.balance(host)?;
@@ -329,7 +329,7 @@ impl EthereumAccount {
             new_value.to_little_endian(&mut new_value_bytes);
 
             host.store_write_all(&path, &new_value_bytes)
-                .map_err(AccountStorageError::from)
+                .map_err(WorldStateError::from)
                 .map(|_| true)
         } else {
             Ok(false)
@@ -341,32 +341,29 @@ impl EthereumAccount {
         &mut self,
         host: &mut impl Runtime,
         new_balance: U256,
-    ) -> Result<(), AccountStorageError> {
+    ) -> Result<(), WorldStateError> {
         let path = concat(&self.path, &BALANCE_PATH)?;
 
         let mut new_balance_bytes: [u8; WORD_SIZE] = [0; WORD_SIZE];
         new_balance.to_little_endian(&mut new_balance_bytes);
 
         host.store_write_all(&path, &new_balance_bytes)
-            .map_err(AccountStorageError::from)
+            .map_err(WorldStateError::from)
     }
 
     /// Get the path to an index in durable storage for an account.
-    fn storage_path(&self, index: &H256) -> Result<OwnedPath, AccountStorageError> {
+    fn storage_path(&self, index: &H256) -> Result<OwnedPath, WorldStateError> {
         let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
         let index_path = path_from_h256(index)?;
-        concat(&storage_path, &index_path).map_err(AccountStorageError::from)
+        concat(&storage_path, &index_path).map_err(WorldStateError::from)
     }
 
     /// Clear the entire storage in durable storage for an account.
-    pub fn clear_storage(
-        &self,
-        host: &mut impl Runtime,
-    ) -> Result<(), AccountStorageError> {
+    pub fn clear_storage(&self, host: &mut impl Runtime) -> Result<(), WorldStateError> {
         let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
         if host.store_has(&storage_path)?.is_some() {
             host.store_delete(&storage_path)
-                .map_err(AccountStorageError::from)?
+                .map_err(WorldStateError::from)?
         };
         Ok(())
     }
@@ -376,9 +373,9 @@ impl EthereumAccount {
         &self,
         host: &impl Runtime,
         index: &H256,
-    ) -> Result<H256, AccountStorageError> {
+    ) -> Result<H256, WorldStateError> {
         let path = self.storage_path(index)?;
-        read_h256(host, &path, STORAGE_DEFAULT_VALUE).map_err(AccountStorageError::from)
+        read_h256(host, &path, STORAGE_DEFAULT_VALUE).map_err(WorldStateError::from)
     }
 
     /// Set the value associated with an index in durable storage. The result depends on the
@@ -389,7 +386,7 @@ impl EthereumAccount {
         host: &mut impl Runtime,
         index: &H256,
         value: &H256,
-    ) -> Result<StorageEffect, AccountStorageError> {
+    ) -> Result<StorageEffect, WorldStateError> {
         let path = self.storage_path(index)?;
 
         let old_value = self.get_storage(host, index)?;
@@ -420,17 +417,17 @@ impl EthereumAccount {
         host: &mut impl Runtime,
         index: &H256,
         value: &H256,
-    ) -> Result<(), AccountStorageError> {
+    ) -> Result<(), WorldStateError> {
         let path = self.storage_path(index)?;
 
         let value_bytes = value.to_fixed_bytes();
 
         host.store_write_all(&path, &value_bytes)
-            .map_err(AccountStorageError::from)
+            .map_err(WorldStateError::from)
     }
 
     /// Find whether the account has any code associated with it.
-    pub fn code_exists(&self, host: &impl Runtime) -> Result<bool, AccountStorageError> {
+    pub fn code_exists(&self, host: &impl Runtime) -> Result<bool, WorldStateError> {
         let path = concat(&self.path, &CODE_PATH)?;
 
         match host.store_has(&path) {
@@ -443,32 +440,32 @@ impl EthereumAccount {
     /// Get the contract code associated with a contract. A contract can have zero length
     /// contract code associated with it - this is the same for "external" and un-used
     /// accounts.
-    pub fn code(&self, host: &impl Runtime) -> Result<Vec<u8>, AccountStorageError> {
+    pub fn code(&self, host: &impl Runtime) -> Result<Vec<u8>, WorldStateError> {
         let path = concat(&self.path, &CODE_PATH)?;
 
         match host.store_read_all(&path) {
             Ok(bytes) => Ok(bytes),
             Err(RuntimeError::PathNotFound) => Ok(vec![]),
-            Err(err) => Err(AccountStorageError::from(err)),
+            Err(err) => Err(WorldStateError::from(err)),
         }
     }
 
     /// Get the hash of the code associated with an account. This value is computed and
     /// stored when the code of a contract is set.
-    pub fn code_hash(&self, host: &impl Runtime) -> Result<H256, AccountStorageError> {
+    pub fn code_hash(&self, host: &impl Runtime) -> Result<H256, WorldStateError> {
         let path = concat(&self.path, &CODE_HASH_PATH)?;
-        read_h256(host, &path, CODE_HASH_DEFAULT).map_err(AccountStorageError::from)
+        read_h256(host, &path, CODE_HASH_DEFAULT).map_err(WorldStateError::from)
     }
 
     /// Get the size of a contract in number of bytes used for opcodes. This value is
     /// computed and stored when the code of a contract is set.
-    pub fn code_size(&self, host: &impl Runtime) -> Result<U256, AccountStorageError> {
+    pub fn code_size(&self, host: &impl Runtime) -> Result<U256, WorldStateError> {
         let path = concat(&self.path, &CODE_PATH)?;
 
         match host.store_value_size(&path) {
             Ok(size) => Ok(U256::from(size)),
             Err(RuntimeError::PathNotFound) => Ok(U256::zero()),
-            Err(err) => Err(AccountStorageError::from(err)),
+            Err(err) => Err(WorldStateError::from(err)),
         }
     }
 
@@ -480,7 +477,7 @@ impl EthereumAccount {
         &mut self,
         host: &mut impl Runtime,
         code: &[u8],
-    ) -> Result<(), AccountStorageError> {
+    ) -> Result<(), WorldStateError> {
         let code_hash: H256 = bytes_hash(code);
         let code_hash_bytes: [u8; WORD_SIZE] = code_hash.into();
         let code_hash_path = concat(&self.path, &CODE_HASH_PATH)?;
@@ -495,14 +492,14 @@ impl EthereumAccount {
             host.store_delete(&code_path)?;
         }
         host.store_write_all(&code_path, code)
-            .map_err(AccountStorageError::from)
+            .map_err(WorldStateError::from)
     }
 
     /// Delete all code associated with a contract. Also sets code length and size accordingly
     pub fn delete_code(
         &mut self,
         host: &mut impl Runtime,
-    ) -> Result<(), AccountStorageError> {
+    ) -> Result<(), WorldStateError> {
         let code_hash_path = concat(&self.path, &CODE_HASH_PATH)?;
 
         if let Some(ValueType::Value | ValueType::ValueWithSubtree) =
@@ -538,13 +535,12 @@ impl EthereumAccount {
 }
 
 /// The type of the storage API for accessing the Ethereum World State.
-pub type EthereumAccountStorage = Storage<EthereumAccount>;
+pub type WorldState = Storage<EthereumAccount>;
 
 /// Get the storage API for accessing the Ethereum World State and do transactions
 /// on it.
-pub fn init_account_storage() -> Result<EthereumAccountStorage, AccountStorageError> {
-    Storage::<EthereumAccount>::init(&EVM_ACCOUNTS_PATH)
-        .map_err(AccountStorageError::from)
+pub fn init_world_state() -> Result<WorldState, WorldStateError> {
+    Storage::<EthereumAccount>::init(&EVM_ACCOUNTS_PATH).map_err(WorldStateError::from)
 }
 
 #[cfg(test)]
@@ -558,7 +554,7 @@ mod test {
     fn test_account_nonce_update() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/asdf");
 
@@ -594,7 +590,7 @@ mod test {
     fn test_zero_account_balance_for_new_accounts() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/dfkjd");
 
@@ -632,7 +628,7 @@ mod test {
     fn test_account_balance_add() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/dfkjd");
 
@@ -676,7 +672,7 @@ mod test {
     fn test_account_balance_sub() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/dfkjd");
 
@@ -720,7 +716,7 @@ mod test {
     fn test_account_balance_underflow() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/dfkjd");
 
@@ -759,10 +755,10 @@ mod test {
     }
 
     #[test]
-    fn test_account_storage_zero_default() {
+    fn test_world_state_zero_default() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/dfkjd");
 
@@ -786,10 +782,10 @@ mod test {
     }
 
     #[test]
-    fn test_account_storage_update() {
+    fn test_world_state_update() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/dfkjd");
 
@@ -827,10 +823,10 @@ mod test {
     }
 
     #[test]
-    fn test_account_storage_update_checked() {
+    fn test_world_state_update_checked() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/dfkjd");
 
@@ -911,7 +907,7 @@ mod test {
     fn test_account_code_storage_initial_code_is_zero() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/asdf");
 
@@ -959,7 +955,7 @@ mod test {
     fn test_account_code_storage_write_code_aux(sample_code: Vec<u8>) {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/asdf");
         let sample_code_hash: H256 = bytes_hash(&sample_code);
@@ -1018,7 +1014,7 @@ mod test {
     fn test_account_code_storage_overwrite_code() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/asdf");
         let sample_code1: Vec<u8> = (0..100).collect();
@@ -1070,7 +1066,7 @@ mod test {
     fn test_account_code_storage_delete_code() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/asdf");
         let sample_code: Vec<u8> = (0..100).collect();
@@ -1124,7 +1120,7 @@ mod test {
     fn test_empty_contract_hash_matches_default() {
         let mut host = MockHost::default();
         let mut storage =
-            init_account_storage().expect("Could not create EVM accounts storage API");
+            init_world_state().expect("Could not create EVM accounts storage API");
 
         let a1_path = RefPath::assert_from(b"/asdf");
         let sample_code: Vec<u8> = vec![];

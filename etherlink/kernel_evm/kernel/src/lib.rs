@@ -298,7 +298,7 @@ mod tests {
         storage,
         upgrade::KernelUpgrade,
     };
-    use evm_execution::account_storage::{self, EthereumAccountStorage};
+    use evm_execution::world_state::{self, WorldState};
     use primitive_types::{H160, U256};
     use tezos_ethereum::block::BlockFees;
     use tezos_ethereum::{
@@ -321,12 +321,12 @@ mod tests {
 
     fn set_balance<Host: Runtime>(
         host: &mut Host,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
         balance: U256,
     ) {
-        let mut account = evm_account_storage
-            .get_or_create(host, &account_storage::account_path(address).unwrap())
+        let mut account = evm_world_state
+            .get_or_create(host, &world_state::account_path(address).unwrap())
             .unwrap();
         let current_balance = account.balance(host).unwrap();
         if current_balance > balance {
@@ -426,10 +426,10 @@ mod tests {
         //provision sender account
         let sender = H160::from_str(TEST_ADDR).unwrap();
         let sender_initial_balance = U256::from(10000000000000000000u64);
-        let mut evm_account_storage = account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = world_state::init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             sender_initial_balance,
         );

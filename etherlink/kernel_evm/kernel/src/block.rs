@@ -22,9 +22,9 @@ use crate::{block_in_progress, tick_model};
 use crate::{current_timestamp, upgrade};
 use anyhow::Context;
 use block_in_progress::BlockInProgress;
-use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
 use evm_execution::precompiles;
 use evm_execution::precompiles::PrecompileBTreeMap;
+use evm_execution::world_state::{init_world_state, WorldState};
 use primitive_types::{H256, U256};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockFees;
@@ -65,7 +65,7 @@ fn compute<Host: Runtime>(
     block_in_progress: &mut BlockInProgress,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
-    evm_account_storage: &mut EthereumAccountStorage,
+    evm_world_state: &mut WorldState,
     accounts_index: &mut IndexableStorage,
     is_first_block_of_reboot: bool,
     ticketer: &Option<ContractKt1Hash>,
@@ -98,7 +98,7 @@ fn compute<Host: Runtime>(
             precompiles,
             &transaction,
             block_in_progress.index,
-            evm_account_storage,
+            evm_world_state,
             accounts_index,
             allocated_ticks,
             retriable,
@@ -206,7 +206,7 @@ fn compute_bip<Host: KernelRuntime>(
     current_block_number: &mut U256,
     current_block_parent_hash: &mut H256,
     precompiles: &PrecompileBTreeMap<Host>,
-    evm_account_storage: &mut EthereumAccountStorage,
+    evm_world_state: &mut WorldState,
     accounts_index: &mut IndexableStorage,
     tick_counter: &mut TickCounter,
     first_block_of_reboot: &mut bool,
@@ -218,7 +218,7 @@ fn compute_bip<Host: KernelRuntime>(
         &mut block_in_progress,
         current_constants,
         precompiles,
-        evm_account_storage,
+        evm_world_state,
         accounts_index,
         *first_block_of_reboot,
         ticketer,
@@ -326,8 +326,8 @@ pub fn produce<Host: Runtime>(
                 )
             }
         };
-    let mut evm_account_storage =
-        init_account_storage().context("Failed to initialize EVM account storage")?;
+    let mut evm_world_state =
+        init_world_state().context("Failed to initialize EVM account storage")?;
     let mut accounts_index = init_account_index()?;
     let mut tick_counter = TickCounter::new(0u64);
     let mut first_block_of_reboot = true;
@@ -356,7 +356,7 @@ pub fn produce<Host: Runtime>(
                 &mut current_block_number,
                 &mut current_block_parent_hash,
                 &precompiles,
-                &mut evm_account_storage,
+                &mut evm_world_state,
                 &mut accounts_index,
                 &mut tick_counter,
                 &mut first_block_of_reboot,
@@ -410,7 +410,7 @@ pub fn produce<Host: Runtime>(
             &mut current_block_number,
             &mut current_block_parent_hash,
             &precompiles,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &mut accounts_index,
             &mut tick_counter,
             &mut first_block_of_reboot,
@@ -458,9 +458,7 @@ mod tests {
     use crate::storage::{read_transaction_receipt, read_transaction_receipt_status};
     use crate::tick_model;
     use crate::{retrieve_block_fees, retrieve_chain_id};
-    use evm_execution::account_storage::{
-        account_path, init_account_storage, EthereumAccountStorage,
-    };
+    use evm_execution::world_state::{account_path, init_world_state, WorldState};
     use primitive_types::{H160, U256};
     use std::str::FromStr;
     use tezos_ethereum::transaction::{
@@ -484,11 +482,11 @@ mod tests {
 
     fn set_balance<Host: Runtime>(
         host: &mut Host,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
         balance: U256,
     ) {
-        let mut account = evm_account_storage
+        let mut account = evm_world_state
             .get_or_create(host, &account_path(address).unwrap())
             .unwrap();
         let current_balance = account.balance(host).unwrap();
@@ -505,10 +503,10 @@ mod tests {
 
     fn get_balance<Host: Runtime>(
         host: &mut Host,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
     ) -> U256 {
-        let account = evm_account_storage
+        let account = evm_world_state
             .get_or_create(host, &account_path(address).unwrap())
             .unwrap();
         account.balance(host).unwrap()
@@ -638,7 +636,7 @@ mod tests {
 
     fn produce_block_with_several_valid_txs<Host: Runtime>(
         host: &mut Host,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
     ) {
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
         let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];
@@ -659,7 +657,7 @@ mod tests {
         let sender = dummy_eth_caller();
         set_balance(
             host,
-            evm_account_storage,
+            evm_world_state,
             &sender,
             U256::from(10000000000000000000u64),
         );
@@ -702,11 +700,11 @@ mod tests {
         let transactions: Vec<Transaction> = vec![invalid_tx];
         store_blueprints(&mut host, vec![blueprint(transactions)]);
 
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         let sender = dummy_eth_caller();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             U256::from(30000u64),
         );
@@ -745,10 +743,10 @@ mod tests {
         store_blueprints(&mut host, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             U256::from(5000000000000000u64),
         );
@@ -791,10 +789,10 @@ mod tests {
         store_blueprints(&mut host, vec![blueprint(transactions)]);
 
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             U256::from(5000000000000000u64),
         );
@@ -829,14 +827,13 @@ mod tests {
         )
         .unwrap();
 
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
 
-        produce_block_with_several_valid_txs(&mut host, &mut evm_account_storage);
+        produce_block_with_several_valid_txs(&mut host, &mut evm_world_state);
 
         let dest_address =
             H160::from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea").unwrap();
-        let dest_balance =
-            get_balance(&mut host, &mut evm_account_storage, &dest_address);
+        let dest_balance = get_balance(&mut host, &mut evm_world_state, &dest_address);
 
         assert_eq!(dest_balance, U256::from(1000000000u64))
     }
@@ -870,10 +867,10 @@ mod tests {
         );
 
         let sender = dummy_eth_caller();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             U256::from(10000000000000000000u64),
         );
@@ -888,8 +885,7 @@ mod tests {
 
         let dest_address =
             H160::from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea").unwrap();
-        let dest_balance =
-            get_balance(&mut host, &mut evm_account_storage, &dest_address);
+        let dest_balance = get_balance(&mut host, &mut evm_world_state, &dest_address);
 
         assert_eq!(dest_balance, U256::from(1000000000u64))
     }
@@ -920,10 +916,10 @@ mod tests {
         store_blueprints(&mut host, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             U256::from(10000000000000000000u64),
         );
@@ -953,9 +949,9 @@ mod tests {
     fn test_read_storage_current_block_after_block_production_with_filled_queue() {
         let mut host = MockHost::default();
 
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
 
-        produce_block_with_several_valid_txs(&mut host, &mut evm_account_storage);
+        produce_block_with_several_valid_txs(&mut host, &mut evm_world_state);
 
         assert_current_block_reading_validity(&mut host);
     }
@@ -983,10 +979,10 @@ mod tests {
 
         let sender = dummy_eth_caller();
         let initial_sender_balance = U256::from(10000000000000000000u64);
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             initial_sender_balance,
         );
@@ -1001,9 +997,8 @@ mod tests {
 
         let dest_address =
             H160::from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea").unwrap();
-        let sender_balance = get_balance(&mut host, &mut evm_account_storage, &sender);
-        let dest_balance =
-            get_balance(&mut host, &mut evm_account_storage, &dest_address);
+        let sender_balance = get_balance(&mut host, &mut evm_world_state, &sender);
+        let dest_balance = get_balance(&mut host, &mut evm_world_state, &dest_address);
 
         let expected_dest_balance = U256::from(500000000u64);
         let expected_gas = 21000;
@@ -1042,10 +1037,10 @@ mod tests {
         let indexed_accounts = accounts_index.length(&host).unwrap();
 
         let sender = dummy_eth_caller();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             U256::from(5000000000000000u64),
         );
@@ -1138,10 +1133,10 @@ mod tests {
             transaction_hashes_index.length(&host).unwrap();
 
         let sender = dummy_eth_caller();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             U256::from(10000000000000000000u64),
         );
@@ -1204,10 +1199,10 @@ mod tests {
 
         //provision sender account
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             U256::from(10000000000000000000u64),
         );
@@ -1236,7 +1231,7 @@ mod tests {
             &mut block_in_progress,
             &block_constants,
             &precompiles,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &mut accounts_index,
             true,
             &None,
@@ -1264,9 +1259,8 @@ mod tests {
         // the transaction should not have been processed
         let dest_address =
             H160::from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea").unwrap();
-        let sender_balance = get_balance(&mut host, &mut evm_account_storage, &sender);
-        let dest_balance =
-            get_balance(&mut host, &mut evm_account_storage, &dest_address);
+        let sender_balance = get_balance(&mut host, &mut evm_world_state, &sender);
+        let dest_balance = get_balance(&mut host, &mut evm_world_state, &dest_address);
         assert_eq!(sender_balance, U256::from(10000000000000000000u64));
         assert_eq!(dest_balance, U256::from(0u64))
     }
@@ -1275,13 +1269,13 @@ mod tests {
     fn invalid_transaction_should_bump_nonce() {
         let mut host = MockHost::default();
 
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
 
         let caller =
             address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9").unwrap();
 
         // Get the balance before the transaction, i.e. 0.
-        let caller_account = evm_account_storage
+        let caller_account = evm_world_state
             .get_or_create(&host, &account_path(&caller).unwrap())
             .unwrap();
         let default_nonce = caller_account.nonce(&host).unwrap();
@@ -1292,7 +1286,7 @@ mod tests {
         // the transaction itself, otherwise the transaction will not even be
         // taken into account.
         let fees = U256::from(21000) * tx.gas_limit_with_fees();
-        set_balance(&mut host, &mut evm_account_storage, &caller, fees);
+        set_balance(&mut host, &mut evm_world_state, &caller, fees);
 
         // Prepare a invalid transaction, i.e. with not enough funds.
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
@@ -1466,10 +1460,10 @@ mod tests {
         //provision sender account
         let sender = H160::from_str(TEST_ADDR).unwrap();
         let sender_initial_balance = U256::from(10000000000000000000u64);
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             sender_initial_balance,
         );
@@ -1538,10 +1532,10 @@ mod tests {
         //provision sender account
         let sender = H160::from_str(TEST_ADDR).unwrap();
         let sender_initial_balance = U256::from(10000000000000000000u64);
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             sender_initial_balance,
         );
@@ -1656,10 +1650,10 @@ mod tests {
         store_blueprints(&mut host, vec![blueprint(transactions)]);
 
         let sender = H160::from_str("05f32b3cc3888453ff71b01135b34ff8e41263f2").unwrap();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             U256::from(500000000000000000u64),
         );
@@ -1701,10 +1695,10 @@ mod tests {
         //provision sender account
         let sender = H160::from_str(TEST_ADDR).unwrap();
         let sender_initial_balance = U256::from(10000000000000000000u64);
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             sender_initial_balance,
         );
@@ -1824,10 +1818,10 @@ mod tests {
         store_blueprints(&mut host, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sender,
             U256::from(5000000000000000u64),
         );

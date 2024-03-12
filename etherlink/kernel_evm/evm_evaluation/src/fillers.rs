@@ -11,7 +11,7 @@ use crate::models::{
 use crate::{write_host, write_out, DiffMap, ReportMap, ReportValue};
 
 use crate::models::TxPartIndices;
-use evm_execution::account_storage::EthereumAccount;
+use evm_execution::world_state::EthereumAccount;
 
 use bytes::Bytes;
 use primitive_types::{H160, H256, U256};

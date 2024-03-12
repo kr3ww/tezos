@@ -17,7 +17,7 @@ use crate::{
 
 use evm::ExitReason;
 use evm_execution::handler::ExtendedExitReason;
-use evm_execution::{account_storage, handler::ExecutionOutcome, precompiles};
+use evm_execution::{handler::ExecutionOutcome, precompiles, world_state};
 use evm_execution::{run_transaction, EthereumError};
 use primitive_types::{H160, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
@@ -239,7 +239,7 @@ impl Evaluation {
             }
         };
 
-        let mut evm_account_storage = account_storage::init_account_storage()
+        let mut evm_world_state = world_state::init_world_state()
             .map_err(|_| Error::Storage(StorageError::AccountInitialisation))?;
         let precompiles = precompiles::precompile_set::<Host>();
         let default_caller = H160::zero();
@@ -259,7 +259,7 @@ impl Evaluation {
         match run_transaction(
             host,
             &current_constants,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             self.to,
@@ -360,7 +360,7 @@ impl TxValidation {
             }
         };
 
-        let mut evm_account_storage = account_storage::init_account_storage()
+        let mut evm_world_state = world_state::init_world_state()
             .map_err(|_| Error::Storage(StorageError::AccountInitialisation))?;
         let precompiles = precompiles::precompile_set::<Host>();
         let tx_data_size = transaction.data.len() as u64;
@@ -377,7 +377,7 @@ impl TxValidation {
         match run_transaction(
             host,
             &current_constants,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             transaction.to,
@@ -413,12 +413,12 @@ impl TxValidation {
         host: &mut Host,
     ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
         let tx = &self.transaction;
-        let evm_account_storage = account_storage::init_account_storage()?;
+        let evm_world_state = world_state::init_world_state()?;
         // Get the caller
         let Ok(caller) = tx.caller() else {return  Self::to_error(INCORRECT_SIGNATURE)};
         // Get the caller account
-        let caller_account_path = evm_execution::account_storage::account_path(&caller)?;
-        let caller_account = evm_account_storage.get(host, &caller_account_path)?;
+        let caller_account_path = evm_execution::world_state::account_path(&caller)?;
+        let caller_account = evm_world_state.get(host, &caller_account_path)?;
         // Get the nonce of the caller
         let caller_nonce = match &caller_account {
             Some(account) => account.nonce(host)?,
@@ -691,7 +691,7 @@ mod tests {
             block_fees.unwrap(),
         );
         let precompiles = precompiles::precompile_set::<Host>();
-        let mut evm_account_storage = account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = world_state::init_world_state().unwrap();
 
         let callee = None;
         let caller = H160::from_low_u64_be(117);
@@ -706,7 +706,7 @@ mod tests {
         let outcome = evm_execution::run_transaction(
             host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             callee,
@@ -1013,11 +1013,11 @@ mod tests {
         };
         storage::store_chain_id(&mut host, U256::from(1))
             .expect("should be able to store a chain id");
-        let evm_account_storage = account_storage::init_account_storage().unwrap();
-        let _account = evm_account_storage
+        let evm_world_state = world_state::init_world_state().unwrap();
+        let _account = evm_world_state
             .get_or_create(
                 &host,
-                &account_storage::account_path(
+                &world_state::account_path(
                     &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
                         .unwrap(),
                 )
@@ -1062,11 +1062,11 @@ mod tests {
         };
         storage::store_chain_id(&mut host, U256::from(1))
             .expect("should be able to store a chain id");
-        let evm_account_storage = account_storage::init_account_storage().unwrap();
-        let _account = evm_account_storage
+        let evm_world_state = world_state::init_world_state().unwrap();
+        let _account = evm_world_state
             .get_or_create(
                 &host,
-                &account_storage::account_path(
+                &world_state::account_path(
                     &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
                         .unwrap(),
                 )

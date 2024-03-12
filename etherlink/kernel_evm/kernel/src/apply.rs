@@ -7,12 +7,10 @@
 
 use alloc::borrow::Cow;
 use evm::{ExitError, ExitReason, ExitSucceed};
-use evm_execution::account_storage::{
-    account_path, EthereumAccount, EthereumAccountStorage,
-};
 use evm_execution::handler::{ExecutionOutcome, ExtendedExitReason};
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::run_transaction;
+use evm_execution::world_state::{account_path, EthereumAccount, WorldState};
 use primitive_types::{H160, U256};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockConstants;
@@ -171,10 +169,10 @@ fn index_new_accounts<Host: Runtime>(
 fn account<Host: Runtime>(
     host: &mut Host,
     caller: H160,
-    evm_account_storage: &mut EthereumAccountStorage,
+    evm_world_state: &mut WorldState,
 ) -> Result<Option<EthereumAccount>, Error> {
-    let caller_account_path = evm_execution::account_storage::account_path(&caller)?;
-    Ok(evm_account_storage.get(host, &caller_account_path)?)
+    let caller_account_path = evm_execution::world_state::account_path(&caller)?;
+    Ok(evm_world_state.get(host, &caller_account_path)?)
 }
 
 #[derive(Debug, PartialEq)]
@@ -194,7 +192,7 @@ pub enum Validity {
 //       directly - initialised when constructed.
 fn is_valid_ethereum_transaction_common<Host: Runtime>(
     host: &mut Host,
-    evm_account_storage: &mut EthereumAccountStorage,
+    evm_world_state: &mut WorldState,
     transaction: &EthereumTransactionCommon,
     block_constant: &BlockConstants,
     effective_gas_price: U256,
@@ -224,7 +222,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
         }
     };
 
-    let account = account(host, caller, evm_account_storage)?;
+    let account = account(host, caller, evm_world_state)?;
 
     let (nonce, balance, code_exists): (u64, U256, bool) = match account {
         None => (0, U256::zero(), false),
@@ -292,7 +290,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     host: &mut Host,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
-    evm_account_storage: &mut EthereumAccountStorage,
+    evm_world_state: &mut WorldState,
     transaction: &EthereumTransactionCommon,
     allocated_ticks: u64,
     retriable: bool,
@@ -300,7 +298,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
         host,
-        evm_account_storage,
+        evm_world_state,
         transaction,
         block_constants,
         effective_gas_price,
@@ -319,7 +317,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     let execution_outcome = match run_transaction(
         host,
         block_constants,
-        evm_account_storage,
+        evm_world_state,
         precompiles,
         CONFIG,
         to,
@@ -379,13 +377,13 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
 
 fn apply_deposit<Host: Runtime>(
     host: &mut Host,
-    evm_account_storage: &mut EthereumAccountStorage,
+    evm_world_state: &mut WorldState,
     deposit: &Deposit,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
     let Deposit { amount, receiver } = deposit;
 
     let mut do_deposit = |()| -> Option<()> {
-        let mut to_account = evm_account_storage
+        let mut to_account = evm_world_state
             .get_or_create(host, &account_path(receiver).ok()?)
             .ok()?;
         to_account.balance_add(host, *amount).ok()
@@ -516,7 +514,7 @@ pub fn handle_transaction_result<Host: Runtime>(
     block_constants: &BlockConstants,
     transaction: &Transaction,
     index: u32,
-    evm_account_storage: &mut EthereumAccountStorage,
+    evm_world_state: &mut WorldState,
     accounts_index: &mut IndexableStorage,
     transaction_result: TransactionResult,
     pay_fees: bool,
@@ -546,7 +544,7 @@ pub fn handle_transaction_result<Host: Runtime>(
     }
 
     if pay_fees {
-        fee_updates.apply(host, evm_account_storage, caller)?;
+        fee_updates.apply(host, evm_world_state, caller)?;
     }
 
     let object_info = make_object_info(transaction, caller, index, &fee_updates)?;
@@ -577,7 +575,7 @@ pub fn apply_transaction<Host: Runtime>(
     precompiles: &PrecompileBTreeMap<Host>,
     transaction: &Transaction,
     index: u32,
-    evm_account_storage: &mut EthereumAccountStorage,
+    evm_world_state: &mut WorldState,
     accounts_index: &mut IndexableStorage,
     allocated_ticks: u64,
     retriable: bool,
@@ -588,14 +586,14 @@ pub fn apply_transaction<Host: Runtime>(
             host,
             block_constants,
             precompiles,
-            evm_account_storage,
+            evm_world_state,
             tx,
             allocated_ticks,
             retriable,
         )?,
         TransactionContent::Deposit(deposit) => {
             log!(host, Benchmarking, "Transaction type: DEPOSIT");
-            apply_deposit(host, evm_account_storage, deposit)?
+            apply_deposit(host, evm_world_state, deposit)?
         }
     };
 
@@ -607,7 +605,7 @@ pub fn apply_transaction<Host: Runtime>(
                 block_constants,
                 transaction,
                 index,
-                evm_account_storage,
+                evm_world_state,
                 accounts_index,
                 tx_result,
                 true,
@@ -624,7 +622,7 @@ pub fn apply_transaction<Host: Runtime>(
                 block_constants,
                 transaction,
                 index,
-                evm_account_storage,
+                evm_world_state,
                 accounts_index,
                 tx_result,
                 false,
@@ -641,7 +639,7 @@ mod tests {
     use std::vec;
 
     use crate::{apply::Validity, fees::gas_for_fees};
-    use evm_execution::account_storage::{account_path, EthereumAccountStorage};
+    use evm_execution::world_state::{account_path, WorldState};
     use primitive_types::{H160, U256};
     use tezos_ethereum::{
         block::{BlockConstants, BlockFees},
@@ -672,11 +670,11 @@ mod tests {
 
     fn set_balance(
         host: &mut MockHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
         balance: U256,
     ) {
-        let mut account = evm_account_storage
+        let mut account = evm_world_state
             .get_or_create(host, &account_path(address).unwrap())
             .unwrap();
         let current_balance = account.balance(host).unwrap();
@@ -734,8 +732,7 @@ mod tests {
     #[test]
     fn test_tx_is_valid() {
         let mut host = MockHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = evm_execution::world_state::init_world_state().unwrap();
         let block_constants = mock_block_constants();
         // setup
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
@@ -745,12 +742,12 @@ mod tests {
         let gas_limit = 21000 + fee_gas;
         let transaction = valid_tx(gas_limit);
         // fund account
-        set_balance(&mut host, &mut evm_account_storage, &address, balance);
+        set_balance(&mut host, &mut evm_world_state, &address, balance);
 
         // act
         let res = is_valid_ethereum_transaction_common(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &transaction,
             &block_constants,
             gas_price,
@@ -765,8 +762,7 @@ mod tests {
     #[test]
     fn test_tx_is_invalid_cannot_prepay() {
         let mut host = MockHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = evm_execution::world_state::init_world_state().unwrap();
         let block_constants = mock_block_constants();
 
         // setup
@@ -778,12 +774,12 @@ mod tests {
         let gas_limit = 21000 + fee_gas;
         let transaction = valid_tx(gas_limit);
         // fund account
-        set_balance(&mut host, &mut evm_account_storage, &address, balance);
+        set_balance(&mut host, &mut evm_world_state, &address, balance);
 
         // act
         let res = is_valid_ethereum_transaction_common(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &transaction,
             &block_constants,
             gas_price,
@@ -798,8 +794,7 @@ mod tests {
     #[test]
     fn test_tx_is_invalid_signature() {
         let mut host = MockHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = evm_execution::world_state::init_world_state().unwrap();
         let block_constants = mock_block_constants();
 
         // setup
@@ -811,12 +806,12 @@ mod tests {
         let mut transaction = valid_tx(gas_limit);
         transaction.signature = None;
         // fund account
-        set_balance(&mut host, &mut evm_account_storage, &address, balance);
+        set_balance(&mut host, &mut evm_world_state, &address, balance);
 
         // act
         let res = is_valid_ethereum_transaction_common(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &transaction,
             &block_constants,
             gas_price,
@@ -831,8 +826,7 @@ mod tests {
     #[test]
     fn test_tx_is_invalid_wrong_nonce() {
         let mut host = MockHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = evm_execution::world_state::init_world_state().unwrap();
         let block_constants = mock_block_constants();
 
         // setup
@@ -846,12 +840,12 @@ mod tests {
         transaction = resign(transaction);
 
         // fund account
-        set_balance(&mut host, &mut evm_account_storage, &address, balance);
+        set_balance(&mut host, &mut evm_world_state, &address, balance);
 
         // act
         let res = is_valid_ethereum_transaction_common(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &transaction,
             &block_constants,
             gas_price,
@@ -866,8 +860,7 @@ mod tests {
     #[test]
     fn test_tx_is_invalid_wrong_chain_id() {
         let mut host = MockHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = evm_execution::world_state::init_world_state().unwrap();
         let block_constants = mock_block_constants();
 
         // setup
@@ -879,12 +872,12 @@ mod tests {
         transaction = resign(transaction);
 
         // fund account
-        set_balance(&mut host, &mut evm_account_storage, &address, balance);
+        set_balance(&mut host, &mut evm_world_state, &address, balance);
 
         // act
         let res = is_valid_ethereum_transaction_common(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &transaction,
             &block_constants,
             gas_price,
@@ -899,8 +892,7 @@ mod tests {
     #[test]
     fn test_tx_is_invalid_max_fee_less_than_base_fee() {
         let mut host = MockHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = evm_execution::world_state::init_world_state().unwrap();
         let block_constants = mock_block_constants();
 
         // setup
@@ -917,7 +909,7 @@ mod tests {
         // act
         let res = is_valid_ethereum_transaction_common(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &transaction,
             &block_constants,
             gas_price,
@@ -932,8 +924,7 @@ mod tests {
     #[test]
     fn test_tx_invalid_not_enough_gas_for_fee() {
         let mut host = MockHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = evm_execution::world_state::init_world_state().unwrap();
         let block_constants = mock_block_constants();
 
         // setup
@@ -941,7 +932,7 @@ mod tests {
         let gas_price = U256::from(21000);
         let balance = U256::from(21000) * gas_price;
         // fund account
-        set_balance(&mut host, &mut evm_account_storage, &address, balance);
+        set_balance(&mut host, &mut evm_world_state, &address, balance);
 
         let gas_limit = 21000; // gas limit is not enough to cover fees
         let mut transaction = valid_tx(gas_limit);
@@ -951,7 +942,7 @@ mod tests {
         // act
         let res = is_valid_ethereum_transaction_common(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &transaction,
             &block_constants,
             gas_price,

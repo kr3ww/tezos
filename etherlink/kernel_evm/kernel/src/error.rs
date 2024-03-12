@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 use core::str::Utf8Error;
-use evm_execution::account_storage::AccountStorageError;
+use evm_execution::world_state::WorldStateError;
 use evm_execution::{DurableStorageError, EthereumError};
 use primitive_types::U256;
 use rlp::DecoderError;
@@ -44,7 +44,7 @@ pub enum StorageError {
     #[error(transparent)]
     Storage(tezos_smart_rollup_storage::StorageError),
     #[error(transparent)]
-    AccountStorage(AccountStorageError),
+    AccountStorage(WorldStateError),
     #[error("Storage error: index out of bound")]
     IndexOutOfBounds,
     #[error("Storage error: failed to initialize an account")]
@@ -166,8 +166,8 @@ impl From<tezos_smart_rollup_storage::StorageError> for Error {
     }
 }
 
-impl From<AccountStorageError> for Error {
-    fn from(e: AccountStorageError) -> Self {
+impl From<WorldStateError> for Error {
+    fn from(e: WorldStateError) -> Self {
         Self::Storage(StorageError::AccountStorage(e))
     }
 }

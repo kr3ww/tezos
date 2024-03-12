@@ -5,11 +5,9 @@
 // SPDX-License-Identifier: MIT
 
 use bytes::Bytes;
-use evm_execution::account_storage::{
-    init_account_storage, EthereumAccount, EthereumAccountStorage,
-};
 use evm_execution::handler::ExecutionOutcome;
 use evm_execution::precompiles::{precompile_set, PrecompileBTreeMap};
+use evm_execution::world_state::{init_world_state, EthereumAccount, WorldState};
 use evm_execution::{run_transaction, Config, EthereumError};
 
 use tezos_ethereum::block::{BlockConstants, BlockFees};
@@ -182,7 +180,7 @@ fn initialize_env(unit: &TestUnit) -> Result<Env, TestError> {
 #[allow(clippy::too_many_arguments)]
 fn execute_transaction(
     host: &mut EvalHost,
-    evm_account_storage: &mut EthereumAccountStorage,
+    evm_world_state: &mut WorldState,
     precompiles: &PrecompileBTreeMap<EvalHost>,
     config: &Config,
     unit: &TestUnit,
@@ -228,7 +226,7 @@ fn execute_transaction(
     run_transaction(
         host,
         &block_constants,
-        evm_account_storage,
+        evm_world_state,
         precompiles,
         config.clone(),
         address,
@@ -319,7 +317,7 @@ pub fn run_test(
             write_out!(output_file, "Running unit test: {}", name);
         }
         let precompiles = precompile_set::<EvalHost>();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_world_state = init_world_state().unwrap();
 
         let filler_source = prepare_filler_source(&host, &unit, opt)?;
 
@@ -377,7 +375,7 @@ pub fn run_test(
 
                 let exec_result = execute_transaction(
                     &mut host,
-                    &mut evm_account_storage,
+                    &mut evm_world_state,
                     &precompiles,
                     &config,
                     &unit,

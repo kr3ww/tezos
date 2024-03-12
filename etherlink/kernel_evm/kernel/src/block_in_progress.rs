@@ -14,7 +14,7 @@ use crate::storage;
 use crate::storage::{EVM_TRANSACTIONS_OBJECTS, EVM_TRANSACTIONS_RECEIPTS};
 use crate::tick_model;
 use anyhow::Context;
-use evm_execution::account_storage::EVM_ACCOUNTS_PATH;
+use evm_execution::world_state::EVM_ACCOUNTS_PATH;
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
 use std::collections::VecDeque;

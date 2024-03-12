@@ -7,7 +7,6 @@
 //!
 //! We need to read and write Ethereum specific values such
 //! as addresses and values.
-use account_storage::{AccountStorageError, EthereumAccountStorage};
 use alloc::borrow::Cow;
 use alloc::collections::TryReserveError;
 use evm::executor::stack::PrecompileFailure;
@@ -18,12 +17,12 @@ use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_storage::StorageError;
 use thiserror::Error;
+use world_state::{WorldState, WorldStateError};
 
 mod eip152;
 
 pub mod abi;
 mod access_record;
-pub mod account_storage;
 pub mod handler;
 pub mod modexp;
 pub mod precompiles;
@@ -31,6 +30,7 @@ pub mod storage;
 pub mod tick_model_opcodes;
 pub mod transaction;
 pub mod utilities;
+pub mod world_state;
 pub mod zk_precompiled;
 
 pub use evm::Config;
@@ -79,7 +79,7 @@ pub enum EthereumError {
     EthereumStorageError(#[from] StorageError),
     /// Something went wrong with an account in durable storage during a transaction
     #[error("Error with an account in durable storage: {0}")]
-    EthereumAccountError(#[from] AccountStorageError),
+    EthereumAccountError(#[from] WorldStateError),
     /// A contract call transferred too much gas to sub-context or contract
     /// call itself got too much gas
     #[error("Gas limit overflow: {0}")]
@@ -142,7 +142,7 @@ pub enum EthereumError {
 pub fn run_transaction<'a, Host>(
     host: &'a mut Host,
     block: &'a BlockConstants,
-    evm_account_storage: &'a mut EthereumAccountStorage,
+    evm_world_state: &'a mut WorldState,
     precompiles: &'a precompiles::PrecompileBTreeMap<Host>,
     config: Config,
     address: Option<H160>,
@@ -171,7 +171,7 @@ where
 
     let mut handler = handler::EvmHandler::<'_, Host>::new(
         host,
-        evm_account_storage,
+        evm_world_state,
         caller,
         block,
         &config,
@@ -234,13 +234,9 @@ where
 
 #[cfg(test)]
 mod test {
-    use crate::account_storage::EthereumAccount;
+    use crate::world_state::EthereumAccount;
 
     use super::*;
-    use account_storage::{
-        account_path, init_account_storage as init_evm_account_storage,
-        EthereumAccountStorage,
-    };
     use evm::executor::stack::Log;
     use evm::{ExitError, ExitReason, ExitRevert, ExitSucceed, Opcode};
     use handler::ExecutionOutcome;
@@ -251,6 +247,9 @@ mod test {
     use tezos_ethereum::block::BlockFees;
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_smart_rollup_mock::MockHost;
+    use world_state::{
+        account_path, init_world_state as init_evm_world_state, WorldState,
+    };
 
     // The compiled initialization code for the Ethereum demo contract given
     // as an example in kernel_evm/solidity_examples/storage.sol
@@ -271,11 +270,11 @@ mod test {
 
     fn set_balance(
         host: &mut MockHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
         balance: U256,
     ) {
-        let mut account = evm_account_storage
+        let mut account = evm_world_state
             .get_or_create(host, &account_path(address).unwrap())
             .unwrap();
         let current_balance = account.balance(host).unwrap();
@@ -292,12 +291,12 @@ mod test {
 
     fn set_storage(
         host: &mut MockHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
         index: &H256,
         value: &H256,
     ) {
-        let mut account = evm_account_storage
+        let mut account = evm_world_state
             .get_or_create(host, &account_path(address).unwrap())
             .unwrap();
         account.set_storage(host, index, value).unwrap();
@@ -305,11 +304,11 @@ mod test {
 
     fn get_storage(
         host: &mut MockHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
         index: &H256,
     ) -> H256 {
-        let account = evm_account_storage
+        let account = evm_world_state
             .get_or_create(host, &account_path(address).unwrap())
             .unwrap();
         account.get_storage(host, index).unwrap()
@@ -317,10 +316,10 @@ mod test {
 
     fn get_balance(
         host: &mut MockHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
     ) -> U256 {
-        let account = evm_account_storage
+        let account = evm_world_state
             .get_or_create(host, &account_path(address).unwrap())
             .unwrap();
         account.balance(host).unwrap()
@@ -329,21 +328,21 @@ mod test {
     // Simple utility function to set some code for an account
     fn set_account_code(
         host: &mut impl Runtime,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
         code: &[u8],
     ) {
         let path = account_path(address).unwrap();
-        let mut account = evm_account_storage.get_or_create(host, &path).unwrap();
+        let mut account = evm_world_state.get_or_create(host, &path).unwrap();
         account.set_code(host, code).unwrap();
     }
 
     fn get_code(
         host: &mut MockHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
     ) -> Vec<u8> {
-        let account = evm_account_storage
+        let account = evm_world_state
             .get_or_create(host, &account_path(address).unwrap())
             .unwrap();
         account.code(host).unwrap()
@@ -351,20 +350,20 @@ mod test {
 
     fn bump_nonce(
         host: &mut impl Runtime,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
     ) {
         let path = account_path(address).unwrap();
-        let mut account = evm_account_storage.get_or_create(host, &path).unwrap();
+        let mut account = evm_world_state.get_or_create(host, &path).unwrap();
         account.increment_nonce(host).unwrap();
     }
 
     fn get_nonce(
         host: &mut MockHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
     ) -> u64 {
-        let account = evm_account_storage
+        let account = evm_world_state
             .get_or_create(host, &account_path(address).unwrap())
             .unwrap();
         account.nonce(host).unwrap()
@@ -381,7 +380,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let callee = H160::from_low_u64_be(234213);
         let caller = H160::from_low_u64_be(985493);
@@ -392,13 +391,13 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(22099),
         );
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &callee,
             U256::from(2),
         );
@@ -406,7 +405,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(callee),
@@ -434,11 +433,11 @@ mod test {
 
         assert_eq!(expected_result, result);
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &caller),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &caller),
             U256::from(99)
         );
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &callee),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &callee),
             U256::from(2)
         );
     }
@@ -448,7 +447,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let callee = H160::from_low_u64_be(82193);
         let caller = H160::from_low_u64_be(1234);
@@ -459,13 +458,13 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &callee,
             U256::from(3),
         );
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(21101),
         );
@@ -473,7 +472,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(callee),
@@ -502,11 +501,11 @@ mod test {
         assert_eq!(expected_result, result);
 
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &callee),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &callee),
             U256::from(103)
         );
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &caller),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &caller),
             U256::from(1)
         );
     }
@@ -516,7 +515,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let callee = None;
         let caller = H160::from_low_u64_be(328794);
@@ -526,7 +525,7 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(10),
         );
@@ -534,7 +533,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             callee,
@@ -562,7 +561,7 @@ mod test {
 
         assert_eq!(expected_result, result);
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &caller),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &caller),
             U256::from(10)
         );
     }
@@ -572,7 +571,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let callee = None;
         let caller = H160::from_low_u64_be(117);
@@ -582,7 +581,7 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(1_000_000),
         );
@@ -592,7 +591,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             callee,
@@ -628,7 +627,7 @@ mod test {
         let result2 = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             new_address,
@@ -658,7 +657,7 @@ mod test {
         let result3 = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             new_address,
@@ -687,7 +686,7 @@ mod test {
         let result2 = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             new_address,
@@ -719,7 +718,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let callee = None;
         let caller = H160::from_low_u64_be(117);
@@ -734,16 +733,11 @@ mod test {
         // the test is not to check that account can prepay,
         // so we can choose the balance depending on set gas limit
         let balance = gas_price.saturating_mul(gas_limit.into());
-        set_balance(
-            &mut mock_runtime,
-            &mut evm_account_storage,
-            &caller,
-            balance,
-        );
+        set_balance(&mut mock_runtime, &mut evm_world_state, &caller, balance);
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             callee,
@@ -774,7 +768,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let callee = None;
         let caller = H160::from_low_u64_be(2893);
@@ -787,7 +781,7 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(100),
         );
@@ -795,7 +789,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             callee,
@@ -823,7 +817,7 @@ mod test {
 
         assert_eq!(expected_result, result);
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &caller),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &caller),
             U256::from(100)
         );
     }
@@ -834,14 +828,14 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
         let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(100000),
         );
@@ -850,7 +844,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -973,7 +967,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
         let code = vec![
@@ -984,12 +978,12 @@ mod test {
             Opcode::RETURN.as_u8(),
         ];
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
         let all_the_gas = 25_000;
         let gas_price = U256::from(1);
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             all_the_gas.into(),
         );
@@ -998,7 +992,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1037,7 +1031,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
         let gas_price = U256::from(1);
@@ -1050,11 +1044,11 @@ mod test {
         ];
         let init_balance = 22_000;
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             init_balance.into(),
         );
@@ -1063,7 +1057,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1097,7 +1091,7 @@ mod test {
 
         // Some gas is returned to the send after the transaction is reverted
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &caller),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &caller),
             gas_price.saturating_mul((init_balance - expected_gas).into())
         )
     }
@@ -1108,7 +1102,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
         let gas_price = U256::from(21000);
@@ -1121,13 +1115,13 @@ mod test {
             Opcode::REVERT.as_u8(),
         ];
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         // Act
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1162,7 +1156,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let caller = H160::from_low_u64_be(118_u64);
         let gas_price = U256::from(21000);
 
@@ -1175,10 +1169,10 @@ mod test {
             Opcode::INVALID.as_u8(),
         ];
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &address, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &address, &code);
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(101_u32),
         );
@@ -1186,7 +1180,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(address),
@@ -1214,11 +1208,11 @@ mod test {
 
         assert_eq!(expected_result, result);
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &caller),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &caller),
             U256::from(101_u32)
         );
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &address),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &address),
             U256::zero()
         );
     }
@@ -1230,14 +1224,14 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
         let target = H160::from_low_u64_be(4u64); // identity contract
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let caller = H160::from_low_u64_be(118u64);
         let data = [1u8; 32]; // Need some data to make it a contract call
         let gas_price = U256::from(1);
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             22006.into(),
         );
@@ -1246,7 +1240,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1292,14 +1286,14 @@ mod test {
             .expect("Data should have been decoded from hex to bytes");
         // targes precompiled 0x01: ecrecover
         let target = H160::from_low_u64_be(1u64);
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let caller = H160::from_low_u64_be(118u64);
         let gas_price = U256::from(21000);
         let gas_limit = 35000;
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             gas_price * gas_limit + U256::one(),
         );
@@ -1308,7 +1302,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1347,7 +1341,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
         let gas_price = U256::from(21000);
@@ -1416,13 +1410,13 @@ mod test {
             Opcode::CALL.as_u8(),
         ];
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         // Act
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1448,7 +1442,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
         let static_call_target = H160::from_low_u64_be(200_u64);
@@ -1457,7 +1451,7 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             all_the_gas.into(),
         );
@@ -1474,7 +1468,7 @@ mod test {
 
         set_account_code(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &static_call_target,
             &static_call_code,
         );
@@ -1497,12 +1491,12 @@ mod test {
             Opcode::STATICCALL.as_u8(),
         ];
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1544,7 +1538,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
         let static_call_target = H160::from_low_u64_be(200_u64);
@@ -1553,7 +1547,7 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             all_the_gas.into(),
         );
@@ -1569,7 +1563,7 @@ mod test {
 
         set_account_code(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &static_call_target,
             &static_call_code,
         );
@@ -1592,12 +1586,12 @@ mod test {
             Opcode::STATICCALL.as_u8(),
         ];
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1640,7 +1634,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
         let call_target = H160::from_low_u64_be(200_u64);
@@ -1649,7 +1643,7 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             all_the_gas.into(),
         );
@@ -1679,7 +1673,7 @@ mod test {
 
         set_account_code(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &call_target,
             &contract_that_logs,
         );
@@ -1709,12 +1703,12 @@ mod test {
             Opcode::CALL.as_u8(),
         ];
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1763,7 +1757,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
         let static_call_target = H160::from_low_u64_be(200_u64);
@@ -1772,7 +1766,7 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             all_the_gas.into(),
         );
@@ -1793,7 +1787,7 @@ mod test {
 
         set_account_code(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &static_call_target,
             &static_call_code,
         );
@@ -1823,12 +1817,12 @@ mod test {
             Opcode::CALL.as_u8(),
         ];
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1871,7 +1865,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(42_u64);
         let caller = H160::from_low_u64_be(115_u64);
         let selfdestructing_contract = H160::from_low_u64_be(100_u64);
@@ -1887,21 +1881,21 @@ mod test {
 
         set_account_code(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &selfdestructing_contract,
             &selfdestructing_code,
         );
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             all_the_gas.into(),
         );
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &selfdestructing_contract,
             1_000_000.into(),
         );
@@ -1926,12 +1920,12 @@ mod test {
             Opcode::CALL.as_u8(),
         ];
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -1961,7 +1955,7 @@ mod test {
         assert_eq!(result, expected_result);
 
         assert_eq!(
-            evm_account_storage
+            evm_world_state
                 .get(
                     &mock_runtime,
                     &account_path(&selfdestructing_contract).unwrap()
@@ -1974,7 +1968,7 @@ mod test {
             1_000_000 + all_the_gas - expected_result.unwrap().unwrap().gas_used;
 
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &caller),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &caller),
             funds_total.into()
         );
     }
@@ -1984,7 +1978,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(42_u64);
         let caller = H160::from_low_u64_be(115_u64);
         let selfdestructing_contract = H160::from_low_u64_be(100_u64);
@@ -1993,7 +1987,7 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             all_the_gas.into(),
         );
@@ -2007,21 +2001,21 @@ mod test {
 
         set_account_code(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &selfdestructing_contract,
             &selfdestructing_code,
         );
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &selfdestructing_contract,
             1_000_000.into(),
         );
 
         bump_nonce(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &selfdestructing_contract,
         );
 
@@ -2046,12 +2040,12 @@ mod test {
             Opcode::INVALID.as_u8(), // fail the entire transaction
         ];
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -2079,7 +2073,7 @@ mod test {
 
         assert_eq!(result, expected_result);
 
-        let account = evm_account_storage
+        let account = evm_world_state
             .get_or_create(
                 &mock_runtime,
                 &account_path(&selfdestructing_contract).unwrap(),
@@ -2094,7 +2088,7 @@ mod test {
         assert_eq!(account.nonce(&mock_runtime).unwrap(), 1);
 
         assert_eq!(
-            get_balance(&mut mock_runtime, &mut evm_account_storage, &caller),
+            get_balance(&mut mock_runtime, &mut evm_world_state, &caller),
             0.into()
         );
     }
@@ -2110,7 +2104,7 @@ mod test {
             BlockFees::new(U256::from(54321), U256::from(2_000_000_000_000u64));
         let block = BlockConstants::first_block(U256::zero(), chain_id, block_fees);
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
         let gas_price = U256::from(12345);
@@ -2131,18 +2125,18 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             gas_price * all_the_gas,
         );
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         // Act
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -2185,7 +2179,7 @@ mod test {
             BlockFees::new(base_fee_per_gas, U256::from(2_000_000_000_000u64));
         let block = BlockConstants::first_block(U256::zero(), U256::one(), block_fees);
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
         let code = vec![
@@ -2206,18 +2200,18 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             gas_price * all_the_gas,
         );
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         // Act
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -2275,20 +2269,20 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let caller = H160::from_low_u64_be(523);
         let target = H160::from_low_u64_be(210);
         let gas_price = U256::from(21000);
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(200),
         );
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &target,
             U256::max_value(),
         );
@@ -2296,7 +2290,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -2312,7 +2306,7 @@ mod test {
         );
 
         let expected_result = Err(EthereumError::EthereumAccountError(
-            AccountStorageError::BalanceOverflow,
+            WorldStateError::BalanceOverflow,
         ));
         assert_eq!(expected_result, result);
     }
@@ -2322,7 +2316,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let callee = None;
         let caller = H160::from_low_u64_be(117);
@@ -2338,16 +2332,11 @@ mod test {
         // the test is not to check that account can prepay,
         // so we can choose the balance depending on set gas limit
         let balance = gas_price.saturating_mul(gas_limit.into());
-        set_balance(
-            &mut mock_runtime,
-            &mut evm_account_storage,
-            &caller,
-            balance,
-        );
+        set_balance(&mut mock_runtime, &mut evm_world_state, &caller, balance);
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             callee,
@@ -2380,7 +2369,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let callee = None;
         let caller = H160::from_low_u64_be(117);
@@ -2395,16 +2384,11 @@ mod test {
         // the test is not to check that account can prepay,
         // so we can choose the balance depending on set gas limit
         let balance = gas_price.saturating_mul(gas_limit.into());
-        set_balance(
-            &mut mock_runtime,
-            &mut evm_account_storage,
-            &caller,
-            balance,
-        );
+        set_balance(&mut mock_runtime, &mut evm_world_state, &caller, balance);
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             callee,
@@ -2440,7 +2424,7 @@ mod test {
             BlockFees::new(base_fee_per_gas, U256::from(2_000_000_000_000u64));
         let block = BlockConstants::first_block(U256::zero(), U256::one(), block_fees);
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
 
@@ -2456,18 +2440,18 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             gas_price * all_the_gas,
         );
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         // Act
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -2500,7 +2484,7 @@ mod test {
             BlockFees::new(base_fee_per_gas, U256::from(2_000_000_000_000u64));
         let block = BlockConstants::first_block(U256::zero(), U256::one(), block_fees);
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
 
@@ -2516,18 +2500,18 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             gas_price * all_the_gas,
         );
 
-        set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
+        set_account_code(&mut mock_runtime, &mut evm_world_state, &target, &code);
 
         // Act
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(target),
@@ -2566,13 +2550,13 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let caller = H160::from_low_u64_be(118u64);
         let gas_price = U256::from(1356);
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             gas_price * all_the_gas,
         );
@@ -2582,7 +2566,7 @@ mod test {
         run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             None,
@@ -2647,7 +2631,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let caller =
             H160::from_str("0xd0bBEc6D2c628b7e2E6D5556daA14a5181b604C5").unwrap();
@@ -2657,14 +2641,14 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             10000000.into(),
         );
 
         set_account_code(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &target_address,
             hex::decode("B0B0FACE")
                 .expect("Failed to decode contract code")
@@ -2688,7 +2672,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             None,
@@ -2719,7 +2703,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let caller =
             H160::from_str("0xd0bBEc6D2c628b7e2E6D5556daA14a5181b604C5").unwrap();
@@ -2732,7 +2716,7 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             10000000.into(),
         );
@@ -2770,7 +2754,7 @@ mod test {
         let result_init = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             None,
@@ -2818,7 +2802,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let caller =
             H160::from_str("0xd0bBEc6D2c628b7e2E6D5556daA14a5181b604C5").unwrap();
@@ -2831,7 +2815,7 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             10000000.into(),
         );
@@ -2839,7 +2823,7 @@ mod test {
         // Set the code of sub_contract to set up a collision
         set_account_code(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &sub_contract,
             hex::decode("B0B0FACE")
                 .expect("Failed to decode contract code")
@@ -2879,7 +2863,7 @@ mod test {
         let result_init = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             None,
@@ -2925,7 +2909,7 @@ mod test {
         let mut mock_runtime = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let caller =
             H160::from_str("0xd0bBEc6D2c628b7e2E6D5556daA14a5181b604C5").unwrap();
@@ -2935,12 +2919,12 @@ mod test {
 
         set_balance(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             10000000.into(),
         );
 
-        bump_nonce(&mut mock_runtime, &mut evm_account_storage, &target_address);
+        bump_nonce(&mut mock_runtime, &mut evm_world_state, &target_address);
 
         // call_data is the input to deploy the following contract.
         // The content of the contract does not matter since address of created contract depends on address and nonce of caller
@@ -2959,7 +2943,7 @@ mod test {
         let result = run_transaction(
             &mut mock_runtime,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             None,
@@ -2989,7 +2973,7 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let callee = None;
         let caller = H160::from_low_u64_be(117);
@@ -3001,12 +2985,12 @@ mod test {
         let gas_price = U256::from(21000);
         let balance = gas_price.saturating_mul(gas_limit.into());
 
-        set_balance(&mut host, &mut evm_account_storage, &caller, balance);
+        set_balance(&mut host, &mut evm_world_state, &caller, balance);
 
         let result = run_transaction(
             &mut host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             callee,
@@ -3034,35 +3018,30 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let callee = H160::from_str("095e7baea6a6c7c4c2dfeb977efac326af552d87").unwrap();
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
 
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(1000000000),
         );
 
-        set_balance(
-            &mut host,
-            &mut evm_account_storage,
-            &callee,
-            U256::from(10000),
-        );
+        set_balance(&mut host, &mut evm_world_state, &callee, U256::from(10000));
 
         let code = hex::decode(
             "74600c60005566602060406000f060205260076039f36000526015600b620186a0f060005500",
         )
         .unwrap();
-        set_account_code(&mut host, &mut evm_account_storage, &callee, &code);
+        set_account_code(&mut host, &mut evm_world_state, &callee, &code);
 
         let result = run_transaction(
             &mut host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(callee),
@@ -3078,11 +3057,11 @@ mod test {
         );
 
         let path = account_path(&caller).unwrap();
-        let account = evm_account_storage.get_or_create(&host, &path).unwrap();
+        let account = evm_world_state.get_or_create(&host, &path).unwrap();
         let caller_nonce = account.nonce(&host).unwrap();
 
         let path = account_path(&callee).unwrap();
-        let account = evm_account_storage.get_or_create(&host, &path).unwrap();
+        let account = evm_world_state.get_or_create(&host, &path).unwrap();
         let callee_nonce = account.nonce(&host).unwrap();
 
         assert_eq!(
@@ -3098,7 +3077,7 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
 
@@ -3115,17 +3094,12 @@ mod test {
 
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(1000000000),
         );
 
-        set_balance(
-            &mut host,
-            &mut evm_account_storage,
-            &callee,
-            U256::from(10000),
-        );
+        set_balance(&mut host, &mut evm_world_state, &callee, U256::from(10000));
 
         // This code creates a contract that stores 0x12 in the slot 0 of the storage
         let code = vec![
@@ -3151,7 +3125,7 @@ mod test {
         let result = run_transaction(
             &mut host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             None,
@@ -3168,7 +3142,7 @@ mod test {
 
         // Get info on contract that should not be created
         let path = account_path(&should_not_create).unwrap();
-        let account = evm_account_storage.get_or_create(&host, &path).unwrap();
+        let account = evm_world_state.get_or_create(&host, &path).unwrap();
         let nonce_of_should_not_create = account.nonce(&host).unwrap();
         let storage_of_should_not_create = account
             .get_storage(&host, &H256::zero())
@@ -3176,7 +3150,7 @@ mod test {
 
         // Get info on contract that should be created
         let path = account_path(&should_create).unwrap();
-        let account = evm_account_storage.get_or_create(&host, &path).unwrap();
+        let account = evm_world_state.get_or_create(&host, &path).unwrap();
         let nonce_of_should_create = account.nonce(&host).unwrap();
         let storage_of_should_create = account
             .get_storage(&host, &H256::zero())
@@ -3219,7 +3193,7 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let callee = None;
         let caller = H160::from_low_u64_be(117);
         let transaction_value = U256::from(0);
@@ -3235,21 +3209,16 @@ mod test {
         let initial_balance = gas_price
             .saturating_mul(gas_limit.into())
             .saturating_mul(U256::from(2));
-        set_balance(
-            &mut host,
-            &mut evm_account_storage,
-            &caller,
-            initial_balance,
-        );
+        set_balance(&mut host, &mut evm_world_state, &caller, initial_balance);
 
         let path = account_path(&caller).unwrap();
-        let account = evm_account_storage.get_or_create(&host, &path).unwrap();
+        let account = evm_world_state.get_or_create(&host, &path).unwrap();
         let initial_caller_nonce = account.nonce(&host).unwrap();
 
         let result = run_transaction(
             &mut host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             callee,
@@ -3321,7 +3290,7 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
 
@@ -3370,7 +3339,7 @@ mod test {
 
         set_account_code(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &contract_address,
             &contract_code,
         );
@@ -3378,7 +3347,7 @@ mod test {
         let result = run_transaction(
             &mut host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(contract_address),
@@ -3407,7 +3376,7 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
 
@@ -3456,7 +3425,7 @@ mod test {
 
         set_account_code(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &contract_address,
             &contract_code,
         );
@@ -3464,7 +3433,7 @@ mod test {
         let result = run_transaction(
             &mut host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(contract_address),
@@ -3490,7 +3459,7 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
 
@@ -3502,7 +3471,7 @@ mod test {
         let result = run_transaction(
             &mut host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             None,
@@ -3518,8 +3487,8 @@ mod test {
         );
 
         let internal_address_nonce =
-            get_nonce(&mut host, &mut evm_account_storage, &internal_address);
-        let caller_nonce = get_nonce(&mut host, &mut evm_account_storage, &caller);
+            get_nonce(&mut host, &mut evm_world_state, &internal_address);
+        let caller_nonce = get_nonce(&mut host, &mut evm_world_state, &caller);
 
         assert_eq!(
             ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Stopped)),
@@ -3540,7 +3509,7 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let address_1 =
             H160::from_str("000000000000000000000000000000000000c0de").unwrap();
@@ -3549,18 +3518,18 @@ mod test {
         let address_3 =
             H160::from_str("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb").unwrap();
 
-        bump_nonce(&mut host, &mut evm_account_storage, &address_1);
-        bump_nonce(&mut host, &mut evm_account_storage, &address_2);
-        bump_nonce(&mut host, &mut evm_account_storage, &address_3);
+        bump_nonce(&mut host, &mut evm_world_state, &address_1);
+        bump_nonce(&mut host, &mut evm_world_state, &address_2);
+        bump_nonce(&mut host, &mut evm_world_state, &address_3);
 
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &address_2,
             U256::from(200000000),
         );
 
-        set_balance(&mut host, &mut evm_account_storage, &address_3, U256::one());
+        set_balance(&mut host, &mut evm_world_state, &address_3, U256::one());
 
         let code_1 = hex::decode(
             "69600a80600080396000f360b01b6000908152355a90600080f0905a9003600a5560005500",
@@ -3570,8 +3539,8 @@ mod test {
             hex::decode("600035600052600080366000600161c0de62989680f16000556001805500")
                 .unwrap();
 
-        set_account_code(&mut host, &mut evm_account_storage, &address_1, &code_1);
-        set_account_code(&mut host, &mut evm_account_storage, &address_3, &code_3);
+        set_account_code(&mut host, &mut evm_world_state, &address_1, &code_1);
+        set_account_code(&mut host, &mut evm_world_state, &address_3, &code_3);
 
         // Invalid initcode size = 49153 bytes (max allowed is 49152)
         let call_data = hex::decode(
@@ -3582,7 +3551,7 @@ mod test {
         let result = run_transaction(
             &mut host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(address_3),
@@ -3604,8 +3573,8 @@ mod test {
         // the changes have been rollbacked since there was a CreateContractLimit
         // error.
 
-        let balance_1 = get_balance(&mut host, &mut evm_account_storage, &address_1);
-        let balance_3 = get_balance(&mut host, &mut evm_account_storage, &address_3);
+        let balance_1 = get_balance(&mut host, &mut evm_world_state, &address_1);
+        let balance_3 = get_balance(&mut host, &mut evm_world_state, &address_3);
 
         assert_eq!(balance_1, U256::zero());
         assert_eq!(balance_3, U256::one());
@@ -3618,11 +3587,9 @@ mod test {
             H160::from_str("5f6baaeb5b7c97725f84d1569c4abc85135f4716").unwrap();
 
         let balance_unknwown =
-            get_balance(&mut host, &mut evm_account_storage, &address_unknown);
-        let nonce_unknown =
-            get_nonce(&mut host, &mut evm_account_storage, &address_unknown);
-        let code_unknown =
-            get_code(&mut host, &mut evm_account_storage, &address_unknown);
+            get_balance(&mut host, &mut evm_world_state, &address_unknown);
+        let nonce_unknown = get_nonce(&mut host, &mut evm_world_state, &address_unknown);
+        let code_unknown = get_code(&mut host, &mut evm_world_state, &address_unknown);
 
         assert_eq!(balance_unknwown, U256::zero());
         assert_eq!(nonce_unknown, 0);
@@ -3644,7 +3611,7 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let address_1 =
             H160::from_str("6295ee1b4f6dd65047762f924ecd367c17eabf8f").unwrap();
@@ -3656,13 +3623,13 @@ mod test {
 
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &caller,
             U256::from(1000000000000u64),
         );
 
-        set_storage(&mut host, &mut evm_account_storage, &address_1, &one, &one);
-        set_storage(&mut host, &mut evm_account_storage, &address_2, &one, &one);
+        set_storage(&mut host, &mut evm_world_state, &address_1, &one, &one);
+        set_storage(&mut host, &mut evm_world_state, &address_2, &one, &one);
 
         // {  (seq   (CREATE2 0 0 (lll (seq (SSTORE 1 0) (SSTORE 1 1) ) 0) 0) (STOP) ) }
         let call_data =
@@ -3672,7 +3639,7 @@ mod test {
         let result = run_transaction(
             &mut host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             None,
@@ -3689,8 +3656,8 @@ mod test {
         .unwrap()
         .unwrap();
 
-        let nonce_1 = get_nonce(&mut host, &mut evm_account_storage, &address_1);
-        let nonce_2 = get_nonce(&mut host, &mut evm_account_storage, &address_2);
+        let nonce_1 = get_nonce(&mut host, &mut evm_world_state, &address_1);
+        let nonce_2 = get_nonce(&mut host, &mut evm_world_state, &address_2);
 
         // Nonce is at 2, because the contract is originated and start at 1 (EIP-161)
         // and it internally creates an other contract in its initialisation code, so
@@ -3698,10 +3665,8 @@ mod test {
         assert_eq!(nonce_1, 2);
         assert_eq!(nonce_2, 1);
 
-        let storage_1 =
-            get_storage(&mut host, &mut evm_account_storage, &address_1, &one);
-        let storage_2 =
-            get_storage(&mut host, &mut evm_account_storage, &address_2, &one);
+        let storage_1 = get_storage(&mut host, &mut evm_world_state, &address_1, &one);
+        let storage_2 = get_storage(&mut host, &mut evm_world_state, &address_2, &one);
 
         // storage was set but is cleared on contract creation
         assert_eq!(storage_1, H256::zero());
@@ -3720,19 +3685,19 @@ mod test {
         let mut host = MockHost::default();
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockHost>();
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
         let callee = H160::from_str("b94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
 
         let code = hex::decode("323f60005260206000f3").unwrap(); // RETURN (EXTCODEHASH (ORIGIN))
 
-        set_account_code(&mut host, &mut evm_account_storage, &callee, &code);
+        set_account_code(&mut host, &mut evm_world_state, &callee, &code);
 
         let result = run_transaction(
             &mut host,
             &block,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             &precompiles,
             CONFIG,
             Some(callee),

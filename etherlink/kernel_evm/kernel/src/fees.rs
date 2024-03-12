@@ -17,8 +17,8 @@
 
 use crate::storage::read_sequencer_pool_address;
 
-use evm_execution::account_storage::{account_path, EthereumAccountStorage};
 use evm_execution::handler::ExecutionOutcome;
+use evm_execution::world_state::{account_path, WorldState};
 use evm_execution::EthereumError;
 use primitive_types::{H160, H256, U256};
 use tezos_ethereum::access_list::AccessListItem;
@@ -128,7 +128,7 @@ impl FeeUpdates {
     pub fn apply(
         &self,
         host: &mut impl Runtime,
-        accounts: &mut EthereumAccountStorage,
+        accounts: &mut WorldState,
         caller: H160,
     ) -> Result<(), anyhow::Error> {
         tezos_evm_logging::log!(
@@ -259,8 +259,8 @@ mod tests {
     use crate::storage::store_sequencer_pool_address;
     use evm::{ExitReason, ExitSucceed};
     use evm_execution::{
-        account_storage::{account_path, EthereumAccountStorage},
         handler::ExtendedExitReason,
+        world_state::{account_path, WorldState},
     };
     use primitive_types::{H160, U256};
     use tezos_smart_rollup_mock::MockHost;
@@ -314,12 +314,11 @@ mod tests {
     fn apply_updates_balances_no_sequencer() {
         // Arrange
         let mut host = MockHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = evm_execution::world_state::init_world_state().unwrap();
 
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let balance = U256::from(1000);
-        set_balance(&mut host, &mut evm_account_storage, address, balance);
+        set_balance(&mut host, &mut evm_world_state, address, balance);
 
         let burn_amount = balance / 3;
         let compensate_sequencer_amount = balance / 4;
@@ -333,11 +332,11 @@ mod tests {
         };
 
         // Act
-        let result = fee_updates.apply(&mut host, &mut evm_account_storage, address);
+        let result = fee_updates.apply(&mut host, &mut evm_world_state, address);
 
         // Assert
         assert!(result.is_ok());
-        let new_balance = get_balance(&mut host, &mut evm_account_storage, address);
+        let new_balance = get_balance(&mut host, &mut evm_world_state, address);
         assert_eq!(balance / 2, new_balance);
 
         let burned = crate::storage::read_burned_fees(&mut host);
@@ -354,17 +353,16 @@ mod tests {
             address_from_str("0123456789ABCDEF0123456789ABCDEF01234567");
         store_sequencer_pool_address(&mut host, sequencer_address).unwrap();
 
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = evm_execution::world_state::init_world_state().unwrap();
 
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let balance = U256::from(1000);
-        set_balance(&mut host, &mut evm_account_storage, address, balance);
+        set_balance(&mut host, &mut evm_world_state, address, balance);
 
         let sequencer_balance = U256::from(500);
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             sequencer_address,
             sequencer_balance,
         );
@@ -381,18 +379,18 @@ mod tests {
         };
 
         // Act
-        let result = fee_updates.apply(&mut host, &mut evm_account_storage, address);
+        let result = fee_updates.apply(&mut host, &mut evm_world_state, address);
 
         // Assert
         assert!(result.is_ok());
-        let new_balance = get_balance(&mut host, &mut evm_account_storage, address);
+        let new_balance = get_balance(&mut host, &mut evm_world_state, address);
         assert_eq!(balance / 2, new_balance);
 
         let burned = crate::storage::read_burned_fees(&mut host);
         assert_eq!(burn_amount, burned);
 
         let sequencer_new_balance =
-            get_balance(&mut host, &mut evm_account_storage, sequencer_address);
+            get_balance(&mut host, &mut evm_world_state, sequencer_address);
         assert_eq!(
             sequencer_new_balance,
             sequencer_balance + compensate_sequencer_amount
@@ -403,12 +401,11 @@ mod tests {
     fn apply_fails_user_charge_too_large() {
         // Arrange
         let mut host = MockHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_world_state = evm_execution::world_state::init_world_state().unwrap();
 
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let balance = U256::from(1000);
-        set_balance(&mut host, &mut evm_account_storage, address, balance);
+        set_balance(&mut host, &mut evm_world_state, address, balance);
 
         let fee_updates = FeeUpdates {
             overall_gas_used: U256::zero(),
@@ -419,11 +416,11 @@ mod tests {
         };
 
         // Act
-        let result = fee_updates.apply(&mut host, &mut evm_account_storage, address);
+        let result = fee_updates.apply(&mut host, &mut evm_world_state, address);
 
         // Assert
         assert!(result.is_err());
-        let new_balance = get_balance(&mut host, &mut evm_account_storage, address);
+        let new_balance = get_balance(&mut host, &mut evm_world_state, address);
         assert_eq!(balance, new_balance);
     }
 
@@ -456,10 +453,10 @@ mod tests {
 
     fn get_balance(
         host: &mut MockHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: H160,
     ) -> U256 {
-        let account = evm_account_storage
+        let account = evm_world_state
             .get_or_create(host, &account_path(&address).unwrap())
             .unwrap();
         account.balance(host).unwrap()
@@ -467,11 +464,11 @@ mod tests {
 
     fn set_balance(
         host: &mut MockHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: H160,
         balance: U256,
     ) {
-        let mut account = evm_account_storage
+        let mut account = evm_world_state
             .get_or_create(host, &account_path(&address).unwrap())
             .unwrap();
         assert!(account.balance(host).unwrap().is_zero());

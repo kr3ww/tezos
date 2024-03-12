@@ -662,11 +662,11 @@ mod tick_model {
 mod tests {
 
     use super::*;
-    use crate::account_storage::account_path;
-    use crate::account_storage::init_account_storage as init_evm_account_storage;
     use crate::handler::ExecutionOutcome;
     use crate::handler::ExtendedExitReason;
-    use crate::EthereumAccountStorage;
+    use crate::world_state::account_path;
+    use crate::world_state::init_world_state as init_evm_world_state;
+    use crate::WorldState;
     use evm::Config;
     use primitive_types::{H160, U256};
     use tezos_ethereum::block::BlockConstants;
@@ -678,11 +678,11 @@ mod tests {
 
     fn set_balance(
         host: &mut MockHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_world_state: &mut WorldState,
         address: &H160,
         balance: U256,
     ) {
-        let mut account = evm_account_storage
+        let mut account = evm_world_state
             .get_or_create(host, &account_path(address).unwrap())
             .unwrap();
         let current_balance = account.balance(host).unwrap();
@@ -708,7 +708,7 @@ mod tests {
         let block_fees =
             BlockFees::new(U256::from(21000), U256::from(2_000_000_000_000u64));
         let block = BlockConstants::first_block(U256::zero(), U256::one(), block_fees);
-        let mut evm_account_storage = init_evm_account_storage().unwrap();
+        let mut evm_world_state = init_evm_world_state().unwrap();
         let precompiles = precompile_set::<MockHost>();
         let config = Config::shanghai();
         let gas_price = U256::from(21000);
@@ -716,7 +716,7 @@ mod tests {
         if let Some(Transfer { source, value, .. }) = transfer {
             set_balance(
                 &mut mock_runtime,
-                &mut evm_account_storage,
+                &mut evm_world_state,
                 &source,
                 value
                     + gas_limit
@@ -728,7 +728,7 @@ mod tests {
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
-            &mut evm_account_storage,
+            &mut evm_world_state,
             caller,
             &block,
             &config,
