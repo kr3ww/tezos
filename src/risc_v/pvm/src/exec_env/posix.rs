@@ -9,7 +9,9 @@ use risc_v_interpreter::{
         registers::{a0, a7},
         MachineState,
     },
+    parser::instruction::Instr,
     state_backend::{AllocatedOf, Atom, Cell, Manager},
+    traps::{EnvironException, Exception},
 };
 
 /// Posix execution environment
@@ -40,10 +42,15 @@ impl<M: Manager> PosixState<M> {
     }
 }
 
-impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
+impl<M> ExecutionEnvironmentState<M> for PosixState<M>
+where
+    M: Manager,
+{
     type ExecutionEnvironment = Posix;
 
-    fn bind(space: AllocatedOf<<Posix as ExecutionEnvironment>::Layout, M>) -> Self {
+    fn bind(
+        space: AllocatedOf<<Self::ExecutionEnvironment as ExecutionEnvironment>::Layout, M>,
+    ) -> Self {
         Self {
             exited: space.0,
             code: space.1,
@@ -58,10 +65,23 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
     fn handle_call<ML: MainMemoryLayout>(
         &mut self,
         machine: &mut MachineState<ML, M>,
+        exception: EnvironException,
     ) -> EcallOutcome {
         if self.exited() {
             // Can't exit twice
             return EcallOutcome::Fatal;
+        }
+
+        if true {
+            let return_pc = machine.hart.pc.read().saturating_add(Instr::Ecall.width());
+            let new_pc = machine
+                .hart
+                .take_trap(Exception::from_environment(&exception), return_pc);
+            machine.hart.pc.write(new_pc);
+
+            return EcallOutcome::Handled {
+                continue_eval: true,
+            };
         }
 
         let syscall_number = machine.hart.xregisters.read(a7);
