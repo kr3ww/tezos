@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "c275e18182c6a1bbbe4f3ffb28a1047432fd568b",
-  "head": "7f3bbddf5db43d999f2611c603559242a279060c",
-  "applied": [
-    "eth-delayed-da"
-  ],
+  "prev": "50ad086f4b7883605747a68c1a7cf42dc465cf3a",
+  "head": "7dd14bac33fa159c7e5dc3083eef7c08868352d8",
+  "applied": [],
   "unapplied": [
+    "eth-delayed-da",
     "eth-block-min",
     "eth-const-da-in-gas",
     "eth-firehose-init",
