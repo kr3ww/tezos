@@ -114,17 +114,18 @@ impl FeeUpdates {
         let initial_total_fees = initial_added_fees + execution_gas_fees;
 
         // first, we find the price of gas (with all fees), for the given gas used
-        let mut gas_price = cdiv(initial_added_fees, execution_gas_used)
-            .saturating_add(block_fees.base_fee_per_gas());
+        let gas_price = block_fees.base_fee_per_gas(); // cdiv(initial_added_fees, execution_gas_used)
+            // .saturating_add(block_fees.base_fee_per_gas());
 
-        let gas_used = if gas_price > tx.max_fee_per_gas {
+        // let gas_used = if gas_price > tx.max_fee_per_gas {
             // We can't charge more than `max_fee_per_gas`, so bump the gas limit too.
             // added_gas = initial_total_fee / mgp - execution_gas
-            gas_price = tx.max_fee_per_gas;
-            cdiv(initial_total_fees, gas_price)
-        } else {
-            execution_gas_used
-        };
+            // gas_price = tx.max_fee_per_gas;
+            // cdiv(initial_total_fees, gas_price)
+        // } else {
+            // execution_gas_used
+        // };
+        let gas_used = cdiv(initial_total_fees, gas_price);
 
         let total_fees = gas_price * gas_used;
 
@@ -307,14 +308,14 @@ mod tests {
             da_fee in any::<u64>().prop_map(U256::from),
             data in any::<Vec<u8>>(),
             execution_gas_used in (1_u64..).prop_map(U256::from),
-            (max_fee_per_gas, base_fee_per_gas) in (1_u64.., 1_u64..)
-                .prop_map(|(a, b)| if a > b {(a, b)} else {(b, a)})
-                .prop_map(|(a, b)| (a.into(), b.into())),
+            (max_fee_per_gas, base_fee_per_gas, min_base_fee_per_gas) in [1_u64.., 1_u64.., 1_u64..]
+                .prop_map(|mut prices| {prices.sort(); prices} )
+                .prop_map(|[a, b, c]| (a.into(), b.into(), c.into())),
         ) {
             // Arrange
             let data_size = data.len();
             let tx = mock_tx(max_fee_per_gas, data);
-            let block_fees = BlockFees::new(base_fee_per_gas, base_fee_per_gas, da_fee);
+            let block_fees = BlockFees::new(min_base_fee_per_gas, base_fee_per_gas, da_fee);
 
             // Act
             let updates = FeeUpdates::for_tx(&tx, &block_fees, execution_gas_used);

@@ -256,6 +256,8 @@ impl Evaluation {
             block_fees.base_fee_per_gas()
         };
 
+        log!(host, Info, "Running transaction with value {:?}", self.value);
+
         match run_transaction(
             host,
             &current_constants,
@@ -267,7 +269,7 @@ impl Evaluation {
             self.data.clone(),
             self.gas.or(Some(u64::MAX)),
             gas_price,
-            self.value,
+            Some(self.value.unwrap_or_else(U256::one)),
             false,
             allocated_ticks,
             false,
