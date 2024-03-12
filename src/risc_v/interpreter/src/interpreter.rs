@@ -56,7 +56,7 @@ mod tests {
             }
         }
 
-        panic!("Timeout {:?}", result);
+        panic!("Test ended with {:?}", result);
     }
 
     macro_rules! test_case {
