@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "a87da228ea46a6661cb2edd3c7246b18f2adfc36",
-  "head": "c4c531749fda822a1c22303d8a7fed8dc79381b2",
+  "prev": "9457176c50dd501d9b7bf635b83648004517b2c6",
+  "head": "358bcac0247c7d92eabe117109b2673a297917f2",
   "applied": [
     "nix-fix",
-    "req-exc",
-    "more-tests"
+    "req-exc"
   ],
   "unapplied": [
+    "more-tests",
     "rv64a",
     "code-gen",
     "jstz-demo"
