@@ -5606,6 +5606,7 @@ let register ~kind ~protocols =
   test_rpcs ~kind protocols ;
   test_commitment_scenario
     ~variant:"commitment_is_stored"
+    ~commitment_period:10
     commitment_stored
     protocols
     ~kind ;
