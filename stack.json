@@ -1,8 +1,12 @@
 {
   "version": 5,
-  "prev": "81b63c643749f52ea8b35e2dd7bf3aab970cbaea",
-  "head": "7dd14bac33fa159c7e5dc3083eef7c08868352d8",
-  "applied": [],
+  "prev": "89ca8acb8b99a6a5062107444f66507c28436b25",
+  "head": "47df3cf429519c6695d0860cf026dd82d72fe443",
+  "applied": [
+    "eth-block-min",
+    "eth-const-da-in-gas",
+    "eth-delayed-da"
+  ],
   "unapplied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -14,9 +18,6 @@
     "eth-firehose-cleanup",
     "eth-firehose-transfer-erc20",
     "eth-correct-gas-limit-report",
-    "eth-block-min",
-    "eth-const-da-in-gas",
-    "eth-delayed-da",
     "eth-bip-ticks-lower",
     "riscv-alloc-ro",
     "riscv-backend-wip-mut",
@@ -34,19 +35,19 @@
       "oid": "85be0953fc9ef63cebe4c4294062c8865528c131"
     },
     "eth-block-min": {
-      "oid": "f87701d7b31bb506b27a2f7663a8fe9471c84172"
+      "oid": "feed683364792a6405d5ea3b2e6ebc4d4a510094"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
     },
     "eth-const-da-in-gas": {
-      "oid": "0b5a73fd9534d848853e8e7f93a37cf2c1a7c079"
+      "oid": "8592d21257568a35ead63e59dc89c55f25e9bfa6"
     },
     "eth-correct-gas-limit-report": {
       "oid": "95002c337ca91cdddcd4af62ae8b2f83c211cbaa"
     },
     "eth-delayed-da": {
-      "oid": "89108d51109bda6fcb8a8c80cb04c622f77a9b55"
+      "oid": "47df3cf429519c6695d0860cf026dd82d72fe443"
     },
     "eth-firehose-cleanup": {
       "oid": "56207d9c2fb7f93fb332bbffd26aa6c1d04acc99"
