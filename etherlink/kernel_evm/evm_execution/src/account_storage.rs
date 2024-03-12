@@ -58,6 +58,27 @@ impl From<host::runtime::RuntimeError> for AccountStorageError {
     }
 }
 
+trait ResultEx<T> {
+    fn filter<F: FnOnce(&T) -> bool>(self, f: F) -> Self;
+    fn or_if_not_found(self, default: T) -> Self;
+}
+
+impl<T> ResultEx<T> for Result<T, RuntimeError> {
+    fn filter<F: FnOnce(&T) -> bool>(self, f: F) -> Self {
+        match self {
+            Ok(t) if f(&t) => Ok(t),
+            Ok(_) => Err(RuntimeError::PathNotFound),
+            Err(e) => Err(e),
+        }
+    }
+    fn or_if_not_found(self, default: T) -> Self {
+        match self {
+            Err(RuntimeError::PathNotFound) => Ok(default),
+            r => r,
+        }
+    }
+}
+
 /// When an Ethereum contract acts on storage, it spends gas. The gas cost of
 /// operations that affect storage depends both on what was in storage already,
 /// and the new value written to storage.
@@ -156,37 +177,19 @@ const CODE_HASH_BYTES: [u8; WORD_SIZE] = Decoder::Hex
 /// The default hash for when there is no code - the hash of the empty string.
 pub const CODE_HASH_DEFAULT: H256 = H256(CODE_HASH_BYTES);
 
-/// Read a single unsigned 256 bit value from storage at the path given.
-fn read_u256(
-    host: &impl Runtime,
-    path: &impl Path,
-    default: U256,
-) -> Result<U256, AccountStorageError> {
-    match host.store_read_all(path) {
-        Ok(bytes) if bytes.len() == WORD_SIZE => Ok(U256::from_little_endian(&bytes)),
-        Ok(_) | Err(RuntimeError::PathNotFound) => Ok(default),
-        Err(err) => Err(err.into()),
-    }
-}
-
 /// Read a single unsigned 64 bit value from storage at the path given.
 fn read_u64(
     host: &impl Runtime,
     path: &impl Path,
     default: u64,
 ) -> Result<u64, AccountStorageError> {
-    match host.store_read(path, 0, 8) {
-        Ok(bytes) if bytes.len() == 8 => {
-            let bytes_array: [u8; 8] = bytes.try_into().map_err(|_| {
-                AccountStorageError::DurableStorageError(
-                    DurableStorageError::RuntimeError(RuntimeError::DecodingError),
-                )
-            })?;
-            Ok(u64::from_le_bytes(bytes_array))
-        }
-        Ok(_) | Err(RuntimeError::PathNotFound) => Ok(default),
-        Err(err) => Err(err.into()),
-    }
+    host.store_read(path, 0, 8)
+        .and_then(|x| {
+            TryInto::<[u8; 8]>::try_into(x).map_err(|_| RuntimeError::DecodingError)
+        })
+        .map(|x| u64::from_le_bytes(x))
+        .or_if_not_found(default)
+        .map_err(AccountStorageError::from)
 }
 
 /// Read a single 256 bit hash from storage at the path given.
@@ -195,11 +198,11 @@ fn read_h256(
     path: &impl Path,
     default: H256,
 ) -> Result<H256, AccountStorageError> {
-    match host.store_read_all(path) {
-        Ok(bytes) if bytes.len() == WORD_SIZE => Ok(H256::from_slice(&bytes)),
-        Ok(_) | Err(RuntimeError::PathNotFound) => Ok(default),
-        Err(err) => Err(err.into()),
-    }
+    host.store_read_all(path)
+        .filter(|x| x.len() == WORD_SIZE)
+        .map(|x| H256::from_slice(&x))
+        .or_if_not_found(default)
+        .map_err(AccountStorageError::from)
 }
 
 /// Get the path corresponding to an index of H256. This is used to
@@ -286,7 +289,11 @@ impl EthereumAccount {
     /// Get the **balance** of an account in Wei held by the account.
     pub fn balance(&self, host: &impl Runtime) -> Result<U256, AccountStorageError> {
         let path = concat(&self.path, &BALANCE_PATH)?;
-        read_u256(host, &path, BALANCE_DEFAULT_VALUE).map_err(AccountStorageError::from)
+        host.store_read_all(&path)
+            .filter(|x| x.len() == WORD_SIZE)
+            .map(|x| U256::from_little_endian(&x))
+            .or_if_not_found(BALANCE_DEFAULT_VALUE)
+            .map_err(AccountStorageError::from)
     }
 
     /// Add an amount in Wei to the balance of an account. In theory, this can overflow if the
@@ -445,12 +452,9 @@ impl EthereumAccount {
     /// accounts.
     pub fn code(&self, host: &impl Runtime) -> Result<Vec<u8>, AccountStorageError> {
         let path = concat(&self.path, &CODE_PATH)?;
-
-        match host.store_read_all(&path) {
-            Ok(bytes) => Ok(bytes),
-            Err(RuntimeError::PathNotFound) => Ok(vec![]),
-            Err(err) => Err(AccountStorageError::from(err)),
-        }
+        host.store_read_all(&path)
+            .or_if_not_found(vec![])
+            .map_err(AccountStorageError::from)
     }
 
     /// Get the hash of the code associated with an account. This value is computed and
