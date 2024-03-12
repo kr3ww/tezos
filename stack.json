@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "560d096057b9898bc86b090e82b54fae2d1cec86",
-  "head": "092ba0eb3cc60547fe746140984a55246f234993",
+  "prev": "4caaead255a5f62d200971f497ebdcb35e37524d",
+  "head": "6b537a389304e7221a53ae08b71714b5a3abde07",
   "applied": [
     "req-exc",
     "warnings",
-    "ee-level",
-    "rv64a"
+    "ee-level"
   ],
   "unapplied": [
+    "rv64a",
     "code-gen",
     "jstz-demo"
   ],
