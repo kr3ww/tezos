@@ -1,0 +1,4 @@
+ocaml_library(
+    name = "stdlib",
+    srcs = glob(["*.ml", "*.mli"]),
+)
