@@ -7,6 +7,7 @@ pub mod posix;
 use risc_v_interpreter::{
     machine_state::{bus::main_memory::MainMemoryLayout, MachineState},
     state_backend::{self, AllocatedOf, Manager},
+    traps::Exception,
 };
 
 /// An execution environment
@@ -44,5 +45,6 @@ pub trait ExecutionEnvironmentState<M: Manager> {
     fn handle_call<ML: MainMemoryLayout>(
         &mut self,
         machine: &mut MachineState<ML, M>,
+        exception: Exception,
     ) -> EcallOutcome;
 }

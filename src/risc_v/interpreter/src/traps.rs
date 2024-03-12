@@ -20,34 +20,6 @@ use crate::machine_state::{bus::Address, csregisters::CSRValue};
 
 /// RISC-V Exceptions (also known as synchronous exceptions)
 #[derive(PartialEq, Eq, thiserror::Error, strum::Display, Debug)]
-pub enum EnvironException {
-    EnvCallFromUMode,
-    EnvCallFromSMode,
-    EnvCallFromMMode,
-    TrapFromDMode,
-}
-
-impl TryFrom<&Exception> for EnvironException {
-    type Error = &'static str;
-
-    fn try_from(value: &Exception) -> Result<Self, Self::Error> {
-        match value {
-            Exception::EnvCallFromUMode => Ok(EnvironException::EnvCallFromUMode),
-            Exception::EnvCallFromSMode => Ok(EnvironException::EnvCallFromSMode),
-            Exception::EnvCallFromMMode => Ok(EnvironException::EnvCallFromMMode),
-            Exception::Breakpoint
-            | Exception::IllegalInstruction
-            | Exception::InstructionAccessFault(_)
-            | Exception::LoadAccessFault(_)
-            | Exception::StoreAccessFault(_) => {
-                Err("Execution environment supports only ecall exceptions")
-            }
-        }
-    }
-}
-
-/// RISC-V Exceptions (also known as synchronous exceptions)
-#[derive(PartialEq, Eq, thiserror::Error, strum::Display, Debug)]
 pub enum Exception {
     /// `InstructionAccessFault(addr)` where `addr` is the faulting instruction address
     InstructionAccessFault(Address),
