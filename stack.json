@@ -1,14 +1,13 @@
 {
   "version": 5,
-  "prev": "94ef68505d6e7f0fa91df8e317327234f22c3ce6",
-  "head": "1d6bbb359ed212696c1d25af3174c5dbe6e3518d",
-  "applied": [
+  "prev": "63cb8dc1c9ea644ec06a94b7da333940d041a387",
+  "head": "f0daec72378dfe89b9c1fdcbf12545868af132ec",
+  "applied": [],
+  "unapplied": [
     "fencei",
     "req-exc",
     "more-tests",
-    "rv64a"
-  ],
-  "unapplied": [
+    "rv64a",
     "code-gen",
     "jstz-demo"
   ],
