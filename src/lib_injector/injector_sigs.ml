@@ -279,36 +279,31 @@ module type SINGLE = sig
   val shutdown : worker -> unit Lwt.t
 end
 
-(** Output signature for functor {!Injector_functor.Make}. *)
-module type S = sig
+module type TYPES = sig
   module Parameters : PARAMETERS
 
-  type state := Parameters.state
-
-  type tag := Parameters.Tag.t
-
-  type operation := Parameters.Operation.t
-
-  module Inj_operation : INJECTOR_OPERATION with type operation = operation
+  module Inj_operation :
+    INJECTOR_OPERATION with type operation = Parameters.Operation.t
 
   (** Information stored about an L1 operation that was injected on a Tezos
     node. *)
   type injected_info = {
     op : Inj_operation.t;  (** The injector operation. *)
     oph : Operation_hash.t;
-        (** The hash of the operation which contains [op] (this can be an L1 batch
-          of several manager operations). *)
+        (** The hash of the operation which contains [op] (this can be an L1
+            batch of several manager operations). *)
     op_index : int;
-        (** The index of the operation [op] in the L1 batch corresponding to [oph]. *)
+        (** The index of the operation [op] in the L1 batch corresponding to
+            [oph]. *)
   }
 
   (** Information stored about an L1 operation that was included in a Tezos
-    block. *)
+      block. *)
   type included_info = {
     op : Inj_operation.t;  (** The injector operation. *)
     oph : Operation_hash.t;
-        (** The hash of the operation which contains [op] (this can be an L1 batch
-          of several manager operations). *)
+        (** The hash of the operation which contains [op] (this can be an L1
+            batch of several manager operations). *)
     op_index : int;
         (** The index of the operation [op] in the L1 batch corresponding to [oph]. *)
     l1_block : Block_hash.t;
@@ -318,13 +313,25 @@ module type S = sig
 
   (** Status of an operation in the injector. *)
   type status =
-    | Pending of operation  (** The operation is pending injection. *)
+    | Pending of Parameters.Operation.t
+        (** The operation is pending injection. *)
     | Injected of injected_info
         (** The operation has been injected successfully in the node. *)
     | Included of included_info
         (** The operation has been included in a L1 block. *)
 
   type worker
+end
+
+(** Output signature for functor {!Injector_functor.Make}. *)
+module type S = sig
+  include TYPES
+
+  type state := Parameters.state
+
+  type tag := Parameters.Tag.t
+
+  type operation := Parameters.Operation.t
 
   (** Initializes the injector with the rollup node state, for a list
       of signers, and start the workers. Each signer's list has its

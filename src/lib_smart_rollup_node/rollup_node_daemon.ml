@@ -348,7 +348,7 @@ let on_layer_1_head ({node_ctxt; _} as state) (head : Layer1.header) =
   let* () = Publisher.cement_commitments () in
   let*! () = Daemon_event.new_heads_processed reorg.new_chain in
   let* () = Batcher.produce_batches () in
-  let*! () = Injector.inject () in
+  let* () = Injector.inject () in
   state.degraded <- false ;
   return_unit
 
@@ -369,7 +369,7 @@ let degraded_refutation_loop state (head : Layer1.header) =
   let* () = handle_protocol_migration ~catching_up:false state head in
   let* () = Refutation_coordinator.process (Layer1.head_of_header head) in
   let* () = Publisher.publish_commitments () in
-  let*! () = Injector.inject () in
+  let* () = Injector.inject () in
   return_unit
 
 let refutation_loop state (head : Layer1.header) =
