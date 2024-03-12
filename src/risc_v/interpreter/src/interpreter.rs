@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 pub mod rv32i;
+pub mod rv64a;
 pub mod rv64i;
 pub mod rv64zicsr;
 pub mod rv64zifencei;
@@ -15,7 +16,7 @@ mod tests {
         machine_state::{
             bus::main_memory::M1G,
             mode::Mode,
-            registers::{a0, a7},
+            registers::{a0, a1, a2, a3, a7},
             MachineState, MachineStateLayout,
         },
         program::Program,
@@ -55,6 +56,11 @@ mod tests {
                 _ => panic!("Failed unexpectedly at {:x}", state.hart.pc.read()),
             }
         }
+
+        let _ = state.hart.xregisters.read(a0);
+        let _ = state.hart.xregisters.read(a1);
+        let _ = state.hart.xregisters.read(a2);
+        let _ = state.hart.xregisters.read(a3);
 
         panic!("Test ended with {:?}", result);
     }
