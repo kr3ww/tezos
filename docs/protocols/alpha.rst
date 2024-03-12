@@ -26,6 +26,13 @@ Data Availability Layer
 Adaptive Issuance
 -----------------
 
+Michelson
+---------
+
+- Add a variant of the ``VOTING_POWER`` instruction taking ``address``
+  as input instead of ``key_hash``. This variant returns ``0`` unless
+  the input is an implicit account. (MR :gl:`!12425`)
+
 Gas improvements
 ----------------
 
