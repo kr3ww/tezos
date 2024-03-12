@@ -118,6 +118,7 @@ fn parse_encoded(encoded: &str) -> Instr {
 fn check_instructions(fname: &str, instructions: Vec<(String, Instr, String)>) {
     for (address, parsed_instr, objdump_instr) in instructions {
         let printed_instr = parsed_instr.to_string();
+
         if printed_instr.starts_with("unknown") || objdump_instr == "unimp" {
             continue;
         }
