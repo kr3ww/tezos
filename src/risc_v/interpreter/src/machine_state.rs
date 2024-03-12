@@ -73,14 +73,6 @@ macro_rules! run_i_type_instr {
     }};
 }
 
-/// Runs an I-type instruction over [`MachineState`]
-macro_rules! run_i_type_instr_ms {
-    ($state: ident, $instr: ident, $args: ident, $run_fn: ident) => {{
-        $state.$run_fn($args.imm, $args.rs1, $args.rd);
-        Ok(Add($instr.width()))
-    }};
-}
-
 /// Runs a B-type instruction over [`HartState`]
 macro_rules! run_b_type_instr {
     ($state: ident, $args: ident, $run_fn: ident) => {{
