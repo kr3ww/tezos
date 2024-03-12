@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "63cb8dc1c9ea644ec06a94b7da333940d041a387",
-  "head": "f0daec72378dfe89b9c1fdcbf12545868af132ec",
-  "applied": [],
+  "prev": "85a77db51864dcca267f22e236e4b28ced80c64d",
+  "head": "9c14a7ae25636ffdc55af0fe3a37eb04a5d4cde9",
+  "applied": [
+    "nix-fix"
+  ],
   "unapplied": [
     "fencei",
     "req-exc",
@@ -24,6 +26,9 @@
     },
     "more-tests": {
       "oid": "ba56348531eb522c9c9d579472437f3da0f0619d"
+    },
+    "nix-fix": {
+      "oid": "9c14a7ae25636ffdc55af0fe3a37eb04a5d4cde9"
     },
     "req-exc": {
       "oid": "95db035171f46cbe4846b09a4ed15060c891a0a5"
