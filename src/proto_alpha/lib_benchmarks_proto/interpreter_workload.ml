@@ -1502,6 +1502,7 @@ let extract_ir_sized_step :
   | IChainId (_, _), _ -> Instructions.chain_id
   | INever _, _ -> .
   | IVoting_power (_, _), _ -> Instructions.voting_power
+  | IVoting_power_address (_, _), _ -> Instructions.voting_power
   | ITotal_voting_power (_, _), _ -> Instructions.total_voting_power
   | IKeccak (_, _), (bytes, _) -> Instructions.keccak (Size.bytes bytes)
   | ISha3 (_, _), (bytes, _) -> Instructions.sha3 (Size.bytes bytes)

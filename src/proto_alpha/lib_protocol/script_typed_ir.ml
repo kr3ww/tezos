@@ -1004,6 +1004,9 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
   | IVoting_power :
       Script.location * (n num, 'S, 'r, 'F) kinstr
       -> (public_key_hash, 'S, 'r, 'F) kinstr
+  | IVoting_power_address :
+      Script.location * (n num, 'S, 'r, 'F) kinstr
+      -> (address, 'S, 'r, 'F) kinstr
   | ITotal_voting_power :
       Script.location * (n num, 'a * 'S, 'r, 'F) kinstr
       -> ('a, 'S, 'r, 'F) kinstr
@@ -1679,6 +1682,7 @@ let kinstr_location : type a s b f. (a, s, b, f) kinstr -> Script.location =
   | IChainId (loc, _) -> loc
   | INever loc -> loc
   | IVoting_power (loc, _) -> loc
+  | IVoting_power_address (loc, _) -> loc
   | ITotal_voting_power (loc, _) -> loc
   | IKeccak (loc, _) -> loc
   | ISha3 (loc, _) -> loc
@@ -2258,6 +2262,7 @@ let kinstr_traverse i init f =
     | IChainId (_, k) -> (next [@ocaml.tailcall]) k
     | INever _ -> (return [@ocaml.tailcall]) ()
     | IVoting_power (_, k) -> (next [@ocaml.tailcall]) k
+    | IVoting_power_address (_, k) -> (next [@ocaml.tailcall]) k
     | ITotal_voting_power (_, k) -> (next [@ocaml.tailcall]) k
     | IKeccak (_, k) -> (next [@ocaml.tailcall]) k
     | ISha3 (_, k) -> (next [@ocaml.tailcall]) k

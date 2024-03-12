@@ -1425,6 +1425,15 @@ module Stack_utils = struct
                  continuation = k;
                  reconstruct = (fun k -> IVoting_power (loc, k));
                }
+      | IVoting_power_address (loc, k), Item_t (_, s) ->
+          let s = Item_t (nat_t, s) in
+          return
+          @@ Ex_split_kinstr
+               {
+                 cont_init_stack = s;
+                 continuation = k;
+                 reconstruct = (fun k -> IVoting_power_address (loc, k));
+               }
       | ITotal_voting_power (loc, k), s ->
           let s = Item_t (nat_t, s) in
           return

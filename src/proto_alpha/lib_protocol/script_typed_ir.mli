@@ -1031,6 +1031,9 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
   | IVoting_power :
       Script.location * (n num, 'S, 'r, 'F) kinstr
       -> (public_key_hash, 'S, 'r, 'F) kinstr
+  | IVoting_power_address :
+      Script.location * (n num, 'S, 'r, 'F) kinstr
+      -> (address, 'S, 'r, 'F) kinstr
   | ITotal_voting_power :
       Script.location * (n num, 'a * 'S, 'r, 'F) kinstr
       -> ('a, 'S, 'r, 'F) kinstr

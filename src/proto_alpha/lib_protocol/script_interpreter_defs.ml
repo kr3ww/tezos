@@ -374,6 +374,7 @@ let cost_of_instr : type a s r f. (a, s, r, f) kinstr -> a -> s -> Gas.cost =
   | ICreate_contract _ -> Interp_costs.create_contract
   | INever _ -> ( match accu with _ -> .)
   | IVoting_power _ -> Interp_costs.voting_power
+  | IVoting_power_address _ -> Interp_costs.voting_power
   | ITotal_voting_power _ -> Interp_costs.total_voting_power
   | IAdd_bls12_381_g1 _ -> Interp_costs.add_bls12_381_g1
   | IAdd_bls12_381_g2 _ -> Interp_costs.add_bls12_381_g2
