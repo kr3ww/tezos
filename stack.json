@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "082479d1f0b4724c4e2d30323a83d9799db38353",
-  "head": "af49d216e5bcfc43a98fe4412db0ffa848144ffb",
+  "prev": "2313ffc675a789fac87b990364f3f9f507025574",
+  "head": "25586add8d82e716f8d6d23efc4ed719511081eb",
   "applied": [
-    "fencei"
-  ],
-  "unapplied": [
+    "fencei",
     "req-exc",
     "more-tests",
     "kernels-skip-risc-v-deps",
-    "rv64a",
+    "rv64a"
+  ],
+  "unapplied": [
     "code-gen",
     "jstz-demo"
   ],
@@ -25,16 +25,16 @@
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
     },
     "kernels-skip-risc-v-deps": {
-      "oid": "b6936d573f07f789a0cf92b7c89a18d05b8737da"
+      "oid": "fdeab2a559ffec8eed2658058897279d1403725f"
     },
     "more-tests": {
-      "oid": "a52425e9ee1ea55ad27861ecf3723dfe2a88bc33"
+      "oid": "020c7d7bb5ae3bcc3c58e439fc331ff0bdd22088"
     },
     "req-exc": {
-      "oid": "096ea4153dfd81e9f834128448b0fec4e5a0e4fa"
+      "oid": "1c2884acee29683adba4cf9df2f78d195c64932e"
     },
     "rv64a": {
-      "oid": "e3c6e065fe57c63ca97e140c37c3b0c24282cde5"
+      "oid": "25586add8d82e716f8d6d23efc4ed719511081eb"
     }
   }
 }
