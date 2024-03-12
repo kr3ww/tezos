@@ -254,6 +254,31 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             Instr::Jal(args) => Ok(Set(self.hart.run_jal(args.imm, args.rd))),
             Instr::Jalr(args) => Ok(Set(self.hart.run_jalr(args.imm, args.rs1, args.rd))),
 
+            // RV64A instructions
+            Instr::Lrw(_) => todo!(),
+            Instr::Scw(_) => todo!(),
+            Instr::Amoswapw(_) => todo!(),
+            Instr::Amoaddw(_) => todo!(),
+            Instr::Amoandw(_) => todo!(),
+            Instr::Amoxorw(_) => todo!(),
+            Instr::Amoorw(_) => todo!(),
+            Instr::Amominw(_) => todo!(),
+            Instr::Amominuw(_) => todo!(),
+            Instr::Amomaxw(_) => todo!(),
+            Instr::Amomaxuw(_) => todo!(),
+
+            Instr::Lrd(_) => todo!(),
+            Instr::Scd(_) => todo!(),
+            Instr::Amoswapd(_) => todo!(),
+            Instr::Amoaddd(_) => todo!(),
+            Instr::Amoandd(_) => todo!(),
+            Instr::Amoxord(_) => todo!(),
+            Instr::Amoord(_) => todo!(),
+            Instr::Amomind(_) => todo!(),
+            Instr::Amominud(_) => todo!(),
+            Instr::Amomaxd(_) => todo!(),
+            Instr::Amomaxud(_) => todo!(),
+
             // Zicsr instructions
             Instr::Csrrw(args) => run_csr_instr!(self, instr, args, run_csrrw),
             Instr::Csrrs(args) => run_csr_instr!(self, instr, args, run_csrrs),
