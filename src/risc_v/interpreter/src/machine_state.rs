@@ -151,6 +151,14 @@ macro_rules! run_xret_instr {
     }};
 }
 
+///
+macro_rules! run_amo_instr {
+    ($state: ident, $instr: ident, $fun: ident, $args: ident) => {{
+        $state.$fun($args.rd, $args.rs1, $args.rs2, $args.rl, $args.aq)?;
+        Ok(Add($instr.width()))
+    }};
+}
+
 impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M> {
     /// Bind the machine state to the given allocated space.
     pub fn bind(space: backend::AllocatedOf<MachineStateLayout<ML>, M>) -> Self {
@@ -253,6 +261,31 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             // RV64I jump instructions
             Instr::Jal(args) => Ok(Set(self.hart.run_jal(args.imm, args.rd))),
             Instr::Jalr(args) => Ok(Set(self.hart.run_jalr(args.imm, args.rs1, args.rd))),
+
+            // RV64A instructions
+            Instr::Lrw(args) => run_amo_instr!(self, instr, run_lrw, args),
+            Instr::Scw(args) => run_amo_instr!(self, instr, run_scw, args),
+            Instr::Amoswapw(_args) => todo!("Amoswapw"),
+            Instr::Amoaddw(_args) => todo!("Amoaddw"),
+            Instr::Amoandw(args) => run_amo_instr!(self, instr, run_amoandd, args),
+            Instr::Amoxorw(_args) => todo!("Amoxorw"),
+            Instr::Amoorw(_args) => todo!("Amoorw"),
+            Instr::Amominw(_args) => todo!("Amominw"),
+            Instr::Amominuw(_args) => todo!("Amominuw"),
+            Instr::Amomaxw(_args) => todo!("Amomaxw"),
+            Instr::Amomaxuw(_args) => todo!("Amomaxuw"),
+
+            Instr::Lrd(args) => run_amo_instr!(self, instr, run_lrd, args),
+            Instr::Scd(args) => run_amo_instr!(self, instr, run_scd, args),
+            Instr::Amoswapd(_) => todo!("Amoswapd"),
+            Instr::Amoaddd(_) => todo!("Amoaddd"),
+            Instr::Amoandd(args) => run_amo_instr!(self, instr, run_amoandd, args),
+            Instr::Amoxord(_) => todo!("Amoxord"),
+            Instr::Amoord(_) => todo!("Amoord"),
+            Instr::Amomind(_) => todo!("Amomind"),
+            Instr::Amominud(_) => todo!("Amominud"),
+            Instr::Amomaxd(_) => todo!("Amomaxd"),
+            Instr::Amomaxud(_) => todo!("Amomaxud"),
 
             // Zicsr instructions
             Instr::Csrrw(args) => run_csr_instr!(self, instr, args, run_csrrw),
@@ -429,7 +462,9 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 
         while steps_done < max && should_continue(self) {
             match self.step() {
-                Ok(_) => {}
+                Ok(_) => {
+                    // eprintln!("> pc = {:x}", self.hart.pc.read());
+                }
                 Err(e) => {
                     return StepManyResult {
                         steps: steps_done,
