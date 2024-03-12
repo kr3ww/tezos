@@ -1,15 +1,14 @@
 {
   "version": 5,
-  "prev": "2313ffc675a789fac87b990364f3f9f507025574",
-  "head": "25586add8d82e716f8d6d23efc4ed719511081eb",
-  "applied": [
+  "prev": "b7a4f68b7b3e1166f2bf0c4c9d3a400ee8d9fc3b",
+  "head": "95667bc5eb82cc50c8409ad64b1f8e0e4c6e84b6",
+  "applied": [],
+  "unapplied": [
     "fencei",
     "req-exc",
     "more-tests",
     "kernels-skip-risc-v-deps",
-    "rv64a"
-  ],
-  "unapplied": [
+    "rv64a",
     "code-gen",
     "jstz-demo"
   ],
