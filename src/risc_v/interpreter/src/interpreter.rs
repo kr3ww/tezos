@@ -39,7 +39,6 @@ mod tests {
             Mode::User => EnvironException::EnvCallFromUMode,
             Mode::Supervisor => EnvironException::EnvCallFromSMode,
             Mode::Machine => EnvironException::EnvCallFromMMode,
-            Mode::Debug => EnvironException::TrapFromDMode,
         };
 
         let result = state.step_many(MAX_STEPS, |_| true);

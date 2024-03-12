@@ -24,7 +24,6 @@ pub enum EnvironException {
     EnvCallFromUMode,
     EnvCallFromSMode,
     EnvCallFromMMode,
-    TrapFromDMode,
 }
 
 impl TryFrom<&Exception> for EnvironException {
