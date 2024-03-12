@@ -22,7 +22,6 @@ use crate::state_backend::{
     memory_backend::{InMemoryBackend, SliceManager},
     Backend, Layout,
 };
-use crate::traps::EnvironException;
 use derive_more::{Error, From};
 use InterpreterResult::*;
 
@@ -40,7 +39,7 @@ pub enum InterpreterResult {
     Exit { code: usize, steps: usize },
     /// Execution finished because an unhandled environment exception has been thrown.
     /// Returns exception and number of steps executed.
-    Exception(EnvironException, usize),
+    Exception(traps::Exception, usize),
 }
 
 #[derive(Debug, From, Error, derive_more::Display)]
@@ -78,7 +77,7 @@ impl<'a> Interpreter<'a> {
         self.steps += result.steps;
 
         // The only exception currently handled is exit
-        if let Some(EnvironException::EnvCallFromUMode) = result.exception {
+        if let Some(traps::Exception::EnvCallFromUMode) = result.exception {
             if self.machine_state.hart.xregisters.read(a7) == 93 {
                 return Exit {
                     code: self.machine_state.hart.xregisters.read(a0) as usize,
