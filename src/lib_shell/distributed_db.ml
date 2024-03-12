@@ -179,6 +179,11 @@ let activate
         let operations_db =
           Distributed_db_requester.Raw_operations.create p2p_request chain_store
         in
+        let operations_by_hashes_db =
+          Distributed_db_requester.Raw_operations_by_hashes.create
+            p2p_request
+            chain_store
+        in
         let operations_hash_db =
           Distributed_db_requester.Raw_operations_hash.create
             p2p_request
@@ -191,6 +196,7 @@ let activate
               operation_db;
               block_header_db;
               operations_db;
+              operations_by_hashes_db;
               operations_hash_db;
               callback;
               active_peers;
@@ -391,6 +397,15 @@ module Operations =
       type t = chain_db
 
       let proj chain = chain.reader_chain_db.operations_db
+    end)
+
+module Operations_by_hashes =
+  Make
+    (Distributed_db_requester.Raw_operations_by_hashes)
+    (struct
+      type t = chain_db
+
+      let proj chain = chain.reader_chain_db.operations_by_hashes_db
     end)
 
 module Operations_hash =

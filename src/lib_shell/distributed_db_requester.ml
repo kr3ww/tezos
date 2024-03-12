@@ -46,6 +46,12 @@ module type EXTENDED_REQUESTER_2 = sig
   val clear_all : t -> Block_hash.t -> int -> unit
 end
 
+module type EXTENDED_REQUESTER_3 = sig
+  include EXTENDED_REQUESTER
+
+  val clear_all : t -> Block_hash.t -> int -> int list -> unit
+end
+
 module type REQUEST_MESSAGE = sig
   type param
 
@@ -297,6 +303,46 @@ module Operations_storage = struct
     | Some b -> Lwt.return (List.nth (Store.Block.operations b) i)
 end
 
+module Operations_by_hashes_table = Hashtbl.MakeSeeded (struct
+  type t = Block_hash.t * int * int list
+
+  (* See [src/lib_base/tzPervasives.ml] for an explanation *)
+  [@@@ocaml.warning "-32"]
+
+  let hash = Hashtbl.seeded_hash
+
+  let seeded_hash = Hashtbl.seeded_hash
+
+  [@@@ocaml.warning "+32"]
+
+  let equal (b1, i1, l1) (b2, i2, l2) =
+    Block_hash.equal b1 b2 && i1 = i2 && List.equal Int.equal l1 l2
+end)
+
+module Operations_by_hashes_storage = struct
+  type store = Store.chain_store
+
+  type value = Operation.t list
+
+  let known chain_store (h, _, _) = Store.Block.is_known_valid chain_store h
+
+  let read chain_store (h, i, _j) =
+    let open Lwt_result_syntax in
+    let* b = Store.Block.read_block chain_store h in
+    let ops =
+      List.nth (Store.Block.operations b) i
+      |> WithExceptions.Option.to_exn ~none:Not_found
+    in
+    return ops
+
+  let read_opt chain_store (h, i, _j) =
+    let open Lwt_syntax in
+    let* o = Store.Block.read_block_opt chain_store h in
+    match o with
+    | None -> Lwt.return_none
+    | Some b -> Lwt.return (List.nth (Store.Block.operations b) i)
+end
+
 module Raw_operations = struct
   include
     Make_raw
@@ -342,6 +388,56 @@ module Raw_operations = struct
 
   let clear_all table hash n =
     List.iter (fun i -> clear_or_cancel table (hash, i)) (0 -- (n - 1))
+end
+
+module Raw_operations_by_hashes = struct
+  include
+    Make_raw
+      (struct
+        type t = Block_hash.t * int * int list
+
+        let name = "operations_by_hashes"
+
+        let pp ppf (h, n, m) =
+          Format.fprintf ppf "%a:%d/%d" Block_hash.pp h n (List.length m)
+
+        let encoding =
+          let open Data_encoding in
+          obj3
+            (req "block" Block_hash.encoding)
+            (req "index" uint16)
+            (req "operation_offset" (list uint16))
+      end)
+      (Operations_by_hashes_storage)
+      (Operations_by_hashes_table)
+      (struct
+        type param = unit
+
+        let max_length = 10
+
+        let initial_delay = Time.System.Span.of_seconds_exn 1.
+
+        let forge () keys = Message.Get_operations_for_blocks_by_hashes keys
+      end)
+      (struct
+        type param = Operation_hash.t list
+
+        type notified_value = Operation.t list
+
+        let probe (_block, _validation_passes, _op_ofs) ophs ops =
+          match
+            List.for_all2
+              ~when_different_lengths:() (* TODO *)
+              (fun oph op -> Operation_hash.equal oph (Operation.hash op))
+              ophs
+              ops
+          with
+          | Error _ | Ok false -> None
+          | Ok true -> Some ops
+      end)
+
+  let clear_all table hash n m =
+    List.iter (fun i -> clear_or_cancel table (hash, i, m)) (0 -- (n - 1))
 end
 
 module Operations_hash_storage = struct

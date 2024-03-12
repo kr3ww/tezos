@@ -189,6 +189,13 @@ module Operations :
      and type value = Operation.t list
      and type param := Operation_list_list_hash.t
 
+module Operations_by_hashes :
+  Requester.REQUESTER
+    with type t := chain_db
+     and type key = Block_hash.t * int * int list
+     and type value = Operation.t list
+     and type param := Operation_hash.t list
+
 module Operations_hash :
   Requester.REQUESTER
     with type t := chain_db
