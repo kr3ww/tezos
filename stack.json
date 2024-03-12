@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "be5d43573f1614ff10897d5cfadef1791187a844",
-  "head": "19f07415e96a3c6a9ac116c2ff12282adab74e87",
+  "prev": "1f98ae6a1cf0545fd8ce65765a545017f8d322f3",
+  "head": "3053dcc2a3ff66159c483266641213b5d5196dc1",
   "applied": [
     "nix-fix",
-    "fencei",
-    "req-exc",
-    "more-tests",
-    "rv64a"
+    "fencei"
   ],
   "unapplied": [
+    "req-exc",
+    "more-tests",
+    "rv64a",
     "code-gen",
     "jstz-demo"
   ],
