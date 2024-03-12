@@ -79,3 +79,76 @@ let () =
 let () =
   Registration.register
     (def "ground.json" ~description:"JSON values" Data_encoding.json)
+
+let () =
+  let open Lwt.Syntax in
+  Lwt_main.run
+    (Lwt_utils_unix.with_tempdir "tezos_encoding_registration_" (fun dirname ->
+         (* GENESIS from `docs/doc_gen/node_helpers.ml` *)
+         let genesis : Genesis.t =
+           {
+             time = Time.Protocol.of_notation_exn "2018-04-17T11:46:23Z";
+             block =
+               Block_hash.of_b58check_exn
+                 "BLockGenesisGenesisGenesisGenesisGenesisa52f8bUWPcg";
+             protocol =
+               Protocol_hash.of_b58check_exn
+                 "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im";
+           }
+         in
+         let node_config =
+           {
+             Tezos_shell.Node.genesis;
+             chain_name =
+               Distributed_db_version.Name.of_string
+                 "OCTEZ_CODEC_ENCODING_REGISTRATION";
+             sandboxed_chain_name =
+               Distributed_db_version.Name.of_string
+                 "SANDBOXED_OCTEZ_CODEC_ENCODING_REGISTRATION";
+             user_activated_upgrades = [];
+             user_activated_protocol_overrides = [];
+             operation_metadata_size_limit = Unlimited;
+             internal_events = Tezos_base.Internal_event_config.empty;
+             data_dir = dirname;
+             store_root = Filename.concat dirname "store";
+             context_root = Filename.concat dirname "context";
+             protocol_root = Filename.concat dirname "protocol";
+             patch_context = None;
+             p2p = None;
+             target = None;
+             disable_mempool = true;
+             enable_testchain = false;
+             dal_config = Tezos_crypto_dal.Cryptobox.Config.default;
+           }
+         in
+         let* node =
+           Tezos_shell.Node.create
+             ~sandboxed:false
+             ?sandbox_parameters:None
+             ~singleprocess:true
+             ~version:Tezos_version_value.Bin_version.version_string
+             ~commit_info:
+               {Tezos_version.Node_version.commit_hash = ""; commit_date = ""}
+             node_config
+             Tezos_shell_services.Shell_limits.default_peer_validator_limits
+             Tezos_shell_services.Shell_limits.default_block_validator_limits
+             Tezos_shell_services.Shell_limits.default_prevalidator_limits
+             Tezos_shell_services.Shell_limits.default_chain_validator_limits
+             (Some Tezos_shell_services.History_mode.default)
+         in
+         let node =
+           match node with
+           | Error trace ->
+               Format.eprintf
+                 "Node initialisation failure:\n%a\n%!"
+                 Error_monad.pp_print_trace
+                 trace ;
+               exit 1
+           | Ok node -> node
+         in
+         let dir = Octez_node_directory.Directory.dir node in
+         Tezos_rpc.Directory.register_encodings_of_directory dir ;
+         Lwt.return_unit))
+
+(* TODO: also register protocol RPCs.
+   See `docs/doc_gen/rpc_doc.ml`'s `make_index` (line 377) *)

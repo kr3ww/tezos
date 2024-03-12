@@ -12,8 +12,8 @@ depends: [
   "ocaml" { >= "4.14" }
   "octez-libs"
   "octez-version"
-  "octez-node-config"
   "octez-shell-libs"
+  "octez-node-config"
   "octez-rpc-process"
   "cmdliner" { >= "1.1.0" }
   "fmt" { >= "0.8.7" }

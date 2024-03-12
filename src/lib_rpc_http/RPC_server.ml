@@ -81,6 +81,9 @@ end
 
 include Resto_cohttp_server.Server.Make (Tezos_rpc.Encoding) (RPC_logging)
 
+let init_server ?cors ?agent ?acl ~media_types root =
+  init_server ?cors ?agent ?acl ~media_types root
+
 module Acl = struct
   include Resto_acl.Acl
 
