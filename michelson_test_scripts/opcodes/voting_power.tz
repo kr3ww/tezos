@@ -1,7 +1,7 @@
-parameter key; # A public key
+parameter key_hash;
 storage (pair nat nat);
 code { CAR;
-       HASH_KEY; VOTING_POWER; # Get the number of rolls for the key
-       DIP { TOTAL_VOTING_POWER }; # Get the total number of rolls
+       VOTING_POWER; # Get the voting power of the key_hash
+       DIP { TOTAL_VOTING_POWER };
        PAIR;
        NIL operation; PAIR; };

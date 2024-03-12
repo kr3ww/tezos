@@ -39,7 +39,7 @@ let hooks =
     ~replace_variables:Fun.id
     ()
 
-let public_key = Account.Bootstrap.keys.(0).public_key
+let public_key_hash = Account.Bootstrap.keys.(0).public_key_hash
 
 let hex s = s |> Bytes.of_string |> Hex.of_bytes |> Hex.show
 
@@ -681,10 +681,10 @@ let test_protocol_independent =
       ("self_address", "Unit", "Unit", "Unit");
       (* Test UNPAIR *)
       ("unpair", "Unit", "Unit", "Unit");
-      (* Test VOTING_POWER *)
+      (* Test TOTAL_VOTING_POWER and VOTING_POWER on a key hash *)
       ( "voting_power",
         "(Pair 0 0)",
-        sf {|"%s"|} public_key,
+        sf {|"%s"|} public_key_hash,
         "(Pair 4000000000000 20000000000000)" );
       (* Test KECCAK *)
       ( "keccak",

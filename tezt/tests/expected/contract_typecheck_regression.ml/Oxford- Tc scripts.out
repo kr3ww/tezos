@@ -50587,12 +50587,10 @@ Well typed (Gas remaining: 1039948.512 units remaining)	michelson_test_scripts/o
                        /* [ option nat : nat ] */ ;
                        IF_SOME { ADD /* [ nat ] */ } { FAIL } }
                      { FAIL } } } } }
-Well typed (Gas remaining: 1039995.372 units remaining)	michelson_test_scripts/opcodes/voting_power.tz
-{ parameter key ;
+Well typed (Gas remaining: 1039995.840 units remaining)	michelson_test_scripts/opcodes/voting_power.tz
+{ parameter key_hash ;
   storage (pair nat nat) ;
   code { CAR
-         /* [ key ] */ ;
-         HASH_KEY
          /* [ key_hash ] */ ;
          VOTING_POWER
          /* [ nat ] */ ;
