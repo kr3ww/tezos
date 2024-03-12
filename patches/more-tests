@@ -1,6 +1,0 @@
-Bottom: 1725eb2dc4b5c717979acb71e1d4077118f2fec8
-Top:    1725eb2dc4b5c717979acb71e1d4077118f2fec8
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-12 18:40:03 +0000
-
-RISC-V: Enable more RISC-V rv64mi and rv64si tests
