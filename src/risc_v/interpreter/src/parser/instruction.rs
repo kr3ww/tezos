@@ -61,6 +61,15 @@ pub struct FenceArgs {
     pub succ: FenceSet,
 }
 
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub struct AmoArgs {
+    pub rd: XRegister,
+    pub rs1: XRegister,
+    pub rs2: XRegister,
+    pub rl: bool,
+    pub aq: bool,
+}
+
 /// RISC-V parsed instructions. Along with legal instructions, potentially
 /// illegal instructions are parsed as `Unknown` or `UnknownCompressed`.
 /// These instructions are successfully parsed, but must not be interpreted.
@@ -130,6 +139,32 @@ pub enum Instr {
     // RV64I jump instructions
     Jal(UJTypeArgs),
     Jalr(ITypeArgs),
+
+    // RV64A 32-bit instructions
+    Lrw(AmoArgs),
+    Scw(AmoArgs),
+    Amoswapw(AmoArgs),
+    Amoaddw(AmoArgs),
+    Amoxorw(AmoArgs),
+    Amoandw(AmoArgs),
+    Amoorw(AmoArgs),
+    Amominw(AmoArgs),
+    Amomaxw(AmoArgs),
+    Amominuw(AmoArgs),
+    Amomaxuw(AmoArgs),
+
+    // RV64A 64-bit instructions
+    Lrd(AmoArgs),
+    Scd(AmoArgs),
+    Amoswapd(AmoArgs),
+    Amoaddd(AmoArgs),
+    Amoxord(AmoArgs),
+    Amoandd(AmoArgs),
+    Amoord(AmoArgs),
+    Amomind(AmoArgs),
+    Amomaxd(AmoArgs),
+    Amominud(AmoArgs),
+    Amomaxud(AmoArgs),
 
     // Zicsr instructions
     Csrrw(CsrArgs),
@@ -221,6 +256,28 @@ impl Instr {
             | Mret
             | Sret
             | Mnret
+            | Lrw(_)
+            | Scw(_)
+            | Amoswapw(_)
+            | Amoaddw(_)
+            | Amoxorw(_)
+            | Amoandw(_)
+            | Amoorw(_)
+            | Amominw(_)
+            | Amomaxw(_)
+            | Amominuw(_)
+            | Amomaxuw(_)
+            | Lrd(_)
+            | Scd(_)
+            | Amoswapd(_)
+            | Amoaddd(_)
+            | Amoxord(_)
+            | Amoandd(_)
+            | Amoord(_)
+            | Amomind(_)
+            | Amomaxd(_)
+            | Amominud(_)
+            | Amomaxud(_)
             | Unknown { instr: _ } => 4,
 
             // 2 bytes instructions (compressed instructions)
@@ -296,6 +353,22 @@ macro_rules! csr_instr {
 macro_rules! csri_instr {
     ($f:expr, $op:expr, $args:expr) => {
         write!($f, "{} {:?},{},{}", $op, $args.rd, $args.csr, $args.imm)
+    };
+}
+
+macro_rules! amo_lr_instr {
+    ($f:expr, $op:expr, $args:expr) => {
+        write!($f, "{} {:?},({:?})", $op, $args.rd, $args.rs1)
+    };
+}
+
+macro_rules! amo_instr {
+    ($f:expr, $op:expr, $args:expr) => {
+        write!(
+            $f,
+            "{} {:?},{:?},({:?})",
+            $op, $args.rd, $args.rs2, $args.rs1
+        )
     };
 }
 
@@ -427,6 +500,31 @@ impl fmt::Display for Instr {
             // RV64I jump instructions
             Jal(args) => u_instr!(f, "jal", args),
             Jalr(args) => i_instr_load!(f, "jalr", args),
+
+            // RV64A instructions
+            Lrw(args) => amo_lr_instr!(f, "lr.w", args),
+            Scw(args) => amo_instr!(f, "sc.w", args),
+            Amoswapw(args) => amo_instr!(f, "amoswap.w", args),
+            Amoaddw(args) => amo_instr!(f, "amoadd.w", args),
+            Amoxorw(args) => amo_instr!(f, "amoxor.w", args),
+            Amoandw(args) => amo_instr!(f, "amoand.w", args),
+            Amoorw(args) => amo_instr!(f, "amoor.w", args),
+            Amominw(args) => amo_instr!(f, "amomin.w", args),
+            Amomaxw(args) => amo_instr!(f, "amomax.w", args),
+            Amominuw(args) => amo_instr!(f, "amominu.w", args),
+            Amomaxuw(args) => amo_instr!(f, "amomaxu.w", args),
+
+            Lrd(args) => amo_lr_instr!(f, "lr.d", args),
+            Scd(args) => amo_instr!(f, "sc.d", args),
+            Amoswapd(args) => amo_instr!(f, "amoswap.d", args),
+            Amoaddd(args) => amo_instr!(f, "amoadd.d", args),
+            Amoxord(args) => amo_instr!(f, "amoxor.d", args),
+            Amoandd(args) => amo_instr!(f, "amoand.d", args),
+            Amoord(args) => amo_instr!(f, "amoor.d", args),
+            Amomind(args) => amo_instr!(f, "amomin.d", args),
+            Amomaxd(args) => amo_instr!(f, "amomax.d", args),
+            Amominud(args) => amo_instr!(f, "amominu.d", args),
+            Amomaxud(args) => amo_instr!(f, "amomaxu.d", args),
 
             // Zicsr instructions
             Csrrw(args) => csr_instr!(f, "csrrw", args),
