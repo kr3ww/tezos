@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "35bf2d449ee64ff043264d3d9b4ac001aedc38c2",
-  "head": "7dd14bac33fa159c7e5dc3083eef7c08868352d8",
-  "applied": [],
-  "unapplied": [
-    "eth-correct-gas-limit-report",
+  "prev": "a38e6cd806d7cb0ffdb11332e2f209dc8d53068b",
+  "head": "6b202028b9220cf78ce1d035cee0c959190381e0",
+  "applied": [
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
@@ -13,7 +11,10 @@
     "eth-firehose-fund-workers",
     "eth-firehose-transfer-tps",
     "eth-firehose-cleanup",
-    "eth-firehose-transfer-erc20",
+    "eth-firehose-transfer-erc20"
+  ],
+  "unapplied": [
+    "eth-correct-gas-limit-report",
     "eth-block-min",
     "eth-const-da-in-gas",
     "eth-delayed-da",
