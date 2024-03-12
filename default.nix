@@ -6,7 +6,7 @@ let
   pkgs = sources.pkgs;
 
   overlays = pkgs.callPackage ./nix/overlays.nix {};
-  tezos-opam-repository = pkgs.callPackage ./nix/tezos-opam-repo.nix {};
+  tezos-opam-repository = pkgs.callPackage ./nix/opam-repo.nix {};
 
   packageSet = pkgs.opamPackages.overrideScope' (pkgs.lib.composeManyExtensions [
     # Set the opam-repository which has the package descriptions.
