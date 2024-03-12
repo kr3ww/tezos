@@ -1238,7 +1238,6 @@ impl<M: backend::Manager> CSRegisters<M> {
             Mode::User => Interrupt::SUPERVISOR_BIT_MASK | Interrupt::MACHINE_BIT_MASK,
             Mode::Supervisor => ie_supervisor | Interrupt::MACHINE_BIT_MASK,
             Mode::Machine => ie_machine,
-            Mode::Debug => 0,
         }
     }
 }
@@ -1289,19 +1288,16 @@ mod tests {
         let is_illegal_instr = |e| -> bool { e == Exception::IllegalInstruction };
 
         // Access Machine registers
-        assert!(check(csreg::mie, Mode::Debug).is_ok());
         assert!(check(csreg::mstatus, Mode::Machine).is_ok());
         assert!(check(csreg::medeleg, Mode::Supervisor).is_err_and(is_illegal_instr));
         assert!(check(csreg::mcause, Mode::User).is_err_and(is_illegal_instr));
 
         // Access Supervisor registers
-        assert!(check(csreg::sstatus, Mode::Debug).is_ok());
         assert!(check(csreg::sip, Mode::Machine).is_ok());
         assert!(check(csreg::scontext, Mode::Supervisor).is_ok());
         assert!(check(csreg::stval, Mode::User).is_err_and(is_illegal_instr));
 
         // Access User registers
-        assert!(check(csreg::fflags, Mode::Debug).is_ok());
         assert!(check(csreg::cycle, Mode::Machine).is_ok());
         assert!(check(csreg::frm, Mode::Supervisor).is_ok());
         assert!(check(csreg::fcsr, Mode::User).is_ok());
