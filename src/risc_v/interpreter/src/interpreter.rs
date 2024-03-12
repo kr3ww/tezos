@@ -20,7 +20,7 @@ mod tests {
         },
         program::Program,
         state_backend::test_helpers::TestBackendFactory,
-        traps::EnvironException,
+        traps::Exception,
     };
     use std::fs;
 
@@ -36,10 +36,9 @@ mod tests {
             .expect("Boot failed");
 
         let expected_exception = match mode {
-            Mode::User => EnvironException::EnvCallFromUMode,
-            Mode::Supervisor => EnvironException::EnvCallFromSMode,
-            Mode::Machine => EnvironException::EnvCallFromMMode,
-            Mode::Debug => EnvironException::TrapFromDMode,
+            Mode::User => Exception::EnvCallFromUMode,
+            Mode::Supervisor => Exception::EnvCallFromSMode,
+            Mode::Machine => Exception::EnvCallFromMMode,
         };
 
         let result = state.step_many(MAX_STEPS, |_| true);

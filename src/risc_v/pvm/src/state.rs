@@ -9,7 +9,7 @@ use crate::exec_env::{self, ExecutionEnvironment, ExecutionEnvironmentState};
 use risc_v_interpreter::{
     machine_state::{self, bus::main_memory, StepManyResult},
     state_backend,
-    traps::EnvironException,
+    traps::Exception,
 };
 
 /// PVM state layout
@@ -72,11 +72,11 @@ impl<EE: ExecutionEnvironment, ML: main_memory::MainMemoryLayout, M: state_backe
 
     /// Defines how to handle exceptions in the PVM execution environment.
     /// Returns `true` in case the PVM may continue evaluation afterwards.
-    fn handle_exception(&mut self, exception: EnvironException) -> bool {
+    fn handle_exception(&mut self, exception: Exception) -> bool {
         match exception {
-            EnvironException::EnvCallFromUMode
-            | EnvironException::EnvCallFromSMode
-            | EnvironException::EnvCallFromMMode => {
+            Exception::EnvCallFromUMode
+            | Exception::EnvCallFromSMode
+            | Exception::EnvCallFromMMode => {
                 match self.syscall_state.handle_call(&mut self.machine_state) {
                     exec_env::EcallOutcome::Fatal => {
                         // TODO: https://app.asana.com/0/1206655199123740/1206682246825814/f
@@ -86,7 +86,7 @@ impl<EE: ExecutionEnvironment, ML: main_memory::MainMemoryLayout, M: state_backe
                 }
             }
 
-            EnvironException::TrapFromDMode => {
+            _ => {
                 // TODO: https://app.asana.com/0/1206655199123740/1206682246825814/f
                 unimplemented!("Fatal exceptions aren't implemented yet")
             }

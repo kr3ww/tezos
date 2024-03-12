@@ -6,7 +6,7 @@ use crate::{
         registers,
     },
     state_backend::{self as backend, Atom, Cell},
-    traps::{EnvironException, Exception, Interrupt, TrapContext},
+    traps::{Exception, Interrupt, TrapContext},
 };
 use twiddle::Twiddle;
 
@@ -64,7 +64,7 @@ impl<M: backend::Manager> HartState<M> {
         trap: &TC,
         current_mode: Mode,
         deleg: CSRegister,
-    ) -> Result<TrapMode, EnvironException> {
+    ) -> Result<TrapMode, Exception> {
         // Section 3.1.8: Machine Trap Delegation Registers (medeleg and mideleg)
         //
         // "By default, all traps at any privilege level are handled in machine mode"
@@ -106,10 +106,8 @@ impl<M: backend::Manager> HartState<M> {
 
         if current_mode <= Mode::Supervisor && delegated {
             Ok(TrapMode::Supervisor)
-        } else if current_mode <= Mode::Machine {
-            Ok(TrapMode::Machine)
         } else {
-            Err(EnvironException::TrapFromDMode)
+            Ok(TrapMode::Machine)
         }
     }
 
@@ -120,7 +118,7 @@ impl<M: backend::Manager> HartState<M> {
         &self,
         exception: &Exception,
         current_mode: Mode,
-    ) -> Result<TrapMode, EnvironException> {
+    ) -> Result<TrapMode, Exception> {
         self.get_trap_mode(exception, current_mode, CSRegister::medeleg)
     }
 
@@ -133,7 +131,7 @@ impl<M: backend::Manager> HartState<M> {
         &self,
         interrupt: &Interrupt,
         current_mode: Mode,
-    ) -> Result<TrapMode, EnvironException> {
+    ) -> Result<TrapMode, Exception> {
         self.get_trap_mode(interrupt, current_mode, CSRegister::mideleg)
     }
 
@@ -146,11 +144,11 @@ impl<M: backend::Manager> HartState<M> {
     pub fn take_trap_machine<TC: TrapContext>(
         &mut self,
         current_mode: Mode,
-        current_pc: Address,
+        return_pc: Address,
         trap: TC,
     ) -> Address {
         // Set MEPC to current pc
-        self.csregisters.write(CSRegister::mepc, current_pc);
+        self.csregisters.write(CSRegister::mepc, return_pc);
 
         // Set MCAUSE
         self.csregisters.write(CSRegister::mcause, trap.xcause());
@@ -173,9 +171,6 @@ impl<M: backend::Manager> HartState<M> {
                 Mode::User => xstatus::MPPValue::User,
                 Mode::Supervisor => xstatus::MPPValue::Supervisor,
                 Mode::Machine => xstatus::MPPValue::Machine,
-                _ => unreachable!(
-                    "Trapping to M-mode from Debug should already be an Environment Exception "
-                ),
             },
         );
 
@@ -194,12 +189,12 @@ impl<M: backend::Manager> HartState<M> {
     pub fn take_trap_supervisor<TC: TrapContext>(
         &mut self,
         current_mode: Mode,
-        current_pc: Address,
+        return_pc: Address,
         trap: TC,
     ) -> Address {
         // Set SEPC to current PC
         // TODO: Investigate why rvemu for some instructions sets pc + 4
-        self.csregisters.write(CSRegister::sepc, current_pc);
+        self.csregisters.write(CSRegister::sepc, return_pc);
 
         // Set SCAUSE
         self.csregisters.write(CSRegister::scause, trap.xcause());
