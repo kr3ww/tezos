@@ -24,7 +24,6 @@ pub enum EnvironException {
     EnvCallFromUMode,
     EnvCallFromSMode,
     EnvCallFromMMode,
-    TrapFromDMode,
 }
 
 impl TryFrom<&Exception> for EnvironException {
@@ -60,6 +59,22 @@ pub enum Exception {
     EnvCallFromUMode,
     EnvCallFromSMode,
     EnvCallFromMMode,
+}
+
+impl Exception {
+    /// Convert from environment exception.
+    pub fn from_environment(value: &EnvironException) -> Self {
+        // This is not implemeted as a `From<_>` implementation to not make `?`
+        // syntax harder which unfortunately tries to convert between `Exception` and
+        // `EnvironException` when "circular" implementations exist. These cycles
+        // can only be broken with explicit type annotations which is annoying.
+
+        match value {
+            EnvironException::EnvCallFromUMode => Exception::EnvCallFromUMode,
+            EnvironException::EnvCallFromSMode => Exception::EnvCallFromSMode,
+            EnvironException::EnvCallFromMMode => Exception::EnvCallFromMMode,
+        }
+    }
 }
 
 /// RISC-V Interrupts (also known as asynchronous exceptions)
@@ -98,6 +113,12 @@ impl Interrupt {
     }
 }
 
+/// Flavour of the trap cause
+pub enum TrapKind {
+    Interrupt,
+    Exception,
+}
+
 /// Common trait for [`Exception`] & [`Interrupt`] traps used in the context of trap handling
 pub trait TrapContext {
     /// Trap values to be stored in `xtval` registers when taking a trap.
@@ -114,6 +135,9 @@ pub trait TrapContext {
 
     /// Computes the address pc should be set when entering the trap
     fn trap_handler_address(&self, xtvec_val: CSRValue) -> Address;
+
+    /// Obtain the kind that would cause this trap.
+    fn kind() -> TrapKind;
 }
 
 impl TrapContext for Exception {
@@ -152,6 +176,10 @@ impl TrapContext for Exception {
         // BASE[xLEN-1:2] = xtvec[xLEN-1:2]
         xtvec_val & !0b11
     }
+
+    fn kind() -> TrapKind {
+        TrapKind::Exception
+    }
 }
 
 impl TrapContext for Interrupt {
@@ -187,5 +215,9 @@ impl TrapContext for Interrupt {
         );
 
         xtvec_base + handler_offset
+    }
+
+    fn kind() -> TrapKind {
+        TrapKind::Interrupt
     }
 }
