@@ -579,8 +579,6 @@ let run ({node_ctxt; configuration; plugin; _} as state) =
   let* () =
     unless (signers = []) @@ fun () ->
     Injector.init
-      node_ctxt.cctxt
-      (Layer1.raw_l1_connection node_ctxt.l1_ctxt)
       {
         fee_parameters = configuration.fee_parameters;
         minimal_block_delay =
@@ -592,6 +590,11 @@ let run ({node_ctxt; configuration; plugin; _} as state) =
       ~signers
       ~retention_period:configuration.injector.retention_period
       ~allowed_attempts:configuration.injector.attempts
+      (Internal
+         {
+           cctxt = node_ctxt.cctxt;
+           l1_ctxt = Layer1.raw_l1_connection node_ctxt.l1_ctxt;
+         })
   in
   let* () = start_workers plugin node_ctxt in
   Lwt.dont_wait

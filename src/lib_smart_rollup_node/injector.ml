@@ -31,7 +31,7 @@ type state = {
   delay_increment_per_round : int64;
 }
 
-module Inj_parameters :
+module Parameters :
   PARAMETERS
     with type state = state
      and type Tag.t = Operation_kind.t
@@ -162,7 +162,12 @@ module Inj_parameters :
         return Forget
 end
 
-include Injector_functor.Make (Inj_parameters)
+module Internal_injector = Injector_functor.Make (Parameters)
+
+include (
+  Internal_injector : Injector_sigs.TYPES with module Parameters := Parameters)
+
+include Injector_process.Make (Internal_injector)
 
 let check_and_add_pending_operation (mode : Configuration.mode)
     (operation : L1_operation.t) =
@@ -171,3 +176,5 @@ let check_and_add_pending_operation (mode : Configuration.mode)
     let* hash = add_pending_operation operation in
     return (Some hash)
   else return None
+
+let register_proto_client = Internal_injector.register_proto_client

@@ -310,7 +310,8 @@ let () =
         match batch_status with
         | Pending_batch -> return Rollup_node_services.Pending_batch
         | Batched l1_hash -> (
-            match Injector.operation_status l1_hash with
+            let* status = Injector.operation_status l1_hash in
+            match status with
             | None -> return Rollup_node_services.Unknown
             | Some (Pending op) ->
                 return (Rollup_node_services.Pending_injection op)
