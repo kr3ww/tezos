@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 pub mod rv32i;
+pub mod rv64a;
 pub mod rv64i;
 pub mod rv64zicsr;
 pub mod rv64zifencei;
@@ -15,7 +16,7 @@ mod tests {
         machine_state::{
             bus::main_memory::M1G,
             mode::Mode,
-            registers::{a0, a7},
+            registers::{a0, a1, a2, a3, a7},
             MachineState, MachineStateLayout,
         },
         program::Program,
@@ -55,6 +56,11 @@ mod tests {
                 _ => panic!("Failed unexpectedly at {:x}", state.hart.pc.read()),
             }
         }
+
+        let _ = state.hart.xregisters.read(a0);
+        let _ = state.hart.xregisters.read(a1);
+        let _ = state.hart.xregisters.read(a2);
+        let _ = state.hart.xregisters.read(a3);
 
         panic!("Test ended with {:?}", result);
     }
@@ -171,100 +177,88 @@ mod tests {
     );
 
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amoadd_d,
-        "rv64ua-p-amoadd_d"
+        "rv64ua-p-amoadd_d",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amoadd_w,
-        "rv64ua-p-amoadd_w"
+        "rv64ua-p-amoadd_w",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amoand_d,
-        "rv64ua-p-amoand_d"
+        "rv64ua-p-amoand_d",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amoand_w,
-        "rv64ua-p-amoand_w"
+        "rv64ua-p-amoand_w",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amomax_d,
-        "rv64ua-p-amomax_d"
+        "rv64ua-p-amomax_d",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amomax_w,
-        "rv64ua-p-amomax_w"
+        "rv64ua-p-amomax_w",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amomaxu_d,
-        "rv64ua-p-amomaxu_d"
+        "rv64ua-p-amomaxu_d",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amomaxu_w,
-        "rv64ua-p-amomaxu_w"
+        "rv64ua-p-amomaxu_w",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amomin_d,
-        "rv64ua-p-amomin_d"
+        "rv64ua-p-amomin_d",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amomin_w,
-        "rv64ua-p-amomin_w"
+        "rv64ua-p-amomin_w",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amominu_d,
-        "rv64ua-p-amominu_d"
+        "rv64ua-p-amominu_d",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amominu_w,
-        "rv64ua-p-amominu_w"
+        "rv64ua-p-amominu_w",
+        Mode::User
     );
+    test_case!(test_suite_rv64ua_p_amoor_d, "rv64ua-p-amoor_d", Mode::User);
+    test_case!(test_suite_rv64ua_p_amoor_w, "rv64ua-p-amoor_w", Mode::User);
     test_case!(
-        #[ignore]
-        test_suite_rv64ua_p_amoor_d,
-        "rv64ua-p-amoor_d"
-    );
-    test_case!(
-        #[ignore]
-        test_suite_rv64ua_p_amoor_w,
-        "rv64ua-p-amoor_w"
-    );
-    test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amoswap_d,
-        "rv64ua-p-amoswap_d"
+        "rv64ua-p-amoswap_d",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amoswap_w,
-        "rv64ua-p-amoswap_w"
+        "rv64ua-p-amoswap_w",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amoxor_d,
-        "rv64ua-p-amoxor_d"
+        "rv64ua-p-amoxor_d",
+        Mode::User
     );
     test_case!(
-        #[ignore]
         test_suite_rv64ua_p_amoxor_w,
-        "rv64ua-p-amoxor_w"
+        "rv64ua-p-amoxor_w",
+        Mode::User
     );
-    test_case!(
-        #[ignore]
-        test_suite_rv64ua_p_lrsc,
-        "rv64ua-p-lrsc"
-    );
+    test_case!(test_suite_rv64ua_p_lrsc, "rv64ua-p-lrsc", Mode::User);
 
     test_case!(
         #[ignore]
