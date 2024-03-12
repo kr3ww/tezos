@@ -173,9 +173,6 @@ impl<M: backend::Manager> HartState<M> {
                 Mode::User => xstatus::MPPValue::User,
                 Mode::Supervisor => xstatus::MPPValue::Supervisor,
                 Mode::Machine => xstatus::MPPValue::Machine,
-                _ => unreachable!(
-                    "Trapping to M-mode from Debug should already be an Environment Exception "
-                ),
             },
         );
 
