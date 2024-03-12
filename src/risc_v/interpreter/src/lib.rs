@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 pub mod devicetree;
+pub mod exec_env;
 mod interpreter;
 pub mod machine_state;
 pub mod parser;
