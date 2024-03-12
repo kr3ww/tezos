@@ -215,7 +215,7 @@ impl<'a> Setup<'a> {
             total_transfers += 1.0;
             let tps = total_transfers / Instant::now().duration_since(start_time).as_secs_f32();
 
-            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} succeeded | gas_price: {gas_price:?}\t\t\t");
+            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total | gas_price: {gas_price:?}\t\t\t");
 
             queue_transfer!(worker);
         }

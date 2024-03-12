@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use crate::config::Config;
 
-const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(500);
+const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(100);
 const DEFAULT_CONFIRMATIONS: usize = 0;
 
 /// Client for etherlink RPCs
