@@ -180,13 +180,15 @@ let validate_new_head w hash (header : Block_header.t) =
               header.shell.operations_hash))
       (0 -- (header.shell.validation_passes - 1))
   in
-  let*! known_op_in_block, _unknown_op_in_block =
-    List.fold_left_i_s
-      (fun i (known_ops_in_block, unknown_ophs_in_block) ophs ->
-        let*! known_op_in_validation_pass, unknwon_oph_in_validation_pass =
+  let*! known_op_in_block, unknown_op_in_block =
+    List.fold_left_s
+      (fun (known_ops_in_block, unknown_ophs_in_block) ophs ->
+        let*! known_op_in_validation_pass, unknown_oph_in_validation_pass =
           List.fold_left_i_s
             (fun j
-                 (known_op_in_validation_pass, unknwon_oph_in_validation_pass)
+                 ( known_op_in_validation_pass,
+                   ( unknwon_oph_in_validation_pass,
+                     unknown_op_ofs_in_validation_pass ) )
                  oph ->
               let*! op_opt =
                 Distributed_db.Operation.read_opt pv.parameters.chain_db oph
@@ -195,24 +197,26 @@ let validate_new_head w hash (header : Block_header.t) =
               | None ->
                   Lwt.return
                     ( known_op_in_validation_pass,
-                      (oph, i, j) :: unknwon_oph_in_validation_pass )
+                      ( oph :: unknwon_oph_in_validation_pass,
+                        j :: unknown_op_ofs_in_validation_pass ) )
               | Some op ->
                   Lwt.return
                     ( op :: known_op_in_validation_pass,
-                      unknwon_oph_in_validation_pass ))
-            ([], [])
+                      ( unknwon_oph_in_validation_pass,
+                        unknown_op_ofs_in_validation_pass ) ))
+            ([], ([], []))
             ophs
         in
         Lwt.return
           ( known_op_in_validation_pass :: known_ops_in_block,
-            unknwon_oph_in_validation_pass :: unknown_ophs_in_block ))
+            unknown_oph_in_validation_pass :: unknown_ophs_in_block ))
       ([], [])
       operations_hashes
   in
   let* operations =
     Profiler.span_s (sym_prefix ["operation fetching"]) @@ fun () ->
-    match known_op_in_block with
-    | [] ->
+    match (known_op_in_block, unknown_op_in_block) with
+    | [], _ ->
         List.map_ep
           (fun i ->
             protect ~canceler:(Worker.canceler w) (fun () ->
@@ -223,7 +227,22 @@ let validate_new_head w hash (header : Block_header.t) =
                   (hash, i)
                   header.shell.operations_hash))
           (0 -- (header.shell.validation_passes - 1))
-    | _known_ops -> failwith "not yet implemented"
+    | _, [] -> return known_op_in_block
+    | known_ops, unknown_op_in_block ->
+        let* fetched_ops =
+          List.mapi_ep
+            (fun i (oph, m) ->
+              protect ~canceler:(Worker.canceler w) (fun () ->
+                  Distributed_db.Operations_by_hashes.fetch
+                    ~timeout:pv.parameters.limits.block_operations_timeout
+                    pv.parameters.chain_db
+                    ~peer:pv.peer_id
+                    (hash, i, m)
+                    oph))
+            unknown_op_in_block
+        in
+        (* TODO properly reconstruct the block operation list list *)
+        return (known_ops @ fetched_ops)
   in
 
   (* We redo a check for the fitness here because while waiting for the
