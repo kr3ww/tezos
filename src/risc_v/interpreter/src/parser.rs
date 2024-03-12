@@ -10,6 +10,7 @@ use crate::machine_state::{
 };
 use core::ops::Range;
 use instruction::*;
+use twiddle::Twiddle;
 
 /// Given an instruction encoded as a little-endian `u32`, extract `n` bits
 /// starting at `pos`.
@@ -31,6 +32,11 @@ fn opcode(instr: u32) -> u32 {
 #[inline(always)]
 fn funct3(instr: u32) -> u32 {
     bits(instr, 12, 3)
+}
+
+#[inline(always)]
+fn funct5(instr: u32) -> u32 {
+    bits(instr, 27, 5)
 }
 
 #[inline(always)]
@@ -221,6 +227,34 @@ macro_rules! csri_instr {
     };
 }
 
+macro_rules! amo_instr {
+    ($enum_variant:ident, $instr:expr) => {
+        match funct3($instr) {
+            F3_2 => paste::paste! {
+                [<$enum_variant w>](instruction::AmoArgs {
+                    rd: rd($instr),
+                    rs1: rs1($instr),
+                    rs2: rs2($instr),
+                    rl: $instr.bit(25),
+                    aq: $instr.bit(26),
+                })
+            },
+
+            F3_3 => paste::paste! {
+                [<$enum_variant d>](instruction::AmoArgs {
+                    rd: rd($instr),
+                    rs1: rs1($instr),
+                    rs2: rs2($instr),
+                    rl: $instr.bit(25),
+                    aq: $instr.bit(26),
+                })
+            },
+
+            _ => Unknown { instr: $instr },
+        }
+    };
+}
+
 const OP_ARITH: u32 = 0b011_0011;
 const OP_ARITH_W: u32 = 0b011_1011;
 const OP_ARITH_I: u32 = 0b001_0011;
@@ -234,6 +268,7 @@ const OP_LUI: u32 = 0b011_0111;
 const OP_AUIPC: u32 = 0b001_0111;
 const OP_JAL: u32 = 0b110_1111;
 const OP_JALR: u32 = 0b110_0111;
+const OP_AMO: u32 = 0b010_1111;
 
 const F3_0: u32 = 0b000;
 const F3_1: u32 = 0b001;
@@ -243,6 +278,18 @@ const F3_4: u32 = 0b100;
 const F3_5: u32 = 0b101;
 const F3_6: u32 = 0b110;
 const F3_7: u32 = 0b111;
+
+const F5_0: u32 = 0b00000;
+const F5_1: u32 = 0b00001;
+const F5_2: u32 = 0b00010;
+const F5_3: u32 = 0b00011;
+const F5_4: u32 = 0b00100;
+const F5_8: u32 = 0b01000;
+const F5_12: u32 = 0b01100;
+const F5_16: u32 = 0b10000;
+const F5_20: u32 = 0b10100;
+const F5_24: u32 = 0b11000;
+const F5_28: u32 = 0b11100;
 
 const F7_0: u32 = 0b0;
 const F7_8: u32 = 0b000_1000;
@@ -422,6 +469,22 @@ fn parse_uncompressed_instruction(instr: u32) -> Instr {
             F3_0 => i_instr!(Jalr, instr),
             _ => Unknown { instr },
         },
+
+        OP_AMO => match funct5(instr) {
+            F5_0 => amo_instr!(Amoadd, instr),
+            F5_1 => amo_instr!(Amoswap, instr),
+            F5_2 if rs2_bits(instr) == 0 => amo_instr!(Lr, instr),
+            F5_3 => amo_instr!(Sc, instr),
+            F5_4 => amo_instr!(Amoxor, instr),
+            F5_8 => amo_instr!(Amoor, instr),
+            F5_12 => amo_instr!(Amoand, instr),
+            F5_16 => amo_instr!(Amomin, instr),
+            F5_20 => amo_instr!(Amomax, instr),
+            F5_24 => amo_instr!(Amominu, instr),
+            F5_28 => amo_instr!(Amomaxu, instr),
+            _ => Unknown { instr },
+        },
+
         _ => Unknown { instr },
     }
 }
