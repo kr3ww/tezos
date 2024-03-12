@@ -24,6 +24,8 @@ module Request : sig
   val eth_estimateGas :
     eth_call:(string * Ezjsonm.value) list -> block:string -> Evm_node.request
 
+  val eth_getBalance : address:string -> block:string option -> Evm_node.request
+
   val eth_getTransactionCount :
     address:string -> block:string -> Evm_node.request
 
@@ -59,7 +61,7 @@ val block_number_opt : Evm_node.t -> (int32 option, error) result Lwt.t
     ["latest"] or its number. *)
 val get_block_by_number :
   ?full_tx_objects:bool ->
-  block:string ->
+  block:string->
   Evm_node.t ->
   (Block.t, error) result Lwt.t
 
@@ -94,6 +96,11 @@ val get_transaction_receipt :
     as payload. *)
 val estimate_gas :
   (string * Ezjsonm.value) list -> Evm_node.t -> (int64, error) result Lwt.t
+
+(** [get_balance ~address ?block evm_node] calls [eth_getBalance]
+    with [addr] and [block] as arguments. *)
+val get_balance :
+  address:string -> ?block:string-> Evm_node.t -> (Z.t, error) result Lwt.t
 
 (** [get_transaction_count ~address evm_node] calls [eth_getTransactionCount]
     with [address] as argument (on block ["latest"]). *)

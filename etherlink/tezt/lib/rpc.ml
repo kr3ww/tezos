@@ -59,6 +59,14 @@ module Request = struct
   let eth_estimateGas ~eth_call ~block =
     {method_ = "eth_estimateGas"; parameters = `A [`O eth_call; `String block]}
 
+  let eth_getBalance ~address ~block =
+    let block = match block with Some a -> a | None -> "latest" in
+
+    {
+      method_ = "eth_getBalance";
+      parameters = `A [`String address; `String block];
+    }
+
   let eth_getTransactionCount ~address ~block =
     {
       method_ = "eth_getTransactionCount";
@@ -209,6 +217,16 @@ let estimate_gas eth_call evm_node =
   return
   @@ decode_or_error
        (fun response -> Evm_node.extract_result response |> JSON.as_int64)
+       response
+
+let get_balance ~address ?block evm_node =
+  let* response =
+    Evm_node.call_evm_rpc evm_node (Request.eth_getBalance ~address ~block)
+  in
+  return
+  @@ decode_or_error
+       (fun response ->
+         Evm_node.extract_result response |> JSON.as_string |> Z.of_string)
        response
 
 let get_transaction_count ~address evm_node =

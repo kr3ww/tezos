@@ -665,6 +665,90 @@ let test_originate_evm_kernel =
       ~error_msg:"Expected %L to be initialized by the EVM kernel.") ;
   unit
 
+let test_rpc_getBalance_at_block =
+  register_both
+    ~tags:["evm"; "rpc"; "get_balance"; "prev_block"]
+    ~title:"RPC method eth_getBalance at block"
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let address = Eth_account.bootstrap_accounts.(1).address in
+  let endpoint = Evm_node.endpoint evm_node in
+
+  let*@ balance_before = Rpc.get_balance evm_node ~address ~block:"latest" in
+
+  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+
+  let* tx =
+    let transaction =
+      Eth_cli.transaction_send
+        ~source_private_key:sender.private_key
+        ~to_public_key:address
+        ~value:(Wei.to_wei_z Z.one)
+        ~endpoint
+    in
+    wait_for_application ~evm_node ~sc_rollup_node ~client transaction
+  in
+
+  let* () = check_tx_succeeded ~endpoint ~tx in
+
+  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+
+  let*@ balance_after = Rpc.get_balance evm_node ~address ~block:"0" in
+  let*@ balance_before_2 = Rpc.get_balance evm_node ~address in
+
+  let*@ block_number_before_2 = Rpc.block_number evm_node in
+
+  let* _ =
+    repeat 2 (fun () ->
+        let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+        unit)
+  in
+
+  let* tx =
+    let transaction =
+      Eth_cli.transaction_send
+        ~source_private_key:sender.private_key
+        ~to_public_key:address
+        ~value:(Wei.to_wei_z Z.one)
+        ~endpoint
+    in
+    wait_for_application ~evm_node ~sc_rollup_node ~client transaction
+  in
+
+  let* () = check_tx_succeeded ~endpoint ~tx in
+
+  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+
+  let*@ balance_after_2 =
+    Rpc.get_balance
+      evm_node
+      ~address
+      ~block:(Int32.to_string block_number_before_2)
+  in
+
+  (* Test1 test balance at block n before and after a transaction *)
+  let balance_before = Wei.to_wei_z balance_before in
+  let balance_after = Wei.to_wei_z balance_after in
+
+  Check.((balance_after = balance_before) Wei.typ)
+    ~error_msg:
+      (sf
+         "Expected balance of %s should be %%R, but got %%L"
+         Eth_account.bootstrap_accounts.(0).address) ;
+
+  (* Test2 test balance at block n before and after transaction with an
+     other transaction before n to check if the get_balance get the good
+      balance modification *)
+  let balance_after_2 = Wei.to_wei_z balance_after_2 in
+  let balance_before_2 = Wei.to_wei_z balance_before_2 in
+
+  Check.((balance_after_2 = balance_before_2) Wei.typ)
+    ~error_msg:
+      (sf
+         "Expected balance of %s should be %%R, but got %%L"
+         Eth_account.bootstrap_accounts.(0).address) ;
+  unit
+
 let test_rpc_getBalance =
   register_both
     ~tags:["evm"; "rpc"; "get_balance"]
@@ -5186,6 +5270,7 @@ let register_evm_node ~protocols =
   test_kernel_root_hash_after_upgrade protocols ;
   test_evm_node_connection protocols ;
   test_consistent_block_hashes protocols ;
+  test_rpc_getBalance_at_block protocols ;
   test_rpc_getBalance protocols ;
   test_rpc_getCode protocols ;
   test_rpc_blockNumber protocols ;
