@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "86ee507b2543bd8c34ce01351c257fde2c36299b",
-  "head": "3bad9fbfa362b6e9ebe5c2371298ff864b4ffdd8",
+  "prev": "7eb27534e6c0b2613bd88e01453a665c1156e892",
+  "head": "7ed7ea0fbe22cf88fb37bf8fac917a7f734d4d16",
   "applied": [],
   "unapplied": [
     "nix-fix",
