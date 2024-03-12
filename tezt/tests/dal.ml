@@ -5554,7 +5554,7 @@ let register ~protocols =
          cryptobox invariant (number_of_shards divides redundancy_factor
          * slot_size / page_size * page_length_domain) is not
          satisfied. *)
-    ~number_of_shards:512
+    ~number_of_shards:256
     ~number_of_slots:1
     "banned attesters receive their shards thanks to amplification"
     Amplification_tests.test_amplification
