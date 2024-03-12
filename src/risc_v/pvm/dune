@@ -96,6 +96,7 @@
     (run
      helpers/bin/armerge
      --keep-symbols=^_?octez_
+     --keep-symbols=_rust_eh_personality
      target/release/liboctez_risc_v_pvm.a
      --output
      liboctez_risc_v_pvm.a)))))

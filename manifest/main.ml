@@ -1023,6 +1023,7 @@ let octez_risc_v_pvm =
             "run";
             "helpers/bin/armerge";
             "--keep-symbols=^_?octez_";
+            "--keep-symbols=_rust_eh_personality";
             input;
             "--output";
             output;
