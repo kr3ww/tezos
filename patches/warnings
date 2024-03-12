@@ -1,0 +1,6 @@
+Bottom: 95934c3f03aeeef16d435d093e330b95f05c7170
+Top:    95934c3f03aeeef16d435d093e330b95f05c7170
+Author: Ole Krüger <ole.kruger@trili.tech>
+Date:   2024-03-12 17:31:59 +0000
+
+RISC-V: Silence annoying LSP warnings

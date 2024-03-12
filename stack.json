@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "f624abe5ec39e73dd0efbcd1c10fcf0018427472",
-  "head": "358bcac0247c7d92eabe117109b2673a297917f2",
+  "prev": "ad2064404a0d9dcc8a898f88908de1e2a29a0523",
+  "head": "dd1ee6f8c1c8b15a510e32e6a10179272ae01209",
   "applied": [
     "nix-fix",
-    "req-exc"
+    "req-exc",
+    "warnings"
   ],
   "unapplied": [
     "ee-level",
@@ -35,6 +36,9 @@
     },
     "rv64a": {
       "oid": "5615aab322f912acbc4a4b410f87f2c02e9f2916"
+    },
+    "warnings": {
+      "oid": "dd1ee6f8c1c8b15a510e32e6a10179272ae01209"
     }
   }
 }
