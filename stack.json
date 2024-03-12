@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "37df2b9039390026b5edaa70e6b17e7dc9a5c0e8",
-  "head": "c1b9597ccc6e05187c8c03daad3091973d6b1b0c",
+  "prev": "c275e18182c6a1bbbe4f3ffb28a1047432fd568b",
+  "head": "7f3bbddf5db43d999f2611c603559242a279060c",
   "applied": [
-    "eth-delayed-da",
-    "refresh-temp"
+    "eth-delayed-da"
   ],
   "unapplied": [
     "eth-block-min",
@@ -48,7 +47,7 @@
       "oid": "95002c337ca91cdddcd4af62ae8b2f83c211cbaa"
     },
     "eth-delayed-da": {
-      "oid": "30b624a0ccb86f4afde0a863f56be1e46411163d"
+      "oid": "7f3bbddf5db43d999f2611c603559242a279060c"
     },
     "eth-firehose-cleanup": {
       "oid": "56207d9c2fb7f93fb332bbffd26aa6c1d04acc99"
@@ -82,9 +81,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "c1b9597ccc6e05187c8c03daad3091973d6b1b0c"
     },
     "riscv-alloc-ro": {
       "oid": "329462b4f4818088a1b8566d13be06fbabb78807"
