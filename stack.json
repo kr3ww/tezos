@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "9a2e856a0152cdc8d4e07f9beb1cdce43d909f37",
-  "head": "a52425e9ee1ea55ad27861ecf3723dfe2a88bc33",
+  "prev": "49bc1e9499a8170ad253b851bddc8803dbd5c0b9",
+  "head": "b6936d573f07f789a0cf92b7c89a18d05b8737da",
   "applied": [
     "fencei",
     "req-exc",
-    "more-tests"
+    "more-tests",
+    "kernels-skip-risc-v-deps"
   ],
   "unapplied": [
     "code-gen",
@@ -21,6 +22,9 @@
     },
     "jstz-demo": {
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
+    },
+    "kernels-skip-risc-v-deps": {
+      "oid": "b6936d573f07f789a0cf92b7c89a18d05b8737da"
     },
     "more-tests": {
       "oid": "a52425e9ee1ea55ad27861ecf3723dfe2a88bc33"
