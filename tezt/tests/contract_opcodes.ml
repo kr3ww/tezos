@@ -1059,6 +1059,14 @@ let test_bitwise =
       ("bytes_of_int", "Unit", "Unit", "Unit");
     ]
 
+let test_voting_power_address =
+  register_opcode_tests
+    ~supports:(Protocol.From_protocol 20)
+    [
+      (* Test VOTING_POWER on an address *)
+      ("voting_power_address", "0", sf {|"%s"|} public_key_hash, "4000000000000");
+    ]
+
 let iter l f = Lwt_list.iter_s f l
 
 let run_script_and_check ?(trace_stack = true) ?balance ?now ?level ~storage
@@ -1496,6 +1504,7 @@ let test_map_map_side_effect protocol client =
 let register ~protocols =
   test_protocol_independent protocols ;
   test_bitwise protocols ;
+  test_voting_power_address protocols ;
   List.iter
     (fun (test_opcode_name, test_function) ->
       Protocol.register_regression_test

@@ -1,0 +1,11 @@
+parameter key_hash;
+storage nat;
+code { # Check that the contract has no voting power
+       SELF_ADDRESS; VOTING_POWER; PUSH nat 0; ASSERT_CMPEQ;
+       # Get the voting power of the key_hash
+       CAR; DUP; VOTING_POWER;
+       # Get the voting power of the address
+       DIG 1; IMPLICIT_ACCOUNT; ADDRESS; VOTING_POWER;
+       # Check that they are equal
+       DUP 2; ASSERT_CMPEQ;
+       NIL operation; PAIR; };
