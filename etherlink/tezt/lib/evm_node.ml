@@ -381,7 +381,7 @@ let run ?(wait = true) ?(extra_arguments = []) evm_node =
       ~event_level:`Debug
       evm_node
       {ready = false}
-      (run_args evm_node @ extra_arguments)
+      (run_args evm_node @ extra_arguments @ ["--verbose"])
   in
   let* () = if wait then wait_for_ready evm_node else unit in
   unit

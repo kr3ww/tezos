@@ -553,8 +553,8 @@ let register_test ?config ~title ~tags ?(admin = None) ?uses ?commitment_period
       f ~protocol ~evm_setup)
 
 let register_proxy ?config ~title ~tags ?uses ?admin ?commitment_period
-    ?challenge_window ?bootstrap_accounts ?minimum_base_fee_per_gas f protocols
-    =
+    ?challenge_window ?bootstrap_accounts ?minimum_base_fee_per_gas
+    ?da_fee_per_byte f protocols =
   register_test
     ?config
     ~title
@@ -565,6 +565,7 @@ let register_proxy ?config ~title ~tags ?uses ?admin ?commitment_period
     ?challenge_window
     ?bootstrap_accounts
     ?minimum_base_fee_per_gas
+    ?da_fee_per_byte
     f
     protocols
     ~setup_mode:(Setup_proxy {devmode = true})
@@ -2172,8 +2173,8 @@ let withdraw ~commitment_period ~challenge_window ~amount_wei ~sender ~receiver
       ~abi_label:"withdraw"
       ~address:"0xff00000000000000000000000000000000000001"
       ~method_call:(sf {|withdraw_base58("%s")|} receiver)
-      ~value:amount_wei
-      ~gas:50_000
+      ~value:amount_wei (* ~gas:23_036_917 *)
+      ~gas:32_582_912
   in
   let* _tx =
     wait_for_application ~evm_node ~sc_rollup_node ~client call_withdraw
@@ -2200,6 +2201,7 @@ let check_balance ~receiver ~endpoint expected_balance =
 let test_deposit_and_withdraw =
   let admin = Constant.bootstrap5 in
   let commitment_period = 5 and challenge_window = 5 in
+  let da_fee_per_byte = Wei.of_eth_string "0.000004" in
   register_proxy
     ~tags:["evm"; "deposit"; "withdraw"]
     ~title:"Deposit and withdraw tez"
@@ -2213,6 +2215,7 @@ let test_deposit_and_withdraw =
       ])
     ~commitment_period
     ~challenge_window
+    ~da_fee_per_byte
   @@ fun ~protocol:_
              ~evm_setup:
                {
