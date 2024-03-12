@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "e3e5e5af81458bd6b12694460e0e87b58eafd9d2",
-  "head": "eec7efd9a19539c33c5af427843ce92d187874ff",
+  "prev": "7e42f27cb9b6d5a62718f3793c89424b386f82ee",
+  "head": "c9e8d4dea7dada88b254e9e89fa94612a218b8ce",
   "applied": [
     "nix-fix"
   ],
@@ -28,7 +28,7 @@
       "oid": "ba56348531eb522c9c9d579472437f3da0f0619d"
     },
     "nix-fix": {
-      "oid": "eec7efd9a19539c33c5af427843ce92d187874ff"
+      "oid": "c9e8d4dea7dada88b254e9e89fa94612a218b8ce"
     },
     "req-exc": {
       "oid": "95db035171f46cbe4846b09a4ed15060c891a0a5"
