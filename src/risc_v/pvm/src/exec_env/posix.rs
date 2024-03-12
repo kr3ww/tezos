@@ -9,7 +9,9 @@ use risc_v_interpreter::{
         registers::{a0, a7},
         MachineState,
     },
+    parser::instruction::Instr,
     state_backend::{AllocatedOf, Atom, Cell, Manager},
+    traps::{EnvironException, Exception},
 };
 
 /// Posix execution environment
@@ -58,10 +60,29 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
     fn handle_call<ML: MainMemoryLayout>(
         &mut self,
         machine: &mut MachineState<ML, M>,
+        exception: EnvironException,
     ) -> EcallOutcome {
         if self.exited() {
             // Can't exit twice
             return EcallOutcome::Fatal;
+        }
+
+        match exception {
+            // Ignore U-mode ecalls
+            EnvironException::EnvCallFromUMode => {
+                let return_pc = machine.hart.pc.read().saturating_add(Instr::Ecall.width());
+                let new_pc = machine
+                    .hart
+                    .take_exception_trap(Exception::EnvCallFromUMode, return_pc);
+                machine.hart.pc.write(new_pc);
+
+                return EcallOutcome::Handled {
+                    continue_eval: true,
+                };
+            }
+
+            // Handle only S-mode or M-mode ecalls
+            EnvironException::EnvCallFromSMode | EnvironException::EnvCallFromMMode => {}
         }
 
         let syscall_number = machine.hart.xregisters.read(a7);
