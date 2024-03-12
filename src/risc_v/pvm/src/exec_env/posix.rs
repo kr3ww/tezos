@@ -9,25 +9,54 @@ use risc_v_interpreter::{
         registers::{a0, a7},
         MachineState,
     },
+    parser::instruction::Instr,
     state_backend::{AllocatedOf, Atom, Cell, Manager},
+    traps::{EnvironException, Exception},
 };
+use std::{convert::Infallible, marker::PhantomData};
+
+/// Environment exception filter
+pub trait EnvironExceptionFilter {
+    /// Determine whether to handle this environment exception.
+    fn should_handle(ee: &EnvironException) -> bool;
+}
+
+/// Any ECALL
+pub enum AnyEcall {}
+
+impl EnvironExceptionFilter for AnyEcall {
+    fn should_handle(ee: &EnvironException) -> bool {
+        match ee {
+            EnvironException::EnvCallFromUMode => true,
+            EnvironException::EnvCallFromSMode => true,
+            EnvironException::EnvCallFromMMode => true,
+        }
+    }
+}
 
 /// Posix execution environment
-pub enum Posix {}
+pub struct Posix<P> {
+    _inf: Infallible,
+    _pd: PhantomData<P>,
+}
 
-impl ExecutionEnvironment for Posix {
+impl<P> ExecutionEnvironment for Posix<P>
+where
+    P: EnvironExceptionFilter,
+{
     type Layout = (Atom<u8>, Atom<u64>);
 
-    type State<M: Manager> = PosixState<M>;
+    type State<M: Manager> = PosixState<P, M>;
 }
 
 /// Posix execution environment state
-pub struct PosixState<M: Manager> {
+pub struct PosixState<P, M: Manager> {
     exited: Cell<u8, M>,
     code: Cell<u64, M>,
+    _pd: PhantomData<P>,
 }
 
-impl<M: Manager> PosixState<M> {
+impl<P, M: Manager> PosixState<P, M> {
     /// If an exit has been requested, return the exit code.
     #[allow(dead_code)]
     pub fn exit_code(&self) -> Option<u64> {
@@ -40,13 +69,20 @@ impl<M: Manager> PosixState<M> {
     }
 }
 
-impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
-    type ExecutionEnvironment = Posix;
+impl<P, M> ExecutionEnvironmentState<M> for PosixState<P, M>
+where
+    P: EnvironExceptionFilter,
+    M: Manager,
+{
+    type ExecutionEnvironment = Posix<P>;
 
-    fn bind(space: AllocatedOf<<Posix as ExecutionEnvironment>::Layout, M>) -> Self {
+    fn bind(
+        space: AllocatedOf<<Self::ExecutionEnvironment as ExecutionEnvironment>::Layout, M>,
+    ) -> Self {
         Self {
             exited: space.0,
             code: space.1,
+            _pd: PhantomData,
         }
     }
 
@@ -58,10 +94,23 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
     fn handle_call<ML: MainMemoryLayout>(
         &mut self,
         machine: &mut MachineState<ML, M>,
+        exception: EnvironException,
     ) -> EcallOutcome {
         if self.exited() {
             // Can't exit twice
             return EcallOutcome::Fatal;
+        }
+
+        if !P::should_handle(&exception) {
+            let return_pc = machine.hart.pc.read().saturating_add(Instr::Ecall.width());
+            let new_pc = machine
+                .hart
+                .take_exception_trap(Exception::from_environment(&exception), return_pc);
+            machine.hart.pc.write(new_pc);
+
+            return EcallOutcome::Handled {
+                continue_eval: true,
+            };
         }
 
         let syscall_number = machine.hart.xregisters.read(a7);
@@ -105,14 +154,14 @@ mod tests {
     };
 
     backend_test!(test_exit, F, {
-        type L = PvmLayout<Posix, M1K>;
+        type L = PvmLayout<Posix<AnyEcall>, M1K>;
 
         let mut backend = F::new::<L>();
 
         let placed = <L as Layout>::placed().into_location();
         let space = backend.allocate(placed);
 
-        let mut state: Pvm<Posix, M1K, _> = Pvm::bind(space);
+        let mut state: Pvm<Posix<AnyEcall>, M1K, _> = Pvm::bind(space);
         state.reset();
 
         // The following program invokes the POSIX syscall 93 (exit) with 1337
