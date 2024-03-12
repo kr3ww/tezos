@@ -1,15 +1,15 @@
 {
   "version": 5,
-  "prev": "356978171111d8cbbb0e1f2b27a5afe388345374",
-  "head": "d1886d0be5fdab50d2d1c25e23230989bc9982c5",
+  "prev": "7ee21caac3c1c0d47cc754292ed27203bb5fb6d0",
+  "head": "fb9c7dbcb65005bc648792a448363331c2ec97cc",
   "applied": [
     "nix-fix",
     "req-exc",
     "warnings",
-    "ee-level"
+    "ee-level",
+    "more-tests"
   ],
   "unapplied": [
-    "more-tests",
     "rv64a",
     "code-gen",
     "jstz-demo"
@@ -26,7 +26,7 @@
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
     },
     "more-tests": {
-      "oid": "c4c531749fda822a1c22303d8a7fed8dc79381b2"
+      "oid": "fb9c7dbcb65005bc648792a448363331c2ec97cc"
     },
     "nix-fix": {
       "oid": "49c136a4a858ff40bdfc228e7c08eb31834c2086"
