@@ -55,7 +55,15 @@ type batcher = {
   max_batch_size : int option;  (** The maximum size in bytes of a batch. *)
 }
 
+(** How the injector is run. *)
+type injector_kind =
+  | Internal  (** Internal injector, in the same process as the rollup node. *)
+  | External
+      (** Each injector is run in an external process and the rollup node
+          communicates over sockets.  *)
+
 type injector = {
+  kind : injector_kind;  (** How the injector is run.  *)
   retention_period : int;
       (** The number of blocks during which the injector will keep track of an
           operation (in addition to the confirmation period). *)
@@ -261,6 +269,7 @@ module Cli : sig
     dac_observer_endpoint:Uri.t option ->
     dac_timeout:Z.t option ->
     pre_images_endpoint:Uri.t option ->
+    injector_kind:injector_kind option ->
     injector_retention_period:int option ->
     injector_attempts:int option ->
     injection_ttl:int option ->
@@ -293,6 +302,7 @@ module Cli : sig
     dac_observer_endpoint:Uri.t option ->
     dac_timeout:Z.t option ->
     pre_images_endpoint:Uri.t option ->
+    injector_kind:injector_kind option ->
     injector_retention_period:int option ->
     injector_attempts:int option ->
     injection_ttl:int option ->

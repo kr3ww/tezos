@@ -42,7 +42,7 @@ let config_init_command =
   command
     ~group
     ~desc:"Configure the smart rollup node."
-    (args24
+    (args25
        force_switch
        data_dir_arg
        rpc_addr_arg
@@ -55,6 +55,7 @@ let config_init_command =
        dac_observer_endpoint_arg
        dac_timeout_arg
        pre_images_endpoint_arg
+       external_injector_switch
        injector_retention_period_arg
        injector_attempts_arg
        injection_ttl_arg
@@ -84,6 +85,7 @@ let config_init_command =
            dac_observer_endpoint,
            dac_timeout,
            pre_images_endpoint,
+           external_injector,
            injector_retention_period,
            injector_attempts,
            injection_ttl,
@@ -100,6 +102,9 @@ let config_init_command =
          sc_rollup_address
          operators
          cctxt ->
+      let injector_kind =
+        if external_injector then Some Configuration.External else None
+      in
       let*? config =
         Configuration.Cli.configuration_from_args
           ~rpc_addr
@@ -112,6 +117,7 @@ let config_init_command =
           ~dac_observer_endpoint
           ~dac_timeout
           ~pre_images_endpoint
+          ~injector_kind
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl
@@ -152,13 +158,14 @@ let legacy_run_command =
           rpc_port_arg
           acl_override_arg
           metrics_addr_arg)
-       (args19
+       (args20
           loser_mode_arg
           reconnection_delay_arg
           dal_node_endpoint_arg
           dac_observer_endpoint_arg
           dac_timeout_arg
           pre_images_endpoint_arg
+          external_injector_switch
           injector_retention_period_arg
           injector_attempts_arg
           injection_ttl_arg
@@ -186,6 +193,7 @@ let legacy_run_command =
              dac_observer_endpoint,
              dac_timeout,
              pre_images_endpoint,
+             external_injector,
              injector_retention_period,
              injector_attempts,
              injection_ttl,
@@ -200,6 +208,9 @@ let legacy_run_command =
              allowed_origins,
              allowed_headers ) )
          cctxt ->
+      let injector_kind =
+        if external_injector then Some Configuration.External else None
+      in
       let* configuration =
         Configuration.Cli.create_or_read_config
           ~data_dir
@@ -213,6 +224,7 @@ let legacy_run_command =
           ~dac_observer_endpoint
           ~dac_timeout
           ~pre_images_endpoint
+          ~injector_kind
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl
@@ -246,7 +258,7 @@ let run_command =
     ~desc:
       "Run the rollup node daemon. Arguments overwrite values provided in the \
        configuration file."
-    (args24
+    (args25
        data_dir_arg
        rpc_addr_arg
        rpc_port_arg
@@ -258,6 +270,7 @@ let run_command =
        dac_observer_endpoint_arg
        dac_timeout_arg
        pre_images_endpoint_arg
+       external_injector_switch
        injector_retention_period_arg
        injector_attempts_arg
        injection_ttl_arg
@@ -286,6 +299,7 @@ let run_command =
            dac_observer_endpoint,
            dac_timeout,
            pre_images_endpoint,
+           external_injector,
            injector_retention_period,
            injector_attempts,
            injection_ttl,
@@ -303,6 +317,9 @@ let run_command =
          sc_rollup_address
          operators
          cctxt ->
+      let injector_kind =
+        if external_injector then Some Configuration.External else None
+      in
       let* configuration =
         Configuration.Cli.create_or_read_config
           ~data_dir
@@ -316,6 +333,7 @@ let run_command =
           ~dac_observer_endpoint
           ~dac_timeout
           ~pre_images_endpoint
+          ~injector_kind
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl

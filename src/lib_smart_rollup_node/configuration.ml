@@ -41,7 +41,14 @@ type batcher = {
   max_batch_size : int option;
 }
 
-type injector = {retention_period : int; attempts : int; injection_ttl : int}
+type injector_kind = Internal | External
+
+type injector = {
+  kind : injector_kind;
+  retention_period : int;
+  attempts : int;
+  injection_ttl : int;
+}
 
 type gc_parameters = {
   frequency_in_blocks : int32;
@@ -208,7 +215,7 @@ let default_batcher =
   }
 
 let default_injector =
-  {retention_period = 2048; attempts = 10; injection_ttl = 120}
+  {kind = Internal; retention_period = 2048; attempts = 10; injection_ttl = 120}
 
 let max_injector_retention_period =
   5 * 8192 (* Preserved cycles (5) for mainnet *)
@@ -362,12 +369,15 @@ let batcher_encoding =
        (dft "max_batch_elements" int31 default_batcher_max_batch_elements)
        (opt "max_batch_size" int31)
 
+let injector_kind_encoding =
+  Data_encoding.string_enum [("internal", Internal); ("external", External)]
+
 let injector_encoding : injector Data_encoding.t =
   let open Data_encoding in
   conv
-    (fun {retention_period; attempts; injection_ttl} ->
-      (retention_period, attempts, injection_ttl))
-    (fun (retention_period, attempts, injection_ttl) ->
+    (fun {kind; retention_period; attempts; injection_ttl} ->
+      (kind, retention_period, attempts, injection_ttl))
+    (fun (kind, retention_period, attempts, injection_ttl) ->
       if retention_period > max_injector_retention_period then
         Format.ksprintf
           Stdlib.failwith
@@ -375,8 +385,9 @@ let injector_encoding : injector Data_encoding.t =
           max_injector_retention_period ;
       if injection_ttl < 1 then
         Stdlib.failwith "injector.injection_ttl should be at least 1" ;
-      {retention_period; attempts; injection_ttl})
-  @@ obj3
+      {kind; retention_period; attempts; injection_ttl})
+  @@ obj4
+       (dft "kind" injector_kind_encoding default_injector.kind)
        (dft "retention_period" uint16 default_injector.retention_period)
        (dft "attempts" uint16 default_injector.attempts)
        (dft "injection_ttl" uint16 default_injector.injection_ttl)
@@ -699,11 +710,11 @@ module Cli = struct
 
   let configuration_from_args ~rpc_addr ~rpc_port ~acl_override ~metrics_addr
       ~loser_mode ~reconnection_delay ~dal_node_endpoint ~dac_observer_endpoint
-      ~dac_timeout ~pre_images_endpoint ~injector_retention_period
-      ~injector_attempts ~injection_ttl ~mode ~sc_rollup_address
-      ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
-      ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
-      ~allowed_origins ~allowed_headers =
+      ~dac_timeout ~pre_images_endpoint ~injector_kind
+      ~injector_retention_period ~injector_attempts ~injection_ttl ~mode
+      ~sc_rollup_address ~boot_sector_file ~operators ~index_buffer_size
+      ~irmin_cache_size ~log_kernel_debug ~no_degraded ~gc_frequency
+      ~history_mode ~allowed_origins ~allowed_headers =
     let open Result_syntax in
     let* purposed_operator, default_operator =
       get_purposed_and_default_operators operators
@@ -738,6 +749,7 @@ module Cli = struct
       batcher = default_batcher;
       injector =
         {
+          kind = Option.value ~default:default_injector.kind injector_kind;
           retention_period =
             Option.value
               ~default:default_injector.retention_period
@@ -778,10 +790,11 @@ module Cli = struct
   let patch_configuration_from_args configuration ~rpc_addr ~rpc_port
       ~acl_override ~metrics_addr ~loser_mode ~reconnection_delay
       ~dal_node_endpoint ~dac_observer_endpoint ~dac_timeout
-      ~pre_images_endpoint ~injector_retention_period ~injector_attempts
-      ~injection_ttl ~mode ~sc_rollup_address ~boot_sector_file ~operators
-      ~index_buffer_size ~irmin_cache_size ~log_kernel_debug ~no_degraded
-      ~gc_frequency ~history_mode ~allowed_origins ~allowed_headers =
+      ~pre_images_endpoint ~injector_kind ~injector_retention_period
+      ~injector_attempts ~injection_ttl ~mode ~sc_rollup_address
+      ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
+      ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
+      ~allowed_origins ~allowed_headers =
     let open Result_syntax in
     let mode = Option.value ~default:configuration.mode mode in
     let* () = check_custom_mode mode in
@@ -827,14 +840,20 @@ module Cli = struct
             reconnection_delay;
         injector =
           {
+            kind =
+              Option.value ~default:configuration.injector.kind injector_kind;
             retention_period =
               Option.value
-                ~default:default_injector.retention_period
+                ~default:configuration.injector.retention_period
                 injector_retention_period;
             attempts =
-              Option.value ~default:default_injector.attempts injector_attempts;
+              Option.value
+                ~default:configuration.injector.attempts
+                injector_attempts;
             injection_ttl =
-              Option.value ~default:default_injector.injection_ttl injection_ttl;
+              Option.value
+                ~default:configuration.injector.injection_ttl
+                injection_ttl;
           };
         loser_mode = Option.value ~default:configuration.loser_mode loser_mode;
         metrics_addr = Option.either metrics_addr configuration.metrics_addr;
@@ -870,7 +889,7 @@ module Cli = struct
 
   let create_or_read_config ~data_dir ~rpc_addr ~rpc_port ~acl_override
       ~metrics_addr ~loser_mode ~reconnection_delay ~dal_node_endpoint
-      ~dac_observer_endpoint ~dac_timeout ~pre_images_endpoint
+      ~dac_observer_endpoint ~dac_timeout ~pre_images_endpoint ~injector_kind
       ~injector_retention_period ~injector_attempts ~injection_ttl ~mode
       ~sc_rollup_address ~boot_sector_file ~operators ~index_buffer_size
       ~irmin_cache_size ~log_kernel_debug ~no_degraded ~gc_frequency
@@ -907,6 +926,7 @@ module Cli = struct
           ~dac_observer_endpoint
           ~dac_timeout
           ~pre_images_endpoint
+          ~injector_kind
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl
@@ -956,6 +976,7 @@ module Cli = struct
           ~dac_observer_endpoint
           ~dac_timeout
           ~pre_images_endpoint
+          ~injector_kind
           ~injector_retention_period
           ~injector_attempts
           ~injection_ttl

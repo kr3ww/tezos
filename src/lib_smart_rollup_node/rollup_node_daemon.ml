@@ -576,6 +576,22 @@ let run ({node_ctxt; configuration; plugin; _} as state) =
     ~genesis_level:node_ctxt.genesis_info.level
     ~pvm_kind:(Octez_smart_rollup.Kind.to_string node_ctxt.kind) ;
   let signers = make_signers_for_injector node_ctxt.config.operators in
+  let injector_kind =
+    match configuration.injector.kind with
+    | Internal ->
+        Injector.Internal
+          {
+            cctxt = node_ctxt.cctxt;
+            l1_ctxt = Layer1.raw_l1_connection node_ctxt.l1_ctxt;
+          }
+    | External ->
+        Injector.External
+          {
+            base_dir = node_ctxt.cctxt#get_base_dir;
+            endpoint = node_ctxt.cctxt#base;
+            process_path = Sys.executable_name;
+          }
+  in
   let* () =
     unless (signers = []) @@ fun () ->
     Injector.init
@@ -590,11 +606,7 @@ let run ({node_ctxt; configuration; plugin; _} as state) =
       ~signers
       ~retention_period:configuration.injector.retention_period
       ~allowed_attempts:configuration.injector.attempts
-      (Internal
-         {
-           cctxt = node_ctxt.cctxt;
-           l1_ctxt = Layer1.raw_l1_connection node_ctxt.l1_ctxt;
-         })
+      injector_kind
   in
   let* () = start_workers plugin node_ctxt in
   Lwt.dont_wait
