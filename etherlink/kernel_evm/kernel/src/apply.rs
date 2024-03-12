@@ -572,7 +572,7 @@ pub fn handle_transaction_result<Host: Runtime>(
         execution_outcome,
         caller,
         to,
-        object_info.gas_price,
+        fee_updates.overall_gas_price,
         transaction.type_(),
     );
 
