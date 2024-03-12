@@ -162,6 +162,7 @@ type chain_db = {
   operation_db : Distributed_db_requester.Raw_operation.t;
   block_header_db : Distributed_db_requester.Raw_block_header.t;
   operations_db : Distributed_db_requester.Raw_operations.t;
+  operations_by_hashes_db : Distributed_db_requester.Raw_operations_by_hashes.t;
   operations_hash_db : Distributed_db_requester.Raw_operations_hash.t;
   callback : callback;
   active_peers : P2p_peer.Set.t ref;

@@ -51,6 +51,7 @@ type chain_db = {
   operation_db : Distributed_db_requester.Raw_operation.t;
   block_header_db : Distributed_db_requester.Raw_block_header.t;
   operations_db : Distributed_db_requester.Raw_operations.t;
+  operations_by_hashes_db : Distributed_db_requester.Raw_operations_by_hashes.t;
   operations_hash_db : Distributed_db_requester.Raw_operations_hash.t;
   callback : callback;
   active_peers : P2p_peer.Set.t ref;
@@ -102,6 +103,13 @@ let find_pending_operations {peer_active_chains; _} h i =
          Distributed_db_requester.Raw_operations.pending
            chain_db.operations_db
            (h, i))
+
+let find_pending_operations_by_hashes {peer_active_chains; _} h i j =
+  Chain_id.Table.to_seq_values peer_active_chains
+  |> Seq.find (fun chain_db ->
+         Distributed_db_requester.Raw_operations_by_hashes.pending
+           chain_db.operations_by_hashes_db
+           (h, i, j))
 
 let find_pending_operation {peer_active_chains; _} h =
   Chain_id.Table.to_seq_values peer_active_chains
@@ -431,9 +439,50 @@ let handle_msg state msg =
           Peer_metadata.incr meta
           @@ Received_response Operation_hashes_for_block ;
           Lwt.return_unit)
-  | Get_operations_for_blocks_by_hashes _ ->
-      Stdlib.failwith "not yet implemented"
-  | Operations_for_block_by_hashes _ -> Stdlib.failwith "not yet implemented"
+  | Get_operations_for_blocks_by_hashes blocks ->
+      Profiler.span_s ["Get_operations_for_blocks"] @@ fun () ->
+      Peer_metadata.incr meta @@ Received_request Operations_for_block ;
+      List.iter_p
+        (fun (hash, validation_passes, ofs) ->
+          let* o = read_block state hash in
+          match o with
+          | None -> Lwt.return_unit
+          | Some (_, block) ->
+              let operations, _path =
+                Store.Block.operations_path block validation_passes
+              in
+              let ops =
+                List.map
+                  (fun ofs ->
+                    match List.nth operations ofs with
+                    | None -> assert false
+                    | Some op -> op)
+                  ofs
+              in
+              Peer_metadata.update_responses meta Operations_for_block
+              @@ P2p.try_send state.p2p state.conn
+              @@ Operations_for_block_by_hashes (hash, validation_passes, ops) ;
+              Lwt.return_unit)
+        blocks
+  | Operations_for_block_by_hashes (block, validation_passes, ops) -> (
+      let op_ofs, ops = List.split ops in
+      Profiler.span_s ["Operations_for_block_by_hashes"] @@ fun () ->
+      match
+        find_pending_operations_by_hashes state block validation_passes op_ofs
+      with
+      | None ->
+          Peer_metadata.incr meta Unexpected_response ;
+          Lwt.return_unit
+      | Some chain_db ->
+          let* () =
+            Distributed_db_requester.Raw_operations_by_hashes.notify
+              chain_db.operations_by_hashes_db
+              state.gid
+              (block, validation_passes, op_ofs)
+              ops
+          in
+          Peer_metadata.incr meta @@ Received_response Operations_for_block ;
+          Lwt.return_unit)
   | Get_operations_for_blocks blocks ->
       Profiler.span_s ["Get_operations_for_blocks"] @@ fun () ->
       Peer_metadata.incr meta @@ Received_request Operations_for_block ;
