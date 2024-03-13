@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
-(* Copyright (c) 2023 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2023-2024 Functori <contact@functori.com>                   *)
 (* Copyright (c) 2024 Trilitech <contact@trili.tech>                         *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
@@ -35,13 +35,13 @@ let normalize s = String.lowercase_ascii @@ no_0x s
 
 let evm rst = sf "/evm%s" rst
 
-let world_state rst = evm (sf "/world_state%s" rst)
+let etherlink_state rst = evm (sf "/etherlink_state%s" rst)
 
 let kernel rst = sf "/kernel%s" rst
 
 let kernel_root_hash = evm "/kernel_root_hash"
 
-let eth_accounts = world_state "/eth_accounts"
+let eth_accounts = etherlink_state "/eth_accounts"
 
 let eth_account addr = sf "%s/%s" eth_accounts (normalize addr)
 
@@ -71,9 +71,9 @@ let kernel_boot_wasm = kernel "/boot.wasm"
 
 let delayed_bridge_path = evm "/delayed_bridge"
 
-let da_fee_per_byte_path = world_state "/fees/da_fee_per_byte"
+let da_fee_per_byte_path = etherlink_state "/fees/da_fee_per_byte"
 
-let minimum_base_fee_per_gas = world_state "/fees/minimum_base_fee_per_gas"
+let minimum_base_fee_per_gas = etherlink_state "/fees/minimum_base_fee_per_gas"
 
 let delayed_inbox_timeout = evm "/delayed_inbox_timeout"
 

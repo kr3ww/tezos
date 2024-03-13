@@ -1704,7 +1704,7 @@ let test_simulate =
              ~insight_requests:
                [
                  `Durable_storage_key
-                   ["evm"; "world_state"; "blocks"; "current"; "number"];
+                   ["evm"; "etherlink_state"; "blocks"; "current"; "number"];
                ]
              []
       in
@@ -3640,7 +3640,7 @@ let test_accounts_double_indexing =
       @@ Sc_rollup_rpc.get_global_block_durable_state_value
            ~pvm_kind:"wasm_2_0_0"
            ~operation:Sc_rollup_rpc.Value
-           ~key:"/evm/world_state/indexes/accounts/length"
+           ~key:"/evm/etherlink_state/indexes/accounts/length"
            ()
     in
     let length = Option.map Helpers.hex_string_to_int length in

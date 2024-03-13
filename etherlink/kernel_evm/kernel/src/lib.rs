@@ -17,7 +17,7 @@ use fallback_upgrade::fallback_backup_kernel;
 use migration::MigrationStatus;
 use primitive_types::U256;
 use reveal_storage::{is_revealed_storage, reveal_storage};
-use safe_storage::WORLD_STATE_PATH;
+use safe_storage::ETHERLINK_STATE_PATH;
 use storage::{
     read_chain_id, read_da_fee, read_kernel_version, read_last_info_per_level_timestamp,
     read_last_info_per_level_timestamp_stats, store_chain_id, store_da_fee,
@@ -254,12 +254,12 @@ pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
         )
     }
 
-    let world_state_subkeys = host
-        .store_count_subkeys(&WORLD_STATE_PATH)
-        .expect("The kernel failed to read the number of /evm/world_state subkeys");
+    let etherlink_state_subkeys = host
+        .store_count_subkeys(&ETHERLINK_STATE_PATH)
+        .expect("The kernel failed to read the number of /evm/etherlink_state subkeys");
 
-    if world_state_subkeys == 0 {
-        host.store_write(&WORLD_STATE_PATH, "Un festival de GADT".as_bytes(), 0)
+    if etherlink_state_subkeys == 0 {
+        host.store_write(&ETHERLINK_STATE_PATH, "Un festival de GADT".as_bytes(), 0)
             .unwrap();
     }
 
@@ -518,7 +518,7 @@ mod tests {
     #[test]
     fn load_block_fees_with_minimum() {
         let min_path =
-            RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas")
+            RefPath::assert_from(b"/evm/etherlink_state/fees/minimum_base_fee_per_gas")
                 .into();
 
         // Arrange

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
-// SPDX-FileCopyrightText: 2023 Functori <contact@functori.com>
+// SPDX-FileCopyrightText: 2023-2024 Functori <contact@functori.com>
 // SPDX-FileCopyrightText: 2023 Trilitech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
 //
@@ -17,8 +17,9 @@ use tezos_smart_rollup_host::{
 };
 
 pub const TMP_PATH: RefPath = RefPath::assert_from(b"/tmp");
-pub const WORLD_STATE_PATH: RefPath = RefPath::assert_from(b"/evm/world_state");
-pub const TMP_WORLD_STATE_PATH: RefPath = RefPath::assert_from(b"/tmp/evm/world_state");
+pub const ETHERLINK_STATE_PATH: RefPath = RefPath::assert_from(b"/evm/etherlink_state");
+pub const TMP_ETHERLINK_STATE_PATH: RefPath =
+    RefPath::assert_from(b"/tmp/evm/etherlink_state");
 
 // The kernel runtime requires both the standard Runtime and the
 // new Extended one.
@@ -224,12 +225,12 @@ impl<Host: Runtime, InternalHost> Runtime for SafeStorage<&mut Host, &mut Intern
 impl<Host: Runtime, Internal> SafeStorage<&mut Host, &mut Internal> {
     pub fn start(&mut self) -> Result<(), RuntimeError> {
         self.host
-            .store_copy(&WORLD_STATE_PATH, &TMP_WORLD_STATE_PATH)
+            .store_copy(&ETHERLINK_STATE_PATH, &TMP_ETHERLINK_STATE_PATH)
     }
 
     pub fn promote(&mut self) -> Result<(), RuntimeError> {
         self.host
-            .store_move(&TMP_WORLD_STATE_PATH, &WORLD_STATE_PATH)
+            .store_move(&TMP_ETHERLINK_STATE_PATH, &ETHERLINK_STATE_PATH)
     }
 
     pub fn revert(&mut self) -> Result<(), RuntimeError> {

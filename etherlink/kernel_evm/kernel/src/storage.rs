@@ -47,33 +47,34 @@ const DELAYED_BRIDGE: RefPath = RefPath::assert_from(b"/evm/delayed_bridge");
 
 // Path to the block in progress, used between reboots
 const EVM_BLOCK_IN_PROGRESS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
+    RefPath::assert_from(b"/evm/etherlink_state/blocks/in_progress");
 
 const EVM_CURRENT_BLOCK: RefPath =
-    RefPath::assert_from(b"/evm/world_state/blocks/current");
-pub const EVM_BLOCKS: RefPath = RefPath::assert_from(b"/evm/world_state/blocks");
+    RefPath::assert_from(b"/evm/etherlink_state/blocks/current");
+pub const EVM_BLOCKS: RefPath = RefPath::assert_from(b"/evm/etherlink_state/blocks");
 const BLOCK_NUMBER: RefPath = RefPath::assert_from(b"/number");
 const BLOCK_HASH: RefPath = RefPath::assert_from(b"/hash");
 
 const EVENTS: RefPath = RefPath::assert_from(b"/evm/events");
 
 pub const EVM_TRANSACTIONS_RECEIPTS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/transactions_receipts");
+    RefPath::assert_from(b"/evm/etherlink_state/transactions_receipts");
 
 pub const EVM_TRANSACTIONS_OBJECTS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/transactions_objects");
+    RefPath::assert_from(b"/evm/etherlink_state/transactions_objects");
 
 const EVM_CHAIN_ID: RefPath = RefPath::assert_from(b"/evm/chain_id");
 
 pub const EVM_BASE_FEE_PER_GAS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/base_fee_per_gas");
+    RefPath::assert_from(b"/evm/etherlink_state/fees/base_fee_per_gas");
 const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas");
+    RefPath::assert_from(b"/evm/etherlink_state/fees/minimum_base_fee_per_gas");
 const EVM_DA_FEE: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/da_fee_per_byte");
-const TICK_BACKLOG_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/fees/backlog");
+    RefPath::assert_from(b"/evm/etherlink_state/fees/da_fee_per_byte");
+const TICK_BACKLOG_PATH: RefPath =
+    RefPath::assert_from(b"/evm/etherlink_state/fees/backlog");
 const TICK_BACKLOG_TIMESTAMP_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/last_timestamp");
+    RefPath::assert_from(b"/evm/etherlink_state/fees/last_timestamp");
 
 /// The sequencer pool is the designated account that the data-availability fees are sent to.
 ///
@@ -85,7 +86,8 @@ pub const SEQUENCER_POOL_PATH: RefPath =
 /// Path to the last L1 level seen.
 const EVM_L1_LEVEL: RefPath = RefPath::assert_from(b"/evm/l1_level");
 
-const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/burned");
+const EVM_BURNED_FEES: RefPath =
+    RefPath::assert_from(b"/evm/etherlink_state/fees/burned");
 
 /// Path to the last info per level timestamp seen.
 const EVM_INFO_PER_LEVEL_TIMESTAMP: RefPath =
@@ -102,7 +104,7 @@ pub const SIMULATION_RESULT: RefPath = RefPath::assert_from(b"/evm/simulation_re
 pub const DEPOSIT_NONCE: RefPath = RefPath::assert_from(b"/evm/deposit_nonce");
 
 /// Path where all indexes are stored.
-pub const EVM_INDEXES: RefPath = RefPath::assert_from(b"/evm/world_state/indexes");
+pub const EVM_INDEXES: RefPath = RefPath::assert_from(b"/evm/etherlink_state/indexes");
 
 /// Path where Ethereum accounts are stored.
 const ACCOUNTS_INDEX: RefPath = RefPath::assert_from(b"/accounts");

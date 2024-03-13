@@ -18,15 +18,15 @@ module EVM = struct
   let make s = root ^ s
 end
 
-module World_state = struct
-  let root = "/world_state"
+module Etherlink_state = struct
+  let root = "/etherlink_state"
 
   let make s = EVM.make (root ^ s)
 end
 
 let chain_id = EVM.make "/chain_id"
 
-let base_fee_per_gas = World_state.make "/fees/base_fee_per_gas"
+let base_fee_per_gas = Etherlink_state.make "/fees/base_fee_per_gas"
 
 let kernel_version = EVM.make "/kernel_version"
 
@@ -37,7 +37,7 @@ let kernel_upgrade = EVM.make "/kernel_upgrade"
 let sequencer_upgrade = EVM.make "/sequencer_upgrade"
 
 module Accounts = struct
-  let accounts = World_state.make "/eth_accounts"
+  let accounts = Etherlink_state.make "/eth_accounts"
 
   let balance = "/balance"
 
@@ -61,7 +61,7 @@ end
 module Block = struct
   type number = Current | Nth of Z.t
 
-  let blocks = World_state.make "/blocks"
+  let blocks = Etherlink_state.make "/blocks"
 
   let number = "/number"
 
@@ -73,7 +73,7 @@ module Block = struct
 end
 
 module Indexes = struct
-  let indexes = World_state.make "/indexes"
+  let indexes = Etherlink_state.make "/indexes"
 
   let blocks = "/blocks"
 
@@ -87,13 +87,13 @@ module Indexes = struct
 end
 
 module Transaction_receipt = struct
-  let receipts = World_state.make "/transactions_receipts"
+  let receipts = Etherlink_state.make "/transactions_receipts"
 
   let receipt (Hash (Hex tx_hash)) = receipts ^ "/" ^ tx_hash
 end
 
 module Transaction_object = struct
-  let objects = World_state.make "/transactions_objects"
+  let objects = Etherlink_state.make "/transactions_objects"
 
   let object_ (Hash (Hex tx_hash)) = objects ^ "/" ^ tx_hash
 end
