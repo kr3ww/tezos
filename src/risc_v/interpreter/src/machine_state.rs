@@ -361,31 +361,31 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     fn on_exception(
         &mut self,
         exception: Exception,
-        return_pc: Address,
+        current_pc: Address,
     ) -> Result<Address, EnvironException> {
         if let Ok(exc) = EnvironException::try_from(&exception) {
             return Err(exc);
         }
 
-        self.take_exception_trap(exception, return_pc)
+        self.take_exception_trap(exception, current_pc)
     }
 
     /// Given an exception and a return address, take a trap on the machine.
     pub fn take_exception_trap(
         &mut self,
         exception: Exception,
-        return_pc: u64,
+        current_pc: u64,
     ) -> Result<u64, EnvironException> {
         let current_mode = self.hart.mode.read();
         let trap_mode = self.hart.get_exception_mode(&exception, current_mode)?;
         let new_pc = match trap_mode {
             TrapMode::Supervisor => {
                 self.hart
-                    .take_trap_supervisor(current_mode, return_pc, exception)
+                    .take_trap_supervisor(current_mode, current_pc, exception)
             }
             TrapMode::Machine => self
                 .hart
-                .take_trap_machine(current_mode, return_pc, exception),
+                .take_trap_machine(current_mode, current_pc, exception),
         };
         Ok(new_pc)
     }

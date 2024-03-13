@@ -144,11 +144,11 @@ impl<M: backend::Manager> HartState<M> {
     pub fn take_trap_machine<TC: TrapContext>(
         &mut self,
         current_mode: Mode,
-        return_pc: Address,
+        current_pc: Address,
         trap: TC,
     ) -> Address {
         // Set MEPC to current pc
-        self.csregisters.write(CSRegister::mepc, return_pc);
+        self.csregisters.write(CSRegister::mepc, current_pc);
 
         // Set MCAUSE
         self.csregisters.write(CSRegister::mcause, trap.xcause());
@@ -189,12 +189,12 @@ impl<M: backend::Manager> HartState<M> {
     pub fn take_trap_supervisor<TC: TrapContext>(
         &mut self,
         current_mode: Mode,
-        return_pc: Address,
+        current_pc: Address,
         trap: TC,
     ) -> Address {
         // Set SEPC to current PC
         // TODO: Investigate why rvemu for some instructions sets pc + 4
-        self.csregisters.write(CSRegister::sepc, return_pc);
+        self.csregisters.write(CSRegister::sepc, current_pc);
 
         // Set SCAUSE
         self.csregisters.write(CSRegister::scause, trap.xcause());
