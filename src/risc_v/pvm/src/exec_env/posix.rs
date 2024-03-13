@@ -10,6 +10,7 @@ use risc_v_interpreter::{
         MachineState,
     },
     state_backend::{AllocatedOf, Atom, Cell, Manager},
+    traps::Exception,
 };
 
 /// Posix execution environment
@@ -58,7 +59,17 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
     fn handle_call<ML: MainMemoryLayout>(
         &mut self,
         machine: &mut MachineState<ML, M>,
+        exception: Exception,
     ) -> EcallOutcome {
+        match exception {
+            Exception::EnvCallFromUMode => todo!(),
+            Exception::EnvCallFromSMode => todo!(),
+            Exception::EnvCallFromMMode => todo!(),
+            _ => {
+                return EcallOutcome::Fatal;
+            }
+        }
+
         if self.exited() {
             // Can't exit twice
             return EcallOutcome::Fatal;
