@@ -2683,7 +2683,7 @@ let test_rpc_getTransactionByHash =
   let {evm_node; sc_rollup_node; client; _} = evm_setup in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let receiver = Eth_account.bootstrap_accounts.(1) in
-  let value = Wei.of_eth_string "1" in
+  let value = Wei.one_eth in
   let estimateGas =
     [
       ("from", `String sender.address);
@@ -2693,8 +2693,9 @@ let test_rpc_getTransactionByHash =
   in
   let*@ expected_gas = Rpc.estimate_gas estimateGas evm_node in
   let submitted_gas = Int64.mul expected_gas 2L in
-  let* expected_gas_price = Rpc.get_gas_price evm_node in
-  let expected_gas_price = Int64.of_int32 expected_gas_price in
+  let* expected_gas_price =
+    Rpc.get_gas_price evm_node |> Lwt.map Int64.of_int32
+  in
   let submitted_gas_price = Int64.mul expected_gas_price 2L in
   let send =
     Eth_cli.transaction_send
