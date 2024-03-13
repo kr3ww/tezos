@@ -154,7 +154,10 @@ module Make (Parameters : PARAMETERS) = struct
     next_protocol : Protocol_hash.t;
   }
 
-  type last_seen_head = {block_hash : Block_hash.t; level : int32}
+  type last_seen_head = {
+    block_hash : Block_hash.t;
+    header : Block_header.shell_header;
+  }
 
   (** The internal state of each injector worker.  *)
   type state = {
@@ -217,9 +220,11 @@ module Make (Parameters : PARAMETERS) = struct
   let last_head_encoding =
     let open Data_encoding in
     conv
-      (fun {block_hash; level} -> (block_hash, level))
-      (fun (block_hash, level) -> {block_hash; level})
-    @@ obj2 (req "block_hash" Block_hash.encoding) (req "level" int32)
+      (fun {block_hash; header} -> (block_hash, header))
+      (fun (block_hash, header) -> {block_hash; header})
+    @@ obj2
+         (req "block_hash" Block_hash.encoding)
+         (req "header" Block_header.shell_header_encoding)
 
   let read_last_head ~data_dir ~warn =
     Disk_persistence.maybe_read_value
@@ -337,7 +342,7 @@ module Make (Parameters : PARAMETERS) = struct
     | Some {l1_level; _} -> (
         match state.last_seen_head with
         | None -> false
-        | Some {level = head_level; _} ->
+        | Some {header = {level = head_level; _}; _} ->
             Int32.sub head_level l1_level < Int32.of_int confirmations)
 
   (** Add an operation to the pending queue corresponding to the signer for this
@@ -763,7 +768,7 @@ module Make (Parameters : PARAMETERS) = struct
               ()
           in
           header.level
-      | Some {level; _} -> return level
+      | Some {header = {level; _}; _} -> return level
     in
     match operations_to_inject with
     | [] -> return `Stop
@@ -1067,21 +1072,21 @@ module Make (Parameters : PARAMETERS) = struct
       the reorganization and then registers the effect of the new branch (the
       newly included operation and confirmed operations).  *)
   let on_new_tezos_head state
-      ({block_hash = head_hash; level = head_level} as head) =
+      ({block_hash = head_hash; header = {level = head_level; _}} as head) =
     let open Lwt_result_syntax in
     let*! () = Event.(emit1 new_tezos_head) state head_hash in
     let*! reorg =
       match state.last_seen_head with
       | None ->
           return {Reorg.no_reorg with new_chain = [(head_hash, head_level)]}
-      | Some {level; _} when Int32.sub head_level level > 120l ->
+      | Some {header = {level; _}; _} when Int32.sub head_level level > 120l ->
           (* Don't analyze reorgs which are too long (more than 120 blocks) as
              this would be too expensive in the injector. *)
           return {Reorg.no_reorg with new_chain = [(head_hash, head_level)]}
       | Some last_head ->
           Layer_1.get_tezos_reorg_for_new_head
             state.l1_ctxt
-            (`Head (last_head.block_hash, last_head.level))
+            (`Head (last_head.block_hash, last_head.header.level))
             (head_hash, head_level)
     in
     let* reorg =
@@ -1343,7 +1348,7 @@ module Make (Parameters : PARAMETERS) = struct
     let open Lwt_result_syntax in
     let*! res =
       Layer_1.iter_heads ~name:"injector" l1_ctxt @@ fun (head_hash, header) ->
-      let head = {block_hash = head_hash; level = header.shell.level} in
+      let head = {block_hash = head_hash; header = header.shell} in
       let* next_protocol =
         next_protocol_of_block (cctxt :> Client_context.full) (head_hash, header)
       in
