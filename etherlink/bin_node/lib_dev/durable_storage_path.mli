@@ -49,6 +49,9 @@ end
 module Old_accounts : sig
   (** Path to the account's balance at a block. *)
   val balance : address -> Z.t -> path
+
+  (** Path to the account's nonce at a block. *)
+  val nonce : address -> Z.t -> path
 end
 
 (** Paths related to blocks. *)

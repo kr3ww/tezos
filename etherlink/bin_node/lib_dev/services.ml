@@ -243,8 +243,8 @@ let dispatch_request (config : Configuration.t)
         in
         build ~f module_ parameters
     | Method (Get_transaction_count.Method, module_) ->
-        let f (address, _) =
-          let* nonce = Tx_pool.nonce address in
+        let f (address, block_param) =
+          let* nonce = Tx_pool.nonce address ~block_param in
           rpc_ok nonce
         in
         build_with_input ~f module_ parameters

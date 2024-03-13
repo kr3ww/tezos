@@ -346,7 +346,7 @@ module Get_transaction_count = struct
 
   type output = quantity
 
-  let input_encoding = Data_encoding.tup2 address_encoding block_param_encoding
+  let input_encoding = input_encoding_block_param address_encoding
 
   let output_encoding = quantity_encoding
 

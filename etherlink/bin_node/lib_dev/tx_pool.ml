@@ -517,11 +517,14 @@ let add raw_tx =
   Worker.Queue.push_request_and_wait w (Request.Add_transaction raw_tx)
   |> handle_request_error
 
-let nonce pkey =
+let nonce ?block_param pkey =
   let open Lwt_result_syntax in
   let*? w = Lazy.force worker in
   let Types.{rollup_node = (module Rollup_node); pool; _} = Worker.state w in
-  let* current_nonce = Rollup_node.nonce pkey in
+  let block_param =
+    match block_param with Some a -> a | None -> Ethereum_types.Latest
+  in
+  let* current_nonce = Rollup_node.nonce ~block_param pkey in
   let next_nonce =
     match current_nonce with
     | None -> Ethereum_types.Qty Z.zero

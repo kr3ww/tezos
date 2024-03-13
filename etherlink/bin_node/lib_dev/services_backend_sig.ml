@@ -16,9 +16,12 @@ module type S = sig
     Ethereum_types.address ->
     Ethereum_types.quantity tzresult Lwt.t
 
-  (** [nonce address] returns the [address]'s nonce. *)
+  (** [nonce ?block_param address] returns the [address]'s nonce to a block [block_param],
+        if [block_param] is set, otherwise returns the [address]'s nonce at the last block. *)
   val nonce :
-    Ethereum_types.address -> Ethereum_types.quantity option tzresult Lwt.t
+    ?block_param:Ethereum_types.block_param ->
+    Ethereum_types.address ->
+    Ethereum_types.quantity option tzresult Lwt.t
 
   (** [code address] returns the [address]'s code. *)
   val code : Ethereum_types.address -> Ethereum_types.hex tzresult Lwt.t

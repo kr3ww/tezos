@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2023 Marigold <contact@marigold.dev>                        *)
+(* Copyright (c) 2024 Functori <contact@functori.com>                        *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -23,10 +24,13 @@ val shutdown : unit -> unit tzresult Lwt.t
 (** [add raw_tx] adds a raw eth transaction to the tx-pool. *)
 val add : string -> (Ethereum_types.hash, string) result tzresult Lwt.t
 
-(** [nonce address] returns the nonce of the user
+(** [nonce ?block_param address] returns the nonce of the user
     Returns the first gap in the tx-pool, or the nonce stored on the rollup
     if no transactions are in the pool. *)
-val nonce : Ethereum_types.Address.t -> Ethereum_types.quantity tzresult Lwt.t
+val nonce :
+  ?block_param:Ethereum_types.block_param ->
+  Ethereum_types.Address.t ->
+  Ethereum_types.quantity tzresult Lwt.t
 
 (** [pop_transactions maximum_cumulative_size] pops as much valid transactions
     as possible from the pool, until their cumulative size exceeds

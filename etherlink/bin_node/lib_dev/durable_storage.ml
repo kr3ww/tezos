@@ -25,13 +25,6 @@ module Make (Reader : READER) = struct
     let* res_opt = inspect_durable_and_decode_opt path decode in
     match res_opt with Some res -> return res | None -> failwith "null"
 
-  let nonce address =
-    let open Lwt_result_syntax in
-    let+ answer = Reader.read (Durable_storage_path.Accounts.nonce address) in
-    answer
-    |> Option.map (fun bytes ->
-           bytes |> Bytes.to_string |> Z.of_bits |> Ethereum_types.quantity_of_z)
-
   let code address =
     let open Lwt_result_syntax in
     let+ answer = Reader.read (Durable_storage_path.Accounts.code address) in
@@ -282,4 +275,24 @@ module Make (Reader : READER) = struct
     | None -> Ethereum_types.Qty Z.zero
 
   let balance = gen ~ws:last_balance ~ps:previous_balance
+
+  let previous_nonce address block_number =
+    let open Lwt_result_syntax in
+    let* answer =
+      Reader.read (Durable_storage_path.Old_accounts.nonce address block_number)
+    in
+    match answer with
+    | Some bytes ->
+        Lwt.return_ok
+          (Some (Some (bytes |> Bytes.to_string |> Z.of_bits |> quantity_of_z)))
+    | None -> Lwt.return_ok None
+
+  let last_nonce address =
+    let open Lwt_result_syntax in
+    let+ answer = Reader.read (Durable_storage_path.Accounts.nonce address) in
+    answer
+    |> Option.map (fun bytes ->
+           bytes |> Bytes.to_string |> Z.of_bits |> Ethereum_types.quantity_of_z)
+
+  let nonce = gen ~ws:last_nonce ~ps:previous_nonce
 end

@@ -80,6 +80,10 @@ module Old_accounts = struct
   let balance address block_height =
     Previous_state.make
       (block_num block_height ^ accounts ^ account address ^ balance)
+
+  let nonce address block_height =
+    Previous_state.make
+      (block_num block_height ^ accounts ^ account address ^ nonce)
 end
 
 module Block = struct
