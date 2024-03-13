@@ -1,6 +1,6 @@
 Bottom: 998dd4faaabf3044786fa9dc9f6059c34b677ffc
-Top:    b0b30e4203b50c0e5fd52b0d426b02fc96c6bdaf
+Top:    407d20b3a0e76ee0b7eef417a5a69f12ea2ffb87
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-13 13:46:16 +0000
+Date:   2024-03-13 13:56:32 +0000
 
 RISC-V: Introduce execution environment level
