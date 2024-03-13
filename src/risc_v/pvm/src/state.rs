@@ -85,11 +85,6 @@ impl<EE: ExecutionEnvironment, ML: main_memory::MainMemoryLayout, M: state_backe
                     exec_env::EcallOutcome::Handled { continue_eval } => continue_eval,
                 }
             }
-
-            _ => {
-                // TODO: https://app.asana.com/0/1206655199123740/1206682246825814/f
-                unimplemented!("Fatal exceptions aren't implemented yet")
-            }
         }
     }
 
