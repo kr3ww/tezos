@@ -330,7 +330,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     /// Throw [`EnvironException`] if the interrupt has to be treated by the execution enviroment.
     fn trap_interrupt(&mut self, interrupt: Interrupt) -> Result<Address, Exception> {
         let current_mode = self.hart.mode.read();
-        let current_pc = self.hart.pc.read();
+        let return_pc = self.hart.pc.read();
         let mip = self.hart.csregisters.read(CSRegister::mip);
 
         // make the interrupt pending bit zero for the haandled interrupt
@@ -343,10 +343,10 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         let new_pc = match trap_mode {
             TrapMode::Machine => self
                 .hart
-                .take_trap_machine(current_mode, current_pc, interrupt),
+                .take_trap_machine(current_mode, return_pc, interrupt),
             TrapMode::Supervisor => {
                 self.hart
-                    .take_trap_supervisor(current_mode, current_pc, interrupt)
+                    .take_trap_supervisor(current_mode, return_pc, interrupt)
             }
         };
 
@@ -361,7 +361,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     fn trap_exception(
         &mut self,
         exception: Exception,
-        current_pc: Address,
+        return_pc: Address,
     ) -> Result<Address, Exception> {
         // Environment calls are forwarded to the execution environment to
         // decide what to do with it
@@ -377,11 +377,11 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         let new_pc = match trap_mode {
             TrapMode::Supervisor => {
                 self.hart
-                    .take_trap_supervisor(current_mode, current_pc, exception)
+                    .take_trap_supervisor(current_mode, return_pc, exception)
             }
             TrapMode::Machine => self
                 .hart
-                .take_trap_machine(current_mode, current_pc, exception),
+                .take_trap_machine(current_mode, return_pc, exception),
         };
 
         Ok(new_pc)
