@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "8b5ec250d3a5ba46bfbbfa25503ebe0f18199f78",
-  "head": "9d9bf5ccb3c74628decbdb31af2b3bb1c3ddca80",
+  "prev": "7b5018ecda39b60cdea0b0e0f1b560f144789ec9",
+  "head": "f03488f6b14a81df26bce2a9c86cfa4f37519537",
   "applied": [
     "eth-delayed-da"
   ],
@@ -48,7 +48,7 @@
       "oid": "d43dcbe9e1d2f56b85fefa6321fd44843649fcb8"
     },
     "eth-delayed-da": {
-      "oid": "9d9bf5ccb3c74628decbdb31af2b3bb1c3ddca80"
+      "oid": "f03488f6b14a81df26bce2a9c86cfa4f37519537"
     },
     "eth-firehose-cleanup": {
       "oid": "56207d9c2fb7f93fb332bbffd26aa6c1d04acc99"
