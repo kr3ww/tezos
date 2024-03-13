@@ -45,6 +45,33 @@ enum ProgramCounterUpdate {
     Add(u64),
 }
 
+/// Request to the execution environment
+pub struct ExecEnvRequest {
+    /// Exception that the execution environment should handle
+    exception: EnvironException,
+
+    /// Address of the instruction that raised an exception which triggered
+    /// the request to the execution environment
+    raising_pc: Address,
+}
+
+impl ExecEnvRequest {
+    /// Ignore the request and handle it in
+    pub fn discard_request<ML, M>(self, machine: &mut MachineState<ML, M>)
+    where
+        ML: main_memory::MainMemoryLayout,
+        M: backend::Manager,
+    {
+        let exception = match self.exception {
+            EnvironException::EnvCallFromUMode => Exception::EnvCallFromUMode,
+            EnvironException::EnvCallFromSMode => Exception::EnvCallFromSMode,
+            EnvironException::EnvCallFromMMode => Exception::EnvCallFromMMode,
+        };
+        let return_pc = self.raising_pc.saturating_add(Instr::Ecall.width());
+        machine.hart.take_exception_trap(exception, return_pc);
+    }
+}
+
 /// Result type when running multiple steps at a time with [`MachineState::step_many`]
 #[derive(Debug)]
 pub struct StepManyResult {

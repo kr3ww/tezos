@@ -112,8 +112,6 @@ impl<M: backend::Manager> HartState<M> {
     }
 
     /// Returns the mode a trap should be taken into for an exception (synchronous one).
-    ///
-    /// Exceptions in `Debug` mode will throw [`EnvironException::TrapFromDMode`].
     pub fn get_exception_mode(&self, exception: &Exception, current_mode: Mode) -> TrapMode {
         self.get_trap_mode(exception, current_mode, CSRegister::medeleg)
     }
@@ -121,19 +119,17 @@ impl<M: backend::Manager> HartState<M> {
     /// Return the [`Mode`] the interrupt trap is taken into.
     ///
     /// Assumes `interrupt` is enabled in `mie` and pending in `mip`.
-    ///
-    /// Interrupts in `Debug` mode will throw [`EnvironException::TrapFromDMode`].
     pub fn get_interrupt_mode(&self, interrupt: &Interrupt, current_mode: Mode) -> TrapMode {
         self.get_trap_mode(interrupt, current_mode, CSRegister::mideleg)
     }
 
     /// Given an exception and a return address, take a trap on the machine.
-    pub fn take_exception_trap(&mut self, exception: Exception, current_pc: u64) -> u64 {
+    pub fn take_exception_trap(&mut self, exception: Exception, return_pc: u64) -> u64 {
         let current_mode = self.mode.read();
         let trap_mode = self.get_exception_mode(&exception, current_mode);
         match trap_mode {
-            TrapMode::Supervisor => self.take_trap_supervisor(current_mode, current_pc, exception),
-            TrapMode::Machine => self.take_trap_machine(current_mode, current_pc, exception),
+            TrapMode::Supervisor => self.take_trap_supervisor(current_mode, return_pc, exception),
+            TrapMode::Machine => self.take_trap_machine(current_mode, return_pc, exception),
         }
     }
 
@@ -146,11 +142,11 @@ impl<M: backend::Manager> HartState<M> {
     pub fn take_trap_machine<TC: TrapContext>(
         &mut self,
         current_mode: Mode,
-        current_pc: Address,
+        return_pc: Address,
         trap: TC,
     ) -> Address {
         // Set MEPC to current pc
-        self.csregisters.write(CSRegister::mepc, current_pc);
+        self.csregisters.write(CSRegister::mepc, return_pc);
 
         // Set MCAUSE
         self.csregisters.write(CSRegister::mcause, trap.xcause());
@@ -218,7 +214,7 @@ impl<M: backend::Manager> HartState<M> {
             match current_mode {
                 Mode::User => xstatus::SPPValue::User,
                 Mode::Supervisor => xstatus::SPPValue::Supervisor,
-                _ => unreachable!("Trapping to S-mode from Machine or Debug mode should already be an Environment Exception"),
+                _ => unreachable!("Trapping to S-mode from Machine mode should already be an Environment Exception"),
             },
         );
 
