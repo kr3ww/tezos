@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "a1305a7fd4905468ce5728b1cb7f0636542dd22d",
-  "head": "4345910654a3101a8bee81a678c90ff6d079c1b1",
-  "applied": [],
+  "prev": "8b5ec250d3a5ba46bfbbfa25503ebe0f18199f78",
+  "head": "9d9bf5ccb3c74628decbdb31af2b3bb1c3ddca80",
+  "applied": [
+    "eth-delayed-da"
+  ],
   "unapplied": [
     "eth-simul-gas-limit",
-    "eth-delayed-da",
     "eth-correct-gas-limit-report",
     "eth-block-min",
     "eth-const-da-in-gas",
