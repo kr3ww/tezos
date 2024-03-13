@@ -70,6 +70,8 @@ module Request = struct
     }
 
   let eth_getTransactionCount ~address ~block =
+    let block = match block with Some a -> a | None -> "latest" in
+
     {
       method_ = "eth_getTransactionCount";
       parameters = `A [`String address; `String block];
@@ -231,11 +233,11 @@ let get_balance ~address ?block evm_node =
          Evm_node.extract_result response |> JSON.as_string |> Z.of_string)
        response
 
-let get_transaction_count ~address evm_node =
+let get_transaction_count ~address ?block evm_node =
   let* response =
     Evm_node.call_evm_rpc
       evm_node
-      (Request.eth_getTransactionCount ~address ~block:"latest")
+      (Request.eth_getTransactionCount ~address ~block)
   in
   return
   @@ decode_or_error

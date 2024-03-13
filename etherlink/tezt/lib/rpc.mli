@@ -29,7 +29,7 @@ module Request : sig
   val eth_getBalance : address:string -> block:string option -> Evm_node.request
 
   val eth_getTransactionCount :
-    address:string -> block:string -> Evm_node.request
+    address:string -> block:string option -> Evm_node.request
 
   val eth_getTransactionByHash : transaction_hash:string -> Evm_node.request
 
@@ -107,7 +107,7 @@ val get_balance :
 (** [get_transaction_count ~address evm_node] calls [eth_getTransactionCount]
     with [address] as argument (on block ["latest"]). *)
 val get_transaction_count :
-  address:string -> Evm_node.t -> (int64, error) result Lwt.t
+  address:string -> ?block:string -> Evm_node.t -> (int64, error) result Lwt.t
 
 (** [tez_kernelVersion evm_node] calls [tez_kernelVersion]. Returns the
     kernel commit hash. *)

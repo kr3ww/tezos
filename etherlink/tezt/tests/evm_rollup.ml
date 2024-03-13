@@ -976,6 +976,50 @@ let test_l2_block_size_non_zero =
     ~error_msg:"Unexpected block size, should be > 0, but got %%L" ;
   unit
 
+let test_rpc_getTransactionCount_at_block =
+  register_both
+    ~tags:["evm"; "rpc"; "get_transaction_count"; "prev_block"]
+    ~title:"RPC method eth_getTransactionCount at block"
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let address = Eth_account.bootstrap_accounts.(1).address in
+  let endpoint = Evm_node.endpoint evm_node in
+
+  let block = "1" in
+
+  let*@ nonce_before =
+    Rpc.get_transaction_count evm_node ~address:sender.address ~block
+  in
+
+  let* tx1 =
+    let transaction =
+      Eth_cli.transaction_send
+        ~source_private_key:sender.private_key
+        ~to_public_key:address
+        ~value:(Wei.to_wei_z Z.one)
+        ~endpoint
+    in
+    wait_for_application ~evm_node ~sc_rollup_node ~client transaction
+  in
+
+  let* () = check_tx_succeeded ~endpoint ~tx:tx1 in
+
+  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+
+  let*@ nonce_after =
+    Rpc.get_transaction_count evm_node ~address:sender.address ~block
+  in
+
+  Check.((nonce_after = nonce_before) int64)
+    ~error_msg:
+      (sf
+         "Expected nonce of %s should be %%R, but got %%L"
+         Eth_account.bootstrap_accounts.(0).address) ;
+
+  unit
+
 let test_rpc_getTransactionCount =
   register_both
     ~tags:["evm"; "rpc"; "get_transaction_count"]
@@ -1030,7 +1074,7 @@ let test_rpc_getTransactionCountBatch =
         [
           Rpc.Request.eth_getTransactionCount
             ~address:Eth_account.bootstrap_accounts.(0).address
-            ~block:"latest";
+            ~block:(Some "latest");
         ]
     in
     match JSON.as_list transaction_count with
@@ -1049,7 +1093,7 @@ let test_rpc_batch =
     let transaction_count =
       Rpc.Request.eth_getTransactionCount
         ~address:Eth_account.bootstrap_accounts.(0).address
-        ~block:"latest"
+        ~block:(Some "latest")
     in
     let chain_id = Evm_node.{method_ = "eth_chainId"; parameters = `Null} in
     let* results =
@@ -5442,6 +5486,7 @@ let register_evm_node ~protocols =
   test_rpc_getBlockByNumber protocols ;
   test_rpc_getBlockByHash protocols ;
   test_rpc_getTransactionCount protocols ;
+  test_rpc_getTransactionCount_at_block protocols ;
   test_rpc_getTransactionCountBatch protocols ;
   test_rpc_batch protocols ;
   test_l2_block_size_non_zero protocols ;
