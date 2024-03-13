@@ -149,7 +149,7 @@ fn make_object_info(
     fee_updates: &FeeUpdates,
 ) -> Result<TransactionObjectInfo, anyhow::Error> {
     let (gas, gas_price) = match &transaction.content {
-        TransactionContent::Ethereum(e) => {
+        TransactionContent::Ethereum(e) | TransactionContent::EthereumDelayed(e) => {
             (e.gas_limit_with_fees().into(), e.max_fee_per_gas)
         }
         TransactionContent::Deposit(_) => {
