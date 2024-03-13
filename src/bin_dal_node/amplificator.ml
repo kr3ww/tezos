@@ -66,6 +66,7 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
         in
         let*! () = Lwt_io.flush_all () in
         let ic_parent, oc_child = Lwt_io.pipe ~cloexec:true () in
+        let ic_child, oc_parent = Lwt_io.pipe ~cloexec:true () in
         let shards_encoding = Data_encoding.list Cryptobox.shard_encoding in
         let shards_proofs_encoding =
           Data_encoding.array Cryptobox.shard_proof_encoding
@@ -120,7 +121,10 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
                     0
                     len_shards_proofs
                 in
-                let*! () = Lwt_unix.sleep 60. in
+                let*! _ =
+                  let b = Bytes.create 1 in
+                  Lwt_io.read_into_exactly ic_child b 0 1
+                in
                 exit 0)
         | _n ->
             (* Parent *)
@@ -161,6 +165,10 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
                   shards_proofs_encoded
               in
               return (shards, shards_proofs)
+            in
+            let*! _exit_child =
+              let b = Bytes.create 1 in
+              Lwt_io.write_from oc_parent b 0 1
             in
             let* () =
               let*! res =
