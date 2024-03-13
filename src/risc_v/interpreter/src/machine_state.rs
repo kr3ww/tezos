@@ -339,7 +339,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             mip.set_bit(interrupt.exception_code() as usize, false),
         );
 
-        let trap_mode = self.hart.get_interrupt_mode(&interrupt, current_mode)?;
+        let trap_mode = self.hart.get_interrupt_mode(&interrupt, current_mode);
         let new_pc = match trap_mode {
             TrapMode::Machine => self
                 .hart
@@ -367,18 +367,14 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             return Err(exc);
         }
 
-        self.take_exception_trap(exception, current_pc)
+        Ok(self.take_exception_trap(exception, current_pc))
     }
 
     /// Given an exception and a return address, take a trap on the machine.
-    pub fn take_exception_trap(
-        &mut self,
-        exception: Exception,
-        current_pc: u64,
-    ) -> Result<u64, EnvironException> {
+    pub fn take_exception_trap(&mut self, exception: Exception, current_pc: u64) -> u64 {
         let current_mode = self.hart.mode.read();
-        let trap_mode = self.hart.get_exception_mode(&exception, current_mode)?;
-        let new_pc = match trap_mode {
+        let trap_mode = self.hart.get_exception_mode(&exception, current_mode);
+        match trap_mode {
             TrapMode::Supervisor => {
                 self.hart
                     .take_trap_supervisor(current_mode, current_pc, exception)
@@ -386,8 +382,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             TrapMode::Machine => self
                 .hart
                 .take_trap_machine(current_mode, current_pc, exception),
-        };
-        Ok(new_pc)
+        }
     }
 
     /// Take an interrupt if available, and then

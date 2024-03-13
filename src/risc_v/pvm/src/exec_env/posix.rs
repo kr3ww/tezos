@@ -6,7 +6,6 @@ use super::{EcallOutcome, ExecutionEnvironment, ExecutionEnvironmentState};
 use risc_v_interpreter::{
     machine_state::{
         bus::main_memory::MainMemoryLayout,
-        mode::Mode,
         registers::{a0, a7},
         MachineState,
     },
@@ -60,17 +59,8 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
     fn handle_call<ML: MainMemoryLayout>(
         &mut self,
         machine: &mut MachineState<ML, M>,
-        exception: EnvironException,
+        _exception: EnvironException,
     ) -> EcallOutcome {
-        const EE_LEVEL: Mode = Mode::Machine;
-
-        // Check that the ECall is for us
-        match exception {
-            EnvironException::EnvCallFromUMode if _ => todo!(),
-            EnvironException::EnvCallFromSMode if _ => todo!(),
-            _ => {}
-        }
-
         if self.exited() {
             // Can't exit twice
             return EcallOutcome::Fatal;
