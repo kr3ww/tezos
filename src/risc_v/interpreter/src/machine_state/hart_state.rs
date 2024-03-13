@@ -106,10 +106,8 @@ impl<M: backend::Manager> HartState<M> {
 
         if current_mode <= Mode::Supervisor && delegated {
             Ok(TrapMode::Supervisor)
-        } else if current_mode <= Mode::Machine {
-            Ok(TrapMode::Machine)
         } else {
-            Err(EnvironException::TrapFromDMode)
+            Ok(TrapMode::Machine)
         }
     }
 
@@ -173,9 +171,6 @@ impl<M: backend::Manager> HartState<M> {
                 Mode::User => xstatus::MPPValue::User,
                 Mode::Supervisor => xstatus::MPPValue::Supervisor,
                 Mode::Machine => xstatus::MPPValue::Machine,
-                _ => unreachable!(
-                    "Trapping to M-mode from Debug should already be an Environment Exception "
-                ),
             },
         );
 
