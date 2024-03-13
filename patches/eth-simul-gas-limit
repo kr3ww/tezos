@@ -1,0 +1,6 @@
+Bottom: 79efdbc695c83d9fb1b4498ec7b5793e7cfea0f1
+Top:    79efdbc695c83d9fb1b4498ec7b5793e7cfea0f1
+Author: Emma Turner <emma.turner@trili.tech>
+Date:   2024-03-13 15:55:53 +0000
+
+Kernel/EVM: improve error message when out of gas in simulation
