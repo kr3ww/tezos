@@ -6,7 +6,7 @@ use crate::{
         registers,
     },
     state_backend::{self as backend, Atom, Cell},
-    traps::{EnvironException, Exception, Interrupt, TrapContext},
+    traps::{Exception, Interrupt, TrapContext},
 };
 use twiddle::Twiddle;
 
@@ -64,7 +64,7 @@ impl<M: backend::Manager> HartState<M> {
         trap: &TC,
         current_mode: Mode,
         deleg: CSRegister,
-    ) -> Result<TrapMode, EnvironException> {
+    ) -> Result<TrapMode, Exception> {
         // Section 3.1.8: Machine Trap Delegation Registers (medeleg and mideleg)
         //
         // "By default, all traps at any privilege level are handled in machine mode"
@@ -106,10 +106,8 @@ impl<M: backend::Manager> HartState<M> {
 
         if current_mode <= Mode::Supervisor && delegated {
             Ok(TrapMode::Supervisor)
-        } else if current_mode <= Mode::Machine {
-            Ok(TrapMode::Machine)
         } else {
-            Err(EnvironException::TrapFromDMode)
+            Ok(TrapMode::Machine)
         }
     }
 
@@ -120,7 +118,7 @@ impl<M: backend::Manager> HartState<M> {
         &self,
         exception: &Exception,
         current_mode: Mode,
-    ) -> Result<TrapMode, EnvironException> {
+    ) -> Result<TrapMode, Exception> {
         self.get_trap_mode(exception, current_mode, CSRegister::medeleg)
     }
 
@@ -133,7 +131,7 @@ impl<M: backend::Manager> HartState<M> {
         &self,
         interrupt: &Interrupt,
         current_mode: Mode,
-    ) -> Result<TrapMode, EnvironException> {
+    ) -> Result<TrapMode, Exception> {
         self.get_trap_mode(interrupt, current_mode, CSRegister::mideleg)
     }
 

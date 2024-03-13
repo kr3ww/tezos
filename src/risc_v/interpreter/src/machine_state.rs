@@ -24,7 +24,7 @@ use crate::{
     parser::{instruction::Instr, parse},
     program::Program,
     state_backend as backend,
-    traps::{EnvironException, Exception, Interrupt, TrapContext},
+    traps::{Exception, Interrupt, TrapContext},
 };
 use twiddle::Twiddle;
 
@@ -49,7 +49,7 @@ enum ProgramCounterUpdate {
 #[derive(Debug)]
 pub struct StepManyResult {
     pub steps: usize,
-    pub exception: Option<EnvironException>,
+    pub exception: Option<Exception>,
 }
 
 /// Runs an R-type instruction over [`XRegisters`]
@@ -328,7 +328,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     ///
     /// If trap is taken, return new address of program counter.
     /// Throw [`EnvironException`] if the interrupt has to be treated by the execution enviroment.
-    fn trap_interrupt(&mut self, interrupt: Interrupt) -> Result<Address, EnvironException> {
+    fn trap_interrupt(&mut self, interrupt: Interrupt) -> Result<Address, Exception> {
         let current_mode = self.hart.mode.read();
         let current_pc = self.hart.pc.read();
         let mip = self.hart.csregisters.read(CSRegister::mip);
@@ -362,9 +362,14 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         &mut self,
         exception: Exception,
         current_pc: Address,
-    ) -> Result<Address, EnvironException> {
-        if let Ok(exc) = EnvironException::try_from(&exception) {
-            return Err(exc);
+    ) -> Result<Address, Exception> {
+        // Environment calls are forwarded to the execution environment to
+        // decide what to do with it
+        if let Exception::EnvCallFromUMode
+        | Exception::EnvCallFromSMode
+        | Exception::EnvCallFromMMode = exception
+        {
+            return Err(exception);
         }
 
         let current_mode = self.hart.mode.read();
@@ -387,7 +392,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     ///
     /// The [`Err`] case represents an [`Exception`] to be handled by
     /// the execution environment, narrowed down by the type [`EnvironException`].
-    pub fn step(&mut self) -> Result<(), EnvironException> {
+    pub fn step(&mut self) -> Result<(), Exception> {
         // Try to take an interrupt if available, and then
         // obtain the pc for the next instruction to be executed
         let instr_pc = match self.get_pending_interrupt() {
@@ -524,7 +529,7 @@ mod tests {
             mode::Mode,
             registers::{a1, a2, t0, t2},
         },
-        traps::{EnvironException, Exception, Interrupt, TrapContext},
+        traps::{Exception, Interrupt, TrapContext},
     };
     use proptest::{prop_assert_eq, proptest};
     use twiddle::Twiddle;
@@ -604,7 +609,7 @@ mod tests {
             state.run_sw(0, a2, a1).expect("Storing instruction should succeed");
             let e = state.step()
                 .expect_err("should raise Environment Exception");
-            assert_eq!(e, EnvironException::EnvCallFromMMode);
+            assert_eq!(e, Exception::EnvCallFromMMode);
             prop_assert_eq!(state.hart.pc.read(), init_pc_addr);
         });
     });
