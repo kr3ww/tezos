@@ -315,13 +315,8 @@ module type S = sig
 
   (** Trigger an injection of the pending operations for all workers. If [tags]
       is given, only the workers which have a tag in [tags] inject their pending
-      operations. [header] must be provided for the [`Delay_block] strategy to
-      compute the next block timestamp. *)
-  val inject :
-    ?tags:tag list ->
-    ?header:Tezos_base.Block_header.shell_header ->
-    unit ->
-    unit Lwt.t
+      operations. *)
+  val inject : ?tags:tag list -> unit -> unit Lwt.t
 
   (** Shutdown the injectors, waiting for the ongoing request to be processed. *)
   val shutdown : unit -> unit Lwt.t

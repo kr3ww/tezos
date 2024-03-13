@@ -348,7 +348,7 @@ let on_layer_1_head ({node_ctxt; _} as state) (head : Layer1.header) =
   let* () = Publisher.cement_commitments () in
   let*! () = Daemon_event.new_heads_processed reorg.new_chain in
   let* () = Batcher.produce_batches () in
-  let*! () = Injector.inject ~header:head.header () in
+  let*! () = Injector.inject () in
   state.degraded <- false ;
   return_unit
 

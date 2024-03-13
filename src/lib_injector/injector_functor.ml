@@ -1262,12 +1262,17 @@ module Make (Parameters : PARAMETERS) = struct
         true
     | Some tags -> not (Tags.disjoint state.tags tags)
 
-  let delay_strategy state header f =
+  let delay_strategy state f =
     let open Lwt_syntax in
     match state.strategy with
     | `Each_block -> f ()
     | `Delay_block delay_factor ->
         let module Proto_client = (val state.proto_client) in
+        let header =
+          match state.last_seen_head with
+          | None -> None
+          | Some {header; _} -> Some header
+        in
         let time_until_next_block =
           Proto_client.time_until_next_block state.state header
           |> Ptime.Span.to_float_s
