@@ -127,6 +127,16 @@ impl<M: backend::Manager> HartState<M> {
         self.get_trap_mode(interrupt, current_mode, CSRegister::mideleg)
     }
 
+    /// Given an exception and a return address, take a trap on the machine.
+    pub fn take_exception_trap(&mut self, exception: Exception, current_pc: u64) -> u64 {
+        let current_mode = self.mode.read();
+        let trap_mode = self.get_exception_mode(&exception, current_mode);
+        match trap_mode {
+            TrapMode::Supervisor => self.take_trap_supervisor(current_mode, current_pc, exception),
+            TrapMode::Machine => self.take_trap_machine(current_mode, current_pc, exception),
+        }
+    }
+
     /// Procedure to start trap handling, either for an exception or an interrupt in S-mode.
     /// See sections 3.1.6.1, 5.1.1, 3.1.8, 3.1.14, 3.1.16, 5.1.9
     ///

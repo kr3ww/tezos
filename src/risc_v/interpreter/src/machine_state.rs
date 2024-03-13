@@ -367,22 +367,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             return Err(exc);
         }
 
-        Ok(self.take_exception_trap(exception, current_pc))
-    }
-
-    /// Given an exception and a return address, take a trap on the machine.
-    pub fn take_exception_trap(&mut self, exception: Exception, current_pc: u64) -> u64 {
-        let current_mode = self.hart.mode.read();
-        let trap_mode = self.hart.get_exception_mode(&exception, current_mode);
-        match trap_mode {
-            TrapMode::Supervisor => {
-                self.hart
-                    .take_trap_supervisor(current_mode, current_pc, exception)
-            }
-            TrapMode::Machine => self
-                .hart
-                .take_trap_machine(current_mode, current_pc, exception),
-        }
+        Ok(self.hart.take_exception_trap(exception, current_pc))
     }
 
     /// Take an interrupt if available, and then
