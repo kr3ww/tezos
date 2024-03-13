@@ -1360,6 +1360,8 @@ module Raw = struct
               let destination : Destination.t = Contract (Implicit sc.payer) in
               let res = {destination; entrypoint = Entrypoint.default} in
               (step [@ocaml.tailcall]) g gas k ks res (accu, stack)
+          | ISource_key_hash (_, k) ->
+              (step [@ocaml.tailcall]) g gas k ks sc.payer (accu, stack)
           | ISender (_, k) ->
               let destination : Destination.t = sc.sender in
               let res = {destination; entrypoint = Entrypoint.default} in

@@ -1298,6 +1298,15 @@ module Stack_utils = struct
                  continuation = k;
                  reconstruct = (fun k -> ISource (loc, k));
                }
+      | ISource_key_hash (loc, k), s ->
+          let s = Item_t (key_hash_t, s) in
+          return
+          @@ Ex_split_kinstr
+               {
+                 cont_init_stack = s;
+                 continuation = k;
+                 reconstruct = (fun k -> ISource_key_hash (loc, k));
+               }
       | ISender (loc, k), s ->
           let s = Item_t (address_t, s) in
           return

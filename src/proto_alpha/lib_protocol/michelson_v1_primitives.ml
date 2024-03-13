@@ -122,6 +122,7 @@ type prim =
   | I_SIZE
   | I_SOME
   | I_SOURCE
+  | I_SOURCE_KEY_HASH
   | I_SENDER
   | I_SELF
   | I_SELF_ADDRESS
@@ -225,10 +226,10 @@ let namespace = function
   | I_READ_TICKET | I_RENAME | I_RIGHT | I_SAPLING_EMPTY_STATE
   | I_SAPLING_VERIFY_UPDATE | I_SELF | I_SELF_ADDRESS | I_SENDER
   | I_SET_DELEGATE | I_SHA256 | I_SHA512 | I_SHA3 | I_SIZE | I_SLICE | I_SOME
-  | I_SOURCE | I_SPLIT_TICKET | I_STEPS_TO_QUOTA | I_SUB | I_SUB_MUTEZ | I_SWAP
-  | I_TICKET | I_TICKET_DEPRECATED | I_TOTAL_VOTING_POWER | I_TRANSFER_TOKENS
-  | I_UNIT | I_UNPACK | I_UNPAIR | I_UPDATE | I_VOTING_POWER | I_XOR
-  | I_OPEN_CHEST | I_EMIT | I_BYTES | I_NAT ->
+  | I_SOURCE | I_SOURCE_KEY_HASH | I_SPLIT_TICKET | I_STEPS_TO_QUOTA | I_SUB
+  | I_SUB_MUTEZ | I_SWAP | I_TICKET | I_TICKET_DEPRECATED | I_TOTAL_VOTING_POWER
+  | I_TRANSFER_TOKENS | I_UNIT | I_UNPACK | I_UNPAIR | I_UPDATE | I_VOTING_POWER
+  | I_XOR | I_OPEN_CHEST | I_EMIT | I_BYTES | I_NAT ->
       Instr_namespace
   | T_address | T_tx_rollup_l2_address | T_big_map | T_bool | T_bytes
   | T_chain_id | T_contract | T_int | T_key | T_key_hash | T_lambda | T_list
@@ -335,6 +336,7 @@ let string_of_prim = function
   | I_SIZE -> "SIZE"
   | I_SOME -> "SOME"
   | I_SOURCE -> "SOURCE"
+  | I_SOURCE_KEY_HASH -> "SOURCE_KEY_HASH"
   | I_SENDER -> "SENDER"
   | I_SELF -> "SELF"
   | I_SELF_ADDRESS -> "SELF_ADDRESS"
@@ -503,6 +505,7 @@ let prim_of_string =
   | "SIZE" -> return I_SIZE
   | "SOME" -> return I_SOME
   | "SOURCE" -> return I_SOURCE
+  | "SOURCE_KEY_HASH" -> return I_SOURCE_KEY_HASH
   | "SENDER" -> return I_SENDER
   | "SELF" -> return I_SELF
   | "SELF_ADDRESS" -> return I_SELF_ADDRESS
@@ -805,6 +808,8 @@ let prim_encoding =
          (* /!\ NEW INSTRUCTIONS MUST BE ADDED AT THE END OF THE STRING_ENUM, FOR BACKWARD COMPATIBILITY OF THE ENCODING. *)
          (* Alpha_023 addition *)
          ("IS_IMPLICIT_ACCOUNT", I_IS_IMPLICIT_ACCOUNT);
+         (* Alpha_024 addition *)
+         ("SOURCE_KEY_HASH", I_SOURCE_KEY_HASH);
          (* New instructions must be added here, for backward compatibility of the encoding. *)
          (* Keep the comment above at the end of the list *)
        ]

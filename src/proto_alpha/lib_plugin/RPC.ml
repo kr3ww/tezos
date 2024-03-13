@@ -894,6 +894,7 @@ module Scripts = struct
       | ISha512 _ -> pp_print_string fmt "SHA512"
       | IUnpack _ -> pp_print_string fmt "UNPACK"
       | ISource _ -> pp_print_string fmt "SOURCE"
+      | ISource_key_hash _ -> pp_print_string fmt "SOURCE_KEY_HASH"
       | ISender _ -> pp_print_string fmt "SENDER"
       | ISelf _ -> pp_print_string fmt "SELF"
       | ISelf_address _ -> pp_print_string fmt "SELF_ADDRESS"

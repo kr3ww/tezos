@@ -948,6 +948,9 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
   | ISource :
       Script.location * (address, 'a * 'S, 'r, 'F) kinstr
       -> ('a, 'S, 'r, 'F) kinstr
+  | ISource_key_hash :
+      Script.location * (public_key_hash, 'a * 'S, 'r, 'F) kinstr
+      -> ('a, 'S, 'r, 'F) kinstr
   | ISender :
       Script.location * (address, 'a * 'S, 'r, 'F) kinstr
       -> ('a, 'S, 'r, 'F) kinstr
@@ -1669,6 +1672,7 @@ let kinstr_location : type a s b f. (a, s, b, f) kinstr -> Script.location =
   | ISha256 (loc, _) -> loc
   | ISha512 (loc, _) -> loc
   | ISource (loc, _) -> loc
+  | ISource_key_hash (loc, _) -> loc
   | ISender (loc, _) -> loc
   | ISelf (loc, _, _, _) -> loc
   | ISelf_address (loc, _) -> loc
@@ -2252,6 +2256,7 @@ let kinstr_traverse i init f =
     | ISha256 (_, k) -> (next [@ocaml.tailcall]) k
     | ISha512 (_, k) -> (next [@ocaml.tailcall]) k
     | ISource (_, k) -> (next [@ocaml.tailcall]) k
+    | ISource_key_hash (_, k) -> (next [@ocaml.tailcall]) k
     | ISender (_, k) -> (next [@ocaml.tailcall]) k
     | ISelf (_, _, _, k) -> (next [@ocaml.tailcall]) k
     | ISelf_address (_, k) -> (next [@ocaml.tailcall]) k

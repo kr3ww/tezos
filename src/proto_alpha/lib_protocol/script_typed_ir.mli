@@ -935,6 +935,9 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
   | ISource :
       Script.location * (address, 'a * 'S, 'r, 'F) kinstr
       -> ('a, 'S, 'r, 'F) kinstr
+  | ISource_key_hash :
+      Script.location * (public_key_hash, 'a * 'S, 'r, 'F) kinstr
+      -> ('a, 'S, 'r, 'F) kinstr
   | ISender :
       Script.location * (address, 'a * 'S, 'r, 'F) kinstr
       -> ('a, 'S, 'r, 'F) kinstr

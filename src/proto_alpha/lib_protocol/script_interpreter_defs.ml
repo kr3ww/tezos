@@ -363,6 +363,7 @@ let cost_of_instr : type a s r f. (a, s, r, f) kinstr -> a -> s -> Gas.cost =
   | IMin_block_time _ -> Interp_costs.min_block_time
   | ISapling_empty_state _ -> Interp_costs.sapling_empty_state
   | ISource _ -> Interp_costs.source
+  | ISource_key_hash _ -> Interp_costs.source
   | ISender _ -> Interp_costs.sender
   | ISelf _ -> Interp_costs.self
   | ISelf_address _ -> Interp_costs.self_address

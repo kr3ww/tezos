@@ -4449,6 +4449,11 @@ and parse_instr :
       let instr = {apply = (fun k -> ISource (loc, k))} in
       let stack = Item_t (address_t, stack) in
       typed ctxt loc instr stack
+  | Prim (loc, I_SOURCE_KEY_HASH, [], annot), stack ->
+      let*? () = check_var_annot loc annot in
+      let instr = {apply = (fun k -> ISource_key_hash (loc, k))} in
+      let stack = Item_t (key_hash_t, stack) in
+      typed ctxt loc instr stack
   | Prim (loc, I_SENDER, [], annot), stack ->
       let*? () = check_var_annot loc annot in
       let instr = {apply = (fun k -> ISender (loc, k))} in

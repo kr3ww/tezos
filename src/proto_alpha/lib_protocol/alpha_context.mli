@@ -653,6 +653,7 @@ module Script : sig
     | I_SIZE
     | I_SOME
     | I_SOURCE
+    | I_SOURCE_KEY_HASH
     | I_SENDER
     | I_SELF
     | I_SELF_ADDRESS
