@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "b23372df271251dd1c328538dcfee18a55051d31",
-  "head": "70656b8f3d3096221d24a78290c180b6ada13b5d",
+  "prev": "71f1b338c5627d80f6ac25a517fa290536fdf18f",
+  "head": "99a6cbcf253a42e671c9ce14e3e7a641ef861bc1",
   "applied": [
     "req-exc",
-    "ee-level",
-    "rv64a"
+    "ee-level"
   ],
   "unapplied": [
+    "rv64a",
     "code-gen",
     "jstz-demo"
   ],
