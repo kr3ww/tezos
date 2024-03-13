@@ -90,3 +90,4 @@ GET http://[HOST]:[PORT]/global/block/head/state?key=vars/value
 GET http://[HOST]:[PORT]/global/block/head/state?key=vars/value
 200 OK
 "00000005"
+

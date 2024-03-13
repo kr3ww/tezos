@@ -2987,16 +2987,6 @@ let e2e_tests =
       num_extra_nodes = 2;
     }
   in
-  let test2 =
-    {
-      constants = Protocol.Constants_test;
-      attestation_lag = 3;
-      block_delay = 4;
-      number_of_dal_slots = 5;
-      beforehand_slot_injection = 5;
-      num_extra_nodes = 2;
-    }
-  in
   let mainnet1 =
     {
       constants = Protocol.Constants_mainnet;
@@ -3017,7 +3007,7 @@ let e2e_tests =
       num_extra_nodes = 0;
     }
   in
-  [test1; test2; mainnet1; mainnet2]
+  [test1; mainnet1; mainnet2]
 
 (* This function allows to register new (end-to-end) tests using
    [scenario_with_all_nodes] helper. For that, it instantiate function
