@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "915a313cfc9c09cf76d21a67b3d5212957158d09",
-  "head": "99a6cbcf253a42e671c9ce14e3e7a641ef861bc1",
+  "prev": "335c15ae42e949febf1507955d7d050108201c40",
+  "head": "3b5884b2e9f8bab055a4992cd42292e0bba1c7fc",
   "applied": [
     "req-exc",
-    "ee-level"
+    "ee-level",
+    "rv64a"
   ],
   "unapplied": [
-    "rv64a",
     "code-gen",
     "jstz-demo"
   ],
@@ -26,7 +26,7 @@
       "oid": "bca08f114788b91b3e57e4a8aea6f51e4c907e4a"
     },
     "rv64a": {
-      "oid": "092ba0eb3cc60547fe746140984a55246f234993"
+      "oid": "3b5884b2e9f8bab055a4992cd42292e0bba1c7fc"
     }
   }
 }
