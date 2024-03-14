@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "d0a23e86d38f514fcd0e58e520372b2e64212c42",
-  "head": "1b60887a1e320f0838b337df2597b9ff6a652867",
+  "prev": "014ae1ea51623e151eb70291d619334b351fb9bd",
+  "head": "51c095b246aba3aaa8b6d928a7c9e3fa3907ce0d",
   "applied": [
-    "eth-delayed-da",
-    "refresh-temp"
+    "eth-delayed-da"
   ],
   "unapplied": [
     "eth-simul-gas-limit",
@@ -49,7 +48,7 @@
       "oid": "99d08e3c62345eb7d99beac0f4e97c01105c526e"
     },
     "eth-delayed-da": {
-      "oid": "79ec701e2ee668978e85c37f735df05193bf7642"
+      "oid": "51c095b246aba3aaa8b6d928a7c9e3fa3907ce0d"
     },
     "eth-firehose-cleanup": {
       "oid": "56207d9c2fb7f93fb332bbffd26aa6c1d04acc99"
@@ -86,9 +85,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "1b60887a1e320f0838b337df2597b9ff6a652867"
     },
     "riscv-alloc-ro": {
       "oid": "329462b4f4818088a1b8566d13be06fbabb78807"
