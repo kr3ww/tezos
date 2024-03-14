@@ -27,6 +27,9 @@ let
 
       # Formatter/LSP for Cargo manifests (and TOML in general)
       pkgs.taplo
+
+      # ...
+      pkgs.libcxxabi.dev
     ]
     ++ (pkgs.lib.optional pkgs.stdenv.isDarwin sources.riscv64Pkgs.libiconvReal);
 
