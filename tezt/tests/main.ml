@@ -171,6 +171,7 @@ let register_protocol_tests_that_use_supports_correctly () =
   Nonce_seed_revelation.register ~protocols ;
   Normalize.register ~protocols ;
   Operation_size.register ~protocols ;
+  Operations_liveness.register ~protocols ;
   Order_in_top_level.register ~protocols ;
   P2p.register ~protocols ;
   Precheck.register ~protocols ;

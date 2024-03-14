@@ -1086,6 +1086,7 @@ module Chain = struct
       chain_state
     in
     if Block.equal current_head block && not force then
+      let () = Format.printf "%s@." __LOC__ in
       Lwt.return (live_blocks, live_operations)
     else
       (* We actually compute max_op_ttl + 1... *)
@@ -1097,6 +1098,7 @@ module Chain = struct
                   (Block.predecessor block)
                   (Block.hash current_head)
              && Ringo.Ring.capacity live_data_cache = expected_capacity -> (
+          let () = Format.printf "%s@." __LOC__ in
           let most_recent_block = Block.hash block in
           let most_recent_ops =
             Block.all_operation_hashes block
@@ -1123,6 +1125,7 @@ module Chain = struct
               in
               Lwt.return (diffed_new_live_blocks, diffed_new_live_operations))
       | _ when update_cache ->
+          let () = Format.printf "%s@." __LOC__ in
           let new_cache = Ringo.Ring.create expected_capacity in
           let* () =
             Chain_traversal.live_blocks_with_ring
@@ -1140,7 +1143,9 @@ module Chain = struct
                 (Block_hash.Set.add bh bhs, Operation_hash.Set.union ops opss))
           in
           Lwt.return (live_blocks, live_ops)
-      | _ -> Chain_traversal.live_blocks chain_store block expected_capacity
+      | _ ->
+          let () = Format.printf "%s@." __LOC__ in
+          Chain_traversal.live_blocks chain_store block expected_capacity
 
   let compute_live_blocks chain_store ~block =
     let open Lwt_result_syntax in
@@ -1154,6 +1159,22 @@ module Chain = struct
             block
             metadata
         in
+        Format.printf
+          "Computing liveblocks for %a@."
+          Block_hash.pp
+          (Block.hash block) ;
+        Format.printf
+          "-> %d liveblocks / %d liveops@."
+          (Block_hash.Set.cardinal (fst r))
+          (Operation_hash.Set.cardinal (snd r)) ;
+        Format.printf
+          "Liveblocks for block %a@."
+          Block_hash.pp
+          (Block.hash block) ;
+        Format.printf "---- COMPUTED BLOCKS----@." ;
+        Block_hash.Set.iter (Format.printf "%a@." Block_hash.pp) (fst r) ;
+        Format.printf "----COMPUTED OPS----@." ;
+        Operation_hash.Set.iter (Format.printf "%a@." Operation_hash.pp) (snd r) ;
         return r)
 
   let is_ancestor chain_store ~head:(hash, lvl) ~ancestor:(hash', lvl') =
