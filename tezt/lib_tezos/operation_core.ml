@@ -161,8 +161,8 @@ let inject ?(request = `Inject) ?force ?protocol ?signature ?error t client :
   let* runnable = spawn_inject ?force ?protocol ?signature t client in
   match error with
   | None ->
-      let* () = waiter in
       let*! oph_json = runnable in
+      let* () = waiter in
       return (`OpHash (JSON.as_string oph_json))
   | Some msg ->
       let*? process = runnable in
