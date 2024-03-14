@@ -1,4 +1,9 @@
 rust_library(
   name = "kernel-loader",
   srcs = glob(["src/**/*.rs"]),
+  deps = [
+    "//third-party:rvemu",
+    "//third-party:goblin",
+    "//third-party:derive_more",
+  ],
 )

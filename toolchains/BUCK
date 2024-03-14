@@ -17,6 +17,9 @@ system_rust_toolchain(
 system_cxx_toolchain(
     name = "cxx",
     visibility = ["PUBLIC"],
+    link_flags = [
+        "-L/nix/store/0gadgym37dbsqwavx168afmbbwqghc9h-libcxxabi-11.1.0/lib",
+    ],
 )
 
 system_python_bootstrap_toolchain(
