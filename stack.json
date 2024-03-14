@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "fdba17e227bf43a4c2db96be862c1566ec268304",
-  "head": "88625c069f811dbdf7439d0a92962e209c2e3e0b",
+  "prev": "43f8d23e162f760f1bfa4c9e9ea08e02e33a68cd",
+  "head": "f6cd32bfc6e0a00629ea21442bed27368908732e",
   "applied": [
     "eth-simul-gas-limit",
     "eth-block-min",
@@ -39,7 +39,7 @@
       "oid": "45a784b4ce8d65d41ab78b18cc8d3f6ab96090c0"
     },
     "eth-charge-base-fee-per-gas": {
-      "oid": "88625c069f811dbdf7439d0a92962e209c2e3e0b"
+      "oid": "f6cd32bfc6e0a00629ea21442bed27368908732e"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
