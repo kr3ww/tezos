@@ -1,1 +1,4 @@
-
+rust_library(
+  name = "kernel-loader",
+  srcs = glob(["src/**/*.rs"]),
+)
