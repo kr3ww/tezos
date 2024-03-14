@@ -1,6 +1,6 @@
-Bottom: 480e3fd777cd4ad21e0e2c2c2223d1eef077a35f
-Top:    242023559169e877476ee86b2e17f7be226589a3
+Bottom: a417f14f4d0d177abb78633917695e67dcea1cfd
+Top:    a977e86d9f10ecda51e1480f006e2d658f602aea
 Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-03-14 15:46:49 +0000
+Date:   2024-03-14 16:11:15 +0000
 
 Kernel/EVM: improve error message when out of gas in simulation
