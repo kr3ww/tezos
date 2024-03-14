@@ -249,7 +249,23 @@ module Get_storage_at = struct
   type output = hex
 
   let input_encoding =
-    Data_encoding.tup3 address_encoding quantity_encoding block_param_encoding
+    let open Data_encoding in
+    union
+      [
+        case
+          ~title:"full_parameters"
+          (Tag 0)
+          (tup3 address_encoding quantity_encoding block_param_encoding)
+          (fun (address, index, block_param) ->
+            Some (address, index, block_param))
+          (fun (address, index, block_param) -> (address, index, block_param));
+        case
+          ~title:"only_call_parameter"
+          (Tag 2)
+          (tup2 address_encoding quantity_encoding)
+          (fun (address, index, _) -> Some (address, index))
+          (fun (address, index) -> (address, index, Latest));
+      ]
 
   let output_encoding = hex_encoding
 

@@ -189,26 +189,6 @@ module Make (Reader : READER) = struct
       Durable_storage_path.kernel_root_hash
       Bytes.to_string
 
-  let storage_at address (Qty pos) =
-    let open Lwt_result_syntax in
-    let pad32left0 s =
-      let open Ethereum_types in
-      (* Strip 0x *)
-      let (Hex s) = hex_of_string s in
-      let len = String.length s in
-      (* This is a Hex string of 32 bytes, therefore the length is 64 *)
-      String.make (64 - len) '0' ^ s
-    in
-    let index = Z.format "#x" pos |> pad32left0 in
-    let+ answer =
-      Reader.read (Durable_storage_path.Accounts.storage address index)
-    in
-    match answer with
-    | Some bytes ->
-        Bytes.to_string bytes |> Hex.of_string |> Hex.show
-        |> Ethereum_types.hex_of_string
-    | None -> Ethereum_types.Hex (pad32left0 "0")
-
   let num_of_block_previous () =
     let open Lwt_result_syntax in
     let* size = Reader.read Durable_storage_path.previous_num_of_block in
@@ -237,6 +217,7 @@ module Make (Reader : READER) = struct
             if block_number >= current then ws address
             else
               let* answer = ps address block_number in
+
               match answer with
               | Some b -> Lwt.return_ok b
               | None -> aux (Z.succ block_number)
@@ -251,7 +232,6 @@ module Make (Reader : READER) = struct
       Reader.read
         (Durable_storage_path.Old_accounts.balance address block_number)
     in
-
     match answer with
     | Some bytes ->
         Lwt.return_ok
@@ -309,4 +289,42 @@ module Make (Reader : READER) = struct
     | None -> Ethereum_types.Hex ""
 
   let code = gen ~ws:last_code ~ps:previous_code
+
+  let previous_storage address block_number ~index =
+    let open Lwt_result_syntax in
+    let* answer =
+      Reader.read
+        (Durable_storage_path.Old_accounts.storage address index block_number)
+    in
+    match answer with
+    | Some bytes ->
+        Lwt.return_ok
+          (Some
+             (bytes |> Hex.of_bytes |> Hex.show |> Ethereum_types.hex_of_string))
+    | None -> Lwt.return_ok None
+
+  let last_storage address ~index ~z =
+    let open Lwt_result_syntax in
+    let+ answer =
+      Reader.read (Durable_storage_path.Accounts.storage address index)
+    in
+    match answer with
+    | Some bytes ->
+        Bytes.to_string bytes |> Hex.of_string |> Hex.show
+        |> Ethereum_types.hex_of_string
+    | None -> Ethereum_types.Hex z
+
+  let storage_at (Qty pos) =
+    let pad32left0 s =
+      let open Ethereum_types in
+      (* Strip 0x *)
+      let (Hex s) = hex_of_string s in
+      let len = String.length s in
+      (* This is a Hex string of 32 bytes, therefore the length is 64 *)
+      String.make (64 - len) '0' ^ s
+    in
+    let index = Z.format "#x" pos |> pad32left0 in
+    gen
+      ~ws:(last_storage ~index ~z:(pad32left0 "0"))
+      ~ps:(previous_storage ~index)
 end

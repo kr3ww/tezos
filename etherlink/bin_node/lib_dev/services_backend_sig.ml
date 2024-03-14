@@ -120,11 +120,13 @@ module type S = sig
     string ->
     Simulation.validation_result Simulation.simulation_result tzresult Lwt.t
 
-  (** [storage_at address pos] returns the value at index [pos] of the
-      account [address]'s storage. *)
+  (** [storage_at pos ?block_param address] returns the value at index [pos] of the
+      account [address]'s storage to a block [block_param],
+      if [block_param] is set, otherwise returns the [address]'s storage at the last block. *)
   val storage_at :
-    Ethereum_types.address ->
     Ethereum_types.quantity ->
+    ?block_param:Ethereum_types.block_param ->
+    Ethereum_types.address ->
     Ethereum_types.hex tzresult Lwt.t
 
   val smart_rollup_address : string

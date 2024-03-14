@@ -55,6 +55,9 @@ module Old_accounts : sig
 
   (** Path to the account's code at a block. *)
   val code : address -> Z.t -> path
+
+  (** Path to the account's storage at a given index at a block. *)
+  val storage : address -> path -> Z.t -> path
 end
 
 (** Paths related to blocks. *)
