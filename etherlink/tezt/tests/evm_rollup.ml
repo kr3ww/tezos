@@ -2879,6 +2879,17 @@ let test_rpc_getTransactionByBlockArgAndIndex ~by ~evm_setup =
       unit)
     hashes
 
+let test_rpc_getCode_at_block =
+  register_both
+    ~tags:["evm"; "rpc"; "get_code"; "prev_block"]
+    ~title:"RPC method eth_getCode at block"
+  @@ fun ~protocol:_ ~evm_setup ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* address, _ = deploy ~contract:simple_storage ~sender evm_setup in
+  let*@ code = Rpc.get_code ~address ~block:"0" evm_setup.evm_node in
+  Check.((code = "0x") string) ~error_msg:"Expected code is %R, but got %L" ;
+  unit
+
 let test_rpc_getCode =
   register_both ~tags:["evm"; "rpc"; "get_code"] ~title:"RPC method eth_getCode"
   @@ fun ~protocol:_ ~evm_setup ->
@@ -5480,6 +5491,7 @@ let register_evm_node ~protocols =
   test_rpc_getBalance_at_block_too_late protocols ;
   test_rpc_getBalance_at_block protocols ;
   test_rpc_getBalance protocols ;
+  test_rpc_getCode_at_block protocols ;
   test_rpc_getCode protocols ;
   test_rpc_blockNumber protocols ;
   test_rpc_net_version protocols ;

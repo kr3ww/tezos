@@ -84,6 +84,8 @@ module Request = struct
     }
 
   let eth_getCode ~address ~block =
+    let block = match block with Some a -> a | None -> "latest" in
+
     {method_ = "eth_getCode"; parameters = `A [`String address; `String block]}
 
   let net_version = {method_ = "net_version"; parameters = `A []}
@@ -116,11 +118,9 @@ let get_transaction_by_hash ~transaction_hash evm_node =
          JSON.(json |-> "result" |> Transaction.transaction_object_of_json))
        json)
 
-let get_code ~address evm_node =
+let get_code ~address ?block evm_node =
   let* json =
-    Evm_node.call_evm_rpc
-      evm_node
-      (Request.eth_getCode ~address ~block:"latest")
+    Evm_node.call_evm_rpc evm_node (Request.eth_getCode ~address ~block)
   in
   return
     (decode_or_error (fun json -> JSON.(json |-> "result" |> as_string)) json)

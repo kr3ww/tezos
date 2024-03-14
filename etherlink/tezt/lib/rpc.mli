@@ -33,7 +33,7 @@ module Request : sig
 
   val eth_getTransactionByHash : transaction_hash:string -> Evm_node.request
 
-  val eth_getCode : address:string -> block:string -> Evm_node.request
+  val eth_getCode : address:string -> block:string option -> Evm_node.request
 
   val net_version : Evm_node.request
 end
@@ -47,8 +47,9 @@ val get_transaction_by_hash :
   Evm_node.t ->
   (Transaction.transaction_object, error) result Lwt.t
 
-(** [get_code ~address evm_node] calls [eth_getCode]. *)
-val get_code : address:string -> Evm_node.t -> (string, error) result Lwt.t
+(** [get_code ~address ?block evm_node] calls [eth_getCode]. *)
+val get_code : address:string -> ?block:string -> Evm_node.t -> (string, error) result Lwt.t
+
 
 (** [block_number evm_node] calls [eth_blockNumber]. *)
 val block_number : Evm_node.t -> (int32, error) result Lwt.t
