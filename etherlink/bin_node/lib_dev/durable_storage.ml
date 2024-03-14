@@ -25,14 +25,6 @@ module Make (Reader : READER) = struct
     let* res_opt = inspect_durable_and_decode_opt path decode in
     match res_opt with Some res -> return res | None -> failwith "null"
 
-  let code address =
-    let open Lwt_result_syntax in
-    let+ answer = Reader.read (Durable_storage_path.Accounts.code address) in
-    match answer with
-    | Some bytes ->
-        bytes |> Hex.of_bytes |> Hex.show |> Ethereum_types.hex_of_string
-    | None -> Ethereum_types.Hex ""
-
   exception Invalid_block_structure of string
 
   exception Invalid_block_index of Z.t
@@ -295,4 +287,26 @@ module Make (Reader : READER) = struct
            bytes |> Bytes.to_string |> Z.of_bits |> Ethereum_types.quantity_of_z)
 
   let nonce = gen ~ws:last_nonce ~ps:previous_nonce
+
+  let previous_code address block_number =
+    let open Lwt_result_syntax in
+    let* answer =
+      Reader.read (Durable_storage_path.Old_accounts.code address block_number)
+    in
+    match answer with
+    | Some bytes ->
+        Lwt.return_ok
+          (Some
+             (bytes |> Hex.of_bytes |> Hex.show |> Ethereum_types.hex_of_string))
+    | None -> Lwt.return_ok None
+
+  let last_code address =
+    let open Lwt_result_syntax in
+    let+ answer = Reader.read (Durable_storage_path.Accounts.code address) in
+    match answer with
+    | Some bytes ->
+        bytes |> Hex.of_bytes |> Hex.show |> Ethereum_types.hex_of_string
+    | None -> Ethereum_types.Hex ""
+
+  let code = gen ~ws:last_code ~ps:previous_code
 end

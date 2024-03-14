@@ -23,8 +23,12 @@ module type S = sig
     Ethereum_types.address ->
     Ethereum_types.quantity option tzresult Lwt.t
 
-  (** [code address] returns the [address]'s code. *)
-  val code : Ethereum_types.address -> Ethereum_types.hex tzresult Lwt.t
+  (** [code ?block_param address] returns the [address]'s code to a block [block_param],
+        if [block_param] is set, otherwise returns the [address]'s code at the last block. *)
+  val code :
+    ?block_param:Ethereum_types.block_param ->
+    Ethereum_types.address ->
+    Ethereum_types.hex tzresult Lwt.t
 
   (** [inject_raw_transactions ~timestamp ~smart_rollup_address
       ~transactions] crafts the hashes and chunks of each transaction
