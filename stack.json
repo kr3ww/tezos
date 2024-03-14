@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "fc670879fe0296d9d583383141becd8b127b5019",
-  "head": "cdd661281724510c4e39468d9d4e07dd550d4bdb",
-  "applied": [],
+  "prev": "bcd35b11b8b7e4a001489fd06db15e9d4ceadd7b",
+  "head": "5011d975ec7191d6a1c28c78d3da65cbef064360",
+  "applied": [
+    "req-exc"
+  ],
   "unapplied": [
-    "req-exc",
     "ee-level",
     "rv64a",
     "code-gen",
@@ -22,7 +23,7 @@
       "oid": "1b41bac87aed72edec915d8dbbe50bfb790333ab"
     },
     "req-exc": {
-      "oid": "bca08f114788b91b3e57e4a8aea6f51e4c907e4a"
+      "oid": "5011d975ec7191d6a1c28c78d3da65cbef064360"
     },
     "rv64a": {
       "oid": "70656b8f3d3096221d24a78290c180b6ada13b5d"
