@@ -405,14 +405,23 @@ let wait_until_n_batches_are_injected rollup_node ~nb_batches =
   nb_injected := !nb_injected + 1 ;
   if !nb_injected >= nb_batches then Some () else None
 
-let send_message_batcher_aux ?rpc_hooks client sc_node msgs =
+(* wait_for_injector should be false for external injector because we cannot
+   monitor their events. *)
+let send_message_batcher_aux ?rpc_hooks ?(wait_for_injector = true) client
+    sc_node msgs =
   let batched =
     Sc_rollup_node.wait_for sc_node "batched.v0" (Fun.const (Some ()))
   in
   let added_to_injector =
-    Sc_rollup_node.wait_for sc_node "add_pending.v0" (Fun.const (Some ()))
+    if wait_for_injector then
+      Sc_rollup_node.wait_for sc_node "add_pending.v0" (Fun.const (Some ()))
+    else unit
   in
-  let injected = wait_for_injecting_event ~tags:["add_messages"] sc_node in
+  let injected =
+    if wait_for_injector then
+      wait_for_injecting_event ~tags:["add_messages"] sc_node
+    else Lwt.return 0
+  in
   let* ids =
     Sc_rollup_node.RPC.call sc_node ?rpc_hooks
     @@ Sc_rollup_rpc.post_local_batcher_injection ~messages:msgs
@@ -426,13 +435,16 @@ let send_message_batcher_aux ?rpc_hooks client sc_node msgs =
   let* _ = injected in
   return ids
 
-let send_message_batcher ?rpc_hooks client sc_node msgs =
-  let* ids = send_message_batcher_aux ?rpc_hooks client sc_node msgs in
+let send_message_batcher ?rpc_hooks ?wait_for_injector client sc_node msgs =
+  let* ids =
+    send_message_batcher_aux ?rpc_hooks ?wait_for_injector client sc_node msgs
+  in
   (* Next head will include messages  *)
   let* () = Client.bake_for_and_wait client in
   return ids
 
-let send_messages_batcher ?rpc_hooks ?batch_size n client sc_node =
+let send_messages_batcher ?rpc_hooks ?wait_for_injector ?batch_size n client
+    sc_node =
   let batches =
     List.map
       (fun i ->
@@ -443,7 +455,14 @@ let send_messages_batcher ?rpc_hooks ?batch_size n client sc_node =
   let* rids =
     Lwt_list.fold_left_s
       (fun acc msgs ->
-        let* ids = send_message_batcher_aux ?rpc_hooks client sc_node msgs in
+        let* ids =
+          send_message_batcher_aux
+            ?rpc_hooks
+            ?wait_for_injector
+            client
+            sc_node
+            msgs
+        in
         return (List.rev_append ids acc))
       []
       batches
@@ -4567,6 +4586,100 @@ let test_recover_bond_of_stakers =
   in
   unit
 
+let test_external_injector =
+  let commitment_period = 5 in
+  let challenge_window = 5 in
+  test_full_scenario
+    ~commitment_period
+    ~challenge_window
+    {
+      variant = None;
+      tags = ["injector"; "external_injector"];
+      description = "External injector";
+    }
+    ~kind:"arith"
+  @@ fun _protocol _sc_rollup_node sc_rollup tezos_node client ->
+  (* There will be 3 injector processes *)
+  let sc_rollup_node =
+    Sc_rollup_node.create
+      Operator
+      tezos_node
+      ~base_dir:(Client.base_dir client)
+      ~history_mode:Archive (* To access historical inboxes *)
+      ~default_operator:Constant.bootstrap2.alias
+      ~operators:
+        [
+          (Sc_rollup_node.Cementing, Constant.bootstrap5.alias);
+          (Sc_rollup_node.Batching, Constant.bootstrap5.alias);
+        ]
+  in
+  let* () =
+    Sc_rollup_node.run
+      ~event_level:`Debug
+      sc_rollup_node
+      sc_rollup
+      [External_injector]
+  in
+  let lpc_updated = ref false in
+  let lcc_updated = ref false in
+  Sc_rollup_node.on_event sc_rollup_node (fun Sc_rollup_node.{name; value; _} ->
+      match name with
+      | "smart_rollup_node_commitment_lpc_updated.v0" ->
+          lpc_updated := true ;
+          let level = JSON.(value |-> "level" |> as_int) in
+          Log.info "LPC updated to %d@." level
+      | "smart_rollup_node_commitment_lcc_updated.v0" ->
+          lcc_updated := true ;
+          let level = JSON.(value |-> "level" |> as_int) in
+          Log.info "LCC updated to %d@." level
+      | _ -> ()) ;
+  let* first_level = Node.get_level tezos_node in
+  let batch_size = 10 in
+  let* (msg_ids : string list) =
+    send_messages_batcher
+      ~wait_for_injector:false
+        (* Events of external injectors cannot be seen by tezt for now *)
+      ~batch_size
+      commitment_period
+      client
+      sc_rollup_node
+  in
+  Log.info "Checking that status can be retrieved from external injector" ;
+  let* _msg1, _status =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_local_batcher_queue_msg_id
+         ~msg_id:(List.hd (List.rev msg_ids))
+  in
+  Log.info "Baking for publication and cementation" ;
+  let* () = bake_levels (challenge_window + 4) client in
+  let* last_level = Sc_rollup_node.wait_sync sc_rollup_node ~timeout:10. in
+  Log.info "Checking all messages appear in inboxes" ;
+  let expected_nb_messages = batch_size * commitment_period in
+  let* total =
+    Lwt_list.fold_left_s
+      (fun total l ->
+        let* json_nb =
+          Sc_rollup_node.RPC.call sc_rollup_node
+          @@ Sc_rollup_rpc.get_global_block_num_messages
+               ~block:(string_of_int l)
+               ()
+        in
+        let nb_external_msgs =
+          JSON.as_int json_nb - 3 (* remove protocol messages *)
+        in
+        return (total + nb_external_msgs))
+      0
+      (range (first_level + 1) last_level)
+  in
+  if not !lpc_updated then
+    Test.fail ~__LOC__ "External injector never published commitment" ;
+  if not !lcc_updated then Test.fail ~__LOC__ "External injector never cemented" ;
+  Check.((total = expected_nb_messages) int)
+    ~error_msg:
+      "Expected %R external messages in inboxes but found only %L. Probable \
+       issue with external injector." ;
+  unit
+
 let test_injector_auto_discard =
   test_full_scenario
     {
@@ -5765,6 +5878,7 @@ let register_protocol_independent () =
   test_client_wallet protocols ~kind ;
   test_reveals_fails_on_wrong_hash protocols ;
   test_reveals_fails_on_unknown_hash protocols ;
+  test_external_injector protocols ;
   test_injector_auto_discard protocols ;
   test_accuser protocols ;
   test_bailout_refutation protocols ;
