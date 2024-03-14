@@ -27,14 +27,7 @@
 open Protocol
 open Alpha_context
 
-type state = {
-  cctxt : Protocol_client_context.full;
-  chain : Chain_services.chain;
-  constants : Constants.t;
-  config : Baking_configuration.nonce_config;
-  nonces_location : [`Nonce] Baking_files.location;
-  mutable last_predecessor : Block_hash.t;
-}
+type state
 
 type t = state
 
