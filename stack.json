@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "2ef9c67caaf0acd80ea8c656fa2b8e19eb986243",
-  "head": "a4dda520831c5dc43bdd2132b7482b6a79857bc4",
+  "prev": "1fe0c9cf0acd4fad7c81aa56e9859a81f24bb58c",
+  "head": "28b4a15eaefb7836f4a09e2afad3244cc68e8507",
   "applied": [
     "eth-delayed-da",
     "eth-simul-gas-limit",
@@ -39,7 +39,7 @@
       "oid": "0c06fb956623e24565e0845b25c20df0a9e8e7fb"
     },
     "eth-charge-base-fee-per-gas": {
-      "oid": "a4dda520831c5dc43bdd2132b7482b6a79857bc4"
+      "oid": "28b4a15eaefb7836f4a09e2afad3244cc68e8507"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
