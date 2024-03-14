@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "64c683b08e475a2d4bab153bc6eac9f82f148634",
-  "head": "75fc33bb2075ba601acc622f8d4b838e32841d9b",
+  "prev": "e5c7a4de7b22eaf6389cbc27f99d986aa5e3f6e0",
+  "head": "45a784b4ce8d65d41ab78b18cc8d3f6ab96090c0",
   "applied": [
-    "eth-simul-gas-limit"
+    "eth-simul-gas-limit",
+    "eth-block-min"
   ],
   "unapplied": [
     "eth-delayed-da",
     "eth-correct-gas-limit-report",
-    "eth-block-min",
     "eth-const-da-in-gas",
     "eth-firehose-init",
     "eth-firehose-config",
@@ -36,7 +36,7 @@
       "oid": "85be0953fc9ef63cebe4c4294062c8865528c131"
     },
     "eth-block-min": {
-      "oid": "feed683364792a6405d5ea3b2e6ebc4d4a510094"
+      "oid": "45a784b4ce8d65d41ab78b18cc8d3f6ab96090c0"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
