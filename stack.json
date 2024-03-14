@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "192fafabf0d482b9f880f3965296b0d23febc3a2",
-  "head": "bca08f114788b91b3e57e4a8aea6f51e4c907e4a",
-  "applied": [
-    "req-exc"
-  ],
+  "prev": "f344f447ddbc644b53a731985c06280c94aa8746",
+  "head": "5b44926e19c227a75a8f16836540f76316ab6121",
+  "applied": [],
   "unapplied": [
+    "req-exc",
     "ee-level",
     "rv64a",
     "code-gen",
