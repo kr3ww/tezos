@@ -26,6 +26,25 @@
 open Protocol
 open Alpha_context
 
+val counter_update :
+  #Protocol_client_context.full ->
+  ?amount:Z.t ->
+  ?fee:Tez.t ->
+  ?confirmations:int ->
+  source:Signature.public_key_hash ->
+  src_pk:Signature.public_key ->
+  src_sk:Client_keys.sk_uri ->
+  fee_parameter:Injection.fee_parameter ->
+  unit ->
+  (Kind.counter_update Kind.manager Injection.result, tztrace) result Lwt.t
+
+val counter_get :
+  #Protocol_client_context.full ->  
+  chain:Chain_services.chain ->
+  block:Block_services.block ->
+  (Z.t, Error_monad.tztrace) result Lwt.t
+
+
 (** Calls {!Tezos_protocol_alpha.Protocol.Contract_services.list}. *)
 val list_contract_labels :
   #Protocol_client_context.full ->

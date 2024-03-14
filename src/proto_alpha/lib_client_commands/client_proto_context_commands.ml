@@ -1724,6 +1724,57 @@ let commands_rw () =
         return_unit);
     command
       ~group
+      ~desc:"Increment counter: inject the manager operation"
+      (args2 fee_arg fee_parameter_args)
+      (prefixes ["increment"; "counter"; "by"]
+      @@ non_negative_z_param
+        ~name:"amount" 
+        ~desc:"amount to increment counter"
+      @@ prefix "from"
+      @@ Client_keys.Public_key_hash.source_param
+          ~name:"src"
+          ~desc:"source account"
+      @@ stop)
+      (fun (fee, fee_parameter) amount source cctxt ->
+        let open Lwt_result_syntax in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let*! () = cctxt#message "==> Incrementing counter...\n" in
+        let fee = 
+          match fee with
+          | None -> Tez.zero
+          | Some fee -> fee
+          in
+        let* _res =
+          counter_update
+            cctxt
+            ~amount
+            ~fee
+            ~source
+            ~src_pk
+            ~src_sk
+            ~fee_parameter
+            ()
+        in
+        let* counter_val = counter_get cctxt ~chain:cctxt#chain ~block:cctxt#block in
+        let*! () = cctxt#answer "==> Counter incremented.\n ==> Counter = %d\n" (Z.to_int counter_val) in
+        return_unit);
+    command 
+      ~group
+      ~desc:"Get the counter"
+      no_options
+      (prefixes ["get"; "counter"]
+      @@ stop)
+      (fun () cctxt ->
+        let open Lwt_result_syntax in
+        let* counter = counter_get 
+          cctxt
+          ~chain:cctxt#chain
+          ~block:cctxt#block
+           in
+        let*! () = cctxt#answer "==> Counter: %d\n" (Z.to_int counter) in
+        return_unit);
+    command
+      ~group
       ~desc:"Transfer tokens / call a smart contract."
       (args14
          fee_arg

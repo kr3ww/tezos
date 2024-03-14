@@ -2137,7 +2137,7 @@ module Manager = struct
         return_unit
     | Delegation (Some pkh) -> Delegate.check_not_tz4 pkh
     | Update_consensus_key pk -> Delegate.Consensus_key.check_not_tz4 pk
-    | Delegation None | Set_deposits_limit _ | Increase_paid_storage _ ->
+    | Delegation None | Set_deposits_limit _ | Increase_paid_storage _ | Counter_update _ ->
         return_unit
     | Transfer_ticket {contents; ty; _} ->
         let* remaining_gas = consume_decoding_gas remaining_gas contents in

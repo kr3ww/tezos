@@ -1105,3 +1105,20 @@ let zk_rollup_update ?force_reveal ?counter ?fee ?gas_limit ?storage_limit ctxt
   in
   let+ account = Context.Contract.manager ctxt src in
   sign account.sk (Context.branch ctxt) to_sign_op
+
+let counter_update ?force_reveal ?counter ?fee ?gas_limit ?storage_limit ctxt
+    (src : Contract.t) ~amount =
+  let open Lwt_result_syntax in
+  let* to_sign_op =
+    manager_operation
+      ?force_reveal
+      ?counter
+      ?fee
+      ?gas_limit
+      ?storage_limit
+      ~source:src
+      ctxt
+      (Counter_update {amount})
+  in
+  let+ account = Context.Contract.manager ctxt src in
+  sign account.sk (Context.branch ctxt) to_sign_op

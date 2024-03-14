@@ -1599,7 +1599,14 @@ let apply_manager_operation :
         Zk_rollup_apply.publish ~ctxt_before_op ~ctxt ~zk_rollup ~l2_ops:ops
     | Zk_rollup_update {zk_rollup; update} ->
         Zk_rollup_apply.update ~ctxt_before_op ~ctxt ~zk_rollup ~update
-
+    | Counter_update {amount} ->
+        let*! _, ctxt = Counter.incr_or_init ctxt amount in
+        let consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt in
+        let result =
+          Counter_update_result {consumed_gas}
+        in
+        return (ctxt, result, [])
+        (*  (t * 'kind successful_manager_operation_result * Script_typed_ir.packed_internal_operation list) tzresult Lwt.t *)
 type success_or_failure = Success of context | Failure
 
 let apply_internal_operations ctxt ~payer ~chain_id ops =
@@ -1844,6 +1851,10 @@ let burn_manager_storage_fees :
         ( ctxt,
           storage_limit,
           Zk_rollup_update_result {payload with balance_updates} )
+    | Counter_update_result _ -> return (ctxt, storage_limit, smopr)
+    (* ACtodo: temporary *)
+    (* Is this the problem? *)
+      
 
 (** [burn_internal_storage_fees ctxt smopr storage_limit payer] burns the
     storage fees associated to an internal operation result [smopr].

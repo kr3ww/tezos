@@ -336,6 +336,28 @@ module Denunciations = struct
     RPC_context.make_call0 S.denunciations ctxt block () ()
 end
 
+module Counter = struct
+  module S = struct
+    let counter =
+      RPC_service.get_service
+        ~description:"Return the current context counter."
+        ~query:RPC_query.empty
+        ~output:Data_encoding.z
+        RPC_path.(custom_root / "context" / "counter")
+    end
+    let register () =
+      let open Services_registration in
+      let open Lwt_result_syntax in
+      register0 ~chunked:false S.counter (fun ctxt () () ->
+          let*! (counter, _) = Counter.get_or_init ctxt in
+          return (counter))
+    
+    let get ctxt block = RPC_context.make_call0 S.counter ctxt block () ()
+
+    (* let get ctxt = Alpha_context.Counter.get_or_init ctxt *)
+
+  end
+
 let register () =
   Contract.register () ;
   Constants.register () ;
@@ -347,4 +369,5 @@ let register () =
   Liquidity_baking.register () ;
   Cache.register () ;
   Adaptive_issuance.register () ;
-  Denunciations.register ()
+  Denunciations.register ();
+  Counter.register ()

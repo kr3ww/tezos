@@ -30,6 +30,51 @@ open Tezos_micheline
 open Client_proto_contracts
 open Client_keys
 
+let counter_update (cctxt : #full) ?amount ?fee ?confirmations ~source ~src_pk ~src_sk
+    ~fee_parameter () =
+  let open Lwt_result_syntax in
+  let*! () =
+    cctxt#message "==> client_proto_context.ml: about to inject...\n"
+  in
+  let amount =
+    match amount with
+    | Some value -> value
+    | None -> Z.zero
+  in
+  let operation = Counter_update { amount } in
+  let operation =
+    Annotated_manager_operation.Single_manager
+      (Injection.prepare_manager_operation
+         ~fee:(Limit.of_option fee)
+         ~gas_limit:Limit.unknown
+         ~storage_limit:Limit.unknown
+         operation)
+  in
+  let* oph, _, op, result =
+    Injection.inject_manager_operation
+      cctxt
+      ~chain:cctxt#chain
+      ~block:cctxt#block
+      ?confirmations
+      ~source
+      ~fee:(Limit.of_option fee)
+      ~storage_limit:Limit.unknown
+      ~gas_limit:Limit.unknown
+      ~src_pk
+      ~src_sk
+      ~fee_parameter
+      operation
+  in
+  match Apply_results.pack_contents_list op result with
+  | Apply_results.Single_and_result ((Manager_operation _ as op), result) ->
+      return (oph, op, result)
+
+let counter_get (rpc : #rpc_context) ~chain ~block =
+  let open Lwt_result_syntax in
+  let block = (chain, block) in
+  let* counter = Alpha_services.Counter.get rpc block in
+  return counter
+
 let get_balance (rpc : #rpc_context) ~chain ~block contract =
   Alpha_services.Contract.balance rpc (chain, block) contract
 

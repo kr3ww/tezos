@@ -153,6 +153,11 @@ type _ successful_manager_operation_result =
       paid_storage_size_diff : Z.t;
     }
       -> Kind.zk_rollup_update successful_manager_operation_result
+  | Counter_update_result : {
+      consumed_gas : Gas.Arith.fp;
+    }
+      -> Kind.counter_update successful_manager_operation_result
+
 
 let migration_origination_result_to_successful_manager_operation_result
     ({
@@ -659,6 +664,21 @@ module Manager_result = struct
       ~inj:(fun (balance_updates, consumed_gas, paid_storage_size_diff) ->
         Zk_rollup_update_result
           {balance_updates; consumed_gas; paid_storage_size_diff})
+    
+    let counter_update_case =
+      make
+        ~op_case:Operation.Encoding.Manager_operations.counter_update_case
+        ~encoding:
+          Data_encoding.(
+            obj1 (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero))
+        ~select:(function
+          | Successful_manager_result (Counter_update_result _ as op) -> Some op
+          | _ -> None)
+        ~kind:Kind.Counter_update_manager_kind
+        ~proj:(function
+          | Counter_update_result {consumed_gas} -> consumed_gas)
+        ~inj:(fun consumed_gas -> Counter_update_result {consumed_gas})
+
 
   let sc_rollup_originate_case =
     make
@@ -1052,6 +1072,9 @@ let equal_manager_kind :
   | Kind.Zk_rollup_update_manager_kind, Kind.Zk_rollup_update_manager_kind ->
       Some Eq
   | Kind.Zk_rollup_update_manager_kind, _ -> None
+  | Kind.Counter_update_manager_kind, Kind.Counter_update_manager_kind -> 
+      Some Eq
+  | Kind.Counter_update_manager_kind, _ -> None
 
 module Encoding = struct
   let consensus_result_encoding power_name =
@@ -1860,6 +1883,17 @@ module Encoding = struct
           ->
             Some (op, res)
         | _ -> None)
+
+  let counter_update_case =
+    make_manager_case
+      Operation.Encoding.counter_update_case
+      Manager_result.counter_update_case
+      (function
+        | Contents_and_result
+            ((Manager_operation {operation = Counter_update _; _} as op), res)
+          ->
+            Some (op, res)
+        | _ -> None)
 end
 
 let common_cases =
@@ -1894,6 +1928,7 @@ let common_cases =
     zk_rollup_origination_case;
     zk_rollup_publish_case;
     zk_rollup_update_case;
+    counter_update_case;
   ]
 
 let contents_cases =
@@ -2134,6 +2169,11 @@ let kind_equal :
   | Ballot _, _ -> None
   | Drain_delegate _, Drain_delegate_result _ -> Some Eq
   | Drain_delegate _, _ -> None
+  | ( Manager_operation {operation = Counter_update _; _}, 
+      Manager_operation_result {operation_result = Applied (Counter_update_result _); _}
+    ) ->
+      Some Eq
+  | Manager_operation {operation = Counter_update _; _}, _ -> None
   | Failing_noop _, _ ->
       (* the Failing_noop operation always fails and can't have result *)
       None

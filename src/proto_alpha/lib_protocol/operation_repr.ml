@@ -111,6 +111,10 @@ module Kind = struct
 
   type zk_rollup_update = Zk_rollup_update_kind
 
+  type counter_update = Counter_update_kind
+
+  (* type counter_get ? *)
+
   type 'a manager =
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
@@ -135,6 +139,7 @@ module Kind = struct
     | Zk_rollup_origination_manager_kind : zk_rollup_origination manager
     | Zk_rollup_publish_manager_kind : zk_rollup_publish manager
     | Zk_rollup_update_manager_kind : zk_rollup_update manager
+    | Counter_update_manager_kind : counter_update manager
 end
 
 type 'a consensus_operation_type =
@@ -411,6 +416,11 @@ and _ manager_operation =
       update : Zk_rollup_update_repr.t;
     }
       -> Kind.zk_rollup_update manager_operation
+  | Counter_update : {
+      amount : Z.t 
+    }
+      -> Kind.counter_update manager_operation
+
 
 let manager_kind : type kind. kind manager_operation -> kind Kind.manager =
   function
@@ -436,6 +446,7 @@ let manager_kind : type kind. kind manager_operation -> kind Kind.manager =
   | Zk_rollup_origination _ -> Kind.Zk_rollup_origination_manager_kind
   | Zk_rollup_publish _ -> Kind.Zk_rollup_publish_manager_kind
   | Zk_rollup_update _ -> Kind.Zk_rollup_update_manager_kind
+  | Counter_update _ -> Kind.Counter_update_manager_kind
 
 type packed_manager_operation =
   | Manager : 'kind manager_operation -> packed_manager_operation
@@ -547,6 +558,8 @@ let sc_rollup_execute_outbox_message_tag = sc_rollup_operation_tag_offset + 6
 let sc_rollup_operation_recover_bond_tag = sc_rollup_operation_tag_offset + 7
 
 let dal_offset = 230
+
+let counter_operation_update_tag = 231
 
 let dal_publish_slot_header_tag = dal_offset + 0
 
@@ -833,6 +846,24 @@ module Encoding = struct
             (fun (zk_rollup, update) -> Zk_rollup_update {zk_rollup; update});
         }
 
+    let counter_update_case =
+      MCase
+        {
+          tag = counter_operation_update_tag;
+          name = "counter_update";
+          encoding =
+            obj1
+              (req "amount" Data_encoding.z);
+          select =
+            ( function
+            | Manager (Counter_update _ as op) -> Some op | _ -> None);
+          proj =
+          ( function
+          | Counter_update {amount} -> (amount));
+          inj = 
+            (fun (amount) -> Counter_update {amount});
+        }
+    
     let sc_rollup_originate_case =
       MCase
         {
@@ -1681,6 +1712,12 @@ module Encoding = struct
     make_manager_case
       zk_rollup_operation_update_tag
       Manager_operations.zk_rollup_update_case
+  
+  let counter_update_case = 
+    make_manager_case
+      counter_operation_update_tag
+      Manager_operations.counter_update_case
+
 
   type packed_case = PCase : 'b case -> packed_case
 
@@ -1716,6 +1753,7 @@ module Encoding = struct
       PCase zk_rollup_origination_case;
       PCase zk_rollup_publish_case;
       PCase zk_rollup_update_case;
+      PCase counter_update_case;
     ]
 
   let contents_cases =
@@ -2195,6 +2233,8 @@ let equal_manager_operation_kind :
   | Zk_rollup_publish _, _ -> None
   | Zk_rollup_update _, Zk_rollup_update _ -> Some Eq
   | Zk_rollup_update _, _ -> None
+  | Counter_update _, Counter_update _ -> Some Eq
+  | Counter_update _, _ -> None
 
 let equal_contents_kind : type a b. a contents -> b contents -> (a, b) eq option
     =

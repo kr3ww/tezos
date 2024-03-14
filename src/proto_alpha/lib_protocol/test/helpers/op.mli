@@ -652,3 +652,15 @@ val zk_rollup_update :
   zk_rollup:Zk_rollup.t ->
   update:Zk_rollup.Update.t ->
   Operation.packed tzresult Lwt.t
+
+val counter_update :
+  ?force_reveal:bool ->
+  ?counter:Manager_counter.t ->
+  ?fee:Tez.t ->
+  ?gas_limit:gas_limit ->
+  ?storage_limit:Z.t ->
+  Context.t ->
+  Contract.t ->
+  amount:Z.t ->
+  Operation.packed tzresult Lwt.t
+  

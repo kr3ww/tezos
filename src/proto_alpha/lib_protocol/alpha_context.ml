@@ -183,6 +183,8 @@ module Zk_rollup = struct
   include Zk_rollup_storage
 end
 
+module Counter = Counter_storage
+
 module Entrypoint = Entrypoint_repr
 module Manager_counter = Manager_counter_repr
 include Operation_repr

@@ -4408,6 +4408,8 @@ module Kind : sig
 
   type zk_rollup_update = Zk_rollup_update_kind
 
+  type counter_update = Counter_update_kind
+
   type 'a manager =
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
@@ -4432,6 +4434,7 @@ module Kind : sig
     | Zk_rollup_origination_manager_kind : zk_rollup_origination manager
     | Zk_rollup_publish_manager_kind : zk_rollup_publish manager
     | Zk_rollup_update_manager_kind : zk_rollup_update manager
+    | Counter_update_manager_kind : counter_update manager
 end
 
 (** All the definitions below are re-exported from {!Operation_repr}. *)
@@ -4641,6 +4644,10 @@ and _ manager_operation =
       update : Zk_rollup.Update.t;
     }
       -> Kind.zk_rollup_update manager_operation
+  | Counter_update : {
+      amount : Z.t;
+    }
+      -> Kind.counter_update manager_operation
 
 type packed_manager_operation =
   | Manager : 'kind manager_operation -> packed_manager_operation
@@ -4847,6 +4854,8 @@ module Operation : sig
 
     val zk_rollup_update_case : Kind.zk_rollup_update Kind.manager case
 
+    val counter_update_case : Kind.counter_update Kind.manager case
+
     module Manager_operations : sig
       type 'b case =
         | MCase : {
@@ -4903,6 +4912,8 @@ module Operation : sig
       val zk_rollup_publish_case : Kind.zk_rollup_publish case
 
       val zk_rollup_update_case : Kind.zk_rollup_update case
+
+      val counter_update_case : Kind.counter_update case
     end
   end
 
@@ -4944,6 +4955,13 @@ module Stake_distribution : sig
       Cycle.t ->
       (Signature.public_key_hash * Stake_repr.t) list tzresult Lwt.t
   end
+end
+
+module Counter : sig
+  val incr_or_init :
+    context -> Z.t -> (Z.t * context) Lwt.t
+  val get_or_init :
+    context -> (Z.t * context) Lwt.t
 end
 
 (** This module re-exports definitions from {!Commitment_repr} and,
