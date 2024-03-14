@@ -1,0 +1,20 @@
+[workspace]
+
+[package]
+name = "rust-third-party"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+# Dummy target to keep Cargo happy
+[[bin]]
+name = "fake"
+path = "/dev/null"
+
+[dependencies]
+goblin = "0.7.1"
+derive_more = "0.99.17"
+
+[dependencies.rvemu]
+git = "https://github.com/vapourismo/rvemu.git"
+branch = "pub-translate"
