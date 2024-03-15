@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "c9588adab2d58910f62760c464325a7e6231c281",
-  "head": "ed001c8bb1724e9edca99b542fc15cee3385bbd0",
-  "applied": [],
+  "prev": "f7e51aff1eaefd1159acb52f9f6a6c3f3139ad65",
+  "head": "e984499b228d26e05f0d04f3afa43252752b7c0f",
+  "applied": [
+    "eth-point-one-gwei-fee"
+  ],
   "unapplied": [
     "eth-delayed-da",
     "eth-simul-gas-limit",
@@ -78,6 +80,9 @@
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
+    },
+    "eth-point-one-gwei-fee": {
+      "oid": "e984499b228d26e05f0d04f3afa43252752b7c0f"
     },
     "eth-simul-gas-limit": {
       "oid": "1ba192ab6bbfd181b6c6c4f1a80e5d0ae749d2d9"
