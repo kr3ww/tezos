@@ -42,3 +42,5 @@ val nonce : Ethereum_types.Address.t -> Ethereum_types.quantity tzresult Lwt.t
     transactions is empty and [force] is set to [false]. *)
 val produce_block :
   force:bool -> timestamp:Time.Protocol.t -> int tzresult Lwt.t
+
+val get_tx_pool_content : Ethereum_types.txpool tzresult Lwt.t

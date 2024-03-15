@@ -6,6 +6,7 @@
 (*****************************************************************************)
 
 module Pool = struct
+  open Ethereum_types
   module Pkey_map = Map.Make (Ethereum_types.Address)
   module Nonce_map = Map.Make (Z)
 
@@ -28,6 +29,42 @@ module Pool = struct
       global_index = Int64.zero;
       delayed_transactions = [];
     }
+
+  let parse_tx _ =
+    let empty_hex : hex = Hex "" in
+    let empty_quantity = Qty Z.zero in
+    let empty_hash = Hash empty_hex in
+    let empty_address = Address empty_hex in
+    {
+      blockHash = Block_hash empty_hex;
+      blockNumber = empty_quantity;
+      from = empty_address;
+      gas = empty_quantity;
+      gasPrice = empty_quantity;
+      hash = empty_hash;
+      input = empty_hash;
+      nonce = empty_quantity;
+      to_ = Some empty_address;
+      transactionIndex = empty_quantity;
+      value = empty_quantity;
+      v = empty_quantity;
+      r = empty_hash;
+      s = empty_hash;
+    }
+
+  let get_pool {transactions; global_index = _; delayed_transactions = _} =
+    Pkey_map.fold
+      (fun address nonce_map acc_address_map ->
+        let map =
+          Nonce_map.fold
+            (fun k tx acc_map ->
+              Ethereum_types.NonceMap.add k (parse_tx tx) acc_map)
+            nonce_map
+            Ethereum_types.NonceMap.empty
+        in
+        AddressMap.add address map acc_address_map)
+      transactions
+      AddressMap.empty
 
   (** Add a transaction to the pool.*)
   let add t pkey base_fee raw_tx =
@@ -544,3 +581,10 @@ let produce_block ~force ~timestamp =
     worker
     (Request.Inject_transactions (force, timestamp))
   |> handle_request_error
+
+let get_tx_pool_content =
+  let open Lwt_result_syntax in
+  let*? w = Lazy.force worker in
+  let Types.{rollup_node = (module Rollup_node); pool; _} = Worker.state w in
+  let queued = Pool.get_pool pool in
+  return Ethereum_types.{pending = AddressMap.empty; queued}
