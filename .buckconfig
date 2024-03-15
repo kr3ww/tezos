@@ -1,7 +1,7 @@
 [repositories]
 root = .
-prelude = prelude
-toolchains = toolchains
+prelude = buck-src/prelude
+toolchains = buck-src/toolchains
 none = none
 
 [repository_aliases]
