@@ -307,7 +307,7 @@ mod tests {
             da_fee in any::<u64>().prop_map(U256::from),
             data in any::<Vec<u8>>(),
             execution_gas_used in (1_u64..).prop_map(U256::from),
-            (max_fee_per_gas, base_fee_per_gas) in [1_u64.., 1_u64..]
+            (base_fee_per_gas, max_fee_per_gas) in [1_u64.., 1_u64..]
                 .prop_map(|mut prices| {prices.sort(); prices} )
                 .prop_map(|[a, b]| (a.into(), b.into())),
         ) {
