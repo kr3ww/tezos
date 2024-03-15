@@ -1079,7 +1079,7 @@ mod tests {
 
         assert!(result.is_ok());
         assert_eq!(
-            SimulationResult::Err(String::from(super::MAX_GAS_FEE_TOO_LOW)),
+            SimulationResult::Err(String::from(super::GAS_LIMIT_TOO_LOW)),
             result.unwrap()
         );
     }
