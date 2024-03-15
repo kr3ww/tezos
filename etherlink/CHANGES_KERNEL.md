@@ -4,6 +4,8 @@
 
 ### Features
 
+- Raise minimum gas price to **1 gwei**. (!12514)
+
 ### Bug fixes
 
 - Fix `eth_getTransactionBy*`: report the gas & gasPrice as set by the sender. (!12419)
