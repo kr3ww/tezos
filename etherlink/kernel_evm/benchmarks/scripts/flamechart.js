@@ -17,6 +17,15 @@ const commander = require('commander');
 const { FixedNumber } = require('ethers');
 const { exec } = require('node:child_process');
 
+function parse_mode(mode, _) {
+    if (mode != "sequencer" && mode != "proxy" && mode != "delayed") {
+        console.error("Mode can be either `proxy` or `sequencer` or  `delayed`");
+        exit(2)
+    } else {
+        return mode
+    }
+}
+
 commander
     .version('1.0.0', '-v, --version')
     .usage('[OPTIONS] file')
@@ -29,6 +38,8 @@ commander
     .option('--keep-temp', "Keep temporary files", false)
     .option("--debugger <path>", "debugger binary")
     .option('--kernel-dir <path>', 'directory containing kernel and preimage dir', ".")
+    .option('--mode <mode>', 'Kernel mode: `proxy` or `sequencer`', parse_mode)
+    .option('--multi-blueprint', 'Send each transaction in a separate blueprint', false)
     .addHelpText('after', '\nRequires installation of https://github.com/brendangregg/FlameGraph')
     .parse(process.argv);
 
@@ -40,12 +51,17 @@ if (commander.opts().tezosDir) {
     process.env['TEZOS_DIR'] = commander.opts().tezosDir // setup env variable, used by subprocess
 }
 
-const RUN_DEBUGGER_COMMAND = commander.opts().debugger ? commander.opts().debugger : external.bin('./octez-smart-rollup-wasm-debugger')
-console.log(`Debugger: ${RUN_DEBUGGER_COMMAND}`)
 
+let MULTI_BLUEPRINT = commander.opts().multiBlueprint;
+let MODE = commander.opts().mode || "proxy";
 const KERNEL_DIR = commander.opts().kernelDir
-const EVM_INSTALLER_KERNEL_PATH = external.resource(path.format({ dir: KERNEL_DIR, name: 'evm_unstripped_installer.wasm' }))
-const PREIMAGE_DIR = external.resource(path.format({ dir: KERNEL_DIR, name: '_evm_unstripped_installer_preimages' }))
+const RUN_DEBUGGER_COMMAND = commander.opts().debugger ? commander.opts().debugger : external.bin('./octez-smart-rollup-wasm-debugger');
+const EVM_INSTALLER_KERNEL_PATH = external.resource(path.format({ dir: KERNEL_DIR, name: 'evm_benchmark_kernel.wasm' }));
+console.log(`Kernel: ${EVM_INSTALLER_KERNEL_PATH}`);
+const EVM_BENCHMARK_CONFIG_PATH = external.resource('etherlink/config/benchmarking.yaml');
+const EVM_BENCHMARK_SEQUENCER_CONFIG_PATH = external.resource('etherlink/config/benchmarking_sequencer.yaml');
+// This key corresponds to bootstrap1 in `src/tezt/lib_tezos/account.ml`
+const SEQUENCER_KEY = "unencrypted:edsk3gUfUPyBSfrS9CCgmCiQsTCHGkviBDusMxDJstFtojtc1zcpsh";
 
 const INBOX_DIR = path.resolve(commander.opts().inboxDirectory)
 const BUILD_INBOX = commander.opts().bench
@@ -53,7 +69,9 @@ let inbox = ""
 let filename = commander.args[0]
 if (BUILD_INBOX) {
     console.log(`Building inbox from script: ${filename}`)
-    inbox = build_inbox(INBOX_DIR, filename)
+    let extra = MODE == 'sequencer' ? `--sequencer ${SEQUENCER_KEY}` : "";
+    extra += MULTI_BLUEPRINT ? ` --multi-blueprint` : ``;
+    inbox = build_inbox(INBOX_DIR, filename, extra)
 } else {
     inbox = filename
 }
@@ -77,11 +95,13 @@ function run_profiler(file) {
 
         let profiler_output_path = "";
 
-        const args = ["--kernel", EVM_INSTALLER_KERNEL_PATH, "--inputs", file, "--preimage-dir", PREIMAGE_DIR]
+        let config =
+            MODE == "proxy" ?
+                EVM_BENCHMARK_CONFIG_PATH :
+                EVM_BENCHMARK_SEQUENCER_CONFIG_PATH;
+        const args = ["--kernel", EVM_INSTALLER_KERNEL_PATH, "--inputs", file, "--flamecharts-dir", FLAMECHART_DIR, "--installer-config", config];
         const childProcess = spawn(RUN_DEBUGGER_COMMAND, args)
 
-        childProcess.stdin.write("load inputs\n") // step over upgrade
-        childProcess.stdin.write("step kernel_run\n")
         if (SKIPS > 0) console.log(`Skipping profiling of ${SKIPS} level`)
         for (let index = 0; index < SKIPS; index++) childProcess.stdin.write("step inbox\n")
         childProcess.stdin.write("profile\n")

@@ -14,10 +14,10 @@ function inbox_name(inbox_dir, benchmark_script) {
     return path.format({ dir: inbox_dir, name: `${name}_${timestamp()}`, ext: ".json" })
 }
 
-function build_benchmark_scenario(inbox, benchmark_script) {
+function build_benchmark_scenario(inbox, benchmark_script, extra = '') {
     try {
         let inbox_filename = inbox_name(inbox, benchmark_script)
-        execSync(`node ${benchmark_script} > ${inbox_filename}`,
+        execSync(`node ${benchmark_script} ${extra} > ${inbox_filename}`,
             { env: { ...process.env } })
         return inbox_filename
     } catch (error) {
@@ -27,9 +27,9 @@ function build_benchmark_scenario(inbox, benchmark_script) {
 }
 
 
-function build_inbox(inbox_dir, script) {
+function build_inbox(inbox_dir, script, extra = '') {
     mkdirSync(inbox_dir, { recursive: true })
-    return build_benchmark_scenario(inbox_dir, script)
+    return build_benchmark_scenario(inbox_dir, script, extra)
 }
 
 module.exports = { build_inbox }
