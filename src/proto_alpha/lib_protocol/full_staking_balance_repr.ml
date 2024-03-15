@@ -26,16 +26,16 @@ type t = {
   staked_frozen : Tez_repr.t;
   delegated : Tez_repr.t;
   min_delegated_in_cycle : Tez_repr.t;
-  cycle_of_min_delegated : Cycle_repr.t;
+  anchor_of_min_delegated : anchor option;
 }
 
-let init ~own_frozen ~staked_frozen ~delegated ~current_cycle =
+let init ~own_frozen ~staked_frozen ~delegated ~anchor =
   {
     own_frozen;
     staked_frozen;
     delegated;
     min_delegated_in_cycle = delegated;
-    cycle_of_min_delegated = current_cycle;
+    anchor_of_min_delegated = anchor;
   }
 
 let encoding =
@@ -48,7 +48,7 @@ let encoding =
   let added_in_p =
     obj2
       (req "min_delegated_in_cycle" Tez_repr.encoding)
-      (req "cycle_of_min_delegated" Cycle_repr.encoding)
+      (opt "anchor_of_min_delegated" anchor_encoding)
   in
   conv
     (fun {
@@ -56,28 +56,28 @@ let encoding =
            staked_frozen;
            delegated;
            min_delegated_in_cycle;
-           cycle_of_min_delegated;
+           anchor_of_min_delegated;
          } ->
       ( own_frozen,
         staked_frozen,
         delegated,
-        Some (min_delegated_in_cycle, cycle_of_min_delegated) ))
+        Some (min_delegated_in_cycle, anchor_of_min_delegated) ))
     (fun (own_frozen, staked_frozen, delegated, added_in_p_opt) ->
-      let min_delegated_in_cycle, cycle_of_min_delegated =
-        added_in_p_opt |> Option.value ~default:(delegated, Cycle_repr.root)
+      let min_delegated_in_cycle, anchor_of_min_delegated =
+        added_in_p_opt |> Option.value ~default:(delegated, None)
       in
       {
         own_frozen;
         staked_frozen;
         delegated;
         min_delegated_in_cycle;
-        cycle_of_min_delegated;
+        anchor_of_min_delegated;
       })
     (obj4
        (req "own_frozen" Tez_repr.encoding)
        (req "staked_frozen" Tez_repr.encoding)
        (req "delegated" Tez_repr.encoding)
-       (varopt "min_delegated_in_cycle_and_cycle" added_in_p))
+       (varopt "min_delegated_in_cycle_and_anchor" added_in_p))
 
 let voting_weight
     {
@@ -85,7 +85,7 @@ let voting_weight
       staked_frozen;
       delegated;
       min_delegated_in_cycle = _;
-      cycle_of_min_delegated = _;
+      anchor_of_min_delegated = _;
     } =
   let open Result_syntax in
   let* frozen = Tez_repr.(own_frozen +? staked_frozen) in
@@ -98,7 +98,7 @@ let apply_slashing ~percentage
       staked_frozen;
       delegated;
       min_delegated_in_cycle;
-      cycle_of_min_delegated;
+      anchor_of_min_delegated;
     } =
   let remaining_percentage = Percentage.neg percentage in
   let own_frozen =
@@ -112,7 +112,7 @@ let apply_slashing ~percentage
     staked_frozen;
     delegated;
     min_delegated_in_cycle;
-    cycle_of_min_delegated;
+    anchor_of_min_delegated;
   }
 
 let own_frozen
@@ -121,7 +121,7 @@ let own_frozen
       staked_frozen = _;
       delegated = _;
       min_delegated_in_cycle = _;
-      cycle_of_min_delegated = _;
+      anchor_of_min_delegated = _;
     } =
   own_frozen
 
@@ -131,7 +131,7 @@ let staked_frozen
       staked_frozen;
       delegated = _;
       min_delegated_in_cycle = _;
-      cycle_of_min_delegated = _;
+      anchor_of_min_delegated = _;
     } =
   staked_frozen
 
@@ -141,7 +141,7 @@ let total_frozen
       staked_frozen;
       delegated = _;
       min_delegated_in_cycle = _;
-      cycle_of_min_delegated = _;
+      anchor_of_min_delegated = _;
     } =
   Tez_repr.(own_frozen +? staked_frozen)
 
@@ -151,13 +151,13 @@ let current_delegated
       staked_frozen = _;
       delegated;
       min_delegated_in_cycle = _;
-      cycle_of_min_delegated = _;
+      anchor_of_min_delegated = _;
     } =
   delegated
 
 (* The minimum over the cycle is either:
      - the current delegated value if it didn't change during the cycle, i.e.
-       [cycle_of_min_delegated] is not the current cycle;
+       [anchor_of_min_delegated] is not the current cycle;
      - or the stored [min_delegated_in_cycle] otherwise.
 *)
 let min_delegated_in_cycle ~current_cycle
@@ -166,8 +166,9 @@ let min_delegated_in_cycle ~current_cycle
       staked_frozen = _;
       delegated;
       min_delegated_in_cycle;
-      cycle_of_min_delegated;
+      anchor_of_min_delegated;
     } =
+  let cycle_of_min_delegated = cycle_of_anchor anchor_of_min_delegated in
   if Cycle_repr.(cycle_of_min_delegated < current_cycle) then delegated
   else (
     assert (Cycle_repr.(cycle_of_min_delegated = current_cycle)) ;
@@ -179,7 +180,7 @@ let current_total
       staked_frozen;
       delegated;
       min_delegated_in_cycle = _;
-      cycle_of_min_delegated = _;
+      anchor_of_min_delegated = _;
     } =
   let open Result_syntax in
   let* total_frozen = Tez_repr.(own_frozen +? staked_frozen) in
@@ -191,7 +192,7 @@ let own_ratio
       staked_frozen;
       delegated = _;
       min_delegated_in_cycle = _;
-      cycle_of_min_delegated = _;
+      anchor_of_min_delegated = _;
     } =
   if Tez_repr.(staked_frozen = zero) then (1L, 1L)
   else if Tez_repr.(own_frozen = zero) then (0L, 1L)
@@ -217,21 +218,22 @@ let has_minimal_stake_to_be_considered ~minimal_stake full_staking_balance =
       (* If the total overflows, we are definitely over the minimal stake. *)
   | Ok staking_balance -> Tez_repr.(staking_balance >= minimal_stake)
 
-let remove_delegated ~current_cycle ~amount
+let remove_delegated ~anchor ~amount
     {
       own_frozen;
       staked_frozen;
       delegated;
       min_delegated_in_cycle;
-      cycle_of_min_delegated;
+      anchor_of_min_delegated;
     } =
   let open Result_syntax in
   let+ delegated = Tez_repr.(delegated -? amount) in
+  let cycle_of_min_delegated = cycle_of_anchor anchor_of_min_delegated in
   let min_delegated_in_cycle =
-    if Cycle_repr.(cycle_of_min_delegated < current_cycle) then
+    if Cycle_repr.(cycle_of_min_delegated < anchor.cycle) then
       (* after decrease *) delegated
     else (
-      assert (Cycle_repr.(cycle_of_min_delegated = current_cycle)) ;
+      assert (Cycle_repr.(cycle_of_min_delegated = anchor.cycle)) ;
       Tez_repr.min delegated min_delegated_in_cycle)
   in
   {
@@ -239,7 +241,7 @@ let remove_delegated ~current_cycle ~amount
     staked_frozen;
     delegated;
     min_delegated_in_cycle;
-    cycle_of_min_delegated = current_cycle;
+    anchor_of_min_delegated = Some anchor;
   }
 
 let remove_own_frozen ~amount
@@ -248,7 +250,7 @@ let remove_own_frozen ~amount
       staked_frozen;
       delegated;
       min_delegated_in_cycle;
-      cycle_of_min_delegated;
+      anchor_of_min_delegated;
     } =
   let open Result_syntax in
   let+ own_frozen = Tez_repr.(own_frozen -? amount) in
@@ -257,7 +259,7 @@ let remove_own_frozen ~amount
     staked_frozen;
     delegated;
     min_delegated_in_cycle;
-    cycle_of_min_delegated;
+    anchor_of_min_delegated;
   }
 
 let remove_staked_frozen ~amount
@@ -266,7 +268,7 @@ let remove_staked_frozen ~amount
       staked_frozen;
       delegated;
       min_delegated_in_cycle;
-      cycle_of_min_delegated;
+      anchor_of_min_delegated;
     } =
   let open Result_syntax in
   let+ staked_frozen = Tez_repr.(staked_frozen -? amount) in
@@ -275,23 +277,24 @@ let remove_staked_frozen ~amount
     staked_frozen;
     delegated;
     min_delegated_in_cycle;
-    cycle_of_min_delegated;
+    anchor_of_min_delegated;
   }
 
-let add_delegated ~current_cycle ~amount
+let add_delegated ~anchor ~amount
     {
       own_frozen;
       staked_frozen;
       delegated;
       min_delegated_in_cycle;
-      cycle_of_min_delegated;
+      anchor_of_min_delegated;
     } =
   let open Result_syntax in
   let min_delegated_in_cycle =
-    if Cycle_repr.(cycle_of_min_delegated < current_cycle) then
+    let cycle_of_min_delegated = cycle_of_anchor anchor_of_min_delegated in
+    if Cycle_repr.(cycle_of_min_delegated < anchor.cycle) then
       (* before increase *) delegated
     else (
-      assert (Cycle_repr.(cycle_of_min_delegated = current_cycle)) ;
+      assert (Cycle_repr.(cycle_of_min_delegated = anchor.cycle)) ;
       min_delegated_in_cycle)
   in
   let+ delegated = Tez_repr.(delegated +? amount) in
@@ -300,7 +303,7 @@ let add_delegated ~current_cycle ~amount
     staked_frozen;
     delegated;
     min_delegated_in_cycle;
-    cycle_of_min_delegated = current_cycle;
+    anchor_of_min_delegated = Some anchor;
   }
 
 let add_own_frozen ~amount
@@ -309,7 +312,7 @@ let add_own_frozen ~amount
       staked_frozen;
       delegated;
       min_delegated_in_cycle;
-      cycle_of_min_delegated;
+      anchor_of_min_delegated;
     } =
   let open Result_syntax in
   let+ own_frozen = Tez_repr.(own_frozen +? amount) in
@@ -318,7 +321,7 @@ let add_own_frozen ~amount
     staked_frozen;
     delegated;
     min_delegated_in_cycle;
-    cycle_of_min_delegated;
+    anchor_of_min_delegated;
   }
 
 let add_staked_frozen ~amount
@@ -327,7 +330,7 @@ let add_staked_frozen ~amount
       staked_frozen;
       delegated;
       min_delegated_in_cycle;
-      cycle_of_min_delegated;
+      anchor_of_min_delegated;
     } =
   let open Result_syntax in
   let+ staked_frozen = Tez_repr.(staked_frozen +? amount) in
@@ -336,7 +339,7 @@ let add_staked_frozen ~amount
     staked_frozen;
     delegated;
     min_delegated_in_cycle;
-    cycle_of_min_delegated;
+    anchor_of_min_delegated;
   }
 
 module Internal_for_tests = struct
@@ -346,17 +349,17 @@ module Internal_for_tests = struct
         staked_frozen = _;
         delegated = _;
         min_delegated_in_cycle;
-        cycle_of_min_delegated = _;
+        anchor_of_min_delegated = _;
       } =
     min_delegated_in_cycle
 
-  let cycle_of_min_delegated
+  let anchor_of_min_delegated
       {
         own_frozen = _;
         staked_frozen = _;
         delegated = _;
         min_delegated_in_cycle = _;
-        cycle_of_min_delegated;
+        anchor_of_min_delegated;
       } =
-    cycle_of_min_delegated
+    anchor_of_min_delegated
 end
