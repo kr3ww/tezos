@@ -7,6 +7,7 @@
 //! We use subset of the ethereum RPCs needed for firehose to operate.
 
 use anyhow::Result;
+use ethers::core::rand::Rng;
 use ethers::core::types::TransactionRequest;
 use ethers::prelude::*;
 use ethers::providers::{Http, Middleware, Provider};
@@ -80,7 +81,9 @@ impl Client {
     }
 
     pub async fn controller_xtz_transfer(&self, to: H160, amount: U256) -> Result<()> {
-        let receipt = self.transfer_xtz(&self.controller, to, amount).await?;
+        let receipt = self
+            .transfer_xtz(&self.controller, to, amount, false)
+            .await?;
         println!(
             "{to} funded with {amount} | hash: {:?}",
             receipt.transaction_hash
@@ -93,8 +96,10 @@ impl Client {
         from_wallet: &LocalWallet,
         to: H160,
         amount: U256,
+        random_nonce: bool,
     ) -> Result<TransactionReceipt> {
-        self.send(from_wallet, Some(to), Some(amount), None).await
+        self.send(from_wallet, Some(to), Some(amount), None, random_nonce)
+            .await
     }
 
     pub async fn transfer_all_xtz(
@@ -150,10 +155,16 @@ impl Client {
         to: Option<H160>,
         value: Option<U256>,
         data: Option<Bytes>,
+        random_nonce: bool,
     ) -> Result<TransactionReceipt> {
         let from = from_wallet.address();
 
-        let (gas_price, nonce) = try_join!(self.gas_price(), self.nonce(from))?;
+        let (gas_price, mut nonce) = try_join!(self.gas_price(), self.nonce(from))?;
+
+        nonce = match random_nonce {
+            true => U256::from(rand::thread_rng().gen::<u64>()),
+            false => nonce,
+        };
 
         let mut tx: TypedTransaction = TransactionRequest::new()
             .from(from)

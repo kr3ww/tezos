@@ -88,7 +88,7 @@ impl<'a> Setup<'a> {
     /// aiming to match the requested tps.
     ///
     /// Each transfer is only 1 wei, by default.
-    pub async fn xtz_transfers(&self) -> Result<()> {
+    pub async fn xtz_transfers(&self, random_nonce: bool) -> Result<()> {
         println!(
             "[SCENARIO] xtz transfers with {} workers",
             self.workers.len()
@@ -114,7 +114,7 @@ impl<'a> Setup<'a> {
                 let task = Box::pin(async move {
                     let receipt = self
                         .client
-                        .transfer_xtz(&$worker, to, U256::one())
+                        .transfer_xtz(&$worker, to, U256::one(), random_nonce)
                         .await
                         .map_err(|_| $worker.clone())?;
                     Ok((receipt, $worker))
@@ -253,7 +253,13 @@ impl<'a> Setup<'a> {
 
         let receipt = self
             .client
-            .send(&self.client.controller, None, None, deploy.data().cloned())
+            .send(
+                &self.client.controller,
+                None,
+                None,
+                deploy.data().cloned(),
+                false,
+            )
             .await?;
 
         let address = receipt
@@ -296,7 +302,7 @@ impl<'a> Setup<'a> {
 
         let receipt = self
             .client
-            .send(&account, Some(contract_address), None, data)
+            .send(&account, Some(contract_address), None, data, false)
             .await?;
 
         let balance = self.balance_erc20(account.address()).await?;
@@ -306,6 +312,77 @@ impl<'a> Setup<'a> {
             account.address(),
             receipt.transaction_hash
         );
+
+        Ok(())
+    }
+
+    /// Send transaction with a large payload of size 100MB,
+    pub async fn send_large_payload(&self, random_nonce: bool) -> Result<()> {
+        println!(
+            "[SCENARIO] Sending large payload with {} workers",
+            self.workers.len()
+        );
+
+        let to = self.client.controller_address();
+
+        let mut tasks = FuturesUnordered::<
+            Pin<
+                Box<
+                    dyn Future<
+                        Output = std::result::Result<
+                            (TransactionReceipt, LocalWallet),
+                            LocalWallet,
+                        >,
+                    >,
+                >,
+            >,
+        >::new();
+
+        macro_rules! queue_transfer {
+            ($worker:ident) => {
+                let size = 100_000_000;
+                let mut vec: Vec<u8> = Vec::with_capacity(size);
+                vec.resize(size, 1);
+                let payload = Some(Bytes::from(vec));
+                let task = Box::pin(async move {
+                    let receipt = self
+                        .client
+                        .send(&$worker, Some(to), Some(U256::one()), payload, random_nonce)
+                        .await
+                        .map_err(|_| $worker.clone())?;
+                    Ok((receipt, $worker))
+                });
+                tasks.push(task);
+            };
+        }
+
+        for (_, worker) in self.workers.iter().cloned() {
+            queue_transfer!(worker);
+        }
+
+        let mut total_failed = 0;
+        let mut total_transfers = 0 as f32;
+        let start_time = Instant::now();
+        let mut gas_price = None;
+
+        while let Some(result) = tasks.next().await {
+            let worker = match result {
+                Ok((receipt, worker)) => {
+                    gas_price = receipt.effective_gas_price;
+                    worker
+                }
+                Err(worker) => {
+                    total_failed += 1;
+                    worker
+                }
+            };
+            total_transfers += 1.0;
+            let tps = total_transfers / Instant::now().duration_since(start_time).as_secs_f32();
+
+            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} succeeded | gas_price: {gas_price:?}\t\t\t");
+
+            queue_transfer!(worker);
+        }
 
         Ok(())
     }
@@ -327,7 +404,7 @@ impl<'a> Setup<'a> {
 
         let receipt = self
             .client
-            .send(&account, Some(contract_address), None, data)
+            .send(&account, Some(contract_address), None, data, false)
             .await?;
 
         Ok(receipt)

@@ -20,7 +20,7 @@ use client::Client;
 use config::Config;
 use scenario::Setup;
 
-const ONE_XTZ_IN_WEI: u64 = 10_u64.pow(18);
+const FUND_AMOUNT: u64 = 10_u64.pow(10);
 
 #[derive(Debug, Parser)]
 #[command(long_about = "CLI-tool for stress-testing etherlink")]
@@ -75,6 +75,9 @@ enum TransferKind {
 enum FloodType {
     Xtz,
     Erc20,
+    RandomNonce,
+    LargePayloadCorrectNonce,
+    LargePayloadRandomNonce,
 }
 
 impl TryInto<Units> for TransferKind {
@@ -148,8 +151,50 @@ async fn main() -> Result<()> {
             let client = Client::new(&config).await?;
             let setup = Setup::new(&config, &client, workers)?;
 
-            setup.fund_workers_xtz(ONE_XTZ_IN_WEI.into()).await?;
-            setup.xtz_transfers().await?;
+            setup.fund_workers_xtz(FUND_AMOUNT.into()).await?;
+            setup.xtz_transfers(false).await?;
+        }
+        Commands::Flood {
+            workers,
+            kind: FloodType::RandomNonce,
+        } => {
+            let mut config = Config::load(&config_path).await?;
+            config.generate_workers(workers);
+            config.save(&config_path).await?;
+
+            let client = Client::new(&config).await?;
+            let setup = Setup::new(&config, &client, workers)?;
+
+            setup.fund_workers_xtz(FUND_AMOUNT.into()).await?;
+            setup.xtz_transfers(true).await?;
+        }
+        Commands::Flood {
+            workers,
+            kind: FloodType::LargePayloadCorrectNonce,
+        } => {
+            let mut config = Config::load(&config_path).await?;
+            config.generate_workers(workers);
+            config.save(&config_path).await?;
+
+            let client = Client::new(&config).await?;
+            let setup = Setup::new(&config, &client, workers)?;
+
+            setup.fund_workers_xtz(FUND_AMOUNT.into()).await?;
+            setup.send_large_payload(false).await?;
+        }
+        Commands::Flood {
+            workers,
+            kind: FloodType::LargePayloadRandomNonce,
+        } => {
+            let mut config = Config::load(&config_path).await?;
+            config.generate_workers(workers);
+            config.save(&config_path).await?;
+
+            let client = Client::new(&config).await?;
+            let setup = Setup::new(&config, &client, workers)?;
+
+            setup.fund_workers_xtz(FUND_AMOUNT.into()).await?;
+            setup.send_large_payload(true).await?;
         }
         Commands::Flood {
             workers,
@@ -168,10 +213,10 @@ async fn main() -> Result<()> {
             let setup = Setup::new(&config, &client, workers)?;
 
             // Have to fund workers with xtz
-            setup.fund_workers_xtz(ONE_XTZ_IN_WEI.into()).await?;
+            setup.fund_workers_xtz(FUND_AMOUNT.into()).await?;
 
             // Now need to mint ERC20 for all workers
-            setup.fund_workers_erc20(ONE_XTZ_IN_WEI.into()).await?;
+            setup.fund_workers_erc20(FUND_AMOUNT.into()).await?;
 
             setup.erc20_transfers().await?;
         }
