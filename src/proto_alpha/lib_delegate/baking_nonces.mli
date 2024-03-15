@@ -42,7 +42,7 @@ type nonces
 val load :
   #Client_context.wallet ->
   [< `Highwatermarks | `Nonce | `State] Baking_files.location ->
-  nonce_data Block_hash.Map.t tzresult Lwt.t
+  nonce_data Nonce_hash.Map.t tzresult Lwt.t
 
 (** [generate_seed_nonce nonce_config delegate level] computes a nonce via a 
     [Deterministic] or [Random] approach, depending on the [nonce_config]
