@@ -1,13 +1,13 @@
 {
   "version": 5,
-  "prev": "db75f2df3bb37eebd5be9f0891c8971d24d49856",
-  "head": "0e97ae7cf31816f621e4f7571f8258d989b04769",
+  "prev": "b0caa84cfb4e840046657491618c6d6c0c2b21fb",
+  "head": "f64dd228e29b1c19e7d1e61f4a5e765f572093cf",
   "applied": [
     "eth-delayed-da",
-    "eth-simul-gas-limit",
-    "eth-block-min"
+    "eth-simul-gas-limit"
   ],
   "unapplied": [
+    "eth-block-min",
     "eth-charge-base-fee-per-gas",
     "eth-correct-gas-limit-report",
     "eth-firehose-init",
