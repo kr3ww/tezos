@@ -5,6 +5,22 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let with_amplification_lock (ready_ctxt : Node_context.ready_ctxt) slot_id f =
+  let open Lwt_result_syntax in
+  let open Types.Slot_id_set in
+  if mem slot_id ready_ctxt.amplification_locks then return_unit
+  else
+    let () =
+      ready_ctxt.amplification_locks <-
+        add slot_id ready_ctxt.amplification_locks
+    in
+    let* () = f () in
+    let () =
+      ready_ctxt.amplification_locks <-
+        remove slot_id ready_ctxt.amplification_locks
+    in
+    return_unit
+
 let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
     commitment ~published_level ~slot_index gs_worker node_ctxt =
   let open Lwt_result_syntax in
@@ -13,7 +29,9 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
       (* The cryptobox is not yet available so we cannot reconstruct
          slots yet. *)
       return_unit
-  | Ready {cryptobox; shards_proofs_precomputation; proto_parameters; _} ->
+  | Ready
+      ({cryptobox; shards_proofs_precomputation; proto_parameters; _} as
+      ready_ctxt) ->
       let dal_parameters = Cryptobox.parameters cryptobox in
       let number_of_shards = dal_parameters.number_of_shards in
       let redundancy_factor = dal_parameters.redundancy_factor in
@@ -21,9 +39,14 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
       let* number_of_already_stored_shards =
         Store.Shards.count_values shard_store commitment
       in
-      (* There are two situations where we don't want to reconstruct:
-         if we don't have enough shards or if we have more shards than needed
-         to reconstruct. *)
+      let slot_id : Types.slot_id =
+        {slot_level = published_level; slot_index}
+      in
+      (* There are three situations where we don't want to
+         reconstruct: if we don't have enough shards, if we have
+         more shards than needed to reconstruct, or if a
+         reconstruction has already started for the same
+         commitment. *)
       if number_of_already_stored_shards <> number_of_needed_shards then
         return_unit
       else
@@ -32,6 +55,7 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
            this will give some slack to receive all the shards while
            the reconstruction is not needed, and also could avoid
            having multiple reconstructions at once. *)
+        with_amplification_lock ready_ctxt slot_id @@ fun () ->
         let*! () = Event.(emit reconstruct_started commitment) in
         let shards =
           Store.Shards.read_all shard_store commitment ~number_of_shards
