@@ -14,7 +14,9 @@ def my_rule_impl(ctx: AnalysisContext):
     ])
     ctx.actions.run(cmd, category = "cargo")
 
-    return [DefaultInfo(default_output = exe_out)]
+    run_cmd = cmd_args(exe_out)
+
+    return [DefaultInfo(default_output = exe_out), RunInfo(run_cmd)]
     
 my_rule = rule(impl = my_rule_impl, attrs = {
     "root": attrs.source(allow_directory = True)
