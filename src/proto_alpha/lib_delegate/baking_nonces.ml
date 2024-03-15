@@ -231,36 +231,86 @@ let remove_all nonces nonces_to_remove =
     nonces_to_remove
     nonces
 
-let may_create_detailed_nonces_file (wallet : #Client_context.wallet) location =
-  let open Lwt_result_syntax in
-  let nonces_location = Baking_files.filename location in
-  if not override_legacy_nonces_flag then
+let is_outdated constants committed_cycle current_cycle =
+  let {Constants.parametric = {consensus_rights_delay; _}; _} = constants in
+  Int32.sub (Cycle.to_int32 current_cycle) (Cycle.to_int32 committed_cycle)
+  > Int32.of_int consensus_rights_delay
+
+(* [try_migrate_legacy_nonces] makes a best effort to migrate nonces in the legacy format
+   to new format. Legacy nonces that cannot be migrated are dropped. No updates to the legacy
+   file is made *)
+let try_migrate_legacy_nonces {cctxt; chain; nonces_location; constants; _} =
+  let migrate () =
+    let open Lwt_result_syntax in
+    let legacy_location = Baking_files.filename nonces_location in
     let* legacy_nonces =
-      wallet#load nonces_location ~default:legacy_empty legacy_encoding
+      cctxt#load legacy_location ~default:legacy_empty legacy_encoding
     in
-    let detailed_nonces =
-      Block_hash.Map.fold
-        (fun block_hash nonce acc ->
-          let data =
-            {
-              nonce;
-              nonce_hash = Nonce.hash nonce;
-              block_hash;
-              cycle = None;
-              level = None;
-              round = None;
-              nonce_state = None;
-            }
-          in
-          Nonce_hash.Map.add data.nonce_hash data acc)
+    let new_location = get_detailed_nonces_location legacy_location in
+    let* nonces = cctxt#load new_location ~default:empty encoding in
+    let* {cycle = current_cycle; _} =
+      Plugin.RPC.current_level cctxt (chain, `Head 0)
+    in
+    let* nonces =
+      Block_hash.Map.fold_es
+        (fun block_hash nonce existing_nonces ->
+          if Nonce_hash.Map.mem (Nonce.hash nonce) existing_nonces then
+            (* Current nonce already exists in the new format, no migration needed. *)
+            return existing_nonces
+          else
+            let* {cycle = nonce_cycle; level = nonce_level; _} =
+              Plugin.RPC.current_level cctxt (chain, `Hash (block_hash, 0))
+            in
+            match is_outdated constants nonce_cycle current_cycle with
+            | true -> return existing_nonces
+            | false -> (
+                let* nonce_info =
+                  Alpha_services.Nonce.get cctxt (chain, `Head 0) nonce_level
+                in
+                match nonce_info with
+                | Missing nonce_hash when Nonce.check_hash nonce nonce_hash ->
+                    (* If a nonce is found locally but revelation not in context,
+                       assume that it is [Committed] and not already [Injected].
+                       In the case that it is already in mempool, the mempool
+                       will reject the operation. *)
+                    let data =
+                      {
+                        nonce;
+                        nonce_hash = Nonce.hash nonce;
+                        block_hash;
+                        cycle = Some nonce_cycle;
+                        level = Some nonce_level;
+                        round = None;
+                        nonce_state = Some Committed;
+                      }
+                    in
+                    return
+                      (Nonce_hash.Map.add data.nonce_hash data existing_nonces)
+                | Missing _nonce_hash ->
+                    (* TODO: Emit event that nonce is missing and can be dropped *)
+                    return existing_nonces
+                | Revealed _nonce_hash ->
+                    (* TODO: Emit event that nonce has been revealed and can be dropped *)
+                    return existing_nonces
+                | Forgotten -> return existing_nonces))
         legacy_nonces
-        empty
+        nonces
     in
-    wallet#write
-      (get_detailed_nonces_location nonces_location)
-      detailed_nonces
+    cctxt#write
+      (get_detailed_nonces_location (Baking_files.filename nonces_location))
+      nonces
       encoding
-  else return_unit
+  in
+  let open Lwt_syntax in
+  let* res = migrate () in
+  match res with
+  | Ok () -> Lwt.return_unit
+  | Error _ ->
+      (* TODO: notify user that format couldn't be ported. This could be due to
+         loss node connection or not enough block history. If the user cannot fix the
+         issue, their only option is to delete the old legacy nonce file which is
+         likely stale or irrelevant at this point. *)
+      Lwt.return_unit
 
 (** [get_outdated_nonces state nonces currnet_cycle] returns an (orphans, outdated) 
     pair of lists of nonces (paired with their block hashes); "orphans" are nonces
@@ -516,9 +566,8 @@ let reveal_potential_nonces state new_proposal =
 
 (* We suppose that the block stream is cloned by the caller *)
 let start_revelation_worker cctxt config chain_id constants block_stream =
-  let open Lwt_result_syntax in
+  let open Lwt_syntax in
   let nonces_location = Baking_files.resolve_location ~chain_id `Nonce in
-  let*! _ = may_create_detailed_nonces_file cctxt nonces_location in
   let chain = `Hash chain_id in
   let canceler = Lwt_canceler.create () in
   let should_shutdown = ref false in
@@ -532,11 +581,12 @@ let start_revelation_worker cctxt config chain_id constants block_stream =
       last_predecessor = Block_hash.zero;
     }
   in
+  let* () = try_migrate_legacy_nonces state in
   let rec worker_loop () =
     Lwt_canceler.on_cancel canceler (fun () ->
         should_shutdown := true ;
         Lwt.return_unit) ;
-    let*! new_proposal = Lwt_stream.get block_stream in
+    let* new_proposal = Lwt_stream.get block_stream in
     match new_proposal with
     | None ->
         (* The head stream closed meaning that the connection
@@ -545,15 +595,20 @@ let start_revelation_worker cctxt config chain_id constants block_stream =
     | Some new_proposal ->
         if !should_shutdown then return_unit
         else
-          let* () = reveal_potential_nonces state new_proposal in
+          let* res = reveal_potential_nonces state new_proposal in
+          let* _ =
+            match res with
+            | Ok () -> return_unit
+            | Error _ -> (* TODO: emit error event *) return_unit
+          in
           worker_loop ()
   in
   Lwt.dont_wait
     (fun () ->
       Lwt.finalize
         (fun () ->
-          let*! () = Events.(emit revelation_worker_started ()) in
-          let*! _ = worker_loop () in
+          let* () = Events.(emit revelation_worker_started ()) in
+          let* () = worker_loop () in
           (* never ending loop *) Lwt.return_unit)
         (fun () -> (* TODO *) Lwt.return_unit))
     (fun _exn -> ()) ;

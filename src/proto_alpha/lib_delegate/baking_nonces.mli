@@ -31,8 +31,6 @@ type state
 
 type t = state
 
-type nonce_data
-
 (** [nonces] is a hash map corresponding to the data which can be found in the
     file from [nonces_location] *)
 type nonces
@@ -42,7 +40,7 @@ type nonces
 val load :
   #Client_context.wallet ->
   [< `Highwatermarks | `Nonce | `State] Baking_files.location ->
-  nonce_data Nonce_hash.Map.t tzresult Lwt.t
+  nonces tzresult Lwt.t
 
 (** [generate_seed_nonce nonce_config delegate level] computes a nonce via a 
     [Deterministic] or [Random] approach, depending on the [nonce_config]
