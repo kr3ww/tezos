@@ -26,7 +26,9 @@ const TOLERANCE: u64 = 10 * SPEED_LIMIT;
 const ALPHA: F64 = softfloat::f64!(0.000_000_000_007);
 
 /// Load the current base fee per gas from storage.
-pub fn load_gas_price(host: &mut impl Runtime) -> Result<U256, crate::Error> {
+///
+/// Returns `(minimum_base_fee_per_gas, base_fee_per_gas)`.
+pub fn load_gas_price(host: &mut impl Runtime) -> Result<(U256, U256), crate::Error> {
     let minimum_base_fee_per_gas = read_minimum_base_fee_per_gas(host)
         .unwrap_or_else(|_| crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
 
@@ -40,7 +42,7 @@ pub fn load_gas_price(host: &mut impl Runtime) -> Result<U256, crate::Error> {
         }
     };
 
-    Ok(base_fee_per_gas)
+    Ok((minimum_base_fee_per_gas, base_fee_per_gas))
 }
 
 /// Register a completed block into the tick backlog
@@ -214,7 +216,7 @@ mod test {
     fn gas_price_responds_to_load() {
         let mut host = MockHost::default();
         let timestamp = 0_i64;
-        let mut block_fees = BlockFees::new(U256::zero(), U256::zero());
+        let mut block_fees = BlockFees::new(U256::zero(), U256::zero(), U256::zero());
 
         let mut bip = BlockInProgress::new_with_ticks(
             U256::zero(),
@@ -230,7 +232,8 @@ mod test {
         register_block(&mut host, &bip).unwrap();
 
         // At tolerance, gas price should be min.
-        let gas_price = load_gas_price(&mut host).unwrap();
+        let (min, gas_price) = load_gas_price(&mut host).unwrap();
+        assert_eq!(min, crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
         assert_eq!(gas_price, crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
         let gas_price_now = base_fee_per_gas(&host, timestamp.into());
         assert_eq!(gas_price, gas_price_now);
@@ -240,8 +243,8 @@ mod test {
         let gas_price_now = base_fee_per_gas(&host, timestamp.into());
         store_new_base_fee_per_gas(&mut host, gas_price_now, &mut block_fees).unwrap();
 
-        let gas_price = load_gas_price(&mut host).unwrap();
-        assert!(gas_price > crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
+        let (min, gas_price) = load_gas_price(&mut host).unwrap();
+        assert!(gas_price > min);
         assert_eq!(gas_price, gas_price_now);
 
         // after 10 seconds, reduces back to tolerance
