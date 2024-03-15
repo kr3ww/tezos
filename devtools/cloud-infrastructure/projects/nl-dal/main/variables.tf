@@ -10,6 +10,17 @@ variable "project_id" {
   default     = "nl-dal"
 }
 
+variable "preparation_state_bucket" {
+  type        = string
+  description = "The bucket storing the terraform state of the preparation deployment"
+}
+
+variable "preparation_state_prefix" {
+  type        = string
+  description = "The path in the bucket storing the terraform state of the preparation deployment"
+  default     = "preparation-state"
+}
+
 variable "region" {
   type        = string
   description = "The GCP region where the unmanaged instance group resides."
