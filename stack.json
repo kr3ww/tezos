@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "fd6d147fe2c4fd316f326699f847528a71ce1f87",
-  "head": "4b70839dc86008cfa952ae23ec2d4d53baa12a97",
-  "applied": [],
+  "prev": "c645d45035db9fe949c6ed6e2bb3d65c59f7e3f8",
+  "head": "ec8953ef87291a9b3dc1ba8d18b713a678a669c2",
+  "applied": [
+    "wip-buck2-prelude"
+  ],
   "unapplied": [
     "ee-level",
     "wip-buck2",
@@ -30,6 +32,9 @@
     },
     "wip-buck2": {
       "oid": "5e3afdaa49733777f455a50c8ebb61449f3839b6"
+    },
+    "wip-buck2-prelude": {
+      "oid": "ec8953ef87291a9b3dc1ba8d18b713a678a669c2"
     }
   }
 }
