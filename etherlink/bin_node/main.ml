@@ -1080,6 +1080,34 @@ let make_upgrade_command =
       Printf.printf "%s%!" Hex.(of_bytes payload |> show) ;
       return_unit)
 
+let kaboom_command =
+  let open Tezos_clic in
+  let open Lwt_result_syntax in
+  command
+    ~desc:"kaboom"
+    (args1 devmode_arg)
+    (prefixes ["kaboom"] @@ seq_of_param
+    @@ param
+         ~name:"data"
+         ~desc:"truc"
+         (Tezos_clic.parameter (fun _ -> from_data_or_file)))
+    (fun _devmode data () ->
+      let payloads =
+        match data with
+        | [[data]] ->
+            let data = `Hex data |> Hex.to_string |> Option.value ~default:"" in
+            Printf.printf "data: %s\n%!" data ;
+            Data_encoding.Binary.of_string_exn
+              Evm_node_lib_dev.Blueprint_types.payload_encoding
+              data
+        | _ -> assert false
+      in
+      List.iter
+        (fun (`External s) ->
+          Printf.printf "s:%S\n%!" (Hex.of_string s |> Hex.show))
+        payloads ;
+      return_unit)
+
 let make_sequencer_upgrade_command =
   let open Tezos_clic in
   let open Lwt_result_syntax in
@@ -1214,6 +1242,7 @@ let commands =
     proxy_command;
     sequencer_command;
     observer_command;
+    kaboom_command;
     chunker_command;
     make_upgrade_command;
     make_sequencer_upgrade_command;
