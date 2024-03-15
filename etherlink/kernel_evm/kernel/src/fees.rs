@@ -108,18 +108,11 @@ impl FeeUpdates {
         Self::of_tx(block_fees, execution_gas_used, da_fee)
     }
 
-    fn for_delayed_tx(
-        block_fees: &BlockFees,
-        execution_gas_used: U256,
-    ) -> Self {
+    fn for_delayed_tx(block_fees: &BlockFees, execution_gas_used: U256) -> Self {
         Self::of_tx(block_fees, execution_gas_used, U256::zero())
     }
 
-    fn of_tx(
-        block_fees: &BlockFees,
-        execution_gas_used: U256,
-        da_fee: U256,
-    ) -> Self {
+    fn of_tx(block_fees: &BlockFees, execution_gas_used: U256, da_fee: U256) -> Self {
         let execution_gas_fees = execution_gas_used * block_fees.base_fee_per_gas();
 
         let initial_added_fees = da_fee;
@@ -307,14 +300,14 @@ mod tests {
             da_fee in any::<u64>().prop_map(U256::from),
             data in any::<Vec<u8>>(),
             execution_gas_used in (1_u64..).prop_map(U256::from),
-            (base_fee_per_gas, max_fee_per_gas) in [1_u64.., 1_u64..]
+            [min_fee_per_gas, base_fee_per_gas, max_fee_per_gas] in [1_u64.., 1_u64.., 1_u64..]
                 .prop_map(|mut prices| {prices.sort(); prices} )
-                .prop_map(|[a, b]| (a.into(), b.into())),
+                .prop_map(|[a, b, c]| [a.into(), b.into(), c.into()]),
         ) {
             // Arrange
             let data_size = data.len();
             let tx = mock_tx(max_fee_per_gas, data);
-            let block_fees = BlockFees::new(base_fee_per_gas, base_fee_per_gas, da_fee);
+            let block_fees = BlockFees::new(min_fee_per_gas, base_fee_per_gas, da_fee);
 
             // Act
             let updates = FeeUpdates::for_tx(&tx, &block_fees, execution_gas_used);
@@ -324,6 +317,7 @@ mod tests {
             let total_fee = updates.overall_gas_price * updates.overall_gas_used;
             let expected_sequencer_comp = da_fee * (data_size + ASSUMED_TX_ENCODED_SIZE);
 
+            assert_eq!(updates.overall_gas_price, base_fee_per_gas, "gas price should be base fee per gas");
             assert!(updates.burn_amount >= assumed_execution_gas_cost, "inconsistent burn amount");
             assert_eq!(updates.charge_user_amount, total_fee - assumed_execution_gas_cost, "inconsistent user charge");
             assert_eq!(total_fee, updates.burn_amount + updates.compensate_sequencer_amount, "inconsistent total fees");

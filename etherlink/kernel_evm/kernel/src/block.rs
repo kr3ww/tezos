@@ -912,7 +912,13 @@ mod tests {
         let base_gas = U256::from(21000);
         crate::storage::store_minimum_base_fee_per_gas(&mut host, base_gas).unwrap();
         let dummy_block_fees = dummy_block_fees();
-        let gas_for_fees = crate::fees::gas_for_fees(dummy_block_fees.da_fee_per_byte(), dummy_block_fees.base_fee_per_gas(), &[], &[]).unwrap();
+        let gas_for_fees = crate::fees::gas_for_fees(
+            dummy_block_fees.da_fee_per_byte(),
+            dummy_block_fees.base_fee_per_gas(),
+            &[],
+            &[],
+        )
+        .unwrap();
 
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
         let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];
