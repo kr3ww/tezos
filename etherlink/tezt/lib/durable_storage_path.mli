@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
-(* Copyright (c) 2023 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2023-2024 Functori <contact@functori.com>                   *)
 (* Copyright (c) 2024 Trilitech <contact@trili.tech>                         *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
@@ -64,6 +64,12 @@ val kernel_governance : path
 
 (** [kernel_security_governance] is the path to the security governance contract. *)
 val kernel_security_governance : path
+
+(** [previous_block] is the function to retrieve the path of a previous block *)
+val previous_block : int -> path
+
+(** [number_previous_block] is the path to the number of memorized block *)
+val number_previous_block : path
 
 (** [sequencer_governance] is the path to the governance contract
     administrating the sequencer. *)

@@ -22,6 +22,8 @@ let pp_error ppf {code; message; data} =
     pp_data
     data
 
+let error_typ = Check.comparable pp_error compare
+
 let decode_or_error decode json =
   match JSON.(json |-> "error" |> as_opt) with
   | Some json ->

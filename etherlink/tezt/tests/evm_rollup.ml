@@ -476,7 +476,7 @@ let register_proxy ?config ~title ~tags ?uses ?admin ?commitment_period
   register_test
     ?config
     ~title
-    ~tags
+    ~tags:("proxy" :: tags)
     ?uses
     ?admin
     ?commitment_period
@@ -494,7 +494,6 @@ let register_both ~title ~tags ?uses ?admin ?commitment_period ?challenge_window
     register_test
       ?config
       ~title
-      ~tags
       ?uses
       ?admin
       ?commitment_period
@@ -505,8 +504,9 @@ let register_both ~title ~tags ?uses ?admin ?commitment_period ?challenge_window
       f
       protocols
   in
-  register ~setup_mode:(Setup_proxy {devmode = true}) ;
+  register ~tags:("proxy" :: tags) ~setup_mode:(Setup_proxy {devmode = true}) ;
   register
+    ~tags:("sequencer" :: tags)
     ~setup_mode:
       (Setup_sequencer
          {time_between_blocks; sequencer = Constant.bootstrap1; devmode = true})
@@ -747,6 +747,112 @@ let test_rpc_getBalance_at_block =
       (sf
          "Expected balance of %s should be %%R, but got %%L"
          Eth_account.bootstrap_accounts.(0).address) ;
+  unit
+
+let test_rpc_getBalance_at_block_too_late =
+  Protocol.register_test
+    ~__FILE__
+    ~tags:["evm"; "rpc"; "get_balance"; "prev_block"; "fail"]
+    ~uses:(fun _protocol ->
+      [
+        Constant.octez_smart_rollup_node;
+        Constant.octez_evm_node;
+        Constant.smart_rollup_installer;
+        Constant.WASM.evm_kernel;
+      ])
+    ~title:"RPC method eth_getBalance at block too late"
+  @@ fun protocol ->
+  let* {client; sc_rollup_node; evm_node; _} =
+    setup_evm_kernel protocol ~admin:None
+  in
+
+  let address = Eth_account.bootstrap_accounts.(1).address in
+
+  (* Do a transaction so that the kernel will write in the durable storage *)
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let endpoint = Evm_node.endpoint evm_node in
+  let* tx =
+    let transaction =
+      Eth_cli.transaction_send
+        ~source_private_key:sender.private_key
+        ~to_public_key:address
+        ~value:(Wei.to_wei_z Z.one)
+        ~endpoint
+    in
+    wait_for_application ~evm_node ~sc_rollup_node ~client transaction
+  in
+
+  let* () = check_tx_succeeded ~endpoint ~tx in
+
+  let* num_of_block =
+    Sc_rollup_node.RPC.call sc_rollup_node ~rpc_hooks:Tezos_regression.rpc_hooks
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind
+         ~operation:Sc_rollup_rpc.Value
+         ~key:Durable_storage_path.number_previous_block
+         ()
+  in
+
+  let number_of_memorized_block =
+    match num_of_block with
+    | Some b_str -> hex_string_to_int b_str
+    | None ->
+        Test.fail "The path num_of_block should exist in the durable storage"
+  in
+
+  let* _ =
+    repeat (number_of_memorized_block + 1) (fun () ->
+        let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+        unit)
+  in
+
+  let*@ {blockNumber = block; _} =
+    Rpc.get_transaction_by_hash ~transaction_hash:tx evm_node
+  in
+
+  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+
+  let*@? error_balance_after =
+    Rpc.get_balance evm_node ~address ~block:(Int32.to_string block)
+  in
+
+  let expected_error =
+    Rpc.
+      {
+        code = -32000;
+        message =
+          "Error:\n\
+          \  Unclassified error: \
+           Evm_node_lib_dev.Durable_storage.Make(Reader).Out_of_range. Was the \
+           error registered?\n";
+        data = None;
+      }
+  in
+  Check.((error_balance_after = expected_error) Rpc.error_typ)
+    ~error_msg:
+      (sf
+         "Expected balance of %s should be %%R, but got %%L"
+         Eth_account.bootstrap_accounts.(0).address) ;
+
+  let path_previous_block =
+    Durable_storage_path.previous_block (Int32.to_int block)
+  in
+
+  (* Check that block is removed *)
+  let* subkeys =
+    Sc_rollup_node.RPC.call sc_rollup_node ~rpc_hooks:Tezos_regression.rpc_hooks
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind
+         ~operation:Sc_rollup_rpc.Subkeys
+         ~key:path_previous_block
+         ()
+  in
+
+  Check.((subkeys = []) (list string))
+    ~error_msg:
+      (sf
+         "Expected block to be erased of the durable_storage but still got %%L") ;
+
   unit
 
 let test_rpc_getBalance =
@@ -5270,6 +5376,7 @@ let register_evm_node ~protocols =
   test_kernel_root_hash_after_upgrade protocols ;
   test_evm_node_connection protocols ;
   test_consistent_block_hashes protocols ;
+  test_rpc_getBalance_at_block_too_late protocols ;
   test_rpc_getBalance_at_block protocols ;
   test_rpc_getBalance protocols ;
   test_rpc_getCode protocols ;

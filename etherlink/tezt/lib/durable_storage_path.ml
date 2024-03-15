@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
-(* Copyright (c) 2023 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2023-2024 Functori <contact@functori.com>                   *)
 (* Copyright (c) 2024 Trilitech <contact@trili.tech>                         *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
@@ -38,6 +38,12 @@ let evm rst = sf "/evm%s" rst
 let world_state rst = evm (sf "/world_state%s" rst)
 
 let delayed_inbox = evm "/delayed-inbox"
+
+let previous_states rst = evm (sf "/previous_states%s" rst)
+
+let previous_block block = previous_states (sf "/%d" block)
+
+let number_previous_block = previous_states "/num_of_block"
 
 let kernel rst = sf "/kernel%s" rst
 

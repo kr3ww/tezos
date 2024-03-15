@@ -9,6 +9,8 @@
 
 type error = {code : int; message : string; data : string option}
 
+val error_typ : error Check.typ
+
 module Request : sig
   val eth_blockNumber : Evm_node.request
 
