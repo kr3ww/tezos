@@ -7,6 +7,10 @@
 
 type t
 
+type anchor = {level : Level_repr.t; oph : Operation_hash.t option}
+
+val anchor_encoding : anchor Data_encoding.t
+
 val init :
   own_frozen:Tez_repr.t ->
   staked_frozen:Tez_repr.t ->

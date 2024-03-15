@@ -5,6 +5,22 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type anchor = {level : Level_repr.t; oph : Operation_hash.t option}
+
+let anchor_encoding =
+  let open Data_encoding in
+  conv
+    (fun {level; oph} -> (level, oph))
+    (fun (level, oph) -> {level; oph})
+    (obj2
+       (req "level" Level_repr.encoding)
+       (req "oph" (Data_encoding.option Operation_hash.encoding)))
+
+let cycle_of_anchor (anchor : anchor option) =
+  match anchor with
+  | None -> Cycle_repr.root
+  | Some {level; oph = _} -> level.cycle
+
 type t = {
   own_frozen : Tez_repr.t;
   staked_frozen : Tez_repr.t;
