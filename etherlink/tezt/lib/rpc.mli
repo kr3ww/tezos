@@ -28,6 +28,9 @@ module Request : sig
 
   val eth_getBalance : address:string -> block:string option -> Evm_node.request
 
+  val eth_getStorageAt :
+    address:string -> index:string -> block:string option -> Evm_node.request
+
   val eth_getTransactionCount :
     address:string -> block:string option -> Evm_node.request
 
@@ -49,7 +52,6 @@ val get_transaction_by_hash :
 
 (** [get_code ~address ?block evm_node] calls [eth_getCode]. *)
 val get_code : address:string -> ?block:string -> Evm_node.t -> (string, error) result Lwt.t
-
 
 (** [block_number evm_node] calls [eth_blockNumber]. *)
 val block_number : Evm_node.t -> (int32, error) result Lwt.t
@@ -104,6 +106,15 @@ val estimate_gas :
     with [addr] and [block] as arguments. *)
 val get_balance :
   address:string -> ?block:string-> Evm_node.t -> (Z.t, error) result Lwt.t
+
+(** [get_storage_at ~addr ~index ?block evm_node] calls [eth_getStorageAt]
+    with [addr] [index] and [block] as arguments. *)
+val get_storage_at :
+  address:string ->
+  index:string ->
+  ?block:string ->
+  Evm_node.t ->
+  (string, error) result Lwt.t
 
 (** [get_transaction_count ~address evm_node] calls [eth_getTransactionCount]
     with [address] as argument (on block ["latest"]). *)

@@ -69,6 +69,14 @@ module Request = struct
       parameters = `A [`String address; `String block];
     }
 
+  let eth_getStorageAt ~address ~index ~block =
+    let block = match block with Some a -> a | None -> "latest" in
+
+    {
+      method_ = "eth_getStorageAt";
+      parameters = `A [`String address; `String index; `String block];
+    }
+
   let eth_getTransactionCount ~address ~block =
     let block = match block with Some a -> a | None -> "latest" in
 
@@ -231,6 +239,17 @@ let get_balance ~address ?block evm_node =
   @@ decode_or_error
        (fun response ->
          Evm_node.extract_result response |> JSON.as_string |> Z.of_string)
+       response
+
+let get_storage_at ~address ~index ?block evm_node =
+  let* response =
+    Evm_node.call_evm_rpc
+      evm_node
+      (Request.eth_getStorageAt ~address ~index ~block)
+  in
+  return
+  @@ decode_or_error
+       (fun response -> Evm_node.extract_result response |> JSON.as_string)
        response
 
 let get_transaction_count ~address ?block evm_node =

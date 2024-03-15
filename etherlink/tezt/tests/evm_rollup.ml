@@ -3867,6 +3867,44 @@ let send_foo_mapping_storage contract_address sender
   in
   wait_for_application ~evm_node ~sc_rollup_node ~client (call_foo sender)
 
+let test_rpc_getStorageAt_at_block =
+  register_both
+    ~tags:["evm"; "rpc"; "get_storage_at"; "prev_block"]
+    ~title:"RPC methods eth_getStorageAt at block"
+  @@ fun ~protocol:_ ~evm_setup ->
+  let {endpoint; evm_node; _} = evm_setup in
+
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  (* deploy contract *)
+  let* address, _tx = deploy ~contract:mapping_storage ~sender evm_setup in
+  (* Example from
+      https://ethereum.org/en/developers/docs/apis/json-rpc/#eth_getstorageat
+  *)
+  let expected_value0 = 1234 in
+  let expected_value1 = 5678 in
+
+  (* set values *)
+  let* tx = send_foo_mapping_storage address sender evm_setup in
+  let* () = check_tx_succeeded ~endpoint ~tx in
+
+  let*@ hex_value = Rpc.get_storage_at ~address ~index:"0x0" evm_node in
+
+  let*@ hex_value_0 =
+    Rpc.get_storage_at ~address ~index:"0x0" ~block:"0" evm_node
+  in
+  Check.(
+    (Durable_storage_path.no_0x hex_value = hex_256_of expected_value0) string)
+    ~error_msg:"Expected %R, but got %L" ;
+  let pos = Helpers.mapping_position sender.address 1 in
+  let*@ hex_value = Rpc.get_storage_at ~address ~index:pos evm_node in
+  Check.(
+    (Durable_storage_path.no_0x hex_value = hex_256_of expected_value1) string)
+    ~error_msg:"Expected %R, but got %L" ;
+
+  Check.((Durable_storage_path.no_0x hex_value_0 = String.make 64 '0') string)
+    ~error_msg:"Expected %R, but got %L" ;
+  unit
+
 let test_rpc_getStorageAt =
   register_both
     ~tags:["evm"; "rpc"; "get_storage_at"]
@@ -3885,34 +3923,13 @@ let test_rpc_getStorageAt =
   (* set values *)
   let* tx = send_foo_mapping_storage address sender evm_setup in
   let* () = check_tx_succeeded ~endpoint ~tx in
-  let* hex_value =
-    Evm_node.(
-      let* value =
-        call_evm_rpc
-          evm_node
-          {
-            method_ = "eth_getStorageAt";
-            parameters = `A [`String address; `String "0x0"; `String "latest"];
-          }
-      in
-      return JSON.(value |-> "result" |> as_string))
-  in
+
+  let*@ hex_value = Rpc.get_storage_at ~address ~index:"0x0" evm_node in
   Check.(
     (Durable_storage_path.no_0x hex_value = hex_256_of expected_value0) string)
     ~error_msg:"Expected %R, but got %L" ;
   let pos = Helpers.mapping_position sender.address 1 in
-  let* hex_value =
-    Evm_node.(
-      let* value =
-        call_evm_rpc
-          evm_node
-          {
-            method_ = "eth_getStorageAt";
-            parameters = `A [`String address; `String pos; `String "latest"];
-          }
-      in
-      return JSON.(value |-> "result" |> as_string))
-  in
+  let*@ hex_value = Rpc.get_storage_at ~address ~index:pos evm_node in
   Check.(
     (Durable_storage_path.no_0x hex_value = hex_256_of expected_value1) string)
     ~error_msg:"Expected %R, but got %L" ;
@@ -5549,6 +5566,7 @@ let register_evm_node ~protocols =
   test_rpc_getUncleByBlockArgAndIndex protocols ;
   test_simulation_eip2200 protocols ;
   test_rpc_gasPrice protocols ;
+  test_rpc_getStorageAt_at_block protocols ;
   test_rpc_getStorageAt protocols ;
   test_accounts_double_indexing protocols ;
   test_rpc_sendRawTransaction_with_consecutive_nonce protocols ;
