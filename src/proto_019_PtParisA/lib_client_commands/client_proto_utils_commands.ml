@@ -23,6 +23,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Client_proto_args
 open Client_proto_utils
 
 let group = {Tezos_clic.name = "utilities"; title = "Utility Commands"}
@@ -76,7 +77,7 @@ let commands () =
          operation is not executable in the protocol. Please note that \
          signing/checking an arbitrary message in itself is not sufficient to \
          verify a key ownership"
-      (args1 block_arg)
+      (args2 block_arg timeout_arg)
       (prefixes ["sign"; "message"]
       @@ string_param ~name:"message" ~desc:"message to sign"
       @@ prefixes ["for"]
@@ -84,7 +85,7 @@ let commands () =
            ~name:"src"
            ~desc:"name of the signer contract"
       @@ stop)
-      (fun block_head message src_sk cctxt ->
+      (fun (block_head, timeout) message src_sk cctxt ->
         let open Lwt_result_syntax in
         let* block =
           Shell_services.Blocks.hash
@@ -93,7 +94,7 @@ let commands () =
             ~block:block_head
             ()
         in
-        let* signature = sign_message cctxt ~src_sk ~block ~message in
+        let* signature = sign_message cctxt ~src_sk ~block ~timeout ~message in
         let*! () = cctxt#message "Signature: %a" Signature.pp signature in
         return_unit);
     command
@@ -144,14 +145,14 @@ let commands () =
       ~desc:
         "Sign an arbitrary unsigned block header for a given delegate and \
          return the signed block."
-      no_options
+      (args1 timeout_arg)
       (prefixes ["sign"; "block"]
       @@ unsigned_block_header_param @@ prefixes ["for"]
       @@ Client_keys.Public_key_hash.source_param
            ~name:"delegate"
            ~desc:"signing delegate"
       @@ stop)
-      (fun ()
+      (fun timeout
            unsigned_block_header
            delegate
            (cctxt : #Protocol_client_context.full) ->
@@ -167,6 +168,7 @@ let commands () =
         let* _, _, sk = Client_keys.get_key cctxt delegate in
         let* s =
           Client_keys.sign
+            ?timeout
             cctxt
             ~watermark:
               (Protocol.Alpha_context.Block_header.to_watermark
