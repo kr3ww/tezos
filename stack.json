@@ -1,14 +1,14 @@
 {
   "version": 5,
-  "prev": "a4ca08d8f2dceffaad3f766c60eab883ca5e4df9",
-  "head": "f1e67cd791ff365713449e4d0d342448b6bcb1db",
+  "prev": "247ad6e6856102ded5e7785a451232dc145e7b7e",
+  "head": "5fe92cf99cc70a953ab3026cccf53af133788b28",
   "applied": [
     "eth-delayed-da",
     "eth-simul-gas-limit",
-    "eth-block-min"
+    "eth-block-min",
+    "eth-charge-base-fee-per-gas"
   ],
   "unapplied": [
-    "eth-charge-base-fee-per-gas",
     "eth-correct-gas-limit-report",
     "eth-firehose-init",
     "eth-firehose-config",
@@ -39,7 +39,7 @@
       "oid": "f1e67cd791ff365713449e4d0d342448b6bcb1db"
     },
     "eth-charge-base-fee-per-gas": {
-      "oid": "c7afefed92900d49854c2e60cbf04a4356c82634"
+      "oid": "5fe92cf99cc70a953ab3026cccf53af133788b28"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
