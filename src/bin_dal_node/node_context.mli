@@ -38,6 +38,7 @@ type ready_ctxt = {
   plugin_proto : int;  (** Protocol level of the plugin. *)
   last_processed_level : int32 option;
   skip_list_cells_store : Skip_list_cells_store.t;
+  mutable amplification_locks : Types.Slot_id_set.t;
 }
 
 (** The status of the dal node *)

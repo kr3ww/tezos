@@ -374,6 +374,7 @@ module Handler = struct
                   plugin_proto;
                   last_processed_level;
                   skip_list_cells_store;
+                  amplification_locks = _;
                 } =
             ready_ctxt
           in
