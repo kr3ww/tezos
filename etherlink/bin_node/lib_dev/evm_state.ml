@@ -32,13 +32,44 @@ module Wasm_utils =
   Wasm_utils.Make (Tezos_tree_encoding.Encodings_util.Make (Bare_context))
 module Wasm = Wasm_debugger.Make (Wasm_utils)
 
-let execute ?(wasm_entrypoint = Tezos_scoru_wasm.Constants.wasm_entrypoint)
-    ~config evm_state inbox =
+let execute ~data_dir ?(log_file = "kernel.log")
+    ?(wasm_entrypoint = Tezos_scoru_wasm.Constants.wasm_entrypoint) ~config
+    evm_state inbox =
   let open Lwt_result_syntax in
+  let path_dir = Filename.Infix.(data_dir // "kernel_logs") in
+  let path_log = Filename.Infix.(path_dir // log_file) in
+  let write_debug =
+    Tezos_scoru_wasm.Builtins.Printer
+      (fun msg ->
+        let open Lwt_syntax in
+        let* () = Lwt_utils_unix.create_dir path_dir in
+        let* fd =
+          Lwt_unix.openfile
+            path_log
+            Lwt_unix.[O_WRONLY; O_CREAT; O_APPEND]
+            0o0644
+        in
+        let chan =
+          Lwt_io.of_fd
+            ~close:(fun () -> Lwt_unix.close fd)
+            ~mode:Lwt_io.Output
+            fd
+        in
+        let* () = Lwt_io.write chan msg in
+        let* () = Lwt_io.flush chan in
+        return_unit)
+  in
   let inbox = List.map (function `Input s -> s) inbox in
   let inbox = List.to_seq [inbox] in
   let* evm_state, _, _, _ =
-    Wasm.Commands.eval ~wasm_entrypoint 0l inbox config Inbox evm_state
+    Wasm.Commands.eval
+      ~write_debug
+      ~wasm_entrypoint
+      0l
+      inbox
+      config
+      Inbox
+      evm_state
   in
   return evm_state
 
@@ -83,8 +114,10 @@ let current_block_hash evm_state =
   | Some h -> return (decode_block_hash h)
   | None -> return genesis_parent_hash
 
-let execute_and_inspect ?wasm_entrypoint ~config
-    ~input:Simulation.Encodings.{messages; insight_requests; _} ctxt =
+let execute_and_inspect ~data_dir ?wasm_entrypoint ~config
+    ~input:
+      Simulation.Encodings.
+        {messages; insight_requests; log_kernel_debug_file; _} ctxt =
   let open Lwt_result_syntax in
   let keys =
     List.map
@@ -97,7 +130,15 @@ let execute_and_inspect ?wasm_entrypoint ~config
   in
   (* Messages from simulation requests are already valid inputs. *)
   let messages = List.map (fun s -> `Input s) messages in
-  let* evm_state = execute ?wasm_entrypoint ~config ctxt messages in
+  let* evm_state =
+    execute
+      ?log_file:log_kernel_debug_file
+      ~data_dir
+      ?wasm_entrypoint
+      ~config
+      ctxt
+      messages
+  in
   let*! values = List.map_p (fun key -> inspect evm_state key) keys in
   return values
 
@@ -105,7 +146,8 @@ type apply_result =
   | Apply_success of t * block_height * block_hash
   | Apply_failure
 
-let apply_blueprint ~config evm_state (blueprint : Blueprint_types.payload) =
+let apply_blueprint ~data_dir ~config evm_state
+    (blueprint : Blueprint_types.payload) =
   let open Lwt_result_syntax in
   let exec_inputs =
     List.map
@@ -115,6 +157,7 @@ let apply_blueprint ~config evm_state (blueprint : Blueprint_types.payload) =
   let*! (Block_height before_height) = current_block_height evm_state in
   let* evm_state =
     execute
+      ~data_dir
       ~wasm_entrypoint:Tezos_scoru_wasm.Constants.wasm_entrypoint
       ~config
       evm_state

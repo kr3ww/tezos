@@ -137,8 +137,9 @@ let apply_blueprint_store_unsafe ctxt payload =
   let*! evm_state = evm_state ctxt in
   let config = execution_config ctxt in
   let (Qty next) = ctxt.session.next_blueprint_number in
-  let* try_apply = Evm_state.apply_blueprint ~config evm_state payload in
-
+  let* try_apply =
+    Evm_state.apply_blueprint ~data_dir:ctxt.data_dir ~config evm_state payload
+  in
   match try_apply with
   | Apply_success (evm_state, Block_height blueprint_number, current_block_hash)
     when Z.equal blueprint_number next ->
@@ -342,7 +343,12 @@ let execute_and_inspect ?wasm_entrypoint ~input ctxt =
   let open Lwt_result_syntax in
   let config = execution_config ctxt in
   let*! evm_state = evm_state ctxt in
-  Evm_state.execute_and_inspect ?wasm_entrypoint ~config ~input evm_state
+  Evm_state.execute_and_inspect
+    ~data_dir:ctxt.data_dir
+    ?wasm_entrypoint
+    ~config
+    ~input
+    evm_state
 
 let last_produced_blueprint (ctxt : t) =
   let open Lwt_result_syntax in
