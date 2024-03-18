@@ -1,11 +1,12 @@
 {
   "version": 5,
-  "prev": "24209eeba5049325d7ed1cda09bb030a00864285",
-  "head": "ed001c8bb1724e9edca99b542fc15cee3385bbd0",
-  "applied": [],
+  "prev": "2356afbdb8a371529414a366a860a69906ccfc66",
+  "head": "fe7987089f8c410db93ded7dba184003f4dcdff6",
+  "applied": [
+    "eth-delayed-da"
+  ],
   "unapplied": [
     "eth-one-gwei-base-fee",
-    "eth-delayed-da",
     "eth-simul-gas-limit",
     "eth-block-min",
     "eth-charge-base-fee-per-gas",
