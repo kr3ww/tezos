@@ -1,8 +1,0 @@
-Bottom: 1d72480984a74816d5b0e14367688296fc2ab288
-Top:    1d72480984a74816d5b0e14367688296fc2ab288
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-03-18 15:29:06 +0000
-
-Kernel/EVM: raise minimum gas price to 1 gwei
-
-For consistency with other EVM chains/L2s

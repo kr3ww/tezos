@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "d85563e85e73363f214b48ba426188b5356ae282",
-  "head": "47befae010e57cfeeff5799818908f0ef93c9153",
-  "applied": [
-    "eth-one-gwei-base-fee"
-  ],
+  "prev": "0963114d3800f8578fe8f68669b6178798f00661",
+  "head": "c6243f1723de0fb352f57689487c98f6256fa9e1",
+  "applied": [],
   "unapplied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -63,9 +61,6 @@
     },
     "eth-inputs-regen": {
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
-    },
-    "eth-one-gwei-base-fee": {
-      "oid": "47befae010e57cfeeff5799818908f0ef93c9153"
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
