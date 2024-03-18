@@ -521,7 +521,7 @@ mod tests {
 
     fn dummy_block_fees() -> BlockFees {
         BlockFees::new(
-            DUMMY_BASE_FEE_PER_GAS.into(),
+            U256::from(DUMMY_BASE_FEE_PER_GAS),
             U256::from(DUMMY_BASE_FEE_PER_GAS),
             U256::from(DUMMY_DA_FEE),
         )
