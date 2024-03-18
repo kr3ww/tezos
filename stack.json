@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "23b91c63db1217b50ff0ed07b423b6e817e059d1",
-  "head": "8d0b0a87ea67547bc91668a503cfb48f5df8de94",
+  "prev": "e43535c7bad757b4f78e255d6db3dd7d395baa62",
+  "head": "8422a4e634c683716c4b832896118752b79d421e",
   "applied": [
-    "eth-delayed-da",
-    "refresh-temp"
+    "eth-delayed-da"
   ],
   "unapplied": [
     "eth-one-gwei-base-fee",
@@ -50,7 +49,7 @@
       "oid": "99d08e3c62345eb7d99beac0f4e97c01105c526e"
     },
     "eth-delayed-da": {
-      "oid": "5a9fc4ee1078dc631508821b59dcfec6131516a8"
+      "oid": "8422a4e634c683716c4b832896118752b79d421e"
     },
     "eth-firehose-cleanup": {
       "oid": "56207d9c2fb7f93fb332bbffd26aa6c1d04acc99"
@@ -90,9 +89,6 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
-    },
-    "refresh-temp": {
-      "oid": "8d0b0a87ea67547bc91668a503cfb48f5df8de94"
     },
     "riscv-alloc-ro": {
       "oid": "329462b4f4818088a1b8566d13be06fbabb78807"
