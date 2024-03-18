@@ -275,6 +275,17 @@ end
 (* Declaration of types used as inputs and/or outputs. *)
 type slot_id = {slot_level : level; slot_index : slot_index}
 
+module Slot_id = struct
+  type t = slot_id
+
+  let compare {slot_level = l1; slot_index = i1}
+      {slot_level = l2; slot_index = i2} =
+    let open Compare in
+    or_else (Int32.compare l1 l2) (fun () -> Int.compare i1 i2)
+end
+
+module Slot_id_set = Set.Make (Slot_id)
+
 type slot_set = {slots : bool list; published_level : int32}
 
 type attestable_slots = Attestable_slots of slot_set | Not_in_committee
