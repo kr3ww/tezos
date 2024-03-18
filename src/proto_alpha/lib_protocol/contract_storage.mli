@@ -169,7 +169,11 @@ val credit_only_call_from_token :
   Raw_context.t tzresult Lwt.t
 
 val spend_only_call_from_token :
-  Raw_context.t -> Contract_repr.t -> Tez_repr.t -> Raw_context.t tzresult Lwt.t
+  Raw_context.t ->
+  ?oph:Operation_hash.t ->
+  Contract_repr.t ->
+  Tez_repr.t ->
+  Raw_context.t tzresult Lwt.t
 
 (** [raw_originate ctxt ~prepaid_bootstrap_storage contract ~script]
     originates the [contract] parameter. The [storage] space allocated by this
@@ -257,6 +261,7 @@ val find_bond :
     and [bond_id]. *)
 val spend_bond_only_call_from_token :
   Raw_context.t ->
+  ?oph:Operation_hash.t ->
   Contract_repr.t ->
   Bond_id_repr.t ->
   Tez_repr.t ->

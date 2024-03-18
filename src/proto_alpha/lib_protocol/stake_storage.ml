@@ -149,7 +149,7 @@ let update_stake ~f ctxt delegate =
         return ctxt
   | false, false | true, true -> return ctxt
 
-let remove_delegated_stake ctxt delegate amount =
+let remove_delegated_stake ctxt ?oph:_ delegate amount =
   let current_cycle = (Raw_context.current_level ctxt).cycle in
   let f = Full_staking_balance_repr.remove_delegated ~current_cycle ~amount in
   update_stake ctxt delegate ~f
@@ -264,12 +264,12 @@ let prepare_stake_distribution ctxt =
 
 let get_total_active_stake = Storage.Stake.Total_active_stake.get
 
-let remove_contract_delegated_stake ctxt contract amount =
+let remove_contract_delegated_stake ctxt ?oph contract amount =
   let open Lwt_result_syntax in
   let* delegate_opt = Contract_delegate_storage.find ctxt contract in
   match delegate_opt with
   | None -> return ctxt
-  | Some delegate -> remove_delegated_stake ctxt delegate amount
+  | Some delegate -> remove_delegated_stake ctxt ?oph delegate amount
 
 let add_contract_delegated_stake ctxt ?oph contract amount =
   let open Lwt_result_syntax in

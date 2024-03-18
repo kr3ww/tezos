@@ -137,7 +137,7 @@ let credit ctxt ?oph receiver amount origin =
   in
   (ctxt, item balance (Credited amount) origin)
 
-let spend ctxt giver amount origin =
+let spend ctxt ?oph giver amount origin =
   let open Lwt_result_syntax in
   let open Receipt_repr in
   let+ ctxt, balance =
@@ -166,7 +166,7 @@ let spend ctxt giver amount origin =
         match container with
         | `Contract giver ->
             let+ ctxt =
-              Contract_storage.spend_only_call_from_token ctxt giver amount
+              Contract_storage.spend_only_call_from_token ctxt ?oph giver amount
             in
             (ctxt, Contract giver)
         | `Collected_commitments bpkh ->
@@ -203,6 +203,7 @@ let spend ctxt giver amount origin =
             let* ctxt =
               Contract_storage.spend_bond_only_call_from_token
                 ctxt
+                ?oph
                 contract
                 bond_id
                 amount
@@ -224,7 +225,7 @@ let transfer_n ?oph ?(origin = Receipt_repr.Block_application) ctxt givers
       let* ctxt, amount, debit_logs =
         List.fold_left_es
           (fun (ctxt, total, debit_logs) (giver, amount) ->
-            let* ctxt, debit_log = spend ctxt giver amount origin in
+            let* ctxt, debit_log = spend ctxt ?oph giver amount origin in
             let*? total = Tez_repr.(amount +? total) in
             return (ctxt, total, debit_log :: debit_logs))
           (ctxt, Tez_repr.zero, [])

@@ -145,7 +145,11 @@ val add_contract_delegated_stake :
     [contract] has a [delegate]. Otherwise this function does
     nothing. *)
 val remove_contract_delegated_stake :
-  Raw_context.t -> Contract_repr.t -> Tez_repr.t -> Raw_context.t tzresult Lwt.t
+  Raw_context.t ->
+  ?oph:Operation_hash.t ->
+  Contract_repr.t ->
+  Tez_repr.t ->
+  Raw_context.t tzresult Lwt.t
 
 val cleanup_values_for_protocol_p :
   Raw_context.t ->

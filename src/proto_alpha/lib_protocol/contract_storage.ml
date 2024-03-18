@@ -646,13 +646,15 @@ let check_emptiable c contract =
             tzfail (Empty_implicit_delegated_contract pkh)
       | None -> return_unit)
 
-let spend_only_call_from_token c contract amount =
+let spend_only_call_from_token c ?oph contract amount =
   let open Lwt_result_syntax in
   let* balance = Storage.Contract.Spendable_balance.find c contract in
   let balance = Option.value balance ~default:Tez_repr.zero in
   let*? new_balance = spend_from_balance contract balance amount in
   let* c = Storage.Contract.Spendable_balance.update c contract new_balance in
-  let* c = Stake_storage.remove_contract_delegated_stake c contract amount in
+  let* c =
+    Stake_storage.remove_contract_delegated_stake c ?oph contract amount
+  in
   let+ () =
     when_
       Tez_repr.(new_balance <= Tez_repr.zero)
@@ -731,13 +733,13 @@ let find_bond ctxt contract bond_id =
   Storage.Contract.Frozen_bonds.find (ctxt, contract) bond_id
 
 (** PRE : [amount > 0], fulfilled by unique caller [Token.transfer]. *)
-let spend_bond_only_call_from_token ctxt contract bond_id amount =
+let spend_bond_only_call_from_token ctxt ?oph contract bond_id amount =
   let open Lwt_result_syntax in
   let* () =
     fail_when Tez_repr.(amount = zero) (Failure "Expecting : [amount > 0]")
   in
   let* ctxt =
-    Stake_storage.remove_contract_delegated_stake ctxt contract amount
+    Stake_storage.remove_contract_delegated_stake ctxt ?oph contract amount
   in
   let* ctxt, frozen_bonds =
     Storage.Contract.Frozen_bonds.get (ctxt, contract) bond_id
