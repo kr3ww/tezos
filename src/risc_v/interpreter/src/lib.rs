@@ -75,7 +75,7 @@ impl<'a> Interpreter<'a> {
         let alloc = backend.allocate(StateLayout::placed().into_location());
 
         let mut posix_state = PosixState::bind(alloc.0);
-        posix_state.set_emulate_mode(mode);
+        posix_state.set_emulatation_mode(mode);
 
         let mut machine_state = MachineState::<M1G, SliceManager<'a>>::bind(alloc.1);
         let elf_program = Program::<M1G>::from_elf(program)?;
