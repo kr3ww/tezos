@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "9d218a0e66660bcf857842adb19d2fe4063aca85",
-  "head": "c6243f1723de0fb352f57689487c98f6256fa9e1",
-  "applied": [],
+  "prev": "b60ec13b4f1f50fc246a4c96014d2f7dd4d0cdcc",
+  "head": "ada4c458f451de711137e85ce4945100328fba75",
+  "applied": [
+    "kernels-add-hermit-for-riscv"
+  ],
   "unapplied": [
     "riscv-alloc-ro",
     "eth-firehose-init",
@@ -64,6 +66,9 @@
     },
     "evm-fast-paths": {
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
+    },
+    "kernels-add-hermit-for-riscv": {
+      "oid": "ada4c458f451de711137e85ce4945100328fba75"
     },
     "riscv-alloc-ro": {
       "oid": "f353a7e880771b0af90bcf0404e9781ccdf0a62b"
