@@ -52,9 +52,7 @@ impl<M: Manager> PosixState<M> {
 impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
     type ExecutionEnvironment = Posix;
 
-    fn bind(
-        space: AllocatedOf<<Self::ExecutionEnvironment as ExecutionEnvironment>::Layout, M>,
-    ) -> Self {
+    fn bind(space: AllocatedOf<<Posix as ExecutionEnvironment>::Layout, M>) -> Self {
         Self {
             exited: space.0,
             code: space.1,
