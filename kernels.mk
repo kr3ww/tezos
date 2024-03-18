@@ -7,6 +7,7 @@
 KERNELS=tx_kernel.wasm tx_kernel_dal.wasm dal_echo_kernel.wasm
 SDK_DIR=src/kernel_sdk
 DEMO_DIR=src/kernel_tx_demo
+RISCV_DIR=src/risc_v
 
 .PHONY: all
 all: build-dev-deps check test build
@@ -56,6 +57,7 @@ build-dev-deps: clang-supports-wasm build-deps
 build-deps:
 	@make -C ${SDK_DIR} build-deps
 	@make -C ${DEMO_DIR} build-deps
+	@make -C ${RISCV_DIR} build-deps # needed to install hermit target, used by sdk
 
 	# Iterate through all the toolchains. 'rustup show' will install the
 	# toolchain in addition to showing toolchain information.
