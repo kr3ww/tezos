@@ -26,30 +26,36 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
          to reconstruct. *)
       if number_of_already_stored_shards <> number_of_needed_shards then
         return_unit
-      else
+      else (
         (* We have enough shards to reconstruct the whole slot. *)
         (* TODO: add a random time before starting the reconstruction;
            this will give some slack to receive all the shards while
            the reconstruction is not needed, and also could avoid
            having multiple reconstructions at once. *)
+        Format.eprintf "DEBUG: reconstruct starts@." ;
         let*! () = Event.(emit reconstruct_started commitment) in
+        Format.eprintf "DEBUG: reconstruct start event sent@." ;
         let shards =
           Store.Shards.read_all shard_store commitment ~number_of_shards
           |> Seq_s.filter_map (function
                  | _, index, Ok share -> Some Cryptobox.{index; share}
                  | _ -> None)
         in
+        Format.eprintf "DEBUG: shards fetched from store@." ;
         let* polynomial =
           Slot_manager_legacy.polynomial_from_shards_lwt
             cryptobox
             shards
             ~number_of_needed_shards
         in
+        Format.eprintf "DEBUG: polynomial computed@." ;
         let slot = Cryptobox.polynomial_to_slot cryptobox polynomial in
+        Format.eprintf "DEBUG: slot reconstructed@." ;
         let* commitment =
           Slot_manager.add_commitment slot_store slot cryptobox
           |> Errors.to_tzresult
         in
+        Format.eprintf "DEBUG: slot stored@." ;
         let* (_ : unit option) =
           Slot_manager.add_commitment_shards
             ~shards_proofs_precomputation
@@ -59,6 +65,7 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
             ~with_proof:true
           |> Errors.to_option_tzresult
         in
+        Format.eprintf "DEBUG: shards stored@." ;
         let* () =
           Slot_manager.publish_slot_data
             ~level_committee:(Node_context.fetch_committee node_ctxt)
@@ -70,5 +77,7 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
             published_level
             slot_index
         in
+        Format.eprintf "DEBUG: shards published@." ;
         let*! () = Event.(emit reconstruct_finished commitment) in
-        return_unit
+        Format.eprintf "DEBUG: reconstruction finised event emited@." ;
+        return_unit)
