@@ -5,8 +5,20 @@ resource "random_string" "rand_id" {
   upper   = false
 }
 
+# password generation for Prometheus and Grafana if not given with var.prom_graf_password
+resource "random_password" "basic_auth" {
+  length      = 40
+  min_lower   = 5
+  min_numeric = 5
+  min_upper   = 5
+  special     = false
+}
+
 locals {
   experiment_id   = "${var.experiment_name}-${random_string.rand_id.result}"
+  user            = var.prom_graf_user
+  password        = var.prom_graf_password != "" ? var.prom_graf_password : random_password.basic_auth.result
+  password_bcrypt = var.prom_graf_password != "" ? bcrypt(var.prom_graf_password, 14) : bcrypt(random_password.basic_auth.result, 14)
 }
 
 ### network deployment ###
@@ -73,4 +85,66 @@ resource "google_project_iam_member" "this" {
   project = var.project_id
   role    = "roles/artifactregistry.reader"
   member  = "serviceAccount:${google_service_account.this.email}"
+}
+
+### monitoring machine ###
+
+resource "google_compute_address" "this" {
+  name         = "monitoring-ip"
+  address_type = "EXTERNAL"
+  network_tier = "PREMIUM"
+  region       = var.region
+}
+
+resource "google_compute_instance" "vm" {
+  project      = var.project_id
+  name         = "${local.experiment_id}-monitoring"
+  machine_type = "n1-standard-1"
+  zone         = var.zone
+  boot_disk {
+    initialize_params {
+      image = "cos-cloud/cos-101-lts"
+    }
+  }
+  network_interface {
+    subnetwork_project = google_compute_subnetwork.this.project
+    subnetwork         = google_compute_subnetwork.this.self_link
+    access_config {
+      nat_ip = google_compute_address.this.address
+    }
+  }
+  tags = []
+  metadata = {
+    terraform = "true"
+    startup-script            = file("./scripts/startup_script.sh")
+    install-docker-compose-sh = file("./scripts/install-docker-compose.sh")
+    docker-compose-yml = templatefile("./templates/docker-compose.yml", {
+      config_folder = "/home/dockeruser"
+    })
+    prometheus-yml = templatefile("./templates/prometheus.yml", {
+      basic_auth_user     = local.user
+      basic_auth_password = local.password
+      self_instance_name  = "${local.experiment_id}-monitoring"
+      project             = var.project_id
+      zones               = [var.zone]
+    })
+    grafana-ini = templatefile("./templates/grafana.ini", {
+      grafana_instance_name  = "${local.experiment_id}-monitoring"
+      grafana_admin_user     = local.user
+      grafana_admin_password = local.password
+    })
+    datasources-yml = templatefile("./templates/datasources.yml", {
+      basic_auth_user     = local.user
+      basic_auth_password = local.password
+    })
+    google-logging-enabled    = "true"
+    google-monitoring-enabled = "true"
+  }
+  labels = {
+    terraform = "true"
+  }
+  service_account {
+    email  = google_service_account.this.email
+    scopes = ["cloud-platform"]
+  }
 }

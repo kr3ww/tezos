@@ -42,3 +42,26 @@ output "service_account_email" {
   description = "Email for the generated service account"
   value       = google_service_account.this.email
 }
+
+output "address" {
+  value       = google_compute_address.this.address
+  description = "IP address of the monitoring instance."
+}
+
+output "user" {
+  value       = local.user
+  description = "User used in Prometheus and Grafana."
+  sensitive   = true
+}
+
+output "password" {
+  value       = local.password
+  description = "Authentication Password"
+  sensitive   = true
+}
+
+output "password_bcrypt" {
+  value       = local.password_bcrypt
+  description = "Password used in Prometheus and Grafana (bcrypt)."
+  sensitive   = true
+}
