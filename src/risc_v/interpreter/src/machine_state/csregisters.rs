@@ -9,6 +9,7 @@ mod satp;
 pub mod xstatus;
 
 use self::satp::{SvLength, TranslationAlgorithm};
+use super::{bus::Address, mode::TrapMode};
 use crate::{
     machine_state::mode::Mode,
     state_backend::{self as backend, Region},
@@ -17,8 +18,6 @@ use crate::{
 use num_enum::TryFromPrimitive;
 use strum::IntoEnumIterator;
 use twiddle::Twiddle;
-
-use super::{bus::Address, mode::TrapMode};
 
 /// Privilege required to access a CSR
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
