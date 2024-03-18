@@ -1,8 +1,10 @@
 {
   "version": 5,
-  "prev": "0963114d3800f8578fe8f68669b6178798f00661",
-  "head": "c6243f1723de0fb352f57689487c98f6256fa9e1",
-  "applied": [],
+  "prev": "ba6e78ee2bdbc986f84a7e1e866fa0dd2eb7e85b",
+  "head": "f353a7e880771b0af90bcf0404e9781ccdf0a62b",
+  "applied": [
+    "riscv-alloc-ro"
+  ],
   "unapplied": [
     "eth-firehose-init",
     "eth-firehose-config",
@@ -14,7 +16,6 @@
     "eth-firehose-cleanup",
     "eth-firehose-transfer-erc20",
     "eth-bip-ticks-lower",
-    "riscv-alloc-ro",
     "riscv-backend-wip-mut",
     "eth-inputs-regen",
     "evm-fast-paths",
@@ -66,7 +67,7 @@
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
     "riscv-alloc-ro": {
-      "oid": "329462b4f4818088a1b8566d13be06fbabb78807"
+      "oid": "f353a7e880771b0af90bcf0404e9781ccdf0a62b"
     },
     "riscv-backend-wip-mut": {
       "oid": "3f393057428bcf9d95dfe7a866c3917f8f5ae80e"
