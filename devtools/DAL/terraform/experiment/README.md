@@ -14,8 +14,9 @@ It will run `num_instances` (see the "Variables" section below) number of VM ins
 | hostname             | Hostname prefix for instances. Using different hostnames ensures that resources remain distinct and non-conflicting for each experiment. | `string` | None                        |   yes    |
 | machine_type         | Machine type of the VM instance.                                                                                                         | `string` | "c2-standard-4"             |   yes    |
 | number_of_machines   | The number of VM instances to run.                                                                                                       | `string` | "1"                         |   yes    |
-| docker_registry_name | The docker registry                                                                                                                      | `string` | docker-registry             |   yes    |
 | docker_registry_url  | Google docker image registry (artifact registry) URL to authenticate with                                                                | `string` | europe-west1-docker.pkg.dev |   yes    |
+| docker_registry_name | The docker registry                                                                                                                      | `string` | docker-registry             |   yes    |
+| dal_image_name       | Name of the DAL image (format: 'image:version')                                                                                          | `string` | saroupille:latest           |   yes    |
 | base_port            | First open port by the firewall                                                                                                          | `number` | 30000                       |   yes    |
 
 ## Prerequisite
