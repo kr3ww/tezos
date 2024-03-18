@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "b094dd49b634132a664a4dbe83b7511fc41347ad",
+  "prev": "8408ecb6fe8bf47ece6798d4a3e8269fee25dfab",
   "head": "4693c1b0dbea5d07a6cad6cfc842f9db7cd5a4b9",
-  "applied": [
-    "riscv-alloc-ro"
-  ],
+  "applied": [],
   "unapplied": [
     "kernels-add-hermit-for-riscv",
     "eth-firehose-init",
@@ -69,9 +67,6 @@
     },
     "kernels-add-hermit-for-riscv": {
       "oid": "9a1c9f064532ba54f9ca11016746e64981868074"
-    },
-    "riscv-alloc-ro": {
-      "oid": "4693c1b0dbea5d07a6cad6cfc842f9db7cd5a4b9"
     },
     "riscv-backend-wip-mut": {
       "oid": "3f393057428bcf9d95dfe7a866c3917f8f5ae80e"
