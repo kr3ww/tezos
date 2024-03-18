@@ -63,7 +63,7 @@ module Contract : sig
       if [delegate] is not a registered delegate. *)
   val init :
     Raw_context.t ->
-    oph:Operation_hash.t ->
+    ?oph:Operation_hash.t ->
     Contract_repr.t ->
     Signature.Public_key_hash.t ->
     Raw_context.t tzresult Lwt.t
@@ -83,7 +83,7 @@ module Contract : sig
       It returns the {!No_deletion} error when trying to unset or change the delegate of a registered delegate. *)
   val set :
     Raw_context.t ->
-    oph:Operation_hash.t ->
+    ?oph:Operation_hash.t ->
     Contract_repr.t ->
     Signature.Public_key_hash.t option ->
     Raw_context.t tzresult Lwt.t

@@ -1855,7 +1855,7 @@ module Contract : sig
     (** See {!Delegate_storage.Contract.init}. *)
     val init :
       context ->
-      oph:Operation_hash.t ->
+      ?oph:Operation_hash.t ->
       t ->
       public_key_hash ->
       context tzresult Lwt.t
@@ -1863,7 +1863,7 @@ module Contract : sig
     (** See {!Delegate_storage.Contract.set}. *)
     val set :
       context ->
-      oph:Operation_hash.t ->
+      ?oph:Operation_hash.t ->
       t ->
       public_key_hash option ->
       context tzresult Lwt.t

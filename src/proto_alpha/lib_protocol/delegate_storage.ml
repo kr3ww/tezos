@@ -70,7 +70,7 @@ type error += No_previous_cycle
 let registered = Storage.Delegates.mem
 
 module Contract = struct
-  let init ctxt ~oph contract delegate =
+  let init ctxt ?oph contract delegate =
     let open Lwt_result_syntax in
     let* known_delegate =
       Contract_manager_storage.is_manager_key_revealed ctxt delegate
@@ -84,7 +84,7 @@ module Contract = struct
     in
     Stake_storage.add_delegated_stake
       ctxt
-      ~oph
+      ?oph
       delegate
       balance_and_frozen_bonds
 
@@ -120,7 +120,7 @@ module Contract = struct
       (function Empty_delegate_account c -> Some c | _ -> None)
       (fun c -> Empty_delegate_account c)
 
-  let set_self_delegate c ~oph delegate =
+  let set_self_delegate c ?oph delegate =
     let open Lwt_result_syntax in
     let*! is_registered = registered c delegate in
     if is_registered then
@@ -147,6 +147,7 @@ module Contract = struct
       let* c =
         Stake_storage.remove_contract_delegated_stake
           c
+          ?oph
           contract
           balance_and_frozen_bonds
       in
@@ -155,7 +156,7 @@ module Contract = struct
         (* Initializes the full staking balance of [delegate]. *)
         Stake_storage.initialize_delegate
           c
-          ~oph
+          ?oph
           delegate
           ~delegated:balance_and_frozen_bonds
       in
@@ -196,7 +197,7 @@ module Contract = struct
       (function Current_delegate -> Some () | _ -> None)
       (fun () -> Current_delegate)
 
-  let set_delegate c ~oph contract delegate =
+  let set_delegate c ?oph contract delegate =
     let open Lwt_result_syntax in
     let* () =
       match contract with
@@ -223,6 +224,7 @@ module Contract = struct
     let* c =
       Stake_storage.remove_contract_delegated_stake
         c
+        ?oph
         contract
         balance_and_frozen_bonds
     in
@@ -241,18 +243,18 @@ module Contract = struct
         let* c =
           Stake_storage.add_delegated_stake
             c
-            ~oph
+            ?oph
             delegate
             balance_and_frozen_bonds
         in
         return c
 
-  let set c ~oph contract delegate =
+  let set c ?oph contract delegate =
     match (delegate, contract) with
     | Some delegate, Contract_repr.Implicit source
       when Signature.Public_key_hash.equal source delegate ->
-        set_self_delegate c ~oph delegate
-    | _ -> set_delegate c ~oph contract delegate
+        set_self_delegate c ?oph delegate
+    | _ -> set_delegate c ?oph contract delegate
 end
 
 let fold = Storage.Delegates.fold

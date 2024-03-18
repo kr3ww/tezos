@@ -114,6 +114,7 @@ let credit ctxt ?oph receiver amount origin =
             let+ ctxt =
               Unstaked_frozen_deposits_storage.credit_only_call_from_token
                 ctxt
+                ?oph
                 staker
                 cycle
                 amount
@@ -189,6 +190,7 @@ let spend ctxt ?oph giver amount origin =
             let+ ctxt =
               Unstaked_frozen_deposits_storage.spend_only_call_from_token
                 ctxt
+                ?oph
                 staker
                 cycle
                 amount

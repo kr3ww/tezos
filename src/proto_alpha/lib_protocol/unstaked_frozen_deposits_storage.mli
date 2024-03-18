@@ -80,6 +80,7 @@ val get :
     unslashable cycle. *)
 val credit_only_call_from_token :
   Raw_context.t ->
+  ?oph:Operation_hash.t ->
   Unstaked_frozen_staker_repr.t ->
   Cycle_repr.t ->
   Tez_repr.t ->
@@ -93,6 +94,7 @@ val credit_only_call_from_token :
     too low. *)
 val spend_only_call_from_token :
   Raw_context.t ->
+  ?oph:Operation_hash.t ->
   Unstaked_frozen_staker_repr.t ->
   Cycle_repr.t ->
   Tez_repr.t ->

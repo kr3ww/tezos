@@ -35,7 +35,7 @@
 
 val initialize_delegate :
   Raw_context.t ->
-  oph:Operation_hash.t ->
+  ?oph:Operation_hash.t ->
   Signature.public_key_hash ->
   delegated:Tez_repr.t ->
   Raw_context.t tzresult Lwt.t
@@ -47,7 +47,7 @@ val get_full_staking_balance :
 
 val remove_delegated_stake :
   Raw_context.t ->
-  oph:Operation_hash.t ->
+  ?oph:Operation_hash.t ->
   Signature.Public_key_hash.t ->
   Tez_repr.t ->
   Raw_context.t tzresult Lwt.t
@@ -60,7 +60,7 @@ val remove_frozen_stake_only_call_from_token :
 
 val add_delegated_stake :
   Raw_context.t ->
-  oph:Operation_hash.t ->
+  ?oph:Operation_hash.t ->
   Signature.Public_key_hash.t ->
   Tez_repr.t ->
   Raw_context.t tzresult Lwt.t
