@@ -154,7 +154,7 @@ fn make_object_info(
         }
         TransactionContent::Deposit(_) => {
             (fee_updates.overall_gas_used, fee_updates.overall_gas_price)
-        },
+        }
     };
 
     Ok(TransactionObjectInfo {
