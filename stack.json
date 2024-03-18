@@ -1,11 +1,10 @@
 {
   "version": 5,
-  "prev": "24c952bd034feb011d2f875cb7021f8701892bad",
-  "head": "9a1c9f064532ba54f9ca11016746e64981868074",
-  "applied": [
-    "kernels-add-hermit-for-riscv"
-  ],
+  "prev": "9f8d993f8db082805e87bc067521de13932356e1",
+  "head": "c6243f1723de0fb352f57689487c98f6256fa9e1",
+  "applied": [],
   "unapplied": [
+    "kernels-add-hermit-for-riscv",
     "riscv-alloc-ro",
     "eth-firehose-init",
     "eth-firehose-config",
