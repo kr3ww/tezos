@@ -113,6 +113,12 @@ impl Interrupt {
     }
 }
 
+/// Flavour of the trap cause
+pub enum TrapKind {
+    Interrupt,
+    Exception,
+}
+
 /// Common trait for [`Exception`] & [`Interrupt`] traps used in the context of trap handling
 pub trait TrapContext {
     /// Trap values to be stored in `xtval` registers when taking a trap.
@@ -129,6 +135,9 @@ pub trait TrapContext {
 
     /// Computes the address pc should be set when entering the trap
     fn trap_handler_address(&self, xtvec_val: CSRValue) -> Address;
+
+    /// Obtain the kind that would cause this trap.
+    fn kind() -> TrapKind;
 }
 
 impl TrapContext for Exception {
@@ -167,6 +176,10 @@ impl TrapContext for Exception {
         // BASE[xLEN-1:2] = xtvec[xLEN-1:2]
         xtvec_val & !0b11
     }
+
+    fn kind() -> TrapKind {
+        TrapKind::Exception
+    }
 }
 
 impl TrapContext for Interrupt {
@@ -202,5 +215,9 @@ impl TrapContext for Interrupt {
         );
 
         xtvec_base + handler_offset
+    }
+
+    fn kind() -> TrapKind {
+        TrapKind::Interrupt
     }
 }

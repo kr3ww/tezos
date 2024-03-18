@@ -76,7 +76,7 @@ where
             let return_pc = machine.hart.pc.read().saturating_add(Instr::Ecall.width());
             let new_pc = machine
                 .hart
-                .take_exception_trap(Exception::from_environment(&exception), return_pc);
+                .take_trap(Exception::from_environment(&exception), return_pc);
             machine.hart.pc.write(new_pc);
 
             return EcallOutcome::Handled {

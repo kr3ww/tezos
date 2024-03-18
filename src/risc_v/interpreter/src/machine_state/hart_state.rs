@@ -6,9 +6,8 @@ use crate::{
         registers,
     },
     state_backend::{self as backend, Atom, Cell},
-    traps::{Exception, Interrupt, TrapContext},
+    traps::TrapContext,
 };
-use twiddle::Twiddle;
 
 /// RISC-V hart state
 pub struct HartState<M: backend::Manager> {
@@ -58,170 +57,94 @@ impl<M: backend::Manager> HartState<M> {
         self.pc.write(pc);
     }
 
-    /// Figure out the mode a trap is taken into.
-    fn get_trap_mode<TC: TrapContext>(
-        &self,
-        trap: &TC,
-        current_mode: Mode,
-        deleg: CSRegister,
-    ) -> TrapMode {
-        // Section 3.1.8: Machine Trap Delegation Registers (medeleg and mideleg)
-        //
-        // "By default, all traps at any privilege level are handled in machine mode"
-        // "To increase performance, implementations can provide individual read/write bits within
-        // medeleg and mideleg to indicate that certain exceptions and interrupts should be
-        // processed directly by a lower privilege level."
-        //
-        // "medeleg has a bit position allocated for every synchronous exception
-        // shown in Table 3.6, with the index of the bit position equal to the value
-        // returned in the mcause register (i.e., setting bit 8 allows user-mode environment calls
-        // to be delegated to a lower-privilege trap handler)."
-        //
-        // Traps never transition from a more-privileged mode to a
-        // less-privileged mode. For example, if M-mode has delegated illegal instruction
-        // exceptions to S-mode, and M-mode software later executes
-        // an illegal instruction, the trap is taken in M-mode,
-        // rather than being delegated to S-mode.
-
-        // Section 3.1.9: An interrupt i will trap to M-mode
-        // (causing the privilege mode to change to M-mode)
-        // if all of the following are true:
-        // (a) either the current privilege mode is M and the MIE bit in the mstatus
-        //     register is set, or the current privilege mode has less privilege than M-mode;
-        // (b) bit i is set in both mip and mie; and
-        // (c) if register mideleg exists, bit i is not set in mideleg.
-
-        // An interrupt i will trap to S-mode if both of the following are true:
-        // (a) either the current privilege mode is S and
-        //     the SIE bit in the sstatus register is set,
-        //     or the current privilege mode has less privilege than S-mode; and
-        // (b) bit i is set in both sip and sie.
-
-        // The (b) check that the trap can be taken by looking at mip&mie / sip&sie
-        // is already done by get_pending_interrupt()
-        // only checking if delegation takes place is left.
-
-        let deleg_val = self.csregisters.read(deleg);
-        let delegated = deleg_val.bit(trap.exception_code() as usize);
-
-        if current_mode <= Mode::Supervisor && delegated {
-            TrapMode::Supervisor
-        } else {
-            TrapMode::Machine
-        }
+    /// Given a trap source and a return address, take a trap on the machine.
+    pub fn take_trap<TC: TrapContext>(&mut self, trap_source: TC, return_pc: u64) -> u64 {
+        self.take_trap_from_mode(trap_source, self.mode.read(), return_pc)
     }
 
-    /// Returns the mode a trap should be taken into for an exception (synchronous one).
-    pub fn get_exception_mode(&self, exception: &Exception, current_mode: Mode) -> TrapMode {
-        self.get_trap_mode(exception, current_mode, CSRegister::medeleg)
-    }
-
-    /// Return the [`Mode`] the interrupt trap is taken into.
-    ///
-    /// Assumes `interrupt` is enabled in `mie` and pending in `mip`.
-    pub fn get_interrupt_mode(&self, interrupt: &Interrupt, current_mode: Mode) -> TrapMode {
-        self.get_trap_mode(interrupt, current_mode, CSRegister::mideleg)
-    }
-
-    /// Given an exception and a return address, take a trap on the machine.
-    pub fn take_exception_trap(&mut self, exception: Exception, return_pc: u64) -> u64 {
-        let current_mode = self.mode.read();
-        let trap_mode = self.get_exception_mode(&exception, current_mode);
-        match trap_mode {
-            TrapMode::Supervisor => self.take_trap_supervisor(current_mode, return_pc, exception),
-            TrapMode::Machine => self.take_trap_machine(current_mode, return_pc, exception),
-        }
-    }
-
-    /// Procedure to start trap handling, either for an exception or an interrupt in S-mode.
-    /// See sections 3.1.6.1, 5.1.1, 3.1.8, 3.1.14, 3.1.16, 5.1.9
-    ///
-    /// Assumes `current_mode` is [`Mode::User`] / [`Mode::Supervisor`] / [`Mode::Machine`].
-    ///
-    /// Returns value of the new program counter.
-    pub fn take_trap_machine<TC: TrapContext>(
+    /// Given a trap source, a return address and a mode to trap from, take a
+    /// trap on the machine.
+    pub fn take_trap_from_mode<TC: TrapContext>(
         &mut self,
+        trap_source: TC,
         current_mode: Mode,
         return_pc: Address,
-        trap: TC,
     ) -> Address {
-        // Set MEPC to current pc
-        self.csregisters.write(CSRegister::mepc, return_pc);
+        match self.csregisters.get_trap_mode(&trap_source, current_mode) {
+            TrapMode::Supervisor => {
+                // TODO: Investigate why rvemu for some instructions sets pc + 4
+                // Set SEPC to current PC
+                self.csregisters.write(CSRegister::sepc, return_pc);
 
-        // Set MCAUSE
-        self.csregisters.write(CSRegister::mcause, trap.xcause());
+                // Set SCAUSE
+                self.csregisters
+                    .write(CSRegister::scause, trap_source.xcause());
 
-        // Set MTVAL (Machine trap value)
-        self.csregisters.write(CSRegister::mtval, trap.xtval());
+                // Set STVAL (Supervisor trap value)
+                self.csregisters
+                    .write(CSRegister::stval, trap_source.xtval());
 
-        let mstatus = self.csregisters.read(CSRegister::mstatus);
-        // Set MPIE to current MIE value in mstatus
-        let mie_bit = xstatus::get_MIE(mstatus);
-        let mstatus = xstatus::set_MPIE(mstatus, mie_bit);
+                let mstatus = self.csregisters.read(CSRegister::mstatus);
 
-        // Set MIE to 0 (Disable machine interrupt-enable bit)
-        let mstatus = xstatus::set_MIE(mstatus, false);
+                // Set SPIE to current SIE value in mstatus
+                let sie_bit = xstatus::get_SIE(mstatus);
+                let mstatus = xstatus::set_SPIE(mstatus, sie_bit);
 
-        // Set MPP with current mode
-        let mstatus = xstatus::set_MPP(
-            mstatus,
-            match current_mode {
-                Mode::User => xstatus::MPPValue::User,
-                Mode::Supervisor => xstatus::MPPValue::Supervisor,
-                Mode::Machine => xstatus::MPPValue::Machine,
-            },
-        );
+                // Set SIE to 0 (Disable supervisor interrupt-enable bit)
+                let mstatus = xstatus::set_SIE(mstatus, false);
 
-        self.csregisters.write(CSRegister::mstatus, mstatus);
-        self.mode.write(Mode::Machine);
+                // Set SPP with current mode
+                let mstatus = xstatus::set_SPP(
+                    mstatus,
+                    match current_mode {
+                        Mode::User => xstatus::SPPValue::User,
+                        Mode::Supervisor => xstatus::SPPValue::Supervisor,
+                        _ => unreachable!("Trapping to S-mode from Machine mode should already be an Environment Exception"),
+                    },
+                );
 
-        trap.trap_handler_address(self.csregisters.read(CSRegister::mtvec))
-    }
+                self.csregisters.write(CSRegister::mstatus, mstatus);
+                self.mode.write(Mode::Supervisor);
 
-    /// Procedure to start trap handling, either for an exception or an interrupt in S-mode.
-    /// See sections 3.1.6.1 7 5.1.1 & 3.1.8 & 3.1.14 & 3.1.16 & 5.1.9
-    ///
-    /// Assumes `current_mode` is [`Mode::User`] or [`Mode::Supervisor`]
-    ///
-    /// Returns value of the new program counter.
-    pub fn take_trap_supervisor<TC: TrapContext>(
-        &mut self,
-        current_mode: Mode,
-        current_pc: Address,
-        trap: TC,
-    ) -> Address {
-        // Set SEPC to current PC
-        // TODO: Investigate why rvemu for some instructions sets pc + 4
-        self.csregisters.write(CSRegister::sepc, current_pc);
+                trap_source.trap_handler_address(self.csregisters.read(CSRegister::stvec))
+            }
 
-        // Set SCAUSE
-        self.csregisters.write(CSRegister::scause, trap.xcause());
+            TrapMode::Machine => {
+                // Set MEPC to current pc
+                self.csregisters.write(CSRegister::mepc, return_pc);
 
-        // Set STVAL (Supervisor trap value)
-        self.csregisters.write(CSRegister::stval, trap.xtval());
+                // Set MCAUSE
+                self.csregisters
+                    .write(CSRegister::mcause, trap_source.xcause());
 
-        let mstatus = self.csregisters.read(CSRegister::mstatus);
-        // Set SPIE to current SIE value in mstatus
-        let sie_bit = xstatus::get_SIE(mstatus);
-        let mstatus = xstatus::set_SPIE(mstatus, sie_bit);
+                // Set MTVAL (Machine trap value)
+                self.csregisters
+                    .write(CSRegister::mtval, trap_source.xtval());
 
-        // Set SIE to 0 (Disable supervisor interrupt-enable bit)
-        let mstatus = xstatus::set_SIE(mstatus, false);
+                let mstatus = self.csregisters.read(CSRegister::mstatus);
+                // Set MPIE to current MIE value in mstatus
+                let mie_bit = xstatus::get_MIE(mstatus);
+                let mstatus = xstatus::set_MPIE(mstatus, mie_bit);
 
-        // Set SPP with current mode
-        let mstatus = xstatus::set_SPP(
-            mstatus,
-            match current_mode {
-                Mode::User => xstatus::SPPValue::User,
-                Mode::Supervisor => xstatus::SPPValue::Supervisor,
-                _ => unreachable!("Trapping to S-mode from Machine mode should already be an Environment Exception"),
-            },
-        );
+                // Set MIE to 0 (Disable machine interrupt-enable bit)
+                let mstatus = xstatus::set_MIE(mstatus, false);
 
-        self.csregisters.write(CSRegister::mstatus, mstatus);
-        self.mode.write(Mode::Supervisor);
+                // Set MPP with current mode
+                let mstatus = xstatus::set_MPP(
+                    mstatus,
+                    match current_mode {
+                        Mode::User => xstatus::MPPValue::User,
+                        Mode::Supervisor => xstatus::MPPValue::Supervisor,
+                        Mode::Machine => xstatus::MPPValue::Machine,
+                    },
+                );
 
-        trap.trap_handler_address(self.csregisters.read(CSRegister::stvec))
+                self.csregisters.write(CSRegister::mstatus, mstatus);
+                self.mode.write(Mode::Machine);
+
+                trap_source.trap_handler_address(self.csregisters.read(CSRegister::mtvec))
+            }
+        }
     }
 }
 
