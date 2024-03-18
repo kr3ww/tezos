@@ -412,8 +412,7 @@ mod tests {
         };
 
         let timestamp: Timestamp = current_timestamp(&mut host);
-        let res = delayed_inbox
-            .save_transaction(&mut host, tx.clone(), timestamp, 0);
+        let res = delayed_inbox.save_transaction(&mut host, tx, timestamp, 0);
 
         assert!(res.is_err());
     }
