@@ -50,6 +50,59 @@ services:
       - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
     ports: [9100:9100]
 
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    restart: unless-stopped
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+      # - /sys/fs/cgroup:/cgroup:ro
+    devices:
+      - /dev/kmsg:/dev/kmsg
+    ports: [8080:8080]
+    command:
+      - '-docker_only=true'               # do not report raw cgroup metrics, except the root cgroup
+      # - '-raw_cgroup_prefix_whitelist='   # a comma-separated list of cgroup path prefix that needs to be collected even when --docker_only is specified
+      # - 'disable_root_cgroup_stats=true'  # disable collecting root Cgroup stats
+      - '-allow_dynamic_housekeeping=false'
+      - '-housekeeping_interval=30s'
+      - '-max_housekeeping_interval=60s'
+      - '-global_housekeeping_interval=30s'
+      # - '-storage_duration=4m'            # default 2m
+      # - '-update_machine_info_interval=5m'
+      - '-store_container_labels=false'
+      - '-whitelisted_container_labels=name,id,image,interface'
+      - '-enable_metrics=cpu,cpuLoad,diskIO,memory,network,tcp,udp,disk,process'  # default: cpu,cpuLoad,diskIO,memory,network,oom_event, process
+      - '-disable_metrics=advtcp,cpu_topology,cpuset,hugetlb,memory_numa,referenced_memory,resctrl,sched'  # default: advtcp,cpu_topology,cpuset,hugetlb,memory_numa,process,referenced_memory,resctrl,sched,tcp,udp
+    # security_opt:
+    #   - no-new-privileges:true
+
+  netdata:
+    container_name: netdata
+    image: netdata/netdata:latest
+    restart: unless-stopped
+    ports: [19999:19999]
+    volumes:
+      - ${config_folder}/config:/etc/netdata
+      - netdatalib:/var/lib/netdata
+      - netdatacache:/var/cache/netdata
+      - /etc/passwd:/host/etc/passwd:ro
+      - /etc/group:/host/etc/group:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /etc/os-release:/host/etc/os-release:ro
+    environment:
+      - DO_NOT_TRACK=1
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - apparmor=unconfined
+
 volumes:
   prometheus:
   grafana:
+  netdatalib:
+  netdatacache:

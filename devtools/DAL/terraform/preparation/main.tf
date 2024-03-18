@@ -1,6 +1,6 @@
 # random string used to identify the deployment
 resource "random_string" "rand_id" {
-  length  = 8
+  length  = 4
   special = false
   upper   = false
 }
@@ -105,7 +105,7 @@ resource "google_compute_address" "this" {
   region       = var.region
 }
 
-resource "google_compute_instance" "vm" {
+resource "google_compute_instance" "vm-monitoring" {
   project      = var.project_id
   name         = "${local.experiment_id}-monitoring"
   machine_type = "n1-standard-1"

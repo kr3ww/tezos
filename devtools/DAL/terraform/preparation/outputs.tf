@@ -43,7 +43,7 @@ output "service_account_email" {
   value       = google_service_account.this.email
 }
 
-output "address" {
+output "monitoring_address" {
   value       = google_compute_address.this.address
   description = "IP address of the monitoring instance."
 }
