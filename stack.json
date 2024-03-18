@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "c8950b4090e1042e603ef8a4c6b78e26f1e881f2",
-  "head": "bd876510cfae37b62c35528ffe4bc05d9a2a72f2",
-  "applied": [],
+  "prev": "9be9e423ea53ce2e73bdecee8e15793695472fd7",
+  "head": "683fb182b903425af61d3d94a9cc4129c0e6ec1f",
+  "applied": [
+    "eth-delayed-da"
+  ],
   "unapplied": [
-    "eth-delayed-da",
     "eth-simul-gas-limit",
     "eth-block-min",
     "eth-charge-base-fee-per-gas",
@@ -48,7 +49,7 @@
       "oid": "99d08e3c62345eb7d99beac0f4e97c01105c526e"
     },
     "eth-delayed-da": {
-      "oid": "83eb35837b30a2cd48827e89ab383807e0b7a68d"
+      "oid": "683fb182b903425af61d3d94a9cc4129c0e6ec1f"
     },
     "eth-firehose-cleanup": {
       "oid": "56207d9c2fb7f93fb332bbffd26aa6c1d04acc99"
