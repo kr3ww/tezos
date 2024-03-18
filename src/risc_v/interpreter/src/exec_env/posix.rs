@@ -19,7 +19,7 @@ use crate::{
 pub enum Posix {}
 
 impl ExecutionEnvironment for Posix {
-    type Layout = (Atom<u8>, Atom<u64>, ModeLayout);
+    type Layout = (Atom<u8>, Atom<u64>, Atom<u8>, ModeLayout);
 
     type State<M: Manager> = PosixState<M>;
 }
@@ -28,6 +28,7 @@ impl ExecutionEnvironment for Posix {
 pub struct PosixState<M: Manager> {
     exited: Cell<u8, M>,
     code: Cell<u64, M>,
+    emulating_mode: Cell<u8, M>,
     mode: ModeCell<M>,
 }
 
@@ -45,6 +46,7 @@ impl<M: Manager> PosixState<M> {
 
     /// Configures the mode at which we emulate the POSIX supervisor.
     pub fn set_emulatation_mode(&mut self, mode: Mode) {
+        self.emulating_mode.write(1);
         self.mode.write(mode);
     }
 }
@@ -56,13 +58,15 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
         Self {
             exited: space.0,
             code: space.1,
-            mode: ModeCell::bind(space.2),
+            emulating_mode: space.2,
+            mode: ModeCell::bind(space.3),
         }
     }
 
     fn reset(&mut self) {
         self.exited.write(0);
         self.code.write(0);
+        self.emulating_mode.write(0);
         self.mode.write(Mode::Machine);
     }
 
@@ -91,13 +95,17 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
             .csregisters
             .get_trap_handler(&source_exception, trap_mode);
 
+        let emulation_enabled = self.emulating_mode.read() > 0;
         let posix_mode = self.mode.read();
 
         // Check if we need to contain this trap instead.
         let contain = match (source_mode, trap_mode, trap_handler) {
             // If we're emulating at a certain level, all traps into that level
             // must not be contained
-            (_, target_mode, _) if target_mode.as_mode() >= posix_mode => false,
+            (_, target_mode, _) if target_mode.as_mode() >= posix_mode && emulation_enabled => {
+                // XXX: This potentially needs to be qualified further
+                false
+            }
 
             // Skipping a privilege level
             (Mode::User, TrapMode::Machine, _) => false,
