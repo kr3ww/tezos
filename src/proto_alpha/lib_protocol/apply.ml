@@ -348,7 +348,8 @@ type 'loc execution_arg =
   | Typed_arg : 'loc * ('a, _) Script_typed_ir.ty * 'a -> 'loc execution_arg
   | Untyped_arg : Script.expr -> _ execution_arg
 
-let apply_transaction_to_implicit ~ctxt ~sender ~amount ~pkh ~before_operation =
+let apply_transaction_to_implicit ~oph ~ctxt ~sender ~amount ~pkh
+    ~before_operation =
   let contract = Contract.Implicit pkh in
   let open Lwt_result_syntax in
   (* Transfers of zero to implicit accounts are forbidden. *)
@@ -357,7 +358,7 @@ let apply_transaction_to_implicit ~ctxt ~sender ~amount ~pkh ~before_operation =
      the next transfer of tokens will allocate it. *)
   let*! already_allocated = Contract.allocated ctxt contract in
   let* ctxt, balance_updates =
-    Token.transfer ctxt (`Contract sender) (`Contract contract) amount
+    Token.transfer ~oph ctxt (`Contract sender) (`Contract contract) amount
   in
   let result =
     Transaction_to_contract_result
@@ -529,11 +530,11 @@ let apply_set_delegate_parameters ~ctxt ~sender ~destination
   in
   return (ctxt, result, [])
 
-let transfer_from_any_address ctxt sender destination amount =
+let transfer_from_any_address ~oph ctxt sender destination amount =
   let open Lwt_result_syntax in
   match sender with
   | Destination.Contract sender ->
-      Token.transfer ctxt (`Contract sender) (`Contract destination) amount
+      Token.transfer ~oph ctxt (`Contract sender) (`Contract destination) amount
   | Destination.Sc_rollup _ | Destination.Zk_rollup _ ->
       (* We do not allow transferring tez from rollups to other contracts. *)
       let*? () =
@@ -541,8 +542,8 @@ let transfer_from_any_address ctxt sender destination amount =
       in
       return (ctxt, [])
 
-let apply_transaction_to_implicit_with_ticket ~sender ~destination ~ty ~ticket
-    ~amount ~before_operation ctxt =
+let apply_transaction_to_implicit_with_ticket ~oph ~sender ~destination ~ty
+    ~ticket ~amount ~before_operation ctxt =
   let open Lwt_result_syntax in
   let destination = Contract.Implicit destination in
   let*! already_allocated = Contract.allocated ctxt destination in
@@ -552,7 +553,7 @@ let apply_transaction_to_implicit_with_ticket ~sender ~destination ~ty ~ticket
   in
   let* ticket_token, ctxt = Ticket_token_unparser.unparse ctxt ex_token in
   let* ctxt, balance_updates =
-    transfer_from_any_address ctxt sender destination amount
+    transfer_from_any_address ~oph ctxt sender destination amount
   in
   let ticket_receipt =
     Ticket_receipt.
@@ -585,9 +586,9 @@ let apply_transaction_to_implicit_with_ticket ~sender ~destination ~ty ~ticket
         },
       [] )
 
-let apply_transaction_to_smart_contract ~ctxt ~sender ~contract_hash ~amount
-    ~entrypoint ~before_operation ~payer ~chain_id ~internal ~parameter ~script
-    ~script_ir ~cache_key ?(paid_storage_diff_acc = Z.zero)
+let apply_transaction_to_smart_contract ~oph ~ctxt ~sender ~contract_hash
+    ~amount ~entrypoint ~before_operation ~payer ~chain_id ~internal ~parameter
+    ~script ~script_ir ~cache_key ?(paid_storage_diff_acc = Z.zero)
     ?(ticket_receipt_acc = []) () =
   let open Lwt_result_syntax in
   let contract = Contract.Originated contract_hash in
@@ -595,7 +596,7 @@ let apply_transaction_to_smart_contract ~ctxt ~sender ~contract_hash ~amount
      If the destination contract does not exist, [Script_cache.find],
      which is called earlier, would have failed. *)
   let* ctxt, balance_updates =
-    transfer_from_any_address ctxt sender contract amount
+    transfer_from_any_address ~oph ctxt sender contract amount
   in
   (* [Token.transfer], which is being called before, already loads this value into
      the Irmin cache, so no need to burn gas for it. *)
@@ -689,7 +690,7 @@ let apply_transaction_to_smart_contract ~ctxt ~sender ~contract_hash ~amount
   in
   return (ctxt, result, operations)
 
-let apply_origination ~ctxt ~storage_type ~storage ~unparsed_code
+let apply_origination ~oph ~ctxt ~storage_type ~storage ~unparsed_code
     ~contract:contract_hash ~delegate ~sender ~credit ~before_operation =
   let open Lwt_result_syntax in
   let*? to_duplicate, ctxt =
@@ -733,7 +734,7 @@ let apply_origination ~ctxt ~storage_type ~storage ~unparsed_code
     | Some delegate -> Contract.Delegate.init ctxt contract delegate
   in
   let* ctxt, balance_updates =
-    Token.transfer ctxt (`Contract sender) (`Contract contract) credit
+    Token.transfer ~oph ctxt (`Contract sender) (`Contract contract) credit
   in
   let+ ctxt, size, paid_storage_size_diff =
     Fees.record_paid_storage_space ctxt contract_hash
@@ -777,6 +778,7 @@ let find_contract_from_cache ctxt contract_hash =
 
 let apply_internal_operation_contents :
     type kind.
+    oph:Operation_hash.t ->
     context ->
     payer:public_key_hash ->
     sender:Destination.t ->
@@ -788,7 +790,7 @@ let apply_internal_operation_contents :
     tzresult
     Lwt.t =
   let open Lwt_result_syntax in
-  fun ctxt_before_op ~payer ~sender ~chain_id operation ->
+  fun ~oph ctxt_before_op ~payer ~sender ~chain_id operation ->
     let* ctxt = Destination.must_exist ctxt_before_op sender in
     (* There is no signature being checked for internal operations so in
        this case the fixed cost is exactly
@@ -803,6 +805,7 @@ let apply_internal_operation_contents :
         let*? sender = assert_sender_is_contract sender in
         let+ ctxt, res, ops =
           apply_transaction_to_implicit
+            ~oph
             ~ctxt
             ~sender
             ~amount
@@ -822,6 +825,7 @@ let apply_internal_operation_contents :
         } ->
         let+ ctxt, res, ops =
           apply_transaction_to_implicit_with_ticket
+            ~oph
             ~sender
             ~destination
             ~ty
@@ -848,6 +852,7 @@ let apply_internal_operation_contents :
         in
         let+ ctxt, res, ops =
           apply_transaction_to_smart_contract
+            ~oph
             ~ctxt
             ~sender
             ~contract_hash
@@ -953,6 +958,7 @@ let apply_internal_operation_contents :
         let*? sender = assert_sender_is_contract sender in
         let+ ctxt, origination_result, ops =
           apply_origination
+            ~oph
             ~ctxt
             ~storage_type
             ~storage
@@ -977,6 +983,7 @@ let apply_internal_operation_contents :
 
 let apply_manager_operation :
     type kind.
+    oph:Operation_hash.t ->
     context ->
     source:public_key_hash ->
     chain_id:Chain_id.t ->
@@ -988,7 +995,7 @@ let apply_manager_operation :
     tzresult
     Lwt.t =
   let open Lwt_result_syntax in
-  fun ctxt_before_op ~source ~chain_id ~consume_gas_for_sig_check operation ->
+  fun ~oph ctxt_before_op ~source ~chain_id ~consume_gas_for_sig_check operation ->
     let source_contract = Contract.Implicit source in
     (* See the comment above [fixed_gas_cost] in the
        {!Validate.check_contents} function. *)
@@ -1058,6 +1065,7 @@ let apply_manager_operation :
                   (Script_interpreter.Bad_contract_parameter source_contract)
               in
               apply_transaction_to_implicit
+                ~oph
                 ~ctxt
                 ~sender:source_contract
                 ~amount
@@ -1140,6 +1148,7 @@ let apply_manager_operation :
         let+ ctxt, res, ops =
           if not @@ Constants.direct_ticket_spending_enable ctxt then
             apply_transaction_to_smart_contract
+              ~oph
               ~ctxt
               ~sender:(Destination.Contract source_contract)
               ~contract_hash
@@ -1184,6 +1193,7 @@ let apply_manager_operation :
                 ~dst:(Contract (Originated contract_hash))
             in
             apply_transaction_to_smart_contract
+              ~oph
               ~ctxt
               ~sender:(Destination.Contract source_contract)
               ~contract_hash
@@ -1353,6 +1363,7 @@ let apply_manager_operation :
         in
         let+ ctxt, origination_result, ops =
           apply_origination
+            ~oph
             ~ctxt
             ~storage_type
             ~storage
@@ -1626,7 +1637,7 @@ let apply_manager_operation :
 
 type success_or_failure = Success of context | Failure
 
-let apply_internal_operations ctxt ~payer ~chain_id ops =
+let apply_internal_operations ~oph ctxt ~payer ~chain_id ops =
   let open Lwt_syntax in
   let rec apply ctxt applied worklist =
     match worklist with
@@ -1640,6 +1651,7 @@ let apply_internal_operations ctxt ~payer ~chain_id ops =
           else
             let ctxt = record_internal_nonce ctxt nonce in
             apply_internal_operation_contents
+              ~oph
               ctxt
               ~sender
               ~payer
@@ -1906,8 +1918,8 @@ let burn_internal_storage_fees :
     | IDelegation_result _ -> return (ctxt, storage_limit, smopr)
     | IEvent_result _ -> return (ctxt, storage_limit, smopr)
 
-let apply_manager_contents (type kind) ctxt chain_id ~consume_gas_for_sig_check
-    (op : kind Kind.manager contents) :
+let apply_manager_contents (type kind) ctxt ~oph chain_id
+    ~consume_gas_for_sig_check (op : kind Kind.manager contents) :
     (success_or_failure
     * kind manager_operation_result
     * packed_internal_operation_result list)
@@ -1922,6 +1934,7 @@ let apply_manager_contents (type kind) ctxt chain_id ~consume_gas_for_sig_check
   let*! result =
     apply_manager_operation
       ctxt
+      ~oph
       ~source
       ~chain_id
       ~consume_gas_for_sig_check
@@ -1932,6 +1945,7 @@ let apply_manager_contents (type kind) ctxt chain_id ~consume_gas_for_sig_check
       let*! result =
         apply_internal_operations
           ctxt
+          ~oph
           ~payer:source
           ~chain_id
           internal_operations
@@ -2048,7 +2062,7 @@ let rec mark_skipped :
    {!Validate.validate_operation}. The latter is responsible for ensuring that
    the operation is solvable, i.e. its fees can be taken, i.e.
    [take_fees] cannot return an error. *)
-let take_fees ctxt contents_list =
+let take_fees ctxt ?oph contents_list =
   let open Lwt_result_syntax in
   let rec take_fees_rec :
       type kind.
@@ -2062,6 +2076,7 @@ let take_fees ctxt contents_list =
       let* ctxt = Contract.increment_counter ctxt source in
       let+ ctxt, balance_updates =
         Token.transfer
+          ?oph
           ctxt
           (`Contract (Contract.Implicit source))
           `Block_fees
@@ -2084,6 +2099,7 @@ let take_fees ctxt contents_list =
 let rec apply_manager_contents_list_rec :
     type kind.
     context ->
+    oph:Operation_hash.t ->
     payload_producer:Consensus_key.t ->
     Chain_id.t ->
     consume_gas_for_sig_check:Gas.cost option ->
@@ -2091,6 +2107,7 @@ let rec apply_manager_contents_list_rec :
     (success_or_failure * kind Kind.manager contents_result_list) Lwt.t =
   let open Lwt_syntax in
   fun ctxt
+      ~oph
       ~payload_producer
       chain_id
       ~consume_gas_for_sig_check
@@ -2100,7 +2117,12 @@ let rec apply_manager_contents_list_rec :
     | FeesUpdatedSingle {contents = Manager_operation _ as op; balance_updates}
       ->
         let+ ctxt_result, operation_result, internal_operation_results =
-          apply_manager_contents ctxt chain_id ~consume_gas_for_sig_check op
+          apply_manager_contents
+            ~oph
+            ctxt
+            chain_id
+            ~consume_gas_for_sig_check
+            op
         in
         let result =
           Manager_operation_result
@@ -2110,7 +2132,12 @@ let rec apply_manager_contents_list_rec :
     | FeesUpdatedCons
         ({contents = Manager_operation _ as op; balance_updates}, rest) -> (
         let* result =
-          apply_manager_contents ctxt chain_id ~consume_gas_for_sig_check op
+          apply_manager_contents
+            ~oph
+            ctxt
+            chain_id
+            ~consume_gas_for_sig_check
+            op
         in
         match result with
         | Failure, operation_result, internal_operation_results ->
@@ -2129,6 +2156,7 @@ let rec apply_manager_contents_list_rec :
             in
             let+ ctxt_result, results =
               apply_manager_contents_list_rec
+                ~oph
                 ctxt
                 ~payload_producer
                 chain_id
@@ -2334,12 +2362,13 @@ let record_attestation ctxt (mode : mode) (consensus : consensus_content)
       in
       return (ctxt, mk_attestation_result consensus_key 0 (* Fake power. *))
 
-let apply_manager_contents_list ctxt ~payload_producer chain_id
+let apply_manager_contents_list ctxt ~oph ~payload_producer chain_id
     ~gas_cost_for_sig_check fees_updated_contents_list =
   let open Lwt_syntax in
   let* ctxt_result, results =
     apply_manager_contents_list_rec
       ctxt
+      ~oph
       ~payload_producer
       chain_id
       ~consume_gas_for_sig_check:(Some gas_cost_for_sig_check)
@@ -2351,11 +2380,11 @@ let apply_manager_contents_list ctxt ~payload_producer chain_id
       let+ ctxt = Lazy_storage.cleanup_temporaries ctxt in
       (ctxt, results)
 
-let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
+let apply_manager_operations ctxt ~oph ~payload_producer chain_id ~mempool_mode
     ~source ~operation contents_list =
   let open Lwt_result_syntax in
   let ctxt = if mempool_mode then Gas.reset_block_gas ctxt else ctxt in
-  let* ctxt, fees_updated_contents_list = take_fees ctxt contents_list in
+  let* ctxt, fees_updated_contents_list = take_fees ~oph ctxt contents_list in
   let gas_cost_for_sig_check =
     let algo =
       Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash source
@@ -2364,6 +2393,7 @@ let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
   in
   let*! ctxt, contents_result_list =
     apply_manager_contents_list
+      ~oph
       ctxt
       ~payload_producer
       chain_id
@@ -2441,7 +2471,7 @@ let punish_double_baking ctxt ~operation_hash (bh1 : Block_header.t)
     (fun forbidden_delegate balance_updates ->
       Double_baking_evidence_result {forbidden_delegate; balance_updates})
 
-let apply_contents_list (type kind) ctxt chain_id (mode : mode)
+let apply_contents_list (type kind) ~oph ctxt chain_id (mode : mode)
     ~payload_producer ~operation ~operation_hash
     (contents_list : kind contents_list) :
     (context * kind contents_result_list) tzresult Lwt.t =
@@ -2503,7 +2533,7 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
       let contract = Contract.Implicit (Signature.Ed25519 pkh) in
       let* ctxt, amount = Token.balance ctxt sender in
       let* ctxt, bupds =
-        Token.transfer ctxt sender (`Contract contract) amount
+        Token.transfer ~oph ctxt sender (`Contract contract) amount
       in
       return (ctxt, Single_result (Activate_account_result bupds))
   | Single (Proposals _ as contents) ->
@@ -2515,6 +2545,7 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
       in
       let* ctxt, fees_balance_updates =
         Token.transfer
+          ~oph
           ctxt
           (`Contract (Contract.Implicit delegate))
           (`Contract
@@ -2534,6 +2565,7 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
   | Single (Manager_operation {source; _}) ->
       apply_manager_operations
         ctxt
+        ~oph
         ~payload_producer
         chain_id
         ~mempool_mode
@@ -2543,6 +2575,7 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
   | Cons (Manager_operation {source; _}, _) ->
       apply_manager_operations
         ctxt
+        ~oph
         ~payload_producer
         chain_id
         ~mempool_mode
@@ -2559,11 +2592,14 @@ let apply_operation application_state operation_hash operation =
     let operation : _ Operation.t =
       {shell; protocol_data = unpacked_protocol_data}
     in
-    let ctxt = Origination_nonce.init application_state.ctxt operation_hash in
+    let ctxt : t =
+      Origination_nonce.init application_state.ctxt operation_hash
+    in
     let ctxt = record_operation ctxt operation_hash operation in
     let* ctxt, result =
       apply_contents_list
         ctxt
+        ~oph:operation_hash
         application_state.chain_id
         application_state.mode
         ~payload_producer
@@ -3008,7 +3044,7 @@ let finalize_application ctxt block_data_contents ~round ~predecessor_hash
       ctxt
       (predecessor_hash, block_payload_hash)
   in
-  let* ctxt = Round.update ctxt round in
+  let* (ctxt : t) = Round.update ctxt round in
   (* end of level  *)
   let* ctxt =
     match block_data_contents.Block_header.seed_nonce_hash with
@@ -3225,5 +3261,5 @@ let finalize_block (application_state : application_state) shell_header_opt =
 let value_of_key ctxt k = Cache.Admin.value_of_key ctxt k
 
 module Internal_for_benchmark = struct
-  let take_fees ctxt batch = ignore (take_fees ctxt batch)
+  let take_fees ctxt batch = ignore (take_fees ?oph:None ctxt batch)
 end

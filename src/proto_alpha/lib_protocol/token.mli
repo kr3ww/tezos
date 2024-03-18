@@ -126,6 +126,7 @@ val balance :
     When [givers] is an empty list, the function does nothing to the context,
     and returns an empty list of balance updates. *)
 val transfer_n :
+  ?oph:Operation_hash.t ->
   ?origin:Receipt_repr.update_origin ->
   Raw_context.t ->
   ([< giver] * Tez_repr.t) list ->
@@ -154,6 +155,7 @@ val transfer_n :
     Returns a [Wrong_level] error if [src] or [receiver] refer to a level that is
     not the current level. *)
 val transfer :
+  ?oph:Operation_hash.t ->
   ?origin:Receipt_repr.update_origin ->
   Raw_context.t ->
   [< giver] ->

@@ -5270,6 +5270,7 @@ module Token : sig
     (context * Tez.t) tzresult Lwt.t
 
   val transfer_n :
+    ?oph:Operation_hash.t ->
     ?origin:Receipt.update_origin ->
     context ->
     ([< giver] * Tez.t) list ->
@@ -5277,6 +5278,7 @@ module Token : sig
     (context * Receipt.balance_updates) tzresult Lwt.t
 
   val transfer :
+    ?oph:Operation_hash.t ->
     ?origin:Receipt.update_origin ->
     context ->
     [< giver] ->

@@ -206,7 +206,8 @@ let spend ctxt giver amount origin =
   in
   (ctxt, item balance (Debited amount) origin)
 
-let transfer_n ?(origin = Receipt_repr.Block_application) ctxt givers receiver =
+let transfer_n ?oph:_ ?(origin = Receipt_repr.Block_application) ctxt givers
+    receiver =
   let open Lwt_result_syntax in
   let givers = List.filter (fun (_, am) -> Tez_repr.(am <> zero)) givers in
   match givers with
@@ -244,9 +245,9 @@ let transfer_n ?(origin = Receipt_repr.Block_application) ctxt givers receiver =
       let balance_updates = List.rev (credit_log :: debit_logs) in
       (ctxt, balance_updates)
 
-let transfer ?(origin = Receipt_repr.Block_application) ctxt giver receiver
+let transfer ?oph ?(origin = Receipt_repr.Block_application) ctxt giver receiver
     amount =
-  transfer_n ~origin ctxt [(giver, amount)] receiver
+  transfer_n ?oph ~origin ctxt [(giver, amount)] receiver
 
 module Internal_for_tests = struct
   let allocated ctxt stored =
