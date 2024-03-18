@@ -1,13 +1,14 @@
 {
   "version": 5,
-  "prev": "a94f025ac9479fd368104ae0cfa4ce199975f105",
-  "head": "c8541ef7a1c4f1f1f5f2b2a6f8143addef8809ca",
-  "applied": [],
+  "prev": "2adc9ef77271be549d928c2e20ae1cdd198edbac",
+  "head": "e8bb125abb4f9e3645f87734eba44913ec0abbfe",
+  "applied": [
+    "eth-one-gwei-base-fee"
+  ],
   "unapplied": [
     "eth-simul-gas-limit",
     "eth-block-min",
     "eth-charge-base-fee-per-gas",
-    "eth-one-gwei-base-fee",
     "eth-firehose-init",
     "eth-firehose-config",
     "eth-firehose-status",
@@ -73,7 +74,7 @@
       "oid": "3b4fdc26137ecc0ef1c16da95a2b7fca2e1c149b"
     },
     "eth-one-gwei-base-fee": {
-      "oid": "9754a2d8dbf968fe36cbccae615d6f69fade0ab6"
+      "oid": "e8bb125abb4f9e3645f87734eba44913ec0abbfe"
     },
     "eth-simul-gas-limit": {
       "oid": "046a545291b69cd4d8ef168c0dea8a83787f17ab"
