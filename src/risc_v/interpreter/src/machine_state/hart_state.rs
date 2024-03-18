@@ -9,8 +9,6 @@ use crate::{
     traps::TrapContext,
 };
 
-use super::csregisters::CSRValue;
-
 /// RISC-V hart state
 pub struct HartState<M: backend::Manager> {
     /// Integer registers
