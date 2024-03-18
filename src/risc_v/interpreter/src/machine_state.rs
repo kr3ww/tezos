@@ -328,7 +328,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     ///
     /// If trap is taken, return new address of program counter.
     /// Throw [`EnvironException`] if the interrupt has to be treated by the execution enviroment.
-    fn on_interrupt(&mut self, interrupt: Interrupt) -> Result<Address, EnvironException> {
+    fn address_on_interrupt(&mut self, interrupt: Interrupt) -> Result<Address, EnvironException> {
         let current_mode = self.hart.mode.read();
         let current_pc = self.hart.pc.read();
         let mip = self.hart.csregisters.read(CSRegister::mip);
@@ -358,7 +358,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     ///
     /// Return the new address of the program counter, becoming the address of a trap handler.
     /// Throw [`EnvironException`] if the exception needs to be treated by the execution enviroment.
-    fn on_exception(
+    fn address_on_exception(
         &mut self,
         exception: Exception,
         current_pc: Address,
@@ -384,7 +384,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         // obtain the pc for the next instruction to be executed
         let instr_pc = match self.get_pending_interrupt() {
             None => self.hart.pc.read(),
-            Some(interrupt) => self.on_interrupt(interrupt)?,
+            Some(interrupt) => self.address_on_interrupt(interrupt)?,
         };
 
         // Fetch & run the instruction
@@ -392,7 +392,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 
         // Take exception if needed
         let pc_update = match instr_result {
-            Err(exc) => ProgramCounterUpdate::Set(self.on_exception(exc, instr_pc)?),
+            Err(exc) => ProgramCounterUpdate::Set(self.address_on_exception(exc, instr_pc)?),
             Ok(upd) => upd,
         };
 
