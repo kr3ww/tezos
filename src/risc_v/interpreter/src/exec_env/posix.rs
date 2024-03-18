@@ -71,8 +71,6 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
         machine: &mut MachineState<ML, M>,
         env_exception: EnvironException,
     ) -> EcallOutcome {
-        eprintln!("> handle_ecall: {env_exception:?}");
-
         if self.exited() {
             // Can't exit twice
             return EcallOutcome::Fatal;
@@ -92,8 +90,6 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
             .hart
             .csregisters
             .get_trap_handler(&source_exception, trap_mode);
-
-        eprintln!("> {source_exception:?} {source_mode:?} {trap_mode:?} {trap_handler:x}");
 
         let posix_mode = self.mode.read();
 
@@ -116,8 +112,6 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
         };
 
         if contain {
-            eprintln!("> containing trap");
-
             let return_pc = machine.hart.pc.read().saturating_add(Instr::Ecall.width());
             let new_pc = machine.hart.take_trap(source_exception, return_pc);
             machine.hart.pc.write(new_pc);
