@@ -6,20 +6,21 @@
 (*****************************************************************************)
 
 let with_amplification_lock (ready_ctxt : Node_context.ready_ctxt) slot_id f =
-  let open Lwt_result_syntax in
+  let open Lwt_syntax in
   let open Types.Slot_id_set in
-  if mem slot_id ready_ctxt.ongoing_amplifications then return_unit
+  if mem slot_id ready_ctxt.ongoing_amplifications then
+    Lwt_result_syntax.return_unit
   else
     let () =
       ready_ctxt.ongoing_amplifications <-
         add slot_id ready_ctxt.ongoing_amplifications
     in
-    let* () = f () in
+    let* res = f () in
     let () =
       ready_ctxt.ongoing_amplifications <-
         remove slot_id ready_ctxt.ongoing_amplifications
     in
-    return_unit
+    return res
 
 let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
     commitment ~published_level ~slot_index gs_worker node_ctxt =
