@@ -49,10 +49,7 @@ impl<M: Manager> PosixState<M> {
     }
 }
 
-impl<M> ExecutionEnvironmentState<M> for PosixState<M>
-where
-    M: Manager,
-{
+impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
     type ExecutionEnvironment = Posix;
 
     fn bind(
