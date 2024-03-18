@@ -127,3 +127,22 @@ let jobs ?(test = false) release_tag_pipeline_type =
   match (test, release_tag_pipeline_type) with
   | false, Release_tag -> [job_opam_release]
   | _ -> []
+
+(** Create a release tag pipeline of type {!release_tag_pipeline_type} for
+    data-encoding. *)
+let data_encoding_jobs () =
+  let job_gitlab_release : Tezos_ci.tezos_job =
+    job
+      ~__POS__
+      ~image:Images.ci_release
+      ~stage:Stages.publish_release_gitlab
+      ~interruptible:false
+      ~dependencies:(Dependent [])
+      ~name:"gitlab:release"
+      [
+        "./scripts/ci/restrict_export_to_data_encoding_source.sh";
+        "./scripts/ci/create_data_encoding_gitlab_package.sh";
+        "./scripts/ci/create_gitlab_release.sh";
+      ]
+  in
+  [job_gitlab_release]

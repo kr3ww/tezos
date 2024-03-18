@@ -1,0 +1,15 @@
+# This file was automatically generated, do not edit.
+# Edit file ci/bin/main.ml instead.
+
+gitlab:release:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.4.0
+  stage: publish_release_gitlab
+  tags:
+  - gcp
+  needs: []
+  dependencies: []
+  interruptible: false
+  script:
+  - ./scripts/ci/restrict_export_to_data_encoding_source.sh
+  - ./scripts/ci/create_data_encoding_gitlab_package.sh
+  - ./scripts/ci/create_gitlab_release.sh

@@ -79,6 +79,9 @@ let () =
   let octez_release_tag_re = "/^octez-v\\d+\\.\\d+(?:\\-rc\\d+)?$/" in
   (* Matches beta release tags, e.g. [v1.2.3-beta5]. *)
   let octez_beta_release_tag_re = "/^octez-v\\d+\\.\\d+\\-beta\\d*$/" in
+  let data_encoding_release_tag_re =
+    "/^data-encoding-v\\d+\\.\\d+(?:\\-rc\\d+)?$/"
+  in
   let open Rules in
   let open Pipeline in
   (* Matches either Octez release tags or Octez beta release tags,
@@ -127,6 +130,11 @@ let () =
     "non_release_tag_test"
     If.(not_on_tezos_namespace && push && has_non_release_tag)
     ~jobs:(Release_tag.jobs ~test:true Non_release_tag) ;
+  register
+    "data_encoding_release_tag"
+    If.(
+      on_tezos_namespace && push && has_tag_match data_encoding_release_tag_re)
+    ~jobs:(Release_tag.data_encoding_jobs ()) ;
   register
     "schedule_extended_test"
     schedule_extended_tests
