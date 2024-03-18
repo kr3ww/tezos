@@ -5046,15 +5046,17 @@ module Amplification = struct
         "Commitment published at unexpected level: expected: %R, actual: %L" ;
     unit
 
-  let test_rpc_during_amplification _protocol dal_parameters _cryptobox node
-      client dal_bootstrap =
+  (* A simpler test in which a slot producer is directly connected to
+     an observer node and sends all shards. *)
+  let test_amplification_without_lost_shards _protocol dal_parameters _cryptobox
+      node client dal_bootstrap =
     (* In this test we have three DAL nodes:
        - a boostrap one to connect the other two (producer and attester),
        - a slot producer on slot 0,
-       - an observer that will reconstruct slot 0.
+       - an observer on slot 0.
 
-       We check that when the observer reconstruct the shards proofs for a slot, it can still receive & answer to RPC.
-    *)
+       We check that when the slot producer publishes a slot, the
+       observer performs an amplification. *)
     let index = 0 in
     let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
     let num_slots = dal_parameters.Dal.Parameters.number_of_slots in
@@ -5081,18 +5083,26 @@ module Amplification = struct
     in
     Log.info "Slot producer DAL node is running" ;
 
-    let all_pkhs =
-      Account.Bootstrap.keys |> Array.to_list
-      |> List.map (fun account -> account.Account.public_key_hash)
-    in
     let observer = Dal_node.create ~name:"observer" ~node () in
     let* () = Dal_node.init_config ~observer_profiles:[index] ~peers observer in
     let* () = Dal_node.run ~wait_ready:true observer in
     let observer_peer_id = peer_id observer in
+    let* () =
+      check_profiles
+        ~__LOC__
+        observer
+        ~expected:Dal_RPC.(Operator [Observer index])
+    in
+    Log.info "Observer DAL node is running" ;
 
-    (* The connections between attesters and the slot producer have no
-       reason to be grafted on other slot indices than the one the slot
-       producer is subscribed to, so we instruct
+    let all_pkhs =
+      Account.Bootstrap.keys |> Array.to_list
+      |> List.map (fun account -> account.Account.public_key_hash)
+    in
+
+    (* The connections between the slot producer and the observer have
+       no reason to be grafted on other slot indices than the one they
+       are both subscribed to, so we instruct
        [check_events_with_topic] to skip all events but the one for
        [index]. *)
     let already_seen_slots =
@@ -5121,15 +5131,10 @@ module Amplification = struct
     in
     let check_graft_promises = List.map check_graft all_pkhs in
     Log.info "Waiting for grafting of the observer - producer connection" ;
-    let* () =
-      check_profiles
-        ~__LOC__
-        observer
-        ~expected:Dal_RPC.(Operator [Observer index])
-    in
-    (* We need to bake some blocks until the L1 node notifies the
-       attester DAL nodes that some L1 block is final and they have DAL
-       attestation rights in it. *)
+
+    (* We need to bake some blocks until the L1 node notifies the DAL
+       nodes that some L1 block is final so that the topic pkhs are
+       known. *)
     let* () = bake_for ~count:3 client in
     let* () = Lwt.join check_graft_promises in
     Log.info "Observer - producer connection grafted" ;
@@ -5137,47 +5142,22 @@ module Amplification = struct
     (* Produce and publish a slot *)
     let source = Constant.bootstrap1 in
     let slot_content = "content" in
-    let reconstruction_started = ref false in
-
+    Dal_node.log_events observer ;
     let wait_slot commitment =
-      Log.info "Waiting for shards proofs reconstruction to start" ;
+      Log.info "Waiting for reconstruction to start" ;
       let* () =
-        Dal_node.wait_for
-          observer
-          "reconstruct_shards_proofs_started.v0"
-          (fun event ->
+        Dal_node.wait_for observer "reconstruct_started.v0" (fun event ->
             let actual_commitment = JSON.(event |> as_string) in
-            if commitment = actual_commitment then (
-              reconstruction_started := true ;
-              Some ())
-            else None)
+            if commitment = actual_commitment then Some () else None)
       in
-      Log.info "Waiting for shards proofs reconstruction to finish" ;
-      let* () =
-        Dal_node.wait_for
-          observer
-          "reconstruct_shards_proofs_finished.v0"
-          (fun event ->
-            if JSON.(event |> as_string) = commitment then (
-              if not !reconstruction_started then
-                Test.fail "Finished event received before started event." ;
-              Some ())
-            else None)
-      in
-      let* _profiles = Dal_RPC.(call observer @@ get_profiles ()) in
       Log.info "Waiting for reconstruction to finish" ;
       let* () =
         Dal_node.wait_for observer "reconstruct_finished.v0" (fun event ->
-            if JSON.(event |> as_string) = commitment then (
-              if not !reconstruction_started then
-                Test.fail "Finished event received before started event." ;
-              Some ())
-            else None)
+            if JSON.(event |> as_string) = commitment then Some () else None)
       in
       unit
     in
-
-    let* _ =
+    let* _publication_level, _commitment =
       publish_store_and_wait_slot
         node
         client
@@ -5921,11 +5901,12 @@ let register ~protocols =
     Amplification.test_amplification
     protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["amplification"; "rpc"]
+    ~tags:["amplification"; "simple"]
     ~bootstrap_profile:true
-    "rpc_during_amplification"
-    Amplification_tests.test_rpc_during_amplification
+    "observer triggers amplification (without lost shards)"
+    Amplification.test_amplification_without_lost_shards
     protocols ;
+
   (* Tests with all nodes *)
   scenario_with_all_nodes
     ~producer_profiles:[0]
