@@ -9,6 +9,8 @@ use crate::{
     traps::TrapContext,
 };
 
+use super::csregisters::CSRValue;
+
 /// RISC-V hart state
 pub struct HartState<M: backend::Manager> {
     /// Integer registers
@@ -70,81 +72,76 @@ impl<M: backend::Manager> HartState<M> {
         current_mode: Mode,
         return_pc: Address,
     ) -> Address {
-        match self.csregisters.get_trap_mode(&trap_source, current_mode) {
+        let trap_mode = self.csregisters.get_trap_mode(&trap_source, current_mode);
+        let (xtvec_reg, xepc_reg, xcause_reg, xtval_reg) = match trap_mode {
+            TrapMode::Supervisor => (
+                CSRegister::stvec,
+                CSRegister::sepc,
+                CSRegister::scause,
+                CSRegister::stval,
+            ),
+            TrapMode::Machine => (
+                CSRegister::mtvec,
+                CSRegister::mepc,
+                CSRegister::mcause,
+                CSRegister::mtval,
+            ),
+        };
+
+        // Setting xepc allows the trap handler to resume the previous computation
+        self.csregisters.write(xepc_reg, return_pc);
+
+        // The trap handler wants to know what caused the trap
+        self.csregisters.write(xcause_reg, trap_source.xcause());
+        self.csregisters.write(xtval_reg, trap_source.xtval());
+
+        // Configure machine status for the trap handler
+        let mstatus = self.csregisters.read(CSRegister::mstatus);
+        let mstatus = match trap_mode {
             TrapMode::Supervisor => {
-                // TODO: Investigate why rvemu for some instructions sets pc + 4
-                // Set SEPC to current PC
-                self.csregisters.write(CSRegister::sepc, return_pc);
+                // Remember whether interupts were enabled before taking the trap
+                let interrupts_enabled = xstatus::get_SIE(mstatus);
+                let mstatus = xstatus::set_SPIE(mstatus, interrupts_enabled);
 
-                // Set SCAUSE
-                self.csregisters
-                    .write(CSRegister::scause, trap_source.xcause());
-
-                // Set STVAL (Supervisor trap value)
-                self.csregisters
-                    .write(CSRegister::stval, trap_source.xtval());
-
-                let mstatus = self.csregisters.read(CSRegister::mstatus);
-
-                // Set SPIE to current SIE value in mstatus
-                let sie_bit = xstatus::get_SIE(mstatus);
-                let mstatus = xstatus::set_SPIE(mstatus, sie_bit);
-
-                // Set SIE to 0 (Disable supervisor interrupt-enable bit)
+                // Disable interrupts for the trap handler
                 let mstatus = xstatus::set_SIE(mstatus, false);
 
-                // Set SPP with current mode
-                let mstatus = xstatus::set_SPP(
+                // Remember the previous privilege mode
+                xstatus::set_SPP(
                     mstatus,
                     match current_mode {
                         Mode::User => xstatus::SPPValue::User,
                         Mode::Supervisor => xstatus::SPPValue::Supervisor,
                         _ => unreachable!("Trapping to S-mode from Machine mode should already be an Environment Exception"),
                     },
-                );
-
-                self.csregisters.write(CSRegister::mstatus, mstatus);
-                self.mode.write(Mode::Supervisor);
-
-                trap_source.trap_handler_address(self.csregisters.read(CSRegister::stvec))
+                )
             }
 
             TrapMode::Machine => {
-                // Set MEPC to current pc
-                self.csregisters.write(CSRegister::mepc, return_pc);
+                // Remember whether interupts were enabled before taking the trap
+                let interrupts_enabled = xstatus::get_MIE(mstatus);
+                let mstatus = xstatus::set_MPIE(mstatus, interrupts_enabled);
 
-                // Set MCAUSE
-                self.csregisters
-                    .write(CSRegister::mcause, trap_source.xcause());
-
-                // Set MTVAL (Machine trap value)
-                self.csregisters
-                    .write(CSRegister::mtval, trap_source.xtval());
-
-                let mstatus = self.csregisters.read(CSRegister::mstatus);
-                // Set MPIE to current MIE value in mstatus
-                let mie_bit = xstatus::get_MIE(mstatus);
-                let mstatus = xstatus::set_MPIE(mstatus, mie_bit);
-
-                // Set MIE to 0 (Disable machine interrupt-enable bit)
+                // Disable interrupts for the trap handler
                 let mstatus = xstatus::set_MIE(mstatus, false);
 
-                // Set MPP with current mode
-                let mstatus = xstatus::set_MPP(
+                // Remember the previous privilege mode
+                xstatus::set_MPP(
                     mstatus,
                     match current_mode {
                         Mode::User => xstatus::MPPValue::User,
                         Mode::Supervisor => xstatus::MPPValue::Supervisor,
                         Mode::Machine => xstatus::MPPValue::Machine,
                     },
-                );
-
-                self.csregisters.write(CSRegister::mstatus, mstatus);
-                self.mode.write(Mode::Machine);
-
-                trap_source.trap_handler_address(self.csregisters.read(CSRegister::mtvec))
+                )
             }
-        }
+        };
+        self.csregisters.write(CSRegister::mstatus, mstatus);
+
+        // Escalate the privilege to the corresponding mode
+        self.mode.write(trap_mode.as_mode());
+
+        trap_source.trap_handler_address(self.csregisters.read(xtvec_reg))
     }
 }
 

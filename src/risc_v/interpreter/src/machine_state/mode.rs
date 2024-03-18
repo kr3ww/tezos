@@ -83,6 +83,16 @@ pub enum TrapMode {
     Machine = Mode::Machine as u8,
 }
 
+impl TrapMode {
+    /// Construct the mode corresponding to the trap mode.
+    pub fn as_mode(&self) -> Mode {
+        match self {
+            TrapMode::Supervisor => Mode::Supervisor,
+            TrapMode::Machine => Mode::Machine,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{
