@@ -1,0 +1,19 @@
+---
+apiVersion: 1
+
+datasources:
+- name: prometheus
+  type: prometheus
+  access: proxy
+  orgId: 1
+  uid: prometheus
+  # Docker compose service name
+  url: http://prometheus:9090
+  isDefault: true
+  version: 1
+  editable: false
+  # Auth
+  basicAuth: true
+  basicAuthUser: "${basic_auth_user}"
+  secureJsonData:
+    basicAuthPassword: "${basic_auth_password}"
