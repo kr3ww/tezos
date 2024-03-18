@@ -13,9 +13,9 @@ output "region" {
   value       = var.region
 }
 
-output "rand_id" {
-  description = "Random string used to identify the deployment."
-  value       = random_string.rand_id.result
+output "experiment_id" {
+  description = "ID to identify the deployment."
+  value       = local.experiment_id
 }
 
 output "network_name" {
@@ -36,4 +36,9 @@ output "subnet_name" {
 output "subnet_self_link" {
   description = "The self_link of the created subnet"
   value       = google_compute_subnetwork.this.self_link
+}
+
+output "service_account_email" {
+  description = "Email for the generated service account"
+  value       = google_service_account.this.email
 }

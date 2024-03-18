@@ -10,6 +10,12 @@ variable "project_id" {
   default     = "nl-dal"
 }
 
+variable "experiment_name" {
+  type        = string
+  description = "Name used to identify the experiment"
+  default     = "test"
+}
+
 variable "region" {
   type        = string
   description = "The GCP region where the unmanaged instance group resides."

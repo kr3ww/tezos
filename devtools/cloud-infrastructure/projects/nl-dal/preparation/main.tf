@@ -1,19 +1,24 @@
+# random string used to identify the deployment
 resource "random_string" "rand_id" {
   length  = 8
   special = false
   upper   = false
 }
 
+locals {
+  experiment_id   = "${var.experiment_name}-${random_string.rand_id.result}"
+}
+
+### network deployment ###
+
 resource "google_compute_network" "this" {
-  name                     = "${random_string.rand_id.result}-vpc"
-  # name                     = "${var.project_id}-${random_string.rand_id.result}-vpc"
+  name                     = "${local.experiment_id}-vpc"
   auto_create_subnetworks  = false
   enable_ula_internal_ipv6 = true
 }
 
 resource "google_compute_subnetwork" "this" {
-  name             = "${random_string.rand_id.result}-subnet"
-  # name             = "${var.project_id}-${random_string.rand_id.result}-subnet"
+  name             = "${local.experiment_id}-subnet"
   network          = google_compute_network.this.self_link
   region           = var.region
   ip_cidr_range    = "10.10.0.0/16"
@@ -22,8 +27,7 @@ resource "google_compute_subnetwork" "this" {
 }
 
 resource "google_compute_firewall" "this" {
-  # name    = "${var.project_id}-${random_string.rand_id.result}-firewall"
-  name    = "${random_string.rand_id.result}-firewall"
+  name    = "${local.experiment_id}-firewall"
   network = google_compute_network.this.self_link
   allow {
     protocol = "icmp"
@@ -55,4 +59,18 @@ resource "google_compute_firewall" "this" {
   source_ranges = ["0.0.0.0/0"] # Allow incoming traffic from all IPv4 source addresses to the specified open ports.
   # source_tags   = []
   # target_tags   = []
+}
+
+### service account for all the deployed machines
+
+resource "google_service_account" "this" {
+  account_id   = local.experiment_id
+  display_name = local.experiment_id
+  description  = "Terraform generated service account"
+}
+
+resource "google_project_iam_member" "this" {
+  project = var.project_id
+  role    = "roles/artifactregistry.reader"
+  member  = "serviceAccount:${google_service_account.this.email}"
 }

@@ -1,18 +1,6 @@
-resource "google_service_account" "this" {
-  account_id   = "terraform-generated-${data.terraform_remote_state.preparation_state.outputs.rand_id}"
-  display_name = "terraform-generated-${data.terraform_remote_state.preparation_state.outputs.rand_id}"
-  description  = "Terraform generated service account"
-}
-
-resource "google_project_iam_member" "this" {
-  project = var.project_id
-  role    = "roles/artifactregistry.reader"
-  member  = "serviceAccount:${google_service_account.this.email}"
-}
-
 resource "google_compute_address" "this" {
   count        = var.num_instances
-  name         = format("address-%s-%02d", var.hostname, count.index + 1)
+  name         = format("address-%s-%s-%02d", data.terraform_remote_state.preparation_state.outputs.experiment_id, var.hostname, count.index + 1)
   address_type = "EXTERNAL"
   network_tier = "PREMIUM"
   region       = var.region
@@ -20,7 +8,7 @@ resource "google_compute_address" "this" {
 
 resource "google_compute_address" "internal" {
   count        = var.num_instances
-  name         = format("internal-address-%s-%02d", var.hostname, count.index + 1)
+  name         = format("internal-address-%s-%s-%02d", data.terraform_remote_state.preparation_state.outputs.experiment_id, var.hostname, count.index + 1)
   address_type = "INTERNAL"
   subnetwork   = data.terraform_remote_state.preparation_state.outputs.subnet_self_link
   region       = var.region
@@ -37,7 +25,7 @@ module "vm_instance_template" {
   tags         = []
   metadata     = local.metadata
   service_account = {
-    email  = google_service_account.this.email
+    email  = data.terraform_remote_state.preparation_state.outputs.service_account_email
     scopes = ["cloud-platform"]
   }
   startup_script = local.startup_script
