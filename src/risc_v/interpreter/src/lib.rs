@@ -73,10 +73,14 @@ impl<'a> Interpreter<'a> {
         mode: mode::Mode,
     ) -> Result<Self, InterpreterError> {
         let alloc = backend.allocate(StateLayout::placed().into_location());
-        let posix_state = PosixState::bind(alloc.0);
+
+        let mut posix_state = PosixState::bind(alloc.0);
+        posix_state.set_emulate_mode(mode);
+
         let mut machine_state = MachineState::<M1G, SliceManager<'a>>::bind(alloc.1);
         let elf_program = Program::<M1G>::from_elf(program)?;
         machine_state.setup_boot(&elf_program, initrd, mode)?;
+
         Ok(Self {
             posix_state,
             machine_state,
