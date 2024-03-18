@@ -1,10 +1,8 @@
 {
   "version": 5,
-  "prev": "01cd726d49422cf8d07892cd738996bc260dc78f",
-  "head": "196fc21e7b215c1cec29a25c6e9264c3d90e5e82",
-  "applied": [
-    "eth-charge-base-fee-per-gas"
-  ],
+  "prev": "ccd03d997c33b475b6fbcf96bf8e87f82444179c",
+  "head": "c6243f1723de0fb352f57689487c98f6256fa9e1",
+  "applied": [],
   "unapplied": [
     "eth-one-gwei-base-fee",
     "eth-firehose-init",
@@ -31,9 +29,6 @@
   "patches": {
     "eth-bip-ticks-lower": {
       "oid": "85be0953fc9ef63cebe4c4294062c8865528c131"
-    },
-    "eth-charge-base-fee-per-gas": {
-      "oid": "196fc21e7b215c1cec29a25c6e9264c3d90e5e82"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"

@@ -1,6 +1,0 @@
-Bottom: 1d72480984a74816d5b0e14367688296fc2ab288
-Top:    1d72480984a74816d5b0e14367688296fc2ab288
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-03-18 15:29:02 +0000
-
-Kernel/EVM: always charge base_fee_per_gas for gas price
