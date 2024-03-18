@@ -88,7 +88,6 @@ impl<'a> Interpreter<'a> {
         })
     }
 
-    // TODO: use execution environment for exception handling once merged
     fn handle_step_result(&mut self, result: StepManyResult, max: usize) -> InterpreterResult {
         self.steps += result.steps;
 
