@@ -6,6 +6,8 @@
 
 - The private RPC server is no longer launched by default. You need to provide
   the parameter `--private-rpc-port` to launch it. (!12449)
+- The kernel logs are now stored under `<data-dir>/kernel_logs/` and events
+  are emitted. (!12345)
 
 ### Bug fixes
 
