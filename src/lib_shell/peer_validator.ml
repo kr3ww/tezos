@@ -180,15 +180,13 @@ let validate_new_head w hash (header : Block_header.t) =
               header.shell.operations_hash))
       (0 -- (header.shell.validation_passes - 1))
   in
-  let*! known_op_in_block, unknown_op_in_block =
-    List.fold_left_s
-      (fun (known_ops_in_block, unknown_ophs_in_block) ophs ->
+  let*! operations =
+    List.fold_left_i_s
+      (fun i operations ophs ->
         let*! known_op_in_validation_pass, unknown_oph_in_validation_pass =
           List.fold_left_i_s
             (fun j
-                 ( known_op_in_validation_pass,
-                   ( unknwon_oph_in_validation_pass,
-                     unknown_op_ofs_in_validation_pass ) )
+                 (known_op_in_validation_pass, unknwon_oph_in_validation_pass)
                  oph ->
               let*! op_opt =
                 Distributed_db.Operation.read_opt pv.parameters.chain_db oph
@@ -197,53 +195,60 @@ let validate_new_head w hash (header : Block_header.t) =
               | None ->
                   Lwt.return
                     ( known_op_in_validation_pass,
-                      ( oph :: unknwon_oph_in_validation_pass,
-                        j :: unknown_op_ofs_in_validation_pass ) )
+                      (j, oph) :: unknwon_oph_in_validation_pass )
               | Some op ->
                   Lwt.return
-                    ( op :: known_op_in_validation_pass,
-                      ( unknwon_oph_in_validation_pass,
-                        unknown_op_ofs_in_validation_pass ) ))
-            ([], ([], []))
+                    ( (j, op) :: known_op_in_validation_pass,
+                      unknwon_oph_in_validation_pass ))
+            ([], [])
             ophs
         in
-        Lwt.return
-          ( known_op_in_validation_pass :: known_ops_in_block,
-            unknown_oph_in_validation_pass :: unknown_ophs_in_block ))
-      ([], [])
-      operations_hashes
-  in
-  let* operations =
-    Profiler.span_s (sym_prefix ["operation fetching"]) @@ fun () ->
-    match (known_op_in_block, unknown_op_in_block) with
-    | [], _ ->
-        List.map_ep
-          (fun i ->
-            protect ~canceler:(Worker.canceler w) (fun () ->
-                Distributed_db.Operations.fetch
-                  ~timeout:pv.parameters.limits.block_operations_timeout
-                  pv.parameters.chain_db
-                  ~peer:pv.peer_id
-                  (hash, i)
-                  header.shell.operations_hash))
-          (0 -- (header.shell.validation_passes - 1))
-    | _, [] -> return known_op_in_block
-    | known_ops, unknown_op_in_block ->
-        let* fetched_ops =
-          List.mapi_ep
-            (fun i (oph, m) ->
+        match (known_op_in_validation_pass, unknown_oph_in_validation_pass) with
+        | [], _ -> (
+            let*! r =
+              protect ~canceler:(Worker.canceler w) (fun () ->
+                  Distributed_db.Operations.fetch
+                    ~timeout:pv.parameters.limits.block_operations_timeout
+                    pv.parameters.chain_db
+                    ~peer:pv.peer_id
+                    (hash, i)
+                    header.shell.operations_hash)
+            in
+            match r with
+            | Error _ -> assert false
+            | Ok r -> Lwt.return (r :: operations))
+        | _, [] ->
+            Lwt.return
+              (List.rev_map snd known_op_in_validation_pass :: operations)
+        | known_ops, unknown_oph_in_validation_pass -> (
+            let m, ophs = List.split unknown_oph_in_validation_pass in
+            let*! fetched_op =
               protect ~canceler:(Worker.canceler w) (fun () ->
                   Distributed_db.Operations_by_hashes.fetch
                     ~timeout:pv.parameters.limits.block_operations_timeout
                     pv.parameters.chain_db
                     ~peer:pv.peer_id
                     (hash, i, m)
-                    oph))
-            unknown_op_in_block
-        in
-        (* TODO properly reconstruct the block operation list list *)
-        return (known_ops @ fetched_ops)
+                    ophs)
+            in
+            match fetched_op with
+            | Error _ -> assert false
+            | Ok fetched_op -> (
+                match List.combine ~when_different_lengths:[] m fetched_op with
+                | Ok l ->
+                    let ops = known_ops @ l in
+                    let r =
+                      List.map snd
+                      @@ List.sort
+                           (fun (i, _op) (j, _op) -> Int.compare i j)
+                           ops
+                    in
+                    Lwt.return (r :: operations)
+                | Error _ -> assert false)))
+      []
+      operations_hashes
   in
+  let operations = List.rev operations in
 
   (* We redo a check for the fitness here because while waiting for the
      operations, a new head better than this block might be validated. *)
