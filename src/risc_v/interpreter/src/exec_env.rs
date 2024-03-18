@@ -4,7 +4,7 @@
 
 pub mod posix;
 
-use risc_v_interpreter::{
+use crate::{
     machine_state::{bus::main_memory::MainMemoryLayout, MachineState},
     state_backend::{self, AllocatedOf, Manager},
     traps::EnvironException,
