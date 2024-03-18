@@ -19,7 +19,7 @@
 use crate::machine_state::{bus::Address, csregisters::CSRValue};
 
 /// RISC-V Exceptions (also known as synchronous exceptions)
-#[derive(PartialEq, Eq, thiserror::Error, strum::Display, Debug)]
+#[derive(PartialEq, Eq, thiserror::Error, strum::Display, Debug, Clone, Copy)]
 pub enum EnvironException {
     EnvCallFromUMode,
     EnvCallFromSMode,

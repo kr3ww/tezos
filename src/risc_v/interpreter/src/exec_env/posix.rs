@@ -6,7 +6,7 @@ use super::{EcallOutcome, ExecutionEnvironment, ExecutionEnvironmentState};
 use crate::{
     machine_state::{
         bus::main_memory::MainMemoryLayout,
-        mode::{Mode, TrapMode},
+        mode::{Mode, ModeCell, ModeLayout, TrapMode},
         registers::{a0, a7},
         MachineState,
     },
@@ -19,7 +19,7 @@ use crate::{
 pub enum Posix {}
 
 impl ExecutionEnvironment for Posix {
-    type Layout = (Atom<u8>, Atom<u64>);
+    type Layout = (Atom<u8>, Atom<u64>, ModeLayout);
 
     type State<M: Manager> = PosixState<M>;
 }
@@ -28,6 +28,7 @@ impl ExecutionEnvironment for Posix {
 pub struct PosixState<M: Manager> {
     exited: Cell<u8, M>,
     code: Cell<u64, M>,
+    mode: ModeCell<M>,
 }
 
 impl<M: Manager> PosixState<M> {
@@ -40,6 +41,11 @@ impl<M: Manager> PosixState<M> {
     /// Has an exit been requested?
     pub fn exited(&self) -> bool {
         self.exited.read() > 0
+    }
+
+    ///
+    pub fn set_emulate_mode(&mut self, mode: Mode) {
+        self.mode.write(mode);
     }
 }
 
@@ -55,12 +61,14 @@ where
         Self {
             exited: space.0,
             code: space.1,
+            mode: ModeCell::bind(space.2),
         }
     }
 
     fn reset(&mut self) {
         self.exited.write(0);
         self.code.write(0);
+        self.mode.write(Mode::Machine);
     }
 
     fn handle_call<ML: MainMemoryLayout>(
@@ -68,6 +76,8 @@ where
         machine: &mut MachineState<ML, M>,
         env_exception: EnvironException,
     ) -> EcallOutcome {
+        eprintln!("> handle_ecall: {env_exception:?}");
+
         if self.exited() {
             // Can't exit twice
             return EcallOutcome::Fatal;
@@ -88,10 +98,31 @@ where
             .csregisters
             .get_trap_handler(&source_exception, trap_mode);
 
-        // We don't want to handle the environment exceptions if either we're:
-        //   - trapping to M mode and a trap handler has been configured
-        //   - trapping to S mode (because it's delegated)
-        if !(trap_mode == TrapMode::Machine && trap_handler == 0) {
+        eprintln!("> {source_exception:?} {source_mode:?} {trap_mode:?} {trap_handler:x}");
+
+        let posix_mode = self.mode.read();
+
+        // Check if we need to contain this trap instead.
+        let contain = match (source_mode, trap_mode, trap_handler) {
+            // If we're emulating at a certain level, all traps into that level
+            // must not be contained
+            (_, target_mode, _) if target_mode.as_mode() >= posix_mode => false,
+
+            // Skipping a privilege level
+            (Mode::User, TrapMode::Machine, _) => false,
+
+            // Calling out from the machine level
+            (Mode::Machine, _, _) => false,
+
+            // When no handler exists in M
+            (_, TrapMode::Machine, 0) => false,
+
+            (_, _, _) => true,
+        };
+
+        if contain {
+            eprintln!("> containing trap");
+
             let return_pc = machine.hart.pc.read().saturating_add(Instr::Ecall.width());
             let new_pc = machine.hart.take_trap(source_exception, return_pc);
             machine.hart.pc.write(new_pc);
