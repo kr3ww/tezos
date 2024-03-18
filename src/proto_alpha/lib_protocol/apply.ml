@@ -318,7 +318,8 @@ let update_script_storage_and_ticket_balances ctxt ~self_contract storage
     ~ticket_diffs
     operations
 
-let apply_delegation ~ctxt ~(sender : Contract.t) ~delegate ~before_operation =
+let apply_delegation ~ctxt ~oph ~(sender : Contract.t) ~delegate
+    ~before_operation =
   let open Lwt_result_syntax in
   let* ctxt, balance_updates =
     match sender with
@@ -341,7 +342,7 @@ let apply_delegation ~ctxt ~(sender : Contract.t) ~delegate ~before_operation =
               ~delegate
               Tez.max_mutez)
   in
-  let+ ctxt = Contract.Delegate.set ctxt sender delegate in
+  let+ ctxt = Contract.Delegate.set ctxt ~oph sender delegate in
   (ctxt, Gas.consumed ~since:before_operation ~until:ctxt, balance_updates, [])
 
 type 'loc execution_arg =
@@ -731,7 +732,7 @@ let apply_origination ~oph ~ctxt ~storage_type ~storage ~unparsed_code
   let* ctxt =
     match delegate with
     | None -> return ctxt
-    | Some delegate -> Contract.Delegate.init ctxt contract delegate
+    | Some delegate -> Contract.Delegate.init ctxt ~oph contract delegate
   in
   let* ctxt, balance_updates =
     Token.transfer ~oph ctxt (`Contract sender) (`Contract contract) credit
@@ -975,6 +976,7 @@ let apply_internal_operation_contents :
         let+ ctxt, consumed_gas, balance_updates, ops =
           apply_delegation
             ~ctxt
+            ~oph
             ~sender
             ~delegate
             ~before_operation:ctxt_before_op
@@ -1379,6 +1381,7 @@ let apply_manager_operation :
         let+ ctxt, consumed_gas, balance_updates, ops =
           apply_delegation
             ~ctxt
+            ~oph
             ~sender:source_contract
             ~delegate
             ~before_operation:ctxt_before_op

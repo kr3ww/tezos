@@ -1853,10 +1853,20 @@ module Contract : sig
     val find : context -> t -> public_key_hash option tzresult Lwt.t
 
     (** See {!Delegate_storage.Contract.init}. *)
-    val init : context -> t -> public_key_hash -> context tzresult Lwt.t
+    val init :
+      context ->
+      oph:Operation_hash.t ->
+      t ->
+      public_key_hash ->
+      context tzresult Lwt.t
 
     (** See {!Delegate_storage.Contract.set}. *)
-    val set : context -> t -> public_key_hash option -> context tzresult Lwt.t
+    val set :
+      context ->
+      oph:Operation_hash.t ->
+      t ->
+      public_key_hash option ->
+      context tzresult Lwt.t
   end
 
   (** This module discloses definitions that are only useful for tests and must
