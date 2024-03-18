@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "0fa159b6474978cedd2c13f4cd466e3da51d70df",
-  "head": "5971dbcb4bef901075e7d75177b38ac75165e319",
+  "prev": "02b167275d16a6f239fe572e09068160735158e2",
+  "head": "d2a4d4ab4914797957b6693edaf791c4109c1830",
   "applied": [
-    "eth-simul-gas-limit",
-    "eth-block-min"
+    "eth-simul-gas-limit"
   ],
   "unapplied": [
     "eth-charge-base-fee-per-gas",
@@ -33,9 +32,6 @@
   "patches": {
     "eth-bip-ticks-lower": {
       "oid": "85be0953fc9ef63cebe4c4294062c8865528c131"
-    },
-    "eth-block-min": {
-      "oid": "5971dbcb4bef901075e7d75177b38ac75165e319"
     },
     "eth-charge-base-fee-per-gas": {
       "oid": "4a78f08618f3f639b1431cd8206dc1490c612476"
