@@ -5150,6 +5150,10 @@ module Amplification = struct
             let actual_commitment = JSON.(event |> as_string) in
             if commitment = actual_commitment then Some () else None)
       in
+      (* Call a RPC and only then start waiting for the
+         reconstruct_finished event, this is to check that the DAL
+         node RPC server is not blocked during the reconstruction. *)
+      let* _profiles = Dal_RPC.(call observer @@ get_profiles ()) in
       Log.info "Waiting for reconstruction to finish" ;
       let* () =
         Dal_node.wait_for observer "reconstruct_finished.v0" (fun event ->
