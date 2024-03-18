@@ -1,8 +1,0 @@
-Bottom: 0d50919ee1fd748230831b5a310ed54b34e6534a
-Top:    0d50919ee1fd748230831b5a310ed54b34e6534a
-Author: Emma Turner <emma.turner@trili.tech>
-Date:   2024-03-18 11:38:32 +0000
-
-Kernel/EVM: fix reported Transaction gasPrice/gas fields
-
-Currently, the reported fields for gas,gasPrice for a Transaction (e.g. from getTransactionByHash) are incorrectly set to the values from execution. This results in e.g. blockscout reporting every transaction has using 100% of the gas limit, which is incorrect.
