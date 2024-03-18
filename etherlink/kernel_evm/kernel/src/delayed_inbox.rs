@@ -168,8 +168,8 @@ impl DelayedInbox {
     ) -> Result<()> {
         let Transaction { tx_hash, content } = tx;
         let transaction = match content {
-            TransactionContent::Ethereum(tx)
-            | TransactionContent::EthereumDelayed(tx) => DelayedTransaction::Ethereum(tx),
+            TransactionContent::Ethereum(_) => anyhow::bail!("Non-delayed evm transaction should not be saved to the delayed inbox. {:?}", tx.tx_hash),
+            TransactionContent::EthereumDelayed(tx) => DelayedTransaction::Ethereum(tx),
             TransactionContent::Deposit(deposit) => DelayedTransaction::Deposit(deposit),
         };
         let item = DelayedInboxItem {
@@ -401,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn test_delayed_inbox_roundtrip_becomes_delayed() {
+    fn test_delayed_inbox_roundtrip_error_non_delayed() {
         let mut host = MockHost::default();
         let mut delayed_inbox =
             DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
@@ -412,23 +412,9 @@ mod tests {
         };
 
         let timestamp: Timestamp = current_timestamp(&mut host);
-        delayed_inbox
-            .save_transaction(&mut host, tx.clone(), timestamp, 0)
-            .expect("Tx should be saved in the delayed inbox");
+        let res = delayed_inbox
+            .save_transaction(&mut host, tx.clone(), timestamp, 0);
 
-        let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should exist");
-
-        let read = delayed_inbox
-            .find_and_remove_transaction(&mut host, Hash(tx.tx_hash))
-            .expect("Reading from the delayed inbox should work")
-            .expect("Transaction should be in the delayed inbox");
-
-        let expected: Transaction = Transaction {
-            tx_hash: [12; TRANSACTION_HASH_SIZE],
-            content: EthereumDelayed(tx_(12)),
-        };
-
-        assert_eq!((expected, timestamp), read);
+        assert!(res.is_err());
     }
 }
