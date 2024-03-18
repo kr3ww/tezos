@@ -32,7 +32,23 @@ module Wasm_utils =
   Wasm_utils.Make (Tezos_tree_encoding.Encodings_util.Make (Bare_context))
 module Wasm = Wasm_debugger.Make (Wasm_utils)
 
-let execute ~data_dir ?(log_file = "kernel.log")
+let event_kernel_log ~simulation ~msg =
+  let n = String.length msg in
+  if String.starts_with ~prefix:"[Debug]" msg then
+    let msg = String.sub msg 7 (n - 7) in
+    Events.event_kernel_log_debug ~simulation ~msg
+  else if String.starts_with ~prefix:"[Info]" msg then
+    let msg = String.sub msg 6 (n - 6) in
+    Events.event_kernel_log_info ~simulation ~msg
+  else if String.starts_with ~prefix:"[Error]" msg then
+    let msg = String.sub msg 7 (n - 7) in
+    Events.event_kernel_log_error ~simulation ~msg
+  else if String.starts_with ~prefix:"[Fatal]" msg then
+    let msg = String.sub msg 7 (n - 7) in
+    Events.event_kernel_log_fatal ~simulation ~msg
+  else Lwt.return_unit
+
+let execute ?(simulation = false) ~data_dir ?(log_file = "kernel.log")
     ?(wasm_entrypoint = Tezos_scoru_wasm.Constants.wasm_entrypoint) ~config
     evm_state inbox =
   let open Lwt_result_syntax in
@@ -57,6 +73,9 @@ let execute ~data_dir ?(log_file = "kernel.log")
         in
         let* () = Lwt_io.write chan msg in
         let* () = Lwt_io.flush chan in
+
+        let* () = event_kernel_log ~simulation ~msg in
+
         return_unit)
   in
   let inbox = List.map (function `Input s -> s) inbox in
@@ -132,6 +151,7 @@ let execute_and_inspect ~data_dir ?wasm_entrypoint ~config
   let messages = List.map (fun s -> `Input s) messages in
   let* evm_state =
     execute
+      ~simulation:true
       ?log_file:log_kernel_debug_file
       ~data_dir
       ?wasm_entrypoint

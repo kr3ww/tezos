@@ -81,6 +81,25 @@ let event_callback_log =
     ("method", Data_encoding.string)
     ("body", Data_encoding.string)
 
+let event_kernel_log level =
+  Internal_event.Simple.declare_2
+    ~section
+    ~name:"kernel_log_info"
+    ~msg:"{simulation}{msg}"
+    ~pp1:(fun fmt simulation ->
+      if simulation then Format.pp_print_string fmt "Simulation: ")
+    ~level
+    ("simulation", Data_encoding.bool)
+    ("level", Data_encoding.string)
+
+let event_kernel_log_debug = event_kernel_log Debug
+
+let event_kernel_log_info = event_kernel_log Info
+
+let event_kernel_log_error = event_kernel_log Error
+
+let event_kernel_log_fatal = event_kernel_log Fatal
+
 let received_upgrade payload = emit received_upgrade payload
 
 let ignored_kernel_arg () = emit ignored_kernel_arg ()
@@ -98,3 +117,15 @@ let shutdown_rpc_server ~private_ =
 let shutdown_node ~exit_status = emit event_shutdown_node exit_status
 
 let callback_log ~uri ~meth ~body = emit event_callback_log (uri, meth, body)
+
+let event_kernel_log_debug ~simulation ~msg =
+  emit event_kernel_log_debug (simulation, msg)
+
+let event_kernel_log_info ~simulation ~msg =
+  emit event_kernel_log_info (simulation, msg)
+
+let event_kernel_log_error ~simulation ~msg =
+  emit event_kernel_log_error (simulation, msg)
+
+let event_kernel_log_fatal ~simulation ~msg =
+  emit event_kernel_log_fatal (simulation, msg)

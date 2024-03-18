@@ -7,10 +7,12 @@
 
 type t = Irmin_context.PVMState.value
 
-(** [execute ~data_dir ?log_file ~wasm_entrypoint ~config evm_state messages] executes the
-    [wasm_entrypoint] function (default to [kernel_run]) with [messages] within
-    the inbox of [evm_state]. *)
+(** [execute ?simulation ~data_dir ?log_file ~wasm_entrypoint ~config
+    evm_state messages] executes the [wasm_entrypoint] function
+    (default to [kernel_run]) with [messages] within the inbox of
+    [evm_state]. *)
 val execute :
+  ?simulation:bool ->
   data_dir:string ->
   ?log_file:string ->
   ?wasm_entrypoint:string ->

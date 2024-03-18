@@ -44,3 +44,15 @@ val shutdown_node : exit_status:int -> unit Lwt.t
 (** [callback_log ~uri ~meth ~body] is used as the debug event used as
     callback for resto to logs the requests. *)
 val callback_log : uri:string -> meth:string -> body:string -> unit Lwt.t
+
+(** Logs kernel log [Debug]. *)
+val event_kernel_log_debug : simulation:bool -> msg:string -> unit Lwt.t
+
+(** Logs kernel log [Info]. *)
+val event_kernel_log_info : simulation:bool -> msg:string -> unit Lwt.t
+
+(** Logs kernel log [Error]. *)
+val event_kernel_log_error : simulation:bool -> msg:string -> unit Lwt.t
+
+(** Logs kernel log [Fatal]. *)
+val event_kernel_log_fatal : simulation:bool -> msg:string -> unit Lwt.t
