@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "d4d82d1ab1fca833ba2c8e877331ea715d7f8d7a",
-  "head": "c6243f1723de0fb352f57689487c98f6256fa9e1",
-  "applied": [],
+  "prev": "01cd726d49422cf8d07892cd738996bc260dc78f",
+  "head": "196fc21e7b215c1cec29a25c6e9264c3d90e5e82",
+  "applied": [
+    "eth-charge-base-fee-per-gas"
+  ],
   "unapplied": [
-    "eth-charge-base-fee-per-gas",
     "eth-one-gwei-base-fee",
     "eth-firehose-init",
     "eth-firehose-config",
@@ -32,7 +33,7 @@
       "oid": "85be0953fc9ef63cebe4c4294062c8865528c131"
     },
     "eth-charge-base-fee-per-gas": {
-      "oid": "4a78f08618f3f639b1431cd8206dc1490c612476"
+      "oid": "196fc21e7b215c1cec29a25c6e9264c3d90e5e82"
     },
     "eth-cli": {
       "oid": "56f4b078031ed1246815bdb6662263e930dde909"
