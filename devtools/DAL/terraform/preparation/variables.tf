@@ -53,3 +53,8 @@ variable "prom_graf_password" {
   sensitive   = true
   default     = ""
 }
+
+variable "monitored_zones" {
+  description = "Zones monitored by Prometheus' gce_sd_configs"
+  default = ["europe-west1-b", "europe-west1-c", "europe-west1-d"]
+}

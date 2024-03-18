@@ -90,9 +90,16 @@ resource "google_service_account" "this" {
 }
 
 # access to the docker registry
-resource "google_project_iam_member" "this" {
+resource "google_project_iam_member" "artifactregistry_reader" {
   project = var.project_id
   role    = "roles/artifactregistry.reader"
+  member  = "serviceAccount:${google_service_account.this.email}"
+}
+
+# access to compute
+resource "google_project_iam_member" "compute_viewer" {
+  project = var.project_id
+  role    = "roles/compute.viewer"
   member  = "serviceAccount:${google_service_account.this.email}"
 }
 
@@ -135,7 +142,7 @@ resource "google_compute_instance" "vm-monitoring" {
       basic_auth_password = local.password
       self_instance_name  = "${local.experiment_id}-monitoring"
       project             = var.project_id
-      zones               = [var.zone]
+      zones               = var.monitored_zones
     })
     grafana-ini = templatefile("./templates/grafana.ini", {
       grafana_instance_name  = "${local.experiment_id}-monitoring"
@@ -156,4 +163,10 @@ resource "google_compute_instance" "vm-monitoring" {
     email  = google_service_account.this.email
     scopes = ["cloud-platform"]
   }
+
+  depends_on = [
+    google_service_account.this,
+    google_project_iam_member.artifactregistry_reader,
+    google_project_iam_member.compute_viewer
+  ]
 }

@@ -6,35 +6,37 @@ It will run `num_instances` (see the "Variables" section below) number of VM ins
 
 ## Variables
 
-| Name                 | Description                                                                                                                              | Type     | Default                     | Required |
-|----------------------|------------------------------------------------------------------------------------------------------------------------------------------|----------|-----------------------------|:--------:|
-| project_id           | The GCP project ID.                                                                                                                      | `string` | "nl-dal"                    |   yes    |
-| region               | The GCP region.                                                                                                                          | `string` | "europe-west1"              |   yes    |
-| zone                 | The zone within the region.                                                                                                              | `string` | "europe-west1-c"            |   yes    |
-| hostname             | Hostname prefix for instances. Using different hostnames ensures that resources remain distinct and non-conflicting for each experiment. | `string` | None                        |   yes    |
-| machine_type         | Machine type of the VM instance.                                                                                                         | `string` | "c2-standard-4"             |   yes    |
-| number_of_machines   | The number of VM instances to run.                                                                                                       | `string` | "1"                         |   yes    |
-| docker_registry_url  | Google docker image registry (artifact registry) URL to authenticate with                                                                | `string` | europe-west1-docker.pkg.dev |   yes    |
-| docker_registry_name | The docker registry                                                                                                                      | `string` | docker-registry             |   yes    |
-| dal_image_name       | Name of the DAL image (format: 'image:version')                                                                                          | `string` | saroupille:latest           |   yes    |
-| base_port            | First open port by the firewall                                                                                                          | `number` | 30000                       |   yes    |
+| Name                     | Description                                                                                                                              | Type     | Default                     | Required |
+|--------------------------|------------------------------------------------------------------------------------------------------------------------------------------|----------|-----------------------------|:--------:|
+| project_id               | The GCP project ID.                                                                                                                      | `string` | "nl-dal"                    |   yes    |
+| preparation_state_bucket | The bucket storing the terraform state of the preparation deployment                                                                     | `string` | None                        |   yes    |
+| preparation_state_prefix | The path in the bucket storing the terraform state of the preparation deployment                                                         | `string` | "preparation-state"         |   yes    |
+| region                   | The GCP region.                                                                                                                          | `string` | "europe-west1"              |   yes    |
+| zone                     | The zone within the region.                                                                                                              | `string` | "europe-west1-c"            |   yes    |
+| hostname                 | Hostname prefix for instances. Using different hostnames ensures that resources remain distinct and non-conflicting for each experiment. | `string` | None                        |   yes    |
+| machine_type             | Machine type of the VM instance.                                                                                                         | `string` | "c2-standard-4"             |   yes    |
+| number_of_machines       | The number of VM instances to run.                                                                                                       | `string` | "1"                         |   yes    |
+| docker_registry_url      | Google docker image registry (artifact registry) URL to authenticate with                                                                | `string` | europe-west1-docker.pkg.dev |   yes    |
+| docker_registry_name     | The docker registry                                                                                                                      | `string` | docker-registry             |   yes    |
+| dal_image_name           | Name of the DAL image (format: 'image:version')                                                                                          | `string` | saroupille:latest           |   yes    |
+| base_port                | First open port by the firewall                                                                                                          | `number` | 30000                       |   yes    |
 
 ## Prerequisite
 
-### Add your SSH key to the docker image
-
-Follow `../prerequisite/docker/README.md`.
-
 ### Create a Google Cloud Storage bucket for storing your terraform state
 
-Follow `../prerequisite/state-storage-bucket/README.md`.
+Follow `../state-bucket/README.md`.
+
+### Start the Preparation deployment
+
+Follow `../Preparation/README.md`.
 
 ## How to Deploy
 
-First, initialize terraform using the bucket you created in the previous section. This can be done by referencing the `terraform.tfvars` file you created in `../prerequisite/state-storage-bucket/README.md`.
+First, initialize terraform using the bucket you created in the previous section.
 
 ```shell
-terraform init -backend-config="../prerequisite/state-storage-bucket/terraform.tfvars"
+terraform init
 ```
 
 Run terraform plan and check the execution plan. You can use any string as `<hostname>`. However, to avoid conflicts with others, it's advisable to use a unique identifier such as your `<name>`.
