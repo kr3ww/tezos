@@ -43,7 +43,7 @@ impl<M: Manager> PosixState<M> {
         self.exited.read() > 0
     }
 
-    ///
+    /// Configures the mode at which we emulate the POSIX supervisor.
     pub fn set_emulate_mode(&mut self, mode: Mode) {
         self.mode.write(mode);
     }
