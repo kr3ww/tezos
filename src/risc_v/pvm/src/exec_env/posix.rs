@@ -6,6 +6,7 @@ use super::{EcallOutcome, ExecutionEnvironment, ExecutionEnvironmentState};
 use risc_v_interpreter::{
     machine_state::{
         bus::main_memory::MainMemoryLayout,
+        mode::{Mode, TrapMode},
         registers::{a0, a7},
         MachineState,
     },
@@ -72,11 +73,27 @@ where
             return EcallOutcome::Fatal;
         }
 
-        if true {
+        let source_exception = Exception::from_environment(&exception);
+        let source_mode = match exception {
+            EnvironException::EnvCallFromUMode => Mode::User,
+            EnvironException::EnvCallFromSMode => Mode::Supervisor,
+            EnvironException::EnvCallFromMMode => Mode::Machine,
+        };
+        let trap_mode = machine
+            .hart
+            .csregisters
+            .get_trap_mode(&source_exception, source_mode);
+        let trap_handler = machine
+            .hart
+            .csregisters
+            .get_trap_handler(&source_exception, trap_mode);
+
+        // We don't want to handle the environment exceptions if either we're:
+        //   - trapping to M mode and a trap handler has been configured
+        //   - trapping to S mode (because it's delegated)
+        if !(trap_mode == TrapMode::Machine && trap_handler == 0) {
             let return_pc = machine.hart.pc.read().saturating_add(Instr::Ecall.width());
-            let new_pc = machine
-                .hart
-                .take_trap(Exception::from_environment(&exception), return_pc);
+            let new_pc = machine.hart.take_trap(source_exception, return_pc);
             machine.hart.pc.write(new_pc);
 
             return EcallOutcome::Handled {

@@ -18,7 +18,7 @@ use num_enum::TryFromPrimitive;
 use strum::IntoEnumIterator;
 use twiddle::Twiddle;
 
-use super::mode::TrapMode;
+use super::{bus::Address, mode::TrapMode};
 
 /// Privilege required to access a CSR
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -1291,6 +1291,19 @@ impl<M: backend::Manager> CSRegisters<M> {
         } else {
             TrapMode::Machine
         }
+    }
+
+    /// Retrieve the address of the trap handler.
+    pub fn get_trap_handler<TC: TrapContext>(
+        &self,
+        trap_source: &TC,
+        trap_mode: TrapMode,
+    ) -> Address {
+        let xtvec = self.read(match trap_mode {
+            TrapMode::Supervisor => CSRegister::stvec,
+            TrapMode::Machine => CSRegister::mtvec,
+        });
+        trap_source.trap_handler_address(xtvec)
     }
 }
 
