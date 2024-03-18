@@ -162,7 +162,11 @@ val update_script_storage :
   Raw_context.t tzresult Lwt.t
 
 val credit_only_call_from_token :
-  Raw_context.t -> Contract_repr.t -> Tez_repr.t -> Raw_context.t tzresult Lwt.t
+  Raw_context.t ->
+  ?oph:Operation_hash.t ->
+  Contract_repr.t ->
+  Tez_repr.t ->
+  Raw_context.t tzresult Lwt.t
 
 val spend_only_call_from_token :
   Raw_context.t -> Contract_repr.t -> Tez_repr.t -> Raw_context.t tzresult Lwt.t
@@ -268,6 +272,7 @@ val spend_bond_only_call_from_token :
     [(find ctxt contract bond_id) + amount > Int64.max_int]. *)
 val credit_bond_only_call_from_token :
   Raw_context.t ->
+  ?oph:Operation_hash.t ->
   Contract_repr.t ->
   Bond_id_repr.t ->
   Tez_repr.t ->

@@ -134,7 +134,11 @@ val get_total_active_stake :
     [contract] has a [delegate]. Otherwise this function does
     nothing. *)
 val add_contract_delegated_stake :
-  Raw_context.t -> Contract_repr.t -> Tez_repr.t -> Raw_context.t tzresult Lwt.t
+  Raw_context.t ->
+  ?oph:Operation_hash.t ->
+  Contract_repr.t ->
+  Tez_repr.t ->
+  Raw_context.t tzresult Lwt.t
 
 (** [remove_contract_delegated_stake ctxt contract amount] calls
     [Stake_storage.remove_delegated_stake ctxt delegate amount] if

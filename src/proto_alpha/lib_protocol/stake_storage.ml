@@ -173,7 +173,7 @@ let remove_frozen_stake_only_call_from_token ctxt staker amount =
   | Single_staker {staker = _; delegate} | Shared_between_stakers {delegate} ->
       remove_staked_frozen_stake ctxt delegate amount
 
-let add_delegated_stake ctxt delegate amount =
+let add_delegated_stake ctxt ?oph:_ delegate amount =
   let current_cycle = (Raw_context.current_level ctxt).cycle in
   let f = Full_staking_balance_repr.add_delegated ~current_cycle ~amount in
   update_stake ctxt delegate ~f
@@ -271,12 +271,12 @@ let remove_contract_delegated_stake ctxt contract amount =
   | None -> return ctxt
   | Some delegate -> remove_delegated_stake ctxt delegate amount
 
-let add_contract_delegated_stake ctxt contract amount =
+let add_contract_delegated_stake ctxt ?oph contract amount =
   let open Lwt_result_syntax in
   let* delegate_opt = Contract_delegate_storage.find ctxt contract in
   match delegate_opt with
   | None -> return ctxt
-  | Some delegate -> add_delegated_stake ctxt delegate amount
+  | Some delegate -> add_delegated_stake ctxt ?oph delegate amount
 
 (* let's assume that consensus_rights_delay <= preserved_cycles;
    we need to keep [ new_cycles; new_cycles + consensus_rights_delay ]

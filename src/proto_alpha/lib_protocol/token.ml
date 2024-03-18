@@ -62,7 +62,7 @@ let balance ctxt stored =
       (ctxt, balance)
   | `Block_fees -> return (ctxt, Raw_context.get_collected_fees ctxt)
 
-let credit ctxt receiver amount origin =
+let credit ctxt ?oph receiver amount origin =
   let open Lwt_result_syntax in
   let open Receipt_repr in
   let+ ctxt, balance =
@@ -87,7 +87,11 @@ let credit ctxt receiver amount origin =
         match container with
         | `Contract receiver ->
             let+ ctxt =
-              Contract_storage.credit_only_call_from_token ctxt receiver amount
+              Contract_storage.credit_only_call_from_token
+                ctxt
+                ?oph
+                receiver
+                amount
             in
             (ctxt, Contract receiver)
         | `Collected_commitments bpkh ->
@@ -124,6 +128,7 @@ let credit ctxt receiver amount origin =
             let* ctxt =
               Contract_storage.credit_bond_only_call_from_token
                 ctxt
+                ?oph
                 contract
                 bond_id
                 amount
@@ -206,7 +211,7 @@ let spend ctxt giver amount origin =
   in
   (ctxt, item balance (Debited amount) origin)
 
-let transfer_n ?oph:_ ?(origin = Receipt_repr.Block_application) ctxt givers
+let transfer_n ?oph ?(origin = Receipt_repr.Block_application) ctxt givers
     receiver =
   let open Lwt_result_syntax in
   let givers = List.filter (fun (_, am) -> Tez_repr.(am <> zero)) givers in
@@ -225,7 +230,7 @@ let transfer_n ?oph:_ ?(origin = Receipt_repr.Block_application) ctxt givers
           (ctxt, Tez_repr.zero, [])
           givers
       in
-      let* ctxt, credit_log = credit ctxt receiver amount origin in
+      let* ctxt, credit_log = credit ctxt ?oph receiver amount origin in
       (* Deallocate implicit contracts with no stake. This must be done after
          spending and crediting. If done in between then a transfer of all the
          balance from (`Contract c) to (`Frozen_bonds (c,_)) would leave the

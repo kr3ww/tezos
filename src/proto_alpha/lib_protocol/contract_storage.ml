@@ -663,7 +663,7 @@ let spend_only_call_from_token c contract amount =
 (* [Tez_repr.(amount <> zero)] is a precondition of this function. It ensures that
    no entry associating a null balance to an implicit contract exists in the map
    [Storage.Contract.Spendable_balance]. *)
-let credit_only_call_from_token c contract amount =
+let credit_only_call_from_token c ?oph contract amount =
   let open Lwt_result_syntax in
   let* balance_opt = Storage.Contract.Spendable_balance.find c contract in
   match balance_opt with
@@ -674,7 +674,7 @@ let credit_only_call_from_token c contract amount =
   | Some balance ->
       let*? balance = Tez_repr.(amount +? balance) in
       let* c = Storage.Contract.Spendable_balance.update c contract balance in
-      Stake_storage.add_contract_delegated_stake c contract amount
+      Stake_storage.add_contract_delegated_stake c ?oph contract amount
 
 let init c =
   let open Lwt_result_syntax in
@@ -757,12 +757,14 @@ let spend_bond_only_call_from_token ctxt contract bond_id amount =
   else Storage.Contract.Total_frozen_bonds.update ctxt contract new_total
 
 (** PRE : [amount > 0], fulfilled by unique caller [Token.transfer]. *)
-let credit_bond_only_call_from_token ctxt contract bond_id amount =
+let credit_bond_only_call_from_token ctxt ?oph contract bond_id amount =
   let open Lwt_result_syntax in
   let* () =
     fail_when Tez_repr.(amount = zero) (Failure "Expecting : [amount > 0]")
   in
-  let* ctxt = Stake_storage.add_contract_delegated_stake ctxt contract amount in
+  let* ctxt =
+    Stake_storage.add_contract_delegated_stake ctxt ?oph contract amount
+  in
   let* ctxt, _ =
     let* ctxt, frozen_bonds_opt =
       Storage.Contract.Frozen_bonds.find (ctxt, contract) bond_id
