@@ -1,10 +1,9 @@
 {
   "version": 5,
-  "prev": "bd4004475dbba84bf01604d029013ca4af1c2f92",
-  "head": "2b6e61058d84e5c7ca9fe6648233fe63ed7e683e",
+  "prev": "24c952bd034feb011d2f875cb7021f8701892bad",
+  "head": "9a1c9f064532ba54f9ca11016746e64981868074",
   "applied": [
-    "kernels-add-hermit-for-riscv",
-    "refresh-temp"
+    "kernels-add-hermit-for-riscv"
   ],
   "unapplied": [
     "riscv-alloc-ro",
@@ -69,10 +68,7 @@
       "oid": "007faa7270b825a6bc42308872aabf254fa0aab3"
     },
     "kernels-add-hermit-for-riscv": {
-      "oid": "d653cf83614066631bc4331aa9fdb702f94ed09b"
-    },
-    "refresh-temp": {
-      "oid": "2b6e61058d84e5c7ca9fe6648233fe63ed7e683e"
+      "oid": "9a1c9f064532ba54f9ca11016746e64981868074"
     },
     "riscv-alloc-ro": {
       "oid": "f353a7e880771b0af90bcf0404e9781ccdf0a62b"
