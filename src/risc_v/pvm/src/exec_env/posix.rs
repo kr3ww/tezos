@@ -12,7 +12,7 @@ use risc_v_interpreter::{
     },
     parser::instruction::Instr,
     state_backend::{AllocatedOf, Atom, Cell, Manager},
-    traps::{EnvironException, Exception},
+    traps::EnvironException,
 };
 
 /// Posix execution environment
@@ -66,15 +66,15 @@ where
     fn handle_call<ML: MainMemoryLayout>(
         &mut self,
         machine: &mut MachineState<ML, M>,
-        exception: EnvironException,
+        env_exception: EnvironException,
     ) -> EcallOutcome {
         if self.exited() {
             // Can't exit twice
             return EcallOutcome::Fatal;
         }
 
-        let source_exception = Exception::from_environment(&exception);
-        let source_mode = match exception {
+        let source_exception = env_exception.as_exception();
+        let source_mode = match env_exception {
             EnvironException::EnvCallFromUMode => Mode::User,
             EnvironException::EnvCallFromSMode => Mode::Supervisor,
             EnvironException::EnvCallFromMMode => Mode::Machine,

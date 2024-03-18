@@ -87,8 +87,8 @@ impl TrapMode {
     /// Construct the mode corresponding to the trap mode.
     pub fn as_mode(&self) -> Mode {
         match self {
-            TrapMode::Supervisor => Mode::Supervisor,
-            TrapMode::Machine => Mode::Machine,
+            Self::Supervisor => Mode::Supervisor,
+            Self::Machine => Mode::Machine,
         }
     }
 }

@@ -26,6 +26,22 @@ pub enum EnvironException {
     EnvCallFromMMode,
 }
 
+impl EnvironException {
+    /// Convert from environment exception.
+    pub fn as_exception(&self) -> Exception {
+        // This is not implemeted as a `From<_>` implementation to not make `?`
+        // syntax harder which unfortunately tries to convert between `Exception` and
+        // `EnvironException` when "circular" implementations exist. These cycles
+        // can only be broken with explicit type annotations which is annoying.
+
+        match self {
+            Self::EnvCallFromUMode => Exception::EnvCallFromUMode,
+            Self::EnvCallFromSMode => Exception::EnvCallFromSMode,
+            Self::EnvCallFromMMode => Exception::EnvCallFromMMode,
+        }
+    }
+}
+
 impl TryFrom<&Exception> for EnvironException {
     type Error = &'static str;
 
@@ -59,22 +75,6 @@ pub enum Exception {
     EnvCallFromUMode,
     EnvCallFromSMode,
     EnvCallFromMMode,
-}
-
-impl Exception {
-    /// Convert from environment exception.
-    pub fn from_environment(value: &EnvironException) -> Self {
-        // This is not implemeted as a `From<_>` implementation to not make `?`
-        // syntax harder which unfortunately tries to convert between `Exception` and
-        // `EnvironException` when "circular" implementations exist. These cycles
-        // can only be broken with explicit type annotations which is annoying.
-
-        match value {
-            EnvironException::EnvCallFromUMode => Exception::EnvCallFromUMode,
-            EnvironException::EnvCallFromSMode => Exception::EnvCallFromSMode,
-            EnvironException::EnvCallFromMMode => Exception::EnvCallFromMMode,
-        }
-    }
 }
 
 /// RISC-V Interrupts (also known as asynchronous exceptions)
