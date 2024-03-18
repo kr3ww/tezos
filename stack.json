@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "d86b07e0f43ced14066f5b6bd522778703d110eb",
-  "head": "d2935b17dcfb023847d402c57d4b8dbc2fc129ed",
-  "applied": [],
+  "prev": "2d69ab2f23927f49d25014dabaeb9252816e8ec8",
+  "head": "d7ecc30f40986aa4056eb418cf069cd088bac2c1",
+  "applied": [
+    "ee-level"
+  ],
   "unapplied": [
-    "ee-level",
     "wip-buck2",
     "ld",
     "rv64a",
