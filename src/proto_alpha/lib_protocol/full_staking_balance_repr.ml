@@ -35,7 +35,7 @@ let init ~own_frozen ~staked_frozen ~delegated ~anchor =
     staked_frozen;
     delegated;
     min_delegated_in_cycle = delegated;
-    anchor_of_min_delegated = anchor;
+    anchor_of_min_delegated = Some anchor;
   }
 
 let encoding =
@@ -229,11 +229,12 @@ let remove_delegated ~anchor ~amount
   let open Result_syntax in
   let+ delegated = Tez_repr.(delegated -? amount) in
   let cycle_of_min_delegated = cycle_of_anchor anchor_of_min_delegated in
+
   let min_delegated_in_cycle =
-    if Cycle_repr.(cycle_of_min_delegated < anchor.cycle) then
+    if Cycle_repr.(cycle_of_min_delegated < anchor.level.cycle) then
       (* after decrease *) delegated
     else (
-      assert (Cycle_repr.(cycle_of_min_delegated = anchor.cycle)) ;
+      assert (Cycle_repr.(cycle_of_min_delegated = anchor.level.cycle)) ;
       Tez_repr.min delegated min_delegated_in_cycle)
   in
   {
@@ -291,10 +292,10 @@ let add_delegated ~anchor ~amount
   let open Result_syntax in
   let min_delegated_in_cycle =
     let cycle_of_min_delegated = cycle_of_anchor anchor_of_min_delegated in
-    if Cycle_repr.(cycle_of_min_delegated < anchor.cycle) then
+    if Cycle_repr.(cycle_of_min_delegated < anchor.level.cycle) then
       (* before increase *) delegated
     else (
-      assert (Cycle_repr.(cycle_of_min_delegated = anchor.cycle)) ;
+      assert (Cycle_repr.(cycle_of_min_delegated = anchor.level.cycle)) ;
       min_delegated_in_cycle)
   in
   let+ delegated = Tez_repr.(delegated +? amount) in
