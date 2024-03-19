@@ -1,0 +1,36 @@
+# prebuilt_ocaml_library(
+#     name = "ppx_expect",
+#     # include_dir = "/nix/store/bqvnx5gnh2lfqnyw4gbdyzjir2vaamcy-ppx_expect-v0.16.0/lib/ppx_expect",
+#     native_lib = "/nix/store/bqvnx5gnh2lfqnyw4gbdyzjir2vaamcy-ppx_expect-v0.16.0/lib/ppx_expect/ppx_expect.cmxa",
+# )
+
+# prebuilt_ocaml_library(
+#     name = "ppxlib",
+#     # include_dir = "/nix/store/5v3zc3h43gi8b1y1kkix81gz2q9g62bf-ppxlib-0.31.0/lib/ppxlib",
+#     native_lib = "/nix/store/5v3zc3h43gi8b1y1kkix81gz2q9g62bf-ppxlib-0.31.0/lib/ppxlib/ppxlib.cmxa",
+# )
+
+genrule(
+    name = "ppx-driver-src",
+    out = "ppx_driver.ml",
+    cmd = "echo 'let () = Ppxlib.Driver.standalone ()' > $OUT",
+)
+
+ocaml_binary(
+    name = "ppx-driver",
+    srcs = [":ppx-driver-src"],
+    compiler_flags = [
+        "-I",
+        "/nix/store/5v3zc3h43gi8b1y1kkix81gz2q9g62bf-ppxlib-0.31.0/lib/ppxlib",
+        "-I",
+        "/nix/store/bqvnx5gnh2lfqnyw4gbdyzjir2vaamcy-ppx_expect-v0.16.0/lib/ppx_expect",
+        "-linkall",
+    ],
+    deps = []
+)
+
+ocaml_library(
+    name = "lib",
+    srcs = glob(["*.mli", "*.ml"]),
+    deps = [],
+)
