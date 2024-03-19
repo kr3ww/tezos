@@ -79,7 +79,7 @@ impl<'a> Interpreter<'a> {
 
         let mut machine_state = MachineState::<M1G, SliceManager<'a>>::bind(alloc.1);
         let elf_program = Program::<M1G>::from_elf(program)?;
-        machine_state.setup_boot(&elf_program, initrd, mode)?;
+        machine_state.setup_boot(&elf_program, initrd, mode::Mode::Machine)?;
 
         Ok(Self {
             posix_state,
