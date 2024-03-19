@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "e802e5ed542b9523930b774a511f45b872b50277",
-  "head": "7ed12ebb3e3822cf0210098d4b8f55fc2c8ea471",
+  "prev": "88d909efea5a72df5596a5f93863334e44193f45",
+  "head": "cbe731379318ca3cbc0ed4191a60a4c431e3977b",
   "applied": [
-    "ee-level"
+    "ee-level",
+    "rv64-tests"
   ],
   "unapplied": [
-    "rv64-tests",
     "ld"
   ],
   "hidden": [],
@@ -18,7 +18,7 @@
       "oid": "865b3ce0716ac19343edd83ac175e481bf0ce7ed"
     },
     "rv64-tests": {
-      "oid": "f41459baa9fd0fb2b0bd6066e7a7d06004b68643"
+      "oid": "cbe731379318ca3cbc0ed4191a60a4c431e3977b"
     }
   }
 }
