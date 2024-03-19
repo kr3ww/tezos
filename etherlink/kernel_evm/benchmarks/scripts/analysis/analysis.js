@@ -9,6 +9,7 @@ const tx_register = require('./tx_register')
 const tx_overhead = require('./tx_overhead')
 const queue = require('./queue')
 const stage_one = require('./stage_one')
+const bip_loading = require('./bip_loading')
 
 const number_formatter_compact = Intl.NumberFormat('en', { notation: 'compact', compactDisplay: 'long' });
 const number_formatter = Intl.NumberFormat('en', {});
@@ -32,11 +33,16 @@ function init_analysis() {
         runs_infos: [],
         stage_one_data: [],
         tmp_stage_one_data: [],
+        bip_loading: []
     };
     return empty
 }
 
 function print_analysis(infos, dir) {
+    console.info(`-------------------------------------------------------`)
+    console.info(`Bip loading analysis`)
+    console.info(`----------------------------------`)
+    let error_bip_loading = bip_loading.print_analysis(infos, dir)
     console.info(`-------------------------------------------------------`)
     console.info(`Stage One analysis`)
     console.info(`----------------------------------`)
@@ -76,7 +82,7 @@ function print_analysis(infos, dir) {
     console.info(`Number of kernel run: ${infos.nb_kernel_run}`)
     console.info(`Number of blocks: ${infos.block_finalization.length}`)
     console.info(`-------------------------------------------------------`)
-    return error_stage_one + error_block_finalization + error_register + error_queue
+    return error_bip_loading + error_stage_one + error_block_finalization + error_register + error_queue
 
 }
 
@@ -88,7 +94,8 @@ function process_record(record, acc) {
     else console.log("[WARNING] couldn't sort record " + JSON.stringify(record))
 }
 
-function process_blueprint_reading_record(record, acc) {
+function process_blueprint_reading_record(record, acc){
+    acc.bip_loading.push(record)
 }
 
 function process_run_record(record, acc) {
