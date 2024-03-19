@@ -122,7 +122,7 @@ let adjust_frozen_stakes ctxt ~deactivated_delegates :
   (* Note: deactivated_delegates have just been removed from the set of
      active delegates with minimal stake by [update_activity] so the two
      following iterations are on disjoint sets of delegates. *)
-  let* ctxt, balance_updates =
+  let* ctxt, active_delegates_balance_updates =
     Stake_storage.fold_on_active_delegates_with_minimal_stake_es
       ctxt
       ~order:`Undefined
@@ -180,9 +180,16 @@ let adjust_frozen_stakes ctxt ~deactivated_delegates :
           in
           return (ctxt, new_balance_updates @ balance_updates))
   in
+  let current_cycle = (Raw_context.current_level ctxt).cycle in
+  (* auto-finalising for deactivated delegates *)
+  let* ctxt, autofinalisation_balances_updates =
+    Staking.apply_autofinalisation
+      ctxt
+      ~for_next_cycle_use_only_after_slashing:true
+  in
   List.fold_left_es
     (fun (ctxt, balance_updates) delegate ->
-      let+ ctxt, new_balance_updates =
+      let* ctxt, new_balance_updates =
         Staking.request_unstake
           ctxt
           ~for_next_cycle_use_only_after_slashing:true
@@ -190,8 +197,14 @@ let adjust_frozen_stakes ctxt ~deactivated_delegates :
           ~delegate
           Tez_repr.max_mutez
       in
+      let+ ctxt =
+        Staking.register_for_finalisation
+          ctxt
+          ~deactivation_cycle:current_cycle
+          ~delegate
+      in
       (ctxt, new_balance_updates @ balance_updates))
-    (ctxt, balance_updates)
+    (ctxt, autofinalisation_balances_updates @ active_delegates_balance_updates)
     deactivated_delegates
 
 let cycle_end ctxt last_cycle =
