@@ -379,8 +379,6 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         // Fetch & run the instruction
         let instr_result = self.run_instr_at(instr_pc);
 
-        eprintln!("> {instr_result:?}");
-
         // Take exception if needed
         let pc_update = match instr_result {
             Err(exc) => ProgramCounterUpdate::Set(self.address_on_exception(exc, instr_pc)?),

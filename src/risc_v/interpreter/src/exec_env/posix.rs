@@ -85,8 +85,6 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
 
         let exit_mode = self.exit_mode.read();
 
-        eprintln!("> {source_exception:?} {source_mode:?} {exit_mode:?}");
-
         if source_mode != exit_mode {
             let return_pc = machine.hart.pc.read().saturating_add(Instr::Ecall.width());
             let new_pc = machine.hart.take_trap(source_exception, return_pc);
