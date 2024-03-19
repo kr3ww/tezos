@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "4cc9e50c7d67c6e05797264d80cee30fbee73b7f",
-  "head": "93f9adcaaacf9aa474f38db35365c2aac7bc65d9",
+  "prev": "158ad4d4b008e30c7721f3cb94cb060e0c27c240",
+  "head": "d3d03a5a9c09289e18a7c2b422d9d4a92bf1d48a",
   "applied": [
-    "ee-level"
+    "ee-level",
+    "debugger"
   ],
   "unapplied": [
     "rv64-tests",
@@ -11,6 +12,9 @@
   ],
   "hidden": [],
   "patches": {
+    "debugger": {
+      "oid": "d3d03a5a9c09289e18a7c2b422d9d4a92bf1d48a"
+    },
     "ee-level": {
       "oid": "93f9adcaaacf9aa474f38db35365c2aac7bc65d9"
     },
