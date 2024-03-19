@@ -14,7 +14,8 @@ pub mod traps;
 
 use crate::{
     machine_state::{
-        bus::main_memory::M1G, mode, MachineError, MachineState, MachineStateLayout, StepManyResult,
+        bus::main_memory::M1G, mode, registers::XRegister, MachineError, MachineState,
+        MachineStateLayout, StepManyResult,
     },
     program::Program,
     state_backend::{
@@ -28,6 +29,7 @@ use exec_env::{
     posix::{Posix, PosixState},
     ExecutionEnvironment, ExecutionEnvironmentState,
 };
+use std::collections::BTreeMap;
 use InterpreterResult::*;
 
 type StateLayout = (
@@ -41,6 +43,7 @@ pub struct Interpreter<'a> {
     steps: usize,
 }
 
+#[derive(Debug)]
 pub enum InterpreterResult {
     /// Execution has not finished. Returns the number of steps executed.
     Running(usize),
@@ -63,6 +66,11 @@ impl<'a> Interpreter<'a> {
     pub fn create_backend() -> InMemoryBackend<StateLayout> {
         InMemoryBackend::<StateLayout>::new().0
     }
+
+    // fn init(backend: &'a mut InMemoryBackend<StateLayout>) -> MachineState<M1G, SliceManager<'a>> {
+    //     let alloc = backend.allocate(StateLayout::placed().into_location());
+    //     MachineState::<M1G, SliceManager<'a>>::bind(alloc.1)
+    // }
 
     /// Initialise an interpreter with a given [program], starting execution in [mode].
     /// An initial ramdisk can also optionally be passed.
@@ -93,29 +101,63 @@ impl<'a> Interpreter<'a> {
 
         match result.exception {
             Some(exc) => match self.posix_state.handle_call(&mut self.machine_state, exc) {
-                exec_env::EcallOutcome::Fatal => Exception(exc, result.steps),
+                exec_env::EcallOutcome::Fatal => Exception(exc, self.steps),
                 exec_env::EcallOutcome::Handled { continue_eval } => {
+                    self.steps = self.steps.saturating_add(1);
                     let steps_left = max.saturating_sub(result.steps);
                     if let Some(code) = self.posix_state.exit_code() {
                         Exit {
                             code: code as usize,
-                            steps: result.steps,
+                            steps: self.steps,
                         }
                     } else if continue_eval && steps_left > 0 {
                         self.run(steps_left)
                     } else {
-                        Running(result.steps)
+                        Running(self.steps)
                     }
                 }
             },
 
-            None => Running(result.steps),
+            None => Running(self.steps),
         }
     }
 
     pub fn run(&mut self, max: usize) -> InterpreterResult {
         let result = self.machine_state.step_many(max, |_| true);
         self.handle_step_result(result, max)
+    }
+
+    pub fn step_many<F>(&mut self, max: usize, should_continue: F) -> InterpreterResult
+    where
+        F: FnMut(&MachineState<M1G, SliceManager<'a>>) -> bool,
+    {
+        let result = self.machine_state.step_many(max, should_continue);
+        self.handle_step_result(result, max)
+    }
+
+    pub fn read_register(&self, reg: XRegister) -> u64 {
+        self.machine_state.hart.xregisters.read(reg)
+    }
+
+    pub fn read_pc(&self) -> u64 {
+        self.machine_state.hart.pc.read()
+    }
+}
+
+/// Debugger-specific functions
+impl<'a> Interpreter<'a> {
+    /// Initialise an interpreter with a given [program], starting execution in [mode].
+    /// An initial ramdisk can also optionally be passed. Returns both the interpreter
+    /// and the fully parsed program.
+    pub fn new_with_parsed_program(
+        backend: &'a mut InMemoryBackend<StateLayout>,
+        program: &[u8],
+        initrd: Option<&[u8]>,
+        mode: mode::Mode,
+    ) -> Result<(Self, BTreeMap<u64, String>), InterpreterError> {
+        let me = Self::new(backend, program, initrd, mode)?;
+        let elf_program = Program::<M1G>::from_elf(program)?;
+        Ok((me, elf_program.parsed()))
     }
 }
 
