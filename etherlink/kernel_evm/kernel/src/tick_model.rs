@@ -147,6 +147,7 @@ pub fn ticks_of_valid_transaction(
         // Ticks are already spent during the validation of the transaction (see
         // apply.rs).
         crate::inbox::TransactionContent::Deposit(_) => resulting_ticks,
+        crate::inbox::TransactionContent::Bundle(_) => resulting_ticks,
     }
 }
 

@@ -16,7 +16,8 @@ use crate::{
 };
 
 use evm_execution::handler::ExtendedExitReason;
-use evm_execution::{account_storage, handler::ExecutionOutcome, precompiles};
+use evm_execution::precompiles::precompile_set;
+use evm_execution::{account_storage, handler::ExecutionOutcome};
 use evm_execution::{run_transaction, EthereumError};
 use primitive_types::{H160, U256};
 use rlp::{Decodable, DecoderError, Rlp};
@@ -109,7 +110,7 @@ impl Evaluation {
 
         let mut evm_account_storage = account_storage::init_account_storage()
             .map_err(|_| Error::Storage(StorageError::AccountInitialisation))?;
-        let precompiles = precompiles::precompile_set::<Host>();
+        let precompiles = precompile_set::<Host>();
         let default_caller = H160::zero();
         let tx_data_size = self.data.len() as u64;
         let allocated_ticks =
@@ -245,7 +246,7 @@ impl TxValidation {
 
         let mut evm_account_storage = account_storage::init_account_storage()
             .map_err(|_| Error::Storage(StorageError::AccountInitialisation))?;
-        let precompiles = precompiles::precompile_set::<Host>();
+        let precompiles = precompile_set::<Host>();
         let tx_data_size = transaction.data.len() as u64;
         let allocated_ticks =
             tick_model::estimate_remaining_ticks_for_transaction_execution(
@@ -643,7 +644,7 @@ mod tests {
             chain_id.unwrap(),
             block_fees.unwrap(),
         );
-        let precompiles = precompiles::precompile_set::<Host>();
+        let precompiles = precompile_set::<Host>();
         let mut evm_account_storage = account_storage::init_account_storage().unwrap();
 
         let callee = None;

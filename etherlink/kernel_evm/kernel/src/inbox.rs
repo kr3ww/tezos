@@ -30,6 +30,7 @@ use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::runtime::Runtime;
+use threshold_encryption::TpkeBundle;
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct Deposit {
@@ -66,10 +67,12 @@ impl Decodable for Deposit {
 pub enum TransactionContent {
     Ethereum(EthereumTransactionCommon),
     Deposit(Deposit),
+    Bundle(TpkeBundle),
 }
 
 const ETHEREUM_TX_TAG: u8 = 1;
 const DEPOSIT_TX_TAG: u8 = 2;
+const BUNDLE_TX_TAG: u8 = 3;
 
 impl Encodable for TransactionContent {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
@@ -83,6 +86,10 @@ impl Encodable for TransactionContent {
             TransactionContent::Deposit(dep) => {
                 stream.append(&DEPOSIT_TX_TAG);
                 dep.rlp_append(stream)
+            }
+            TransactionContent::Bundle(bndl) => {
+                stream.append(&BUNDLE_TX_TAG);
+                bndl.rlp_append(stream)
             }
         }
     }
@@ -123,6 +130,7 @@ impl Transaction {
     pub fn data_size(&self) -> u64 {
         match &self.content {
             TransactionContent::Deposit(_) => 0,
+            TransactionContent::Bundle(_) => 0,
             TransactionContent::Ethereum(e) => e.data.len() as u64,
         }
     }
@@ -157,6 +165,7 @@ impl Transaction {
         match &self.content {
             // The deposit is considered arbitrarily as a legacy transaction
             TransactionContent::Deposit(_) => TransactionType::Legacy,
+            TransactionContent::Bundle(_) => TransactionType::Legacy,
             TransactionContent::Ethereum(tx) => tx.type_,
         }
     }

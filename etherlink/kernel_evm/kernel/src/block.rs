@@ -22,9 +22,8 @@ use crate::{current_timestamp, upgrade};
 use anyhow::Context;
 use block_in_progress::BlockInProgress;
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
-use evm_execution::precompiles;
+use evm_execution::precompiles::precompile_set;
 use evm_execution::precompiles::PrecompileBTreeMap;
-use evm_execution::tpke_precompile::{keccak256, TPKE_PRECOMPILE_ADDRESS};
 use primitive_types::{H160, H256, U256};
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
@@ -102,19 +101,6 @@ fn compute<Host: Runtime>(
                 object_info,
                 estimated_ticks_used,
             }) => {
-                // Try to extract TPKE precompile result
-                let tpke_res = if object_info.to
-                    == Some(H160::from_str(TPKE_PRECOMPILE_ADDRESS).unwrap())
-                {
-                    receipt_info
-                        .execution_outcome
-                        .as_ref()
-                        .map(|out| out.result.clone())
-                        .unwrap_or_default()
-                } else {
-                    None
-                };
-
                 block_in_progress.register_valid_transaction(
                     &transaction,
                     object_info,
@@ -128,18 +114,7 @@ fn compute<Host: Runtime>(
                     "Estimated ticks after tx: {}",
                     block_in_progress.estimated_ticks
                 );
-
-                // If TPKE precompile returns an unbundled tx push it to the queue front
-                if let Some(tx_bytes) = tpke_res {
-                    // It was encoded by us (the precompile), so decoding errors are not expected
-                    let tx = EthereumTransactionCommon::from_bytes(&tx_bytes).unwrap();
-                    block_in_progress.repush_tx(Transaction {
-                        tx_hash: keccak256(&tx_bytes).0,
-                        content: TransactionContent::Ethereum(tx),
-                    });
-                }
             }
-
             ExecutionResult::Retriable(_) => {
                 // It is the first block processed in this reboot. Additionally,
                 // it is the first transaction processed from this block in this
@@ -161,6 +136,29 @@ fn compute<Host: Runtime>(
                     "Estimated ticks after tx: {}",
                     block_in_progress.estimated_ticks
                 );
+            }
+            ExecutionResult::ValidInner(
+                ExecutionInfo {
+                    receipt_info,
+                    object_info,
+                    estimated_ticks_used,
+                },
+                inner_tx,
+            ) => {
+                block_in_progress.register_valid_transaction(
+                    &transaction,
+                    object_info,
+                    receipt_info,
+                    estimated_ticks_used,
+                    host,
+                )?;
+                log!(
+                    host,
+                    Debug,
+                    "Estimated ticks after tx: {}",
+                    block_in_progress.estimated_ticks
+                );
+                block_in_progress.repush_tx(inner_tx);
             }
         };
         is_first_transaction = false;
@@ -279,7 +277,7 @@ pub fn produce<Host: KernelRuntime>(
     let mut evm_account_storage =
         init_account_storage().context("Failed to initialize EVM account storage")?;
     let mut accounts_index = init_account_index()?;
-    let precompiles = precompiles::precompile_set::<Host>();
+    let precompiles = precompile_set::<Host>();
     let mut tick_counter = TickCounter::new(0u64);
     let mut first_block_of_reboot = true;
 
@@ -1114,7 +1112,7 @@ mod tests {
         };
 
         let block_constants = first_block(&mut host);
-        let precompiles = precompiles::precompile_set();
+        let precompiles = precompile_set();
         let mut accounts_index = init_account_index().unwrap();
 
         //provision sender account

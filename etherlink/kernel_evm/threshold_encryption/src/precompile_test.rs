@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, str::FromStr};
 
 use crate::{
     bzte::{keygen, TPKECipherText, TPKEPrivateKey, TPKEPublicKey},
-    tpke_precompile::PRE_COMBINED_PATH,
+    tpke_precompile::PRE_COMBINED_KEYS_PATH,
 };
 use ark_bls12_381::G1Projective as G1;
 use ethabi::{ParamType, Token};
@@ -246,7 +246,7 @@ fn test_fast_path() {
 
     // Store pre-combined key (per each bundled tx)
     let path = concat(
-        &PRE_COMBINED_PATH,
+        &PRE_COMBINED_KEYS_PATH,
         &path_from_h256(&bundled_tx.bundle_hash).unwrap(),
     )
     .unwrap();

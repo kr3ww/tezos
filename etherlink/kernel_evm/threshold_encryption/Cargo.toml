@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: 2023 TriliTech <contact@trili.tech>
+#
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "threshold-encryption"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+thiserror.workspace = true
+primitive-types.workspace = true
+hex.workspace = true
+rlp.workspace = true
+sha2.workspace = true
+sha3.workspace = true
+tezos_crypto_rs.workspace = true
+
+evm.workspace = true
+evm-execution.workspace = true
+tezos_ethereum.workspace = true
+tezos-evm-logging.workspace = true
+
+tezos-smart-rollup-core.workspace = true
+tezos-smart-rollup-host.workspace = true
+tezos-smart-rollup-debug.workspace = true
+tezos-smart-rollup-encoding.workspace = true
+tezos-smart-rollup-storage.workspace = true
+
+blsttc = "8.0.2"
+chacha20 = "0.8.1"
+
+[dev-dependencies]
+tezos-smart-rollup-mock.workspace = true
+tezos_data_encoding.workspace = true
+
+ethabi = { version = "16.0.0" }
+
+[features]
+default = []
+debug = ["tezos-evm-logging/debug"]
+# the `benchmark` feature flag instruments the kernel for profiling
+benchmark = ["debug"]

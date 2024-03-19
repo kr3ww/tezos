@@ -50,20 +50,9 @@ tezos-smart-rollup-storage.workspace = true
 rand = { workspace = true }
 proptest = { workspace = true, optional = true }
 
-# BZTE
-ark-ff = "0.4.0"
-ark-bls12-381 = "0.4.0"
-ark-std = "0.4.0"
-ark-ec = "0.4.0"
-ark-serialize = { version = "0.4", features = ["derive"] }
-ark-crypto-primitives = "0.4.0"
-chacha20 = "0.8.1"
-
 [dev-dependencies]
 tezos-smart-rollup-mock.workspace = true
 tezos_data_encoding.workspace = true
-
-ethabi = { version = "16.0.0" }
 
 [features]
 default = ["evm_execution"]

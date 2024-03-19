@@ -31,6 +31,7 @@ use tezos_smart_rollup_encoding::michelson::{
 use tezos_smart_rollup_encoding::outbox::OutboxMessage;
 use tezos_smart_rollup_encoding::outbox::OutboxMessageTransaction;
 use tezos_smart_rollup_host::runtime::Runtime;
+use threshold_encryption::{bundle::unbundle, TpkeBundle};
 
 use crate::error::Error;
 use crate::fees::{tx_execution_gas_limit, FeeUpdates};
@@ -47,6 +48,7 @@ impl Transaction {
     fn to(&self) -> Option<H160> {
         match &self.content {
             TransactionContent::Deposit(Deposit { receiver, .. }) => Some(*receiver),
+            TransactionContent::Bundle(_) => Some(H160::zero()),
             TransactionContent::Ethereum(transaction) => transaction.to,
         }
     }
@@ -54,6 +56,7 @@ impl Transaction {
     fn data(&self) -> Vec<u8> {
         match &self.content {
             TransactionContent::Deposit(_) => vec![],
+            TransactionContent::Bundle(_) => vec![],
             TransactionContent::Ethereum(transaction) => transaction.data.clone(),
         }
     }
@@ -61,6 +64,7 @@ impl Transaction {
     fn value(&self) -> U256 {
         match &self.content {
             TransactionContent::Deposit(Deposit { amount, .. }) => *amount,
+            TransactionContent::Bundle(_) => U256::zero(),
             TransactionContent::Ethereum(transaction) => transaction.value,
         }
     }
@@ -68,6 +72,7 @@ impl Transaction {
     fn nonce(&self) -> u64 {
         match &self.content {
             TransactionContent::Deposit(_) => 0,
+            TransactionContent::Bundle(_) => 0,
             TransactionContent::Ethereum(transaction) => transaction.nonce,
         }
     }
@@ -75,6 +80,7 @@ impl Transaction {
     fn signature(&self) -> Option<TxSignature> {
         match &self.content {
             TransactionContent::Deposit(_) => None,
+            TransactionContent::Bundle(_) => None,
             TransactionContent::Ethereum(transaction) => transaction.signature.clone(),
         }
     }
@@ -406,6 +412,23 @@ fn apply_deposit<Host: Runtime>(
     }))
 }
 
+fn apply_bundle<Host: Runtime>(
+    host: &mut Host,
+    evm_account_storage: &mut EthereumAccountStorage,
+    bundle: &TpkeBundle,
+) -> Result<ExecutionResult<TransactionResult>, Error> {
+    // match unbundle(host, evm_account_storage, bundle) {
+    //     Ok(tx) => Ok(ExecutionResult::Yielded(TransactionResult {
+    //         caller: (),
+    //         execution_outcome: (),
+    //         gas_used: (),
+    //         estimated_ticks_used: ()
+    //     })),
+    //     Err(err) => Err(Err)
+    // }
+    todo!()
+}
+
 fn post_withdrawals<Host: Runtime>(
     host: &mut Host,
     withdrawals: &Vec<Withdrawal>,
@@ -476,6 +499,7 @@ pub enum ExecutionResult<T> {
     Valid(T),
     Invalid,
     Retriable(T),
+    ValidInner(T, Transaction),
 }
 
 impl<T> From<Option<T>> for ExecutionResult<T> {
@@ -509,6 +533,8 @@ pub fn handle_transaction_result<Host: Runtime>(
 
     let fee_updates = match &transaction.content {
         TransactionContent::Deposit(_) => FeeUpdates::for_deposit(gas_used),
+        // Decryption fees are settled differently
+        TransactionContent::Bundle(_) => FeeUpdates::default(),
         TransactionContent::Ethereum(tx) => {
             FeeUpdates::for_tx(tx, &block_constants.block_fees, gas_used)
         }
@@ -569,6 +595,9 @@ pub fn apply_transaction<Host: Runtime>(
         TransactionContent::Deposit(deposit) => {
             apply_deposit(host, evm_account_storage, deposit)?
         }
+        TransactionContent::Bundle(bundle) => {
+            apply_bundle(host, evm_account_storage, bundle)?
+        }
     };
 
     match apply_result {
@@ -601,6 +630,19 @@ pub fn apply_transaction<Host: Runtime>(
             Ok(ExecutionResult::Retriable(execution_result))
         }
         ExecutionResult::Invalid => Ok(ExecutionResult::Invalid),
+        ExecutionResult::ValidInner(tx_result, inner_tx) => {
+            let execution_result = handle_transaction_result(
+                host,
+                block_constants,
+                transaction,
+                index,
+                evm_account_storage,
+                accounts_index,
+                tx_result,
+                false,
+            )?;
+            Ok(ExecutionResult::ValidInner(execution_result, inner_tx))
+        }
     }
 }
 

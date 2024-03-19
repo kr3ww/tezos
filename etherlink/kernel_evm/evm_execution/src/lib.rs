@@ -21,12 +21,6 @@ use thiserror::Error;
 
 mod eip152;
 
-#[cfg(test)]
-mod bzte;
-
-#[cfg(test)]
-mod tpke_precompile_test;
-
 pub mod abi;
 mod access_record;
 pub mod account_storage;
@@ -35,7 +29,6 @@ pub mod modexp;
 pub mod precompiles;
 pub mod storage;
 pub mod tick_model_opcodes;
-pub mod tpke_precompile;
 pub mod transaction;
 pub mod utilities;
 pub mod zk_precompiled;

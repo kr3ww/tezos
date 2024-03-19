@@ -52,7 +52,7 @@ const ASSUMED_TX_ENCODED_SIZE: usize = 150;
 pub(crate) const DA_FEE_PER_BYTE: u64 = 4 * 10_u64.pow(12);
 
 /// Instructions for 'balancing the books'.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct FeeUpdates {
     pub overall_gas_price: U256,
     pub overall_gas_used: U256,

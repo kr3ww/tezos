@@ -15,7 +15,6 @@ use std::{cmp::min, str::FromStr, vec};
 
 use crate::eip152;
 use crate::handler::EvmHandler;
-use crate::tpke_precompile::{tpke_precompile, TPKE_PRECOMPILE_ADDRESS};
 use crate::zk_precompiled::{ecadd_precompile, ecmul_precompile, ecpairing_precompile};
 use crate::EthereumError;
 use crate::{abi, modexp::modexp_precompile};
@@ -605,10 +604,6 @@ pub fn precompile_set<Host: Runtime>() -> PrecompileBTreeMap<Host> {
             // NB: The `unwrap()` here is safe.
             H160::from_str("ff00000000000000000000000000000000000001").unwrap(),
             withdrawal_precompile as PrecompileFn<Host>,
-        ),
-        (
-            H160::from_str(TPKE_PRECOMPILE_ADDRESS).unwrap(),
-            tpke_precompile as PrecompileFn<Host>,
         ),
     ])
 }
