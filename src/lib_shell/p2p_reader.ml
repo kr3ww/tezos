@@ -456,7 +456,7 @@ let handle_msg state msg =
                   (fun ofs ->
                     match List.nth operations ofs with
                     | None -> assert false
-                    | Some op -> op)
+                    | Some op -> (ofs, op))
                   ofs
               in
               Peer_metadata.update_responses meta Operations_for_block
