@@ -21,6 +21,10 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
       let* number_of_already_stored_shards =
         Store.Shards.count_values shard_store commitment
       in
+      Format.eprintf
+        "DEBUG: I have %d shards, need %d to reconstruct@."
+        number_of_already_stored_shards
+        number_of_needed_shards ;
       (* There are two situations where we don't want to reconstruct:
          if we don't have enough shards or if we have more shards than needed
          to reconstruct. *)
