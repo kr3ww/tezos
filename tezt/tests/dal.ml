@@ -367,10 +367,11 @@ let scenario_with_layer1_node ?regression ?(tags = [team])
 
 let scenario_with_layer1_and_dal_nodes ?regression ?(tags = [team])
     ?(uses = fun _ -> []) ?custom_constants ?minimal_block_delay
-    ?delay_increment_per_round ?redundancy_factor ?slot_size ?number_of_shards
-    ?number_of_slots ?attestation_lag ?attestation_threshold ?commitment_period
-    ?challenge_window ?(dal_enable = true) ?activation_timestamp
-    ?bootstrap_profile ?producer_profiles variant scenario =
+    ?delay_increment_per_round ?consensus_committee_size ?redundancy_factor
+    ?slot_size ?number_of_shards ?number_of_slots ?page_size ?attestation_lag
+    ?attestation_threshold ?commitment_period ?challenge_window
+    ?(dal_enable = true) ?activation_timestamp ?bootstrap_profile
+    ?producer_profiles variant scenario =
   let description = "Testing DAL node" in
   test
     ?regression
@@ -383,10 +384,12 @@ let scenario_with_layer1_and_dal_nodes ?regression ?(tags = [team])
         ~custom_constants
         ?minimal_block_delay
         ?delay_increment_per_round
+        ?consensus_committee_size
         ?redundancy_factor
         ?slot_size
         ?number_of_slots
         ?number_of_shards
+        ?page_size
         ?attestation_lag
         ?attestation_threshold
         ?commitment_period
