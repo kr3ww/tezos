@@ -5049,6 +5049,12 @@ module Amplification = struct
         "Commitment published at unexpected level: expected: %R, actual: %L" ;
     unit
 
+  let with_timer p =
+    let start_time = Unix.gettimeofday () in
+    let* x = p in
+    let end_time = Unix.gettimeofday () in
+    return (x, end_time -. start_time)
+
   (* A simpler test in which a slot producer is directly connected to
      an observer node and sends all shards. *)
   let test_amplification_without_lost_shards _protocol dal_parameters _cryptobox
@@ -5153,15 +5159,28 @@ module Amplification = struct
             let actual_commitment = JSON.(event |> as_string) in
             if commitment = actual_commitment then Some () else None)
       in
-      (* Call a RPC and only then start waiting for the
-         reconstruct_finished event, this is to check that the DAL
-         node RPC server is not blocked during the reconstruction. *)
-      let* _profiles = Dal_RPC.(call observer @@ get_profiles ()) in
-      Log.info "Waiting for reconstruction to finish" ;
-      let* () =
+
+      let wait_for_end_of_reconstruction_promise =
         Dal_node.wait_for observer "reconstruct_finished.v0" (fun event ->
             if JSON.(event |> as_string) = commitment then Some () else None)
       in
+
+      (* To observe if the RPC server blocks during the
+         reconstruction, we send plenty of RPC calls and measure the
+         time it took for the DAL node to reply. *)
+      let* () =
+        Lwt_list.iter_s
+          (fun i ->
+            let* _profiles, delay =
+              with_timer @@ Dal_RPC.(call observer @@ get_profiles ())
+            in
+            Log.info "RPC number %d answered in %f seconds" i delay ;
+            unit)
+          (Seq.ints 0 |> Seq.take 100 |> List.of_seq)
+      in
+
+      Log.info "Waiting for reconstruction to finish" ;
+      let* () = wait_for_end_of_reconstruction_promise in
       unit
     in
     let* _publication_level, _commitment =
