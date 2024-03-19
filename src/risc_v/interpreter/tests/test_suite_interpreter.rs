@@ -83,7 +83,7 @@ test_case!(
     "rv64mzicbo-p-zero"
 );
 
-test_case!(test_suite_rv64si_p_csr, "rv64si-p-csr");
+test_case!(test_suite_rv64si_p_csr, "rv64si-p-csr", Mode::Supervisor);
 test_case!(
     #[ignore]
     test_suite_rv64si_p_dirty,
@@ -99,7 +99,11 @@ test_case!(
     test_suite_rv64si_p_ma_fetch,
     "rv64si-p-ma_fetch"
 );
-test_case!(test_suite_rv64si_p_sbreak, "rv64si-p-sbreak");
+test_case!(
+    test_suite_rv64si_p_sbreak,
+    "rv64si-p-sbreak",
+    Mode::Supervisor
+);
 test_case!(
     #[ignore]
     test_suite_rv64si_p_scall,
