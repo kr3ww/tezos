@@ -1281,10 +1281,9 @@ impl<M: backend::Manager> CSRegisters<M> {
             };
             let deleg_val = self.read(deleg);
 
-            if deleg_val.bit(trap_source.exception_code() as usize) {
-                TrapMode::Supervisor
-            } else {
-                TrapMode::Machine
+            match deleg_val.bit(trap_source.exception_code() as usize) {
+                true => TrapMode::Supervisor,
+                false => TrapMode::Machine,
             }
         } else {
             TrapMode::Machine
