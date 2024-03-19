@@ -1,28 +1,4 @@
 genrule(
-    name = "ppxlib-path",
-    out = "lib",
-    cmd = "ln -s /nix/store/5v3zc3h43gi8b1y1kkix81gz2q9g62bf-ppxlib-0.31.0/lib/ppxlib $OUT",
-)
-
-genrule(
-    name = "ppx_expect-path",
-    out = "lib",
-    cmd = "ln -s /nix/store/bqvnx5gnh2lfqnyw4gbdyzjir2vaamcy-ppx_expect-v0.16.0/lib/ppx_expect $OUT",
-)
-
-prebuilt_ocaml_library(
-    name = "ppx_expect",
-    include_dir = ":ppxlib-path",
-    # native_lib = "ppx_expect.cmxa",
-)
-
-prebuilt_ocaml_library(
-    name = "ppxlib",
-    include_dir = ":ppxlib-path",
-    native_lib = "$(location :ppxlib-path)/ppxlib.cmxa",
-)
-
-genrule(
     name = "ppx-driver-src",
     out = "ppx_driver.ml",
     cmd = "echo 'let () = Ppxlib.Driver.standalone ()' > $OUT",
@@ -32,7 +8,7 @@ ocaml_binary(
     name = "ppx-driver",
     srcs = [":ppx-driver-src"],
     compiler_flags = ["-linkall"],
-    deps = [":ppxlib", ":ppx_expect"]
+    deps = ["//thirdparty:ppxlib", "//thirdparty:ppx_expect"]
 )
 
 # ocaml_library(
