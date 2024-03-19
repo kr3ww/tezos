@@ -1,0 +1,41 @@
+load("utils.bzl", "ocamlfind_library")
+
+ocamlfind_library(
+    name = "ppxlib-path",
+    package = "ppxlib",
+    archive = "ppxlib.cmxa",
+)
+
+prebuilt_ocaml_library(
+    name = "ppxlib",
+    include_dir = ":ppxlib-path",
+    native_lib = ":ppxlib-path[archive]",
+    visibility = ["PUBLIC"],
+)
+
+ocamlfind_library(
+    name = "ppx_expect_common-path",
+    package = "ppx_expect.common",
+    archive = "expect_test_common.cmxa",
+ )
+
+prebuilt_ocaml_library(
+    name = "ppx_expect_common",
+    include_dir = ":ppx_expect_common-path",
+    native_lib = ":ppx_expect_common-path[archive]",
+    visibility = ["PUBLIC"],
+)
+
+ocamlfind_library(
+    name = "ppx_expect-path",
+    package = "ppx_expect",
+    archive = "ppx_expect.cmxa",
+)
+
+prebuilt_ocaml_library(
+    name = "ppx_expect",
+    include_dir = ":ppx_expect-path",
+    native_lib = ":ppx_expect-path[archive]",
+    visibility = ["PUBLIC"],
+    deps = [":ppx_expect_common"]
+)
