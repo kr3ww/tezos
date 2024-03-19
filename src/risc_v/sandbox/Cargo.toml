@@ -20,6 +20,9 @@ path = "../kernel_loader"
 [dependencies.risc-v-interpreter]
 path = "../interpreter"
 
+[dependencies.risc-v-debugger]
+path = "../debugger"
+
 [dependencies.rvemu]
 git = "https://github.com/vapourismo/rvemu.git"
 branch = "pub-translate"
