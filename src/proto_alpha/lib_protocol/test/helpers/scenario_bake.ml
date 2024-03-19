@@ -49,6 +49,26 @@ let apply_end_cycle current_cycle previous_block block state :
       (state, [])
       state.param_requests
   in
+  let* () =
+    String.Map.iter_es
+      (fun account_name account ->
+        match account.delegate with
+        | Some delegate_name when String.equal delegate_name account_name ->
+            let* frozen_deposits =
+              Context.Delegate.initial_frozen_deposits (B block) account.pkh
+            in
+            Log.report
+              "cycle %a level %ld frozen_deposits(%s): %a"
+              Cycle.pp
+              (Block.current_cycle block)
+              block.header.shell.level
+              account_name
+              Tez.pp
+              frozen_deposits ;
+            return_unit
+        | Some _ | None -> return_unit)
+      state.account_map
+  in
   return {state with param_requests}
 
 (** Applies when baking the first block of a cycle.
