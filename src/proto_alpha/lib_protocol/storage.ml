@@ -1333,12 +1333,25 @@ module Cycle = struct
          end))
          (Make_index (Contract_repr.Index))
       (Staking_parameters_repr)
+
+  module Pending_autofinalize =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["pending_autofinalize"]
+      end)
+      (struct
+        type t = Signature.Public_key_hash.t list
+
+        let encoding = Data_encoding.list Signature.Public_key_hash.encoding
+      end)
 end
 
 module Already_denounced = Cycle.Already_denounced
 module Already_denounced__Oxford = Cycle.Already_denounced__Oxford
 module Pending_consensus_keys = Cycle.Pending_consensus_keys
 module Pending_staking_parameters = Cycle.Pending_staking_parameters
+module Pending_autofinalize = Cycle.Pending_autofinalize
 
 module Stake = struct
   module Staking_balance =

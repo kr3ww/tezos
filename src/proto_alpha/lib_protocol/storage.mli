@@ -521,6 +521,14 @@ module Pending_staking_parameters :
      and type key = Contract_repr.t
      and type value = Staking_parameters_repr.t
 
+(** Deactivated delegates waiting for stake finalisation,
+    indexed by cycle of finalisation  *)
+module Pending_autofinalize :
+  Indexed_data_storage
+    with type key = Cycle_repr.t
+     and type value = Signature.Public_key_hash.t list
+     and type t := Raw_context.t
+
 module Stake : sig
   (** The map of all the stake of all delegates, including those with
       less than {!Constants_parametric_repr.minimal_stake}. It might
