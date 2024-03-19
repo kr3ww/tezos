@@ -105,9 +105,9 @@ test_case!(
     Mode::Supervisor
 );
 test_case!(
-    #[ignore]
     test_suite_rv64si_p_scall,
-    "rv64si-p-scall"
+    "rv64si-p-scall",
+    Mode::Supervisor
 );
 test_case!(
     #[ignore]
