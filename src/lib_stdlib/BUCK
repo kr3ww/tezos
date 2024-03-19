@@ -1,0 +1,18 @@
+genrule(
+    name = "ppx-driver-src",
+    out = "ppx_driver.ml",
+    cmd = "echo 'let () = Ppxlib.Driver.standalone ()' > $OUT",
+)
+
+ocaml_binary(
+    name = "ppx-driver",
+    srcs = [":ppx-driver-src"],
+    compiler_flags = ["-linkall"],
+    deps = ["//thirdparty:ppxlib", "//thirdparty:ppx_expect"]
+)
+
+# ocaml_library(
+#     name = "lib",
+#     srcs = glob(["*.mli", "*.ml"]),
+#     deps = [],
+# )

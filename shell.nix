@@ -61,6 +61,7 @@ let
             "js_of_ocaml-compiler"
             "ocamlformat-rpc"
             "merge-fmt"
+            "opam-installer"
           ];
         })
 
@@ -116,6 +117,7 @@ in
         devPackageSet.ocp-indent
         devPackageSet.merlin
         devPackageSet.utop
+        devPackageSet.opam-installer
       ]
       ++ (
         if pkgs.stdenv.isDarwin
