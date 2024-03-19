@@ -15,10 +15,11 @@ let with_amplification_lock (ready_ctxt : Node_context.ready_ctxt) slot_id f =
       ready_ctxt.ongoing_amplifications <-
         add slot_id ready_ctxt.ongoing_amplifications
     in
-    let* res = f () in
-    let () =
-      ready_ctxt.ongoing_amplifications <-
-        remove slot_id ready_ctxt.ongoing_amplifications
+    let* res =
+      Lwt.finalize f (fun () ->
+          ready_ctxt.ongoing_amplifications <-
+            remove slot_id ready_ctxt.ongoing_amplifications ;
+          return_unit)
     in
     return res
 
