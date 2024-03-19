@@ -272,3 +272,21 @@ let reconstruct_finished =
     ~level:Notice
     ~pp1:Cryptobox.Commitment.pp_short
     ("commitment", Cryptobox.Commitment.encoding)
+
+let reconstruct_shards_proofs_started =
+  declare_1
+    ~section
+    ~name:"reconstruct_shards_proofs_started"
+    ~msg:"Shards proofs reconstruction for commitment {commitment} started"
+    ~level:Notice
+    ~pp1:Cryptobox.Commitment.pp_short
+    ("commitment", Cryptobox.Commitment.encoding)
+
+let reconstruct_shards_proofs_finished =
+  declare_1
+    ~section
+    ~name:"reconstruct_shards_proofs_finished"
+    ~msg:"Shards proofs reconstruction for commitment {commitment} finished"
+    ~level:Notice
+    ~pp1:Cryptobox.Commitment.pp_short
+    ("commitment", Cryptobox.Commitment.encoding)

@@ -90,8 +90,14 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
             match shards_proofs_precomputation with
             | None -> assert false
             | Some precomputation ->
+                let*! () =
+                  Event.(emit reconstruct_shards_proofs_started commitment)
+                in
                 let shards_proofs =
                   Cryptobox.prove_shards cryptobox ~precomputation ~polynomial
+                in
+                let*! () =
+                  Event.(emit reconstruct_shards_proofs_finished commitment)
                 in
                 let shards_proofs_encoded =
                   Data_encoding.Binary.to_bytes_exn
