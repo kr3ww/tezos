@@ -5090,6 +5090,7 @@ module Amplification = struct
         producer
         ~expected:Dal_RPC.(Operator [Producer index])
     in
+    Dal_node.log_events producer ;
     Log.info "Slot producer DAL node is running" ;
 
     let observer = Dal_node.create ~name:"observer" ~node () in
