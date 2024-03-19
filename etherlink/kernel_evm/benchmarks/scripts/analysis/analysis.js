@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-const { is_transfer, is_create, is_transaction, BASE_GAS } = require('./utils')
+const { is_transfer, is_create, is_transaction, BASE_GAS, is_scenario, is_blueprint_reading } = require('./utils')
 const fs = require('fs')
 const fetch = require('./fetch')
 const block_finalization = require('./block_finalization')
@@ -96,7 +96,12 @@ function print_analysis(infos) {
 
 function process_record(record, acc) {
     if (is_transaction(record)) process_transaction_record(record, acc)
-    else process_bench_record(record, acc)
+    else if(is_scenario(record)) process_bench_record(record, acc)
+    else if (is_blueprint_reading(record)) process_blueprint_reading_record(record, acc)
+    else console.log("[WARNING] couldn't sort record "+ JSON.stringify(record))
+}
+
+function process_blueprint_reading_record(record, acc){
 }
 
 function process_bench_record(record, acc) {
