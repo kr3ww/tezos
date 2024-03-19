@@ -80,3 +80,20 @@ type staking_automation = Auto_staking | Manual_staking
 val staking_automation : Raw_context.t -> staking_automation
 
 val check_manual_staking_allowed : Raw_context.t -> unit tzresult
+
+(** registering a delegate for automatic finalisation. This is to be called
+    when a delegate is deactivated and the autostking unstake its full stake *)
+val register_for_finalisation :
+  Raw_context.t ->
+  deactivation_cycle:Cycle_repr.t ->
+  delegate:Signature.public_key_hash ->
+  Raw_context.t tzresult Lwt.t
+
+(** Applying automatic finalisation for deactivated delegate.  If called at
+    cycle end, after slashing, one can use
+    ~for_next_cycle_use_only_after_slashing to finalize pending unstake
+    request for next cycle *)
+val apply_autofinalisation :
+  Raw_context.t ->
+  for_next_cycle_use_only_after_slashing:bool ->
+  (Raw_context.t * Receipt_repr.balance_update_item list) tzresult Lwt.t

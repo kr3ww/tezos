@@ -426,3 +426,44 @@ let check_manual_staking_allowed ctxt =
   match staking_automation ctxt with
   | Manual_staking -> return_unit
   | Auto_staking -> error Manual_staking_forbidden
+
+let register_for_finalisation ctxt ~deactivation_cycle ~delegate =
+  let open Lwt_result_syntax in
+  let slashable_deposits_period =
+    Constants_storage.slashable_deposits_period ctxt
+  in
+  let finalisation_cycle =
+    Cycle_repr.(add deactivation_cycle (slashable_deposits_period + 1))
+  in
+  let* pending_finalize =
+    Storage.Pending_autofinalize.find ctxt finalisation_cycle
+  in
+  let*! ctxt =
+    Storage.Pending_autofinalize.add
+      ctxt
+      finalisation_cycle
+      (delegate :: Option.value ~default:[] pending_finalize)
+  in
+  return ctxt
+
+let apply_autofinalisation ctxt ~for_next_cycle_use_only_after_slashing =
+  let open Lwt_result_syntax in
+  let current_cycle = (Raw_context.current_level ctxt).cycle in
+  let current_cycle =
+    if for_next_cycle_use_only_after_slashing then Cycle_repr.succ current_cycle
+    else current_cycle
+  in
+  let* pending_finalize =
+    Storage.Pending_autofinalize.find ctxt current_cycle
+  in
+  List.fold_left_es
+    (fun (ctxt, bu) delegate ->
+      let* ctxt, new_bu =
+        finalize_unstake
+          ctxt
+          ~for_next_cycle_use_only_after_slashing
+          (Contract_repr.Implicit delegate)
+      in
+      return (ctxt, new_bu @ bu))
+    (ctxt, [])
+    (Option.value ~default:[] pending_finalize)
