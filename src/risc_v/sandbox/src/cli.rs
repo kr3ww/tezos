@@ -9,6 +9,8 @@ use clap::{Parser, Subcommand};
 pub enum Mode {
     /// Run a program using the RISC-V interpreter
     Run(Options),
+    /// Launch a program in the debugger
+    Debug(Options),
     /// Run a program using rvemu
     Rvemu(Options),
 }
