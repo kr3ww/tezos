@@ -5907,9 +5907,18 @@ let register ~protocols =
     "banned attesters receive their shards thanks to amplification"
     Amplification.test_amplification
     protocols ;
+  let slowdown_factor = 16 in
+  let slot_size = 126944 * slowdown_factor in
+  let number_of_shards = 256 * slowdown_factor in
+  let consensus_committee_size = number_of_shards in
+  let page_size = 3967 * slowdown_factor in
   scenario_with_layer1_and_dal_nodes
     ~tags:["amplification"; "simple"]
     ~bootstrap_profile:true
+    ~slot_size
+    ~number_of_shards
+    ~consensus_committee_size
+    ~page_size
     "observer triggers amplification (without lost shards)"
     Amplification.test_amplification_without_lost_shards
     protocols ;
