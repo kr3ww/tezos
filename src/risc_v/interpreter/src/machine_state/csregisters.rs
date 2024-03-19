@@ -1280,9 +1280,8 @@ impl<M: backend::Manager> CSRegisters<M> {
                 TrapKind::Exception => CSRegister::medeleg,
             };
             let deleg_val = self.read(deleg);
-            let delegated = deleg_val.bit(trap_source.exception_code() as usize);
 
-            if delegated {
+            if deleg_val.bit(trap_source.exception_code() as usize) {
                 TrapMode::Supervisor
             } else {
                 TrapMode::Machine
