@@ -43,6 +43,10 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
       let slot_id : Types.slot_id =
         {slot_level = published_level; slot_index}
       in
+      Format.eprintf
+        "DEBUG: I have %d shards, need %d to reconstruct@."
+        number_of_already_stored_shards
+        number_of_needed_shards ;
       (* There are three situations where we don't want to
          reconstruct: if we don't have enough shards, if we have
          more shards than needed to reconstruct, or if a
