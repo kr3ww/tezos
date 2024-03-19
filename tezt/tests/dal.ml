@@ -5176,6 +5176,7 @@ module Amplification = struct
               with_timer @@ Dal_RPC.(call observer @@ get_profiles ())
             in
             Log.info "RPC number %d answered in %f seconds" i delay ;
+            let* () = Lwt_unix.sleep 0.1 in
             unit)
           (Seq.ints 0 |> Seq.take 100 |> List.of_seq)
       in
