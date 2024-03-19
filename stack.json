@@ -1,10 +1,11 @@
 {
   "version": 5,
-  "prev": "94e4b179fe5c6deca9f5abefb8d97b5f79a9f840",
-  "head": "0a81ce76b3d4f57d8c5194bcb9418f9294fd2be1",
-  "applied": [],
+  "prev": "f10de5ffaf1893fb1677030ce33935e2dcd86fcc",
+  "head": "e8717f8dee9308908a85108d89ea93b4a95e34d5",
+  "applied": [
+    "ee-level"
+  ],
   "unapplied": [
-    "ee-level",
     "rv64-tests",
     "wip",
     "ld"
@@ -12,7 +13,7 @@
   "hidden": [],
   "patches": {
     "ee-level": {
-      "oid": "7ed12ebb3e3822cf0210098d4b8f55fc2c8ea471"
+      "oid": "e8717f8dee9308908a85108d89ea93b4a95e34d5"
     },
     "ld": {
       "oid": "e79c905eabc9f496ffe73848bea385bd3c5e9c20"
