@@ -284,6 +284,10 @@ let clear_block chain_db hash n =
     chain_db.reader_chain_db.operations_db
     hash
     n ;
+  Distributed_db_requester.Raw_operations_hash.clear_all
+    chain_db.reader_chain_db.operations_hash_db
+    hash
+    n ;
   Distributed_db_requester.Raw_block_header.clear_or_cancel
     chain_db.reader_chain_db.block_header_db
     hash
