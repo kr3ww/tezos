@@ -187,7 +187,7 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
               in
               match res with Ok res -> return res | Error _ -> assert false
             in
-            Store.Legacy.save_shard_proofs slot_store commitment shard_proofs ;
+            Store.save_shard_proofs slot_store commitment shard_proofs ;
             let* () =
               Slot_manager.publish_slot_data
                 ~level_committee:(Node_context.fetch_committee node_ctxt)
