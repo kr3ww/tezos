@@ -40,6 +40,13 @@ fn run(opts: Options) -> Result<(), Box<dyn Error>> {
     }
 }
 
+fn debug(opts: Options) -> Result<(), Box<dyn Error>> {
+    let f = opts.input.clone();
+    let fname = f.rsplit('/').next().expect("Invalid program path");
+    let contents = std::fs::read(opts.input)?;
+    Ok(risc_v_debugger::DebuggerApp::launch(fname, &contents)?)
+}
+
 fn rvemu(opts: Options) -> Result<(), Box<dyn Error>> {
     let mut emu = Emulator::new();
 
@@ -146,5 +153,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     match cli.command {
         cli::Mode::Rvemu(opts) => rvemu(opts),
         cli::Mode::Run(opts) => run(opts),
+        cli::Mode::Debug(opts) => debug(opts),
     }
 }
