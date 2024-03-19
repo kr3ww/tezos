@@ -181,6 +181,7 @@ let validate_new_head w hash (header : Block_header.t) =
       (0 -- (header.shell.validation_passes - 1))
   in
   let*! operations =
+    Profiler.span_s (sym_prefix ["operation fetching"]) @@ fun () ->
     List.fold_left_i_s
       (fun i operations ophs ->
         let*! known_op_in_validation_pass, unknown_oph_in_validation_pass =
