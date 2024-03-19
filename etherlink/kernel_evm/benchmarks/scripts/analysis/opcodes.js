@@ -9,6 +9,7 @@ const process = require("process");
 const csv = require("csv-stringify/sync");
 let { parse } = require('csv-parse/sync')
 const utils = require("./utils");
+const { create_pdf } = require("./opcodes_pdf");
 
 function sumArray(arr) {
     return arr.reduce((acc, curr) => acc + curr, 0);
@@ -115,7 +116,6 @@ function compute_results(opcode, opcode_data) {
     }, 0);
 
     let lr = make_lr(opcode, data_without_inconsistencies);
-    console.log(lr);
     let average_with_model = lr?.predict([average_gas]);
 
     return {
@@ -389,13 +389,18 @@ function analysis_filename(input) {
     return `opcodes_analysis_${timestamp}.csv`
 }
 
+function pdf_analysis_filename(input) {
+    let timestamp = extract_timestamp(input);
+    return `opcodes_analysis_${timestamp}.pdf`
+}
+
 function model_rs_filename(input) {
     let timestamp = extract_timestamp(input);
     return `tick_model_${timestamp}.rs`
 }
 
 /// Entrypoint on the script
-function generate_model() {
+async function generate_model() {
     let filename = undefined;
     if (process.argv.length < 3) {
         console.log("Script expects an argument");
@@ -406,6 +411,7 @@ function generate_model() {
 
     let analysis_output = analysis_filename(filename);
     let model_rs_output = model_rs_filename(filename);
+    let pdf_analysis_output = pdf_analysis_filename(filename);
     let output = fs.readFileSync(filename);
     let all_bench_opcodes = JSON.parse(output);
     let opcodes = merge_all_benchmark_opcodes(all_bench_opcodes);
@@ -417,6 +423,8 @@ function generate_model() {
     console.log(`The template for the tick model is in ${model_rs_output}`);
     create_model_template(full_analysis, opcodes_complete_list, model_rs_output);
     warn_for_missing_opcodes(full_analysis, opcodes_complete_list);
+    create_pdf(full_analysis, pdf_analysis_output);
+    console.log(`The PDF containing the analysis is in ${pdf_analysis_output}`);
 }
 
-generate_model()
+generate_model();
