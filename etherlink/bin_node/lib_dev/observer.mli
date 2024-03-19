@@ -11,10 +11,11 @@ module Make (Ctxt : sig
   val smart_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t
 end) : Services_backend_sig.S
 
-(** [main ?kernel_path ~evm_node_endpoint ~data_dir ~(config] starts
+(** [main ?rollup_node_endpoint ?kernel_path ~evm_node_endpoint ~data_dir ~(config] starts
     the main event-loop of the Observer, consuming the blueprints
     received from [evm_node_endpoint]. *)
 val main :
+  ?rollup_node_endpoint:Uri.t ->
   ?kernel_path:string ->
   evm_node_endpoint:Uri.t ->
   data_dir:string ->

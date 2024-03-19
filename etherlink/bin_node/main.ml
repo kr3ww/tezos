@@ -445,16 +445,30 @@ let preimages_arg =
     ~placeholder:"_evm_installer_preimages"
     Params.string
 
-let preimages_endpoint_arg =
+let uri_arg ~long ~doc =
   Tezos_clic.arg
-    ~long:"preimages-endpoint"
+    ~long
     ~placeholder:"url"
+    ~doc
+    (Tezos_clic.parameter (fun () s -> Lwt.return_ok (Uri.of_string s)))
+
+let preimages_endpoint_arg =
+  uri_arg
+    ~long:"preimages-endpoint"
     ~doc:
       (Format.sprintf
          "The address of a service which provides pre-images for the rollup. \
           Missing pre-images will be downloaded remotely if they are not \
           already present on disk.")
-    (Tezos_clic.parameter (fun () s -> Lwt.return_ok (Uri.of_string s)))
+
+let rollup_node_endpoint_arg =
+  uri_arg
+    ~long:"rollup-node-endpoint"
+    ~doc:
+      (Format.sprintf
+         "The address of a service which provides pre-images for the rollup. \
+          Missing pre-images will be downloaded remotely if they are not \
+          already present on disk.")
 
 let time_between_blocks_arg =
   Tezos_clic.arg
@@ -770,7 +784,7 @@ let observer_command =
   let open Lwt_result_syntax in
   command
     ~desc:"Start the EVM node in observer mode"
-    (args9
+    (args10
        data_dir_arg
        rpc_addr_arg
        rpc_port_arg
@@ -779,7 +793,8 @@ let observer_command =
        verbose_arg
        kernel_arg
        preimages_arg
-       preimages_endpoint_arg)
+       preimages_endpoint_arg
+       rollup_node_endpoint_arg)
     (prefixes ["run"; "observer"; "with"; "endpoint"]
     @@ param
          ~name:"evm-node-endpoint"
@@ -796,7 +811,8 @@ let observer_command =
            verbose,
            kernel,
            preimages,
-           preimages_endpoint )
+           preimages_endpoint,
+           rollup_node_endpoint )
              evm_node_endpoint
              () ->
   let open Evm_node_lib_dev in
@@ -822,7 +838,13 @@ let observer_command =
       ()
   in
   let* () = Configuration.save_observer ~force:true ~data_dir config in
-  Observer.main ?kernel_path:kernel ~evm_node_endpoint ~data_dir ~config ()
+  Observer.main
+    ?rollup_node_endpoint
+    ?kernel_path:kernel
+    ~evm_node_endpoint
+    ~data_dir
+    ~config
+    ()
 
 let make_prod_messages ~kind ~smart_rollup_address data =
   let open Lwt_result_syntax in

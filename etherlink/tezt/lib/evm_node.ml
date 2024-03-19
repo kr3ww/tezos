@@ -28,7 +28,11 @@
 type time_between_blocks = Nothing | Time_between_blocks of float
 
 type mode =
-  | Observer of {initial_kernel : string; preimages_dir : string}
+  | Observer of {
+      initial_kernel : string;
+      preimages_dir : string;
+      rollup_node_endpoint : string option;
+    }
   | Sequencer of {
       initial_kernel : string;
       preimage_dir : string;
@@ -432,7 +436,7 @@ let run_args evm_node =
             genesis_timestamp
         @ Cli_arg.optional_switch "devmode" devmode
         @ Cli_arg.optional_arg "wallet-dir" Fun.id wallet_dir
-    | Observer {preimages_dir; initial_kernel} ->
+    | Observer {preimages_dir; initial_kernel; rollup_node_endpoint} ->
         [
           "run";
           "observer";
@@ -444,6 +448,10 @@ let run_args evm_node =
           "--initial-kernel";
           initial_kernel;
         ]
+        @ Cli_arg.optional_arg
+            "rollup-node-endpoint"
+            Fun.id
+            rollup_node_endpoint
   in
   mode_args @ shared_args
 
