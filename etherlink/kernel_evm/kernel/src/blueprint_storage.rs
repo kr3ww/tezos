@@ -281,12 +281,20 @@ fn read_all_chunks_and_validate<Host: Runtime>(
     match &mut config.mode {
         ConfigurationMode::Proxy => Ok(None),
         ConfigurationMode::Sequencer { delayed_inbox, .. } => {
+            let bytes = chunks.concat();
+            log!(host, Benchmarking, "Size of blueprint: {}", bytes.len());
             let validity = parse_and_validate_blueprint(
                 host,
-                chunks.concat().as_slice(),
+                bytes.as_slice(),
                 delayed_inbox,
             )?;
             if let BlueprintValidity::Valid(blueprint) = validity {
+                log!(
+                    host,
+                    Benchmarking,
+                    "Number of transactions in blueprint: {}",
+                    blueprint.transactions.len()
+                );
                 Ok(Some(blueprint))
             } else {
                 log!(
@@ -313,6 +321,12 @@ pub fn read_next_blueprint<Host: Runtime>(
     let exists = host.store_has(&blueprint_path)?.is_some();
     if exists {
         let nb_chunks = read_blueprint_nb_chunks(host, &blueprint_path)?;
+        log!(
+            host,
+            Benchmarking,
+            "Number of chunks in blueprint: {}",
+            nb_chunks
+        );
         let n_subkeys = host.store_count_subkeys(&blueprint_path)?;
         let available_chunks = n_subkeys as u16 - 1;
         if available_chunks == nb_chunks {
@@ -332,6 +346,14 @@ pub fn read_next_blueprint<Host: Runtime>(
             Ok(None)
         }
     } else {
+        log!(host, Benchmarking, "Number of chunks in blueprint: {}", 0);
+        log!(host, Benchmarking, "Size of blueprint: {}", 0);
+        log!(
+            host,
+            Benchmarking,
+            "Number of transactions in blueprint: {}",
+            0
+        );
         Ok(None)
     }
 }

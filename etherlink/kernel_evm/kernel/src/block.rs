@@ -152,6 +152,7 @@ fn compute<Host: Runtime>(
     Ok(ComputationResult::Finished)
 }
 
+#[cfg_attr(feature = "benchmark", inline(never))]
 fn next_bip_from_blueprints<Host: Runtime>(
     host: &mut Host,
     current_block_number: U256,
