@@ -1,0 +1,51 @@
+load("utils.bzl", "ocamlfind_library")
+
+ocamlfind_library(
+    name = "ppxlib-path",
+    package = "ppxlib",
+    archive = "ppxlib.cmxa",
+)
+
+prebuilt_ocaml_library(
+    name = "ppxlib",
+    include_dir = ":ppxlib-path",
+    native_lib = ":ppxlib-path[archive]",
+    visibility = ["PUBLIC"],
+)
+
+ocamlfind_library(
+    name = "ppx_expect_common-path",
+    package = "ppx_expect.common",
+    archive = "expect_test_common.cmxa",
+ )
+
+prebuilt_ocaml_library(
+    name = "ppx_expect_common",
+    include_dir = ":ppx_expect_common-path",
+    native_lib = ":ppx_expect_common-path[archive]",
+    visibility = ["PUBLIC"],
+)
+
+ocamlfind_library(
+    name = "ppx_expect-path",
+    package = "ppx_expect",
+    archive = "ppx_expect.cmxa",
+)
+
+prebuilt_ocaml_library(
+    name = "ppx_expect",
+    include_dir = ":ppx_expect-path",
+    native_lib = ":ppx_expect-path[archive]",
+    visibility = ["PUBLIC"],
+    deps = [":ppx_expect_common"]
+)
+
+# Manual building
+
+http_archive(
+    name = "re-src",
+    urls = ["https://github.com/ocaml/ocaml-re/archive/55f8e7df48dc1efdded291c8683ffa4ff2398800.tar.gz"],
+    sha256 = "f29c91347b4ea5a3ab33ea34c71ba7e0ac3476260041aa7a1b9bf690209a2fa7",
+    type = "tar.gz",
+    strip_prefix = "ocaml-re-55f8e7df48dc1efdded291c8683ffa4ff2398800",
+)
