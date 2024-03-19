@@ -89,6 +89,13 @@ let may_handle_global state chain_id f =
   | None -> Lwt.return_unit
   | Some chain_db -> f chain_db
 
+let find_pending_operations_hashes {peer_active_chains; _} h i =
+  Chain_id.Table.to_seq_values peer_active_chains
+  |> Seq.find (fun chain_db ->
+         Distributed_db_requester.Raw_operations_hash.pending
+           chain_db.operations_hash_db
+           (h, i))
+
 let find_pending_operations {peer_active_chains; _} h i =
   Chain_id.Table.to_seq_values peer_active_chains
   |> Seq.find (fun chain_db ->
@@ -409,7 +416,7 @@ let handle_msg state msg =
         blocks
   | Operations_hashes_for_block (block, ofs, ophs, path) -> (
       Profiler.span_s ["Operations_hashes_for_block"] @@ fun () ->
-      match find_pending_operations state block ofs with
+      match find_pending_operations_hashes state block ofs with
       | None ->
           Peer_metadata.incr meta Unexpected_response ;
           Lwt.return_unit
