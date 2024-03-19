@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-const { is_transaction, BASE_GAS } = require('./utils')
+const { is_transaction, BASE_GAS, is_scenario } = require('./utils')
 
 
 module.exports = { init_sanity, check_record, print_summary }
@@ -24,7 +24,8 @@ function print_summary(sanity_acc) {
 function check_record(record, sanity_acc) {
     let acc = { name: record.benchmark_name, type: "", errors: [] }
     if (is_transaction(record)) check_transaction_record(record, acc)
-    else check_bench_record(record, acc)
+    else if (is_scenario(record)) check_bench_record(record, acc);
+
     if (acc.errors.length > 0)
         sanity_acc.push(acc)
 }
