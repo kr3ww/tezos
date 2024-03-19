@@ -10,6 +10,7 @@ const tx_register = require('./tx_register')
 const tx_overhead = require('./tx_overhead')
 const queue = require('./queue')
 const stage_one = require('./stage_one')
+const bip_loading = require('./bip_loading')
 const { warn } = require('console')
 
 const number_formatter_compact = Intl.NumberFormat('en', { notation: 'compact', compactDisplay: 'long' });
@@ -36,7 +37,8 @@ function init_analysis() {
         tx_register: [],
         tx_overhead: [],
         runs_infos: [],
-        stage_one_data: []
+        stage_one_data: [],
+        bip_loading: []
 
 
 
@@ -46,6 +48,10 @@ function init_analysis() {
 
 function print_analysis(infos) {
 
+    console.info(`-------------------------------------------------------`)
+    console.info(`Bip loading analysis`)
+    console.info(`----------------------------------`)
+    let error_bip_loading = bip_loading.print_analysis(infos)
     console.info(`-------------------------------------------------------`)
     console.info(`Stage One analysis`)
     console.info(`----------------------------------`)
@@ -102,6 +108,7 @@ function process_record(record, acc) {
 }
 
 function process_blueprint_reading_record(record, acc){
+    acc.bip_loading.push(record)
 }
 
 function process_bench_record(record, acc) {
