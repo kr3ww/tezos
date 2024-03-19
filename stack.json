@@ -1,21 +1,20 @@
 {
   "version": 5,
-  "prev": "0a8e9769660505cd366d183e73f339d32e4b31c0",
-  "head": "65c2c76d6cb67f51129460055a4b9080a49b7741",
+  "prev": "eabc835df9206c1b23690469296288eaeb93ae8f",
+  "head": "e79c905eabc9f496ffe73848bea385bd3c5e9c20",
   "applied": [
     "ee-level",
-    "rv64-tests"
-  ],
-  "unapplied": [
+    "rv64-tests",
     "ld"
   ],
+  "unapplied": [],
   "hidden": [],
   "patches": {
     "ee-level": {
       "oid": "7ed12ebb3e3822cf0210098d4b8f55fc2c8ea471"
     },
     "ld": {
-      "oid": "865b3ce0716ac19343edd83ac175e481bf0ce7ed"
+      "oid": "e79c905eabc9f496ffe73848bea385bd3c5e9c20"
     },
     "rv64-tests": {
       "oid": "65c2c76d6cb67f51129460055a4b9080a49b7741"
