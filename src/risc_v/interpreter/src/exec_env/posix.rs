@@ -81,7 +81,6 @@ impl<M: Manager> ExecutionEnvironmentState<M> for PosixState<M> {
             EnvironException::EnvCallFromSMode => Mode::Supervisor,
             EnvironException::EnvCallFromMMode => Mode::Machine,
         };
-
         let exit_mode = self.exit_mode.read();
 
         if source_mode != exit_mode {
