@@ -11,6 +11,7 @@ const tx_overhead = require('./tx_overhead')
 const queue = require('./queue')
 const stage_one = require('./stage_one')
 const bip_loading = require('./bip_loading')
+const hashing = require('./hashing')
 const { warn } = require('console')
 
 const number_formatter_compact = Intl.NumberFormat('en', { notation: 'compact', compactDisplay: 'long' });
@@ -38,16 +39,18 @@ function init_analysis() {
         tx_overhead: [],
         runs_infos: [],
         stage_one_data: [],
-        bip_loading: []
-
-
-
+        bip_loading: [],
+        transaction: [],
     };
     return empty
 }
 
 function print_analysis(infos) {
 
+    console.info(`-------------------------------------------------------`)
+    console.info(`Hash analysis`)
+    console.info(`----------------------------------`)
+    let error_hashing = hashing.print_analysis(infos)
     console.info(`-------------------------------------------------------`)
     console.info(`Bip loading analysis`)
     console.info(`----------------------------------`)
@@ -157,6 +160,7 @@ function process_bench_record(record, acc) {
 }
 
 function process_transaction_record(record, acc) {
+    acc.transaction.push(record)
     acc.signatures.push(record.signature_verification_ticks)
     if (is_transfer(record)) process_transfer(record, acc)
     else process_execution(record, acc)
