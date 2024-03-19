@@ -5081,14 +5081,14 @@ module Amplification = struct
     Log.info "Bootstrap DAL node is running" ;
 
     let producer = Dal_node.create ~name:"producer" ~node () in
-    let* () = Dal_node.init_config ~producer_profiles:[index] ~peers producer in
+    let* () = Dal_node.init_config ~observer_profiles:[index] ~peers producer in
     let* () = Dal_node.run ~wait_ready:true producer in
     let producer_peer_id = peer_id producer in
     let* () =
       check_profiles
         ~__LOC__
         producer
-        ~expected:Dal_RPC.(Operator [Producer index])
+        ~expected:Dal_RPC.(Operator [Observer index])
     in
     Dal_node.log_events producer ;
     Log.info "Slot producer DAL node is running" ;
