@@ -104,11 +104,11 @@ impl<'a> Interpreter<'a> {
                 exec_env::EcallOutcome::Fatal => Exception(exc, self.steps),
                 exec_env::EcallOutcome::Handled { continue_eval } => {
                     self.steps = self.steps.saturating_add(1);
-                    let steps_left = max.saturating_sub(self.steps);
+                    let steps_left = max.saturating_sub(result.steps);
                     if let Some(code) = self.posix_state.exit_code() {
                         Exit {
                             code: code as usize,
-                            steps: result.steps,
+                            steps: self.steps,
                         }
                     } else if continue_eval && steps_left > 0 {
                         self.run(steps_left)
