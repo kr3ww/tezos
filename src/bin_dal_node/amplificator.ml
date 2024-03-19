@@ -57,13 +57,16 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
            the reconstruction is not needed, and also could avoid
            having multiple reconstructions at once. *)
         with_amplification_lock ready_ctxt slot_id @@ fun () ->
+        Format.eprintf "DEBUG: reconstruct starts@." ;
         let*! () = Event.(emit reconstruct_started commitment) in
+        Format.eprintf "DEBUG: reconstruct start event sent@." ;
         let shards =
           Store.Shards.read_all shard_store commitment ~number_of_shards
           |> Seq_s.filter_map (function
                  | _, index, Ok share -> Some Cryptobox.{index; share}
                  | _ -> None)
         in
+        Format.eprintf "DEBUG: shards fetched from store@." ;
         let*! () = Lwt_io.flush_all () in
         let ic_parent, oc_child = Lwt_io.pipe ~cloexec:true () in
         let ic_child, oc_parent = Lwt_io.pipe ~cloexec:true () in
@@ -80,22 +83,27 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
                 shards
                 ~number_of_needed_shards
             in
+            Format.eprintf "DEBUG: polynomial computed@." ;
             let shards =
               Cryptobox.shards_from_polynomial cryptobox polynomial
               |> List.of_seq
             in
+            Format.eprintf "DEBUG: shards reconstructed@." ;
             let shards_encoded =
               Data_encoding.Binary.to_bytes_exn shards_encoding shards
             in
+            Format.eprintf "DEBUG: shards encoded@." ;
             match shards_proofs_precomputation with
             | None -> assert false
             | Some precomputation ->
                 let*! () =
                   Event.(emit reconstruct_shards_proofs_started commitment)
                 in
+                Format.eprintf "DEBUG: shards about to be proved@." ;
                 let shards_proofs =
                   Cryptobox.prove_shards cryptobox ~precomputation ~polynomial
                 in
+                Format.eprintf "DEBUG: shards proved@." ;
                 let*! () =
                   Event.(emit reconstruct_shards_proofs_finished commitment)
                 in
@@ -104,6 +112,7 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
                     shards_proofs_encoding
                     shards_proofs
                 in
+                Format.eprintf "DEBUG: shard proofs encoded@." ;
                 let buffer_shard_size = Bytes.create 4 in
                 let len_shards = Bytes.length shards_encoded in
                 Bytes.set_int32_ne buffer_shard_size 0 (Int32.of_int len_shards) ;
@@ -127,10 +136,12 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
                     0
                     len_shards_proofs
                 in
+                Format.eprintf "DEBUG: shards and proofs sent to parent@." ;
                 let*! _ =
                   let b = Bytes.create 1 in
                   Lwt_io.read_into_exactly ic_child b 0 1
                 in
+                Format.eprintf "DEBUG: Child's job is done, exiting@." ;
                 exit 0)
         | _n ->
             (* Parent *)
@@ -172,6 +183,9 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
               in
               return (shards, shards_proofs)
             in
+            Format.eprintf
+              "DEBUG: Parent received shards and proofs, sending termination \
+               signal to child@." ;
             let*! _exit_child =
               let b = Bytes.create 1 in
               Lwt_io.write_from oc_parent b 0 1
