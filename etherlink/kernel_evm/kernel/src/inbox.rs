@@ -139,6 +139,7 @@ impl Transaction {
         match &self.content {
             TransactionContent::Deposit(_) => 0,
             TransactionContent::Ethereum(e) | TransactionContent::EthereumDelayed(e) => {
+            // FIXME: probably need to take into account the access list
                 e.data.len() as u64
             }
         }
