@@ -35,6 +35,9 @@ open Protocol
 open Alpha_context
 module Mempool = Mempool_validation
 
+let register_test =
+  Tezt_helpers.register_test_es ~__FILE__ ~file_tags:["validation"; "mempool"]
+
 let extract_values ctxt (b : Block.t) =
   let predecessor_level =
     Level.from_raw ctxt (Raw_level.of_int32_exn b.header.shell.level)
@@ -378,18 +381,21 @@ let test_remove_operation () =
   let empty_mempool = Mempool.remove_operation mempool (fst op1) in
   assert_empty_mempool ~__LOC__ empty_mempool
 
-let tests =
-  [
-    Tztest.tztest "simple" `Quick test_simple;
-    Tztest.tztest "incompatible mempool" `Quick test_imcompatible_mempool;
-    Tztest.tztest "merge" `Quick test_merge;
-    Tztest.tztest "adding invalid operation" `Quick test_add_invalid_operation;
-    Tztest.tztest
-      "adding operation with conflict handler"
-      `Quick
-      test_add_and_replace;
-    Tztest.tztest "remove operations" `Quick test_remove_operation;
-  ]
+let () = register_test ~title:"simple" @@ fun () -> test_simple ()
 
 let () =
-  Alcotest_lwt.run ~__FILE__ Protocol.name [("mempool", tests)] |> Lwt_main.run
+  register_test ~title:"incompatible mempool" @@ fun () ->
+  test_imcompatible_mempool ()
+
+let () = register_test ~title:"merge" @@ fun () -> test_merge ()
+
+let () =
+  register_test ~title:"adding invalid operation" @@ fun () ->
+  test_add_invalid_operation ()
+
+let () =
+  register_test ~title:"adding operation with conflict handler" @@ fun () ->
+  test_add_and_replace ()
+
+let () =
+  register_test ~title:"remove operations" @@ fun () -> test_remove_operation ()
