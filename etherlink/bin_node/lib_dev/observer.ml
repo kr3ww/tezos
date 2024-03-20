@@ -168,7 +168,6 @@ let install_finalizer_observer server =
   let* () = Tezos_rpc_http_server.RPC_server.shutdown server in
   let* () = Events.shutdown_rpc_server ~private_:false in
   let* () = Tx_pool.shutdown () in
-  let* () = Rollup_node_follower.shutdown () in
   let* () = Evm_events_follower.shutdown () in
   let* () = Tx_pool_events.shutdown () in
   Evm_context.shutdown ()
@@ -248,7 +247,8 @@ let main ?rollup_node_endpoint ?kernel_path ~evm_node_endpoint ~data_dir
     | None -> return_unit
     | Some rollup_node_endpoint ->
         let* () = Evm_events_follower.start {rollup_node_endpoint} in
-        Rollup_node_follower.start {rollup_node_endpoint}
+        let () = Rollup_node_follower.start ~rollup_node_endpoint in
+        return_unit
   in
 
   main_loop ~evm_node_endpoint
