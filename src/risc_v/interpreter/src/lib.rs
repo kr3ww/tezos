@@ -38,7 +38,6 @@ type StateLayout = (
 pub struct Interpreter<'a> {
     posix_state: PosixState<SliceManager<'a>>,
     machine_state: MachineState<M1G, SliceManager<'a>>,
-    steps: usize,
 }
 
 pub enum InterpreterResult {
@@ -84,13 +83,10 @@ impl<'a> Interpreter<'a> {
         Ok(Self {
             posix_state,
             machine_state,
-            steps: 0,
         })
     }
 
     fn handle_step_result(&mut self, result: StepManyResult, max: usize) -> InterpreterResult {
-        self.steps += result.steps;
-
         match result.exception {
             Some(exc) => match self.posix_state.handle_call(&mut self.machine_state, exc) {
                 exec_env::EcallOutcome::Fatal => Exception(exc, result.steps),
