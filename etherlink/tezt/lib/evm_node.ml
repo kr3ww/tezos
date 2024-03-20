@@ -252,6 +252,12 @@ let wait_for_successful_upgrade evm_node =
         let level = json |-> "level" |> as_int in
         Some (root_hash, level))
 
+let wait_for_rollup_node_follower_connection_acquired evm_node =
+  wait_for
+    evm_node
+    "rollup_node_follower_connection_acquired.v0"
+    (Fun.const (Some ()))
+
 type 'a evm_event_kind =
   | Kernel_upgrade : (string * Client.Time.t) evm_event_kind
   | Sequencer_upgrade : (string * Hex.t * Client.Time.t) evm_event_kind
