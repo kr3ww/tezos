@@ -107,6 +107,40 @@ module Stage = struct
   let to_string_list () = List.map name (List.rev !stages)
 end
 
+(* The names of each instantiation of a parallel [tezos_job].
+
+   - For jobs with [parallel = Vector M], returns [["NAME 1/M"; "NAME 2/M"; ...; "NAME M/M"]].
+
+   - For jobs with [parallel = Matrix ENVS], returns [["NAME [inst1]"; "NAME [inst2]"; ...]] where [insti] is the
+     [i]th element in the cartesian product of the domains of the variables in [ENVS].
+     For instance, if [ENVS = [[("A", ["v1"; "v2"]); ("B"; ["foo"; "bar"]))]] then this function returns
+     [["NAME [v1, foo]"; "NAME [v1, bar]"; "NAME [v2, foo]"; "NAME [v2, bar]"]]. *)
+let expand_parallel_job ({job = {name; parallel; _}; _} : tezos_job) =
+  match parallel with
+  | None -> [name]
+  | Some (Gitlab_ci.Types.Vector n) ->
+      List.map (fun i -> sf "%s %d/%d" name i n) (range 1 n)
+  (* For more info on dependencies on matrix'd jobs, see
+     https://docs.gitlab.com/ee/ci/jobs/job_control.html#fetch-artifacts-from-a-parallelmatrix-job.
+     We make the choice here that a dependency on matrix'd jobs means a
+     dependency on each instantiation of the job. This is in line with
+     the behavior of vectorized parallel jobs but might not always be
+     desirable in the future. *)
+  | Some (Matrix environments) ->
+      (* [name] *)
+      let cross (xss : 'a list list) : 'a list list =
+        let rec aux acc (yss : 'a list list) (xs : 'a list) : 'a list list =
+          match xs with
+          | x :: xs' -> aux (List.map (fun ys -> x :: ys) yss @ acc) yss xs'
+          | [] -> acc
+        in
+        List.fold_left (aux []) [[]] (List.rev xss)
+      in
+      Fun.flip List.concat_map environments @@ fun environment ->
+      let all_values = List.map snd environment in
+      Fun.flip List.map (cross all_values) @@ fun mapping ->
+      sf "%s: [%s]" name (String.concat ", " mapping)
+
 module Pipeline = struct
   type t = {
     name : string;
@@ -139,14 +173,18 @@ module Pipeline = struct
     in
     (* Populate [job_by_name] and check that no two different jobs have the same name. *)
     List.iter
-      (fun ({job; _} : tezos_job) ->
-        match Hashtbl.find_opt job_by_name job.name with
-        | None -> Hashtbl.add job_by_name job.name job
-        | Some _ ->
-            failwith
-              "[%s] the job '%s' is included twice"
-              pipeline_name
-              job.name)
+      (fun tezos_job ->
+        let names = expand_parallel_job tezos_job in
+        List.iter
+          (fun name ->
+            match Hashtbl.find_opt job_by_name name with
+            | None -> Hashtbl.add job_by_name name tezos_job.job
+            | Some _ ->
+                failwith
+                  "[%s] the job '%s' is included twice"
+                  pipeline_name
+                  name)
+          names)
       jobs ;
     (* Check usage of [needs:] & [depends:] *)
     Fun.flip List.iter jobs @@ fun {job; _} ->
@@ -322,28 +360,29 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
             name)
   in
   let stage = Some (Stage.name stage) in
-  (match parallel with
-  | Some n when n < 2 ->
+  (match (parallel : Gitlab_ci.Types.parallel option) with
+  | Some (Vector n) when n < 2 ->
       failwith
         "[job] the argument [parallel] must be at least 2 or omitted, in job \
          '%s'."
         name
+  | Some (Matrix []) ->
+      failwith
+        "[job] the argument [matrix] must be at a non empty list of variables, \
+         in job '%s'."
+        name
   | _ -> ()) ;
   let needs, dependencies =
-    let expand_job = function
-      | {job = Gitlab_ci.Types.{name; parallel; _}; _} -> (
-          match parallel with
-          | None -> [name]
-          | Some n -> List.map (fun i -> sf "%s %d/%d" name i n) (range 1 n))
-    in
     match dependencies with
-    | Staged dependencies -> (None, List.concat_map expand_job dependencies)
+    | Staged dependencies ->
+        (None, List.concat_map expand_parallel_job dependencies)
     | Dependent dependencies ->
         let rec loop (needs, dependencies) = function
           | dep :: deps ->
               let job_expanded =
                 match dep with
-                | Job j | Optional j | Artifacts j -> List.rev (expand_job j)
+                | Job j | Optional j | Artifacts j ->
+                    List.rev (expand_parallel_job j)
               in
               let needs ~optional =
                 List.map
