@@ -1,6 +1,0 @@
-Bottom: e0afb072fc7b78a3bbc890591a44b667e9aaa0c1
-Top:    e0afb072fc7b78a3bbc890591a44b667e9aaa0c1
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-20 12:10:25 +0000
-
-RISC-V: Introduce execution environment level
