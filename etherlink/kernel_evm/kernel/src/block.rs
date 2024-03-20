@@ -16,6 +16,7 @@ use crate::internal_storage::InternalRuntime;
 use crate::safe_storage::{KernelRuntime, SafeStorage};
 use crate::storage;
 use crate::storage::init_account_index;
+use crate::tick_model::ticks_for_next_blueprint;
 use crate::upgrade::KernelUpgrade;
 use crate::Configuration;
 use crate::{block_in_progress, tick_model};
@@ -161,7 +162,10 @@ fn next_bip_from_blueprints<Host: Runtime>(
     config: &mut Configuration,
     kernel_upgrade: &Option<KernelUpgrade>,
 ) -> Result<Option<BlockInProgress>, anyhow::Error> {
-    let (blueprint, _size) = read_next_blueprint(host, config)?;
+    let (blueprint, size) = read_next_blueprint(host, config)?;
+    let ticks = tick_counter
+        .c
+        .saturating_add(ticks_for_next_blueprint(size as u64));
     match blueprint {
         Some(blueprint) => {
             if let Some(kernel_upgrade) = kernel_upgrade {
@@ -184,7 +188,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
                 current_block_number,
                 current_block_parent_hash,
                 current_constants,
-                tick_counter.c,
+                ticks,
             );
 
             tezos_evm_logging::log!(
