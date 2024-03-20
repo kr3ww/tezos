@@ -64,7 +64,7 @@ impl<M: backend::Manager> HartState<M> {
 
     /// Given a trap source, a return address and a mode to trap from, take a
     /// trap on the machine.
-    pub fn take_trap_from_mode<TC: TrapContext>(
+    fn take_trap_from_mode<TC: TrapContext>(
         &mut self,
         trap_source: TC,
         current_mode: Mode,
