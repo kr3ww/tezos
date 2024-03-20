@@ -57,7 +57,9 @@ echo "client_libs_dependencies_image_tag=$image_tag" > client_libs_dependencies_
 
 # Build image unless it already exists in the registry.
 if docker manifest inspect "${image_name}" > /dev/null; then
-  echo "Image ${image_name} already exists in the registry, do nothing."
+  echo "Image ${image_name} already exists in the registry, update tag ${image_base}:${CI_COMMIT_REF_SLUG}."
+  docker manifest create "${image_base}:${CI_COMMIT_REF_SLUG}" "${image_name}"
+  docker manifest push "${image_base}:${CI_COMMIT_REF_SLUG}"
   exit 0
 fi
 
