@@ -10,6 +10,9 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_debug::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
+use tezos_smart_rollup_host::path::RefPath;
+
+const EVM_NODE_FLAG: RefPath = RefPath::assert_from(b"/__evm_node");
 
 pub enum ConfigurationMode {
     Proxy,
@@ -17,6 +20,7 @@ pub enum ConfigurationMode {
         delayed_bridge: ContractKt1Hash,
         delayed_inbox: Box<DelayedInbox>,
         sequencer: PublicKey,
+        evm_node: bool,
     },
 }
 
@@ -28,10 +32,11 @@ impl std::fmt::Display for ConfigurationMode {
                 delayed_bridge,
                 delayed_inbox: _, // Ignoring delayed_inbox
                 sequencer,
+                evm_node,
             } => write!(
                 f,
-                "Sequencer {{ delayed_bridge: {:?}, sequencer: {:?} }}",
-                delayed_bridge, sequencer
+                "Sequencer {{ delayed_bridge: {:?}, sequencer: {:?}, evm_node: {} }}",
+                delayed_bridge, sequencer, evm_node
             ),
         }
     }
@@ -150,6 +155,7 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
                     )
                     .unwrap()
                 });
+            let evm_node = host.store_has(&EVM_NODE_FLAG).unwrap_or_default().is_some();
             match DelayedInbox::new(host) {
                 Ok(delayed_inbox) => Configuration {
                     tezos_contracts,
@@ -157,6 +163,7 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
                         delayed_bridge,
                         delayed_inbox: Box::new(delayed_inbox),
                         sequencer,
+                        evm_node,
                     },
                 },
                 Err(err) => {

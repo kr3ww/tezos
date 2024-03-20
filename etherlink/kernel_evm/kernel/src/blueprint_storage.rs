@@ -21,8 +21,6 @@ pub const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/evm/blueprints");
 
 const EVM_BLUEPRINT_NB_CHUNKS: RefPath = RefPath::assert_from(b"/nb_chunks");
 
-const EVM_NODE_FLAG: RefPath = RefPath::assert_from(b"/__evm_node");
-
 /// The store representation of a blueprint.
 /// It's designed to support storing sequencer blueprints,
 /// which can be chunked, and blueprints constructed from
@@ -210,6 +208,7 @@ fn fetch_delayed_txs<Host: Runtime>(
     host: &mut Host,
     blueprint_with_hashes: BlueprintWithDelayedHashes,
     delayed_inbox: &mut DelayedInbox,
+    evm_node_exec_flag: bool,
 ) -> anyhow::Result<BlueprintValidity> {
     let mut delayed_txs = vec![];
     for tx_hash in blueprint_with_hashes.delayed_hashes {
@@ -219,8 +218,6 @@ fn fetch_delayed_txs<Host: Runtime>(
             None => return Ok(BlueprintValidity::DelayedHashMissing(tx_hash)),
         }
     }
-
-    let evm_node_exec_flag = host.store_has(&EVM_NODE_FLAG)?.is_some();
 
     if !evm_node_exec_flag
         && blueprint_with_hashes
@@ -243,6 +240,7 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     host: &mut Host,
     bytes: &[u8],
     delayed_inbox: &mut DelayedInbox,
+    evm_node_exec_flag: bool,
 ) -> anyhow::Result<BlueprintValidity> {
     // Decode
     match rlp::decode(bytes) {
@@ -253,7 +251,12 @@ fn parse_and_validate_blueprint<Host: Runtime>(
                 Ok(BlueprintValidity::InvalidParentHash)
             } else {
                 // Fetch delayed transactions
-                fetch_delayed_txs(host, blueprint_with_hashes, delayed_inbox)
+                fetch_delayed_txs(
+                    host,
+                    blueprint_with_hashes,
+                    delayed_inbox,
+                    evm_node_exec_flag,
+                )
             }
         }
     }
@@ -280,11 +283,16 @@ fn read_all_chunks_and_validate<Host: Runtime>(
     }
     match &mut config.mode {
         ConfigurationMode::Proxy => Ok(None),
-        ConfigurationMode::Sequencer { delayed_inbox, .. } => {
+        ConfigurationMode::Sequencer {
+            delayed_inbox,
+            evm_node,
+            ..
+        } => {
             let validity = parse_and_validate_blueprint(
                 host,
                 chunks.concat().as_slice(),
                 delayed_inbox,
+                *evm_node,
             )?;
             if let BlueprintValidity::Valid(blueprint) = validity {
                 Ok(Some(blueprint))
@@ -382,6 +390,7 @@ mod tests {
                 delayed_bridge,
                 delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
+                evm_node: false,
             },
         };
 
@@ -427,6 +436,7 @@ mod tests {
             &mut host,
             blueprint_with_hashes_bytes.as_ref(),
             &mut delayed_inbox,
+            false,
         )
         .expect("Should be able to parse blueprint");
         assert_eq!(
@@ -488,6 +498,7 @@ mod tests {
             &mut host,
             blueprint_with_hashes_bytes.as_ref(),
             &mut delayed_inbox,
+            false,
         )
         .expect("Should be able to parse blueprint");
         assert_eq!(validity, BlueprintValidity::InvalidParentHash);

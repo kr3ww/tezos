@@ -107,6 +107,7 @@ pub fn fetch<Host: Runtime>(
             delayed_bridge,
             delayed_inbox,
             sequencer,
+            evm_node: _,
         } => fetch_sequencer_blueprints(
             host,
             smart_rollup_address,
@@ -162,10 +163,12 @@ mod tests {
                 ticketer: Some(ContractKt1Hash::from_b58check(DUMMY_TICKETER).unwrap()),
                 ..contracts
             },
+
             mode: ConfigurationMode::Sequencer {
                 delayed_bridge,
                 delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
+                evm_node: false,
             },
         }
     }
