@@ -87,17 +87,20 @@ test_case!(test_suite_rv64si_p_csr, "rv64si-p-csr", Mode::Supervisor);
 test_case!(
     #[ignore]
     test_suite_rv64si_p_dirty,
-    "rv64si-p-dirty"
+    "rv64si-p-dirty",
+    Mode::Supervisor
 );
 test_case!(
     #[ignore]
     test_suite_rv64si_p_icache_alias,
-    "rv64si-p-icache-alias"
+    "rv64si-p-icache-alias",
+    Mode::Supervisor
 );
 test_case!(
     #[ignore]
     test_suite_rv64si_p_ma_fetch,
-    "rv64si-p-ma_fetch"
+    "rv64si-p-ma_fetch",
+    Mode::Supervisor
 );
 test_case!(
     test_suite_rv64si_p_sbreak,
