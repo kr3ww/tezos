@@ -44,12 +44,24 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
       let slot_id : Types.slot_id =
         {slot_level = published_level; slot_index}
       in
-      (* There are two situations where we don't want to reconstruct:
-         if we don't have enough shards or if we already have all the
-         shards. *)
-      if
+      (* If we already have all the shards there is no point in
+         amplifying; if there is an ongoing amplification we cancel
+         it.*)
+      if number_of_already_stored_shards = number_of_shards then
+        match
+          Types.Slot_id_map.find_opt slot_id ready_ctxt.ongoing_amplifications
+        with
+        | Some p ->
+            Lwt.cancel p ;
+            let*! () = Event.(emit reconstruct_canceled commitment) in
+            ready_ctxt.ongoing_amplifications <-
+              Types.Slot_id_map.remove slot_id ready_ctxt.ongoing_amplifications ;
+            return_unit
+        | None -> return_unit
+      else if
+        (* If we don't have enough shards, we cannot reconstruct so we
+           do nothing. *)
         number_of_already_stored_shards < number_of_needed_shards
-        || number_of_already_stored_shards = number_of_shards
       then return_unit
       else
         (* We have enough shards to reconstruct the whole slot. *)
