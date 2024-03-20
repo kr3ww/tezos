@@ -37,6 +37,9 @@ type slot_id = {slot_level : level; slot_index : slot_index}
 (** A set of slot indentifiers *)
 module Slot_id_set : Set.S with type elt = slot_id
 
+(** A map indexed by slot indentifiers *)
+module Slot_id_map : Map.S with type key = slot_id
+
 (** A topic is defined by a public key hash of an attester and a slot index.
     - A slot producer tracks the topic associated to a given slot index for all
     the public key-hashes;

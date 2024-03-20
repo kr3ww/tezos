@@ -285,6 +285,7 @@ module Slot_id = struct
 end
 
 module Slot_id_set = Set.Make (Slot_id)
+module Slot_id_map = Map.Make (Slot_id)
 
 type slot_set = {slots : bool list; published_level : int32}
 
