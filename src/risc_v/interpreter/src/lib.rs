@@ -86,11 +86,14 @@ impl<'a> Interpreter<'a> {
         })
     }
 
-    fn handle_step_result(&mut self, result: StepManyResult, max: usize) -> InterpreterResult {
+    fn handle_step_result(&mut self, mut result: StepManyResult, max: usize) -> InterpreterResult {
         match result.exception {
             Some(exc) => match self.posix_state.handle_call(&mut self.machine_state, exc) {
                 exec_env::EcallOutcome::Fatal => Exception(exc, result.steps),
                 exec_env::EcallOutcome::Handled { continue_eval } => {
+                    // Handling the ECall marks the completion of a step
+                    result.steps = result.steps.saturating_add(1);
+
                     let steps_left = max.saturating_sub(result.steps);
                     if let Some(code) = self.posix_state.exit_code() {
                         Exit {
@@ -98,7 +101,7 @@ impl<'a> Interpreter<'a> {
                             steps: result.steps,
                         }
                     } else if continue_eval && steps_left > 0 {
-                        self.run(steps_left)
+                        self.run_accum(result.steps, steps_left)
                     } else {
                         Running(result.steps)
                     }
@@ -110,7 +113,14 @@ impl<'a> Interpreter<'a> {
     }
 
     pub fn run(&mut self, max: usize) -> InterpreterResult {
-        let result = self.machine_state.step_many(max, |_| true);
+        self.run_accum(0, max)
+    }
+
+    /// This function only exists to make the funneling of [steps_done]
+    /// tail-recursive.
+    fn run_accum(&mut self, steps_done: usize, max: usize) -> InterpreterResult {
+        let mut result = self.machine_state.step_many(max, |_| true);
+        result.steps = result.steps.saturating_add(steps_done);
         self.handle_step_result(result, max)
     }
 }
