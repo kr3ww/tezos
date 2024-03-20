@@ -167,8 +167,17 @@ let install_finalizer_observer server =
   let* () = Events.shutdown_node ~exit_status in
   let* () = Tezos_rpc_http_server.RPC_server.shutdown server in
   let* () = Events.shutdown_rpc_server ~private_:false in
-  let* () = Tx_pool.shutdown () in
-  let* () = Evm_events_follower.shutdown () in
+  let* res =
+    let open Lwt_result_syntax in
+    let* () = Tx_pool.shutdown () in
+    Evm_events_follower.shutdown ()
+  in
+  let* () =
+    match res with
+    | Ok () -> return_unit
+    | Error errs ->
+        Lwt.fail_with (Format.asprintf "%a" Error_monad.pp_print_trace errs)
+  in
   let* () = Tx_pool_events.shutdown () in
   Evm_context.shutdown ()
 

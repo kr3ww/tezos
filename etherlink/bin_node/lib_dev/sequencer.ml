@@ -62,11 +62,18 @@ let install_finalizer_seq server private_server =
         Events.shutdown_rpc_server ~private_:true)
       private_server
   in
-  let* () = Tx_pool.shutdown () in
-  let* () = Evm_events_follower.shutdown () in
-  let* () = Blueprints_publisher.shutdown () in
-  let* () = Delayed_inbox.shutdown () in
-  return_unit
+  let* res =
+    let open Lwt_result_syntax in
+    let* () = Tx_pool.shutdown () in
+    let* () = Evm_events_follower.shutdown () in
+    let* () = Blueprints_publisher.shutdown () in
+    let* () = Delayed_inbox.shutdown () in
+    return_unit
+  in
+  match res with
+  | Ok () -> return_unit
+  | Error errs ->
+      Lwt.fail_with (Format.asprintf "%a" Error_monad.pp_print_trace errs)
 
 let callback_log server conn req body =
   let open Cohttp in

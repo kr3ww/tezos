@@ -136,7 +136,13 @@ let install_finalizer_dev server =
   let* () = emit Event.event_shutdown_node exit_status in
   let* () = Tezos_rpc_http_server.RPC_server.shutdown server in
   let* () = emit (Event.event_shutdown_rpc_server ~private_:false) () in
-  let* () = Evm_node_lib_dev.Tx_pool.shutdown () in
+  let* () =
+    let* res = Evm_node_lib_dev.Tx_pool.shutdown () in
+    match res with
+    | Ok () -> return_unit
+    | Error errs ->
+        Lwt.fail_with (Format.asprintf "%a" Error_monad.pp_print_trace errs)
+  in
   let* () = Evm_node_lib_dev.Tx_pool_events.shutdown () in
   Evm_node_lib_dev.Evm_context.shutdown ()
 

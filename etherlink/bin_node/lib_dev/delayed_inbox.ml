@@ -222,14 +222,30 @@ let table = Worker.create_table Queue
 
 let worker_promise, worker_waker = Lwt.task ()
 
-type error += No_delayed_inbox
+type error += No_worker
 
 let worker =
   lazy
     (match Lwt.state worker_promise with
     | Lwt.Return worker -> Ok worker
-    | Lwt.Fail e -> Error (TzTrace.make @@ error_of_exn e)
-    | Lwt.Sleep -> Error (TzTrace.make No_delayed_inbox))
+    | Lwt.Fail e -> Result_syntax.tzfail (error_of_exn e)
+    | Lwt.Sleep -> Result_syntax.tzfail No_worker)
+
+let bind_worker f =
+  let open Lwt_result_syntax in
+  let res = Lazy.force worker in
+  match res with
+  | Error [No_worker] ->
+      (* There is no worker, nothing to do *)
+      return_unit
+  | Error errs -> fail errs
+  | Ok w -> f w
+
+let worker_add_request ~request =
+  let open Lwt_result_syntax in
+  bind_worker @@ fun w ->
+  let*! (_pushed : bool) = Worker.Queue.push_request w request in
+  return_unit
 
 let start parameters =
   let open Lwt_result_syntax in
@@ -238,23 +254,11 @@ let start parameters =
   Lwt.wakeup worker_waker worker
 
 let shutdown () =
-  let open Lwt_syntax in
-  let w = Lazy.force worker in
-  match w with
-  | Error _ ->
-      (* There is no delayed inbox, nothing to do *)
-      Lwt.return_unit
-  | Ok w ->
-      let* () = Delayed_inbox_events.shutdown () in
-      Worker.shutdown w
-
-let worker_add_request ~request : unit tzresult Lwt.t =
   let open Lwt_result_syntax in
-  match Lazy.force worker with
-  | Ok w ->
-      let*! (_pushed : bool) = Worker.Queue.push_request w request in
-      return_unit
-  | Error e -> Lwt.return (Error e)
+  bind_worker @@ fun w ->
+  let*! () = Delayed_inbox_events.shutdown () in
+  let*! () = Worker.shutdown w in
+  return_unit
 
 let new_rollup_block rollup_level =
   worker_add_request ~request:(New_rollup_node_block rollup_level)
