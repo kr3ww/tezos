@@ -217,12 +217,21 @@ pub fn store_rlp<T: Encodable, Host: Runtime>(
     host.store_write_all(path, &bytes).map_err(Error::from)
 }
 
+pub fn read_rlp_and_length<T: Decodable, Host: Runtime>(
+    host: &Host,
+    path: &impl Path,
+) -> Result<(T, usize), Error> {
+    let bytes = host.store_read_all(path)?;
+    let value = FromRlpBytes::from_rlp_bytes(&bytes).map_err(Error::from)?;
+    Ok((value, bytes.len()))
+}
+
 pub fn read_rlp<T: Decodable, Host: Runtime>(
     host: &Host,
     path: &impl Path,
 ) -> Result<T, Error> {
-    let bytes = host.store_read_all(path)?;
-    FromRlpBytes::from_rlp_bytes(&bytes).map_err(Error::from)
+    let (value, _) = read_rlp_and_length(host, path)?;
+    Ok(value)
 }
 
 /// Read data from the durable storage under the given path.
