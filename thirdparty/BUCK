@@ -39,3 +39,13 @@ prebuilt_ocaml_library(
     visibility = ["PUBLIC"],
     deps = [":ppx_expect_common"]
 )
+
+# Manual building
+
+http_archive(
+    name = "re-src",
+    urls = ["https://github.com/ocaml/ocaml-re/archive/55f8e7df48dc1efdded291c8683ffa4ff2398800.tar.gz"],
+    sha256 = "f29c91347b4ea5a3ab33ea34c71ba7e0ac3476260041aa7a1b9bf690209a2fa7",
+    type = "tar.gz",
+    strip_prefix = "ocaml-re-55f8e7df48dc1efdded291c8683ffa4ff2398800",
+)
