@@ -1,6 +1,6 @@
-Bottom: 9e80cf9747d4796dfc3a21404a46bca01408a1b0
-Top:    9abb22a16e8e31f7b0f362c77876e2248899bc8e
+Bottom: e0afb072fc7b78a3bbc890591a44b667e9aaa0c1
+Top:    c727a25a7c79e534efc257951a04103dd826d3bf
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-20 11:48:16 +0000
+Date:   2024-03-20 12:10:26 +0000
 
 RISC-V: Fix ld issues
