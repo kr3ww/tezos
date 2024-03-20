@@ -15,6 +15,8 @@ depends: [
   "tezos-protocol-019-PtParisA" { = version }
   "octez-shell-libs" { = version }
   "uri" { >= "3.1.0" }
+  "tezos-protocol-018-Proxford" { = version }
+  "octez-protocol-018-Proxford-libs" { = version }
   "tezt" { >= "4.0.0" & < "5.0.0" }
   "octez-alcotezt" { = version }
   "qcheck-alcotest" { >= "0.20" }
