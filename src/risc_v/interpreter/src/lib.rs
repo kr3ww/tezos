@@ -120,6 +120,7 @@ impl<'a> Interpreter<'a> {
     /// tail-recursive.
     fn run_accum(&mut self, steps_done: usize, max: usize) -> InterpreterResult {
         let mut result = self.machine_state.step_many(max, |_| true);
+        eprintln!("> {result:?}");
         result.steps = result.steps.saturating_add(steps_done);
         self.handle_step_result(result, max)
     }
