@@ -71,6 +71,8 @@ const TRANSACTION_CHUNK_TAG: u8 = 2;
 
 const SEQUENCER_BLUEPRINT_TAG: u8 = 3;
 
+const EVM_NODE_DELAYED_INPUT_TAG: u8 = 4;
+
 const FORCE_KERNEL_UPGRADE_TAG: u8 = 0xff;
 
 pub const MAX_SIZE_PER_CHUNK: usize = 4095 // Max input size minus external tag
@@ -107,6 +109,7 @@ pub enum ProxyInput {
 pub enum SequencerInput {
     DelayedInput(Box<Transaction>),
     SequencerBlueprint(SequencerBlueprint),
+    EvmNodeDelayedInput(Box<Transaction>),
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -270,6 +273,7 @@ pub struct SequencerParsingContext {
     pub sequencer: PublicKey,
     pub delayed_bridge: ContractKt1Hash,
     pub allocated_ticks: u64,
+    pub evm_node: bool,
 }
 
 impl SequencerInput {
@@ -307,6 +311,20 @@ impl SequencerInput {
             InputResult::Unparsable
         }
     }
+
+    fn parse_evm_node_delayed(
+        bytes: &[u8],
+        context: &mut SequencerParsingContext,
+    ) -> InputResult<Self> {
+        if context.evm_node {
+            let transaction = parsable!(Transaction::from_rlp_bytes(bytes).ok());
+            InputResult::Input(Input::ModeSpecific(Self::EvmNodeDelayedInput(Box::new(
+                transaction,
+            ))))
+        } else {
+            InputResult::Unparsable
+        }
+    }
 }
 
 impl Parsable for SequencerInput {
@@ -322,6 +340,7 @@ impl Parsable for SequencerInput {
             SEQUENCER_BLUEPRINT_TAG => {
                 Self::parse_sequencer_blueprint_input(input, context)
             }
+            EVM_NODE_DELAYED_INPUT_TAG => Self::parse_evm_node_delayed(input, context),
             _ => InputResult::Unparsable,
         }
     }

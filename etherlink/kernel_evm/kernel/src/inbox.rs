@@ -297,7 +297,7 @@ impl InputHandler for SequencerInput {
         delayed_inbox: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
         match input {
-            Self::DelayedInput(tx) => {
+            Self::DelayedInput(tx) | Self::EvmNodeDelayedInput(tx) => {
                 let previous_timestamp = read_last_info_per_level_timestamp(host)?;
                 let level = read_l1_level(host)?;
                 delayed_inbox.save_transaction(host, *tx, previous_timestamp, level)?
@@ -565,6 +565,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
     delayed_bridge: ContractKt1Hash,
     sequencer: PublicKey,
     delayed_inbox: &mut DelayedInbox,
+    evm_node: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
@@ -575,6 +576,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
         sequencer,
         delayed_bridge,
         allocated_ticks: MAX_ALLOWED_TICKS,
+        evm_node,
     };
     loop {
         // Checks there will be enough ticks to handle at least another chunk of

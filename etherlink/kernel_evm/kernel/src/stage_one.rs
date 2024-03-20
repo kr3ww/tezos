@@ -74,6 +74,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
     delayed_bridge: ContractKt1Hash,
     delayed_inbox: &mut DelayedInbox,
     sequencer: PublicKey,
+    evm_node: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
     match read_sequencer_inbox(
         host,
@@ -82,6 +83,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
         delayed_bridge,
         sequencer,
         delayed_inbox,
+        evm_node,
     )? {
         StageOneStatus::Done => {
             // Check if there are timed-out transactions in the delayed inbox
@@ -107,7 +109,7 @@ pub fn fetch<Host: Runtime>(
             delayed_bridge,
             delayed_inbox,
             sequencer,
-            evm_node: _,
+            evm_node,
         } => fetch_sequencer_blueprints(
             host,
             smart_rollup_address,
@@ -115,6 +117,7 @@ pub fn fetch<Host: Runtime>(
             delayed_bridge.clone(),
             delayed_inbox,
             sequencer.clone(),
+            *evm_node,
         ),
         ConfigurationMode::Proxy => {
             fetch_proxy_blueprints(host, smart_rollup_address, &config.tezos_contracts)
