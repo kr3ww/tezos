@@ -268,6 +268,7 @@ let enable_kernels =
 let changeset_octez =
   [
     "src/**/*";
+    "data-encoding/**/*";
     "etherlink/**/*";
     "tezt/**/*";
     ".gitlab/**/*";

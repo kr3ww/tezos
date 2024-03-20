@@ -9,6 +9,7 @@ oc.integration:compiler-rejections:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*

@@ -9,6 +9,7 @@ oc.build_x86_64-released:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*

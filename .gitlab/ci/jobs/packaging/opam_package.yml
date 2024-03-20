@@ -65,24 +65,6 @@ opam:bls12-381:
     when: always
   retry: 2
 
-# Ignoring unreleased package data-encoding.
-
-# Ignoring unreleased package gitlab_ci.
-
-# Ignoring unreleased package internal-devtools.
-
-# Ignoring unreleased package internal-devtools_proto-context-du.
-
-# Ignoring unreleased package json-data-encoding.
-
-# Ignoring unreleased package json-data-encoding-browser.
-
-# Ignoring unreleased package json-data-encoding-bson.
-
-# Ignoring unreleased package kaitai.
-
-# Ignoring unreleased package kaitai-of-data-encoding.
-
 opam:octez-accuser-Proxford:
   image: ${build_deps_image_name}:runtime-prebuild-dependencies--${build_deps_image_version}
   stage: packaging

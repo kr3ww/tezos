@@ -9,6 +9,7 @@ oc.build_x86_64-exp-dev-extra:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*

@@ -9,6 +9,7 @@ oc.tezt:fetch-records:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*

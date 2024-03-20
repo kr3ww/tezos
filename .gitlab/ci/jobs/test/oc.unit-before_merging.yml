@@ -9,6 +9,7 @@ oc.unit:non-proto-x86_64:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*
@@ -50,6 +51,7 @@ oc.unit:other-x86_64:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*
@@ -91,6 +93,7 @@ oc.unit:proto-x86_64:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*
@@ -132,6 +135,7 @@ oc.unit:non-proto-arm64:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*
@@ -171,6 +175,7 @@ oc.unit:webassembly-x86_64:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*
@@ -197,6 +202,7 @@ oc.unit:js_components:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*
@@ -227,6 +233,7 @@ oc.unit:protocol_compiles:
   rules:
   - changes:
     - src/**/*
+    - data-encoding/**/*
     - etherlink/**/*
     - tezt/**/*
     - .gitlab/**/*
