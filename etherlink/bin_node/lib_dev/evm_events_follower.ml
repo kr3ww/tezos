@@ -157,6 +157,8 @@ let worker_promise, worker_waker = Lwt.task ()
 
 type error += No_worker
 
+type error += Evm_events_follower_terminated
+
 let worker =
   lazy
     (match Lwt.state worker_promise with
@@ -181,12 +183,19 @@ let shutdown () =
       let* () = Evm_events_follower_events.shutdown () in
       Worker.shutdown w
 
+let handle_request_error rq =
+  let open Lwt_syntax in
+  let* rq in
+  match rq with
+  | Ok res -> return_ok res
+  | Error (Worker.Request_error errs) -> Lwt.return_error errs
+  | Error (Closed None) -> Lwt.return_error [Evm_events_follower_terminated]
+  | Error (Closed (Some errs)) -> Lwt.return_error errs
+  | Error (Any exn) -> Lwt.return_error [Exn exn]
+
 let worker_add_request ~request : unit tzresult Lwt.t =
-  let open Lwt_result_syntax in
   match Lazy.force worker with
-  | Ok w ->
-      let*! (_pushed : bool) = Worker.Queue.push_request w request in
-      return_unit
+  | Ok w -> Worker.Queue.push_request_and_wait w request |> handle_request_error
   | Error e -> Lwt.return (Error e)
 
 let new_rollup_block rollup_level =
