@@ -317,7 +317,8 @@ let pp_header ppf (t_top : time) =
    The report prints 20 columns max
 *)
 let pp_line nindent ppf (id : string) (t_top : time) (t_parent : time)
-    (data_list : node_data list) (dur_children : span) : unit =
+    (data_list : node_data list) (dur_children : span) (min_slots : int)
+    (slot_size : float) : int =
   let indent = Stdlib.List.init nindent (fun _ -> "  ") in
 
   let total_calls =
@@ -347,6 +348,10 @@ let pp_line nindent ppf (id : string) (t_top : time) (t_parent : time)
     | hd :: _ ->
         Span (hd.finish -* t_top)
   in
+  (* creates timestamp aligned to the wall clock seconds *)
+  let timeline_start = float_of_int @@ int_of_float t_top.wall in
+  let slot_size = slot_size /. 1000.0 in
+
   let indentsym =
     String.concat
       ""
@@ -364,10 +369,62 @@ let pp_line nindent ppf (id : string) (t_top : time) (t_parent : time)
   Format.fprintf ppf "% 6.0f " (get_wall total_waiting *. 1000.) ;
   Format.fprintf ppf "% 6.0f " (get_wall acc_duration *. 1000.) ;
 
+  Format.fprintf ppf " [" ;
+  let rec fill_slots (t_slot : float) remaining_slots used_ms data_list
+      (data_present : bool) =
+    match data_list with
+    | data :: rest ->
+        (* data item is fully in the past -> go to the next data item *)
+        if data.finish.wall < t_slot then
+          fill_slots t_slot remaining_slots used_ms rest data_present
+          (* data item is fully in the future -> fill in the slot *)
+        else if t_slot +. slot_size < data.start.wall then (
+          if used_ms *. 1000.0 < 1.0 && data_present then
+            Format.fprintf ppf "    x"
+          else Format.fprintf ppf " %4.0f" (used_ms *. 1000.0) ;
+          fill_slots
+            (t_slot +. slot_size)
+            (remaining_slots - 1)
+            0.0
+            data_list
+            false)
+        else
+          (* data touches the slot *)
+          let matching_start = max t_slot data.start.wall in
+          let matching_finish = min (t_slot +. slot_size) data.finish.wall in
+          let used_ms = used_ms +. (matching_finish -. matching_start) in
+          if data.finish.wall > t_slot +. slot_size then (
+            Format.fprintf ppf " %4.0f" (used_ms *. 1000.0) ;
+            fill_slots
+              (t_slot +. slot_size)
+              (remaining_slots - 1)
+              0.0
+              data_list
+              false)
+          else fill_slots t_slot remaining_slots used_ms rest true
+    | [] ->
+        if used_ms *. 1000.0 >= 1.0 then (
+          Format.fprintf ppf " %4.0f" (used_ms *. 1000.0) ;
+          fill_slots (t_slot +. 1.0) (remaining_slots - 1) 0.0 [] false)
+        else if data_present then (
+          Format.fprintf ppf "    x" ;
+          (* less than 1 ms *)
+          fill_slots (t_slot +. slot_size) (remaining_slots - 1) 0.0 [] false)
+        else if remaining_slots > 0 then (
+          Format.fprintf ppf "    0" ;
+          fill_slots (t_slot +. slot_size) (remaining_slots - 1) 0.0 [] false)
+        else remaining_slots
+  in
+  let remaining_slots =
+    fill_slots timeline_start min_slots 0.0 (List.rev data_list) false
+  in
+  Format.fprintf ppf " ]" ;
+
   let t_offset = t_start -* t_parent in
   if t_offset.wall *. 1000.0 < 1.0 then
     Format.fprintf ppf " @," (* less than 1 ms *)
-  else Format.fprintf ppf " +%a@," pp_delta_t t_offset.wall
+  else Format.fprintf ppf " +%a@," pp_delta_t t_offset.wall ;
+  min_slots - remaining_slots
 
 let get_aggregated_children_durations (aggregated : aggregated_node StringMap.t)
     : span =
@@ -390,23 +447,34 @@ let get_recorded_children_durations {aggregated = _; recorded} : span =
     recorded
 
 let rec pp_report ?(toplevel_call = false) (t_top : time) (t_parent : time)
-    nident ppf {aggregated; recorded} =
+    (min_slots : int) (slot_size : float) nident ppf {aggregated; recorded} =
   if toplevel_call then pp_header ppf t_top ;
   StringMap.iter
     (fun id {data; children; node_lod = _} ->
       let dur_children : span = get_aggregated_children_durations children in
       let id_aggr = id ^ " [agg]" in
-      pp_line nident ppf id_aggr t_top t_parent data dur_children ;
+      let min_slots =
+        pp_line
+          nident
+          ppf
+          id_aggr
+          t_top
+          t_parent
+          data
+          dur_children
+          min_slots
+          slot_size
+      in
       let t_start : time =
         match List.rev data with [] -> t_parent | hd :: _ -> hd.start
       in
       let report = {recorded = []; aggregated = children} in
-      pp_report t_top t_start (nident + 1) ppf report)
+      pp_report t_top t_start min_slots slot_size (nident + 1) ppf report)
     aggregated ;
-  let rec pp_report_rec (t_top : time) (t_parent : time)
-      nident ppf recorded : unit =
+  let rec pp_report_rec (t_top : time) (t_parent : time) (min_slots : int)
+      nident ppf recorded : int =
     match recorded with
-    | [] -> ()
+    | [] -> min_slots
     | (id, {start = t_start; duration; contents; item_lod = _}) :: rest ->
         let dur_children_recorded : span =
           get_recorded_children_durations contents
@@ -425,14 +493,26 @@ let rec pp_report ?(toplevel_call = false) (t_top : time) (t_parent : time)
             };
           ]
         in
-        pp_line nident ppf id t_top t_parent data dur_children ;
-        pp_report t_top t_start (nident + 1) ppf contents ;
-        pp_report_rec t_top t_parent nident ppf rest
+        let used_slots =
+          pp_line
+            nident
+            ppf
+            id
+            t_top
+            t_parent
+            data
+            dur_children
+            min_slots
+            slot_size
+        in
+        pp_report t_top t_start used_slots slot_size (nident + 1) ppf contents ;
+        pp_report_rec t_top t_parent used_slots nident ppf rest
   in
-  let _ = pp_report_rec t_top t_parent nident ppf recorded in
+  let _ = pp_report_rec t_top t_parent min_slots nident ppf recorded in
   ()
 
-let pp_report ?t_prev ppf report =
+let pp_report ?t_prev slot_size ppf report =
+  let default_slots = 11 in
   let t_prev =
     match t_prev with
     | Some t_prev -> t_prev
@@ -452,14 +532,14 @@ let pp_report ?t_prev ppf report =
             (fun _ {data; _} acc ->
               match data with [] -> acc | hd :: _ -> hd.start)
             report.aggregated
-              t_prev
+            t_prev
           in
           t_top
   in
   Format.fprintf
     ppf
     "@[<v 0>%a@]"
-    (pp_report ~toplevel_call:true t_top t_top 0)
+    (pp_report ~toplevel_call:true t_top t_top default_slots slot_size 0)
     report
 
 type (_, _) Profiler.kind += Headless : (lod, state ref) Profiler.kind
@@ -567,10 +647,14 @@ let make_driver ~file_format =
           Some (apply_lod profiler_state.max_lod state.slot_size report)
       | _ -> None
 
-    let writer_of file_format formatter report time =
+    let writer_of file_format formatter report time slot_size =
       match file_format with
       | Plain_text ->
-          Format.fprintf formatter "%a%!" (pp_report ~t_prev:time) report
+          Format.fprintf
+            formatter
+            "%a%!"
+            (pp_report ~t_prev:time slot_size)
+            report
       | Json ->
           let encoded_report =
             Data_encoding.Json.construct Profiler.report_encoding report
@@ -578,19 +662,19 @@ let make_driver ~file_format =
           Data_encoding.Json.pp formatter encoded_report
       | Txt_and_json -> ()
 
-    let may_write ({time = t0; output; _} as state) =
+    let may_write ({time = t0; output; slot_size; _} as state) =
       match report state with
       | None -> ()
       | Some report ->
           let write_output (ff : file_format) output =
             match output with
             | Open (_, _, _, ppf) ->
-                writer_of ff ppf report t0 ;
+                writer_of ff ppf report t0 slot_size ;
                 output
             | Closed fn ->
                 let fp = open_out fn in
                 let ppf = Format.formatter_of_out_channel fp in
-                writer_of ff ppf report t0 ;
+                writer_of ff ppf report t0 slot_size ;
                 Open (ff, fn, fp, ppf)
             | Not_needed -> output
           in

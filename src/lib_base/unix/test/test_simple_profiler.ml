@@ -341,6 +341,161 @@ let test_merge_data_lists () =
   run_test "test_l3" [nd3] [nd5; nd2; nd1] 500.0 [nd5; res; nd1] ;
   run_test "test_l4" [nd2] [nd5; nd3; nd1] 500.0 [nd5; res; nd1]
 
+let pp_line_res_to_string used_slots str =
+  Format.asprintf "{%d|%s}" used_slots str
+
+let trace_pp_line_res header (used_slots, str) =
+  let s = pp_line_res_to_string used_slots str in
+  print_endline (Format.asprintf "%16s: %s" header s)
+
+let test_pp_line () =
+  let open Simple_profiler in
+  print_endline "TEST: test_pp_line\n" ;
+  let run_test test_name (t_top : time) (t_par : time)
+      (data_list : node_data list) (dur_children : span) (min_slots : int)
+      (slot_size : int) (expected : int * string) =
+    print_endline (Printf.sprintf "%5s %.3f" "t_top" t_top.wall) ;
+    print_endline (Printf.sprintf "%5s %.3f" "t_par" t_par.wall) ;
+    print_endline
+      (Printf.sprintf "data_list=%s" (node_data_list_to_string data_list)) ;
+    let buf = Buffer.create 2000 in
+    let ppf = Format.formatter_of_buffer buf in
+    trace_pp_line_res "expected" expected ;
+    let used_slots =
+      pp_line
+        1
+        ppf
+        "id"
+        t_top
+        t_par
+        data_list
+        dur_children
+        min_slots
+        (float_of_int slot_size)
+    in
+    let res = Buffer.contents buf in
+    trace_pp_line_res test_name (used_slots, res) ;
+    print_endline "" ;
+    let exp_slots, exp_str = expected in
+    Check.(
+      (pp_line_res_to_string used_slots res
+      = pp_line_res_to_string exp_slots exp_str)
+        string
+        ~error_msg:(Printf.sprintf "%s: Expected %%R, got %%L" test_name)
+        ~__LOC__)
+  in
+  let initial = initial_time in
+  let t_top = {wall = 1710329821.000; cpu = 0.807} in
+  let t_par = {wall = t_top.wall +. 0.1; cpu = t_top.cpu +. 0.1} in
+
+  (* Define some sample node_data *)
+  let s1 = {wall = 0.1; cpu = 0.1} in
+  let s2 = {wall = 0.2; cpu = 0.3} in
+  let s3 = {wall = 0.3; cpu = 0.3} in
+  let s8 = {wall = 0.8; cpu = 0.8} in
+  let s9 = {wall = 5.9; cpu = 5.9} in
+  let t1 = t_par +* s8 in
+  let t2 = t1 +* s1 in
+  let t2 = t2 +* s2 in
+  let t3 = t2 +* s3 in
+  let t4 = t3 +* s8 in
+  let t5 = t4 +* s8 in
+  let t6 = t5 +* s8 +* s3 in
+  let t7 = t6 +* s2 in
+  let t8 = t7 +* s9 in
+  let t9 = t8 +* s9 +* s9 in
+  let nd1 = {count = 1; agg_dur = Span s1; start = t1; finish = t2} in
+  let nd2 = {count = 1; agg_dur = Span s3; start = t3; finish = t4} in
+  let nd3 = {count = 1; agg_dur = Span s2; start = t4; finish = t5} in
+  let nd4 = {count = 1; agg_dur = Span s2; start = t6; finish = t7} in
+  let nd5 = {count = 1; agg_dur = Span s9; start = t7; finish = t8} in
+  let nd6 = {count = 1; agg_dur = Span s9; start = t8; finish = t9} in
+
+  let res =
+    "  id \
+     ........................................................................... \
+     0          0      0      0      0  [    0    0    0    0    0    0    \
+     0    0    0    0 ] "
+  in
+  run_test "initial_time_1s" initial initial [] zero_time 10 1000 (10, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     1        300    100    200   1200  [  100  200    0    0    0    0    \
+     0    0    0    0 ] +799.999ms"
+  in
+  run_test "record_1s" t_top t_par [nd1] zero_time 10 1000 (10, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     3       1300    600    700   4400  [  100  700  300    0  200    0    \
+     0    0    0    0 ] +799.999ms"
+  in
+  run_test "aggr_1s" t_top t_par [nd4; nd2; nd1] zero_time 10 1000 (10, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     2       6700   6100    600  10300  [    0  500  300    0  600 1000 1000 \
+     1000 1000 1000  300 ] +299.999ms"
+  in
+  run_test "long_1s" t_top t2 [nd5; nd2] (Span s1) 10 1000 (11, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     0          0      0      0      0  [    0    0    0    0    0    0    \
+     0    0    0    0 ] "
+  in
+  run_test "initial_250" initial initial [] zero_time 10 250 (10, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     1        300    100    200   1200  [    0    0    0  100  200    0    \
+     0    0    0    0 ] +799.999ms"
+  in
+  run_test "record_250" t_top t_par [nd1] zero_time 10 250 (10, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     2       1100    400    700   2300  [    0    0    0  100  200    0  250  \
+     250  250   50 ] +799.999ms"
+  in
+  run_test "aggr_250" t_top t_par [nd2; nd1] zero_time 10 250 (10, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     2       1600    400   1200   3100  [    0    0    0    0    0    0  250  \
+     250  250  250  250  250  100 ] +299.999ms"
+  in
+  run_test "long_250" t_top t2 [nd3; nd2] (Span s1) 10 250 (13, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     0          0      0      0      0  [    0    0    0    0    0    0    \
+     0    0    0    0 ] "
+  in
+  run_test "initial_2s" initial initial [] zero_time 10 2000 (10, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     1        300    100    200   1200  [  300    0    0    0    0    0    \
+     0    0    0    0 ] +799.999ms"
+  in
+  run_test "record_2s" t_top t_par [nd1] zero_time 10 2000 (10, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     3       1300    600    700   4400  [  800  300  200    0    0    0    \
+     0    0    0    0 ] +799.999ms"
+  in
+  run_test "aggr_2s" t_top t_par [nd4; nd2; nd1] zero_time 10 2000 (10, res) ;
+  let res =
+    "  id \
+     ........................................................................... \
+     2      12600   6100   6500  22100  [  500  300    0    0    0 1700 2000 \
+     2000 2000 2000 2000  100 ] +299.999ms"
+  in
+  run_test "long_2s" t_top t2 [nd6; nd2] (Span s1) 10 2000 (12, res)
+
 let parse_res_to_string (lod : Profiler.lod option)
     (file_format : Simple_profiler.file_format) (slot_size : int)
     (path : string) : string =
@@ -449,12 +604,22 @@ let () =
   test_merge_data_lists () ;
   Tezt_core.Base.unit
 
-let get_profiler test_name =  
+let () =
+  Tezt_core.Test.register
+    ~__FILE__
+    ~title:"Simple profiler: pp_line printout"
+    ~tags:["unix"; "profiler"]
+  @@ fun () ->
+
+  test_pp_line () ;
+  Tezt_core.Base.unit
+
+let get_profiler test_name max_range =  
   let profiler = unplugged () in
   let test_profiler_instance =
     Profiler.instance
       Tezos_base_unix.Simple_profiler.auto_write_to_txt_and_json_file
-      ("/tmp/output_test_simple_profiling_" ^ test_name ^ ".txt", Profiler.Detailed, 10)
+      ("/tmp/output_test_simple_profiling_" ^ test_name ^ ".txt", Profiler.Detailed, max_range)
   in
   plug profiler test_profiler_instance ;
   profiler
@@ -466,8 +631,8 @@ let print_test_results test_name =
   print_endline ("==================================") ;
   print_endline ("JSON log: /tmp/output_test_simple_profiling_" ^ test_name ^ ".txt.json")
 
-let run_test_with_profiler test_name test_fn =
-  let profiler = get_profiler test_name in
+let run_test_with_profiler test_name test_fn max_range =
+  let profiler = get_profiler test_name max_range in
   test_fn profiler ;
   print_test_results test_name
 
@@ -478,7 +643,7 @@ let () =
     ~tags:["unix"; "profiler"]
   @@ fun () ->
 
-  run_test_with_profiler "test_main" test70 ;
+  run_test_with_profiler "test_main" test70 100;
   Tezt_core.Base.unit
 
 let () =
@@ -488,6 +653,6 @@ let () =
     ~tags:["unix"; "profiler"]
   @@ fun () ->
 
-  run_test_with_profiler "test_main" test_profiler_actions ;
+  run_test_with_profiler "test_main" test_profiler_actions 20;
 
   Tezt_core.Base.unit
