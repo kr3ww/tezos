@@ -2854,8 +2854,8 @@ let test_consecutive_commitments _protocol _rollup_node sc_rollup _tezos_node
   in
   unit
 
-let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
-    ~kind ({allow_degraded; _} as scenario) =
+let test_refutation_scenario ?commitment_period:_ ?challenge_window ~variant
+    ~mode ~kind ({allow_degraded; _} as scenario) =
   let regression =
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/5313
        Disabled dissection regressions for parallel games, as it introduces
@@ -2869,7 +2869,7 @@ let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
   test_full_scenario
     ~regression
     ?hooks:None (* We only want to capture dissections manually *)
-    ?commitment_period
+    ~commitment_period:5
     ~kind
     ~mode
     ~timeout:60

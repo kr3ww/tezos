@@ -1122,11 +1122,91 @@ module Test = struct
     | _ -> assert false
 end
 
+let foo () =
+  let open Error_monad.Result_syntax in
+  (*Cryptobox.Internal_for_tests.init_prover_dal () ;*)
+  Cryptobox.Internal_for_tests.init_verifier_dal () ;
+  let* box =
+    Cryptobox.make
+      {
+        redundancy_factor = 8;
+        slot_size = 126944;
+        page_size = 3967;
+        number_of_shards = 256;
+      }
+  in
+  let slot0 = "Hello level 11" in
+  let slot = slot0 ^ String.make (126944 - String.length slot0) '\000' in
+
+  (*
+     let* p = Cryptobox.polynomial_from_slot box (String.to_bytes slot) in
+     let* commitment = Cryptobox.commit box p in
+  *)
+  let commitment =
+    Cryptobox.Commitment.of_b58check_opt
+      "sh24zGh1tq69GedMhWvr5yLf2LG57BZ3McrcPEywJz64SJUeyJHAAKxDjUB2a1XjXFB8KFDx4N"
+    |> Option.get
+  in
+
+  Format.eprintf "commitment is %s@."
+  @@ Cryptobox.Commitment.to_b58check commitment ;
+  let page_index = 0 in
+  (*
+     let* page_proof = Cryptobox.prove_page box p page_index in
+  *)
+  let page_proof'_string =
+    "\1838\\R}\006\194m\210\003V2\202\132\0064A*\t\247\157\150\187\253\152\177\026\144\250\175\213%\255c&\\z\138|T\015\016\251\204\238\217\210M"
+  in
+  let page_proof' =
+    Data_encoding.Binary.of_string_exn
+      Cryptobox.page_proof_encoding
+      page_proof'_string
+  in
+  let page_proof = page_proof' in
+
+  Format.eprintf
+    "proof is %S@."
+    (Data_encoding.Binary.to_string_exn
+       Cryptobox.page_proof_encoding
+       page_proof) ;
+  Format.eprintf
+    "Proofs are equal? %b@."
+    (String.equal
+       (Data_encoding.Binary.to_string_exn
+          Cryptobox.page_proof_encoding
+          page_proof)
+       page_proof'_string) ;
+
+  let page_data = String.sub slot 0 3967 |> Bytes.of_string in
+  (match
+     Cryptobox.verify_page box commitment ~page_index page_data page_proof
+   with
+  | Ok () -> Format.eprintf "# verif returned Ok@."
+  | Error _ -> Format.eprintf "# verif returned Error @.") ;
+  assert false
+
+let foo () =
+  match foo () with
+  | Ok () -> ()
+  | Error e ->
+      let () =
+        match e with
+        | `Fail s -> Format.eprintf "# Fail %s@." s
+        | `Slot_wrong_size s -> Format.eprintf "# Slot_wrong_size %s@." s
+        | `Prover_SRS_not_loaded -> Format.eprintf "# Prover_SRS_not_loaded@."
+        | `Invalid_degree_strictly_less_than_expected _ ->
+            Format.eprintf "# Invalid_degree_strictly_less_than_expected@."
+        | `Page_index_out_of_range ->
+            Format.eprintf "# Page_index_out_of_range@."
+      in
+      assert false
+
 let test =
   List.map
     (fun (test_name, test_func) ->
       Alcotest.test_case test_name `Quick test_func)
     [
+      ("foo", foo);
       ("find_trusted_setup_files", Test.find_trusted_setup_files);
       ("find_trusted_setup_files_failure", Test.find_trusted_setup_files_failure);
       ( "shard_proofs_invalid_parameter",
