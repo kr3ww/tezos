@@ -14,17 +14,32 @@ type span = Span of time
 
 let zero_time = Span {wall = 0.; cpu = 0.}
 
+let initial_time = {wall = 0.; cpu = 0.}
+
 let ( +* ) {wall = walla; cpu = cpua} {wall = wallb; cpu = cpub} =
   {wall = walla +. wallb; cpu = cpua +. cpub}
 
 let ( -* ) {wall = walla; cpu = cpua} {wall = wallb; cpu = cpub} =
   {wall = walla -. wallb; cpu = cpua -. cpub}
 
+let ( <* ) (timea : time) (timeb : float) = timea.wall < timeb
+
+let ( +** ) timea (Span timeb) = timea +* timeb
+
+let ( -** ) timea (Span timeb) = timea -* timeb
+
+let ( <** ) (Span timea) (timeb : float) = timea.wall < timeb
+
+let ( +*** ) (Span timea) (Span timeb) = Span (timea +* timeb)
+
+let ( -*** ) (Span timea) (Span timeb) = Span (timea -* timeb)
+
 type lod = Terse | Detailed | Verbose
 
+type node_data = {count : int; agg_dur : span; start : time; finish : time}
+
 type aggregated_node = {
-  count : int;
-  total : span;
+  data : node_data list;
   children : aggregated_node StringMap.t;
   node_lod : lod;
 }
@@ -66,6 +81,18 @@ let span_encoding =
   let open Data_encoding in
   conv (fun (Span t) -> t) (fun t -> Span t) time_diff_encoding
 
+let data_encoding =
+  let open Data_encoding in
+  list
+    (conv
+       (fun {count; agg_dur; start; finish} -> (count, agg_dur, start, finish))
+       (fun (count, agg_dur, start, finish) -> {count; agg_dur; start; finish})
+       (obj4
+          (req "count" int31)
+          (req "agg_dur" span_encoding)
+          (req "start" time_encoding)
+          (req "finish" time_encoding)))
+
 let lod_encoding =
   let open Data_encoding in
   string_enum [("terse", Terse); ("detailed", Detailed); ("verbose", Verbose)]
@@ -84,13 +111,10 @@ let aggregated_encoding =
            (merge_objs
               (obj1 (req "name" string))
               (conv
-                 (fun {count; total; children; node_lod} ->
-                   (count, total, children, node_lod))
-                 (fun (count, total, children, node_lod) ->
-                   {count; total; children; node_lod})
-                 (obj4
-                    (req "count" int31)
-                    (req "total" span_encoding)
+                 (fun {data; children; node_lod} -> (data, children, node_lod))
+                 (fun (data, children, node_lod) -> {data; children; node_lod})
+                 (obj3
+                    (req "data" data_encoding)
                     (dft "children" aggregated_encoding StringMap.empty)
                     (req "lod" lod_encoding))))))
 
