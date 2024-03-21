@@ -322,7 +322,9 @@ let change_delegate =
   --> wait_delegate_parameters_activation --> stake "staker" Half
   --> snapshot_balances "after_stake" ["staker"]
   (* Changing delegates. This also unstakes all staked funds. *)
-  --> set_delegate "staker" (Some "delegate2")
+  --> (Tag "new delegate is external"
+       --> set_delegate "staker" (Some "delegate2")
+      |+ Tag "new delegate is self" --> set_delegate "staker" (Some "staker"))
   (* Can't stake: "A contract tries to stake to its delegate while
      having unstake requests to a previous delegate that cannot be
      finalized yet. Try again in a later cycle (no more than
