@@ -161,7 +161,7 @@ let init (cctxt : #Client_context.full) ~data_dir ?last_whitelist_update mode
       ~event:Event.kernel_debug
       ~log_kernel_debug_file:
         (Option.value configuration.log_kernel_debug_file ~default:"kernel.log")
-      ~logs_dir:data_dir
+      ~logs_dir:(Configuration.default_kernel_logs_dir data_dir)
   in
   let global_block_watcher = Lwt_watcher.create_input () in
   let private_info =

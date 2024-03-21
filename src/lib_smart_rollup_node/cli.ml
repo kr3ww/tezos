@@ -389,7 +389,8 @@ let log_kernel_debug_file_arg =
   Tezos_clic.arg
     ~long:"log-kernel-debug-file"
     ~placeholder:"file"
-    ~doc:""
+    ~doc:
+      "File where kernel logs are written, relative to <data-dir>/kernel_logs"
     string_parameter
 
 let no_degraded_arg : (bool, Client_context.full) Tezos_clic.arg =

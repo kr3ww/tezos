@@ -114,6 +114,8 @@ let default_storage_dir data_dir = Filename.concat data_dir storage_dir
 
 let default_context_dir data_dir = Filename.concat data_dir context_dir
 
+let default_kernel_logs_dir data_dir = Filename.concat data_dir "kernel_logs"
+
 let config_filename ~data_dir = Filename.concat data_dir "config.json"
 
 let default_rpc_addr = "127.0.0.1"

@@ -143,6 +143,10 @@ val default_storage_dir : string -> string
     for persisting the context given a [data_dir]. *)
 val default_context_dir : string -> string
 
+(** [default_kernel_logs_dir] returns the default value of the directory
+    where kernel debug log files are written. *)
+val default_kernel_logs_dir : string -> string
+
 (** [default_rpc_addr] is the default value for [rpc_addr]. *)
 val default_rpc_addr : string
 
