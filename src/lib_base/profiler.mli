@@ -53,9 +53,23 @@ type span = Span of time
 
 val zero_time : span
 
+val initial_time : time
+
 val ( -* ) : time -> time -> time
 
 val ( +* ) : time -> time -> time
+
+val ( <* ) : time -> float -> bool
+
+val ( -** ) : time -> span -> time
+
+val ( +** ) : time -> span -> time
+
+val ( <** ) : span -> float -> bool
+
+val ( -*** ) : span -> span -> span
+
+val ( +*** ) : span -> span -> span
 
 (** The level of detail of report sections. The driver can choose to
     use this information to skip or aggregate sections below a given
@@ -67,9 +81,10 @@ type lod = Terse | Detailed | Verbose
 (** An aggregate node registers multiple calls to a section and sum
     their occurences and time. It also recursively aggregate its
     sub-aggregation nodes. *)
+type node_data = {count : int; agg_dur : span; start : time; finish : time}
+
 type aggregated_node = {
-  count : int;
-  total : span;
+  data : node_data list;
   children : aggregated_node StringMap.t;
   node_lod : lod;
 }
