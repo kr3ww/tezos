@@ -77,8 +77,8 @@ type t = {
   prefetch_blocks : int option;
   l1_rpc_timeout : float;
   loop_retry_delay : float;
-  index_buffer_size : int option;
-  irmin_cache_size : int option;
+  index_buffer_size : int;
+  irmin_cache_size : int;
   log_kernel_debug : bool;
   log_kernel_debug_file : string option;
   no_degraded : bool;
@@ -221,6 +221,10 @@ let max_injector_retention_period =
 let default_l1_blocks_cache_size = 64
 
 let default_l2_blocks_cache_size = 64
+
+let default_index_buffer_size = 10_000
+
+let default_irmin_cache_size = 300_000
 
 let default_l1_rpc_timeout = 60. (* seconds *)
 
@@ -624,8 +628,8 @@ let encoding default_display : t Data_encoding.t =
                 "loop_retry_delay"
                 Data_encoding.float
                 default_loop_retry_delay)
-             (opt "index_buffer_size" int31)
-             (opt "irmin_cache_size" int31)
+             (dft "index_buffer_size" int31 default_index_buffer_size)
+             (dft "irmin_cache_size" int31 default_irmin_cache_size)
              (dft "log-kernel-debug" Data_encoding.bool false)
              (opt "log-kernel-debug-file" Data_encoding.string)
              (dft "no-degraded" Data_encoding.bool false)
@@ -675,10 +679,6 @@ let purpose_matches_mode (type k) mode (purpose : k Purpose.t) =
   List.mem ~equal:Stdlib.( = ) (Purpose.Purpose purpose) (purposes_of_mode mode)
 
 let refutation_player_buffer_levels = 5
-
-let default_index_buffer_size = 10_000
-
-let default_irmin_cache_size = 300_000
 
 let loser_warning_message config =
   if config.loser_mode <> Loser_mode.no_failures then
@@ -795,8 +795,10 @@ module Cli = struct
       prefetch_blocks = None;
       l1_rpc_timeout = default_l1_rpc_timeout;
       loop_retry_delay = default_loop_retry_delay;
-      index_buffer_size;
-      irmin_cache_size;
+      index_buffer_size =
+        Option.value ~default:default_index_buffer_size index_buffer_size;
+      irmin_cache_size =
+        Option.value ~default:default_irmin_cache_size irmin_cache_size;
       log_kernel_debug;
       log_kernel_debug_file;
       no_degraded;
@@ -885,9 +887,11 @@ module Cli = struct
         apply_unsafe_patches;
         metrics_addr = Option.either metrics_addr configuration.metrics_addr;
         index_buffer_size =
-          Option.either index_buffer_size configuration.index_buffer_size;
+          Option.value
+            index_buffer_size
+            ~default:configuration.index_buffer_size;
         irmin_cache_size =
-          Option.either irmin_cache_size configuration.irmin_cache_size;
+          Option.value irmin_cache_size ~default:configuration.irmin_cache_size;
         log_kernel_debug = log_kernel_debug || configuration.log_kernel_debug;
         log_kernel_debug_file =
           Option.either

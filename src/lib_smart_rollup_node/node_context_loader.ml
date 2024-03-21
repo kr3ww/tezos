@@ -83,13 +83,14 @@ let create_sync_info () =
     sync_level_input = Lwt_watcher.create_input ();
   }
 
-let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
-    ~index_buffer_size ?last_whitelist_update mode l1_ctxt genesis_info ~lcc
-    ~lpc kind current_protocol
+let init (cctxt : #Client_context.full) ~data_dir ?last_whitelist_update mode
+    l1_ctxt genesis_info ~lcc ~lpc kind current_protocol
     Configuration.(
       {
         sc_rollup_address = rollup_address;
         l2_blocks_cache_size;
+        irmin_cache_size;
+        index_buffer_size;
         dal_node_endpoint;
         _;
       } as configuration) =
@@ -271,8 +272,8 @@ module For_snapshots = struct
           injector = Configuration.default_injector;
           l1_blocks_cache_size;
           l2_blocks_cache_size;
-          index_buffer_size = Some index_buffer_size;
-          irmin_cache_size = Some irmin_cache_size;
+          index_buffer_size;
+          irmin_cache_size;
           prefetch_blocks = None;
           log_kernel_debug = false;
           log_kernel_debug_file = None;
@@ -381,8 +382,8 @@ module Internal_for_tests = struct
           injector = Configuration.default_injector;
           l1_blocks_cache_size;
           l2_blocks_cache_size;
-          index_buffer_size = Some index_buffer_size;
-          irmin_cache_size = Some irmin_cache_size;
+          index_buffer_size;
+          irmin_cache_size;
           prefetch_blocks = None;
           l1_rpc_timeout;
           loop_retry_delay = 10.;

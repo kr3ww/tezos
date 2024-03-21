@@ -112,8 +112,8 @@ type t = {
   loop_retry_delay : float;
       (** Delay in seconds to retry the main loop and the refutation loop after
           an error. *)
-  index_buffer_size : int option;
-  irmin_cache_size : int option;
+  index_buffer_size : int;
+  irmin_cache_size : int;
   log_kernel_debug : bool;
   log_kernel_debug_file : string option;
   no_degraded : bool;
