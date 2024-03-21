@@ -9,7 +9,10 @@ use tezos_smart_rollup_host::{
     runtime::{Runtime, RuntimeError},
 };
 
-use crate::{error::TpkeError, TpkeCommittee, TpkeDecryptionShares};
+use crate::{
+    error::TpkeFatalError,
+    TpkeCommittee, TpkeDecryptionShares,
+};
 
 /// Base path for pre-combined keys for the current blueprint:
 /// `/tpke/pre_combined_keys/<bundle_hash>`
@@ -22,6 +25,8 @@ pub const DECRYPTION_SHARES_PATH: RefPath =
 /// Path for the TPKE committee info for the given epoch
 /// `/tpke/committee/<epoch>`
 pub const COMMITTEE_PATH: RefPath = RefPath::assert_from(b"/tpke/committee");
+/// Path for the latest payload hash
+pub const PAYLOAD_HASH_PATH: RefPath = RefPath::assert_from(b"/tpke/payload_hash");
 
 /// Get the path corresponding to an index of H256
 pub fn path_from_h256(hash: &H256) -> Result<OwnedPath, PathError> {
@@ -32,7 +37,7 @@ pub fn path_from_h256(hash: &H256) -> Result<OwnedPath, PathError> {
 pub fn load_decryption_shares(
     host: &impl Runtime,
     bundle_hash: &H256,
-) -> Result<TpkeDecryptionShares, TpkeError> {
+) -> Result<Option<TpkeDecryptionShares>, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
         const SHARES: &str = include_str!("./mock_data/decryption_shares");
         log!(host, Info, "[BENCHMARK] Using mocked decryption shares");
@@ -41,8 +46,8 @@ pub fn load_decryption_shares(
 
     let path = concat(&DECRYPTION_SHARES_PATH, &path_from_h256(bundle_hash)?)?;
     match host.store_read_all(&path) {
-        Ok(bytes) => rlp::decode(&bytes[..]).map_err(TpkeError::DecryptionSharesDecode),
-        Err(RuntimeError::PathNotFound) => Err(TpkeError::NoSymKeyShares(*bundle_hash)),
+        Ok(bytes) => Ok(rlp::decode(&bytes[..]).ok()),
+        Err(RuntimeError::PathNotFound) => Ok(None),
         Err(err) => Err(err.into()),
     }
 }
@@ -51,7 +56,7 @@ pub fn save_decryption_shares(
     host: &mut impl Runtime,
     bundle_hash: &H256,
     shares: TpkeDecryptionShares,
-) -> Result<(), TpkeError> {
+) -> Result<(), TpkeFatalError> {
     let path = concat(&DECRYPTION_SHARES_PATH, &path_from_h256(bundle_hash)?)?;
     let data = rlp::encode(&shares);
     host.store_write_all(&path, &data).map_err(Into::into)
@@ -61,23 +66,30 @@ pub fn save_decryption_shares(
 pub fn load_pre_combined_key(
     host: &impl Runtime,
     bundle_hash: &H256,
-) -> Result<Vec<u8>, TpkeError> {
+) -> Result<Option<Vec<u8>>, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
         const PCK: &str = include_str!("./mock_data/pre_combined_key");
         log!(host, Info, "[BENCHMARK] Using mocked pre-combined key");
-        return Ok(hex::decode(PCK).unwrap());
+        return Ok(Some(hex::decode(PCK).unwrap()));
     }
 
     let path = concat(&PRE_COMBINED_KEYS_PATH, &path_from_h256(bundle_hash)?)?;
     match host.store_read_all(&path) {
         Ok(bytes) => {
             if bytes.len() != 32 {
-                Err(TpkeError::InvalidPreCombinedKeyLen(bytes.len()))
+                log!(
+                    host,
+                    Info,
+                    "Invalid precombined key length: {} (bundle {})",
+                    bytes.len(),
+                    bundle_hash
+                );
+                Ok(None)
             } else {
-                Ok(bytes)
+                Ok(Some(bytes))
             }
         }
-        Err(RuntimeError::PathNotFound) => Err(TpkeError::NoPreCombinedKey(*bundle_hash)),
+        Err(RuntimeError::PathNotFound) => Ok(None),
         Err(err) => Err(err.into()),
     }
 }
@@ -86,7 +98,7 @@ pub fn save_pre_combined_key(
     host: &mut impl Runtime,
     bundle_hash: &H256,
     key: &[u8],
-) -> Result<(), TpkeError> {
+) -> Result<(), TpkeFatalError> {
     let path = concat(&PRE_COMBINED_KEYS_PATH, &path_from_h256(bundle_hash)?)?;
     host.store_write_all(&path, key).map_err(Into::into)
 }
@@ -100,7 +112,7 @@ pub fn path_from_u32(index: u32) -> Result<OwnedPath, PathError> {
 pub fn load_committee(
     host: &impl Runtime,
     epoch: u32,
-) -> Result<TpkeCommittee, TpkeError> {
+) -> Result<TpkeCommittee, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
         const COMMITTEE: &str = include_str!("./mock_data/committee");
         log!(host, Info, "[BENCHMARK] Using mocked committee");
@@ -109,8 +121,26 @@ pub fn load_committee(
 
     let path = concat(&COMMITTEE_PATH, &path_from_u32(epoch)?)?;
     match host.store_read_all(&path) {
-        Ok(bytes) => rlp::decode(&bytes[..]).map_err(TpkeError::CommitteeDecode),
-        Err(RuntimeError::PathNotFound) => Err(TpkeError::CommitteeNotInitialized(epoch)),
+        Ok(bytes) => rlp::decode(&bytes[..]).map_err(TpkeFatalError::CommitteeDecode),
+        Err(RuntimeError::PathNotFound) => {
+            Err(TpkeFatalError::CommitteeNotInitialized(epoch))
+        }
         Err(err) => Err(err.into()),
     }
+}
+
+pub fn load_payload_hash(host: &impl Runtime) -> Result<H256, TpkeFatalError> {
+    match host.store_read_all(&PAYLOAD_HASH_PATH) {
+        Ok(bytes) => Ok(H256::from_slice(&bytes)),
+        Err(RuntimeError::PathNotFound) => Ok(H256::zero()),
+        Err(err) => Err(err.into()),
+    }
+}
+
+pub fn save_payload_hash(
+    host: &mut impl Runtime,
+    payload_hash: H256,
+) -> Result<(), TpkeFatalError> {
+    host.store_write_all(&PAYLOAD_HASH_PATH, payload_hash.as_bytes())
+        .map_err(Into::into)
 }

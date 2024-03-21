@@ -5,12 +5,9 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::str::FromStr;
-
 use crate::apply::{apply_transaction, ExecutionInfo, ExecutionResult};
 use crate::blueprint_storage::{drop_head_blueprint, read_next_blueprint};
 use crate::error::Error;
-use crate::inbox::{Transaction, TransactionContent};
 use crate::indexable_storage::IndexableStorage;
 use crate::safe_storage::KernelRuntime;
 use crate::storage;
@@ -24,14 +21,12 @@ use block_in_progress::BlockInProgress;
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
 use evm_execution::precompiles::precompile_set;
 use evm_execution::precompiles::PrecompileBTreeMap;
-use primitive_types::{H160, H256, U256};
+use primitive_types::{H256, U256};
+use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::block::BlockFees;
-use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_host::runtime::Runtime;
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
-
-use tezos_ethereum::block::BlockConstants;
 
 /// Struct used to allow the compiler to check that the tick counter value is
 /// correctly moved and updated. Copy and Clone should NOT be derived.

@@ -2,28 +2,22 @@ use std::ops::{Add, Mul, Sub};
 
 use blsttc::{group::ff::Field, Fr, G1Affine, G1Projective};
 use chacha20::{
-    cipher::{NewCipher, StreamCipher},
+    cipher::{errors::LoopError, NewCipher, StreamCipher},
     ChaCha20, Key, Nonce,
 };
 use primitive_types::H256;
 use sha3::{Digest, Keccak256};
 
-use crate::error::TpkeError;
+const CHACHA_STATIC_NONCE: &[u8; 12] = b"etherlinkftw";
 
 /// Encrypt or decrypt raw input using ChaCha20 stream cipher
-pub(crate) fn chacha20_apply(
-    input: &[u8],
-    key: &[u8],
-    nonce: &[u8],
-) -> Result<Vec<u8>, TpkeError> {
+pub(crate) fn chacha20_apply(input: &[u8], key: &[u8]) -> Result<Vec<u8>, LoopError> {
     // 12 bytes nonce
-    let nonce = Nonce::from_slice(nonce);
+    let nonce = Nonce::from_slice(CHACHA_STATIC_NONCE);
     // Key is expected to be 32 bytes
     let mut cipher = ChaCha20::new(Key::from_slice(key), nonce);
     let mut output = input.to_vec();
-    cipher
-        .try_apply_keystream(&mut output)
-        .map_err(TpkeError::BundledTransactionDecrypt)?;
+    cipher.try_apply_keystream(&mut output)?;
     Ok(output)
 }
 
@@ -66,10 +60,10 @@ pub fn lagrange_coefficient(indices: &[u8], j: u8) -> Fr {
 
 /// Get threshold decryption result using decryption shares
 /// and encrypted payload.
-pub(crate) fn combine_decryption_shares_unchecked(
+pub(crate) fn combine_decryption_shares_unverified(
     dsh: &[(u8, G1Affine)],
     v: &[u8],
-) -> Result<Vec<u8>, TpkeError> {
+) -> Vec<u8> {
     let mut indices: Vec<u8> = dsh.iter().map(|(i, _)| *i).collect();
     indices.sort_unstable();
 
@@ -84,5 +78,10 @@ pub(crate) fn combine_decryption_shares_unchecked(
         *r_i ^= v[i];
     }
 
-    Ok(ret)
+    ret
+}
+
+pub fn g1_parse_compressed(data: &[u8]) -> Option<G1Affine> {
+    let bytes = data.try_into().ok()?;
+    G1Affine::from_compressed(&bytes).into()
 }

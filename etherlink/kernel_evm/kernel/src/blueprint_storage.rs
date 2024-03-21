@@ -12,10 +12,12 @@ use crate::storage::{
 use crate::{delayed_inbox, DelayedInbox};
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
+use sha3::{Digest, Keccak256};
 use tezos_ethereum::rlp_helpers;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError};
+use threshold_encryption::store::{load_committee, load_payload_hash};
 
 const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/blueprints");
 
@@ -211,6 +213,7 @@ pub fn store_immediate_blueprint<Host: Runtime>(
 pub enum BlueprintValidity {
     Valid(Blueprint),
     InvalidParentHash,
+    InvalidTpkeHeader,
     DecoderError(DecoderError),
     DelayedHashMissing(delayed_inbox::Hash),
 }
@@ -260,18 +263,43 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     delayed_inbox: &mut DelayedInbox,
 ) -> anyhow::Result<BlueprintValidity> {
     // Decode
-    match rlp::decode(bytes) {
+    match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
         Err(e) => Ok(BlueprintValidity::DecoderError(e)),
         Ok(blueprint_with_hashes) => {
-            // TODO: Validate quorum certificate here
-
             // Validate parent hash
             if !valid_parent_hash(host, &blueprint_with_hashes) {
-                Ok(BlueprintValidity::InvalidParentHash)
-            } else {
-                // Fetch delayed transactions
-                fetch_delayed_txs(host, blueprint_with_hashes, delayed_inbox)
+                return Ok(BlueprintValidity::InvalidParentHash);
             }
+
+            let committee = load_committee(host, 0)?;
+            let prev_payload_hash = load_payload_hash(host)?;
+
+            let mut hasher = Keccak256::new();
+            hasher.update(prev_payload_hash);
+
+            for tx in blueprint_with_hashes.blueprint.transactions.iter() {
+                hasher.update(tx.tx_hash);
+            }
+
+            let payload_hash = H256::from_slice(hasher.finalize().as_slice());
+
+            // Validate TPKE header
+            if !blueprint_with_hashes.tpke_header.verify(
+                host,
+                &payload_hash,
+                &committee.public_keys(),
+                committee.attestation_quorum.into(),
+            )? {
+                return Ok(BlueprintValidity::InvalidTpkeHeader);
+            }
+
+            // Store TPKE header
+            blueprint_with_hashes
+                .tpke_header
+                .commit(host, payload_hash)?;
+
+            // Fetch delayed transactions and prepend them to the blueprint
+            fetch_delayed_txs(host, blueprint_with_hashes, delayed_inbox)
         }
     }
 }
@@ -406,6 +434,7 @@ mod tests {
                 delayed_hashes: vec![dummy_tx_hash],
                 parent_hash: dummy_parent_hash,
                 blueprint: empty_blueprint.clone(),
+                tpke_header: Default::default(),
             };
         let blueprint_with_hashes_bytes =
             rlp::Encodable::rlp_bytes(&blueprint_with_invalid_hash);
@@ -467,6 +496,7 @@ mod tests {
                 delayed_hashes: vec![],
                 parent_hash: H256::zero(),
                 blueprint: empty_blueprint,
+                tpke_header: Default::default(),
             };
         let blueprint_with_hashes_bytes =
             rlp::Encodable::rlp_bytes(&blueprint_with_invalid_parent_hash);

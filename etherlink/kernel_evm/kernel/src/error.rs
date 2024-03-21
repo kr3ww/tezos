@@ -16,6 +16,7 @@ use tezos_smart_rollup_encoding::michelson::ticket::TicketError;
 use tezos_smart_rollup_host::path::PathError;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use thiserror::Error;
+use threshold_encryption::error::TpkeFatalError;
 
 #[derive(Error, Debug)]
 pub enum TransferError {
@@ -99,6 +100,8 @@ pub enum Error {
     Reboot,
     #[error(transparent)]
     Encoding(EncodingError),
+    #[error("Failed to decrypt bundle: {0}")]
+    Unbundle(#[from] TpkeFatalError),
 }
 
 impl From<PathError> for StorageError {

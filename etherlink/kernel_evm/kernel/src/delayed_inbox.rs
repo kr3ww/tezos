@@ -15,7 +15,6 @@ use tezos_ethereum::{
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::{path::RefPath, runtime::Runtime};
-use threshold_encryption::TpkeBundle;
 
 pub struct DelayedInbox(LinkedList<Hash, DelayedInboxItem>);
 
@@ -30,9 +29,6 @@ pub const DELAYED_TRANSACTION_TAG: u8 = 0x01;
 
 // Tag that indicates the delayed transaction is a deposit.
 pub const DELAYED_DEPOSIT_TAG: u8 = 0x02;
-
-// Tag that indicates the delayed transaction is an encrypted bundle.
-pub const DELAYED_BUNDLE_TAG: u8 = 0x03;
 
 /// Hash of a transaction
 ///
@@ -68,7 +64,6 @@ impl AsRef<[u8]> for Hash {
 pub enum DelayedTransaction {
     Ethereum(EthereumTransactionCommon),
     Deposit(Deposit),
-    Bundle(TpkeBundle),
 }
 
 impl Encodable for DelayedTransaction {
@@ -82,10 +77,6 @@ impl Encodable for DelayedTransaction {
             DelayedTransaction::Deposit(delayed_deposit) => {
                 stream.append(&DELAYED_DEPOSIT_TAG);
                 stream.append(delayed_deposit);
-            }
-            DelayedTransaction::Bundle(delayed_bundle) => {
-                stream.append(&DELAYED_BUNDLE_TAG);
-                stream.append(delayed_bundle);
             }
         }
     }
@@ -178,7 +169,15 @@ impl DelayedInbox {
         let transaction = match content {
             TransactionContent::Ethereum(tx) => DelayedTransaction::Ethereum(tx),
             TransactionContent::Deposit(deposit) => DelayedTransaction::Deposit(deposit),
-            TransactionContent::Bundle(bundle) => DelayedTransaction::Bundle(bundle),
+            TransactionContent::Bundle(_) => {
+                log!(
+                    host,
+                    Info,
+                    "Discarding tx {} as it's encrypted one and should not be put in the delayed inbox",
+                    hex::encode(tx_hash)
+                );
+                return Ok(());
+            }
         };
         let item = DelayedInboxItem {
             transaction,
@@ -207,10 +206,6 @@ impl DelayedInbox {
             DelayedTransaction::Deposit(deposit) => Transaction {
                 tx_hash: tx_hash.0,
                 content: TransactionContent::Deposit(deposit),
-            },
-            DelayedTransaction::Bundle(bundle) => Transaction {
-                tx_hash: tx_hash.0,
-                content: TransactionContent::Bundle(bundle),
             },
         }
     }

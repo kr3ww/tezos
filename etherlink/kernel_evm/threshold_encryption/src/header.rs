@@ -25,18 +25,20 @@ use rlp::{DecoderError, RlpDecodable, RlpEncodable};
 use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::{hash::Signature, PublicKeySignatureVerifier};
 use tezos_ethereum::rlp_helpers;
+use tezos_evm_logging::log;
+use tezos_evm_logging::Level::Info;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::runtime::Runtime;
 
 use crate::{
-    error::TpkeError,
-    store::{save_decryption_shares, save_pre_combined_key},
+    error::TpkeFatalError,
+    store::{save_decryption_shares, save_payload_hash, save_pre_combined_key},
     TpkeDecryptionShares,
 };
 
 /// TPKE header is part of the extended blueprint that is
 /// submitted to the inbox by the sequencer.
-#[derive(Debug, RlpEncodable, RlpDecodable)]
+#[derive(Debug, Clone, Default, RlpEncodable, RlpDecodable)]
 pub struct TpkeHeader {
     /// Aggregated and validated (!) responses from key holders.
     pub attestations: Vec<TpkeAttestation>,
@@ -44,9 +46,12 @@ pub struct TpkeHeader {
     /// for every encrypted bundle found in the blueprint.
     /// Expected 32-bytes ChaCha keys.
     pub pre_combined_keys: BundleAddressedMap,
+    // TODO: do we want to have previous payload hash / transaction root
+    // here as well? It's not necessary for verification, but would
+    // help to identify actual problem.
 }
 
-#[derive(Debug, RlpEncodable, RlpDecodable)]
+#[derive(Debug, Clone, RlpEncodable, RlpDecodable)]
 pub struct TpkeAttestation {
     /// Key holder ID (index as per DKG setup).
     pub key_holder_id: u8,
@@ -61,7 +66,7 @@ pub struct TpkeAttestation {
     pub signature: Vec<u8>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Default)]
 pub struct BundleAddressedMap(pub BTreeMap<H256, Vec<u8>>);
 
 impl rlp::Encodable for BundleAddressedMap {
@@ -113,9 +118,10 @@ impl TpkeAttestation {
     /// payload hash.
     pub fn verify(
         &self,
-        payload_hash: &[u8],
+        host: &impl Runtime,
+        payload_hash: &H256,
         public_key: &PublicKey,
-    ) -> Result<(), TpkeError> {
+    ) -> bool {
         let mut hasher = Keccak256::new();
         hasher.update(payload_hash);
 
@@ -125,22 +131,38 @@ impl TpkeAttestation {
         }
 
         let msg = hasher.finalize();
-        let sig = Signature::try_from(self.signature.as_slice())
-            .map_err(|_| TpkeError::InvalidKeyHolderSignature(self.key_holder_id))?;
+        let sig = match Signature::try_from(self.signature.as_slice()) {
+            Ok(sig) => sig,
+            Err(err) => {
+                log!(
+                    host,
+                    Info,
+                    "Invalid attestation signature (key holder #{}): {}",
+                    self.key_holder_id,
+                    err
+                );
+                return false;
+            }
+        };
 
-        if !public_key
-            .verify_signature(&sig, &msg)
-            .map_err(TpkeError::InvalidSignature)?
-        {
-            return Err(TpkeError::InvalidKeyHolderSignature(self.key_holder_id));
+        match public_key.verify_signature(&sig, &msg) {
+            Ok(res) => res,
+            Err(err) => {
+                log!(
+                    host,
+                    Info,
+                    "Failed to verify attestation signature (key holder #{}): {}",
+                    self.key_holder_id,
+                    err
+                );
+                false
+            }
         }
-
-        Ok(())
     }
 }
 
 impl TpkeHeader {
-    /// Verify TPKE header given the blueprint payload hash,
+    /// Verify TPKE heTpkeFatalError the blueprint payload hash,
     /// sequencer public key and TE committee.
     ///
     /// Expected payload hash is SHA256 instance, consequently applied
@@ -148,30 +170,56 @@ impl TpkeHeader {
     /// payload hash.
     pub fn verify(
         &self,
-        payload_hash: &[u8],
+        host: &impl Runtime,
+        payload_hash: &H256,
         public_keys: &[PublicKey],
         quorum: usize,
-    ) -> Result<(), TpkeError> {
+    ) -> Result<bool, TpkeFatalError> {
         if self.attestations.len() < quorum {
-            return Err(TpkeError::QuorumNotMet(self.attestations.len()));
+            log!(
+                host,
+                Info,
+                "Quorum not met: {} attestations",
+                self.attestations.len()
+            );
+            return Ok(false);
         }
 
         for attestation in self.attestations.iter() {
-            let public_key = public_keys
-                .get(attestation.key_holder_id as usize)
-                .ok_or_else(|| {
-                    TpkeError::KeyHolderIndexOutOfBounds(attestation.key_holder_id)
-                })?;
-            attestation.verify(payload_hash, public_key)?;
+            let public_key = match public_keys.get(attestation.key_holder_id as usize) {
+                Some(pk) => pk,
+                None => {
+                    log!(
+                        host,
+                        Info,
+                        "Invalid key holder ID: {}",
+                        attestation.key_holder_id
+                    );
+                    return Ok(false);
+                }
+            };
+            if !attestation.verify(host, payload_hash, public_key) {
+                log!(
+                    host,
+                    Info,
+                    "Invalid signature (key holder #{})",
+                    attestation.key_holder_id
+                );
+                return Ok(false);
+            }
         }
 
-        Ok(())
+        Ok(true)
     }
 
-    /// Write decryption shares and pre-combined keys to the TPKE store.
+    /// Write decryption shares, pre-combined keys, and new payload hash to the TPKE store.
     ///
     /// Once the respective blueprint is applied, the data can be overwritten.
-    pub fn store(&self, host: &mut impl Runtime) -> Result<(), TpkeError> {
+    pub fn commit(
+        &self,
+        host: &mut impl Runtime,
+        payload_hash: H256,
+    ) -> Result<(), TpkeFatalError> {
         let mut decryption_shares: HashMap<&H256, TpkeDecryptionShares> = HashMap::new();
 
         for attestation in self.attestations.iter() {
@@ -198,6 +246,6 @@ impl TpkeHeader {
             save_pre_combined_key(host, bundle_hash, key)?;
         }
 
-        Ok(())
+        save_payload_hash(host, payload_hash)
     }
 }

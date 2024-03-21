@@ -13,7 +13,7 @@ use evm_execution::account_storage::{
 use evm_execution::handler::{ExecutionOutcome, ExtendedExitReason};
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::run_transaction;
-use primitive_types::{H160, U256};
+use primitive_types::{H160, H256, U256};
 use tezos_data_encoding::enc::BinWriter;
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::{TransactionHash, TransactionType};
@@ -416,17 +416,24 @@ fn apply_bundle<Host: Runtime>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
     bundle: &TpkeBundle,
+    bundle_hash: H256,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
-    // match unbundle(host, evm_account_storage, bundle) {
-    //     Ok(tx) => Ok(ExecutionResult::Yielded(TransactionResult {
-    //         caller: (),
-    //         execution_outcome: (),
-    //         gas_used: (),
-    //         estimated_ticks_used: ()
-    //     })),
-    //     Err(err) => Err(Err)
-    // }
-    todo!()
+    let result = unbundle(host, evm_account_storage, bundle, bundle_hash)?;
+    let outer_tx_result = TransactionResult {
+        caller: result.caller,
+        execution_outcome: Some(result.settlement_outcome),
+        gas_used: result.gas_used,
+        estimated_ticks_used: result.estimated_ticks_used,
+    };
+    if let Some((tx_hash, content)) = result.transaction {
+        let inner_tx = Transaction {
+            tx_hash,
+            content: TransactionContent::Ethereum(content),
+        };
+        Ok(ExecutionResult::ValidInner(outer_tx_result, inner_tx))
+    } else {
+        Ok(ExecutionResult::Valid(outer_tx_result))
+    }
 }
 
 fn post_withdrawals<Host: Runtime>(
@@ -595,9 +602,12 @@ pub fn apply_transaction<Host: Runtime>(
         TransactionContent::Deposit(deposit) => {
             apply_deposit(host, evm_account_storage, deposit)?
         }
-        TransactionContent::Bundle(bundle) => {
-            apply_bundle(host, evm_account_storage, bundle)?
-        }
+        TransactionContent::Bundle(bundle) => apply_bundle(
+            host,
+            evm_account_storage,
+            bundle,
+            H256(transaction.tx_hash.clone()),
+        )?,
     };
 
     match apply_result {

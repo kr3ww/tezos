@@ -10,6 +10,7 @@ use tezos_ethereum::rlp_helpers::{
     self, append_timestamp, append_u16_le, append_u256_le, decode_field_u16_le,
     decode_field_u256_le, decode_timestamp,
 };
+use threshold_encryption::header::TpkeHeader;
 
 use crate::{blueprint::Blueprint, delayed_inbox::Hash};
 
@@ -18,6 +19,7 @@ pub struct BlueprintWithDelayedHashes {
     pub parent_hash: H256,
     pub delayed_hashes: Vec<Hash>,
     pub blueprint: Blueprint,
+    pub tpke_header: TpkeHeader,
 }
 
 impl Encodable for BlueprintWithDelayedHashes {
@@ -30,12 +32,14 @@ impl Encodable for BlueprintWithDelayedHashes {
                     transactions,
                     timestamp,
                 },
+            tpke_header,
         } = self;
         stream.begin_list(4);
         rlp_helpers::append_h256(stream, *parent_hash);
         stream.append_list(delayed_hashes);
         stream.append_list(transactions);
         append_timestamp(stream, *timestamp);
+        tpke_header.rlp_append(stream);
     }
 }
 
@@ -56,6 +60,7 @@ impl Decodable for BlueprintWithDelayedHashes {
         let transactions =
             rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
         let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
+        let tpke_header = TpkeHeader::decode(&rlp_helpers::next(&mut it)?)?;
 
         Ok(Self {
             delayed_hashes,
@@ -64,6 +69,7 @@ impl Decodable for BlueprintWithDelayedHashes {
                 transactions,
                 timestamp,
             },
+            tpke_header,
         })
     }
 }
