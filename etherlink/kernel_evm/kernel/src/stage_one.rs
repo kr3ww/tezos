@@ -127,9 +127,13 @@ pub fn fetch<Host: Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use primitive_types::U256;
+    use std::str::FromStr;
+
+    use primitive_types::{H160, U256};
+    use rlp::Encodable;
     use tezos_crypto_rs::hash::HashTrait;
     use tezos_data_encoding::types::Bytes;
+    use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_smart_rollup::{
         michelson::{
             ticket::FA2_1Ticket, MichelsonBytes, MichelsonOption, MichelsonOr,
@@ -141,13 +145,16 @@ mod tests {
     use tezos_smart_rollup_mock::{MockHost, TransferMetadata};
 
     use crate::{
-        blueprint_storage::read_next_blueprint, parsing::RollupType,
+        blueprint_storage::read_next_blueprint,
+        delayed_inbox::Hash,
+        inbox::{Deposit, Transaction},
+        parsing::RollupType,
         storage::store_current_block_number,
     };
 
     use super::*;
 
-    fn dummy_sequencer_config() -> Configuration {
+    fn dummy_sequencer_config(evm_node: bool) -> Configuration {
         let mut host = MockHost::default();
         let delayed_inbox =
             DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
@@ -171,7 +178,7 @@ mod tests {
                 delayed_bridge,
                 delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
-                evm_node: false,
+                evm_node,
             },
         }
     }
@@ -281,7 +288,7 @@ mod tests {
     fn test_sequencer_reject_proxy_transactions() {
         let mut host = MockHost::default();
         host.add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
-        let mut conf = dummy_sequencer_config();
+        let mut conf = dummy_sequencer_config(false);
         fetch(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         if read_next_blueprint(&mut host, &mut conf)
@@ -298,7 +305,7 @@ mod tests {
         host.add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
         host.add_external(Bytes::from(hex::decode(DUMMY_CHUNK1).unwrap()));
         host.add_external(Bytes::from(hex::decode(DUMMY_CHUNK2).unwrap()));
-        let mut conf = dummy_sequencer_config();
+        let mut conf = dummy_sequencer_config(false);
         fetch(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         if read_next_blueprint(&mut host, &mut conf)
@@ -315,7 +322,7 @@ mod tests {
         host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
-        let mut conf = dummy_sequencer_config();
+        let mut conf = dummy_sequencer_config(false);
         fetch(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         // The dummy chunk in the inbox is registered at block 10
@@ -334,7 +341,7 @@ mod tests {
         host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_UNPARSABLE).unwrap(),
         ));
-        let mut conf = dummy_sequencer_config();
+        let mut conf = dummy_sequencer_config(false);
         fetch(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         if read_next_blueprint(&mut host, &mut conf)
@@ -351,7 +358,7 @@ mod tests {
         host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
-        let mut conf = dummy_sequencer_config();
+        let mut conf = dummy_sequencer_config(false);
 
         match read_proxy_inbox(&mut host, DEFAULT_SR_ADDRESS, &conf.tezos_contracts)
             .unwrap()
@@ -377,7 +384,7 @@ mod tests {
     #[test]
     fn test_parsing_delayed_inbox() {
         let mut host = MockHost::default();
-        let mut conf = dummy_sequencer_config();
+        let mut conf = dummy_sequencer_config(false);
         let metadata = TransferMetadata::new(
             delayed_bridge(&conf),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -400,7 +407,7 @@ mod tests {
     #[test]
     fn test_parsing_l1_contract_inbox() {
         let mut host = MockHost::default();
-        let mut conf = dummy_sequencer_config();
+        let mut conf = dummy_sequencer_config(false);
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -498,7 +505,7 @@ mod tests {
     #[test]
     fn test_deposit_in_sequencer_mode() {
         let mut host = MockHost::default();
-        let mut conf = dummy_sequencer_config();
+        let mut conf = dummy_sequencer_config(false);
         let metadata = TransferMetadata::new(
             conf.tezos_contracts.ticketer.clone().unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -519,5 +526,120 @@ mod tests {
         if delayed_inbox_is_empty(&conf, &mut host) {
             panic!("The delayed inbox shouldn't be empty")
         }
+    }
+
+    fn evm_node_delayed_input(
+        smart_rollup_address: [u8; 20],
+        transaction: &Transaction,
+    ) -> Vec<u8> {
+        let mut bytes = vec![];
+        bytes.push(0);
+        bytes.extend_from_slice(&smart_rollup_address[..]);
+        bytes.push(crate::parsing::EVM_NODE_DELAYED_INPUT_TAG);
+        bytes.extend_from_slice(&transaction.rlp_bytes());
+        bytes
+    }
+
+    fn parse_delayed_input_in_evm_node_mode(
+        evm_node: bool,
+        expected_some_deposit: bool,
+        expected_some_transaction: bool,
+        expected_some_delayed_transaction: bool,
+    ) {
+        let mut host = MockHost::default();
+        let mut conf = dummy_sequencer_config(evm_node);
+
+        let deposit = Transaction {
+            tx_hash: [0; 32],
+            content: crate::inbox::TransactionContent::Deposit(Deposit {
+                amount: 12.into(),
+                receiver: H160::from_str("f0affc80a5f69f4a9a3ee01a640873b6ba53e539")
+                    .unwrap(),
+            }),
+        };
+
+        let eth_transaction = EthereumTransactionCommon::new(
+            tezos_ethereum::transaction::TransactionType::Legacy,
+            None,
+            0,
+            0.into(),
+            0.into(),
+            0,
+            Some(H160::from_str("f0affc80a5f69f4a9a3ee01a640873b6ba53e539").unwrap()),
+            1.into(),
+            vec![],
+            vec![],
+            None,
+        );
+        let private_key =
+            "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158";
+        let eth_transaction = eth_transaction
+            .sign_transaction(private_key.to_string())
+            .unwrap();
+
+        let transaction = Transaction {
+            tx_hash: [1; 32],
+            content: crate::inbox::TransactionContent::Ethereum(eth_transaction.clone()),
+        };
+
+        let delayed_transaction = Transaction {
+            tx_hash: [2; 32],
+            content: crate::inbox::TransactionContent::EthereumDelayed(eth_transaction),
+        };
+
+        host.add_external(Bytes::from(evm_node_delayed_input(
+            DEFAULT_SR_ADDRESS,
+            &deposit,
+        )));
+        host.add_external(Bytes::from(evm_node_delayed_input(
+            DEFAULT_SR_ADDRESS,
+            &transaction,
+        )));
+        host.add_external(Bytes::from(evm_node_delayed_input(
+            DEFAULT_SR_ADDRESS,
+            &delayed_transaction,
+        )));
+
+        fetch(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
+        let mut delayed_inbox = match conf.mode {
+            ConfigurationMode::Sequencer { delayed_inbox, .. } => delayed_inbox,
+            _ => panic!("Expected a sequencer configuration"),
+        };
+
+        // We don't test the content of the delayed inbox, that's another story,
+        // we just want to know if the transaction are added to the delayed inbox.
+        let deposit = delayed_inbox
+            .find_and_remove_transaction(&mut host, Hash(deposit.tx_hash.into()))
+            .unwrap();
+        if expected_some_deposit {
+            assert!(matches!(deposit, Some(..)))
+        } else {
+            assert!(matches!(deposit, None))
+        }
+        let transaction = delayed_inbox
+            .find_and_remove_transaction(&mut host, Hash(transaction.tx_hash.into()))
+            .unwrap();
+        if expected_some_transaction {
+            assert!(matches!(transaction, Some(..)))
+        } else {
+            assert!(matches!(transaction, None))
+        }
+        let delayed_transaction = delayed_inbox
+            .find_and_remove_transaction(
+                &mut host,
+                Hash(delayed_transaction.tx_hash.into()),
+            )
+            .unwrap();
+        if expected_some_delayed_transaction {
+            assert!(matches!(delayed_transaction, Some(..)))
+        } else {
+            assert!(matches!(delayed_transaction, None))
+        }
+    }
+
+    #[test]
+    fn test_parse_delayed_input_in_evm_node_mode() {
+        parse_delayed_input_in_evm_node_mode(true, true, false, true);
+        parse_delayed_input_in_evm_node_mode(false, false, false, false);
     }
 }
