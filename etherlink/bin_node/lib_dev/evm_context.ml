@@ -245,15 +245,23 @@ module State = struct
     in
     return context
 
-  let replace_current_commit (ctxt : t) evm_state =
+  let replace_current_commit_aux
+      ~next_blueprint_number:Ethereum_types.(Qty next) irmin_context store
+      evm_state =
     let open Lwt_result_syntax in
-    let (Qty next) = ctxt.session.next_blueprint_number in
-    let*! context = Irmin_context.PVMState.set ctxt.session.context evm_state in
-    let*! checkpoint = Irmin_context.commit context in
+    let*! irmin_context = Irmin_context.PVMState.set irmin_context evm_state in
+    let*! checkpoint = Irmin_context.commit irmin_context in
     let* () =
-      Evm_store.Context_hashes.store ctxt.store (Qty Z.(pred next)) checkpoint
+      Evm_store.Context_hashes.store store (Qty Z.(pred next)) checkpoint
     in
-    return context
+    return irmin_context
+
+  let replace_current_commit (ctxt : t) evm_state =
+    replace_current_commit_aux
+      ~next_blueprint_number:ctxt.session.next_blueprint_number
+      ctxt.session.context
+      ctxt.store
+      evm_state
 
   let evm_state ctxt = Irmin_context.PVMState.get ctxt.session.context
 
@@ -265,7 +273,8 @@ module State = struct
 
   let on_modified_head ctxt context = ctxt.session.context <- context
 
-  let apply_evm_event_unsafe on_success ctxt evm_state event =
+  let apply_evm_event_unsafe on_success store ~next_blueprint_number evm_state
+      event =
     let open Lwt_result_syntax in
     let open Ethereum_types in
     let*! () = Evm_events_follower_events.new_event event in
@@ -285,10 +294,7 @@ module State = struct
             evm_state
         in
         let* () =
-          Evm_store.Kernel_upgrades.store
-            ctxt.store
-            ctxt.session.next_blueprint_number
-            upgrade
+          Evm_store.Kernel_upgrades.store store next_blueprint_number upgrade
         in
         let*! () = Events.pending_upgrade upgrade in
         return (evm_state, on_success)
@@ -306,8 +312,8 @@ module State = struct
     | Blueprint_applied {number = Qty number; hash = expected_block_hash} -> (
         let* block_hash_opt =
           let*! bytes =
-            inspect
-              ctxt
+            Evm_state.inspect
+              evm_state
               (Durable_storage_path.Indexes.block_by_number (Nth number))
           in
           return (Option.map decode_block_hash bytes)
@@ -335,28 +341,49 @@ module State = struct
             in
             tzfail (Node_error.Diverged (number, expected_block_hash, None)))
 
+  let apply_evm_events_aux ~finalized_level store irmin_context evm_state
+      ~next_blueprint_number events =
+    let open Lwt_result_syntax in
+    Evm_store.with_transaction store @@ fun store ->
+    let* on_success, evm_state =
+      List.fold_left_es
+        (fun (on_success, evm_state) event ->
+          let* evm_state, on_success =
+            apply_evm_event_unsafe
+              on_success
+              store
+              ~next_blueprint_number
+              evm_state
+              event
+          in
+          return (on_success, evm_state))
+        (ignore, evm_state)
+        events
+    in
+    let* () = Evm_store.L1_latest_known_level.store store finalized_level in
+    let* irmin_context =
+      replace_current_commit_aux
+        ~next_blueprint_number
+        irmin_context
+        store
+        evm_state
+    in
+    return (irmin_context, on_success)
+
   let apply_evm_events ~finalized_level (ctxt : t) events =
     let open Lwt_result_syntax in
-    let* context, on_success =
+    let* irmin_context, on_success =
       with_store_transaction ctxt @@ fun ctxt ->
       let*! evm_state = evm_state ctxt in
-      let* on_success, ctxt, evm_state =
-        List.fold_left_es
-          (fun (on_success, ctxt, evm_state) event ->
-            let* evm_state, on_success =
-              apply_evm_event_unsafe on_success ctxt evm_state event
-            in
-            return (on_success, ctxt, evm_state))
-          (ignore, ctxt, evm_state)
-          events
-      in
-      let* _ =
-        Evm_store.L1_latest_known_level.store ctxt.store finalized_level
-      in
-      let* ctxt = replace_current_commit ctxt evm_state in
-      return (ctxt, on_success)
+      apply_evm_events_aux
+        ~finalized_level
+        ctxt.store
+        ctxt.session.context
+        evm_state
+        ~next_blueprint_number:ctxt.session.next_blueprint_number
+        events
     in
-    on_modified_head ctxt context ;
+    on_modified_head ctxt irmin_context ;
     on_success ctxt.session ;
     return_unit
 
@@ -579,45 +606,47 @@ module State = struct
 
   let init_from_rollup_node ~data_dir ~rollup_node_data_dir =
     let open Lwt_result_syntax in
-    let* Sc_rollup_block.(_, {context; _}) =
-      let open Rollup_node_storage in
-      let* last_finalized_level, levels_to_hashes, l2_blocks =
-        Rollup_node_storage.load ~rollup_node_data_dir ()
-      in
-      let* final_level = Last_finalized_level.read last_finalized_level in
-      let*? final_level =
-        Option.to_result
-          ~none:
-            [
-              error_of_fmt
-                "Rollup node storage is missing the last finalized level";
-            ]
-          final_level
-      in
-      let* final_level_hash =
-        Levels_to_hashes.find levels_to_hashes final_level
-      in
-      let*? final_level_hash =
-        Option.to_result
-          ~none:
-            [
-              error_of_fmt
-                "Rollup node has no block hash for the l1 level %ld"
-                final_level;
-            ]
-          final_level_hash
-      in
-      let* final_l2_block = L2_blocks.read l2_blocks final_level_hash in
-      Lwt.return
-      @@ Option.to_result
-           ~none:
-             [
-               error_of_fmt
-                 "Rollup node has no l2 blocks for the l1 block hash %a"
-                 Block_hash.pp
-                 final_level_hash;
-             ]
-           final_l2_block
+    let* last_finalized_level, levels_to_hashes, l2_blocks =
+      Rollup_node_storage.load ~rollup_node_data_dir ()
+    in
+    let* final_level =
+      Rollup_node_storage.Last_finalized_level.read last_finalized_level
+    in
+    let*? final_level =
+      Option.to_result
+        ~none:
+          [
+            error_of_fmt
+              "Rollup node storage is missing the last finalized level";
+          ]
+        final_level
+    in
+    let* final_level_hash =
+      Rollup_node_storage.Levels_to_hashes.find levels_to_hashes final_level
+    in
+    let*? final_level_hash =
+      Option.to_result
+        ~none:
+          [
+            error_of_fmt
+              "Rollup node has no block hash for the l1 level %ld"
+              final_level;
+          ]
+        final_level_hash
+    in
+    let* final_l2_block =
+      Rollup_node_storage.L2_blocks.read l2_blocks final_level_hash
+    in
+    let*? Sc_rollup_block.(_, {context; _}) =
+      Option.to_result
+        ~none:
+          [
+            error_of_fmt
+              "Rollup node has no l2 blocks for the l1 block hash %a"
+              Block_hash.pp
+              final_level_hash;
+          ]
+        final_l2_block
     in
     let checkpoint =
       Smart_rollup_context_hash.to_bytes context |> Context_hash.of_bytes_exn
@@ -646,6 +675,60 @@ module State = struct
 
     (* Tell the kernel that it is executed by an EVM node *)
     let*! evm_state = Evm_state.flag_local_exec evm_state in
+
+    (* Assert we can read the current blueprint number *)
+    let* current_blueprint_number =
+      let*! current_blueprint_number_opt =
+        Evm_state.inspect evm_state Durable_storage_path.Block.current_number
+      in
+      match current_blueprint_number_opt with
+      | Some bytes -> return (Bytes.to_string bytes |> Z.of_bits)
+      | None -> failwith "The blueprint number was not found"
+    in
+
+    let* events =
+      let* kernel_upgrade =
+        let*! kernel_upgrade_payload =
+          Evm_state.inspect evm_state Durable_storage_path.kernel_upgrade
+        in
+        Option.bind kernel_upgrade_payload Ethereum_types.Upgrade.of_bytes
+        |> Option.map (fun e -> Ethereum_types.Evm_events.Upgrade_event e)
+        |> return
+      in
+
+      let* sequencer_upgrade =
+        let*! sequencer_upgrade_payload =
+          Evm_state.inspect evm_state Durable_storage_path.sequencer_upgrade
+        in
+        Option.bind
+          sequencer_upgrade_payload
+          Ethereum_types.Sequencer_upgrade.of_bytes
+        |> Option.map (fun e ->
+               Ethereum_types.Evm_events.Sequencer_upgrade_event e)
+        |> return
+      in
+      return @@ Option.to_list kernel_upgrade @ Option.to_list sequencer_upgrade
+    in
+
+    let* evm_state =
+      let* store = Evm_store.init ~data_dir in
+      (* on_success is not applied as it's not persistant *)
+      let* evm_node_context, _on_success =
+        apply_evm_events_aux
+          ~finalized_level:final_level
+          store
+          evm_node_context
+          evm_state
+          ~next_blueprint_number:(Qty (Z.succ current_blueprint_number))
+          events
+      in
+      let*! evm_state = Irmin_context.PVMState.get evm_node_context in
+      return evm_state
+    in
+
+    (*     let* store = Evm_store.init ~data_dir in *)
+    (*     let* _ = apply_evm_events_unsafe ~finalized_level in *)
+
     (* We remove the delayed inbox from the EVM state. Its contents will be
        retrieved by the sequencer by inspecting the rollup node durable storage.
 
@@ -659,16 +742,6 @@ module State = struct
       Irmin_context.PVMState.set evm_node_context evm_state
     in
     let*! checkpoint = Irmin_context.commit evm_node_context in
-
-    (* Assert we can read the current blueprint number *)
-    let* current_blueprint_number =
-      let*! current_blueprint_number_opt =
-        Evm_state.inspect evm_state Durable_storage_path.Block.current_number
-      in
-      match current_blueprint_number_opt with
-      | Some bytes -> return (Bytes.to_string bytes |> Z.of_bits)
-      | None -> failwith "The blueprint number was not found"
-    in
 
     (* Assert we can read the current block hash *)
     let* () =
