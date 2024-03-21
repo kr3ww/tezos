@@ -57,44 +57,30 @@ let await_protocol_start (cctxt : #Protocol_client_context.full) ~chain =
   Node_rpc.await_protocol_activation cctxt ~chain ()
 
 let may_start_profiler baking_dir =
-  let parse_profiling_env_var () =
-    match Sys.getenv_opt "PROFILING" with
-    | None -> (None, None)
-    | Some var -> (
-        match String.split_on_char ':' var with
-        | [] -> (None, None)
-        | [x] -> (Some (String.lowercase_ascii x), None)
-        | x :: l ->
-            let output_dir = String.concat "" l in
-            if not (Sys.file_exists output_dir && Sys.is_directory output_dir)
-            then
-              Stdlib.failwith
-                "Profiling output is not a directory or does not exist."
-            else (Some (String.lowercase_ascii x), Some output_dir))
+  let config_line = Sys.getenv_opt "PROFILING" in
+  let default_dir = baking_dir in
+  let () =
+    match config_line with
+    | None -> ()
+    | Some config -> (
+        let lod, file_format, slot_size, output_dir =
+          Tezos_base_unix.Simple_profiler.parse_profiling_config
+            config
+            default_dir
+        in
+        match lod with
+        | None -> ()
+        | Some lod ->
+            let profiler_maker ~name =
+              Profiler.instance
+                (Tezos_base_unix.Simple_profiler.auto_write_to_file file_format)
+                Filename.Infix.
+                  ((output_dir // name) ^ "_profiling.txt", lod, slot_size)
+            in
+            Baking_profiler.init profiler_maker ;
+            RPC_profiler.init profiler_maker)
   in
-  match parse_profiling_env_var () with
-  | None, _ -> ()
-  | ( Some (("true" | "on" | "yes" | "terse" | "detailed" | "verbose") as mode),
-      output_dir ) ->
-      let max_lod =
-        match mode with
-        | "detailed" -> Profiler.Detailed
-        | "verbose" -> Profiler.Verbose
-        | _ -> Profiler.Terse
-      in
-      let output_dir =
-        match output_dir with
-        | None -> baking_dir
-        | Some output_dir -> output_dir
-      in
-      let profiler_maker ~name =
-        Profiler.instance
-          Tezos_base_unix.Simple_profiler.auto_write_to_txt_file
-          Filename.Infix.((output_dir // name) ^ "_profiling.txt", max_lod)
-      in
-      Baking_profiler.init profiler_maker ;
-      RPC_profiler.init profiler_maker
-  | _ -> ()
+  ()
 
 module Baker = struct
   let run (cctxt : Protocol_client_context.full) ?minimal_fees

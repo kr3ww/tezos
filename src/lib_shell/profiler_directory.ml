@@ -1,7 +1,7 @@
-let profiler_maker data_dir ~name max_lod =
+let profiler_maker data_dir ~name max_lod file_format slot_size =
   Tezos_base.Profiler.instance
-    Tezos_base_unix.Simple_profiler.auto_write_to_txt_file
-    Filename.Infix.((data_dir // name) ^ "_profiling.txt", max_lod)
+    (Tezos_base_unix.Simple_profiler.auto_write_to_file file_format)
+    Filename.Infix.((data_dir // name) ^ "_profiling.txt", max_lod, slot_size)
 
 let build_rpc_directory data_dir =
   let open Lwt_result_syntax in
@@ -12,14 +12,24 @@ let build_rpc_directory data_dir =
   Tezos_rpc.Directory.empty
   |> register activate_all (fun () lod () ->
          Shell_profiling.activate_all
-           ~profiler_maker:(profiler_maker data_dir lod) ;
+           ~profiler_maker:
+             (profiler_maker
+                data_dir
+                lod
+                Tezos_base_unix.Simple_profiler.Txt_and_json
+                1000) ;
          return_unit)
   |> register deactivate_all (fun () () () ->
          Shell_profiling.deactivate_all () ;
          return_unit)
   |> register activate (fun ((), name) lod () ->
          Shell_profiling.activate
-           ~profiler_maker:(profiler_maker data_dir lod)
+           ~profiler_maker:
+             (profiler_maker
+                data_dir
+                lod
+                Tezos_base_unix.Simple_profiler.Txt_and_json
+                1000)
            name ;
          return_unit)
   |> register deactivate (fun ((), name) () () ->

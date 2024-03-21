@@ -57,21 +57,30 @@ let await_protocol_start (cctxt : #Protocol_client_context.full) ~chain =
   Node_rpc.await_protocol_activation cctxt ~chain ()
 
 let may_start_profiler baking_dir =
-  match Option.map String.lowercase_ascii @@ Sys.getenv_opt "PROFILING" with
-  | Some (("true" | "on" | "yes" | "terse" | "detailed" | "verbose") as mode) ->
-      let max_lod =
-        match mode with
-        | "detailed" -> Profiler.Detailed
-        | "verbose" -> Profiler.Verbose
-        | _ -> Profiler.Terse
-      in
-      let profiler_maker ~name =
-        Profiler.instance
-          Tezos_base_unix.Simple_profiler.auto_write_to_txt_file
-          Filename.Infix.((baking_dir // name) ^ "_profiling.txt", max_lod)
-      in
-      Baking_profiler.init profiler_maker
-  | _ -> ()
+  let config_line = Sys.getenv_opt "PROFILING" in
+  let default_dir = baking_dir in
+  let () =
+    match config_line with
+    | None -> ()
+    | Some config -> (
+        let lod, file_format, slot_size, output_dir =
+          Tezos_base_unix.Simple_profiler.parse_profiling_config
+            config
+            default_dir
+        in
+        match lod with
+        | None -> ()
+        | Some lod ->
+            let profiler_maker ~name =
+              Profiler.instance
+                (Tezos_base_unix.Simple_profiler.auto_write_to_file file_format)
+                Filename.Infix.
+                  ((output_dir // name) ^ "_profiling.txt", lod, slot_size)
+            in
+            Baking_profiler.init profiler_maker ;
+            RPC_profiler.init profiler_maker)
+  in
+  ()
 
 module Baker = struct
   let run (cctxt : Protocol_client_context.full) ?minimal_fees
