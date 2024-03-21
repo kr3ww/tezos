@@ -542,6 +542,10 @@ module Manager : sig
     unit ->
     payload
 
+  (** [host ~guest ~guest_signature] builds an Host operation for sponsoring [guest] pkh
+       *)
+  val host : guest:string -> guest_signature:Tezos_crypto.Signature.t -> payload
+
   (** A representation of a manager operation. This includes generic
      parameters common to all manager operations. See {!val:make}. *)
   type t
@@ -592,6 +596,19 @@ module Manager : sig
     ?branch:string ->
     ?signer:Account.key ->
     t list ->
+    Client.t ->
+    operation Lwt.t
+
+  (** [sponsor_operation ?branch ~protocol ~sponsor ~guest (t * t) client] constructs a sponsored operation from a
+     sponsor's [Host](first in tuple) and guests [payload](second in tuple). [branch] can be used to set manually the
+     branch. [client] can be used to get some meta information such as
+     the [counter] for the operation. *)
+  val sponsor_operation :
+    ?branch:string ->
+    protocol:Protocol.t ->
+    sponsor:Account.key ->
+    guest:Account.key ->
+    payload * payload ->
     Client.t ->
     operation Lwt.t
 
