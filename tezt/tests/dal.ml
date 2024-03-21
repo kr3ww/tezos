@@ -6004,6 +6004,20 @@ let register ~protocols =
     ~smart_rollup_timeout_period_in_blocks:20
     protocols ;
 
+  (* By choosing the write ordering between operator keys, we make the faulty
+     node timeouts here. *)
+  scenario_with_all_nodes
+    "Refutation where the faulty node timeouts"
+    ~uses:(fun _protocol ->
+      [Constant.smart_rollup_installer; Constant.WASM.dal_echo_kernel])
+    ~pvm_name:"wasm_2_0_0"
+    ~commitment_period:10
+    (Refutations.two_rollups_running_forever_with_a_bad_dal_node_and_a_good_one
+       ~faulty_operator_key:Constant.bootstrap5.public_key_hash
+       ~honest_operator_key:Constant.bootstrap4.public_key_hash)
+    ~smart_rollup_timeout_period_in_blocks:20
+    protocols ;
+
   (* Register end-to-end tests *)
   register_end_to_end_tests ~protocols ;
   dal_crypto_benchmark ()
