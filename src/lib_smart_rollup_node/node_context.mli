@@ -577,7 +577,7 @@ val save_context_split_level : rw -> int32 -> unit tzresult Lwt.t
 val make_kernel_logger :
   enable:bool ->
   event:(string -> unit Lwt.t) ->
-  log_kernel_debug_file:string ->
+  log_kernel_debug_file:[`File of string | `Stdout | `Stderr] ->
   logs_dir:string ->
   kernel_debug Lwt.t
 

@@ -160,7 +160,10 @@ let init (cctxt : #Client_context.full) ~data_dir ?last_whitelist_update mode
       ~enable:configuration.log_kernel_debug
       ~event:Event.kernel_debug
       ~log_kernel_debug_file:
-        (Option.value configuration.log_kernel_debug_file ~default:"kernel.log")
+        (`File
+          (Option.value
+             configuration.log_kernel_debug_file
+             ~default:"kernel.log"))
       ~logs_dir:(Configuration.default_kernel_logs_dir data_dir)
   in
   let global_block_watcher = Lwt_watcher.create_input () in

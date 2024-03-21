@@ -61,7 +61,7 @@ let set_simulation_kernel_log ?log_kernel_debug_file
       Filename.concat node_ctxt.data_dir "simulation_kernel_logs"
     in
     let log_kernel_debug_file =
-      Option.value log_kernel_debug_file ~default:"kernel.log"
+      `File (Option.value log_kernel_debug_file ~default:"kernel.log")
     in
     Node_context.make_kernel_logger
       ~enable

@@ -169,26 +169,37 @@ let make_kernel_logger ~enable ~event ~log_kernel_debug_file ~logs_dir =
   let open Lwt_syntax in
   if not enable then return (no_kernel_logger event)
   else
-    let log_kernel_debug_file =
-      Filename.concat logs_dir log_kernel_debug_file
+    let* chan =
+      match log_kernel_debug_file with
+      | `Stdout -> return Lwt_io.stdout
+      | `Stderr -> return Lwt_io.stderr
+      | `File log_kernel_debug_file ->
+          let log_kernel_debug_file =
+            Filename.concat logs_dir log_kernel_debug_file
+          in
+          let* () =
+            Lwt_utils_unix.create_dir (Filename.dirname log_kernel_debug_file)
+          in
+          let+ fd =
+            Lwt_unix.openfile
+              log_kernel_debug_file
+              Lwt_unix.[O_WRONLY; O_CREAT; O_APPEND]
+              0o0644
+          in
+          Lwt_io.of_fd ~mode:Lwt_io.Output fd
     in
-    let* () =
-      Lwt_utils_unix.create_dir (Filename.dirname log_kernel_debug_file)
-    in
-    let* fd =
-      Lwt_unix.openfile
-        log_kernel_debug_file
-        Lwt_unix.[O_WRONLY; O_CREAT; O_APPEND]
-        0o0644
-    in
-    let chan = Lwt_io.of_fd ~mode:Lwt_io.Output fd in
     let logger msg =
       let* () = Lwt_io.write chan msg in
       let* () = Lwt_io.flush chan in
       let* () = event msg in
       return_unit
     in
-    let finalizer () = Lwt_io.close chan in
+    let finalizer () =
+      match log_kernel_debug_file with
+      | `Stdout | `Stderr -> return_unit
+      | `File _ when not (Lwt_io.is_closed chan) -> Lwt_io.close chan
+      | `File _ -> return_unit
+    in
     return {logger; finalizer}
 
 let checkout_context node_ctxt block_hash =
