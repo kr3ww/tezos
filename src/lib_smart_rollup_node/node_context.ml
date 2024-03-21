@@ -117,7 +117,7 @@ type 'a t = {
   lcc : ('a, lcc) Reference.t;
   lpc : ('a, Commitment.t option) Reference.t;
   private_info : ('a, private_info option) Reference.t;
-  kernel_debug : kernel_debug;
+  mutable kernel_debug : kernel_debug;
   mutable current_protocol : current_protocol;
   global_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
   sync : sync_info;

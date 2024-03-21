@@ -124,6 +124,8 @@ type injector_operation = {
   last_error : tztrace option;
 }
 
+type kernel_logs_config = Disabled | Stdout | Stderr | File of string
+
 module Encodings = struct
   open Data_encoding
 
@@ -550,6 +552,35 @@ module Encodings = struct
       (obj2
          (req "tags" (list Operation_kind.encoding))
          (req "queue" (list injector_operation)))
+
+  let reconfigure_kernel_logs =
+    union
+      [
+        case
+          ~title:"disabled"
+          (Tag 0)
+          (constant "disabled")
+          (function Disabled -> Some () | _ -> None)
+          (fun () -> Disabled);
+        case
+          ~title:"stdout"
+          (Tag 1)
+          (constant "stdout")
+          (function Stdout -> Some () | _ -> None)
+          (fun () -> Stdout);
+        case
+          ~title:"stderr"
+          (Tag 2)
+          (constant "stderr")
+          (function Stderr -> Some () | _ -> None)
+          (fun () -> Stderr);
+        case
+          ~title:"file"
+          (Tag 3)
+          (obj1 (req "output_file" string))
+          (function File f -> Some f | _ -> None)
+          (fun f -> File f);
+      ]
 end
 
 module Arg = struct
@@ -869,4 +900,12 @@ module Admin = struct
       ~query:Query.operation_tag_query
       ~output:Data_encoding.unit
       (path / "injector" / "queues")
+
+  let reconfigure_kernel_logs =
+    Tezos_rpc.Service.post_service
+      ~description:"Reconfigure logging for kernel debug logs"
+      ~query:Tezos_rpc.Query.empty
+      ~input:Encodings.reconfigure_kernel_logs
+      ~output:Data_encoding.unit
+      (path / "reconfigure_kernel_logs")
 end

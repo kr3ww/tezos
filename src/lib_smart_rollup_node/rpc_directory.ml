@@ -584,6 +584,37 @@ let () =
   Admin_directory.register0 Rollup_node_services.Admin.clear_injector_queues
   @@ fun _node_ctxt tag () -> Injector.clear_queues ?tag ()
 
+let () =
+  Admin_directory.register0 Rollup_node_services.Admin.reconfigure_kernel_logs
+  @@ fun node_ctxt () output ->
+  let open Lwt_result_syntax in
+  let enable, log_kernel_debug_file =
+    match output with
+    | Disabled -> (false, `Stdout)
+    | Stdout -> (true, `Stdout)
+    | Stderr -> (true, `Stderr)
+    | File f -> (true, `File f)
+  in
+  let*! {logger; finalizer} =
+    Node_context.make_kernel_logger
+      ~enable
+      ~event:Event.kernel_debug
+      ~log_kernel_debug_file
+      ~logs_dir:(Configuration.default_kernel_logs_dir node_ctxt.data_dir)
+  in
+  let old_finalize = node_ctxt.kernel_debug.finalizer in
+  let kernel_debug : Node_context.kernel_debug =
+    {
+      logger;
+      finalizer =
+        (fun () ->
+          let*! () = old_finalize () in
+          finalizer ());
+    }
+  in
+  node_ctxt.kernel_debug <- kernel_debug ;
+  return_unit
+
 let add_describe dir =
   Tezos_rpc.Directory.register_describe_directory_service
     dir

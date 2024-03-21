@@ -130,7 +130,7 @@ type 'a t = {
           is staked on (even if the rollup node is not synchronized). *)
   private_info : ('a, private_info option) Reference.t;
       (** contains information for the rollup when it's private.*)
-  kernel_debug : kernel_debug;
+  mutable kernel_debug : kernel_debug;
       (** Logger used for writing [kernel_debug] messages *)
   mutable current_protocol : current_protocol;
       (** Information about the current protocol. This value is changed in place
