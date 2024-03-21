@@ -93,10 +93,10 @@ module Admin_directory = Make_directory (struct
 
   type context = Node_context.rw
 
-  type subcontext = Node_context.ro
+  (* Admin RPCs have RW access to context *)
+  type subcontext = Node_context.rw
 
-  let context_of_prefix node_ctxt () =
-    Lwt_result.return (Node_context.readonly node_ctxt)
+  let context_of_prefix node_ctxt () = Lwt_result.return node_ctxt
 end)
 
 let () =
