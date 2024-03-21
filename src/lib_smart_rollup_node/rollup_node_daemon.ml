@@ -705,7 +705,7 @@ let plugin_of_first_block cctxt (block : Layer1.header) =
   let*? plugin = Protocol_plugins.proto_plugin_for_protocol current_protocol in
   return (current_protocol, plugin)
 
-let run ~data_dir ~irmin_cache_size ~index_buffer_size ?log_kernel_debug_file
+let run ~data_dir ~irmin_cache_size ~index_buffer_size
     (configuration : Configuration.t) (cctxt : Client_context.full) =
   let open Lwt_result_syntax in
   let* () =
@@ -789,7 +789,6 @@ let run ~data_dir ~irmin_cache_size ~index_buffer_size ?log_kernel_debug_file
       ~data_dir
       ~irmin_cache_size
       ~index_buffer_size
-      ?log_kernel_debug_file
       Read_write
       l1_ctxt
       genesis_info

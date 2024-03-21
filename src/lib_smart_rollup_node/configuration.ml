@@ -80,6 +80,7 @@ type t = {
   index_buffer_size : int option;
   irmin_cache_size : int option;
   log_kernel_debug : bool;
+  log_kernel_debug_file : string option;
   no_degraded : bool;
   gc_parameters : gc_parameters;
   history_mode : history_mode option;
@@ -447,6 +448,7 @@ let encoding default_display : t Data_encoding.t =
            index_buffer_size;
            irmin_cache_size;
            log_kernel_debug;
+           log_kernel_debug_file;
            no_degraded;
            gc_parameters;
            history_mode;
@@ -478,6 +480,7 @@ let encoding default_display : t Data_encoding.t =
             index_buffer_size,
             irmin_cache_size,
             log_kernel_debug,
+            log_kernel_debug_file,
             no_degraded,
             gc_parameters,
             history_mode,
@@ -508,6 +511,7 @@ let encoding default_display : t Data_encoding.t =
                index_buffer_size,
                irmin_cache_size,
                log_kernel_debug,
+               log_kernel_debug_file,
                no_degraded,
                gc_parameters,
                history_mode,
@@ -543,6 +547,7 @@ let encoding default_display : t Data_encoding.t =
         index_buffer_size;
         irmin_cache_size;
         log_kernel_debug;
+        log_kernel_debug_file;
         no_degraded;
         gc_parameters;
         history_mode;
@@ -613,7 +618,7 @@ let encoding default_display : t Data_encoding.t =
              (dft "l1_blocks_cache_size" int31 default_l1_blocks_cache_size)
              (dft "l2_blocks_cache_size" int31 default_l2_blocks_cache_size)
              (opt "prefetch_blocks" int31))
-          (obj9
+          (obj10
              (dft "l1_rpc_timeout" Data_encoding.float default_l1_rpc_timeout)
              (dft
                 "loop_retry_delay"
@@ -622,6 +627,7 @@ let encoding default_display : t Data_encoding.t =
              (opt "index_buffer_size" int31)
              (opt "irmin_cache_size" int31)
              (dft "log-kernel-debug" Data_encoding.bool false)
+             (opt "log-kernel-debug-file" Data_encoding.string)
              (dft "no-degraded" Data_encoding.bool false)
              (dft "gc-parameters" gc_parameters_encoding default_gc_parameters)
              (opt "history-mode" history_mode_encoding)
@@ -737,8 +743,8 @@ module Cli = struct
       ~dac_timeout ~pre_images_endpoint ~injector_retention_period
       ~injector_attempts ~injection_ttl ~mode ~sc_rollup_address
       ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
-      ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
-      ~allowed_origins ~allowed_headers ~apply_unsafe_patches =
+      ~log_kernel_debug ~log_kernel_debug_file ~no_degraded ~gc_frequency
+      ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches =
     let open Result_syntax in
     let* purposed_operator, default_operator =
       get_purposed_and_default_operators operators
@@ -792,6 +798,7 @@ module Cli = struct
       index_buffer_size;
       irmin_cache_size;
       log_kernel_debug;
+      log_kernel_debug_file;
       no_degraded;
       gc_parameters =
         {
@@ -817,9 +824,9 @@ module Cli = struct
       ~dal_node_endpoint ~dac_observer_endpoint ~dac_timeout
       ~pre_images_endpoint ~injector_retention_period ~injector_attempts
       ~injection_ttl ~mode ~sc_rollup_address ~boot_sector_file ~operators
-      ~index_buffer_size ~irmin_cache_size ~log_kernel_debug ~no_degraded
-      ~gc_frequency ~history_mode ~allowed_origins ~allowed_headers
-      ~apply_unsafe_patches =
+      ~index_buffer_size ~irmin_cache_size ~log_kernel_debug
+      ~log_kernel_debug_file ~no_degraded ~gc_frequency ~history_mode
+      ~allowed_origins ~allowed_headers ~apply_unsafe_patches =
     let open Result_syntax in
     let mode = Option.value ~default:configuration.mode mode in
     let* () = check_custom_mode mode in
@@ -882,6 +889,10 @@ module Cli = struct
         irmin_cache_size =
           Option.either irmin_cache_size configuration.irmin_cache_size;
         log_kernel_debug = log_kernel_debug || configuration.log_kernel_debug;
+        log_kernel_debug_file =
+          Option.either
+            log_kernel_debug_file
+            configuration.log_kernel_debug_file;
         no_degraded = no_degraded || configuration.no_degraded;
         gc_parameters =
           {
@@ -912,8 +923,9 @@ module Cli = struct
       ~dac_observer_endpoint ~dac_timeout ~pre_images_endpoint
       ~injector_retention_period ~injector_attempts ~injection_ttl ~mode
       ~sc_rollup_address ~boot_sector_file ~operators ~index_buffer_size
-      ~irmin_cache_size ~log_kernel_debug ~no_degraded ~gc_frequency
-      ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches =
+      ~irmin_cache_size ~log_kernel_debug ~log_kernel_debug_file ~no_degraded
+      ~gc_frequency ~history_mode ~allowed_origins ~allowed_headers
+      ~apply_unsafe_patches =
     let open Lwt_result_syntax in
     let open Filename.Infix in
     (* Check if the data directory of the smart rollup node is not the one of Octez node *)
@@ -956,6 +968,7 @@ module Cli = struct
           ~index_buffer_size
           ~irmin_cache_size
           ~log_kernel_debug
+          ~log_kernel_debug_file
           ~no_degraded
           ~gc_frequency
           ~history_mode
@@ -1006,6 +1019,7 @@ module Cli = struct
           ~index_buffer_size
           ~irmin_cache_size
           ~log_kernel_debug
+          ~log_kernel_debug_file
           ~no_degraded
           ~gc_frequency
           ~history_mode

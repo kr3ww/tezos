@@ -84,8 +84,8 @@ let create_sync_info () =
   }
 
 let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
-    ~index_buffer_size ?log_kernel_debug_file ?last_whitelist_update mode
-    l1_ctxt genesis_info ~lcc ~lpc kind current_protocol
+    ~index_buffer_size ?last_whitelist_update mode l1_ctxt genesis_info ~lcc
+    ~lpc kind current_protocol
     Configuration.(
       {
         sc_rollup_address = rollup_address;
@@ -157,7 +157,10 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
   let*! kernel_debug_logger, kernel_debug_finaliser =
     let open Lwt_syntax in
     if configuration.log_kernel_debug then
-      make_kernel_logger Event.kernel_debug ?log_kernel_debug_file data_dir
+      make_kernel_logger
+        Event.kernel_debug
+        ?log_kernel_debug_file:configuration.log_kernel_debug_file
+        data_dir
     else return (Event.kernel_debug, fun () -> return_unit)
   in
   let global_block_watcher = Lwt_watcher.create_input () in
@@ -272,6 +275,7 @@ module For_snapshots = struct
           irmin_cache_size = Some irmin_cache_size;
           prefetch_blocks = None;
           log_kernel_debug = false;
+          log_kernel_debug_file = None;
           no_degraded = false;
           gc_parameters = Configuration.default_gc_parameters;
           history_mode = None;
@@ -383,6 +387,7 @@ module Internal_for_tests = struct
           l1_rpc_timeout;
           loop_retry_delay = 10.;
           log_kernel_debug = false;
+          log_kernel_debug_file = None;
           no_degraded = false;
           gc_parameters = Configuration.default_gc_parameters;
           history_mode = None;
