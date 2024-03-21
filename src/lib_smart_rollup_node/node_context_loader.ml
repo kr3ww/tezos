@@ -155,14 +155,13 @@ let init (cctxt : #Client_context.full) ~data_dir ?last_whitelist_update mode
           })
       configuration.dac_observer_endpoint
   in
-  let*! kernel_debug_logger, kernel_debug_finaliser =
-    let open Lwt_syntax in
-    if configuration.log_kernel_debug then
-      make_kernel_logger
-        Event.kernel_debug
-        ?log_kernel_debug_file:configuration.log_kernel_debug_file
-        data_dir
-    else return (Event.kernel_debug, fun () -> return_unit)
+  let*! kernel_debug =
+    make_kernel_logger
+      ~enable:configuration.log_kernel_debug
+      ~event:Event.kernel_debug
+      ~log_kernel_debug_file:
+        (Option.value configuration.log_kernel_debug_file ~default:"kernel.log")
+      ~logs_dir:data_dir
   in
   let global_block_watcher = Lwt_watcher.create_input () in
   let private_info =
@@ -199,8 +198,7 @@ let init (cctxt : #Client_context.full) ~data_dir ?last_whitelist_update mode
       lockfile;
       store;
       context;
-      kernel_debug_logger;
-      finaliser = kernel_debug_finaliser;
+      kernel_debug;
       current_protocol;
       global_block_watcher;
       sync;
@@ -213,11 +211,11 @@ let init (cctxt : #Client_context.full) ~data_dir ?last_whitelist_update mode
   sync.processed_level <- processed_level ;
   return node_ctxt
 
-let close ({cctxt; store; context; l1_ctxt; finaliser; _} as node_ctxt) =
+let close ({cctxt; store; context; l1_ctxt; kernel_debug; _} as node_ctxt) =
   let open Lwt_result_syntax in
   let message = cctxt#message in
-  let*! () = message "Running finaliser@." in
-  let*! () = finaliser () in
+  let*! () = message "Running kernel log finaliser@." in
+  let*! () = kernel_debug.finalizer () in
   let*! () = message "Shutting down L1@." in
   let*! () = Layer1.shutdown l1_ctxt in
   let*! () = message "Closing context@." in
@@ -333,8 +331,8 @@ module For_snapshots = struct
         lockfile;
         store = Node_context.Node_store.of_store store;
         context;
-        kernel_debug_logger = (fun _ -> Lwt.return_unit);
-        finaliser = Lwt.return;
+        kernel_debug =
+          {logger = (fun _ -> Lwt.return_unit); finalizer = Lwt.return};
         current_protocol;
         global_block_watcher;
         sync;
@@ -454,8 +452,8 @@ module Internal_for_tests = struct
         lockfile;
         store;
         context;
-        kernel_debug_logger = Event.kernel_debug;
-        finaliser = (fun () -> Lwt.return_unit);
+        kernel_debug =
+          {logger = (fun _ -> Lwt.return_unit); finalizer = Lwt.return};
         global_block_watcher;
         sync;
       }

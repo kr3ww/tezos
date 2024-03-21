@@ -131,7 +131,7 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
             let*! state, executed_ticks =
               PVM.eval_many
                 ~reveal_builtins
-                ~write_debug:(Printer node_ctxt.kernel_debug_logger)
+                ~write_debug:(Printer node_ctxt.kernel_debug.logger)
                 ~max_steps
                 state
             in

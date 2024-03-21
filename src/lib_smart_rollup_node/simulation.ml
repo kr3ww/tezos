@@ -53,20 +53,23 @@ let simulate_info_per_level (node_ctxt : [`Read] Node_context.t) predecessor =
 let set_simulation_kernel_log ?log_kernel_debug_file
     (node_ctxt : _ Node_context.t) =
   let open Lwt_syntax in
-  let* kernel_debug_logger, finaliser =
-    match (node_ctxt.config.log_kernel_debug, log_kernel_debug_file) with
-    | true, Some file ->
-        let logs_dir =
-          Filename.concat node_ctxt.data_dir "simulation_kernel_logs"
-        in
-        let log_kernel_debug_file = Filename.concat logs_dir file in
-        Node_context.make_kernel_logger
-          Event.simulation_kernel_debug
-          ~log_kernel_debug_file
-          logs_dir
-    | _ -> return (Event.simulation_kernel_debug, fun () -> return_unit)
+  let* kernel_debug =
+    let enable =
+      node_ctxt.config.log_kernel_debug && log_kernel_debug_file <> None
+    in
+    let logs_dir =
+      Filename.concat node_ctxt.data_dir "simulation_kernel_logs"
+    in
+    let log_kernel_debug_file =
+      Option.value log_kernel_debug_file ~default:"kernel.log"
+    in
+    Node_context.make_kernel_logger
+      ~enable
+      ~event:Event.simulation_kernel_debug
+      ~log_kernel_debug_file
+      ~logs_dir
   in
-  return {node_ctxt with kernel_debug_logger; finaliser}
+  return {node_ctxt with kernel_debug}
 
 let start_simulation node_ctxt ~reveal_map ?log_kernel_debug_file
     (Layer1.{hash; level} as head) =
@@ -175,5 +178,5 @@ let end_simulation sim =
   let* sim, num_ticks =
     simulate_messages_no_checks sim [Pvm.end_of_level_serialized]
   in
-  let*! () = sim.node_ctxt.finaliser () in
+  let*! () = sim.node_ctxt.kernel_debug.finalizer () in
   return ({sim with level_position = End}, num_ticks)

@@ -74,8 +74,6 @@ module Node_store = struct
   let of_store store = store
 end
 
-type debug_logger = string -> unit Lwt.t
-
 type current_protocol = {
   hash : Protocol_hash.t;
   proto_level : int;
@@ -93,6 +91,11 @@ type sync_info = {
   on_synchronized : unit Lwt_condition.t;
   mutable processed_level : int32;
   sync_level_input : int32 Lwt_watcher.input;
+}
+
+type kernel_debug = {
+  logger : string -> unit Lwt.t;
+  finalizer : unit -> unit Lwt.t;
 }
 
 type 'a t = {
@@ -114,8 +117,7 @@ type 'a t = {
   lcc : ('a, lcc) Reference.t;
   lpc : ('a, Commitment.t option) Reference.t;
   private_info : ('a, private_info option) Reference.t;
-  kernel_debug_logger : debug_logger;
-  finaliser : unit -> unit Lwt.t;
+  kernel_debug : kernel_debug;
   mutable current_protocol : current_protocol;
   global_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
   sync : sync_info;
@@ -161,28 +163,33 @@ let processing_lockfile_path ~data_dir =
 
 let gc_lockfile_path ~data_dir = Filename.concat data_dir "gc_lock"
 
-let make_kernel_logger event ?log_kernel_debug_file logs_dir =
+let no_kernel_logger event = {logger = event; finalizer = Lwt.return}
+
+let make_kernel_logger ~enable ~event ~log_kernel_debug_file ~logs_dir =
   let open Lwt_syntax in
-  let path =
-    match log_kernel_debug_file with
-    | None -> Filename.concat logs_dir "kernel.log"
-    | Some path -> path
-  in
-  let path_dir = Filename.dirname path in
-  let* () = Lwt_utils_unix.create_dir path_dir in
-  let* fd =
-    Lwt_unix.openfile path Lwt_unix.[O_WRONLY; O_CREAT; O_APPEND] 0o0644
-  in
-  let chan =
-    Lwt_io.of_fd ~close:(fun () -> Lwt_unix.close fd) ~mode:Lwt_io.Output fd
-  in
-  let kernel_debug msg =
-    let* () = Lwt_io.write chan msg in
-    let* () = Lwt_io.flush chan in
-    let* () = event msg in
-    return_unit
-  in
-  return (kernel_debug, fun () -> Lwt_io.close chan)
+  if not enable then return (no_kernel_logger event)
+  else
+    let log_kernel_debug_file =
+      Filename.concat logs_dir log_kernel_debug_file
+    in
+    let* () =
+      Lwt_utils_unix.create_dir (Filename.dirname log_kernel_debug_file)
+    in
+    let* fd =
+      Lwt_unix.openfile
+        log_kernel_debug_file
+        Lwt_unix.[O_WRONLY; O_CREAT; O_APPEND]
+        0o0644
+    in
+    let chan = Lwt_io.of_fd ~mode:Lwt_io.Output fd in
+    let logger msg =
+      let* () = Lwt_io.write chan msg in
+      let* () = Lwt_io.flush chan in
+      let* () = event msg in
+      return_unit
+    in
+    let finalizer () = Lwt_io.close chan in
+    return {logger; finalizer}
 
 let checkout_context node_ctxt block_hash =
   let open Lwt_result_syntax in
