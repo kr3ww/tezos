@@ -139,7 +139,7 @@ impl Transaction {
         match &self.content {
             TransactionContent::Deposit(_) => 0,
             TransactionContent::Ethereum(e) | TransactionContent::EthereumDelayed(e) => {
-            // FIXME: probably need to take into account the access list
+                // FIXME: probably need to take into account the access list
                 e.data.len() as u64
             }
         }
@@ -579,6 +579,12 @@ pub fn read_sequencer_inbox<Host: Runtime>(
         // Checks there will be enough ticks to handle at least another chunk of
         // full size. If it is not the case, asks for reboot.
         if parsing_context.allocated_ticks < maximum_ticks_for_sequencer_chunk() {
+            log!(
+                host,
+                Benchmarking,
+                "Estimated ticks: {}",
+                MAX_ALLOWED_TICKS.saturating_sub(parsing_context.allocated_ticks)
+            );
             return Ok(StageOneStatus::Reboot);
         };
         match read_and_dispatch_input::<Host, SequencerInput>(
@@ -603,7 +609,15 @@ pub fn read_sequencer_inbox<Host: Runtime>(
                 )
             }
             Ok(ReadStatus::Ongoing) => (),
-            Ok(ReadStatus::FinishedRead) => return Ok(StageOneStatus::Done),
+            Ok(ReadStatus::FinishedRead) => {
+                log!(
+                    host,
+                    Benchmarking,
+                    "Estimated ticks: {}",
+                    MAX_ALLOWED_TICKS.saturating_sub(parsing_context.allocated_ticks)
+                );
+                return Ok(StageOneStatus::Done);
+            }
             Ok(ReadStatus::FinishedIgnore) => return Ok(StageOneStatus::Skipped),
         }
     }
