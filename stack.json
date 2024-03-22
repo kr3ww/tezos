@@ -1,12 +1,12 @@
 {
   "version": 5,
-  "prev": "ec1801e8e470e537bf16a70c8ae8f37f2788b5dc",
-  "head": "43dc5f65ce705cdfdf3b7c83d27ef002dea9f75f",
+  "prev": "9d71dc511ea76316d93d3d86a80f34df23f344bd",
+  "head": "f7baddefcd9d9ddef43974d6ac3521c676be511d",
   "applied": [
-    "debugger-mode",
-    "more-tests"
+    "debugger-mode"
   ],
   "unapplied": [
+    "more-tests",
     "wip"
   ],
   "hidden": [],
