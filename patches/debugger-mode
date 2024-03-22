@@ -1,6 +1,0 @@
-Bottom: fec4c7b43bb15367aa0d12fb5ee2adcb6d77bfc4
-Top:    fec4c7b43bb15367aa0d12fb5ee2adcb6d77bfc4
-Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-22 17:08:43 +0000
-
-RISC-V: Add current privilege mode to debugger
