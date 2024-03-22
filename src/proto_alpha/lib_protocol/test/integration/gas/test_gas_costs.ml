@@ -33,6 +33,9 @@
                 integer comparable keys.
 *)
 
+let register_test =
+  Tezt_helpers.register_test_es ~__FILE__ ~file_tags:["gas"; "costs"]
+
 open Protocol
 module S = Saturation_repr
 
@@ -266,26 +269,16 @@ let test_costs_are_all_positive list () =
   in
   test_cost_reprs_are_all_positive list ()
 
-let tests =
-  [
-    Tztest.tztest
-      "Positivity of interpreter costs"
-      `Quick
-      (test_costs_are_all_positive all_interpreter_costs);
-    Tztest.tztest
-      "Positivity of typechecking costs"
-      `Quick
-      (test_costs_are_all_positive all_parsing_costs);
-    Tztest.tztest
-      "Positivity of unparsing costs"
-      `Quick
-      (test_costs_are_all_positive all_unparsing_costs);
-    Tztest.tztest
-      "Positivity of io costs"
-      `Quick
-      (test_cost_reprs_are_all_positive all_io_costs);
-  ]
-
 let () =
-  Alcotest_lwt.run ~__FILE__ Protocol.name [("gas cost functions", tests)]
-  |> Lwt_main.run
+  register_test
+    ~title:"Positivity of interpreter costs"
+    (test_costs_are_all_positive all_interpreter_costs) ;
+  register_test
+    ~title:"Positivity of typechecking costs"
+    (test_costs_are_all_positive all_parsing_costs) ;
+  register_test
+    ~title:"Positivity of unparsing costs"
+    (test_costs_are_all_positive all_unparsing_costs) ;
+  register_test
+    ~title:"Positivity of io costs"
+    (test_cost_reprs_are_all_positive all_io_costs)

@@ -35,6 +35,11 @@ open Protocol
 open Raw_context
 module S = Saturation_repr
 
+let register_test =
+  Tezt_helpers.register_test_es
+    ~__FILE__
+    ~file_tags:["gas"; "consumption"; "exhaustion"]
+
 (* This value is supposed to be larger than the block gas level limit
    but not saturated. *)
 let opg = max_int / 10000
@@ -584,11 +589,11 @@ let test_emptying_account_gas () =
   in
   return_unit
 
-let quick (what, how) = Tztest.tztest what `Quick how
+let register (what, how) = register_test ~title:what how
 
-let tests =
-  List.map
-    quick
+let () =
+  List.iter
+    register
     ([
        ( "Detect gas exhaustion in fresh context",
          test_detect_gas_exhaustion_in_fresh_context );
@@ -626,7 +631,3 @@ let tests =
         "infinite loop"
         loop_contract
         basic_gas_sampler)
-
-let () =
-  Alcotest_lwt.run ~__FILE__ Protocol.name [("gas levels", tests)]
-  |> Lwt_main.run
