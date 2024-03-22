@@ -58,7 +58,21 @@ and report = {
   recorded : (string * seq_item) list;
 }
 
+let wall_clock_encoding =
+  let open Data_encoding in
+  conv
+    (fun wall -> WithExceptions.Option.get ~loc:__LOC__ (Ptime.of_float_s wall))
+    (fun s -> Ptime.to_float_s s)
+    Time.System.encoding
+
 let time_encoding =
+  let open Data_encoding in
+  conv
+    (fun {wall; cpu} -> (wall, cpu))
+    (fun (wall, cpu) -> {wall; cpu})
+    (obj2 (req "wall" wall_clock_encoding) (req "cpu" float))
+
+let time_diff_encoding =
   let open Data_encoding in
   conv
     (fun {wall; cpu} -> (wall, cpu))
@@ -67,7 +81,7 @@ let time_encoding =
 
 let span_encoding =
   let open Data_encoding in
-  conv (fun (Span t) -> t) (fun t -> Span t) time_encoding
+  conv (fun (Span t) -> t) (fun t -> Span t) time_diff_encoding
 
 let lod_encoding =
   let open Data_encoding in
