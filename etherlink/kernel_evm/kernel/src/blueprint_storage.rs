@@ -347,7 +347,6 @@ pub fn read_next_blueprint<Host: Runtime>(
         }
     } else {
         log!(host, Benchmarking, "Number of chunks in blueprint: {}", 0);
-        log!(host, Benchmarking, "Size of blueprint: {}", 0);
         log!(
             host,
             Benchmarking,
