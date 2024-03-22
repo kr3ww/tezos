@@ -1,6 +1,6 @@
-Bottom: 8e20ac023e03e192abf30226066b1a200eb4fbb3
-Top:    dd6370ba3916aafb639ec6de76e0fd16035f2207
+Bottom: 1df4e74753b3b2d145623aa645fac6f5e2dec091
+Top:    f48b0bf722b49cfaf5ceaf02056490a6b5a86af7
 Author: Ole Krüger <ole.kruger@trili.tech>
-Date:   2024-03-22 16:33:44 +0000
+Date:   2024-03-22 17:08:44 +0000
 
 RISC-V: Allow configuration of exit mode in debugger
