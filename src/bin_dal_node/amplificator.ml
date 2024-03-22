@@ -48,7 +48,7 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
       return_unit
   | Ready
       ({cryptobox; shards_proofs_precomputation; proto_parameters; _} as
-      ready_ctxt) ->
+      ready_ctxt) -> (
       let dal_parameters = Cryptobox.parameters cryptobox in
       let number_of_shards = dal_parameters.number_of_shards in
       let redundancy_factor = dal_parameters.redundancy_factor in
@@ -130,36 +130,34 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
               ~number_of_needed_shards
           in
           let shards = Cryptobox.shards_from_polynomial cryptobox polynomial in
-          let*? precomputation =
-            match shards_proofs_precomputation with
-            | None -> assert false
-            | Some precomputation -> Ok precomputation
-          in
-          let shard_proofs =
-            Cryptobox.prove_shards cryptobox ~precomputation ~polynomial
-          in
-          let* () =
-            Store.(
-              Shards.save_and_notify
-                slot_store.shard_store
-                slot_store.shards_watcher
-                commitment
-                shards)
-            |> Errors.to_tzresult
-          in
-          Store.save_shard_proofs slot_store commitment shard_proofs ;
-          let* () =
-            Slot_manager.publish_slot_data
-              ~level_committee:(Node_context.fetch_committee node_ctxt)
-              slot_store
-              gs_worker
-              cryptobox
-              proto_parameters
-              commitment
-              published_level
-              slot_index
-          in
-          let*! () =
-            Event.(emit reconstruct_finished (published_level, slot_index))
-          in
-          return_unit
+          match shards_proofs_precomputation with
+          | None -> assert false
+          | Some precomputation ->
+              let shard_proofs =
+                Cryptobox.prove_shards cryptobox ~precomputation ~polynomial
+              in
+              let* () =
+                Store.(
+                  Shards.save_and_notify
+                    slot_store.shard_store
+                    slot_store.shards_watcher
+                    commitment
+                    shards)
+                |> Errors.to_tzresult
+              in
+              Store.save_shard_proofs slot_store commitment shard_proofs ;
+              let* () =
+                Slot_manager.publish_slot_data
+                  ~level_committee:(Node_context.fetch_committee node_ctxt)
+                  slot_store
+                  gs_worker
+                  cryptobox
+                  proto_parameters
+                  commitment
+                  published_level
+                  slot_index
+              in
+              let*! () =
+                Event.(emit reconstruct_finished (published_level, slot_index))
+              in
+              return_unit)
