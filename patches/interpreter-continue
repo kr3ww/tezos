@@ -1,0 +1,6 @@
+Bottom: f5eb29623717fca4cec96a5b0e44b68797769f9d
+Top:    8e20ac023e03e192abf30226066b1a200eb4fbb3
+Author: Ole Krüger <ole.kruger@trili.tech>
+Date:   2024-03-22 15:31:12 +0000
+
+RISC-V: Pass through continuation function properly
