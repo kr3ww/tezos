@@ -264,6 +264,7 @@ let generate_proof (node_ctxt : _ Node_context.t)
            supported in protocols <= 18. *)
         fun ~current_block_level:_ _ -> true
   in
+  Format.printf "\nAAAA@." ;
   let* proof =
     trace
       (Sc_rollup_node_errors.Cannot_produce_proof
@@ -280,11 +281,15 @@ let generate_proof (node_ctxt : _ Node_context.t)
        in
        Lwt.return @@ Environment.wrap_tzresult result
   in
+  Format.printf "\nBBBB@." ;
   let*? pvm_step =
     Sc_rollup.Proof.unserialize_pvm_step ~pvm:(module PVM) proof.pvm_step
     |> Environment.wrap_tzresult
   in
+  Format.printf "\nCCCC@." ;
   let unserialized_proof = {proof with pvm_step} in
+  Format.printf "\nDDDD@." ;
+
   let*! result =
     Sc_rollup.Proof.valid
       ~metadata
@@ -300,6 +305,7 @@ let generate_proof (node_ctxt : _ Node_context.t)
       ~is_reveal_enabled
       ~dal_attested_slots_validity_lag
   in
+  Format.printf "\nEEEE@." ;
   let res = Environment.wrap_tzresult result in
   assert (Result.is_ok res) ;
   let proof =

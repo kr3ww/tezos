@@ -49,6 +49,7 @@ let () =
 let mk_cryptobox dal_params =
   let open Result_syntax in
   let () = Cryptobox.Internal_for_tests.init_prover_dal () in
+  Format.printf "\nmk_cryptobox : MAKE@." ;
   match Cryptobox.make dal_params with
   | Ok dal -> return dal
   | Error (`Fail s) -> fail [Test_failure s]

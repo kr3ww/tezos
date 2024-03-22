@@ -41,6 +41,7 @@ let page_membership_proof params page_index slot_data =
     (* The computation of the page's proof below can be a bit costly. In fact,
        it involves initialising a cryptobox environment and some non-trivial
        crypto processing. *)
+    Format.printf "\nMAKE NAIROBI@." ;
     let* dal = Cryptobox.make params in
     let* polynomial = Cryptobox.polynomial_from_slot dal slot_data in
     Cryptobox.prove_page dal polynomial page_index

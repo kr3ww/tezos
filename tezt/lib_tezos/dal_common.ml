@@ -517,6 +517,7 @@ module Helpers = struct
       ?(on_error =
         fun msg -> Test.fail "Dal_common.make: Unexpected error: %s" msg)
       parameters =
+    Log.info "MAKE CRYPTOBOX" ;
     Cryptobox.Internal_for_tests.init_prover_dal () ;
     match Cryptobox.make parameters with
     | Ok cryptobox -> cryptobox

@@ -324,12 +324,14 @@ module Inner = struct
       let mode, is_fake, srs_g1, degree_check =
         match !initialisation_parameters with
         | Verifier {is_fake} ->
+            Format.printf "\nMAKE : VERIFIER (%b)" is_fake ;
             let srs =
               if is_fake then Srs.Internal_for_tests.get_verifier_srs1 ()
               else Srs.get_verifier_srs1 ()
             in
             (`Verifier, is_fake, srs, None)
         | Prover {is_fake; srs_g1; srs_g2} ->
+            Format.printf "\nMAKE : PROVER (%b)" is_fake ;
             (`Prover, is_fake, srs_g1, Some srs_g2)
       in
       let* () =
@@ -1026,6 +1028,11 @@ module Inner = struct
         else Error `Invalid_shard
 
   let prove_page t p page_index =
+    let open Result_syntax in
+    Format.printf
+      "\nprove_page, [x]1 = %s@."
+      (Srs_g1.get t.kate_amortized.srs_g1 1
+      |> Kzg.Bls.G1.to_compressed_bytes |> Hex.of_bytes |> Hex.show) ;
     if page_index < 0 || page_index >= t.pages_per_slot then
       Error `Page_index_out_of_range
     else
@@ -1036,11 +1043,34 @@ module Inner = struct
           t.page_length_domain
           (Scalar.negate (Scalar.pow wi (Z.of_int t.page_length_domain)))
       in
-      commit t quotient
+      let* proof = commit t quotient in
+      Format.printf
+        "\nPAGE PROOF : %s"
+        (proof |> Kzg.Bls.G1.to_compressed_bytes |> Hex.of_bytes |> Hex.show) ;
+      Format.printf "\nPAGE INDEX : %d" page_index ;
+
+      Format.printf "\nredundancy_factor = %d" t.redundancy_factor ;
+      Format.printf "\nslot_size = %d" t.slot_size ;
+      Format.printf "\npage_size = %d" t.page_size ;
+      Format.printf "\nnumber_of_shards = %d" t.number_of_shards ;
+      return proof
 
   (* Parses the [slot_page] to get the evaluations that it contains. The
      evaluation points are given by the [slot_page_index]. *)
   let verify_page t commitment ~page_index page proof =
+    Format.printf
+      "\nprove_page, [x]1 = %s@."
+      (Srs_g1.get t.kate_amortized.srs_g1 1
+      |> Kzg.Bls.G1.to_compressed_bytes |> Hex.of_bytes |> Hex.show) ;
+    Format.printf
+      "\nCM = %s@."
+      (commitment |> Kzg.Bls.G1.to_compressed_bytes |> Hex.of_bytes |> Hex.show) ;
+    Format.printf "\nPAGE INDEX : %d" page_index ;
+    Format.printf "\nPAGE : %s" (page |> Hex.of_bytes |> Hex.show) ;
+    Format.printf
+      "\nPAGE PROOF : %s"
+      (proof |> Kzg.Bls.G1.to_compressed_bytes |> Hex.of_bytes |> Hex.show) ;
+
     if page_index < 0 || page_index >= t.pages_per_slot then
       Error `Page_index_out_of_range
     else
@@ -1097,6 +1127,7 @@ module Verifier = Inner
 
 module Internal_for_tests = struct
   let parameters_initialisation () =
+    Format.printf "PARAMETERS INITIALISATION (INTERNAL FOR TESTS)@." ;
     Prover
       {
         is_fake = true;
@@ -1106,6 +1137,7 @@ module Internal_for_tests = struct
 
   (* Since computing fake_srs is costly, we avoid to recompute it. *)
   let init_prover_dal () =
+    Format.printf "INIT PROVER DAL (INTERNAL FOR TESTS)@." ;
     initialisation_parameters := parameters_initialisation ()
 
   let init_verifier_dal () =
@@ -1127,6 +1159,9 @@ module Internal_for_tests = struct
         loop (index + 1) (Seq.cons {index; share} seq)
     in
     loop 0 Seq.empty
+
+  let cm_of_bytes =  Kzg.Bls.G1.of_compressed_bytes_exn
+  let proof_of_bytes = Kzg.Bls.G1.of_compressed_bytes_exn
 
   let polynomials_equal = Poly.equal
 
@@ -1186,6 +1221,7 @@ module Internal_for_tests = struct
       | Verifier {is_fake} -> (`Verifier, is_fake)
       | Prover {is_fake; _} -> (`Prover, is_fake)
     in
+    Format.printf "\nENSURE VALIDITY : is_fake = %b" is_fake ;
     match
       ensure_validity
         ~is_fake
@@ -1229,8 +1265,10 @@ module Config = struct
       let* initialisation_parameters =
         match dal_config.use_mock_srs_for_testing with
         | Some _parameters ->
+            Format.printf "\nFAKE SRS@." ;
             return (Internal_for_tests.parameters_initialisation ())
         | None ->
+            Format.printf "\nREAL SRS@." ;
             let*? srs_g1_path, srs_g2_path = find_srs_files () in
             let* srs_g1, srs_g2 =
               initialisation_parameters_from_files

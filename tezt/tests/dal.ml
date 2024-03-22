@@ -194,7 +194,7 @@ let setup_node ?(custom_constants = None) ?(additional_bootstrap_accounts = 0)
   let config : Cryptobox.Config.t =
     {
       activated = true;
-      use_mock_srs_for_testing = Some dal_parameters.cryptobox;
+      use_mock_srs_for_testing = None;
       bootstrap_peers = dal_bootstrap_peers;
     }
   in

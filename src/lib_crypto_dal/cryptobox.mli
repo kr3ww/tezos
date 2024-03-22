@@ -476,6 +476,11 @@ val prove_shards :
   shard_proof array
 
 module Internal_for_tests : sig
+
+  val cm_of_bytes : bytes -> commitment
+
+  val proof_of_bytes : bytes -> page_proof
+  
   (** The initialisation parameters can be too large for testing
      purposes. This function creates an unsafe initialisation
      parameters using default parameters designed to handle test cases. *)

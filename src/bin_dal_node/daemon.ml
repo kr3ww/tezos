@@ -89,14 +89,18 @@ let init_cryptobox config dal_config
       Cryptobox.Config.init_prover_dal ~find_srs_files dal_config
     else Cryptobox.Config.init_verifier_dal dal_config
   in
+  Format.printf "\nDANS INIT CRYPTOBOX, AVANT MAKE@." ;
   match Cryptobox.make proto_parameters.cryptobox_parameters with
   | Ok cryptobox ->
+      Format.printf "\nDANS INIT CRYPTOBOX, APRÈS MAKE@." ;
       let shards_proofs_precomputation =
         if prover_srs then Some (Cryptobox.precompute_shards_proofs cryptobox)
         else None
       in
       return (cryptobox, shards_proofs_precomputation)
-  | Error (`Fail msg) -> fail [Cryptobox_initialisation_failed msg]
+  | Error (`Fail msg) ->
+      Format.printf "\nDANS INIT CRYPTOBOX, APRÈS MAKE, ERREUR@." ;
+      fail [Cryptobox_initialisation_failed msg]
 
 module Handler = struct
   (** [make_stream_daemon handler streamed_call] calls [handler] on each newly
