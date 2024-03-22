@@ -7,7 +7,7 @@ use libsecp256k1::{
     curve::Scalar, sign, Error, Message, RecoveryId, SecretKey, Signature,
 };
 use primitive_types::{H256, U256};
-use rlp::{DecoderError, Encodable, RlpIterator};
+use rlp::{Decodable, DecoderError, Encodable, RlpIterator};
 use thiserror::Error;
 
 use crate::rlp_helpers::{decode_field, decode_field_h256, next};
@@ -212,6 +212,16 @@ impl Encodable for TxSignature {
         stream.append(&self.v);
         stream.append(&self.r);
         stream.append(&self.s);
+    }
+}
+
+impl Decodable for TxSignature {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
+        let mut it = decoder.iter();
+        let v: U256 = decode_field(&next(&mut it)?, "v")?;
+        let r: H256 = decode_field_h256(&next(&mut it)?, "r")?;
+        let s: H256 = decode_field_h256(&next(&mut it)?, "s")?;
+        Ok(Self { v, r, s })
     }
 }
 

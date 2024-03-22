@@ -31,7 +31,7 @@ use tezos_smart_rollup_encoding::michelson::{
 use tezos_smart_rollup_encoding::outbox::OutboxMessage;
 use tezos_smart_rollup_encoding::outbox::OutboxMessageTransaction;
 use tezos_smart_rollup_host::runtime::Runtime;
-use threshold_encryption::{bundle::unbundle, TpkeBundle};
+use threshold_encryption::bundle::{unbundle, TpkeBundle};
 
 use crate::error::Error;
 use crate::fees::{tx_execution_gas_limit, FeeUpdates};

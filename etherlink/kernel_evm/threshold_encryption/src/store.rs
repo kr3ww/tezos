@@ -10,8 +10,8 @@ use tezos_smart_rollup_host::{
 };
 
 use crate::{
+    committee::TpkeCommittee, decryption_shares::TpkeDecryptionShares,
     error::TpkeFatalError,
-    TpkeCommittee, TpkeDecryptionShares,
 };
 
 /// Base path for pre-combined keys for the current blueprint:
@@ -25,6 +25,9 @@ pub const DECRYPTION_SHARES_PATH: RefPath =
 /// Path for the TPKE committee info for the given epoch
 /// `/tpke/committee/<epoch>`
 pub const COMMITTEE_PATH: RefPath = RefPath::assert_from(b"/tpke/committee");
+/// Path for the TPKE config info for the given epoch
+/// `/tpke/committee/<epoch>`
+pub const CONFIG_PATH: RefPath = RefPath::assert_from(b"/tpke/config");
 /// Path for the latest payload hash
 pub const PAYLOAD_HASH_PATH: RefPath = RefPath::assert_from(b"/tpke/payload_hash");
 

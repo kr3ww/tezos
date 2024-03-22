@@ -6,6 +6,8 @@ use chacha20::{
     ChaCha20, Key, Nonce,
 };
 use primitive_types::H256;
+use rand::{distributions::Standard, Rng, SeedableRng};
+use rand_chacha::ChaChaRng;
 use sha3::{Digest, Keccak256};
 
 const CHACHA_STATIC_NONCE: &[u8; 12] = b"etherlinkftw";
@@ -73,15 +75,8 @@ pub(crate) fn combine_decryption_shares_unverified(
         y = y.add(share.mul(l_j));
     }
 
-    let mut ret = sha256(&y.to_compressed());
-    for (i, r_i) in ret.iter_mut().enumerate() {
-        *r_i ^= v[i];
-    }
-
-    ret
-}
-
-pub fn g1_parse_compressed(data: &[u8]) -> Option<G1Affine> {
-    let bytes = data.try_into().ok()?;
-    G1Affine::from_compressed(&bytes).into()
+    let digest = sha3::Sha3_256::digest(&y.to_compressed()).into();
+    let rng = ChaChaRng::from_seed(digest);
+    let xor = |(a, b): (u8, &u8)| a ^ b;
+    rng.sample_iter(&Standard).zip(v).map(xor).collect()
 }

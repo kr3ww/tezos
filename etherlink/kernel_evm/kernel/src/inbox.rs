@@ -30,7 +30,7 @@ use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::runtime::Runtime;
-use threshold_encryption::TpkeBundle;
+use threshold_encryption::bundle::TpkeBundle;
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct Deposit {

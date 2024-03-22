@@ -139,6 +139,21 @@ pub fn append_h256(s: &mut rlp::RlpStream, h256: H256) -> &mut RlpStream {
     }
 }
 
+pub fn decode_fixed_byte_array<const N: usize>(
+    decoder: &Rlp<'_>,
+) -> Result<[u8; N], DecoderError> {
+    let raw_bytes_iter = decoder.data()?;
+
+    if raw_bytes_iter.len() != N {
+        return Err(DecoderError::RlpIncorrectListLen);
+    }
+
+    let mut raw_bytes = [0u8; N];
+    raw_bytes.copy_from_slice(raw_bytes_iter);
+
+    Ok(raw_bytes)
+}
+
 pub fn decode_tx_hash(item: rlp::Rlp<'_>) -> Result<TransactionHash, DecoderError> {
     let list = item.data()?;
     if list.len() != TRANSACTION_HASH_SIZE {

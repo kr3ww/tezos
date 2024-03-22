@@ -31,9 +31,9 @@ use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::runtime::Runtime;
 
 use crate::{
+    decryption_shares::TpkeDecryptionShares,
     error::TpkeFatalError,
     store::{save_decryption_shares, save_payload_hash, save_pre_combined_key},
-    TpkeDecryptionShares,
 };
 
 /// TPKE header is part of the extended blueprint that is
@@ -45,7 +45,7 @@ pub struct TpkeHeader {
     /// Sequencer tries to combine/decrypt key shares in advance,
     /// for every encrypted bundle found in the blueprint.
     /// Expected 32-bytes ChaCha keys.
-    pub pre_combined_keys: BundleAddressedMap,
+    pub pre_combined_keys: BundleAddressedMap<32>,
     // TODO: do we want to have previous payload hash / transaction root
     // here as well? It's not necessary for verification, but would
     // help to identify actual problem.
@@ -58,7 +58,7 @@ pub struct TpkeAttestation {
     /// Key holder provides decryption shares for all encrypted
     /// bundles found in the blueprint (except for invalid ones).
     /// Expected 48-bytes compressed G1 points.
-    pub decryption_shares: BundleAddressedMap,
+    pub decryption_shares: BundleAddressedMap<48>,
     /// Key holder's signature (attestation) that binds together:
     /// - List of transactions (payload)
     /// - Previous payload hash (payload)
@@ -67,20 +67,20 @@ pub struct TpkeAttestation {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct BundleAddressedMap(pub BTreeMap<H256, Vec<u8>>);
+pub struct BundleAddressedMap<const N: usize>(pub BTreeMap<H256, [u8; N]>);
 
-impl rlp::Encodable for BundleAddressedMap {
+impl<const N: usize> rlp::Encodable for BundleAddressedMap<N> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         stream.begin_list(self.0.len());
         for (bundle_hash, value) in self.0.iter() {
             stream.begin_list(2);
             rlp_helpers::append_h256(stream, *bundle_hash);
-            stream.append_list(value);
+            stream.append_iter(*value);
         }
     }
 }
 
-impl rlp::Decodable for BundleAddressedMap {
+impl<const N: usize> rlp::Decodable for BundleAddressedMap<N> {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
@@ -94,14 +94,9 @@ impl rlp::Decodable for BundleAddressedMap {
             if !item_decoder.item_count()? != 2 {
                 return Err(DecoderError::RlpIncorrectListLen);
             }
-
-            let mut it = item_decoder.iter();
-
-            let bundle_hash = rlp_helpers::decode_field_h256(
-                &rlp_helpers::next(&mut it)?,
-                "bundle hash",
-            )?;
-            let value = rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "value")?;
+            let bundle_hash =
+                rlp_helpers::decode_field_h256(&decoder.at(0)?, "bundle hash")?;
+            let value = rlp_helpers::decode_fixed_byte_array(&decoder.at(1)?)?;
             inner.insert(bundle_hash, value);
         }
 
