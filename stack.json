@@ -1,9 +1,10 @@
 {
   "version": 5,
-  "prev": "b68b64167dad4d3b6e59119633ebf75ffdeaa67d",
-  "head": "f7baddefcd9d9ddef43974d6ac3521c676be511d",
+  "prev": "ec1801e8e470e537bf16a70c8ae8f37f2788b5dc",
+  "head": "43dc5f65ce705cdfdf3b7c83d27ef002dea9f75f",
   "applied": [
-    "debugger-mode"
+    "debugger-mode",
+    "more-tests"
   ],
   "unapplied": [
     "wip"
@@ -12,6 +13,9 @@
   "patches": {
     "debugger-mode": {
       "oid": "f7baddefcd9d9ddef43974d6ac3521c676be511d"
+    },
+    "more-tests": {
+      "oid": "43dc5f65ce705cdfdf3b7c83d27ef002dea9f75f"
     },
     "wip": {
       "oid": "5c0ab650d89dd95988c449084fd56090f9c6a892"
