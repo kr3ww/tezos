@@ -194,7 +194,7 @@ let setup_node ?(custom_constants = None) ?(additional_bootstrap_accounts = 0)
   let config : Cryptobox.Config.t =
     {
       activated = true;
-      use_mock_srs_for_testing = Some dal_parameters.cryptobox;
+      use_mock_srs_for_testing = None;
       bootstrap_peers = dal_bootstrap_peers;
     }
   in
@@ -5993,6 +5993,7 @@ let register ~protocols =
   (* By choosing the write ordering between operator keys, we make the honest
      node make the final (regular) move and win here. *)
   scenario_with_all_nodes
+    ~tags:["foo"]
     "Refutation where the honest node makes final move"
     ~uses:(fun _protocol ->
       [Constant.smart_rollup_installer; Constant.WASM.dal_echo_kernel])

@@ -1026,6 +1026,14 @@ module Inner = struct
         else Error `Invalid_shard
 
   let prove_page t p page_index =
+    let commitment = commit t p |> Result.get_ok in
+    Format.eprintf
+      "PROOF_PAGE(srs: %a): (Commitment: %a; page_index: %d)@."
+      Hex.pp
+      (Hex.of_string (Commitment_proof.to_string t.srs_verifier.pages))
+      Commitment.pp
+      commitment
+      page_index ;
     if page_index < 0 || page_index >= t.pages_per_slot then
       Error `Page_index_out_of_range
     else
@@ -1041,6 +1049,15 @@ module Inner = struct
   (* Parses the [slot_page] to get the evaluations that it contains. The
      evaluation points are given by the [slot_page_index]. *)
   let verify_page t commitment ~page_index page proof =
+    Format.eprintf
+      "VERIFY_PAGE(srs: %a): (Commitment: %a; page_index: %d; proof: %a)@."
+      Hex.pp
+      (Hex.of_string (Commitment_proof.to_string t.srs_verifier.pages))
+      Commitment.pp
+      commitment
+      page_index
+      Hex.pp
+      (Hex.of_string (Proof.to_string proof)) ;
     if page_index < 0 || page_index >= t.pages_per_slot then
       Error `Page_index_out_of_range
     else
