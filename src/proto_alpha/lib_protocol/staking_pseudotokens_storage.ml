@@ -346,6 +346,7 @@ let burn_pseudotokens ctxt (delegator_balances_before : delegator_balances)
 
 (** Tez -> pseudotokens conversion.
     Precondition:
+      tez_amount <= delegate_balances.frozen_deposits_staked_tez /\
       tez_amount <> 0 /\
       delegate_balances.frozen_deposits_pseudotokens <> 0 /\
       delegate_balances.frozen_deposits_staked_tez <> 0.
@@ -445,6 +446,14 @@ let request_unstake ctxt ~delegator ~delegate requested_amount =
       assert (
         Staking_pseudotoken_repr.(
           delegate_balances.frozen_deposits_pseudotokens <> zero)) ;
+
+      let*? max_to_request =
+        tez_of
+          ~rounding:`Down
+          delegate_balances
+          delegator_balances.pseudotoken_balance
+      in
+      let requested_amount = Tez_repr.min max_to_request requested_amount in
       let*? requested_pseudotokens =
         pseudotokens_of ~rounding:`Up delegate_balances requested_amount
       in
