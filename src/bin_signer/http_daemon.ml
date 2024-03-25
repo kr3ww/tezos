@@ -70,7 +70,7 @@ let run (cctxt : #Client_context.wallet) ~hosts ?magic_bytes
       List.map
         (fun host ->
           let*! () = Events.(emit listening) host in
-          let*! () =
+          let* () =
             RPC_server.launch
               ~host:(Ipaddr.V6.to_string host)
               server
@@ -99,7 +99,7 @@ let run_https ~host ~port ~cert ~key ?magic_bytes ~check_high_watermark
   | points ->
       let hosts = List.map fst points in
       let* () = Events.(emit accepting_requests) ("HTTPS", port) in
-      let mode : Conduit_lwt_unix.server =
+      let mode =
         `TLS (`Crt_file_path cert, `Key_file_path key, `No_password, `Port port)
       in
       run
@@ -124,7 +124,7 @@ let run_http ~host ~port ?magic_bytes ~check_high_watermark ~require_auth
   | points ->
       let hosts = List.map fst points in
       let* () = Events.(emit accepting_requests) ("HTTP", port) in
-      let mode : Conduit_lwt_unix.server = `TCP (`Port port) in
+      let mode = `TCP (`Port port) in
       run
         (cctxt : #Client_context.wallet)
         ~hosts

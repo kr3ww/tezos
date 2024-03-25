@@ -129,7 +129,7 @@ let start_server
   let private_server = Option.map fst private_info in
   Lwt.catch
     (fun () ->
-      let*! () =
+      let* () =
         RPC_server.launch
           ~max_active_connections
           ~host
@@ -137,11 +137,11 @@ let start_server
           ~callback:(callback_log server)
           node
       in
-      let*! () =
-        Option.iter_s
+      let* () =
+        Option.iter_es
           (fun (private_server, private_rpc_port) ->
             let host = Ipaddr.V4.(to_string localhost) in
-            let*! () =
+            let* () =
               RPC_server.launch
                 ~max_active_connections
                 ~host
@@ -149,9 +149,12 @@ let start_server
                 ~callback:(callback_log private_server)
                 (`TCP (`Port private_rpc_port))
             in
-            Events.private_server_is_ready
-              ~rpc_addr:host
-              ~rpc_port:private_rpc_port)
+            let*! () =
+              Events.private_server_is_ready
+                ~rpc_addr:host
+                ~rpc_port:private_rpc_port
+            in
+            return_unit)
           private_info
       in
       let*! () = Events.is_ready ~rpc_addr ~rpc_port in

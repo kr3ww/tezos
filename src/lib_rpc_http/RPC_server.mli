@@ -52,8 +52,12 @@ val launch :
   ?conn_closed:(Cohttp_lwt_unix.Server.conn -> unit) ->
   ?callback:callback ->
   ?max_active_connections:int ->
-  Conduit_lwt_unix.server ->
-  unit Lwt.t
+  [ `TCP of Conduit_lwt_unix.tcp_config
+  | `TLS of Conduit_lwt_unix.server_tls_config
+  | `OpenSSL of Conduit_lwt_unix.server_tls_config
+  | `TLS_native of Conduit_lwt_unix.server_tls_config
+  | `Unix_domain_socket of [`File of string] ] ->
+  unit tzresult Lwt.t
 
 module Acl : sig
   include module type of Resto_acl.Acl

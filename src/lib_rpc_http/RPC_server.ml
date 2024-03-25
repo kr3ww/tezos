@@ -305,8 +305,55 @@ module Acl = struct
     Internal_for_test.resolve_domain_names resolve
 end
 
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/1312
+   This workaround for the issue above can be removed once it is fixed. *)
+let check_addr_available host mode =
+  let open Lwt_result_syntax in
+  trace (Exn (Failure "Cannot start RPC server"))
+  @@ protect
+  @@ fun () ->
+  let*! sock_addr =
+    match host with
+    | None -> Lwt.return (Unix.ADDR_INET (Unix.inet_addr_any, 0))
+    | Some host -> (
+        let*! info =
+          Lwt_unix.getaddrinfo host "0" [AI_PASSIVE; AI_SOCKTYPE SOCK_STREAM]
+        in
+        match info with
+        | {ai_addr; _} :: _ -> Lwt.return ai_addr
+        | _ -> assert false)
+  in
+  let sock_addr =
+    match (sock_addr, mode) with
+    | ( ADDR_INET (a, _),
+        ( `TCP (`Port p)
+        | `TLS (_, _, _, `Port p)
+        | `TLS_native (_, _, _, `Port p)
+        | `OpenSSL (_, _, _, `Port p) ) ) ->
+        Unix.ADDR_INET (a, p)
+    | ADDR_UNIX _, (`TCP (`Socket _) | `Unix_domain_socket _) -> sock_addr
+    | ADDR_INET _, _ -> assert false
+    | ADDR_UNIX _, _ -> assert false
+  in
+  let domain = Unix.domain_of_sockaddr sock_addr in
+  let socket = Lwt_unix.socket ~cloexec:true domain SOCK_STREAM 0o000 in
+  let*! () =
+    Lwt.finalize
+      (fun () ->
+        Lwt_unix.setsockopt socket SO_REUSEADDR true ;
+        Lwt_unix.bind socket sock_addr)
+      (fun () -> Lwt_unix.close socket)
+  in
+  return_unit
+
 let launch ?host server ?conn_closed ?callback ?(max_active_connections = 100)
     mode =
+  let open Lwt_result_syntax in
+  protect @@ fun () ->
   (* TODO: backport max_active_connections in resto *)
   Conduit_lwt_unix.set_max_active max_active_connections ;
-  launch ?host server ?conn_closed ?callback mode
+  let* () = check_addr_available host mode in
+  let*! () =
+    launch ?host server ?conn_closed ?callback (mode :> Conduit_lwt_unix.server)
+  in
+  return_unit

@@ -514,7 +514,7 @@ let register_plugin node_ctxt =
       | Error _ -> Lwt.return Tezos_rpc.Directory.empty)
 
 let start configuration ctxt =
-  let open Lwt_syntax in
+  let open Lwt_result_syntax in
   let Configuration_file.{rpc_addr; _} = configuration in
   let dir = Tezos_rpc.Directory.merge (register ctxt) (register_plugin ctxt) in
   let dir =
@@ -534,17 +534,14 @@ let start configuration ctxt =
   let server =
     RPC_server.init_server dir ~acl ~media_types:Media_type.all_media_types
   in
-  Lwt.catch
-    (fun () ->
-      let* () =
-        RPC_server.launch
-          ~host
-          server
-          ~callback:(RPC_server.resto_callback server)
-          node
-      in
-      return_ok server)
-    fail_with_exn
+  let* () =
+    RPC_server.launch
+      ~host
+      server
+      ~callback:(RPC_server.resto_callback server)
+      node
+  in
+  return server
 
 let shutdown = RPC_server.shutdown
 

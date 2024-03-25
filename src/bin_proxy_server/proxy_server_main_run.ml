@@ -77,10 +77,10 @@ let launch_rpc_server dir {address; port; tls_cert_and_key; forwarding_endpoint}
   in
   Lwt.catch
     (fun () ->
-      let*! () =
+      let* () =
         Tezos_rpc_http_server.RPC_server.launch ~host server ~callback mode
       in
-      Lwt.return_ok server)
+      return server)
     (function
       | Unix.Unix_error (EADDRINUSE, "bind", "") ->
           tzfail (Proxy_server_RPC_Port_already_in_use [(address, port)])

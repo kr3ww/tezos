@@ -205,7 +205,7 @@ module V1 = struct
 end
 
 let start ~rpc_address ~rpc_port ~allow_v1_api node_ctxt =
-  let open Lwt_syntax in
+  let open Lwt_result_syntax in
   let rw_store = Node_context.get_node_store node_ctxt Store_sigs.Read_write in
   let page_store = Node_context.get_page_store node_ctxt in
   let register_v0_dynamic_rpc dac_plugin =
@@ -274,8 +274,8 @@ let start ~rpc_address ~rpc_port ~allow_v1_api node_ctxt =
           ~callback:(RPC_server.resto_callback server)
           node
       in
-      let* () = Event.emit_rpc_started () in
-      return_ok server)
+      let*! () = Event.emit_rpc_started () in
+      return server)
     fail_with_exn
 
 let shutdown = RPC_server.shutdown

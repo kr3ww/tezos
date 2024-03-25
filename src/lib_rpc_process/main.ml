@@ -114,7 +114,7 @@ let launch_rpc_server (params : Parameters.t) (addr, port) =
   in
   Lwt.catch
     (fun () ->
-      let*! () =
+      let* () =
         RPC_server.launch
           ~host
           server

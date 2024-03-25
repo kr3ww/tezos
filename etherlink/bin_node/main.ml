@@ -227,7 +227,7 @@ let start
   in
   Lwt.catch
     (fun () ->
-      let*! () =
+      let* () =
         RPC_server.launch
           ~max_active_connections
           ~host
@@ -268,7 +268,7 @@ let observer_start
       ~media_types:Media_type.all_media_types
       directory
   in
-  let*! () =
+  let* () =
     RPC_server.launch
       ~max_active_connections
       ~host

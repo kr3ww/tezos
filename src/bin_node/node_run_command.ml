@@ -375,11 +375,22 @@ type socket_file = string
 
 type single_server_kind =
   | Process of socket_file
-  | Local of Conduit_lwt_unix.server * port
+  | Local_tcp of port
+  | Local_tls of {crt_file : string; key_file : string; port : int}
+(*           [ `TCP of Conduit_lwt_unix.tcp_config *)
+(* | `TLS of Conduit_lwt_unix.server_tls_config *)
+(* | `Unix_domain_socket of [`File of string] ] *)
+(* * port *)
 
 let extract_mode = function
   | Process socket_file -> `Unix_domain_socket (`File socket_file)
-  | Local (mode, _) -> mode
+  | Local_tcp port -> `TCP (`Port port)
+  | Local_tls {crt_file; key_file; port} ->
+      `TLS
+        ( `Crt_file_path crt_file,
+          `Key_file_path key_file,
+          `No_password,
+          `Port port )
 
 (* Add default accepted CORS headers *)
 let sanitize_cors_headers ~default headers =
@@ -400,7 +411,7 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
     | Process _ ->
         let*! () = Event.(emit starting_internal_rpc_server) () in
         return_none
-    | Local (mode, port) ->
+    | Local_tcp port | Local_tls {port; _} ->
         let*! acl_policy = RPC_server.Acl.resolve_domain_names rpc_config.acl in
         let acl =
           let open RPC_server.Acl in
@@ -408,11 +419,8 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
           |> Option.value_f ~default:(fun () -> default addr)
         in
         let*! () =
-          match (mode : Conduit_lwt_unix.server) with
-          | `TCP _ | `TLS _ | `Unix_domain_socket _ ->
-              Event.(emit starting_local_rpc_server)
-                (host, port, RPC_server.Acl.policy_type acl)
-          | _ -> Lwt.return_unit
+          Event.(emit starting_local_rpc_server)
+            (host, port, RPC_server.Acl.policy_type acl)
         in
         return_some acl
   in
@@ -447,26 +455,15 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
     RPC_middleware.rpc_metrics_transform_callback ~update_metrics dir callback
   in
   let mode = extract_mode rpc_server_kind in
-  Lwt.catch
-    (fun () ->
-      let*! () =
-        RPC_server.launch
-          ~host
-          server
-          ~callback
-          ~max_active_connections:config.rpc.max_active_rpc_connections
-          mode
-      in
-      return server)
-    (function
-      (* FIXME: https://gitlab.com/tezos/tezos/-/issues/1312
-         This exception seems to be unreachable.
-      *)
-      | Unix.Unix_error (Unix.EADDRINUSE, "bind", "") as exn -> (
-          match rpc_server_kind with
-          | Process _ -> fail_with_exn exn
-          | Local (_, port) -> tzfail (RPC_Port_already_in_use [(addr, port)]))
-      | exn -> fail_with_exn exn)
+  let* () =
+    RPC_server.launch
+      ~host
+      server
+      ~callback
+      ~max_active_connections:config.rpc.max_active_rpc_connections
+      mode
+  in
+  return server
 
 (* Describes the kind of servers that can be handled by the node.
    - Local_rpc_server: RPC server is run by the node itself
@@ -493,15 +490,11 @@ let init_local_rpc_server (config : Config_file.t) dir =
               (fun (addr, port) ->
                 let mode =
                   match config.rpc.tls with
-                  | None -> `TCP (`Port port)
+                  | None -> Local_tcp port
                   | Some {cert; key} ->
-                      `TLS
-                        ( `Crt_file_path cert,
-                          `Key_file_path key,
-                          `No_password,
-                          `Port port )
+                      Local_tls {crt_file = cert; key_file = key; port}
                 in
-                launch_rpc_server config dir (Local (mode, port)) addr)
+                launch_rpc_server config dir mode addr)
               addrs)
       config.rpc.listen_addrs
   in

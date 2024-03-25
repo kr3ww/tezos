@@ -75,8 +75,7 @@ let start ~rpc_addr ~rpc_port ~acl ~cors dir =
       ~acl
       ~media_types:Media_type.all_media_types
   in
-  protect @@ fun () ->
-  let*! () =
+  let* () =
     RPC_server.launch
       ~host
       server
