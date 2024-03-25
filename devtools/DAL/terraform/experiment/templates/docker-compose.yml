@@ -41,6 +41,8 @@ services:
       - /dev/kmsg:/dev/kmsg
     ports: [8080:8080]
     command:
+      # https://github.com/google/cadvisor/blob/master/docs/running.md
+      # https://github.com/google/cadvisor/blob/master/docs/runtime_options.md
       - '-docker_only=true'               # do not report raw cgroup metrics, except the root cgroup
       # - '-raw_cgroup_prefix_whitelist='   # a comma-separated list of cgroup path prefix that needs to be collected even when --docker_only is specified
       # - 'disable_root_cgroup_stats=true'  # disable collecting root Cgroup stats
@@ -52,10 +54,12 @@ services:
       # - '-update_machine_info_interval=5m'
       - '-store_container_labels=false'
       - '-whitelisted_container_labels=name,id,image,interface'
-      - '-enable_metrics=cpu,cpuLoad,diskIO,memory,network,tcp,udp,disk,process'  # default: cpu,cpuLoad,diskIO,memory,network,oom_event, process
-      - '-disable_metrics=advtcp,cpu_topology,cpuset,hugetlb,memory_numa,referenced_memory,resctrl,sched'  # default: advtcp,cpu_topology,cpuset,hugetlb,memory_numa,process,referenced_memory,resctrl,sched,tcp,udp
+      - '-enable_metrics=cpu,cpuLoad,diskIO,memory,network,tcp,udp,disk,process,sched'  # default: cpu,cpuLoad,diskIO,memory,network,oom_event
+      - '-disable_metrics=advtcp,cpu_topology,cpuset,hugetlb,memory_numa,referenced_memory,resctrl'  # default: advtcp,cpu_topology,cpuset,hugetlb,memory_numa,process,referenced_memory,resctrl,sched,tcp,udp
     # security_opt:
     #   - no-new-privileges:true
+    pid: "host"                             # To get correct metrics: https://github.com/google/cadvisor/issues/2251#issuecomment-506237750
+    privileged: true
 
   netdata:
     container_name: netdata
