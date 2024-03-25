@@ -29,11 +29,10 @@ if (args.length == 0) {
 const OUTPUT_DIRECTORY = commander.opts().outputDir
 
 const filename = args[0]
-const cast_value = function (value, context) {
-    if (context.header) return value
-    if (context.column === 'benchmark_name') return value
-    if (context.column === 'status') return value
-    return parseInt(value)
+const cast_value = function(value, context) {
+    let n = parseInt(value)
+    if (isNaN(n)) return value;
+    else return n;
 }
 const processFile = async () => {
     const acc = analysis.init_analysis()
