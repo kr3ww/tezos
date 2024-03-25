@@ -42,7 +42,7 @@ deploy_contract() {
 
 # Retrieve the receipt of the transaction
 receipt_tx() {
-    cast_command_output=$(cast receipt -j $ --rpc-url $network)
+    cast_command_output=$(cast receipt -j $1 --rpc-url $network)
     if [ $? -ne 0 ]; then
 	echo $cast_is_not_installed
 	exit 1
