@@ -345,7 +345,7 @@ function build_benchmark_scenario(benchmark_script) {
     }
 }
 
-function log_benchmark_result(benchmark_name, data) {
+function log_benchmark_result({ benchmark_name, options }, data) {
     rows = [];
 
     console.log(`Number of transactions: ${data.tx_status.length}`)
@@ -354,6 +354,7 @@ function log_benchmark_result(benchmark_name, data) {
         let status = data.tx_status[j];
         let row = {
             benchmark_name,
+            options,
             signature_verification_ticks: data.signature_verification_ticks?.[j],
             status,
             estimated_ticks: data.estimated_ticks_per_tx[j],
@@ -398,6 +399,7 @@ function log_benchmark_result(benchmark_name, data) {
     for (var j = 0; j < data.kernel_run_ticks?.length; j++) {
         rows.push({
             benchmark_name: benchmark_name + "(run)",
+            options,
             interpreter_init_ticks: data.interpreter_init_ticks?.[j],
             interpreter_decode_ticks: data.interpreter_decode_ticks?.[j],
             stage_one_ticks: data.stage_one_ticks?.[j],
@@ -426,6 +428,7 @@ function log_benchmark_result(benchmark_name, data) {
     // row concerning all runs
     rows.push({
         benchmark_name: benchmark_name + "(all)",
+        options,
         inbox_size: data.inbox_size,
         nb_tx: data.tx_status.length,
         nb_msg: data.nb_msg,
@@ -439,6 +442,7 @@ function log_benchmark_result(benchmark_name, data) {
     for (let i = 0; i < data.bip_size.length; i++) {
         rows.push({
             benchmark_name: benchmark_name + "(bip)",
+            options,
             next_bip_ticks: data.next_bip_ticks?.[i],
             bip_size: data.bip_size?.[i],
             chunks_in_bip: data.chunks_in_bip?.[i],
@@ -482,10 +486,18 @@ function get_headers(array, seed) {
 }
 
 function initialize_headers(output, benchmark_log) {
-    let headers = get_headers(benchmark_log, ["benchmark_name", "status", "tx_type", "reason"]);
+    let headers = get_headers(benchmark_log, ["benchmark_name", "options", "status", "tx_type", "reason"]);
     let benchmark_csv_config = { columns: headers }
     fs.writeFileSync(output, csv.stringify([], { header: true, ...benchmark_csv_config }));
     return benchmark_csv_config;
+}
+
+function split_name_and_options(path) {
+    const parts = path.split("/");
+    const benchmark_name = parts[parts.length - 1].split(".")[0];
+    const i = path.indexOf(' ');
+    if (i === -1) return { benchmark_name, options: '' };
+    else return { benchmark_name, options: path.substring(i + 1) }
 }
 
 // Run the benchmark suite and write the result to benchmark_result_${TIMESTAMP}.csv
@@ -512,17 +524,16 @@ async function run_all_benchmarks(benchmark_scripts) {
     let benchmark_csv_config = Object();
     for (var i = 0; i < benchmark_scripts.length; i++) {
         var benchmark_script = benchmark_scripts[i];
-        var parts = benchmark_script.split("/");
-        var benchmark_name = parts[parts.length - 1].split(".")[0];
+        let bench_info = split_name_and_options(benchmark_script);
         console.log(`Benchmarking ${benchmark_script} (mode: ${MODE})`);
         fs.appendFileSync(logs, `=================================================\nBenchmarking ${benchmark_script}\n`)
         build_benchmark_scenario(benchmark_script);
         run_benchmark_result = await run_benchmark("transactions.json", logs);
-        benchmark_log = log_benchmark_result(benchmark_name, run_benchmark_result);
+        benchmark_log = log_benchmark_result(bench_info, run_benchmark_result);
         if (i == 0) benchmark_csv_config = initialize_headers(output, benchmark_log);
         fs.appendFileSync(output, csv.stringify(benchmark_log, benchmark_csv_config))
         fs.appendFileSync(precompiles_output, csv.stringify(run_benchmark_result.precompiles, precompile_csv_config))
-        dump_bench_opcode(opcodes_dump, benchmark_name, run_benchmark_result.opcodes, i == 0);
+        dump_bench_opcode(opcodes_dump, bench_info.benchmark_name, run_benchmark_result.opcodes, i == 0);
     }
     fs.appendFileSync(opcodes_dump, "}");
     console.log("Benchmarking complete");
