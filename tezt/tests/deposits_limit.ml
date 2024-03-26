@@ -60,7 +60,7 @@ let test_deactivation =
     ~__FILE__
     ~title:"Proper deactivation with deposit-limit set to 0"
     ~tags:["protocol"; "deposits_limit"; "deactivation"]
-    ~supports:Protocol.(Between_protocols (number Oxford, number Oxford))
+    ~supports:Protocol.(From_protocol (number Oxford))
   @@ fun protocol ->
   let blocks_per_cycle = 4 in
   Log.info "blocks_per_cycle=%d" blocks_per_cycle ;
@@ -75,7 +75,9 @@ let test_deactivation =
       ~base:(Left (Protocol.parameter_file protocol))
       [
         (["blocks_per_cycle"], `Int blocks_per_cycle);
-        (["preserved_cycles"], `Int 5);
+        ( (if Protocol.(protocol = Oxford) then ["preserved_cycles"]
+          else ["consensus_rights_delay"]),
+          `Int 5 );
         (* The nonce revelation threshold must be strictly smaller
            than blocks_per_cycle and strictly positive. *)
         (["nonce_revelation_threshold"], `Int (blocks_per_cycle / 2));
