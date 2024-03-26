@@ -11,7 +11,7 @@ members = [
 exclude = ["jstz", "dummy_kernel", "tests"]
 
 [workspace.dependencies]
-softfloat-sys = { git = "https://gitlab.com/trili/softfloat-sys" }
+softfloat-sys = { git = "https://github.com/tacanslabs/softfloat-sys" }
 
 [patch.crates-io]
-softfloat-sys = { git = "https://gitlab.com/trili/softfloat-sys" }
+softfloat-sys = { git = "https://github.com/tacanslabs/softfloat-sys" }
