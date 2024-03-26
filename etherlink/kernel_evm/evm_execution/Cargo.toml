@@ -58,7 +58,7 @@ tezos_data_encoding.workspace = true
 default = ["evm_execution"]
 testing = ["rand", "proptest"]
 evm_execution = []
-debug = ["tezos-evm-logging/debug"]
-debug2 = ["debug", "tezos-evm-logging/debug2"]
-# the `benchmark` and `opcodes` feature flags instrument the kernel for profiling
-benchmark = ["tezos-evm-logging/benchmark"]
+debug = []
+debug2 = ["debug"]
+# the `benchmark` feature flag instrument the kernel for profiling
+benchmark = []
