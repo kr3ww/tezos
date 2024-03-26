@@ -151,11 +151,11 @@ impl FeeUpdates {
         caller: H160,
         sequencer_pool_address: Option<H160>,
     ) -> Result<(), anyhow::Error> {
-       // tezos_evm_logging::log!(
-       //     host,
-       //     tezos_evm_logging::Level::Debug,
-       //     "Applying {self:?} for {caller}"
-       // );
+        // tezos_evm_logging::log!(
+        //     host,
+        //     tezos_evm_logging::Level::Debug,
+        //     "Applying {self:?} for {caller}"
+        // );
 
         let caller_account_path = account_path(&caller)?;
         let mut caller_account = accounts.get_or_create(host, &caller_account_path)?;
