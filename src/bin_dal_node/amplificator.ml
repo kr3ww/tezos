@@ -53,9 +53,11 @@ let with_amplification_lock (ready_ctxt : Node_context.ready_ctxt) slot_id
     in
     return_unit
 
-let shards_encoding = Data_encoding.list Cryptobox.shard_encoding
-
-let shards_proofs_encoding = Data_encoding.array Cryptobox.shard_proof_encoding
+let proved_shards_encoding =
+  let open Data_encoding in
+  let shards_encoding = list Cryptobox.shard_encoding in
+  let shards_proofs_encoding = array Cryptobox.shard_proof_encoding in
+  obj2 (req "shards" shards_encoding) (req "proofs" shards_proofs_encoding)
 
 let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
     commitment ~published_level ~slot_index gs_worker node_ctxt =
@@ -166,39 +168,20 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
                 Cryptobox.shards_from_polynomial cryptobox polynomial
                 |> List.of_seq
               in
-              let shards_encoded =
-                Data_encoding.Binary.to_bytes_exn shards_encoding shards
-              in
               let shards_proofs =
                 Cryptobox.prove_shards cryptobox ~precomputation ~polynomial
               in
-              let shards_proofs_encoded =
+              let proved_shards_encoded =
                 Data_encoding.Binary.to_bytes_exn
-                  shards_proofs_encoding
-                  shards_proofs
+                  proved_shards_encoding
+                  (shards, shards_proofs)
               in
-              let buffer_shard_size = Bytes.create 4 in
-              let len_shards = Bytes.length shards_encoded in
-              Bytes.set_int32_ne buffer_shard_size 0 (Int32.of_int len_shards) ;
-              let buffer_shards_proofs_size = Bytes.create 4 in
-              let len_shards_proofs = Bytes.length shards_proofs_encoded in
-              Bytes.set_int32_ne
-                buffer_shards_proofs_size
-                0
-                (Int32.of_int len_shards_proofs) ;
-              let*! _ = Lwt_io.write_from oc_child buffer_shard_size 0 4 in
+              let buffer = Bytes.create 4 in
+              let len = Bytes.length proved_shards_encoded in
+              Bytes.set_int32_ne buffer 0 (Int32.of_int len) ;
+              let*! _ = Lwt_io.write_from oc_child buffer 0 4 in
               let*! _ =
-                Lwt_io.write_from oc_child shards_encoded 0 len_shards
-              in
-              let*! _ =
-                Lwt_io.write_from oc_child buffer_shards_proofs_size 0 4
-              in
-              let*! _ =
-                Lwt_io.write_from
-                  oc_child
-                  shards_proofs_encoded
-                  0
-                  len_shards_proofs
+                Lwt_io.write_from oc_child proved_shards_encoded 0 len
               in
               let*! _ =
                 let b = Bytes.create 1 in
@@ -208,48 +191,17 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
           | _n ->
               (* Parent *)
               let* shards, shard_proofs =
-                let buffer_shard_size = Bytes.create 4 in
-                let*! () =
-                  Lwt_io.read_into_exactly ic_parent buffer_shard_size 0 4
-                in
-                let len_shards =
-                  Bytes.get_int32_ne buffer_shard_size 0 |> Int32.to_int
-                in
-                let shards_encoded = Bytes.create len_shards in
-                let*! () =
-                  Lwt_io.read_into_exactly ic_parent shards_encoded 0 len_shards
-                in
-                let shards =
+                let buffer = Bytes.create 4 in
+                let*! () = Lwt_io.read_into_exactly ic_parent buffer 0 4 in
+                let len = Bytes.get_int32_ne buffer 0 |> Int32.to_int in
+                let encoded = Bytes.create len in
+                let*! () = Lwt_io.read_into_exactly ic_parent encoded 0 len in
+                let shards, shards_proofs =
                   Data_encoding.Binary.of_bytes_exn
-                    shards_encoding
-                    shards_encoded
-                  |> List.to_seq
+                    proved_shards_encoding
+                    encoded
                 in
-                let buffer_shards_proofs_size = Bytes.create 4 in
-                let*! () =
-                  Lwt_io.read_into_exactly
-                    ic_parent
-                    buffer_shards_proofs_size
-                    0
-                    4
-                in
-                let len_shards_proofs =
-                  Bytes.get_int32_ne buffer_shards_proofs_size 0 |> Int32.to_int
-                in
-                let shards_proofs_encoded = Bytes.create len_shards_proofs in
-                let*! () =
-                  Lwt_io.read_into_exactly
-                    ic_parent
-                    shards_proofs_encoded
-                    0
-                    len_shards_proofs
-                in
-                let shards_proofs =
-                  Data_encoding.Binary.of_bytes_exn
-                    shards_proofs_encoding
-                    shards_proofs_encoded
-                in
-                return (shards, shards_proofs)
+                return (List.to_seq shards, shards_proofs)
               in
               let*! _exit_child =
                 let b = Bytes.create 1 in
