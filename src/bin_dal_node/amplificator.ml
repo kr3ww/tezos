@@ -59,6 +59,101 @@ let proved_shards_encoding =
   let shards_proofs_encoding = array Cryptobox.shard_proof_encoding in
   obj2 (req "shards" shards_encoding) (req "proofs" shards_proofs_encoding)
 
+let amplify shard_store slot_store node_ctxt cryptobox commitment precomputation
+    ~published_level ~slot_index ~number_of_already_stored_shards
+    ~number_of_needed_shards ~number_of_shards gs_worker proto_parameters =
+  let open Lwt_result_syntax in
+  let*! () =
+    Event.(
+      emit
+        reconstruct_started
+        ( published_level,
+          slot_index,
+          number_of_already_stored_shards,
+          number_of_shards ))
+  in
+  let shards =
+    Store.Shards.read_all shard_store commitment ~number_of_shards
+    |> Seq_s.filter_map (function
+           | _, index, Ok share -> Some Cryptobox.{index; share}
+           | _ -> None)
+  in
+  let*! () = Lwt_io.flush_all () in
+  let ic_parent, oc_child = Lwt_io.pipe ~cloexec:true () in
+  let ic_child, oc_parent = Lwt_io.pipe ~cloexec:true () in
+  match Lwt_unix.fork () with
+  | 0 ->
+      (* child *)
+      let* polynomial =
+        Slot_manager_legacy.polynomial_from_shards_lwt
+          cryptobox
+          shards
+          ~number_of_needed_shards
+      in
+      let shards =
+        Cryptobox.shards_from_polynomial cryptobox polynomial |> List.of_seq
+      in
+      let shards_proofs =
+        Cryptobox.prove_shards cryptobox ~precomputation ~polynomial
+      in
+      let proved_shards_encoded =
+        Data_encoding.Binary.to_bytes_exn
+          proved_shards_encoding
+          (shards, shards_proofs)
+      in
+      let buffer = Bytes.create 4 in
+      let len = Bytes.length proved_shards_encoded in
+      Bytes.set_int32_ne buffer 0 (Int32.of_int len) ;
+      let*! _ = Lwt_io.write_from oc_child buffer 0 4 in
+      let*! _ = Lwt_io.write_from oc_child proved_shards_encoded 0 len in
+      let*! _ =
+        let b = Bytes.create 1 in
+        Lwt_io.read_into_exactly ic_child b 0 1
+      in
+      exit 0
+  | _n ->
+      (* Parent *)
+      let* shards, shard_proofs =
+        let buffer = Bytes.create 4 in
+        let*! () = Lwt_io.read_into_exactly ic_parent buffer 0 4 in
+        let len = Bytes.get_int32_ne buffer 0 |> Int32.to_int in
+        let encoded = Bytes.create len in
+        let*! () = Lwt_io.read_into_exactly ic_parent encoded 0 len in
+        let shards, shards_proofs =
+          Data_encoding.Binary.of_bytes_exn proved_shards_encoding encoded
+        in
+        return (List.to_seq shards, shards_proofs)
+      in
+      let*! _exit_child =
+        let b = Bytes.create 1 in
+        Lwt_io.write_from oc_parent b 0 1
+      in
+      let* () =
+        Store.(
+          Shards.save_and_notify
+            slot_store.shard_store
+            slot_store.shards_watcher
+            commitment
+            shards)
+        |> Errors.to_tzresult
+      in
+      Store.save_shard_proofs slot_store commitment shard_proofs ;
+      let* () =
+        Slot_manager.publish_slot_data
+          ~level_committee:(Node_context.fetch_committee node_ctxt)
+          slot_store
+          gs_worker
+          cryptobox
+          proto_parameters
+          commitment
+          published_level
+          slot_index
+      in
+      let*! () =
+        Event.(emit reconstruct_finished (published_level, slot_index))
+      in
+      return_unit
+
 let try_amplification (shard_store : Store.Shards.t)
     (slot_store : Store.node_store) commitment ~published_level ~slot_index
     gs_worker node_ctxt =
@@ -78,7 +173,7 @@ let try_amplification (shard_store : Store.Shards.t)
          shards_proofs_precomputation = Some precomputation;
          proto_parameters;
          _;
-       } as ready_ctxt) -> (
+       } as ready_ctxt) ->
       let dal_parameters = Cryptobox.parameters cryptobox in
       let number_of_shards = dal_parameters.number_of_shards in
       let redundancy_factor = dal_parameters.redundancy_factor in
@@ -138,98 +233,17 @@ let try_amplification (shard_store : Store.Shards.t)
           in
           return_unit
         else
-          let*! () =
-            Event.(
-              emit
-                reconstruct_started
-                ( published_level,
-                  slot_index,
-                  number_of_already_stored_shards,
-                  number_of_shards ))
-          in
-          let shards =
-            Store.Shards.read_all shard_store commitment ~number_of_shards
-            |> Seq_s.filter_map (function
-                   | _, index, Ok share -> Some Cryptobox.{index; share}
-                   | _ -> None)
-          in
-          let*! () = Lwt_io.flush_all () in
-          let ic_parent, oc_child = Lwt_io.pipe ~cloexec:true () in
-          let ic_child, oc_parent = Lwt_io.pipe ~cloexec:true () in
-          match Lwt_unix.fork () with
-          | 0 ->
-              (* child *)
-              let* polynomial =
-                Slot_manager_legacy.polynomial_from_shards_lwt
-                  cryptobox
-                  shards
-                  ~number_of_needed_shards
-              in
-              let shards =
-                Cryptobox.shards_from_polynomial cryptobox polynomial
-                |> List.of_seq
-              in
-              let shards_proofs =
-                Cryptobox.prove_shards cryptobox ~precomputation ~polynomial
-              in
-              let proved_shards_encoded =
-                Data_encoding.Binary.to_bytes_exn
-                  proved_shards_encoding
-                  (shards, shards_proofs)
-              in
-              let buffer = Bytes.create 4 in
-              let len = Bytes.length proved_shards_encoded in
-              Bytes.set_int32_ne buffer 0 (Int32.of_int len) ;
-              let*! _ = Lwt_io.write_from oc_child buffer 0 4 in
-              let*! _ =
-                Lwt_io.write_from oc_child proved_shards_encoded 0 len
-              in
-              let*! _ =
-                let b = Bytes.create 1 in
-                Lwt_io.read_into_exactly ic_child b 0 1
-              in
-              exit 0
-          | _n ->
-              (* Parent *)
-              let* shards, shard_proofs =
-                let buffer = Bytes.create 4 in
-                let*! () = Lwt_io.read_into_exactly ic_parent buffer 0 4 in
-                let len = Bytes.get_int32_ne buffer 0 |> Int32.to_int in
-                let encoded = Bytes.create len in
-                let*! () = Lwt_io.read_into_exactly ic_parent encoded 0 len in
-                let shards, shards_proofs =
-                  Data_encoding.Binary.of_bytes_exn
-                    proved_shards_encoding
-                    encoded
-                in
-                return (List.to_seq shards, shards_proofs)
-              in
-              let*! _exit_child =
-                let b = Bytes.create 1 in
-                Lwt_io.write_from oc_parent b 0 1
-              in
-              let* () =
-                Store.(
-                  Shards.save_and_notify
-                    slot_store.shard_store
-                    slot_store.shards_watcher
-                    commitment
-                    shards)
-                |> Errors.to_tzresult
-              in
-              Store.save_shard_proofs slot_store commitment shard_proofs ;
-              let* () =
-                Slot_manager.publish_slot_data
-                  ~level_committee:(Node_context.fetch_committee node_ctxt)
-                  slot_store
-                  gs_worker
-                  cryptobox
-                  proto_parameters
-                  commitment
-                  published_level
-                  slot_index
-              in
-              let*! () =
-                Event.(emit reconstruct_finished (published_level, slot_index))
-              in
-              return_unit)
+          amplify
+            shard_store
+            slot_store
+            node_ctxt
+            cryptobox
+            commitment
+            precomputation
+            ~published_level
+            ~slot_index
+            ~number_of_already_stored_shards
+            ~number_of_needed_shards
+            ~number_of_shards
+            gs_worker
+            proto_parameters
