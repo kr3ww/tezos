@@ -153,7 +153,7 @@ impl FeeUpdates {
     ) -> Result<(), anyhow::Error> {
         tezos_evm_logging::log!(
             host,
-            tezos_evm_logging::Level::Debug,
+            tezos_evm_logging::Level::Debug2,
             "Applying {self:?} for {caller}"
         );
 

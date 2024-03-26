@@ -11,6 +11,7 @@ pub enum Level {
     Error,
     Fatal,
     Debug,
+    Debug2,
     Benchmarking,
 }
 
@@ -21,7 +22,22 @@ impl std::fmt::Display for Level {
             Level::Error => write!(f, "Error"),
             Level::Fatal => write!(f, "Fatal"),
             Level::Debug => write!(f, "Debug"),
+            Level::Debug2 => write!(f, "Debug"),
             Level::Benchmarking => write!(f, "Benchmarking"),
+        }
+    }
+}
+
+impl Level {
+    // some log level are behind feature flags
+    pub fn is_activated(&self) -> bool {
+        match &self {
+            Level::Info => true,
+            Level::Error => true,
+            Level::Fatal => true,
+            Level::Debug => cfg!(feature = "debug"),
+            Level::Debug2 => cfg!(feature = "debug2"),
+            Level::Benchmarking => cfg!(feature = "benchmark"),
         }
     }
 }
@@ -31,10 +47,7 @@ impl std::fmt::Display for Level {
 macro_rules! log {
     ($host: expr, $level: expr, $($args: expr),*) => {
         {
-            // Display `Debug` level only if the feature flag is actived
-            if ($level != $crate::Level::Debug && $level != $crate::Level::Benchmarking)
-                || ($level == $crate::Level::Debug && cfg!(feature = "debug"))
-                || ($level == $crate::Level::Benchmarking && cfg!(feature = "benchmark")) {
+            if ($level.is_activated()){
                 $crate::debug_msg!($host, "[{}] {}\n", $level, { &alloc::format!($($args), *) });
             }
         }
