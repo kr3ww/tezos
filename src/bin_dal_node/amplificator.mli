@@ -10,13 +10,20 @@
     the DAL reliability by reconstructing the slot, recomputing all the
     shards, and republishing the missing shards on the DAL network. *)
 
-(** [amplify shard_store node_store commitment ~published_level
-    ~slot_index gs_worker node_ctxt] is called each time a new shard
-    is received by an observer node, after being added to the shard
-    store [shard_store]. The argument [commitment] is the commitment
-    of the received shard. This function implements the amplification
-    feature. *)
-val amplify :
+(** [try_amplification shard_store node_store commitment
+    ~published_level ~slot_index gs_worker node_ctxt] is called each
+    time a new shard is received by an observer node, after being
+    added to the shard store [shard_store]. The argument [commitment]
+    is the commitment of the received shard. This function performs an
+    amplification in the following case:
+    - the prover SRS is available,
+    - enough shards have been received to reconstruct the slot,
+    - an amplification for the same slot id is not already ongoing.
+
+    The amplification is cancelled if all the shards are received in a
+    short time.
+*)
+val try_amplification :
   Store.Shards.t ->
   Store.node_store ->
   Cryptobox.Commitment.t ->
