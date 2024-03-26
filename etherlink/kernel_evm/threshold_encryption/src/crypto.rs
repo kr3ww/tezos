@@ -31,12 +31,6 @@ pub fn keccak256(bytes: &[u8]) -> H256 {
     H256(Keccak256::digest(bytes).into())
 }
 
-pub fn sha256(bytes: &[u8]) -> Vec<u8> {
-    let mut hasher = sha2::Sha256::new();
-    hasher.update(bytes);
-    hasher.finalize().to_vec()
-}
-
 /// Calculate Lagrange coefficient
 pub fn lagrange_coefficient(indices: &[u8], j: u8) -> Fr {
     let num = indices

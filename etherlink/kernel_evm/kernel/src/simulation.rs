@@ -211,6 +211,9 @@ impl TryFrom<&[u8]> for Evaluation {
 #[derive(Debug, PartialEq)]
 struct TxValidation {
     transaction: EthereumTransactionCommon,
+    // TODO: handle TpkeBundle, adjust RLP codec
+    // In order to keep backward compatibility the easiest way would be
+    // introducing a magic byte that does not intersect with Eth transaction type.
 }
 
 #[derive(Debug, PartialEq)]

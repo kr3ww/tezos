@@ -6,10 +6,10 @@ pub mod bundle;
 pub mod committee;
 pub mod crypto;
 pub mod decryption;
+pub mod decryption_result;
 pub mod decryption_shares;
 pub mod error;
 pub mod header;
-pub mod resource_meter;
 pub mod store;
 pub mod validation;
 

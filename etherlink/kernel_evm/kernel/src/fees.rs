@@ -25,6 +25,7 @@ use tezos_ethereum::access_list::AccessListItem;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_smart_rollup_host::runtime::Runtime;
+use threshold_encryption::bundle::TpkeBundle;
 
 /// Minimum base fee per gas, set to 0.05Gwei.
 pub const MINIMUM_BASE_FEE_PER_GAS: u64 = 5 * 10_u64.pow(7);
@@ -64,6 +65,18 @@ pub struct FeeUpdates {
 impl FeeUpdates {
     /// Returns the fee updates for a deposit.
     pub fn for_deposit(gas_used: U256) -> Self {
+        Self {
+            overall_gas_used: gas_used,
+            overall_gas_price: U256::zero(),
+            burn_amount: U256::zero(),
+            charge_user_amount: U256::zero(),
+            compensate_sequencer_amount: U256::zero(),
+        }
+    }
+
+    /// Returns the fee updates for a bundle.
+    pub fn for_bundle(bundle: &TpkeBundle, gas_used: U256) -> Self {
+        // TODO:
         Self {
             overall_gas_used: gas_used,
             overall_gas_price: U256::zero(),

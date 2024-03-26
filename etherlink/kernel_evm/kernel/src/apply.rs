@@ -58,7 +58,7 @@ impl Transaction {
     fn data(&self) -> Vec<u8> {
         match &self.content {
             TransactionContent::Deposit(_) => vec![],
-            TransactionContent::Bundle(_) => vec![],
+            TransactionContent::Bundle(bundle) => rlp::encode(bundle).to_vec(),
             TransactionContent::Ethereum(transaction) => transaction.data.clone(),
         }
     }
@@ -74,6 +74,7 @@ impl Transaction {
     fn nonce(&self) -> u64 {
         match &self.content {
             TransactionContent::Deposit(_) => 0,
+            // Bundle nonce will be set after the execution when object info is being created.
             TransactionContent::Bundle(_) => 0,
             TransactionContent::Ethereum(transaction) => transaction.nonce,
         }
@@ -82,7 +83,7 @@ impl Transaction {
     fn signature(&self) -> Option<TxSignature> {
         match &self.content {
             TransactionContent::Deposit(_) => None,
-            TransactionContent::Bundle(_) => None,
+            TransactionContent::Bundle(bundle) => bundle.signature.clone(),
             TransactionContent::Ethereum(transaction) => transaction.signature.clone(),
         }
     }
@@ -565,8 +566,7 @@ pub fn handle_transaction_result<Host: Runtime>(
 
     let fee_updates = match &transaction.content {
         TransactionContent::Deposit(_) => FeeUpdates::for_deposit(gas_used),
-        // Decryption fees are settled differently
-        TransactionContent::Bundle(_) => FeeUpdates::default(),
+        TransactionContent::Bundle(bundle) => FeeUpdates::for_bundle(bundle, gas_used),
         TransactionContent::Ethereum(tx) => {
             FeeUpdates::for_tx(tx, &block_constants.block_fees, gas_used)
         }
@@ -582,6 +582,7 @@ pub fn handle_transaction_result<Host: Runtime>(
         fee_updates.apply(host, evm_account_storage, caller)?;
     }
 
+    // TODO: set nonce for bundle
     let object_info = make_object_info(transaction, caller, index, &fee_updates)?;
 
     let receipt_info = make_receipt_info(
