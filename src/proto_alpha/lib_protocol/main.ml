@@ -480,4 +480,4 @@ module Mempool = struct
          ~predecessor_hash:head_hash)
 end
 
-(* Vanity nonce: 8477871172629115 *)
+(* Vanity nonce: 1573726037006387 *)
