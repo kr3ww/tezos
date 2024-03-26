@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2023-2024 TriliTech <contact@trili.tech>
+//
+// SPDX-License-Identifier: MIT
+
 use std::ops::{Add, Mul, Sub};
 
 use blsttc::{group::ff::Field, Fr, G1Affine, G1Projective};

@@ -35,7 +35,6 @@ impl TpkeCombinator {
     }
 
     pub fn next(&mut self) -> Option<Vec<(u8, G1Affine)>> {
-        
         let n = self.shares.len();
         let k = self.threshold;
 
@@ -135,3 +134,6 @@ impl rlp::Decodable for TpkeDecryptionShare {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {}

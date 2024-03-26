@@ -31,7 +31,9 @@ use tezos_smart_rollup_encoding::michelson::{
 use tezos_smart_rollup_encoding::outbox::OutboxMessage;
 use tezos_smart_rollup_encoding::outbox::OutboxMessageTransaction;
 use tezos_smart_rollup_host::runtime::Runtime;
-use threshold_encryption::bundle::{unbundle, TpkeBundle};
+use threshold_encryption::bundle::TpkeBundle;
+use threshold_encryption::decryption::decrypt_bundle;
+use threshold_encryption::validation::validate_bundle;
 
 use crate::error::Error;
 use crate::fees::{tx_execution_gas_limit, FeeUpdates};
@@ -414,18 +416,41 @@ fn apply_deposit<Host: Runtime>(
 
 fn apply_bundle<Host: Runtime>(
     host: &mut Host,
+    block_constants: &BlockConstants,
     evm_account_storage: &mut EthereumAccountStorage,
     bundle: &TpkeBundle,
     bundle_hash: H256,
+    allocated_ticks: u64,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
-    let result = unbundle(host, evm_account_storage, bundle, bundle_hash)?;
+    let effective_gas_price = block_constants.base_fee_per_gas();
+    let caller =
+        match validate_bundle(evm_account_storage, effective_gas_price, bundle, false)? {
+            Some(address) => address,
+            None => return Ok(ExecutionResult::Invalid),
+        };
+
+    let result = decrypt_bundle(
+        host,
+        evm_account_storage,
+        effective_gas_price,
+        bundle,
+        bundle_hash,
+        caller,
+        allocated_ticks,
+    )?;
+    let out_of_ticks = result.execution_outcome.reason == ExtendedExitReason::OutOfTicks;
     let outer_tx_result = TransactionResult {
-        caller: result.caller,
-        execution_outcome: Some(result.settlement_outcome),
-        gas_used: result.gas_used,
-        estimated_ticks_used: result.estimated_ticks_used,
+        caller,
+        gas_used: result.execution_outcome.gas_used.into(),
+        estimated_ticks_used: result.execution_outcome.estimated_ticks_used,
+        execution_outcome: Some(result.execution_outcome),
     };
-    if let Some((tx_hash, content)) = result.transaction {
+
+    if out_of_ticks {
+        return Ok(ExecutionResult::Retriable(outer_tx_result));
+    }
+
+    if let Some((tx_hash, content)) = result.inner_transaction {
         let inner_tx = Transaction {
             tx_hash,
             content: TransactionContent::Ethereum(content),
@@ -604,9 +629,11 @@ pub fn apply_transaction<Host: Runtime>(
         }
         TransactionContent::Bundle(bundle) => apply_bundle(
             host,
+            block_constants,
             evm_account_storage,
             bundle,
             H256(transaction.tx_hash.clone()),
+            allocated_ticks,
         )?,
     };
 

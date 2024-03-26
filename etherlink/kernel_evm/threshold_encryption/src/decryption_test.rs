@@ -4,9 +4,15 @@
 
 use blsttc::{Ciphertext, DecryptionShare, PublicKey as MasterPublicKey, SecretKeySet};
 use primitive_types::{H160, H256, U256};
-use tezos_ethereum::{transaction::TransactionType, tx_common::EthereumTransactionCommon};
+use tezos_ethereum::{
+    transaction::TransactionType, tx_common::EthereumTransactionCommon,
+};
 
-use crate::{bundle::{TpkeBundle, TpkeCiphertext}, crypto::{chacha20_apply, combine_decryption_shares_unverified, keccak256}, decryption_shares::{TpkeCombinator, TpkeDecryptionShare, TpkeDecryptionShares}};
+use crate::{
+    bundle::{TpkeBundle, TpkeCiphertext},
+    crypto::{chacha20_apply, combine_decryption_shares_unverified, keccak256},
+    decryption_shares::{TpkeCombinator, TpkeDecryptionShare, TpkeDecryptionShares},
+};
 
 fn dummy_transaction() -> EthereumTransactionCommon {
     // Corresponding address: 0xaf1276cbb260bb13deddb4209ae99ae6e497f446
@@ -49,14 +55,14 @@ fn bundle_transaction(
 
     let bundle = TpkeBundle {
         encrypted_tx,
-        encrypted_key: TpkeCiphertext { 
+        encrypted_key: TpkeCiphertext {
             u: encrypted_key.0.to_compressed().to_vec(),
             v: encrypted_key.1,
             w: encrypted_key.2.to_compressed().to_vec(),
         },
         tx_hash,
         key_hash,
-        signature: None,
+        signature: None, // unsigned bundle
     };
     (bundle, ciphertext)
 }
@@ -76,8 +82,9 @@ fn decrypt_shares(
     let res: Vec<TpkeDecryptionShare> = shares
         .iter()
         .enumerate()
-        .map(|(i, dsh)| {
-            TpkeDecryptionShare { key_holder_id: i as u8, raw_bytes: dsh.to_bytes() }
+        .map(|(i, dsh)| TpkeDecryptionShare {
+            key_holder_id: i as u8,
+            raw_bytes: dsh.to_bytes(),
         })
         .collect();
 
@@ -99,19 +106,14 @@ fn test_combine_and_decrypt_sym_key() {
 
     // Decrypt shares
     let (decryption_shares, blsttc_shares) = decrypt_shares(&ciphertext, &sks, threshold);
-    let pre_combined_key = sks.public_keys().decrypt(
-        blsttc_shares
-            .iter()
-            .enumerate(),
-        &ciphertext
-    ).unwrap();
+    let pre_combined_key = sks
+        .public_keys()
+        .decrypt(blsttc_shares.iter().enumerate(), &ciphertext)
+        .unwrap();
     assert_eq!(pre_combined_key, [2u8; 32].to_vec());
 
     // Combine and decrypt key
-    let mut combinator = TpkeCombinator::new(
-        decryption_shares,
-        threshold,
-    );
+    let mut combinator = TpkeCombinator::new(decryption_shares, threshold);
     let subset = combinator.next().expect("expected shares subset");
     let key = combine_decryption_shares_unverified(&subset, &ciphertext.1);
 
