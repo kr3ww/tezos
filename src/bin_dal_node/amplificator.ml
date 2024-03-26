@@ -166,6 +166,10 @@ let try_amplification (shard_store : Store.Shards.t)
   | Ready {shards_proofs_precomputation = None; _} ->
       (* The prover SRS is not loaded so we cannot reconstruct slots
          yet. *)
+      let*! () =
+        Event.(
+          emit reconstruct_missing_prover_srs (published_level, slot_index))
+      in
       return_unit
   | Ready
       ({
