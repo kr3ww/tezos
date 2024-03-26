@@ -53,6 +53,10 @@ let with_amplification_lock (ready_ctxt : Node_context.ready_ctxt) slot_id
     in
     return_unit
 
+let shards_encoding = Data_encoding.list Cryptobox.shard_encoding
+
+let shards_proofs_encoding = Data_encoding.array Cryptobox.shard_proof_encoding
+
 let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
     commitment ~published_level ~slot_index gs_worker node_ctxt =
   let open Lwt_result_syntax in
@@ -149,10 +153,6 @@ let amplify (shard_store : Store.Shards.t) (slot_store : Store.node_store)
           let*! () = Lwt_io.flush_all () in
           let ic_parent, oc_child = Lwt_io.pipe ~cloexec:true () in
           let ic_child, oc_parent = Lwt_io.pipe ~cloexec:true () in
-          let shards_encoding = Data_encoding.list Cryptobox.shard_encoding in
-          let shards_proofs_encoding =
-            Data_encoding.array Cryptobox.shard_proof_encoding
-          in
           match Lwt_unix.fork () with
           | 0 ->
               (* child *)
