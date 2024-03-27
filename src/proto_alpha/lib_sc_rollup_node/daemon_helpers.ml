@@ -200,20 +200,25 @@ let process_included_l1_operation (type kind) ~catching_up
             | Conflict_resolved -> Sc_rollup_node_errors.Conflict_resolved
             | Timeout -> Timeout
           in
+          let*! () = Daemon_helpers_event.refutation_game_lost loser result in
           tzfail (Sc_rollup_node_errors.Lost_game result)
       | Loser _ ->
           (* Other player lost *)
           return_unit
-      | Draw ->
+      | Draw -> (
           let stakers =
             match operation with
             | Sc_rollup_refute {opponent; _} -> [source; opponent]
             | Sc_rollup_timeout {stakers = {alice; bob}; _} -> [alice; bob]
             | _ -> assert false
           in
-          fail_when
-            (List.exists (Node_context.is_operator node_ctxt) stakers)
-            (Sc_rollup_node_errors.Lost_game Draw))
+          match List.find (Node_context.is_operator node_ctxt) stakers with
+          | None -> return_unit
+          | Some loser_op ->
+              let*! () =
+                Daemon_helpers_event.refutation_game_lost loser_op Draw
+              in
+              tzfail (Sc_rollup_node_errors.Lost_game Draw)))
   | Dal_publish_commitment _, Dal_publish_commitment_result {slot_header; _}
     when Node_context.dal_supported node_ctxt ->
       let* () =
