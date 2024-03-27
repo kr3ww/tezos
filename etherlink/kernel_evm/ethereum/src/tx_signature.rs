@@ -246,3 +246,89 @@ pub fn rlp_decode_opt(
         Ok(Some(sig))
     }
 }
+
+#[cfg(test)]
+mod test {
+    use std::str::FromStr;
+
+    use super::TxSignature;
+    use crate::{transaction::TransactionType, tx_common::EthereumTransactionCommon};
+    use primitive_types::{H160, H256, U256};
+    use rlp::RlpStream;
+
+    #[test]
+    fn get_raw_tx() {
+        let chain_id_raw = U256::from(1337);
+
+        let type_ = TransactionType::Legacy;
+        let chain_id = Some(chain_id_raw);
+        let nonce = 1;
+        let max_priority_fee_per_gas = U256::from(21000);
+        let max_fee_per_gas = U256::from(1000000000);
+        let gas_limit = 300000;
+        let to = None;
+        let value = U256::from(0);
+        let data = hex::decode("600000").unwrap();
+        let access_list = vec![];
+        let signature = None;
+        let unsigned_tx = EthereumTransactionCommon::new(
+            type_,
+            chain_id,
+            nonce,
+            max_priority_fee_per_gas,
+            max_fee_per_gas,
+            gas_limit,
+            to,
+            value,
+            data.clone(),
+            access_list.clone(),
+            signature,
+        );
+
+        let (signature, recovery_id) = unsigned_tx
+            .sign_transaction(String::from(
+                // 0x6ce4d79d4E77402e1ef3417Fdda433aA744C6e1c
+                "9722f6cc9ff938e63f8ccb74c3daa6b45837e5c5e3835ac08c44c50ab5f39dc0",
+            ))
+            .unwrap()
+            .signature()
+            .unwrap();
+
+        let parity: u8 = recovery_id.into();
+
+        let chain_id_encoding = chain_id_raw
+            .checked_mul(U256::from(2))
+            .unwrap()
+            .checked_add(U256::from(35))
+            .unwrap();
+        let v = U256::from(parity).checked_add(chain_id_encoding).unwrap();
+        let r = H256::from(signature.r.b32());
+        let s = H256::from(signature.s.b32());
+
+        let signature = Some(TxSignature::new(v, r, s).unwrap());
+
+        let signed_tx = EthereumTransactionCommon::new(
+            type_,
+            chain_id,
+            nonce,
+            max_priority_fee_per_gas,
+            max_fee_per_gas,
+            gas_limit,
+            to,
+            value,
+            data,
+            access_list,
+            signature,
+        );
+
+        let mut stream = RlpStream::default();
+
+        signed_tx.to_rlp_any(&mut stream);
+
+        let rlp_bytes = stream.as_raw();
+
+        let hex_rlp = hex::encode(rlp_bytes);
+
+        println!("Raw tx: {}", hex_rlp)
+    }
+}
