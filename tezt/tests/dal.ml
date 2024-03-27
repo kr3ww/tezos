@@ -5905,6 +5905,151 @@ let scenario_tutorial_dal_baker =
           ~error_msg:"Expecting a non-empty list of topcis") ;
       unit)
 
+module Refutations = struct
+  let two_rollups_running_forever_with_a_bad_dal_node_and_a_good_one
+      ~faulty_operator_key ~honest_operator_key _protocol parameters _dal_node
+      _sc_rollup_node _sc_rollup_address node client pvm_name =
+    (* We have two DAL nodes in producer mode *)
+    let* honest_dal_node =
+      make_dal_node ~name:"dal-honest" ~peers:[] ~producer_profiles:[0; 1] node
+    in
+    let* faulty_dal_node =
+      make_dal_node
+        ~name:"dal-faulty"
+        ~peers:[Dal_node.listen_addr honest_dal_node]
+        ~producer_profiles:[0; 1]
+        node
+    in
+
+    (* We have two Rollup nodes. One per DAL node *)
+    Log.info "Originate the echo kernel." ;
+    let honest_sc_rollup_node =
+      Sc_rollup_node.create
+        ~name:"sc-honest"
+        ~dal_node:honest_dal_node
+        Operator
+        node
+        ~base_dir:(Client.base_dir client)
+        ~default_operator:honest_operator_key
+    in
+    let faulty_sc_rollup_node =
+      Sc_rollup_node.create
+        ~name:"sc-faulty"
+        ~dal_node:faulty_dal_node
+        Operator
+        node
+        ~base_dir:(Client.base_dir client)
+        ~default_operator:faulty_operator_key
+    in
+
+    (* Provide the kernel's code for both rollups *)
+    let* boot_sector =
+      Lwt_list.fold_left_s
+        (fun _boot_sector sc_rollup ->
+          let* {boot_sector; _} =
+            Sc_rollup_helpers.prepare_installer_kernel
+              ~preimages_dir:
+                (Filename.concat (Sc_rollup_node.data_dir sc_rollup) pvm_name)
+              Constant.WASM.dal_echo_kernel
+          in
+          return boot_sector)
+        ""
+        [honest_sc_rollup_node; faulty_sc_rollup_node]
+    in
+
+    (* The kernel is badly written and may ask pages in negative
+       levels. We ensure it is not possible by baking enough
+       blocks. *)
+    let* () =
+      bake_for ~count:parameters.Dal.Parameters.attestation_lag client
+    in
+
+    (* Originate the dal_echo_kernel smart rollup *)
+    let* sc_rollup_address =
+      Client.Sc_rollup.originate
+        ~burn_cap:Tez.(of_int 9999999)
+        ~alias:"dal_echo_kernel"
+        ~src:Constant.bootstrap1.public_key_hash
+        ~kind:pvm_name
+        ~boot_sector
+        ~parameters_ty:"unit"
+        client
+    in
+    let* () = bake_for client in
+
+    (* Publish two slots and indices 0 and 1, respectively *)
+    let publish source index =
+      Helpers.make_slot
+        ~slot_size:parameters.Dal.Parameters.cryptobox.slot_size
+        (Format.sprintf "Hello slot %d" index)
+      |> publish_and_store_slot client honest_dal_node source ~index
+    in
+    let* commitment0 = publish Constant.bootstrap1 0 in
+    let* commitment1 = publish Constant.bootstrap2 1 in
+
+    (* Bake sufficiently many blocks to be able to attest. *)
+    let* () = repeat parameters.attestation_lag (fun () -> bake_for client) in
+    let* () =
+      inject_dal_attestations_and_bake
+        node
+        client
+        ~number_of_slots:parameters.number_of_slots
+        (Slots [0; 1])
+    in
+    (* Bake an extra block to include the attestations. *)
+    let* () = bake_for client in
+
+    (* Stop the faulty DAL node and alter its shards store. *)
+    let shards_store =
+      Dal_node.data_dir faulty_dal_node ^ "/store/shard_store"
+    in
+
+    let* () = Dal_node.terminate faulty_dal_node in
+    let* () = Dal_node.kill faulty_dal_node in
+
+    let copy_shards from into =
+      Format.sprintf "mv %s/%s %s/%s" shards_store from shards_store into
+      |> Sys.command |> ignore
+    in
+    copy_shards commitment0 "tmp" ;
+    copy_shards commitment1 commitment0 ;
+    copy_shards "tmp" commitment1 ;
+
+    let* () = Dal_node.run ~wait_ready:true faulty_dal_node in
+
+    (* Start the rollup nodes. **)
+    let* () =
+      Lwt_list.iter_s
+        (fun sc_rollup_node ->
+          Sc_rollup_node.run sc_rollup_node sc_rollup_address [Log_kernel_debug])
+        [faulty_sc_rollup_node; honest_sc_rollup_node]
+    in
+
+    let rec loop () =
+      let* current_level = Node.get_level node in
+      let target_level = current_level + 1 in
+      let* () = bake_for client in
+      Log.info "Wait for the rollup nodes to catch up at level %d." target_level ;
+      let* () =
+        Lwt_list.iter_p
+          (fun sc_rollup ->
+            let* _level =
+              Sc_rollup_node.wait_for_level ~timeout:120. sc_rollup target_level
+            in
+            unit)
+          [faulty_sc_rollup_node; honest_sc_rollup_node]
+      in
+      loop ()
+    in
+    let refutation_game_lost_by_faulty =
+      Sc_rollup_node.wait_for
+        faulty_sc_rollup_node
+        "refutation_game_lost.v0"
+        (Fun.const (Some ()))
+    in
+    Lwt.pick [loop (); refutation_game_lost_by_faulty]
+end
+
 let register ~protocols =
   (* Tests with Layer1 node only *)
   scenario_with_layer1_node
@@ -6166,6 +6311,38 @@ let register ~protocols =
 
   (* Register tutorial test *)
   scenario_tutorial_dal_baker protocols ;
+
+  (* By choosing the write ordering between operator keys, we make the honest
+     node make the final (regular) move and win here. *)
+  scenario_with_all_nodes
+    "Refutation where the faulty node timeouts"
+    ~uses:(fun _protocol ->
+      [Constant.smart_rollup_installer; Constant.WASM.dal_echo_kernel])
+    ~pvm_name:"wasm_2_0_0"
+    ~commitment_period:5
+    (Refutations.two_rollups_running_forever_with_a_bad_dal_node_and_a_good_one
+       ~faulty_operator_key:Constant.bootstrap4.public_key_hash
+       ~honest_operator_key:Constant.bootstrap5.public_key_hash)
+    ~smart_rollup_timeout_period_in_blocks:20
+    ~use_mock_srs_for_testing:false
+    ~tags:[Tag.slow]
+    protocols ;
+
+  (* By choosing the write ordering between operator keys, we make the faulty
+     node timeouts here. *)
+  scenario_with_all_nodes
+    "Refutation where the honest node makes final move"
+    ~uses:(fun _protocol ->
+      [Constant.smart_rollup_installer; Constant.WASM.dal_echo_kernel])
+    ~pvm_name:"wasm_2_0_0"
+    ~commitment_period:5
+    (Refutations.two_rollups_running_forever_with_a_bad_dal_node_and_a_good_one
+       ~faulty_operator_key:Constant.bootstrap5.public_key_hash
+       ~honest_operator_key:Constant.bootstrap4.public_key_hash)
+    ~smart_rollup_timeout_period_in_blocks:20
+    ~use_mock_srs_for_testing:false
+    ~tags:[Tag.slow]
+    protocols ;
 
   (* Register end-to-end tests *)
   register_end_to_end_tests ~protocols ;
