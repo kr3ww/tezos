@@ -123,14 +123,23 @@ module Autostake = struct
       return state)
     else if
       Cycle.(old_cycle = add last_active_cycle tolerated_inactivity_period)
-    then
+    then (
+      (* Unstake all at deactivation *)
+      Log.debug "Model Autostaking: %s has just been deactivated@." name ;
       return
       @@ update_map
            ~f:(apply_unstake (Cycle.succ old_cycle) Tez.max_tez name)
-           state
+           state)
     else if
       Cycle.(old_cycle > add last_active_cycle tolerated_inactivity_period)
-    then return state
+    then
+      let crd = state.State.constants.consensus_rights_delay in
+      let _msp = Protocol.Constants_repr.max_slashing_period in
+      if
+        Cycle.(
+          old_cycle = add last_active_cycle (tolerated_inactivity_period + crd))
+      then return @@ update_map ~f:(apply_finalize name) state
+      else return state
     else
       let* current_liquid_delegated = liquid_delegated ~name state in
       let current_frozen = Frozen_tez.total_current frozen_deposits in

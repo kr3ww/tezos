@@ -56,7 +56,7 @@ let check_grace_period ~loc src_name =
 let test_simple_scenario_with_autostaking =
   let total_balance = Tez.of_mutez 4_000_000_000_000L in
   let expected_staked = Tez.of_mutez 200_000_000_000L in
-  init_constants ()
+  init_constants ~reward_per_block:500_000L ()
   --> set S.Adaptive_issuance.autostaking_enable true
   --> activate_ai `No
   --> begin_test ["delegate"; "baker"]
@@ -104,19 +104,16 @@ let test_simple_scenario_with_autostaking =
                ~unstaked_frozen_total:expected_staked
                ()
          --> wait_n_cycles_f Test_scenario_stake.unstake_wait
+         --> next_cycle --> next_cycle --> next_cycle --> next_cycle
+         --> next_cycle
          (* delegate is deactivated before autostaking had a chance to finalize *)
          --> check_balance_fields
                ~loc:__LOC__
                "delegate"
-               ~liquid:Tez.(total_balance -! expected_staked)
+               ~liquid:total_balance
                ~staked:Tez.zero
-               ~unstaked_frozen_total:expected_staked
-               ()
-         --> check_balance_field
-               ~loc:__LOC__
-               "delegate"
-               `Unstaked_finalizable
-               expected_staked)
+               ~unstaked_frozen_total:Tez.zero
+               ())
 
 (** Test that a delegate gets deactivated after a set period of time if it is not baking.
     Test that with AI, the frozen funds stay frozen, and the delegate can still issue AI
