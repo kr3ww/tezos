@@ -59,7 +59,7 @@ default:
   interruptible: true
 
 variables:
-  build_deps_image_version: 7255e4fb9fcdc68d69f6fbfa68d7f8bbe16af829
+  build_deps_image_version: e016eddd16faa7dd045f26d9bbb171c99154a7d6
   build_deps_image_name: ${GCP_REGISTRY}/tezos/opam-repository
   rust_toolchain_image_name: ${GCP_REGISTRY}/${CI_PROJECT_PATH}/rust-toolchain
   client_libs_dependencies_image_name: ${GCP_REGISTRY}/${CI_PROJECT_PATH}/client-libs-dependencies
