@@ -13,7 +13,7 @@ code_size=49152
 # Function to generate the biggest contract possible on ethereum
 big_contract() {
     result="616000600c6000396160006000f3"
-    length=$(($(expr length "$result") / 2))
+    length=$(( ${#result} / 2 ))
     n=$((code_size - length))
     for ((i=1; i<=$n; i++))
     do
@@ -32,7 +32,8 @@ cast_is_not_installed="This script needs cast to work (foundry tool, see here: h
 
 # Use cast tool to deploy asynchronously the biggest contract possible
 deploy_contract() {
-    cast_command_output=$(cast send --async --legacy --gas-price 1000000000000 --rpc-url $network --private-key $pk --gas-limit 6000000 --create $code)
+    # echo Estimate $(cast estimate --rpc-url $network --create $code)
+    cast_command_output=$(cast send --async --legacy --gas-price 1000000000 --rpc-url $network --private-key $pk --gas-limit 207033300 --create $code)
     if [ $? -ne 0 ]; then
 	echo $cast_is_not_installed
 	exit 1
