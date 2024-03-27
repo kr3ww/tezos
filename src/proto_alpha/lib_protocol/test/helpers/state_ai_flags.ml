@@ -108,6 +108,7 @@ module Autostake = struct
          frozen_rights = _;
          slashed_cycles = _;
          last_active_cycle;
+         frozen_deposits_limit;
        } :
         account_state) state =
     let open Result_syntax in
@@ -151,6 +152,11 @@ module Autostake = struct
           (Z.cdiv
              power
              (Z.of_int (state.constants.limit_of_delegation_over_baking + 1)))
+      in
+      let optimal =
+        match frozen_deposits_limit with
+        | None -> optimal
+        | Some limit -> Tez.min limit optimal
       in
       let autostaked =
         Int64.(sub (Tez.to_mutez optimal) (Tez.to_mutez current_frozen))
