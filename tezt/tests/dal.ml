@@ -6325,7 +6325,6 @@ let register ~protocols =
        ~honest_operator_key:Constant.bootstrap5.public_key_hash)
     ~smart_rollup_timeout_period_in_blocks:20
     ~use_mock_srs_for_testing:false
-    ~tags:[Tag.slow]
     protocols ;
 
   (* By choosing the write ordering between operator keys, we make the faulty
@@ -6341,7 +6340,6 @@ let register ~protocols =
        ~honest_operator_key:Constant.bootstrap4.public_key_hash)
     ~smart_rollup_timeout_period_in_blocks:20
     ~use_mock_srs_for_testing:false
-    ~tags:[Tag.slow]
     protocols ;
 
   (* Register end-to-end tests *)
