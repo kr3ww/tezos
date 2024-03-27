@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use blsttc::{Ciphertext, DecryptionShare, PublicKey as MasterPublicKey, SecretKeySet};
+use itertools::Itertools;
 use primitive_types::{H160, H256, U256};
 use tezos_ethereum::{
     transaction::TransactionType, tx_common::EthereumTransactionCommon,
@@ -11,7 +12,7 @@ use tezos_ethereum::{
 use crate::{
     bundle::{TpkeBundle, TpkeCiphertext},
     crypto::{chacha20_apply, combine_decryption_shares_unverified, keccak256},
-    decryption_shares::{TpkeCombinator, TpkeDecryptionShare, TpkeDecryptionShares},
+    decryption_shares::{TpkeDecryptionShare, TpkeDecryptionShares},
 };
 
 fn dummy_transaction() -> EthereumTransactionCommon {
@@ -113,8 +114,8 @@ fn test_combine_and_decrypt_sym_key() {
     assert_eq!(pre_combined_key, [2u8; 32].to_vec());
 
     // Combine and decrypt key
-    let mut combinator = TpkeCombinator::new(decryption_shares, threshold);
-    let subset = combinator.next().expect("expected shares subset");
+    let mut combinations = decryption_shares.into_iter().combinations(threshold);
+    let subset = combinations.next().expect("expected shares subset");
     let key = combine_decryption_shares_unverified(&subset, &ciphertext.1);
 
     // That's our key!

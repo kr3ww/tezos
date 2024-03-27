@@ -4,16 +4,9 @@ use tezos_ethereum::rlp_helpers;
 
 pub const G1_COMPRESSED_SIZE: usize = 48;
 
-pub struct TpkeCombinator {
-    shares: Vec<LazyShare>,
-    threshold: usize,
-    indices: Vec<usize>,
-}
-
-pub enum LazyShare {
-    Raw(TpkeDecryptionShare),
-    Valid((u8, G1Affine)),
-    Invalid,
+pub struct TpkeDecryptionSharesIter {
+    shares: Vec<TpkeDecryptionShare>,
+    ptr: usize,
 }
 
 #[derive(Debug, Default, RlpDecodable, RlpEncodable)]
@@ -25,67 +18,9 @@ pub struct TpkeDecryptionShare {
     pub raw_bytes: [u8; G1_COMPRESSED_SIZE],
 }
 
-impl TpkeCombinator {
-    pub fn new(shares: TpkeDecryptionShares, threshold: usize) -> Self {
-        Self {
-            shares: shares.0.into_iter().map(LazyShare::Raw).collect(),
-            threshold,
-            indices: (0..threshold).collect(),
-        }
-    }
-
-    pub fn next(&mut self) -> Option<Vec<(u8, G1Affine)>> {
-        let n = self.shares.len();
-        let k = self.threshold;
-
-        if k > n {
-            return None;
-        }
-
-        let mut subset: Vec<(u8, G1Affine)> = Vec::with_capacity(k);
-        for idx in self.indices.iter() {
-            if let Some(dsh) = self.shares[*idx].evaluate() {
-                subset.push(dsh)
-            } else {
-                break;
-            }
-        }
-
-        return Some(subset);
-
-        let mut i = k - 1;
-        while i > 0 && self.indices[i] == n - k + i {
-            i -= 1;
-        }
-
-        if self.indices[0] == n - k {
-            return None;
-        }
-
-        self.indices[i] += 1;
-        for j in i + 1..k {
-            self.indices[j] = self.indices[j - 1] + 1;
-        }
-
-        if subset.len() == k {
-            Some(subset)
-        } else {
-            self.next()
-        }
-    }
-}
-
-impl LazyShare {
-    pub fn evaluate(&mut self) -> Option<(u8, G1Affine)> {
-        *self = match self {
-            LazyShare::Raw(dsh) => match dsh.parse_checked() {
-                Some(res) => LazyShare::Valid(res),
-                None => LazyShare::Invalid,
-            },
-            LazyShare::Valid(dsh) => return Some(dsh.clone()),
-            LazyShare::Invalid => return None,
-        };
-        self.evaluate()
+impl TpkeDecryptionSharesIter {
+    pub fn new(shares: Vec<TpkeDecryptionShare>) -> Self {
+        Self { shares, ptr: 0 }
     }
 }
 
@@ -100,6 +35,10 @@ impl TpkeDecryptionShares {
             raw_bytes,
         });
     }
+
+    pub fn into_iter(self) -> TpkeDecryptionSharesIter {
+        TpkeDecryptionSharesIter::new(self.0)
+    }
 }
 
 impl TpkeDecryptionShare {
@@ -107,6 +46,25 @@ impl TpkeDecryptionShare {
         G1Affine::from_compressed(&self.raw_bytes)
             .map(|elt| (self.key_holder_id, elt))
             .into()
+    }
+}
+
+impl Iterator for TpkeDecryptionSharesIter {
+    type Item = (u8, G1Affine);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.ptr < self.shares.len() {
+            match self.shares[self.ptr].parse_checked() {
+                Some(val) => {
+                    self.ptr += 1;
+                    return Some(val);
+                }
+                None => {
+                    self.ptr += 1;
+                }
+            }
+        }
+        None
     }
 }
 

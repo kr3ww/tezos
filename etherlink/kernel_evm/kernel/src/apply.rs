@@ -424,11 +424,16 @@ fn apply_bundle<Host: Runtime>(
     allocated_ticks: u64,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
     let effective_gas_price = block_constants.base_fee_per_gas();
-    let caller =
-        match validate_bundle(evm_account_storage, effective_gas_price, bundle, false)? {
-            Some(address) => address,
-            None => return Ok(ExecutionResult::Invalid),
-        };
+    let caller = match validate_bundle(
+        host,
+        evm_account_storage,
+        effective_gas_price,
+        bundle,
+        false,
+    )? {
+        Some(address) => address,
+        None => return Ok(ExecutionResult::Invalid),
+    };
 
     let result = decrypt_bundle(
         host,

@@ -2,10 +2,13 @@
 //
 // SPDX-License-Identifier: MIT
 
-use libsecp256k1::Message;
+use libsecp256k1::{recover, Message, PublicKey};
 use primitive_types::H256;
 use rlp::{RlpDecodable, RlpEncodable};
-use tezos_ethereum::{tx_common::SigError, tx_signature::TxSignature};
+use tezos_ethereum::{
+    tx_common::SigError,
+    tx_signature::{TxSigError, TxSignature},
+};
 
 use crate::crypto::keccak256;
 
@@ -30,22 +33,39 @@ pub struct TpkeCiphertext {
 
 // TODO: feature enabled? this is not used in the kernel
 impl TpkeBundle {
-    pub fn sign(&self, string_sk: String) -> Result<Self, SigError> {
+    pub fn message(&self) -> Message {
         let to_sign = Self {
             signature: None,
             ..self.clone()
         };
+        Message::parse(&to_sign.hash().0)
+    }
 
-        let msg = Message::parse(&to_sign.hash().0);
-        let signature = TxSignature::sign(&msg, string_sk)?;
-
+    pub fn sign(&self, string_sk: String) -> Result<Self, SigError> {
+        let signature = TxSignature::sign(&self.message(), string_sk)?;
         Ok(Self {
             signature: Some(signature),
             ..self.clone()
         })
     }
 
+    pub fn verify_recover(&self) -> Result<PublicKey, SigError> {
+        let (signature, recovery_id) = self
+            .signature
+            .as_ref()
+            .ok_or(SigError::UnsignedTransactionError)?
+            .signature()?;
+        let message = self.message();
+        let public_key = recover(&message, &signature, &recovery_id)
+            .map_err(TxSigError::ECDSAError)?;
+        Ok(public_key)
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        rlp::encode(self).to_vec()
+    }
+
     pub fn hash(&self) -> H256 {
-        keccak256(rlp::encode(self).to_vec().as_slice())
+        keccak256(&self.to_bytes())
     }
 }

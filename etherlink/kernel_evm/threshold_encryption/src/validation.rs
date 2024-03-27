@@ -2,10 +2,25 @@
 //
 // SPDX-License-Identifier: MIT
 
-use evm_execution::account_storage::EthereumAccountStorage;
+use evm_execution::{
+    account_storage::{account_path, EthereumAccountStorage},
+    EthereumError,
+};
+use libsecp256k1::PublicKey;
 use primitive_types::{H160, U256};
+use sha2::Digest;
+use sha3::Keccak256;
+use tezos_evm_logging::{log, Level::Debug};
+use tezos_smart_rollup_host::runtime::Runtime;
 
-use crate::{bundle::TpkeBundle, error::TpkeFatalError};
+use crate::{
+    bundle::TpkeBundle,
+    decryption::{COMBINATION_GAS, KEY_DECRYPTION_GAS, TX_DECRYPTION_GAS},
+    error::TpkeFatalError,
+    store::load_committee,
+};
+
+pub const MAX_BUNDLES_PER_ACCOUNT_PER_BLOCK: usize = 100;
 
 /// Partially validate encrypted bundle.
 ///
@@ -19,10 +34,61 @@ use crate::{bundle::TpkeBundle, error::TpkeFatalError};
 /// used to mitigate this. In our case we do an overapproximation, that is, ensure
 /// that bundler has enough funds to pay for N bundles instead of a single one.
 pub fn validate_bundle(
+    host: &impl Runtime,
     evm_account_storage: &mut EthereumAccountStorage,
     effective_gas_price: U256,
     bundle: &TpkeBundle,
     is_simulation: bool,
 ) -> Result<Option<H160>, TpkeFatalError> {
-    Ok(None)
+    // 1. Check if transaction signature is valid and recover the account address
+    let address = match bundle.verify_recover() {
+        Ok(public_key) => public_key_to_h160(public_key),
+        Err(err) => {
+            log!(host, Debug, "Invalid bundle signature: {}", err);
+            return Ok(None);
+        }
+    };
+
+    // 2. Check if account exists and there are enough funds to cover for the fees
+    if let Some(account) = evm_account_storage.get(host, &account_path(&address)?)? {
+        let committee = load_committee(host, 0)?;
+        let max_gas_per_bundle = TX_DECRYPTION_GAS
+            + KEY_DECRYPTION_GAS
+            + committee.num_dsh_combinations() * COMBINATION_GAS;
+        let mut required_balance = effective_gas_price
+            .checked_mul(max_gas_per_bundle.into())
+            .ok_or(EthereumError::GasPaymentOverflow)?;
+
+        if is_simulation {
+            required_balance = required_balance
+                .checked_mul(MAX_BUNDLES_PER_ACCOUNT_PER_BLOCK.into())
+                .ok_or(EthereumError::GasPaymentOverflow)?;
+        }
+
+        let balance = account.balance(host)?;
+        if balance < required_balance {
+            log!(
+                host,
+                Debug,
+                "Bundler's balance is not sufficient: {} < {}",
+                balance,
+                required_balance
+            );
+            return Ok(None);
+        }
+    } else {
+        log!(host, Debug, "Bundler's account does not exist: {}", address);
+        return Ok(None);
+    }
+
+    Ok(Some(address))
+}
+
+pub fn public_key_to_h160(public_key: PublicKey) -> H160 {
+    let pk_bytes = &public_key.serialize()[1..];
+    let pk_digest = Keccak256::digest(pk_bytes);
+    let value: [u8; 20] = pk_digest.as_slice()[12..]
+        .try_into()
+        .expect("Keccak256 output must be 32 bytes");
+    H160(value)
 }

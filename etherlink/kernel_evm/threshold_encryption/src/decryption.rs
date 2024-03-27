@@ -6,6 +6,7 @@ use evm_execution::{
     account_storage::{account_path, EthereumAccountStorage},
     EthereumError,
 };
+use itertools::Itertools;
 use primitive_types::{H160, H256, U256};
 use tezos_ethereum::{
     transaction::TransactionHash, tx_common::EthereumTransactionCommon,
@@ -17,7 +18,6 @@ use crate::{
     bundle::TpkeBundle,
     crypto::{chacha20_apply, combine_decryption_shares_unverified, keccak256},
     decryption_result::{DecryptionError, DecryptionResult},
-    decryption_shares::TpkeCombinator,
     error::TpkeFatalError,
     store::{load_committee, load_decryption_shares, load_pre_combined_key},
 };
@@ -92,11 +92,12 @@ fn decrypt_key(
     let decryption_shares =
         load_decryption_shares(host, bundle_hash)?.unwrap_or_default();
 
-    let mut combinator =
-        TpkeCombinator::new(decryption_shares, committee.decryption_threshold as usize);
+    let mut combinations = decryption_shares
+        .into_iter()
+        .combinations(committee.decryption_threshold as usize);
 
     loop {
-        match combinator.next() {
+        match combinations.next() {
             // Either there's not enough shares (key holders deemed the tx invalid)
             // or bundler provided invalid key hash and we run out of combinations.
             // Bundler has to pay anyways.
@@ -190,7 +191,7 @@ pub fn decrypt_bundle(
             .ok_or(EthereumError::GasPaymentOverflow)?;
 
         if payer.balance_remove(host, amount)? {
-            return Ok(res)
+            return Ok(res);
         }
     }
 
