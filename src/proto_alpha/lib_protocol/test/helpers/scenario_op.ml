@@ -135,7 +135,13 @@ let set_delegate src_name delegate_name_opt : (t, t) scenarios =
             ~f:(fun acc_map ->
               String.Map.add
                 src_name
-                {src with last_active_cycle = current_cycle}
+                {
+                  src with
+                  last_active_cycle =
+                    Cycle.add
+                      current_cycle
+                      state.State.constants.consensus_rights_delay;
+                }
                 acc_map)
             state
         else state
