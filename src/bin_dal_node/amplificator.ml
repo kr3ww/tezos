@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let last_amplification_promise = ref None
+
 (** [with_amplification_lock ready_ctxt slot_id ~on_error f] returns
     nothing if the amplification lock for [slot_id] is already taken,
     otherwise it aquires the lock and starts the [f ()] promise
@@ -38,12 +40,16 @@ let with_amplification_lock (ready_ctxt : Node_context.ready_ctxt) slot_id
     let () =
       Lwt.dont_wait
         (fun () ->
-          (* Convert any exception into an error *)
-          let*! res = Lwt.catch f Error_monad.fail_with_exn in
-          let () = release_lock () in
-          match res with
-          | Ok () -> Lwt_syntax.return_unit
-          | Error err -> on_error err)
+          let p =
+            (* Convert any exception into an error *)
+            let*! res = Lwt.catch f Error_monad.fail_with_exn in
+            let () = release_lock () in
+            match res with
+            | Ok () -> Lwt_syntax.return_unit
+            | Error err -> on_error err
+          in
+          last_amplification_promise := Some p ;
+          p)
         (fun _exn ->
           (* This exception handler can only run if an exception was
              raised by the on_error call. In that edge case, we
