@@ -40,7 +40,7 @@ val balance : account:string -> endpoint:string -> Wei.t Lwt.t
     - [gas_price] The gas price of the transaction, in wei. Defaults to 1 gwei. *)
 val transaction_send :
   source_private_key:string ->
-  to_public_key:string ->
+  ?to_public_key:string ->
   value:Wei.t ->
   endpoint:string ->
   ?data:string ->

@@ -3625,7 +3625,7 @@ let test_rpc_gasPrice =
     ~tags:["evm"; "rpc"; "gas_price"]
     ~title:"RPC methods eth_gasPrice"
   @@ fun ~protocol:_ ~evm_setup:{evm_node; _} ->
-  let expected_gas_price = Wei.of_gwei_string "0.05" in
+  let expected_gas_price = Wei.of_gwei_string "1" in
   let* gas_price =
     Evm_node.(
       let* price =
@@ -3635,6 +3635,43 @@ let test_rpc_gasPrice =
   in
   Check.((gas_price = expected_gas_price) Wei.typ)
     ~error_msg:"Expected %R, but got %L" ;
+  unit
+
+let test_gas_computation =
+  register_both
+    ~tags:["evm"; "gas"; "debugging"; "testing"]
+    ~title:"Check gas computation"
+  @@ fun ~protocol:_ ~evm_setup ->
+  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let endpoint = Evm_node.endpoint evm_node in
+  let raw_tx =
+    "f85580843b9aca00830493e0808083600000820a96a03e519d1c3407c30066d8277ead589ce544cb6f043851e50ef56f88e5cd458963a00626aa7cb49605a0345bada365f6a85ea8782f8cb4fd1786d9f4924a9dccaf17"
+    (* OK *)
+    (* f85580843b9aca00830aae60808083600000820a95a0162af738d7791208c36da96b183816a01a935b4de83ec73eda3c7bc8845d147ba0228e3f06ac9e30d644a19ea20e9de1ad0e5e6d95e3406a9d97efdde29a267c87 *)
+    (* ERROR *)
+    (* f85580843b9aca00830493e0808083600000820a96a03e519d1c3407c30066d8277ead589ce544cb6f043851e50ef56f88e5cd458963a00626aa7cb49605a0345bada365f6a85ea8782f8cb4fd1786d9f4924a9dccaf17 *)
+  in
+  let*@ transaction_hash = Rpc.send_raw_transaction ~raw_tx evm_node in
+  let* _ =
+    wait_for_application
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      (wait_for_transaction_receipt ~evm_node ~transaction_hash)
+  in
+  let* () = check_tx_succeeded ~endpoint ~tx:transaction_hash in
+  let raw_tx =
+    "f85501843b9aca00830493e0808083600000820a95a0ecd6153e7e5fce5e1e1b5150fe72916ef7938738f19f1256850f11c46aee4e31a03a0288c8c1a0d8f0ab0570477c495421a199c045bbd55e8d667bb068f89b6e0b"
+  in
+  let*@ transaction_hash = Rpc.send_raw_transaction ~raw_tx evm_node in
+  let* _ =
+    wait_for_application
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      (wait_for_transaction_receipt ~evm_node ~transaction_hash)
+  in
+  let* () = check_tx_succeeded ~endpoint ~tx:transaction_hash in
   unit
 
 let send_foo_mapping_storage contract_address sender
@@ -5355,7 +5392,8 @@ let register_evm_node ~protocols =
   test_blockhash_opcode protocols ;
   test_revert_is_correctly_propagated protocols ;
   test_outbox_size_limit_resilience ~slow:true protocols ;
-  test_outbox_size_limit_resilience ~slow:false protocols
+  test_outbox_size_limit_resilience ~slow:false protocols ;
+  test_gas_computation [Alpha]
 
 let protocols = Protocol.all
 

@@ -53,20 +53,19 @@ let balance ~account ~endpoint =
   in
   return @@ Wei.of_eth_string balance
 
-let transaction_send ~source_private_key ~to_public_key ~value ~endpoint ?data
+let transaction_send ~source_private_key ?to_public_key ~value ~endpoint ?data
     ?gas_limit ?gas_price () =
   spawn_command_and_read_json
     ([
        "transaction:send";
        "--pk";
        source_private_key;
-       "--to";
-       to_public_key;
        "--value";
        Wei.to_string value;
        "--network";
        endpoint;
      ]
+    @ Cli_arg.optional_arg "to" Fun.id to_public_key
     @ Cli_arg.optional_arg "data" Fun.id data
     @ Cli_arg.optional_arg "gas" Z.to_string gas_limit
     @ Cli_arg.optional_arg "gasPrice" Wei.to_string gas_price)
