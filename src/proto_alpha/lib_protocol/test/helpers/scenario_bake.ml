@@ -228,12 +228,22 @@ let bake ?baker : t -> t tzresult Lwt.t =
   let* state =
     if Protocol.Alpha_context.Cycle.(current_cycle = new_current_cycle) then
       return state
-    else (
+    else
+      (* block was last of the cycle, activity count for next cycle *)
+      let state =
+        State.update_map
+          ~f:(fun acc_map ->
+            String.Map.add
+              baker_name
+              {baker_acc with last_active_cycle = new_current_cycle}
+              acc_map)
+          state
+      in
       Log.info
         ~color:time_color
         "Cycle %d"
         (Protocol.Alpha_context.Cycle.to_int32 new_current_cycle |> Int32.to_int) ;
-      return @@ apply_new_cycle new_current_cycle state)
+      return @@ apply_new_cycle new_current_cycle state
   in
   (* Dawn of a new cycle *)
   let* state =
