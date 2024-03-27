@@ -89,6 +89,7 @@ let amplify shard_store slot_store node_ctxt cryptobox commitment precomputation
   let ic_child, oc_parent = Lwt_io.pipe ~cloexec:true () in
   match Lwt_unix.fork () with
   | 0 ->
+      let*! () = Lwt_unix.sleep 120. in
       (* child *)
       let* polynomial =
         Slot_manager_legacy.polynomial_from_shards_lwt
