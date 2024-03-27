@@ -7,6 +7,26 @@
 
 let last_amplification_promise = ref None
 
+let () =
+  let open Lwt_syntax in
+  let rec loop () =
+    let () =
+      match !last_amplification_promise with
+      | Some promise ->
+          let state =
+            match Lwt.state promise with
+            | Lwt.Return () -> "fulfilled"
+            | Lwt.Fail _ -> "rejected"
+            | Lwt.Sleep -> "pending"
+          in
+          Format.printf "State of amplification promise is %s@." state
+      | None -> ()
+    in
+    let* () = Lwt_unix.sleep 1. in
+    loop ()
+  in
+  Lwt.async loop
+
 (** [with_amplification_lock ready_ctxt slot_id ~on_error f] returns
     nothing if the amplification lock for [slot_id] is already taken,
     otherwise it aquires the lock and starts the [f ()] promise
