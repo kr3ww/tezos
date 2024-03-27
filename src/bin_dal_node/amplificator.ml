@@ -117,7 +117,10 @@ let amplify shard_store slot_store node_ctxt cryptobox commitment precomputation
         Lwt_io.read_into_exactly ic_child b 0 1
       in
       exit 0
-  | _n ->
+  | n ->
+      let () =
+        Format.printf "DEBUG: PID of the amplification child process is %d@." n
+      in
       (* Parent *)
       let* shards, shard_proofs =
         let buffer = Bytes.create 4 in
