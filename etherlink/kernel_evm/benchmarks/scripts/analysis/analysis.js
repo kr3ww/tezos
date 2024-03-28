@@ -161,8 +161,9 @@ function process_bench_record(record, acc) {
     let tmp = acc.tmp_stage_one_data;
     let data = {
         benchmark_name : tmp[0].benchmark_name,
-        nb_chunks: record.nb_chunks,
+        nb_chunks: record.blueprint_chunks,
         nb_msg: record.nb_msg,
+        delayed_inputs: record.delayed_inputs,
         ticks: tmp[0].stage_one_ticks
     };
     acc.stage_one_data.push(data);
