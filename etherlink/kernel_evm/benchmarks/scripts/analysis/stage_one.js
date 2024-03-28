@@ -13,7 +13,7 @@ const MODEL_BP = {
 }
 const MODEL_DELAYED = {
     intercept: 1_800_000,
-    coef: 1_380_000
+    coef: 1_800_000
 }
 
 function analyse_blueprints(data){
