@@ -6008,7 +6008,7 @@ module Refutations = struct
     let* () = Dal_node.kill faulty_dal_node in
 
     let copy_shards from into =
-      Format.sprintf "mv %s/%s %s/%s" shards_store from shards_store into
+      sf "mv %s/%s %s/%s" shards_store from shards_store into
       |> Sys.command |> ignore
     in
     copy_shards commitment0 "tmp" ;
