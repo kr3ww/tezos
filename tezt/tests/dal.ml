@@ -6312,7 +6312,7 @@ let register ~protocols =
   (* Register tutorial test *)
   scenario_tutorial_dal_baker protocols ;
 
-  (* By choosing the write ordering between operator keys, we make the honest
+  (* By choosing the right ordering between operator keys, we make the honest
      node make the final (regular) move and win here. *)
   scenario_with_all_nodes
     "Refutation where the faulty node timeouts"
