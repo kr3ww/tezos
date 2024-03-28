@@ -6017,7 +6017,7 @@ module Refutations = struct
 
     let* () = Dal_node.run ~wait_ready:true faulty_dal_node in
 
-    (* Start the rollup nodes. **)
+    (* Start the rollup nodes. *)
     let* () =
       Lwt_list.iter_s
         (fun sc_rollup_node ->
