@@ -1,0 +1,37 @@
+{
+  "dsn-node-asia-east1-julien-threshold": {
+    "external_ip": "35.221.234.39",
+    "name": "dsn-node-asia-east1-julien-threshold",
+    "zone": "asia-east1-b"
+  },
+  "dsn-node-asia-south1-julien-threshold": {
+    "external_ip": "34.100.147.172",
+    "name": "dsn-node-asia-south1-julien-threshold",
+    "zone": "asia-south1-b"
+  },
+  "dsn-node-europe-north1-julien-threshold": {
+    "external_ip": "34.88.4.191",
+    "name": "dsn-node-europe-north1-julien-threshold",
+    "zone": "europe-north1-b"
+  },
+  "dsn-node-europe-west1-julien-threshold": {
+    "external_ip": "34.140.153.84",
+    "name": "dsn-node-europe-west1-julien-threshold",
+    "zone": "europe-west1-b"
+  },
+  "dsn-node-us-central1-julien-threshold": {
+    "external_ip": "34.68.120.238",
+    "name": "dsn-node-us-central1-julien-threshold",
+    "zone": "us-central1-b"
+  },
+  "dsn-node-us-east1-julien-threshold": {
+    "external_ip": "35.237.128.48",
+    "name": "dsn-node-us-east1-julien-threshold",
+    "zone": "us-east1-b"
+  },
+  "dsn-node-us-west1-julien-threshold": {
+    "external_ip": "35.227.178.52",
+    "name": "dsn-node-us-west1-julien-threshold",
+    "zone": "us-west1-b"
+  }
+}
