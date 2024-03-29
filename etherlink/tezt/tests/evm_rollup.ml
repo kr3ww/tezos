@@ -665,6 +665,62 @@ let test_originate_evm_kernel =
       ~error_msg:"Expected %L to be initialized by the EVM kernel.") ;
   unit
 
+let test_rpc_getBalance_at_same_block =
+  register_both
+    ~tags:["evm"; "rpc"; "get_balance"; "prev_block"; "two_tx"]
+    ~title:"RPC method eth_getBalance at same block"
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  let endpoint = Evm_node.endpoint evm_node in
+
+  let address = Eth_account.bootstrap_accounts.(1).address in
+
+  let*@ balance_before = Rpc.get_balance evm_node ~address ~block:"latest" in
+
+  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+
+  let t1 =
+    "f86880843b9aca008501a13b860094b53dc01974176e5dff2298c5a94343c2585e3c540180820a96a06709607f3be2b153060ca936dea27d8f90206ecfffc53e1c8e34830235570ccba0534035c34610475db886bf1ed1cb88ca71139767bf450fecdffbb637aa17e103"
+  in
+  let t2 =
+    "f86880843b9aca008501a13b8600946ce4d79d4e77402e1ef3417fdda433aa744c6e1c0a80820a96a041bc1ec5263d7912eb9a6e7604accf3df875c4cc0328d9c6bda7e4b620d39628a009c512da67e2e495f1573a7a4254ccf9963d8f51d3cc49fe91e06d474873c0d5"
+  in
+
+  let* _requests, _receipt, hashes =
+    send_n_transactions ~sc_rollup_node ~client ~evm_node [t1; t2]
+  in
+
+  let* _ =
+    wait_for_transaction_receipt
+      ~evm_node
+      ~transaction_hash:(List.nth hashes 0)
+      ()
+  in
+
+  let* _ =
+    wait_for_transaction_receipt
+      ~evm_node
+      ~transaction_hash:(List.nth hashes 1)
+      ()
+  in
+
+  let* () = check_tx_succeeded ~endpoint ~tx:(List.nth hashes 0) in
+  let* () = check_tx_succeeded ~endpoint ~tx:(List.nth hashes 1) in
+
+  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+
+  let*@ balance_after = Rpc.get_balance evm_node ~address ~block:"0" in
+
+  let balance_before = Wei.to_wei_z balance_before in
+  let balance_after = Wei.to_wei_z balance_after in
+
+  Check.((balance_after = balance_before) Wei.typ)
+    ~error_msg:
+      (sf
+         "Expected balance of %s should be %%R, but got %%L"
+         Eth_account.bootstrap_accounts.(0).address) ;
+
+  unit
+
 let test_rpc_getBalance_at_block =
   register_both
     ~tags:["evm"; "rpc"; "get_balance"; "prev_block"]
@@ -5376,6 +5432,7 @@ let register_evm_node ~protocols =
   test_kernel_root_hash_after_upgrade protocols ;
   test_evm_node_connection protocols ;
   test_consistent_block_hashes protocols ;
+  test_rpc_getBalance_at_same_block protocols ;
   test_rpc_getBalance_at_block_too_late protocols ;
   test_rpc_getBalance_at_block protocols ;
   test_rpc_getBalance protocols ;
