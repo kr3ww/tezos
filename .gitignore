@@ -153,3 +153,9 @@ terraform.rc
 
 # Terraform lock files
 *.lock.hcl
+
+# Etherlink benchmarks
+*.log
+*.csv
+*.json
+node_modules/

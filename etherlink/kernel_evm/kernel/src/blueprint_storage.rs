@@ -176,6 +176,7 @@ pub fn store_inbox_blueprint<Host: Runtime>(
     host: &mut Host,
     blueprint: Blueprint,
 ) -> Result<(), Error> {
+    log!(host, Info, "Storing {:#?}", blueprint);
     let number = read_last_blueprint_number(host)?;
     // We overflow, as the default is the max U256
     let (number, _) = number.overflowing_add(U256::one());

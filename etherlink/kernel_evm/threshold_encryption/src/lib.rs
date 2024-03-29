@@ -14,4 +14,7 @@ pub mod store;
 pub mod validation;
 
 #[cfg(test)]
-mod decryption_test;
+mod test_utils;
+
+#[cfg(test)]
+mod test_scenarios;

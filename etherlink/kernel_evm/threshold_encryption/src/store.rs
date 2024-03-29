@@ -42,7 +42,7 @@ pub fn load_decryption_shares(
     bundle_hash: &H256,
 ) -> Result<Option<TpkeDecryptionShares>, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
-        const SHARES: &str = include_str!("./mock_data/decryption_shares");
+        const SHARES: &str = include_str!("../tests/mock_data/decryption_shares");
         log!(host, Info, "[BENCHMARK] Using mocked decryption shares");
         return Ok(rlp::decode(hex::decode(SHARES).unwrap().as_slice()).unwrap());
     }
@@ -71,7 +71,7 @@ pub fn load_pre_combined_key(
     bundle_hash: &H256,
 ) -> Result<Option<Vec<u8>>, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
-        const PCK: &str = include_str!("./mock_data/pre_combined_key");
+        const PCK: &str = include_str!("../tests/mock_data/pre_combined_key");
         log!(host, Info, "[BENCHMARK] Using mocked pre-combined key");
         return Ok(Some(hex::decode(PCK).unwrap()));
     }
@@ -117,7 +117,7 @@ pub fn load_committee(
     epoch: u32,
 ) -> Result<TpkeCommittee, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
-        const COMMITTEE: &str = include_str!("./mock_data/committee");
+        const COMMITTEE: &str = include_str!("../tests/mock_data/committee");
         log!(host, Info, "[BENCHMARK] Using mocked committee");
         return Ok(rlp::decode(hex::decode(COMMITTEE).unwrap().as_slice()).unwrap());
     }
@@ -130,6 +130,17 @@ pub fn load_committee(
         }
         Err(err) => Err(err.into()),
     }
+}
+
+#[cfg(test)]
+pub fn save_committee(
+    host: &mut impl Runtime,
+    epoch: u32,
+    committee: &TpkeCommittee,
+) -> Result<(), TpkeFatalError> {
+    let path = concat(&COMMITTEE_PATH, &path_from_u32(epoch)?)?;
+    host.store_write_all(&path, &rlp::encode(committee))
+        .map_err(Into::into)
 }
 
 pub fn load_payload_hash(host: &impl Runtime) -> Result<H256, TpkeFatalError> {

@@ -420,7 +420,7 @@ fn apply_bundle<Host: Runtime>(
     block_constants: &BlockConstants,
     evm_account_storage: &mut EthereumAccountStorage,
     bundle: &TpkeBundle,
-    bundle_hash: H256,
+    bundle_hash: &H256,
     allocated_ticks: u64,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
     let effective_gas_price = block_constants.base_fee_per_gas();
@@ -444,6 +444,13 @@ fn apply_bundle<Host: Runtime>(
         caller,
         allocated_ticks,
     )?;
+    log!(
+        host,
+        Debug,
+        "Transaction status: OK_{}.",
+        result.execution_outcome.is_success
+    );
+    
     let out_of_ticks = result.execution_outcome.reason == ExtendedExitReason::OutOfTicks;
     let outer_tx_result = TransactionResult {
         caller,
@@ -638,7 +645,7 @@ pub fn apply_transaction<Host: Runtime>(
             block_constants,
             evm_account_storage,
             bundle,
-            H256(transaction.tx_hash.clone()),
+            &H256(transaction.tx_hash.clone()),
             allocated_ticks,
         )?,
     };

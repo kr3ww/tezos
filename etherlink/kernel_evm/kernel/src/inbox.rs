@@ -110,6 +110,10 @@ impl Decodable for TransactionContent {
                 let deposit = Deposit::decode(&tx)?;
                 Ok(Self::Deposit(deposit))
             }
+            BUNDLE_TX_TAG => {
+                let bundle = TpkeBundle::decode(&tx)?;
+                Ok(Self::Bundle(bundle))
+            }
             ETHEREUM_TX_TAG => {
                 let bytes: Vec<u8> = tx.as_val()?;
                 let eth = EthereumTransactionCommon::from_bytes(&bytes)?;
@@ -247,10 +251,14 @@ fn handle_transaction_chunk<Host: Runtime>(
     if let Some(data) = store_transaction_chunk(host, &tx_hash, i, data)? {
         let full_data_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(&data).into();
         if full_data_hash == tx_hash {
-            if let Ok(tx) = EthereumTransactionCommon::from_bytes(&data) {
-                let content = TransactionContent::Ethereum(tx);
-                return Ok(Some(Transaction { tx_hash, content }));
-            }
+            let content = match TpkeBundle::try_from(data.as_slice()) {
+                Ok(bundle) => TransactionContent::Bundle(bundle),
+                Err(_) => match EthereumTransactionCommon::try_from(data.as_slice()) {
+                    Ok(tx) => TransactionContent::Ethereum(tx),
+                    Err(_) => return Ok(None)
+                }
+            };
+            return Ok(Some(Transaction { tx_hash, content }));
         }
     }
     Ok(None)
@@ -304,6 +312,7 @@ pub fn handle_input(
     input: Input,
     inbox_content: &mut InboxContent,
 ) -> anyhow::Result<()> {
+    log!(host, Info, "Input: {:#?}", input);
     match input {
         Input::SimpleTransaction(tx) => inbox_content.transactions.push(*tx),
         Input::NewChunkedTransaction {

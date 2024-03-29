@@ -37,4 +37,12 @@ impl TpkeCommittee {
         debug_assert!(k < n);
         (1..n).product::<u64>() / ((1..k).product::<u64>() * (1..n - k).product::<u64>())
     }
+
+    pub fn size(&self) -> usize {
+        self.verifying_keys.len()
+    }
+
+    pub fn threshold(&self) -> usize {
+        self.decryption_threshold as usize
+    }
 }

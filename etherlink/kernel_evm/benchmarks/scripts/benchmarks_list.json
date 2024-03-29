@@ -1,6 +1,7 @@
 [
-    "benchmarks/bench_tpke_slow_path.js",
-    "benchmarks/bench_tpke_fast_path.js",
+    "benchmarks/bench_tpke_scenario_0.js",
+    "benchmarks/bench_tpke_scenario_1.js",
+    "benchmarks/bench_tpke_scenario_2.js",
     "benchmarks/bench_storage_1.js",
     "benchmarks/bench_storage_2.js",
     "benchmarks/bench_transfers_1.js",

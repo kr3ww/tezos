@@ -10,7 +10,7 @@ use crate::blueprint_storage::{drop_head_blueprint, read_next_blueprint};
 use crate::error::Error;
 use crate::indexable_storage::IndexableStorage;
 use crate::safe_storage::KernelRuntime;
-use crate::storage;
+use crate::{blueprint, storage};
 use crate::storage::init_account_index;
 use crate::upgrade::KernelUpgrade;
 use crate::Configuration;
@@ -153,7 +153,7 @@ fn compute<Host: Runtime>(
                     "Estimated ticks after tx: {}",
                     block_in_progress.estimated_ticks
                 );
-                block_in_progress.repush_tx(inner_tx);
+                //block_in_progress.repush_tx(inner_tx);
             }
         };
         is_first_transaction = false;
@@ -180,6 +180,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
                     return Ok(None);
                 }
             }
+            log!(host, Info, "BIP: {:#?}", blueprint);
             let bip = block_in_progress::BlockInProgress::from_blueprint(
                 blueprint,
                 current_block_number,

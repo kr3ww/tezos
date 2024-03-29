@@ -78,3 +78,39 @@ pub(crate) fn combine_decryption_shares_unverified(
     let xor = |(a, b): (u8, &u8)| a ^ b;
     rng.sample_iter(&Standard).zip(v).map(xor).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use itertools::Itertools;
+
+    use crate::{
+        crypto::combine_decryption_shares_unverified,
+        test_utils::{decrypt_shares, keygen, pre_combine_key},
+    };
+
+    #[test]
+    fn test_combine_decryption_shares_unverified() {
+        let key = [1u8; 32];
+        let (committee, sks) = keygen(4, 7);
+
+        // Encrypt key
+        let mpk = sks.public_keys().public_key();
+        let ciphertext = mpk.encrypt(&key);
+
+        // Decrypt shares
+        let (decryption_shares, shares) =
+            decrypt_shares(&ciphertext, &sks, committee.size());
+        let pre_combined_key = pre_combine_key(&ciphertext, &sks.public_keys(), shares);
+        assert_eq!(pre_combined_key, key.to_vec());
+
+        // Combine and decrypt key
+        let mut combinations = decryption_shares
+            .into_iter()
+            .combinations(committee.threshold());
+        let subset = combinations.next().expect("expected shares subset");
+        let res = combine_decryption_shares_unverified(&subset, &ciphertext.1);
+
+        // That's our key!
+        assert_eq!(res, key.to_vec());
+    }
+}

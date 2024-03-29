@@ -32,6 +32,7 @@ use tezos_smart_rollup_encoding::{
 };
 use tezos_smart_rollup_host::input::Message;
 use tezos_smart_rollup_host::runtime::Runtime;
+use threshold_encryption::bundle::TpkeBundle;
 
 /// On an option, either the value, or if `None`, interrupt and return the
 /// default value of the return type instead.
@@ -138,10 +139,16 @@ impl InputResult {
             // one sent, the message is ignored.
             return InputResult::Unparsable;
         }
-        let tx: EthereumTransactionCommon = parsable!(remaining.try_into().ok());
+        let content = match TpkeBundle::try_from(remaining) {
+            Ok(bundle) => TransactionContent::Bundle(bundle),
+            Err(_) => {
+                let tx: EthereumTransactionCommon = parsable!(remaining.try_into().ok());
+                TransactionContent::Ethereum(tx)
+            }
+        };
         InputResult::Input(Input::SimpleTransaction(Box::new(Transaction {
             tx_hash,
-            content: TransactionContent::Ethereum(tx),
+            content,
         })))
     }
 

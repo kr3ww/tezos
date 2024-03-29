@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2023-2024 TriliTech <contact@trili.tech>
+//
+// SPDX-License-Identifier: MIT
+
 use blsttc::G1Affine;
 use rlp::{DecoderError, RlpDecodable, RlpEncodable};
 use tezos_ethereum::rlp_helpers;
@@ -54,14 +58,9 @@ impl Iterator for TpkeDecryptionSharesIter {
 
     fn next(&mut self) -> Option<Self::Item> {
         while self.ptr < self.shares.len() {
-            match self.shares[self.ptr].parse_checked() {
-                Some(val) => {
-                    self.ptr += 1;
-                    return Some(val);
-                }
-                None => {
-                    self.ptr += 1;
-                }
+            self.ptr += 1;
+            if let Some(dsh) = self.shares[self.ptr - 1].parse_checked() {
+                return Some(dsh);
             }
         }
         None

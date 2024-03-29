@@ -9,6 +9,9 @@
 // $ make build-kernels-deps
 // $ make -f etherlink.mk evm_benchmark_installer.wasm
 
+// You might need to install wasm-strip binary if you are on MacOS:
+// $ brew install wabt
+
 // Then run this script using the following command
 // $ node etherlink/kernel_evm/benchmarks/scripts/run_benchmarks.js
 
@@ -226,7 +229,15 @@ async function get_ticks(path, function_call_keyword) {
             tokens = l.split(" ");
             calls = tokens[0];
             ticks = tokens[1];
-            if (calls.includes(function_call_keyword)) {
+
+            var hasMatch = false;
+            if (Array.isArray(function_call_keyword)) {
+                hasMatch = function_call_keyword.some(keyword => calls.includes(keyword));
+            } else {
+                hasMatch = calls.includes(function_call_keyword);
+            }
+
+            if (hasMatch) {
                 if (previous_row_is_given_function_call) {
                     ticks_count_for_transactions[ticks_count_for_transactions.length - 1] += parseInt(ticks);
                 } else {
@@ -246,8 +257,8 @@ async function get_ticks(path, function_call_keyword) {
 async function analyze_profiler_output(path) {
 
     kernel_run_ticks = await get_ticks(path, "kernel_run");
-    run_transaction_ticks = await get_ticks(path, "run_transaction");
-    signature_verification_ticks = await get_ticks(path, "25EthereumTransactionCommon6caller");
+    run_transaction_ticks = await get_ticks(path, ["run_transaction", "decrypt_bundle"]);
+    signature_verification_ticks = await get_ticks(path, ["25EthereumTransactionCommon6caller", "validate_bundle"]);
     sputnik_runtime_ticks = await get_ticks(path, "EvmHandler$LT$Host$GT$7execute");
     store_transaction_object_ticks = await get_ticks(path, "storage24store_transaction_object");
     store_receipt_ticks = await get_ticks(path, "store_transaction_receipt");
