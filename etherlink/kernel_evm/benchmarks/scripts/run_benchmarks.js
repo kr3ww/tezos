@@ -408,9 +408,9 @@ function log_benchmark_result({ benchmark_name, options, expect_false }, data) {
             kernel_run_ticks: data.kernel_run_ticks?.[j],
             estimated_ticks: data.estimated_ticks?.[j],
             block_in_progress_store: data.block_in_progress_store?.[j],
-            block_in_progress_store_ticks: data.block_in_progress_store?.[j],
+            block_in_progress_store_ticks: data.block_in_progress_store_ticks?.[j],
             block_in_progress_read: data.block_in_progress_read?.[j],
-            block_in_progress_read_ticks: data.block_in_progress_read?.[j],
+            block_in_progress_read_ticks: data.block_in_progress_read_ticks?.[j],
         });
     }
 
