@@ -30,7 +30,6 @@ end
    [lib_smart_rollup_node/injector.ml] *)
 
 type state = {
-  cctxt : Client_context.full;
   fee_parameters : Configuration.fee_parameters;
   minimal_block_delay : int64;
   delay_increment_per_round : int64;
@@ -38,12 +37,27 @@ type state = {
 
 open Injector_sigs
 
-module Parameters :
+module Inj_parameters :
   PARAMETERS
     with type state = state
      and type Tag.t = Configuration.tag
      and type Operation.t = Injector_server_operation.t = struct
   type nonrec state = state
+
+  let state_encoding =
+    let open Data_encoding in
+    conv
+      (fun {fee_parameters; minimal_block_delay; delay_increment_per_round} ->
+        (fee_parameters, minimal_block_delay, delay_increment_per_round))
+      (fun (fee_parameters, minimal_block_delay, delay_increment_per_round) ->
+        {fee_parameters; minimal_block_delay; delay_increment_per_round})
+    @@ obj3
+         (req
+            "fee_parameters"
+            (Injector_common.fee_parameter_encoding
+               ~default_fee_parameter:Configuration.default_fee_parameters))
+         (req "minimal_block_delay" int64)
+         (req "delay_increment_per_round" int64)
 
   let events_section = ["injector"; "server"]
 
@@ -104,4 +118,4 @@ module Parameters :
         return Forget
 end
 
-include Injector_functor.Make (Parameters)
+include Injector_functor.Make (Inj_parameters)

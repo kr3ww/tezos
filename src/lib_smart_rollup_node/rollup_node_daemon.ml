@@ -348,7 +348,7 @@ let on_layer_1_head ({node_ctxt; _} as state) (head : Layer1.header) =
   let* () = Publisher.cement_commitments () in
   let*! () = Daemon_event.new_heads_processed reorg.new_chain in
   let* () = Batcher.produce_batches () in
-  let*! () = Injector.inject ~header:head.header () in
+  let* () = Injector.inject () in
   state.degraded <- false ;
   return_unit
 
@@ -369,7 +369,7 @@ let degraded_refutation_loop state (head : Layer1.header) =
   let* () = handle_protocol_migration ~catching_up:false state head in
   let* () = Refutation_coordinator.process (Layer1.head_of_header head) in
   let* () = Publisher.publish_commitments () in
-  let*! () = Injector.inject () in
+  let* () = Injector.inject () in
   return_unit
 
 let refutation_loop state (head : Layer1.header) =
@@ -576,13 +576,26 @@ let run ({node_ctxt; configuration; plugin; _} as state) =
     ~genesis_level:node_ctxt.genesis_info.level
     ~pvm_kind:(Octez_smart_rollup.Kind.to_string node_ctxt.kind) ;
   let signers = make_signers_for_injector node_ctxt.config.operators in
+  let injector_kind =
+    match configuration.injector.kind with
+    | Internal ->
+        Injector.Internal
+          {
+            cctxt = node_ctxt.cctxt;
+            l1_ctxt = Layer1.raw_l1_connection node_ctxt.l1_ctxt;
+          }
+    | External ->
+        Injector.External
+          {
+            base_dir = node_ctxt.cctxt#get_base_dir;
+            endpoint = node_ctxt.cctxt#base;
+            process_path = Sys.executable_name;
+          }
+  in
   let* () =
     unless (signers = []) @@ fun () ->
     Injector.init
-      node_ctxt.cctxt
-      (Layer1.raw_l1_connection node_ctxt.l1_ctxt)
       {
-        cctxt = (node_ctxt.cctxt :> Client_context.full);
         fee_parameters = configuration.fee_parameters;
         minimal_block_delay =
           node_ctxt.current_protocol.constants.minimal_block_delay;
@@ -593,6 +606,7 @@ let run ({node_ctxt; configuration; plugin; _} as state) =
       ~signers
       ~retention_period:configuration.injector.retention_period
       ~allowed_attempts:configuration.injector.attempts
+      injector_kind
   in
   let* () = start_workers plugin node_ctxt in
   Lwt.dont_wait

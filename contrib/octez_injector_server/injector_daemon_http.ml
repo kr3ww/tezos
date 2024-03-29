@@ -122,7 +122,6 @@ let run ~data_dir (cctxt : Client_context.full) =
   let open Lwt_result_syntax in
   let state : Injector_server.state =
     {
-      cctxt;
       fee_parameters = Injector_server.Configuration.default_fee_parameters;
       minimal_block_delay = 15L;
       delay_increment_per_round = 8L;

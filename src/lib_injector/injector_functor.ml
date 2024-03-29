@@ -62,6 +62,7 @@ let injector_context (cctxt : #Client_context.full) : Client_context.full =
   end
 
 module Make (Parameters : PARAMETERS) = struct
+  module Parameters = Parameters
   module Tags = Injector_tags.Make (Parameters.Tag)
   module Tags_table = Hashtbl.Make (Parameters.Tag)
   module POperation = Parameters.Operation
@@ -154,7 +155,10 @@ module Make (Parameters : PARAMETERS) = struct
     next_protocol : Protocol_hash.t;
   }
 
-  type last_seen_head = {block_hash : Block_hash.t; level : int32}
+  type last_seen_head = {
+    block_hash : Block_hash.t;
+    header : Block_header.shell_header;
+  }
 
   (** The internal state of each injector worker.  *)
   type state = {
@@ -217,9 +221,11 @@ module Make (Parameters : PARAMETERS) = struct
   let last_head_encoding =
     let open Data_encoding in
     conv
-      (fun {block_hash; level} -> (block_hash, level))
-      (fun (block_hash, level) -> {block_hash; level})
-    @@ obj2 (req "block_hash" Block_hash.encoding) (req "level" int32)
+      (fun {block_hash; header} -> (block_hash, header))
+      (fun (block_hash, header) -> {block_hash; header})
+    @@ obj2
+         (req "block_hash" Block_hash.encoding)
+         (req "header" Block_header.shell_header_encoding)
 
   let read_last_head ~data_dir ~warn =
     Disk_persistence.maybe_read_value
@@ -337,12 +343,13 @@ module Make (Parameters : PARAMETERS) = struct
     | Some {l1_level; _} -> (
         match state.last_seen_head with
         | None -> false
-        | Some {level = head_level; _} ->
+        | Some {header = {level = head_level; _}; _} ->
             Int32.sub head_level l1_level < Int32.of_int confirmations)
 
   (** Add an operation to the pending queue corresponding to the signer for this
     operation.  *)
-  let add_pending_operation ?(retry = false) state (op : Inj_operation.t) =
+  let add_pending_operation_to_injector ?(retry = false) state
+      (op : Inj_operation.t) =
     let open Lwt_result_syntax in
     if already_exists state op.id then
       (* Ignore operations which already exist in the injector *)
@@ -763,7 +770,7 @@ module Make (Parameters : PARAMETERS) = struct
               ()
           in
           header.level
-      | Some {level; _} -> return level
+      | Some {header = {level; _}; _} -> return level
     in
     match operations_to_inject with
     | [] -> return `Stop
@@ -890,7 +897,7 @@ module Make (Parameters : PARAMETERS) = struct
             (fun (included, to_retry) (info : injected_info) ->
               let* status =
                 Proto_client.operation_status
-                  state.state
+                  state.cctxt
                   block
                   oph
                   ~index:info.op_index
@@ -932,7 +939,7 @@ module Make (Parameters : PARAMETERS) = struct
         in
         add_included_operations state block level (List.rev included) ;
         List.iter_es
-          (add_pending_operation ~retry:true state)
+          (add_pending_operation_to_injector ~retry:true state)
           (List.rev to_retry)
 
   (** Retrieve operation hashes of a block with a small LRU cache. *)
@@ -996,7 +1003,7 @@ module Make (Parameters : PARAMETERS) = struct
             Other_branch
         in
         match requeue with
-        | Retry -> add_pending_operation ~retry:true state op
+        | Retry -> add_pending_operation_to_injector ~retry:true state op
         | _ -> return_unit)
       revert_infos
 
@@ -1058,7 +1065,7 @@ module Make (Parameters : PARAMETERS) = struct
         in
         match retry with
         | Abort err -> fail err
-        | Retry -> add_pending_operation ~retry:true state info.op
+        | Retry -> add_pending_operation_to_injector ~retry:true state info.op
         | Forget -> return_unit)
       (List.rev expired_infos)
 
@@ -1067,21 +1074,21 @@ module Make (Parameters : PARAMETERS) = struct
       the reorganization and then registers the effect of the new branch (the
       newly included operation and confirmed operations).  *)
   let on_new_tezos_head state
-      ({block_hash = head_hash; level = head_level} as head) =
+      ({block_hash = head_hash; header = {level = head_level; _}} as head) =
     let open Lwt_result_syntax in
     let*! () = Event.(emit1 new_tezos_head) state head_hash in
     let*! reorg =
       match state.last_seen_head with
       | None ->
           return {Reorg.no_reorg with new_chain = [(head_hash, head_level)]}
-      | Some {level; _} when Int32.sub head_level level > 120l ->
+      | Some {header = {level; _}; _} when Int32.sub head_level level > 120l ->
           (* Don't analyze reorgs which are too long (more than 120 blocks) as
              this would be too expensive in the injector. *)
           return {Reorg.no_reorg with new_chain = [(head_hash, head_level)]}
       | Some last_head ->
           Layer_1.get_tezos_reorg_for_new_head
             state.l1_ctxt
-            (`Head (last_head.block_hash, last_head.level))
+            (`Head (last_head.block_hash, last_head.header.level))
             (head_hash, head_level)
     in
     let* reorg =
@@ -1257,12 +1264,17 @@ module Make (Parameters : PARAMETERS) = struct
         true
     | Some tags -> not (Tags.disjoint state.tags tags)
 
-  let delay_strategy state header f =
+  let delay_strategy state f =
     let open Lwt_syntax in
     match state.strategy with
     | `Each_block -> f ()
     | `Delay_block delay_factor ->
         let module Proto_client = (val state.proto_client) in
+        let header =
+          match state.last_seen_head with
+          | None -> None
+          | Some {header; _} -> Some header
+        in
         let time_until_next_block =
           Proto_client.time_until_next_block state.state header
           |> Ptime.Span.to_float_s
@@ -1278,17 +1290,20 @@ module Make (Parameters : PARAMETERS) = struct
           ignore promise ;
           return_unit
 
-  let inject ?tags ?header () =
+  let inject_for_worker w =
+    let open Lwt_syntax in
+    let worker_state = Worker.state w in
+    delay_strategy worker_state @@ fun () ->
+    Worker.Dropbox.put_request w Request.Inject ;
+    return_unit
+
+  let inject ?tags () =
     let workers = Worker.list table in
     let tags = Option.map Tags.of_list tags in
     List.iter_p
       (fun (_signer, w) ->
-        let open Lwt_syntax in
         let worker_state = Worker.state w in
-        if has_tag_in ~tags worker_state then (
-          delay_strategy worker_state header @@ fun () ->
-          Worker.Dropbox.put_request w Request.Inject ;
-          return_unit)
+        if has_tag_in ~tags worker_state then inject_for_worker w
         else Lwt.return_unit)
       workers
 
@@ -1343,7 +1358,7 @@ module Make (Parameters : PARAMETERS) = struct
     let open Lwt_result_syntax in
     let*! res =
       Layer_1.iter_heads ~name:"injector" l1_ctxt @@ fun (head_hash, header) ->
-      let head = {block_hash = head_hash; level = header.shell.level} in
+      let head = {block_hash = head_hash; header = header.shell} in
       let* next_protocol =
         next_protocol_of_block (cctxt :> Client_context.full) (head_hash, header)
       in
@@ -1404,7 +1419,7 @@ module Make (Parameters : PARAMETERS) = struct
         (module Handlers)
     in
     let () = Tags.iter (fun tag -> Tags_table.add tags_table tag worker) tags in
-    return_unit
+    return worker
 
   let register_disjoint_signers (cctxt : #Client_context.full) l1_ctxt ~data_dir
       retention_period ~allowed_attempts ~injection_ttl state
@@ -1424,7 +1439,7 @@ module Make (Parameters : PARAMETERS) = struct
           let*? () = check_tag_is_not_already_registered registered_tags tags in
           let*? () = Inj_proto.check_registered_proto_clients state in
           let* head_protocols = protocols_of_head cctxt in
-          let* _ =
+          let* (_ : _ Worker.t) =
             register_worker
               cctxt
               l1_ctxt
@@ -1485,7 +1500,7 @@ module Make (Parameters : PARAMETERS) = struct
     let open Lwt_result_syntax in
     let operation = Inj_operation.make op in
     let*? w = worker_of_tag (Parameters.operation_tag op) in
-    let* () = add_pending_operation (Worker.state w) operation in
+    let* () = add_pending_operation_to_injector (Worker.state w) operation in
     return operation.id
 
   let shutdown () =
@@ -1517,4 +1532,50 @@ module Make (Parameters : PARAMETERS) = struct
       workers
 
   let register_proto_client = Inj_proto.register
+
+  module Single = struct
+    let init (cctxt : #Client_context.full) ~data_dir ?(retention_period = 0)
+        ?(allowed_attempts = 10) ?(injection_ttl = 120) state ~signers ~strategy
+        ~tags =
+      let open Lwt_result_syntax in
+      assert (retention_period >= 0) ;
+      assert (allowed_attempts >= 0) ;
+      assert (injection_ttl > 0) ;
+      let tags = Tags.of_list tags in
+      let* head_protocols = protocols_of_head cctxt in
+      let*! l1_ctxt =
+        Layer_1.start ~name:"injector" ~reconnection_delay:2.0 cctxt
+      in
+      let* worker =
+        register_worker
+          (cctxt : #Client_context.full)
+          l1_ctxt
+          head_protocols
+          ~data_dir
+          state
+          retention_period
+          allowed_attempts
+          injection_ttl
+          signers
+          strategy
+          tags
+      in
+      async_monitor_l1_chain cctxt l1_ctxt ;
+      return worker
+
+    let add_pending_operation w op =
+      let open Lwt_result_syntax in
+      let operation = Inj_operation.make op in
+      let state = Worker.state w in
+      assert (Tags.mem (Parameters.operation_tag op) state.tags) ;
+      let* () = add_pending_operation_to_injector state operation in
+      return operation.id
+
+    let inject w = inject_for_worker w
+
+    let operation_status w l1_hash =
+      op_status_in_worker (Worker.state w) l1_hash
+
+    let shutdown w = Worker.shutdown w
+  end
 end

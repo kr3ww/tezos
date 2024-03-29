@@ -4308,6 +4308,7 @@ let octez_injector_lib =
         octez_crypto;
         octez_micheline |> open_;
         octez_client_base |> open_;
+        octez_client_base_unix |> open_;
         octez_workers |> open_;
         octez_shell;
         octez_crawler |> open_;

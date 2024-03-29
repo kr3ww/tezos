@@ -26,7 +26,6 @@
 open Injector_sigs
 
 type state = {
-  cctxt : Client_context.full;
   fee_parameters : Operation_kind.fee_parameters;
   minimal_block_delay : int64;
   delay_increment_per_round : int64;
@@ -38,6 +37,21 @@ module Parameters :
      and type Tag.t = Operation_kind.t
      and type Operation.t = L1_operation.t = struct
   type nonrec state = state
+
+  let state_encoding =
+    let open Data_encoding in
+    conv
+      (fun {fee_parameters; minimal_block_delay; delay_increment_per_round} ->
+        (fee_parameters, minimal_block_delay, delay_increment_per_round))
+      (fun (fee_parameters, minimal_block_delay, delay_increment_per_round) ->
+        {fee_parameters; minimal_block_delay; delay_increment_per_round})
+    @@ obj3
+         (req
+            "fee_parameters"
+            (Operation_kind.fee_parameters_encoding
+               ~default_fee_parameter:Configuration.default_fee_parameter))
+         (req "minimal_block_delay" int64)
+         (req "delay_increment_per_round" int64)
 
   let events_section = ["smart_rollup_node"]
 
@@ -148,7 +162,12 @@ module Parameters :
         return Forget
 end
 
-include Injector_functor.Make (Parameters)
+module Internal_injector = Injector_functor.Make (Parameters)
+
+include (
+  Internal_injector : Injector_sigs.TYPES with module Parameters := Parameters)
+
+include Injector_process.Make (Internal_injector)
 
 let check_and_add_pending_operation (mode : Configuration.mode)
     (operation : L1_operation.t) =
@@ -157,3 +176,5 @@ let check_and_add_pending_operation (mode : Configuration.mode)
     let* hash = add_pending_operation operation in
     return (Some hash)
   else return None
+
+let register_proto_client = Internal_injector.register_proto_client

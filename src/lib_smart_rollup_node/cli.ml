@@ -301,6 +301,12 @@ let reconnection_delay_arg =
          try Lwt_result.return (float_of_string p)
          with _ -> failwith "Cannot read float"))
 
+let external_injector_switch : (bool, Client_context.full) Tezos_clic.arg =
+  Tezos_clic.switch
+    ~long:"external-injector"
+    ~doc:"Run the injectors in external processes"
+    ()
+
 let injector_retention_period_arg =
   Tezos_clic.arg
     ~long:"injector-retention-period"

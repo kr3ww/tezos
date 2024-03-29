@@ -238,9 +238,11 @@ module Proto_client = struct
             operations)
         Lwt.return
 
-  let operation_status {Injector.cctxt; _} block_hash operation_hash ~index =
+  let operation_status cctxt block_hash operation_hash ~index =
     let open Lwt_result_syntax in
-    let* operations = get_block_operations cctxt block_hash in
+    let* operations =
+      get_block_operations (cctxt :> Client_context.full) block_hash
+    in
     match Operation_hash.Map.find_opt operation_hash operations with
     | None -> return_none
     | Some operation -> (

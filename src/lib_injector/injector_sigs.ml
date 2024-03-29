@@ -137,6 +137,9 @@ module type PARAMETERS = sig
   (** A module for the injector operations *)
   module Operation : PARAM_OPERATION
 
+  (** Encoding for parameters state  *)
+  val state_encoding : state Data_encoding.t
+
   (** Where to put the events for this injector  *)
   val events_section : string list
 
@@ -179,12 +182,12 @@ module type PROTOCOL_CLIENT = sig
   (** The validation pass of manager operations. *)
   val manager_pass : int
 
-  (** [operation_status block oph ~index] returns the status of the operation at
-      position [index] in the L1 batch [oph] included in the block [block]. It
-      returns [None] if the operation with the given index is not in the
-      block. *)
+  (** [operation_status cctxt block oph ~index] returns the status of the
+      operation at position [index] in the L1 batch [oph] included in the block
+      [block]. It returns [None] if the operation with the given index is not in
+      the block. *)
   val operation_status :
-    state ->
+    #Client_context.full ->
     Block_hash.t ->
     Operation_hash.t ->
     index:int ->
@@ -236,34 +239,71 @@ module type PROTOCOL_CLIENT = sig
   val checks : state -> unit tzresult
 end
 
-(** Output signature for functor {!Injector_functor.Make}. *)
-module type S = sig
+module type SINGLE = sig
   type state
 
   type tag
 
   type operation
 
-  module Inj_operation : INJECTOR_OPERATION with type operation = operation
+  type worker
+
+  type inj_operation_hash
+
+  type status
+
+  val init :
+    #Client_context.full ->
+    data_dir:string ->
+    ?retention_period:int ->
+    ?allowed_attempts:int ->
+    ?injection_ttl:int ->
+    state ->
+    signers:Signature.public_key_hash list ->
+    strategy:injection_strategy ->
+    tags:tag list ->
+    worker tzresult Lwt.t
+
+  (** Add an operation as pending injection in the injector. It returns the
+        hash of the operation in the injector queue. *)
+  val add_pending_operation :
+    worker -> operation -> inj_operation_hash tzresult Lwt.t
+
+  (** Trigger an injection of the pending operations. *)
+  val inject : worker -> unit Lwt.t
+
+  (** The status of an operation in the injector.  *)
+  val operation_status : worker -> inj_operation_hash -> status option
+
+  (** Shutdown the injector, waiting for the ongoing request to be processed. *)
+  val shutdown : worker -> unit Lwt.t
+end
+
+module type TYPES = sig
+  module Parameters : PARAMETERS
+
+  module Inj_operation :
+    INJECTOR_OPERATION with type operation = Parameters.Operation.t
 
   (** Information stored about an L1 operation that was injected on a Tezos
     node. *)
   type injected_info = {
     op : Inj_operation.t;  (** The injector operation. *)
     oph : Operation_hash.t;
-        (** The hash of the operation which contains [op] (this can be an L1 batch
-          of several manager operations). *)
+        (** The hash of the operation which contains [op] (this can be an L1
+            batch of several manager operations). *)
     op_index : int;
-        (** The index of the operation [op] in the L1 batch corresponding to [oph]. *)
+        (** The index of the operation [op] in the L1 batch corresponding to
+            [oph]. *)
   }
 
   (** Information stored about an L1 operation that was included in a Tezos
-    block. *)
+      block. *)
   type included_info = {
     op : Inj_operation.t;  (** The injector operation. *)
     oph : Operation_hash.t;
-        (** The hash of the operation which contains [op] (this can be an L1 batch
-          of several manager operations). *)
+        (** The hash of the operation which contains [op] (this can be an L1
+            batch of several manager operations). *)
     op_index : int;
         (** The index of the operation [op] in the L1 batch corresponding to [oph]. *)
     l1_block : Block_hash.t;
@@ -273,11 +313,25 @@ module type S = sig
 
   (** Status of an operation in the injector. *)
   type status =
-    | Pending of operation  (** The operation is pending injection. *)
+    | Pending of Parameters.Operation.t
+        (** The operation is pending injection. *)
     | Injected of injected_info
         (** The operation has been injected successfully in the node. *)
     | Included of included_info
         (** The operation has been included in a L1 block. *)
+
+  type worker
+end
+
+(** Output signature for functor {!Injector_functor.Make}. *)
+module type S = sig
+  include TYPES
+
+  type state := Parameters.state
+
+  type tag := Parameters.Tag.t
+
+  type operation := Parameters.Operation.t
 
   (** Initializes the injector with the rollup node state, for a list
       of signers, and start the workers. Each signer's list has its
@@ -315,13 +369,8 @@ module type S = sig
 
   (** Trigger an injection of the pending operations for all workers. If [tags]
       is given, only the workers which have a tag in [tags] inject their pending
-      operations. [header] must be provided for the [`Delay_block] strategy to
-      compute the next block timestamp. *)
-  val inject :
-    ?tags:tag list ->
-    ?header:Tezos_base.Block_header.shell_header ->
-    unit ->
-    unit Lwt.t
+      operations. *)
+  val inject : ?tags:tag list -> unit -> unit Lwt.t
 
   (** Shutdown the injectors, waiting for the ongoing request to be processed. *)
   val shutdown : unit -> unit Lwt.t
@@ -338,4 +387,13 @@ module type S = sig
        with type operation = operation
         and type state = state) ->
     unit
+
+  module Single :
+    SINGLE
+      with type operation := operation
+       and type tag := tag
+       and type state := state
+       and type worker := worker
+       and type inj_operation_hash := Inj_operation.Id.t
+       and type status := status
 end

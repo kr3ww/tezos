@@ -28,7 +28,6 @@ module Configuration : sig
 end
 
 type state = {
-  cctxt : Client_context.full;
   fee_parameters : Configuration.fee_parameters;
       (** [minimal_block_delay] and [delay_increment_per_round] are protocol
       constants required for the injector plugin to compute the time remaining
@@ -37,8 +36,10 @@ type state = {
   delay_increment_per_round : int64;
 }
 
-include
-  Injector_sigs.S
-    with type state := state
-     and type tag := Configuration.tag
-     and type operation := Injector_server_operation.t
+module Inj_parameters :
+  Injector_sigs.PARAMETERS
+    with type state = state
+     and type Tag.t = Configuration.tag
+     and type Operation.t = Injector_server_operation.t
+
+include Injector_sigs.S with module Parameters = Inj_parameters
