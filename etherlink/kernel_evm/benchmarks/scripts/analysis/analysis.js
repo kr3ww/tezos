@@ -22,6 +22,7 @@ const number_formatter = Intl.NumberFormat('en', {});
 
 module.exports = { init_analysis, check_result, process_record }
 function savePdfToFile(pdf , fileName )  {
+    // shameless steal https://stackoverflow.com/questions/63613058/why-node-pdfkit-creates-occasionally-a-corrupted-file-in-my-code
     return new Promise((resolve, reject) => {
 
         // To determine when the PDF has finished being written successfully
@@ -46,14 +47,6 @@ function savePdfToFile(pdf , fileName )  {
 
         stepFinished();
     });
-}
-function print_to_pdf(filename){
-
-    const doc = new PDFDocument();
-    doc.addPage();
-    doc.fontSize(25).text("TOTO")
-    doc.pipe(fs.createWriteStream(filename));
-    doc.end();
 }
 
 function init_analysis() {
