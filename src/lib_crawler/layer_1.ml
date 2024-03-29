@@ -97,7 +97,7 @@ let () =
 
 type connection_info = {
   heads : (Block_hash.t * Block_header.t) Lwt_stream.t;
-  stopper : Tezos_rpc.Context.stopper;
+  stopper : unit -> unit;
   consumer : unit Lwt.t;
       (** This thread is used to consume the stream [heads] in order to prevent
           a leak.  *)

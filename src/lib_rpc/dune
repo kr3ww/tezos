@@ -6,6 +6,7 @@
  (public_name octez-libs.rpc)
  (instrumentation (backend bisect_ppx))
  (libraries
+   http-lwt-client
   data-encoding
   octez-libs.error-monad
   resto

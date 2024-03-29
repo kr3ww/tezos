@@ -64,6 +64,8 @@ class type simple =
 class type streamed =
   object
     inherit [unit] gen_streamed
+
+    method base : Uri.t
   end
 
 class type t =

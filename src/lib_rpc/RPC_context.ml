@@ -64,6 +64,8 @@ class type simple =
 class type streamed =
   object
     inherit [unit] gen_streamed
+
+    method base : Uri.t
   end
 
 class type t =
@@ -225,22 +227,83 @@ let make_call3 s ctxt x y z = make_call s ctxt ((((), x), y), z)
 
 type stopper = unit -> unit
 
-let make_streamed_call s (ctxt : #streamed) p q i =
+let make_streamed_call (type input)
+    (s :
+      ([< Resto.meth], 'prefix, 'params, 'query, input, 'output) RPC_service.t)
+    (ctxt : #streamed) p q (i : input) =
   let open Lwt_result_syntax in
-  let stream, push = Lwt_stream.create () in
-  let on_chunk v = push (Some v) and on_close () = push None in
-  let* spill_all = ctxt#call_streamed_service s ~on_chunk ~on_close p q i in
-  let close () =
-    spill_all () ;
-    (* Resto returns a function which is essentially
-       [Lwt_stream.junk_while (Fun.const true)], but the function doesn't
-       actually close the stream, nor does it uninstalls handlers. Hence we
-       need to call [on_close] here.
-       Before we close, we check wether the stream has been closed (by one of
-       the values being junked). *)
-    if Lwt_stream.is_closed stream then () else on_close ()
+  protect @@ fun () ->
+  let {RPC_service.meth; uri; input = _} =
+    RPC_service.forge_request ~base:ctxt#base s p q
   in
-  return (stream, close)
+  let encoding = RPC_service.output_encoding s in
+  let body =
+    match RPC_service.input_encoding s with
+    | RPC_service.No_input -> None
+    | RPC_service.Input enc ->
+        Data_encoding.Json.construct enc i
+        |> Data_encoding.Json.to_string |> Option.some
+  in
+  let stream, push = Lwt_stream.create () in
+  let close () =
+    Format.eprintf "close @." ;
+    if not (Lwt_stream.is_closed stream) then push None
+  in
+  let buffer = Buffer.create 4096 in
+  let response_handler (response : Http_lwt_client.response) () content =
+    match response with
+    | {status = `OK; _} when true ->
+        Buffer.add_string buffer content ;
+        let v =
+          try
+            Some
+              (Data_encoding.Json.destruct
+                 encoding
+                 (Ezjsonm.value_from_string (Buffer.contents buffer)))
+          with _ -> None
+        in
+        (match v with
+        | None -> ()
+        | Some v ->
+            (* Format.eprintf "new value block @." ; *)
+            push (Some v) ;
+            Buffer.clear buffer) ;
+        Lwt.return_unit
+    | _ ->
+        Format.eprintf
+          "Error in %a: %a@."
+          Uri.pp
+          uri
+          Http_lwt_client.pp_response
+          response ;
+        push None ;
+        Lwt.return_unit
+  in
+  let _loop =
+    let*! res =
+      Http_lwt_client.request
+        ~meth:
+          (match meth with
+          | (`DELETE | `GET | `POST | `PUT) as m -> m
+          | `PATCH -> `Other "PATCH")
+        ~headers:[("Content-type", "application/json")]
+        ?body
+        (Uri.to_string uri)
+        response_handler
+        ()
+    in
+    (match res with
+    | Error (`Msg err) -> Format.eprintf "Done err %s@." err
+    | Ok (resp, ()) ->
+        Format.eprintf "Done resp %a@." Http_lwt_client.pp_response resp) ;
+    close () ;
+    return_unit
+  in
+  return
+    ( stream,
+      fun () ->
+        Format.eprintf "explicit call close @." ;
+        close () )
 
 let () =
   let open Data_encoding in
