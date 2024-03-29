@@ -9,6 +9,7 @@ const MLR = require("ml-regression-multivariate-linear")
 const path = require('node:path')
 const fs = require('fs');
 const csv = require('csv-stringify/sync');
+const pdfUtils = require('./pdf_utils');
 
 module.exports = { is_run, is_transfer, is_create, is_transaction, is_scenario, is_blueprint_reading, BASE_GAS, make_lr, print_lr, print_summary_errors, print_model, predict_linear_model, print_csv }
 
@@ -60,14 +61,9 @@ function print_lr(lr, var_name = "size") {
     else return "no linear regression available"
 }
 
-function print_msg(str, doc = null){
-    console.log(str);
-    if(doc) doc.text(str);
-}
-
 function print_summary_errors(data, compute_error, prefix = "", doc = null) {
     if(data.length === 0){
-        print_msg(`[WARNING] no data for ${prefix}`, doc)
+        pdfUtils.output_msg(`[WARNING] no data for ${prefix}`, doc)
         return 0;
     }
     let max_error_current = 0;
@@ -77,8 +73,8 @@ function print_summary_errors(data, compute_error, prefix = "", doc = null) {
         if (error > 0) nb_error += 1
         if (!isNaN(error)) max_error_current = Math.max(max_error_current, error)
     }
-    print_msg(`${prefix} sample size: ${data.length}` , doc)
-    print_msg(`${prefix} nb of errors: ${nb_error} ; maximum error: ${max_error_current} ticks`, doc)
+    pdfUtils.output_msg(`${prefix} sample size: ${data.length}` , doc)
+    pdfUtils.output_msg(`${prefix} nb of errors: ${nb_error} ; maximum error: ${max_error_current} ticks`, doc)
     return nb_error
 }
 
