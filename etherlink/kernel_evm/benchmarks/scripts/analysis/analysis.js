@@ -7,7 +7,7 @@ const fs = require('fs')
 const block_finalization = require('./block_finalization')
 const tx_register = require('./tx_register')
 const tx_overhead = require('./tx_overhead')
-const queue = require('./queue')
+const reboot = require('./reboot')
 const stage_one = require('./stage_one')
 const bip_loading = require('./bip_loading')
 const hashing = require('./hashing')
@@ -65,7 +65,7 @@ function print_analysis(infos, dir) {
     console.info(`-------------------------------------------------------`)
     console.info(`Queue read and storage analysis`)
     console.info(`----------------------------------`)
-    let error_queue = queue.print_analysis(infos, dir)
+    let error_reboot = reboot.print_analysis(infos, dir)
     console.info(`-------------------------------------------------------`)
     console.info(`Transaction Registering Analysis`)
     console.info(`----------------------------------`)
@@ -94,7 +94,7 @@ function print_analysis(infos, dir) {
     console.info(`Number of kernel run: ${infos.nb_kernel_run}`)
     console.info(`Number of blocks: ${infos.block_finalization.length}`)
     console.info(`-------------------------------------------------------`)
-    return  error_block_finalization + error_register + error_queue + error_stage_one
+    return  error_block_finalization + error_register + error_reboot + error_stage_one
 
 }
 
