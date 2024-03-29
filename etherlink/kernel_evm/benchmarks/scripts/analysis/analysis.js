@@ -13,10 +13,48 @@ const bip_loading = require('./bip_loading')
 const hashing = require('./hashing')
 const { warn } = require('console')
 
+const tmp = require("tmp");
+const { ChartJSNodeCanvas } = require('chartjs-node-canvas');
+const PDFDocument = require('pdfkit');
+
 const number_formatter_compact = Intl.NumberFormat('en', { notation: 'compact', compactDisplay: 'long' });
 const number_formatter = Intl.NumberFormat('en', {});
 
 module.exports = { init_analysis, check_result, process_record }
+function savePdfToFile(pdf , fileName )  {
+    return new Promise((resolve, reject) => {
+
+        // To determine when the PDF has finished being written successfully
+        // we need to confirm the following 2 conditions:
+        //
+        //   1. The write stream has been closed
+        //   2. PDFDocument.end() was called syncronously without an error being thrown
+
+        let pendingStepCount = 2;
+
+        const stepFinished = () => {
+            if (--pendingStepCount == 0) {
+                resolve();
+            }
+        };
+
+        const writeStream = fs.createWriteStream(fileName);
+        writeStream.on('close', stepFinished);
+        pdf.pipe(writeStream);
+
+        pdf.end();
+
+        stepFinished();
+    });
+}
+function print_to_pdf(filename){
+
+    const doc = new PDFDocument();
+    doc.addPage();
+    doc.fontSize(25).text("TOTO")
+    doc.pipe(fs.createWriteStream(filename));
+    doc.end();
+}
 
 function init_analysis() {
     let empty = {
@@ -44,8 +82,9 @@ function init_analysis() {
     return empty
 }
 
-function print_analysis(infos, dir) {
-
+async function print_analysis(infos, dir) {
+    let filename = "test2.pdf";
+    const doc = new PDFDocument();
     console.info(`-------------------------------------------------------`)
     console.info(`Hash analysis`)
     console.info(`----------------------------------`)
@@ -57,7 +96,7 @@ function print_analysis(infos, dir) {
     console.info(`-------------------------------------------------------`)
     console.info(`Stage One analysis`)
     console.info(`----------------------------------`)
-    let error_stage_one = stage_one.print_analysis(infos, dir)
+    let error_stage_one = stage_one.print_analysis(infos, dir, doc)
     console.info(`-------------------------------------------------------`)
     console.info(`Block Finalization Analysis`)
     console.info(`----------------------------------`)
@@ -94,6 +133,8 @@ function print_analysis(infos, dir) {
     console.info(`Number of kernel run: ${infos.nb_kernel_run}`)
     console.info(`Number of blocks: ${infos.block_finalization.length}`)
     console.info(`-------------------------------------------------------`)
+
+    await savePdfToFile(doc, filename);
     return  error_block_finalization + error_register + error_reboot + error_stage_one
 
 }
@@ -182,9 +223,9 @@ function process_execution(record, acc) {
     if (!isNaN(record.sputnik_runtime_ticks)) acc.sputnik_ticks += record.sputnik_runtime_ticks
 }
 
-function check_result(infos, dir) {
+async function check_result(infos, dir) {
     const tickPerGas = infos.sputnik_ticks / infos.total_gas
-    let nb_errors = print_analysis(infos, dir)
+    let nb_errors = await print_analysis(infos, dir)
     const is_error = nb_errors > 0
     if (is_error) {
         console.info(`-------------------------------------------------------`)

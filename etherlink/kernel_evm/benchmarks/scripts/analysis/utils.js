@@ -60,9 +60,14 @@ function print_lr(lr, var_name = "size") {
     else return "no linear regression available"
 }
 
-function print_summary_errors(data, compute_error, prefix = "") {
+function print_msg(str, doc = null){
+    console.log(str);
+    if(doc) doc.text(str);
+}
+
+function print_summary_errors(data, compute_error, prefix = "", doc = null) {
     if(data.length === 0){
-        console.log(`[WARNING] no data for ${prefix}`)
+        print_msg(`[WARNING] no data for ${prefix}`, doc)
         return 0;
     }
     let max_error_current = 0;
@@ -72,8 +77,8 @@ function print_summary_errors(data, compute_error, prefix = "") {
         if (error > 0) nb_error += 1
         if (!isNaN(error)) max_error_current = Math.max(max_error_current, error)
     }
-    console.log(`${prefix} sample size: ${data.length}` )
-    console.log(`${prefix} nb of errors: ${nb_error} ; maximum error: ${max_error_current} ticks`)
+    print_msg(`${prefix} sample size: ${data.length}` , doc)
+    print_msg(`${prefix} nb of errors: ${nb_error} ; maximum error: ${max_error_current} ticks`, doc)
     return nb_error
 }
 

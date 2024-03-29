@@ -58,7 +58,7 @@ const processFile = async () => {
 
 (async () => {
     const infos = await processFile()
-    let exit_status = analysis.check_result(infos.analysis, OUTPUT_DIRECTORY)
+    let exit_status = await analysis.check_result(infos.analysis, OUTPUT_DIRECTORY)
     sanity.print_summary(infos.sanity, OUTPUT_DIRECTORY)
     await graphs.draw_tick_per_gas(infos.graphs, OUTPUT_DIRECTORY)
     process.exit(exit_status)
