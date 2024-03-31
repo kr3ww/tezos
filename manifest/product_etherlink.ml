@@ -258,6 +258,14 @@ let _evm_node =
       ]
     ~bisect_ppx:Yes
 
+let _evm_monitor =
+  private_exe
+    (sf "octez_evm_monitor")
+    ~path:"etherlink/monitor"
+    ~synopsis:"Monitoring of the EVM node with Dream"
+    ~opam:"octez-evm-monitor"
+    ~deps:[evm_node_lib_dev; dream]
+
 let _tezt_testnet_scenarios =
   public_exe
     "octez-testnet-scenarios"

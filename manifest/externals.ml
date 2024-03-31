@@ -102,6 +102,8 @@ let data_encoding =
 
 let digestif = external_lib "digestif" V.True
 
+let dream = external_lib "dream" V.True
+
 let dune_configurator = external_lib "dune-configurator" V.True
 
 let dynlink = external_lib "dynlink" V.True ~opam:""

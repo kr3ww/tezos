@@ -25,6 +25,7 @@
 (package (name octez-dal-node))
 (package (name octez-distributed-internal))
 (package (name octez-distributed-lwt-internal))
+(package (name octez-evm-monitor)(allow_empty))
 (package (name octez-evm-node))
 (package (name octez-evm-node-libs))
 (package (name octez-evm-node-tests)(allow_empty))
