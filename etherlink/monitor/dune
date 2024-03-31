@@ -1,0 +1,9 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(executable
+ (name octez_evm_monitor)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-evm-node-libs.evm_node_lib_dev
+  dream))
