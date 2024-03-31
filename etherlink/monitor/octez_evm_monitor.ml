@@ -25,6 +25,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Tezos_base.TzPervasives
+
 type head = {level : Z.t; timestamp : Tezos_base.Time.Protocol.t}
 
 type monitor = {rollup : head; sequencer : head}
@@ -54,11 +56,92 @@ let monitor_to_string monitor =
   Data_encoding.Json.construct monitor_encoding monitor
   |> Data_encoding.Json.to_string
 
+let endpoint =
+  Tezos_clic.parameter (fun _ uri -> Lwt.return_ok (Uri.of_string uri))
+
+let run_monitor =
+  let open Tezos_clic in
+  let open Lwt_result_syntax in
+  command
+    ~desc:""
+    no_options
+    (prefixes ["run"; "monitor"; "with"; "proxy"; "at"]
+    @@ param ~name:"rollup-endpoint" ~desc:"" endpoint
+    @@ prefixes ["and"; "sequencer"; "at"]
+    @@ param ~name:"sequencer-endpoint" ~desc:"" endpoint
+    @@ stop)
+    (fun () _rollup_endpoint _sequencer_endpoint () ->
+      let*! () =
+        Dream.serve ~port:8555 @@ Dream.logger
+        @@ Dream.router
+             [
+               Dream.get "/" (fun _ ->
+                   let monitor = dummy_monitor () |> monitor_to_string in
+                   Dream.json monitor);
+             ]
+      in
+      return_unit)
+
+(* List of program commands *)
+let commands = [run_monitor]
+
+let global_options = Tezos_clic.no_options
+
+let executable_name = Filename.basename Sys.executable_name
+
+let argv () = Array.to_list Sys.argv |> List.tl |> Stdlib.Option.get
+
+let dispatch args =
+  let open Lwt_result_syntax in
+  let commands =
+    Tezos_clic.add_manual
+      ~executable_name
+      ~global_options
+      (if Unix.isatty Unix.stdout then Tezos_clic.Ansi else Tezos_clic.Plain)
+      Format.std_formatter
+      commands
+  in
+  let* (), remaining_args =
+    Tezos_clic.parse_global_options global_options () args
+  in
+  Tezos_clic.dispatch commands () remaining_args
+
+let handle_error = function
+  | Ok _ -> ()
+  | Error [Tezos_clic.Version] ->
+      let devmode = Tezos_version_value.Bin_version.etherlink_version_string in
+      Format.printf "%s\n" devmode ;
+      exit 0
+  | Error [Tezos_clic.Help command] ->
+      Tezos_clic.usage
+        Format.std_formatter
+        ~executable_name
+        ~global_options
+        (match command with None -> [] | Some c -> [c]) ;
+      Stdlib.exit 0
+  | Error errs ->
+      Tezos_clic.pp_cli_errors
+        Format.err_formatter
+        ~executable_name
+        ~global_options
+        ~default:Error_monad.pp
+        errs ;
+      Stdlib.exit 1
+
 let () =
-  Dream.run ~port:8555 @@ Dream.logger
-  @@ Dream.router
-       [
-         Dream.get "/" (fun _ ->
-             let monitor = dummy_monitor () |> monitor_to_string in
-             Dream.json monitor);
-       ]
+  let _ =
+    Tezos_clic.(
+      setup_formatter
+        Format.std_formatter
+        (if Unix.isatty Unix.stdout then Ansi else Plain)
+        Short)
+  in
+  let _ =
+    Tezos_clic.(
+      setup_formatter
+        Format.err_formatter
+        (if Unix.isatty Unix.stderr then Ansi else Plain)
+        Short)
+  in
+  Lwt.Exception_filter.(set handle_all_except_runtime) ;
+  Lwt_main.run (dispatch (argv ())) |> handle_error
