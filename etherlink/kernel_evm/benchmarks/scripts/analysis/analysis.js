@@ -21,7 +21,7 @@ const number_formatter_compact = Intl.NumberFormat('en', { notation: 'compact', 
 const number_formatter = Intl.NumberFormat('en', {});
 
 module.exports = { init_analysis, check_result, process_record }
-function savePdfToFile(pdf , fileName )  {
+function savePdfToFile(pdf, fileName) {
     // shameless steal https://stackoverflow.com/questions/63613058/why-node-pdfkit-creates-occasionally-a-corrupted-file-in-my-code
     return new Promise((resolve, reject) => {
 
@@ -81,7 +81,7 @@ async function print_analysis(infos, dir) {
     console.info(`-------------------------------------------------------`)
     console.info(`Hash analysis`)
     console.info(`----------------------------------`)
-    let error_hashing = hashing.print_analysis(infos, dir)
+    let error_hashing = hashing.print_analysis(infos, dir, doc)
     console.info(`-------------------------------------------------------`)
     console.info(`Bip loading analysis`)
     console.info(`----------------------------------`)
@@ -89,6 +89,7 @@ async function print_analysis(infos, dir) {
     console.info(`-------------------------------------------------------`)
     console.info(`Stage One analysis`)
     console.info(`----------------------------------`)
+    doc.addPage()
     let error_stage_one = stage_one.print_analysis(infos, dir, doc)
     console.info(`-------------------------------------------------------`)
     console.info(`Block Finalization Analysis`)
@@ -129,7 +130,7 @@ async function print_analysis(infos, dir) {
     console.info(`-------------------------------------------------------`)
 
     await savePdfToFile(doc, filename);
-    return  error_block_finalization + error_register + error_reboot + error_stage_one
+    return error_block_finalization + error_register + error_reboot + error_hashing + error_stage_one
 
 }
 
@@ -179,7 +180,7 @@ function process_bench_record(record, acc) {
     // add stage one infos to tmp data and reset
     let tmp = acc.tmp_stage_one_data;
     let data = {
-        benchmark_name : tmp[0].benchmark_name,
+        benchmark_name: tmp[0].benchmark_name,
         nb_chunks: record.blueprint_chunks,
         nb_msg: record.nb_msg,
         delayed_inputs: record.delayed_inputs,
