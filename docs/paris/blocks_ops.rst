@@ -163,8 +163,9 @@ manager operations are the only fee-paying and
 - The ``Reveal`` operation reveals the public key of the sending
   manager. Knowing this public key is indeed necessary to check the signature
   of future operations signed by this manager.
-- The ``Transaction`` operation allows users to either transfer tez
-  between accounts and/or to invoke a smart contract.
+- The ``Transaction`` operation allows users to transfer tez between accounts
+  and/or to invoke a smart contract or to call pseudo entrypoints of implicit
+  accounts for staking and consensus-key management.
 - The ``Delegation`` operation allows users to :ref:`delegate their
   stake <delegating_coins>` to a :ref:`delegate<def_delegate_paris>` (a
   *baker*), or to register themselves as delegates.
