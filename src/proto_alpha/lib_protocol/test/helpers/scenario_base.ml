@@ -255,8 +255,11 @@ let check_balance_field ?loc src_name field amount : (t, t) scenarios =
       in
       return_unit)
 
+(** Check all balances of the given account against expected value.
+    Omitted fields are expected to equel zero tez.
+*)
 let check_balance_fields ?loc src_name ~liquid ~staked
-    ?(unstaked_frozen_total = Tez.zero) () =
+    ?(unstaked_frozen_total = Tez.zero) ?(unstaked_finalizable = Tez.zero) () =
   check_balance_field ?loc src_name `Staked staked
   --> check_balance_field ?loc src_name `Liquid liquid
   --> check_balance_field
@@ -264,3 +267,8 @@ let check_balance_fields ?loc src_name ~liquid ~staked
         src_name
         `Unstaked_frozen_total
         unstaked_frozen_total
+  --> check_balance_field
+        ?loc
+        src_name
+        `Unstaked_finalizable
+        unstaked_finalizable
