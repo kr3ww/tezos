@@ -85,7 +85,8 @@ async function print_analysis(infos, dir) {
     console.info(`-------------------------------------------------------`)
     console.info(`Bip loading analysis`)
     console.info(`----------------------------------`)
-    let error_bip_loading = bip_loading.print_analysis(infos, dir)
+    doc.addPage()
+    let error_bip_loading = bip_loading.print_analysis(infos, dir, doc)
     console.info(`-------------------------------------------------------`)
     console.info(`Stage One analysis`)
     console.info(`----------------------------------`)
@@ -130,7 +131,7 @@ async function print_analysis(infos, dir) {
     console.info(`-------------------------------------------------------`)
 
     await savePdfToFile(doc, filename);
-    return error_block_finalization + error_register + error_reboot + error_hashing + error_stage_one
+    return error_block_finalization + error_register + error_reboot + error_hashing + error_stage_one + error_bip_loading
 
 }
 
