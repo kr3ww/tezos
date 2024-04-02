@@ -247,32 +247,66 @@ module Worker = Worker.MakeSingle (Name) (Request) (Types)
 
 type worker = Worker.infinite Worker.queue Worker.t
 
+let is_users_threshold_reached ~pool ~tx_pool_addr_limit =
+  Pool.Pkey_map.cardinal pool.Pool.transactions >= tx_pool_addr_limit
+
+let is_txs_per_user_threshold ~pool ~address ~tx_pool_tx_per_addr_limit =
+  match Pool.Pkey_map.find address pool.Pool.transactions with
+  | None -> false
+  | Some txs -> Pool.Nonce_map.cardinal txs >= tx_pool_tx_per_addr_limit
+
 let on_normal_transaction state tx_raw =
   let open Lwt_result_syntax in
   let open Types in
-  let {rollup_node = (module Rollup_node); pool; _} = state in
-  let* is_valid = Rollup_node.is_tx_valid tx_raw in
-  match is_valid with
-  | Error err ->
-      let*! () =
-        Tx_pool_events.invalid_transaction
-          ~transaction:(Hex.of_string tx_raw |> Hex.show)
-      in
-      return (Error err)
-  | Ok {address} ->
-      (* Add the tx to the pool*)
-      let*? pool = Pool.add pool address tx_raw in
-      (* compute the hash *)
-      let tx_hash = Ethereum_types.hash_raw_tx tx_raw in
-      let hash =
-        Ethereum_types.hash_of_string Hex.(of_string tx_hash |> show)
-      in
-      let*! () =
-        Tx_pool_events.add_transaction
-          ~transaction:(Ethereum_types.hash_to_string hash)
-      in
-      state.pool <- pool ;
-      return (Ok hash)
+  let {
+    rollup_node = (module Rollup_node);
+    pool;
+    tx_pool_addr_limit;
+    tx_pool_tx_per_addr_limit;
+    _;
+  } =
+    state
+  in
+  if is_users_threshold_reached ~pool ~tx_pool_addr_limit then
+    let*! () = Tx_pool_events.users_threshold_reached () in
+    return
+    @@ Error
+         "The transaction pool has reached its maximum threshold for user \
+          transactions. Transaction is rejected."
+  else
+    let* is_valid = Rollup_node.is_tx_valid tx_raw in
+    match is_valid with
+    | Error err ->
+        let*! () =
+          Tx_pool_events.invalid_transaction
+            ~transaction:(Hex.of_string tx_raw |> Hex.show)
+        in
+        return (Error err)
+    | Ok {address} ->
+        if is_txs_per_user_threshold ~pool ~address ~tx_pool_tx_per_addr_limit
+        then
+          let*! () =
+            Tx_pool_events.txs_per_user_threshold_reached
+              ~address:(Ethereum_types.Address.to_string address)
+          in
+          return
+          @@ Error
+               "Limit of transaction for a user was reached. Transaction is \
+                rejected."
+        else
+          (* Add the tx to the pool*)
+          let*? pool = Pool.add pool address tx_raw in
+          (* compute the hash *)
+          let tx_hash = Ethereum_types.hash_raw_tx tx_raw in
+          let hash =
+            Ethereum_types.hash_of_string Hex.(of_string tx_hash |> show)
+          in
+          let*! () =
+            Tx_pool_events.add_transaction
+              ~transaction:(Ethereum_types.hash_to_string hash)
+          in
+          state.pool <- pool ;
+          return (Ok hash)
 
 (** Checks that [balance] is enough to pay up to the maximum [gas_limit]
     the sender defined parametrized by the [gas_price]. *)
