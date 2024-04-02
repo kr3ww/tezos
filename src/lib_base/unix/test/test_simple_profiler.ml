@@ -243,7 +243,7 @@ let test_profiler_actions profiler =
         Lwt.return_unit)
   in
   Lwt_main.run (main ())
-  
+
 let parse_res_to_string (lod : Profiler.lod option)
     (file_format : Simple_profiler.file_format) (slot_size : int)
     (path : string) : string =
@@ -277,8 +277,14 @@ let test_parse_profiling_config () =
       parse_profiling_config config_line default_dir
     in
     Log.info "%20s : {%s} %s" "config" config_line default_dir ;
-    Log.info "%20s : %s" "expected" (parse_res_to_string exp_lod exp_file_format exp_slot_size exp_path) ;
-    Log.info "%20s : %s\n" test_name (parse_res_to_string res_lod res_file_format res_slot_size res_path) ;
+    Log.info
+      "%20s : %s"
+      "expected"
+      (parse_res_to_string exp_lod exp_file_format exp_slot_size exp_path) ;
+    Log.info
+      "%20s : %s\n"
+      test_name
+      (parse_res_to_string res_lod res_file_format res_slot_size res_path) ;
     Check.(
       (parse_res_to_string res_lod res_file_format res_slot_size res_path
       = parse_res_to_string exp_lod exp_file_format exp_slot_size exp_path)
@@ -323,13 +329,12 @@ let test_parse_profiling_config () =
   run_test "lod" "terse" lod_terse Txt_and_json 1000 default_dir ;
   run_test "path" "/my/path/here" None Plain_text 0 ""
 
-  let () =
+let () =
   Tezt_core.Test.register
     ~__FILE__
     ~title:"Simple profiler: parse profiling config"
     ~tags:["unix"; "profiler"]
   @@ fun () ->
-
   test_parse_profiling_config () ;
   Tezt_core.Base.unit
 
@@ -337,7 +342,8 @@ let get_profiler file_name =
   let profiler = unplugged () in
   let test_profiler_instance =
     Profiler.instance
-      Tezos_base_unix.Simple_profiler.auto_write_to_txt_and_json_file (file_name, Profiler.Detailed, 10)
+      Tezos_base_unix.Simple_profiler.auto_write_to_txt_and_json_file
+      (file_name, Profiler.Detailed, 10)
   in
   plug profiler test_profiler_instance ;
   profiler
