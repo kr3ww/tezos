@@ -47,6 +47,8 @@ let rpc_hooks = Tezos_regression.rpc_hooks
 
 module Dal = Dal_common
 module Cryptobox = Dal.Cryptobox
+module Lwt_utils_unix = Tezos_stdlib_unix.Lwt_utils_unix
+module Error_monad = Tezos_error_monad.Error_monad
 
 module Helpers = struct
   include Dal.Helpers
@@ -640,7 +642,7 @@ let test_feature_flag _protocol _parameters _cryptobox node client
     _bootstrap_key =
   (* This test ensures the feature flag works:
 
-     - 1. It checks the feature flag is not enabled by default
+        - 1. It checks the feature flag is not enabled by default
 
      - 2. It checks the new operations added by the feature flag
      cannot be propagated by checking their classification in the
@@ -966,7 +968,7 @@ let test_slot_management_logic protocol parameters cryptobox node client
 
 (** This test tests various situations related to DAL slots attestation.
     See the steps inside the test.
-*)
+    *)
 let test_slots_attestation_operation_behavior _protocol parameters _cryptobox
     node client _bootstrap_key =
   (* Some helpers *)
@@ -1693,7 +1695,7 @@ let generate_dummy_slot slot_size =
 let test_dal_node_rebuild_from_shards _protocol parameters _cryptobox node
     client dal_node =
   (* Steps in this integration test:
-     1. Run a dal node
+        1. Run a dal node
      2. Generate and publish a full slot, then bake
      3. Download exactly 1/redundancy_factor shards
         from this slot (it would work with more)
@@ -2026,30 +2028,30 @@ let send_messages ?(bake = true) ?(src = Constant.bootstrap2.alias)
 let rollup_node_stores_dal_slots ?expand_test protocol parameters dal_node
     sc_rollup_node sc_rollup_address node client _pvm_name =
   (* Check that the rollup node downloaded the confirmed slots to which it is
-     subscribed:
+       subscribed:
 
-     0. Run a DAL node.
+         0. Run a DAL node.
 
-     1. Send three slots to DAL node and obtain corresponding headers.
+       1. Send three slots to DAL node and obtain corresponding headers.
 
-     2. Run rollup node for an originated rollup.
+       2. Run rollup node for an originated rollup.
 
-     3. Setting the parameters of the PVM. Rollup node subscribes to slots 0, 2,
-     4 and 6.
+       3. Setting the parameters of the PVM. Rollup node subscribes to slots 0, 2,
+       4 and 6.
 
-     4. Publish the three slot headers for slots with indexes 0, 1 and 2.
+       4. Publish the three slot headers for slots with indexes 0, 1 and 2.
 
-     5. Check that the slot_headers are fetched by the rollup node.
+       5. Check that the slot_headers are fetched by the rollup node.
 
-     6. Attest only slots 1 and 2.
+       6. Attest only slots 1 and 2.
 
-     7. Only slots 1 and 2 are attested. No slot is currently pre-downloaded by
-     the rollup.
+       7. Only slots 1 and 2 are attested. No slot is currently pre-downloaded by
+       the rollup.
 
-     8. Bake `attestation_lag` blocks so that the rollup node interprets the
-     previously published & attested slot(s).
+       8. Bake `attestation_lag` blocks so that the rollup node interprets the
+       previously published & attested slot(s).
 
-     9. Verify that rollup node has downloaded slot 2. Slot 0 is unconfirmed,
+       9. Verify that rollup node has downloaded slot 2. Slot 0 is unconfirmed,
      and slot 1 has not been downloaded.
   *)
   let slot_size = parameters.Dal.Parameters.cryptobox.slot_size in
@@ -2282,12 +2284,12 @@ let rollup_node_interprets_dal_pages ~protocol:_ client sc_rollup sc_rollup_node
   in
 
   (* The Dal content is as follows:
-      - the page 0 of slot 0 contains 10,
-      - the page 0 of slot 1 contains 200,
-      - the page 0 of slot 2 contains 400.
-     Only slot 1 abd 2 are confirmed. But PVM Arith only interprets even
-     slots, we expect to have value = 502
-     (including the values 99 and 3 send via Inbox).
+     - the page 0 of slot 0 contains 10,
+       - the page 0 of slot 1 contains 200,
+       - the page 0 of slot 2 contains 400.
+      Only slot 1 abd 2 are confirmed. But PVM Arith only interprets even
+      slots, we expect to have value = 502
+      (including the values 99 and 3 send via Inbox).
   *)
   let expected_value = 502 in
   (* The code should be adapted if the current level changes. *)
@@ -2303,8 +2305,8 @@ let rollup_node_interprets_dal_pages ~protocol:_ client sc_rollup sc_rollup_node
     sc_rollup_node
 
 (* Test that the rollup kernel can fetch and store a requested DAL page. Works as follows:
-   - Originate a rollup with a kernel that:
-      - Downloads page 0 from slot 0 published at level [current_level - attestation_lag].
+      - Originate a rollup with a kernel that:
+        - Downloads page 0 from slot 0 published at level [current_level - attestation_lag].
       - Writes the downloaded slot contents to "/output" in durable storage.
    - At level N, publish a slot to the L1 and DAL.
    - Bake until [attestation_lag] blocks so the L1 attests the published slot.
@@ -2565,19 +2567,19 @@ let test_dal_node_get_attestable_slots _protocol parameters cryptobox node
       Test.fail "attester %s is in committee!" new_account.alias
 
 (* This test checks that the attester correctly emits attestations, by
-   publishing a slot per level for a few levels, then checking that the slots
-   are attested or not, depending on whether or not all delegates attested the
-   slots. We use [attestation_threshold = 100] to this end; with a smaller
-   threshold it is harder to control whether the slot will be attested or not
-   (one would have to take into account the distribution of shard indexes to
-   delegates).
+    publishing a slot per level for a few levels, then checking that the slots
+    are attested or not, depending on whether or not all delegates attested the
+    slots. We use [attestation_threshold = 100] to this end; with a smaller
+    threshold it is harder to control whether the slot will be attested or not
+    (one would have to take into account the distribution of shard indexes to
+    delegates).
 
-   There are two variants of the test: with and without the baker daemon. See
-   below for the version not using the daemon (only using `bake for`).
+    There are two variants of the test: with and without the baker daemon. See
+    below for the version not using the daemon (only using `bake for`).
 
    In this version, slots are still published by baking with `bake for`, because
-   when running the baker daemon, it is harder to control the time of publishing
-   of a slot. See the end-to-end tests for a version without `bake for`.
+    when running the baker daemon, it is harder to control the time of publishing
+    of a slot. See the end-to-end tests for a version without `bake for`.
 *)
 let test_attester_with_daemon protocol parameters cryptobox node client dal_node
     =
@@ -2737,7 +2739,7 @@ let test_attester_with_daemon protocol parameters cryptobox node client dal_node
           ~error_msg:"Expected index %L (got %R)") ;
       (* Before [first_not_attested_published_level], it should be [attested],
          and above (and including) [first_not_attested_published_level], it
-         should be [unattested]. *)
+              should be [unattested]. *)
       let expected_status =
         if level < first_not_attested_published_level then "attested"
         else "unattested"
@@ -2769,7 +2771,7 @@ let test_attester_with_bake_for _protocol parameters cryptobox node client
   let not_all_delegates = List.tl all_delegates in
 
   (* Test goal: the published slot at a level in [first_level,
-     intermediary_level] should be attested, the one at a level in
+        intermediary_level] should be attested, the one at a level in
      [intermediary_level + 1, last_checked_level] should not be attested. *)
   let attested_levels = 2 in
   let unattested_levels = 2 in
@@ -2882,7 +2884,7 @@ let test_attester_with_bake_for _protocol parameters cryptobox node client
    one) allows, for a published level, to inject the slots an amount of blocks
    ahead. In other terms, we have:
 
-   [published level = injection level + beforehand_slot_injection]
+     [published level = injection level + beforehand_slot_injection]
 
    The publication consists in sending the slot to a DAL node, computing its
    shards on the DAL node and associating it to a slot index and published
@@ -2903,7 +2905,7 @@ let slot_producer ?(beforehand_slot_injection = 1) ~slot_index ~slot_size ~from
         "Value of beforehand_slot_injection should be at least 1 (got %L)") ;
   (* We add the successive slots' contents (that is, published_level-s) injected
      into DAL and L1, and store the result in [!sum]. The final value is then
-     returned by this function. *)
+       returned by this function. *)
   let sum = ref 0 in
   let loop ~from ~into ~task =
     fold
@@ -2961,14 +2963,14 @@ let slot_producer ?(beforehand_slot_injection = 1) ~slot_index ~slot_size ~from
 
 (** Given a list of SORU node operators, this function allows to create and run new
     DAL and SORU nodes, where:
-    - Each fresh rollup node is configured with a fresh DAL node and a key
+      - Each fresh rollup node is configured with a fresh DAL node and a key
     operator;
     - Each fresh DAL node is either connected to the original DAL node if the
     associated operator has an even index in the list of node operators, or to
     the previously generated DAL node otherwise.
 
     Each element of the [extra_nodes_operators] list can actually be [None], in
-    which case the corresponding rollup node is launched in observer mode, or
+  which case the corresponding rollup node is launched in observer mode, or
     [Some account], in which case the [account] is used as the default
     operator of the SORU node. *)
 let create_additional_nodes ~extra_node_operators rollup_address l1_node
@@ -2976,7 +2978,7 @@ let create_additional_nodes ~extra_node_operators rollup_address l1_node
   (* The mutable variable [connect_dal_node_to] below is used to diversify a bit
      the topology of the DAL nodes network as follows:
 
-     [node with odd idx] -- [node with even idx] -- init_node
+       [node with odd idx] -- [node with even idx] -- init_node
 
      So, we initialize its value to [dal_node]. *)
   let dal_node_producer = Dal_node.create ~node:l1_node () in
@@ -3021,7 +3023,7 @@ let create_additional_nodes ~extra_node_operators rollup_address l1_node
 (* This function allows to run an end-to-end test involving L1, DAL and rollup
    nodes. For that it:
 
-   - It configures the PVM Arith's DAL parameters with those of L1 (via an inbox
+     - It configures the PVM Arith's DAL parameters with those of L1 (via an inbox
    message). The PVM is asked to track slot index 5;
 
    - It starts a baker daemon with all available bootstrap delegates;
@@ -3248,7 +3250,7 @@ let e2e_tests =
 
 (* This function allows to register new (end-to-end) tests using
    [scenario_with_all_nodes] helper. For that, it instantiate function
-   [e2e_test_script] with the various configurations in [e2e_tests]. *)
+     [e2e_test_script] with the various configurations in [e2e_tests]. *)
 let register_end_to_end_tests ~protocols =
   (* (Mainnet) Tests below are probably flaky because they depend on CPU
      spec/time, as we start a baker daemon, and we set a low block time to avoid
@@ -3279,13 +3281,13 @@ let register_end_to_end_tests ~protocols =
       in
       let activation_timestamp =
         (* and starts it in the past enough so that one can bake
-           [expected_bake_for_blocks] with the bake for command, without hitting
-           a "Block in the future" error *and* continue from there with baker
-           daemons (which cannot bake in the past) without a hitch.
+                [expected_bake_for_blocks] with the bake for command, without hitting
+                a "Block in the future" error *and* continue from there with baker
+                daemons (which cannot bake in the past) without a hitch.
 
            In the test, we have two [bake_for] invocations: one for the rollup
-           origination and another to configure the PVM. Baker daemon is then
-           started. *)
+                origination and another to configure the PVM. Baker daemon is then
+                  started. *)
         let expected_bake_for_occurrences = 2 in
         Ptime.Span.of_int_s expected_bake_for_occurrences
       in
@@ -3371,11 +3373,11 @@ let event_with_topic_to_string = function
     this function monitors all the events {pkh; slot_index = 0} ... {pkh;
     slot_index = num_slots - 1}. When the [already_seen_slots] array paramenter
     is used however, the events corresponding to slot indices marked with [true]
-    in this array are not monitored.
+          in this array are not monitored.
 
     Depending on the value of [event_with_topic], some extra checks, such as the
     peer id in case of Graft and Subscribe, are also done.
-*)
+    *)
 let check_events_with_topic ~event_with_topic dal_node ~num_slots
     ?(already_seen_slots = Array.make num_slots false) expected_pkh =
   assert (Array.length already_seen_slots = num_slots) ;
@@ -3430,7 +3432,7 @@ let event_with_message_to_string = function
 
 (** This function monitors the Gossipsub worker events whose name is given by
     [event_with_message]. It's somehow similar to function
-    {!check_events_with_topic}, except that what varies here is the shard index
+      {!check_events_with_topic}, except that what varies here is the shard index
     instead of slot index. Moreover, shards do not necessiraly start from 0 or
     end at number_of_shards - 1. *)
 let check_events_with_message ~event_with_message dal_node ~number_of_shards
@@ -3617,7 +3619,7 @@ let connect_nodes_via_p2p dal_node1 dal_node2 =
     topics of the attester [pkh], by calling the RPC for tracking the corresponding profile.
     The second node calls the RPC only after receiving the Subscribe messages
     from the first node, so that when it joins the topics, it also sends Graft messages
-    in addition to sending Subscribe messages. *)
+  in addition to sending Subscribe messages. *)
 let nodes_join_the_same_topics dal_node1 dal_node2 ~num_slots ~pkh1 =
   let profile1 = Dal_RPC.Attester pkh1 in
   let peer_id1 = Dal_node.read_identity dal_node1 in
@@ -3657,7 +3659,7 @@ let nodes_join_the_same_topics dal_node1 dal_node2 ~num_slots ~pkh1 =
 
     The [l1_committee] used to determine the topic of published messages is the
     one at the attesattion level corresponding to [publish_level].
-*)
+    *)
 let waiters_publish_shards l1_committee dal_node commitment ~publish_level
     ~slot_index ~number_of_shards =
   let open Dal.Committee in
@@ -3750,7 +3752,7 @@ let test_dal_node_join_topic _protocol parameters _cryptobox _node _client
 
    The [expect_app_notification] flag is used to tell whether we should wait for
    the application layer of the second DAL node to be notified with received messages.
-   In case we don't expect the application layer to be notified (e.g. messages are invalid),
+  In case we don't expect the application layer to be notified (e.g. messages are invalid),
    set to [false].
 
    The [is_first_slot_attestable] flag is used to tell whether the first slot
@@ -3758,7 +3760,7 @@ let test_dal_node_join_topic _protocol parameters _cryptobox _node _client
    attester or not. In particular, it should be set to [false] if the
    application layer of the second DAL node was not notified about the messages
    sent by the first DAL node.
-*)
+   *)
 let generic_gs_messages_exchange protocol parameters _cryptobox node client
     dal_node1 ~mk_dal_node2 ~expect_app_notification ~is_first_slot_attestable =
   let* dal_node2 = mk_dal_node2 protocol parameters in
@@ -3791,7 +3793,7 @@ let generic_gs_messages_exchange protocol parameters _cryptobox node client
      dal_node1 once the slot header is included in an L1 block.
 
      We also prepare a waiter event for:
-     - the shards that will be received by dal_node2 on its topics;
+       - the shards that will be received by dal_node2 on its topics;
      - the messages (shards) that will be notified to dal_node2 on its topic. *)
   let* publish_level = next_level node in
   let attested_level = publish_level + parameters.attestation_lag in
@@ -5268,9 +5270,9 @@ module Tx_kernel_e2e = struct
          ()
 
   (** E2E test using the tx-kernel. Scenario:
-      1. Deposit [450] tickets to the L2 [pk1] using the deposit contract.
+             1. Deposit [450] tickets to the L2 [pk1] using the deposit contract.
       2. Construct two batches of L2 transactions to achieve the following:
-          1. Transfer [60] tickets from [pk1] to [pk2].
+        1. Transfer [60] tickets from [pk1] to [pk2].
           2. Withdraw [60] tickets from [pk2].
           3. Transfer [90] tickets from [pk1] to [pk2].
           3. Withdraw [40] tickets from [pk2].
@@ -5913,6 +5915,661 @@ let scenario_tutorial_dal_baker =
           ~error_msg:"Expecting a non-empty list of topcis") ;
       unit)
 
+let compile_kernel ~env (cargo_content, source_content) =
+  let* () = Process.run ~env "mkdir" ["-p"; "project"] in
+  let* () = Process.run ~env "mkdir" ["-p"; "project/src"] in
+  let () =
+    with_open_out "project/Cargo.toml" @@ fun fd ->
+    output_string fd cargo_content
+  in
+  let () =
+    with_open_out "project/src/lib.rs" @@ fun fd ->
+    output_string fd source_content
+  in
+  Lwt.return_unit
+
+let example_1 =
+  let cargo =
+    {|[package]
+name = "files_archive"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+tezos-smart-rollup = { version = "0.2.2", features = [ "proto-alpha" ] }
+|}
+  in
+  let source =
+    {|use tezos_smart_rollup::{kernel_entry, prelude::*};
+
+pub fn entry<R: Runtime>(host: &mut R) {
+    let param = host.reveal_dal_parameters();
+    debug_msg!(host, "{:?}\n", param);
+}
+
+kernel_entry!(entry);|}
+  in
+  (cargo, source)
+
+let example_2 =
+  let cargo =
+    {|[package]
+name = "files_archive"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+tezos-smart-rollup = { version = "0.2.2", features = [ "proto-alpha" ] }
+tezos-smart-rollup-host = { version = "0.2.2", features = [ "proto-alpha" ] }
+|}
+  in
+  let source =
+    {|use tezos_smart_rollup::{host::RuntimeError, kernel_entry, prelude::*};
+use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
+
+const SLOT_TO_MONITOR: u8 = 0;
+
+pub fn run<R: Runtime>(
+    host: &mut R,
+    param: &RollupDalParameters,
+    slot_index: u8,
+) -> Result<(), RuntimeError> {
+    let sol = host.read_input()?.unwrap();
+
+    let target_level = sol.level as usize - param.attestation_lag as usize;
+
+    let mut buffer = vec![0u8; param.page_size as usize];
+
+    let bytes_read = host.reveal_dal_page(target_level as i32, slot_index, 0, &mut buffer)?;
+
+    if 0 < bytes_read {
+        debug_msg!(
+            host,
+            "Attested slot at index {} for level {}: {:?}\n",
+            slot_index,
+            target_level,
+            &buffer.as_slice()[0..10]
+        );
+    } else {
+        debug_msg!(
+            host,
+            "No attested slot at index {} for level {}\n",
+            slot_index,
+            target_level
+        );
+    }
+
+    Ok(())
+}
+
+pub fn entry<R: Runtime>(host: &mut R) {
+    let param = host.reveal_dal_parameters();
+    debug_msg!(host, "{:?}\n", param);
+
+    match run(host, &param, SLOT_TO_MONITOR) {
+        Ok(()) => debug_msg!(host, "See you in the next level\n"),
+        Err(_) => debug_msg!(host, "Something went wrong for some reasons"),
+    }
+}
+
+kernel_entry!(entry);
+        |}
+  in
+  (cargo, source)
+
+let example_3 =
+  let cargo =
+    {|[package]
+name = "files_archive"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+tezos-smart-rollup = { version = "0.2.2", features = [ "proto-alpha" ] }
+tezos-smart-rollup-host = { version = "0.2.2", features = [ "proto-alpha" ] }
+|}
+  in
+  let source =
+    {|use tezos_smart_rollup::{host::RuntimeError, kernel_entry, prelude::*};
+use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
+
+const SLOT_TO_MONITOR: u8 = 10;
+
+pub fn run<R: Runtime>(
+    host: &mut R,
+    param: &RollupDalParameters,
+    slot_index: u8,
+) -> Result<(), RuntimeError> {
+    let sol = host.read_input()?.unwrap();
+
+    let target_level = sol.level as usize - param.attestation_lag as usize;
+
+    let mut buffer = vec![0u8; param.page_size as usize];
+
+    let bytes_read = host.reveal_dal_page(target_level as i32, slot_index, 0, &mut buffer)?;
+
+    if 0 < bytes_read {
+        debug_msg!(
+            host,
+            "Attested slot at index {} for level {}: {:?}\n",
+            slot_index,
+            target_level,
+            &buffer.as_slice()[0..10]
+        );
+    } else {
+        debug_msg!(
+            host,
+            "No attested slot at index {} for level {}\n",
+            slot_index,
+            target_level
+        );
+    }
+
+    Ok(())
+}
+
+pub fn entry<R: Runtime>(host: &mut R) {
+    let param = host.reveal_dal_parameters();
+    debug_msg!(host, "{:?}\n", param);
+
+    match run(host, &param, SLOT_TO_MONITOR) {
+        Ok(()) => debug_msg!(host, "See you in the next level\n"),
+        Err(_) => debug_msg!(host, "Something went wrong for some reasons"),
+    }
+}
+
+kernel_entry!(entry);
+|}
+  in
+  (cargo, source)
+
+let example_4 =
+  let cargo =
+    {|[package]
+name = "files_archive"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+tezos-smart-rollup = { version = "0.2.2", features = [ "proto-alpha" ] }
+tezos-smart-rollup-host = { version = "0.2.2", features = [ "proto-alpha" ] }
+tezos_crypto_rs = { version = "0.5.2", default-features = false }
+hex = "0.4.3"
+|}
+  in
+  let source =
+    {|use tezos_crypto_rs::blake2b;
+use tezos_smart_rollup::storage::path::OwnedPath;
+use tezos_smart_rollup::{host::RuntimeError, kernel_entry, prelude::*};
+use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
+
+
+const SLOT_TO_MONITOR: u8 = 10;
+
+pub fn run<R: Runtime>(
+    host: &mut R,
+    param: &RollupDalParameters,
+    slot_index: u8,
+) -> Result<(), RuntimeError> {
+    // Reading one message from the shared inbox is always safe,
+    // because the shared inbox contains at least 3 messages per
+    // Tezos block.
+    let sol = host.read_input()?.unwrap();
+
+    let target_level = sol.level as usize - param.attestation_lag as usize;
+
+    let mut buffer = vec![0u8; param.slot_size as usize];
+
+    let bytes_read = host.reveal_dal_page(target_level as i32, slot_index, 0, &mut buffer)?;
+
+    if bytes_read == 0 {
+        debug_msg!(
+            host,
+            "No attested slot at index {} for level {}\n",
+            slot_index,
+            target_level
+        );
+
+        return Ok(());
+    }
+
+    debug_msg!(
+        host,
+        "Attested slot at index {} for level {}\n",
+        slot_index,
+        target_level
+    );
+
+    let num_pages = param.slot_size / param.page_size;
+
+    for page_index in 1..num_pages {
+        let _result = host.reveal_dal_page(
+            target_level as i32,
+            slot_index,
+            page_index.try_into().unwrap(),
+            &mut buffer[page_index as usize * (param.page_size as usize)
+                ..(page_index as usize + 1) * (param.page_size as usize)],
+        );
+    }
+
+    let hash = blake2b::digest(&buffer, 32).unwrap();
+    let key = hex::encode(hash);
+    let path = OwnedPath::try_from(format!("/{}", key)).unwrap();
+
+    debug_msg!(host, "Saving slot under `{}'\n", path);
+
+    let () = host.store_write_all(&path, &buffer)?;
+
+    Ok(())
+}
+
+pub fn entry<R: Runtime>(host: &mut R) {
+    let param = host.reveal_dal_parameters();
+    debug_msg!(host, "{:?}\n", param);
+
+    match run(host, &param, SLOT_TO_MONITOR) {
+        Ok(()) => debug_msg!(host, "See you in the next level\n"),
+        Err(_) => debug_msg!(host, "Something went wrong for some reasons"),
+    }
+}
+
+kernel_entry!(entry);
+        |}
+  in
+  (cargo, source)
+
+let build_and_deploy ~env ~client ~sc_rollup_node ~rollup ~alias =
+  let* () = Process.run "rm" ["-rf"; "project/_rollup_node"] in
+  let* () =
+    Process.run
+      ~env
+      "sh"
+      [
+        "-c"; "cd project; cargo build --release --target wasm32-unknown-unknown";
+      ]
+  in
+  let* () =
+    Process.run
+      ~env
+      "sh"
+      [
+        "-c";
+        "cd project; cp \
+         target/wasm32-unknown-unknown/release/files_archive.wasm .";
+      ]
+  in
+  let* () =
+    Process.run
+      ~env
+      "sh"
+      ["-c"; "cd project; cargo install --locked tezos-smart-rollup-installer"]
+  in
+  let* () =
+    Process.run
+      ~env
+      "sh"
+      [
+        "-c";
+        "cd project; " ^ "smart-rollup-installer get-reveal-installer "
+        ^ "-P _rollup_node/wasm_2_0_0 " ^ "-u files_archive.wasm "
+        ^ "-o installer.hex ";
+      ]
+  in
+  let kernel = read_file "project/installer.hex" in
+  let* _sc_rollup_address =
+    Client.Sc_rollup.originate
+      ~alias:rollup
+      ~src:alias
+      ~kind:"wasm_2_0_0"
+      ~parameters_ty:"unit"
+      ~boot_sector:kernel
+      ~force:true
+      ~burn_cap:(Tez.of_int 2)
+      client
+  in
+  let* () = bake_for client in
+  let* () = Sc_rollup_node.run sc_rollup_node rollup [Log_kernel_debug] in
+  Lwt.return_unit
+
+let upload_file ~client ~dal_node ~path ~alias ~index =
+  let* file_stat = Lwt_unix.(stat path) in
+  let file_size = file_stat.Lwt_unix.st_size in
+  let slot_size = Format.asprintf "%08x" file_size in
+  let target = Temp.file "target" in
+  let* slot_contents =
+    Process.run_and_read_stdout "sh" ["-c"; "cat " ^ path ^ " | xxd -p"]
+  in
+  let* () =
+    Process.run
+      "sh"
+      [
+        "-c";
+        "echo -n " ^ slot_size ^ String.trim slot_contents ^ " | xxd -p -r > "
+        ^ target;
+      ]
+  in
+  let url = Filename.concat (Dal_node.rpc_endpoint dal_node) "slot" in
+  let* certificate =
+    Process.run_and_read_stdout
+      "curl"
+      [
+        url;
+        "-sS";
+        "--data-binary";
+        "@" ^ target;
+        "-H";
+        "Content-Type: application/octet-stream";
+      ]
+  in
+  let json = JSON.parse ~origin:url certificate in
+  let commitment = JSON.get "commitment" json |> JSON.as_string in
+  let commitment_proof = JSON.get "commitment_proof" json |> JSON.as_string in
+
+  let*! () =
+    Client.publish_dal_commitment
+      ~src:alias
+      ~commitment
+      ~proof:commitment_proof
+      ~slot_index:index
+      client
+  in
+  let* () = Lwt_unix.unlink target in
+  Lwt.return_unit
+
+let setup_rust_clang_env () =
+  let* output =
+    Process.run_and_read_stdout
+      "sh"
+      ["-c"; "cat /etc/os-release | sed -n 's/^ID=\\(.*\\)/\\1/p'"]
+  in
+  (*
+   * Suppose if we are in alpine, we are in CI and install rust and clang
+   * but in other cases, suppose rust and clang are already installed.
+   *)
+  if output = "alpine" then
+    let* () =
+      Process.run
+        "sh"
+        [
+          "-c";
+          "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | bash -s \
+           -- -y";
+        ]
+    in
+    let* () =
+      Process.run "rustup" ["target"; "add"; "wasm32-unknown-unknown"]
+    in
+    let path = Sys.getenv "PATH" in
+    let home = Sys.getenv "HOME" in
+    let env =
+      String_map.singleton
+        "PATH"
+        (Filename.concat home ".local/bin"
+        ^ ":"
+        ^ Filename.concat home ".cargo/bin"
+        ^ ":" ^ path)
+    in
+    let* () = Process.run ~env "sudo" ["apk"; "add"; "clang"] in
+    let env = String_map.add "CC" "clang" env in
+    return env
+  else (
+    (* Else, we are going passive: the user will be asked to setup manually *)
+    Log.info "Please ensure rustup target wasm32-unknown-unknown is installed" ;
+    Log.info " with 'rustup target add wasm32-unknown-unknown'" ;
+    Log.info "Please ensure clang is installed, and the CC environment variable" ;
+    Log.info "points to the correct clang executable" ;
+    return String_map.empty)
+
+let tutorial_dal_archive_generate_rust_project ~base_dir (cargo, src) =
+  let* res = Lwt_unix.file_exists base_dir in
+  let* () =
+    if not res then
+      let () = Log.info "Creating directory '%s'" base_dir in
+      Lwt_unix.mkdir base_dir 0o755
+    else Lwt.return_unit
+  in
+  let src_dir = Filename.concat base_dir "src" in
+  let* res = Lwt_unix.file_exists src_dir in
+  let* () =
+    if not res then
+      let () = Log.info "Creating directory '%s'" src_dir in
+      Lwt_unix.mkdir src_dir 0o755
+    else Lwt.return_unit
+  in
+  let fn_cargo = Filename.concat base_dir "Cargo.toml" in
+  let fn_librs = Filename.concat src_dir "lib.rs" in
+  Log.info "Writing cargo file to %s" fn_cargo ;
+  let () = write_file fn_cargo ~contents:cargo in
+  Log.info "Writing lib.rs file to %s" fn_librs ;
+  let () = write_file fn_librs ~contents:src in
+  Lwt.return_unit
+
+let tutorial_dal_archive_compile_kernel ~env ~base_dir =
+  let cwd = Sys.getcwd () in
+  Log.info "** chdir %s" base_dir ;
+  let* () = Lwt_unix.chdir base_dir in
+  Lwt.finalize
+    (fun () ->
+      let* () =
+        Process.run
+          ~env
+          "cargo"
+          ["build"; "--release"; "--target"; "wasm32-unknown-unknown"]
+      in
+      let* () =
+        Process.run
+          ~env
+          "cp"
+          ["target/wasm32-unknown-unknown/release/files_archive.wasm"; "."]
+      in
+      let* () =
+        Process.run
+          ~env
+          "cargo"
+          ["install"; "--locked"; "tezos-smart-rollup-installer"]
+      in
+      let output = "installer.hex" in
+      let* () =
+        Process.run
+          ~env
+          "smart-rollup-installer"
+          [
+            "get-reveal-installer";
+            "-P";
+            "_rollup_node/wasm_2_0_0";
+            "-u";
+            "files_archive.wasm";
+            "-o";
+            output;
+          ]
+      in
+      Lwt.return output)
+    (fun () -> Lwt_unix.chdir cwd)
+
+let tutorial_dal_archive_cleanup_rollup ~data_dir ~sc_rollup_node =
+  Log.info "Terminating sc_rollup_node" ;
+  let* () = Sc_rollup_node.terminate sc_rollup_node in
+  Log.info "Removing dir : %s" data_dir ;
+  let* () = Lwt_utils_unix.remove_dir data_dir in
+  Lwt.return_unit
+
+let tutorial_dal_archive_deploy ~base_dir ~env ~src ~client ~node ?dal_node
+    ~bakecount example =
+  let* () = tutorial_dal_archive_generate_rust_project ~base_dir example in
+  let* hex = tutorial_dal_archive_compile_kernel ~env ~base_dir in
+  let kernel = read_file (Filename.concat base_dir hex) in
+  let rollup = "files_archive" in
+  let* _sc_rollup_address =
+    Client.Sc_rollup.originate
+      ~hooks
+      ~alias:rollup
+      ~src
+      ~kind:"wasm_2_0_0"
+      ~parameters_ty:"unit"
+      ~boot_sector:kernel
+      ~force:true
+      ~burn_cap:(Tez.of_int 2)
+      client
+  in
+  let* () = bake_for client in
+
+  let data_dir = Filename.concat base_dir "_rollup_node" in
+  let sc_rollup_node =
+    Sc_rollup_node.create
+      Observer
+      node
+      ?dal_node
+      ~data_dir
+      ~base_dir:(Client.base_dir client)
+  in
+  let* () = bake_for client in
+
+  (* FIXME remove *)
+  let () = Sc_rollup_node.log_events sc_rollup_node in
+
+  let wait_for_kernel_debug =
+    Sc_rollup_node.wait_for sc_rollup_node "kernel_debug.v0" (fun json ->
+        let msg = JSON.as_string json in
+        let regex =
+          rex
+            "^RollupDalParameters \\{ number_of_slots: [0-9]+, \
+             attestation_lag: [0-9]+, slot_size: [0-9]+, page_size: [0-9]+ \\}"
+        in
+        Check.((msg =~ regex) ~error_msg:"Unexpected kernel debug line") ;
+        Some ())
+  in
+
+  (* FIXME: wait for attestation : how ? *)
+  let* () =
+    Sc_rollup_node.run
+      ~event_level:`Debug
+      sc_rollup_node
+      rollup
+      [Log_kernel_debug]
+  in
+  let* () = bake_for ~count:bakecount client in
+  (* Wait for the message to be written in _rollup_node/kernel.log *)
+  let* () = wait_for_kernel_debug in
+  let* () = Lwt_unix.sleep 30. in
+
+  (* Clean up : stop sc_rollup_node and remove _rollup_node dir *)
+  let* () = tutorial_dal_archive_cleanup_rollup ~data_dir ~sc_rollup_node in
+  Lwt.return_unit
+
+let scenario_tutorial_dal_file_archive =
+  let description = "Test following dal file archive tutorial commands" in
+  test
+    ~regression:true
+    ~__FILE__
+    ~uses:(fun _protocol ->
+      [Constant.octez_dal_node; Constant.octez_smart_rollup_node])
+    description
+    (fun protocol ->
+      Log.info "Step 1: Setting up an environment" ;
+      (* Note: reproduces the steps for installing rustc and clang only on
+       * alpine but do not touch environment on other distro, where
+       * messages are printed in order to setup manually.
+       * Tutorial users are expected to run alpine in docker
+       *)
+      (* env is a map of environment variables *)
+      let* env = setup_rust_clang_env () in
+
+      (* Launch a node *)
+      with_layer1
+        ~parameters:
+          [
+            (* Force activation of adaptive issuance *)
+            (["adaptive_issuance_force_activation"], `Bool true);
+            (["adaptive_issuance_activation_vote_enable"], `Bool false);
+          ]
+        ~event_sections_levels:[("prevalidator", `Debug)]
+        ~protocol
+      @@ fun _parameters _cryptbobox node client _key ->
+      (* Generate a delegate account *)
+      let amount = Tez.of_int 50 in
+      (* Value proposed in tutorial *)
+      let* alias = Client.gen_keys ~alias:"my_accont" client in
+      let* my_account = Client.show_address ~alias client in
+
+      (* Transfer 50 tez to this new account (the tuto uses the faucet) *)
+      let* () =
+        Client.transfer
+          ~hooks
+          ~amount
+          ~giver:Constant.bootstrap1.alias
+          ~receiver:my_account.alias
+          ~burn_cap:Tez.one
+          client
+      in
+      let* () = bake_for client in
+
+      Log.info "Step 2: Getting DAL parameters" ;
+      let base_dir = Temp.dir "tezt_tuto_archive" in
+      let* () =
+        tutorial_dal_archive_deploy
+          ~base_dir
+          ~env
+          ~src:my_account.alias
+          ~client
+          ~node
+          ~bakecount:1
+          example_1
+      in
+
+      Log.info "Step 3: Getting slot information" ;
+      let* dal_node = make_dal_node ~producer_profiles:[0] node in
+      Dal_node.log_events dal_node ;
+      let* () =
+        tutorial_dal_archive_deploy
+          ~base_dir
+          ~env
+          ~src:my_account.alias
+          ~client
+          ~node
+          ~dal_node
+          ~bakecount:4
+          example_2
+      in
+      let* () = Dal_node.terminate dal_node in
+
+      Log.info "Step 4: Publishing on the DAL" ;
+      let* dal_node = make_dal_node ~producer_profiles:[10] node in
+      Dal_node.log_events dal_node ;
+      let* () =
+        tutorial_dal_archive_deploy
+          ~base_dir
+          ~env
+          ~src:my_account.alias
+          ~client
+          ~node
+          ~dal_node
+          ~bakecount:4
+          example_3
+      in
+      let* () = Dal_node.terminate dal_node in
+
+      (* Log.info "Step 5: Using the entire slot"; *)
+      (* let* dal_node = make_dal_node ~producer_profiles:[10] node in *)
+      (* let* () = tutorial_dal_archive_deploy ~base_dir ~env *)
+      (*     ~src:my_account.alias *)
+      (*     ~client ~node ~dal_node *)
+      (*     example_4 *)
+      (* in *)
+      (* let* () = Dal_node.terminate dal_node in *)
+      Lwt.return_unit)
+
 let register ~protocols =
   (* Tests with Layer1 node only *)
   scenario_with_layer1_node
@@ -6176,6 +6833,7 @@ let register ~protocols =
 
   (* Register tutorial test *)
   scenario_tutorial_dal_baker protocols ;
+  scenario_tutorial_dal_file_archive protocols ;
 
   (* Register end-to-end tests *)
   register_end_to_end_tests ~protocols ;
