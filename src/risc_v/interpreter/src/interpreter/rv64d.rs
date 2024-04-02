@@ -132,6 +132,62 @@ where
         self.run_fmax::<Double>(rs1, rs2, rd);
     }
 
+    /// `FMADD.D` instruction.
+    ///
+    /// See [Self::run_fmadd].
+    pub fn run_fmadd_d(
+        &mut self,
+        rs1: FRegister,
+        rs2: FRegister,
+        rs3: FRegister,
+        rm: InstrRoundingMode,
+        rd: FRegister,
+    ) -> Result<(), Exception> {
+        self.run_fmadd::<Double>(rs1, rs2, rs3, rm, rd)
+    }
+
+    /// `FMSUB.D` instruction.
+    ///
+    /// See [Self::run_fmsub].
+    pub fn run_fmsub_d(
+        &mut self,
+        rs1: FRegister,
+        rs2: FRegister,
+        rs3: FRegister,
+        rm: InstrRoundingMode,
+        rd: FRegister,
+    ) -> Result<(), Exception> {
+        self.run_fmsub::<Double>(rs1, rs2, rs3, rm, rd)
+    }
+
+    /// `FNMSUB.D` instruction.
+    ///
+    /// See [Self::run_fnmsub].
+    pub fn run_fnmsub_d(
+        &mut self,
+        rs1: FRegister,
+        rs2: FRegister,
+        rs3: FRegister,
+        rm: InstrRoundingMode,
+        rd: FRegister,
+    ) -> Result<(), Exception> {
+        self.run_fnmsub::<Double>(rs1, rs2, rs3, rm, rd)
+    }
+
+    /// `FNMADD.D` instruction.
+    ///
+    /// See [Self::run_fnmadd].
+    pub fn run_fnmadd_d(
+        &mut self,
+        rs1: FRegister,
+        rs2: FRegister,
+        rs3: FRegister,
+        rm: InstrRoundingMode,
+        rd: FRegister,
+    ) -> Result<(), Exception> {
+        self.run_fnmadd::<Double>(rs1, rs2, rs3, rm, rd)
+    }
+
     /// `FSGNJ.D` R-type instruction.
     ///
     /// See [Self::run_fsgnj].

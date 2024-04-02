@@ -4,6 +4,8 @@
 
 //! Core-logic implementation of F/D instructions.
 
+use std::ops::Neg;
+
 use crate::{
     machine_state::{
         csregisters::{CSRValue, CSRegister, CSRegisters},
@@ -16,7 +18,7 @@ use crate::{
 };
 use rustc_apfloat::{ieee::Double, ieee::Single, Float, Round, Status, StatusAnd};
 
-pub trait FloatExt: Float + Into<FValue> + Copy
+pub trait FloatExt: Float + Into<FValue> + Copy + Neg
 where
     FValue: Into<Self>,
 {
@@ -253,6 +255,85 @@ where
         self.min_max(rs1, rs2, rd, F::maximum)
     }
 
+    /// `FMADD.*` instruction.
+    ///
+    /// `(rs1 x rs2) + rs3`, writing the result to `rd`.
+    ///
+    /// Returns `Exception::IllegalInstruction` on an invalid rounding mode.
+    pub(super) fn run_fmadd<F: FloatExt>(
+        &mut self,
+        rs1: FRegister,
+        rs2: FRegister,
+        rs3: FRegister,
+        rm: InstrRoundingMode,
+        rd: FRegister,
+    ) -> Result<(), Exception>
+    where
+        FValue: Into<F>,
+    {
+        self.f_arith_3(rs1, rs2, rs3, rm, rd, F::mul_add_r)
+    }
+
+    /// `FMSUB.*` instruction.
+    ///
+    /// `(rs1 x rs2) - rs3`, writing the result to `rd`.
+    ///
+    /// Returns `Exception::IllegalInstruction` on an invalid rounding mode.
+    pub(super) fn run_fmsub<F: FloatExt>(
+        &mut self,
+        rs1: FRegister,
+        rs2: FRegister,
+        rs3: FRegister,
+        rm: InstrRoundingMode,
+        rd: FRegister,
+    ) -> Result<(), Exception>
+    where
+        FValue: Into<F>,
+    {
+        let f = |rv1, rv2, rv3: F, rm| F::mul_add_r(rv1, rv2, -rv3, rm);
+        self.f_arith_3(rs1, rs2, rs3, rm, rd, f)
+    }
+
+    /// `FNMSUB.*` instruction.
+    ///
+    /// `- (rs1 x rs2) + rs3`, writing the result to `rd`.
+    ///
+    /// Returns `Exception::IllegalInstruction` on an invalid rounding mode.
+    pub(super) fn run_fnmsub<F: FloatExt>(
+        &mut self,
+        rs1: FRegister,
+        rs2: FRegister,
+        rs3: FRegister,
+        rm: InstrRoundingMode,
+        rd: FRegister,
+    ) -> Result<(), Exception>
+    where
+        FValue: Into<F>,
+    {
+        let f = |rv1: F, rv2, rv3, rm| F::mul_add_r(-rv1, rv2, rv3, rm);
+        self.f_arith_3(rs1, rs2, rs3, rm, rd, f)
+    }
+
+    /// `FNMADD.*` instruction.
+    ///
+    /// `- (rs1 x rs2) + rs3`, writing the result to `rd`.
+    ///
+    /// Returns `Exception::IllegalInstruction` on an invalid rounding mode.
+    pub(super) fn run_fnmadd<F: FloatExt>(
+        &mut self,
+        rs1: FRegister,
+        rs2: FRegister,
+        rs3: FRegister,
+        rm: InstrRoundingMode,
+        rd: FRegister,
+    ) -> Result<(), Exception>
+    where
+        FValue: Into<F>,
+    {
+        let f = |rv1: F, rv2, rv3: F, rm| F::mul_add_r(-rv1, rv2, -rv3, rm);
+        self.f_arith_3(rs1, rs2, rs3, rm, rd, f)
+    }
+
     /// `FSGNJ.*` instruction.
     ///
     /// Writes all the bits of `rs1`, except for the sign bit, to `rd`.
@@ -284,6 +365,35 @@ where
         FValue: Into<F>,
     {
         self.f_sign_injection(rs1, rs2, rd, |x, y| x ^ y);
+    }
+
+    // perform fused 3-argument floating-point arithmetic
+    fn f_arith_3<F: FloatExt>(
+        &mut self,
+        rs1: FRegister,
+        rs2: FRegister,
+        rs3: FRegister,
+        rm: InstrRoundingMode,
+        rd: FRegister,
+        f: fn(F, F, F, Round) -> StatusAnd<F>,
+    ) -> Result<(), Exception>
+    where
+        FValue: Into<F>,
+    {
+        let rval1: F = self.fregisters.read(rs1).into();
+        let rval2: F = self.fregisters.read(rs2).into();
+        let rval3: F = self.fregisters.read(rs3).into();
+
+        let rm = self.f_rounding_mode(rm)?;
+
+        let StatusAnd { status, value } = f(rval1, rval2, rval3, rm).map(F::canonicalise);
+
+        if status != Status::OK {
+            self.csregisters.set_exception_flag_status(status);
+        }
+
+        self.fregisters.write(rd, value.into());
+        Ok(())
     }
 
     // perform 2-argument floating-point arithmetic
