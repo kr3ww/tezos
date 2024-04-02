@@ -47,14 +47,56 @@ let monitor_encoding =
        (req "sequencer_level" z)
        (req "sequencer_timestamp" Tezos_base.Time.Protocol.encoding))
 
-let dummy_head () =
-  {level = Z.of_int 1000; timestamp = Evm_node_lib_dev.Helpers.now ()}
-
-let dummy_monitor () = {rollup = dummy_head (); sequencer = dummy_head ()}
-
 let monitor_to_string monitor =
-  Data_encoding.Json.construct monitor_encoding monitor
-  |> Data_encoding.Json.to_string
+  match monitor with
+  | Ok monitor ->
+      Data_encoding.Json.construct monitor_encoding monitor
+      |> Data_encoding.Json.to_string
+  | Error _ -> "{ \"error\": \"invalid\" }"
+
+let latest_block endpoint =
+  let open Evm_node_lib_dev in
+  let open Evm_node_lib_dev_encoding in
+  let open Lwt_result_syntax in
+  let request =
+    Rpc_encodings.(
+      JSONRPC.
+        {
+          id = None;
+          method_ = Get_block_by_number.method_;
+          parameters = Some (`A [`String "latest"; `Bool false]);
+        })
+  in
+  let* response =
+    Tezos_rpc_http_client_unix.RPC_client_unix.call_service
+      [Tezos_rpc_http.Media_type.json]
+      ~base:endpoint
+      (Services.dispatch_service ~path:Tezos_rpc.Path.root)
+      ()
+      ()
+      (Services.Singleton request)
+  in
+  match response with
+  | Services.Singleton Rpc_encodings.JSONRPC.{value = Ok response; _} ->
+      let rollup_head_block =
+        Data_encoding.Json.destruct
+          Rpc_encodings.Get_block_by_number.output_encoding
+          response
+      in
+      let (Ethereum_types.Block_height level) = rollup_head_block.number in
+      let (Ethereum_types.Qty timestamp) = rollup_head_block.timestamp in
+      let timestamp =
+        Z.to_bits timestamp |> Bytes.of_string
+        |> Ethereum_types.timestamp_of_bytes
+      in
+      return {level; timestamp}
+  | _ -> assert false
+
+let monitor rollup sequencer =
+  let open Lwt_result_syntax in
+  let* rollup = latest_block rollup in
+  let* sequencer = latest_block sequencer in
+  return {rollup; sequencer}
 
 let endpoint =
   Tezos_clic.parameter (fun _ uri -> Lwt.return_ok (Uri.of_string uri))
@@ -76,7 +118,10 @@ let run_monitor =
         @@ Dream.router
              [
                Dream.get "/" (fun _ ->
-                   let monitor = dummy_monitor () |> monitor_to_string in
+                   let*! monitor =
+                     monitor _rollup_endpoint _sequencer_endpoint
+                   in
+                   let monitor = monitor_to_string monitor in
                    Dream.json monitor);
              ]
       in
