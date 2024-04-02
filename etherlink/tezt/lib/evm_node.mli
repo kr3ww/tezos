@@ -134,7 +134,7 @@ val wait_for_retrying_connect : ?timeout:float -> t -> unit Lwt.t
 val wait_for_rollup_node_follower_connection_acquired :
   ?timeout:float -> t -> unit Lwt.t
 
-(** [init ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port
+(** [init ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port ?keep_alive
     rollup_node_endpoint] creates an EVM node server with {!create}
     and runs it with {!run}. *)
 val init :
@@ -144,6 +144,7 @@ val init :
   ?data_dir:string ->
   ?rpc_addr:string ->
   ?rpc_port:int ->
+  ?keep_alive:bool ->
   string ->
   t Lwt.t
 

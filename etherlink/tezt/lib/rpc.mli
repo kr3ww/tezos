@@ -112,3 +112,8 @@ val tez_kernelRootHash : Evm_node.t -> (string option, error) result Lwt.t
     latest) *)
 val call :
   to_:string -> data:string -> Evm_node.t -> (string, error) result Lwt.t
+
+(** [health ~expect_failure] calls the `/health` RPC, returns its result and
+    checks if it failed if [expect_failure] or succeeded if [not
+    expect_failure]. *)
+val health : expect_failure:bool -> Evm_node.t -> JSON.t Lwt.t

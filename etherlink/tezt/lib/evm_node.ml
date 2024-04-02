@@ -592,11 +592,13 @@ let endpoint ?(private_ = false) (evm_node : t) =
   in
   Format.sprintf "http://%s:%d%s" addr port path
 
-let init ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port rollup_node =
+let init ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port ?(keep_alive = false)
+    rollup_node =
   let evm_node =
     create ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port rollup_node
   in
-  let* () = run evm_node in
+  let extra_arguments = if keep_alive then ["--keep-alive"] else [] in
+  let* () = run ~extra_arguments evm_node in
   return evm_node
 
 let init_from_rollup_node_data_dir ?(devmode = false) evm_node rollup_node =

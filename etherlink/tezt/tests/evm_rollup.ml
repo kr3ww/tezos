@@ -286,7 +286,7 @@ let setup_evm_kernel ?(setup_kernel_root_hash = true) ?config
     ~admin ?sequencer_admin ?commitment_period ?challenge_window ?timestamp
     ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
     ?(setup_mode = Setup_proxy {devmode = true}) ?(force_install_kernel = true)
-    protocol =
+    ?keep_alive protocol =
   let* node, client =
     setup_l1 ?commitment_period ?challenge_window ?timestamp protocol
   in
@@ -416,7 +416,7 @@ let setup_evm_kernel ?(setup_kernel_root_hash = true) ?config
              })
   in
   let* evm_node =
-    Evm_node.init ~mode (Sc_rollup_node.endpoint sc_rollup_node)
+    Evm_node.init ?keep_alive ~mode (Sc_rollup_node.endpoint sc_rollup_node)
   in
   let endpoint = Evm_node.endpoint evm_node in
   return
@@ -5410,6 +5410,37 @@ let test_tx_pool_address_boundaries =
     ~error_msg:"Expected transaction hash is %R, got %L" ;
   unit
 
+let test_proxy_health =
+  Protocol.register_test
+    ~__FILE__
+    ~tags:["health"; "proxy"]
+    ~title:"Proxy mode health RPC fails if the rollup node is disconnected"
+    ~uses:(fun _protocol ->
+      [
+        Constant.octez_smart_rollup_node;
+        Constant.octez_evm_node;
+        Constant.smart_rollup_installer;
+        Constant.WASM.evm_kernel;
+      ])
+    (fun protocol ->
+      let* {sc_rollup_node; evm_node; _} =
+        setup_evm_kernel ~keep_alive:true ~admin:None protocol
+      in
+      let* health_ok = Rpc.health ~expect_failure:false evm_node in
+      Check.(
+        (JSON.unannotate health_ok = `O [])
+          json_u
+          ~error_msg:
+            "The health RPC should return the empty object on healthy node") ;
+      (* Stop the rollup node. *)
+      let* () = Sc_rollup_node.terminate sc_rollup_node in
+      let* health_ko = Rpc.health ~expect_failure:true evm_node in
+      let msg = JSON.(health_ko |=> 0 |-> "id" |> as_string) in
+      Check.(
+        (msg =~ rex "rollup-node-disconnected")
+          ~error_msg:"Health didn't fail because of rollup disconnection") ;
+      unit)
+
 let register_evm_node ~protocols =
   test_originate_evm_kernel protocols ;
   test_kernel_root_hash_originate_absent protocols ;
@@ -5506,7 +5537,8 @@ let register_evm_node ~protocols =
   test_outbox_size_limit_resilience ~slow:true protocols ;
   test_outbox_size_limit_resilience ~slow:false protocols ;
   test_tx_pool_timeout protocols ;
-  test_tx_pool_address_boundaries protocols
+  test_tx_pool_address_boundaries protocols ;
+  test_proxy_health protocols
 
 let protocols = Protocol.all
 

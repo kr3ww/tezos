@@ -244,3 +244,10 @@ let call ~to_ ~data evm_node =
   @@ decode_or_error
        (fun response -> Evm_node.extract_result response |> JSON.as_string)
        response
+
+let health ~expect_failure evm_node =
+  let endpoint = Evm_node.endpoint evm_node in
+  let health_url = endpoint ^ "/health" in
+  let runnable = Curl.get_raw ~args:["--fail-with-body"] health_url in
+  let* result = Process.check_and_read_stdout ~expect_failure runnable.value in
+  return (JSON.parse ~origin:health_url result)
