@@ -28,6 +28,35 @@
 open Tezos_rpc
 open Rpc_encodings
 
+type error += Health_tx_pool_locked | Health_rollup_node_disconnected
+
+let () =
+  register_error_kind
+    ~id:"evm-node.dev.tx-pool-locked"
+    ~title:"The transaction pool is locked"
+    ~description:
+      "The transaction pool is locked, as the sequencer is lagging behind the \
+       rollup."
+    ~pp:(fun ppf () ->
+      Format.fprintf
+        ppf
+        "The transaction pool is locked, as the sequencer is lagging behind \
+         the rollup.")
+    `Temporary
+    Data_encoding.unit
+    (function Health_tx_pool_locked -> Some () | _ -> None)
+    (fun () -> Health_tx_pool_locked) ;
+  register_error_kind
+    ~id:"evm-node.dev.rollup-node-disconnected"
+    ~title:"The rollup node connection has been lost"
+    ~description:"The rollup node connection has been lost."
+    ~pp:(fun ppf () ->
+      Format.fprintf ppf "The rollup node connection has been lost.")
+    `Temporary
+    Data_encoding.unit
+    (function Health_rollup_node_disconnected -> Some () | _ -> None)
+    (fun () -> Health_rollup_node_disconnected)
+
 let version_service =
   Service.get_service
     ~description:"version"
@@ -484,9 +513,26 @@ let dispatch_private config ctx dir =
     Path.(add_suffix root "private")
     dispatch_private_request
 
+let health_service =
+  Service.get_service
+    ~description:"health"
+    ~query:Query.empty
+    ~output:Data_encoding.unit
+    Path.(root / "health")
+
+let health_handler () () =
+  let open Lwt_result_syntax in
+  let* tx_pool_is_locked = Tx_pool.is_locked () in
+  let rollup_node_connected = Rollup_node_follower.is_connected () in
+  if tx_pool_is_locked then tzfail Health_tx_pool_locked
+  else if not rollup_node_connected then tzfail Health_rollup_node_disconnected
+  else return_unit
+
+let health dir = Directory.register0 dir health_service health_handler
+
 let directory config
     ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address) =
-  Directory.empty |> version
+  Directory.empty |> version |> health
   |> dispatch_public
        config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
