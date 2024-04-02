@@ -96,6 +96,18 @@ let sleep_before_reconnection ~factor =
     let* () = Rollup_node_follower_events.trying_reconnection delay in
     Lwt_unix.sleep delay
 
+let is_connected = ref false
+
+let connection_acquired () =
+  is_connected := true ;
+  Rollup_node_follower_events.connection_acquired ()
+
+let connection_lost () =
+  is_connected := false ;
+  Rollup_node_follower_events.connection_lost ()
+
+let is_connected () = !is_connected
+
 (**[connect_to_stream ?count ~rollup_node_endpoint ()] try to connect
    to the stream of rollup node block. If [count] is superior to [0]
    then sleep some time with [sleep_before_reconnection] before trying
@@ -108,7 +120,7 @@ let[@tailrec] rec connect_to_stream ?(count = 0) ~rollup_node_endpoint () =
   let*! res = Rollup_services.make_streamed_call ~rollup_node_endpoint in
   match res with
   | Ok (stream, close) ->
-      let*! () = Rollup_node_follower_events.connection_acquired () in
+      let*! () = connection_acquired () in
       return {close; stream; rollup_node_endpoint; timeout = 300.}
   | Error _e ->
       (connect_to_stream [@tailcall])
@@ -175,6 +187,7 @@ let[@tailrec] rec catchup_and_next_block ~proxy ~catchup_event ~connection =
       in
       return (block, connection)
   | Error [Connection_lost] | Error [Connection_timeout] ->
+      let*! () = connection_lost () in
       connection.close () ;
       let* connection =
         connect_to_stream
