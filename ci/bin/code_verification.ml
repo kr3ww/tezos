@@ -1321,15 +1321,17 @@ let jobs pipeline_type =
       (* Test installation of the deprecated Serokell PPA binary packages. *)
       let job_install_bin ~__POS__ ~name ?allow_failure ?(rc = false)
           distribution =
-        let distribution_string =
-          match distribution with
-          | Ubuntu_focal -> "ubuntu"
-          | Debian_bookworm -> "debian"
-          | Fedora_37 -> "fedora"
-        in
         let script =
-          sf "./docs/introduction/install-bin-%s.sh" distribution_string
-          ^ if rc then " rc" else ""
+          match distribution with
+          | Ubuntu_focal ->
+              sf "./docs/introduction/install-bin-deb.sh ubuntu focal"
+              ^ if rc then " rc" else ""
+          | Debian_bookworm ->
+              sf "./docs/introduction/install-bin-deb.sh debian bookworm"
+              ^ if rc then " rc" else ""
+          | Fedora_37 ->
+              sf "./docs/introduction/install-bin-fedora.sh"
+              ^ if rc then " rc" else ""
         in
         job
           ?allow_failure
@@ -1385,6 +1387,16 @@ let jobs pipeline_type =
         job_install_bin
           ~__POS__
           ~name:"oc.install_bin_debian_bookworm"
+          Debian_bookworm;
+        job_install_bin
+          ~__POS__
+          ~name:"oc.install_bin_ubuntu_focal_rc"
+          ~rc:true
+          Ubuntu_focal;
+        job_install_bin
+          ~__POS__
+          ~name:"oc.install_bin_debian_bookworm_rc"
+          ~rc:true
           Debian_bookworm;
         (* Test installing through opam *)
         job_install_opam_focal;

@@ -14,8 +14,8 @@
 
 # Ubuntu Focal Fossa 20.04 LTS:
 UBUNTU_FOCAL=public.ecr.aws/lts/ubuntu:20.04_stable
-# Ubuntu Ubuntu 22.04 LTS (Jammy Jellyfish):
-UBUNTU_JAMMY=public.ecr.aws/lts/ubuntu:22.04_stable
+# Debian stable
+DEBIAN_BOOKWORM=debian/bookworm
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && echo "$(pwd -P)/")"
 DOCS_DIR="$(dirname "$SCRIPT_DIR")"
@@ -26,11 +26,9 @@ usage:
   $0 <test-name>
 where <test-name> can be:
 * install-bin-focal
-* install-bin-jammy
+* install-bin-bookworm
 * install-bin-fedora37
 * install-bin-fedora38
-* install-bin-rc-focal
-* install-bin-rc-jammy
 * install-bin-rc-fedora37
 * install-bin-rc-fedora38
 * install-opam-scratch
@@ -54,22 +52,16 @@ fi
 for test_case in "$@"; do
   case "$test_case" in
   "install-bin-focal")
-    docker run --rm -i -v "$DOCS_DIR/introduction":/Scripts "$UBUNTU_FOCAL" /Scripts/install-bin-ubuntu.sh
+    docker run --rm -i -v "$DOCS_DIR/introduction":/Scripts "$UBUNTU_FOCAL" /Scripts/install-bin-deb.sh ubuntu focal
     ;;
-  "install-bin-jammy")
-    docker run --rm -i -v "$DOCS_DIR/introduction":/Scripts "$UBUNTU_JAMMY" /Scripts/install-bin-ubuntu.sh
+  "install-bin-bookworm")
+    docker run --rm -i -v "$DOCS_DIR/introduction":/Scripts "$DEBIAN_BOOKWORM" /Scripts/install-bin-deb.sh debian bookworm
     ;;
   "install-bin-fedora37")
     docker run --rm -i -v "$DOCS_DIR/introduction":/Scripts fedora:37 /Scripts/install-bin-fedora.sh
     ;;
   "install-bin-fedora38")
     docker run --rm -i -v "$DOCS_DIR/introduction":/Scripts fedora:38 /Scripts/install-bin-fedora.sh
-    ;;
-  "install-bin-rc-focal")
-    docker run --rm -i -v "$DOCS_DIR/introduction":/Scripts "$UBUNTU_FOCAL" /Scripts/install-bin-ubuntu.sh rc
-    ;;
-  "install-bin-rc-jammy")
-    docker run --rm -i -v "$DOCS_DIR/introduction":/Scripts "$UBUNTU_JAMMY" /Scripts/install-bin-ubuntu.sh rc
     ;;
   "install-bin-rc-fedora37")
     docker run --rm -i -v "$DOCS_DIR/introduction":/Scripts fedora:37 /Scripts/install-bin-fedora.sh rc

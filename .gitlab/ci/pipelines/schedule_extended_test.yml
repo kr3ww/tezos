@@ -319,7 +319,7 @@ oc.build:dpkg:amd64:
   dependencies: []
   before_script:
   - . ./scripts/version.sh
-  - .gitlab/ci/jobs/build/bin_packages_deb_dependecies.sh
+  - .gitlab/ci/jobs/build/bin_packages_deb_dependencies.sh
   script:
   - wget https://sh.rustup.rs/rustup-init.sh
   - chmod +x rustup-init.sh
@@ -6946,7 +6946,7 @@ oc.install_bin_ubuntu_focal:
   - when: always
   dependencies: []
   script:
-  - ./docs/introduction/install-bin-ubuntu.sh
+  - ./docs/introduction/install-bin-deb.sh ubuntu focal
 
 oc.install_bin_debian_bookworm:
   image: debian:bookworm
@@ -6957,7 +6957,29 @@ oc.install_bin_debian_bookworm:
   - when: always
   dependencies: []
   script:
-  - ./docs/introduction/install-bin-debian.sh
+  - ./docs/introduction/install-bin-deb.sh debian bookworm
+
+oc.install_bin_ubuntu_focal_rc:
+  image: public.ecr.aws/lts/ubuntu:20.04_stable
+  stage: test
+  tags:
+  - gcp
+  rules:
+  - when: always
+  dependencies: []
+  script:
+  - ./docs/introduction/install-bin-deb.sh ubuntu focal rc
+
+oc.install_bin_debian_bookworm_rc:
+  image: debian:bookworm
+  stage: test
+  tags:
+  - gcp
+  rules:
+  - when: always
+  dependencies: []
+  script:
+  - ./docs/introduction/install-bin-deb.sh debian bookworm rc
 
 oc.install_opam_focal:
   image: ocaml/opam:ubuntu-20.04

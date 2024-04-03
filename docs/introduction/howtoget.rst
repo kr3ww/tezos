@@ -84,6 +84,11 @@ There are several packages:
 - ``octez-smartrollup``: the Octez Smart Rollup daemons
 - ``octez-signer``: the remote signer, to hold keys on (and sign from) a different machine from the baker or client
 
+.. literalinclude:: install-bin-deb.sh
+   :language: shell
+   :start-after: [add repository]
+   :end-before: [install tezos]
+
 Also there are some experimental packages:
 
 - ``octez-experimental`` - binaries that are considered experimental including

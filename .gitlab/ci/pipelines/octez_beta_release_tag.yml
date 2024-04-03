@@ -88,7 +88,7 @@ oc.build:dpkg:amd64:
   dependencies: []
   before_script:
   - . ./scripts/version.sh
-  - .gitlab/ci/jobs/build/bin_packages_deb_dependecies.sh
+  - .gitlab/ci/jobs/build/bin_packages_deb_dependencies.sh
   script:
   - wget https://sh.rustup.rs/rustup-init.sh
   - chmod +x rustup-init.sh
