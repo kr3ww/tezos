@@ -16,7 +16,7 @@ use crate::{
     state_backend as backend,
     traps::Exception,
 };
-use rustc_apfloat::{ieee::Double, ieee::Single, Float, Round, Status, StatusAnd};
+use rustc_apfloat::{Float, Round, Status, StatusAnd};
 
 pub trait FloatExt: Float + Into<FValue> + Copy + Neg
 where
@@ -33,18 +33,6 @@ where
         } else {
             self
         }
-    }
-}
-
-impl FloatExt for Single {
-    fn canonical_nan() -> Self {
-        Self::from_bits(0x7fc00000_u32 as u128)
-    }
-}
-
-impl FloatExt for Double {
-    fn canonical_nan() -> Self {
-        Self::from_bits(0x7ff8000000000000_u64 as u128)
     }
 }
 
@@ -423,7 +411,7 @@ where
         Ok(())
     }
 
-    fn f_rounding_mode(&self, rm: InstrRoundingMode) -> Result<Round, Exception> {
+    pub(super) fn f_rounding_mode(&self, rm: InstrRoundingMode) -> Result<Round, Exception> {
         let rm = match rm {
             InstrRoundingMode::Static(rm) => rm,
             InstrRoundingMode::Dynamic => self.csregisters.read(CSRegister::frm).try_into()?,
@@ -551,7 +539,7 @@ impl<M: backend::Manager> CSRegisters<M> {
         self.set_bits(CSRegister::fflags, 1 << mask as usize);
     }
 
-    fn set_exception_flag_status(&mut self, status: Status) {
+    pub(super) fn set_exception_flag_status(&mut self, status: Status) {
         let bits = status_to_bits(status);
         self.set_bits(CSRegister::fflags, bits as u64);
     }
