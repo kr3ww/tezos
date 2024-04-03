@@ -19,6 +19,10 @@ type scope = {id : string; lod : lod; time : time}
 
 type state = {stack : stack; scopes : scope list; max_lod : lod}
 
+let default_range = 1000.0
+
+let get_wall (Span s) = s.wall
+
 let empty max_lod =
   {
     stack = Toplevel {aggregated = StringMap.empty; recorded = []};
@@ -44,63 +48,118 @@ let record state lod id =
     in
     {state with stack}
 
-let rec merge
-    {count = na; total = Span ta; children = contentsa; node_lod = loda}
-    {count = nb; total = Span tb; children = contentsb; node_lod = lodb} =
-  {
-    count = na + nb;
-    total = Span (ta +* tb);
-    children = merge_maps contentsa contentsb;
-    node_lod = min loda lodb;
-  }
+let rec normalize_list l max_range : node_data list =
+  match l with
+  | [] -> l
+  | _ :: [] -> l
+  | a :: b :: tail ->
+      if a.start.wall >= b.finish.wall then
+        a :: normalize_list (b :: tail) max_range
+      else merge_data_lists [a] (b :: tail) max_range
 
-and merge_maps amap bmap =
+and merge_data_lists list_b list_a max_range =
+  let list_a = normalize_list list_a max_range in
+  let list_b = normalize_list list_b max_range in
+  match (list_b, list_a) with
+  | _, [] | [], _ -> list_b @ list_a
+  | data_b :: tail_b, data_a :: tail_a ->
+      if data_a.finish > data_b.finish then
+        merge_data_lists list_a list_b max_range
+      else if
+        data_a.count > 0
+        && data_a.start.wall +. (max_range /. 1000.0) <= data_b.finish.wall
+        && data_b.finish.wall -. data_a.finish.wall -. get_wall data_b.agg_dur
+           > -0.001
+      then
+        {
+          count = data_b.count;
+          agg_dur = data_b.agg_dur;
+          start =
+            {
+              wall = max data_b.start.wall data_a.finish.wall;
+              cpu = max data_b.start.cpu data_a.finish.cpu;
+            };
+          finish = data_b.finish;
+        }
+        :: merge_data_lists tail_b list_a max_range
+      else
+        let merged =
+          {
+            count = data_b.count + data_a.count;
+            agg_dur = data_b.agg_dur +*** data_a.agg_dur;
+            start = min data_b.start data_a.start;
+            finish = max data_b.finish data_a.finish;
+          }
+        in
+        merge_data_lists tail_b (merged :: tail_a) max_range
+
+let rec merge {data = dataa; children = contentsa; node_lod = loda}
+    {data = datab; children = contentsb; node_lod = lodb} max_range =
+  let res =
+    {
+      data = merge_data_lists dataa datab max_range;
+      children = merge_maps contentsa contentsb max_range;
+      node_lod = min loda lodb;
+    }
+  in
+  res
+
+and merge_maps amap bmap max_range =
   StringMap.merge
     (fun _ a b ->
       match (a, b) with
       | Some v, None | None, Some v -> Some v
       | None, None -> None
-      | Some a, Some b -> Some (merge a b))
+      | Some a, Some b -> Some (merge a b max_range))
     amap
     bmap
 
-let rec apply_lod_to_aggregated lod aggregated =
+let rec apply_lod_to_aggregated lod aggregated max_range =
   StringMap.fold
     (fun id node acc ->
-      let children = apply_lod_to_aggregated lod node.children in
+      let children = apply_lod_to_aggregated lod node.children max_range in
       if node.node_lod <= lod then StringMap.add id {node with children} acc
-      else merge_maps acc children)
+      else merge_maps acc children max_range)
     aggregated
     StringMap.empty
 
 let rec aggregate_report {aggregated; recorded} =
   List.fold_left
-    (fun acc (id, {start = _; duration; item_lod; contents}) ->
+    (fun acc (id, {start; duration; item_lod; contents}) ->
       let children = aggregate_report contents in
-      let node = {count = 1; total = duration; node_lod = item_lod; children} in
+      let finish = time () in
+      let node =
+        {
+          data = [{count = 1; agg_dur = duration; start; finish}];
+          node_lod = item_lod;
+          children;
+        }
+      in
       StringMap.add id node acc)
     aggregated
     recorded
 
-let rec apply_lod lod {aggregated; recorded} =
-  let aggregated = apply_lod_to_aggregated lod aggregated in
+let rec apply_lod lod max_range {aggregated; recorded} =
+  let aggregated = apply_lod_to_aggregated lod aggregated max_range in
   let aggregated, recorded =
     List.fold_left
       (fun (aggregated, recorded) (id, item) ->
         if item.item_lod <= lod then
           ( aggregated,
-            (id, {item with contents = apply_lod lod item.contents}) :: recorded
-          )
-        else (merge_maps aggregated (aggregate_report item.contents), recorded))
+            (id, {item with contents = apply_lod lod max_range item.contents})
+            :: recorded )
+        else
+          ( merge_maps aggregated (aggregate_report item.contents) max_range,
+            recorded ))
       (aggregated, [])
       recorded
   in
   {aggregated; recorded = List.rev recorded}
 
-let inc state report =
+let inc state max_range report =
   let inc_report report preport =
     {
-      aggregated = merge_maps report.aggregated preport.aggregated;
+      aggregated = merge_maps report.aggregated preport.aggregated max_range;
       recorded = List.rev_append report.recorded preport.recorded;
     }
   in
@@ -112,7 +171,7 @@ let inc state report =
   in
   {state with stack}
 
-let span state lod d ids =
+let span state lod max_range d ids =
   let tids =
     List.rev_append
       (List.map (fun {id; _} -> (id, zero_time)) state.scopes)
@@ -125,14 +184,22 @@ let span state lod d ids =
         | [] -> StringMap.empty
         | (id, d) :: tids ->
             let children = build_node tids in
-            let count, total = if tids = [] then (1, d) else (0, zero_time) in
-            StringMap.singleton id {count; total; children; node_lod = lod}
+            let count, agg_dur = if tids = [] then (1, d) else (0, zero_time) in
+            let start = time () in
+            let finish = time () in
+            StringMap.singleton
+              id
+              {
+                data = [{count; agg_dur; start; finish}];
+                children;
+                node_lod = lod;
+              }
       in
-      inc state {recorded = []; aggregated = build_node tids}
+      inc state max_range {recorded = []; aggregated = build_node tids}
 
-let mark state lod ids = span state lod zero_time ids
+let mark state lod max_range ids = span state lod max_range zero_time ids
 
-let stop_aggregate state lod d id scopes =
+let stop_aggregate state lod max_range d id t0 scopes =
   let tids =
     let s_scopes = List.map (fun {id; _} -> (id, d)) scopes in
     List.rev ((id, d) :: s_scopes)
@@ -141,17 +208,21 @@ let stop_aggregate state lod d id scopes =
     | [] -> StringMap.empty
     | (id, d) :: tids ->
         let children = build_node tids in
-        let count, total = if tids = [] then (1, d) else (0, zero_time) in
-        StringMap.singleton id {count; total; children; node_lod = lod}
+        let count, agg_dur = if tids = [] then (1, d) else (0, zero_time) in
+        let start = t0 in
+        let finish = time () in
+        StringMap.singleton
+          id
+          {data = [{count; agg_dur; start; finish}]; children; node_lod = lod}
   in
-  inc state {recorded = []; aggregated = build_node tids}
+  inc state max_range {recorded = []; aggregated = build_node tids}
 
-let stop state =
+let stop state max_range =
   match state.scopes with
   | {id; lod; time = t0} :: scopes ->
       let d = Span (time () -* t0) in
       let state = {state with scopes} in
-      stop_aggregate state lod d id scopes
+      stop_aggregate state lod max_range d id t0 scopes
   | [] ->
       let stop_report id start contents report item_lod =
         let contents = {contents with recorded = List.rev contents.recorded} in
@@ -180,7 +251,7 @@ let stop state =
       in
       {state with stack}
 
-let stamp state lod id = stop (record state lod id)
+let stamp state lod max_range id = stop (record state lod id) max_range
 
 let pp_delta_t ppf t =
   let t = int_of_float (t *. 1000000.) in
@@ -199,16 +270,50 @@ let pp_delta_t ppf t =
   if s <> 0 || m <> 0 || h <> 0 then Format.fprintf ppf "%ds" s ;
   Format.fprintf ppf "%d.%03dms" ms mus
 
-let pp_line ?toplevel_timestamp nindent ppf id n t t0 =
+let pp_header ppf t_top =
+  let top_time =
+    WithExceptions.Option.get ~loc:__LOC__ (Ptime.of_float_s t_top.wall)
+  in
+  Format.fprintf
+    ppf
+    "report start: %a %49s %6s %6s %6s %-52s @,"
+    Time.System.pp_hum
+    top_time
+    "duration"
+    "own"
+    "subs"
+    "end"
+    "  timeslots aligned with wall clock"
+
+(* Print one line
+    - id - item description
+    - t_top - timestamp of the report start
+    - data_list - list of ascending profiling data ranges
+*)
+let pp_line nindent ppf id t_top t_parent data_list dur_children =
   let indent = Stdlib.List.init nindent (fun _ -> "  ") in
-  let () =
-    Option.iter
-      (fun t ->
-        let time =
-          WithExceptions.Option.get ~loc:__LOC__ (Ptime.of_float_s t.wall)
-        in
-        Format.fprintf ppf "%a@," Time.System.pp_hum time)
-      toplevel_timestamp
+
+  let total_calls =
+    List.fold_left (fun acc data -> acc + data.count) 0 data_list
+  in
+  let total_agg_dur =
+    List.fold_left (fun acc data -> acc +*** data.agg_dur) zero_time data_list
+  in
+  (* total_agg_dur might be 0 for profiling collected with span() calls *)
+  let total_own_time = max zero_time (total_agg_dur -*** dur_children) in
+  let total_duration =
+    List.fold_left
+      (fun acc data -> acc +*** Span (data.finish -* data.start))
+      zero_time
+      data_list
+  in
+  let total_waiting = max zero_time (total_duration -*** total_own_time) in
+
+  let t_start =
+    match List.rev data_list with [] -> t_top | hd :: _ -> hd.start
+  in
+  let acc_duration =
+    match data_list with [] -> zero_time | hd :: _ -> Span (hd.finish -* t_top)
   in
   let indentsym =
     String.concat
@@ -221,46 +326,105 @@ let pp_line ?toplevel_timestamp nindent ppf id n t t0 =
           "......................................................";
         ])
   in
-  Format.fprintf ppf "%s %-7i " (String.sub indentsym 0 80) n ;
-  if t.wall = 0. then Format.fprintf ppf "                 "
-  else
-    Format.fprintf
-      ppf
-      "% 10.3fms %3d%%"
-      (t.wall *. 1000.)
-      (int_of_float (ceil (100. *. (t.cpu /. t.wall)))) ;
-  match t0 with
-  | None -> Format.fprintf ppf "@,"
-  | Some t0 -> Format.fprintf ppf " +%a@," pp_delta_t t0.wall
+  Format.fprintf ppf "%s %-5i " (String.sub indentsym 0 80) total_calls ;
+  Format.fprintf ppf "% 6.0f " (get_wall total_duration *. 1000.) ;
+  Format.fprintf ppf "% 6.0f " (get_wall total_own_time *. 1000.) ;
+  Format.fprintf ppf "% 6.0f " (get_wall total_waiting *. 1000.) ;
+  Format.fprintf ppf "% 6.0f " (get_wall acc_duration *. 1000.) ;
 
-let rec pp_report ?(toplevel_call = true) t0 nident ppf {aggregated; recorded} =
-  StringMap.iter
-    (fun id {count = n; total = Span d; children; node_lod = _} ->
-      pp_line nident ppf id n d None ;
-      pp_report
-        ~toplevel_call:false
-        t0
-        (nident + 1)
-        ppf
-        {recorded = []; aggregated = children})
-    aggregated ;
-  List.iter
-    (fun (id, {start = t; duration = Span d; contents; item_lod = _}) ->
-      let toplevel_timestamp = if toplevel_call then Some t else None in
-      pp_line ?toplevel_timestamp nident ppf id 1 d (Some (t -* t0)) ;
-      pp_report ~toplevel_call:false t (nident + 1) ppf contents)
+  let t_offset = t_start -* t_parent in
+  if t_offset.wall *. 1000.0 < 1.0 then
+    Format.fprintf ppf " @," (* less than 1 ms *)
+  else Format.fprintf ppf " +%a@," pp_delta_t t_offset.wall
+
+let get_aggregated_children_durations aggregated =
+  StringMap.fold
+    (fun _ node acc ->
+      let children_duration =
+        List.fold_left
+          (fun acc_data data -> acc_data +*** Span (data.finish -* data.start))
+          zero_time
+          node.data
+      in
+      acc +*** children_duration)
+    aggregated
+    zero_time
+
+let get_recorded_children_durations {aggregated = _; recorded} =
+  List.fold_left
+    (fun (Span acc) (_, {duration = Span d; _}) -> Span (acc +* d))
+    zero_time
     recorded
 
-let pp_report ?t0 ppf report =
-  let t0 =
-    match t0 with
-    | Some t0 -> t0
+let rec pp_report ?(toplevel_call = false) t_top t_parent nident ppf
+    {aggregated; recorded} =
+  if toplevel_call then pp_header ppf t_top ;
+  StringMap.iter
+    (fun id {data; children; node_lod = _} ->
+      let dur_children = get_aggregated_children_durations children in
+      let id_aggr = id ^ " [agg]" in
+      pp_line nident ppf id_aggr t_top t_parent data dur_children ;
+      let t_start =
+        match List.rev data with [] -> t_parent | hd :: _ -> hd.start
+      in
+      let report = {recorded = []; aggregated = children} in
+      pp_report t_top t_start (nident + 1) ppf report)
+    aggregated ;
+  let rec pp_report_rec t_top t_parent nident ppf recorded =
+    match recorded with
+    | [] -> ()
+    | (id, {start = t_start; duration; contents; item_lod = _}) :: rest ->
+        let dur_children_recorded = get_recorded_children_durations contents in
+        let dur_children_aggragated =
+          get_aggregated_children_durations contents.aggregated
+        in
+        let dur_children = dur_children_recorded +*** dur_children_aggragated in
+        let data =
+          [
+            {
+              count = 1;
+              agg_dur = duration;
+              start = t_start;
+              finish = t_start +** duration;
+            };
+          ]
+        in
+        pp_line nident ppf id t_top t_parent data dur_children ;
+        pp_report t_top t_start (nident + 1) ppf contents ;
+        pp_report_rec t_top t_parent nident ppf rest
+  in
+  let _ = pp_report_rec t_top t_parent nident ppf recorded in
+  ()
+
+let pp_report ?t_prev ppf report =
+  let t_prev =
+    match t_prev with
+    | Some t_prev -> t_prev
     | None -> (
         match report.recorded with
         | (_, {start; _}) :: _ -> start
         | [] -> {wall = 0.; cpu = 0.})
   in
-  Format.fprintf ppf "@[<v 0>%a@]" (pp_report t0 0) report
+  let t_top =
+    match report.recorded with
+    | (_, {start; _}) :: _ -> start
+    | [] ->
+        if StringMap.is_empty report.aggregated then t_prev
+        else
+          let t_top =
+            StringMap.fold
+              (fun _ {data; _} acc ->
+                match data with [] -> acc | hd :: _ -> hd.start)
+              report.aggregated
+              t_prev
+          in
+          t_top
+  in
+  Format.fprintf
+    ppf
+    "@[<v 0>%a@]"
+    (pp_report ~toplevel_call:true t_top t_top 0)
+    report
 
 type (_, _) Profiler.kind += Headless : (lod, state ref) Profiler.kind
 
@@ -275,19 +439,19 @@ module Headless = struct
 
   let create lod = ref (empty lod)
 
-  let stamp state lod id = state := stamp !state lod id
+  let stamp state lod id = state := stamp !state lod default_range id
 
   let record state lod id = state := record !state lod id
 
   let aggregate state lod id = state := aggregate !state lod id
 
-  let inc state report = state := inc !state report
+  let inc state report = state := inc !state default_range report
 
-  let mark state lod id = state := mark !state lod id
+  let mark state lod id = state := mark !state lod default_range id
 
-  let span state lod d id = state := span !state lod d id
+  let span state lod d id = state := span !state lod default_range d id
 
-  let stop state = state := stop !state
+  let stop state = state := stop !state default_range
 
   let report state =
     match !state.stack with
@@ -295,7 +459,7 @@ module Headless = struct
       when StringMap.cardinal aggregated > 0 || recorded <> [] ->
         state := empty !state.max_lod ;
         let report = {aggregated; recorded = List.rev recorded} in
-        Some (apply_lod !state.max_lod report)
+        Some (apply_lod !state.max_lod default_range report)
     | _ -> None
 
   let close _ = ()
@@ -364,13 +528,13 @@ let make_driver ~file_format =
         when StringMap.cardinal aggregated > 0 || recorded <> [] ->
           state.profiler_state <- empty profiler_state.max_lod ;
           let report = {aggregated; recorded = List.rev recorded} in
-          Some (apply_lod profiler_state.max_lod report)
+          Some (apply_lod profiler_state.max_lod state.slot_size report)
       | _ -> None
 
     let writer_of file_format formatter report time =
       match file_format with
       | Plain_text ->
-          Format.fprintf formatter "%a%!" (pp_report ~t0:time) report
+          Format.fprintf formatter "%a%!" (pp_report ~t_prev:time) report
       | Json ->
           let encoded_report =
             Data_encoding.Json.construct Profiler.report_encoding report
@@ -398,23 +562,23 @@ let make_driver ~file_format =
           output.json <- write_output Json output.json
 
     let inc state report =
-      state.profiler_state <- inc state.profiler_state report ;
+      state.profiler_state <- inc state.profiler_state state.slot_size report ;
       may_write state
 
     let mark state lod id =
-      state.profiler_state <- mark state.profiler_state lod id ;
+      state.profiler_state <- mark state.profiler_state lod state.slot_size id ;
       may_write state
 
     let stamp state lod id =
-      state.profiler_state <- stamp state.profiler_state lod id ;
+      state.profiler_state <- stamp state.profiler_state lod state.slot_size id ;
       may_write state
 
     let span state lod d id =
-      state.profiler_state <- span state.profiler_state lod d id ;
+      state.profiler_state <- span state.profiler_state lod state.slot_size d id ;
       may_write state
 
     let stop ({profiler_state; _} as state) =
-      state.profiler_state <- stop profiler_state ;
+      state.profiler_state <- stop profiler_state state.slot_size ;
       may_write state
 
     let close_output output =

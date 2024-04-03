@@ -14,6 +14,15 @@ type file_format = Plain_text | Json | Txt_and_json
     of being included in external reports or manipulated directly. *)
 val headless : Profiler.lod Profiler.driver
 
+(** Merges two lists of node_data.
+    If the lists overlap in time, it combines the data appropriately.
+    Otherwise, it concatenates the lists. *)
+val merge_data_lists :
+  Profiler.node_data list ->
+  Profiler.node_data list ->
+  float ->
+  Profiler.node_data list
+
 (** Driver printing its report to a file whenever a toplevel section
     ends. *)
 val auto_write_to_txt_file : (string * Profiler.lod * int) Profiler.driver
