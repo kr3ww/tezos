@@ -153,11 +153,12 @@ let read_opam_packages =
 (* These are the set of Linux distributions and their release for
    which we test installation of the deprecated Serokell PPA binary
    packages. *)
-type install_octez_distribution = Ubuntu_focal | Ubuntu_jammy | Fedora_37
+
+type install_octez_distribution = Ubuntu_focal | Debian_bookworm | Fedora_37
 
 let image_of_distribution = function
   | Ubuntu_focal -> Images.ubuntu_focal
-  | Ubuntu_jammy -> Images.ubuntu_jammy
+  | Debian_bookworm -> Images.debian_bookworm
   | Fedora_37 -> Images.fedora_37
 
 (** These are the set of Debian release-architecture combinations for
@@ -174,7 +175,7 @@ let debian_package_release_matrix =
 let ubuntu_package_release_matrix =
   [[("RELEASE", ["focal"; "jammy"]); ("TAGS", ["gcp"; "gcp_arm64"])]]
 
-let job_tezt ~__POS__ ?rules ?parallel ?(tags = ["gcp_tezt"]) ~name
+let job_tezt ~__POS__ ?rules ?parallel ?(tag = Gcp_tezt) ~name
     ~(tezt_tests : Tezt_core.TSL_AST.t) ?(retry = 2) ?(tezt_retry = 1)
     ?(tezt_parallel = 1) ?(tezt_variant = "")
     ?(before_script = before_script ~source_version:true ~eval_opam:true [])
@@ -231,7 +232,7 @@ let job_tezt ~__POS__ ?rules ?parallel ?(tags = ["gcp_tezt"]) ~name
     ~image:Images.runtime_e2etest_dependencies
     ~name
     ?parallel
-    ~tags
+    ~tag
     ~stage:Stages.test
     ?rules
     ~artifacts
@@ -792,7 +793,7 @@ let jobs pipeline_type =
           ~stage:Stages.build
           ~variables:(variables [("DISTRIBUTION", distribution)])
           ~parallel:(Matrix matrix)
-          ~tags:["$TAGS"]
+          ~tag:Dynamic
           [".gitlab/ci/jobs/packaging/build-debian-packages-dependencies.sh"]
       in
       let job_docker_build_debian_dependencies : tezos_job =
@@ -829,7 +830,7 @@ let jobs pipeline_type =
           ~dependencies:
             (Dependent [Job job_trigger_build_debian_based_packages])
           ~parallel:(Matrix matrix)
-          ~tags:["$TAGS"]
+          ~tag:Dynamic
           ~artifacts:(artifacts ["packages/$DISTRIBUTION/$RELEASE"])
           [".gitlab/ci/jobs/packaging/build-debian-packages.sh"]
       in
@@ -1322,7 +1323,8 @@ let jobs pipeline_type =
           distribution =
         let distribution_string =
           match distribution with
-          | Ubuntu_focal | Ubuntu_jammy -> "ubuntu"
+          | Ubuntu_focal -> "ubuntu"
+          | Debian_bookworm -> "debian"
           | Fedora_37 -> "fedora"
         in
         let script =
@@ -1379,25 +1381,11 @@ let jobs pipeline_type =
         job_install_bin
           ~__POS__
           ~name:"oc.install_bin_ubuntu_focal"
-          ~allow_failure:Yes
           Ubuntu_focal;
         job_install_bin
           ~__POS__
-          ~name:"oc.install_bin_ubuntu_jammy"
-          ~allow_failure:Yes
-          Ubuntu_jammy;
-        job_install_bin
-          ~__POS__
-          ~name:"oc.install_bin_rc_ubuntu_focal"
-          ~allow_failure:Yes
-          ~rc:true
-          Ubuntu_focal;
-        job_install_bin
-          ~__POS__
-          ~name:"oc.install_bin_rc_ubuntu_jammy"
-          ~allow_failure:Yes
-          ~rc:true
-          Ubuntu_jammy;
+          ~name:"oc.install_bin_debian_bookworm"
+          Debian_bookworm;
         (* Test installing through opam *)
         job_install_opam_focal;
         (* Test compiling the [latest-release] branch on Bullseye *)
@@ -1565,7 +1553,7 @@ let jobs pipeline_type =
       let tezt_static_binaries : tezos_job =
         job_tezt
           ~__POS__
-          ~tags:["gcp"]
+          ~tag:Gcp
           ~name:"tezt:static-binaries"
           ~tezt_tests:(tezt_tests [Has_tag "cli"; Not (Has_tag "flaky")])
           ~tezt_parallel:3

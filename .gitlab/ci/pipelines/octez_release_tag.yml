@@ -88,11 +88,7 @@ oc.build:dpkg:amd64:
   dependencies: []
   before_script:
   - . ./scripts/version.sh
-  - export DEBIAN_FRONTEND=noninteractive
-  - apt update
-  - apt-get install -y rsync git m4 build-essential patch unzip wget opam jq bc autoconf
-    cmake libev-dev libffi-dev libgmp-dev libhidapi-dev pkg-config zlib1g-dev libprotobuf-dev
-    protobuf-compiler libsqlite3-dev jq
+  - .gitlab/ci/jobs/build/bin_packages_deb_dependecies.sh
   script:
   - wget https://sh.rustup.rs/rustup-init.sh
   - chmod +x rustup-init.sh
@@ -135,7 +131,7 @@ oc.build:rpm:amd64:
   dependencies: []
   before_script:
   - . ./scripts/version.sh
-  - .gitlab/ci/jobs/build/bin_packages_rpm.sh
+  - .gitlab/ci/jobs/build/bin_packages_rpm_dependencies.sh
   script:
   - wget https://sh.rustup.rs/rustup-init.sh
   - chmod +x rustup-init.sh
@@ -206,6 +202,42 @@ gitlab:release:
   script:
   - ./scripts/ci/restrict_export_to_octez_source.sh
   - ./scripts/ci/gitlab-release.sh
+
+apt_repo_debian_bookworm:
+  image: debian:bookworm
+  stage: build
+  tags:
+  - gcp
+  needs:
+  - oc.build:dpkg:amd64
+  dependencies:
+  - oc.build:dpkg:amd64
+  before_script:
+  - . ./scripts/version.sh
+  - ./scripts/ci/apt-repo-before.sh
+  script:
+  - ./scripts/ci/create_debian_repo.sh debian bookworm
+  variables:
+    ARCHITECTURES: amd64
+    GNUPGHOME: $CI_PROJECT_DIR/.gnupg
+
+apt_repo_ubuntu_focal:
+  image: public.ecr.aws/lts/ubuntu:20.04_stable
+  stage: build
+  tags:
+  - gcp
+  needs:
+  - oc.build:dpkg:amd64
+  dependencies:
+  - oc.build:dpkg:amd64
+  before_script:
+  - . ./scripts/version.sh
+  - ./scripts/ci/apt-repo-before.sh
+  script:
+  - ./scripts/ci/create_debian_repo.sh ubuntu focal
+  variables:
+    ARCHITECTURES: amd64
+    GNUPGHOME: $CI_PROJECT_DIR/.gnupg
 
 opam:release:
   image: ${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}

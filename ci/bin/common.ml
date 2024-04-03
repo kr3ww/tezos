@@ -740,7 +740,6 @@ let job_build_bin_package ?dependencies ?rules ~__POS__ ~name
     ?(stage = Stages.build) ~arch ~target () : tezos_job =
   let arch_string = arch_to_string_alt arch in
   let target_string = match target with Dpkg -> "dpkg" | Rpm -> "rpm" in
-  let image = bin_package_image in
   let parallel =
     let distributions =
       match target with
@@ -760,16 +759,8 @@ let job_build_bin_package ?dependencies ?rules ~__POS__ ~name
     before_script
       ~source_version:true
       (match target with
-      | Dpkg ->
-          [
-            "export DEBIAN_FRONTEND=noninteractive";
-            "apt update";
-            "apt-get install -y rsync git m4 build-essential patch unzip wget \
-             opam jq bc autoconf cmake libev-dev libffi-dev libgmp-dev \
-             libhidapi-dev pkg-config zlib1g-dev libprotobuf-dev \
-             protobuf-compiler libsqlite3-dev jq";
-          ]
-      | Rpm -> [".gitlab/ci/jobs/build/bin_packages_rpm.sh"])
+      | Dpkg -> [".gitlab/ci/jobs/build/bin_packages_deb_dependecies.sh"]
+      | Rpm -> [".gitlab/ci/jobs/build/bin_packages_rpm_dependencies.sh"])
   in
   job
     ?rules
@@ -777,7 +768,7 @@ let job_build_bin_package ?dependencies ?rules ~__POS__ ~name
     ~__POS__
     ~name
     ~arch
-    ~image
+    ~image:bin_package_image
     ~stage
     ~variables:
       [
