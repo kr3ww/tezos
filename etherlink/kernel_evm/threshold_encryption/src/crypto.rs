@@ -91,7 +91,7 @@ mod tests {
     #[test]
     fn test_combine_decryption_shares_unverified() {
         let key = [1u8; 32];
-        let (committee, sks) = keygen(4, 7);
+        let (committee, sks) = keygen(4, 5, 7);
 
         // Encrypt key
         let mpk = sks.public_keys().public_key();

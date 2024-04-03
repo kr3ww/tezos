@@ -20,12 +20,16 @@ pub enum DecryptionError {
     OutOfTicks,
     #[error("None of the decryption shares combination matches provided key hash")]
     OutOfCombinations,
+    #[error("No key shares provided, ciphertext is likely to be invalid")]
+    CiphertextInvalid,
     #[error("Failed to decode inner transaction: unparsable")]
     TransactionDecode,
     #[error("Transaction hash does not match the one provided in the bundle")]
     TransactionHashMismatch,
     #[error("Failed to decrypt transaction: probably incorrect ChaCha key")]
     TransactionDecryption,
+    #[error("Failed to load committee for epoch {0}")]
+    CommitteeUndefined(u32),
 }
 
 #[derive(Debug)]

@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn test_bundle_codec() {
-        let (_, sks) = keygen(4, 7);
+        let (_, sks) = keygen(4, 5, 7);
         let mpk = sks.public_keys().public_key();
         let tx = dummy_transaction();
         let chacha_key = [2u8; 32];

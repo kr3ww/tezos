@@ -15,7 +15,7 @@ use tezos_smart_rollup_host::runtime::Runtime;
 
 use crate::{
     bundle::TpkeBundle,
-    decryption::{COMBINATION_GAS, KEY_DECRYPTION_GAS, TX_DECRYPTION_GAS},
+    decryption::{G1_MULT_ADD_GAS, G1_POINT_CHECK_GAS, TX_DECRYPTION_GAS},
     error::TpkeFatalError,
     store::load_committee,
 };
@@ -40,7 +40,7 @@ pub fn validate_bundle(
     bundle: &TpkeBundle,
     is_simulation: bool,
 ) -> Result<Option<H160>, TpkeFatalError> {
-    // 1. Check if transaction signature is valid and recover the account address
+    log!(host, Debug, "Validate bundle: check if transaction signature is valid and recover the account address");
     let address = match bundle.verify_recover() {
         Ok(public_key) => public_key_to_h160(public_key),
         Err(err) => {
@@ -49,17 +49,22 @@ pub fn validate_bundle(
         }
     };
 
-    // 2. Check if account exists and there are enough funds to cover for the fees
+    log!(host, Debug, "Validate bundle: check if account exists and there are enough funds to cover for the fees");
     if let Some(account) = evm_account_storage.get(host, &account_path(&address)?)? {
-        let committee = load_committee(host, 0)?;
+        let Some(committee) = load_committee(host, 0)? else {
+            log!(host, Debug, "Failed to load committee for epoch: {}", 0);
+            return Ok(None);
+        };
+
         let max_gas_per_bundle = TX_DECRYPTION_GAS
-            + KEY_DECRYPTION_GAS
-            + committee.num_dsh_combinations() * COMBINATION_GAS;
+            + G1_POINT_CHECK_GAS
+            + committee.num_dsh_combinations() * G1_MULT_ADD_GAS;
         let mut required_balance = effective_gas_price
             .checked_mul(max_gas_per_bundle.into())
             .ok_or(EthereumError::GasPaymentOverflow)?;
 
         if is_simulation {
+            log!(host, Debug, "Validate bundle: simulation mode");
             required_balance = required_balance
                 .checked_mul(MAX_BUNDLES_PER_ACCOUNT_PER_BLOCK.into())
                 .ok_or(EthereumError::GasPaymentOverflow)?;

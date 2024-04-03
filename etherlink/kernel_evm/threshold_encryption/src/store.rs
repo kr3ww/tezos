@@ -42,9 +42,15 @@ pub fn load_decryption_shares(
     bundle_hash: &H256,
 ) -> Result<Option<TpkeDecryptionShares>, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
+        const HASH: &str = include_str!("../tests/mock_data/decryption_shares_bundle_hash");
+        let hash = hex::decode(HASH).unwrap();
+        if hash != bundle_hash.0.to_vec() {
+            log!(host, Info, "[Benchmarking] Mocked decryption shares undefined for bundle {}", HASH);
+            return Ok(None)
+        }
         const SHARES: &str = include_str!("../tests/mock_data/decryption_shares");
-        log!(host, Info, "[BENCHMARK] Using mocked decryption shares");
-        return Ok(rlp::decode(hex::decode(SHARES).unwrap().as_slice()).unwrap());
+        log!(host, Info, "[Benchmarking] Using mocked decryption shares for bundle {}", HASH);
+        return Ok(Some(rlp::decode(hex::decode(SHARES).unwrap().as_slice()).unwrap()));
     }
 
     let path = concat(&DECRYPTION_SHARES_PATH, &path_from_h256(bundle_hash)?)?;
@@ -71,8 +77,14 @@ pub fn load_pre_combined_key(
     bundle_hash: &H256,
 ) -> Result<Option<Vec<u8>>, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
+        const HASH: &str = include_str!("../tests/mock_data/pre_combined_key_bundle_hash");
+        let hash = hex::decode(HASH).unwrap();
+        if hash != bundle_hash.0.to_vec() {
+            log!(host, Info, "[Benchmarking] Mocked pre-combined key undefined for bundle {}", HASH);
+            return Ok(None)
+        }
         const PCK: &str = include_str!("../tests/mock_data/pre_combined_key");
-        log!(host, Info, "[BENCHMARK] Using mocked pre-combined key");
+        log!(host, Info, "[Benchmarking] Using mocked pre-combined key for bundle {}", HASH);
         return Ok(Some(hex::decode(PCK).unwrap()));
     }
 
@@ -115,19 +127,17 @@ pub fn path_from_u32(index: u32) -> Result<OwnedPath, PathError> {
 pub fn load_committee(
     host: &impl Runtime,
     epoch: u32,
-) -> Result<TpkeCommittee, TpkeFatalError> {
+) -> Result<Option<TpkeCommittee>, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
         const COMMITTEE: &str = include_str!("../tests/mock_data/committee");
-        log!(host, Info, "[BENCHMARK] Using mocked committee");
-        return Ok(rlp::decode(hex::decode(COMMITTEE).unwrap().as_slice()).unwrap());
+        log!(host, Info, "[Benchmarking] Using mocked committee for epoch {}", epoch);
+        return Ok(Some(rlp::decode(hex::decode(COMMITTEE).unwrap().as_slice()).unwrap()));
     }
 
     let path = concat(&COMMITTEE_PATH, &path_from_u32(epoch)?)?;
     match host.store_read_all(&path) {
-        Ok(bytes) => rlp::decode(&bytes[..]).map_err(TpkeFatalError::CommitteeDecode),
-        Err(RuntimeError::PathNotFound) => {
-            Err(TpkeFatalError::CommitteeNotInitialized(epoch))
-        }
+        Ok(bytes) => Ok(rlp::decode(&bytes[..]).ok()),
+        Err(RuntimeError::PathNotFound) => Ok(None),
         Err(err) => Err(err.into()),
     }
 }

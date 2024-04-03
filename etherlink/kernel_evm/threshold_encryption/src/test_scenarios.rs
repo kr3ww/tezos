@@ -14,8 +14,8 @@ use tezos_smart_rollup_mock::MockHost;
 
 use crate::{
     decryption::{
-        decrypt_bundle, COMBINATION_GAS, COMBINATION_TICKS, KEY_DECRYPTION_GAS,
-        KEY_DECRYPTION_TICKS, TX_DECRYPTION_GAS, TX_DECRYPTION_TICKS,
+        decrypt_bundle, G1_MULT_ADD_GAS, G1_MULT_ADD_TICKS, G1_POINT_CHECK_GAS,
+        G1_POINT_CHECK_TICKS, TX_DECRYPTION_GAS, TX_DECRYPTION_TICKS,
     },
     store::{save_committee, save_decryption_shares, save_pre_combined_key},
     test_utils::{
@@ -34,7 +34,7 @@ fn test_decrypt_bundle_happy_scenario() {
     let chacha_key = [2u8; 32];
 
     // Generate committee and keys
-    let (committee, sks) = keygen(4, 7);
+    let (committee, sks) = keygen(4, 5, 7);
     save_committee(&mut host, 0, &committee).unwrap();
     hex_dump_rlp(&committee, "committee");
 
@@ -47,6 +47,7 @@ fn test_decrypt_bundle_happy_scenario() {
     // Save pre-combined key
     save_pre_combined_key(&mut host, &bundle.hash(), &chacha_key).unwrap();
     hex_dump(&chacha_key, "pre_combined_key");
+    hex_dump(&bundle.hash().0, "pre_combined_key_bundle_hash");
 
     // Top up bundler account and decrypt bundle
     let bundler = H160::zero();
@@ -90,7 +91,7 @@ fn test_decrypt_bundle_fast_resolution_scenario() {
     let chacha_key = [3u8; 32];
 
     // Generate committee and keys
-    let (committee, sks) = keygen(4, 7);
+    let (committee, sks) = keygen(4, 5, 7);
     save_committee(&mut host, 0, &committee).unwrap();
 
     // Create bundle
@@ -121,13 +122,13 @@ fn test_decrypt_bundle_fast_resolution_scenario() {
     assert!(res.inner_transaction.is_none());
     assert_eq!(
         res.execution_outcome.estimated_ticks_used,
-        TX_DECRYPTION_TICKS + KEY_DECRYPTION_TICKS
+        TX_DECRYPTION_TICKS + G1_POINT_CHECK_TICKS
     );
     assert_eq!(
         account.balance(&host).unwrap(),
         U256::max_value()
             - U256::from(TX_DECRYPTION_GAS)
-            - U256::from(KEY_DECRYPTION_GAS)
+            - U256::from(G1_POINT_CHECK_GAS)
     );
 }
 
@@ -147,7 +148,7 @@ fn test_decrypt_bundle_worst_resolution_scenario() {
     let chacha_key = [2u8; 32];
 
     // Generate committee and keys
-    let (committee, sks) = keygen(4, 7);
+    let (committee, sks) = keygen(4, 5, 7);
     save_committee(&mut host, 0, &committee).unwrap();
 
     // Create bundle
@@ -157,8 +158,9 @@ fn test_decrypt_bundle_worst_resolution_scenario() {
     hex_dump_rlp(&bundle, "bundle_2");
 
     // Save decryption shares
-    let (decryption_shares, _) = decrypt_shares(&ciphertext, &sks, committee.size());
+    let (decryption_shares, _) = decrypt_shares(&ciphertext, &sks, committee.attestation_quorum as usize);
     hex_dump_rlp(&decryption_shares, "decryption_shares");
+    hex_dump(&bundle.hash().0, "decryption_shares_bundle_hash");
     save_decryption_shares(&mut host, &bundle.hash(), decryption_shares).unwrap();
 
     // Top up bundler account and decrypt bundle
@@ -183,14 +185,14 @@ fn test_decrypt_bundle_worst_resolution_scenario() {
     assert!(res.inner_transaction.is_none());
     assert_eq!(
         res.execution_outcome.estimated_ticks_used,
-        TX_DECRYPTION_TICKS + KEY_DECRYPTION_TICKS + 35 * COMBINATION_TICKS
+        TX_DECRYPTION_TICKS + G1_POINT_CHECK_TICKS + 5 * G1_MULT_ADD_TICKS
     );
     assert_eq!(
         account.balance(&host).unwrap(),
         U256::max_value()
             - U256::from(TX_DECRYPTION_GAS)
-            - U256::from(KEY_DECRYPTION_GAS)
-            - U256::from(35 * COMBINATION_GAS)
+            - U256::from(G1_POINT_CHECK_GAS)
+            - U256::from(5 * G1_MULT_ADD_GAS)
     );
 }
 

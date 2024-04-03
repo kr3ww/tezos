@@ -312,7 +312,6 @@ pub fn handle_input(
     input: Input,
     inbox_content: &mut InboxContent,
 ) -> anyhow::Result<()> {
-    log!(host, Info, "Input: {:#?}", input);
     match input {
         Input::SimpleTransaction(tx) => inbox_content.transactions.push(*tx),
         Input::NewChunkedTransaction {

@@ -11,6 +11,7 @@ use primitive_types::{H160, H256, U256};
 use tezos_ethereum::{
     transaction::TransactionHash, tx_common::EthereumTransactionCommon,
 };
+use tezos_evm_logging::{log, Level::Debug};
 use tezos_smart_rollup_host::runtime::Runtime;
 
 use crate::{
@@ -28,23 +29,25 @@ use crate::{
 pub const TX_DECRYPTION_TICKS: u64 = 2_000_000;
 pub const TX_DECRYPTION_GAS: u64 = 1;
 
-/// Overapproximation of ticks for the fast dispute resolution.
+/// Overapproximation of ticks for checking that a single decryption
+/// share belongs to G1 group.
 ///
 /// This is the scenario where sequencer does not provide pre-combined key
 /// and key holders do not provide decryption shares either.
 /// That means the ciphertext is invalid or there is an attack we cannot
 /// tolerate, be cannot know for sure.
-pub const KEY_DECRYPTION_TICKS: u64 = 1_000_000;
-pub const KEY_DECRYPTION_GAS: u64 = 1;
+pub const G1_POINT_CHECK_TICKS: u64 = 1_000_000;
+pub const G1_POINT_CHECK_GAS: u64 = 1;
 
-/// Overapproximation of ticks for a single dispute resolution iteration.
+/// Overapproximation of ticks for a single multiply-add step in
+/// Lagrange interpolation.
 ///
 /// This is the scenario where sequencer provides invalid pre-combined key
 /// while key holders provide enough decryption shares. During the dispute
 /// resolution we try to decrypt the key using different combinations of
 /// decryption shares.
-pub const COMBINATION_TICKS: u64 = 1_000_000;
-pub const COMBINATION_GAS: u64 = 1;
+pub const G1_MULT_ADD_TICKS: u64 = 1_000_000;
+pub const G1_MULT_ADD_GAS: u64 = 1;
 
 #[derive(Debug)]
 pub struct ResourceMeter {
@@ -76,6 +79,10 @@ impl ResourceMeter {
     pub fn consume_gas(&mut self, amount: u64) {
         self.gas_used += amount;
     }
+
+    pub fn repay_gas(&mut self, amount: u64) {
+        self.gas_used -= amount;
+    }
 }
 
 fn decrypt_key(
@@ -84,15 +91,24 @@ fn decrypt_key(
     bundle_hash: &H256,
     meter: &mut ResourceMeter,
 ) -> Result<Vec<u8>, DecryptionError> {
-    meter.try_allocate_ticks(KEY_DECRYPTION_TICKS)?;
-
-    let committee = load_committee(host, 0)?;
+    log!(host, Debug, "Decrypt key: {} (resolving dispute)", bundle.key_hash);
+    let committee = load_committee(host, 0)?
+        .ok_or_else(|| DecryptionError::CommitteeUndefined(0))?;
     let decryption_shares =
         load_decryption_shares(host, bundle_hash)?.unwrap_or_default();
+    if decryption_shares.len() < committee.decryption_threshold as usize {
+        return Err(DecryptionError::CiphertextInvalid);
+    }
 
+    meter.try_allocate_ticks(G1_POINT_CHECK_TICKS * decryption_shares.len() as u64)?;
+    meter.consume_gas(G1_POINT_CHECK_GAS * decryption_shares.len() as u64);
+    log!(host, Debug, "Decrypt key: checking that decryption shares belong to G1");
+
+    let num_poly_terms = committee.decryption_threshold as u64;
     let mut combinations = decryption_shares
         .into_iter()
-        .combinations(committee.decryption_threshold as usize);
+        .combinations(num_poly_terms as usize)
+        .enumerate();
 
     loop {
         match combinations.next() {
@@ -100,20 +116,22 @@ fn decrypt_key(
             // or bundler provided invalid key hash and we run out of combinations.
             // Bundler has to pay anyways.
             None => {
-                meter.consume_gas(KEY_DECRYPTION_GAS);
                 return Err(DecryptionError::OutOfCombinations);
             }
-            Some(subset) => {
-                meter.try_allocate_ticks(COMBINATION_TICKS)?;
+            Some((i, subset)) => {
+                log!(host, Debug, "Decrypt key: trying combination #{}", i);
+                meter.try_allocate_ticks(G1_MULT_ADD_TICKS * num_poly_terms)?;
                 let combined_key = combine_decryption_shares_unverified(
                     &subset,
                     &bundle.encrypted_key.v,
                 );
                 if keccak256(&combined_key) == bundle.key_hash {
+                    log!(host, Debug, "Decrypt key: combination #{} matches the key hash", i);
                     // Sequencer provided incorrect pre-combined key, so we repay gas spent
+                    meter.repay_gas((i as u64) * G1_MULT_ADD_GAS * num_poly_terms);
                     return Ok(combined_key);
                 } else {
-                    meter.consume_gas(COMBINATION_GAS);
+                    meter.consume_gas(G1_MULT_ADD_GAS * num_poly_terms);
                 }
             }
         }
@@ -126,6 +144,7 @@ fn decrypt_transaction(
     bundle_hash: &H256,
     meter: &mut ResourceMeter,
 ) -> Result<(TransactionHash, EthereumTransactionCommon), DecryptionError> {
+    log!(host, Debug, "Decrypt transaction: {}", bundle.tx_hash);
     meter.try_allocate_ticks(TX_DECRYPTION_TICKS)?;
     meter.consume_gas(TX_DECRYPTION_GAS);
 
@@ -160,7 +179,9 @@ pub fn decrypt_bundle(
     bundler: H160,
     allocated_ticks: u64,
 ) -> Result<DecryptionResult, TpkeFatalError> {
+    log!(host, Debug, "Decrypt bundle: {}", bundle_hash);
     let mut meter = ResourceMeter::new(allocated_ticks);
+
     let res = match decrypt_transaction(host, bundle, bundle_hash, &mut meter) {
         Err(DecryptionError::Fatal(err)) => return Err(err),
         Err(DecryptionError::OutOfTicks) => {
@@ -203,7 +224,7 @@ mod tests {
     use tezos_smart_rollup_mock::MockHost;
 
     use crate::{
-        decryption::{COMBINATION_TICKS, KEY_DECRYPTION_TICKS, TX_DECRYPTION_TICKS},
+        decryption::{G1_MULT_ADD_TICKS, G1_POINT_CHECK_TICKS, TX_DECRYPTION_TICKS},
         store::{save_committee, save_decryption_shares, save_pre_combined_key},
         test_utils::{bundle_transaction, decrypt_shares, dummy_transaction, keygen},
     };
@@ -217,7 +238,7 @@ mod tests {
         let bundle_hash = H256([0u8; 32]);
 
         // Generate committee and keys
-        let (committee, sks) = keygen(4, 7);
+        let (committee, sks) = keygen(4, 5, 7);
         save_committee(&mut host, 0, &committee).unwrap();
 
         // Create bundle
@@ -237,7 +258,7 @@ mod tests {
         assert_eq!(key, chacha_key.to_vec());
         assert_eq!(
             meter.estimated_ticks_used,
-            KEY_DECRYPTION_TICKS + COMBINATION_TICKS
+            G1_POINT_CHECK_TICKS + G1_MULT_ADD_TICKS
         )
     }
 
@@ -247,7 +268,7 @@ mod tests {
         let chacha_key = [2u8; 32];
 
         // Generate committee and keys
-        let (committee, sks) = keygen(4, 7);
+        let (committee, sks) = keygen(4, 5, 7);
         save_committee(&mut host, 0, &committee).unwrap();
 
         // Create bundle

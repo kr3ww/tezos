@@ -180,7 +180,6 @@ fn next_bip_from_blueprints<Host: Runtime>(
                     return Ok(None);
                 }
             }
-            log!(host, Info, "BIP: {:#?}", blueprint);
             let bip = block_in_progress::BlockInProgress::from_blueprint(
                 blueprint,
                 current_block_number,

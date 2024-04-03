@@ -25,7 +25,7 @@ use crate::{
     decryption_shares::{TpkeDecryptionShare, TpkeDecryptionShares},
 };
 
-pub fn keygen(threshold: usize, num_key_holders: usize) -> (TpkeCommittee, SecretKeySet) {
+pub fn keygen(threshold: usize, quorum: usize, num_key_holders: usize) -> (TpkeCommittee, SecretKeySet) {
     // NOTE: deterministic key gen
     let mut rng = rand::rngs::mock::StepRng::new(0, 1);
     let sks = SecretKeySet::random(threshold - 1, &mut rng);
@@ -37,7 +37,7 @@ pub fn keygen(threshold: usize, num_key_holders: usize) -> (TpkeCommittee, Secre
     }
 
     let committee = TpkeCommittee {
-        attestation_quorum: num_key_holders as u8,
+        attestation_quorum: quorum as u8,
         decryption_threshold: threshold as u8,
         verifying_keys,
     };
@@ -105,9 +105,9 @@ pub fn bundle_transaction(
 pub fn decrypt_shares(
     ciphertext: &Ciphertext,
     sks: &SecretKeySet,
-    num_key_holders: usize,
+    num_shares: usize,
 ) -> (TpkeDecryptionShares, Vec<DecryptionShare>) {
-    let shares: Vec<DecryptionShare> = (0..num_key_holders)
+    let shares: Vec<DecryptionShare> = (0..num_shares)
         .map(|i| {
             let sk = sks.secret_key_share(i);
             sk.decrypt_share(&ciphertext).unwrap()

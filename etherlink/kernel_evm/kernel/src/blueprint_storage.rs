@@ -176,7 +176,6 @@ pub fn store_inbox_blueprint<Host: Runtime>(
     host: &mut Host,
     blueprint: Blueprint,
 ) -> Result<(), Error> {
-    log!(host, Info, "Storing {:#?}", blueprint);
     let number = read_last_blueprint_number(host)?;
     // We overflow, as the default is the max U256
     let (number, _) = number.overflowing_add(U256::one());
@@ -217,6 +216,7 @@ pub enum BlueprintValidity {
     InvalidTpkeHeader,
     DecoderError(DecoderError),
     DelayedHashMissing(delayed_inbox::Hash),
+    TpkeCommitteeUndefined(u32),
 }
 
 /// Check that the parent hash of the [blueprint_with_hashes] is equal
@@ -272,7 +272,9 @@ fn parse_and_validate_blueprint<Host: Runtime>(
                 return Ok(BlueprintValidity::InvalidParentHash);
             }
 
-            let committee = load_committee(host, 0)?;
+            let Some(committee) = load_committee(host, 0)? else {
+                return Ok(BlueprintValidity::TpkeCommitteeUndefined(0))
+            };
             let prev_payload_hash = load_payload_hash(host)?;
 
             let mut hasher = Keccak256::new();

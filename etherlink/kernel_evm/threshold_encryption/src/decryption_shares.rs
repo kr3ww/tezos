@@ -43,6 +43,10 @@ impl TpkeDecryptionShares {
     pub fn into_iter(self) -> TpkeDecryptionSharesIter {
         TpkeDecryptionSharesIter::new(self.0)
     }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
 }
 
 impl TpkeDecryptionShare {

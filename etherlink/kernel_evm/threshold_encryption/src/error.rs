@@ -5,7 +5,6 @@
 use evm_execution::{
     account_storage::AccountStorageError, DurableStorageError, EthereumError,
 };
-use rlp::DecoderError;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
 use tezos_smart_rollup_storage::StorageError;
 
@@ -23,10 +22,6 @@ pub enum TpkeFatalError {
     Storage(#[from] StorageError),
     #[error(transparent)]
     AccountStorage(#[from] AccountStorageError),
-    #[error("Failed to decode committee: {0}")]
-    CommitteeDecode(#[source] DecoderError),
-    #[error("Key holders committee is not initialized for epoch {0}")]
-    CommitteeNotInitialized(u32),
     #[error("Bundler cannot pay for the fees")]
     NotEnoughFunds,
 }
