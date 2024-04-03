@@ -24,6 +24,7 @@ type sequencer = {
   max_number_of_chunks : int;
   private_rpc_port : int option;
   sequencer : Signature.public_key_hash;
+  threshold_encryption : bool;
 }
 
 type observer = {
@@ -86,9 +87,11 @@ let default_max_number_of_chunks = hard_maximum_number_of_chunks
 
 let default_tx_pool_timeout_limit = Int64.of_int 3600
 
+let default_threshold_encryption = false
+
 let sequencer_config_dft ?preimages ?preimages_endpoint ?time_between_blocks
-    ?max_number_of_chunks ?private_rpc_port ~rollup_node_endpoint ~sequencer ()
-    =
+    ?max_number_of_chunks ?private_rpc_port ?(threshold_encryption = false)
+    ~rollup_node_endpoint ~sequencer () =
   {
     rollup_node_endpoint;
     preimages = Option.value ~default:default_preimages preimages;
@@ -99,6 +102,7 @@ let sequencer_config_dft ?preimages ?preimages_endpoint ?time_between_blocks
       Option.value ~default:default_max_number_of_chunks max_number_of_chunks;
     private_rpc_port;
     sequencer;
+    threshold_encryption;
   }
 
 let observer_config_dft ?preimages ?preimages_endpoint ~evm_node_endpoint () =
@@ -151,6 +155,7 @@ let sequencer_encoding =
            max_number_of_chunks;
            private_rpc_port;
            sequencer;
+           threshold_encryption;
          } ->
       ( preimages,
         preimages_endpoint,
@@ -158,14 +163,16 @@ let sequencer_encoding =
         time_between_blocks,
         max_number_of_chunks,
         private_rpc_port,
-        sequencer ))
+        sequencer,
+        threshold_encryption ))
     (fun ( preimages,
            preimages_endpoint,
            rollup_node_endpoint,
            time_between_blocks,
            max_number_of_chunks,
            private_rpc_port,
-           sequencer ) ->
+           sequencer,
+           threshold_encryption ) ->
       {
         preimages;
         preimages_endpoint;
@@ -174,8 +181,9 @@ let sequencer_encoding =
         max_number_of_chunks;
         private_rpc_port;
         sequencer;
+        threshold_encryption;
       })
-    (obj7
+    (obj8
        (dft "preimages" string default_preimages)
        (opt "preimages_endpoint" Tezos_rpc.Encoding.uri_encoding)
        (req "rollup_node_endpoint" string)
@@ -188,7 +196,8 @@ let sequencer_encoding =
           "private-rpc-port"
           ~description:"RPC port for private server"
           uint16)
-       (req "sequencer" Signature.Public_key_hash.encoding))
+       (req "sequencer" Signature.Public_key_hash.encoding)
+       (dft "threshold_encryption" bool default_threshold_encryption))
 
 let observer_encoding =
   let open Data_encoding in

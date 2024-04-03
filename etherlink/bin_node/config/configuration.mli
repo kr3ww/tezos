@@ -38,6 +38,8 @@ type sequencer = {
   private_rpc_port : int option;  (** Port for internal RPC services *)
   sequencer : Signature.public_key_hash;
       (** The key used to sign the blueprints. *)
+  threshold_encryption : bool;
+      (** Feature flag to enable threshold encryption features. *)
 }
 
 type observer = {
@@ -96,6 +98,7 @@ val sequencer_config_dft :
   ?time_between_blocks:time_between_blocks ->
   ?max_number_of_chunks:int ->
   ?private_rpc_port:int ->
+  ?threshold_encryption:bool ->
   rollup_node_endpoint:Uri.t ->
   sequencer:Signature.public_key_hash ->
   unit ->

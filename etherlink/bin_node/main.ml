@@ -577,6 +577,139 @@ let sequencer_command =
           ?kernel
           ())
 
+let threshold_encryption_sequencer_command =
+  let open Tezos_clic in
+  let open Lwt_result_syntax in
+  command
+    ~desc:"Start the EVM node in sequencer mode with threshold encryption"
+    (args20
+       data_dir_arg
+       rpc_addr_arg
+       rpc_port_arg
+       private_rpc_port_arg
+       cors_allowed_origins_arg
+       cors_allowed_headers_arg
+       verbose_arg
+       kernel_arg
+       preimages_arg
+       preimages_endpoint_arg
+       time_between_blocks_arg
+       genesis_timestamp_arg
+       maximum_blueprints_lag_arg
+       maximum_blueprints_ahead_arg
+       maximum_blueprints_catchup_arg
+       catchup_cooldown_arg
+       max_number_of_chunks_arg
+       devmode_arg
+       wallet_dir_arg
+       (Client_config.password_filename_arg ()))
+    (prefixes
+       ["run"; "threshold"; "encryption"; "sequencer"; "with"; "endpoint"]
+    @@ param
+         ~name:"rollup-node-endpoint"
+         ~desc:
+           "The smart rollup node endpoint address (as ADDR:PORT) the node \
+            will communicate with."
+         Params.rollup_node_endpoint
+    @@ prefixes ["signing"; "with"]
+    @@ Params.sequencer_key @@ stop)
+    (fun ( data_dir,
+           rpc_addr,
+           rpc_port,
+           private_rpc_port,
+           cors_origins,
+           cors_headers,
+           verbose,
+           kernel,
+           preimages,
+           preimages_endpoint,
+           time_between_blocks,
+           genesis_timestamp,
+           max_blueprints_lag,
+           max_blueprints_ahead,
+           max_blueprints_catchup,
+           catchup_cooldown,
+           max_number_of_chunks,
+           devmode,
+           wallet_dir,
+           password_filename )
+         rollup_node_endpoint
+         sequencer_str
+         () ->
+      let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
+      let* sequencer =
+        Client_keys.Secret_key.parse_source_string wallet_ctxt sequencer_str
+      in
+      let* pk_uri = Client_keys.neuterize sequencer in
+      let* sequencer_pkh, _ = Client_keys.public_key_hash pk_uri in
+      let*! () =
+        let open Tezos_base_unix.Internal_event_unix in
+        let verbosity = if verbose then Some Internal_event.Debug else None in
+        let config =
+          make_with_defaults
+            ?verbosity
+            ~enable_default_daily_logs_at:
+              Filename.Infix.(data_dir // "daily_logs")
+              (* Show only above Info rpc_server events, they are not
+                 relevant as we do not have a REST-API server. If not
+                 set, the daily logs are polluted with these
+                 uninformative logs. *)
+            ~daily_logs_section_prefixes:
+              [
+                ("rpc_server", Notice);
+                ("rpc_server", Warning);
+                ("rpc_server", Error);
+                ("rpc_server", Fatal);
+              ]
+            ()
+        in
+        init ~config ()
+      in
+      let*! () =
+        Internal_event.Simple.emit
+          Event.event_starting
+          "sequencer with threshold encryption"
+      in
+      let* configuration =
+        let sequencer =
+          Configuration.sequencer_config_dft
+            ?preimages
+            ?preimages_endpoint
+            ?time_between_blocks
+            ?max_number_of_chunks
+            ?private_rpc_port
+            ~threshold_encryption:true
+            ~rollup_node_endpoint
+            ~sequencer:sequencer_pkh
+            ()
+        in
+        Cli.create_or_read_config
+          ~data_dir
+          ~devmode
+          ?rpc_addr
+          ?rpc_port
+          ?cors_origins
+          ?cors_headers
+          ~sequencer
+          ()
+      in
+      let* () = Configuration.save ~force:true ~data_dir configuration in
+      if devmode then
+        Evm_node_lib_dev.Sequencer.main
+          ~data_dir
+          ~rollup_node_endpoint
+          ~max_blueprints_lag
+          ~max_blueprints_ahead
+          ~max_blueprints_catchup
+          ~catchup_cooldown
+          ?genesis_timestamp
+          ~cctxt:(wallet_ctxt :> Client_context.wallet)
+          ~sequencer
+          ~configuration
+          ?kernel
+          ()
+      else failwith "Threshold encryption is not enabled in prod mode.")
+
 let observer_command =
   let open Tezos_clic in
   let open Lwt_result_syntax in
@@ -1005,6 +1138,7 @@ let commands =
   [
     proxy_command;
     sequencer_command;
+    threshold_encryption_sequencer_command;
     observer_command;
     chunker_command;
     make_upgrade_command;
