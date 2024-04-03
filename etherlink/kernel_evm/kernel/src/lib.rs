@@ -13,6 +13,7 @@ use crate::stage_one::fetch;
 use crate::storage::read_sequencer_pool_address;
 use anyhow::Context;
 use delayed_inbox::DelayedInbox;
+use evm_execution::storage::previous_state::number_of_block;
 use evm_execution::Config;
 use fallback_upgrade::fallback_backup_kernel;
 use inbox::StageOneStatus;
@@ -167,7 +168,7 @@ fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Erro
 
 pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
     let chain_id = retrieve_chain_id(host).context("Failed to retrieve chain id")?;
-
+    number_of_block(host)?;
     // We always start by doing the migration if needed.
     match stage_zero(host) {
         Ok(MigrationStatus::None) => {
@@ -238,6 +239,7 @@ pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
         return Ok(());
     };
 
+    log!(host, Info, "PATH -------------------------------------------------------------------------------------------------------");
     let block_fees = retrieve_block_fees(host)?;
     // Start processing blueprints
     log!(host, Debug, "Entering stage two.");

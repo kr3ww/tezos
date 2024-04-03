@@ -198,6 +198,19 @@ pub mod previous_state {
 
     const EVM_PREVIOUS_STATE: RefPath = RefPath::assert_from(b"/evm/previous_states");
 
+    // TODO THIS CODE WILL BE MOVED TO MIGRATION
+    // This code will be moved in migration because this is something that will
+    // be store in durable storage just one time
+    // (To test the feature we will write this on each block production)
+    pub fn number_of_block(host: &mut impl Runtime) -> Result<(), RuntimeError> {
+        let num_block_path = OwnedPath::try_from(String::from("/num_of_block"))
+            .map_err(|_| RuntimeError::PathNotFound)?;
+        let path = concat(&EVM_PREVIOUS_STATE, &num_block_path)
+            .map_err(|_| RuntimeError::PathNotFound)?;
+        let value_bytes = BLOCK_SAVED.to_le_bytes();
+        host.store_write_all(&path, &value_bytes)
+    }
+
     pub fn previous_state_block_path(block_number: U256) -> Result<OwnedPath, PathError> {
         let path_string = alloc::format!("/{:?}", block_number);
         let old_path = OwnedPath::try_from(path_string)?;
