@@ -184,3 +184,64 @@ pub mod blocks {
         }
     }
 }
+
+/// API to interact with the previous state
+pub mod previous_state {
+    use host::path::{concat, OwnedPath, PathError, RefPath};
+    use host::runtime::{Runtime, RuntimeError};
+    use primitive_types::{H160, U256};
+    use tezos_evm_logging::{log, Level};
+
+    // Ref. https://www.evm.codes/#40?fork=shanghai
+    // (opcode 0x40: BLOCKHASH)
+    const BLOCK_SAVED: usize = 128;
+
+    const EVM_PREVIOUS_STATE: RefPath = RefPath::assert_from(b"/evm/previous_states");
+
+    pub fn previous_state_block_path(block_number: U256) -> Result<OwnedPath, PathError> {
+        let path_string = alloc::format!("/{:?}", block_number);
+        let old_path = OwnedPath::try_from(path_string)?;
+        let path = concat(&EVM_PREVIOUS_STATE, &old_path)?;
+        Ok(path)
+    }
+
+    pub fn previous_state_block_address_path(
+        block_number: U256,
+        address: H160,
+    ) -> Result<OwnedPath, PathError> {
+        let block_path = previous_state_block_path(block_number)?;
+        let path_string =
+            alloc::format!("/eth_accounts/{}", hex::encode(address.to_fixed_bytes()));
+        let tx_path = OwnedPath::try_from(path_string)?;
+        let path = concat(&block_path, &tx_path)?;
+        Ok(path)
+    }
+
+    fn remove_previous_block(
+        host: &mut impl Runtime,
+        actual_block: U256,
+    ) -> Result<(), RuntimeError> {
+        if let Some(delete_number) = actual_block.checked_sub(U256::from(BLOCK_SAVED)) {
+            let path_to_delete = previous_state_block_path(delete_number)
+                .map_err(|_| RuntimeError::PathNotFound)?;
+            host.store_delete(&path_to_delete)?;
+            log!(
+                host,
+                Level::Debug,
+                "Block {} has been removed from the previous state",
+                delete_number
+            )
+        }
+        Ok(())
+    }
+
+    pub fn remove_previous_block_no_fail(host: &mut impl Runtime, actual_block: U256) {
+        if remove_previous_block(host, actual_block).is_err() {
+            log!(
+                host,
+                Level::Debug,
+                "An error occured when trying to remove a block from previous state"
+            )
+        }
+    }
+}
