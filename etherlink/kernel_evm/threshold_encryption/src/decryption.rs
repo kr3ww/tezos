@@ -100,8 +100,8 @@ fn decrypt_key(
         return Err(DecryptionError::CiphertextInvalid);
     }
 
-    meter.try_allocate_ticks(G1_POINT_CHECK_TICKS * decryption_shares.len() as u64)?;
-    meter.consume_gas(G1_POINT_CHECK_GAS * decryption_shares.len() as u64);
+    let num_shares = decryption_shares.len() as u64;
+    meter.try_allocate_ticks(G1_POINT_CHECK_TICKS * num_shares)?;
     log!(host, Debug, "Decrypt key: checking that decryption shares belong to G1");
 
     let num_poly_terms = committee.decryption_threshold as u64;
@@ -116,6 +116,7 @@ fn decrypt_key(
             // or bundler provided invalid key hash and we run out of combinations.
             // Bundler has to pay anyways.
             None => {
+                meter.consume_gas(G1_POINT_CHECK_GAS * num_shares);
                 return Err(DecryptionError::OutOfCombinations);
             }
             Some((i, subset)) => {

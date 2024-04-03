@@ -42,15 +42,18 @@ pub fn load_decryption_shares(
     bundle_hash: &H256,
 ) -> Result<Option<TpkeDecryptionShares>, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
-        const HASH: &str = include_str!("../tests/mock_data/decryption_shares_bundle_hash");
-        let hash = hex::decode(HASH).unwrap();
-        if hash != bundle_hash.0.to_vec() {
-            log!(host, Info, "[Benchmarking] Mocked decryption shares undefined for bundle {}", HASH);
-            return Ok(None)
+        let hash_2 = hex::decode(include_str!("../tests/mock_data/bundle_hash_2")).unwrap();
+        if hash_2 == bundle_hash.0.to_vec() {
+            log!(host, Info, "[Benchmarking] Using mocked decryption shares for bundle {}", bundle_hash);
+            return Ok(Some(rlp::decode(hex::decode(include_str!("../tests/mock_data/decryption_shares_2")).unwrap().as_slice()).unwrap()))
         }
-        const SHARES: &str = include_str!("../tests/mock_data/decryption_shares");
-        log!(host, Info, "[Benchmarking] Using mocked decryption shares for bundle {}", HASH);
-        return Ok(Some(rlp::decode(hex::decode(SHARES).unwrap().as_slice()).unwrap()));
+        let hash_3 = hex::decode(include_str!("../tests/mock_data/bundle_hash_3")).unwrap();
+        if hash_3 == bundle_hash.0.to_vec() {
+            log!(host, Info, "[Benchmarking] Using mocked decryption shares for bundle {}", bundle_hash);
+            return Ok(Some(rlp::decode(hex::decode(include_str!("../tests/mock_data/decryption_shares_3")).unwrap().as_slice()).unwrap()))
+        }
+        log!(host, Info, "[Benchmarking] No decryption shares loaded for bundle {}", bundle_hash);
+        return Ok(None)
     }
 
     let path = concat(&DECRYPTION_SHARES_PATH, &path_from_h256(bundle_hash)?)?;
@@ -77,15 +80,13 @@ pub fn load_pre_combined_key(
     bundle_hash: &H256,
 ) -> Result<Option<Vec<u8>>, TpkeFatalError> {
     if cfg!(feature = "benchmark") {
-        const HASH: &str = include_str!("../tests/mock_data/pre_combined_key_bundle_hash");
-        let hash = hex::decode(HASH).unwrap();
-        if hash != bundle_hash.0.to_vec() {
-            log!(host, Info, "[Benchmarking] Mocked pre-combined key undefined for bundle {}", HASH);
-            return Ok(None)
+        let hash_0 = hex::decode(include_str!("../tests/mock_data/bundle_hash_0")).unwrap();
+        if hash_0 == bundle_hash.0.to_vec() {
+            log!(host, Info, "[Benchmarking] Using mocked pre-combined key for bundle {}", bundle_hash);
+            return Ok(Some(hex::decode(include_str!("../tests/mock_data/pre_combined_key_0")).unwrap()))
         }
-        const PCK: &str = include_str!("../tests/mock_data/pre_combined_key");
-        log!(host, Info, "[Benchmarking] Using mocked pre-combined key for bundle {}", HASH);
-        return Ok(Some(hex::decode(PCK).unwrap()));
+        log!(host, Info, "[Benchmarking] Mocked pre-combined key undefined for bundle {}", bundle_hash);
+        return Ok(None)
     }
 
     let path = concat(&PRE_COMBINED_KEYS_PATH, &path_from_h256(bundle_hash)?)?;
