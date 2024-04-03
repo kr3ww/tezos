@@ -29,13 +29,14 @@ use evm_execution::account_storage::{self, EthereumAccount};
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
 use evm_execution::precompiles;
 use evm_execution::precompiles::PrecompileBTreeMap;
+use evm_execution::storage::previous_state::remove_previous_block_no_fail;
 use primitive_types::{H160, H256, U256};
 use std::collections::BTreeMap;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockFees;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup::outbox::OutboxQueue;
-use tezos_smart_rollup_host::path::Path;
+use tezos_smart_rollup_host::path::{OwnedPath, Path};
 use tezos_smart_rollup_host::runtime::Runtime;
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
 
@@ -334,6 +335,7 @@ fn promote_block<Host: Runtime>(
     if block_in_progress {
         storage::delete_block_in_progress(safe_host)?;
     }
+    remove_previous_block_no_fail(safe_host, number);
     safe_host.promote()?;
     drop_blueprint(safe_host.host, number)?;
 
@@ -352,6 +354,86 @@ fn promote_block<Host: Runtime>(
         written
     );
 
+    Ok(())
+}
+
+pub fn interpret_affected_for_account<Host: Runtime, InternalHost>(
+    account: &EthereumAccount,
+    safe_host: &mut SafeStorage<&mut Host, &mut InternalHost>,
+    previous_path: OwnedPath,
+    affected: &Affected,
+) -> Result<(), account_storage::AccountStorageError> {
+    if affected.balance {
+        let balance = account.balance(safe_host.host)?;
+        let mut new_value_bytes: [u8; 32] = [0; 32];
+        balance.to_little_endian(&mut new_value_bytes);
+        account.stock_balance(safe_host, &previous_path, Some(&new_value_bytes))?
+    }
+    if affected.code {
+        let code = account.code(safe_host.host)?;
+        account.stock_code(safe_host, &previous_path, Some(&code))?
+    }
+    for index in affected.storage.iter() {
+        let slot_storage = account.get_storage(safe_host.host, index)?;
+        account.stock_storage(
+            safe_host,
+            &previous_path,
+            index,
+            Some(&slot_storage.to_fixed_bytes()),
+        )?;
+    }
+    if affected.nonce {
+        let nonce = account.nonce(safe_host.host)?;
+        account.stock_nonce(safe_host, &previous_path, Some(&nonce.to_le_bytes()))?
+    }
+    Ok(())
+}
+
+fn store_previous_attribute<Host: Runtime, InternalHost>(
+    safe_host: &mut SafeStorage<&mut Host, &mut InternalHost>,
+    block_number: U256,
+    eth_account: &Option<EthereumAccount>,
+    address: &H160,
+    affected: &Affected,
+) -> Result<(), account_storage::AccountStorageError> {
+    let previous_path =
+        evm_execution::storage::previous_state::previous_state_block_address_path(
+            block_number,
+            *address,
+        )
+        .unwrap();
+    match eth_account {
+        None => EthereumAccount::save_default_attr(safe_host, previous_path, affected),
+        Some(account) => interpret_affected_for_account::<Host, InternalHost>(
+            account,
+            safe_host,
+            previous_path,
+            affected,
+        ),
+    }
+}
+
+fn save_current_diff<Host: Runtime, Internal>(
+    safe_host: &mut SafeStorage<&mut Host, &mut Internal>,
+    diff: BTreeMap<H160, Affected>,
+    block_number: U256,
+) -> Result<(), evm_execution::EthereumError> {
+    log!(safe_host, Info, "START TO SEARCH FOR DIFF");
+
+    for (address, affected) in diff.iter() {
+        let account =
+            evm_execution::account_storage::EthereumAccount::from_address(address)
+                .unwrap();
+        let eth_account = account.exists(safe_host.host)?;
+        store_previous_attribute(
+            safe_host,
+            block_number,
+            &eth_account,
+            address,
+            affected,
+        )?;
+    }
+    log!(safe_host, Info, "FINISHED TO SEARCH FOR DIFF");
     Ok(())
 }
 
@@ -423,12 +505,15 @@ pub fn produce<Host: Runtime>(
                 sequencer_pool_address,
                 &mut diff,
             ) {
-                Ok(ComputationResult::Finished) => promote_block(
-                    &mut safe_host,
-                    &outbox_queue,
-                    true,
-                    processed_blueprint,
-                )?,
+                Ok(ComputationResult::Finished) => {
+                    save_current_diff(&mut safe_host, diff, processed_blueprint)?;
+                    promote_block(
+                        &mut safe_host,
+                        &outbox_queue,
+                        true,
+                        processed_blueprint,
+                    )?
+                }
                 Ok(ComputationResult::RebootNeeded) => {
                     // The computation still needs to reboot, we do nothing.
                     return Ok(ComputationResult::RebootNeeded);
@@ -509,6 +594,7 @@ pub fn produce<Host: Runtime>(
             &mut diff,
         ) {
             Ok(ComputationResult::Finished) => {
+                save_current_diff(&mut safe_host, diff, processed_blueprint)?;
                 promote_block(&mut safe_host, &outbox_queue, false, processed_blueprint)?
             }
             Ok(ComputationResult::RebootNeeded) => {

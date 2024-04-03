@@ -222,7 +222,7 @@ pub fn account_path(address: &H160) -> Result<OwnedPath, DurableStorageError> {
 }
 
 impl EthereumAccount {
-    pub fn from_address(address: &H160) -> Result<Self, DurableStorageError> {
+    pub fn from_address(address: &H160) -> Result<Self, AccountStorageError> {
         let path = concat(&EVM_ACCOUNTS_PATH, &account_path(address)?)?;
         Ok(path.into())
     }
@@ -521,6 +521,63 @@ impl EthereumAccount {
         }
 
         Ok(())
+    }
+
+    fn move_to_remember(
+        &self,
+        host: &mut impl Runtime,
+        ps: &OwnedPath,
+        attr: &OwnedPath,
+        value: &[u8],
+    ) -> Result<(), AccountStorageError> {
+        let previous_state_path = concat(ps, attr)?;
+        host.store_write_all(&previous_state_path, value)?;
+        Ok(())
+    }
+
+    pub fn stock_nonce(
+        &self,
+        host: &mut impl Runtime,
+        ps: &OwnedPath,
+        value: Option<&[u8]>,
+    ) -> Result<(), AccountStorageError> {
+        self.move_to_remember(host, ps, &NONCE_PATH.into(), value.unwrap_or(&[0; 8]))
+    }
+
+    pub fn stock_balance(
+        &self,
+        host: &mut impl Runtime,
+        ps: &OwnedPath,
+        value: Option<&[u8]>,
+    ) -> Result<(), AccountStorageError> {
+        self.move_to_remember(
+            host,
+            ps,
+            &BALANCE_PATH.into(),
+            value.unwrap_or(&[0; WORD_SIZE]),
+        )
+    }
+
+    pub fn stock_code(
+        &self,
+        host: &mut impl Runtime,
+        ps: &OwnedPath,
+        value: Option<&[u8]>,
+    ) -> Result<(), AccountStorageError> {
+        self.move_to_remember(host, ps, &CODE_PATH.into(), value.unwrap_or(&[]))
+    }
+
+    pub fn stock_storage(
+        &self,
+        host: &mut impl Runtime,
+        ps: &OwnedPath,
+        index: &H256,
+        value: Option<&[u8]>,
+    ) -> Result<(), AccountStorageError> {
+        let index_path = path_from_h256(index)?;
+        let path =
+            concat(&STORAGE_ROOT_PATH, &index_path).map_err(AccountStorageError::from)?;
+        self.move_to_remember(host, ps, &path, value.unwrap_or(&[0; WORD_SIZE]))
     }
 
     pub fn indexed(&self, host: &impl Runtime) -> Result<bool, DurableStorageError> {
