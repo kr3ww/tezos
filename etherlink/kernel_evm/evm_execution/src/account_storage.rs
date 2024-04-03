@@ -13,6 +13,7 @@ use sha3::{Digest, Keccak256};
 use tezos_smart_rollup_storage::storage::Storage;
 use thiserror::Error;
 
+use crate::access_record::Affected;
 use crate::DurableStorageError;
 
 /// The size of one 256 bit word. Size in bytes
@@ -534,6 +535,40 @@ impl EthereumAccount {
         let path = concat(&self.path, &INDEXED_PATH)?;
         host.store_write_all(&path, &[0_u8; 0])
             .map_err(DurableStorageError::from)
+    }
+
+    pub fn exists(
+        self,
+        host: &mut impl Runtime,
+    ) -> Result<Option<Self>, AccountStorageError> {
+        let node = host.store_has(&self.path)?;
+        match node {
+            Some(ValueType::Subtree) | Some(ValueType::ValueWithSubtree) => {
+                Ok(Some(self))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    pub fn save_default_attr(
+        host: &mut impl Runtime,
+        previous_path: OwnedPath,
+        affected: &Affected,
+    ) -> Result<(), AccountStorageError> {
+        let mut account = EthereumAccount::from(previous_path);
+        if affected.nonce {
+            account.set_nonce(host, 0)?;
+        }
+        if affected.balance {
+            account.set_balance(host, U256::zero())?;
+        }
+        if affected.code {
+            account.set_code(host, &[])?;
+        }
+        for index in affected.storage.iter() {
+            account.set_storage(host, index, &H256::zero())?;
+        }
+        Ok(())
     }
 }
 

@@ -210,6 +210,7 @@ pub fn blake2f_precompile<Host: Runtime>(
 #[cfg(test)]
 mod tests {
     use primitive_types::H160;
+    use std::collections::BTreeMap;
 
     use crate::precompiles::test_helpers::execute_precompiled;
 
@@ -218,8 +219,13 @@ mod tests {
         let input = [0; 0];
 
         // act
-        let result =
-            execute_precompiled(H160::from_low_u64_be(9), &input, None, Some(25000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(9),
+            &input,
+            None,
+            Some(25000),
+            &mut BTreeMap::new(),
+        );
 
         // assert
         // expected outcome is Err
@@ -236,8 +242,13 @@ mod tests {
             0000000000000000000000000000000000000000000000000300000000000000000000000000000002"
         ).unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(9), &input, None, Some(25000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(9),
+            &input,
+            None,
+            Some(25000),
+            &mut BTreeMap::new(),
+        );
 
         assert!(result.is_err());
     }
@@ -294,8 +305,13 @@ mod tests {
     fn test_blake2f_input_spec() {
         for test in BLAKE2F_TESTS.iter() {
             let input = hex::decode(test.input).unwrap();
-            let result =
-                execute_precompiled(H160::from_low_u64_be(9), &input, None, Some(25000));
+            let result = execute_precompiled(
+                H160::from_low_u64_be(9),
+                &input,
+                None,
+                Some(25000),
+                &mut BTreeMap::new(),
+            );
 
             assert!(result.is_ok());
             let outcome = result.unwrap();

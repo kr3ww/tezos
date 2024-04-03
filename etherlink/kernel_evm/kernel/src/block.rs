@@ -24,10 +24,13 @@ use crate::{block_in_progress, tick_model};
 use crate::{current_timestamp, upgrade};
 use anyhow::Context;
 use block_in_progress::BlockInProgress;
+use evm_execution::access_record::Affected;
+use evm_execution::account_storage::{self, EthereumAccount};
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
 use evm_execution::precompiles;
 use evm_execution::precompiles::PrecompileBTreeMap;
 use primitive_types::{H160, H256, U256};
+use std::collections::BTreeMap;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockFees;
 use tezos_evm_logging::{log, Level::*};
@@ -73,6 +76,7 @@ fn compute<Host: Runtime>(
     is_first_block_of_reboot: bool,
     ticketer: &Option<ContractKt1Hash>,
     sequencer_pool_address: Option<H160>,
+    diff: &mut BTreeMap<H160, Affected>,
 ) -> Result<ComputationResult, anyhow::Error> {
     log!(
         host,
@@ -128,6 +132,7 @@ fn compute<Host: Runtime>(
             retriable,
             ticketer,
             sequencer_pool_address,
+            diff,
         )? {
             ExecutionResult::Valid(ExecutionInfo {
                 receipt_info,
@@ -257,6 +262,7 @@ fn compute_bip<Host: KernelRuntime>(
     first_block_of_reboot: &mut bool,
     ticketer: &Option<ContractKt1Hash>,
     sequencer_pool_address: Option<H160>,
+    diff: &mut BTreeMap<H160, Affected>,
 ) -> anyhow::Result<ComputationResult> {
     let result = compute(
         host,
@@ -269,6 +275,7 @@ fn compute_bip<Host: KernelRuntime>(
         *first_block_of_reboot,
         ticketer,
         sequencer_pool_address,
+        diff,
     )?;
     match result {
         ComputationResult::RebootNeeded => {
@@ -396,6 +403,10 @@ pub fn produce<Host: Runtime>(
         None => (),
         Some(block_in_progress) => {
             let processed_blueprint = block_in_progress.number;
+
+            // Init mark data for the block
+            let mut diff: BTreeMap<H160, Affected> = BTreeMap::new();
+
             match compute_bip(
                 &mut safe_host,
                 &outbox_queue,
@@ -410,6 +421,7 @@ pub fn produce<Host: Runtime>(
                 &mut first_block_of_reboot,
                 &config.tezos_contracts.ticketer,
                 sequencer_pool_address,
+                &mut diff,
             ) {
                 Ok(ComputationResult::Finished) => promote_block(
                     &mut safe_host,
@@ -477,6 +489,9 @@ pub fn produce<Host: Runtime>(
 
         let processed_blueprint = current_block_number;
 
+        // Init mark data for the block
+        let mut diff: BTreeMap<H160, Affected> = BTreeMap::new();
+
         match compute_bip(
             &mut safe_host,
             &outbox_queue,
@@ -491,6 +506,7 @@ pub fn produce<Host: Runtime>(
             &mut first_block_of_reboot,
             &config.tezos_contracts.ticketer,
             sequencer_pool_address,
+            &mut diff,
         ) {
             Ok(ComputationResult::Finished) => {
                 promote_block(&mut safe_host, &outbox_queue, false, processed_blueprint)?
@@ -1336,6 +1352,7 @@ mod tests {
             true,
             &None,
             None,
+            &mut BTreeMap::new(),
         )
         .expect("Should safely ask for a reboot");
 

@@ -214,6 +214,7 @@ mod tick {
 mod tests {
     use evm::ExitReason;
     use primitive_types::H160;
+    use std::collections::BTreeMap;
 
     use crate::{
         handler::ExtendedExitReason, precompiles::test_helpers::execute_precompiled,
@@ -394,6 +395,7 @@ mod tests {
                 &input,
                 None,
                 Some(100_000_000),
+                &mut BTreeMap::new(),
             );
 
             assert!(result.is_ok());
@@ -405,8 +407,13 @@ mod tests {
 
     #[test]
     fn test_modexp_empty_input() {
-        let result =
-            execute_precompiled(H160::from_low_u64_be(5), &[], None, Some(100_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(5),
+            &[],
+            None,
+            Some(100_000),
+            &mut BTreeMap::new(),
+        );
 
         assert!(result.is_ok());
         let outcome = result.unwrap();
@@ -429,6 +436,7 @@ mod tests {
             &input_overflow,
             None,
             Some(100_000),
+            &mut BTreeMap::new(),
         );
 
         assert!(result.is_ok());

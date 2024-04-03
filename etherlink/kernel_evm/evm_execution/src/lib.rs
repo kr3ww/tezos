@@ -7,8 +7,10 @@
 //!
 //! We need to read and write Ethereum specific values such
 //! as addresses and values.
+use access_record::Affected;
 use account_storage::{AccountStorageError, EthereumAccountStorage};
 use alloc::borrow::Cow;
+use alloc::collections::btree_map::BTreeMap;
 use alloc::collections::TryReserveError;
 use evm::executor::stack::PrecompileFailure;
 use evm::ExitReason;
@@ -19,9 +21,8 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_storage::StorageError;
 use thiserror::Error;
 
-mod access_record;
-
 pub mod abi;
+pub mod access_record;
 pub mod account_storage;
 pub mod handler;
 pub mod precompiles;
@@ -153,6 +154,7 @@ pub fn run_transaction<'a, Host>(
     allocated_ticks: u64,
     retriable: bool,
     enable_warm_cold_access: bool,
+    diff: &mut BTreeMap<H160, Affected>,
 ) -> Result<Option<handler::ExecutionOutcome>, EthereumError>
 where
     Host: Runtime,
@@ -183,10 +185,11 @@ where
         || handler.pre_pay_transactions(caller, gas_limit, effective_gas_price)?
     {
         let result = if let Some(address) = address {
-            handler.call_contract(caller, address, value, call_data, gas_limit, false)
+            handler
+                .call_contract(caller, address, value, call_data, gas_limit, false, diff)
         } else {
             // This is a create-contract transaction
-            handler.create_contract(caller, value, call_data, gas_limit)
+            handler.create_contract(caller, value, call_data, gas_limit, diff)
         };
 
         match result {
@@ -420,6 +423,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -487,6 +491,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -548,6 +553,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -606,6 +612,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let new_address =
@@ -642,6 +649,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
         assert!(result2.is_ok(), "execution should have succeeded");
         let result = result2.unwrap();
@@ -672,6 +680,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
         assert!(result3.is_ok(), "execution should have succeeded");
         let result = result3.unwrap();
@@ -701,6 +710,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
         assert!(result2.is_ok(), "execution should have succeeded");
         let result = result2.unwrap();
@@ -757,6 +767,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         assert!(result.is_ok());
@@ -809,6 +820,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -864,6 +876,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_gas = 21000; // base cost
@@ -1012,6 +1025,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1077,6 +1091,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1141,6 +1156,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         // Assert
@@ -1200,6 +1216,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -1260,6 +1277,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1322,6 +1340,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         // Assert
@@ -1436,6 +1455,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         // Assert
@@ -1516,6 +1536,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1611,6 +1632,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1728,6 +1750,7 @@ mod test {
             1_000_000_000,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let log_record1 = Log {
@@ -1842,6 +1865,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let log_record1 = Log {
@@ -1945,6 +1969,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
         let expected_gas = 21000 // base cost
         + 5124; // execution gas cost (taken at face value from tests)
@@ -2065,6 +2090,7 @@ mod test {
             10_000_000_000,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -2159,6 +2185,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_gas = 21000 // base cost
@@ -2237,6 +2264,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_gas = 21000 // base cost
@@ -2316,6 +2344,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let expected_result = Err(EthereumError::EthereumAccountError(
@@ -2367,6 +2396,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let result = unwrap_outcome!(result);
@@ -2424,6 +2454,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -2490,6 +2521,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         // Assert
@@ -2553,6 +2585,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         // Assert
@@ -2611,6 +2644,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         )
     }
 
@@ -2717,6 +2751,7 @@ mod test {
             10_000_000_000,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -2799,6 +2834,7 @@ mod test {
             10_000_000_000,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let result_init = unwrap_outcome!(&result_init, true);
@@ -2908,6 +2944,7 @@ mod test {
             10_000_000_000,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let result_init = unwrap_outcome!(&result_init, true);
@@ -2988,6 +3025,7 @@ mod test {
             10_000_000_000,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -3035,6 +3073,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let result = unwrap_outcome!(result);
@@ -3091,6 +3130,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let path = account_path(&caller).unwrap();
@@ -3180,6 +3220,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         // Get info on contract that should not be created
@@ -3278,6 +3319,7 @@ mod test {
             10_000,
             retriable,
             false,
+            &mut BTreeMap::new(),
         );
 
         (host, result, account, initial_balance, initial_caller_nonce)
@@ -3408,6 +3450,7 @@ mod test {
             u64::MAX,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         unwrap_outcome!(result, true);
@@ -3493,6 +3536,7 @@ mod test {
             u64::MAX,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         unwrap_outcome!(result, false);
@@ -3531,6 +3575,7 @@ mod test {
             u64::MAX,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         let internal_address_nonce =
@@ -3611,6 +3656,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS * 100,
             false,
             false,
+            &mut BTreeMap::new(),
         )
         .unwrap()
         .unwrap();
@@ -3701,6 +3747,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         )
         .unwrap()
         .unwrap();
@@ -3761,6 +3808,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
 
         // The origin address is empty but when you start a transaction the nonce is bump

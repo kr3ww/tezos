@@ -3,12 +3,12 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::access_record::AccessRecord;
+use crate::access_record::{AccessRecord, Affected};
 use evm::executor::stack::Log;
 use evm::gasometer::Gasometer;
 use evm::Config;
 use primitive_types::H160;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use tezos_ethereum::withdrawal::Withdrawal;
 
 /// Data related to the current transaction layer
@@ -31,7 +31,7 @@ pub struct TransactionLayerData<'config> {
     pub withdrawals: Vec<Withdrawal>,
     /// Keep track of accessed adresses and storages indices.
     /// See EIP-2929 and YP section 6.1
-    pub accessed_storage_keys: AccessRecord,
+    pub accessed_storage_keys: AccessRecord<BTreeMap<H160, Affected>>,
 }
 
 impl<'config> TransactionLayerData<'config> {
@@ -44,7 +44,7 @@ impl<'config> TransactionLayerData<'config> {
         is_static: bool,
         gas_limit: Option<u64>,
         config: &'config Config,
-        accessed_storage_keys: AccessRecord,
+        accessed_storage_keys: AccessRecord<BTreeMap<H160, Affected>>,
     ) -> Self {
         TransactionLayerData {
             gasometer: gas_limit.map(|gl| Gasometer::new(gl, config)),

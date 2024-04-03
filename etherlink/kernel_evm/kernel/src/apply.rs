@@ -7,6 +7,8 @@
 
 use alloc::borrow::Cow;
 use evm::{ExitError, ExitReason, ExitSucceed};
+use evm_execution::access_record::Affected;
+use evm_execution::access_record::Diff;
 use evm_execution::account_storage::{
     account_path, EthereumAccount, EthereumAccountStorage,
 };
@@ -14,6 +16,7 @@ use evm_execution::handler::{ExecutionOutcome, ExtendedExitReason};
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::run_transaction;
 use primitive_types::{H160, U256};
+use std::collections::BTreeMap;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::{TransactionHash, TransactionType};
@@ -323,6 +326,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     allocated_ticks: u64,
     retriable: bool,
     is_delayed: bool,
+    diff: &mut BTreeMap<H160, Affected>,
 ) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
@@ -360,6 +364,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         allocated_ticks,
         retriable,
         false,
+        diff,
     ) {
         Ok(outcome) => outcome,
         Err(err) => {
@@ -409,14 +414,16 @@ fn apply_deposit<Host: Runtime>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
     deposit: &Deposit,
+    diff: &mut impl Diff,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
     let Deposit { amount, receiver } = deposit;
 
     let mut do_deposit = |()| -> Option<()> {
-        let mut to_account = evm_account_storage
+        let to_account = evm_account_storage
             .get_or_create(host, &account_path(receiver).ok()?)
-            .ok()?;
-        to_account.balance_add(host, *amount).ok()
+            .ok();
+        diff.mark_balance(*receiver);
+        to_account?.balance_add(host, *amount).ok()
     };
 
     let is_success = do_deposit(()).is_some();
@@ -610,6 +617,7 @@ pub fn apply_transaction<Host: Runtime>(
     retriable: bool,
     ticketer: &Option<ContractKt1Hash>,
     sequencer_pool_address: Option<H160>,
+    diff: &mut BTreeMap<H160, Affected>,
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
     let apply_result = match &transaction.content {
         TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(
@@ -621,6 +629,7 @@ pub fn apply_transaction<Host: Runtime>(
             allocated_ticks,
             retriable,
             false,
+            diff,
         )?,
         TransactionContent::EthereumDelayed(tx) => apply_ethereum_transaction_common(
             host,
@@ -631,10 +640,11 @@ pub fn apply_transaction<Host: Runtime>(
             allocated_ticks,
             retriable,
             true,
+            diff,
         )?,
         TransactionContent::Deposit(deposit) => {
             log!(host, Benchmarking, "Transaction type: DEPOSIT");
-            apply_deposit(host, evm_account_storage, deposit)?
+            apply_deposit(host, evm_account_storage, deposit, diff)?
         }
     };
 

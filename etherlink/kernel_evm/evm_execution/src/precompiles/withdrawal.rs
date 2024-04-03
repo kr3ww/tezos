@@ -122,7 +122,7 @@ mod tests {
     };
     use evm::{ExitReason, ExitRevert, ExitSucceed, Transfer};
     use primitive_types::{H160, U256};
-    use std::str::FromStr;
+    use std::{collections::BTreeMap, str::FromStr};
     use tezos_ethereum::withdrawal::Withdrawal;
     use tezos_smart_rollup_encoding::contract::Contract;
 
@@ -154,7 +154,13 @@ mod tests {
             value,
         });
 
-        let result = execute_precompiled(target, input, transfer, Some(25000));
+        let result = execute_precompiled(
+            target,
+            input,
+            transfer,
+            Some(25000),
+            &mut BTreeMap::new(),
+        );
 
         let expected_output = vec![];
         let expected_target =
@@ -209,7 +215,13 @@ mod tests {
             value,
         });
 
-        let result = execute_precompiled(target, input, transfer, Some(25000));
+        let result = execute_precompiled(
+            target,
+            input,
+            transfer,
+            Some(25000),
+            &mut BTreeMap::new(),
+        );
 
         let expected_output = vec![];
 
@@ -255,7 +267,13 @@ mod tests {
 
         let transfer: Option<Transfer> = None;
 
-        let result = execute_precompiled(target, input, transfer, Some(25000));
+        let result = execute_precompiled(
+            target,
+            input,
+            transfer,
+            Some(25000),
+            &mut BTreeMap::new(),
+        );
 
         let expected_gas = 21000 // base cost, no additional cost for withdrawal
     + 1032 // transaction data cost (90 zero bytes + 42 non zero bytes)
@@ -295,7 +313,13 @@ mod tests {
             estimated_ticks_used: 880_000,
         };
 
-        let result = execute_precompiled(target, input, transfer, Some(25000));
+        let result = execute_precompiled(
+            target,
+            input,
+            transfer,
+            Some(25000),
+            &mut BTreeMap::new(),
+        );
 
         assert_eq!(Ok(expected), result);
     }

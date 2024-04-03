@@ -17,7 +17,7 @@ use tezos_ethereum::block::{BlockConstants, BlockFees};
 use hex_literal::hex;
 use primitive_types::{H160, H256, U256};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
@@ -225,6 +225,7 @@ fn execute_transaction(
         gas_limit.unwrap(),
         env.tx.value
     );
+
     run_transaction(
         host,
         &block_constants,
@@ -241,6 +242,7 @@ fn execute_transaction(
         u64::MAX, // don't account for ticks during the test
         false,
         true,
+        &mut BTreeMap::new(),
     )
 }
 

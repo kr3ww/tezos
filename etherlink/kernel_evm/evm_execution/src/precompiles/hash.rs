@@ -94,6 +94,7 @@ pub fn ripemd160_precompile<Host: Runtime>(
 mod tests {
     use evm::{ExitReason, ExitSucceed};
     use primitive_types::H160;
+    use std::collections::BTreeMap;
 
     use crate::{
         handler::ExecutionOutcome, precompiles::test_helpers::execute_precompiled,
@@ -104,7 +105,8 @@ mod tests {
         // act
         let input: &[u8] = &[0xFF];
         let address = H160::from_low_u64_be(2u64);
-        let result = execute_precompiled(address, input, None, Some(22000));
+        let result =
+            execute_precompiled(address, input, None, Some(22000), &mut BTreeMap::new());
 
         // assert
         let expected_hash = hex::decode(
@@ -135,7 +137,8 @@ mod tests {
         // act
         let input: &[u8] = &[0xFF];
         let address = H160::from_low_u64_be(3u64);
-        let result = execute_precompiled(address, input, None, Some(22000));
+        let result =
+            execute_precompiled(address, input, None, Some(22000), &mut BTreeMap::new());
 
         // assert
         let expected_hash = hex::decode(

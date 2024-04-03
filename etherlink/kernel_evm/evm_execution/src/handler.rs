@@ -8,7 +8,7 @@
 //! The interface between SputnikVM and the kernel. This includes interface
 //! to storage, account balances, block constants, _and transaction state_.
 
-use crate::access_record::AccessRecord;
+use crate::access_record::{AccessRecord, Affected, Diff};
 use crate::account_storage::{
     account_path, AccountStorageError, EthereumAccount, EthereumAccountStorage,
     CODE_HASH_DEFAULT,
@@ -21,6 +21,7 @@ use crate::utilities::create_address_legacy;
 use crate::EthereumError;
 use crate::PrecompileSet;
 use alloc::borrow::Cow;
+use alloc::collections::btree_map::BTreeMap;
 use alloc::rc::Rc;
 use core::convert::Infallible;
 use evm::executor::stack::Log;
@@ -255,7 +256,7 @@ pub struct EvmHandler<'a, Host: Runtime> {
     config: &'a Config,
     /// The contexts associated with transaction(s) currently in
     /// progress
-    transaction_data: Vec<TransactionLayerData<'a>>,
+    pub transaction_data: Vec<TransactionLayerData<'a>>,
     /// Estimated number of ticks remaining for the current run
     pub ticks_allocated: u64,
     /// Estimated ticks spent for the execution of the current transaction,
@@ -409,6 +410,58 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             }
             None => Err(ExitError::Other(Cow::from(
                 "Invalid transaction data stack for mark_storage_as_hot",
+            ))),
+        }
+    }
+
+    fn mark_nonce_diff(&mut self, address: H160) -> Result<(), EthereumError> {
+        match self.transaction_data.last_mut() {
+            Some(layer) => {
+                layer.accessed_storage_keys.mark_nonce(address);
+                Ok(())
+            }
+            None => Err(EthereumError::WrappedError(Cow::from(
+                "Invalid transaction data stack for mark_nonce_diff",
+            ))),
+        }
+    }
+
+    fn mark_code_diff(&mut self, address: H160) -> Result<(), EthereumError> {
+        match self.transaction_data.last_mut() {
+            Some(layer) => {
+                layer.accessed_storage_keys.mark_code(address);
+                Ok(())
+            }
+            None => Err(EthereumError::WrappedError(Cow::from(
+                "Invalid transaction data stack for mark_code_diff",
+            ))),
+        }
+    }
+
+    fn mark_balance_diff(&mut self, address: H160) -> Result<(), EthereumError> {
+        match self.transaction_data.last_mut() {
+            Some(layer) => {
+                layer.accessed_storage_keys.mark_balance(address);
+                Ok(())
+            }
+            None => Err(EthereumError::WrappedError(Cow::from(
+                "Invalid transaction data stack for mark_balance_diff",
+            ))),
+        }
+    }
+
+    fn mark_storage_diff(
+        &mut self,
+        address: H160,
+        slot: H256,
+    ) -> Result<(), EthereumError> {
+        match self.transaction_data.last_mut() {
+            Some(layer) => {
+                layer.accessed_storage_keys.mark_storage(address, slot);
+                Ok(())
+            }
+            None => Err(EthereumError::WrappedError(Cow::from(
+                "Invalid transaction data stack for mark_storage_diff",
             ))),
         }
     }
@@ -696,6 +749,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 to_account
                     .balance_add(self.host, value)
                     .map_err(EthereumError::from)?;
+
+                // Mark that the balance of from and to has changed
+                self.mark_balance_diff(from)?;
+                self.mark_balance_diff(to)?;
                 Ok(TransferExitReason::Returned)
             } else {
                 log!(
@@ -792,6 +849,9 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 }
 
                 self.set_contract_code(address, code_out)?;
+
+                self.mark_nonce_diff(address)?;
+                self.mark_code_diff(address)?;
 
                 Ok((sub_context_result, Some(address), vec![]))
             }
@@ -932,7 +992,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             Precondition::PassPrecondition => {
                 match self.execute_transfer(caller, address, value) {
                     Ok(TransferExitReason::Returned) => {
-                        match self.increment_nonce(address) {
+                        match self.increment_nonce(address, false) {
                             Ok(()) => {
                                 self.clear_storage(address)?;
                                 self.execute(&mut runtime)
@@ -1032,6 +1092,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     }
 
     /// Perform a contract call transaction
+    #[allow(clippy::too_many_arguments)]
     pub fn call_contract(
         &mut self,
         caller: H160,
@@ -1040,9 +1101,13 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         input: Vec<u8>,
         gas_limit: Option<u64>,
         is_static: bool,
+        diff: &mut BTreeMap<H160, Affected>,
     ) -> Result<ExecutionOutcome, EthereumError> {
-        self.increment_nonce(caller)?;
+        self.increment_nonce(caller, true)?;
         self.begin_initial_transaction(is_static, gas_limit)?;
+
+        // The nonce must be marked between a begin and end transaction
+        self.mark_nonce_diff(caller)?;
 
         if self.mark_address_as_hot(caller).is_err() {
             return Err(EthereumError::InconsistentState(Cow::from(
@@ -1057,11 +1122,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         }
 
         if let Err(err) = self.record_base_gas_cost(false, &input) {
-            return self.end_initial_transaction(Ok((
-                ExitReason::Error(err),
-                None,
-                vec![],
-            )));
+            return self.end_initial_transaction(
+                Ok((ExitReason::Error(err), None, vec![])),
+                diff,
+            );
         }
 
         let result = self.execute_call(
@@ -1075,22 +1139,27 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             TransactionContext::new(caller, callee, value.unwrap_or_default()),
         );
 
-        self.end_initial_transaction(result)
+        self.end_initial_transaction(result, diff)
     }
 
     /// Perform a create-contract transaction
+    #[allow(clippy::too_many_arguments)]
     pub fn create_contract(
         &mut self,
         caller: H160,
         value: Option<U256>,
         input: Vec<u8>,
         gas_limit: Option<u64>,
+        diff: &mut BTreeMap<H160, Affected>,
     ) -> Result<ExecutionOutcome, EthereumError> {
         let default_create_scheme = CreateScheme::Legacy { caller };
         let address = self.create_address(default_create_scheme)?;
-        self.increment_nonce(caller)?;
+        self.increment_nonce(caller, true)?;
 
         self.begin_initial_transaction(false, gas_limit)?;
+
+        // The nonce must be marked between a begin and end transaction
+        self.mark_nonce_diff(address)?;
 
         if self.mark_address_as_hot(caller).is_err() {
             return Err(EthereumError::InconsistentState(Cow::from(
@@ -1099,11 +1168,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         }
 
         if let Err(err) = self.record_base_gas_cost(true, &input) {
-            return self.end_initial_transaction(Ok((
-                ExitReason::Error(err),
-                None,
-                vec![],
-            )));
+            return self.end_initial_transaction(
+                Ok((ExitReason::Error(err), None, vec![])),
+                diff,
+            );
         }
 
         if self.mark_address_as_hot(address).is_err() {
@@ -1115,7 +1183,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         let result =
             self.execute_create(caller, value.unwrap_or_default(), input, address);
 
-        self.end_initial_transaction(result)
+        self.end_initial_transaction(result, diff)
     }
 
     fn get_or_create_account(
@@ -1169,14 +1237,22 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         }
     }
 
-    pub fn increment_nonce(&mut self, address: H160) -> Result<(), EthereumError> {
+    pub fn increment_nonce(
+        &mut self,
+        address: H160,
+        initial: bool,
+    ) -> Result<(), EthereumError> {
         match account_path(&address) {
             Ok(path) => {
                 let mut account =
                     self.evm_account_storage.get_or_create(self.host, &path)?;
                 account
                     .increment_nonce(self.host)
-                    .map_err(EthereumError::from)
+                    .map_err(EthereumError::from)?;
+                if !initial {
+                    self.mark_nonce_diff(address)?;
+                }
+                Ok(())
             }
             Err(err) => {
                 log!(
@@ -1305,6 +1381,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         new_address: Option<H160>,
         result: Vec<u8>,
         reason: ExitReason,
+        diff: &mut BTreeMap<H160, Affected>,
     ) -> Result<ExecutionOutcome, EthereumError> {
         let number_of_tx_layer = self.evm_account_storage.stack_depth();
         log!(self.host, Debug, "Committing initial transaction");
@@ -1334,6 +1411,11 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         let gas_used = self.gas_used();
 
         if let Some(last_layer) = self.transaction_data.pop() {
+            let map = last_layer.accessed_storage_keys.get_diff();
+            log!(self.host, Info, "Diff handler : {:?}", map);
+
+            diff.union(map);
+
             for address in last_layer.deleted_contracts.iter() {
                 if self.delete_contract(*address).is_err() {
                     log!(
@@ -1426,6 +1508,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     fn end_initial_transaction(
         &mut self,
         execution_result: Result<CreateOutcome, EthereumError>,
+        diff: &mut BTreeMap<H160, Affected>,
     ) -> Result<ExecutionOutcome, EthereumError> {
         match execution_result {
             Ok((ExitReason::Succeed(r), new_address, result)) => {
@@ -1440,6 +1523,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     new_address,
                     result,
                     ExitReason::Succeed(r),
+                    diff,
                 )
             }
             Ok((ExitReason::Revert(ExitRevert::Reverted), _, result)) => self
@@ -1998,7 +2082,12 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
         })?;
         account
             .set_storage(self.host, &index, &value)
-            .map_err(|_| ExitError::Other(Cow::from("Could not set_storage in handler")))
+            .map_err(|_| {
+                ExitError::Other(Cow::from("Could not set_storage in handler"))
+            })?;
+        // If this the set storage fails this will be erased by the rollback
+        self.mark_storage_diff(address, index)
+            .map_err(|_| ExitError::Other(Cow::from("Could not mark storage in handler")))
     }
 
     fn log(
@@ -2041,6 +2130,9 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
                         "Could not execute transfer on contract delete",
                     ))
                 })?;
+            self.mark_code_diff(target).map_err(|_| {
+                ExitError::Other(Cow::from("Could not mark the diff of the code"))
+            })?;
             Ok(())
         } else {
             log!(self.host, Debug, "Contract already marked to delete");
@@ -2114,7 +2206,7 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
 
                 // The nonce of the caller is incremented before the internal tx
                 // Even if the internal transaction rollback the nonce will not
-                if let Err(err) = self.increment_nonce(caller) {
+                if let Err(err) = self.increment_nonce(caller, false) {
                     log!(
                         self.host,
                         Debug,
@@ -3656,7 +3748,7 @@ mod test {
         let code = hex::decode("732adc25665018aa1fe0e6bc666dac8fc2697ff9baff00").unwrap(); // transfer balance to 0x2adc25665018aa1fe0e6bc666dac8fc2697ff9ba and selfdestruct
 
         let result = handler
-            .create_contract(caller, Some(U256::one()), code, None)
+            .create_contract(caller, Some(U256::one()), code, None, &mut BTreeMap::new())
             .unwrap();
 
         let suicided_contract = result.new_address.unwrap();
@@ -3895,6 +3987,7 @@ mod test {
             vec![0xff],
             Some(100_000),
             false,
+            &mut BTreeMap::new(),
         );
 
         match result {
@@ -4113,8 +4206,15 @@ mod test {
         set_code(&mut handler, &address, code);
         set_balance(&mut handler, &caller, U256::from(99_u32));
 
-        let result =
-            handler.call_contract(caller, address, None, vec![], Some(1000000), false);
+        let result = handler.call_contract(
+            caller,
+            address,
+            None,
+            vec![],
+            Some(1000000),
+            false,
+            &mut BTreeMap::new(),
+        );
 
         // Top layers costs 21000 + 3 + 6 + 3 + 3 + 3 + 32000 = 53021 < 53839
         assert_eq!(
@@ -4278,6 +4378,7 @@ mod test {
                 vec![],
                 Some(1000000),
                 false,
+                &mut BTreeMap::new(),
             )
             .unwrap();
 

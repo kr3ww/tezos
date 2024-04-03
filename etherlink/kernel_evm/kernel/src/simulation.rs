@@ -22,6 +22,7 @@ use evm_execution::{account_storage, handler::ExecutionOutcome, precompiles};
 use evm_execution::{run_transaction, EthereumError};
 use primitive_types::{H160, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
+use std::collections::BTreeMap;
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::rlp_helpers::{
     append_option_u64_le, check_list, decode_field, decode_option, decode_option_u64_le,
@@ -275,6 +276,7 @@ impl Evaluation {
             allocated_ticks,
             false,
             false,
+            &mut BTreeMap::new(),
         ) {
             Ok(Some(outcome)) => {
                 let outcome =
@@ -389,6 +391,7 @@ impl TxValidation {
             allocated_ticks,
             false,
             false,
+            &mut BTreeMap::new(),
         ) {
             Ok(Some(ExecutionOutcome {
                 reason: ExtendedExitReason::OutOfTicks,
@@ -717,6 +720,7 @@ mod tests {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            &mut BTreeMap::new(),
         );
         assert!(outcome.is_ok(), "contract should have been created");
         let outcome = outcome.unwrap();

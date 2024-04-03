@@ -299,6 +299,7 @@ pub fn ecpairing_precompile<Host: Runtime>(
 mod tests {
     use crate::precompiles::test_helpers::execute_precompiled;
     use primitive_types::H160;
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_ecadd_precompile() {
@@ -317,8 +318,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(6), &input, None, Some(50_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(6),
+            &input,
+            None,
+            Some(50_000),
+            &mut BTreeMap::new(),
+        );
         assert!(result.is_ok());
         let outcome = result.unwrap();
         assert!(outcome.is_success);
@@ -340,8 +346,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(6), &input, None, Some(50_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(6),
+            &input,
+            None,
+            Some(50_000),
+            &mut BTreeMap::new(),
+        );
         assert!(result.is_ok());
         let outcome = result.unwrap();
         assert!(outcome.is_success);
@@ -356,8 +367,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(6), &input, None, Some(50_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(6),
+            &input,
+            None,
+            Some(50_000),
+            &mut BTreeMap::new(),
+        );
         assert!(result.is_ok());
         let outcome = result.unwrap();
         assert!(outcome.is_success);
@@ -373,8 +389,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(6), &input, None, Some(50_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(6),
+            &input,
+            None,
+            Some(50_000),
+            &mut BTreeMap::new(),
+        );
         // ERR_BN128_INVALID_POINT
         assert!(result.is_err());
     }
@@ -395,8 +416,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(7), &input, None, Some(40_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(7),
+            &input,
+            None,
+            Some(40_000),
+            &mut BTreeMap::new(),
+        );
         assert!(result.is_ok());
         let outcome = result.unwrap();
         assert!(outcome.is_success);
@@ -417,8 +443,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(7), &input, None, Some(40_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(7),
+            &input,
+            None,
+            Some(40_000),
+            &mut BTreeMap::new(),
+        );
         assert!(result.is_ok());
         let outcome = result.unwrap();
         assert!(outcome.is_success);
@@ -433,8 +464,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(7), &input, None, Some(40_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(7),
+            &input,
+            None,
+            Some(40_000),
+            &mut BTreeMap::new(),
+        );
         assert!(result.is_ok());
         let outcome = result.unwrap();
         assert!(outcome.is_success);
@@ -449,8 +485,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(7), &input, None, Some(40_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(7),
+            &input,
+            None,
+            Some(40_000),
+            &mut BTreeMap::new(),
+        );
         // ERR_BN128_INVALID_POINT
         assert!(result.is_err());
     }
@@ -478,8 +519,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(8), &input, None, Some(260_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(8),
+            &input,
+            None,
+            Some(260_000),
+            &mut BTreeMap::new(),
+        );
         println!("result {:?}", result);
         assert!(result.is_ok());
         let outcome = result.unwrap();
@@ -493,8 +539,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(8), &input, None, Some(260_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(8),
+            &input,
+            None,
+            Some(260_000),
+            &mut BTreeMap::new(),
+        );
         assert!(result.is_ok());
         let outcome = result.unwrap();
         assert!(outcome.is_success);
@@ -512,8 +563,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(8), &input, None, Some(260_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(8),
+            &input,
+            None,
+            Some(260_000),
+            &mut BTreeMap::new(),
+        );
         // ERR_BN128_INVALID_A
         assert!(result.is_err());
 
@@ -527,8 +583,13 @@ mod tests {
         )
         .unwrap();
 
-        let result =
-            execute_precompiled(H160::from_low_u64_be(8), &input, None, Some(260_000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(8),
+            &input,
+            None,
+            Some(260_000),
+            &mut BTreeMap::new(),
+        );
         // ERR_BN128_INVALID_LEN
         assert!(result.is_err());
     }

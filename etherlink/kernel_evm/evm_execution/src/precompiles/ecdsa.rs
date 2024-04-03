@@ -121,6 +121,7 @@ pub fn ecrecover_precompile<Host: Runtime>(
 #[cfg(test)]
 mod tests {
     use primitive_types::H160;
+    use std::collections::BTreeMap;
 
     use crate::precompiles::{
         ecdsa::erec_parse_inputs, test_helpers::execute_precompiled,
@@ -157,8 +158,13 @@ mod tests {
     fn test_ecrecover_invalid_empty() {
         // act
         let input: [u8; 0] = [0; 0];
-        let result =
-            execute_precompiled(H160::from_low_u64_be(1), &input, None, Some(25000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(1),
+            &input,
+            None,
+            Some(25000),
+            &mut BTreeMap::new(),
+        );
 
         // assert
         // expected outcome is OK and empty output
@@ -173,8 +179,13 @@ mod tests {
     fn test_ecrecover_invalid_zero() {
         // act
         let input: [u8; 128] = [0; 128];
-        let result =
-            execute_precompiled(H160::from_low_u64_be(1), &input, None, Some(25000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(1),
+            &input,
+            None,
+            Some(25000),
+            &mut BTreeMap::new(),
+        );
 
         // assert
         // expected outcome is OK but empty output
@@ -249,8 +260,13 @@ mod tests {
         expected_output.append(&mut expected_address);
 
         // act
-        let result =
-            execute_precompiled(H160::from_low_u64_be(1), &input, None, Some(35000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(1),
+            &input,
+            None,
+            Some(35000),
+            &mut BTreeMap::new(),
+        );
 
         // assert
         // expected outcome is OK and address over 32 bytes
@@ -275,6 +291,7 @@ mod tests {
             &corrupted_input,
             None,
             Some(35000),
+            &mut BTreeMap::new(),
         );
 
         assert!(result.is_ok());
@@ -293,6 +310,7 @@ mod tests {
             &input_overflow,
             None,
             Some(35000),
+            &mut BTreeMap::new(),
         );
 
         assert!(result.is_ok());
@@ -311,8 +329,13 @@ mod tests {
         expected_output.append(&mut expected_address);
 
         // act
-        let result =
-            execute_precompiled(H160::from_low_u64_be(1), &input, None, Some(35000));
+        let result = execute_precompiled(
+            H160::from_low_u64_be(1),
+            &input,
+            None,
+            Some(35000),
+            &mut BTreeMap::new(),
+        );
 
         // assert
         // expected outcome is OK and address over 32 bytes

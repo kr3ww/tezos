@@ -236,6 +236,7 @@ mod tick_model {
 
 #[cfg(test)]
 mod test_helpers {
+    use crate::access_record::Affected;
     use crate::account_storage::account_path;
     use crate::account_storage::init_account_storage as init_evm_account_storage;
     use crate::account_storage::EthereumAccountStorage;
@@ -245,6 +246,7 @@ mod test_helpers {
     use evm::Config;
     use evm::Transfer;
     use primitive_types::{H160, U256};
+    use std::collections::BTreeMap;
     use tezos_ethereum::block::BlockConstants;
     use tezos_ethereum::block::BlockFees;
     use tezos_smart_rollup_mock::MockHost;
@@ -278,6 +280,7 @@ mod test_helpers {
         input: &[u8],
         transfer: Option<Transfer>,
         gas_limit: Option<u64>,
+        diff: &mut BTreeMap<H160, Affected>,
     ) -> Result<ExecutionOutcome, EthereumError> {
         let caller = H160::from_low_u64_be(118u64);
         let mut mock_runtime = MockHost::default();
@@ -327,6 +330,7 @@ mod test_helpers {
             input.to_vec(),
             gas_limit,
             is_static,
+            diff,
         )
     }
 }
