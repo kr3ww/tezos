@@ -382,7 +382,7 @@ let make_driver ~file_format =
       match report state with
       | None -> ()
       | Some report ->
-          let write_output (ff : file_format) output =
+          let write_output ff output =
             match output with
             | Open (_, _, _, ppf) ->
                 writer_of ff ppf report t0 ;
@@ -417,7 +417,7 @@ let make_driver ~file_format =
       state.profiler_state <- stop profiler_state ;
       may_write state
 
-    let close_output (output : output) =
+    let close_output output =
       match output with
       | Open (_, fn, fp, _) ->
           close_out fp ;
@@ -438,22 +438,21 @@ let auto_write_to_txt_and_json_file = make_driver ~file_format:Txt_and_json
 
 let auto_write_to_file file_format = make_driver ~file_format
 
-let get_mode (mode : string) : Profiler.lod option =
+let get_mode mode =
   match mode with
   | "detailed" -> Some Profiler.Detailed
   | "verbose" -> Some Profiler.Verbose
   | "true" | "on" | "yes" | "terse" -> Some Profiler.Terse
   | _ -> None
 
-let get_file_format (file_format : string) : file_format option =
+let get_file_format file_format =
   match file_format with
   | "txt" -> Some Plain_text
   | "json" -> Some Json
   | "txt_and_json" -> Some Txt_and_json
   | _ -> None
 
-let parse_profiling_config (config_line : string) (default_dir : string) :
-    Profiler.lod option * file_format * int * string =
+let parse_profiling_config config_line default_dir =
   let default_file_format = Txt_and_json in
   let default_slot_size = 1000 in
   let empty_config =
@@ -474,7 +473,7 @@ let parse_profiling_config (config_line : string) (default_dir : string) :
                 | None -> (default_file_format, rest_of_mode)
                 | Some ff -> (ff, rest_of_ff))
           in
-          let res_slot_size, rest_of_slot_size =
+          let slot_size, rest_of_slot_size =
             match rest_of_ff with
             | [] -> (default_slot_size, [])
             | slot_size :: rest_of_slot_size -> (
@@ -488,4 +487,4 @@ let parse_profiling_config (config_line : string) (default_dir : string) :
             | "" :: [] -> default_dir
             | path -> String.concat "." path
           in
-          (Some mode, res_file_format, res_slot_size, path))
+          (Some mode, res_file_format, slot_size, path))
