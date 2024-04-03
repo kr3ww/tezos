@@ -23,6 +23,18 @@ val merge_data_lists :
   float ->
   Profiler.node_data list
 
+val pp_line :
+  int ->
+  Format.formatter ->
+  string ->
+  Profiler.time ->
+  Profiler.time ->
+  Profiler.node_data trace ->
+  Profiler.span ->
+  int ->
+  float ->
+  int
+
 (** Driver printing its report to a file whenever a toplevel section
     ends. *)
 val auto_write_to_txt_file : (string * Profiler.lod * int) Profiler.driver
