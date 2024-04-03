@@ -134,7 +134,7 @@ module Event = struct
     declare_3
       ~section
       ~name:"starting_node"
-      ~msg:"starting the Octez node {version} ({git_info})"
+      ~msg:"starting the Octez node {version} ({git_info}) on chain {chain}"
       ~level:Notice
       ("chain", Distributed_db_version.Name.encoding)
       ~pp2:Tezos_version.Version.pp_simple
@@ -687,6 +687,7 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
   let* () = Config_validation.check ?ignore_testchain_warning config in
   let* identity = init_identity_file config in
   Updater.init (Data_version.protocol_dir config.data_dir) ;
+
   let*! () =
     Event.(emit starting_node)
       ( config.blockchain_network.chain_name,
