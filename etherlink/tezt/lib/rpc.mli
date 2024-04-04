@@ -34,6 +34,9 @@ module Request : sig
   val eth_getTransactionCount :
     address:string -> block:string option -> Evm_node.request
 
+  val debug_traceTransaction : transaction_hash:string -> tracer:string option -> timeout:string option -> 
+    only_top_call:bool option -> Evm_node.request 
+
   val eth_getTransactionByHash : transaction_hash:string -> Evm_node.request
 
   val eth_getCode : address:string -> block:string option -> Evm_node.request
@@ -120,6 +123,12 @@ val get_storage_at :
     with [address] as argument (on block ["latest"]). *)
 val get_transaction_count :
   address:string -> ?block:string -> Evm_node.t -> (int64, error) result Lwt.t
+
+(** [get_trace_transaction ~transaction_hash ~tracer ~timeout ~only_top_call evm_node] calls [debug_traceTransaction]
+    with [transaction_hash], [tracer], [timeout] and [only_top_call] as arguments. *)
+val debug_trace_transaction :
+    transaction_hash:string -> ?tracer:string -> ?timeout:string -> 
+      ?only_top_call:bool -> Evm_node.t -> (Call_frame.debug_trace_return, error) result Lwt.t
 
 (** [tez_kernelVersion evm_node] calls [tez_kernelVersion]. Returns the
     kernel commit hash. *)

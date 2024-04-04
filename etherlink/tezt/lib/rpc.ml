@@ -85,6 +85,29 @@ module Request = struct
       parameters = `A [`String address; `String block];
     }
 
+  let debug_traceTransaction ~transaction_hash ~tracer ~timeout ~only_top_call =
+    let l = [] in
+    let l =
+      match tracer with Some t -> ("tracer", `String t) :: l | None -> l
+    in
+    let l =
+      match timeout with Some t -> ("timeout", `String t) :: l | None -> l
+    in
+
+    let l =
+      match only_top_call with
+      | Some b -> ("tracerConfig", `O [("onlyTopCall", `Bool b)]) :: l
+      | None -> l
+    in
+
+    let parameters =
+      match l with
+      | [] -> `A [`String transaction_hash]
+      | list -> `A [`String transaction_hash; `O list]
+    in
+
+    {method_ = "debug_traceTransaction"; parameters}
+
   let eth_getTransactionByHash ~transaction_hash =
     {
       method_ = "eth_getTransactionByHash";
@@ -262,6 +285,24 @@ let get_transaction_count ~address ?block evm_node =
   @@ decode_or_error
        (fun response -> Evm_node.extract_result response |> JSON.as_int64)
        response
+
+let debug_trace_transaction ~transaction_hash ?tracer ?timeout ?only_top_call
+    evm_node =
+  let* json =
+    Evm_node.call_evm_rpc
+      evm_node
+      (Request.debug_traceTransaction
+         ~transaction_hash
+         ~tracer
+         ~timeout
+         ~only_top_call)
+  in
+
+  return
+    (decode_or_error
+       (fun json ->
+         JSON.(json |-> "result" |> Call_frame.debug_trace_return_of_json))
+       json)
 
 let tez_kernelVersion evm_node =
   let* response = Evm_node.call_evm_rpc evm_node Request.tez_kernelVersion in

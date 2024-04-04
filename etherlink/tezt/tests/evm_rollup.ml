@@ -665,6 +665,58 @@ let test_originate_evm_kernel =
       ~error_msg:"Expected %L to be initialized by the EVM kernel.") ;
   unit
 
+let test_rpc_debugTraceTransaction =
+  register_both
+    ~tags:["evm"; "rpc"; "debug_trace_transaction"]
+    ~title:"RPC method debug_traceTransaction"
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let addr = Eth_account.bootstrap_accounts.(1).address in
+
+  let endpoint = Evm_node.endpoint evm_node in
+
+  let*@ balance = Rpc.get_balance ~address:sender.address evm_node in
+
+  let* transaction_hash =
+    let transaction =
+      Eth_cli.transaction_send
+        ~source_private_key:sender.private_key
+        ~to_public_key:addr
+        ~value:(Wei.to_wei_z Z.one)
+        ~endpoint
+    in
+    wait_for_application ~evm_node ~sc_rollup_node ~client transaction
+  in
+
+  let* () = check_tx_succeeded ~endpoint ~tx:transaction_hash in
+
+  let*@ res =
+    Rpc.debug_trace_transaction
+      ~transaction_hash
+      ~tracer:"prestateTracer"
+      ~timeout:"9s20ns"
+      ~only_top_call:true
+      evm_node
+  in
+
+  let res =
+    match res with Prestate e -> e | CallT _ -> failwith "Prestate needed"
+  in
+
+  let address, elem = List.hd res in
+
+  Check.(
+    (String.lowercase_ascii address = String.lowercase_ascii sender.address)
+      string)
+    ~error_msg:(sf "Expected address should be %%R, but got %%L") ;
+
+  Check.((Z.to_string elem.balance = Z.to_string balance) string)
+    ~error_msg:
+      (sf
+         "Expected balance of %s should be %%R, but got %%L"
+         Eth_account.bootstrap_accounts.(0).address) ;
+  unit
+
 let test_rpc_getBalance_at_same_block =
   register_both
     ~tags:["evm"; "rpc"; "get_balance"; "prev_block"; "two_tx"]
@@ -5498,6 +5550,7 @@ let test_outbox_size_limit_resilience ~slow =
   else unit
 
 let register_evm_node ~protocols =
+  test_rpc_debugTraceTransaction protocols ;
   test_originate_evm_kernel protocols ;
   test_kernel_root_hash_originate_absent protocols ;
   test_kernel_root_hash_originate_present protocols ;
