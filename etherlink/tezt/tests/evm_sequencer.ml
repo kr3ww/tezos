@@ -130,10 +130,10 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) client =
   return
     {delayed_transaction_bridge; exchanger; bridge; admin; sequencer_governance}
 
-let setup_sequencer ?(devmode = true) ?config ?genesis_timestamp
-    ?time_between_blocks ?max_blueprints_lag ?max_blueprints_ahead
-    ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?max_number_of_chunks
+let setup_sequencer ?(devmode = true) ?(threshold_encryption = false) ?config
+    ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
     ?(bootstrap_accounts = Eth_account.bootstrap_accounts)
     ?(sequencer = Constant.bootstrap1) ?sequencer_pool_address
     ?(kernel = Constant.WASM.evm_kernel) ?da_fee ?minimum_base_fee_per_gas
@@ -190,24 +190,43 @@ let setup_sequencer ?(devmode = true) ?config ?genesis_timestamp
   in
   let private_rpc_port = Some (Port.fresh ()) in
   let mode =
-    Evm_node.Sequencer
-      {
-        initial_kernel = output;
-        preimage_dir = preimages_dir;
-        private_rpc_port;
-        time_between_blocks;
-        sequencer = sequencer.alias;
-        genesis_timestamp;
-        max_blueprints_lag;
-        max_blueprints_ahead;
-        max_blueprints_catchup;
-        catchup_cooldown;
-        max_number_of_chunks;
-        devmode;
-        wallet_dir = Some (Client.base_dir client);
-        tx_pool_timeout_limit = None;
-      }
+    if threshold_encryption then
+      Evm_node.Threshold_encryption_sequencer
+        {
+          initial_kernel = output;
+          preimage_dir = preimages_dir;
+          private_rpc_port;
+          time_between_blocks;
+          sequencer = sequencer.alias;
+          genesis_timestamp;
+          max_blueprints_lag;
+          max_blueprints_ahead;
+          max_blueprints_catchup;
+          catchup_cooldown;
+          max_number_of_chunks;
+          devmode;
+          wallet_dir = Some (Client.base_dir client);
+        }
+    else
+      Evm_node.Sequencer
+        {
+          initial_kernel = output;
+          preimage_dir = preimages_dir;
+          private_rpc_port;
+          time_between_blocks;
+          sequencer = sequencer.alias;
+          genesis_timestamp;
+          max_blueprints_lag;
+          max_blueprints_ahead;
+          max_blueprints_catchup;
+          catchup_cooldown;
+          max_number_of_chunks;
+          devmode;
+          wallet_dir = Some (Client.base_dir client);
+          tx_pool_timeout_limit = None;
+        }
   in
+
   let* sequencer =
     Evm_node.init ~mode (Sc_rollup_node.endpoint sc_rollup_node)
   in
