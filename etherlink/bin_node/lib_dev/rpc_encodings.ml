@@ -241,6 +241,45 @@ module Get_balance = struct
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+module Get_trace_transaction = struct
+  open Ethereum_types
+
+  type input = hex * trace_param
+
+  type output = debug_trace_return
+
+  let input_encoding =
+    Data_encoding.union
+      [
+        (let tag = "param" in
+         Data_encoding.case
+           ~title:tag
+           (Tag 0)
+           (Data_encoding.tup2 hex_encoding trace_param_encoding)
+           (function h -> Some h)
+           (fun (hex, param) -> (hex, param)));
+        (let tag = "no param" in
+         Data_encoding.case
+           ~title:tag
+           (Tag 1)
+           (Data_encoding.tup1 hex_encoding)
+           (function h, _ -> Some h)
+           (fun h ->
+             ( h,
+               {
+                 tracer = PrestateTracer;
+                 timeout = "5s";
+                 tracer_config = {only_top_call = true};
+               } )));
+      ]
+
+  let output_encoding = debug_trace_return_encoding
+
+  let method_ = "debug_traceTransaction"
+
+  type ('input, 'output) method_ += Method : (input, output) method_
+end
+
 module Get_storage_at = struct
   open Ethereum_types
 
@@ -702,6 +741,7 @@ let supported_methods : (module METHOD) list =
     (module Accounts);
     (module Get_balance);
     (module Get_storage_at);
+    (module Get_trace_transaction);
     (module Block_number);
     (module Get_block_by_number);
     (module Get_block_by_hash);

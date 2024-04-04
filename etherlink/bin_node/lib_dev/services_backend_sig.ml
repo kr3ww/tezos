@@ -34,6 +34,13 @@ module type S = sig
       ~transactions] crafts the hashes and chunks of each transaction
       of [transactions]. Injects the chunks and returns the hashes of
       injected transactions. *)
+
+  (** [trace_transaction transaction_hash tracer_param] returns the transaction's trace. *)
+  val trace_transaction :
+    Ethereum_types.hex ->
+    Ethereum_types.trace_param ->
+    Ethereum_types.debug_trace_return tzresult Lwt.t
+
   val inject_raw_transactions :
     timestamp:Time.Protocol.t ->
     smart_rollup_address:string ->

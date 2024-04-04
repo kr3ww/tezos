@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
-(* Copyright (c) 2023 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2023-2024 Functori <contact@functori.com>                   *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -142,6 +142,11 @@ module Get_storage_at :
       * Ethereum_types.quantity
       * Ethereum_types.block_param
      and type output = Ethereum_types.hex
+
+module Get_trace_transaction :
+  METHOD
+    with type input = Ethereum_types.hex * Ethereum_types.trace_param
+      and type output = Ethereum_types.debug_trace_return
 
 module Block_number :
   METHOD with type input = unit and type output = Ethereum_types.block_height

@@ -206,6 +206,201 @@ let encode_u16_le (Qty n) =
   let bits = Z.to_bits n |> Bytes.of_string in
   pad_to_n_bytes_le bits 2
 
+type only_top_call_type = {only_top_call : bool}
+
+let only_top_call_type_encoding =
+  let open Data_encoding in
+  conv
+    (fun {only_top_call} -> only_top_call)
+    (fun only_top_call -> {only_top_call})
+    (obj1 (req "onlyTopCall" bool))
+
+type tracer_type = CallTracer | PrestateTracer
+
+let tracer_encoding =
+  let open Data_encoding in
+  union
+    [
+      (let tag = "callTracer" in
+       case
+         ~title:tag
+         (Tag 0)
+         (constant tag)
+         (function CallTracer -> Some () | _ -> None)
+         (fun () -> CallTracer));
+      (let tag = "prestateTracer" in
+       case
+         ~title:tag
+         (Tag 1)
+         (constant tag)
+         (function PrestateTracer -> Some () | _ -> None)
+         (fun () -> PrestateTracer));
+    ]
+
+type trace_param = {
+  tracer : tracer_type;
+  timeout : string;
+  tracer_config : only_top_call_type;
+}
+
+let trace_param_encoding =
+  let open Data_encoding in
+  conv
+    (fun {tracer; timeout; tracer_config} -> (tracer, timeout, tracer_config))
+    (fun (tracer, timeout, tracer_config) -> {tracer; timeout; tracer_config})
+    (obj3
+       (dft "tracer" tracer_encoding PrestateTracer)
+       (dft "timeout" Data_encoding.string "5s")
+       (dft "tracerConfig" only_top_call_type_encoding {only_top_call = false}))
+
+type call_type = Call | Create
+
+let call_type_encoding =
+  let open Data_encoding in
+  union
+    [
+      (let tag = "call" in
+       case
+         ~title:tag
+         (Tag 0)
+         (constant tag)
+         (function Call -> Some () | _ -> None)
+         (fun () -> Call));
+      (let tag = "create" in
+       case
+         ~title:tag
+         (Tag 1)
+         (constant tag)
+         (function Create -> Some () | _ -> None)
+         (fun () -> Create));
+    ]
+
+type prestate_tracer_elem = {
+  balance : quantity;
+  nonce : quantity;
+  code : hex;
+  storage : (string * hex) list;
+}
+
+type prestate_tracer = (string * prestate_tracer_elem) list
+
+let prestate_tracer_elem_encoding =
+  let open Data_encoding in
+  conv
+    (fun {balance; nonce; code; storage} -> (balance, nonce, code, storage))
+    (fun (balance, nonce, code, storage) -> {balance; nonce; code; storage})
+    (obj4
+       (req "balance" quantity_encoding)
+       (req "nonce" quantity_encoding)
+       (req "code" hex_encoding)
+       (req "storage" (Data_encoding.assoc hex_encoding)))
+
+let prestate_tracer_encoding =
+  let open Data_encoding in
+  conv
+    (fun prestate_tracer -> prestate_tracer)
+    (fun prestate_tracer -> prestate_tracer)
+    (Data_encoding.assoc prestate_tracer_elem_encoding)
+
+type call_tracer = {
+  call_type : call_type;
+  from : address;
+  to_ : address option;
+  value : quantity;
+  gas : quantity;
+  gasUsed : quantity;
+  input : hex;
+  output : hex;
+  error : string option;
+  revert_reason : string option;
+  calls : call_tracer list;
+}
+
+let call_tracer_encoding =
+  let open Data_encoding in
+  mu "calls" (fun calls ->
+      conv
+        (fun {
+               call_type;
+               from;
+               to_;
+               value;
+               gas;
+               gasUsed;
+               input;
+               output;
+               error;
+               revert_reason;
+               calls;
+             } ->
+          ( (call_type, from),
+            ( to_,
+              value,
+              gas,
+              gasUsed,
+              input,
+              output,
+              error,
+              revert_reason,
+              calls ) ))
+        (fun ( (call_type, from),
+               ( to_,
+                 value,
+                 gas,
+                 gasUsed,
+                 input,
+                 output,
+                 error,
+                 revert_reason,
+                 calls ) ) ->
+          {
+            call_type;
+            from;
+            to_;
+            value;
+            gas;
+            gasUsed;
+            input;
+            output;
+            error;
+            revert_reason;
+            calls;
+          })
+        (merge_objs
+           (obj2 (req "type" call_type_encoding) (req "from" address_encoding))
+           (obj9
+              (req "to" (option address_encoding))
+              (req "value" quantity_encoding)
+              (req "gas" quantity_encoding)
+              (req "gasUsed" quantity_encoding)
+              (req "input" hex_encoding)
+              (req "output" hex_encoding)
+              (req "error" (option string))
+              (req "revertReason" (option string))
+              (req "calls" (list calls)))))
+
+type debug_trace_return = PrestateT of prestate_tracer | CallT of call_tracer
+
+let debug_trace_return_encoding =
+  let open Data_encoding in
+  union
+    [
+      (let tag = "callTracer" in
+       case
+         ~title:tag
+         (Tag 0)
+         call_tracer_encoding
+         (function CallT a -> Some a | _ -> None)
+         (fun a -> CallT a));
+      (let tag = "prestateTracer" in
+       case
+         ~title:tag
+         (Tag 1)
+         prestate_tracer_encoding
+         (function PrestateT a -> Some a | _ -> None)
+         (fun a -> PrestateT a));
+    ]
+
 type transaction_log = {
   address : address;
   topics : hash list;

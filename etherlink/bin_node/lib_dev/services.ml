@@ -236,6 +236,14 @@ let dispatch_request (config : Configuration.t)
           rpc_ok code
         in
         build_with_input ~f module_ parameters
+    | Method (Get_trace_transaction.Method, module_) ->
+        let f (transaction_hash, trace_param) =
+          let* trace =
+            Backend_rpc.trace_transaction transaction_hash trace_param
+          in
+          rpc_ok trace
+        in
+        build_with_input ~f module_ parameters
     | Method (Gas_price.Method, module_) ->
         let f (_ : unit option) =
           let* base_fee = Backend_rpc.base_fee_per_gas () in

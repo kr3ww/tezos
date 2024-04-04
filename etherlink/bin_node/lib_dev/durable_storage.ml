@@ -327,4 +327,134 @@ module Make (Reader : READER) = struct
     gen
       ~ws:(last_storage ~index ~z:(pad32left0 "0"))
       ~ps:(previous_storage ~index)
+
+  let string_to_time str =
+    let open Str in
+    let reg = regexp "^[0-9]+" in
+    let _ = search_forward reg str 0 in
+    let regint = Z.of_string (matched_string str) in
+
+    let reg = regexp "[a-z]+$" in
+    let _ = search_forward reg str 0 in
+    let regchar = matched_string str in
+
+    match regchar with
+    | "s" -> Z.mul regint (Z.of_int 1_000_000_000)
+    | "ms" -> Z.mul regint (Z.of_int 1_000_000)
+    | "us" -> Z.mul regint (Z.of_int 1_000)
+    | "ns" -> regint
+    | _ -> Z.zero
+
+  let find_matches text =
+    let open Str in
+    let regexp = regexp "[0-9]+[a-z]+" in
+    let rec loop acc start =
+      try
+        let _ = search_forward regexp text start in
+        let match_str = matched_string text in
+        loop (match_str :: acc) (match_end ())
+      with
+      | Not_found -> List.rev acc
+      | Failure _ -> List.rev acc
+    in
+    let l = loop [] 0 in
+    Z.min
+      (Z.of_int 10_000_000_000) (* 10s *)
+      (List.fold_left (fun acc i -> Z.add acc (string_to_time i)) Z.zero l)
+
+  type error += Tx_not_found
+
+  let get_all address block_param =
+    let open Lwt_result_syntax in
+    let* balance = balance address ~block_param in
+    let* answer = nonce address ~block_param in
+    let nonce = match answer with Some n -> n | None -> Qty Z.zero in
+    let* code = code address ~block_param in
+
+    Lwt.return_ok
+      ( address_to_string address,
+        {balance; nonce; code; storage = [("", Hex "")]} )
+
+  let get_prestate_transaction transaction_hash =
+    let open Lwt_result_syntax in
+    let* opt_receipt = transaction_receipt transaction_hash in
+
+    match opt_receipt with
+    | Some tx ->
+        let address_list = (**find all address touched by this tx*)
+          List.map (fun (i : transaction_log) -> i.address) tx.logs
+        in
+
+        let (Qty block_number) = tx.blockNumber in
+        let block_number = Z.pred block_number in
+        let address_from = tx.from in
+
+        let rec aux = function
+          | addr :: tl ->
+              let* (r : string * prestate_tracer_elem) =
+                get_all addr (Hash_param (Block_height block_number))
+              in
+              let* (a : (string * prestate_tracer_elem) list) = aux tl in
+              Lwt.return_ok (r :: a)
+          | [] -> Lwt.return_ok []
+        in
+
+        let list =
+          match tx.to_ with
+          | Some addr -> address_from :: addr :: address_list
+          | None -> address_from :: address_list
+        in
+
+        let* res = aux list in
+
+        Lwt.return_ok (PrestateT res)
+    | None -> Lwt.return_error (TzTrace.make Tx_not_found)
+
+  let get_call_trace_transaction transaction_hash _only_top_call =
+    let open Lwt_result_syntax in
+    let* opt_receipt = transaction_receipt transaction_hash in
+    match opt_receipt with
+    | Some _tx ->
+        Lwt.return_ok
+          (CallT
+             {
+               call_type = Call;
+               from = Address (Hex "");
+               to_ = None;
+               value = Qty Z.zero;
+               gas = Qty Z.zero;
+               gasUsed = Qty Z.zero;
+               input = Hex "";
+               output = Hex "";
+               error = None;
+               revert_reason = None;
+               calls =
+                 [
+                   {
+                     call_type = Call;
+                     from = Address (Hex "");
+                     to_ = None;
+                     value = Qty Z.zero;
+                     gas = Qty Z.zero;
+                     gasUsed = Qty Z.zero;
+                     input = Hex "";
+                     output = Hex "";
+                     error = None;
+                     revert_reason = None;
+                     calls = [];
+                   };
+                 ];
+             })
+    | None -> Lwt.return_error (TzTrace.make Tx_not_found)
+
+  let trace_transaction transaction_hash trace_param =
+    (* TODO : handle timeout*)
+    let _timeout = find_matches trace_param.timeout in
+
+    match trace_param.tracer with
+    | CallTracer ->
+        get_call_trace_transaction
+          (Hash transaction_hash)
+          trace_param.tracer_config.only_top_call
+    | PrestateTracer -> get_prestate_transaction (Hash transaction_hash)
 end
