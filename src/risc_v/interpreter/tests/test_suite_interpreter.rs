@@ -9,14 +9,14 @@ use risc_v_interpreter::{
         registers::{gp, XRegister, XValue},
     },
     Interpreter,
-    InterpreterResult::*,
+    InterpreterResult::*, state_backend::memory_backend::InMemoryBackend, StateLayout,
 };
 use std::fs;
 
 const TESTS_DIR: &str = "../../../tezt/tests/riscv-tests/generated";
 const MAX_STEPS: usize = 1_000_000;
 
-fn check_register_values(interpreter: &Interpreter, check_xregs: &[(XRegister, XValue)]) {
+fn check_register_values(interpreter: &Interpreter<'_, InMemoryBackend<StateLayout>>, check_xregs: &[(XRegister, XValue)]) {
     let failure = check_xregs
         .iter()
         .filter_map(|(xreg, xval)| {

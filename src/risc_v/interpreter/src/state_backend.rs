@@ -67,7 +67,7 @@ mod region;
 pub use region::*;
 
 /// Elements that may be stored using a [Backend]
-pub trait Elem: Copy + 'static {
+pub trait Elem: Copy + 'static + std::fmt::Debug {
     /// Copy from `source` and convert to stored representation.
     fn store(&mut self, source: &Self);
 
@@ -205,6 +205,8 @@ pub trait BackendManagement {
 pub trait Backend: BackendManagement + Sized {
     /// Structural representation of the states that this backend supports
     type Layout: layout::Layout;
+
+    fn new() -> (Self, <<Self as Backend>::Layout as layout::Layout>::Placed);
 
     /// Allocate regions for the given layout placement.
     fn allocate(

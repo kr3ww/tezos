@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::debugger::time_travel::TimeTravelBackend;
 use color_eyre::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use ratatui::{
@@ -13,11 +14,15 @@ use ratatui::{
 };
 use risc_v_interpreter::{
     machine_state::{csregisters, mode::Mode, registers},
-    Interpreter, InterpreterResult,
+    Interpreter, InterpreterResult, StateLayout,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::pin::Pin;
+
+use self::time_travel::{step_back, snapshot};
 
 mod errors;
+mod time_travel;
 mod tui;
 
 const GREEN: Color = tailwind::GREEN.c400;
@@ -47,9 +52,10 @@ struct ProgramView<'a> {
 
 pub struct DebuggerApp<'a> {
     title: &'a str,
-    interpreter: &'a mut Interpreter<'a>,
+    interpreter: &'a mut Interpreter<'a, Pin<Box<TimeTravelBackend<StateLayout>>>>,
     program: ProgramView<'a>,
     status: InterpreterResult,
+    backend: &'a Pin<Box<TimeTravelBackend<StateLayout>>>
 }
 
 macro_rules! xregister_line {
@@ -98,23 +104,30 @@ impl<'a> Instruction<'a> {
 
 impl<'a> DebuggerApp<'a> {
     pub fn launch(fname: &str, contents: &[u8], exit_mode: Mode) -> Result<()> {
+        // eprintln!("[DEBUG]: launching debugger");
         let mut backend = Interpreter::create_backend();
+
+        let interpreter_backend = unsafe { &mut *((&mut backend) as *mut _) };
+        // eprintln!("[DEBUG]: backend created");
         let (mut interpreter, prog) =
-            Interpreter::new_with_parsed_program(&mut backend, contents, None, exit_mode)?;
+            Interpreter::new_with_parsed_program(interpreter_backend, contents, None, exit_mode)?;
         let symbols = kernel_loader::get_elf_symbols(contents)?;
         errors::install_hooks()?;
         let terminal = tui::init()?;
-        DebuggerApp::new(&mut interpreter, fname, &prog, symbols).run_debugger(terminal)?;
+        DebuggerApp::new(&mut interpreter, fname, &prog, symbols, &mut backend)
+            .run_debugger(terminal)?;
         tui::restore()?;
         Ok(())
     }
 
     fn new(
-        interpreter: &'a mut Interpreter<'a>,
+        interpreter: &'a mut Interpreter<'a, Pin<Box<TimeTravelBackend<StateLayout>>>>,
         title: &'a str,
         program: &'a BTreeMap<u64, String>,
         symbols: HashMap<u64, &'a str>,
+        backend: &'a Pin<Box<TimeTravelBackend<StateLayout>>>,
     ) -> Self {
+        // eprintln!("[DEBUG]: new interpreter");
         Self {
             title,
             interpreter,
@@ -126,6 +139,7 @@ impl<'a> DebuggerApp<'a> {
                 symbols,
             ),
             status: InterpreterResult::Running(0),
+            backend
         }
     }
 
@@ -138,6 +152,7 @@ impl<'a> DebuggerApp<'a> {
                     match key.code {
                         Char('q') | Esc => return Ok(()),
                         Char('s') => self.step(1),
+                        Char('S') => self.step(-1),
                         Char('b') => self.program.set_breakpoint(),
                         Char('r') => self.step_until_breakpoint(),
                         Char('j') | Down => self.program.next(),
@@ -173,14 +188,25 @@ impl<'a> DebuggerApp<'a> {
         self.status = result;
     }
 
-    fn step(&mut self, max_steps: usize) {
-        let result = self.interpreter.run(max_steps);
+    fn step(&mut self, max_steps: isize) {
+        let result = if max_steps >= 0 {
+            snapshot(self.backend);
+            let res = self.interpreter.run(max_steps as usize);
+            res
+        } else if max_steps == -1 {
+            step_back(self.backend);
+            InterpreterResult::Running(1)
+        } else {
+            unreachable!()
+        };
         self.update_after_step(result);
     }
 
     fn step_until_breakpoint(&mut self) {
         self.step(1);
+        snapshot(self.backend);
         let result = self.interpreter.step_many(MAX_STEPS, |m| {
+            snapshot(self.backend);
             !self.program.breakpoints.contains(&m.hart.pc.read())
         });
         self.update_after_step(result);

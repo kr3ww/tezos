@@ -18,22 +18,6 @@ impl<L> InMemoryBackend<L>
 where
     L: Layout,
 {
-    /// Allocate a backend for state types of layout `L`.
-    pub fn new() -> (Self, L::Placed) {
-        let placed = L::placed();
-
-        let layout = alloc::Layout::from_size_align(placed.size(), placed.align()).unwrap();
-        let backing_storage = unsafe { alloc::alloc_zeroed(layout) };
-
-        let backend = Self {
-            backing_storage,
-            layout,
-            _pd: PhantomData,
-        };
-
-        (backend, placed.into_location())
-    }
-
     /// Borrow the backing storage.
     pub fn borrow(&self) -> &[u8] {
         // SAFETY: [slice::from_raw_parts_mut] is layout safe given we allocated t using
@@ -78,6 +62,22 @@ impl<L: Layout> backend::BackendManagement for InMemoryBackend<L> {
 
 impl<L: Layout> backend::Backend for InMemoryBackend<L> {
     type Layout = L;
+
+    /// Allocate a backend for state types of layout `L`.
+    fn new() -> (Self, L::Placed) {
+        let placed = L::placed();
+
+        let layout = alloc::Layout::from_size_align(placed.size(), placed.align()).unwrap();
+        let backing_storage = unsafe { alloc::alloc_zeroed(layout) };
+
+        let backend = Self {
+            backing_storage,
+            layout,
+            _pd: PhantomData,
+        };
+
+        (backend, placed.into_location())
+    }
 
     fn allocate(
         &mut self,
@@ -196,6 +196,7 @@ pub mod test_helpers {
         type Backend<L: Layout> = InMemoryBackend<L>;
 
         fn new<L: Layout>() -> Self::Backend<L> {
+            use crate::state_backend::Backend;
             InMemoryBackend::<L>::new().0
         }
     }

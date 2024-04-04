@@ -33,17 +33,17 @@ use machine_state::{
     csregisters::{CSRValue, CSRegister},
     registers::{FRegister, FValue},
 };
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, marker::PhantomData};
 use InterpreterResult::*;
 
-type StateLayout = (
+pub type StateLayout = (
     <Posix as ExecutionEnvironment>::Layout,
     MachineStateLayout<M1G>,
 );
 
-pub struct Interpreter<'a> {
-    posix_state: PosixState<SliceManager<'a>>,
-    machine_state: MachineState<M1G, SliceManager<'a>>,
+pub struct Interpreter<'a, B: Backend> {
+    posix_state: PosixState<B::Manager<'a>>,
+    machine_state: MachineState<M1G, B::Manager<'a>>,
 }
 
 #[derive(Debug)]
@@ -63,29 +63,29 @@ pub enum InterpreterError {
     MachineError(MachineError),
 }
 
-impl<'a> Interpreter<'a> {
+impl<'a, B: Backend<Layout = StateLayout> + 'a> Interpreter<'a, B> {
     /// In order to create an [Interpreter], a memory backend must first be generated.
     /// Currently, the size of the main memory to be allocated is fixed at 1GB.
-    pub fn create_backend() -> InMemoryBackend<StateLayout> {
-        InMemoryBackend::<StateLayout>::new().0
+    pub fn create_backend() -> B {
+        B::new().0
     }
 
     fn bind_states(
-        backend: &'a mut InMemoryBackend<StateLayout>,
+        backend: &'a mut B,
     ) -> (
-        PosixState<SliceManager<'a>>,
-        MachineState<M1G, SliceManager<'a>>,
+        PosixState<B::Manager<'a>>,
+        MachineState<M1G, B::Manager<'a>>,
     ) {
         let alloc = backend.allocate(StateLayout::placed().into_location());
         let posix_state = PosixState::bind(alloc.0);
-        let machine_state = MachineState::<M1G, SliceManager<'a>>::bind(alloc.1);
+        let machine_state = MachineState::<M1G, B::Manager<'a>>::bind(alloc.1);
         (posix_state, machine_state)
     }
 
     /// Initialise an interpreter with a given [program], starting execution in [mode].
     /// An initial ramdisk can also optionally be passed.
     pub fn new(
-        backend: &'a mut InMemoryBackend<StateLayout>,
+        backend: &'a mut B,
         program: &[u8],
         initrd: Option<&[u8]>,
         mode: mode::Mode,
@@ -107,7 +107,7 @@ impl<'a> Interpreter<'a> {
         should_continue: F,
     ) -> InterpreterResult
     where
-        F: FnMut(&MachineState<M1G, SliceManager<'a>>) -> bool,
+        F: FnMut(&MachineState<M1G, B::Manager<'a>>) -> bool,
     {
         match result.exception {
             Some(exc) => match self.posix_state.handle_call(&mut self.machine_state, exc) {
@@ -147,7 +147,7 @@ impl<'a> Interpreter<'a> {
         mut should_continue: F,
     ) -> InterpreterResult
     where
-        F: FnMut(&MachineState<M1G, SliceManager<'a>>) -> bool,
+        F: FnMut(&MachineState<M1G, B::Manager<'a>>) -> bool,
     {
         let mut result = self.machine_state.step_many(max, &mut should_continue);
         result.steps = result.steps.saturating_add(steps_done);
@@ -156,7 +156,7 @@ impl<'a> Interpreter<'a> {
 
     pub fn step_many<F>(&mut self, max: usize, mut should_continue: F) -> InterpreterResult
     where
-        F: FnMut(&MachineState<M1G, SliceManager<'a>>) -> bool,
+        F: FnMut(&MachineState<M1G, B::Manager<'a>>) -> bool,
     {
         let result = self.machine_state.step_many(max, &mut should_continue);
         self.handle_step_result(result, max, should_continue)
@@ -175,7 +175,9 @@ impl<'a> Interpreter<'a> {
     }
 
     pub fn read_pc(&self) -> u64 {
-        self.machine_state.hart.pc.read()
+        let pc = self.machine_state.hart.pc.read();
+        eprintln!("[TRACE]: read pc {pc}");
+        pc
     }
 
     pub fn read_mode(&self) -> mode::Mode {
@@ -184,20 +186,25 @@ impl<'a> Interpreter<'a> {
 }
 
 /// Debugger-specific functions
-impl<'a> Interpreter<'a> {
+impl<'a, B: 'a + Backend<Layout = StateLayout>> Interpreter<'a, B> {
     /// Initialise an interpreter with a given [program], starting execution in [mode].
     /// An initial ramdisk can also optionally be passed. Returns both the interpreter
     /// and the fully parsed program.
     pub fn new_with_parsed_program(
-        backend: &'a mut InMemoryBackend<StateLayout>,
+        backend: &'a mut B,
         program: &[u8],
         initrd: Option<&[u8]>,
         mode: mode::Mode,
     ) -> Result<(Self, BTreeMap<u64, String>), InterpreterError> {
+        // eprintln!("[DEBUG]: new_with_parsed_program");
         let (mut posix_state, mut machine_state) = Self::bind_states(backend);
+        // eprintln!("[DEBUG]: bound states");
         posix_state.set_exit_mode(mode);
+        // eprintln!("[DEBUG]: exit mode set");
         let elf_program = Program::<M1G>::from_elf(program)?;
         machine_state.setup_boot(&elf_program, initrd, mode::Mode::Machine)?;
+        // eprintln!("[DEBUG]: boot setup");
+
         Ok((
             Self {
                 posix_state,

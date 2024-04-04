@@ -5,7 +5,8 @@
 
 use cli::Options;
 use risc_v_interpreter::{
-    machine_state::mode::Mode, traps::EnvironException, Interpreter, InterpreterResult::*,
+    machine_state::mode::Mode, state_backend::memory_backend::InMemoryBackend,
+    traps::EnvironException, Interpreter, InterpreterResult::*, StateLayout,
 };
 use rvemu::emulator::Emulator;
 use std::{error::Error, path::Path};
@@ -28,7 +29,7 @@ pub fn exception_to_error(exc: EnvironException) -> Box<dyn Error> {
 
 fn run(opts: Options) -> Result<(), Box<dyn Error>> {
     let contents = std::fs::read(&opts.input)?;
-    let mut backend = Interpreter::create_backend();
+    let mut backend: InMemoryBackend<StateLayout> = Interpreter::create_backend();
     let mut interpreter = Interpreter::new(&mut backend, &contents, None, posix_exit_mode(opts))?;
 
     const MAX_STEPS: usize = 1000000;
