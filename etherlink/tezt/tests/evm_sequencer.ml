@@ -45,6 +45,30 @@ let uses _protocol =
     Constant.WASM.evm_kernel;
   ]
 
+let register_test ~__FILE__ ~title ~tags ?uses ?uses_node ?uses_client
+    ?uses_admin_client ?supports body threshold_encryption_values protocols =
+  threshold_encryption_values
+  |> List.iter (fun threshold_encryption ->
+         let title =
+           if threshold_encryption then Format.sprintf "TE: %s" title else title
+         in
+         let tags =
+           if threshold_encryption then
+             Tag.ci_disabled :: "threshold_encryption" :: tags
+           else tags
+         in
+         Protocol.register_test
+           ~__FILE__
+           ~title
+           ~tags
+           ?uses
+           ?uses_node
+           ?uses_client
+           ?uses_admin_client
+           ?supports
+           (body threshold_encryption)
+           protocols)
+
 open Helpers
 
 let base_fee_for_hardcoded_tx = Wei.to_wei_z @@ Z.of_int 21000
@@ -299,12 +323,12 @@ let send_deposit_to_delayed_inbox ~amount ~l1_contracts ~depositor ~receiver
   unit
 
 let test_remove_sequencer =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "admin"]
     ~title:"Remove sequencer via sequencer admin contract"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {
          sequencer;
          proxy;
@@ -315,7 +339,7 @@ let test_remove_sequencer =
          observer;
          _;
        } =
-    setup_sequencer ~time_between_blocks:Nothing protocol
+    setup_sequencer ~threshold_encryption ~time_between_blocks:Nothing protocol
   in
   (* Produce blocks to show that both the sequencer and proxy are not
      progressing. *)
@@ -359,13 +383,13 @@ let test_remove_sequencer =
   unit
 
 let test_persistent_state =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"]
     ~title:"Sequencer state is persistent across runs"
     ~uses
-  @@ fun protocol ->
-  let* {sequencer; _} = setup_sequencer protocol in
+  @@ fun threshold_encryption protocol ->
+  let* {sequencer; _} = setup_sequencer ~threshold_encryption protocol in
   (* Force the sequencer to produce a block. *)
   let*@ _ = Rpc.produce_block sequencer in
   (* Ask for the current block. *)
@@ -390,14 +414,14 @@ let test_persistent_state =
   unit
 
 let test_publish_blueprints =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "data"]
     ~title:"Sequencer publishes the blueprints to L1"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {sequencer; proxy; client; sc_rollup_node; _} =
-    setup_sequencer ~time_between_blocks:Nothing protocol
+    setup_sequencer ~threshold_encryption ~time_between_blocks:Nothing protocol
   in
   let* _ =
     repeat 5 (fun () ->
@@ -419,15 +443,19 @@ let test_publish_blueprints =
   check_head_consistency ~left:sequencer ~right:proxy ()
 
 let test_sequencer_too_ahead =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "max_blueprint_ahead"]
     ~title:"Sequencer locks production if it's too ahead"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let max_blueprints_ahead = 5 in
   let* {sequencer; sc_rollup_node; proxy; client; sc_rollup_address; _} =
-    setup_sequencer ~max_blueprints_ahead ~time_between_blocks:Nothing protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~max_blueprints_ahead
+      ~time_between_blocks:Nothing
+      protocol
   in
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
   let* () = Sc_rollup_node.terminate sc_rollup_node in
@@ -461,12 +489,12 @@ let test_sequencer_too_ahead =
   unit
 
 let test_resilient_to_rollup_node_disconnect =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "data"; Tag.flaky]
     ~title:"Sequencer is resilient to rollup node disconnection"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* The objective of this test is to show that the sequencer can deal with
      rollup node outage. The logic of the sequencer at the moment is to
      wait for its advance on the rollup node to be more than [max_blueprints_lag]
@@ -489,6 +517,7 @@ let test_resilient_to_rollup_node_disconnect =
          _;
        } =
     setup_sequencer
+      ~threshold_encryption
       ~max_blueprints_lag
       ~max_blueprints_catchup
       ~catchup_cooldown
@@ -607,13 +636,15 @@ let test_resilient_to_rollup_node_disconnect =
     ()
 
 let test_can_fetch_blueprint =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "data"]
     ~title:"Sequencer can provide blueprints on demand"
     ~uses
-  @@ fun protocol ->
-  let* {sequencer; _} = setup_sequencer ~time_between_blocks:Nothing protocol in
+  @@ fun threshold_encryption protocol ->
+  let* {sequencer; _} =
+    setup_sequencer ~threshold_encryption ~time_between_blocks:Nothing protocol
+  in
   let number_of_blocks = 5 in
   let* _ =
     repeat number_of_blocks (fun () ->
@@ -644,14 +675,14 @@ let test_can_fetch_blueprint =
       "At least two blueprints from a different level are equal."
 
 let test_can_fetch_smart_rollup_address =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "rpc"]
     ~title:"Sequencer can return the smart rollup address on demand"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {sequencer; sc_rollup_address; _} =
-    setup_sequencer ~time_between_blocks:Nothing protocol
+    setup_sequencer ~threshold_encryption ~time_between_blocks:Nothing protocol
   in
   let* claimed_address = Sequencer_rpc.get_smart_rollup_address sequencer in
 
@@ -661,15 +692,18 @@ let test_can_fetch_smart_rollup_address =
   unit
 
 let test_send_transaction_to_delayed_inbox =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "delayed_inbox"]
     ~title:"Send a transaction to the delayed inbox"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Start the evm node *)
   let* {client; l1_contracts; sc_rollup_address; sc_rollup_node; _} =
-    setup_sequencer ~da_fee:arb_da_fee_for_delayed_inbox protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~da_fee:arb_da_fee_for_delayed_inbox
+      protocol
   in
   let raw_transfer =
     "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
@@ -709,14 +743,17 @@ let test_send_transaction_to_delayed_inbox =
   unit
 
 let test_send_deposit_to_delayed_inbox =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "deposit"]
     ~title:"Send a deposit to the delayed inbox"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {client; l1_contracts; sc_rollup_address; sc_rollup_node; _} =
-    setup_sequencer ~da_fee:arb_da_fee_for_delayed_inbox protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~da_fee:arb_da_fee_for_delayed_inbox
+      protocol
   in
   let amount = Tez.of_int 16 in
   let depositor = Constant.bootstrap5 in
@@ -757,15 +794,17 @@ let test_send_deposit_to_delayed_inbox =
   unit
 
 let test_rpc_produceBlock =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "produce_block"]
     ~title:"RPC method produceBlock"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Set a large [time_between_blocks] to make sure the block production is
      triggered by the RPC call. *)
-  let* {sequencer; _} = setup_sequencer ~time_between_blocks:Nothing protocol in
+  let* {sequencer; _} =
+    setup_sequencer ~threshold_encryption ~time_between_blocks:Nothing protocol
+  in
   let*@ start_block_number = Rpc.block_number sequencer in
   let*@ _ = Rpc.produce_block sequencer in
   let*@ new_block_number = Rpc.block_number sequencer in
@@ -828,12 +867,12 @@ let check_delayed_inbox_is_empty ~sc_rollup_node =
   unit
 
 let test_delayed_transfer_is_included =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "inclusion"]
     ~title:"Delayed transaction is included"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Start the evm node *)
   let* {
          client;
@@ -845,7 +884,10 @@ let test_delayed_transfer_is_included =
          observer;
          _;
        } =
-    setup_sequencer ~da_fee:arb_da_fee_for_delayed_inbox protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~da_fee:arb_da_fee_for_delayed_inbox
+      protocol
   in
   let endpoint = Evm_node.endpoint sequencer in
   (* This is a transfer from Eth_account.bootstrap_accounts.(0) to
@@ -889,12 +931,12 @@ let test_delayed_transfer_is_included =
   unit
 
 let test_largest_delayed_transfer_is_included =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "inclusion"]
     ~title:"Largest possible delayed transaction is included"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Start the evm node *)
   let* {
          client;
@@ -905,7 +947,10 @@ let test_largest_delayed_transfer_is_included =
          proxy;
          _;
        } =
-    setup_sequencer ~da_fee:arb_da_fee_for_delayed_inbox protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~da_fee:arb_da_fee_for_delayed_inbox
+      protocol
   in
   let _endpoint = Evm_node.endpoint sequencer in
   (* This is the largest ethereum transaction we transfer via the bridge contract. *)
@@ -951,12 +996,12 @@ let test_largest_delayed_transfer_is_included =
   unit
 
 let test_delayed_deposit_is_included =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "inclusion"; "deposit"]
     ~title:"Delayed deposit is included"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Start the evm node *)
   let* {
          client;
@@ -967,7 +1012,10 @@ let test_delayed_deposit_is_included =
          proxy;
          _;
        } =
-    setup_sequencer ~da_fee:arb_da_fee_for_delayed_inbox protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~da_fee:arb_da_fee_for_delayed_inbox
+      protocol
   in
   let endpoint = Evm_node.endpoint sequencer in
 
@@ -1014,7 +1062,7 @@ let test_delayed_deposit_is_included =
 (** test to initialise a sequencer data dir based on a rollup node
         data dir *)
 let test_init_from_rollup_node_data_dir =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "rollup_node"; "init"]
     ~uses:(fun _protocol ->
@@ -1025,9 +1073,9 @@ let test_init_from_rollup_node_data_dir =
         Constant.WASM.evm_kernel;
       ])
     ~title:"Init evm node sequencer data dir from a rollup node data dir"
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {sc_rollup_node; sequencer; proxy; client; _} =
-    setup_sequencer ~time_between_blocks:Nothing protocol
+    setup_sequencer ~threshold_encryption ~time_between_blocks:Nothing protocol
   in
   (* a sequencer is needed to produce an initial block *)
   let* () =
@@ -1070,7 +1118,7 @@ let test_init_from_rollup_node_data_dir =
   unit
 
 let test_init_from_rollup_node_with_delayed_inbox =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "rollup_node"; "init"; "delayed_inbox"]
     ~uses:(fun _protocol ->
@@ -1083,7 +1131,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
     ~title:
       "Init evm node sequencer data dir from a rollup node data dir with \
        delayed items"
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {
          sc_rollup_node;
          sequencer;
@@ -1093,7 +1141,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
          sc_rollup_address;
          _;
        } =
-    setup_sequencer ~time_between_blocks:Nothing protocol
+    setup_sequencer ~threshold_encryption ~time_between_blocks:Nothing protocol
   in
 
   (* a sequencer is needed to produce an initial block *)
@@ -1150,16 +1198,19 @@ let test_init_from_rollup_node_with_delayed_inbox =
   unit
 
 let test_observer_applies_blueprint =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "observer"]
     ~title:"Can start an Observer node"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Start the evm node *)
   let tbb = 3. in
   let* {sequencer = sequencer_node; observer = observer_node; _} =
-    setup_sequencer ~time_between_blocks:(Time_between_blocks tbb) protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~time_between_blocks:(Time_between_blocks tbb)
+      protocol
   in
   let levels_to_wait = 3 in
   let timeout = tbb *. float_of_int levels_to_wait *. 2. in
@@ -1205,15 +1256,15 @@ let test_observer_applies_blueprint =
   unit
 
 let test_observer_applies_blueprint_when_restarted =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "observer"]
     ~title:"Can restart an Observer node"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Start the evm node *)
   let* {sequencer; observer; _} =
-    setup_sequencer ~time_between_blocks:Nothing protocol
+    setup_sequencer ~threshold_encryption ~time_between_blocks:Nothing protocol
   in
 
   (* We produce a block and check the observer applies it. *)
@@ -1231,16 +1282,19 @@ let test_observer_applies_blueprint_when_restarted =
   unit
 
 let test_observer_forwards_transaction =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "observer"; "transaction"]
     ~title:"Observer forwards transaction"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Start the evm node *)
   let tbb = 1. in
   let* {sequencer = sequencer_node; observer = observer_node; _} =
-    setup_sequencer ~time_between_blocks:(Time_between_blocks tbb) protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~time_between_blocks:(Time_between_blocks tbb)
+      protocol
   in
   (* Ensure the sequencer has produced the block. *)
   let* () =
@@ -1274,12 +1328,12 @@ let test_observer_forwards_transaction =
          injected in the observer"
 
 let test_sequencer_is_reimbursed =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "transaction"]
     ~title:"Sequencer is reimbursed for DA fees"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Start the evm node *)
   let tbb = 1. in
   (* We use an arbitrary address for the pool address, the goal is just to
@@ -1287,6 +1341,7 @@ let test_sequencer_is_reimbursed =
   let sequencer_pool_address = "0xb7a97043983f24991398e5a82f63f4c58a417185" in
   let* {sequencer = sequencer_node; _} =
     setup_sequencer
+      ~threshold_encryption
       ~da_fee:Wei.one
       ~time_between_blocks:(Time_between_blocks tbb)
       ~sequencer_pool_address
@@ -1343,12 +1398,12 @@ let test_sequencer_is_reimbursed =
 (** This tests the situation where the kernel has an upgrade and the
     sequencer upgrade by following the event of the kernel. *)
 let test_self_upgrade_kernel =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "upgrade"; "self"]
     ~title:"EVM Kernel can upgrade to itself"
     ~uses:(fun protocol -> uses protocol)
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Add a delay between first block and activation timestamp. *)
   let genesis_timestamp =
     Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
@@ -1365,7 +1420,11 @@ let test_self_upgrade_kernel =
          observer;
          _;
        } =
-    setup_sequencer ~genesis_timestamp ~time_between_blocks:Nothing protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~genesis_timestamp
+      ~time_between_blocks:Nothing
+      protocol
   in
   (* Sends the upgrade to L1, but not to the sequencer. *)
   let* () =
@@ -1426,12 +1485,12 @@ let test_self_upgrade_kernel =
 (** This tests the situation where the kernel has an upgrade and the
     sequencer upgrade by following the event of the kernel. *)
 let test_upgrade_kernel_auto_sync =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "upgrade"; "auto"; "sync"]
     ~title:"Rollup-node kernel upgrade is applied to the sequencer state."
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Add a delay between first block and activation timestamp. *)
   let genesis_timestamp =
     Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
@@ -1447,7 +1506,11 @@ let test_upgrade_kernel_auto_sync =
          proxy;
          _;
        } =
-    setup_sequencer ~genesis_timestamp ~time_between_blocks:Nothing protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~genesis_timestamp
+      ~time_between_blocks:Nothing
+      protocol
   in
   (* Sends the upgrade to L1, but not to the sequencer. *)
   let* () =
@@ -1503,12 +1566,12 @@ let test_upgrade_kernel_auto_sync =
   unit
 
 let test_delayed_transfer_timeout =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Delayed transaction timeout"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Start the evm node *)
   let* {
          client;
@@ -1521,6 +1584,7 @@ let test_delayed_transfer_timeout =
          observer = _;
        } =
     setup_sequencer
+      ~threshold_encryption
       ~delayed_inbox_timeout:3
       ~delayed_inbox_min_levels:1
       ~da_fee:arb_da_fee_for_delayed_inbox
@@ -1568,12 +1632,12 @@ let test_delayed_transfer_timeout =
   unit
 
 let test_delayed_transfer_timeout_fails_l1_levels =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "min_levels"]
     ~title:"Delayed transaction timeout considers l1 level"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {
          client;
          node = _;
@@ -1585,6 +1649,7 @@ let test_delayed_transfer_timeout_fails_l1_levels =
          observer = _;
        } =
     setup_sequencer
+      ~threshold_encryption
       ~delayed_inbox_timeout:3
       ~delayed_inbox_min_levels:20
       ~da_fee:arb_da_fee_for_delayed_inbox
@@ -1652,12 +1717,12 @@ let test_delayed_transfer_timeout_fails_l1_levels =
 
 (** This tests the situation where force kernel upgrade happens too soon. *)
 let test_force_kernel_upgrade_too_early =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "upgrade"; "force"]
     ~title:"Force kernel upgrade fail too early"
     ~uses:(fun protocol -> Constant.WASM.ghostnet_evm_kernel :: uses protocol)
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Add a delay between first block and activation timestamp. *)
   let genesis_timestamp =
     Client.(At (Time.of_notation_exn "2020-01-10T00:00:00Z"))
@@ -1671,7 +1736,11 @@ let test_force_kernel_upgrade_too_early =
          proxy;
          _;
        } =
-    setup_sequencer ~genesis_timestamp ~time_between_blocks:Nothing protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~genesis_timestamp
+      ~time_between_blocks:Nothing
+      protocol
   in
   (* Wait for the sequencer to publish its genesis block. *)
   let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
@@ -1715,12 +1784,12 @@ let test_force_kernel_upgrade_too_early =
 (** This tests the situation where the kernel does not produce blocks but
     still can be forced to upgrade via an external message. *)
 let test_force_kernel_upgrade =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "upgrade"; "force"]
     ~title:"Force kernel upgrade"
     ~uses:(fun protocol -> Constant.WASM.ghostnet_evm_kernel :: uses protocol)
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Add a delay between first block and activation timestamp. *)
   let genesis_timestamp =
     Client.(At (Time.of_notation_exn "2020-01-10T00:00:00Z"))
@@ -1734,7 +1803,11 @@ let test_force_kernel_upgrade =
          proxy;
          _;
        } =
-    setup_sequencer ~genesis_timestamp ~time_between_blocks:Nothing protocol
+    setup_sequencer
+      ~threshold_encryption
+      ~genesis_timestamp
+      ~time_between_blocks:Nothing
+      protocol
   in
   (* Wait for the sequencer to publish its genesis block. *)
   let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
@@ -1794,12 +1867,12 @@ let test_force_kernel_upgrade =
   unit
 
 let test_external_transaction_to_delayed_inbox_fails =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "external"]
     ~title:"Sending an external transaction to the delayed inbox fails"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Start the evm node *)
   let* {client; sequencer; proxy; sc_rollup_node; _} =
     (* We have a da_fee set to zero here. This is because the proxy will perform
@@ -1810,6 +1883,7 @@ let test_external_transaction_to_delayed_inbox_fails =
        bypass the da fee check here. *)
     setup_sequencer
       protocol
+      ~threshold_encryption
       ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
       ~time_between_blocks:Nothing
       ~config:(`Path (kernel_inputs_path ^ "/100-inputs-for-proxy-config.yaml"))
@@ -1835,12 +1909,12 @@ let test_external_transaction_to_delayed_inbox_fails =
   unit
 
 let test_delayed_inbox_flushing =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Delayed inbox flushing"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Setup with a short wall time timeout but a significant lower bound of
      L1 levels needed for timeout.
      The idea is to send 2 transactions to the delayed inbox, having one
@@ -1860,6 +1934,7 @@ let test_delayed_inbox_flushing =
          observer = _;
        } =
     setup_sequencer
+      ~threshold_encryption
       ~delayed_inbox_timeout:1
       ~delayed_inbox_min_levels:20
       ~da_fee:arb_da_fee_for_delayed_inbox
@@ -1927,13 +2002,15 @@ let test_delayed_inbox_flushing =
   unit
 
 let test_no_automatic_block_production =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "block"]
     ~title:"No automatic block production"
     ~uses
-  @@ fun protocol ->
-  let* {sequencer; _} = setup_sequencer protocol ~time_between_blocks:Nothing in
+  @@ fun threshold_encryption protocol ->
+  let* {sequencer; _} =
+    setup_sequencer protocol ~threshold_encryption ~time_between_blocks:Nothing
+  in
   let*@ before_head = Rpc.get_block_by_number ~block:"latest" sequencer in
   let transfer =
     let* tx_hash =
@@ -1965,12 +2042,12 @@ let test_no_automatic_block_production =
   unit
 
 let test_migration_from_ghostnet =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "upgrade"; "migration"; "ghostnet"]
     ~title:"Sequencer can upgrade from ghostnet"
     ~uses:(fun protocol -> Constant.WASM.ghostnet_evm_kernel :: uses protocol)
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   (* Creates a sequencer using prod version and ghostnet kernel. *)
   let* {
          sequencer;
@@ -1986,6 +2063,7 @@ let test_migration_from_ghostnet =
       ~time_between_blocks:Nothing
       ~kernel:Constant.WASM.ghostnet_evm_kernel
       ~devmode:false
+      ~threshold_encryption
       ~max_blueprints_lag:0
   in
   let* _ = next_rollup_node_level ~sc_rollup_node ~client in
@@ -2089,13 +2167,13 @@ let test_migration_from_ghostnet =
 (** This tests the situation where the kernel has an upgrade and the
     sequencer upgrade by following the event of the kernel. *)
 let test_sequencer_upgrade =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "sequencer_upgrade"; "auto"; "sync"; Tag.flaky]
     ~title:
       "Rollup-node sequencer upgrade is applied to the sequencer local state."
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {
          sc_rollup_node;
          l1_contracts;
@@ -2107,6 +2185,7 @@ let test_sequencer_upgrade =
          _;
        } =
     setup_sequencer
+      ~threshold_encryption
       ~sequencer:Constant.bootstrap1
       ~time_between_blocks:Nothing
       protocol
@@ -2237,14 +2316,15 @@ let test_sequencer_upgrade =
     source. To obtain that we create two sequencers, one is going to
     diverged from the other. *)
 let test_sequencer_diverge =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "diverge"]
     ~title:"Runs two sequencers, one diverge and stop"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {sc_rollup_node; client; sequencer; observer; _} =
     setup_sequencer
+      ~threshold_encryption
       ~sequencer:Constant.bootstrap1
       ~time_between_blocks:Nothing
       protocol
@@ -2309,14 +2389,15 @@ let test_sequencer_diverge =
 (** This test that the sequencer evm node can catchup event from the
     rollup node. *)
 let test_sequencer_can_catch_up_on_event =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "event"]
     ~title:"Evm node can catchup event from the rollup node"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {sc_rollup_node; client; sequencer; proxy; observer; _} =
     setup_sequencer
+      ~threshold_encryption
       ~sequencer:Constant.bootstrap1
       ~time_between_blocks:Nothing
       protocol
@@ -2367,12 +2448,12 @@ let test_sequencer_can_catch_up_on_event =
   unit
 
 let test_sequencer_dont_read_level_twice =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "event"; Tag.slow]
     ~title:"Evm node don't read the same level twice"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {
          sc_rollup_node;
          client;
@@ -2383,6 +2464,7 @@ let test_sequencer_dont_read_level_twice =
          _;
        } =
     setup_sequencer
+      ~threshold_encryption
       ~sequencer:Constant.bootstrap1
       ~time_between_blocks:Nothing
       protocol
@@ -2434,16 +2516,17 @@ let test_sequencer_dont_read_level_twice =
   unit
 
 let test_stage_one_reboot =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "reboot"; Tag.slow]
     ~title:
       "Checks the stage one reboots when reading too much chunks in a single \
        L1 level"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {sc_rollup_node; client; sc_rollup_address; _} =
     setup_sequencer
+      ~threshold_encryption
       ~sequencer:Constant.bootstrap1
       ~time_between_blocks:Nothing
       protocol
@@ -2518,16 +2601,17 @@ let test_stage_one_reboot =
   unit
 
 let test_blueprint_is_limited_in_size =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "blueprint"; "limit"]
     ~title:
       "Checks the sequencer doesn't produce blueprint bigger than the given \
        maximum number of chunks"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {sc_rollup_node; client; sequencer; _} =
     setup_sequencer
+      ~threshold_encryption
       ~config:(`Path (kernel_inputs_path ^ "/100-inputs-for-proxy-config.yaml"))
       ~sequencer:Constant.bootstrap1
       ~time_between_blocks:Nothing
@@ -2605,7 +2689,7 @@ let test_blueprint_is_limited_in_size =
   unit
 
 let test_blueprint_limit_with_delayed_inbox =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "blueprint"; "limit"; "delayed"]
     ~title:
@@ -2613,10 +2697,11 @@ let test_blueprint_limit_with_delayed_inbox =
        maximum number of chunks and count delayed transactions size in the \
        blueprint"
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {sc_rollup_node; client; sequencer; sc_rollup_address; l1_contracts; _} =
     setup_sequencer
       ~config:(`Path (kernel_inputs_path ^ "/100-inputs-for-proxy-config.yaml"))
+      ~threshold_encryption
       ~sequencer:Constant.bootstrap1
       ~time_between_blocks:Nothing
       ~max_number_of_chunks:2
@@ -2691,12 +2776,12 @@ let test_blueprint_limit_with_delayed_inbox =
   @@ List.combine delayed_hashes block_numbers
 
 let test_reset =
-  Protocol.register_test
+  register_test
     ~__FILE__
     ~tags:["evm"; "sequencer"; "reset"]
     ~title:"try to reset sequencer and observer state using the command."
     ~uses
-  @@ fun protocol ->
+  @@ fun threshold_encryption protocol ->
   let* {
          proxy;
          observer;
@@ -2707,6 +2792,7 @@ let test_reset =
          _;
        } =
     setup_sequencer
+      ~threshold_encryption
       ~sequencer:Constant.bootstrap1
       ~time_between_blocks:Nothing
       protocol
@@ -2774,41 +2860,55 @@ let test_reset =
 
 let protocols = Protocol.all
 
+let threshold_encryption_values = [false; true]
+
 let () =
-  test_remove_sequencer protocols ;
-  test_persistent_state protocols ;
-  test_publish_blueprints protocols ;
-  test_sequencer_too_ahead protocols ;
-  test_resilient_to_rollup_node_disconnect protocols ;
-  test_can_fetch_smart_rollup_address protocols ;
-  test_can_fetch_blueprint protocols ;
-  test_send_transaction_to_delayed_inbox protocols ;
-  test_send_deposit_to_delayed_inbox protocols ;
-  test_rpc_produceBlock protocols ;
-  test_delayed_transfer_is_included protocols ;
-  test_delayed_deposit_is_included protocols ;
-  test_largest_delayed_transfer_is_included protocols ;
-  test_init_from_rollup_node_data_dir protocols ;
-  test_init_from_rollup_node_with_delayed_inbox protocols ;
-  test_observer_applies_blueprint protocols ;
-  test_observer_applies_blueprint_when_restarted protocols ;
-  test_observer_forwards_transaction protocols ;
-  test_sequencer_is_reimbursed protocols ;
-  test_upgrade_kernel_auto_sync protocols ;
-  test_self_upgrade_kernel protocols ;
-  test_force_kernel_upgrade protocols ;
-  test_force_kernel_upgrade_too_early protocols ;
-  test_external_transaction_to_delayed_inbox_fails protocols ;
-  test_delayed_transfer_timeout protocols ;
-  test_delayed_transfer_timeout_fails_l1_levels protocols ;
-  test_delayed_inbox_flushing protocols ;
-  test_no_automatic_block_production protocols ;
-  test_migration_from_ghostnet protocols ;
-  test_sequencer_upgrade protocols ;
-  test_sequencer_diverge protocols ;
-  test_sequencer_can_catch_up_on_event protocols ;
-  test_sequencer_dont_read_level_twice protocols ;
-  test_stage_one_reboot protocols ;
-  test_blueprint_is_limited_in_size protocols ;
-  test_blueprint_limit_with_delayed_inbox protocols ;
-  test_reset protocols
+  test_remove_sequencer threshold_encryption_values protocols ;
+  test_persistent_state threshold_encryption_values protocols ;
+  test_publish_blueprints threshold_encryption_values protocols ;
+  test_sequencer_too_ahead threshold_encryption_values protocols ;
+  test_resilient_to_rollup_node_disconnect threshold_encryption_values protocols ;
+  test_can_fetch_smart_rollup_address threshold_encryption_values protocols ;
+  test_can_fetch_blueprint threshold_encryption_values protocols ;
+  test_send_transaction_to_delayed_inbox threshold_encryption_values protocols ;
+  test_send_deposit_to_delayed_inbox threshold_encryption_values protocols ;
+  test_rpc_produceBlock threshold_encryption_values protocols ;
+  test_delayed_transfer_is_included threshold_encryption_values protocols ;
+  test_delayed_deposit_is_included threshold_encryption_values protocols ;
+  test_largest_delayed_transfer_is_included
+    threshold_encryption_values
+    protocols ;
+  test_init_from_rollup_node_data_dir threshold_encryption_values protocols ;
+  test_init_from_rollup_node_with_delayed_inbox
+    threshold_encryption_values
+    protocols ;
+  test_observer_applies_blueprint threshold_encryption_values protocols ;
+  test_observer_applies_blueprint_when_restarted
+    threshold_encryption_values
+    protocols ;
+  test_observer_forwards_transaction threshold_encryption_values protocols ;
+  test_sequencer_is_reimbursed threshold_encryption_values protocols ;
+  test_upgrade_kernel_auto_sync threshold_encryption_values protocols ;
+  test_self_upgrade_kernel threshold_encryption_values protocols ;
+  test_force_kernel_upgrade threshold_encryption_values protocols ;
+  test_force_kernel_upgrade_too_early threshold_encryption_values protocols ;
+  test_external_transaction_to_delayed_inbox_fails
+    threshold_encryption_values
+    protocols ;
+  test_delayed_transfer_timeout threshold_encryption_values protocols ;
+  test_delayed_transfer_timeout_fails_l1_levels
+    threshold_encryption_values
+    protocols ;
+  test_delayed_inbox_flushing threshold_encryption_values protocols ;
+  test_no_automatic_block_production threshold_encryption_values protocols ;
+  (* threshold_encryption is supported only when `devmode=true`,
+     but [test_migration_from_ghostnet] requires `devmode=false`. *)
+  test_migration_from_ghostnet [false] protocols ;
+  test_sequencer_upgrade threshold_encryption_values protocols ;
+  test_sequencer_diverge threshold_encryption_values protocols ;
+  test_sequencer_can_catch_up_on_event threshold_encryption_values protocols ;
+  test_sequencer_dont_read_level_twice threshold_encryption_values protocols ;
+  test_stage_one_reboot threshold_encryption_values protocols ;
+  test_blueprint_is_limited_in_size threshold_encryption_values protocols ;
+  test_blueprint_limit_with_delayed_inbox threshold_encryption_values protocols ;
+  test_reset threshold_encryption_values protocols
