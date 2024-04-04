@@ -19,7 +19,8 @@ use crate::{
     },
     store::{save_committee, save_decryption_shares, save_pre_combined_key},
     test_utils::{
-        bundle_transaction, decrypt_shares, dummy_transaction, hex_dump, hex_dump_rlp, keygen
+        bundle_transaction, decrypt_shares, dummy_transaction, hex_dump, hex_dump_rlp,
+        keygen,
     },
 };
 
@@ -156,7 +157,8 @@ fn test_decrypt_bundle_worst_resolution_scenario() {
     hex_dump_rlp(&bundle, "bundle_2");
 
     // Save decryption shares
-    let (decryption_shares, _) = decrypt_shares(&ciphertext, &sks, committee.attestation_quorum as usize);
+    let (decryption_shares, _) =
+        decrypt_shares(&ciphertext, &sks, committee.attestation_quorum as usize);
     hex_dump_rlp(&decryption_shares, "decryption_shares_2");
     hex_dump(&bundle.hash().0, "bundle_hash_2");
     save_decryption_shares(&mut host, &bundle.hash(), decryption_shares).unwrap();
@@ -216,7 +218,8 @@ fn test_decrypt_bundle_innocent_bundler_scenario() {
     hex_dump_rlp(&bundle, "bundle_3");
 
     // Save decryption shares
-    let (decryption_shares, _) = decrypt_shares(&ciphertext, &sks, committee.attestation_quorum as usize);
+    let (decryption_shares, _) =
+        decrypt_shares(&ciphertext, &sks, committee.attestation_quorum as usize);
     hex_dump_rlp(&decryption_shares, "decryption_shares_3");
     hex_dump(&bundle.hash().0, "bundle_hash_3");
     save_decryption_shares(&mut host, &bundle.hash(), decryption_shares).unwrap();

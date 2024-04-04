@@ -36,7 +36,7 @@ pub const TX_DECRYPTION_GAS: u64 = 1;
 /// and key holders do not provide decryption shares either.
 /// That means the ciphertext is invalid or there is an attack we cannot
 /// tolerate, be cannot know for sure.
-pub const G1_POINT_CHECK_TICKS: u64 = 1_000_000;
+pub const G1_POINT_CHECK_TICKS: u64 = 60_000_000;
 pub const G1_POINT_CHECK_GAS: u64 = 1;
 
 /// Overapproximation of ticks for a single multiply-add step in
@@ -46,7 +46,7 @@ pub const G1_POINT_CHECK_GAS: u64 = 1;
 /// while key holders provide enough decryption shares. During the dispute
 /// resolution we try to decrypt the key using different combinations of
 /// decryption shares.
-pub const G1_MULT_ADD_TICKS: u64 = 1_000_000;
+pub const G1_MULT_ADD_TICKS: u64 = 100_000_000;
 pub const G1_MULT_ADD_GAS: u64 = 1;
 
 #[derive(Debug)]
@@ -91,9 +91,14 @@ fn decrypt_key(
     bundle_hash: &H256,
     meter: &mut ResourceMeter,
 ) -> Result<Vec<u8>, DecryptionError> {
-    log!(host, Debug, "Decrypt key: {} (resolving dispute)", bundle.key_hash);
-    let committee = load_committee(host, 0)?
-        .ok_or_else(|| DecryptionError::CommitteeUndefined(0))?;
+    log!(
+        host,
+        Debug,
+        "Decrypt key: {} (resolving dispute)",
+        bundle.key_hash
+    );
+    let committee =
+        load_committee(host, 0)?.ok_or_else(|| DecryptionError::CommitteeUndefined(0))?;
     let decryption_shares =
         load_decryption_shares(host, bundle_hash)?.unwrap_or_default();
     if decryption_shares.len() < committee.decryption_threshold as usize {
@@ -102,7 +107,11 @@ fn decrypt_key(
 
     let num_shares = decryption_shares.len() as u64;
     meter.try_allocate_ticks(G1_POINT_CHECK_TICKS * num_shares)?;
-    log!(host, Debug, "Decrypt key: checking that decryption shares belong to G1");
+    log!(
+        host,
+        Debug,
+        "Decrypt key: checking that decryption shares belong to G1"
+    );
 
     let num_poly_terms = committee.decryption_threshold as u64;
     let mut combinations = decryption_shares
@@ -127,7 +136,12 @@ fn decrypt_key(
                     &bundle.encrypted_key.v,
                 );
                 if keccak256(&combined_key) == bundle.key_hash {
-                    log!(host, Debug, "Decrypt key: combination #{} matches the key hash", i);
+                    log!(
+                        host,
+                        Debug,
+                        "Decrypt key: combination #{} matches the key hash",
+                        i
+                    );
                     // Sequencer provided incorrect pre-combined key, so we repay gas spent
                     meter.repay_gas((i as u64) * G1_MULT_ADD_GAS * num_poly_terms);
                     return Ok(combined_key);

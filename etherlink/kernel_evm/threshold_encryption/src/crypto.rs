@@ -5,6 +5,7 @@
 use std::ops::{Add, Mul, Sub};
 
 use blsttc::{group::ff::Field, Fr, G1Affine, G1Projective};
+
 use chacha20::{
     cipher::{errors::LoopError, NewCipher, StreamCipher},
     ChaCha20, Key, Nonce,
@@ -31,7 +32,7 @@ pub fn keccak256(bytes: &[u8]) -> H256 {
     H256(Keccak256::digest(bytes).into())
 }
 
-/// Calculate Lagrange coefficient
+// Calculate Lagrange coefficient
 pub fn lagrange_coefficient(indices: &[u8], j: u8) -> Fr {
     let num = indices
         .iter()
@@ -60,6 +61,25 @@ pub fn lagrange_coefficient(indices: &[u8], j: u8) -> Fr {
 
 /// Get threshold decryption result using decryption shares
 /// and encrypted payload.
+// pub(crate) fn combine_decryption_shares_unverified(
+//     dsh: &[(u8, G1Affine)],
+//     v: &[u8],
+// ) -> Vec<u8> {
+//     let mut indices: Vec<u8> = dsh.iter().map(|(i, _)| *i).collect();
+//     indices.sort_unstable();
+
+//     let points: Vec<G1Projective> = dsh.iter().map(|(_, a)| a.into()).collect();
+//     let scalars: Vec<Fr> = dsh.iter().map(|(j, _)| lagrange_coefficient(&indices, *j)).collect();
+//     let y = G1Projective::multi_exp(&points, &scalars);
+
+//     let digest = sha3::Sha3_256::digest(&y.to_compressed()).into();
+//     let rng = ChaChaRng::from_seed(digest);
+//     let xor = |(a, b): (u8, &u8)| a ^ b;
+//     rng.sample_iter(&Standard).zip(v).map(xor).collect()
+// }
+
+/// Get threshold decryption result using decryption shares
+/// and encrypted payload.
 pub(crate) fn combine_decryption_shares_unverified(
     dsh: &[(u8, G1Affine)],
     v: &[u8],
@@ -81,6 +101,7 @@ pub(crate) fn combine_decryption_shares_unverified(
 
 #[cfg(test)]
 mod tests {
+    use blsttc::{group::prime::PrimeCurveAffine, G1Affine};
     use itertools::Itertools;
 
     use crate::{
@@ -112,5 +133,28 @@ mod tests {
 
         // That's our key!
         assert_eq!(res, key.to_vec());
+    }
+
+    #[test]
+    fn test_interpolate_two_sets_sharing_a_non_belonging_point_give_diff_results() {
+        let key = [1u8; 32];
+        let (_, sks) = keygen(4, 5, 7);
+
+        // Encrypt key
+        let mpk = sks.public_keys().public_key();
+        let ciphertext = mpk.encrypt(&key);
+
+        // Decrypt shares
+        let (mut decryption_shares, _) = decrypt_shares(&ciphertext, &sks, 5);
+        // Make invalid one, that is shared by both sets
+        decryption_shares.0[0].raw_bytes = G1Affine::identity().to_uncompressed();
+
+        // Combine and decrypt key
+        let mut combinations = decryption_shares.into_iter().combinations(4);
+        let subset1 = combinations.next().expect("expected shares subset");
+        let subset2 = combinations.next().expect("expected shares subset");
+        let res1 = combine_decryption_shares_unverified(&subset1, &ciphertext.1);
+        let res2 = combine_decryption_shares_unverified(&subset2, &ciphertext.1);
+        assert_ne!(res1, res2);
     }
 }

@@ -31,10 +31,12 @@ use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::runtime::Runtime;
 
 use crate::{
-    decryption_shares::TpkeDecryptionShares,
+    decryption_shares::{TpkeDecryptionShares, G1_COMPRESSED_SIZE},
     error::TpkeFatalError,
     store::{save_decryption_shares, save_payload_hash, save_pre_combined_key},
 };
+
+pub const CHA_CHA_KEY_SIZE: usize = 32;
 
 /// TPKE header is part of the extended blueprint that is
 /// submitted to the inbox by the sequencer.
@@ -45,7 +47,7 @@ pub struct TpkeHeader {
     /// Sequencer tries to combine/decrypt key shares in advance,
     /// for every encrypted bundle found in the blueprint.
     /// Expected 32-bytes ChaCha keys.
-    pub pre_combined_keys: BundleAddressedMap<32>,
+    pub pre_combined_keys: BundleAddressedMap<CHA_CHA_KEY_SIZE>,
     // TODO: do we want to have previous payload hash / transaction root
     // here as well? It's not necessary for verification, but would
     // help to identify actual problem.
@@ -58,7 +60,7 @@ pub struct TpkeAttestation {
     /// Key holder provides decryption shares for all encrypted
     /// bundles found in the blueprint (except for invalid ones).
     /// Expected 48-bytes compressed G1 points.
-    pub decryption_shares: BundleAddressedMap<48>,
+    pub decryption_shares: BundleAddressedMap<G1_COMPRESSED_SIZE>,
     /// Key holder's signature (attestation) that binds together:
     /// - List of transactions (payload)
     /// - Previous payload hash (payload)

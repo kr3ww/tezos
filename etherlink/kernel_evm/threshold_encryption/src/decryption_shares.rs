@@ -6,7 +6,7 @@ use blsttc::G1Affine;
 use rlp::{DecoderError, RlpDecodable, RlpEncodable};
 use tezos_ethereum::rlp_helpers;
 
-pub const G1_COMPRESSED_SIZE: usize = 48;
+pub const G1_COMPRESSED_SIZE: usize = 96;
 
 pub struct TpkeDecryptionSharesIter {
     shares: Vec<TpkeDecryptionShare>,
@@ -51,7 +51,7 @@ impl TpkeDecryptionShares {
 
 impl TpkeDecryptionShare {
     pub fn parse_checked(&self) -> Option<(u8, G1Affine)> {
-        G1Affine::from_compressed(&self.raw_bytes)
+        G1Affine::from_uncompressed_unchecked(&self.raw_bytes)
             .map(|elt| (self.key_holder_id, elt))
             .into()
     }

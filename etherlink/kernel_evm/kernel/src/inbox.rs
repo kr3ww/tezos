@@ -255,8 +255,8 @@ fn handle_transaction_chunk<Host: Runtime>(
                 Ok(bundle) => TransactionContent::Bundle(bundle),
                 Err(_) => match EthereumTransactionCommon::try_from(data.as_slice()) {
                     Ok(tx) => TransactionContent::Ethereum(tx),
-                    Err(_) => return Ok(None)
-                }
+                    Err(_) => return Ok(None),
+                },
             };
             return Ok(Some(Transaction { tx_hash, content }));
         }

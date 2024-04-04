@@ -450,7 +450,7 @@ fn apply_bundle<Host: Runtime>(
         "Transaction status: OK_{}.",
         result.execution_outcome.is_success
     );
-    
+
     let out_of_ticks = result.execution_outcome.reason == ExtendedExitReason::OutOfTicks;
     let outer_tx_result = TransactionResult {
         caller,

@@ -25,7 +25,11 @@ use crate::{
     decryption_shares::{TpkeDecryptionShare, TpkeDecryptionShares},
 };
 
-pub fn keygen(threshold: usize, quorum: usize, num_key_holders: usize) -> (TpkeCommittee, SecretKeySet) {
+pub fn keygen(
+    threshold: usize,
+    quorum: usize,
+    num_key_holders: usize,
+) -> (TpkeCommittee, SecretKeySet) {
     // NOTE: deterministic key gen
     let mut rng = rand::rngs::mock::StepRng::new(0, 1);
     let sks = SecretKeySet::random(threshold - 1, &mut rng);
@@ -119,7 +123,7 @@ pub fn decrypt_shares(
         .enumerate()
         .map(|(i, dsh)| TpkeDecryptionShare {
             key_holder_id: i as u8,
-            raw_bytes: dsh.to_bytes(),
+            raw_bytes: dsh.0.to_uncompressed(),
         })
         .collect();
 

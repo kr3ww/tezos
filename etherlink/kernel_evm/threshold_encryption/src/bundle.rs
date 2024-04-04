@@ -6,7 +6,9 @@ use libsecp256k1::{recover, Message, PublicKey};
 use primitive_types::H256;
 use rlp::{Decodable, DecoderError, Encodable, RlpDecodable, RlpEncodable};
 use tezos_ethereum::{
-    rlp_helpers::{self, next}, tx_common::SigError, tx_signature::{rlp_append_opt, rlp_decode_opt, TxSigError, TxSignature}
+    rlp_helpers::{self, next},
+    tx_common::SigError,
+    tx_signature::{rlp_append_opt, rlp_decode_opt, TxSigError, TxSignature},
 };
 
 use crate::crypto::keccak256;
