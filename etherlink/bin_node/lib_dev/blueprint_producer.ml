@@ -11,8 +11,12 @@ module type Client = sig
 
   type parameters
 
-  (** [C.init parameters] initialises a value of type [C.t] using [parameters]. *)
-  val init : parameters -> t tzresult Lwt.t
+  (** [init parameters] initialises a value of type [C.t] using [parameters]. This
+      does not start the client. *)
+  val init : parameters -> t
+
+  (** [start t] starts the Blueprint_producer client. *)
+  val start : t -> unit tzresult Lwt.t
 
   (** [shutdown t] closes the the blueprint forger client.*)
   val shutdown : t -> unit tzresult Lwt.t
@@ -44,15 +48,9 @@ type local_client_parameters = {
 
 module Local_client : Client with type parameters = local_client_parameters =
 struct
-  type t = {
-    sequencer_sk : Client_keys.sk_uri;
-    cctxt : Client_context.wallet;
-    smart_rollup_address : string;
-    maximum_number_of_chunks : int;
-    maximum_delayed_transaction_size : int;
-  }
-
   type parameters = local_client_parameters
+
+  type t = parameters
 
   let get_hashes ~transactions ~delayed_transactions =
     let open Result_syntax in
@@ -159,28 +157,13 @@ struct
         return @@ Some (blueprint, delayed_transactions, n)
       else return None
 
-  let init
-      {
-        rollup_node;
-        smart_rollup_address;
-        sequencer_sk;
-        cctxt;
-        maximum_number_of_chunks;
-        maximum_delayed_transaction_size;
-      } =
+  let init parameters = parameters
+
+  let start {rollup_node; smart_rollup_address; _} =
     let parameters =
       Tx_pool.{rollup_node; smart_rollup_address; mode = Sequencer}
     in
-    let open Lwt_result_syntax in
-    let* () = Tx_pool.start parameters in
-    return
-      {
-        sequencer_sk;
-        cctxt;
-        smart_rollup_address;
-        maximum_number_of_chunks;
-        maximum_delayed_transaction_size;
-      }
+    Tx_pool.start parameters
 
   let add_pending_transaction _state tx = Tx_pool.add tx
 
@@ -199,6 +182,7 @@ struct
         smart_rollup_address;
         maximum_number_of_chunks;
         maximum_delayed_transaction_size;
+        _;
       } =
     let timestamp = Option.value timestamp ~default:(Helpers.now ()) in
     forge_blueprint

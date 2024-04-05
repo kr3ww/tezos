@@ -220,7 +220,7 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
         maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
       }
   in
-  let* blueprint_producer =
+  let blueprint_producer =
     Blueprint_producer.Local_client.init blueprint_producer_parameters
   in
   let* () =
@@ -255,6 +255,7 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
       Blueprints_publisher.publish Z.zero genesis
     else return_unit
   in
+  let* () = Blueprint_producer.Local_client.start blueprint_producer in
   let* () = Block_producer.start blueprint_producer in
   let* () =
     Evm_events_follower.start
