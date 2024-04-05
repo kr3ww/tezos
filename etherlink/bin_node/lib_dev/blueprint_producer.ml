@@ -17,12 +17,18 @@ module type Client = sig
   (** [shutdown t] closes the the blueprint forger client.*)
   val shutdown : t -> unit tzresult Lwt.t
 
+  (** [add_pending_transaction t raw_tx] sends the transaction [raw_tx] to the
+      blueprint producer for inclusion in a blueprint. *)
+  val add_pending_transaction :
+    t -> string -> (Ethereum_types.hash, string) result tzresult Lwt.t
+
   val lock_tx_pool : t -> unit tzresult Lwt.t
 
   val unlock_tx_pool : t -> unit tzresult Lwt.t
 
   val make_blueprint :
     ?timestamp:Time.Protocol.t ->
+    force:bool ->
     t ->
     (Blueprint_types.t * Ethereum_types.hash list * int) option tzresult Lwt.t
 end
@@ -34,13 +40,15 @@ type local_client_parameters = {
   cctxt : Client_context.wallet;
 }
 
-module Local_client : Client with type parameters := local_client_parameters =
+module Local_client : Client with type parameters = local_client_parameters =
 struct
   type t = {
     sequencer_sk : Client_keys.sk_uri;
     cctxt : Client_context.wallet;
     smart_rollup_address : string;
   }
+
+  type parameters = local_client_parameters
 
   let maximum_delayed_transaction_size = 4096
 
@@ -171,12 +179,8 @@ struct
 
   let unlock_tx_pool _client = Tx_pool.unlock_transactions ()
 
-  let make_blueprint ?timestamp {sequencer_sk; cctxt; smart_rollup_address; _} =
+  let make_blueprint ?timestamp ~force
+      {sequencer_sk; cctxt; smart_rollup_address; _} =
     let timestamp = Option.value timestamp ~default:(Helpers.now ()) in
-    forge_blueprint
-      ~force:true
-      sequencer_sk
-      cctxt
-      timestamp
-      smart_rollup_address
+    forge_blueprint ~force sequencer_sk cctxt timestamp smart_rollup_address
 end

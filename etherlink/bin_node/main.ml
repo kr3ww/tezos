@@ -695,7 +695,7 @@ let threshold_encryption_sequencer_command =
       in
       let* () = Configuration.save ~force:true ~data_dir configuration in
       if devmode then
-        Evm_node_lib_dev.Sequencer.main
+        Evm_node_lib_dev.Threshold_encryption_sequencer.main
           ~data_dir
           ~rollup_node_endpoint
           ~max_blueprints_lag

@@ -274,6 +274,7 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
           Services.private_directory
             configuration
             ((module Sequencer), smart_rollup_address)
+            (module Block_producer)
         in
         (private_directory, private_rpc_port))
       sequencer_config.private_rpc_port

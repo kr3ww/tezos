@@ -412,7 +412,8 @@ let dispatch_request (config : Configuration.t)
   in
   Lwt.return JSONRPC.{value; id}
 
-let dispatch_private_request (_config : Configuration.t)
+let dispatch_private_request (module Block_producer : Block_producer.S)
+    (_config : Configuration.t)
     ((module Backend_rpc : Services_backend_sig.S), _)
     ({method_; parameters; id} : JSONRPC.request) : JSONRPC.response Lwt.t =
   let open Lwt_syntax in
@@ -476,13 +477,13 @@ let generic_dispatch config ctx dir path dispatch_request =
 let dispatch_public config ctx dir =
   generic_dispatch config ctx dir Path.root dispatch_request
 
-let dispatch_private config ctx dir =
+let dispatch_private config ctx (module Block_producer : Block_producer.S) dir =
   generic_dispatch
     config
     ctx
     dir
     Path.(add_suffix root "private")
-    dispatch_private_request
+    (dispatch_private_request (module Block_producer))
 
 let directory config
     ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address) =
@@ -492,8 +493,10 @@ let directory config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
 
 let private_directory config
-    ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address) =
+    ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
+    (module Block_producer : Block_producer.S) =
   Directory.empty |> version
   |> dispatch_private
        config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
+       (module Block_producer)
