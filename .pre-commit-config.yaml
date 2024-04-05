@@ -53,3 +53,9 @@ repos:
         entry: sh -c 'eval $(opam env) && make -C ci check'
         files: "\\.gitlab-ci\\.yml|\\.gitlab/ci/jobs/.*\\.yml|ci/.*"
         pass_filenames: false
+      - id: license-check
+        name: Check license headers
+        language: script
+        entry: "scripts/pre-commit/check-license.sh"
+        types: [ocaml]
+        pass_filenames: false
