@@ -27,7 +27,7 @@ use evm::executor::stack::Log;
 use evm::gasometer::{GasCost, MemoryCost};
 use evm::{
     Capture, Config, Context, CreateScheme, ExitError, ExitFatal, ExitReason, ExitRevert,
-    ExitSucceed, Handler, Opcode, Stack, Transfer,
+    ExitSucceed, ExternalOperation, Handler, Opcode, Stack, Transfer,
 };
 use host::runtime::Runtime;
 use primitive_types::{H160, H256, U256};
@@ -1829,6 +1829,14 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
     type CreateFeedback = Infallible;
     type CallInterrupt = Infallible;
     type CallFeedback = Infallible;
+
+    // Mockup implementation
+    fn record_external_operation(
+        &mut self,
+        _: ExternalOperation,
+    ) -> Result<(), ExitError> {
+        Ok(())
+    }
 
     fn balance(&self, address: H160) -> U256 {
         self.get_account(address)

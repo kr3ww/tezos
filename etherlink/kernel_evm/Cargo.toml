@@ -19,7 +19,7 @@ anyhow = "1.0"
 primitive-types = { version = "0.12.1", default-features = false }
 num-bigint = "0.3"
 num-traits = "0.2.8"
-ethereum = { version = "0.14.0", default-features = false }
+ethereum = { version = "0.15.0", default-features = false }
 ethbloom = { version = "0.13.0", default-features = false, features = ["rlp"] }
 softfloat = "1.0.0"
 
@@ -31,7 +31,7 @@ const-decoder = { version = "0.3.0" }
 rlp = "0.5.2"
 
 # ethereum VM
-evm = { version = "0.39.1", default-features = false }
+evm = { git = "https://github.com/picdc/evm", branch = "unsafe-serializable-state", default-features = false }
 aurora-engine-modexp = { version = "1.0", default-features = false }
 bn = { package = "substrate-bn", version = "0.6", default-features = false }
 
