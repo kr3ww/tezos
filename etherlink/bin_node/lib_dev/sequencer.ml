@@ -209,6 +209,8 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
       ~max_blueprints_catchup
       ~catchup_cooldown
       ~latest_level_seen:(Z.pred next_blueprint_number)
+      ~lock_tx_pool:Tx_pool.lock_transactions
+      ~unlock_tx_pool:Tx_pool.unlock_transactions
       ()
   in
   let* () =

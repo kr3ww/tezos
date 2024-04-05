@@ -12,6 +12,8 @@ val start :
   max_blueprints_catchup:int ->
   catchup_cooldown:int ->
   latest_level_seen:Z.t ->
+  lock_tx_pool:(unit -> unit tzresult Lwt.t) ->
+  unlock_tx_pool:(unit -> unit tzresult Lwt.t) ->
   unit ->
   unit tzresult Lwt.t
 

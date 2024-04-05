@@ -201,6 +201,28 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
   in
   let*! head = Evm_context.head_info () in
   let (Qty next_blueprint_number) = head.next_blueprint_number in
+  let smart_rollup_address_typed =
+    Tezos_crypto.Hashed.Smart_rollup_address.of_string_exn smart_rollup_address
+  in
+  let module Sequencer = Make (struct
+    let smart_rollup_address = smart_rollup_address_typed
+  end) in
+  let module Block_producer =
+    Block_producer.Make (Blueprint_producer.Local_client) in
+  let blueprint_producer_parameters =
+    Blueprint_producer.
+      {
+        rollup_node = (module Sequencer);
+        smart_rollup_address;
+        sequencer_sk = sequencer;
+        cctxt;
+        maximum_delayed_transaction_size = 4096;
+        maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
+      }
+  in
+  let* blueprint_producer =
+    Blueprint_producer.Local_client.init blueprint_producer_parameters
+  in
   let* () =
     Blueprints_publisher.start
       ~rollup_node_endpoint
@@ -209,6 +231,10 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
       ~max_blueprints_catchup
       ~catchup_cooldown
       ~latest_level_seen:(Z.pred next_blueprint_number)
+      ~lock_tx_pool:(fun () ->
+        Blueprint_producer.Local_client.lock_tx_pool blueprint_producer)
+      ~unlock_tx_pool:(fun () ->
+        Blueprint_producer.Local_client.unlock_tx_pool blueprint_producer)
       ()
   in
   let* () =
@@ -229,37 +255,12 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
       Blueprints_publisher.publish Z.zero genesis
     else return_unit
   in
-
-  let smart_rollup_address_typed =
-    Tezos_crypto.Hashed.Smart_rollup_address.of_string_exn smart_rollup_address
-  in
-
-  let module Sequencer = Make (struct
-    let smart_rollup_address = smart_rollup_address_typed
-  end) in
-  let module Block_producer =
-    Block_producer.Make (Blueprint_producer.Local_client) in
-  let blueprint_producer_parameters =
-    Blueprint_producer.
-      {
-        rollup_node = (module Sequencer);
-        smart_rollup_address;
-        sequencer_sk = sequencer;
-        cctxt;
-        maximum_delayed_transaction_size = 4096;
-        maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
-      }
-  in
-  let* blueprint_producer =
-    Blueprint_producer.Local_client.init blueprint_producer_parameters
-  in
   let* () = Block_producer.start blueprint_producer in
   let* () =
     Evm_events_follower.start
       {rollup_node_endpoint; filter_event = (fun _ -> true)}
   in
   let () = Rollup_node_follower.start ~proxy:false ~rollup_node_endpoint in
-
   let directory =
     Services.directory configuration ((module Sequencer), smart_rollup_address)
   in

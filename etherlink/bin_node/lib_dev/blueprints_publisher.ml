@@ -12,6 +12,8 @@ type parameters = {
   max_blueprints_catchup : int;
   catchup_cooldown : int;
   latest_level_seen : Z.t;
+  lock_tx_pool : unit -> unit tzresult Lwt.t;
+  unlock_tx_pool : unit -> unit tzresult Lwt.t;
 }
 
 type state = {
@@ -27,6 +29,9 @@ type state = {
           to layer 1 *)
   mutable cooldown : int;
       (** Do not try to catch-up if [cooldown] is not equal to 0 *)
+  lock_tx_pool : unit -> unit tzresult Lwt.t;  (** Lock the transaction pool. *)
+  unlock_tx_pool : unit -> unit tzresult Lwt.t;
+      (** Unlock the transaction pool. *)
 }
 
 module Types = struct
@@ -97,6 +102,7 @@ module Worker = struct
 
   let publish self payload level =
     let open Lwt_result_syntax in
+    let {lock_tx_pool; _} = state self in
     let rollup_node_endpoint = rollup_node_endpoint self in
     (* We do not check if we succeed or not: this will be done when new L2
        heads come from the rollup node. *)
@@ -113,7 +119,7 @@ module Worker = struct
     in
     match rollup_is_lagging_behind self with
     | No_lag | Needs_republish -> return_unit
-    | Needs_lock -> Tx_pool.lock_transactions ()
+    | Needs_lock -> lock_tx_pool ()
 
   let catch_up worker =
     let open Lwt_result_syntax in
@@ -174,6 +180,8 @@ module Handlers = struct
          max_blueprints_catchup;
          catchup_cooldown;
          latest_level_seen;
+         lock_tx_pool;
+         unlock_tx_pool;
        } :
         Types.parameters) =
     let open Lwt_result_syntax in
@@ -190,12 +198,15 @@ module Handlers = struct
         max_blueprints_ahead = Z.of_int max_blueprints_ahead;
         max_blueprints_catchup = Z.of_int max_blueprints_catchup;
         catchup_cooldown;
+        lock_tx_pool;
+        unlock_tx_pool;
       }
 
   let on_request :
       type r request_error.
       self -> (r, request_error) Request.t -> (r, request_error) result Lwt.t =
    fun self request ->
+    let {unlock_tx_pool; _} = Worker.state self in
     let open Lwt_result_syntax in
     match request with
     | Publish {level; payload} ->
@@ -215,7 +226,7 @@ module Handlers = struct
             Worker.decrement_cooldown self ;
             (* If there is no lag or the worker just needs to republish we
                unlock the transaction pool in case it was locked. *)
-            Tx_pool.unlock_transactions ())
+            unlock_tx_pool ())
 
   let on_completion (type a err) _self (_r : (a, err) Request.t) (_res : a) _st
       =
@@ -235,7 +246,8 @@ let table = Worker.create_table Queue
 let worker_promise, worker_waker = Lwt.task ()
 
 let start ~rollup_node_endpoint ~max_blueprints_lag ~max_blueprints_ahead
-    ~max_blueprints_catchup ~catchup_cooldown ~latest_level_seen () =
+    ~max_blueprints_catchup ~catchup_cooldown ~latest_level_seen ~lock_tx_pool
+    ~unlock_tx_pool () =
   let open Lwt_result_syntax in
   let* worker =
     Worker.launch
@@ -248,6 +260,8 @@ let start ~rollup_node_endpoint ~max_blueprints_lag ~max_blueprints_ahead
         max_blueprints_catchup;
         catchup_cooldown;
         latest_level_seen;
+        lock_tx_pool;
+        unlock_tx_pool;
       }
       (module Handlers)
   in
