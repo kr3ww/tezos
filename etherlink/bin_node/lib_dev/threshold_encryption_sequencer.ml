@@ -246,6 +246,8 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
         smart_rollup_address;
         sequencer_sk = sequencer;
         cctxt;
+        maximum_delayed_transaction_size = 4096;
+        maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
       }
   in
   let* blueprint_producer =

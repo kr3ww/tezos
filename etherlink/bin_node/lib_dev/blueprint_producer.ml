@@ -38,6 +38,8 @@ type local_client_parameters = {
   smart_rollup_address : string;
   sequencer_sk : Client_keys.sk_uri;
   cctxt : Client_context.wallet;
+  maximum_number_of_chunks : int;
+  maximum_delayed_transaction_size : int;
 }
 
 module Local_client : Client with type parameters = local_client_parameters =
@@ -46,19 +48,11 @@ struct
     sequencer_sk : Client_keys.sk_uri;
     cctxt : Client_context.wallet;
     smart_rollup_address : string;
+    maximum_number_of_chunks : int;
+    maximum_delayed_transaction_size : int;
   }
 
   type parameters = local_client_parameters
-
-  let maximum_delayed_transaction_size = 4096
-
-  let maximum_number_of_chunks =
-    (* The kernel doesn't accept blueprints whose cumulated chunk size is higher
-       than 512kb. *)
-    let max_cumulated_chunks_size = 512 * 1024 in
-    (* External message size *)
-    let chunk_size = 4095 in
-    max_cumulated_chunks_size / chunk_size
 
   let get_hashes ~transactions ~delayed_transactions =
     let open Result_syntax in
@@ -72,7 +66,8 @@ struct
     in
     return (delayed_transactions @ hashes)
 
-  let take_delayed_transactions maximum_number_of_chunks =
+  let take_delayed_transactions ~maximum_number_of_chunks
+      ~maximum_delayed_transaction_size =
     let open Lwt_result_syntax in
     let maximum_cumulative_size =
       Sequencer_blueprint.maximum_usable_space_in_blueprint
@@ -106,8 +101,9 @@ struct
         ]
       |> encode |> Bytes.length)
 
-  let forge_blueprint ~force sequencer_key cctxt timestamp smart_rollup_address
-      =
+  let forge_blueprint ~force sequencer_key cctxt timestamp
+      ~maximum_number_of_chunks ~maximum_delayed_transaction_size
+      smart_rollup_address =
     let open Lwt_result_syntax in
     let* is_locked = Tx_pool.is_locked () in
     if is_locked then
@@ -115,7 +111,9 @@ struct
       return None
     else
       let* delayed_transactions, remaining_cumulative_size =
-        take_delayed_transactions maximum_number_of_chunks
+        take_delayed_transactions
+          ~maximum_number_of_chunks
+          ~maximum_delayed_transaction_size
       in
       let* transactions =
         (* Low key optimization to avoid even checking the txpool if there is not
@@ -161,13 +159,28 @@ struct
         return @@ Some (blueprint, delayed_transactions, n)
       else return None
 
-  let init {rollup_node; smart_rollup_address; sequencer_sk; cctxt} =
+  let init
+      {
+        rollup_node;
+        smart_rollup_address;
+        sequencer_sk;
+        cctxt;
+        maximum_number_of_chunks;
+        maximum_delayed_transaction_size;
+      } =
     let parameters =
       Tx_pool.{rollup_node; smart_rollup_address; mode = Sequencer}
     in
     let open Lwt_result_syntax in
     let* () = Tx_pool.start parameters in
-    return {sequencer_sk; cctxt; smart_rollup_address}
+    return
+      {
+        sequencer_sk;
+        cctxt;
+        smart_rollup_address;
+        maximum_number_of_chunks;
+        maximum_delayed_transaction_size;
+      }
 
   let add_pending_transaction _state tx = Tx_pool.add tx
 
@@ -180,7 +193,20 @@ struct
   let unlock_tx_pool _client = Tx_pool.unlock_transactions ()
 
   let make_blueprint ?timestamp ~force
-      {sequencer_sk; cctxt; smart_rollup_address; _} =
+      {
+        sequencer_sk;
+        cctxt;
+        smart_rollup_address;
+        maximum_number_of_chunks;
+        maximum_delayed_transaction_size;
+      } =
     let timestamp = Option.value timestamp ~default:(Helpers.now ()) in
-    forge_blueprint ~force sequencer_sk cctxt timestamp smart_rollup_address
+    forge_blueprint
+      ~force
+      sequencer_sk
+      cctxt
+      timestamp
+      smart_rollup_address
+      ~maximum_number_of_chunks
+      ~maximum_delayed_transaction_size
 end
