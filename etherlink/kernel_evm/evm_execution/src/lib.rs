@@ -25,6 +25,7 @@ pub mod abi;
 pub mod account_storage;
 pub mod handler;
 pub mod precompiles;
+pub mod runtime_storage;
 pub mod storage;
 pub mod tick_model_opcodes;
 pub mod transaction;

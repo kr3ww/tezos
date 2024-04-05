@@ -1830,7 +1830,8 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
     type CallInterrupt = Infallible;
     type CallFeedback = Infallible;
 
-    // Mockup implementation
+    // Mockup implementation, this is used to record external cost of
+    // operations, it has no implication on the semantics of the EVM.
     fn record_external_operation(
         &mut self,
         _: ExternalOperation,
