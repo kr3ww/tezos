@@ -181,6 +181,15 @@ impl Memory {
 
 		self.set(memory_offset, data, Some(ulen))
 	}
+
+	#[inline]
+	pub fn rebuild(data: Vec<u8>, effective_len: U256, limit: usize) -> Self {
+		Self {
+			data,
+			effective_len,
+			limit,
+		}
+	}
 }
 
 /// Rounds up `x` to the closest multiple of 32. If `x % 32 == 0` then `x` is returned.

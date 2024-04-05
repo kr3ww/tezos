@@ -85,4 +85,9 @@ impl Stack {
 			Err(ExitError::StackUnderflow)
 		}
 	}
+
+	#[inline]
+	pub fn rebuild(data: Vec<H256>, limit: usize) -> Self {
+		Self { data, limit }
+	}
 }

@@ -53,4 +53,12 @@ impl Valids {
 
 		true
 	}
+
+	pub fn internal_vec(&self) -> &Vec<bool> {
+		&self.0
+	}
+
+	pub fn rebuild(vec: Vec<bool>) -> Self {
+		Self(vec)
+	}
 }

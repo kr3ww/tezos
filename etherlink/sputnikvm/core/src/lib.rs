@@ -66,6 +66,10 @@ impl Machine {
 		&self.position
 	}
 
+	pub fn valids(&self) -> &Valids {
+		&self.valids
+	}
+
 	/// Create a new machine with given code and data.
 	pub fn new(
 		code: Rc<Vec<u8>>,
@@ -167,6 +171,26 @@ impl Machine {
 				self.position = Err(ExitSucceed::Stopped.into());
 				Err(Capture::Exit(ExitSucceed::Stopped.into()))
 			}
+		}
+	}
+
+	pub fn rebuild(
+		data: Rc<Vec<u8>>,
+		code: Rc<Vec<u8>>,
+		position: Result<usize, ExitReason>,
+		return_range: Range<U256>,
+		valids: Valids,
+		memory: Memory,
+		stack: Stack,
+	) -> Self {
+		Self {
+			data,
+			code,
+			position,
+			return_range,
+			valids,
+			memory,
+			stack,
 		}
 	}
 }

@@ -145,6 +145,22 @@ impl Runtime {
 		&self.context
 	}
 
+	pub fn status(&self) -> &Result<(), ExitReason> {
+		&self.status
+	}
+
+	pub fn return_data_buffer(&self) -> &Vec<u8> {
+		&self.return_data_buffer
+	}
+
+	pub fn return_data_len(&self) -> &U256 {
+		&self.return_data_len
+	}
+
+	pub fn return_data_offset(&self) -> &U256 {
+		&self.return_data_offset
+	}
+
 	/// Step the runtime.
 	pub fn step<'a, H: Handler>(
 		&'a mut self,
@@ -184,6 +200,24 @@ impl Runtime {
 			reason,
 			return_data,
 		)
+	}
+
+	pub fn rebuild(
+		machine: Machine,
+		status: Result<(), ExitReason>,
+		return_data_buffer: Vec<u8>,
+		return_data_len: U256,
+		return_data_offset: U256,
+		context: Context,
+	) -> Self {
+		Self {
+			machine,
+			status,
+			return_data_buffer,
+			return_data_len,
+			return_data_offset,
+			context,
+		}
 	}
 }
 
