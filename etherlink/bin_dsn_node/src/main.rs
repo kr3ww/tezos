@@ -15,11 +15,14 @@
 //! * Keyholder: a standalone node responsible for monitoring proposals from the
 //! sequencer sidecar, attesting the order of transactions in the proposal and
 //! providing decryption shares for encrypted transactions.
+mod blueprint_types;
+mod bundler;
+mod json_http_rpc;
 
-use std::error::Error;
-
+use anyhow::Result;
 use clap::{command, Parser, Subcommand};
 use tracing::info;
+use url::Url;
 
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]
@@ -32,7 +35,7 @@ struct Cli {
 #[derive(Subcommand, Clone, Debug)]
 enum Commands {
     /// Run the dsn node in bundler mode
-    Bundler,
+    Bundler { sequencer_endpoint: Url },
     /// Run the dsn node in sequencer sidecar mode
     Sequencer,
     /// Run the dsn node in keyholder mode
@@ -40,7 +43,7 @@ enum Commands {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn main() -> Result<()> {
     // construct a subscriber that prints formatted traces to stdout
     let subscriber = tracing_subscriber::FmtSubscriber::new();
     // use that subscriber to process traces emitted after this point
@@ -48,15 +51,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let cli = Cli::parse();
     match cli.command {
-        Commands::Bundler => {
+        Commands::Bundler { sequencer_endpoint } => {
             info!("Starting DSN node in Bundler mode");
+            bundler::main(sequencer_endpoint).await
         }
         Commands::Sequencer => {
             info!("Starting DSN node in Sequencer sidecar mode");
+            return Ok(());
         }
         Commands::Keyholder => {
             info!("Starting DSN node in Keyholder mode");
+            return Ok(());
         }
     }
-    Ok(())
 }

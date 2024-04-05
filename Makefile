@@ -205,6 +205,7 @@ clean-old-names:
 	@rm -f octez-smart-rollup-node-PtNairob
 	@rm -f octez-smart-rollup-node-Proxford
 	@rm -f octez-smart-rollup-node-alpha
+	@rm -f octez-dsn-node
 
 # See comment of clean-old-names for an explanation regarding why we do not try
 # to generate the symbolic links from *_EXECUTABLES.
@@ -518,6 +519,7 @@ docker-image: docker-image-build docker-image-debug docker-image-bare docker-ima
 install:
 	@dune build --profile=$(PROFILE) @install
 	@dune install
+	@cp etherlink/bin_dsn_node/target/release/bin_dsn_node octez-dsn-node
 
 .PHONY: uninstall
 uninstall:

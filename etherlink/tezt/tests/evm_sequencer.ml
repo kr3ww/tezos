@@ -43,6 +43,7 @@ let uses _protocol =
     Constant.octez_evm_node;
     Constant.smart_rollup_installer;
     Constant.WASM.evm_kernel;
+    Constant.octez_dsn_node;
   ]
 
 open Helpers
@@ -213,6 +214,7 @@ let setup_sequencer ?(devmode = true) ?config ?genesis_timestamp
   let* sequencer =
     Evm_node.init ~mode (Sc_rollup_node.endpoint sc_rollup_node)
   in
+  let* bundler = Dsn_node.bundler ~endpoint:(Evm_node.endpoint sequencer) () in
   let* observer =
     Evm_node.init
       ~mode:
@@ -222,7 +224,7 @@ let setup_sequencer ?(devmode = true) ?config ?genesis_timestamp
              preimages_dir;
              rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
            })
-      (Evm_node.endpoint sequencer)
+      (Dsn_node.endpoint bundler)
   in
   let* proxy =
     Evm_node.init
