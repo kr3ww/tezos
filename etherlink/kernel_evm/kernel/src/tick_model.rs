@@ -16,7 +16,7 @@ use self::constants::TICKS_FOR_CRYPTO;
 /// number of reboots.
 pub mod constants {
     /// Maximum number of ticks for a kernel run as set by the PVM
-    pub(crate) const MAX_TICKS: u64 = 11_000_000_000;
+    pub(crate) const MAX_TICKS: u64 = 11_000_000_000_000;
 
     /// Maximum number of allowed ticks for a kernel run. We consider a safety
     /// margin and an incompressible initilisation overhead.
