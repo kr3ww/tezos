@@ -44,6 +44,7 @@ type local_client_parameters = {
   cctxt : Client_context.wallet;
   maximum_number_of_chunks : int;
   maximum_delayed_transaction_size : int;
+  tx_timeout_limit : int64;
 }
 
 module Local_client : Client with type parameters = local_client_parameters =
@@ -159,9 +160,10 @@ struct
 
   let init parameters = parameters
 
-  let start {rollup_node; smart_rollup_address; _} =
+  let start {rollup_node; smart_rollup_address; tx_timeout_limit; _} =
     let parameters =
-      Tx_pool.{rollup_node; smart_rollup_address; mode = Sequencer}
+      Tx_pool.
+        {rollup_node; smart_rollup_address; tx_timeout_limit; mode = Sequencer}
     in
     Tx_pool.start parameters
 

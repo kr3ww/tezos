@@ -218,6 +218,7 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
         cctxt;
         maximum_delayed_transaction_size = 4096;
         maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
+        tx_timeout_limit = configuration.tx_pool_timeout_limit;
       }
   in
   let blueprint_producer =
