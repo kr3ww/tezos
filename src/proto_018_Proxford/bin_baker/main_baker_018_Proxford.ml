@@ -31,9 +31,10 @@ let () =
 
 let select_commands _ _ =
   return
-    (List.map
-       (Tezos_clic.map_command (new Protocol_client_context.wrap_full))
-       (Baking_commands.baker_commands ()))
+    ( None,
+      List.map
+        (Tezos_clic.map_command (new Protocol_client_context.wrap_full))
+        (Baking_commands.baker_commands ()) )
 
 (* This call is not strictly necessary as the parameters are initialized
    lazily the first time a Sapling operation (validation or forging) is

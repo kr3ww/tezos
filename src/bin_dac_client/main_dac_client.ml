@@ -226,6 +226,6 @@ let commands () =
 
 let select_commands _ _ =
   let open Lwt_result_syntax in
-  return (commands ())
+  return (None, commands ())
 
 let () = Client_main_run.run (module Client_config) ~select_commands

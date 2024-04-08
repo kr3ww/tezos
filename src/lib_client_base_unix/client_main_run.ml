@@ -396,6 +396,14 @@ let warn_if_argv0_name_not_octez () =
         expected_name
         executable_name
 
+let with_warning_opt warning_opt f =
+  let open Lwt_result_syntax in
+  let*! r = f () in
+  (match (warning_opt, r) with
+  | None, _ | _, Ok _ -> ()
+  | Some warning, Error _ -> Format.eprintf "%s" warning) ;
+  Lwt.return r
+
 (* Main (lwt) entry *)
 let main (module C : M) ~select_commands =
   let open Lwt_result_syntax in
@@ -520,13 +528,13 @@ let main (module C : M) ~select_commands =
             (client_config :> Client_context.io_wallet)
             rpc_config
             parsed_config_file ;
-          let* other_commands =
+          let* warning_opt, other_commands =
             match parsed_args with
             | Some parsed_args ->
                 select_commands
                   (client_config :> RPC_client_unix.http_ctxt)
                   parsed_args
-            | None -> return_nil
+            | None -> return (None, [])
           in
           let commands =
             Tezos_clic.add_manual
@@ -556,7 +564,9 @@ let main (module C : M) ~select_commands =
               in
               List.iter print_endline completions ;
               return_unit
-          | None -> Tezos_clic.dispatch commands client_config remaining
+          | None ->
+              with_warning_opt warning_opt @@ fun () ->
+              Tezos_clic.dispatch commands client_config remaining
         in
         match r with
         | Ok () -> Lwt.return 0
@@ -609,7 +619,8 @@ let run (module M : M)
     ~(select_commands :
        RPC_client_unix.http_ctxt ->
        Client_config.cli_args ->
-       Client_context.full Tezos_clic.command list tzresult Lwt.t) =
+       (string option * Client_context.full Tezos_clic.command list) tzresult
+       Lwt.t) =
   Lwt.Exception_filter.(set handle_all_except_runtime) ;
   Stdlib.exit @@ Lwt_main.run @@ Lwt_exit.wrap_and_forward
   @@ main (module M) ~select_commands

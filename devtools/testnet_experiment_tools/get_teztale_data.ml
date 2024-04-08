@@ -551,5 +551,5 @@ end
 
 let () =
   let open Lwt_result_syntax in
-  let select_commands _ctx _ = return commands in
+  let select_commands _ctx _ = return (None, commands) in
   Client_main_run.run (module Custom_client_config) ~select_commands

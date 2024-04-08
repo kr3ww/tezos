@@ -137,7 +137,8 @@ let get_commands_for_version ~timeout ctxt network chain block protocol =
   match r with
   | Ok {next_protocol = version; _} -> (
       match protocol with
-      | None -> return (Client_commands.commands_for_version version network)
+      | None ->
+          return (None, Client_commands.commands_for_version version network)
       | Some given_version ->
           if not (Protocol_hash.equal version given_version) then
             Format.eprintf
@@ -149,36 +150,40 @@ let get_commands_for_version ~timeout ctxt network chain block protocol =
               given_version
               Protocol_hash.pp_short
               version ;
-          return (Client_commands.commands_for_version given_version network))
+          return
+            (None, Client_commands.commands_for_version given_version network))
   | Error errs -> (
       match protocol with
       | None ->
-          Format.eprintf
-            "@[<v 2>@{<warning>@{<title>Warning@}@}@,\
-             Failed to acquire the protocol version from the node@,\
-             %a@]@\n\
-             @."
-            (Format.pp_print_list pp)
-            errs ;
-          return []
+          return
+            ( Some
+                (Format.asprintf
+                   "@[<v 2>@{<warning>@{<title>Warning@}@}@,\
+                    Failed to acquire the protocol version from the node@,\
+                    %a@]@\n\
+                    @."
+                   (Format.pp_print_list pp)
+                   errs),
+              [] )
       | Some version ->
-          return (Client_commands.commands_for_version version network))
+          return (None, Client_commands.commands_for_version version network))
 
 let select_commands ctxt {chain; block; protocol; _} =
   let open Lwt_syntax in
   let timeout = timeout_seconds () in
   let* network = check_network ~timeout ctxt in
-  let* commands_for_version =
+  let* warning_opt, commands_for_version =
     get_commands_for_version ~timeout ctxt network chain block protocol
   in
   Lwt.return_ok
-    (Client_rpc_commands.commands
-    @ Tezos_signer_backends_unix.Ledger.commands ()
-    @ Client_keys_commands.commands network
-    @ Client_helpers_commands.commands ()
-    @ Mockup_commands.commands ()
-    @ Tezos_proxy.Proxy_commands.commands ()
-    @ Client_smart_rollup_commands.commands ()
-    @ commands_for_version)
+    ( warning_opt,
+      Client_rpc_commands.commands
+      @ Tezos_signer_backends_unix.Ledger.commands ()
+      @ Client_keys_commands.commands network
+      @ Client_helpers_commands.commands ()
+      @ Mockup_commands.commands ()
+      @ Tezos_proxy.Proxy_commands.commands ()
+      @ Client_smart_rollup_commands.commands ()
+      @ commands_for_version )
 
 let () = Client_main_run.run (module Client_config) ~select_commands

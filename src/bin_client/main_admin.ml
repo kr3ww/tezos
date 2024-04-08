@@ -26,14 +26,15 @@
 
 let select_commands _ _ =
   Lwt.return_ok
-    (List.flatten
-       [
-         Client_report_commands.commands ();
-         Client_admin_commands.commands ();
-         Client_p2p_commands.commands ();
-         Client_protocols_commands.commands ();
-         Client_rpc_commands.commands;
-         Client_event_logging_commands.commands ();
-       ])
+    ( None,
+      List.flatten
+        [
+          Client_report_commands.commands ();
+          Client_admin_commands.commands ();
+          Client_p2p_commands.commands ();
+          Client_protocols_commands.commands ();
+          Client_rpc_commands.commands;
+          Client_event_logging_commands.commands ();
+        ] )
 
 let () = Client_main_run.run (module Client_config) ~select_commands

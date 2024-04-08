@@ -303,5 +303,5 @@ module Custom_client_config : Client_main_run.M = struct
 end
 
 let () =
-  let select_commands _ _ = return commands in
+  let select_commands _ _ = return (None, commands) in
   Client_main_run.run (module Custom_client_config) ~select_commands

@@ -520,5 +520,5 @@ module Custom_client_config : Client_main_run.M = struct
 end
 
 let () =
-  let select_commands _ctx _ = Lwt.return_ok commands in
+  let select_commands _ctx _ = Lwt.return_ok (None, commands) in
   Client_main_run.run (module Custom_client_config) ~select_commands
