@@ -390,6 +390,8 @@ module Legacy = struct
     let encoded_slot = encode_slot slot_size slot in
     let* () = set ~msg:"Slot stored" node_store.store path encoded_slot in
     let* () = Event.(emit stored_slot_content commitment) in
+    let* _res = Slots.write node_store.slot_store commitment slot_size slot in
+    assert (Result.is_ok _res) ;
     return_unit
 
   let associate_slot_id_with_commitment node_store commitment slot_id =
@@ -427,13 +429,18 @@ module Legacy = struct
         (encode_header_status `Unseen_or_not_finalized)
 
   let exists_slot_by_commitment node_store cryptobox commitment =
+    let open Lwt_syntax in
     let Cryptobox.{slot_size; _} = Cryptobox.parameters cryptobox in
     let path = Path.Commitment.slot commitment ~slot_size in
+    let* _res = Slots.exists node_store.slot_store commitment slot_size in
+    assert (Result.is_ok _res) ;
     Irmin.mem node_store.store path
 
   let find_slot_by_commitment node_store cryptobox commitment =
     let open Lwt_result_syntax in
     let Cryptobox.{slot_size; _} = Cryptobox.parameters cryptobox in
+    let*! _res = Slots.read node_store.slot_store commitment slot_size in
+    assert (Result.is_ok _res) ;
     let path = Path.Commitment.slot commitment ~slot_size in
     let*! res_opt = Irmin.find node_store.store path in
     Option.fold
