@@ -21,6 +21,17 @@ open Gitlab_ci.Util
 open Tezos_ci
 
 let jobs =
+  (* Typically, like in the {!Schedule_extended_test} variant of
+     {!Code_verification} pipelines, we'd like to run as many jobs as
+     possible in [master_branch] pipelines. Therefore, the default
+     [when_] should be [Always] for jobs without dependencies.
+
+     [changes:] clauses can be used on [master_branch]
+     pipelines. In push pipelines, like [master_branch], the [changes:]
+     match against the diff of the branch's [HEAD]
+
+                These are push pipelines, and so the [changes:] will match
+  *)
   let rules_always = [job_rule ~when_:Always ()] in
   let job_docker_rust_toolchain =
     job_docker_rust_toolchain
