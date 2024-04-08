@@ -75,9 +75,12 @@ module Shard_proofs_cache : sig
   val find_opt : 'a t -> commitment -> 'a option
 end
 
+type slot_store
+
 type t = private {
   store : irmin; (* The Irmin part *)
   shard_store : Shards.t;
+  slot_store : slot_store;
   in_memory_shard_proofs : shard_proof array Shard_proofs_cache.t;
       (* The length of the array is the number of shards per slot *)
 }
