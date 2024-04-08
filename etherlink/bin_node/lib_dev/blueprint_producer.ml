@@ -37,7 +37,17 @@ module type Client = sig
     ?timestamp:Time.Protocol.t ->
     force:bool ->
     t ->
-    (Blueprint_types.t * Ethereum_types.hash list * int) option tzresult Lwt.t
+    ( (Blueprint_types.t * Ethereum_types.hash trace * int) option,
+      tztrace )
+    result
+    Lwt.t
+
+  (** [monitor_blueprints t] monitors [t] for new blueprints. Blueprints produced by [t]
+      are pushed into the stream return by this call. *)
+  val monitor_blueprints :
+    t ->
+    (Blueprint_types.t * Ethereum_types.hash trace * int) Lwt_stream.t
+    * Lwt_watcher.stopper
 end
 
 type local_client_parameters = {
@@ -48,13 +58,27 @@ type local_client_parameters = {
   maximum_number_of_chunks : int;
   maximum_delayed_transaction_size : int;
   tx_timeout_limit : int64;
+  time_between_blocks : Configuration.time_between_blocks;
+  min_time_between_blocks : float;
 }
 
 module Local_client : Client with type parameters = local_client_parameters =
 struct
   type parameters = local_client_parameters
 
-  type t = parameters
+  type t = {
+    rollup_node : (module Services_backend_sig.S);
+    smart_rollup_address : string;
+    sequencer_sk : Client_keys.sk_uri;
+    cctxt : Client_context.wallet;
+    maximum_number_of_chunks : int;
+    maximum_delayed_transaction_size : int;
+    tx_timeout_limit : int64;
+    blueprint_notifier :
+      (Blueprint_types.t * Ethereum_types.hash list * int) Lwt_watcher.input;
+    time_between_blocks : Configuration.time_between_blocks;
+    min_time_between_blocks : float;
+  }
 
   let get_hashes ~transactions ~delayed_transactions =
     let open Result_syntax in
@@ -103,9 +127,15 @@ struct
         ]
       |> encode |> Bytes.length)
 
-  let forge_blueprint ~force sequencer_key cctxt timestamp
-      ~maximum_number_of_chunks ~maximum_delayed_transaction_size
-      smart_rollup_address =
+  let forge_blueprint ~force
+      {
+        sequencer_sk;
+        cctxt;
+        maximum_number_of_chunks;
+        maximum_delayed_transaction_size;
+        smart_rollup_address;
+        _;
+      } timestamp =
     let open Lwt_result_syntax in
     let* is_locked = Tx_pool.is_locked () in
     if is_locked then
@@ -140,7 +170,7 @@ struct
                head_info.next_blueprint_number)
           @@ fun () ->
           Sequencer_blueprint.create
-            ~sequencer_key
+            ~sequencer_key:sequencer_sk
             ~cctxt
             ~timestamp
             ~smart_rollup_address
@@ -161,14 +191,73 @@ struct
         return @@ Some (blueprint, delayed_transactions, n)
       else return None
 
-  let init parameters = parameters
+  let init
+      ({
+         rollup_node;
+         smart_rollup_address;
+         sequencer_sk;
+         cctxt;
+         maximum_number_of_chunks;
+         maximum_delayed_transaction_size;
+         tx_timeout_limit;
+         time_between_blocks;
+         min_time_between_blocks;
+       } :
+        parameters) =
+    let blueprint_notifier = Lwt_watcher.create_input () in
+    {
+      rollup_node;
+      smart_rollup_address;
+      sequencer_sk;
+      cctxt;
+      maximum_number_of_chunks;
+      maximum_delayed_transaction_size;
+      tx_timeout_limit;
+      blueprint_notifier;
+      time_between_blocks;
+      min_time_between_blocks;
+    }
 
-  let start {rollup_node; smart_rollup_address; tx_timeout_limit; _} =
+  let scheduler
+      ({time_between_blocks; min_time_between_blocks; blueprint_notifier; _} as
+       client :
+        t) () =
+    let rec loop last_produced_block =
+      let open Lwt_result_syntax in
+      match time_between_blocks with
+      | Nothing ->
+          (* Bind on a never-resolved promise ensures this call never returns,
+             meaning no block will ever be produced. *)
+          let task, _resolver = Lwt.task () in
+          let*! () = task in
+          return_unit
+      | Time_between_blocks time_between_blocks -> (
+          let now = Helpers.now () in
+          (* We force if the last produced block is older than [time_between_blocks]. *)
+          let force =
+            let diff = Time.Protocol.(diff now last_produced_block) in
+            diff >= Int64.of_float time_between_blocks
+          in
+          let* next_blueprint_opt = forge_blueprint ~force client now in
+          let*! () = Lwt_unix.sleep min_time_between_blocks in
+          match next_blueprint_opt with
+          | None -> loop last_produced_block
+          | Some next_blueprint ->
+              let () = Lwt_watcher.notify blueprint_notifier next_blueprint in
+              loop now)
+    in
+    loop @@ Helpers.now ()
+
+  let start ({rollup_node; smart_rollup_address; tx_timeout_limit; _} as client)
+      =
+    let open Lwt_result_syntax in
     let parameters =
       Tx_pool.
         {rollup_node; smart_rollup_address; tx_timeout_limit; mode = Sequencer}
     in
-    Tx_pool.start parameters
+    let* () = Tx_pool.start parameters in
+    let _scheduler = scheduler client in
+    return @@ ()
 
   let add_pending_transaction _state tx = Tx_pool.add tx
 
@@ -180,22 +269,18 @@ struct
 
   let unlock_tx_pool _client = Tx_pool.unlock_transactions ()
 
-  let make_blueprint ?timestamp ~force
-      {
-        sequencer_sk;
-        cctxt;
-        smart_rollup_address;
-        maximum_number_of_chunks;
-        maximum_delayed_transaction_size;
-        _;
-      } =
+  let make_blueprint ?timestamp ~force client =
+    let open Lwt_result_syntax in
     let timestamp = Option.value timestamp ~default:(Helpers.now ()) in
-    forge_blueprint
-      ~force
-      sequencer_sk
-      cctxt
-      timestamp
-      smart_rollup_address
-      ~maximum_number_of_chunks
-      ~maximum_delayed_transaction_size
+    let* blueprint_opt = forge_blueprint ~force client timestamp in
+    let () =
+      Option.iter
+        (fun blueprint ->
+          Lwt_watcher.notify client.blueprint_notifier blueprint)
+        blueprint_opt
+    in
+    return blueprint_opt
+
+  let monitor_blueprints {blueprint_notifier; _} =
+    Lwt_watcher.create_stream blueprint_notifier
 end

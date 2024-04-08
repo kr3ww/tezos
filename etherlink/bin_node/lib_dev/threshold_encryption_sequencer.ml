@@ -151,33 +151,45 @@ let start_server
       return (server, private_server))
     (fun _ -> return (server, private_server))
 
-let loop_sequencer (sequencer_config : Configuration.sequencer)
-    (module Block_producer : Threshold_encryption_block_producer.S) =
+let loop_sequencer
+    (blueprint_watcher :
+      (Blueprint_types.t * Ethereum_types.hash trace * int) Lwt_stream.t) =
   let open Lwt_result_syntax in
-  let time_between_blocks = sequencer_config.time_between_blocks in
-  let rec loop last_produced_block =
-    match time_between_blocks with
-    | Nothing ->
-        (* Bind on a never-resolved promise ensures this call never returns,
-           meaning no block will ever be produced. *)
-        let task, _resolver = Lwt.task () in
-        let*! () = task in
-        return_unit
-    | Time_between_blocks time_between_blocks ->
-        let now = Helpers.now () in
-        (* We force if the last produced block is older than [time_between_blocks]. *)
-        let force =
-          let diff = Time.Protocol.(diff now last_produced_block) in
-          diff >= Int64.of_float time_between_blocks
-        in
-        let* nb_transactions =
-          Block_producer.produce_block ~force ~timestamp:now
-        and* () = Lwt.map Result.ok @@ Lwt_unix.sleep 0.5 in
-        if nb_transactions > 0 || force then loop now
-        else loop last_produced_block
+  let rec loop () =
+    let*! ( {payload; number = Qty number; timestamp},
+            delayed_transactions,
+            _number_of_transactions ) =
+      Lwt_stream.next blueprint_watcher
+    in
+    let* () =
+      Evm_context.apply_blueprint timestamp payload delayed_transactions
+    in
+    let* () = Blueprints_publisher.publish number payload in
+    loop ()
   in
-  let now = Helpers.now () in
-  loop now
+  loop ()
+
+let pull_block ~force ~timestamp blueprint_producer blueprint_watcher =
+  let open Lwt_result_syntax in
+  let* blueprint_opt =
+    Blueprint_producer.Local_client.make_blueprint
+      ~timestamp
+      ~force
+      blueprint_producer
+  in
+  let did_produce_blueprint = Option.is_some blueprint_opt in
+  if did_produce_blueprint then
+    let*! ( Blueprint_types.{payload; number = Qty number; timestamp},
+            delayed_transactions,
+            number_of_transactions ) =
+      Lwt_stream.next blueprint_watcher
+    in
+    let* () =
+      Evm_context.apply_blueprint timestamp payload delayed_transactions
+    in
+    let* () = Blueprints_publisher.publish number payload in
+    return number_of_transactions
+  else return 0
 
 let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
     ~max_blueprints_ahead ~max_blueprints_catchup ~catchup_cooldown
@@ -207,8 +219,6 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
   let module Sequencer = Make (struct
     let smart_rollup_address = smart_rollup_address_typed
   end) in
-  let module Block_producer =
-    Threshold_encryption_block_producer.Make (Blueprint_producer.Local_client) in
   let blueprint_producer_parameters =
     Blueprint_producer.
       {
@@ -219,6 +229,8 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
         maximum_delayed_transaction_size = 4096;
         maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
         tx_timeout_limit = configuration.tx_pool_timeout_limit;
+        time_between_blocks = sequencer_config.time_between_blocks;
+        min_time_between_blocks = 0.5;
       }
   in
   let blueprint_producer =
@@ -256,8 +268,10 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
       Blueprints_publisher.publish Z.zero genesis
     else return_unit
   in
+  let blueprint_watcher, _stopper =
+    Blueprint_producer.Local_client.monitor_blueprints blueprint_producer
+  in
   let* () = Blueprint_producer.Local_client.start blueprint_producer in
-  let* () = Block_producer.start blueprint_producer in
   let* () =
     Evm_events_follower.start
       {rollup_node_endpoint; filter_event = (fun _ -> true)}
@@ -269,6 +283,7 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
   let directory =
     directory |> Evm_services.register smart_rollup_address_typed
   in
+  let produce_block = pull_block blueprint_producer blueprint_watcher in
   let private_info =
     Option.map
       (fun private_rpc_port ->
@@ -276,7 +291,7 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
           Services.private_directory
             configuration
             ((module Sequencer), smart_rollup_address)
-            ~produce_block:Block_producer.produce_block
+            ~produce_block
         in
         (private_directory, private_rpc_port))
       sequencer_config.private_rpc_port
@@ -287,5 +302,5 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
   let (_ : Lwt_exit.clean_up_callback_id) =
     install_finalizer_seq server private_server
   in
-  let* () = loop_sequencer sequencer_config (module Block_producer) in
+  let* () = loop_sequencer blueprint_watcher in
   return_unit
