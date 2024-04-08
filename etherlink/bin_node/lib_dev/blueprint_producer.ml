@@ -26,10 +26,13 @@ module type Client = sig
   val add_pending_transaction :
     t -> string -> (Ethereum_types.hash, string) result tzresult Lwt.t
 
+  (** [lock_tx_pool t] locks the transaction pool of [t]. *)
   val lock_tx_pool : t -> unit tzresult Lwt.t
 
+  (** [unlock_tx_pool t] unlocks the transaction pool of [t]. *)
   val unlock_tx_pool : t -> unit tzresult Lwt.t
 
+  (** [make_blueprint t] pulls the next blueprint from [t]. *)
   val make_blueprint :
     ?timestamp:Time.Protocol.t ->
     force:bool ->
