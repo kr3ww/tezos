@@ -143,7 +143,7 @@ fn compute<Host: Runtime>(
                 )?;
                 log!(
                     host,
-                    Benchmarking,
+                    Info,
                     "Estimated ticks after tx: {}",
                     block_in_progress.estimated_ticks_in_run
                 );
@@ -166,7 +166,7 @@ fn compute<Host: Runtime>(
                 block_in_progress.account_for_invalid_transaction(data_size);
                 log!(
                     host,
-                    Benchmarking,
+                    Info,
                     "Estimated ticks after tx: {}",
                     block_in_progress.estimated_ticks_in_run
                 );
