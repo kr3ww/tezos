@@ -137,9 +137,7 @@ let get_commands_for_version ~timeout ctxt network chain block protocol =
   match r with
   | Ok {next_protocol = version; _} -> (
       match protocol with
-      | None ->
-          return
-            (Some version, Client_commands.commands_for_version version network)
+      | None -> return (Client_commands.commands_for_version version network)
       | Some given_version ->
           if not (Protocol_hash.equal version given_version) then
             Format.eprintf
@@ -151,9 +149,7 @@ let get_commands_for_version ~timeout ctxt network chain block protocol =
               given_version
               Protocol_hash.pp_short
               version ;
-          return
-            ( Some version,
-              Client_commands.commands_for_version given_version network ))
+          return (Client_commands.commands_for_version given_version network))
   | Error errs -> (
       match protocol with
       | None ->
@@ -164,17 +160,15 @@ let get_commands_for_version ~timeout ctxt network chain block protocol =
              @."
             (Format.pp_print_list pp)
             errs ;
-          return (None, [])
+          return []
       | Some version ->
-          return
-            (Some version, Client_commands.commands_for_version version network)
-      )
+          return (Client_commands.commands_for_version version network))
 
 let select_commands ctxt {chain; block; protocol; _} =
   let open Lwt_syntax in
   let timeout = timeout_seconds () in
   let* network = check_network ~timeout ctxt in
-  let* _, commands_for_version =
+  let* commands_for_version =
     get_commands_for_version ~timeout ctxt network chain block protocol
   in
   Lwt.return_ok
