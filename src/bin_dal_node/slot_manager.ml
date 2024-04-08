@@ -98,7 +98,7 @@ let commitment_should_exist node_store cryptobox commitment =
   let*! exists =
     Store.Legacy.exists_slot_by_commitment node_store cryptobox commitment
   in
-  if not exists then fail `Not_found else return_unit
+  match exists with Ok true -> return_unit | _ -> fail `Not_found
 
 (* Main functions *)
 
@@ -109,11 +109,13 @@ let add_commitment node_store slot cryptobox =
   let*! exists =
     Store.Legacy.exists_slot_by_commitment node_store cryptobox commitment
   in
-  let*! () =
-    if exists then Lwt.return_unit
-    else
-      Store.Legacy.add_slot_by_commitment node_store cryptobox slot commitment
+  let*! res =
+    match exists with
+    | Ok true -> return_unit
+    | _ ->
+        Store.Legacy.add_slot_by_commitment node_store cryptobox slot commitment
   in
+  assert (Result.is_ok res) ;
   return commitment
 
 let associate_slot_id_with_commitment node_store cryptobox commitment slot_id =

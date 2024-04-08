@@ -123,7 +123,7 @@ module Legacy : sig
       slot content, no cryptographic verification is performed by this
       function. *)
   val add_slot_by_commitment :
-    t -> Cryptobox.t -> bytes -> commitment -> unit Lwt.t
+    t -> Cryptobox.t -> bytes -> commitment -> unit tzresult Lwt.t
 
   (** [associate_slot_id_with_commitment store commitment slot_id]
       adds an entry to the bidirectional mapping between commitments
@@ -137,7 +137,8 @@ module Legacy : sig
 
   (** [exists_slot_by_commitment store cryptobox commitment] returns
       true IFF a slot is associated to the given commitment. *)
-  val exists_slot_by_commitment : t -> Cryptobox.t -> commitment -> bool Lwt.t
+  val exists_slot_by_commitment :
+    t -> Cryptobox.t -> commitment -> bool tzresult Lwt.t
 
   (** [find_slot_by_commitment store cryptobox commitment] returns the
       slot associated to some commitment or an error if no slot is
