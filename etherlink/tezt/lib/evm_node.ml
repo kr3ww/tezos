@@ -537,6 +537,8 @@ let run_args evm_node =
         } ->
         [
           "run";
+          "threshold";
+          "encryption";
           "sequencer";
           "with";
           "endpoint";
