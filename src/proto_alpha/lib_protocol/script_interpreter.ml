@@ -1465,6 +1465,17 @@ module Raw = struct
               let power = Script_int.(abs (of_int64 power)) in
               let gas, ctxt = local_gas_counter_and_outdated_context ctxt in
               (step [@ocaml.tailcall]) (ctxt, sc) gas k ks power stack
+          | IVoting_power_address (_, k) -> (
+              let (address : address) = accu in
+              match address.destination with
+              | Contract (Implicit key_hash) ->
+                  let ctxt = update_context gas ctxt in
+                  let* ctxt, power = Vote.get_voting_power ctxt key_hash in
+                  let power = Script_int.(abs (of_int64 power)) in
+                  let gas, ctxt = local_gas_counter_and_outdated_context ctxt in
+                  (step [@ocaml.tailcall]) (ctxt, sc) gas k ks power stack
+              | _ -> (step [@ocaml.tailcall]) g gas k ks Script_int.zero_n stack
+              )
           | ITotal_voting_power (_, k) ->
               let ctxt = update_context gas ctxt in
               let* ctxt, power = Vote.get_total_voting_power ctxt in

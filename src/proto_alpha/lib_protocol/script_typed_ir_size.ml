@@ -630,6 +630,7 @@ and kinstr_size :
     | IChainId (loc, k) -> ret_succ_adding accu (base1 loc k)
     | INever loc -> ret_succ_adding accu (base0 loc)
     | IVoting_power (loc, k) -> ret_succ_adding accu (base1 loc k)
+    | IVoting_power_address (loc, k) -> ret_succ_adding accu (base1 loc k)
     | ITotal_voting_power (loc, k) -> ret_succ_adding accu (base1 loc k)
     | IKeccak (loc, k) -> ret_succ_adding accu (base1 loc k)
     | ISha3 (loc, k) -> ret_succ_adding accu (base1 loc k)

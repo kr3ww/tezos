@@ -1085,6 +1085,7 @@ module Scripts = struct
       | IChainId _ -> pp_print_string fmt "CHAIN_ID"
       | INever _ -> pp_print_string fmt "NEVER"
       | IVoting_power _ -> pp_print_string fmt "VOTING_POWER"
+      | IVoting_power_address _ -> pp_print_string fmt "VOTING_POWER"
       | ITotal_voting_power _ -> pp_print_string fmt "TOTAL_VOTING_POWER"
       | IKeccak _ -> pp_print_string fmt "KECCAK"
       | IAdd_bls12_381_g1 _ | IAdd_bls12_381_g2 _ | IAdd_bls12_381_fr _ ->

@@ -39,7 +39,7 @@ let hooks =
     ~replace_variables:Fun.id
     ()
 
-let public_key = Account.Bootstrap.keys.(0).public_key
+let public_key_hash = Account.Bootstrap.keys.(0).public_key_hash
 
 let hex s = s |> Bytes.of_string |> Hex.of_bytes |> Hex.show
 
@@ -681,10 +681,10 @@ let test_protocol_independent =
       ("self_address", "Unit", "Unit", "Unit");
       (* Test UNPAIR *)
       ("unpair", "Unit", "Unit", "Unit");
-      (* Test VOTING_POWER *)
+      (* Test TOTAL_VOTING_POWER and VOTING_POWER on a key hash *)
       ( "voting_power",
         "(Pair 0 0)",
-        sf {|"%s"|} public_key,
+        sf {|"%s"|} public_key_hash,
         "(Pair 4000000000000 20000000000000)" );
       (* Test KECCAK *)
       ( "keccak",
@@ -1057,6 +1057,14 @@ let test_bitwise =
       (* Bytes <=> int/nat conversions *)
       ("bytes_of_nat", "Unit", "Unit", "Unit");
       ("bytes_of_int", "Unit", "Unit", "Unit");
+    ]
+
+let test_voting_power_address =
+  register_opcode_tests
+    ~supports:(Protocol.From_protocol 20)
+    [
+      (* Test VOTING_POWER on an address *)
+      ("voting_power_address", "0", sf {|"%s"|} public_key_hash, "4000000000000");
     ]
 
 let iter l f = Lwt_list.iter_s f l
@@ -1496,6 +1504,7 @@ let test_map_map_side_effect protocol client =
 let register ~protocols =
   test_protocol_independent protocols ;
   test_bitwise protocols ;
+  test_voting_power_address protocols ;
   List.iter
     (fun (test_opcode_name, test_function) ->
       Protocol.register_regression_test

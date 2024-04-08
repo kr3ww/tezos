@@ -1,0 +1,71 @@
+
+./octez-client --protocol ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK --mode mockup --no-base-dir-warnings run script michelson_test_scripts/opcodes/voting_power_address_020.tz on storage 0 and input '"tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx"' --level 1 --trace-stack
+storage
+  4000000000000
+emitted operations
+  
+big_map diff
+  
+trace
+  - location: 7 (just consumed gas: 22.502)
+    [ (Pair "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" 0) ]
+  - location: 7 (just consumed gas: 0.010)
+    [ "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi"
+      (Pair "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" 0) ]
+  - location: 8 (just consumed gas: 0.640)
+    [ 0
+      (Pair "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" 0) ]
+  - location: 9 (just consumed gas: 0.010)
+    [ 0
+      0
+      (Pair "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" 0) ]
+  - location: 14 (just consumed gas: 0.035)
+    [ 0
+      (Pair "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" 0) ]
+  - location: 15 (just consumed gas: 0.010)
+    [ True
+      (Pair "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" 0) ]
+  - location: 16 (just consumed gas: 0.010)
+    [ (Pair "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" 0) ]
+  - location: 16 (just consumed gas: 0.025)
+    [ (Pair "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" 0) ]
+  - location: 22 (just consumed gas: 0.010)
+    [ "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" ]
+  - location: 23 (just consumed gas: 0.010)
+    [ "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx"
+      "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" ]
+  - location: 24 (just consumed gas: 220.656)
+    [ 4000000000000
+      "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" ]
+  - location: 25 (just consumed gas: 0.036)
+    [ "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx"
+      4000000000000 ]
+  - location: 27 (just consumed gas: 0.010)
+    [ "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx"
+      4000000000000 ]
+  - location: 28 (just consumed gas: 0.010)
+    [ "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx"
+      4000000000000 ]
+  - location: 29 (just consumed gas: 220.656)
+    [ 4000000000000
+      4000000000000 ]
+  - location: 30 (just consumed gas: 0.022)
+    [ 4000000000000
+      4000000000000
+      4000000000000 ]
+  - location: 34 (just consumed gas: 0.035)
+    [ 0
+      4000000000000 ]
+  - location: 35 (just consumed gas: 0.010)
+    [ True
+      4000000000000 ]
+  - location: 36 (just consumed gas: 0.010)
+    [ 4000000000000 ]
+  - location: 36 (just consumed gas: 0.025)
+    [ 4000000000000 ]
+  - location: 42 (just consumed gas: 0.010)
+    [ {}
+      4000000000000 ]
+  - location: 44 (just consumed gas: 0.010)
+    [ (Pair {} 4000000000000) ]
+
