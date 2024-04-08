@@ -152,7 +152,7 @@ let start_server
     (fun _ -> return (server, private_server))
 
 let loop_sequencer (sequencer_config : Configuration.sequencer)
-    (module Block_producer : Block_producer.S) =
+    (module Block_producer : Threshold_encryption_block_producer.S) =
   let open Lwt_result_syntax in
   let time_between_blocks = sequencer_config.time_between_blocks in
   let rec loop last_produced_block =
@@ -208,7 +208,7 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
     let smart_rollup_address = smart_rollup_address_typed
   end) in
   let module Block_producer =
-    Block_producer.Make (Blueprint_producer.Local_client) in
+    Threshold_encryption_block_producer.Make (Blueprint_producer.Local_client) in
   let blueprint_producer_parameters =
     Blueprint_producer.
       {
@@ -275,7 +275,7 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
           Services.private_directory
             configuration
             ((module Sequencer), smart_rollup_address)
-            (module Block_producer)
+            ~produce_block:Block_producer.produce_block
         in
         (private_directory, private_rpc_port))
       sequencer_config.private_rpc_port
