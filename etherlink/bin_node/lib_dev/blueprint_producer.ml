@@ -34,13 +34,7 @@ module type Client = sig
 
   (** [make_blueprint t] pulls the next blueprint from [t]. *)
   val make_blueprint :
-    ?timestamp:Time.Protocol.t ->
-    force:bool ->
-    t ->
-    ( (Blueprint_types.t * Ethereum_types.hash trace * int) option,
-      tztrace )
-    result
-    Lwt.t
+    ?timestamp:Time.Protocol.t -> force:bool -> t -> bool tzresult Lwt.t
 
   (** [monitor_blueprints t] monitors [t] for new blueprints. Blueprints produced by [t]
       are pushed into the stream return by this call. *)
@@ -279,7 +273,7 @@ struct
           Lwt_watcher.notify client.blueprint_notifier blueprint)
         blueprint_opt
     in
-    return blueprint_opt
+    return @@ Option.is_some blueprint_opt
 
   let monitor_blueprints {blueprint_notifier; _} =
     Lwt_watcher.create_stream blueprint_notifier

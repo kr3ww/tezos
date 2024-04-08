@@ -171,13 +171,12 @@ let loop_sequencer
 
 let pull_block ~force ~timestamp blueprint_producer blueprint_watcher =
   let open Lwt_result_syntax in
-  let* blueprint_opt =
+  let* did_produce_blueprint =
     Blueprint_producer.Local_client.make_blueprint
       ~timestamp
       ~force
       blueprint_producer
   in
-  let did_produce_blueprint = Option.is_some blueprint_opt in
   if did_produce_blueprint then
     let*! ( Blueprint_types.{payload; number = Qty number; timestamp},
             delayed_transactions,
