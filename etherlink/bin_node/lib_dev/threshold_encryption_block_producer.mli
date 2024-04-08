@@ -1,7 +1,7 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2024 TriliTech <contact@ntrili.tech>                        *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -23,12 +23,3 @@ module type S = sig
 end
 
 module Make (BP : Blueprint_producer.Client) : S with type parameters = BP.t
-
-type p = {
-  cctxt : Client_context.wallet;
-  smart_rollup_address : string;
-  sequencer_key : Client_keys.sk_uri;
-  maximum_number_of_chunks : int;
-}
-
-include S with type parameters = p
