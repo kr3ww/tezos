@@ -34,6 +34,12 @@ type local_gas_counter = Local_gas_counter of int [@@ocaml.unboxed]
     consumption. *)
 type outdated_context
 
+(** [gas_is_limited outdated_ctxt] is true iff the gas is limited in
+    the given outdated context. When this is not the case, gas
+    consumptions exhausting the local gas counter should be silently
+    reverted instead of raising a gas exhaustion error. *)
+val gas_is_limited : outdated_context -> bool
+
 (*** [update_context gas_counter outdated_ctxt] returns a regular context,
       extracted from [outdated_ctxt] with [gas_counter] applied. *)
 val update_context :

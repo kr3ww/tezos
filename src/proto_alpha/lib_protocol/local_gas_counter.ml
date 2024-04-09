@@ -65,6 +65,12 @@ type outdated_context = Outdated_context of context [@@ocaml.unboxed]
 
 let outdated_context ctxt = Outdated_context ctxt [@@ocaml.inline always]
 
+let gas_is_limited (Outdated_context ctxt) =
+  match Gas.level ctxt with
+  | Limited _outdated_gas_counter -> true
+  | Unaccounted -> false
+  [@@ocaml.inline always]
+
 let update_context (Local_gas_counter gas_counter) (Outdated_context ctxt) =
   Gas.update_remaining_operation_gas ctxt (Gas.fp_of_milligas_int gas_counter)
   [@@ocaml.inline always]
