@@ -49,7 +49,8 @@ commander
 
 let INCLUDE_REGEX = commander.opts().include
 let EXCLUDE_REGEX = commander.opts().exclude
-function filter_name(name) {
+function filter_name(bench) {
+    let name = script_of_bench(bench);
     return (INCLUDE_REGEX === undefined
         || name.match(INCLUDE_REGEX))
         && (EXCLUDE_REGEX === undefined
@@ -345,7 +346,7 @@ function build_benchmark_scenario(benchmark_script) {
     }
 }
 
-function log_benchmark_result({ benchmark_name, options }, data) {
+function log_benchmark_result({ benchmark_name, options, expect_false }, data) {
     rows = [];
 
     console.log(`Number of transactions: ${data.tx_status.length}`)
@@ -355,6 +356,7 @@ function log_benchmark_result({ benchmark_name, options }, data) {
         let row = {
             benchmark_name,
             options,
+            expected: expect_false.includes(j) ? "OK_false" : "",
             signature_verification_ticks: data.signature_verification_ticks?.[j],
             status,
             estimated_ticks: data.estimated_ticks_per_tx[j],
@@ -492,17 +494,27 @@ function initialize_headers(output, benchmark_log) {
     return benchmark_csv_config;
 }
 
-function split_name_and_options(path) {
-    const parts = path.split("/");
+function split_bench_infos(bench) {
+    const benchmark_script = script_of_bench(bench);
+    const parts = benchmark_script.split("/");
     const benchmark_name = parts[parts.length - 1].split(".")[0];
-    const i = path.indexOf(' ');
-    if (i === -1) return { benchmark_name, options: '' };
-    else return { benchmark_name, options: path.substring(i + 1) }
+    const i = benchmark_script.indexOf(' ');
+    let expect_false = typeof bench === "string" ? [] : bench.expect_false;
+    let infos = { benchmark_name, benchmark_script, expect_false };
+
+    if (i === -1) return { options: '', ...infos };
+    else return { options: bench.substring(i + 1), ...infos }
+}
+
+
+function script_of_bench(bench) {
+    if (typeof bench === "string") return bench;
+    else return bench.script;
 }
 
 // Run the benchmark suite and write the result to benchmark_result_${TIMESTAMP}.csv
 async function run_all_benchmarks(benchmark_scripts) {
-    console.log(`Running benchmarks on: \n[ ${benchmark_scripts.join(',\n  ')}]`);
+    console.log(`Running benchmarks on: \n[ ${benchmark_scripts.map(JSON.stringify).join(',\n  ')}]`);
     var precompiles_field = [
         "address",
         "data_size",
@@ -523,11 +535,11 @@ async function run_all_benchmarks(benchmark_scripts) {
     console.log(`Full logs in ${logs}`)
     let benchmark_csv_config = Object();
     for (var i = 0; i < benchmark_scripts.length; i++) {
-        var benchmark_script = benchmark_scripts[i];
-        let bench_info = split_name_and_options(benchmark_script);
-        console.log(`Benchmarking ${benchmark_script} (mode: ${MODE})`);
-        fs.appendFileSync(logs, `=================================================\nBenchmarking ${benchmark_script}\n`)
-        build_benchmark_scenario(benchmark_script);
+        let benchmark = benchmark_scripts[i];
+        let bench_info = split_bench_infos(benchmark);
+        console.log(`Benchmarking ${bench_info.benchmark_script} (mode: ${MODE})`);
+        fs.appendFileSync(logs, `=================================================\nBenchmarking ${bench_info.benchmark_script}\n`)
+        build_benchmark_scenario(bench_info.benchmark_script);
         run_benchmark_result = await run_benchmark("transactions.json", logs);
         benchmark_log = log_benchmark_result(bench_info, run_benchmark_result);
         if (i == 0) benchmark_csv_config = initialize_headers(output, benchmark_log);
@@ -544,6 +556,7 @@ async function run_all_benchmarks(benchmark_scripts) {
 // we exclude bench_loop_calldataload because with the current tick model it
 // puts the kernel in a stuck mode
 const excluded_benchmark = ["benchmarks/bench_loop_calldataload.js"]
-benchmark_scripts = require("./benchmarks_list.json").filter((name) => !excluded_benchmark.includes(name))
+let benchmark_scripts = benchmark_list
+    .filter((name) => !excluded_benchmark.includes(script_of_bench(name)))
 
 run_all_benchmarks(benchmark_scripts.filter(filter_name));
