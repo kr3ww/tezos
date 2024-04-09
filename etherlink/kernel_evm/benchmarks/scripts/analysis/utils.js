@@ -10,7 +10,7 @@ const path = require('node:path')
 const fs = require('fs');
 const csv = require('csv-stringify/sync');
 
-module.exports = { is_transfer, is_create, is_transaction, is_scenario, is_blueprint_reading, BASE_GAS, make_lr, print_lr, print_summary_errors, print_model, predict_linear_model, print_csv }
+module.exports = { is_run, is_transfer, is_create, is_transaction, is_scenario, is_blueprint_reading, BASE_GAS, make_lr, print_lr, print_summary_errors, print_model, predict_linear_model, print_csv }
 
 function is_transfer(record) {
     return record.tx_type === "TRANSFER"
@@ -20,13 +20,18 @@ function is_create(record) {
 }
 
 function is_transaction(record) {
-    return !record.benchmark_name.includes("(all)") && !record.benchmark_name.includes("(bip)")
+    return !record.benchmark_name.includes("(all)")
+        && !record.benchmark_name.includes("(bip)")
+        && !record.benchmark_name.includes("(run)")
 }
 
 function is_scenario(record) {
     return record.benchmark_name.includes("(all)")
 }
 
+function is_run(record) {
+    return record.benchmark_name.includes("(run)")
+}
 
 function is_blueprint_reading(record) {
     return record.benchmark_name.includes("(bip)")
