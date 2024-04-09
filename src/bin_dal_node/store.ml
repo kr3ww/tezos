@@ -36,6 +36,8 @@ module Stores_dirs = struct
   let shard = "shard_store"
 
   let slot = "slot_store"
+
+  let accepted_commitment = "accepted_commitment_store"
 end
 
 let info message =
@@ -192,6 +194,38 @@ module Slots = struct
     KVS.init ~lru_size:Constants.shards_store_lru_size ~root_dir
 end
 
+module Accepted_commitments = struct
+  type nonrec t = (int32, int, Cryptobox.Commitment.t) KVS.t
+
+  let file_layout ~root_dir publication_level =
+    (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7045
+
+       Make Key-Value store layout resilient to crypto parameters change.  Also,
+       putting a value not far from the real number of slots allows saving disk
+       storage. *)
+    let number_of_slots = 4096 in
+    let filename = Format.sprintf "%ld" publication_level in
+    let filepath = Filename.concat root_dir filename in
+    Key_value_store.layout
+      ~encoding:Cryptobox.Commitment.encoding
+      ~filepath
+      ~eq:Stdlib.( = )
+      ~index_of:Fun.id
+      ~number_of_keys_per_file:number_of_slots
+      ()
+
+  let read t file key = KVS.read_value t file_layout file key
+
+  let write t file key value =
+    KVS.write_value ~override:true t file_layout file key value
+
+  let exists t file key = KVS.value_exists t file_layout file key
+
+  let init node_store_dir accepted_commitment_dir =
+    let root_dir = Filename.concat node_store_dir accepted_commitment_dir in
+    KVS.init ~lru_size:Constants.shards_store_lru_size ~root_dir
+end
+
 module Shard_proofs_cache =
   Aches.Vache.Map (Aches.Vache.LRU_Precise) (Aches.Vache.Strong)
     (struct
@@ -204,11 +238,14 @@ module Shard_proofs_cache =
 
 type slot_store = Slots.t
 
+type accepted_commitment_store = Accepted_commitments.t
+
 (** Store context *)
 type t = {
   store : irmin;
   shard_store : Shards.t;
   slot_store : slot_store;
+  accepted_commitment_store : accepted_commitment_store;
   in_memory_shard_proofs : Cryptobox.shard_proof array Shard_proofs_cache.t;
       (* The length of the array is the number of shards per slot *)
 }
@@ -231,11 +268,15 @@ let init config =
   let*! store = Irmin.main repo in
   let* shard_store = Shards.init base_dir Stores_dirs.shard in
   let* slot_store = Slots.init base_dir Stores_dirs.slot in
+  let* accepted_commitment_store =
+    Accepted_commitments.init base_dir Stores_dirs.accepted_commitment
+  in
   let*! () = Event.(emit store_is_ready ()) in
   return
     {
       shard_store;
       slot_store;
+      accepted_commitment_store;
       store;
       in_memory_shard_proofs =
         Shard_proofs_cache.create Constants.shards_proofs_cache_size;
@@ -303,8 +344,6 @@ module Legacy = struct
          their statuses are [`Not_selected] or [`Unseen_or_not_finalized]. *)
 
       val slots_indices : Types.level -> Irmin.Path.t
-
-      val accepted_header_commitment : Types.slot_id -> Irmin.Path.t
 
       val accepted_header_status : Types.slot_id -> Irmin.Path.t
 
@@ -428,6 +467,7 @@ module Legacy = struct
     let module SI = Set.Make (Int) in
     let open Lwt_result_syntax in
     let slots_store = node_store.store in
+    let accepted_commitment_store = node_store.accepted_commitment_store in
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/4388
        Handle reorgs. *)
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/4389
@@ -455,11 +495,7 @@ module Legacy = struct
           let others_path = Path.Level.other_header_status index commitment in
           match status with
           | Dal_plugin.Succeeded ->
-              let commitment_path =
-                Path.Level.accepted_header_commitment index
-              in
               let status_path = Path.Level.accepted_header_status index in
-              let data = encode_commitment commitment in
               (* Before adding the item in accepted path, we should remove it from
                  others path, as it may appear there with an
                  Unseen_or_not_finalized status. *)
@@ -469,13 +505,12 @@ module Legacy = struct
                   slots_store
                   others_path
               in
-              let*! () =
-                set
-                  ~msg:
-                    (Path.to_string ~prefix:"add_slot_headers:" commitment_path)
-                  slots_store
-                  commitment_path
-                  data
+              let* () =
+                Accepted_commitments.write
+                  accepted_commitment_store
+                  index.slot_level
+                  index.slot_index
+                  commitment
               in
               let*! () =
                 set
@@ -546,13 +581,16 @@ module Legacy = struct
       =
     let open Lwt_result_syntax in
     let index = Types.Slot_id.{slot_level = level; slot_index} in
-    let*! commitment_str_opt =
-      Irmin.find node_store.store @@ Path.Level.accepted_header_commitment index
+    let*! res =
+      Accepted_commitments.read
+        node_store.accepted_commitment_store
+        index.slot_level
+        index.slot_index
     in
-    Option.fold
-      ~none:(fail `Not_found)
-      ~some:(fun c_str -> Lwt.return @@ decode_commitment c_str)
-      commitment_str_opt
+    match res with
+    | Ok commitment -> return_some commitment
+    | Error [KVS.Missing_stored_kvs_data _] -> return_none
+    | Error _err -> fail @@ `Decoding_failed (Types.Store.Commitment, [])
 
   (** Filter the given list of indices according to the values of the given slot
       level and index. *)
@@ -574,18 +612,25 @@ module Legacy = struct
   let get_accepted_headers ~skip_commitment slot_ids store accu =
     let open Lwt_result_syntax in
     List.fold_left_es
-      (fun acc slot_id ->
-        let commitment_path = Path.Level.accepted_header_commitment slot_id in
-        let*! commitment_opt = Irmin.find store commitment_path in
-        match commitment_opt with
-        | None -> return acc
-        | Some read_commitment -> (
+      (fun acc ({Types.Slot_id.slot_level; slot_index} as slot_id) ->
+        let*! res =
+          Accepted_commitments.read
+            store.accepted_commitment_store
+            slot_level
+            slot_index
+        in
+        match res with
+        | Error [KVS.Missing_stored_kvs_data _] -> return acc
+        | Error _err ->
+            let tztrace = [] in
+            fail @@ `Decoding_failed (Types.Store.Commitment, tztrace)
+        | Ok read_commitment -> (
             let*? decision = skip_commitment read_commitment in
             match decision with
             | `Skip -> return acc
             | `Keep commitment -> (
                 let status_path = Path.Level.accepted_header_status slot_id in
-                let*! status_opt = Irmin.find store status_path in
+                let*! status_opt = Irmin.find store.store status_path in
                 match status_opt with
                 | None -> return acc
                 | Some status_str ->
@@ -603,10 +648,9 @@ module Legacy = struct
   (* See doc-string in {!Legacy.Path.Level} for the notion of "accepted"
      header. *)
   let get_accepted_headers_of_commitment commitment slot_ids store accu =
-    let encoded_commitment = encode_commitment commitment in
     let skip_commitment read_commitment =
       Result_syntax.return
-        (if String.equal read_commitment encoded_commitment then
+        (if Cryptobox.Commitment.equal read_commitment commitment then
          `Keep commitment
         else `Skip)
     in
@@ -645,7 +689,7 @@ module Legacy = struct
     (* Filter the list of indices by the values of [slot_level] [slot_index]. *)
     let*? slot_ids = filter_indexes ?slot_level ?slot_index indexes in
     let* accu = get_other_headers_of_commitment commitment slot_ids store [] in
-    get_accepted_headers_of_commitment commitment slot_ids store accu
+    get_accepted_headers_of_commitment commitment slot_ids node_store accu
 
   (* See doc-string in {!Legacy.Path.Level} for the notion of "other(s)"
      header. *)
@@ -690,10 +734,9 @@ module Legacy = struct
     let* accu =
       let skip_commitment c =
         let open Result_syntax in
-        let* commit = decode_commitment c in
-        return @@ `Keep commit
+        return @@ `Keep c
       in
-      get_accepted_headers ~skip_commitment slot_ids store accu
+      get_accepted_headers ~skip_commitment slot_ids node_store accu
     in
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/4541
        Enable the same filtering for GET /commitments/<commitment>/headers
