@@ -917,7 +917,7 @@ let force_switch =
        switch requires --gas-limit, --storage-limit, and --fee."
     ()
 
-let transfer_command amount (source : Contract.t) destination
+let transfer_command ?sponsor amount (source : Contract.t) destination
     (cctxt : #Client_context.printer)
     ( fee,
       dry_run,
@@ -955,6 +955,12 @@ let transfer_command amount (source : Contract.t) destination
   let*! r =
     match source with
     | Originated contract_hash ->
+        let* _ =
+          if sponsor <> None then
+            Error_monad.failwith
+              "sponsor is not supported for smart-contract transfers"
+          else return_unit
+        in
         let contract = source in
         let* source =
           Managed_contract.get_contract_manager cctxt contract_hash
@@ -1010,6 +1016,7 @@ let transfer_command amount (source : Contract.t) destination
           ?counter
           ~replace_by_fees
           ~successor_level
+          ?sponsor
           ()
   in
   let*! (_ : (_ Injection.result * Contract_hash.t list) option) =
@@ -1759,7 +1766,7 @@ let commands_rw () =
     command
       ~group
       ~desc:"Transfer tokens / call a smart contract."
-      (args15
+      (args16
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -1774,7 +1781,8 @@ let commands_rw () =
          fee_parameter_args
          entrypoint_arg
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         sponsored_by_arg)
       (prefixes ["transfer"]
       @@ tez_param ~name:"qty" ~desc:"amount taken from source"
       @@ prefix "from"
@@ -1800,12 +1808,14 @@ let commands_rw () =
              fee_parameter,
              entrypoint,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             sponsor )
            amount
            source
            destination
            cctxt ->
         transfer_command
+          ?sponsor
           amount
           source
           destination
@@ -1889,7 +1899,7 @@ let commands_rw () =
     command
       ~group
       ~desc:"Call a smart contract (same as 'transfer 0')."
-      (args15
+      (args16
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -1904,7 +1914,8 @@ let commands_rw () =
          fee_parameter_args
          entrypoint_arg
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         sponsored_by_arg)
       (prefixes ["call"]
       @@ Contract_alias.destination_param
            ~name:"dst"
@@ -1928,12 +1939,14 @@ let commands_rw () =
              fee_parameter,
              entrypoint,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             sponsor )
            destination
            source
            cctxt ->
         let amount = Tez.zero in
         transfer_command
+          ?sponsor
           amount
           source
           destination

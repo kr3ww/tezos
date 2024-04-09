@@ -131,7 +131,7 @@ let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?(force = false) ?branch ?successor_level
     ~source ~src_pk ~src_sk ~destination ?(entrypoint = Entrypoint.default)
     ~parameters ~amount ?fee ?gas_limit ?safety_guard ?storage_limit ?counter
-    ~fee_parameter ?replace_by_fees () =
+    ~fee_parameter ?replace_by_fees ?sponsor () =
   let open Lwt_result_syntax in
   let contents =
     build_transaction_operation
@@ -166,6 +166,7 @@ let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
       ~src_pk
       ~src_sk
       ~fee_parameter
+      ?sponsor
       contents
   in
   let*? contracts = Injection.originated_contracts ~force result in
@@ -177,7 +178,7 @@ let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?(force = false) ?branch ?successor_level
     ~source ~src_pk ~src_sk ~destination ?entrypoint ?arg ~amount ?fee
     ?gas_limit ?safety_guard ?storage_limit ?counter ~fee_parameter
-    ?replace_by_fees () =
+    ?replace_by_fees ?sponsor () =
   let open Lwt_result_syntax in
   let* parameters = parse_arg_transfer arg in
   transfer_with_script
@@ -205,6 +206,7 @@ let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?counter
     ~fee_parameter
     ?replace_by_fees
+    ?sponsor
     ()
 
 let build_reveal_operation ?fee ?gas_limit ?storage_limit pk =

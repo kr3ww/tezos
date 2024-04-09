@@ -1087,3 +1087,12 @@ let fee_parameter_args =
           force_low_fee_arg
           fee_cap_arg
           burn_cap_arg))
+
+let sponsored_by_arg =
+  Tezos_clic.arg
+    ~long:"sponsored-by"
+    ~placeholder:"sponsoring-account"
+    ~doc:"whatever."
+    (Tezos_clic.map_parameter
+       ~f:snd
+       (Client_keys.Public_key_hash.alias_parameter ()))

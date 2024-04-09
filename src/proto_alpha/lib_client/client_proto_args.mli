@@ -301,3 +301,6 @@ module Dal : sig
 end
 
 val fee_parameter_args : (Injection.fee_parameter, full) Tezos_clic.arg
+
+val sponsored_by_arg :
+  (Client_keys.Signature_type.public_key_hash option, full) Tezos_clic.arg

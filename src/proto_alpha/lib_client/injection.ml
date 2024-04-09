@@ -1466,10 +1466,61 @@ let rec build_contents :
         in
         return (Annotated_manager_operation.Cons_manager (op, rest))
 
+let sponsor_operation_contents (cctxt : #Protocol_client_context.full) ?branch
+    ~fee ~(sponsor : Signature.Public_key_hash.t)
+    ~(guest : Signature.Public_key_hash.t) (type kind)
+    (contents : kind Kind.manager contents_list) :
+    (Kind.host * kind) Kind.manager contents_list tzresult Lwt.t =
+  let open Lwt_result_syntax in
+  let* _, _, guest_keys_sk_uri = Client_keys.get_key cctxt guest in
+  let* _, _sponsor_pk, _ = Client_keys.get_key cctxt guest in
+  let* sponsor_counter =
+    Alpha_services.Contract.counter cctxt (`Main, `Head 0) sponsor
+  in
+  let* _chain_id, branch =
+    get_branch cctxt ~chain:`Main ~block:(`Head 0) branch
+  in
+  let host_unsigned_operation =
+    Host {guest; guest_signature = Signature.zero}
+  in
+  let host_unsigned_content =
+    Manager_operation
+      {
+        source = sponsor;
+        fee = Limit.value ~when_unknown:Tez.zero fee;
+        counter = Manager_counter.succ sponsor_counter;
+        operation = host_unsigned_operation;
+        gas_limit =
+          (* TODO-SO: compute this properly *)
+          10_000 |> Gas.Arith.integral_of_int_exn;
+        storage_limit = Z.zero;
+      }
+  in
+  let sponsor_unsigned_contents = Cons (host_unsigned_content, contents) in
+  let unsigned =
+    Data_encoding.Binary.to_bytes_exn
+      Operation.unsigned_encoding
+      ({branch}, Contents_list sponsor_unsigned_contents)
+  in
+  let* guest_signature =
+    Client_keys.sign
+      cctxt
+      ~watermark:Generic_operation
+      guest_keys_sk_uri
+      unsigned
+  in
+  let (Manager_operation op) = host_unsigned_content in
+  let host_signed_contents =
+    Cons
+      ( Manager_operation {op with operation = Host {guest; guest_signature}},
+        contents )
+  in
+  return host_signed_contents
+
 let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
     ?confirmations ?dry_run ?verbose_signing ?simulation ?force ?safety_guard
     ~source ~(src_pk : public_key) ~src_sk ~fee ~gas_limit ~storage_limit
-    ?counter ?(replace_by_fees = false) ~fee_parameter (type kind)
+    ?counter ?(replace_by_fees = false) ~fee_parameter ?sponsor (type kind)
     (operations : kind Annotated_manager_operation.annotated_list) :
     (Operation_hash.t
     * packed_operation
@@ -1576,6 +1627,68 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
       | _ -> assert false)
   | Some _ when has_reveal operations ->
       failwith "The manager key was previously revealed."
+  | _ when sponsor <> None -> (
+      let sponsor =
+        match sponsor with None -> assert false | Some sponsor -> sponsor
+      in
+      let*? contents =
+        build_contents counter operations source fee gas_limit storage_limit
+      in
+      let* contents =
+        let* contents =
+          may_patch_limits
+            cctxt
+            ~fee_parameter
+            ~signature_algo
+            ~chain
+            ~block
+            ?force
+            ?simulation
+            ?safety_guard
+            ?successor_level
+            ?branch
+            contents
+        in
+        (may_replace_operation
+           cctxt
+           chain
+           source
+           ~replace_by_fees
+           ~user_fee:fee)
+          contents
+      in
+      let* contents =
+        let guest = Signature.Public_key.hash src_pk in
+        sponsor_operation_contents
+          cctxt
+          ?branch
+          ~sponsor
+          ~fee:(Limit.known Tez.zero)
+          ~guest
+          contents
+      in
+      let* _, _, src_sk = Client_keys.get_key cctxt sponsor in
+      let* oph, op, result =
+        inject_operation_internal
+          cctxt
+          ~chain
+          ~block
+          ?confirmations
+          ?dry_run
+          ?verbose_signing
+          ?simulation
+          ?force
+          ~fee_parameter
+          ?successor_level
+          ?branch
+          ~src_sk
+          contents
+      in
+      match pack_contents_list op.protocol_data.contents result with
+      | Cons_and_result (_, _, rest) ->
+          let second_op, second_result = unpack_contents_list rest in
+          return (oph, Operation.pack op, second_op, second_result)
+      | _ -> assert false)
   | _ ->
       let*? contents =
         build_contents counter operations source fee gas_limit storage_limit

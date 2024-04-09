@@ -370,6 +370,7 @@ val transfer_with_script :
   ?counter:Manager_counter.t ->
   fee_parameter:Injection.fee_parameter ->
   ?replace_by_fees:bool ->
+  ?sponsor:Signature.Public_key_hash.t ->
   unit ->
   (Kind.transaction Kind.manager Injection.result * Contract_hash.t list)
   tzresult
@@ -405,6 +406,7 @@ val transfer :
   ?counter:Manager_counter.t ->
   fee_parameter:Injection.fee_parameter ->
   ?replace_by_fees:bool ->
+  ?sponsor:Signature.Public_key_hash.t ->
   unit ->
   (Kind.transaction Kind.manager Injection.result * Contract_hash.t list)
   tzresult

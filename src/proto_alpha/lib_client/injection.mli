@@ -113,6 +113,7 @@ val inject_manager_operation :
   ?counter:Manager_counter.t ->
   ?replace_by_fees:bool ->
   fee_parameter:fee_parameter ->
+  ?sponsor:Signature.Public_key_hash.t ->
   'kind Annotated_manager_operation.annotated_list ->
   (Operation_hash.t
   * packed_operation
