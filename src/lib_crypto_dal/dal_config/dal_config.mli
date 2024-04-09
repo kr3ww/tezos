@@ -38,9 +38,6 @@ val parameters_encoding : parameters Data_encoding.t
 
 type t = {
   activated : bool;
-      (** [true] if the DAL is activated. This may have
-          an impact on the loading time of the node. *)
-  use_mock_srs_for_testing : bool;
       (** If [false], the srs is read from the srs files.
           This is the value expected for production. For testing
           purposes, we may want to compute the srs instead but this is
@@ -53,6 +50,5 @@ type t = {
 
 val encoding : t Data_encoding.t
 
-(** The default configuration is
-    [{activated = false; use_mock_srs_for_testing = false}]. *)
+(** The default configuration is [{activated = true; bootstrap_peers = []}]. *)
 val default : t
