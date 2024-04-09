@@ -325,69 +325,45 @@ module Raw = struct
       a ->
       s ->
       (r * f * outdated_context * local_gas_counter) tzresult Lwt.t =
-   fun ((ctxt, _) as g) gas ks0 accu stack ->
-    match consume_control gas ks0 with
+   fun g gas ks accu stack ->
+    match consume_control gas ks with
     | None -> tzfail Gas.Operation_quota_exceeded
-    | Some gas -> (
-        match ks0 with
-        | KLog (ks, sty, logger) ->
-            (logger.klog [@ocaml.tailcall]) logger g gas sty ks0 ks accu stack
-        | KNil -> Lwt.return (Ok (accu, stack, ctxt, gas))
-        | KCons (k, ks) -> (step [@ocaml.tailcall]) g gas k ks accu stack
-        | KLoop_in (ki, ks') ->
-            (kloop_in [@ocaml.tailcall]) g gas ks0 ki ks' accu stack
-        | KReturn (stack', _, ks) ->
-            (next [@ocaml.tailcall]) g gas ks accu stack'
-        | KMap_head (f, ks) -> (next [@ocaml.tailcall]) g gas ks (f accu) stack
-        | KLoop_in_left (ki, ks') ->
-            (kloop_in_left [@ocaml.tailcall]) g gas ks0 ki ks' accu stack
-        | KUndip (x, _, ks) -> (next [@ocaml.tailcall]) g gas ks x (accu, stack)
-        | KIter (body, ty, xs, ks) ->
-            (kiter [@ocaml.tailcall]) id g gas body ty xs ks accu stack
-        | KList_enter_body (body, xs, ys, ty, len, ks) ->
-            (klist_enter [@ocaml.tailcall])
-              id
-              g
-              gas
-              body
-              xs
-              ys
-              ty
-              len
-              ks
-              accu
-              stack
-        | KList_exit_body (body, xs, ys, ty, len, ks) ->
-            (klist_exit [@ocaml.tailcall])
-              id
-              g
-              gas
-              body
-              xs
-              ys
-              ty
-              len
-              ks
-              accu
-              stack
-        | KMap_enter_body (body, xs, ys, ty, ks) ->
-            (kmap_enter [@ocaml.tailcall]) id g gas body xs ty ys ks accu stack
-        | KMap_exit_body (body, xs, ys, yk, ty, ks) ->
-            (kmap_exit [@ocaml.tailcall])
-              id
-              g
-              gas
-              body
-              xs
-              ty
-              ys
-              yk
-              ks
-              accu
-              stack
-        | KView_exit (orig_step_constants, ks) ->
-            let g = (fst g, orig_step_constants) in
-            (next [@ocaml.tailcall]) g gas ks accu stack)
+    | Some gas -> (next_internal [@ocaml.tailcall]) g gas ks accu stack
+
+  and next_internal :
+      type a s r f.
+      outdated_context * step_constants ->
+      local_gas_counter ->
+      (a, s, r, f) continuation ->
+      a ->
+      s ->
+      (r * f * outdated_context * local_gas_counter) tzresult Lwt.t =
+   fun ((ctxt, _) as g) gas ks0 accu stack ->
+    match ks0 with
+    | KLog (ks, sty, logger) ->
+        (logger.klog [@ocaml.tailcall]) logger g gas sty ks0 ks accu stack
+    | KNil -> Lwt.return (Ok (accu, stack, ctxt, gas))
+    | KCons (k, ks) -> (step [@ocaml.tailcall]) g gas k ks accu stack
+    | KLoop_in (ki, ks') ->
+        (kloop_in [@ocaml.tailcall]) g gas ks0 ki ks' accu stack
+    | KReturn (stack', _, ks) -> (next [@ocaml.tailcall]) g gas ks accu stack'
+    | KMap_head (f, ks) -> (next [@ocaml.tailcall]) g gas ks (f accu) stack
+    | KLoop_in_left (ki, ks') ->
+        (kloop_in_left [@ocaml.tailcall]) g gas ks0 ki ks' accu stack
+    | KUndip (x, _, ks) -> (next [@ocaml.tailcall]) g gas ks x (accu, stack)
+    | KIter (body, ty, xs, ks) ->
+        (kiter [@ocaml.tailcall]) id g gas body ty xs ks accu stack
+    | KList_enter_body (body, xs, ys, ty, len, ks) ->
+        (klist_enter [@ocaml.tailcall]) id g gas body xs ys ty len ks accu stack
+    | KList_exit_body (body, xs, ys, ty, len, ks) ->
+        (klist_exit [@ocaml.tailcall]) id g gas body xs ys ty len ks accu stack
+    | KMap_enter_body (body, xs, ys, ty, ks) ->
+        (kmap_enter [@ocaml.tailcall]) id g gas body xs ty ys ks accu stack
+    | KMap_exit_body (body, xs, ys, yk, ty, ks) ->
+        (kmap_exit [@ocaml.tailcall]) id g gas body xs ty ys yk ks accu stack
+    | KView_exit (orig_step_constants, ks) ->
+        let g = (fst g, orig_step_constants) in
+        (next [@ocaml.tailcall]) g gas ks accu stack
 
   (*
 
