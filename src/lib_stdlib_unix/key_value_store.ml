@@ -395,10 +395,9 @@ end = struct
   let close_opened_file opened_file = Lwt_unix.close opened_file.fd
 
   (* The 'n'th byte of the bitset indicates whether a value is stored or not. *)
-  let key_exists handle index =
-    let bit = handle.bitset.{index} in
-    if bit = '\000' then `Not_found
-    else if bit = '\001' then `Found
+  let key_exists bitset index =
+    if bitset.{index} = '\000' then `Not_found
+    else if bitset.{index} = '\001' then `Found
     else `Corrupted
 
   (* This computation relies on the fact that the size of all the
@@ -409,7 +408,7 @@ end = struct
   let read_with_opened_file layout opened_file index =
     let open Lwt_syntax in
     let filepath = layout.filepath in
-    match key_exists opened_file index with
+    match key_exists opened_file.bitset index with
     | `Not_found ->
         return
           ( Some opened_file,
@@ -456,7 +455,7 @@ end = struct
     let open Lwt_syntax in
     let index = layout.index_of key in
     let filepath = layout.filepath in
-    let key_already_present = key_exists opened_file index in
+    let key_already_present = key_exists opened_file.bitset index in
     match (key_already_present, override) with
     | `Corrupted, false ->
         Lwt.return
@@ -579,26 +578,19 @@ end = struct
         ~on_file_opened
 
     let value_exists ~on_file_closed files last_actions layout key =
-      let on_file_opened opened_file =
-        let index = layout.index_of key in
-        let filepath = layout.filepath in
-        match key_exists opened_file index with
-        | `Corrupted ->
-            Lwt.return
-              ( Some opened_file,
-                Error
-                  (Error_monad.TzTrace.make
-                     (Corrupted_data {action = "value_exists"; filepath; index}))
-              )
-        | `Found -> Lwt.return (Some opened_file, Ok true)
-        | `Not_found -> Lwt.return (Some opened_file, Ok false)
-      in
-      generic_action
-        files
-        last_actions
-        layout.filepath
-        ~on_file_closed
-        ~on_file_opened
+      let open Lwt_syntax in
+      let index = layout.index_of key in
+      let+ file, bitset = indexes ~on_file_closed files last_actions layout in
+      match key_exists bitset index with
+      | `Corrupted ->
+          ( file,
+            Error
+              (Error_monad.TzTrace.make
+                 (Corrupted_data
+                    {action = "value_exists"; filepath = layout.filepath; index}))
+          )
+      | `Found -> (file, Ok true)
+      | `Not_found -> (file, Ok false)
 
     let count_values ~on_file_closed files last_actions layout =
       let on_file_opened opened_file =
@@ -836,7 +828,7 @@ end = struct
       let on_file_closed ~on_file_opened =
         let* r = may_load_file files last_actions lru layout.filepath in
         match r with
-        | None -> return (None, Ok false)
+        | None -> return (None, Lwt_bytes.create 0)
         | Some opened_file_promise ->
             Table.replace files layout.filepath (Opening opened_file_promise) ;
             let* opened_file = opened_file_promise in
