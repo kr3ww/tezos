@@ -327,7 +327,11 @@ module Raw = struct
       (r * f * outdated_context * local_gas_counter) tzresult Lwt.t =
    fun g gas ks accu stack ->
     match consume_control gas ks with
-    | None -> tzfail Gas.Operation_quota_exceeded
+    | None ->
+        let ctxt, _ = g in
+        if Local_gas_counter.gas_is_limited ctxt then
+          tzfail Gas.Operation_quota_exceeded
+        else (next_internal [@ocaml.tailcall]) g gas ks accu stack
     | Some gas -> (next_internal [@ocaml.tailcall]) g gas ks accu stack
 
   and next_internal :
@@ -634,7 +638,11 @@ module Raw = struct
     let open Lwt_result_syntax in
     fun g gas i ks accu stack ->
       match consume_instr gas i accu stack with
-      | None -> tzfail Gas.Operation_quota_exceeded
+      | None ->
+          let ctxt, _ = g in
+          if Local_gas_counter.gas_is_limited ctxt then
+            tzfail Gas.Operation_quota_exceeded
+          else (step_internal [@ocaml.tailcall]) g gas i ks accu stack
       | Some gas -> (step_internal [@ocaml.tailcall]) g gas i ks accu stack
 
   and step_internal : type a s b t r f. (a, s, b, t, r, f) step_type =
@@ -877,7 +885,9 @@ module Raw = struct
               S.zero
               ss.elements
           in
-          let*? gas = consume gas (Interp_costs.concat_string total_length) in
+          let*? gas =
+            consume gas (Interp_costs.concat_string total_length) ctxt
+          in
           let s = Script_string.concat ss.elements in
           (step [@ocaml.tailcall]) g gas k ks s stack
       | ISlice_string (_, k) ->
@@ -909,7 +919,9 @@ module Raw = struct
               S.zero
               ss.elements
           in
-          let*? gas = consume gas (Interp_costs.concat_string total_length) in
+          let*? gas =
+            consume gas (Interp_costs.concat_string total_length) ctxt
+          in
           let s = Bytes.concat Bytes.empty ss.elements in
           (step [@ocaml.tailcall]) g gas k ks s stack
       | ISlice_bytes (_, k) ->

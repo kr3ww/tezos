@@ -96,9 +96,11 @@ let consume_opt (Local_gas_counter gas_counter) (cost : Gas.cost) =
   else Some (Local_gas_counter gas_counter)
 [@@ocaml.inline always]
 
-let consume local_gas_counter cost =
+let consume local_gas_counter cost outdated_ctxt =
   let open Result_syntax in
   match consume_opt local_gas_counter cost with
-  | None -> tzfail Gas.Operation_quota_exceeded
+  | None ->
+      if gas_is_limited outdated_ctxt then tzfail Gas.Operation_quota_exceeded
+      else return local_gas_counter
   | Some local_gas_counter -> return local_gas_counter
 [@@ocaml.inline always]

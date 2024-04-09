@@ -67,8 +67,13 @@ val use_gas_counter_in_context :
 val consume_opt :
   local_gas_counter -> Alpha_context.Gas.cost -> local_gas_counter option
 
-(** [consume amt cost] attempts to consume an [amt] of gas and returns the
-    new remaining value as a result. If the resulting gas is negative,
-    an error [Gas.Operation_quota_exceeded] is instead returned. *)
+(** [consume amt cost outdated_context] attempts to consume an [amt]
+    of gas and returns the new remaining value as a result. If the
+    resulting gas is negative, an error [Gas.Operation_quota_exceeded]
+    is instead returned unless gas is unaccounted in the outdated
+    context. *)
 val consume :
-  local_gas_counter -> Alpha_context.Gas.cost -> local_gas_counter tzresult
+  local_gas_counter ->
+  Alpha_context.Gas.cost ->
+  outdated_context ->
+  local_gas_counter tzresult
