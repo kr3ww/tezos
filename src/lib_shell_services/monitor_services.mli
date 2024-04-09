@@ -79,6 +79,8 @@ val heads :
   Chain_services.chain ->
   ((Block_hash.t * Block_header.t) Lwt_stream.t * stopper) tzresult Lwt.t
 
+val mocked_call : #streamed -> (unit Lwt_stream.t * stopper) tzresult Lwt.t
+
 val protocols :
   #streamed -> (Protocol_hash.t Lwt_stream.t * stopper) tzresult Lwt.t
 

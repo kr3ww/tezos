@@ -142,6 +142,13 @@ module S = struct
            t#next_protocols)
     |> seal
 
+  let mocked_service =
+    Tezos_rpc.Service.get_service
+      ~description:"Mocked service"
+      ~query:Resto.Query.empty
+      ~output:Encoding.unit
+      Tezos_rpc.Path.(path / "protocols")
+
   let heads =
     Tezos_rpc.Service.get_service
       ~description:
@@ -226,6 +233,8 @@ let heads ctxt ?(protocols = []) ?(next_protocols = []) chain =
        method next_protocols = next_protocols
     end)
     ()
+
+let mocked_call ctxt = make_streamed_call S.mocked_service ctxt () () ()
 
 let protocols ctxt = make_streamed_call S.protocols ctxt () () ()
 
