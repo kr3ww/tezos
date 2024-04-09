@@ -47,6 +47,7 @@ struct
     let cryptobox =
       Lazy.from_fun @@ fun () ->
       WithExceptions.Result.get_ok ~loc:__LOC__
+      @@ Lwt_main.run
       @@ Dal_helpers.mk_cryptobox Parameters.dal_parameters.cryptobox_parameters
   end
 

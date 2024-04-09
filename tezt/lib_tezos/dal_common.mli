@@ -62,7 +62,9 @@ module Helpers : sig
   val content_of_slot : slot -> string
 
   val make_cryptobox :
-    ?on_error:(string -> Cryptobox.t) -> Cryptobox.parameters -> Cryptobox.t
+    ?on_error:(string -> Cryptobox.t Lwt.t) ->
+    Cryptobox.parameters ->
+    Cryptobox.t Lwt.t
 
   val publish_commitment :
     ?counter:int ->

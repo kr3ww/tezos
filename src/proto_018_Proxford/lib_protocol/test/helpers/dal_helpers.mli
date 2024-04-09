@@ -26,7 +26,7 @@
 open Protocol
 
 (** Returns an object of type {!Cryptobox.t} from the given DAL paramters. *)
-val mk_cryptobox : Cryptobox.parameters -> Cryptobox.t tzresult
+val mk_cryptobox : Cryptobox.parameters -> Cryptobox.t tzresult Lwt.t
 
 (** Derive new DAL parameters from the given ones by:
     - setting the given redundancy factor ;
