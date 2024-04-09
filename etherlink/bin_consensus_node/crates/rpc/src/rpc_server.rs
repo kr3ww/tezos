@@ -25,15 +25,14 @@ impl<Client: DsnApi> RpcServer<Client> {
     }
 
     async fn run_inner(&mut self) -> Result<(), RpcError> {
-        let addr = format!("{}:{}", self.config.host, self.config.port).parse()?;
-        info!("Starting RPC server on {}", addr);
+        info!("Starting RPC server on {}", self.config.bind_address);
 
         let dsn_service = Arc::new(DsnService::new(self.client.clone()));
         let signal = self.rx_shutdown.recv().map(drop);
 
         Server::builder()
             .add_service(DsnServer::from_arc(dsn_service))
-            .serve_with_shutdown(addr, signal)
+            .serve_with_shutdown(self.config.bind_address, signal)
             .await?;
 
         Ok(())

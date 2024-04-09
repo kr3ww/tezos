@@ -15,7 +15,7 @@ async-trait = { workspace = true }
 serde = { workspace = true }
 bcs = { workspace = true }
 thiserror = { workspace = true }
-flashmap = "0.1.0"
-
-[dev-dependencies]
-tokio = { workspace = true, features = ["full"] }
+tracing = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+flashmap = { version = "0.1.0" }
+futures-util = { workspace = true }

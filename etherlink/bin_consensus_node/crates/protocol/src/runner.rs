@@ -2,31 +2,36 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! DSN protocol runner implementation.
+//! DSN protocol runner.
+//!
+//! Responsible for:
+//!   - Spawning and maintaining the state machine replication thread
+//!   - Routing messages to and from SMR
+//!   - Running a mempool protocol (handling incoming & broadcasting own txs)
+//!   - Responding to synchronization requests
 
-use std::time::Duration;
-
+use dsn_core::network::{NetworkClient, Topic};
 use dsn_core::storage::StorageBackend;
-use dsn_core::types::{PreBlock, PreBlockHeader, Transaction};
+use dsn_core::types::Transaction;
 use tokio::sync::{broadcast, mpsc};
-use tokio::time::Instant;
-use tracing::{debug, error, info, warn};
+use tracing::{error, info};
 
 use crate::error::ProtocolError;
+use crate::messages::{SmrMessage, SyncRequest, SyncResponse, TxnBatch};
 use crate::state::ProtocolState;
-use crate::{ProtocolConfig, ProtocolRunner};
+use crate::{smr::StateMachineReplication, ProtocolConfig, ProtocolRunner};
 
-impl<S: StorageBackend> ProtocolRunner<S> {
+impl<S: StorageBackend, N: NetworkClient> ProtocolRunner<S, N> {
     pub fn new(
         state: ProtocolState<S>,
-        tx_pre_blocks: broadcast::Sender<PreBlock>,
+        network: N,
         rx_mempool: mpsc::Receiver<Transaction>,
         rx_shutdown: broadcast::Receiver<()>,
         config: ProtocolConfig,
     ) -> Self {
         Self {
             state,
-            tx_pre_blocks,
+            network,
             rx_mempool,
             rx_shutdown,
             config,
@@ -34,66 +39,57 @@ impl<S: StorageBackend> ProtocolRunner<S> {
     }
 
     async fn run_inner(&mut self) -> Result<(), ProtocolError> {
-        info!(
-            "Starting protocol runner with {} ms commit delay",
-            self.config.commit_delay_ms
-        );
-        let timer_delay = Duration::from_millis(self.config.commit_delay_ms);
-        let timer = tokio::time::sleep(timer_delay);
-        tokio::pin!(timer);
+        info!("Starting protocol runner");
 
-        let mut pre_block_id = match self.state.get_head() {
-            Ok(header) => header.id + 1,
-            Err(ProtocolError::MissingPreBlockHead) => 0,
-            Err(err) => return Err(err),
+        let (tx_transactions, rx_transactions) =
+            mpsc::channel(self.config.mempool_channel_capacity);
+
+        let mut smr = StateMachineReplication {
+            state: self.state.clone(),
+            network: self
+                .network
+                .clone()
+                .subscribe(SmrMessage::topic(), self.config.topic_queue_capacity)?
+                .subscribe(SyncResponse::topic(), self.config.topic_queue_capacity)?,
+            rx_shutdown: self.rx_shutdown.resubscribe(),
+            rx_transactions,
         };
+        let smr_thread = tokio::task::spawn_blocking(move || smr.run());
 
-        let mut transactions = Vec::with_capacity(self.config.max_pre_block_txs_count);
-        let mut txs_count = 0;
-        let mut txs_size = 0;
+        let mut txn_batches = self
+            .network
+            .clone()
+            .subscribe(TxnBatch::topic(), self.config.topic_queue_capacity)?;
+        let mut sync_requests = self
+            .network
+            .clone()
+            .subscribe(SyncRequest::topic(), self.config.topic_queue_capacity)?;
 
         loop {
             tokio::select! {
-                Some(transaction) = self.rx_mempool.recv() => {
-                    if txs_count >= self.config.max_pre_block_txs_count {
-                        warn!("Transactions are getting delayed because of max count limit hit");
-                        tokio::task::yield_now().await;
-                    } else if txs_size >= self.config.max_pre_block_txs_size {
-                        warn!("Transactions are getting delayed because of max size limit hit");
-                        tokio::task::yield_now().await;
-                    } else {
-                        txs_count += 1;
-                        txs_size += transaction.size();
-                        transactions.push(transaction);
+                Some(txn) = self.rx_mempool.recv() => {
+                    tx_transactions.send(txn.clone()).await?;
+                    self.network.broadcast(&TxnBatch {
+                        transactions: vec![txn]
+                    })?;
+                },
+                Ok((_, txn_batch)) = txn_batches.recv::<TxnBatch>() => {
+                    for txn in txn_batch.transactions {
+                        tx_transactions.send(txn).await?;
                     }
                 },
-                () = &mut timer => {
-                    debug!("New pre-block #{pre_block_id}: {txs_count} txs of total size {txs_size} B");
-                    let pre_block = PreBlock {
-                        header: PreBlockHeader {
-                            id: pre_block_id,
-                            ..Default::default()
-                        },
-                        transactions: transactions.drain(..).collect(),
-                    };
-
-                    if self.tx_pre_blocks.send(pre_block.clone()).is_err() {
-                        warn!("All pre-block subscribers are dropped (shutdown in progress?)");
+                Ok((peer, sync_req)) = sync_requests.recv::<SyncRequest>() => {
+                    // TODO: consider running a separate sync server thread
+                    // TODO: avoid deserialization/serialization rt
+                    if let Ok(pre_blocks) = self.state.get_pre_blocks(sync_req.from_id, self.config.max_sync_response_size) {
+                        self.network.send(&peer, &SyncResponse { pre_blocks })?;
                     }
-
-                    self.state.update_head(pre_block)?;
-
-                    pre_block_id += 1;
-                    txs_count = 0;
-                    txs_size = 0;
-
-                    timer.as_mut().reset(Instant::now() + timer_delay);
                 },
-                _ = self.rx_shutdown.recv() => {
-                    return Ok(())
-                },
+                _ = self.rx_shutdown.recv() => break
             }
         }
+
+        smr_thread.await?
     }
 
     pub async fn run(&mut self) -> Result<(), ()> {

@@ -6,6 +6,8 @@
 
 use dsn_core::storage::{Snapshot, StorageBackend, WriteBatch};
 use dsn_core::types::{PreBlock, PreBlockHeader};
+use tokio::sync::broadcast;
+use tracing::warn;
 
 use crate::error::ProtocolError;
 
@@ -19,19 +21,25 @@ const LATEST_PRE_BLOCK_HEADER_KEY: &[u8] = &[0u8];
 #[derive(Debug)]
 pub struct ProtocolState<S: StorageBackend> {
     storage: S,
+    /// A broadcast channel for sending new pre-blocks to subscribers.
+    tx_pre_blocks: broadcast::Sender<PreBlock>,
 }
 
 impl<S: StorageBackend> Clone for ProtocolState<S> {
     fn clone(&self) -> Self {
         Self {
             storage: self.storage.clone(),
+            tx_pre_blocks: self.tx_pre_blocks.clone(),
         }
     }
 }
 
 impl<S: StorageBackend> ProtocolState<S> {
-    pub fn new(storage: S) -> Self {
-        Self { storage }
+    pub fn new(storage: S, tx_pre_blocks: broadcast::Sender<PreBlock>) -> Self {
+        Self {
+            storage,
+            tx_pre_blocks,
+        }
     }
 
     pub fn get_head(&self) -> Result<PreBlockHeader, ProtocolError> {
@@ -88,6 +96,11 @@ impl<S: StorageBackend> ProtocolState<S> {
         batch.insert(HEAD_SCOPE, LATEST_PRE_BLOCK_HEADER_KEY, header_bytes)?;
 
         self.storage.write(batch)?;
+
+        if self.tx_pre_blocks.send(pre_block.clone()).is_err() {
+            warn!("All pre-block subscribers are dropped (shutdown in progress?)");
+        }
+
         Ok(())
     }
 }

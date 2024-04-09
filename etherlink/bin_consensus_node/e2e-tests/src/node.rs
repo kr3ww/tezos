@@ -5,7 +5,7 @@
 
 //! A helper class for spawning DSN node in E2E tests.
 
-use dsn_rpc::{proto::dsn_client::DsnClient, DEFAULT_RPC_SERVER_PORT};
+use dsn_rpc::proto::dsn_client::DsnClient;
 use std::{
     env,
     fs::{create_dir_all, File},
@@ -81,7 +81,7 @@ impl DsnNode {
     }
 
     pub fn run() -> Self {
-        let port = DEFAULT_RPC_SERVER_PORT; // get_free_port();
+        let port = 8998; // get_free_port();
         let repository_root = &get_repository_root();
 
         std::env::set_current_dir(repository_root).expect("Failed to change working directory");

@@ -6,41 +6,64 @@
 
 pub mod shutdown;
 
-use dsn_core::storage::ephemeral::EphemeralStorage;
-use dsn_protocol::{protocol, ProtocolConfig};
-use dsn_rpc::{RpcConfig, RpcServer};
+use std::path::PathBuf;
+
+use clap::Parser;
+use dsn_core::{
+    config::default::DefaultConfigProvider, network::ephemeral::EphemeralPeer,
+    storage::ephemeral::EphemeralStorage,
+};
+use dsn_protocol::protocol;
+use dsn_rpc::rpc;
 use futures::future::try_join_all;
 use tracing::{info, subscriber::set_global_default};
 use tracing_subscriber::filter::EnvFilter;
 
-const DEFAULT_LOG_LEVEL: &'static str = "debug";
+/// DSN node
+#[derive(Parser, Debug)]
+#[command(version, about, long_about = None)]
+struct Args {
+    /// Path to the config file(s)
+    #[arg(short, long)]
+    file: Vec<PathBuf>,
 
-#[tokio::main]
-async fn main() {
-    let env_filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_LEVEL));
+    /// Logging level (off, error, warn, info, debug, trace)
+    #[arg(short, long, default_value = "debug")]
+    log_level: String,
+}
+
+fn tracing_init(level: &str) {
+    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(level));
+
     let subscriber_builder =
         tracing_subscriber::fmt::Subscriber::builder().with_env_filter(env_filter);
 
     let subscriber = subscriber_builder.with_writer(std::io::stderr).finish();
     set_global_default(subscriber).expect("Failed to set subscriber");
+}
+
+#[tokio::main]
+async fn main() {
+    let args = Args::parse();
+    tracing_init(&args.log_level);
 
     info!("DSN node is launching...");
 
-    let shutdown = shutdown::Shutdown::default();
+    let cfg_provider = DefaultConfigProvider::default();
     let storage = EphemeralStorage::default();
+    let shutdown = shutdown::Shutdown::default();
 
-    let proto_cfg = ProtocolConfig::default();
-    let (mut proto_runner, proto_client) = protocol(storage, proto_cfg, shutdown.subscribe());
+    let network = EphemeralPeer::new();
 
-    let rpc_cfg = RpcConfig::default();
-    let mut rpc_server = RpcServer::new(proto_client, rpc_cfg, shutdown.subscribe());
+    let (mut proto_runner, proto_client) =
+        protocol(storage, network, cfg_provider.clone(), shutdown.subscribe());
 
-    let proto_handle = tokio::spawn(async move { proto_runner.run().await });
-    let rpc_handle = tokio::spawn(async move { rpc_server.run().await });
-    let shutdown_handle = tokio::spawn(async move { shutdown.run().await });
+    let mut rpc_server = rpc(proto_client, cfg_provider, shutdown.subscribe());
 
-    try_join_all([proto_handle, rpc_handle, shutdown_handle])
-        .await
-        .unwrap();
+    let handles = [
+        tokio::spawn(async move { proto_runner.run().await }),
+        tokio::spawn(async move { rpc_server.run().await }),
+        tokio::spawn(async move { shutdown.run().await }),
+    ];
+    try_join_all(handles).await.unwrap();
 }

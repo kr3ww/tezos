@@ -7,9 +7,11 @@ resolver = "2"
 members = [
     "crates/node",
     "crates/rpc",
+    "crates/config",
     "crates/core",
     "crates/protocol",
-    "e2e-tests"
+    "crates/p2p",
+    "e2e-tests",
 ]
 
 [workspace.package]
@@ -22,14 +24,21 @@ edition = "2021"
 async-trait = "0.1.61"
 bcs = "0.1.4"
 env_logger = "0.10.0"
+ed25519 = { version = "1.5.0", features = ["pkcs8", "alloc", "zeroize"] }
 futures = "0.3.28"
+futures-util = "0.3.21"
 mockall = "0.12.1"
 prost = "0.12.1"
 prost-build = "0.12.1"
 protobuf-src = "1.1.0"
+rcgen = "0.9.2"
 serde = { version = "1.0.144", features = ["derive", "rc"] }
+serde_yaml = { version = "0.9" }
+serde_json = { version = "1.0.113" }
 tokio = "1.28.1"
 tokio-stream = { version = "0.1.14", features = ["sync", "net"] }
+tokio-util = { version = "0.7.3", features = ["codec"] }
+tokio-rustls = { version = "0.25.0" }
 tonic = { version = "0.10" }
 tonic-build = { version = "0.10" }
 thiserror = "1.0.40"
@@ -45,8 +54,17 @@ tracing-subscriber = { version = "0.3.18", default-features = false, features = 
   "env-filter",
 ] }
 anyhow = "1.0.79"
+webpki = { version = "0.101.0", package = "rustls-webpki", features = ["alloc", "std"] }
+x509-parser = "0.14.0"
+hex = "0.4.3"
+rustls = { version = "0.22" }
+rustls-pki-types = "1.2.0"
+pkcs8 = { version = "0.9.0", features = ["std"] }
+rand = { version = "0.8.5" }
 
 # DSN
+dsn-config = { path = "crates/config" }
 dsn-core = { path = "crates/core" }
 dsn-rpc = { path = "crates/rpc" }
 dsn-protocol = { path = "crates/protocol" }
+dsn-p2p = { path = "crates/p2p" }
