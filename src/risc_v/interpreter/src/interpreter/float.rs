@@ -14,7 +14,7 @@ use crate::{
     state_backend as backend,
     traps::Exception,
 };
-use rustc_apfloat::{Float, FloatConvert, Round, Status, StatusAnd};
+use rustc_apfloat::{Float, FloatConvert, Round, Status, StatusAnd, ieee::{Double, Single}};
 use std::{
     fmt::{self, Display},
     ops::Neg,
@@ -596,5 +596,41 @@ mod test {
         assert_eq!(1 << Fflag::OF as usize, status_to_bits(Status::OVERFLOW));
         assert_eq!(1 << Fflag::DZ as usize, status_to_bits(Status::DIV_BY_ZERO));
         assert_eq!(1 << Fflag::NV as usize, status_to_bits(Status::INVALID_OP));
+    }
+}
+
+impl FValue {
+    pub fn show_f64(self) -> String {
+        let f: Double = self.into();
+
+        let mut r = String::new();
+
+        if f.is_nan() {
+            if f.is_signaling() {
+                r.push('s');
+            } else {
+                r.push('q');
+            }
+        }
+
+        r.push_str(&format!("{:.5e}", f64::from_bits(u64::from(self))));
+        r
+    }
+
+    pub fn show_f32(self) -> String {
+        let f: Single = self.into();
+
+        let mut r = String::new();
+
+        if f.is_nan() {
+            if f.is_signaling() {
+                r.push('s');
+            } else {
+                r.push('q');
+            }
+        }
+
+        r.push_str(&format!("{:.5e}", f32::from_bits(u64::from(self) as u32)));
+        r
     }
 }

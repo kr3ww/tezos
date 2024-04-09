@@ -28,7 +28,7 @@ const ORANGE: Color = tailwind::ORANGE.c500;
 const GRAY: Color = tailwind::GRAY.c500;
 const SELECTED_STYLE_FG: Color = BLUE;
 const NEXT_STYLE_FG: Color = GREEN;
-const MAX_STEPS: usize = 1_000_000;
+const MAX_STEPS: usize = 350;
 
 #[derive(Debug)]
 struct Instruction<'a> {
@@ -66,8 +66,9 @@ macro_rules! fregister_line {
     ($self: ident, $reg: ident) => {
         Line::from(vec![
             format!("   {0} ({0:?}): ", $reg).into(),
-            format!("{} ", u64::from($self.interpreter.read_fregister($reg))).fg(YELLOW),
             format!("0x{:x}", u64::from($self.interpreter.read_fregister($reg))).fg(ORANGE),
+            format!(" {} ", $self.interpreter.read_fregister($reg).show_f64()).fg(YELLOW),
+            format!(" {} ", $self.interpreter.read_fregister($reg).show_f32()).fg(YELLOW),
         ])
     };
 }
