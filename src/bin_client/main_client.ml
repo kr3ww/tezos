@@ -171,6 +171,7 @@ let get_commands_for_version ~timeout ctxt network chain block protocol =
       )
 
 let test_commands =
+  Format.printf "*** [MOCKED VERSION] ***@." ;
   let test total (cctxt : #Client_context.full) =
     let open Lwt_result_syntax in
     let total = int_of_string total in
@@ -178,7 +179,7 @@ let test_commands =
       if n > total then return_unit
       else
         let* _heads, stopper =
-          Tezos_shell_services.Monitor_services.heads cctxt cctxt#chain
+          Tezos_shell_services.Monitor_services.mocked_call cctxt
         in
         Format.eprintf "%d. Connection established... %!" n ;
         stopper () ;
