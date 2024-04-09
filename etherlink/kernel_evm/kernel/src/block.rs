@@ -236,7 +236,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
 
             tezos_evm_logging::log!(
                 host,
-                tezos_evm_logging::Level::Debug,
+                tezos_evm_logging::Level::Debug2,
                 "bip: {bip:?}"
             );
             Ok(BlueprintParsing::Next(Box::new(bip)))
