@@ -27,8 +27,8 @@ const { mkdirSync } = require('node:fs');
 const { exit } = require('process');
 
 function parse_mode(mode, _) {
-    if (mode != "sequencer" && mode != "proxy") {
-        console.error("Mode can be either `proxy` or `sequencer`");
+    if (mode != "sequencer" && mode != "proxy" && mode != "delayed") {
+        console.error("Mode can be either `proxy` or `sequencer` or  `delayed`");
         exit(2)
     } else {
         return mode
@@ -207,8 +207,8 @@ function run_profiler(path, logs) {
                 results.profiler_output_path = profiler_output_path_result;
                 if (KEEP_TEMP) console.log(`Flamechart: ${profiler_output_path_result}`)
             }
-            if(blueprint_regexp.test(output)) results.nb_blueprint_chunks += 1;
-            if(delayed_regexp.test(output)) results.nb_delayed_inputs += 1;
+            if (blueprint_regexp.test(output)) results.nb_blueprint_chunks += 1;
+            if (delayed_regexp.test(output)) results.nb_delayed_inputs += 1;
             push_match(output, results.gas_costs, /\[Benchmarking\] gas_used:\s*(\d+)/g)
             push_match(output, results.tx_status, /\[Benchmarking\] Transaction status: (OK_[a-zA-Z09]+|ERROR_[A-Z_]+)\b/g)
             push_match(output, results.estimated_ticks, /\[Benchmarking\] Estimated ticks:\s*(\d+)/g)
@@ -511,7 +511,7 @@ async function run_all_benchmarks(benchmark_scripts) {
     console.log(`Output in ${output}`);
     console.log(`Dumped opcodes in ${opcodes_dump}`);
     console.log(`Precompiles in ${precompiles_output}`);
-    if(MULTI_BLUEPRINT) console.log(`For every scenario, one tx per blueprint`)
+    if (MULTI_BLUEPRINT) console.log(`For every scenario, one tx per blueprint`)
     const precompile_csv_config = { columns: precompiles_field };
     fs.writeFileSync(precompiles_output, csv.stringify([], { header: true, ...precompile_csv_config }));
     fs.writeFileSync(logs, "Logging debugger\n")
