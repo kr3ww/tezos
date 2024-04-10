@@ -114,8 +114,20 @@ module type S = sig
     (content, content) Tezos_rpc.Context.rest_result Lwt.t
 end
 
-module Make (Client : Resto_cohttp_client.Client.CALL) = struct
-  module Client = Resto_cohttp_client.Client.Make (Tezos_rpc.Encoding) (Client)
+module type CALL = sig
+  include Resto_cohttp_client.Client.CALL
+
+  val callc :
+    ?headers:Cohttp.Header.t ->
+    ?body:Cohttp_lwt.Body.t ->
+    Cohttp.Code.meth ->
+    Uri.t ->
+    (Cohttp.Response.t * Cohttp_lwt.Body.t * (unit -> unit Lwt.t)) Lwt.t
+end
+
+module Make (Call_client : CALL) = struct
+  module Client =
+    Resto_cohttp_client.Client.Make (Tezos_rpc.Encoding) (Call_client)
 
   module type LOGGER = Client.LOGGER
 
@@ -135,6 +147,13 @@ module Make (Client : Resto_cohttp_client.Client.CALL) = struct
     let meth = (meth : [< Tezos_rpc.Service.meth] :> Tezos_rpc.Service.meth) in
     Lwt_result_syntax.tzfail
       (RPC_client_errors.Request_failed {meth; uri; error})
+
+  let generic_request_failed meth uri status body =
+    let open Lwt_syntax in
+    let meth = (meth : [< Tezos_rpc.Service.meth] :> Tezos_rpc.Service.meth) in
+    let* body = Cohttp_lwt.Body.to_string body in
+    Lwt_result_syntax.tzfail
+      (RPC_client_errors.Generic_request_failed {meth; uri; status; body})
 
   let generic_call ?headers ?accept ?body ?media meth uri :
       (content, content) Tezos_rpc.Context.rest_result Lwt.t =
@@ -432,44 +451,102 @@ module Make (Client : Resto_cohttp_client.Client.CALL) = struct
     | `Redirect_without_location msg ->
         request_failed meth uri (Redirect_without_location msg)
 
-  let call_streamed_service (type p q i o) accept ?logger ?headers ~base
-      (service : (_, _, p, q, i, o) Tezos_rpc.Service.t) ~on_chunk ~on_close
-      (params : p) (query : q) (body : i) : (unit -> unit Lwt.t) tzresult Lwt.t
-      =
-    let open Lwt_syntax in
-    let* meth, uri, ans =
-      Client.call_streamed_service
-        accept
-        ?logger
-        ?headers
-        ~base
-        ~on_chunk
-        ~on_close
-        service
-        params
-        query
-        body
+  let rec rec_callc ?(redirect = 0) ?(limit = 20) ?headers ?body meth uri =
+    let open Lwt_result_syntax in
+    let req_body = body in
+    let*! response, body, close =
+      Call_client.callc ?headers ?body (meth :> Cohttp.Code.meth) uri
     in
-    let ans =
-      match ans with
-      | `Ok None -> `Ok None
-      | `Ok (Some f) ->
-          `Ok
-            (Some
-               (fun () ->
-                 f () ;
-                 return_unit))
-      | ( `Unexpected_content _ | `Method_not_allowed _ | `Unauthorized_host _
-        | `Unexpected_error_content_type _ | `Unauthorized _
-        | `Unsupported_media_type | `Unexpected_status_code _ | `Gone _
-        | `Unexpected_content_type _ | `Error _ | `Not_acceptable _
-        | `OCaml_exception _ | `Too_many_redirects _ | `Not_found _
-        | `Connection_failed _ | `Redirect_without_location _
-        | `Unexpected_error_content _ | `Forbidden _ | `Conflict _
-        | `Bad_request _ ) as ans ->
-          ans
+    match response.status with
+    | `Temporary_redirect | `Permanent_redirect | `Moved_permanently -> (
+        let redirect = redirect + 1 in
+        if redirect > limit then
+          let*! msg = Cohttp_lwt.Body.to_string body in
+          request_failed meth uri (Too_many_redirects msg)
+        else
+          match Cohttp.Header.get_location response.headers with
+          | None ->
+              let*! msg = Cohttp_lwt.Body.to_string body in
+              request_failed meth uri (Redirect_without_location msg)
+          | Some new_uri ->
+              rec_callc ~redirect ~limit ?headers ?body:req_body meth new_uri)
+    | _ -> return (response, body, close)
+
+  let call_streamed_service (type p q i o) accept ?(logger = Client.null_logger)
+      ?(headers = []) ~base (service : (_, _, p, q, i, o) Tezos_rpc.Service.t)
+      ~on_chunk ~on_close (params : p) (query : q) (body : i) :
+      (unit -> unit Lwt.t) tzresult Lwt.t =
+    let open Lwt_result_syntax in
+    protect @@ fun () ->
+    let media =
+      match Media_type.first_complete_media accept with
+      | None -> invalid_arg "RPC_client.call_streamed_service"
+      | Some (_, m) -> m
     in
-    handle accept (meth, uri, ans)
+    let {Tezos_rpc.Service.meth; uri; input} =
+      Tezos_rpc.Service.forge_request ~base service params query
+    in
+    let (module Log : Client.LOGGER) = logger in
+    let*! body, log_request =
+      match input with
+      | No_input ->
+          let*! log_request = Log.log_empty_request uri in
+          Lwt.return (None, log_request)
+      | Input enc ->
+          let str = media.Media_type.construct enc body in
+          let*! log_resquest = Log.log_request ~media enc uri str in
+          Lwt.return (Some (Cohttp_lwt.Body.of_string str), log_resquest)
+    in
+    let headers =
+      match body with
+      | None -> headers
+      | Some _ -> ("Content-type", Media_type.name media) :: headers
+    in
+    let headers = ("Accept", Media_type.accept_header accept) :: headers in
+    let headers = Cohttp.Header.of_list headers in
+    let* response, body, close = rec_callc ~headers ?body meth uri in
+    match response.status with
+    | `No_content ->
+        let*! () =
+          Log.log_response
+            log_request
+            Data_encoding.string
+            `No_content
+            (lazy (Lwt.return ""))
+        in
+        on_close () ;
+        request_failed meth uri Empty_answer
+    | `OK ->
+        let output_encoding = Tezos_rpc.Service.output_encoding service in
+        let buffer = Buffer.create 4096 in
+        let stream = Cohttp_lwt.Body.to_stream body in
+        let rec loop () =
+          let*! chunk = Lwt_stream.get stream in
+          match chunk with
+          | None ->
+              on_close () ;
+              Lwt.return_unit
+          | Some chunk -> (
+              Buffer.add_string buffer chunk ;
+              let data = Buffer.contents buffer in
+              let*! () =
+                Log.log_response
+                  log_request
+                  ~media
+                  output_encoding
+                  `OK
+                  (lazy (Lwt.return chunk))
+              in
+              match media.destruct output_encoding data with
+              | Ok body ->
+                  Buffer.reset buffer ;
+                  on_chunk body ;
+                  loop ()
+              | Error _msg -> loop ())
+        in
+        ignore (loop () : unit Lwt.t) ;
+        return close
+    | status -> generic_request_failed meth uri status body
 
   let call_service (type p q i o) accept ?logger ?headers ~base
       (service : (_, _, p, q, i, o) Tezos_rpc.Service.t) (params : p)

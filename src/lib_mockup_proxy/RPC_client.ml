@@ -60,7 +60,14 @@ let local_ctxt (directory : unit Tezos_rpc.Directory.t) :
   let local_client =
     Call.launch ?cors:None ?agent:None ~media_types directory
   in
-  let module C = Tezos_rpc_http_client.RPC_client.Make ((val local_client)) in
+  let module C = Tezos_rpc_http_client.RPC_client.Make (struct
+    include (val local_client)
+
+    let callc ?headers ?body meth uri =
+      let open Lwt_syntax in
+      let+ resp, body = call ?headers ?body meth uri in
+      (resp, body, fun _ -> return_unit)
+  end) in
   let base = Uri.empty in
   object
     method base = base

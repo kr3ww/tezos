@@ -58,3 +58,9 @@ type error +=
       uri : Uri.t;
       error : rpc_error;
     }
+  | Generic_request_failed of {
+      meth : Tezos_rpc.Service.meth;
+      uri : Uri.t;
+      status : Cohttp.Code.status_code;
+      body : string;
+    }
