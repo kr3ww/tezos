@@ -854,7 +854,11 @@ let launch (cctxt : Protocol_client_context.full) (parameters : parameters)
   let* heads_iteration, stopper = heads_iter cctxt on_new_head in
   (* The head iteration stops at protocol change. *)
   let* () = Lwt.pick [loop (); heads_iteration] in
-  (match Lwt.state heads_iteration with Lwt.Return _ -> () | _ -> stopper ()) ;
+  let*! () =
+    match Lwt.state heads_iteration with
+    | Lwt.Return _ -> Lwt.return_unit
+    | _ -> stopper ()
+  in
   return_unit
 
 let group =
@@ -1554,7 +1558,7 @@ let inject_batched_txs cctxt (source_pkh, source_pk, source_sk)
     | Some (_block_hash, _) -> (
         match sources_ops with
         | [] ->
-            stop () ;
+            let*! () = stop () in
             return []
         | sources_ops ->
             let now, next = List.rev_split_n batches_per_block sources_ops in
@@ -1611,7 +1615,7 @@ let inject_batched_reveals cctxt
     | Some (_block_hash, _) -> (
         match sources_ops with
         | [] ->
-            stop () ;
+            let*! () = stop () in
             return []
         | sources_ops ->
             let now, next = List.rev_split_n batches_per_block sources_ops in
@@ -1671,7 +1675,7 @@ let inject_funding_batches cctxt
     | Some (_block_hash, _) -> (
         match sources_ops with
         | [] ->
-            stop () ;
+            let*! () = stop () in
             return []
         | block_ops :: tl ->
             let now, next = List.rev_split_n batches_per_block block_ops in

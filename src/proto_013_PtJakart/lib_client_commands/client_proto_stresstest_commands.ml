@@ -354,8 +354,7 @@ let generate_fresh_source pool rng =
 let on_new_head (cctxt : Protocol_client_context.full) f =
   Shell_services.Monitor.heads cctxt `Main >>=? fun (heads_stream, stopper) ->
   Lwt_stream.iter_s f heads_stream >>= fun () ->
-  stopper () ;
-  return_unit
+  stopper () >>= fun () -> return_unit
 
 (* We perform rejection sampling of valid sources.
    We could maintain a local cache of existing contracts with sufficient balance. *)

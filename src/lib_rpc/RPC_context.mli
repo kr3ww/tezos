@@ -148,7 +148,7 @@ val make_call3 :
   'i ->
   'o tzresult Lwt.t
 
-type stopper = unit -> unit
+type stopper = unit -> unit Lwt.t
 
 val make_streamed_call :
   ([< Resto.meth], unit, 'p, 'q, 'i, 'o) RPC_service.t ->

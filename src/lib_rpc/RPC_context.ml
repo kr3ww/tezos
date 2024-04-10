@@ -223,7 +223,7 @@ let make_call2 s ctxt x y = make_call s ctxt (((), x), y)
 
 let make_call3 s ctxt x y z = make_call s ctxt ((((), x), y), z)
 
-type stopper = unit -> unit
+type stopper = unit -> unit Lwt.t
 
 let make_streamed_call s (ctxt : #streamed) p q i =
   let open Lwt_result_syntax in
@@ -238,7 +238,8 @@ let make_streamed_call s (ctxt : #streamed) p q i =
        need to call [on_close] here.
        Before we close, we check wether the stream has been closed (by one of
        the values being junked). *)
-    if Lwt_stream.is_closed stream then () else on_close ()
+    if Lwt_stream.is_closed stream then () else on_close () ;
+    Lwt.return_unit
   in
   return (stream, close)
 

@@ -169,7 +169,7 @@ let do_connect ?(count = 0) l1_ctxt =
   let stopper_event =
     match previous_status with
     | Connected {stopper; _} ->
-        stopper () ;
+        let* () = stopper () in
         Layer1_event.stopping_old_connection ~name:l1_ctxt.name
     | _ -> return_unit
   in
@@ -225,16 +225,17 @@ let reconnect ~name l1_ctxt =
       do_connect ~count:1 l1_ctxt
 
 let disconnect l1_ctxt =
-  (match l1_ctxt.status with
-  | Disconnected | Connecting _ -> ()
-  (* disconnect may leak a reconnection attempt but is used only on
-     shutdown. *)
-  | Connected {stopper; _} -> stopper ()) ;
+  let open Lwt_syntax in
+  let+ () =
+    match l1_ctxt.status with
+    | Disconnected | Connecting _ -> return_unit
+    (* disconnect may leak a reconnection attempt but is used only on
+       shutdown. *)
+    | Connected {stopper; _} -> stopper ()
+  in
   l1_ctxt.status <- Disconnected
 
-let shutdown state =
-  disconnect state ;
-  Lwt.return_unit
+let shutdown state = disconnect state
 
 let regexp_ocaml_exception_connection_error = Re.Str.regexp ".*in connect:.*"
 
@@ -321,7 +322,7 @@ let iter_heads ?name l1_ctxt f =
       lwt_stream_iter_with_timeout ~min_timeout:10. ~init_timeout:300. f heads
     in
     when_ (is_running l1_ctxt) @@ fun () ->
-    stopper () ;
+    let*! () = stopper () in
     let*! () =
       match stopping_reason with
       | Closed -> Layer1_event.connection_lost ~name

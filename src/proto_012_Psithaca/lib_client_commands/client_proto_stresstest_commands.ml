@@ -361,7 +361,7 @@ let heads_iter (cctxt : Protocol_client_context.full)
                   (Printexc.to_string exn))
       in
       let* () = loop () in
-      stopper () ;
+      let*! () = stopper () in
       let*! () =
         debug_msg (fun () ->
             cctxt#message
