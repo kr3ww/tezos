@@ -2071,7 +2071,10 @@ module Logger (Base : Logger_base) = struct
          comment above).  For functions that don't do this, we simply call
          [step], as they don't require any special treatment. *)
       match consume_instr old_gas k accu stack with
-      | None -> tzfail Gas.Operation_quota_exceeded
+      | None ->
+          if Local_gas_counter.gas_is_limited ctxt then
+            tzfail Gas.Operation_quota_exceeded
+          else ilog_internal logger event sty old_gas g old_gas k ks accu stack
       | Some gas -> ilog_internal logger event sty old_gas g gas k ks accu stack
 
   and ilog_internal :
@@ -2300,7 +2303,11 @@ module Logger (Base : Logger_base) = struct
     fun logger g old_gas stack_ty k0 ks accu stack ->
       (match ks with KLog _ -> () | _ -> log_control ks) ;
       match consume_control old_gas ks with
-      | None -> tzfail Gas.Operation_quota_exceeded
+      | None ->
+          let ctxt, _ = g in
+          if Local_gas_counter.gas_is_limited ctxt then
+            tzfail Gas.Operation_quota_exceeded
+          else klog_internal logger g old_gas old_gas stack_ty k0 ks accu stack
       | Some gas -> klog_internal logger g old_gas gas stack_ty k0 ks accu stack
 
   and klog_internal :
