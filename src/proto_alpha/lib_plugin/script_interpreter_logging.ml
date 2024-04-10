@@ -2285,7 +2285,7 @@ module Logger (Base : Logger_base) = struct
       | _ -> (step [@ocaml.tailcall]) g old_gas k ks accu stack
     [@@inline]
 
-  let klog :
+  let rec klog :
       type a s r f.
       logger ->
       outdated_context * step_constants ->
@@ -2298,119 +2298,123 @@ module Logger (Base : Logger_base) = struct
       (r * f * outdated_context * local_gas_counter) tzresult Lwt.t =
     let open Lwt_result_syntax in
     fun logger g old_gas stack_ty k0 ks accu stack ->
-      let ty_for_logging_unsafe = function
-        (* This function is only called when logging is enabled.  If
-           that's the case, the elaborator must have been called with
-           [logging_enabled] option, which ensures that this will not be
-           [None]. Realistically, it can happen that the [logging_enabled]
-           option was omitted, resulting in a crash here. But this is
-           acceptable, because logging is never enabled during block
-           validation, so the layer 1 is safe. *)
-        | None -> assert false
-        | Some ty -> ty
-      in
       (match ks with KLog _ -> () | _ -> log_control ks) ;
       match consume_control old_gas ks with
       | None -> tzfail Gas.Operation_quota_exceeded
-      | Some gas -> (
-          let*? continuation = log_next_continuation logger stack_ty ks in
-          match continuation with
-          | KCons (ki, k) -> (step [@ocaml.tailcall]) g gas ki k accu stack
-          | KLoop_in (ki, k) ->
-              (kloop_in [@ocaml.tailcall]) g gas k0 ki k accu stack
-          | KReturn (_, _, _) as k ->
-              (next [@ocaml.tailcall]) g old_gas k accu stack
-          | KLoop_in_left (ki, k) ->
-              (kloop_in_left [@ocaml.tailcall]) g gas k0 ki k accu stack
-          | KUndip (_, _, _) as k ->
-              (next [@ocaml.tailcall]) g old_gas k accu stack
-          | KIter (body, xty, xs, k) ->
-              let instrument = instrument_cont logger stack_ty in
-              (kiter [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                body
-                xty
-                xs
-                k
-                accu
-                stack
-          | KList_enter_body (body, xs, ys, ty_opt, len, k) ->
-              let instrument =
-                let ty = ty_for_logging_unsafe ty_opt in
-                let (List_t (vty, _)) = ty in
-                let sty = Item_t (vty, stack_ty) in
-                instrument_cont logger sty
-              in
-              (klist_enter [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                body
-                xs
-                ys
-                ty_opt
-                len
-                k
-                accu
-                stack
-          | KList_exit_body (body, xs, ys, ty_opt, len, k) ->
-              let (Item_t (_, rest)) = stack_ty in
-              let instrument = instrument_cont logger rest in
-              (klist_exit [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                body
-                xs
-                ys
-                ty_opt
-                len
-                k
-                accu
-                stack
-          | KMap_enter_body (body, xs, ys, ty_opt, k) ->
-              let instrument =
-                let ty = ty_for_logging_unsafe ty_opt in
-                let (Map_t (_, vty, _)) = ty in
-                let sty = Item_t (vty, stack_ty) in
-                instrument_cont logger sty
-              in
-              (kmap_enter [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                body
-                xs
-                ty_opt
-                ys
-                k
-                accu
-                stack
-          | KMap_exit_body (body, xs, ys, yk, ty_opt, k) ->
-              let (Item_t (_, rest)) = stack_ty in
-              let instrument = instrument_cont logger rest in
-              (kmap_exit [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                body
-                xs
-                ty_opt
-                ys
-                yk
-                k
-                accu
-                stack
-          | KMap_head (f, k) -> (next [@ocaml.tailcall]) g gas k (f accu) stack
-          | KView_exit (scs, k) ->
-              (next [@ocaml.tailcall]) (fst g, scs) gas k accu stack
-          | KLog _ as k ->
-              (* This case should never happen. *)
-              (next [@ocaml.tailcall]) g old_gas k accu stack
-          | KNil as k -> (next [@ocaml.tailcall]) g old_gas k accu stack)
-    [@@inline]
+      | Some gas -> klog_internal logger g old_gas gas stack_ty k0 ks accu stack
+
+  and klog_internal :
+      type a s r f.
+      logger ->
+      outdated_context * step_constants ->
+      local_gas_counter ->
+      local_gas_counter ->
+      (a, s) stack_ty ->
+      (a, s, r, f) continuation ->
+      (a, s, r, f) continuation ->
+      a ->
+      s ->
+      (r * f * outdated_context * local_gas_counter) tzresult Lwt.t =
+    let open Lwt_result_syntax in
+    let ty_for_logging_unsafe = function
+      (* This function is only called when logging is enabled.  If
+         that's the case, the elaborator must have been called with
+         [logging_enabled] option, which ensures that this will not be
+         [None]. Realistically, it can happen that the [logging_enabled]
+         option was omitted, resulting in a crash here. But this is
+         acceptable, because logging is never enabled during block
+         validation, so the layer 1 is safe. *)
+      | None -> assert false
+      | Some ty -> ty
+    in
+    fun logger g old_gas gas stack_ty k0 ks accu stack ->
+      let*? continuation = log_next_continuation logger stack_ty ks in
+      match continuation with
+      | KCons (ki, k) -> (step [@ocaml.tailcall]) g gas ki k accu stack
+      | KLoop_in (ki, k) ->
+          (kloop_in [@ocaml.tailcall]) g gas k0 ki k accu stack
+      | KReturn (_, _, _) as k ->
+          (next [@ocaml.tailcall]) g old_gas k accu stack
+      | KLoop_in_left (ki, k) ->
+          (kloop_in_left [@ocaml.tailcall]) g gas k0 ki k accu stack
+      | KUndip (_, _, _) as k -> (next [@ocaml.tailcall]) g old_gas k accu stack
+      | KIter (body, xty, xs, k) ->
+          let instrument = instrument_cont logger stack_ty in
+          (kiter [@ocaml.tailcall]) instrument g gas body xty xs k accu stack
+      | KList_enter_body (body, xs, ys, ty_opt, len, k) ->
+          let instrument =
+            let ty = ty_for_logging_unsafe ty_opt in
+            let (List_t (vty, _)) = ty in
+            let sty = Item_t (vty, stack_ty) in
+            instrument_cont logger sty
+          in
+          (klist_enter [@ocaml.tailcall])
+            instrument
+            g
+            gas
+            body
+            xs
+            ys
+            ty_opt
+            len
+            k
+            accu
+            stack
+      | KList_exit_body (body, xs, ys, ty_opt, len, k) ->
+          let (Item_t (_, rest)) = stack_ty in
+          let instrument = instrument_cont logger rest in
+          (klist_exit [@ocaml.tailcall])
+            instrument
+            g
+            gas
+            body
+            xs
+            ys
+            ty_opt
+            len
+            k
+            accu
+            stack
+      | KMap_enter_body (body, xs, ys, ty_opt, k) ->
+          let instrument =
+            let ty = ty_for_logging_unsafe ty_opt in
+            let (Map_t (_, vty, _)) = ty in
+            let sty = Item_t (vty, stack_ty) in
+            instrument_cont logger sty
+          in
+          (kmap_enter [@ocaml.tailcall])
+            instrument
+            g
+            gas
+            body
+            xs
+            ty_opt
+            ys
+            k
+            accu
+            stack
+      | KMap_exit_body (body, xs, ys, yk, ty_opt, k) ->
+          let (Item_t (_, rest)) = stack_ty in
+          let instrument = instrument_cont logger rest in
+          (kmap_exit [@ocaml.tailcall])
+            instrument
+            g
+            gas
+            body
+            xs
+            ty_opt
+            ys
+            yk
+            k
+            accu
+            stack
+      | KMap_head (f, k) -> (next [@ocaml.tailcall]) g gas k (f accu) stack
+      | KView_exit (scs, k) ->
+          (next [@ocaml.tailcall]) (fst g, scs) gas k accu stack
+      | KLog _ as k ->
+          (* This case should never happen. *)
+          (next [@ocaml.tailcall]) g old_gas k accu stack
+      | KNil as k -> (next [@ocaml.tailcall]) g old_gas k accu stack
 end
 
 let make (module Base : Logger_base) =
