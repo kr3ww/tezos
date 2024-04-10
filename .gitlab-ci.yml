@@ -97,60 +97,61 @@ dummy_job:
   script:
   - echo "This job will never execute"
 
-include:
-- .gitlab/ci/jobs/shared/images.yml
-- .gitlab/ci/jobs/shared/templates.yml
-- local: .gitlab/ci/pipelines/before_merging.yml
+# This file was automatically generated, do not edit.
+# Edit file ci/bin/main.ml instead.
+
+trigger:
+  image: alpine:3.18
+  stage: trigger
+  tags:
+  - gcp
   rules:
-  - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "merge_request_event"
-    when: always
-- local: .gitlab/ci/pipelines/octez_latest_release.yml
+  - if: $CI_MERGE_REQUEST_ASSIGNEES !~ /nomadic-margebot/
+    when: manual
+    allow_failure: false
+  - when: always
+  dependencies: []
+  allow_failure: false
+  timeout: 10 minutes
+  script:
+  - echo 'Trigger pipeline!'
+
+phony_build:
+  image: alpine:3.18
+  # This job only runs if the user triggers the full pipeline
+  needs: [trigger]
+  script:
+    - echo "build the thing"
+
+#
+# Manual stage
+#
+
+.pkg_build_rules:
   rules:
-  - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
-      == "latest-release"
-    when: always
-- local: .gitlab/ci/pipelines/octez_latest_release_test.yml
-  rules:
-  - if: $CI_PROJECT_NAMESPACE != "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
-      == "latest-release-test"
-    when: always
-- local: .gitlab/ci/pipelines/master_branch.yml
-  rules:
-  - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
-      == "master"
-    when: always
-- local: .gitlab/ci/pipelines/octez_release_tag.yml
-  rules:
-  - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
-      =~ /^octez-v\d+\.\d+(?:\-rc\d+)?$/
-    when: always
-- local: .gitlab/ci/pipelines/octez_beta_release_tag.yml
-  rules:
-  - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
-      =~ /^octez-v\d+\.\d+\-beta\d*$/
-    when: always
-- local: .gitlab/ci/pipelines/octez_release_tag_test.yml
-  rules:
-  - if: $CI_PROJECT_NAMESPACE != "tezos" && $CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_TAG
-      =~ /^octez-v\d+\.\d+(?:\-rc\d+)?$/ || $CI_COMMIT_TAG =~ /^octez-v\d+\.\d+\-beta\d*$/)
-    when: always
-- local: .gitlab/ci/pipelines/etherlink_release_tag.yml
-  rules:
-  - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG =~ /^etherlink-v\d+\.\d+(?:\-rc\d+)?$/
-    when: always
-- local: .gitlab/ci/pipelines/non_release_tag.yml
-  rules:
-  - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
-      != null && $CI_COMMIT_TAG !~ /^octez-v\d+\.\d+(?:\-rc\d+)?$/ && $CI_COMMIT_TAG
-      !~ /^octez-v\d+\.\d+\-beta\d*$/ && $CI_COMMIT_TAG !~ /^etherlink-v\d+\.\d+(?:\-rc\d+)?$/
-    when: always
-- local: .gitlab/ci/pipelines/non_release_tag_test.yml
-  rules:
-  - if: $CI_PROJECT_NAMESPACE != "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
-      != null && $CI_COMMIT_TAG !~ /^octez-v\d+\.\d+(?:\-rc\d+)?$/ && $CI_COMMIT_TAG
-      !~ /^octez-v\d+\.\d+\-beta\d*$/ && $CI_COMMIT_TAG !~ /^etherlink-v\d+\.\d+(?:\-rc\d+)?$/
-    when: always
-- local: .gitlab/ci/pipelines/schedule_extended_test.yml
-  rules:
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
-    when: always
+    - changes:
+        - script/version.sh
+      when: on_success
+    - when: manual
+
+pkg_build_deps:
+  image: alpine:3.18
+  extends: .pkg_build_rules
+  stage: manual
+  needs: []
+  parallel:
+    matrix:
+      - DISTRIBUTION: ["ubuntu", "debian"]
+  script:
+    - echo "build the dependencies image for ${DISTRIBUTION}"
+
+pkg_build_packages:
+  image: alpine:3.18
+  extends: .pkg_build_rules
+  stage: manual
+  needs: [pkg_build_deps]
+  parallel:
+    matrix:
+      - DISTRIBUTION: ["ubuntu", "debian"]
+  script:
+    - echo "build the ${DISTRIBUTION} packages using the dependencies images"
