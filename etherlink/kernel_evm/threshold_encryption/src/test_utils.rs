@@ -2,13 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::{
-    env,
-    fs::File,
-    io::Write,
-    path::{Path, PathBuf},
-};
-
 use blsttc::{
     Ciphertext, DecryptionShare, PublicKey as MasterPublicKey, PublicKeySet, SecretKeySet,
 };
@@ -138,13 +131,24 @@ pub fn pre_combine_key(
     pks.decrypt(shares.iter().enumerate(), &ciphertext).unwrap()
 }
 
+#[allow(unused_variables)]
 pub fn hex_dump(value: &[u8], filename: &str) {
-    let crate_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let filepath = crate_dir
-        .join(Path::new("tests/mock_data"))
-        .join(Path::new(filename));
-    let mut file = File::create(filepath).unwrap();
-    file.write(hex::encode(value).as_bytes()).unwrap();
+    #[cfg(feature = "generate-mock-data")]
+    {
+        use std::{
+            env,
+            fs::File,
+            io::Write,
+            path::{Path, PathBuf},
+        };
+        
+        let crate_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+        let filepath = crate_dir
+            .join(Path::new("tests/mock_data"))
+            .join(Path::new(filename));
+        let mut file = File::create(filepath).unwrap();
+        file.write(hex::encode(value).as_bytes()).unwrap();
+    }
 }
 
 pub fn hex_dump_rlp<T: Encodable>(value: &T, filename: &str) {
