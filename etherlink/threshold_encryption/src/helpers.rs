@@ -52,31 +52,19 @@ pub fn keccak_256(data: &[u8]) -> Bytes32 {
     hasher.finalize().into()
 }
 
-// Calculate Lagrange coefficient
-pub fn lagrange_coeff(indices: &[u8], j: u8) -> Result<Scalar, Error> {
+/// Evaluate Lagrange basis polynomial at x = 0 (to obtain the free term)
+pub fn lagrange_coeff(indices: &[Scalar], j: Scalar) -> Result<Scalar, Error> {
     let num = indices
         .iter()
-        .map(|x| {
-            if *x == j {
-                Scalar::ONE
-            } else {
-                Scalar::ZERO.sub(Scalar::from(*x as u64)).sub(Scalar::ONE)
-            }
-        })
-        .fold(Scalar::ONE, |acc, x| acc.mul(x));
+        .map(|x| if *x == j { Scalar::ONE } else { -*x })
+        .fold(Scalar::ONE, |acc, x| acc * x);
 
     let den = indices
         .iter()
-        .map(|x| {
-            if *x == j {
-                Scalar::ONE
-            } else {
-                Scalar::from(j as u64).sub(Scalar::from(*x as u64))
-            }
-        })
-        .fold(Scalar::ONE, |acc, x| acc.mul(x));
+        .map(|x| if *x == j { Scalar::ONE } else { j - *x })
+        .fold(Scalar::ONE, |acc, x| acc * x);
 
-    let res: Option<Scalar> = den.invert().map(|den_inv| num.mul(den_inv)).into();
+    let res: Option<Scalar> = den.invert().map(|den_inv| num * den_inv).into();
     res.ok_or(Error::MultInverseNonExistent)
 }
 

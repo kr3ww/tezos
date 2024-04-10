@@ -74,13 +74,18 @@ impl DecryptionShare {
     }
 
     pub fn combine(shares: &[DSH]) -> Result<G1Affine, Error> {
-        let mut indices: Vec<u8> = shares.iter().map(|(j, _)| *j).collect();
+        // Authorities are indexed from 0, but their shares were obtained by evaluating
+        // the polynomial in points j > 0, so we need to add one to all indices.
+        let mut indices: Vec<Scalar> = shares
+            .iter()
+            .map(|(j, _)| Scalar::from((*j + 1) as u64))
+            .collect();
         indices.sort_unstable();
 
         let points: Vec<G1Projective> = shares.iter().map(|(_, g1)| g1.into()).collect();
         let scalars: Result<Vec<Scalar>, Error> = shares
             .iter()
-            .map(|(j, _)| lagrange_coeff(&indices, *j))
+            .map(|(j, _)| lagrange_coeff(&indices, Scalar::from((*j + 1) as u64)))
             .collect();
         let y = G1Projective::multi_exp(&points, &scalars?);
 
@@ -119,7 +124,8 @@ mod tests {
     use rand::rngs::OsRng;
 
     use crate::{
-        decryption_share::{DecryptionShare, DSH}, key_shares::sss::{keygen, KeygenResult}
+        decryption_share::{DecryptionShare, DSH},
+        key_shares::sss::{keygen, KeygenResult},
     };
 
     #[test]
@@ -128,6 +134,7 @@ mod tests {
             master_public_key,
             public_key_shares: _,
             secret_key_shares,
+            secret_key: _,
         } = keygen(7, 4, 1);
 
         let r = Scalar::random(&mut OsRng);
@@ -137,7 +144,12 @@ mod tests {
         let shares: Vec<DSH> = secret_key_shares
             .iter()
             .take(4)
-            .map(|sks| DecryptionShare::create(&(u_nonce, G2Affine::identity(), G2Affine::identity()), &sks))
+            .map(|sks| {
+                DecryptionShare::create(
+                    &(u_nonce, G2Affine::identity(), G2Affine::identity()),
+                    &sks,
+                )
+            })
             .map(|dsh| dsh.decode_unchecked().unwrap())
             .collect();
 

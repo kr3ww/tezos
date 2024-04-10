@@ -65,30 +65,31 @@ pub mod sss {
         pub secret_key_shares: Vec<SecretKeyShare>,
         pub public_key_shares: Vec<PublicKeyShare>,
         pub master_public_key: G1Affine,
+        pub secret_key: Scalar,
     }
 
     pub fn keygen(count: usize, threshold: usize, seed: u64) -> KeygenResult {
         let mut rng = StdRng::seed_from_u64(seed);
-        let poly_coeff: Vec<Scalar> = (0..threshold + 1)
-            .map(|_| Scalar::random(&mut rng))
-            .collect();
+        let poly_coeff: Vec<Scalar> = (0..threshold).map(|_| Scalar::random(&mut rng)).collect();
 
-        let master_public_key = G1Affine::generator().mul(poly_coeff[0]).into();
+        let secret_key = poly_coeff[0];
+        let master_public_key = G1Affine::generator().mul(secret_key).into();
 
-        let secret_key_shares: Vec<SecretKeyShare> = (0..count)
-            .map(|authority| {
-                let x = Scalar::from_u128((authority + 1) as u128);
-                let mut share = poly_coeff[0];
-                for coeff in poly_coeff.iter().skip(1) {
-                    share.mul_assign(&x);
-                    share.add_assign(coeff);
-                }
-                SecretKeyShare {
-                    authority: authority as u8,
-                    share,
-                }
-            })
-            .collect();
+        let evaluate = |authority: usize| {
+            let mut y = Scalar::ZERO;
+            let mut x = Scalar::ONE;
+            let j = Scalar::from_u128((authority + 1) as u128);
+            for coeff in poly_coeff.iter() {
+                y += x * coeff;
+                x *= j;
+            }
+            SecretKeyShare {
+                authority: authority as u8,
+                share: y,
+            }
+        };
+
+        let secret_key_shares: Vec<SecretKeyShare> = (0..count).map(evaluate).collect();
 
         let public_key_shares = secret_key_shares
             .iter()
@@ -99,20 +100,38 @@ pub mod sss {
             secret_key_shares,
             public_key_shares,
             master_public_key,
+            secret_key,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ops::{AddAssign, Mul};
+
+    use blstrs::{G1Projective, Scalar};
+    use ff::Field;
+
+    use crate::helpers::lagrange_coeff;
+
     use super::sss::{keygen, KeygenResult};
 
     #[test]
     fn test_sss_keygen() {
         let KeygenResult {
-            master_public_key,
-            public_key_shares,
+            master_public_key: _,
+            public_key_shares: _,
             secret_key_shares,
+            secret_key,
         } = keygen(7, 4, 1);
+
+        let mut res = Scalar::ZERO;
+        let indices: Vec<Scalar> = [1u64, 2, 3, 4].iter().map(|x| Scalar::from(*x)).collect();
+        for (j, share) in secret_key_shares.iter().take(4).enumerate() {
+            let l = lagrange_coeff(&indices, Scalar::from((j + 1) as u64)).unwrap();
+            res += l * share.as_ref();
+        }
+
+        assert_eq!(secret_key, res);
     }
 }
