@@ -65,6 +65,7 @@ depends: [
   "resto-cohttp" { >= "1.2" }
   "resto-cohttp-client" { >= "1.2" }
   "cohttp-lwt-unix" { >= "5.2.0" }
+  "httpaf-lwt-unix"
   "resto-cohttp-server" { >= "1.2" }
   "resto-acl" { >= "1.2" }
   "bigstring" {with-test}

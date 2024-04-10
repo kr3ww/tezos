@@ -3456,6 +3456,7 @@ let octez_rpc_http_client_unix =
         octez_base |> open_ ~m:"TzPervasives";
         cohttp_lwt_unix;
         resto_cohttp_client;
+        httpaf_lwt_unix;
         octez_rpc;
         octez_rpc_http_client |> open_;
       ]
