@@ -1166,15 +1166,6 @@ module Target = struct
     npm_deps : Npm.t list;
   }
 
-  type vendored = {
-    name : string;
-    main_module : string option;
-    version : Version.constraints;
-    js_compatible : bool;
-    npm_deps : Npm.t list;
-    released_on_opam : bool;
-  }
-
   type opam_only = {
     name : string;
     version : Version.constraints;
@@ -1286,7 +1277,15 @@ module Target = struct
 
   and t =
     | Internal of internal
-    | Vendored of vendored
+    | Vendored of {
+        name : string;
+        main_module : string option;
+        version : Version.constraints;
+        js_compatible : bool;
+        npm_deps : Npm.t list;
+        released_on_opam : bool;
+        deps : t option list;
+      }
     | External of external_
     | Opam_only of opam_only
     | Optional of t
@@ -2029,10 +2028,18 @@ module Target = struct
           {names = (head, tail); runtest_alias; locks; enabled_if; lib_deps}
 
   let vendored_lib ?(released_on_opam = true) ?main_module
-      ?(js_compatible = false) ?(npm_deps = []) name version =
+      ?(js_compatible = false) ?(npm_deps = []) ?(deps = []) name version =
     Some
       (Vendored
-         {name; main_module; version; js_compatible; npm_deps; released_on_opam})
+         {
+           name;
+           main_module;
+           version;
+           js_compatible;
+           npm_deps;
+           released_on_opam;
+           deps;
+         })
 
   let external_lib ?main_module ?opam ?(js_compatible = false) ?(npm_deps = [])
       name version =
@@ -3118,8 +3125,19 @@ let rec as_opam_dependency ~product ~for_release ~for_conflicts
            ~with_test
            ~optional)
         deps
-  | Vendored {name = package; version; _} ->
-      if for_release then [{Opam.package; version; with_test; optional}]
+  | Vendored {name = package; version; released_on_opam; deps; _} ->
+      List.concat_map
+        (as_opam_dependency
+           ~product
+           ~for_release
+           ~for_conflicts
+           ~for_package
+           ~with_test
+           ~optional)
+        (List.filter_map Fun.id deps)
+      @
+      if not released_on_opam then []
+      else if for_release then [{Opam.package; version; with_test; optional}]
       else if for_conflicts then []
       else [{Opam.package; version = True; with_test; optional}]
   | External {opam = Some opam; version; _}
@@ -4039,10 +4057,10 @@ let generate_profiles ~default_profile =
         (* No need to recurse on dependencies because we'll iterate on all internal
            dependencies anyway. *)
         ()
-    | Vendored _ ->
-        (* It is the developer's duty to integrate the dependencies of
-           vendored libraries, manually, into the generated .opam / lock file. *)
-        ()
+    | Vendored {deps = vd; _} ->
+        List.iter
+          (function Some d -> add_target_to deps profile d | None -> ())
+          vd
     | External {opam = Some name; version; _} | Opam_only {name; version; _} ->
         let profile_deps =
           String_map.find_opt profile !deps

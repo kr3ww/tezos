@@ -26,7 +26,7 @@ export alpine_version='3.18'
 
 ## full_opam_repository is a commit hash of the public OPAM repository, i.e.
 ## https://github.com/ocaml/opam-repository
-export full_opam_repository_tag=518f55a1ee5da870035b9593f98db03f43ce7f5f
+export full_opam_repository_tag=22434bc9561d55e353a35b827445e7abadc36498
 
 ## opam_repository is an additional, tezos-specific opam repository.
 ## This value MUST be reflected in the `build_deps_image_version` variable
