@@ -195,7 +195,7 @@ let make_streamed_call ~rollup_node_endpoint =
   let open Lwt_result_syntax in
   let stream, push = Lwt_stream.create () in
   let on_chunk v = push (Some v) and on_close () = push None in
-  let* spill_all =
+  let* clean =
     Tezos_rpc_http_client_unix.RPC_client_unix.call_streamed_service
       [Media_type.json]
       ~base:rollup_node_endpoint
@@ -207,8 +207,9 @@ let make_streamed_call ~rollup_node_endpoint =
       ()
   in
   let close () =
-    spill_all () ;
-    if Lwt_stream.is_closed stream then () else on_close ()
+    let*! () = clean () in
+    if Lwt_stream.is_closed stream then () else on_close () ;
+    Lwt.return_unit
   in
   return (stream, close)
 

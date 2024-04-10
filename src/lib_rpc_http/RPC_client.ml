@@ -90,7 +90,7 @@ module type S = sig
     'p ->
     'q ->
     'i ->
-    (unit -> unit) tzresult Lwt.t
+    (unit -> unit Lwt.t) tzresult Lwt.t
 
   type content_type = Media_type.Content_type.t
 
@@ -434,9 +434,10 @@ module Make (Client : Resto_cohttp_client.Client.CALL) = struct
 
   let call_streamed_service (type p q i o) accept ?logger ?headers ~base
       (service : (_, _, p, q, i, o) Tezos_rpc.Service.t) ~on_chunk ~on_close
-      (params : p) (query : q) (body : i) : (unit -> unit) tzresult Lwt.t =
+      (params : p) (query : q) (body : i) : (unit -> unit Lwt.t) tzresult Lwt.t
+      =
     let open Lwt_syntax in
-    let* ans =
+    let* meth, uri, ans =
       Client.call_streamed_service
         accept
         ?logger
@@ -449,7 +450,26 @@ module Make (Client : Resto_cohttp_client.Client.CALL) = struct
         query
         body
     in
-    handle accept ans
+    let ans =
+      match ans with
+      | `Ok None -> `Ok None
+      | `Ok (Some f) ->
+          `Ok
+            (Some
+               (fun () ->
+                 f () ;
+                 return_unit))
+      | ( `Unexpected_content _ | `Method_not_allowed _ | `Unauthorized_host _
+        | `Unexpected_error_content_type _ | `Unauthorized _
+        | `Unsupported_media_type | `Unexpected_status_code _ | `Gone _
+        | `Unexpected_content_type _ | `Error _ | `Not_acceptable _
+        | `OCaml_exception _ | `Too_many_redirects _ | `Not_found _
+        | `Connection_failed _ | `Redirect_without_location _
+        | `Unexpected_error_content _ | `Forbidden _ | `Conflict _
+        | `Bad_request _ ) as ans ->
+          ans
+    in
+    handle accept (meth, uri, ans)
 
   let call_service (type p q i o) accept ?logger ?headers ~base
       (service : (_, _, p, q, i, o) Tezos_rpc.Service.t) (params : p)
@@ -525,7 +545,7 @@ module Make (Client : Resto_cohttp_client.Client.CALL) = struct
             'p ->
             'q ->
             'i ->
-            (unit -> unit) tzresult Lwt.t =
+            (unit -> unit Lwt.t) tzresult Lwt.t =
         fun service ~on_chunk ~on_close params query body ->
           call_streamed_service
             media_types

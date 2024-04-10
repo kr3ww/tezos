@@ -90,7 +90,7 @@ module type S = sig
     'p ->
     'q ->
     'i ->
-    (unit -> unit) tzresult Lwt.t
+    (unit -> unit Lwt.t) tzresult Lwt.t
 
   val generic_media_type_call :
     ?headers:(string * string) list ->

@@ -61,7 +61,7 @@ class mockup_ctxt (base_dir : string) (mem_only : bool)
           'p ->
           'q ->
           'i ->
-          (unit -> unit) tzresult Lwt.t =
+          (unit -> unit Lwt.t) tzresult Lwt.t =
       fun service ~on_chunk ~on_close params query body ->
         local_ctxt#call_streamed_service
           service

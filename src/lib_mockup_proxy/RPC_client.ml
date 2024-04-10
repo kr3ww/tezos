@@ -86,7 +86,7 @@ let local_ctxt (directory : unit Tezos_rpc.Directory.t) :
           'p ->
           'q ->
           'i ->
-          (unit -> unit) tzresult Lwt.t =
+          (unit -> unit Lwt.t) tzresult Lwt.t =
       fun service ~on_chunk ~on_close params query body ->
         C.call_streamed_service
           media_types

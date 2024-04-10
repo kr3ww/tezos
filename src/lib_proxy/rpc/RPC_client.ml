@@ -108,7 +108,7 @@ class http_local_ctxt (printer : Tezos_client_base.Client_context.printer)
           'p ->
           'q ->
           'i ->
-          (unit -> unit) tzresult Lwt.t =
+          (unit -> unit Lwt.t) tzresult Lwt.t =
       fun service ~on_chunk ~on_close params query input ->
         let local () =
           local_ctxt#call_streamed_service

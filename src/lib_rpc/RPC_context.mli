@@ -46,7 +46,7 @@ class type ['pr] gen_streamed =
       'p ->
       'q ->
       'i ->
-      (unit -> unit) tzresult Lwt.t
+      (unit -> unit Lwt.t) tzresult Lwt.t
   end
 
 class type ['pr] gen =

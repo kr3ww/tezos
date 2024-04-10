@@ -46,7 +46,7 @@ class type ['pr] gen_streamed =
       'p ->
       'q ->
       'i ->
-      (unit -> unit) tzresult Lwt.t
+      (unit -> unit Lwt.t) tzresult Lwt.t
   end
 
 class type ['pr] gen =
@@ -175,7 +175,7 @@ class ['pr] of_directory (dir : 'pr RPC_directory.t) =
           'p ->
           'q ->
           'i ->
-          (unit -> unit) tzresult Lwt.t =
+          (unit -> unit Lwt.t) tzresult Lwt.t =
       fun s ~on_chunk ~on_close p q i ->
         let open Lwt_syntax in
         let* r = RPC_directory.transparent_lookup dir s p q i in
@@ -192,11 +192,11 @@ class ['pr] of_directory (dir : 'pr RPC_directory.t) =
                   loop ()
             in
             let _ = loop () in
-            return_ok shutdown
+            return_ok (fun () -> return (shutdown ()))
         | `Ok v | `OkChunk v ->
             on_chunk v ;
             on_close () ;
-            return_ok (fun () -> ())
+            return_ok return
         | `Gone None -> gone s p q
         | `Not_found None -> not_found s p q
         | `Unauthorized (Some err)
@@ -229,9 +229,9 @@ let make_streamed_call s (ctxt : #streamed) p q i =
   let open Lwt_result_syntax in
   let stream, push = Lwt_stream.create () in
   let on_chunk v = push (Some v) and on_close () = push None in
-  let* spill_all = ctxt#call_streamed_service s ~on_chunk ~on_close p q i in
+  let* shutdown = ctxt#call_streamed_service s ~on_chunk ~on_close p q i in
   let close () =
-    spill_all () ;
+    let*! () = shutdown () in
     (* Resto returns a function which is essentially
        [Lwt_stream.junk_while (Fun.const true)], but the function doesn't
        actually close the stream, nor does it uninstalls handlers. Hence we
