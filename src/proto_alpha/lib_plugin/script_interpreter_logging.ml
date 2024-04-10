@@ -2055,7 +2055,7 @@ module Logger (Base : Logger_base) = struct
      that starts the evaluation.
 
   *)
-  let ilog :
+  let rec ilog :
       type a s b t r f.
       logger -> logging_event -> (a, s) stack_ty -> (a, s, b, t, r, f) step_type
       =
@@ -2072,257 +2072,217 @@ module Logger (Base : Logger_base) = struct
          [step], as they don't require any special treatment. *)
       match consume_instr old_gas k accu stack with
       | None -> tzfail Gas.Operation_quota_exceeded
-      | Some gas -> (
-          match k with
-          | IIf_none {branch_if_none; branch_if_some; k; _} -> (
+      | Some gas -> ilog_internal logger event sty old_gas g gas k ks accu stack
+
+  and ilog_internal :
+      type a s b t r f.
+      logger ->
+      logging_event ->
+      (a, s) stack_ty ->
+      local_gas_counter ->
+      (a, s, b, t, r, f) step_type =
+    let open Lwt_result_syntax in
+    fun logger _event sty old_gas g gas k ks accu stack ->
+      match k with
+      | IIf_none {branch_if_none; branch_if_some; k; _} -> (
+          let (Item_t (Option_t (ty, _, _), rest)) = sty in
+          let*? sty_opt =
+            branched_final_stack_type
+              [
+                Ex_init_stack_ty (rest, branch_if_none);
+                Ex_init_stack_ty (Item_t (ty, rest), branch_if_some);
+              ]
+          in
+          let ks' =
+            match sty_opt with
+            | None -> KCons (k, ks)
+            | Some sty' -> instrument_cont logger sty' @@ KCons (k, ks)
+          in
+          match accu with
+          | None ->
+              let accu, stack = stack in
+              (step [@ocaml.tailcall]) g gas branch_if_none ks' accu stack
+          | Some v -> (step [@ocaml.tailcall]) g gas branch_if_some ks' v stack)
+      | IOpt_map {body; k; loc = _} -> (
+          match accu with
+          | None -> (step [@ocaml.tailcall]) g gas k ks None stack
+          | Some v ->
               let (Item_t (Option_t (ty, _, _), rest)) = sty in
-              let*? sty_opt =
-                branched_final_stack_type
-                  [
-                    Ex_init_stack_ty (rest, branch_if_none);
-                    Ex_init_stack_ty (Item_t (ty, rest), branch_if_some);
-                  ]
-              in
+              let bsty = Item_t (ty, rest) in
+              let kmap_head = KMap_head (Option.some, KCons (k, ks)) in
+              let*? sty_opt = kinstr_final_stack_type bsty body in
               let ks' =
                 match sty_opt with
-                | None -> KCons (k, ks)
-                | Some sty' -> instrument_cont logger sty' @@ KCons (k, ks)
+                | None -> kmap_head
+                | Some sty' -> instrument_cont logger sty' kmap_head
               in
-              match accu with
-              | None ->
-                  let accu, stack = stack in
-                  (step [@ocaml.tailcall]) g gas branch_if_none ks' accu stack
-              | Some v ->
-                  (step [@ocaml.tailcall]) g gas branch_if_some ks' v stack)
-          | IOpt_map {body; k; loc = _} -> (
-              match accu with
-              | None -> (step [@ocaml.tailcall]) g gas k ks None stack
-              | Some v ->
-                  let (Item_t (Option_t (ty, _, _), rest)) = sty in
-                  let bsty = Item_t (ty, rest) in
-                  let kmap_head = KMap_head (Option.some, KCons (k, ks)) in
-                  let*? sty_opt = kinstr_final_stack_type bsty body in
-                  let ks' =
-                    match sty_opt with
-                    | None -> kmap_head
-                    | Some sty' -> instrument_cont logger sty' kmap_head
-                  in
-                  (step [@ocaml.tailcall]) g gas body ks' v stack)
-          | IIf_left {branch_if_left; branch_if_right; k; _} -> (
-              let (Item_t (Or_t (lty, rty, _, _), rest)) = sty in
-              let*? sty_opt =
-                branched_final_stack_type
-                  [
-                    Ex_init_stack_ty (Item_t (lty, rest), branch_if_left);
-                    Ex_init_stack_ty (Item_t (rty, rest), branch_if_right);
-                  ]
-              in
-              let k' =
-                match sty_opt with
-                | None -> KCons (k, ks)
-                | Some sty' -> instrument_cont logger sty' @@ KCons (k, ks)
-              in
-              match accu with
-              | L v -> (step [@ocaml.tailcall]) g gas branch_if_left k' v stack
-              | R v -> (step [@ocaml.tailcall]) g gas branch_if_right k' v stack
-              )
-          | IIf_cons {branch_if_cons; branch_if_nil; k; _} -> (
-              let (Item_t ((List_t (elty, _) as lty), rest)) = sty in
-              let*? sty' =
-                branched_final_stack_type
-                  [
-                    Ex_init_stack_ty (rest, branch_if_nil);
-                    Ex_init_stack_ty
-                      (Item_t (elty, Item_t (lty, rest)), branch_if_cons);
-                  ]
-              in
-              let k' =
-                match sty' with
-                | None -> KCons (k, ks)
-                | Some sty' -> instrument_cont logger sty' @@ KCons (k, ks)
-              in
-              match Script_list.uncons accu with
-              | None ->
-                  let accu, stack = stack in
-                  (step [@ocaml.tailcall]) g gas branch_if_nil k' accu stack
-              | Some (hd, tl) ->
-                  (step [@ocaml.tailcall]) g gas branch_if_cons k' hd (tl, stack)
-              )
-          | IList_map (_, body, ty, k) ->
-              let (Item_t (_, sty')) = sty in
-              let instrument = instrument_cont logger sty' in
-              (ilist_map [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                body
-                k
-                ks
-                ty
-                accu
-                stack
-          | IList_iter (_, ty, body, k) ->
-              let (Item_t (_, sty')) = sty in
-              let instrument = instrument_cont logger sty' in
-              (ilist_iter [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                body
-                ty
-                k
-                ks
-                accu
-                stack
-          | ISet_iter (_, ty, body, k) ->
-              let (Item_t (_, rest)) = sty in
-              let instrument = instrument_cont logger rest in
-              (iset_iter [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                body
-                ty
-                k
-                ks
-                accu
-                stack
-          | IMap_map (_, ty, body, k) ->
-              let (Item_t (_, rest)) = sty in
-              let instrument = instrument_cont logger rest in
-              (imap_map [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                body
-                k
-                ks
-                ty
-                accu
-                stack
-          | IMap_iter (_, kvty, body, k) ->
-              let (Item_t (_, rest)) = sty in
-              let instrument = instrument_cont logger rest in
-              (imap_iter [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                body
-                kvty
-                k
-                ks
-                accu
-                stack
-          | IMul_teznat (loc, k) ->
-              (imul_teznat [@ocaml.tailcall])
-                (Some logger)
-                g
-                gas
-                loc
-                k
-                ks
-                accu
-                stack
-          | IMul_nattez (loc, k) ->
-              (imul_nattez [@ocaml.tailcall])
-                (Some logger)
-                g
-                gas
-                loc
-                k
-                ks
-                accu
-                stack
-          | ILsl_nat (loc, k) ->
-              (ilsl_nat [@ocaml.tailcall])
-                (Some logger)
-                g
-                gas
-                loc
-                k
-                ks
-                accu
-                stack
-          | ILsr_nat (loc, k) ->
-              (ilsr_nat [@ocaml.tailcall])
-                (Some logger)
-                g
-                gas
-                loc
-                k
-                ks
-                accu
-                stack
-          | IIf {branch_if_true; branch_if_false; k; _} ->
-              let (Item_t (Bool_t, rest)) = sty in
-              let*? sty' =
-                branched_final_stack_type
-                  [
-                    Ex_init_stack_ty (rest, branch_if_true);
-                    Ex_init_stack_ty (rest, branch_if_false);
-                  ]
-              in
-              let k' =
-                match sty' with
-                | None -> KCons (k, ks)
-                | Some sty' -> instrument_cont logger sty' @@ KCons (k, ks)
-              in
-              let res, stack = stack in
-              if accu then
-                (step [@ocaml.tailcall]) g gas branch_if_true k' res stack
-              else (step [@ocaml.tailcall]) g gas branch_if_false k' res stack
-          | ILoop (_, body, k) ->
-              let ks =
-                instrument_cont logger sty @@ KLoop_in (body, KCons (k, ks))
-              in
-              (next [@ocaml.tailcall]) g gas ks accu stack
-          | ILoop_left (_, bl, br) ->
-              let ks =
-                instrument_cont logger sty @@ KLoop_in_left (bl, KCons (br, ks))
-              in
-              (next [@ocaml.tailcall]) g gas ks accu stack
-          | IDip (_, b, ty, k) ->
-              let (Item_t (_, rest)) = sty in
-              let*? rest' = kinstr_final_stack_type rest b in
-              let ign = accu in
-              let ks =
-                match rest' with
-                | None -> KUndip (ign, ty, KCons (k, ks))
-                | Some rest' ->
-                    instrument_cont
-                      logger
-                      rest'
-                      (KUndip (ign, ty, KCons (k, ks)))
-              in
+              (step [@ocaml.tailcall]) g gas body ks' v stack)
+      | IIf_left {branch_if_left; branch_if_right; k; _} -> (
+          let (Item_t (Or_t (lty, rty, _, _), rest)) = sty in
+          let*? sty_opt =
+            branched_final_stack_type
+              [
+                Ex_init_stack_ty (Item_t (lty, rest), branch_if_left);
+                Ex_init_stack_ty (Item_t (rty, rest), branch_if_right);
+              ]
+          in
+          let k' =
+            match sty_opt with
+            | None -> KCons (k, ks)
+            | Some sty' -> instrument_cont logger sty' @@ KCons (k, ks)
+          in
+          match accu with
+          | L v -> (step [@ocaml.tailcall]) g gas branch_if_left k' v stack
+          | R v -> (step [@ocaml.tailcall]) g gas branch_if_right k' v stack)
+      | IIf_cons {branch_if_cons; branch_if_nil; k; _} -> (
+          let (Item_t ((List_t (elty, _) as lty), rest)) = sty in
+          let*? sty' =
+            branched_final_stack_type
+              [
+                Ex_init_stack_ty (rest, branch_if_nil);
+                Ex_init_stack_ty
+                  (Item_t (elty, Item_t (lty, rest)), branch_if_cons);
+              ]
+          in
+          let k' =
+            match sty' with
+            | None -> KCons (k, ks)
+            | Some sty' -> instrument_cont logger sty' @@ KCons (k, ks)
+          in
+          match Script_list.uncons accu with
+          | None ->
               let accu, stack = stack in
-              (step [@ocaml.tailcall]) g gas b ks accu stack
-          | IExec (_, stack_ty, k) ->
-              let (Item_t (_, Item_t (Lambda_t (_, ret, _), _))) = sty in
-              let sty' = Item_t (ret, Bot_t) in
-              let instrument = instrument_cont logger sty' in
-              iexec instrument (Some logger) g gas stack_ty k ks accu stack
-          | IFailwith (kloc, tv) ->
-              let {ifailwith} = ifailwith in
-              (ifailwith [@ocaml.tailcall]) (Some logger) g gas kloc tv accu
-          | IDipn (_, _n, n', b, k) ->
-              let accu, stack, ks = kundip n' accu stack (KCons (k, ks)) in
-              (step [@ocaml.tailcall]) g gas b ks accu stack
-          | IView
-              (_, (View_signature {output_ty; _} as view_signature), stack_ty, k)
-            ->
-              let sty' = Item_t (output_ty, Bot_t) in
-              let instrument = instrument_cont logger sty' in
-              (iview [@ocaml.tailcall])
-                instrument
-                g
-                gas
-                view_signature
-                stack_ty
-                k
-                ks
-                accu
-                stack
-          | _ -> (step [@ocaml.tailcall]) g old_gas k ks accu stack)
+              (step [@ocaml.tailcall]) g gas branch_if_nil k' accu stack
+          | Some (hd, tl) ->
+              (step [@ocaml.tailcall]) g gas branch_if_cons k' hd (tl, stack))
+      | IList_map (_, body, ty, k) ->
+          let (Item_t (_, sty')) = sty in
+          let instrument = instrument_cont logger sty' in
+          (ilist_map [@ocaml.tailcall]) instrument g gas body k ks ty accu stack
+      | IList_iter (_, ty, body, k) ->
+          let (Item_t (_, sty')) = sty in
+          let instrument = instrument_cont logger sty' in
+          (ilist_iter [@ocaml.tailcall])
+            instrument
+            g
+            gas
+            body
+            ty
+            k
+            ks
+            accu
+            stack
+      | ISet_iter (_, ty, body, k) ->
+          let (Item_t (_, rest)) = sty in
+          let instrument = instrument_cont logger rest in
+          (iset_iter [@ocaml.tailcall]) instrument g gas body ty k ks accu stack
+      | IMap_map (_, ty, body, k) ->
+          let (Item_t (_, rest)) = sty in
+          let instrument = instrument_cont logger rest in
+          (imap_map [@ocaml.tailcall]) instrument g gas body k ks ty accu stack
+      | IMap_iter (_, kvty, body, k) ->
+          let (Item_t (_, rest)) = sty in
+          let instrument = instrument_cont logger rest in
+          (imap_iter [@ocaml.tailcall])
+            instrument
+            g
+            gas
+            body
+            kvty
+            k
+            ks
+            accu
+            stack
+      | IMul_teznat (loc, k) ->
+          (imul_teznat [@ocaml.tailcall])
+            (Some logger)
+            g
+            gas
+            loc
+            k
+            ks
+            accu
+            stack
+      | IMul_nattez (loc, k) ->
+          (imul_nattez [@ocaml.tailcall])
+            (Some logger)
+            g
+            gas
+            loc
+            k
+            ks
+            accu
+            stack
+      | ILsl_nat (loc, k) ->
+          (ilsl_nat [@ocaml.tailcall]) (Some logger) g gas loc k ks accu stack
+      | ILsr_nat (loc, k) ->
+          (ilsr_nat [@ocaml.tailcall]) (Some logger) g gas loc k ks accu stack
+      | IIf {branch_if_true; branch_if_false; k; _} ->
+          let (Item_t (Bool_t, rest)) = sty in
+          let*? sty' =
+            branched_final_stack_type
+              [
+                Ex_init_stack_ty (rest, branch_if_true);
+                Ex_init_stack_ty (rest, branch_if_false);
+              ]
+          in
+          let k' =
+            match sty' with
+            | None -> KCons (k, ks)
+            | Some sty' -> instrument_cont logger sty' @@ KCons (k, ks)
+          in
+          let res, stack = stack in
+          if accu then
+            (step [@ocaml.tailcall]) g gas branch_if_true k' res stack
+          else (step [@ocaml.tailcall]) g gas branch_if_false k' res stack
+      | ILoop (_, body, k) ->
+          let ks =
+            instrument_cont logger sty @@ KLoop_in (body, KCons (k, ks))
+          in
+          (next [@ocaml.tailcall]) g gas ks accu stack
+      | ILoop_left (_, bl, br) ->
+          let ks =
+            instrument_cont logger sty @@ KLoop_in_left (bl, KCons (br, ks))
+          in
+          (next [@ocaml.tailcall]) g gas ks accu stack
+      | IDip (_, b, ty, k) ->
+          let (Item_t (_, rest)) = sty in
+          let*? rest' = kinstr_final_stack_type rest b in
+          let ign = accu in
+          let ks =
+            match rest' with
+            | None -> KUndip (ign, ty, KCons (k, ks))
+            | Some rest' ->
+                instrument_cont logger rest' (KUndip (ign, ty, KCons (k, ks)))
+          in
+          let accu, stack = stack in
+          (step [@ocaml.tailcall]) g gas b ks accu stack
+      | IExec (_, stack_ty, k) ->
+          let (Item_t (_, Item_t (Lambda_t (_, ret, _), _))) = sty in
+          let sty' = Item_t (ret, Bot_t) in
+          let instrument = instrument_cont logger sty' in
+          iexec instrument (Some logger) g gas stack_ty k ks accu stack
+      | IFailwith (kloc, tv) ->
+          let {ifailwith} = ifailwith in
+          (ifailwith [@ocaml.tailcall]) (Some logger) g gas kloc tv accu
+      | IDipn (_, _n, n', b, k) ->
+          let accu, stack, ks = kundip n' accu stack (KCons (k, ks)) in
+          (step [@ocaml.tailcall]) g gas b ks accu stack
+      | IView (_, (View_signature {output_ty; _} as view_signature), stack_ty, k)
+        ->
+          let sty' = Item_t (output_ty, Bot_t) in
+          let instrument = instrument_cont logger sty' in
+          (iview [@ocaml.tailcall])
+            instrument
+            g
+            gas
+            view_signature
+            stack_ty
+            k
+            ks
+            accu
+            stack
+      | _ -> (step [@ocaml.tailcall]) g old_gas k ks accu stack
     [@@inline]
 
   let klog :
