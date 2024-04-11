@@ -34,6 +34,32 @@ open Alpha_context
     Subject:      Test the host manager operation.
 *)
 
+let pp_contract_balance b (contract : Contract.t) =
+  let open Lwt_result_syntax in
+  let* balance = Context.Contract.balance (B b) contract in
+  let* full_balance = Context.Contract.full_balance (B b) contract in
+  let* staked_balance = Context.Contract.staked_balance (B b) contract in
+  let staked_balance = Option.value ~default:Tez.zero staked_balance in
+  Log.info "account: %a" Context.Contract.pp contract ;
+  Log.info "balance: %a" Tez.pp balance ;
+  Log.info "staked balance: %a" Tez.pp staked_balance ;
+  Log.info "full balance: %a\n" Tez.pp full_balance ;
+  return_unit
+
+let pp_contracts_balance ~str b (contracts : Contract.t list) =
+  Log.info "\n%s" str ;
+  List.iter_es (pp_contract_balance b) contracts
+
+let pp_balance_updates (x : block_header_metadata * operation_receipt list) =
+  let balance_upds = Block.get_balance_updates_from_metadata x in
+  let to_json =
+    Data_encoding.Json.construct
+      Alpha_context.Receipt.balance_updates_encoding
+      balance_upds
+  in
+  let s = Format.asprintf "\n%a\n" Data_encoding.Json.pp to_json in
+  Printf.printf "%s" s
+
 let originate_contract ~fee ~b source =
   let open Lwt_result_syntax in
   let contract =
@@ -41,20 +67,23 @@ let originate_contract ~fee ~b source =
       ~storage:"0"
       "./src/proto_alpha/lib_protocol/test/integration/michelson/contracts/rec_fact.tz"
   in
-  let* op, c = Op.contract_origination (B b) ~fee ~script:contract source in
-  let* b = Block.bake b ~operation:op in
+  let* op, c =
+    Op.contract_origination (B b) ~fee ~credit:Tez.zero ~script:contract source
+  in
+  let* b =
+    let source_pkh = Context.Contract.pkh source in
+    Block.bake ~policy:(By_account source_pkh) b ~operation:op
+  in
   return (b, c)
 
 let alloc_account ~b ~host =
   let open Lwt_result_syntax in
   let new_account = Account.new_account () in
   let guest = Contract.Implicit new_account.pkh in
-  let* b =
-    let* op =
-      Op.transaction (B b) host guest ~fee:Tez.one (Tez_helpers.of_int 50)
-    in
-    Block.bake b ~operation:op
+  let* op =
+    Op.transaction (B b) host guest ~fee:Tez.one (Tez_helpers.of_int 50)
   in
+  let* b = Block.bake b ~operation:op in
   return (b, guest)
 
 let check_storage ~contract ~b ~expected =
@@ -85,18 +114,28 @@ let param number =
 *)
 let test_singlesource_batch_with_host_op () =
   let open Lwt_result_syntax in
-  let* b, (host, guest) =
-    Context.init2 ~consensus_threshold:0 ~sponsored_operations_enable:true ()
+  let* b, (host, guest, contract_for_bake) =
+    Context.init3 ~consensus_threshold:0 ~sponsored_operations_enable:true ()
   in
-  let fee = Tez_helpers.of_int 10 in
-  let* b, contract = originate_contract ~fee ~b host in
+  let* () = pp_contracts_balance ~str:"Initial balances" b [host; guest] in
+  let* b, contract = originate_contract ~fee:Tez.zero ~b contract_for_bake in
+  let* () =
+    pp_contracts_balance ~str:"After contract origination" b [host; guest]
+  in
   let* op1 =
+    let fee = Tez_helpers.of_int 10 in
     Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
   in
   let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
-  let* b = Block.bake ~operation:batch b in
-  let* host_balance = Context.Contract.balance (B b) host in
-  Log.info "host balance: %a" Tez.pp host_balance ;
+  let* b, (bh_metadata, ops_receipts) =
+    let pkh_for_bake = Context.Contract.pkh contract_for_bake in
+    Block.bake_with_metadata
+      ~policy:(By_account pkh_for_bake)
+      ~operation:batch
+      b
+  in
+  pp_balance_updates (bh_metadata, ops_receipts) ;
+  let* () = pp_contracts_balance ~str:"Final balances" b [host; guest] in
   check_storage ~contract ~b ~expected:120
 
 (** Injects one [batch] :
