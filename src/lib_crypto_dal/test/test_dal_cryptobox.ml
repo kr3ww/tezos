@@ -798,8 +798,7 @@ module Test = struct
     let find_srs_files () : (string * string) Error_monad.tzresult =
       Ok (path "srs_zcash_g1_5", path "srs_zcash_g2_5")
     in
-    Lwt_main.run
-      (Cryptobox.Config.init_prover_dal ~find_srs_files ~srs_size_log2:5 config)
+    Lwt_main.run (Cryptobox.Config.init_prover_dal ~find_srs_files config)
     |> function
     | Ok () -> ()
     | Error _ -> assert false
@@ -811,8 +810,7 @@ module Test = struct
     let find_srs_files () : (string * string) Error_monad.tzresult =
       Ok (path "srs_zcash_g1_5", path "srs_zcash_g2_5")
     in
-    Lwt_main.run
-      (Cryptobox.Config.init_prover_dal ~find_srs_files ~srs_size_log2:6 config)
+    Lwt_main.run (Cryptobox.Config.init_prover_dal ~find_srs_files config)
     |> function
     | Error [Cryptobox.Failed_to_load_trusted_setup s] ->
         if Re.Str.(string_match (regexp "EOF") s 0) then () else assert false

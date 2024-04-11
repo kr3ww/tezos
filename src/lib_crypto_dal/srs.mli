@@ -54,15 +54,26 @@ val ensure_srs_validity :
 
 exception Failed_to_load_trusted_setup of string
 
-(** Returns SRS₁ of size [len] (by default, 2²¹) read from the file given by
+(* (** Returns SRS₁ of size [len] (by default, 2²¹) read from the file given by *)
+   (*    [path]. May raise [Failed_to_load_trusted_setup] exception *) *)
+(* val read_srs : *)
+(*   ?len:int -> *)
+(*   srs_g1_path:string -> *)
+(*   srs_g2_path:string -> *)
+(*   unit -> *)
+(*   ( Kzg.Bls.Srs_g1.t * Kzg.Bls.Srs_g2.t, *)
+(*     [> `End_of_file of string | `Invalid_point of int] ) *)
+(*   result *)
+(*   Lwt.t *)
+
+(** Returns SRS₁ read from the file given by
    [path]. May raise [Failed_to_load_trusted_setup] exception *)
-val read_srs :
-  ?len:int ->
-  srs_g1_path:string ->
-  srs_g2_path:string ->
+val read_uncompressed_srs :
+  srsu_g1_path:string ->
+  srsu_g2_path:string ->
   unit ->
   ( Kzg.Bls.Srs_g1.t * Kzg.Bls.Srs_g2.t,
-    [> `End_of_file of string | `Invalid_point of int] )
+    [> `Close | `Open] Lwt_utils_unix.io_error )
   result
   Lwt.t
 

@@ -607,7 +607,6 @@ module Config : sig
 
   val init_prover_dal :
     find_srs_files:(unit -> (string * string) Error_monad.tzresult) ->
-    ?srs_size_log2:int ->
     t ->
     unit Error_monad.tzresult Lwt.t
 end
