@@ -156,7 +156,7 @@ let get_verifier_srs2 = get_verifier_srs2_aux max_srs_size get_srs2
 let is_in_srs2 i = List.mem_assoc i srs_g2
 
 module Internal_for_tests = struct
-  let max_srs_size = 1 lsl 16
+  let max_srs_size = 1 lsl 9
 
   let fake_srs_seed =
     Scalar.of_string
@@ -389,7 +389,13 @@ module Internal_for_tests = struct
     let srs_g1_size, lengths =
       Print.generate_all_poly_lengths
         ~max_srs_size
-        [base_params; default_params; test_params; test_params_pow_2]
+        [
+          base_params;
+          default_params;
+          test_params;
+          test_param_small_slot_size;
+          test_params_pow_2;
+        ]
     in
     let* srs_g1, srs_g2 = read_srs ~srs_g1_path ~srs_g2_path () in
     let srs2 =

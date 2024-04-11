@@ -792,25 +792,19 @@ module Test = struct
             false)
 
   let find_trusted_setup_files () =
-    let config : Cryptobox.Config.t =
-      {activated = true; use_mock_srs_for_testing = false; bootstrap_peers = []}
-    in
     let find_srs_files () : (string * string) Error_monad.tzresult =
       Ok (path "srs_zcash_g1_5", path "srs_zcash_g2_5")
     in
-    Lwt_main.run (Cryptobox.Config.init_prover_dal ~find_srs_files config)
+    Lwt_main.run Cryptobox.Config.(init_prover_dal ~find_srs_files default)
     |> function
     | Ok () -> ()
     | Error _ -> assert false
 
   let find_trusted_setup_files_failure () =
-    let config : Cryptobox.Config.t =
-      {activated = true; use_mock_srs_for_testing = false; bootstrap_peers = []}
-    in
     let find_srs_files () : (string * string) Error_monad.tzresult =
       Ok (path "srs_zcash_g1_5", path "srs_zcash_g2_5")
     in
-    Lwt_main.run (Cryptobox.Config.init_prover_dal ~find_srs_files config)
+    Lwt_main.run Cryptobox.Config.(init_prover_dal ~find_srs_files default)
     |> function
     | Error [Cryptobox.Failed_to_load_trusted_setup s] ->
         if Re.Str.(string_match (regexp "EOF") s 0) then () else assert false
