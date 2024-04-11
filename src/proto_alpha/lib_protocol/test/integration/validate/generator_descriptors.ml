@@ -62,7 +62,7 @@ let init_manager_state bootstraps block =
     }
   in
   let accounts =
-    {sources = []; dest = None; del = None; sc = None; zk = None}
+    {sources = []; dest = None; del = None; sc = None; zk = None; guest = None}
   in
   {ctxt; accounts; flags = all_enabled}
 

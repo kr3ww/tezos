@@ -41,10 +41,16 @@ type accounts = {
   del : Account.t option;
   sc : Account.t option;
   zk : Account.t option;
+  guest : Account.t option;
 }
 
 (** Feature flags requirements for a context setting for a test. *)
-type feature_flags = {dal : bool; scoru_arith : bool; zkru : bool}
+type feature_flags = {
+  dal : bool;
+  scoru_arith : bool;
+  zkru : bool;
+  sponsored_ops : bool;
+}
 
 (** Infos describes the information of the setting for a test: the
    context and used accounts. *)
@@ -79,6 +85,7 @@ type manager_operation_kind =
   | K_Zk_rollup_origination
   | K_Zk_rollup_publish
   | K_Zk_rollup_update
+  | K_Host
 
 (** The requirements for a tested manager operation. *)
 type operation_req = {
@@ -112,13 +119,16 @@ type ctxt_req = {
 type mode = Construction | Mempool | Application
 
 (** {2 Default values} *)
-let all_enabled = {dal = true; scoru_arith = true; zkru = true}
+let all_enabled =
+  {dal = true; scoru_arith = true; zkru = true; sponsored_ops = true}
 
 let disabled_dal = {all_enabled with dal = false}
 
 let disabled_scoru_arith = {all_enabled with scoru_arith = false}
 
 let disabled_zkru = {all_enabled with zkru = false}
+
+let disabled_sponsored_ops = {all_enabled with sponsored_ops = false}
 
 let ctxt_req_default_to_flag flags =
   {
@@ -170,6 +180,7 @@ let kind_to_string = function
   | K_Zk_rollup_origination -> "Zk_rollup_origination"
   | K_Zk_rollup_publish -> "Zk_rollup_publish"
   | K_Zk_rollup_update -> "Zk_rollup_update"
+  | K_Host -> "host"
 
 (** {2 Pretty-printers} *)
 let pp_opt pp v =
@@ -236,6 +247,7 @@ let pp_ctxt_req pp
      dal_flag: %a@,\
      scoru_arith_flag: %a@,\
      zkru_flag: %a@,\
+     sponsored_ops_flag: %a@,\
      @]"
     (pp_opt Gas.Arith.pp_integral)
     hard_gas_limit_per_block
@@ -256,6 +268,8 @@ let pp_ctxt_req pp
     flags.scoru_arith
     Format.pp_print_bool
     flags.zkru
+    Format.pp_print_bool
+    flags.sponsored_ops
 
 let pp_mode pp = function
   | Construction -> Format.fprintf pp "Construction"
@@ -392,7 +406,14 @@ let manager_parameters : Parameters.t -> ctxt_req -> Parameters.t =
   in
   let zk_rollup = {params.constants.zk_rollup with enable = flags.zkru} in
   let constants =
-    {params.constants with hard_gas_limit_per_block; dal; zk_rollup; sc_rollup}
+    {
+      params.constants with
+      hard_gas_limit_per_block;
+      dal;
+      zk_rollup;
+      sc_rollup;
+      sponsored_operations_enable = flags.sponsored_ops;
+    }
   in
   {params with constants}
 
@@ -512,7 +533,11 @@ let init_infos :
       zk_rollup;
     }
   in
-  {ctxt; accounts = {sources = [source]; dest; del; sc; zk}; flags}
+  {
+    ctxt;
+    accounts = {sources = [source]; dest; del; sc; zk; guest = None};
+    flags;
+  }
 
 (** The generic setting for a test is built up according to a context
    requirement. It provides a context and accounts where the accounts
@@ -958,6 +983,45 @@ let mk_zk_rollup_update (oinfos : operation_req) (infos : infos) =
   in
   return op
 
+let mk_host (oinfos : operation_req) (infos : infos) =
+  (*   let open Lwt_result_syntax in *)
+  (* let host ?force_reveal ?counter ?fee ?gas_limit ?storage_limit ctxt
+           (src : Contract.t) ~guest ~ops =
+
+     val host :
+       ?force_reveal:bool ->
+       ?counter:Manager_counter.t ->
+       ?fee:Tez.t ->
+       ?gas_limit:gas_limit ->
+       ?storage_limit:Z.t ->
+       Context.t ->
+       Contract.t ->
+       guest:public_key_hash ->
+       ops:'a Kind.manager contents_list ->
+       packed_contents_list tzresult Lwt.t
+  *)
+  (*   let* op = *)
+  (*     Op.host *)
+  (*       ?force_reveal:oinfos.force_reveal *)
+  (*       ?counter:oinfos.counter *)
+  (*       ?fee:oinfos.fee *)
+  (*       ?gas_limit:oinfos.gas_limit *)
+  (*       ?storage_limit:oinfos.storage_limit *)
+  (*       (B infos.ctxt.block) *)
+  (*       (contract_of (get_source infos)) *)
+  (*       ~guest: *)
+  (*         infos.accounts.(contract_of *)
+  (*                           (match infos.accounts.dest with *)
+  (*                           | None -> get_source infos *)
+  (*                           | Some dest -> dest)) *)
+  (*       (match oinfos.amount with None -> Tez.zero | Some amount -> amount) *)
+  (*   in *)
+  (*   (\* let* op = .. in *\) *)
+  (*   return op *)
+  ignore oinfos ;
+  ignore infos ;
+  assert false
+
 (** {2 Helpers for generation of generic check tests by manager operation} *)
 
 (** Generic forge for any kind of manager operation according to
@@ -988,6 +1052,7 @@ let select_op (op_req : operation_req) (infos : infos) =
     | K_Zk_rollup_origination -> mk_zk_rollup_origination
     | K_Zk_rollup_publish -> mk_zk_rollup_publish
     | K_Zk_rollup_update -> mk_zk_rollup_update
+    | K_Host -> mk_host
   in
   mk_op op_req infos
 
@@ -1356,6 +1421,8 @@ let subjects =
     K_Zk_rollup_update;
   ]
 
+(* If the operation consumes more gas than the minimal consumption
+   for any manager operation, its kind should return true in [is_consumer] *)
 let is_consumer = function
   | K_Set_deposits_limit | K_Update_consensus_key | K_Increase_paid_storage
   | K_Reveal | K_Self_delegation | K_Delegation | K_Undelegation
@@ -1363,7 +1430,7 @@ let is_consumer = function
   | K_Sc_rollup_timeout | K_Sc_rollup_cement | K_Sc_rollup_publish
   | K_Sc_rollup_execute_outbox_message | K_Sc_rollup_recover_bond
   | K_Dal_publish_commitment | K_Zk_rollup_origination | K_Zk_rollup_publish
-  | K_Zk_rollup_update ->
+  | K_Zk_rollup_update | K_Host ->
       false
   | K_Transaction | K_Origination | K_Register_global_constant
   | K_Transfer_ticket ->
@@ -1388,3 +1455,4 @@ let is_disabled flags = function
   | K_Dal_publish_commitment -> flags.dal = false
   | K_Zk_rollup_origination | K_Zk_rollup_publish | K_Zk_rollup_update ->
       flags.zkru = false
+  | K_Host -> flags.sponsored_ops = false
