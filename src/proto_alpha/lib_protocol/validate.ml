@@ -1804,8 +1804,8 @@ module Manager = struct
 
   module Hosted = struct
     module Batch = struct
-      (** this is the state of the hosted batch. 
-          We need to track the counter of the guest and whether or not the sponsee revealed the pk. 
+      (** this is the state of the hosted batch.
+          We need to track the counter of the guest and whether or not the sponsee revealed the pk.
           also the signature used for batch validation is stored here for easy access.
           *)
       type t = {
@@ -1820,11 +1820,11 @@ module Manager = struct
       }
     end
 
-    (** state for hosted batch validation. 
-        contains: 
-        - set guest addresses that we've seen alredy 
-        - set of addresses that have been revealed 
-        - a list of all encountered batches for signature validation 
+    (** state for hosted batch validation.
+        contains:
+        - set guest addresses that we've seen alredy
+        - set of addresses that have been revealed
+        - a list of all encountered batches for signature validation
         *)
     type hosted_state = {
       seen_addr : Signature.Public_key_hash.Set.t;
@@ -2049,7 +2049,7 @@ module Manager = struct
       - A batch contains at most one Reveal operation per guest_source.
 
       - All transfers of guest must have [amount = zero]
-      
+
       - There must be at least one operation by guest_source after each Host {..} operation for that guest_source
 
       - The sponsor can't host themsevles
@@ -2426,8 +2426,35 @@ module Manager = struct
       ~fee_payer remaining_block_gas =
     let open Lwt_result_syntax in
     let (Manager_operation
-          {source; fee; counter = _; operation = _; gas_limit; storage_limit}) =
+          {source; fee; counter = _; operation; gas_limit; storage_limit}) =
       contents
+    in
+    (* TODO-SO: do the same in apply! *)
+    let*? gas_used_for_guest_signature =
+      let open Result_syntax in
+      match (operation, batch_state.hosted) with
+      | Host {guest; _}, Hosted {seen_batches; _} -> (
+          let batch_of_interest_opt =
+            List.find
+              (fun {Hosted.Batch.guest_pkh; _} ->
+                Signature.Public_key_hash.(guest = guest_pkh))
+              seen_batches
+          in
+          match batch_of_interest_opt with
+          | None -> assert false
+          | Some batch_of_interest ->
+              let* l = Operation.of_list batch_of_interest.ops in
+              let (Contents_list ops) = l in
+              return
+                (Operation_costs.check_signature_cost
+                   (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash
+                      guest)
+                   {
+                     shell = {branch = Block_hash.zero};
+                     protocol_data = {contents = ops; signature = None};
+                   }))
+      | Host _, _ -> assert false
+      | _ -> return Gas.free
     in
     let*? () = check_gas_limit vi ~gas_limit in
     let total_gas_used =
@@ -2447,8 +2474,10 @@ module Manager = struct
     let fixed_gas_cost =
       let manager_op_cost = Michelson_v1_gas.Cost_of.manager_operation in
       match consume_gas_for_sig_check with
-      | None -> manager_op_cost
-      | Some gas_for_sig_check -> Gas.(manager_op_cost +@ gas_for_sig_check)
+      | None -> Gas.(manager_op_cost +@ gas_used_for_guest_signature)
+      | Some gas_for_sig_check ->
+          Gas.(
+            manager_op_cost +@ gas_for_sig_check +@ gas_used_for_guest_signature)
     in
     let*? remaining_gas =
       record_trace
@@ -2558,26 +2587,6 @@ module Manager = struct
         ~consume_gas_for_sig_check:(Some signature_checking_gas_cost)
         ~fee_payer
         remaining_block_gas
-    in
-    let* gas_used =
-      match batch_state.hosted with
-      | No_hosted_operations -> return gas_used
-      | Hosted hosted_state ->
-          let gas =
-            List.fold_left
-              (fun acc _ -> Gas.(acc +@ signature_checking_gas_cost))
-              Gas.free
-              hosted_state.seen_batches
-          in
-          let total_gas_used = Gas.(gas +@ cost_of_gas gas_used) in
-          let*? () =
-            may_trace_gas_limit_too_high vi
-            @@ error_unless
-                 (Gas.consume_from remaining_block_gas total_gas_used
-                 |> Result.is_ok)
-                 Gas.Block_quota_exceeded
-          in
-          return gas_used
     in
     let* () =
       if check_signature then
