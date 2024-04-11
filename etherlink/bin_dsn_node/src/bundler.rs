@@ -14,6 +14,7 @@ use hyper::body::{Bytes, Frame};
 use hyper::client::conn::http1::SendRequest;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
+use hyper::Method;
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tokio::net::{TcpListener, TcpStream};
@@ -71,7 +72,7 @@ async fn proxy(
     upstream_server: Arc<url::Url>,
 ) -> Result<Response> {
     let sender = connect_exponential_backoff(upstream_server).await?;
-    if req.uri().path().starts_with("/evm/blueprints") {
+    if req.uri().path().starts_with("/evm/blueprints") && req.method() == Method::GET {
         let value_stream = json_http_rpc::receive_streamed_values::<
             blueprint_types::WithEventsEncoding,
         >(sender, req)
