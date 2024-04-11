@@ -14,6 +14,7 @@ use hyper::body::{Bytes, Frame};
 use hyper::client::conn::http1::SendRequest;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
+use hyper::{http, Method};
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tokio::net::{TcpListener, TcpStream};
@@ -54,38 +55,48 @@ where
     Ok(sender)
 }
 
+/// HTTP status code 404
+fn not_found() -> Response {
+    let mut response = Response::default();
+    *response.status_mut() = http::StatusCode::NOT_FOUND;
+    response
+}
+
 async fn proxy(
     req: hyper::Request<hyper::body::Incoming>,
     upstream_server: Arc<url::Url>,
 ) -> Result<Response> {
     let sender = connect(upstream_server.clone()).await?;
+    if req.method() == Method::GET {
+        if req.uri().path().starts_with("/evm/blueprints") {
+            let value_stream = json_http_rpc::receive_streamed_values::<
+                blueprint_types::WithEventsEncoding,
+            >(sender, req)
+            .await?
+            .map(|v| {
+                Ok(
+                    serde_json::to_string::<blueprint_types::WithEventsEncoding>(&v?)?
+                        .into_bytes()
+                        .into(),
+                )
+            });
 
-    if req.uri().path().starts_with("/evm/blueprints") {
-        let value_stream = json_http_rpc::receive_streamed_values::<
-            blueprint_types::WithEventsEncoding,
-        >(sender, req)
-        .await?
-        .map(|v| {
-            Ok(
-                serde_json::to_string::<blueprint_types::WithEventsEncoding>(&v?)?
-                    .into_bytes()
-                    .into(),
-            )
-        });
+            let body = BoxBody::new(StreamBody::new(TryStreamExt::map_ok(
+                value_stream,
+                Frame::data,
+            )));
 
-        let body = BoxBody::new(StreamBody::new(TryStreamExt::map_ok(
-            value_stream,
-            Frame::data,
-        )));
+            Ok(hyper::Response::builder().body(body)?)
+        } else {
+            let value = json_http_rpc::receive_value::<Value>(sender, req).await?;
+            let body = Full::new(serde_json::to_string(&value)?.into())
+                .map_err(|e| match e {})
+                .boxed();
 
-        Ok(hyper::Response::builder().body(body)?)
+            Ok(Response::new(BoxBody::new(body)))
+        }
     } else {
-        let value = json_http_rpc::receive_value::<Value>(sender, req).await?;
-        let body = Full::new(serde_json::to_string(&value)?.into())
-            .map_err(|e| match e {})
-            .boxed();
-
-        Ok(Response::new(BoxBody::new(body)))
+        Ok(not_found())
     }
 }
 
