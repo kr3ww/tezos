@@ -475,14 +475,14 @@ mod tests {
         let loop_1200_tx = create_and_sign_transaction(
             LOOP_65000,
             1,
-            50_000_000,
+            30_000_000,
             Some(loop_addr),
             TEST_SK,
         );
         let loop_4600_tx = create_and_sign_transaction(
             LOOP_230000,
             2,
-            100_600_000,
+            30_000_000,
             Some(loop_addr),
             TEST_SK,
         );
