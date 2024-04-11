@@ -2,51 +2,40 @@
 //
 // SPDX-License-Identifier: MIT
 
-use libsecp256k1::{Message, RecoveryId};
+//! Encrypted transaction type.
+//!
+//!
+
 use rlp::{DecoderError, Encodable, RlpDecodable, RlpEncodable, RlpStream};
 
 use crate::{
     ciphertext::Ciphertext,
-    error::Error,
+    error::ThresholdEncryptionError,
     helpers::{keccak_256, Bytes32},
+    signature::Signature,
 };
 
-/// EIP-2718
+/// EIP-2718 encrypted transaction type
 pub const ENCRYPTED_TX_TYPE: u8 = 0x7e;
-pub const SIGNATURE_SIZE: usize = 1 + libsecp256k1::util::SIGNATURE_SIZE;
 
 #[derive(Debug, Clone, RlpEncodable, RlpDecodable)]
 pub struct EncryptedTransaction {
     ciphertext: Ciphertext,
-    signature: Vec<u8>,
+    signature: Signature,
 }
 
 impl EncryptedTransaction {
     pub fn create_signed(ciphertext: Ciphertext, signing_key: &libsecp256k1::SecretKey) -> Self {
-        let message = Message::parse(&ciphertext.hash());
-        let (rs, v) = libsecp256k1::sign(&message, signing_key);
-        let mut signature = rs.serialize().to_vec();
-        signature.insert(0, v.into());
         Self {
+            signature: Signature::create(&ciphertext.hash(), signing_key),
             ciphertext,
-            signature,
         }
     }
 
-    pub fn verify_recover(&self) -> Result<libsecp256k1::PublicKey, Error> {
-        if self.signature.len() != SIGNATURE_SIZE {
-            return Err(Error::SignatureInvalid(format!(
-                "Unexpected signature length"
-            )));
-        }
-        let message = Message::parse(&self.ciphertext.hash());
-        let recovery_id = RecoveryId::parse(self.signature[0])
-            .map_err(|e| Error::SignatureInvalid(e.to_string()))?;
-        let signature = libsecp256k1::Signature::parse_standard_slice(&self.signature[1..])
-            .map_err(|e| Error::SignatureInvalid(e.to_string()))?;
-
-        libsecp256k1::recover(&message, &signature, &recovery_id)
-            .map_err(|e| Error::SignatureInvalid(e.to_string()))
+    pub fn verify_recover(&self) -> Result<libsecp256k1::PublicKey, ThresholdEncryptionError> {
+        self.signature
+            .verify_recover(&self.ciphertext.hash())
+            .map_err(ThresholdEncryptionError::SignatureInvalid)
     }
 
     pub fn hash(&self) -> Bytes32 {
@@ -62,16 +51,16 @@ impl EncryptedTransaction {
         }
     }
 
-    pub fn from_hex(e: String) -> Result<EncryptedTransaction, DecoderError> {
-        let tx = hex::decode(e).or(Err(DecoderError::Custom("Couldn't parse hex value")))?;
-        Self::from_bytes(&tx)
-    }
-
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut stream = RlpStream::new();
         stream.append_raw(&[ENCRYPTED_TX_TYPE], 1);
         self.rlp_append(&mut stream);
         stream.out().to_vec()
+    }
+
+    pub fn from_hex(e: String) -> Result<EncryptedTransaction, DecoderError> {
+        let tx = hex::decode(e).or(Err(DecoderError::Custom("Couldn't parse hex value")))?;
+        Self::from_bytes(&tx)
     }
 
     pub fn to_hex(&self) -> String {

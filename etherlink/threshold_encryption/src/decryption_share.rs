@@ -9,7 +9,7 @@ use std::ops::Mul;
 
 use crate::{
     ciphertext::UHW,
-    error::Error,
+    error::ThresholdEncryptionError,
     helpers::{lagrange_coeff, rlp_decode_array, G1Compressed},
     key_shares::{PublicKeyShare, SecretKeyShare},
 };
@@ -42,23 +42,23 @@ impl DecryptionShare {
         &self,
         ciphertext: &UHW,
         public_key_share: &PublicKeyShare,
-    ) -> Result<DSH, Error> {
+    ) -> Result<DSH, ThresholdEncryptionError> {
         let dsh: G1Affine = match G1Affine::from_compressed(&self.share).into() {
             Some(g1) => g1,
             None => {
-                return Err(Error::DecryptionShareInvalid(
+                return Err(ThresholdEncryptionError::DecryptionShareInvalid(
                     "failed to decompress decryption share",
                 ))
             }
         };
 
         let (_, h, w) = ciphertext.clone();
-        let pk_inv = -public_key_share.share; // TODO: lazy once?
+        let pk_inv = public_key_share.inv();
 
-        let res = Bls12::multi_miller_loop(&[(&pk_inv, &w.into()), (&dsh, &h.into())])
+        let res = Bls12::multi_miller_loop(&[(pk_inv, &w.into()), (&dsh, &h.into())])
             .final_exponentiation();
         if res != Gt::identity() {
-            return Err(Error::DecryptionShareInvalid(
+            return Err(ThresholdEncryptionError::DecryptionShareInvalid(
                 "product of pairings is not 1",
             ));
         }
@@ -69,11 +69,11 @@ impl DecryptionShare {
         shares: &[DecryptionShare],
         ciphertexts: &[UHW],
         public_key_share: &PublicKeyShare,
-    ) -> Result<Vec<DSH>, Error> {
+    ) -> Result<Vec<DSH>, ThresholdEncryptionError> {
         todo!()
     }
 
-    pub fn combine(shares: &[DSH]) -> Result<G1Affine, Error> {
+    pub fn combine(shares: &[DSH]) -> Result<G1Affine, ThresholdEncryptionError> {
         // Authorities are indexed from 0, but their shares were obtained by evaluating
         // the polynomial in points j > 0, so we need to add one to all indices.
         let mut indices: Vec<Scalar> = shares
@@ -83,12 +83,11 @@ impl DecryptionShare {
         indices.sort_unstable();
 
         let points: Vec<G1Projective> = shares.iter().map(|(_, g1)| g1.into()).collect();
-        let scalars: Result<Vec<Scalar>, Error> = shares
+        let scalars: Result<Vec<Scalar>, ThresholdEncryptionError> = shares
             .iter()
             .map(|(j, _)| lagrange_coeff(&indices, Scalar::from((*j + 1) as u64)))
             .collect();
         let y = G1Projective::multi_exp(&points, &scalars?);
-
         Ok(y.into())
     }
 }

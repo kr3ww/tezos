@@ -15,6 +15,7 @@ use zeroize::Zeroize;
 pub struct PublicKeyShare {
     pub authority: u8,
     pub share: G1Affine,
+    share_inv: G1Affine,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -23,12 +24,27 @@ pub struct SecretKeyShare {
     share: Scalar,
 }
 
-impl SecretKeyShare {
-    pub fn public_key_share(&self) -> PublicKeyShare {
-        PublicKeyShare {
-            authority: self.authority,
-            share: G1Affine::generator().mul(self.share).into(),
+impl PublicKeyShare {
+    pub fn new(authority: u8, share: G1Affine) -> Self {
+        Self {
+            authority,
+            share_inv: -share,
+            share,
         }
+    }
+
+    pub fn inv(&self) -> &G1Affine {
+        &self.share_inv
+    }
+}
+
+impl SecretKeyShare {
+    pub fn new(authority: u8, share: Scalar) -> Self {
+        Self { authority, share }
+    }
+
+    pub fn public_key_share(&self) -> PublicKeyShare {
+        PublicKeyShare::new(self.authority, G1Affine::generator().mul(self.share).into())
     }
 }
 
@@ -50,14 +66,15 @@ impl AsRef<Scalar> for SecretKeyShare {
     }
 }
 
-#[cfg(test)]
+/// Secret Shamir Sharing
+#[cfg(any(test, feature = "testing"))]
 pub mod sss {
     use blstrs::{G1Affine, Scalar};
     use ff::{Field, PrimeField};
     use pairing_lib::group::prime::PrimeCurveAffine;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
-    use std::ops::{AddAssign, Mul, MulAssign};
+    use std::ops::Mul;
 
     use super::{PublicKeyShare, SecretKeyShare};
 
@@ -83,14 +100,10 @@ pub mod sss {
                 y += x * coeff;
                 x *= j;
             }
-            SecretKeyShare {
-                authority: authority as u8,
-                share: y,
-            }
+            SecretKeyShare::new(authority as u8, y)
         };
 
         let secret_key_shares: Vec<SecretKeyShare> = (0..count).map(evaluate).collect();
-
         let public_key_shares = secret_key_shares
             .iter()
             .map(|sks| sks.public_key_share())
@@ -107,9 +120,7 @@ pub mod sss {
 
 #[cfg(test)]
 mod tests {
-    use std::ops::{AddAssign, Mul};
-
-    use blstrs::{G1Projective, Scalar};
+    use blstrs::Scalar;
     use ff::Field;
 
     use crate::helpers::lagrange_coeff;

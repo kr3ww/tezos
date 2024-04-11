@@ -2,13 +2,13 @@
 //
 // SPDX-License-Identifier: MIT
 
-pub mod attestation;
+//! Threshold encryption primitives.
+
 pub mod ciphertext;
-pub mod committee;
 pub mod decryption_share;
 pub mod encrypted_transaction;
 pub mod error;
 pub mod helpers;
 pub mod key_shares;
 pub mod quorum_certificate;
-pub mod symmetric_key;
+pub mod signature;

@@ -2,24 +2,28 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! Threshold encryption error type.
+
 #[derive(Debug, thiserror::Error)]
-pub enum Error {
-    #[error("Failed to decompress EC point (wrong subgroup or not on the curve)")]
-    PointDecompression,
-    #[error("Failed to deserialize EC point (wrong size or data)")]
-    PointDeserialization,
+pub enum ThresholdEncryptionError {
     #[error("Ciphertext is invalid: {0}")]
     CipertextInvalid(&'static str),
     #[error("Decryption share is invalid: {0}")]
     DecryptionShareInvalid(&'static str),
     #[error("Signature is invalid: {0}")]
-    SignatureInvalid(String),
+    SignatureInvalid(libsecp256k1::Error),
     #[error("Decrypted transaction hash does not match the expected one")]
     TransactionHashMismatch,
     #[error("Decrypted key hash does not match the expected one")]
     KeyHashMismatch,
-    #[error("Failed to apply ChaCha cipher")]
-    ChaChaLoopError,
-    #[error("Multiplicative inverse does not exist")]
-    MultInverseNonExistent,
+    #[error("Failed to encrypt transaction: ChaCha cipher has reached the end of a keystream")]
+    TransactionEncryptionFailed,
+    #[error("Failed to interpolate: multiplicative inverse does not exist")]
+    InterpolationError,
+    #[error("Not enough attestations")]
+    QuorumNotMet,
+    #[error("Unknown signing authority")]
+    AuthorityUnknown,
+    #[error("Same authority attested twice")]
+    AuthorityDoubleAttested,
 }

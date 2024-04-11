@@ -14,12 +14,11 @@ use rand::{rngs::OsRng, RngCore};
 use rlp::{Decodable, Encodable};
 
 use crate::{
-    error::Error,
+    error::ThresholdEncryptionError,
     helpers::{
         chacha20_apply, elgamal_apply, hash_to_g2, keccak_256, rlp_decode_array, rlp_decode_vec,
         Bytes32, G1Compressed, G2Compressed,
     },
-    symmetric_key::SymmetricKey,
 };
 
 pub type UHW = (G1Affine, G2Affine, G2Affine);
@@ -35,7 +34,7 @@ pub struct Ciphertext {
 }
 
 impl Ciphertext {
-    pub fn encrypt(tx: &[u8], mpk: &G1Affine) -> Result<Ciphertext, Error> {
+    pub fn encrypt(tx: &[u8], mpk: &G1Affine) -> Result<Ciphertext, ThresholdEncryptionError> {
         Self::encrypt_with_rng(&mut OsRng, tx, mpk)
     }
 
@@ -44,11 +43,13 @@ impl Ciphertext {
         rng: &mut R,
         tx: &[u8],
         mpk: &G1Affine,
-    ) -> Result<Ciphertext, Error> {
+    ) -> Result<Ciphertext, ThresholdEncryptionError> {
         // Encrypt transaction with the session symmetric key (ChaCha)
-        let key = SymmetricKey::random(rng);
+        let mut key = [0u8; 32];
+        rng.fill_bytes(&mut key);
         let key_hash = keccak_256(&key.as_slice());
-        let encrypted_tx = chacha20_apply(tx, &key).map_err(|_| Error::ChaChaLoopError)?;
+        let encrypted_tx = chacha20_apply(tx, &key)
+            .map_err(|_| ThresholdEncryptionError::TransactionEncryptionFailed)?;
         let tx_hash = keccak_256(tx);
 
         // Encrypt the key (El Gamal)
@@ -75,11 +76,12 @@ impl Ciphertext {
     /// Decrypt transaction using symmetric (ChaCha) key.
     ///
     /// Will fail if the result does not match the tx hash specified in the ciphertext.
-    pub fn decrypt_tx(&self, key: &SymmetricKey) -> Result<Vec<u8>, Error> {
-        let tx = chacha20_apply(&self.encrypted_tx, key).map_err(|_| Error::ChaChaLoopError)?;
+    pub fn decrypt_tx(&self, key: &Bytes32) -> Result<Vec<u8>, ThresholdEncryptionError> {
+        let tx = chacha20_apply(&self.encrypted_tx, key)
+            .map_err(|_| ThresholdEncryptionError::TransactionEncryptionFailed)?;
         let tx_hash = keccak_256(&tx);
         if tx_hash != self.tx_hash {
-            return Err(Error::TransactionHashMismatch);
+            return Err(ThresholdEncryptionError::TransactionHashMismatch);
         }
         Ok(tx)
     }
@@ -88,11 +90,14 @@ impl Ciphertext {
     /// This is basically El Gamal encryption where `y` is the shared key.
     ///
     /// Will fail if the result does not match the key hash specified in the ciphertext.
-    pub fn decrypt_key(&self, y_shared_key: &G1Affine) -> Result<SymmetricKey, Error> {
+    pub fn decrypt_key(
+        &self,
+        y_shared_key: &G1Affine,
+    ) -> Result<Bytes32, ThresholdEncryptionError> {
         let key = elgamal_apply(&self.encrypted_key, y_shared_key);
         let key_hash = keccak_256(&key);
         if key_hash != self.key_hash {
-            return Err(Error::KeyHashMismatch);
+            return Err(ThresholdEncryptionError::KeyHashMismatch);
         }
         Ok(key.into())
     }
@@ -101,18 +106,26 @@ impl Ciphertext {
     ///
     /// Will fail if either symmetric (ChaCha) key or resulting transaction do not match
     /// the expected values specified in the ciphertext.
-    pub fn decrypt(&self, y_shared_key: &G1Affine) -> Result<Vec<u8>, Error> {
+    pub fn decrypt(&self, y_shared_key: &G1Affine) -> Result<Vec<u8>, ThresholdEncryptionError> {
         self.decrypt_tx(&self.decrypt_key(y_shared_key)?)
     }
 
-    pub fn verify_decode(&self) -> Result<UHW, Error> {
+    pub fn verify_decode(&self) -> Result<UHW, ThresholdEncryptionError> {
         let u: G1Affine = match G1Affine::from_compressed(&self.u_nonce).into() {
             Some(g1) => g1,
-            None => return Err(Error::CipertextInvalid("failed to decompress U")),
+            None => {
+                return Err(ThresholdEncryptionError::CipertextInvalid(
+                    "failed to decompress U",
+                ))
+            }
         };
         let w: G2Affine = match G2Affine::from_compressed(&self.w_sig).into() {
             Some(g2) => g2,
-            None => return Err(Error::CipertextInvalid("failed to decompress W")),
+            None => {
+                return Err(ThresholdEncryptionError::CipertextInvalid(
+                    "failed to decompress W",
+                ))
+            }
         };
 
         let h = hash_to_g2(&[&self.u_nonce, &self.encrypted_key, &self.tx_hash]);
@@ -121,12 +134,16 @@ impl Ciphertext {
         let res = Bls12::multi_miller_loop(&[(&g_inv, &w.into()), (&u, &h.into())])
             .final_exponentiation();
         if res != Gt::identity() {
-            return Err(Error::CipertextInvalid("product of pairings is not 1"));
+            return Err(ThresholdEncryptionError::CipertextInvalid(
+                "product of pairings is not 1",
+            ));
         }
         Ok((u, h, w))
     }
 
-    pub fn batch_verify_decode(ciphertexts: &[Ciphertext]) -> Result<Vec<UHW>, Error> {
+    pub fn batch_verify_decode(
+        ciphertexts: &[Ciphertext],
+    ) -> Result<Vec<UHW>, ThresholdEncryptionError> {
         todo!()
     }
 
