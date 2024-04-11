@@ -58,9 +58,9 @@ async fn proxy(
     req: hyper::Request<hyper::body::Incoming>,
     upstream_server: Arc<url::Url>,
 ) -> Result<Response> {
-    if req.uri().path().starts_with("/evm/blueprints") {
-        let sender = connect(upstream_server.clone()).await?;
+    let sender = connect(upstream_server.clone()).await?;
 
+    if req.uri().path().starts_with("/evm/blueprints") {
         let value_stream = json_http_rpc::receive_streamed_values::<
             blueprint_types::WithEventsEncoding,
         >(sender, req)
@@ -80,8 +80,6 @@ async fn proxy(
 
         Ok(hyper::Response::builder().body(body)?)
     } else {
-        let sender = connect(upstream_server.clone()).await?;
-
         let value = json_http_rpc::receive_value::<Value>(sender, req).await?;
         let body = Full::new(serde_json::to_string(&value)?.into())
             .map_err(|e| match e {})
