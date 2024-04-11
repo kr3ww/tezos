@@ -1371,13 +1371,14 @@ let create_merging_thread block_store ~history_mode ~old_ro_store ~old_rw_store
                 in
                 (* Clean-up the files that are below the offset *)
                 let*! () =
-                  let*! () = lock block_store.lockfile in
-                  Lwt.finalize
-                    (fun () ->
-                      Cemented_block_store.trigger_gc
-                        block_store.cemented_store
-                        history_mode)
-                    (fun () -> unlock block_store.lockfile)
+                  (* let*! () = lock block_store.lockfile in *)
+                  (* Lwt.finalize *)
+                  (*   (fun () -> *)
+                  Cemented_block_store.trigger_gc
+                    block_store.cemented_store
+                    history_mode
+                  (* ) *)
+                  (* (fun () -> unlock block_store.lockfile) *)
                 in
                 return_unit
               else (* Don't cement any cycles! *)
@@ -1405,13 +1406,14 @@ let create_merging_thread block_store ~history_mode ~old_ro_store ~old_rw_store
                 in
                 (* Clean-up the files that are below the offset *)
                 let*! () =
-                  let*! () = lock block_store.lockfile in
-                  Lwt.finalize
-                    (fun () ->
-                      Cemented_block_store.trigger_gc
-                        block_store.cemented_store
-                        history_mode)
-                    (fun () -> unlock block_store.lockfile)
+                  (* let*! () = lock block_store.lockfile in *)
+                  (* Lwt.finalize *)
+                  (*   (fun () -> *)
+                  Cemented_block_store.trigger_gc
+                    block_store.cemented_store
+                    history_mode
+                  (* ) *)
+                  (* (fun () -> unlock block_store.lockfile) *)
                 in
                 return_unit
               else
@@ -1496,13 +1498,14 @@ let merge_stores ?(cycle_size_limit = default_cycle_size_limit) block_store
         Lwt_idle_waiter.force_idle block_store.merge_scheduler (fun () ->
             (* Move the rw in the ro stores and create a new tmp *)
             let* old_ro_store, old_rw_store, _new_rw_store =
-              Lwt.finalize
-                (fun () ->
-                  (* Lock the block store to avoid RO instances to open the
-                     state while the file descriptors are being updated. *)
-                  let*! () = lock block_store.lockfile in
-                  instanciate_temporary_floating_store block_store)
-                (fun () -> unlock block_store.lockfile)
+              (* Lwt.finalize *)
+              (*   (fun () -> *)
+              (*     (\* Lock the block store to avoid RO instances to open the *)
+              (*        state while the file descriptors are being updated. *\) *)
+              (*     let*! () = lock block_store.lockfile in *)
+              instanciate_temporary_floating_store block_store
+              (* ) *)
+              (* (fun () -> unlock block_store.lockfile) *)
             in
             (* Important: do not clean-up the temporary stores on
                failures as they will delete the recently arrived
@@ -1541,33 +1544,31 @@ let merge_stores ?(cycle_size_limit = default_cycle_size_limit) block_store
                             (* Lock the block store to avoid RO instances to open the
                                state while the file descriptors are being updated. *)
                             (fun () ->
-                              Lwt.finalize
-                                (fun () ->
-                                  (* Lock the block store to avoid RO
-                                     instances to open the state while
-                                     the file descriptors are being
-                                     updated. *)
-                                  let*! () = lock block_store.lockfile in
-                                  (* Critical section: update on-disk values *)
-                                  let* () =
-                                    move_all_floating_stores
-                                      block_store
-                                      ~new_ro_store
-                                  in
-                                  let*! () =
-                                    lock block_store.stored_data_lockfile
-                                  in
-                                  let* () =
-                                    write_caboose block_store new_caboose
-                                  in
-                                  let* () =
-                                    write_savepoint block_store new_savepoint
-                                  in
-                                  let*! () =
-                                    unlock block_store.stored_data_lockfile
-                                  in
-                                  return_unit)
-                                (fun () -> unlock block_store.lockfile))
+                              (* Lwt.finalize *)
+                              (*   (fun () -> *)
+                              (*     (\* Lock the block store to avoid RO *)
+                              (*        instances to open the state while *)
+                              (*        the file descriptors are being *)
+                              (*        updated. *\) *)
+                              (*     let*! () = lock block_store.lockfile in *)
+                              (* Critical section: update on-disk values *)
+                              let* () =
+                                move_all_floating_stores
+                                  block_store
+                                  ~new_ro_store
+                              in
+                              let*! () =
+                                lock block_store.stored_data_lockfile
+                              in
+                              let* () = write_caboose block_store new_caboose in
+                              let* () =
+                                write_savepoint block_store new_savepoint
+                              in
+                              let*! () =
+                                unlock block_store.stored_data_lockfile
+                              in
+                              return_unit)
+                          (* (fun () -> unlock block_store.lockfile)) *)
                         in
                         (* We can now trigger the context GC: if the
                            GC is performed, this call will block until
