@@ -524,7 +524,6 @@ docker-image: docker-image-build docker-image-debug docker-image-bare docker-ima
 install:
 	@dune build --profile=$(PROFILE) @install
 	@dune install
-	@cp etherlink/bin_dsn_node/target/release/bin_dsn_node octez-dsn-node
 
 .PHONY: uninstall
 uninstall:
