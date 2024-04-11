@@ -33,27 +33,6 @@ open Alpha_context
                    -- --file test_host_operation.ml
     Subject:      Test the host manager operation.
 *)
-type host = {
-  run :
-    'kind.
-    'kind Kind.manager contents_list -> packed_contents_list tzresult Lwt.t;
-}
-
-let with_contents operation (f : host) =
-  match operation with
-  | {
-   protocol_data =
-     Operation_data {contents = Single (Manager_operation _) as contents; _};
-   _;
-  } ->
-      f.run contents
-  | {
-   protocol_data =
-     Operation_data {contents = Cons (Manager_operation _, _) as contents; _};
-   _;
-  } ->
-      f.run contents
-  | _ -> assert false
 
 let originate_contract ~fee ~b source =
   let open Lwt_result_syntax in
@@ -104,16 +83,7 @@ let test_singlesource_batch_with_host_op () =
   let* op1 =
     Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
   in
-  let* batch =
-    with_contents
-      op1
-      {
-        run =
-          (fun contents ->
-            Op.host (B b) host ~guest:(Context.Contract.pkh guest) ~ops:contents);
-      }
-  in
-  let* batch = Op.sponsor (B b) host ~ops:batch in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
   let* b = Block.bake ~operation:batch b in
   let* host_balance = Context.Contract.balance (B b) host in
   Log.info "host balance: %a" Tez.pp host_balance ;
@@ -121,55 +91,23 @@ let test_singlesource_batch_with_host_op () =
 
 let test_multisource_batch_with_host_op () =
   let open Lwt_result_syntax in
-  let* b, (host, guest, guest2) =
+  let* b, (host, guest1, guest2) =
     Context.init3 ~consensus_threshold:0 ~sponsored_operations_enable:true ()
   in
   let fee = Tez_helpers.of_int 10 in
   let* b, contract = originate_contract ~fee ~b host in
   let* b, contract2 = originate_contract ~fee ~b host in
   let* op1 =
-    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest1 contract Tez.zero
   in
   let* op2 =
     Op.transaction (B b) ~parameters:(param 5) ~fee guest2 contract2 Tez.zero
   in
   let* counter = Context.Contract.counter (B b) host in
-  let* hosted1 =
-    with_contents
-      op1
-      {
-        run =
-          (fun contents ->
-            Op.host
-              (B b)
-              ~counter
-              host
-              ~guest:(Context.Contract.pkh guest)
-              ~ops:contents);
-      }
-  in
-  let* hosted2 =
-    with_contents
-      op2
-      {
-        run =
-          (fun contents2 ->
-            let counter = Manager_counter.succ counter in
-            Op.host
-              (B b)
-              ~counter
-              host
-              ~guest:(Context.Contract.pkh guest2)
-              ~ops:contents2);
-      }
-  in
-  let* batch =
-    let ops = Operation.to_list hosted1 @ Operation.to_list hosted2 in
-    let ops =
-      Operation.of_list ops |> WithExceptions.Result.get_ok ~loc:__LOC__
-    in
-    Op.sponsor (B b) host ~ops
-  in
+  let* hosted1 = Op.host (B b) ~counter ~host ~guest:guest1 ~ops:[op1] in
+  let counter = Manager_counter.succ counter in
+  let* hosted2 = Op.host (B b) ~counter ~host ~guest:guest2 ~ops:[op2] in
+  let* batch = Op.batch_operations ~source:host (B b) [hosted1; hosted2] in
   let* b = Block.bake ~operation:batch b in
   let* host_balance = Context.Contract.balance (B b) host in
   Log.info "host balance: %a" Tez.pp host_balance ;
@@ -178,14 +116,14 @@ let test_multisource_batch_with_host_op () =
 
 let test_multisource_batch_with_host_op_or_sem () =
   let open Lwt_result_syntax in
-  let* b, (host, guest, host2) =
+  let* b, (host1, guest, host2) =
     Context.init3 ~consensus_threshold:0 ~sponsored_operations_enable:true ()
   in
   let target = Account.new_account () in
   let fee = Tez.one in
-  let* b, contract = originate_contract ~b ~fee host in
+  let* b, contract = originate_contract ~b ~fee host1 in
   let* op1 =
-    Op.transaction (B b) ~fee host (Contract.Implicit target.pkh) Tez.one
+    Op.transaction (B b) ~fee host1 (Contract.Implicit target.pkh) Tez.one
   in
   let* b =
     Block.bake
@@ -214,22 +152,7 @@ let test_multisource_batch_with_host_op_or_sem () =
       contract
       Tez.zero
   in
-  let* first =
-    let* hosted1 =
-      with_contents
-        op1
-        {
-          run =
-            (fun contents ->
-              Op.host
-                (B b)
-                host
-                ~guest:(Context.Contract.pkh guest)
-                ~ops:contents);
-        }
-    in
-    Op.sponsor (B b) host ~ops:hosted1
-  in
+  let* first = Op.host (B b) ~host:host1 ~guest ~ops:[op1] in
   let* second =
     let* reveal_op = Op.revelation ~fee:Tez.one (B b) target.pk in
     let* counter = Context.Contract.counter (B b) host2 in
@@ -243,36 +166,15 @@ let test_multisource_batch_with_host_op_or_sem () =
         Tez.one
     in
     let counter = Manager_counter.succ counter in
-    let* hosted2 =
-      with_contents
-        op2
-        {
-          run =
-            (fun contents2 ->
-              Op.host
-                ~counter
-                (B b)
-                host2
-                ~guest:(Context.Contract.pkh guest)
-                ~ops:contents2);
-        }
-    in
+    let* hosted2 = Op.host ~counter (B b) ~host:host2 ~guest ~ops:[op2] in
     let* hosted3 =
-      with_contents
-        reveal_op
-        {
-          run =
-            (fun reveal ->
-              Op.host
-                ~counter:(Manager_counter.succ counter)
-                (B b)
-                host2
-                ~guest:target.pkh
-                ~ops:reveal);
-        }
+      Op.host
+        ~counter:(Manager_counter.succ counter)
+        (B b)
+        ~host:host2
+        ~guest:(Contract.Implicit target.pkh)
+        ~ops:[reveal_op]
     in
-    let* hosted2 = Op.sponsor (B b) host2 ~ops:hosted2 in
-    let* hosted3 = Op.sponsor (B b) host2 ~ops:hosted3 in
     Op.batch_operations
       ~recompute_counters:false
       ~source:host2
@@ -301,16 +203,7 @@ let test_fail_amount_more_than_zero () =
   let* op1 =
     Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.one
   in
-  let* batch =
-    with_contents
-      op1
-      {
-        run =
-          (fun contents ->
-            Op.host (B b) host ~guest:(Context.Contract.pkh guest) ~ops:contents);
-      }
-  in
-  let* batch = Op.sponsor (B b) host ~ops:batch in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
   let*! b = Block.bake ~operation:batch b in
   Assert.proto_error ~loc:__LOC__ b (function
       | Validate_errors.Manager.Sponsored_transaction_amount_more_than_zero ->
@@ -319,25 +212,16 @@ let test_fail_amount_more_than_zero () =
 
 let test_fail_sponsor_non_hosted () =
   let open Lwt_result_syntax in
-  let* b, (host, guest, guest2) =
+  let* b, (host, guest1, guest2) =
     Context.init3 ~consensus_threshold:0 ~sponsored_operations_enable:true ()
   in
   let fee = Tez_helpers.of_int 10 in
   let* b, contract = originate_contract ~fee ~b host in
   let* op1 =
-    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest1 contract Tez.zero
   in
-  let* batch =
-    with_contents
-      op1
-      {
-        run =
-          (fun contents ->
-            Op.host (B b) host ~guest:(Context.Contract.pkh guest) ~ops:contents);
-      }
-  in
-  let* batch = Op.sponsor (B b) host ~ops:batch in
-  let* op1 =
+  let* batch = Op.host (B b) ~host ~guest:guest1 ~ops:[op1] in
+  let* op2 =
     Op.transaction (B b) ~parameters:(param 5) ~fee guest2 contract Tez.zero
   in
   let* batch =
@@ -345,7 +229,7 @@ let test_fail_sponsor_non_hosted () =
       ~recompute_counters:false
       (B b)
       ~source:host
-      [batch; op1]
+      [batch; op2]
   in
   let*! b = Block.bake ~operation:batch b in
   Assert.proto_error ~loc:__LOC__ b (function
@@ -375,18 +259,8 @@ let test_fail_reveal () =
   in
   let* op2 = Op.revelation (B b) ~fee new_account.pk in
   let* batch =
-    Op.batch_operations ~recompute_counters:true (B b) ~source:guest [op1; op2]
+    Op.host (B b) ~host ~guest ~recompute_counters:true ~ops:[op1; op2]
   in
-  let* batch =
-    with_contents
-      batch
-      {
-        run =
-          (fun contents ->
-            Op.host (B b) host ~guest:(Context.Contract.pkh guest) ~ops:contents);
-      }
-  in
-  let* batch = Op.sponsor (B b) host ~ops:batch in
   let*! b = Block.bake ~operation:batch b in
   Assert.proto_error ~loc:__LOC__ b (function
       | Validate_errors.Manager.Sponsored_transaction_incorrect_reveal_position
@@ -417,25 +291,7 @@ let test_host_twice () =
       Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
     in
     let* op2 = Op.revelation (B b) ~fee new_account.pk in
-    let* batch =
-      Op.batch_operations
-        ~recompute_counters:true
-        (B b)
-        ~source:guest
-        [op2; op1]
-    in
-    with_contents
-      batch
-      {
-        run =
-          (fun contents ->
-            Op.host
-              ~counter
-              (B b)
-              host
-              ~guest:(Context.Contract.pkh guest)
-              ~ops:contents);
-      }
+    Op.host ~counter (B b) ~host ~guest ~recompute_counters:true ~ops:[op2; op1]
   in
   let counter = Manager_counter.succ counter in
   let* second =
@@ -450,28 +306,8 @@ let test_host_twice () =
         Tez.zero
     in
     let* op2 = Op.revelation (B b) ~fee new_account.pk in
-    let* batch =
-      Op.batch_operations
-        ~recompute_counters:true
-        (B b)
-        ~source:guest
-        [op2; op1]
-    in
-    with_contents
-      batch
-      {
-        run =
-          (fun contents ->
-            Op.host
-              ~counter
-              (B b)
-              host
-              ~guest:(Context.Contract.pkh guest)
-              ~ops:contents);
-      }
+    Op.host ~counter (B b) ~host ~guest ~recompute_counters:true ~ops:[op2; op1]
   in
-  let* first = Op.sponsor (B b) host ~ops:first in
-  let* second = Op.sponsor (B b) host ~ops:second in
   let* batch = Op.batch_operations (B b) ~source:host [first; second] in
   let*! b = Block.bake ~operation:batch b in
   Assert.proto_error ~loc:__LOC__ b (function
@@ -486,17 +322,11 @@ let test_or_semantics_start_batch () =
     Context.init2 ~consensus_threshold:0 ~sponsored_operations_enable:true ()
   in
   let fee = Tez_helpers.of_int 10 in
-  let* b, contract1, contract2, contract3 =
-    let* b, contract1 = originate_contract ~fee ~b host in
-    let* b, contract2 = originate_contract ~fee ~b host in
-    let* b, contract3 = originate_contract ~fee ~b host in
-    return (b, contract1, contract2, contract3)
-  in
-  let* b, guest, guest2 =
-    let* b, guest = alloc_account ~b ~host in
-    let* b, guest2 = alloc_account ~b ~host in
-    return (b, guest, guest2)
-  in
+  let* b, contract1 = originate_contract ~fee ~b host in
+  let* b, contract2 = originate_contract ~fee ~b host in
+  let* b, contract3 = originate_contract ~fee ~b host in
+  let* b, guest = alloc_account ~b ~host in
+  let* b, guest2 = alloc_account ~b ~host in
   let* to_rollback_manager =
     Op.transaction
       ~force_reveal:true
@@ -519,21 +349,12 @@ let test_or_semantics_start_batch () =
   in
   let* host_counter = Context.Contract.counter (B b) host in
   let* first_hosted =
-    let* op =
-      with_contents
-        to_rollback_manager
-        {
-          run =
-            (fun contents ->
-              Op.host
-                (B b)
-                ~counter:host_counter
-                host
-                ~guest:(Context.Contract.pkh rollback_target)
-                ~ops:contents);
-        }
-    in
-    Op.sponsor (B b) host ~ops:op
+    Op.host
+      (B b)
+      ~counter:host_counter
+      ~host
+      ~guest:rollback_target
+      ~ops:[to_rollback_manager]
   in
   let host_counter = Manager_counter.succ host_counter in
   let* second_hosted =
@@ -547,21 +368,7 @@ let test_or_semantics_start_batch () =
         contract2
         Tez.zero
     in
-    let* op =
-      with_contents
-        op1
-        {
-          run =
-            (fun contents ->
-              Op.host
-                (B b)
-                ~counter:host_counter
-                host
-                ~guest:(Context.Contract.pkh guest)
-                ~ops:contents);
-        }
-    in
-    Op.sponsor (B b) host ~ops:op
+    Op.host (B b) ~counter:host_counter ~host ~guest ~ops:[op1]
   in
   let host_counter = Manager_counter.succ host_counter in
   let* third_hosted =
@@ -575,21 +382,7 @@ let test_or_semantics_start_batch () =
         contract3
         Tez.zero
     in
-    let* op =
-      with_contents
-        op1
-        {
-          run =
-            (fun contents ->
-              Op.host
-                (B b)
-                ~counter:host_counter
-                host
-                ~guest:(Context.Contract.pkh guest2)
-                ~ops:contents);
-        }
-    in
-    Op.sponsor (B b) host ~ops:op
+    Op.host (B b) ~counter:host_counter ~host ~guest:guest2 ~ops:[op1]
   in
   let* sponsored_batch =
     Op.batch_operations
@@ -757,12 +550,12 @@ module Qcheck_tests = struct
   (** Qcheck tests for OR-semantics.
       Test generates 35 operations with different hosted operations based on [scenario] type described below
       [Succeed] => sponsored contract call should succeed and change the state of target contract
-      [Fail `Inconsistent_counter] => sponsored contract call fails because of counter inconsistency, 
-        all hosted operations for this guest are rolled back 
-      [Fail `Contract_error] => sponsored contract call fails trying to call a contract with invalid payload, 
-        all hosted operations for this guest are rolled back. 
-      each operations has 10 hosted operations inside based on the ADT described above.
-        *)
+      [Fail `Inconsistent_counter] => sponsored contract call fails because of counter inconsistency,
+        all hosted operations for this guest are rolled back
+      [Fail `Contract_error] => sponsored contract call fails trying to call a contract with invalid payload,
+        all hosted operations for this guest are rolled back.
+      Each operation has 10 hosted operations inside based on the ADT described above.
+  *)
   let test _size =
     Tztest.tztest_qcheck2
       ~name:"Or-semantics"
@@ -783,7 +576,7 @@ module Qcheck_tests = struct
             ~sponsored_operations_enable:true
             ()
         in
-        Log.info "Host: %a\n%!" Contract.pp host ;
+        Log.info "Host: %a@." Contract.pp host ;
         let state = {host = {addr = host}; guests = []} in
         let* b, state = setup ~fee:Tez.one ~b ~state scenarios in
         let* host_counter = Context.Contract.counter (B b) host in
@@ -794,41 +587,13 @@ module Qcheck_tests = struct
             | Succeed ->
                 let* op =
                   let* op = guest_state.operation ~b in
-                  let* op =
-                    with_contents
-                      op
-                      {
-                        run =
-                          (fun contents ->
-                            Op.host
-                              (B b)
-                              ~counter
-                              host
-                              ~guest:(Context.Contract.pkh guest_state.addr)
-                              ~ops:contents);
-                      }
-                  in
-                  Op.sponsor (B b) host ~ops:op
+                  Op.host (B b) ~counter ~host ~guest:guest_state.addr ~ops:[op]
                 in
                 return ([op], [])
             | Fail `Contract_error ->
                 let* op =
                   let* op = guest_state.operation ~b in
-                  let* op =
-                    with_contents
-                      op
-                      {
-                        run =
-                          (fun contents ->
-                            Op.host
-                              (B b)
-                              ~counter
-                              host
-                              ~guest:(Context.Contract.pkh guest_state.addr)
-                              ~ops:contents);
-                      }
-                  in
-                  Op.sponsor (B b) host ~ops:op
+                  Op.host (B b) ~counter ~host ~guest:guest_state.addr ~ops:[op]
                 in
                 return ([op], [])
             | Fail `Inconsistent_counter ->
@@ -844,21 +609,7 @@ module Qcheck_tests = struct
                 in
                 let* op =
                   let* op = guest_state.operation ~b in
-                  let* op =
-                    with_contents
-                      op
-                      {
-                        run =
-                          (fun contents ->
-                            Op.host
-                              (B b)
-                              ~counter
-                              host
-                              ~guest:(Context.Contract.pkh guest_state.addr)
-                              ~ops:contents);
-                      }
-                  in
-                  Op.sponsor (B b) host ~ops:op
+                  Op.host (B b) ~counter ~host ~guest:guest_state.addr ~ops:[op]
                 in
                 return ([op], [guest_op])
           in
@@ -946,39 +697,16 @@ let test_or_semantics_mid_batch () =
         contract2
         Tez.zero
     in
-    let* op =
-      with_contents
-        op1
-        {
-          run =
-            (fun contents ->
-              Op.host
-                (B b)
-                ~counter:host_counter
-                host
-                ~guest:(Context.Contract.pkh guest)
-                ~ops:contents);
-        }
-    in
-    Op.sponsor (B b) host ~ops:op
+    Op.host (B b) ~counter:host_counter ~host ~guest ~ops:[op1]
   in
   let host_counter = Manager_counter.succ host_counter in
   let* middle_hosted =
-    let* op =
-      with_contents
-        to_rollback_manager
-        {
-          run =
-            (fun contents ->
-              Op.host
-                (B b)
-                ~counter:host_counter
-                host
-                ~guest:(Context.Contract.pkh rollback_target)
-                ~ops:contents);
-        }
-    in
-    Op.sponsor (B b) host ~ops:op
+    Op.host
+      (B b)
+      ~counter:host_counter
+      ~host
+      ~guest:rollback_target
+      ~ops:[to_rollback_manager]
   in
   let host_counter = Manager_counter.succ host_counter in
   let* last_hosted =
@@ -992,21 +720,7 @@ let test_or_semantics_mid_batch () =
         contract3
         Tez.zero
     in
-    let* op =
-      with_contents
-        op1
-        {
-          run =
-            (fun contents ->
-              Op.host
-                (B b)
-                ~counter:host_counter
-                host
-                ~guest:(Context.Contract.pkh guest2)
-                ~ops:contents);
-        }
-    in
-    Op.sponsor (B b) host ~ops:op
+    Op.host (B b) ~counter:host_counter ~host ~guest:guest2 ~ops:[op1]
   in
   let* sponsored_batch =
     Op.batch_operations
@@ -1069,21 +783,7 @@ let test_or_semantics_end_of_batch () =
         contract2
         Tez.zero
     in
-    let* op =
-      with_contents
-        op1
-        {
-          run =
-            (fun contents ->
-              Op.host
-                (B b)
-                ~counter:host_counter
-                host
-                ~guest:(Context.Contract.pkh guest)
-                ~ops:contents);
-        }
-    in
-    Op.sponsor (B b) host ~ops:op
+    Op.host (B b) ~counter:host_counter ~host ~guest ~ops:[op1]
   in
   let host_counter = Manager_counter.succ host_counter in
   let* mid_hosted =
@@ -1097,39 +797,16 @@ let test_or_semantics_end_of_batch () =
         contract3
         Tez.zero
     in
-    let* op =
-      with_contents
-        op1
-        {
-          run =
-            (fun contents ->
-              Op.host
-                (B b)
-                ~counter:host_counter
-                host
-                ~guest:(Context.Contract.pkh guest2)
-                ~ops:contents);
-        }
-    in
-    Op.sponsor (B b) host ~ops:op
+    Op.host (B b) ~counter:host_counter ~host ~guest:guest2 ~ops:[op1]
   in
   let host_counter = Manager_counter.succ host_counter in
   let* last_hosted =
-    let* op =
-      with_contents
-        to_rollback_manager
-        {
-          run =
-            (fun contents ->
-              Op.host
-                (B b)
-                ~counter:host_counter
-                host
-                ~guest:(Context.Contract.pkh rollback_target)
-                ~ops:contents);
-        }
-    in
-    Op.sponsor (B b) host ~ops:op
+    Op.host
+      (B b)
+      ~counter:host_counter
+      ~host
+      ~guest:rollback_target
+      ~ops:[to_rollback_manager]
   in
   let* sponsored_batch =
     Op.batch_operations

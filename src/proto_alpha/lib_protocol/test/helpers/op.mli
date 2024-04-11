@@ -633,24 +633,21 @@ val zk_rollup_update :
   update:Zk_rollup.Update.t ->
   Operation.packed tzresult Lwt.t
 
-(** [host ctxt source ~guest ~ops] signs host operation by the guest and additional operations *)
+(** [host ctxt source ~guest ~ops] takes a list of operations to sponsor,
+    and creates a new batched operation by appending a host operation to it.
+    The initial batched is signed by [guest], the signature is included in
+    the [Host] manager operation, and the full batch is signed by [host]. *)
 val host :
+  ?recompute_counters:bool ->
   ?force_reveal:bool ->
   ?counter:Manager_counter.t ->
   ?fee:Tez.t ->
   ?gas_limit:gas_limit ->
   ?storage_limit:Z.t ->
   Context.t ->
-  Contract.t ->
-  guest:public_key_hash ->
-  ops:'a Kind.manager contents_list ->
-  packed_contents_list tzresult Lwt.t
-
-(** [sponsor ctxt source ~ops] sponsors a set of operations *)
-val sponsor :
-  Context.t ->
-  Contract.t ->
-  ops:packed_contents_list ->
-  (packed_operation, tztrace) result Lwt.t
+  host:Contract.t ->
+  guest:Contract.t ->
+  ops:packed_operation list ->
+  packed_operation tzresult Lwt.t
 
 module Micheline = Micheline
