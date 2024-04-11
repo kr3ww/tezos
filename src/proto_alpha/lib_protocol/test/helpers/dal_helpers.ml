@@ -46,8 +46,6 @@ let () =
     (function Test_failure e -> Some e | _ -> None)
     (fun e -> Test_failure e)
 
-let dal_prover_srs = lazy (Cryptobox.Internal_for_tests.init_prover_dal ())
-
 let mk_cryptobox dal_params =
   let open Lwt_result_syntax in
   let* () =

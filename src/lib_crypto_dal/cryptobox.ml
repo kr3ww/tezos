@@ -1219,9 +1219,9 @@ module Config = struct
     let open Lwt_result_syntax in
     if dal_config.activated then
       let* initialisation_parameters =
-        let*? srs_g1_path, srs_g2_path = find_srs_files () in
+        let*? srsu_g1_path, srsu_g2_path = find_srs_files () in
         let* srs_g1, srs_g2 =
-          initialisation_parameters_from_files ~srs_g1_path ~srs_g2_path
+          initialisation_parameters_from_files ~srsu_g1_path ~srsu_g2_path
         in
         return (Prover {is_fake = false; srs_g1; srs_g2})
       in

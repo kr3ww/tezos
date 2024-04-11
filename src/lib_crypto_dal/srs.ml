@@ -385,6 +385,10 @@ module Internal_for_tests = struct
           shards = [6; 8] |> List.map (Int.shift_left 1);
         }
     in
+    (* This one needs a big SRS₁, because shard_length = 1024 *)
+    let test_param_small_slot_size =
+      Print.{slot = [126_944]; page = [3967]; redundancy = [8]; shards = [32]}
+    in
     let open Lwt_result_syntax in
     let srs_g1_size, lengths =
       Print.generate_all_poly_lengths
