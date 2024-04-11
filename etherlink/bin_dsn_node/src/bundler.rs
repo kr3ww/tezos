@@ -26,8 +26,8 @@ use crate::json_http_rpc;
 
 type Response = hyper::Response<BoxBody<Bytes, Box<dyn Error + Send + Sync>>>;
 
-pub async fn main(sequencer_enpoint: url::Url) -> Result<()> {
-    proxy_server(sequencer_enpoint).await
+pub async fn main(listening_addr: SocketAddr, sequencer_enpoint: url::Url) -> Result<()> {
+    proxy_server(listening_addr, sequencer_enpoint).await
 }
 
 fn parse_url(url: Arc<url::Url>) -> Result<(String, u16)> {
@@ -91,10 +91,9 @@ async fn proxy(
     }
 }
 
-async fn proxy_server(upstream_server: url::Url) -> Result<()> {
-    let addr: SocketAddr = ([127, 0, 0, 1], 3000).into();
-    let listener = TcpListener::bind(addr).await?;
-    info!("Listening on http://{}", addr);
+async fn proxy_server(listening_addr: SocketAddr, upstream_server: url::Url) -> Result<()> {
+    let listener = TcpListener::bind(listening_addr).await?;
+    info!("Listening on http://{}", listening_addr);
 
     let upstream = Arc::new(upstream_server);
 

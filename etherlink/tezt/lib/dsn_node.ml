@@ -23,22 +23,17 @@ end
 
 include Daemon.Make (Parameters)
 
-let bundler ?runner ~endpoint () =
+let bundler ?runner ?(rpc_addr = Constant.default_host) ?(rpc_port = 3000) ~endpoint () =
   let open Tezos_base.TzPervasives.Lwt_syntax in
+  let server_addr = Format.asprintf "%s:%d" rpc_addr rpc_port in
+  let arguments = ["bundler"; server_addr; endpoint] in
   let persistent_state =
-    Parameters.
-      {
-        arguments = ["bundler"; endpoint];
-        rpc_addr = "localhost";
-        rpc_port = 3000;
-        endpoint;
-        runner;
-      }
+    Parameters.{arguments; rpc_addr; rpc_port; endpoint; runner}
   in
   let bundler =
     create ~path:(Uses.path Constant.octez_dsn_node) persistent_state
   in
-  let* () = run bundler Parameters.{ready = true} ["bundler"; endpoint] in
+  let* () = run bundler Parameters.{ready = true} arguments in
   return bundler
 
 let endpoint (dsn_node : t) =
