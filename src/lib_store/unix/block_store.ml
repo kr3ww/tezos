@@ -1807,13 +1807,19 @@ let sync ~last_status block_store =
       in
       (* Prepare resources cleaners for former resources. *)
       let cleanups () = List.iter_s Floating_block_store.close fbs in
-      List.iter Floating_block_store.may_sync fbs ;
       let no_cleanup () = Lwt.return_unit in
       let* new_block_store, cleanups =
         match (last_status, current_status) with
-        | Status.Idle x, Idle y when x = y -> return (block_store, no_cleanup)
-        | Merging x, Merging y when x = y -> return (block_store, no_cleanup)
+        | (Status.Idle x, Idle y | Merging x, Merging y) when x = y ->
+            (* The status has not change since the last sync: we only
+                 reload the floating stores. *)
+            let () = List.iter Floating_block_store.may_sync fbs in
+            return (block_store, no_cleanup)
         | Idle _, Idle _ | Merging _, Idle _ ->
+            (* A complete merge occurred since the la sync or merge
+               that was ongoing during the last sync finished: we need
+               to open the new floating stores and update some store
+               values. *)
             let*! ro_floating_block_store =
               Floating_block_store.init chain_dir ~readonly RO
             in
@@ -1842,6 +1848,10 @@ let sync ~last_status block_store =
                 },
                 cleanups )
         | Idle _, Merging _ | Merging _, Merging _ ->
+            (* A merged has started since the last sync or a merge
+               that was ongoing during the last sync finished and a
+               new one is now ongoing: we need to open the temporary
+               floating stores and update some store values. *)
             let*! ro_floating_block_store =
               Floating_block_store.init chain_dir ~readonly RO
             in
