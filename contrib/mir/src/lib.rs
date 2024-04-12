@@ -152,6 +152,7 @@ mod tests {
 
     use crate::ast::annotations::FieldAnnotation;
     use crate::ast::micheline::test_helpers::*;
+    use crate::ast::michelson_address::entrypoint::Direction;
     use crate::ast::*;
     use crate::context::Ctx;
     use crate::gas::Gas;
@@ -633,7 +634,7 @@ mod tests {
                     let mut x = HashMap::new();
                     x.insert(
                         addr.hash,
-                        HashMap::from([(Entrypoint::default(), Type::Unit)]),
+                        HashMap::from([(Entrypoint::default(), (Vec::new(), Type::Unit))]),
                     );
                     x
                 });
@@ -658,7 +659,10 @@ mod tests {
                     let mut x = HashMap::new();
                     x.insert(
                         addr.hash,
-                        HashMap::from([(Entrypoint::try_from("foo").unwrap(), Type::Unit)]),
+                        HashMap::from([(
+                            Entrypoint::try_from("foo").unwrap(),
+                            (Vec::new(), Type::Unit),
+                        )]),
                     );
                     x
                 });
@@ -686,7 +690,10 @@ mod tests {
                     let mut x = HashMap::new();
                     x.insert(
                         addr.hash,
-                        HashMap::from([(Entrypoint::try_from("foo").unwrap(), Type::Unit)]),
+                        HashMap::from([(
+                            Entrypoint::try_from("foo").unwrap(),
+                            (Vec::new(), Type::Unit),
+                        )]),
                     );
                     x
                 });
@@ -710,8 +717,14 @@ mod tests {
                     x.insert(
                         addr.hash,
                         HashMap::from([
-                            (Entrypoint::try_from("bar").unwrap(), Type::Unit),
-                            (Entrypoint::try_from("foo").unwrap(), Type::Unit),
+                            (
+                                Entrypoint::try_from("bar").unwrap(),
+                                (vec![Direction::Left], Type::Unit),
+                            ),
+                            (
+                                Entrypoint::try_from("foo").unwrap(),
+                                (vec![Direction::Right], Type::Unit),
+                            ),
                         ]),
                     );
                     x

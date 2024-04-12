@@ -115,7 +115,10 @@ fn populate_ctx_with_known_contracts(
         Some((ah, eps)) => {
             known_contracts.insert(
                 ah,
-                eps.unwrap_or(HashMap::from([(Entrypoint::default(), Type::Unit)])),
+                eps.unwrap_or(HashMap::from([(
+                    Entrypoint::default(),
+                    (Vec::new(), Type::Unit),
+                )])),
             );
         }
     }
@@ -385,7 +388,10 @@ fn execute_tzt_test_code<'a>(
 
     let mut t_stack: FailingTypeStack = FailingTypeStack::Ok(TopIsFirst::from(typs).0);
 
-    let parameter = m_parameter.unwrap_or(Entrypoints::from([(Entrypoint::default(), Type::Unit)]));
+    let parameter = m_parameter.unwrap_or(Entrypoints::from([(
+        Entrypoint::default(),
+        (Vec::new(), Type::Unit),
+    )]));
 
     // Run the code and save the status of the
     // final result as a Result<(), TestError>.

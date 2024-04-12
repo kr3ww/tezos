@@ -21,9 +21,18 @@ use super::ByteReprError;
 #[derive(Debug, Clone, Eq, PartialOrd, Ord, PartialEq, Hash)]
 pub struct Entrypoint(String);
 
+/// Enum representing each layer to achieve a given entrypoint
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum Direction {
+    /// Left
+    Left,
+    /// Right
+    Right,
+}
+
 /// A structure mapping from entrypoints to their types. This is simply an alias
 /// for a [HashMap].
-pub type Entrypoints = HashMap<Entrypoint, Type>;
+pub type Entrypoints = HashMap<Entrypoint, (Vec<Direction>, Type)>;
 
 impl std::fmt::Display for Entrypoint {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

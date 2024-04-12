@@ -19,6 +19,7 @@ use tezos_crypto_rs::blake2b::digest as blake2bdigest;
 use typed_arena::Arena;
 
 use crate::ast::big_map::{BigMap, LazyStorageError};
+use crate::ast::michelson_address::entrypoint::Direction;
 use crate::ast::*;
 use crate::bls;
 use crate::context::Ctx;
@@ -96,6 +97,35 @@ impl<'a> ContractScript<'a> {
                 (v, _) => panic!("expected `list operation`, got {:?}", v),
             },
             v => panic!("expected `pair 'a 'b`, got {:?}", v),
+        }
+    }
+
+    /// Wrap the input in the entrypoint with the given name.
+    pub fn wrap_input(&self, input: &str, entrypoint: &Entrypoint) -> Result<String, String> {
+        if let Some((entrypoint_path, _entrypoint_type)) = self.entrypoints.get(entrypoint) {
+            if entrypoint_path.is_empty() {
+                Ok(input.to_string())
+            } else {
+                // Create string version of path replacing each Left by the string "Left" and each Right by the string "Right"
+                let entrypoint_path = entrypoint_path
+                    .iter()
+                    .map(|x| match x {
+                        Direction::Left => "Left",
+                        Direction::Right => "Right",
+                    })
+                    .collect::<Vec<&str>>();
+                // Create a new string with the entrypoint path joined using `(`,
+                // then append the input, then append `)` as many times as there are elements in path
+                let wrapped_input = format!(
+                    "{} {}{}",
+                    entrypoint_path.join(" ("),
+                    input,
+                    ")".repeat(entrypoint_path.len() - 1)
+                );
+                Ok(wrapped_input)
+            }
+        } else {
+            Err("Entrypoint does not exist".to_string())
         }
     }
 }
@@ -5169,7 +5199,7 @@ mod interpreter_tests {
         #[track_caller]
         fn run_contract_test<'a>(
             address: Address,
-            opt_entrypoints: Option<&[(Entrypoint, Type)]>,
+            opt_entrypoints: Option<&[(Entrypoint, (Vec<Direction>, Type))]>,
             mut start_stack: IStack<'a>,
             stack_expect: IStack<'a>,
             instr: Instruction<'a>,
@@ -5197,7 +5227,7 @@ mod interpreter_tests {
         let addr = Address::try_from("KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye").unwrap();
         run_contract_test(
             addr.clone(),
-            Some(&[(Entrypoint::default(), Type::Unit)]),
+            Some(&[(Entrypoint::default(), (Vec::new(), Type::Unit))]),
             stk![V::Address(addr.clone())],
             stk![TypedValue::new_option(Some(V::Contract(addr)))],
             Contract(Type::Unit, Entrypoint::default()),
@@ -5212,7 +5242,7 @@ mod interpreter_tests {
         let addr = Address::try_from("KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye").unwrap();
         run_contract_test(
             addr.clone(),
-            Some(&[(Entrypoint::default(), Type::Int)]),
+            Some(&[(Entrypoint::default(), (Vec::new(), Type::Int))]),
             stk![V::Address(addr.clone())],
             stk![TypedValue::new_option(Some(V::Contract(addr)))],
             Contract(Type::Int, Entrypoint::default()),
@@ -5228,7 +5258,10 @@ mod interpreter_tests {
         let addr = Address::try_from("KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye%foo").unwrap();
         run_contract_test(
             addr.clone(),
-            Some(&[(Entrypoint::try_from("foo").unwrap(), Type::Int)]),
+            Some(&[(
+                Entrypoint::try_from("foo").unwrap(),
+                (Vec::new(), Type::Int),
+            )]),
             stk![V::Address(addr.clone())],
             stk![TypedValue::new_option(Some(V::Contract(addr)))],
             Contract(Type::Int, Entrypoint::default()),
@@ -5248,7 +5281,10 @@ mod interpreter_tests {
         };
         run_contract_test(
             addr.clone(),
-            Some(&[(Entrypoint::try_from("foo").unwrap(), Type::Int)]),
+            Some(&[(
+                Entrypoint::try_from("foo").unwrap(),
+                (Vec::new(), Type::Int),
+            )]),
             stk![V::Address(addr)],
             stk![TypedValue::new_option(Some(V::Contract(expected_address)))],
             Contract(Type::Int, Entrypoint::try_from("foo").unwrap()),
@@ -5264,7 +5300,10 @@ mod interpreter_tests {
         let addr = Address::try_from("KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye%bar").unwrap();
         run_contract_test(
             addr.clone(),
-            Some(&[(Entrypoint::try_from("foo").unwrap(), Type::Int)]),
+            Some(&[(
+                Entrypoint::try_from("foo").unwrap(),
+                (Vec::new(), Type::Int),
+            )]),
             stk![V::Address(addr)],
             stk![TypedValue::new_option(None)],
             Contract(Type::Int, Entrypoint::try_from("foo").unwrap()),
@@ -5286,7 +5325,7 @@ mod interpreter_tests {
         let addr = Address::try_from("KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye").unwrap();
         run_contract_test(
             addr.clone(),
-            Some(&[(Entrypoint::default(), Type::String)]),
+            Some(&[(Entrypoint::default(), (Vec::new(), Type::String))]),
             stk![V::Address(addr)],
             stk![TypedValue::new_option(None)],
             Contract(Type::Int, Entrypoint::default()),
@@ -5298,8 +5337,14 @@ mod interpreter_tests {
         run_contract_test(
             addr.clone(),
             Some(&[
-                (Entrypoint::try_from("bar").unwrap(), Type::Int),
-                (Entrypoint::try_from("foo").unwrap(), Type::String),
+                (
+                    Entrypoint::try_from("bar").unwrap(),
+                    (vec![Direction::Left], Type::Int),
+                ),
+                (
+                    Entrypoint::try_from("foo").unwrap(),
+                    (vec![Direction::Right], Type::String),
+                ),
             ]),
             stk![V::Address(addr)],
             stk![TypedValue::new_option(None)],
@@ -5317,8 +5362,14 @@ mod interpreter_tests {
         run_contract_test(
             addr.clone(),
             Some(&[
-                (Entrypoint::try_from("bar").unwrap(), Type::String),
-                (Entrypoint::try_from("foo").unwrap(), Type::Int),
+                (
+                    Entrypoint::try_from("bar").unwrap(),
+                    (vec![Direction::Left], Type::String),
+                ),
+                (
+                    Entrypoint::try_from("foo").unwrap(),
+                    (vec![Direction::Right], Type::Int),
+                ),
             ]),
             stk![V::Address(addr)],
             stk![TypedValue::new_option(Some(V::Contract(expected_address)))],
@@ -6477,6 +6528,581 @@ mod interpreter_tests {
             start_milligas - ctx.gas.milligas(),
             interpret_cost::CREATE_CONTRACT + interpret_cost::INTERPRET_RET
         );
+    }
+
+    #[test]
+    fn two_layered_balenced_entrypoints() {
+        // This is the example presented in the tezos documentation
+        use crate::parser::test_helpers::parse;
+
+        let code = r#"{parameter (or (or (nat %A) (bool %B)) (or %maybe_C (unit %Z) (string %C))) ;
+        storage unit ;
+        code {
+            CDR ;
+            NIL operation ;
+            PAIR }}"#;
+
+        let cs_mich = parse(code).unwrap();
+        let mut ctx = Ctx::default();
+        let cs = cs_mich.typecheck_script(&mut ctx).unwrap();
+
+        let parsed_entrypoints = cs.entrypoints;
+        let expected_entrypoints = HashMap::from([
+            (
+                Entrypoint::try_from("A").unwrap(),
+                (vec![Direction::Left, Direction::Left], Type::Nat),
+            ),
+            (
+                Entrypoint::try_from("B").unwrap(),
+                (vec![Direction::Left, Direction::Right], Type::Bool),
+            ),
+            (
+                Entrypoint::try_from("C").unwrap(),
+                (vec![Direction::Right, Direction::Right], Type::String),
+            ),
+            (
+                Entrypoint::try_from("Z").unwrap(),
+                (vec![Direction::Right, Direction::Left], Type::Unit),
+            ),
+            (
+                Entrypoint::try_from("maybe_C").unwrap(),
+                (
+                    vec![Direction::Right],
+                    Type::new_or(Type::Unit, Type::String),
+                ),
+            ),
+            (
+                Entrypoint::default(),
+                (
+                    Vec::new(),
+                    Type::new_or(
+                        Type::new_or(Type::Nat, Type::Bool),
+                        Type::new_or(Type::Unit, Type::String),
+                    ),
+                ),
+            ),
+        ]);
+
+        // Check that each entrypoint is parsed correctly
+        for (entrypoint, (path, ty)) in expected_entrypoints {
+            match parsed_entrypoints.get(&entrypoint) {
+                Some((parsed_path, parsed_ty)) => {
+                    assert_eq!(
+                        parsed_path, &path,
+                        "Incorrect path for entrypoint: {:?}",
+                        entrypoint
+                    );
+                    assert_eq!(
+                        parsed_ty, &ty,
+                        "Incorrect type for entrypoint: {:?}",
+                        entrypoint
+                    );
+                }
+                _ => panic!("Entrypoint not parsed: {:?}", entrypoint),
+            }
+        }
+    }
+
+    #[test]
+    fn three_layered_balanced_entrypoints() {
+        use crate::parser::test_helpers::parse;
+
+        let code = r#"{parameter (or (or (or (address %A) (bool %B)) (or (string %C) (key %D))) (or (or (nat %E) (signature %F)) (or (timestamp %G) (unit %H))));
+        storage unit ;
+        code {
+            CDR ;
+            NIL operation ;
+            PAIR }}"#;
+
+        let cs_mich = parse(code).unwrap();
+        let mut ctx = Ctx::default();
+        let cs = cs_mich.typecheck_script(&mut ctx).unwrap();
+
+        let parsed_entrypoints = cs.entrypoints;
+        let expected_entrypoints = HashMap::from([
+            (
+                Entrypoint::try_from("A").unwrap(),
+                (
+                    vec![Direction::Left, Direction::Left, Direction::Left],
+                    Type::Address,
+                ),
+            ),
+            (
+                Entrypoint::try_from("B").unwrap(),
+                (
+                    vec![Direction::Left, Direction::Left, Direction::Right],
+                    Type::Bool,
+                ),
+            ),
+            (
+                Entrypoint::try_from("C").unwrap(),
+                (
+                    vec![Direction::Left, Direction::Right, Direction::Left],
+                    Type::String,
+                ),
+            ),
+            (
+                Entrypoint::try_from("D").unwrap(),
+                (
+                    vec![Direction::Left, Direction::Right, Direction::Right],
+                    Type::Key,
+                ),
+            ),
+            (
+                Entrypoint::try_from("E").unwrap(),
+                (
+                    vec![Direction::Right, Direction::Left, Direction::Left],
+                    Type::Nat,
+                ),
+            ),
+            (
+                Entrypoint::try_from("F").unwrap(),
+                (
+                    vec![Direction::Right, Direction::Left, Direction::Right],
+                    Type::Signature,
+                ),
+            ),
+            (
+                Entrypoint::try_from("G").unwrap(),
+                (
+                    vec![Direction::Right, Direction::Right, Direction::Left],
+                    Type::Timestamp,
+                ),
+            ),
+            (
+                Entrypoint::try_from("H").unwrap(),
+                (
+                    vec![Direction::Right, Direction::Right, Direction::Right],
+                    Type::Unit,
+                ),
+            ),
+            (
+                Entrypoint::default(),
+                (
+                    Vec::new(),
+                    Type::new_or(
+                        Type::new_or(
+                            Type::new_or(Type::Address, Type::Bool),
+                            Type::new_or(Type::String, Type::Key),
+                        ),
+                        Type::new_or(
+                            Type::new_or(Type::Nat, Type::Signature),
+                            Type::new_or(Type::Timestamp, Type::Unit),
+                        ),
+                    ),
+                ),
+            ),
+        ]);
+
+        // Check that each entrypoint is parsed correctly
+        for (entrypoint, (path, ty)) in expected_entrypoints {
+            match parsed_entrypoints.get(&entrypoint) {
+                Some((parsed_path, parsed_ty)) => {
+                    assert_eq!(
+                        parsed_path, &path,
+                        "Incorrect path for entrypoint: {:?}",
+                        entrypoint
+                    );
+                    assert_eq!(
+                        parsed_ty, &ty,
+                        "Incorrect type for entrypoint: {:?}",
+                        entrypoint
+                    );
+                }
+                _ => panic!("Entrypoint not parsed: {:?}", entrypoint),
+            }
+        }
+    }
+
+    #[test]
+    fn three_layered_left_pivoted_entrypoint() {
+        use crate::parser::test_helpers::parse;
+
+        let code = r#"{parameter (or (address %A) (or (bool %B) (or (string %C) (or (key %D) (or (nat %E) (or (signature %F) (or (timestamp %G) (unit %H))))))));
+        storage unit ;
+        code {
+            CDR ;
+            NIL operation ;
+            PAIR }}"#;
+
+        let cs_mich = parse(code).unwrap();
+        let mut ctx = Ctx::default();
+        let cs = cs_mich.typecheck_script(&mut ctx).unwrap();
+
+        let parsed_entrypoints = cs.entrypoints;
+        let expected_entrypoints = HashMap::from([
+            (
+                Entrypoint::try_from("A").unwrap(),
+                (vec![Direction::Left], Type::Address),
+            ),
+            (
+                Entrypoint::try_from("B").unwrap(),
+                (vec![Direction::Right, Direction::Left], Type::Bool),
+            ),
+            (
+                Entrypoint::try_from("C").unwrap(),
+                (
+                    vec![Direction::Right, Direction::Right, Direction::Left],
+                    Type::String,
+                ),
+            ),
+            (
+                Entrypoint::try_from("D").unwrap(),
+                (
+                    vec![
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Left,
+                    ],
+                    Type::Key,
+                ),
+            ),
+            (
+                Entrypoint::try_from("E").unwrap(),
+                (
+                    vec![
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Left,
+                    ],
+                    Type::Nat,
+                ),
+            ),
+            (
+                Entrypoint::try_from("F").unwrap(),
+                (
+                    vec![
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Left,
+                    ],
+                    Type::Signature,
+                ),
+            ),
+            (
+                Entrypoint::try_from("G").unwrap(),
+                (
+                    vec![
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Left,
+                    ],
+                    Type::Timestamp,
+                ),
+            ),
+            (
+                Entrypoint::try_from("H").unwrap(),
+                (
+                    vec![
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                        Direction::Right,
+                    ],
+                    Type::Unit,
+                ),
+            ),
+            (
+                Entrypoint::default(),
+                (
+                    Vec::new(),
+                    Type::new_or(
+                        Type::Address,
+                        Type::new_or(
+                            Type::Bool,
+                            Type::new_or(
+                                Type::String,
+                                Type::new_or(
+                                    Type::Key,
+                                    Type::new_or(
+                                        Type::Nat,
+                                        Type::new_or(
+                                            Type::Signature,
+                                            Type::new_or(Type::Timestamp, Type::Unit),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ]);
+
+        // Check that each entrypoint is parsed correctly
+        for (entrypoint, (path, ty)) in expected_entrypoints {
+            match parsed_entrypoints.get(&entrypoint) {
+                Some((parsed_path, parsed_ty)) => {
+                    assert_eq!(
+                        parsed_path, &path,
+                        "Incorrect path for entrypoint: {:?}",
+                        entrypoint
+                    );
+                    assert_eq!(
+                        parsed_ty, &ty,
+                        "Incorrect type for entrypoint: {:?}",
+                        entrypoint
+                    );
+                }
+                _ => panic!("Entrypoint not parsed: {:?}", entrypoint),
+            }
+        }
+    }
+
+    #[test]
+    fn three_layered_right_pivoted_entrypoint() {
+        use crate::parser::test_helpers::parse;
+
+        let code = r#"{parameter (or (or (or (or (or (or (or (timestamp %G) (unit %H)) (signature %F)) (nat %E)) (key %D)) (string %C)) (bool %B)) (address %A));
+        storage unit ;
+        code {
+            CDR ;
+            NIL operation ;
+            PAIR }}"#;
+
+        let cs_mich = parse(code).unwrap();
+        let mut ctx = Ctx::default();
+        let cs = cs_mich.typecheck_script(&mut ctx).unwrap();
+
+        let parsed_entrypoints = cs.entrypoints;
+        let expected_entrypoints = HashMap::from([
+            (
+                Entrypoint::try_from("A").unwrap(),
+                (vec![Direction::Right], Type::Address),
+            ),
+            (
+                Entrypoint::try_from("B").unwrap(),
+                (vec![Direction::Left, Direction::Right], Type::Bool),
+            ),
+            (
+                Entrypoint::try_from("C").unwrap(),
+                (
+                    vec![Direction::Left, Direction::Left, Direction::Right],
+                    Type::String,
+                ),
+            ),
+            (
+                Entrypoint::try_from("D").unwrap(),
+                (
+                    vec![
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Right,
+                    ],
+                    Type::Key,
+                ),
+            ),
+            (
+                Entrypoint::try_from("E").unwrap(),
+                (
+                    vec![
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Right,
+                    ],
+                    Type::Nat,
+                ),
+            ),
+            (
+                Entrypoint::try_from("F").unwrap(),
+                (
+                    vec![
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Right,
+                    ],
+                    Type::Signature,
+                ),
+            ),
+            (
+                Entrypoint::try_from("G").unwrap(),
+                (
+                    vec![
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                    ],
+                    Type::Timestamp,
+                ),
+            ),
+            (
+                Entrypoint::try_from("H").unwrap(),
+                (
+                    vec![
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Left,
+                        Direction::Right,
+                    ],
+                    Type::Unit,
+                ),
+            ),
+            (
+                Entrypoint::default(),
+                (
+                    Vec::new(),
+                    Type::new_or(
+                        Type::new_or(
+                            Type::new_or(
+                                Type::new_or(
+                                    Type::new_or(
+                                        Type::new_or(
+                                            Type::new_or(Type::Timestamp, Type::Unit),
+                                            Type::Signature,
+                                        ),
+                                        Type::Nat,
+                                    ),
+                                    Type::Key,
+                                ),
+                                Type::String,
+                            ),
+                            Type::Bool,
+                        ),
+                        Type::Address,
+                    ),
+                ),
+            ),
+        ]);
+
+        // Check that each entrypoint is parsed correctly
+        for (entrypoint, (path, ty)) in expected_entrypoints {
+            match parsed_entrypoints.get(&entrypoint) {
+                Some((parsed_path, parsed_ty)) => {
+                    assert_eq!(
+                        parsed_path, &path,
+                        "Incorrect path for entrypoint: {:?}",
+                        entrypoint
+                    );
+                    assert_eq!(
+                        parsed_ty, &ty,
+                        "Incorrect type for entrypoint: {:?}",
+                        entrypoint
+                    );
+                }
+                _ => panic!("Entrypoint not parsed: {:?}", entrypoint),
+            }
+        }
+    }
+
+    #[test]
+    fn explicit_default_entrypoint() {
+        use crate::parser::test_helpers::parse;
+
+        let code = r#"{parameter (or (or (or (address %A) (bool %B)) (or (string %C) (key %D))) (or (or (nat %default) (signature %F)) (or (timestamp %G) (unit %H))));
+        storage unit ;
+        code {
+            CDR ;
+            NIL operation ;
+            PAIR }}"#;
+
+        let cs_mich = parse(code).unwrap();
+        let mut ctx = Ctx::default();
+        let cs = cs_mich.typecheck_script(&mut ctx).unwrap();
+
+        let parsed_entrypoints = cs.entrypoints;
+        let expected_entrypoints = HashMap::from([
+            (
+                Entrypoint::try_from("A").unwrap(),
+                (
+                    vec![Direction::Left, Direction::Left, Direction::Left],
+                    Type::Address,
+                ),
+            ),
+            (
+                Entrypoint::try_from("B").unwrap(),
+                (
+                    vec![Direction::Left, Direction::Left, Direction::Right],
+                    Type::Bool,
+                ),
+            ),
+            (
+                Entrypoint::try_from("C").unwrap(),
+                (
+                    vec![Direction::Left, Direction::Right, Direction::Left],
+                    Type::String,
+                ),
+            ),
+            (
+                Entrypoint::try_from("D").unwrap(),
+                (
+                    vec![Direction::Left, Direction::Right, Direction::Right],
+                    Type::Key,
+                ),
+            ),
+            (
+                Entrypoint::try_from("default").unwrap(),
+                (
+                    vec![Direction::Right, Direction::Left, Direction::Left],
+                    Type::Nat,
+                ),
+            ),
+            (
+                Entrypoint::try_from("F").unwrap(),
+                (
+                    vec![Direction::Right, Direction::Left, Direction::Right],
+                    Type::Signature,
+                ),
+            ),
+            (
+                Entrypoint::try_from("G").unwrap(),
+                (
+                    vec![Direction::Right, Direction::Right, Direction::Left],
+                    Type::Timestamp,
+                ),
+            ),
+            (
+                Entrypoint::try_from("H").unwrap(),
+                (
+                    vec![Direction::Right, Direction::Right, Direction::Right],
+                    Type::Unit,
+                ),
+            ),
+        ]);
+
+        // Check that each entrypoint is parsed correctly
+        for (entrypoint, (path, ty)) in expected_entrypoints {
+            match parsed_entrypoints.get(&entrypoint) {
+                Some((parsed_path, parsed_ty)) => {
+                    assert_eq!(
+                        parsed_path, &path,
+                        "Incorrect path for entrypoint: {:?}",
+                        entrypoint
+                    );
+                    assert_eq!(
+                        parsed_ty, &ty,
+                        "Incorrect type for entrypoint: {:?}",
+                        entrypoint
+                    );
+                }
+                _ => panic!("Entrypoint not parsed: {:?}", entrypoint),
+            }
+        }
     }
 
     #[test]

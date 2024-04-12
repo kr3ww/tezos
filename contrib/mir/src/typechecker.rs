@@ -8,6 +8,7 @@
 //! Michelson typechecker definitions. Most functions defined as associated
 //! functions on [Micheline], see there for more.
 
+use crate::ast::michelson_address::entrypoint::Direction;
 use crate::ast::michelson_address::entrypoint::{check_ep_name_len, Entrypoints};
 use chrono::prelude::DateTime;
 use num_bigint::{BigInt, BigUint, TryFromBigIntError};
@@ -355,18 +356,20 @@ impl<'a> Micheline<'a> {
             code,
             parameter,
             storage,
+            entrypoints,
         })
     }
 }
 
 pub(crate) fn parse_ty(ctx: &mut Ctx, ty: &Micheline) -> Result<Type, TcError> {
-    parse_ty_with_entrypoints(ctx, ty, None)
+    parse_ty_with_entrypoints(ctx, ty, None, Vec::new())
 }
 
 fn parse_ty_with_entrypoints(
     ctx: &mut Ctx,
     ty: &Micheline,
     mut entrypoints: Option<&mut Entrypoints>,
+    path: Vec<Direction>,
 ) -> Result<Type, TcError> {
     use Micheline::*;
     use Prim::*;
@@ -431,8 +434,16 @@ fn parse_ty_with_entrypoints(
         App(pair, ..) => unexpected()?,
 
         App(or, [l, r], _) => Type::new_or(
-            parse_ty_with_entrypoints(ctx, l, entrypoints.as_deref_mut())?,
-            parse_ty_with_entrypoints(ctx, r, entrypoints.as_deref_mut())?,
+            parse_ty_with_entrypoints(ctx, l, entrypoints.as_deref_mut(), {
+                let mut new_path = path.clone();
+                new_path.push(Direction::Left);
+                new_path
+            })?,
+            parse_ty_with_entrypoints(ctx, r, entrypoints.as_deref_mut(), {
+                let mut new_path = path.clone();
+                new_path.push(Direction::Right);
+                new_path
+            })?,
         ),
 
         App(or, ..) => unexpected()?,
@@ -510,6 +521,7 @@ fn parse_ty_with_entrypoints(
 
         App(prim @ micheline_unsupported_types!(), ..) => Err(TcError::TodoType(*prim))?,
     };
+
     if let Option::Some(eps) = entrypoints {
         // we just ensured it's an application of some type primitive
         irrefutable_match!(ty; App, _prim, _args, anns);
@@ -523,7 +535,9 @@ fn parse_ty_with_entrypoints(
                     Entry::Occupied(e) => {
                         return Err(TcError::DuplicateEntrypoint(e.key().clone()))
                     }
-                    Entry::Vacant(e) => e.insert(parsed_ty.clone()),
+                    Entry::Vacant(e) => {
+                        e.insert((path, parsed_ty.clone()));
+                    }
                 };
             }
         }
@@ -536,10 +550,12 @@ fn parse_parameter_ty_with_entrypoints(
     parameter_ty: &Micheline,
 ) -> Result<(Entrypoints, Type), TcError> {
     let mut entrypoints = Entrypoints::new();
-    let parameter = parse_ty_with_entrypoints(ctx, parameter_ty, Some(&mut entrypoints))?;
+    let parameter =
+        parse_ty_with_entrypoints(ctx, parameter_ty, Some(&mut entrypoints), Vec::new())?;
     entrypoints
         .entry(Entrypoint::default())
-        .or_insert_with(|| parameter.clone());
+        .or_insert_with(|| (Vec::new(), parameter.clone()));
+    // or forcibly capture the backtrace regardless of environment variable configuration
     Ok((entrypoints, parameter))
 }
 
@@ -1739,6 +1755,7 @@ pub(crate) fn typecheck_instruction<'a>(
                     .ok_or(TcError::SelfForbidden)?
                     .get(&entrypoint)
                     .ok_or_else(|| TcError::NoSuchEntrypoint(entrypoint.clone()))?
+                    .1
                     .clone(),
             ));
             I::ISelf(entrypoint)
@@ -2161,13 +2178,15 @@ pub(crate) fn typecheck_contract_address(
 
             // Do we have the entrypoint for the call in the entrypoints parsed
             // from the destination contract parameter?
-            let contract_entrypoint_type = contract_entrypoints
+            let contract_entrypoint_pair = contract_entrypoints
                 .get(&entrypoint)
                 .ok_or(TcError::NoSuchEntrypoint(entrypoint.clone()))?;
 
+            let contract_entrypoint_type = &contract_entrypoint_pair.1;
+
             // if the entrypoint is present, check that it is of the required
             // type.
-            ensure_ty_eq(&mut ctx.gas, typ, contract_entrypoint_type)?;
+            ensure_ty_eq(&mut ctx.gas, typ, &contract_entrypoint_type)?;
 
             Ok(Address {
                 entrypoint,
@@ -2666,6 +2685,7 @@ mod typecheck_tests {
     use crate::gas::Gas;
     use crate::parser::test_helpers::*;
     use crate::typechecker::*;
+    use std::collections::HashMap;
     use Instruction::*;
     use Option::None;
 
@@ -6014,7 +6034,11 @@ mod typecheck_tests {
             Ok(ContractScript {
                 parameter: Type::new_contract(Type::Unit),
                 storage: Type::Unit,
-                code: Seq(vec![Drop(None), Unit, Failwith(Type::Unit)])
+                code: Seq(vec![Drop(None), Unit, Failwith(Type::Unit)]),
+                entrypoints: HashMap::from([(
+                    Entrypoint::default(),
+                    (Vec::new(), Type::new_contract(Type::Unit))
+                )]),
             })
         );
     }
@@ -6367,7 +6391,7 @@ mod typecheck_tests {
             super::typecheck_instruction(
                 &parse("SELF").unwrap(),
                 &mut Ctx::default(),
-                Some(&[(Entrypoint::default(), Type::Nat)].into()),
+                Some(&[(Entrypoint::default(), (Vec::new(), Type::Nat))].into()),
                 stk
             ),
             Ok(Instruction::ISelf(Entrypoint::default()))
@@ -6384,8 +6408,11 @@ mod typecheck_tests {
                 &mut Ctx::default(),
                 Some(
                     &[
-                        (Entrypoint::default(), Type::Nat),
-                        (Entrypoint::try_from("foo").unwrap(), Type::ChainId)
+                        (Entrypoint::default(), (Vec::new(), Type::Nat)),
+                        (
+                            Entrypoint::try_from("foo").unwrap(),
+                            (Vec::new(), Type::ChainId)
+                        )
                     ]
                     .into()
                 ),
@@ -6403,7 +6430,7 @@ mod typecheck_tests {
             super::typecheck_instruction(
                 &parse("SELF %bar").unwrap(),
                 &mut Ctx::default(),
-                Some(&[(Entrypoint::default(), Type::Nat)].into()),
+                Some(&[(Entrypoint::default(), (Vec::new(), Type::Nat))].into()),
                 stk
             ),
             Err(TcError::NoSuchEntrypoint("bar".try_into().unwrap()))
@@ -6417,7 +6444,7 @@ mod typecheck_tests {
             super::typecheck_instruction(
                 &parse("SELF %bar %baz").unwrap(),
                 &mut Ctx::default(),
-                Some(&[(Entrypoint::default(), Type::Nat)].into()),
+                Some(&[(Entrypoint::default(), (Vec::new(), Type::Nat))].into()),
                 stk
             ),
             Err(AnnotationError::TooManyFieldAnns("baz".into()).into())
@@ -6443,7 +6470,14 @@ mod typecheck_tests {
                     ISelf("foo".try_into().unwrap()),
                     Unit,
                     Failwith(Type::Unit)
-                ])
+                ]),
+                entrypoints: HashMap::from([
+                    (Entrypoint::default(), (vec![Direction::Right], Type::Unit)),
+                    (
+                        Entrypoint::try_from("foo").unwrap(),
+                        (vec![Direction::Left], Type::Int)
+                    )
+                ]),
             })
         );
     }
@@ -6473,7 +6507,7 @@ mod typecheck_tests {
         let mut ctx = Ctx::default();
         assert_eq!(
             parse_contract_script(concat!(
-                "parameter (or (int %qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq) (unit %default));",
+                "parameter (or (int %qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq) (unit %default));",
                 "storage unit;",
                 "code { DROP; SELF; UNIT; FAILWITH };",
             ))
@@ -6487,7 +6521,14 @@ mod typecheck_tests {
                     ISelf("default".try_into().unwrap()),
                     Unit,
                     Failwith(Type::Unit)
-                ])
+                ]),
+                entrypoints: HashMap::from([
+                    (Entrypoint::default(), (vec![Direction::Right], Type::Unit)),
+                    (
+                        Entrypoint::try_from("qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq").unwrap(),
+                        (vec![Direction::Left], Type::Int)
+                    )
+                ]),
             })
         );
     }
