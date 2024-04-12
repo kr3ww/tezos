@@ -2,6 +2,15 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! Decryption share - partially decrypted ciphertext.
+//!
+//! T decryption shares are enough to decrypt the ciphertext, where T is the threshold.
+//! Similarly to ciphertext, two forms are provided: partially and fully deserialized.
+//!
+//! The reason for this redundance is that decompressing EC points is costly (mostly because
+//! of the subgroup checks) and often we can return earlier skipping processing some items,
+//! which can lead to unnecessary computations. It is especially important for the kernel.
+
 use blstrs::{Bls12, G1Affine, G1Projective, Gt, Scalar};
 use pairing_lib::{group::Group, MillerLoopResult, MultiMillerLoop};
 use rlp::{Decodable, DecoderError, Encodable};
@@ -14,15 +23,21 @@ use crate::{
     key_shares::{PublicKeyShare, SecretKeyShare},
 };
 
+/// A tuple containing authority ID (as per DKG/SSS) and fully deserialized decryption share (in G1).
+/// Ready for combining.
 pub type DSH = (u8, G1Affine);
 
+/// Partially deserialized decryption share
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecryptionShare {
+    /// Key holder ID as per DKG/SSS instantiation
     authority: u8,
+    /// Decryption share in G1 (compressed, serialized)
     share: G1Compressed,
 }
 
 impl DecryptionShare {
+    /// Partially decrypt given ciphertext with a given secret key share
     pub fn create(ciphertext: &UHW, secret_key_share: &SecretKeyShare) -> Self {
         let (u_nonce, _, _) = ciphertext;
         let share = u_nonce.mul(secret_key_share.as_ref()).to_compressed();
@@ -32,12 +47,15 @@ impl DecryptionShare {
         }
     }
 
+    /// Try to deserialize decryption share without doing subgroup check (can be unsafe)
     pub fn decode_unchecked(&self) -> Option<DSH> {
         G1Affine::from_compressed_unchecked(&self.share)
             .map(|g1| (self.authority, g1))
             .into()
     }
 
+    /// Verify decryption share given a respective ciphertext and public key share,
+    /// output fully deserialized  form, ready to be combined.
     pub fn verify_decode(
         &self,
         ciphertext: &UHW,
@@ -65,14 +83,21 @@ impl DecryptionShare {
         Ok((self.authority, dsh))
     }
 
+    /// Verify multiple decryption shares at once and output fully deserialized form.
+    /// NOTE that if verification fails it's not possible to tell which decryption share is invalid in particular.
     pub fn batch_verify_decode(
         shares: &[DecryptionShare],
         ciphertexts: &[UHW],
         public_key_share: &PublicKeyShare,
     ) -> Result<Vec<DSH>, ThresholdEncryptionError> {
+        // See https://hackmd.io/@m-kus/rJXTo9_pT#Verify-share
+        // Also https://github.com/anoma/ferveo/blob/1022ab2c7ccc689abcc05e5a08df6fb0c2a3fc65/tpke/src/decryption.rs#L24
         todo!()
     }
 
+    /// Combine multiple decryption shares to obtain the shared ElGamal key.
+    /// NOTE that this method does not check that there is enough shares or authorities IDs
+    /// are in range.
     pub fn combine(shares: &[DSH]) -> Result<G1Affine, ThresholdEncryptionError> {
         // Authorities are indexed from 0, but their shares were obtained by evaluating
         // the polynomial in points j > 0, so we need to add one to all indices.
@@ -108,7 +133,7 @@ impl Decodable for DecryptionShare {
                 .next()
                 .ok_or(DecoderError::RlpIncorrectListLen)?
                 .as_val()?,
-            share: rlp_decode_array(&mut it)?,
+            share: rlp_decode_array(it.next().as_ref())?,
         })
     }
 }
@@ -121,10 +146,10 @@ mod tests {
     use ff::Field;
     use pairing_lib::group::prime::PrimeCurveAffine;
     use rand::rngs::OsRng;
+    use rlp::Encodable;
 
     use crate::{
-        decryption_share::{DecryptionShare, DSH},
-        key_shares::sss::{keygen, KeygenResult},
+        ciphertext::Ciphertext, decryption_share::{DecryptionShare, DSH}, key_shares::{sss::{keygen, KeygenResult}, SecretKeyShare}
     };
 
     #[test]
@@ -154,5 +179,31 @@ mod tests {
 
         let res = DecryptionShare::combine(&shares).unwrap();
         assert_eq!(res, y);
+    }
+
+    #[test]
+    fn test_verify_decryption_share() {
+        let secret_key_share = SecretKeyShare::random(0, &mut OsRng);
+        let public_key_share = secret_key_share.public_key_share();
+
+        let secret_key = Scalar::from(42u64);
+        let mpk: G1Affine = G1Affine::generator().mul(&secret_key).into();
+
+        let data = [1u8; 32];
+        let ciphertext = Ciphertext::encrypt_data(&data, &mpk, &mut OsRng);
+
+        let dsh = DecryptionShare::create(&ciphertext, &secret_key_share);
+        let _ = dsh.verify_decode(&ciphertext, &public_key_share).unwrap();
+    }
+
+    #[test]
+    fn test_decryption_share_codec() {
+        let dsh = DecryptionShare {
+            authority: 1u8,
+            share: [2u8; 48],
+        };
+        let encoded = dsh.rlp_bytes().to_vec();
+        let decoded: DecryptionShare = rlp::decode(&encoded).unwrap();
+        assert_eq!(decoded, dsh);
     }
 }

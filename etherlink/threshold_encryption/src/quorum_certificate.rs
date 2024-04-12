@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Attestation committee and quorum certicate.
+//! Attestation committee and quorum certificate.
 //!
 //! Both structures implement RLP codec to be usable in the Etherlink kernel.
 
@@ -33,11 +33,12 @@ use crate::{
 /// Any changes to the committee can be done with the kernel upgrade through the
 /// L1 governance vote. That is, bakers select committee members, attestation quorum, and
 /// make sure the kernel upgrade reflecting that changes is applied.
-#[derive(Debug, Serialize, Deserialize, RlpEncodable, RlpDecodable)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, RlpEncodable, RlpDecodable)]
 pub struct Committee {
     /// Minimum number of valid attestations to consider a particular blueprint valid
     pub quorum: u8,
     /// List of EVM addresses of active keyholders (authorities)
+    /// NOTE that index DOES matter in this case and it must be as per DKG/SSS instantiation
     pub authorities: Vec<H160>,
 }
 
@@ -46,7 +47,7 @@ pub struct Committee {
 ///     - hash of content (list of transactions)
 ///     - hash of the previous payload
 /// Having these parts separated helps to diagnose the issue in case QC is invalid.
-#[derive(Debug, RlpEncodable, RlpDecodable)]
+#[derive(Debug, PartialEq, Eq, RlpEncodable, RlpDecodable)]
 pub struct QuorumCertificate {
     /// List of signatures of payload hash
     pub attestations: Vec<Signature>,
@@ -90,7 +91,7 @@ impl QuorumCertificate {
 
     /// Calculate payload hash
     pub fn payload_hash(&self) -> H256 {
-        multi_keccak_256([&self.content_hash, &self.prev_payload_hash].iter()).into()
+        multi_keccak_256([&self.content_hash, &self.prev_payload_hash]).into()
     }
 
     /// Genesis QC
@@ -105,8 +106,9 @@ impl QuorumCertificate {
 
 #[cfg(test)]
 mod tests {
-    use primitive_types::H256;
+    use primitive_types::{H160, H256};
     use rand::rngs::OsRng;
+    use rlp::Encodable;
 
     use crate::{
         helpers::{multi_keccak_256, public_key_to_h160},
@@ -126,7 +128,7 @@ mod tests {
         };
 
         let genesis_qc = QuorumCertificate::genesis();
-        let content_hash: H256 = multi_keccak_256([&[0u8], &[1u8], &[2u8]].iter()).into();
+        let content_hash: H256 = multi_keccak_256([&[0u8], &[1u8], &[2u8]]).into();
         let payload_hash = multi_keccak_256([&content_hash, &genesis_qc.prev_payload_hash].iter());
         let signature = Signature::create(&payload_hash, &secret_key);
         let qc = QuorumCertificate {
@@ -136,5 +138,28 @@ mod tests {
         };
 
         assert!(qc.verify(&committee).is_ok());
+    }
+
+    #[test]
+    fn test_qc_codec() {
+        let qc = QuorumCertificate {
+            attestations: vec![Signature([1u8; 65])],
+            content_hash: H256::zero(),
+            prev_payload_hash: H256::zero(),
+        };
+        let encoded = qc.rlp_bytes().to_vec();
+        let decoded: QuorumCertificate = rlp::decode(&encoded).unwrap();
+        assert_eq!(decoded, qc);
+    }
+
+    #[test]
+    fn test_committee_codec() {
+        let committee = Committee {
+            authorities: vec![H160::zero()],
+            quorum: 1,
+        };
+        let encoded = committee.rlp_bytes().to_vec();
+        let decoded: Committee = rlp::decode(&encoded).unwrap();
+        assert_eq!(decoded, committee);
     }
 }

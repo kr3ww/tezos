@@ -5,7 +5,10 @@ It is aimed to be used by Etherlink kernel, DSN node (sidecar), and other toolin
 
 ## Summary
 
-
+BZTE adapted for arbirary sized payloads (transactions) and protected from replay attacks.
+Compatible with DKG producing public keys in G1 of BLS12-381.
+Suitable for small committee size.
+Contains several optimizations for minimizing spam attack surface.
 
 ## About
 

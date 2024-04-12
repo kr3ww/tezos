@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Crypto and encoding helpers.
+//! Crypto and RLP encoding helpers.
 
 use blstrs::{G1Affine, G2Affine, G2Projective, Scalar};
 use chacha20::{
@@ -11,7 +11,7 @@ use chacha20::{
 };
 use ff::Field;
 use primitive_types::H160;
-use rlp::{DecoderError, RlpIterator};
+use rlp::DecoderError;
 use sha3::{Digest, Keccak256};
 
 use crate::error::ThresholdEncryptionError;
@@ -61,13 +61,13 @@ pub fn keccak_256(data: &[u8]) -> Bytes32 {
 }
 
 /// Calculate Keccak256 hash digest for multiple values
-pub fn multi_keccak_256<I>(items: I) -> Bytes32
+pub fn multi_keccak_256<I, T>(items: I) -> Bytes32
 where
-    I: Iterator,
-    I::Item: AsRef<[u8]>,
+    I: AsRef<[T]>,
+    T: AsRef<[u8]>,
 {
     let mut hasher = Keccak256::new();
-    for item in items {
+    for item in items.as_ref() {
         hasher.update(item);
     }
     hasher.finalize().into()
@@ -99,22 +99,18 @@ pub fn public_key_to_h160(public_key: &libsecp256k1::PublicKey) -> H160 {
     H160(value)
 }
 
-pub fn rlp_decode_vec<'a, 'v>(decoder: &mut RlpIterator<'a, 'v>) -> Result<Vec<u8>, DecoderError> {
+pub fn rlp_decode_vec(decoder: Option<&rlp::Rlp>) -> Result<Vec<u8>, DecoderError> {
     let res = decoder
-        .next()
         .ok_or(DecoderError::RlpIncorrectListLen)?
         .data()?
         .to_vec();
     Ok(res)
 }
 
-pub fn rlp_decode_array<'a, 'v, const N: usize>(
-    decoder: &mut RlpIterator<'a, 'v>,
+pub fn rlp_decode_array<const N: usize>(
+    decoder: Option<&rlp::Rlp>,
 ) -> Result<[u8; N], DecoderError> {
-    let raw_bytes_iter = decoder
-        .next()
-        .ok_or(DecoderError::RlpIncorrectListLen)?
-        .data()?;
+    let raw_bytes_iter = decoder.ok_or(DecoderError::RlpIncorrectListLen)?.data()?;
 
     if raw_bytes_iter.len() != N {
         return Err(DecoderError::RlpIncorrectListLen);

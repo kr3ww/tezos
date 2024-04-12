@@ -3,6 +3,11 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! Individual key pairs of the TE committee used for decryption / verification.
+//!
+//! Expected to be obtained as a result of a DKG (distributed key generation) ceremony.
+//! For testing purposes a centralized SSS (Secret Shamir Sharing) instance is used.
+
 use std::ops::Mul;
 
 use blstrs::{G1Affine, Scalar};
@@ -11,16 +16,23 @@ use pairing_lib::group::prime::PrimeCurveAffine;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
+/// Public key share, used for authentication
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PublicKeyShare {
+    /// Key holder ID as per DKG/SSS instantiation
     pub authority: u8,
+    /// Public keys in G1 (minpk)
     pub share: G1Affine,
+    /// Public key inverted, used for faster pairing checks
     share_inv: G1Affine,
 }
 
+/// Secret key share, used for partial decryption
 #[derive(Serialize, Deserialize)]
 pub struct SecretKeyShare {
+    /// Key holder ID as per DKG/SSS instantiation
     pub authority: u8,
+    /// Secret keys are scalars
     share: Scalar,
 }
 
@@ -46,6 +58,11 @@ impl SecretKeyShare {
     pub fn public_key_share(&self) -> PublicKeyShare {
         PublicKeyShare::new(self.authority, G1Affine::generator().mul(self.share).into())
     }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn random<R: rand::RngCore>(authority: u8, rng: &mut R) -> Self {
+        Self::new(authority, Scalar::random(rng))
+    }
 }
 
 impl Zeroize for SecretKeyShare {
@@ -66,7 +83,7 @@ impl AsRef<Scalar> for SecretKeyShare {
     }
 }
 
-/// Secret Shamir Sharing
+/// Secret Shamir Sharing (for testing purposes only)
 #[cfg(any(test, feature = "testing"))]
 pub mod sss {
     use blstrs::{G1Affine, Scalar};

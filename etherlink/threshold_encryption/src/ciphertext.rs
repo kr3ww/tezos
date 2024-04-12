@@ -2,6 +2,16 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! Cipertext aka bundled encrypted transaction payload.
+//!
+//! Comes in two forms:
+//!     - Partially deserialized extended BZTE ciphertext (adapted for bundled transactions)
+//!     - Fully deserialized BZTE ciphertext
+//!
+//! The reason for this redundance is that decompressing EC points is costly (mostly because
+//! of the subgroup checks) and often we can return earlier skipping processing some items,
+//! which can lead to unnecessary computations. It is especially important for the kernel.
+
 use std::ops::Mul;
 
 use blstrs::{Bls12, G1Affine, G2Affine, Gt, Scalar};
@@ -21,36 +31,49 @@ use crate::{
     },
 };
 
+/// BZTE ciphertext, where V (ElGamal encrypted bytes) replaced with hash(U,V,AAD).
+/// Used to produce and verify decryption shares.
 pub type UHW = (G1Affine, G2Affine, G2Affine);
 
+/// Extended BZTE ciphertext adapted for arbitrary sized payload
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ciphertext {
+    /// Payload transaction encrypted with symmetric (ChaCha) cipher
     pub encrypted_tx: Vec<u8>,
+    /// Hash of the unencrypted transaction
     pub tx_hash: Bytes32,
+    /// Symmetric (ChaCha) key encrypted with TE master key, aka "V"
     pub encrypted_key: Bytes32,
+    // Hash of the unencrypted symmetric key
     pub key_hash: Bytes32,
+    /// BZTE nonce, aka "U"
     pub u_nonce: G1Compressed,
+    /// BZTE authentication tag binding U, V, and AAD (in our case tx_hash), aka "W"
     pub w_sig: G2Compressed,
 }
 
 impl Ciphertext {
-    pub fn encrypt(tx: &[u8], mpk: &G1Affine) -> Result<Ciphertext, ThresholdEncryptionError> {
-        Self::encrypt_with_rng(&mut OsRng, tx, mpk)
+    /// Encrypt the transaction bytes with the TE master key, using system RNG
+    pub fn encrypt(
+        tx_bytes: &[u8],
+        mpk: &G1Affine,
+    ) -> Result<Ciphertext, ThresholdEncryptionError> {
+        Self::encrypt_with_rng(tx_bytes, mpk, &mut OsRng)
     }
 
-    /// Encrypt the transaction.
+    /// Encrypt the transaction with the TE master key, using specific RNG
     pub fn encrypt_with_rng<R: RngCore>(
-        rng: &mut R,
-        tx: &[u8],
+        tx_bytes: &[u8],
         mpk: &G1Affine,
+        rng: &mut R,
     ) -> Result<Ciphertext, ThresholdEncryptionError> {
         // Encrypt transaction with the session symmetric key (ChaCha)
         let mut key = [0u8; 32];
         rng.fill_bytes(&mut key);
         let key_hash = keccak_256(&key.as_slice());
-        let encrypted_tx = chacha20_apply(tx, &key)
+        let encrypted_tx = chacha20_apply(tx_bytes, &key)
             .map_err(|_| ThresholdEncryptionError::TransactionEncryptionFailed)?;
-        let tx_hash = keccak_256(tx);
+        let tx_hash = keccak_256(tx_bytes);
 
         // Encrypt the key (El Gamal)
         let r = Scalar::random(rng);
@@ -73,17 +96,17 @@ impl Ciphertext {
         })
     }
 
-    /// Decrypt transaction using symmetric (ChaCha) key.
+    /// Decrypt transaction bytes using symmetric (ChaCha) key.
     ///
     /// Will fail if the result does not match the tx hash specified in the ciphertext.
-    pub fn decrypt_tx(&self, key: &Bytes32) -> Result<Vec<u8>, ThresholdEncryptionError> {
-        let tx = chacha20_apply(&self.encrypted_tx, key)
+    pub fn decrypt_tx_bytes(&self, key: &Bytes32) -> Result<Vec<u8>, ThresholdEncryptionError> {
+        let tx_bytes = chacha20_apply(&self.encrypted_tx, key)
             .map_err(|_| ThresholdEncryptionError::TransactionEncryptionFailed)?;
-        let tx_hash = keccak_256(&tx);
+        let tx_hash = keccak_256(&tx_bytes);
         if tx_hash != self.tx_hash {
             return Err(ThresholdEncryptionError::TransactionHashMismatch);
         }
-        Ok(tx)
+        Ok(tx_bytes)
     }
 
     /// Decrypt symmetric (ChaCha) key using the result of combination of decryption shares.
@@ -107,9 +130,10 @@ impl Ciphertext {
     /// Will fail if either symmetric (ChaCha) key or resulting transaction do not match
     /// the expected values specified in the ciphertext.
     pub fn decrypt(&self, y_shared_key: &G1Affine) -> Result<Vec<u8>, ThresholdEncryptionError> {
-        self.decrypt_tx(&self.decrypt_key(y_shared_key)?)
+        self.decrypt_tx_bytes(&self.decrypt_key(y_shared_key)?)
     }
 
+    /// Verify cipertext (check W auth tag) and output fully deserialized form
     pub fn verify_decode(&self) -> Result<UHW, ThresholdEncryptionError> {
         let u: G1Affine = match G1Affine::from_compressed(&self.u_nonce).into() {
             Some(g1) => g1,
@@ -141,14 +165,36 @@ impl Ciphertext {
         Ok((u, h, w))
     }
 
+    /// Verify multiple ciphertexts at once and output fully deserialized form.
+    /// NOTE that if verification fails it's not possible to tell which ciphertext is invalid in particular.
     pub fn batch_verify_decode(
         ciphertexts: &[Ciphertext],
     ) -> Result<Vec<UHW>, ThresholdEncryptionError> {
+        // See https://hackmd.io/@m-kus/rJXTo9_pT#Verify-ciphertext
         todo!()
     }
 
-    pub fn hash(&self) -> Bytes32 {
-        keccak_256(&self.rlp_bytes())
+    #[cfg(test)]
+    pub fn dummy() -> Self {
+        Self {
+            encrypted_tx: vec![],
+            tx_hash: [0u8; 32],
+            encrypted_key: [0u8; 32],
+            key_hash: [0u8; 32],
+            u_nonce: [0u8; 48],
+            w_sig: [0u8; 96],
+        }
+    }
+
+    #[cfg(test)]
+    pub fn encrypt_data<R: RngCore>(data: &Bytes32, mpk: &G1Affine, rng: &mut R) -> UHW {
+        let r = Scalar::random(rng);
+        let u: G1Affine = G1Affine::generator().mul(r).into();
+        let y = mpk.mul(r);
+        let v = elgamal_apply(&data, &y.into());
+        let h = hash_to_g2(&[&u.to_compressed(), &v]);
+        let w: G2Affine = h.mul(r).into();
+        (u, h, w)
     }
 }
 
@@ -168,22 +214,75 @@ impl Decodable for Ciphertext {
     fn decode(rlp: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
         let mut it = rlp.iter();
         Ok(Ciphertext {
-            encrypted_tx: rlp_decode_vec(&mut it)?,
-            tx_hash: rlp_decode_array(&mut it)?,
-            encrypted_key: rlp_decode_array(&mut it)?,
-            key_hash: rlp_decode_array(&mut it)?,
-            u_nonce: rlp_decode_array(&mut it)?,
-            w_sig: rlp_decode_array(&mut it)?,
+            encrypted_tx: rlp_decode_vec(it.next().as_ref())?,
+            tx_hash: rlp_decode_array(it.next().as_ref())?,
+            encrypted_key: rlp_decode_array(it.next().as_ref())?,
+            key_hash: rlp_decode_array(it.next().as_ref())?,
+            u_nonce: rlp_decode_array(it.next().as_ref())?,
+            w_sig: rlp_decode_array(it.next().as_ref())?,
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Mul;
+
+    use blstrs::{G1Affine, Scalar};
+    use pairing_lib::group::prime::PrimeCurveAffine;
+
+    use crate::helpers::{chacha20_apply, elgamal_apply, keccak_256};
+
     use super::Ciphertext;
 
     #[test]
-    fn test_ciphertext_rlp_codec() {
+    fn test_decrypt_tx() {
+        let key = [2u8; 32];
+        let tx_bytes = [1u8; 128];
+        let ct = Ciphertext {
+            encrypted_tx: chacha20_apply(&tx_bytes, &key).unwrap(),
+            tx_hash: keccak_256(&tx_bytes),
+            ..Ciphertext::dummy()
+        };
+        let res = ct.decrypt_tx_bytes(&key).unwrap();
+        assert_eq!(tx_bytes.to_vec(), res);
+    }
+
+    #[test]
+    fn test_decrypt_key() {
+        let key = [1u8; 32];
+        let y = G1Affine::generator().mul(Scalar::from(42u64)).into();
+        let ct = Ciphertext {
+            encrypted_key: elgamal_apply(&key, &y),
+            key_hash: keccak_256(&key),
+            ..Ciphertext::dummy()
+        };
+        let res = ct.decrypt_key(&y).unwrap();
+        assert_eq!(key, res);
+    }
+
+    #[test]
+    fn test_verify_decode() {
+        let secret_key = Scalar::from(42u64);
+        let mpk = G1Affine::generator().mul(&secret_key).into();
+        let ct = Ciphertext::encrypt(&[0u8], &mpk).unwrap();
+        let _ = ct.verify_decode().unwrap();
+    }
+
+    #[test]
+    fn test_full_decrypt() {
+        let secret_key = Scalar::from(42u64);
+        let mpk = G1Affine::generator().mul(&secret_key).into();
+        let tx_bytes = [1u8; 128];
+        let ct = Ciphertext::encrypt(&tx_bytes, &mpk).unwrap();
+        let (u, _, _) = ct.verify_decode().unwrap();
+        let y = u.mul(secret_key).into();
+        let res = ct.decrypt(&y).unwrap();
+        assert_eq!(res, tx_bytes.to_vec());
+    }
+
+    #[test]
+    fn test_ciphertext_codec() {
         let ciphertext = Ciphertext {
             encrypted_tx: vec![0u8; 128],
             tx_hash: [1u8; 32],

@@ -15,7 +15,7 @@ use crate::helpers::{rlp_decode_array, Bytes32};
 pub const SIGNATURE_SIZE: usize = 1 + libsecp256k1::util::SIGNATURE_SIZE;
 
 /// Serialized signature in the compact form with a recovery byte: [ V | R | S ]
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signature(pub [u8; SIGNATURE_SIZE]);
 
 impl Signature {
@@ -39,6 +39,11 @@ impl Signature {
         let signature = libsecp256k1::Signature::parse_standard_slice(&self.0[1..])?;
         libsecp256k1::recover(&message, &signature, &recovery_id)
     }
+
+    /// Create zero (invalid) signature
+    pub fn zero() -> Self {
+        Self([0u8; SIGNATURE_SIZE])
+    }
 }
 
 impl rlp::Encodable for Signature {
@@ -49,13 +54,14 @@ impl rlp::Encodable for Signature {
 
 impl rlp::Decodable for Signature {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
-        rlp_decode_array(&mut decoder.iter()).map(Signature)
+        rlp_decode_array(Some(decoder)).map(Signature)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use rand::rngs::OsRng;
+    use rlp::Encodable;
 
     use super::Signature;
 
@@ -67,5 +73,13 @@ mod tests {
         let sig = Signature::create(&[1u8; 32], &secret_key);
         let pk = sig.verify_recover(&[1u8; 32]).unwrap();
         assert_eq!(pk, public_key);
+    }
+
+    #[test]
+    fn test_signature_codec() {
+        let sig = Signature::zero();
+        let encoded = sig.rlp_bytes().to_vec();
+        let decoded: Signature = rlp::decode(&encoded).unwrap();
+        assert_eq!(sig, decoded);
     }
 }
