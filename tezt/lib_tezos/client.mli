@@ -933,6 +933,19 @@ val multiple_transfers :
   t ->
   unit Runnable.process
 
+(** Run [octez-client sponsor batch by host using json_batch]. *)
+val sponsor_batch :
+  ?log_output:bool ->
+  ?endpoint:endpoint ->
+  ?wait:string ->
+  ?burn_cap:Tez.t ->
+  ?fee_cap:Tez.t ->
+  ?simulation:bool ->
+  host:string ->
+  sponsored_batches_json:string ->
+  t ->
+  unit Runnable.process
+
 (** Run octez-client register key <delegate> as delegate. *)
 val register_delegate :
   ?endpoint:endpoint -> ?wait:string -> delegate:string -> t -> string Lwt.t

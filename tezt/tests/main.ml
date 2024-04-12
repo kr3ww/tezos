@@ -164,6 +164,7 @@ let register_protocol_tests_that_use_supports_correctly () =
   Mockup.register_global_constants ~protocols ;
   Monitor_operations.register ~protocols ;
   Multiple_transfers.register ~protocols ;
+  Sponsored_operations.register ~protocols ;
   Multisig.register ~protocols ;
   Node_cors.register ~protocols ;
   Node_event_level.register ~protocols ;

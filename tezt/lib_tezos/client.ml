@@ -1209,6 +1209,24 @@ let multiple_transfers ?log_output ?endpoint ?(wait = "none") ?burn_cap ?fee_cap
   in
   {value; run = Process.check}
 
+let sponsor_batch ?log_output ?endpoint ?(wait = "none") ?burn_cap ?fee_cap
+    ?(simulation = false) ~host ~sponsored_batches_json client =
+  let value =
+    spawn_command
+      ?log_output
+      ?endpoint
+      client
+      (["--wait"; wait]
+      @ ["sponsor"; "batch"; "by"; host; "using"; sponsored_batches_json]
+      @ Option.fold
+          ~none:[]
+          ~some:(fun f -> ["--fee-cap"; Tez.to_string f; "--force-low-fee"])
+          fee_cap
+      @ optional_arg "burn-cap" Tez.to_string burn_cap
+      @ if simulation then ["--simulation"] else [])
+  in
+  {value; run = Process.check}
+
 let spawn_register_delegate ?endpoint ?(wait = "none") ~delegate client =
   spawn_command
     ?endpoint
