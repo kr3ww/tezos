@@ -136,9 +136,6 @@ let jobs pipeline_type =
             ~name:"trigger"
             [
               "echo 'Trigger pipeline!'";
-              (* Check that [.gitlab-ci.yml]'s [build_deps_image_version] and
-                 [scripts/version.sh]'s [opam_repository_tag] are the same. *)
-              "./scripts/ci/check_opam_repository_tag.sh";
               (* Check that the Alpine version of the trigger job's image
                  corresponds to the value in scripts/version.sh. *)
               "./scripts/ci/check_alpine_version.sh";
@@ -156,12 +153,24 @@ let jobs pipeline_type =
       ~before_merging:(fun job_trigger -> Dependent [Job job_trigger])
       ~schedule_extended_test:(fun () -> Staged [])
   in
+  (* Builds the opam repository images *)
+  let job_docker_opam_repo, images_opam_repo =
+    job_docker_opam_repo
+      ~dependencies:dependencies_needs_trigger
+        (* Do not run this job until the user runs the trigger. *)
+      ~__POS__
+      ()
+  in
+  let images = [job_docker_opam_repo] in
   let sanity =
     let job_sanity_ci : tezos_job =
       job
         ~__POS__
         ~name:"sanity_ci"
-        ~image:Images.runtime_build_dependencies
+          (* To use any of the [Images.runtime_*] images, the job must depend on
+             [job_docker_opam_repo]. *)
+        ~image:images_opam_repo.build
+        ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
         ~stage:Stages.sanity
         ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
         [
@@ -198,10 +207,11 @@ let jobs pipeline_type =
     job_build_dynamic_binaries
       ~__POS__
       ~arch:Amd64
-      ~dependencies:dependencies_needs_trigger
+        (* I just happen to know that these jobs uses a run-time image so I add the dependency by hand *)
+      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
       ~release:true
       ~rules:(make_rules ~changes:changeset_octez ())
-      ()
+      images_opam_repo
   in
   (* 'oc.build_x86_64-exp-dev-extra' builds the developer and experimental
      executables, as well as the tezt test suite used by the subsequent
@@ -210,19 +220,19 @@ let jobs pipeline_type =
     job_build_dynamic_binaries
       ~__POS__
       ~arch:Amd64
-      ~dependencies:dependencies_needs_trigger
+      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
       ~release:false
       ~rules:(make_rules ~changes:changeset_octez ())
-      ()
+      images_opam_repo
   in
   let build =
     let job_ocaml_check : tezos_job =
       job
         ~__POS__
         ~name:"ocaml-check"
-        ~image:Images.runtime_build_dependencies
+        ~image:images_opam_repo.build
         ~stage:Stages.build
-        ~dependencies:dependencies_needs_trigger
+        ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
         ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
         ~before_script:
           (before_script
@@ -249,14 +259,23 @@ let jobs pipeline_type =
           job_docker_build
             ~__POS__
             ~arch:Amd64
-            ~dependencies:(Dependent [])
+              (* These manual jobs must have the [job_docker_opam_repo]
+                 images to work. Not because they run in them, but
+                 because they use them as inputs to produce other
+                 images. However, manual jobs with dependencies are a
+                 bit annoying (see above.) I think?
+
+                 One alternative is to do as done elsewhere (in the
+                 docker jobs of the master branch? todo: find the ref)
+                 and produce the image in the job itself. *)
+            ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
             Test_manual
         in
         let job_docker_arm64_test_manual : Tezos_ci.tezos_job =
           job_docker_build
             ~__POS__
             ~arch:Arm64
-            ~dependencies:(Dependent [])
+            ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
             Test_manual
         in
         let job_build_dpkg_amd64_manual =
@@ -266,6 +285,7 @@ let jobs pipeline_type =
             ~target:Dpkg
             ~arch:Tezos_ci.Amd64
             ~rules:[job_rule ~when_:Manual ()]
+              (* This job uses an external image *)
             ~dependencies:(Dependent [])
             ~stage:Stages.manual
             ()
@@ -277,6 +297,7 @@ let jobs pipeline_type =
             ~target:Rpm
             ~arch:Tezos_ci.Amd64
             ~rules:[job_rule ~when_:Manual ()]
+              (* This job uses an external image *)
             ~dependencies:(Dependent [])
             ~stage:Stages.manual
             ()
@@ -290,4 +311,4 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  trigger_stage @ sanity @ build @ manual
+  trigger_stage @ images @ sanity @ build @ manual

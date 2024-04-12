@@ -121,13 +121,13 @@ module Image : sig
   type t = Gitlab_ci.Types.image
 
   (** Register an image of the given [name] and [image_path]. *)
-  val register : name:string -> image_path:string -> t
+  val make : name:string -> image_path:string -> t
 
   (** The [name] of an image *)
-  val name : t -> string
+  (*   val name : t -> string *)
 
   (** Returns the set of registered images as [name, image_path] tuples. *)
-  val all : unit -> (string * t) list
+  (*   val all : unit -> (string * t) list *)
 end
 
 (** Changesets are used to specify [changes:] clauses in rules.
