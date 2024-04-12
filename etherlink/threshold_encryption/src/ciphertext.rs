@@ -70,7 +70,7 @@ impl Ciphertext {
         // Encrypt transaction with the session symmetric key (ChaCha)
         let mut key = [0u8; 32];
         rng.fill_bytes(&mut key);
-        let key_hash = keccak_256(&key.as_slice());
+        let key_hash = keccak_256(key.as_slice());
         let encrypted_tx = chacha20_apply(tx_bytes, &key)
             .map_err(|_| ThresholdEncryptionError::TransactionEncryptionFailed)?;
         let tx_hash = keccak_256(tx_bytes);
@@ -122,7 +122,7 @@ impl Ciphertext {
         if key_hash != self.key_hash {
             return Err(ThresholdEncryptionError::KeyHashMismatch);
         }
-        Ok(key.into())
+        Ok(key)
     }
 
     /// Decrypt transaction using the result of combination of decryption shares.
@@ -168,7 +168,7 @@ impl Ciphertext {
     /// Verify multiple ciphertexts at once and output fully deserialized form.
     /// NOTE that if verification fails it's not possible to tell which ciphertext is invalid in particular.
     pub fn batch_verify_decode(
-        ciphertexts: &[Ciphertext],
+        _ciphertexts: &[Ciphertext],
     ) -> Result<Vec<UHW>, ThresholdEncryptionError> {
         // See https://hackmd.io/@m-kus/rJXTo9_pT#Verify-ciphertext
         todo!()
@@ -191,7 +191,7 @@ impl Ciphertext {
         let r = Scalar::random(rng);
         let u: G1Affine = G1Affine::generator().mul(r).into();
         let y = mpk.mul(r);
-        let v = elgamal_apply(&data, &y.into());
+        let v = elgamal_apply(data, &y.into());
         let h = hash_to_g2(&[&u.to_compressed(), &v]);
         let w: G2Affine = h.mul(r).into();
         (u, h, w)

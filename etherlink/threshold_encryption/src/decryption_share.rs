@@ -70,7 +70,7 @@ impl DecryptionShare {
             }
         };
 
-        let (_, h, w) = ciphertext.clone();
+        let (_, h, w) = *ciphertext;
         let pk_inv = public_key_share.inv();
 
         let res = Bls12::multi_miller_loop(&[(pk_inv, &w.into()), (&dsh, &h.into())])
@@ -86,9 +86,9 @@ impl DecryptionShare {
     /// Verify multiple decryption shares at once and output fully deserialized form.
     /// NOTE that if verification fails it's not possible to tell which decryption share is invalid in particular.
     pub fn batch_verify_decode(
-        shares: &[DecryptionShare],
-        ciphertexts: &[UHW],
-        public_key_share: &PublicKeyShare,
+        _shares: &[DecryptionShare],
+        _ciphertexts: &[UHW],
+        _public_key_share: &PublicKeyShare,
     ) -> Result<Vec<DSH>, ThresholdEncryptionError> {
         // See https://hackmd.io/@m-kus/rJXTo9_pT#Verify-share
         // Also https://github.com/anoma/ferveo/blob/1022ab2c7ccc689abcc05e5a08df6fb0c2a3fc65/tpke/src/decryption.rs#L24
@@ -171,7 +171,7 @@ mod tests {
             .map(|sks| {
                 DecryptionShare::create(
                     &(u_nonce, G2Affine::identity(), G2Affine::identity()),
-                    &sks,
+                    sks,
                 )
             })
             .map(|dsh| dsh.decode_unchecked().unwrap())
