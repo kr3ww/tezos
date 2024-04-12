@@ -57,6 +57,13 @@ module Impl : Pvm_sig.S = struct
       raise (Invalid_argument "No durable storage for arith PVM")
   end
 
+  module Unsafe_patches = struct
+    (** No unsafe patches for the arith PVM. *)
+    type t = |
+
+    let apply _state (x : t) = match x with _ -> .
+  end
+
   let new_dissection = Game_helpers.default_new_dissection
 
   let string_of_status = function
