@@ -172,3 +172,20 @@ module Wasm_2_0_0 = struct
       ~init
       ~f:(fun a b c -> f a (to_node_pvmstate b) c)
 end
+
+module Unsafe = struct
+  let apply_patch (kind : Octez_smart_rollup.Kind.t) state
+      (patch : Pvm_plugin_sig.unsafe_patch) =
+    let open Lwt_syntax in
+    match kind with
+    | Example_arith | Riscv -> return state
+    | Wasm_2_0_0 -> (
+        match patch with
+        | Increase_max_nb_ticks max_ticks ->
+            let+ state =
+              Wasm_2_0_0_pvm.Unsafe_patches.apply
+                (Wasm_2_0_0_pvm.Ctxt_wrapper.of_node_pvmstate state)
+                (Increase_max_nb_ticks max_ticks)
+            in
+            Wasm_2_0_0_pvm.Ctxt_wrapper.to_node_pvmstate state)
+end

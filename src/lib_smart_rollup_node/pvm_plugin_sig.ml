@@ -47,6 +47,8 @@ type 'fuel eval_result = {
   num_messages : int;
 }
 
+type unsafe_patch = Increase_max_nb_ticks of int64
+
 module type FUELED_PVM = sig
   type fuel
 
@@ -116,6 +118,11 @@ module type S = sig
 
   val info_per_level_serialized :
     predecessor:Block_hash.t -> predecessor_timestamp:Time.Protocol.t -> string
+
+  module Unsafe : sig
+    val apply_patch :
+      Kind.t -> Context.pvmstate -> unsafe_patch -> Context.pvmstate Lwt.t
+  end
 
   module Wasm_2_0_0 : sig
     (** [decode_durable_state enc tree] decodes a value using the encoder
