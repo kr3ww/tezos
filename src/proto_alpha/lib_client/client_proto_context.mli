@@ -463,6 +463,9 @@ type batch_transfer_operation = {
 
 val batch_transfer_operation_encoding : batch_transfer_operation Data_encoding.t
 
+val batch_sponsor_operation_encoding :
+  Injection.sponsor_batch_operation Data_encoding.t
+
 (** Activate an account, by calling {!Injection.inject_operation}. *)
 val activate_account :
   #Protocol_client_context.full ->

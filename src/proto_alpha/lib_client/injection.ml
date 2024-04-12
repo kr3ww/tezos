@@ -1466,16 +1466,64 @@ let rec build_contents :
         in
         return (Annotated_manager_operation.Cons_manager (op, rest))
 
-let sponsor_operation_contents (cctxt : #Protocol_client_context.full) ?branch
-    ~fee ~(sponsor : Signature.Public_key_hash.t)
+let sign_hosted_content cctxt ?(with_signature = true) ~branch guest (type kind)
+    :
+    (Kind.host * kind) Kind.manager contents_list ->
+    (Kind.host * kind) Kind.manager contents_list tzresult Lwt.t =
+ fun sponsor_unsigned_contents ->
+  let open Lwt_result_syntax in
+  let* _, _, guest_keys_sk_uri = Client_keys.get_key cctxt guest in
+  let sponsor_unsigned_contents =
+    match sponsor_unsigned_contents with
+    | Cons (Manager_operation op, r) ->
+        Cons
+          ( Manager_operation
+              {
+                op with
+                operation = Host {guest; guest_signature = Signature.zero};
+              },
+            r )
+    | _ -> assert false
+  in
+  let unsigned =
+    Data_encoding.Binary.to_bytes_exn
+      Operation.unsigned_encoding
+      ({branch}, Contents_list sponsor_unsigned_contents)
+  in
+  let* guest_signature =
+    if with_signature then
+      Client_keys.sign
+        cctxt
+        ~watermark:Generic_operation
+        guest_keys_sk_uri
+        unsigned
+    else return Signature.zero
+  in
+  match sponsor_unsigned_contents with
+  | Cons (Manager_operation op, r) ->
+      return
+        (Cons
+           ( Manager_operation
+               {op with operation = Host {guest; guest_signature}},
+             r ))
+  | _ -> assert false
+
+let sponsor_operation_contents (cctxt : #Protocol_client_context.full)
+    ?with_signature ?branch ~fee ?sponsor_counter
+    ~(sponsor : Signature.Public_key_hash.t)
     ~(guest : Signature.Public_key_hash.t) (type kind)
     (contents : kind Kind.manager contents_list) :
     (Kind.host * kind) Kind.manager contents_list tzresult Lwt.t =
   let open Lwt_result_syntax in
-  let* _, _, guest_keys_sk_uri = Client_keys.get_key cctxt guest in
   let* _, _sponsor_pk, _ = Client_keys.get_key cctxt guest in
   let* sponsor_counter =
-    Alpha_services.Contract.counter cctxt (`Main, `Head 0) sponsor
+    match sponsor_counter with
+    | None ->
+        let* c =
+          Alpha_services.Contract.counter cctxt (`Main, `Head 0) sponsor
+        in
+        return (Manager_counter.succ c)
+    | Some counter -> return counter
   in
   let* _chain_id, branch =
     get_branch cctxt ~chain:`Main ~block:(`Head 0) branch
@@ -1488,7 +1536,7 @@ let sponsor_operation_contents (cctxt : #Protocol_client_context.full) ?branch
       {
         source = sponsor;
         fee = Limit.value ~when_unknown:Tez.zero fee;
-        counter = Manager_counter.succ sponsor_counter;
+        counter = sponsor_counter;
         operation = host_unsigned_operation;
         gas_limit =
           (* TODO-SO: compute this properly *)
@@ -1497,25 +1545,12 @@ let sponsor_operation_contents (cctxt : #Protocol_client_context.full) ?branch
       }
   in
   let sponsor_unsigned_contents = Cons (host_unsigned_content, contents) in
-  let unsigned =
-    Data_encoding.Binary.to_bytes_exn
-      Operation.unsigned_encoding
-      ({branch}, Contents_list sponsor_unsigned_contents)
-  in
-  let* guest_signature =
-    Client_keys.sign
-      cctxt
-      ~watermark:Generic_operation
-      guest_keys_sk_uri
-      unsigned
-  in
-  let (Manager_operation op) = host_unsigned_content in
-  let host_signed_contents =
-    Cons
-      ( Manager_operation {op with operation = Host {guest; guest_signature}},
-        contents )
-  in
-  return host_signed_contents
+  sign_hosted_content
+    cctxt
+    ?with_signature
+    ~branch
+    guest
+    sponsor_unsigned_contents
 
 let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
     ?confirmations ?dry_run ?verbose_signing ?simulation ?force ?safety_guard
@@ -1733,3 +1768,295 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           contents
       in
       return (oph, Operation.pack op, op.protocol_data.contents, result)
+
+type sponsor_elt = {dest : string; arg : string; entrypoint : string option}
+
+type sponsor_batch = {src : string; calls : sponsor_elt list}
+
+type sponsor_batch_operation = sponsor_batch list
+
+let build_calls (cctxt : #full) ~chain ~block src calls =
+  let open Lwt_result_syntax in
+  let* src_counter =
+    let* pcounter = Alpha_services.Contract.counter cctxt (chain, block) src in
+    let counter = Manager_counter.succ pcounter in
+    return counter
+  in
+  let* l =
+    let open Tezos_micheline in
+    List.mapi_es
+      (fun i {dest; arg; entrypoint} ->
+        let src_counter =
+          Manager_counter.Internal_for_tests.add src_counter i
+        in
+        let* parameters =
+          let* {expanded = arg; _} =
+            Lwt.return @@ Micheline_parser.no_parsing_error
+            @@ Michelson_v1_parser.parse_expression arg
+          in
+          return (Script.lazy_expr arg)
+        in
+        let entrypoint =
+          match entrypoint with
+          | None -> Entrypoint.default
+          | Some e -> (
+              match Entrypoint.of_string_lax e with
+              | Error _ -> assert false
+              | Ok e -> e)
+        in
+        let* destination =
+          Client_proto_contracts.Contract_alias.find_destination cctxt dest
+        in
+        return
+          (Contents
+             (Manager_operation
+                {
+                  source = src;
+                  fee = Tez.zero;
+                  counter = src_counter;
+                  operation =
+                    Transaction
+                      {amount = Tez.zero; parameters; entrypoint; destination};
+                  gas_limit = 10_000 |> Gas.Arith.integral_of_int_exn;
+                  storage_limit = Z.zero;
+                })))
+      calls
+  in
+  let* c =
+    match Operation.of_list l with
+    | Error e ->
+        cctxt#error
+          "invalid batch for %a: %a"
+          Signature.Public_key_hash.pp
+          src
+          Environment.Error_monad.pp_trace
+          e
+    | Ok l -> return l
+  in
+  return c
+
+let build_sponsored_batches (cctxt : #full) ?(with_signature = true) ~chain
+    ~block sponsor sponsor_batch_operation fee =
+  let open Lwt_result_syntax in
+  let* sponsor_counter =
+    let* pcounter =
+      Alpha_services.Contract.counter cctxt (chain, block) sponsor
+    in
+    let counter = Manager_counter.succ pcounter in
+    return counter
+  in
+  let create_batch sponsor_counter src calls =
+    let* src =
+      let* res = Client_keys.alias_keys cctxt src in
+      match res with
+      | None -> cctxt#error "contract '%s' not found" src
+      | Some (pkh, _, _) -> return pkh
+    in
+    let* (Contents_list contents) = build_calls cctxt ~chain ~block src calls in
+    match contents with
+    | Single (Manager_operation _) ->
+        let* x =
+          sponsor_operation_contents
+            cctxt
+            ~with_signature
+            ~sponsor
+            ~fee
+            ~sponsor_counter
+            ~guest:src
+            contents
+        in
+        return (Contents_list x)
+    | Cons (_, _) ->
+        let* x =
+          sponsor_operation_contents
+            cctxt
+            ~with_signature
+            ~sponsor
+            ~fee
+            ~sponsor_counter
+            ~guest:src
+            contents
+        in
+        return (Contents_list x)
+    | _ -> assert false
+  in
+  let* batches =
+    List.mapi_es
+      (fun i {src; calls} ->
+        let sponsor_counter =
+          Manager_counter.Internal_for_tests.add sponsor_counter i
+        in
+        create_batch sponsor_counter src calls)
+      sponsor_batch_operation
+  in
+  let*? l =
+    List.map (fun b -> Operation.to_list b) batches
+    |> List.concat |> Operation.of_list |> Environment.wrap_tzresult
+  in
+  return l
+
+let resign_batches cctxt ?branch ~chain ~block (contents : packed_contents_list)
+    =
+  let open Lwt_result_syntax in
+  let* _chain_id, branch = get_branch cctxt ~chain ~block branch in
+  let contents = Operation.to_list contents in
+  let rec partition acc curr : packed_contents list -> packed_contents_list list
+      = function
+    | [] ->
+        let batch =
+          match Operation.of_list (List.rev curr) with
+          | Ok x -> x
+          | Error _ -> assert false
+        in
+        List.rev (batch :: acc)
+    | (Contents (Manager_operation {operation = Host _; _}) as op) :: r ->
+        if curr = [] then partition acc [op] r
+        else
+          let batch =
+            match Operation.of_list (List.rev curr) with
+            | Ok x -> x
+            | Error _ -> assert false
+          in
+          partition (batch :: acc) [op] r
+    | (Contents (Manager_operation _) as op) :: r ->
+        partition acc (op :: curr) r
+    | _ -> assert false
+  in
+  let partitions = partition [] [] contents in
+  let resign_partition (Contents_list contents) =
+    match contents with
+    | Cons (Manager_operation {operation = Host {guest; _}; _}, _) as
+      sponsor_unsigned_contents ->
+        let* r =
+          sign_hosted_content cctxt ~branch guest sponsor_unsigned_contents
+        in
+        return (Operation.to_list (Contents_list r))
+    | _ -> assert false
+  in
+  let* l = List.map_es resign_partition partitions in
+  return
+  @@ WithExceptions.Result.get_ok
+       ~loc:__LOC__
+       (Operation.of_list (List.concat l))
+
+let inject_sponsor_batch_operation cctxt ~chain ~block ?branch ?confirmations
+    ?dry_run ?verbose_signing ?simulation ~(sponsor : Signature.public_key_hash)
+    ~fee ?(replace_by_fees = false) ~fee_parameter sponsor_batch_operation :
+    (Operation_hash.t * packed_operation * packed_contents_result_list) tzresult
+    Lwt.t =
+  let open Lwt_result_syntax in
+  let signature_algo =
+    match sponsor with
+    | Ed25519 _ -> Signature.Ed25519
+    | Secp256k1 _ -> Secp256k1
+    | P256 _ -> P256
+    | Bls _ -> Bls
+  in
+  let* contents =
+    build_sponsored_batches
+      cctxt
+      ~with_signature:false
+      ~chain
+      ~block
+      sponsor
+      sponsor_batch_operation
+      fee
+  in
+  let annotate_manager ?(fee = Limit.unknown) = function
+    | Contents
+        (Manager_operation
+          {
+            source;
+            fee = _;
+            counter;
+            operation;
+            gas_limit = _;
+            storage_limit = _;
+          }) ->
+        Annotated_manager_operation.Annotated_manager_operation
+          (Manager_info
+             {
+               source = Some source;
+               fee;
+               gas_limit = Limit.unknown;
+               storage_limit = Limit.unknown;
+               counter = Some counter;
+               operation;
+             })
+    | _ -> assert false
+  in
+  let* contents =
+    let* contents =
+      let contents = Operation.to_list contents in
+      let (Manager_list contents) =
+        match contents with
+        | [] -> assert false
+        | h :: t ->
+            annotate_manager ~fee h :: List.map annotate_manager t
+            |> Annotated_manager_operation.manager_of_list
+      in
+      let* r =
+        may_patch_limits
+          cctxt
+          ~fee_parameter
+          ~signature_algo
+          ~chain
+          ~block
+          ?simulation
+          contents
+      in
+      return (Contents_list r)
+    in
+    let f x =
+      let* r =
+        (may_replace_operation
+           cctxt
+           chain
+           sponsor
+           ~replace_by_fees
+           ~user_fee:fee)
+          x
+      in
+      return (Contents_list r)
+    in
+    match contents with
+    | Contents_list (Single (Manager_operation _) as op) -> f op
+    | Contents_list (Cons (_, _) as op) -> f op
+    | _ -> assert false
+  in
+  let* contents = resign_batches cctxt ?branch ~chain ~block contents in
+  let* _, _, src_sk = Client_keys.get_key cctxt sponsor in
+  match contents with
+  | Contents_list (Single (Manager_operation _) as contents) ->
+      let* oph, op, result =
+        inject_operation_internal
+          cctxt
+          ~chain
+          ~block
+          ?branch
+          ?confirmations
+          ?dry_run
+          ?verbose_signing
+          ?simulation
+          ~fee_parameter
+          ~src_sk
+          contents
+      in
+      return (oph, Operation.pack op, Contents_result_list result)
+  | Contents_list (Cons (_, _) as contents) ->
+      let* oph, op, result =
+        inject_operation_internal
+          cctxt
+          ~chain
+          ~block
+          ?branch
+          ?confirmations
+          ?dry_run
+          ?verbose_signing
+          ?simulation
+          ~fee_parameter
+          ~src_sk
+          contents
+      in
+      return (oph, Operation.pack op, Contents_result_list result)
+  | _ -> assert false

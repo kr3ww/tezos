@@ -740,6 +740,24 @@ let batch_transfer_operation_encoding =
        (opt "arg" string)
        (opt "entrypoint" Entrypoint.simple_encoding))
 
+let batch_sponsor_operation_encoding :
+    Injection.sponsor_batch_operation Data_encoding.t =
+  let open Data_encoding in
+  let open Injection in
+  let sponsor_elt_encoding =
+    conv
+      (fun {dest; arg; entrypoint} -> (dest, arg, entrypoint))
+      (fun (dest, arg, entrypoint) -> {dest; arg; entrypoint})
+      (obj3 (req "dest" string) (req "arg" string) (opt "entrypoint" string))
+  in
+  let sponsor_batch_encoding =
+    conv
+      (fun {src; calls} -> (src, calls))
+      (fun (src, calls) -> {src; calls})
+      (obj2 (req "src" string) (req "calls" (list sponsor_elt_encoding)))
+  in
+  list sponsor_batch_encoding
+
 let read_key key =
   let open Lwt_result_syntax in
   match Bip39.of_words key.mnemonic with

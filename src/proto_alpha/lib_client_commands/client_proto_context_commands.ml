@@ -3808,6 +3808,89 @@ let commands_rw () =
             ()
         in
         return_unit);
+    command
+      ~group
+      ~desc:"Sponsor batches of transactions from multiple sources."
+      (args6
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         simulate_switch
+         fee_parameter_args
+         replace_by_fees_arg)
+      (prefixes ["sponsor"; "batch"; "by"]
+      @@ Contract_alias.destination_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ prefix "using"
+      @@ json_encoded_param
+           ~name:"batch.json"
+           ~desc:"List of to-be sponsored batches. TODO-SO: give format"
+           ~pp_error:(fun json fmt exn ->
+             match (json, exn) with
+             | `A lj, Data_encoding.Json.Cannot_destruct ([`Index n], exn) ->
+                 Format.fprintf
+                   fmt
+                   "Invalid transfer at index %i: %a %a"
+                   n
+                   (fun ppf -> Data_encoding.Json.print_error ppf)
+                   exn
+                   (Format.pp_print_option Data_encoding.Json.pp)
+                   (List.nth_opt lj n)
+             | _, (Data_encoding.Json.Cannot_destruct _ as exn) ->
+                 Format.fprintf
+                   fmt
+                   "Invalid transfer file: %a %a"
+                   (fun ppf -> Data_encoding.Json.print_error ppf)
+                   exn
+                   Data_encoding.Json.pp
+                   json
+             | _, exn -> raise exn
+             (* this case can't happen because only `Cannot_destruct` error are
+                given to this pp *))
+           Client_proto_context.batch_sponsor_operation_encoding
+      @@ stop)
+      (fun ( fee,
+             dry_run,
+             verbose_signing,
+             simulation,
+             fee_parameter,
+             replace_by_fees )
+           sponsor
+           operations
+           cctxt ->
+        let open Lwt_result_syntax in
+        match operations with
+        | [] -> cctxt#error "Empty operation list"
+        | (batches : Injection.sponsor_batch_operation) ->
+            let* sponsor =
+              match sponsor with
+              | Contract.Originated contract ->
+                  Managed_contract.get_contract_manager cctxt contract
+              | Contract.Implicit source -> return source
+            in
+            let*! errors =
+              Injection.inject_sponsor_batch_operation
+                cctxt
+                ~chain:cctxt#chain
+                ~block:cctxt#block
+                ?confirmations:cctxt#confirmations
+                ~dry_run
+                ~verbose_signing
+                ~simulation
+                ~sponsor
+                ~fee:(Limit.of_option fee)
+                ~replace_by_fees
+                ~fee_parameter
+                batches
+            in
+            let*! _ =
+              report_michelson_errors
+                ~msg:"sponsored operation batch failed"
+                cctxt
+                errors
+            in
+            return_unit);
   ]
 
 let commands network () =

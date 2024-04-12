@@ -122,6 +122,29 @@ val inject_manager_operation :
   tzresult
   Lwt.t
 
+type sponsor_elt = {dest : string; arg : string; entrypoint : string option}
+
+type sponsor_batch = {src : string; calls : sponsor_elt list}
+
+type sponsor_batch_operation = sponsor_batch list
+
+val inject_sponsor_batch_operation :
+  #Protocol_client_context.full ->
+  chain:Shell_services.chain ->
+  block:Shell_services.block ->
+  ?branch:int ->
+  ?confirmations:int ->
+  ?dry_run:bool ->
+  ?verbose_signing:bool ->
+  ?simulation:bool ->
+  sponsor:Signature.Public_key_hash.t ->
+  fee:Tez.t Limit.t ->
+  ?replace_by_fees:bool ->
+  fee_parameter:fee_parameter ->
+  sponsor_batch_operation ->
+  (Operation_hash.t * packed_operation * packed_contents_result_list) tzresult
+  Lwt.t
+
 (** Collects the addresses of all contracts originated by a batch of operations
     by looking at the operation results. Fails if an operation in the batch is
     failed unless [force] is given. *)
