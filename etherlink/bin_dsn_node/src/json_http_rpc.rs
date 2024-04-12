@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use anyhow::Context;
+use crate::errors::Error;
 use http_body_util::BodyExt;
 use http_body_util::BodyStream;
 use hyper::body::{Buf, Bytes};
@@ -32,7 +32,7 @@ where
     let path = req
         .uri()
         .path_and_query()
-        .context("No path and query component")?
+        .ok_or(Error::MissingPathQuery)?
         .to_string();
 
     let request = hyper::Request::builder()
@@ -65,7 +65,7 @@ where
     let path = req
         .uri()
         .path_and_query()
-        .context("No path and query component")?
+        .ok_or(Error::MissingPathQuery)?
         .to_string();
 
     let request = hyper::Request::builder()

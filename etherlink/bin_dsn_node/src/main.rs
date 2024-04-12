@@ -17,6 +17,7 @@
 //! providing decryption shares for encrypted transactions.
 mod blueprint_types;
 mod bundler;
+mod errors;
 mod json_http_rpc;
 mod server;
 

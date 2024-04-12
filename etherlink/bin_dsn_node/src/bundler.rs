@@ -2,11 +2,11 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::error::Error;
+use std::error::Error as StdError;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use futures::TryStreamExt;
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full, StreamBody};
@@ -20,26 +20,27 @@ use tokio_stream::StreamExt;
 use tracing::info;
 use url::Url;
 
+use crate::errors::Error;
 use crate::server;
 use crate::{blueprint_types, json_http_rpc};
 
-type Response = hyper::Response<BoxBody<Bytes, Box<dyn Error + Send + Sync>>>;
+type Response = hyper::Response<BoxBody<Bytes, Box<dyn StdError + Send + Sync>>>;
 
-pub async fn main(listening_addr: SocketAddr, sequencer_endpoint: url::Url) -> Result<()> {
+pub async fn main(listening_addr: SocketAddr, sequencer_endpoint: Url) -> Result<()> {
     proxy_server(listening_addr, sequencer_endpoint).await
 }
 
-fn parse_url(url: url::Url) -> Result<(String, u16)> {
-    let host = url.host_str().context("Uri has no host")?;
-    let port = url.port().context("Uri has no port")?;
+fn parse_url(url: Url) -> Result<(String, u16)> {
+    let host = url.host_str().ok_or(Error::UriHostMissing)?;
+    let port = url.port().ok_or(Error::UriPortMissing)?;
     Ok((host.to_string(), port))
 }
 
-async fn connect<B>(upstream_server: url::Url) -> Result<SendRequest<B>>
+async fn connect<B>(upstream_server: Url) -> Result<SendRequest<B>>
 where
     B: hyper::body::Body + 'static + Send,
     B::Data: Send,
-    B::Error: Into<Box<dyn Error + Send + Sync>>,
+    B::Error: Into<Box<dyn StdError + Send + Sync>>,
 {
     let stream = TcpStream::connect(parse_url(upstream_server)?).await?;
     let io = TokioIo::new(stream);
@@ -57,7 +58,7 @@ async fn connect_exponential_backoff<B>(upstream_server: &Url) -> Result<SendReq
 where
     B: hyper::body::Body + 'static + Send,
     B::Data: Send,
-    B::Error: Into<Box<dyn Error + Send + Sync>>,
+    B::Error: Into<Box<dyn StdError + Send + Sync>>,
 {
     let retry_strategy = tokio_retry::strategy::ExponentialBackoff::from_millis(10)
         .map(tokio_retry::strategy::jitter) // add jitter to delays
