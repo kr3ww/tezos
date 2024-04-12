@@ -164,13 +164,9 @@ let jobs pipeline_type =
   let images = [job_docker_opam_repo] in
   let sanity =
     let job_sanity_ci : tezos_job =
-      job
+      images_opam_repo.build
         ~__POS__
         ~name:"sanity_ci"
-          (* To use any of the [Images.runtime_*] images, the job must depend on
-             [job_docker_opam_repo]. *)
-        ~image:images_opam_repo.build
-        ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
         ~stage:Stages.sanity
         ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
         [
@@ -207,8 +203,6 @@ let jobs pipeline_type =
     job_build_dynamic_binaries
       ~__POS__
       ~arch:Amd64
-        (* I just happen to know that these jobs uses a run-time image so I add the dependency by hand *)
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
       ~release:true
       ~rules:(make_rules ~changes:changeset_octez ())
       images_opam_repo
@@ -220,19 +214,16 @@ let jobs pipeline_type =
     job_build_dynamic_binaries
       ~__POS__
       ~arch:Amd64
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
       ~release:false
       ~rules:(make_rules ~changes:changeset_octez ())
       images_opam_repo
   in
   let build =
     let job_ocaml_check : tezos_job =
-      job
+      images_opam_repo.build
         ~__POS__
         ~name:"ocaml-check"
-        ~image:images_opam_repo.build
         ~stage:Stages.build
-        ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
         ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
         ~before_script:
           (before_script

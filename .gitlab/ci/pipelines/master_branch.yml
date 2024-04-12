@@ -97,7 +97,10 @@ oc.build_arm64-released:
   rules:
   - when: manual
     allow_failure: true
-  dependencies: []
+  needs:
+  - oc.docker:opam-repo
+  dependencies:
+  - oc.docker:opam-repo
   before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -126,7 +129,10 @@ oc.build_arm64-exp-dev-extra:
   rules:
   - when: manual
     allow_failure: true
-  dependencies: []
+  needs:
+  - oc.docker:opam-repo
+  dependencies:
+  - oc.docker:opam-repo
   before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh

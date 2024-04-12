@@ -72,8 +72,7 @@ let alpine_version =
    tezos/opam-repository}. *)
 module Images = struct
   let client_libs_dependencies =
-    Image.make
-      ~name:"client_libs_dependencies"
+    Image.mk_external
       ~image_path:
         "${client_libs_dependencies_image_name}:${client_libs_dependencies_image_tag}"
 
@@ -87,52 +86,43 @@ module Images = struct
 
      This image is defined in {{:https://gitlab.com/tezos/docker-images/ci-docker}tezos/docker-images/ci-docker}. *)
   let docker =
-    Image.make
-      ~name:"docker"
+    Image.mk_external
       ~image_path:"${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.10.0"
 
   (* The Alpine version should be kept up to date with the version
      used for the [opam_repository_image_name] images and specified in the
      variable [alpine_version] in [scripts/version.sh]. This is
      checked by the jobs [trigger] and [sanity_ci]. *)
-  let alpine = Image.make ~name:"alpine" ~image_path:("alpine:" ^ alpine_version)
+  let alpine = Image.mk_external ~image_path:("alpine:" ^ alpine_version)
 
-  let debian_bookworm =
-    Image.make ~name:"debian_bookworm" ~image_path:"debian:bookworm"
+  let debian_bookworm = Image.mk_external ~image_path:"debian:bookworm"
 
-  let debian_bullseye =
-    Image.make ~name:"debian_bullseye" ~image_path:"debian:bullseye"
+  let debian_bullseye = Image.mk_external ~image_path:"debian:bullseye"
 
   let ubuntu_focal =
-    Image.make
-      ~name:"ubuntu_focal"
-      ~image_path:"public.ecr.aws/lts/ubuntu:20.04_stable"
+    Image.mk_external ~image_path:"public.ecr.aws/lts/ubuntu:20.04_stable"
 
   let ubuntu_jammy =
-    Image.make
-      ~name:"ubuntu_jammy"
-      ~image_path:"public.ecr.aws/lts/ubuntu:22.04_stable"
+    Image.mk_external ~image_path:"public.ecr.aws/lts/ubuntu:22.04_stable"
 
-  let fedora_37 = Image.make ~name:"fedora_37" ~image_path:"fedora:37"
+  let fedora_37 = Image.mk_external ~image_path:"fedora:37"
 
-  let fedora_39 = Image.make ~name:"fedora_39" ~image_path:"fedora:39"
+  let fedora_39 = Image.mk_external ~image_path:"fedora:39"
 
   let opam_ubuntu_focal =
-    Image.make ~name:"opam_ubuntu_focal" ~image_path:"ocaml/opam:ubuntu-20.04"
+    Image.mk_external ~image_path:"ocaml/opam:ubuntu-20.04"
 
   let opam_ubuntu_mantic =
-    Image.make ~name:"opam_ubuntu_mantic" ~image_path:"ocaml/opam:ubuntu-23.10"
+    Image.mk_external ~image_path:"ocaml/opam:ubuntu-23.10"
 
   let opam_debian_bullseye =
-    Image.make ~name:"opam_debian_bullseye" ~image_path:"ocaml/opam:debian-11"
+    Image.mk_external ~image_path:"ocaml/opam:debian-11"
 
   let ci_release =
-    Image.make
-      ~name:"ci_release"
+    Image.mk_external
       ~image_path:"${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.4.0"
 
-  let hadolint =
-    Image.make ~name:"hadolint" ~image_path:"hadolint/hadolint:2.9.3-debian"
+  let hadolint = Image.mk_external ~image_path:"hadolint/hadolint:2.9.3-debian"
 
   (* We specify the semgrep image by hash to avoid flakiness. Indeed, if we took the
      latest release, then an update in the parser or analyser could result in new
@@ -143,9 +133,7 @@ module Images = struct
      Update the hash in scripts/semgrep/README.md too when updating it here
      Last update: 2022-01-03 *)
   let semgrep_agent =
-    Image.make
-      ~name:"semgrep_agent"
-      ~image_path:"returntocorp/semgrep-agent:sha-c6cd7cf"
+    Image.mk_external ~image_path:"returntocorp/semgrep-agent:sha-c6cd7cf"
 end
 
 (** {2 Helpers} *)
@@ -491,16 +479,82 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ~name
     script
 
-(** {3 Image builders} *)
+(** {3 Image builders}
+
+    Image builders are jobs that produces Docker images to be used for
+    {i internal} consumption in the CI. That is, to create pipelines
+    where Job [build_foobar] produces image [foobar] which then used to run
+    job [uses_foobar].
+
+    The functions (like {!job_docker_opam_repo} and
+    {!job_docker_rust_toolchain}) in this section returns image
+    producing jobs and job builders. The job builders automatically
+    set the image and appropriate dependencies to use the internally
+    produced image.
+
+    Example:
+    [[
+      let (job_build_foobar, mk_foobar_job) =
+        job_build_foobar ... ()
+      in
+      let job_uses_foobar =
+        mk_foobar_job [{|echo "This job runs in the image foobar produced by [job_build_foobar]"|}]
+      in
+      (* This pipeline contains two jobs *)
+      [
+        (* This job builds the image foobar *)
+        job_build_foobar;
+        (* This job uses the image foobar *)
+        job_uses_foobar;
+      ]
+    ]]
+ *)
+
+type image_job_maker =
+  ?dependencies:dependencies ->
+  ?arch:arch ->
+  ?after_script:string list ->
+  ?allow_failure:allow_failure_job ->
+  ?artifacts:artifacts ->
+  ?before_script:string list ->
+  ?cache:cache list ->
+  ?interruptible:bool ->
+  ?services:service list ->
+  ?variables:variables ->
+  ?rules:job_rule list ->
+  ?timeout:time_interval ->
+  ?tags:string list ->
+  ?git_strategy:git_strategy ->
+  ?when_:when_job ->
+  ?coverage:string ->
+  ?retry:int ->
+  ?parallel:parallel ->
+  __POS__:string * int * int * int ->
+  stage:Stage.t ->
+  name:string ->
+  string list ->
+  tezos_job
+
+(* Add a job dependency to a value of {!Tezos_ci.dependency}
+   such that the artifacts of that jobs is added. *)
+let add_dependency_opt job = function
+  | None -> Dependent [Artifacts job]
+  | Some (Dependent dependencies) -> Dependent (Artifacts job :: dependencies)
+  | Some (Staged dependencies) -> Staged (job :: dependencies)
+
+let mk_image_job_maker image_job image : image_job_maker =
+ fun ?dependencies ->
+  let dependencies = add_dependency_opt image_job dependencies in
+  job ~image ~dependencies
 
 (* TODO: an issue here is that this type is not private and any client
    can just create values of the type instead of using
    [job_docker_opam_repo] as intended. *)
 type images_opam_repo = {
-  e2etest : Image.t;
-  prebuild : Image.t;
-  build : Image.t;
-  build_test : Image.t;
+  e2etest : image_job_maker;
+  prebuild : image_job_maker;
+  build : image_job_maker;
+  build_test : image_job_maker;
 }
 
 let job_docker_opam_repo ?(always_rebuild = false) ?rules ?dependencies ~__POS__
@@ -525,43 +579,39 @@ let job_docker_opam_repo ?(always_rebuild = false) ?rules ?dependencies ~__POS__
            [])
       ["./images/ci_create_opam_repository_images.sh"]
   in
-  let e2etest =
-    Image.make
-      ~name:"runtime_e2etest_dependencies"
-      ~image_path:
-        "${opam_repository_image_name}/runtime-e2etest-dependencies:${opam_repository_image_tag}"
-  in
-  let build_test =
-    Image.make
-      ~name:"runtime_build_test_dependencies"
-      ~image_path:
-        "${opam_repository_image_name}/runtime-build-test-dependencies:${opam_repository_image_tag}"
-  in
-  let build =
-    Image.make
-      ~name:"runtime_build_dependencies"
-      ~image_path:
-        "${opam_repository_image_name}/runtime-build-dependencies:${opam_repository_image_tag}"
-  in
   let prebuild =
-    Image.make
-      ~name:"runtime_prebuild_dependencies"
+    Image.mk_internal
       ~image_path:
         "${opam_repository_image_name}/runtime-prebuild-dependencies:${opam_repository_image_tag}"
   in
+  let build =
+    Image.mk_internal
+      ~image_path:
+        "${opam_repository_image_name}/runtime-build-dependencies:${opam_repository_image_tag}"
+  in
+  let build_test =
+    Image.mk_internal
+      ~image_path:
+        "${opam_repository_image_name}/runtime-build-test-dependencies:${opam_repository_image_tag}"
+  in
+  let e2etest =
+    Image.mk_internal
+      ~image_path:
+        "${opam_repository_image_name}/runtime-e2etest-dependencies:${opam_repository_image_tag}"
+  in
   let images =
     {
-      e2etest : Image.t;
-      prebuild : Image.t;
-      build : Image.t;
-      build_test : Image.t;
+      prebuild = mk_image_job_maker job prebuild;
+      build = mk_image_job_maker job build;
+      build_test = mk_image_job_maker job build_test;
+      e2etest = mk_image_job_maker job e2etest;
     }
   in
   (job, images)
 
 let job_docker_rust_toolchain ?(always_rebuild = false) ?rules ?dependencies
     ~__POS__ () =
-  let job =
+  let job_build_image =
     let variables =
       if always_rebuild then Some [("RUST_TOOLCHAIN_ALWAYS_REBUILD", "true")]
       else None
@@ -586,11 +636,13 @@ let job_docker_rust_toolchain ?(always_rebuild = false) ?rules ?dependencies
        the expansion of dotenv variables (here: $rust_toolchain_image_tag) in
        the image field.
        See: https://gitlab.com/gitlab-org/gitlab-runner/-/issues/37361. *)
-    Image.make
-      ~name:"rust_toolchain"
+    Image.mk_internal
       ~image_path:"${rust_toolchain_image_name}:${rust_toolchain_image_tag}"
   in
-  (job, image)
+  let job_builder = mk_image_job_maker job_build_image image in
+  (job_build_image, job_builder)
+
+(** {2 Shared jobs} *)
 
 (* This version of the job builds both released and experimental executables.
    It is used in the following pipelines:
@@ -615,14 +667,13 @@ let job_build_static_binaries ~__POS__ ~arch ?(release = false) ?rules
     "script-inputs/released-executables"
     ^ if not release then " script-inputs/experimental-executables" else ""
   in
-  job
+  images_opam_repo.build
     ?rules
     ?dependencies
     ~__POS__
     ~stage:Stages.build
     ~arch
     ~name
-    ~image:images_opam_repo.build
     ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
     ~variables:[("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files)]
     ~artifacts
@@ -894,14 +945,13 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?(release = false)
       ]
   in
   let job =
-    job
+    images_opam_repo.build
       ?rules
       ?dependencies
       ~__POS__
       ~stage:Stages.build
       ~arch
       ~name
-      ~image:images_opam_repo.build
       ~before_script:
         (before_script
            ~take_ownership:true
@@ -914,8 +964,6 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?(release = false)
   in
   (* Disable coverage for arm64 *)
   if arch = Amd64 then enable_coverage_instrumentation job else job
-
-(** {2 Shared jobs} *)
 
 let job_build_arm64_release ?rules images_opam_repo : tezos_job =
   job_build_dynamic_binaries

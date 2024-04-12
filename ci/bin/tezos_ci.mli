@@ -121,7 +121,10 @@ module Image : sig
   type t = Gitlab_ci.Types.image
 
   (** Register an image of the given [name] and [image_path]. *)
-  val make : name:string -> image_path:string -> t
+  val mk_external : image_path:string -> t
+
+  (** Register an image of the given [name] and [image_path]. *)
+  val mk_internal : image_path:string -> t
 
   (** The [name] of an image *)
   (*   val name : t -> string *)

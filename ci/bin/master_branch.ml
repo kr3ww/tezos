@@ -32,7 +32,7 @@ let jobs =
       ~__POS__
       ()
   in
-  let job_docker_rust_toolchain, image_docker_rust_toolchain =
+  let job_docker_rust_toolchain, mk_job_rust_toolchain =
     job_docker_rust_toolchain
       ~__POS__ (* Always rebuild on master to reduce risk of tampering *)
       ~always_rebuild:true
@@ -74,7 +74,6 @@ let jobs =
   let job_static_arm64 =
     job_build_static_binaries
       ~__POS__
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
       ~arch:Arm64
       ~rules:[job_rule ~when_:Always ()]
       images_opam_repo
@@ -82,16 +81,13 @@ let jobs =
   let job_static_x86_64 =
     job_build_static_binaries
       ~__POS__
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
       ~arch:Amd64
       ~rules:[job_rule ~when_:Always ()]
       images_opam_repo
   in
   let job_unified_coverage_default : tezos_job =
-    job
+    images_opam_repo.build_test
       ~__POS__
-      ~image:images_opam_repo.build_test
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
       ~name:"oc.unified_coverage"
       ~stage:Stages.test_coverage
       ~variables:
@@ -116,12 +112,10 @@ let jobs =
     |> enable_coverage_location |> enable_coverage_report
   in
   let job_publish_documentation : tezos_job =
-    job
+    images_opam_repo.build_test
       ~__POS__
       ~name:"publish:documentation"
-      ~image:images_opam_repo.build_test
       ~stage:Stages.doc
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
       ~before_script:
         (before_script
            ~eval_opam:true
@@ -147,10 +141,9 @@ let jobs =
 
      See [src/kernel_sdk/RELEASE.md] for more information. *)
   let job_publish_kernel_sdk : tezos_job =
-    job
+    mk_job_rust_toolchain
       ~__POS__
       ~name:"publish_kernel_sdk"
-      ~image:image_docker_rust_toolchain
       ~stage:Stages.manual
       ~rules:
         [
@@ -162,7 +155,6 @@ let jobs =
           job_rule ~when_:Manual ~allow_failure:No ();
         ]
       ~allow_failure:Yes
-      ~dependencies:(Dependent [Artifacts job_docker_rust_toolchain])
       ~interruptible:false
       ~variables:
         [("CARGO_HOME", Predefined_vars.(show ci_project_dir) // "cargo")]

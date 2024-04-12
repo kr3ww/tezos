@@ -296,24 +296,9 @@ end
 module Image = struct
   type t = Gitlab_ci.Types.image
 
-  (*   let images : t String_map.t ref = ref String_map.empty *)
+  let mk_internal ~image_path : t = Image image_path
 
-  (*   let register ~name ~image_path = *)
-  (*     let image : t = Image image_path in *)
-  (*     if String_map.mem name !images then *)
-  (*       failwith "[Image.register] attempted to register image %S twice" name *)
-  (*     else ( *)
-  (*       images := String_map.add name image !images ; *)
-  (*       image) *)
-
-  let make ~name ~image_path =
-    ignore name ;
-    let image : t = Image image_path in
-    image
-
-  (*   let name (Gitlab_ci.Types.Image name) = name *)
-
-  (*   let all () = String_map.bindings !images *)
+  let mk_external ~image_path : t = Image image_path
 end
 
 module Changeset = struct
