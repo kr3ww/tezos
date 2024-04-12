@@ -73,6 +73,16 @@ let param number =
   let open Op.Micheline in
   Script.lazy_expr @@ strip_locations (Int ((), Z.of_int number))
 
+(** Injects one [batch] :
+    {
+    Hosted by [host]
+      {
+        [guest] calls [fact(5)]
+      }
+    }
+
+    Expects: all operations succeed.
+*)
 let test_singlesource_batch_with_host_op () =
   let open Lwt_result_syntax in
   let* b, (host, guest) =
@@ -89,6 +99,20 @@ let test_singlesource_batch_with_host_op () =
   Log.info "host balance: %a" Tez.pp host_balance ;
   check_storage ~contract ~b ~expected:120
 
+(** Injects one [batch] :
+    {
+    Hosted by [host]
+      {
+        [guest1] calls [fact(5)]
+      };
+    Hosted by [host]
+      {
+        [guest2] calls [fact(5)]
+      };
+    }
+
+    Expects: all operations succeed.
+*)
 let test_multisource_batch_with_host_op () =
   let open Lwt_result_syntax in
   let* b, (host, guest1, guest2) =
@@ -114,6 +138,31 @@ let test_multisource_batch_with_host_op () =
   let* () = check_storage ~contract ~b ~expected:120 in
   check_storage ~contract:contract2 ~b ~expected:120
 
+(** Injects two batches :
+
+    [first]:
+    {
+    Hosted by [host1]
+      {
+        [guest] calls [fact(5)]
+      }
+    }
+
+    [second]:
+    {
+    [host2] transfers [1 tez] to [target];
+    Hosted by [host2]
+      {
+        [guest] calls [fact(4)]
+      };
+    Hosted by [host2]
+      {
+        Reveal [target]
+      };
+    }
+
+    Expects: call fact(4) fails, all other operations succeed. (???)
+*)
 let test_multisource_batch_with_host_op_or_sem () =
   let open Lwt_result_syntax in
   let* b, (host1, guest, host2) =
@@ -193,6 +242,16 @@ let test_multisource_batch_with_host_op_or_sem () =
   in
   if not is_revealed then Stdlib.failwith "New contract revelation failed."
 
+(** Injects one [batch] :
+    {
+    Hosted by [host]
+      {
+        [guest] transfers [1 tez] to [fact(5)]
+      }
+    }
+
+    Expects: [Validate_errors.Manager.Sponsored_transaction_amount_more_than_zero]
+*)
 let test_fail_amount_more_than_zero () =
   let open Lwt_result_syntax in
   let* b, (host, guest) =
@@ -210,6 +269,24 @@ let test_fail_amount_more_than_zero () =
           true
       | _ -> false)
 
+(** Injects one [batch] :
+    {
+    Hosted by [host]
+      {
+        [guest1] calls [fact(5)]
+      };
+    [guest2] calls [fact(5)]
+    }
+
+    Note: because of the batching semantics, [guest2]'s call is expected to be covered by the
+    previous [Host] operation. This fails for two reasons: it's not the correct guest, and the signature
+    in [Host] does not sign this operation.
+
+    TODO: make another test where guest2 = guest1
+    TODO: make another test where guest2's operation is in the batch
+
+    Expects: [Validate_errors.Manager.Sponsored_transaction_attempting_to_sponsor_non_hosted_source]
+*)
 let test_fail_sponsor_non_hosted () =
   let open Lwt_result_syntax in
   let* b, (host, guest1, guest2) =
@@ -239,6 +316,17 @@ let test_fail_sponsor_non_hosted () =
           true
       | _ -> false)
 
+(** Injects one [batch] :
+    {
+    Hosted by [host]
+      {
+        [guest] calls [fact(5)];
+        Reveal [guest]
+      }
+    }
+
+    Expects: [Validate_errors.Manager.Sponsored_transaction_incorrect_reveal_position]
+*)
 let test_fail_reveal () =
   let open Lwt_result_syntax in
   let* b, host =
@@ -269,6 +357,28 @@ let test_fail_reveal () =
           true
       | _ -> false)
 
+(** Injects two batches :
+
+    [first]:
+    {
+    Hosted by [host]
+      {
+        Reveal [guest];
+        [guest] calls [fact(5)]
+      }
+    }
+
+    [second]:
+    {
+    Hosted by [host]
+      {
+        Reveal [guest];
+        [guest] calls [fact(5)]
+      }
+    }
+
+    Expects: [Validate_errors.Manager.Sponsored_transaction_source_hosted_twice]
+*)
 let test_host_twice () =
   let open Lwt_result_syntax in
   let* b, host =
