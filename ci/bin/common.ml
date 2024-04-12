@@ -25,6 +25,10 @@ open Tezos_ci
 module Stages = struct
   let trigger = Stage.register "trigger"
 
+  (* Images built in this stage are used in the subsequent stages.
+     Jobs in previous stages must use alpine or other external images. *)
+  let images = Stage.register "images"
+
   let sanity = Stage.register "sanity"
 
   let build = Stage.register "build"
@@ -48,18 +52,6 @@ module Stages = struct
   let manual = Stage.register "manual"
 end
 
-(* Get the [build_deps_image_version] from the environment, which is
-   typically set by sourcing [scripts/version.sh]. This is used to write
-   [build_deps_image_version] in the top-level [variables:], used to
-   specify the versions of the [build_deps] images. *)
-let build_deps_image_version =
-  match Sys.getenv_opt "opam_repository_tag" with
-  | None ->
-      failwith
-        "Please set the environment variable [opam_repository_tag], by e.g. \
-         sourcing [scripts/version.sh] before running."
-  | Some v -> v
-
 (* Get the [alpine_version] from the environment, which is typically
    set by sourcing [scripts/version.sh]. This is used to set the tag
    of the image {!Images.alpine}. *)
@@ -82,25 +74,25 @@ module Images = struct
     Image.register
       ~name:"runtime_e2etest_dependencies"
       ~image_path:
-        "${build_deps_image_name}:runtime-e2etest-dependencies--${build_deps_image_version}"
+        "${opam_repository_image_name}/runtime-e2etest-dependencies:${opam_repository_image_tag}"
 
   let runtime_build_test_dependencies =
     Image.register
       ~name:"runtime_build_test_dependencies"
       ~image_path:
-        "${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}"
+        "${opam_repository_image_name}/runtime-build-test-dependencies:${opam_repository_image_tag}"
 
   let runtime_build_dependencies =
     Image.register
       ~name:"runtime_build_dependencies"
       ~image_path:
-        "${build_deps_image_name}:runtime-build-dependencies--${build_deps_image_version}"
+        "${opam_repository_image_name}/runtime-build-dependencies:${opam_repository_image_tag}"
 
   let runtime_prebuild_dependencies =
     Image.register
       ~name:"runtime_prebuild_dependencies"
       ~image_path:
-        "${build_deps_image_name}:runtime-prebuild-dependencies--${build_deps_image_version}"
+        "${opam_repository_image_name}/runtime-prebuild-dependencies:${opam_repository_image_tag}"
 
   let client_libs_dependencies =
     Image.register
@@ -132,7 +124,7 @@ module Images = struct
       ~image_path:"${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.10.0"
 
   (* The Alpine version should be kept up to date with the version
-     used for the [build_deps_image_name] images and specified in the
+     used for the [opam_repository_image_name] images and specified in the
      variable [alpine_version] in [scripts/version.sh]. This is
      checked by the jobs [trigger] and [sanity_ci]. *)
   let alpine =
@@ -586,7 +578,7 @@ let job_docker_rust_toolchain ?(always_rebuild = false) ?rules ?dependencies
     ?variables
     ~__POS__
     ~skip_docker_initialization:true
-    ~stage:Stages.build
+    ~stage:Stages.images
     ~name:"oc.docker:rust-toolchain"
     ~ci_docker_hub:false
     ~artifacts:
@@ -594,6 +586,26 @@ let job_docker_rust_toolchain ?(always_rebuild = false) ?rules ?dependencies
          ~reports:(reports ~dotenv:"rust_toolchain_image_tag.env" ())
          [])
     ["./scripts/ci/docker_rust_toolchain_build.sh"]
+
+let job_docker_opam_repo ?(always_rebuild = false) ?rules ?dependencies ~__POS__
+    () =
+  let variables =
+    if always_rebuild then Some [("OPAM_REPO_ALWAYS_REBUILD", "true")] else None
+  in
+  job_docker_authenticated
+    ?rules
+    ?dependencies
+    ?variables
+    ~__POS__
+    ~skip_docker_initialization:true
+    ~stage:Stages.images
+    ~name:"oc.docker:opam-repo"
+    ~ci_docker_hub:false
+    ~artifacts:
+      (artifacts
+         ~reports:(reports ~dotenv:"opam_repository_image_tag.env" ())
+         [])
+    ["./images/ci_create_opam_repository_images.sh"]
 
 (** Type of Docker build jobs.
 
@@ -884,8 +896,20 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?(release = false)
 
 (** {2 Shared jobs} *)
 
-let job_build_arm64_release ?rules () : tezos_job =
-  job_build_dynamic_binaries ?rules ~__POS__ ~arch:Arm64 ~release:true ()
+let job_build_arm64_release ?rules ?dependencies () : tezos_job =
+  job_build_dynamic_binaries
+    ?rules
+    ?dependencies
+    ~__POS__
+    ~arch:Arm64
+    ~release:true
+    ()
 
-let job_build_arm64_exp_dev_extra ?rules () : tezos_job =
-  job_build_dynamic_binaries ?rules ~__POS__ ~arch:Arm64 ~release:false ()
+let job_build_arm64_exp_dev_extra ?rules ?dependencies () : tezos_job =
+  job_build_dynamic_binaries
+    ?rules
+    ?dependencies
+    ~__POS__
+    ~arch:Arm64
+    ~release:false
+    ()

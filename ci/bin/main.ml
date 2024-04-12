@@ -23,9 +23,7 @@ let default = default ~interruptible:true ()
 (* Top-level [variables:] *)
 let variables : variables =
   [
-    (* /!\ This value MUST be the same as `opam_repository_tag` in `scripts/version.sh` *)
-    ("build_deps_image_version", Common.build_deps_image_version);
-    ("build_deps_image_name", "${GCP_REGISTRY}/tezos/opam-repository");
+    ("opam_repository_image_name", "${GCP_REGISTRY}/tezos/tezos/opam-repository");
     ( "rust_toolchain_image_name",
       "${GCP_REGISTRY}/${CI_PROJECT_PATH}/rust-toolchain" );
     ( "client_libs_dependencies_image_name",
