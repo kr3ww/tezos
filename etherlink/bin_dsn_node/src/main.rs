@@ -18,10 +18,11 @@
 mod blueprint_types;
 mod bundler;
 mod json_http_rpc;
+mod server;
 
-use std::net::SocketAddr;
 use anyhow::Result;
 use clap::{command, Parser, Subcommand};
+use std::net::SocketAddr;
 use tracing::info;
 use url::Url;
 
@@ -36,7 +37,10 @@ struct Cli {
 #[derive(Subcommand, Clone, Debug)]
 enum Commands {
     /// Run the dsn node in bundler mode
-    Bundler { listening_addr : SocketAddr, sequencer_endpoint: Url },
+    Bundler {
+        listening_addr: SocketAddr,
+        sequencer_endpoint: Url,
+    },
     /// Run the dsn node in sequencer sidecar mode
     Sequencer,
     /// Run the dsn node in keyholder mode
@@ -52,7 +56,10 @@ async fn main() -> Result<()> {
 
     let cli = Cli::parse();
     match cli.command {
-        Commands::Bundler { listening_addr, sequencer_endpoint } => {
+        Commands::Bundler {
+            listening_addr,
+            sequencer_endpoint,
+        } => {
             info!("Starting DSN node in Bundler mode");
             bundler::main(listening_addr, sequencer_endpoint).await
         }
