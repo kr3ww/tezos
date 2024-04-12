@@ -16,6 +16,7 @@ remove-extra-files: # Regenerate GitLab CI configuration and remove any non-gene
 
 .PHONY: docker-do-%
 docker-do-%:
+	# TODO: do something about usage of opam_repository_tag here.
 	@cd .. \
 	    && . ./scripts/version.sh \
 	    && docker run -it -w$$(pwd) -v$$(pwd):$$(pwd) --entrypoint opam \

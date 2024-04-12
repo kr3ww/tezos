@@ -10,7 +10,10 @@ src_dir="$(dirname "$script_dir")"
 
 # make sure that this variable is declared
 ocaml_version=${ocaml_version:?}
-opam_repository=${opam_repository:?}
+
+# This line doesn't make any sense: why require that this variable is
+# set if we overwrite it anyhow below?
+# opam_repository=${opam_repository:?}
 
 create_opam_switch() {
   [ -n "$1" ] || {

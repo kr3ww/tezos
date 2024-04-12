@@ -42,6 +42,8 @@ EOF
 image_name="tezos-"
 image_version="latest"
 build_deps_image_name="registry.gitlab.com/tezos/opam-repository"
+# TODO: do something here about opam_repository_tag
+# shellcheck disable=SC2154
 build_deps_image_version=$opam_repository_tag
 executables=$(cat script-inputs/released-executables)
 commit_short_sha=$(git rev-parse --short HEAD)
@@ -166,7 +168,7 @@ docker build \
   --target "$docker_target" \
   --cache-from "$build_image_name:$image_version" \
   --build-arg "BASE_IMAGE=$build_deps_image_name" \
-  --build-arg "BASE_IMAGE_VERSION=runtime-build-dependencies--$build_deps_image_version" \
+  --build-arg "BASE_IMAGE_VERSION=runtime-build-dependencies:$build_deps_image_version" \
   --build-arg "OCTEZ_EXECUTABLES=${executables}" \
   --build-arg "GIT_SHORTREF=${commit_short_sha}" \
   --build-arg "GIT_DATETIME=${commit_datetime}" \
@@ -181,8 +183,8 @@ docker build \
   --network host \
   -t "${image_name}debug:$image_version" \
   --build-arg "BASE_IMAGE=$build_deps_image_name" \
-  --build-arg "BASE_IMAGE_VERSION=runtime-dependencies--$build_deps_image_version" \
-  --build-arg "BASE_IMAGE_VERSION_NON_MIN=runtime-build-dependencies--$build_deps_image_version" \
+  --build-arg "BASE_IMAGE_VERSION=runtime-dependencies:$build_deps_image_version" \
+  --build-arg "BASE_IMAGE_VERSION_NON_MIN=runtime-build-dependencies:$build_deps_image_version" \
   --build-arg "BUILD_IMAGE=${build_image_name}" \
   --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
   --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
@@ -195,8 +197,8 @@ docker build \
   --network host \
   -t "${image_name}bare:$image_version" \
   --build-arg "BASE_IMAGE=$build_deps_image_name" \
-  --build-arg "BASE_IMAGE_VERSION=runtime-dependencies--$build_deps_image_version" \
-  --build-arg "BASE_IMAGE_VERSION_NON_MIN=runtime-build-dependencies--$build_deps_image_version" \
+  --build-arg "BASE_IMAGE_VERSION=runtime-dependencies:$build_deps_image_version" \
+  --build-arg "BASE_IMAGE_VERSION_NON_MIN=runtime-build-dependencies:$build_deps_image_version" \
   --build-arg "BUILD_IMAGE=${build_image_name}" \
   --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
   --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
@@ -209,8 +211,8 @@ docker build \
   --network host \
   -t "${image_name%?}:$image_version" \
   --build-arg "BASE_IMAGE=$build_deps_image_name" \
-  --build-arg "BASE_IMAGE_VERSION=runtime-dependencies--$build_deps_image_version" \
-  --build-arg "BASE_IMAGE_VERSION_NON_MIN=runtime-build-dependencies--$build_deps_image_version" \
+  --build-arg "BASE_IMAGE_VERSION=runtime-dependencies:$build_deps_image_version" \
+  --build-arg "BASE_IMAGE_VERSION_NON_MIN=runtime-build-dependencies:$build_deps_image_version" \
   --build-arg "BUILD_IMAGE=${build_image_name}" \
   --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
   --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
