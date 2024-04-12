@@ -11,6 +11,8 @@ src_dir="$(dirname "$(dirname "$script_dir")")"
 if [ -z "${build_deps_image_name}" ]; then echo "build_deps_image_name is unset" && exit 3; fi
 if [ -z "${build_deps_image_version}" ]; then echo "build_deps_image_version is unset" && exit 3; fi
 
+# TODO: do something here about opam_repository_tag
+# shellcheck disable=SC2154
 if [ "${build_deps_image_version}" != "${opam_repository_tag}" ]; then
   echo "Inconsistent dependencies hash between 'scripts/version.sh' and '.gitlab-ci.yml'."
   echo "${build_deps_image_version} != ${opam_repository_tag}"
