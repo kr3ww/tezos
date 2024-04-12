@@ -207,3 +207,10 @@ module Inspect_durable_state = struct
   let lookup _state _keys =
     raise (Invalid_argument "No durable storage for riscv PVM")
 end
+
+module Unsafe_patches = struct
+  (** No unsafe patches for the riscv PVM. *)
+  type t = |
+
+  let apply _state (x : t) = match x with _ -> .
+end
