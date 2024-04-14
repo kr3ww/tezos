@@ -14,4 +14,10 @@ pub enum Error {
 
     #[error("Port component missing in URI")]
     UriPortMissing,
+
+    #[error("Received SIGINT")]
+    SigInt,
+
+    #[error("Received SIGTERM")]
+    SigTerm,
 }

@@ -20,9 +20,11 @@ mod bundler;
 mod errors;
 mod json_http_rpc;
 mod server;
+mod shutdown;
 
 use anyhow::Result;
 use clap::{command, Parser, Subcommand};
+use futures::future::try_join_all;
 use std::net::SocketAddr;
 use tracing::info;
 use url::Url;
@@ -55,22 +57,36 @@ async fn main() -> Result<()> {
     // use that subscriber to process traces emitted after this point
     tracing::subscriber::set_global_default(subscriber)?;
 
+    let mut shutdown = shutdown::Shutdown::default();
+
     let cli = Cli::parse();
-    match cli.command {
-        Commands::Bundler {
-            listening_addr,
-            sequencer_endpoint,
-        } => {
-            info!("Starting DSN node in Bundler mode");
-            bundler::main(listening_addr, sequencer_endpoint).await
+    let node_handle = tokio::spawn(async move {
+        match cli.command {
+            Commands::Bundler {
+                listening_addr,
+                sequencer_endpoint,
+            } => {
+                info!("Starting DSN node in Bundler mode");
+                bundler::main(
+                    listening_addr,
+                    sequencer_endpoint,
+                    shutdown.subscribe(),
+                    shutdown.subscribe_to_shutdown(),
+                )
+                .await
+            }
+            Commands::Sequencer => {
+                info!("Starting DSN node in Sequencer sidecar mode");
+                return Ok(());
+            }
+            Commands::Keyholder => {
+                info!("Starting DSN node in Keyholder mode");
+                return Ok(());
+            }
         }
-        Commands::Sequencer => {
-            info!("Starting DSN node in Sequencer sidecar mode");
-            return Ok(());
-        }
-        Commands::Keyholder => {
-            info!("Starting DSN node in Keyholder mode");
-            return Ok(());
-        }
-    }
+    });
+
+    let shutdown_handle = tokio::spawn(async move { shutdown.run().await });
+
+    try_join_all([node_handle, shutdown_handle]).await
 }

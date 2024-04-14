@@ -16,18 +16,25 @@ use hyper::{Method, Request};
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tokio::net::TcpStream;
+use tokio::sync::broadcast;
 use tokio_stream::StreamExt;
 use tracing::info;
 use url::Url;
 
 use crate::errors::Error;
 use crate::server;
+use crate::server::RpcServer;
 use crate::{blueprint_types, json_http_rpc};
 
 type Response = hyper::Response<BoxBody<Bytes, Box<dyn StdError + Send + Sync>>>;
 
-pub async fn main(listening_addr: SocketAddr, sequencer_endpoint: Url) -> Result<()> {
-    proxy_server(listening_addr, sequencer_endpoint).await
+pub async fn main(
+    listening_addr: SocketAddr,
+    sequencer_endpoint: Url,
+    rx_shutdown: broadcast::Receiver<Arc<dyn StdError + Send+ Sync>>,
+    tx_shutdown: broadcast::Sender<Arc<dyn StdError + Send+ Sync>>,
+) -> Result<()> {
+    proxy_server(listening_addr, sequencer_endpoint, rx_shutdown, tx_shutdown).await
 }
 
 fn parse_url(url: Url) -> Result<(String, u16)> {
@@ -98,7 +105,12 @@ async fn proxy_service(req: Request<Incoming>, upstream_server: Arc<Url>) -> Res
     Ok(Response::new(BoxBody::new(body)))
 }
 
-async fn proxy_server(listening_addr: SocketAddr, upstream_server: Url) -> Result<()> {
+async fn proxy_server(
+    listening_addr: SocketAddr,
+    upstream_server: Url,
+    rx_shutdown: broadcast::Receiver<Arc<dyn StdError + Send+ Sync>>,
+    tx_shutdown: broadcast::Sender<Arc<dyn StdError + Send+ Sync>>,
+) -> Result<()> {
     let upstream_server = Arc::new(upstream_server);
     let app = {
         server::Router::new()
@@ -115,5 +127,7 @@ async fn proxy_server(listening_addr: SocketAddr, upstream_server: Url) -> Resul
             })
     };
 
-    Ok(server::serve(listening_addr, app).await?)
+    let server = RpcServer::new(listening_addr, rx_shutdown, tx_shutdown);
+
+    Ok(server.serve(app).await?)
 }

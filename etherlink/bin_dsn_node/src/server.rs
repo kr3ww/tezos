@@ -15,8 +15,11 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, StatusCode};
 use hyper_util::rt::TokioIo;
+use serde_derive::{Deserialize, Serialize};
 use tokio::net::TcpListener;
+use tokio::sync::broadcast;
 use tracing::info;
+use url::Url;
 
 type Response = hyper::Response<BoxBody<Bytes, Box<dyn Error + Send + Sync>>>;
 
@@ -68,21 +71,64 @@ impl Router {
     }
 }
 
-pub(crate) async fn serve(listening_addr: SocketAddr, app: Router) -> Result<()> {
-    let listener = TcpListener::bind(listening_addr).await?;
-    info!("Listening on http://{}", listening_addr);
-    let app = Arc::new(app);
-    loop {
-        let (tcp, _) = listener.accept().await?;
-        let io = TokioIo::new(tcp);
-        let app = app.clone();
-        tokio::task::spawn(async move {
-            if let Err(err) = http1::Builder::new()
-                .serve_connection(io, service_fn(|req| app.handle_request(req)))
-                .await
-            {
-                info!("Error serving connection: {:?}", err);
-            }
-        });
+/// A singleton for spawning main RPC server thread.
+#[derive(Debug)]
+pub struct RpcServer {
+    /// RPC server configuration.
+    config: RpcConfig,
+    /// Shutdown receiver.
+    rx_shutdown: broadcast::Receiver<Arc<dyn Error + Send+ Sync>>,
+    /// Shutdown sender.
+    tx_shutdown: broadcast::Sender<Arc<dyn Error + Send+ Sync>>,
+}
+
+/// RPC server configuration.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RpcConfig {
+    host: String,
+    port: u16,
+    socket_addr: SocketAddr,
+}
+
+impl RpcServer {
+    pub(crate) fn new(
+        listening_addr: SocketAddr,
+        rx_shutdown: broadcast::Receiver<Arc<dyn Error + Send + Sync>>,
+        tx_shutdown: broadcast::Sender<Arc<dyn Error + Send + Sync>>,
+    ) -> RpcServer {
+        RpcServer {
+            config: RpcConfig {
+                host: listening_addr.ip().to_string(),
+                port: listening_addr.port(),
+                socket_addr: listening_addr,
+            },
+            rx_shutdown,
+            tx_shutdown,
+        }
+    }
+
+    pub(crate) async fn serve(self, app: Router) -> Result<()> {
+        let listener = TcpListener::bind(self.config.socket_addr).await?;
+        info!("Listening on http://{}", self.config.socket_addr);
+        let app = Arc::new(app);
+        let tx_shutdown = Arc::new(self.tx_shutdown);
+        loop {
+            let (tcp, _) = listener.accept().await?;
+            let io = TokioIo::new(tcp);
+            let app = app.clone();
+            let tx_shutdown = tx_shutdown.clone();
+            tokio::task::spawn(async move {
+                if let Err(err) = http1::Builder::new()
+                    .serve_connection(io, service_fn(|req| app.handle_request(req)))
+                    .await
+                {
+                    // Signal shutdown
+                    info!("Error serving connection: {:?}", err);
+                    if let Err(_) = tx_shutdown.clone().send(Arc::new(err)) {
+                        // Handle error if necessary
+                    }
+                }
+            });
+        }
     }
 }
