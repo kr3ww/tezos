@@ -110,6 +110,32 @@ let param number =
       }
     }
 
+    Expects: [Validate_errors.Manager.Sponsored_transaction_feature_disabled]
+*)
+let test_disable_feature_flag () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) =
+    Context.init2 ~consensus_threshold:0 ~sponsored_operations_enable:false ()
+  in
+  let fee = Tez_helpers.of_int 10 in
+  let* b, contract = originate_contract ~fee ~b host in
+  let* op1 =
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let*! b = Block.bake ~operation:batch b in
+  Assert.proto_error ~loc:__LOC__ b (function
+      | Validate_errors.Manager.Sponsored_transaction_feature_disabled -> true
+      | _ -> false)
+
+(** Injects one [batch] :
+    {
+    Hosted by [host]
+      {
+        [guest] calls [fact(5)]
+      }
+    }
+
     Expects: all operations succeed.
 *)
 let test_singlesource_batch_with_host_op () =
@@ -971,6 +997,10 @@ let test_or_semantics_end_of_batch () =
 
 let tests =
   [
+    Tztest.tztest
+      "Check that the feature flag is disabled for sponsored operations"
+      `Quick
+      test_disable_feature_flag;
     Tztest.tztest
       "Test single-source batch with Host manager operation succeeds"
       `Quick
