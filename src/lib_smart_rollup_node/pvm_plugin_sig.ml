@@ -47,8 +47,6 @@ type 'fuel eval_result = {
   num_messages : int;
 }
 
-type unsafe_patch = Increase_max_nb_ticks of int64
-
 module type FUELED_PVM = sig
   type fuel
 
@@ -121,7 +119,10 @@ module type S = sig
 
   module Unsafe : sig
     val apply_patch :
-      Kind.t -> Context.pvmstate -> unsafe_patch -> Context.pvmstate Lwt.t
+      Kind.t ->
+      Context.pvmstate ->
+      Pvm_patches.unsafe_patch ->
+      Context.pvmstate Lwt.t
   end
 
   module Wasm_2_0_0 : sig

@@ -61,6 +61,22 @@ let state_of_head plugin node_ctxt ctxt Layer1.{hash; level} =
       else tzfail (Rollup_node_errors.Missing_PVM_state (hash, level))
   | Some state -> return (ctxt, state)
 
+(** Apply potential unsafe patches to the PVM state. *)
+let apply_patches (module Plugin : Protocol_plugin_sig.PARTIAL)
+    (node_ctxt : _ Node_context.t) state level =
+  let open Lwt_result_syntax in
+  match Pvm_patches.get ~level node_ctxt.unsafe_patches with
+  | [] -> return state
+  | patches ->
+      protect @@ fun () ->
+      let*! state =
+        List.fold_left_s
+          (Plugin.Pvm.Unsafe.apply_patch node_ctxt.kind)
+          state
+          patches
+      in
+      return state
+
 (** [transition_pvm plugin node_ctxt ctxt predecessor head] runs a PVM at the
     previous state from block [predecessor] by consuming as many messages as
     possible from block [head]. *)
@@ -85,6 +101,7 @@ let transition_pvm (module Plugin : Protocol_plugin_sig.PARTIAL) node_ctxt ctxt
        } =
     Delayed_write_monad.apply node_ctxt eval_result
   in
+  let* state = apply_patches (module Plugin) node_ctxt state inbox_level in
   let*! ctxt = Context.PVMState.set ctxt state in
   let*! initial_tick = Plugin.Pvm.get_tick node_ctxt.kind predecessor_state in
   (* Produce events. *)

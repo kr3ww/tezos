@@ -175,7 +175,7 @@ end
 
 module Unsafe = struct
   let apply_patch (kind : Octez_smart_rollup.Kind.t) state
-      (patch : Pvm_plugin_sig.unsafe_patch) =
+      (patch : Pvm_patches.unsafe_patch) =
     let open Lwt_syntax in
     match kind with
     | Example_arith | Riscv -> return state
