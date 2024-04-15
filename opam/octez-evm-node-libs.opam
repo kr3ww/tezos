@@ -24,6 +24,7 @@ depends: [
   "octez-shell-libs"
   "octez-l2-libs"
   "octez-smart-rollup-wasm-debugger-lib"
+  "prometheus-app" { >= "1.2" }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]
