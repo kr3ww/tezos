@@ -37,3 +37,15 @@ let make rollup_address patches =
 
 let get ~level rollup_patches =
   Level_map.find level rollup_patches |> Option.value ~default:[]
+
+let unsafe_patch_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        (Tag 0)
+        ~title:"increase_max_nb_tick"
+        (obj1 (req "increase_max_nb_tick" int64))
+        (function Increase_max_nb_ticks ticks -> Some ticks)
+        (fun ticks -> Increase_max_nb_ticks ticks);
+    ]

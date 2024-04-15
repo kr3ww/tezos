@@ -81,6 +81,8 @@ type history_mode =
       (** Only the history necessary to play refutation games is kept
           (i.e. after the LCC only) *)
 
+type unsafe_patch = {level : int32; patch : Pvm_patches.unsafe_patch}
+
 type t = {
   sc_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t;
   boot_sector_file : string option;
@@ -93,6 +95,7 @@ type t = {
   fee_parameters : fee_parameters;
   mode : mode;
   loser_mode : Loser_mode.t;
+  unsafe_pvm_patches : unsafe_patch list;
   (*DAL/FIXME: https://gitlab.com/tezos/tezos/-/issues/3718
     Decide whether we want to handle connections to multiple
     Dal nodes for different slot indexes.
