@@ -5434,7 +5434,8 @@ let test_reboot_big_loop =
       ~endpoint
       ~abi_label:loop.label
       ~address:loop_address
-      ~method_call:"loop(5)"
+      ~method_call:"loop(65000)"
+      ~gas:3000000000
   in
   let* _tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
   unit
