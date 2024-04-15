@@ -272,7 +272,9 @@ let job_tezt ~__POS__ ?rules ?parallel ?(tags = ["gcp_tezt"]) ~name
        ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record \
        tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json --job-count \
        ${TEZT_PARALLEL} --retry ${TEZT_RETRY}";
-      "if [ -n \"${BISECT_FILE:-}\" ]; then ./scripts/ci/merge_coverage.sh; fi";
+      "if [ -n \"${BISECT_FILE:-}\" ]; then ./scripts/ci/merge_coverage.sh; \
+       echo \"SIZE:\"; du -hs \"$BISECT_FILE\" *.log *.xml *.json; truncate -s \
+       0 \"$BISECT_FILE\"/*; fi";
     ]
 
 (** Tezt tag selector string.
@@ -379,14 +381,16 @@ let jobs pipeline_type =
      This function should be applied to test jobs that produce coverage. *)
   let enable_coverage_output_artifact ?(expire_in = Duration (Days 1)) tezos_job
       : tezos_job =
+    let _ = expire_in in
     jobs_with_coverage_output := tezos_job :: !jobs_with_coverage_output ;
     tezos_job |> enable_coverage_location
-    |> add_artifacts
-         ~expire_in
-         ~name:"coverage-files-$CI_JOB_ID"
-         ~when_:On_success
-         ["$BISECT_FILE"]
+    (* |> add_artifacts *)
+    (*      ~expire_in *)
+    (*      ~name:"coverage-files-$CI_JOB_ID" *)
+    (*      ~when_:On_success *)
+    (*      ["$BISECT_FILE"] *)
   in
+
   (* Stages *)
   (* All stages should be empty, as explained below, until the full pipeline is generated. *)
   let trigger_stage, make_dependencies =
@@ -1005,7 +1009,13 @@ let jobs pipeline_type =
         let arch_string = arch_to_string arch in
         let script =
           ["make $MAKE_TARGETS"]
-          @ if enable_coverage then ["./scripts/ci/merge_coverage.sh"] else []
+          @
+          if enable_coverage then
+            [
+              "./scripts/ci/merge_coverage.sh; echo \"XXX: SIZE: \";  du -hs \
+               $BISECT_FILE; truncate -s 0 $BISECT_FILE.*";
+            ]
+          else []
         in
         let dependencies = build_dependencies arch in
         let variables =
