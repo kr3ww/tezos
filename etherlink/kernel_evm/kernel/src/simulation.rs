@@ -393,7 +393,9 @@ impl TxValidation {
             Ok(Some(ExecutionOutcome {
                 reason: ExtendedExitReason::OutOfTicks,
                 ..
-            })) => Self::to_error(OUT_OF_TICKS_MSG),
+            })) => {
+                let msg = format!("error: {}, allocated ticks: {}", OUT_OF_TICKS_MSG, allocated_ticks);
+                Ok(SimulationResult::Err(msg))},
             Ok(None) => Self::to_error(CANNOT_PREPAY),
             _ => Ok(SimulationResult::Ok(ValidationResult { address: *caller })),
         }
