@@ -5408,6 +5408,35 @@ let test_tx_pool_address_boundaries =
   in
   Check.((tx_hash = tx_hash_expected) string)
     ~error_msg:"Expected transaction hash is %R, got %L" ;
+    unit
+
+let _create_loop_data =
+  "608060405234801561001057600080fd5b506101d0806100206000396000f3fe608060405234801561001057600080fd5b506004361061002b5760003560e01c80630b7d796e14610030575b600080fd5b61004a600480360381019061004591906100c2565b61004c565b005b60005b81811015610083576001600080828254610069919061011e565b92505081905550808061007b90610152565b91505061004f565b5050565b600080fd5b6000819050919050565b61009f8161008c565b81146100aa57600080fd5b50565b6000813590506100bc81610096565b92915050565b6000602082840312156100d8576100d7610087565b5b60006100e6848285016100ad565b91505092915050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b60006101298261008c565b91506101348361008c565b925082820190508082111561014c5761014b6100ef565b5b92915050565b600061015d8261008c565b91507fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff820361018f5761018e6100ef565b5b60018201905091905056fea26469706673582212200cd6584173dbec22eba4ce6cc7cc4e702e00e018d340f84fc0ff197faf980ad264736f6c63430008150033"
+
+let _loop_65000 =
+  "0b7d796e000000000000000000000000000000000000000000000000000000000000fde8"
+
+let _loop_230000 =
+  "0b7d796e0000000000000000000000000000000000000000000000000000000000038270"
+
+let _loop_290000 =
+  "0b7d796e0000000000000000000000000000000000000000000000000000000000046cd0"
+
+let test_reboot_big_loop =
+  register_both ~tags:["reboot"; "costly"; "tmp"] ~title:"Test big reboot loop"
+  @@ fun ~protocol:_ ~evm_setup ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* loop_address, _tx = deploy ~contract:loop ~sender evm_setup in
+  let {evm_node; endpoint; client; sc_rollup_node; _} = evm_setup in
+  let call =
+    Eth_cli.contract_send
+      ~source_private_key:sender.private_key
+      ~endpoint
+      ~abi_label:loop.label
+      ~address:loop_address
+      ~method_call:"loop(5)"
+  in
+  let* _tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
   unit
 
 let register_evm_node ~protocols =
@@ -5505,8 +5534,12 @@ let register_evm_node ~protocols =
   test_revert_is_correctly_propagated protocols ;
   test_outbox_size_limit_resilience ~slow:true protocols ;
   test_outbox_size_limit_resilience ~slow:false protocols ;
+<<<<<<< HEAD
   test_tx_pool_timeout protocols ;
   test_tx_pool_address_boundaries protocols
+=======
+  test_reboot_big_loop protocols
+>>>>>>> 7270fffd56... init tezt
 
 let protocols = Protocol.all
 
