@@ -57,11 +57,14 @@ let with_contents operation (f : host) =
 
 let originate_contract ~fee ~b source =
   let open Lwt_result_syntax in
-  let contract =
-    Contract_helpers.load_script
-      ~storage:"0"
-      "./src/proto_alpha/lib_protocol/test/integration/michelson/contracts/rec_fact.tz"
+  let local_fact_path = "../michelson/contracts/rec_fact.tz" in
+  let root_fact_path =
+    "./src/proto_alpha/lib_protocol/test/integration/michelson/contracts/rec_fact.tz"
   in
+  let resolved_fact_path =
+    if Sys.file_exists local_fact_path then local_fact_path else root_fact_path
+  in
+  let contract = Contract_helpers.load_script ~storage:"0" resolved_fact_path in
   let* op, c = Op.contract_origination (B b) ~fee ~script:contract source in
   let* b = Block.bake b ~operation:op in
   return (b, c)
@@ -627,10 +630,16 @@ module Qcheck_tests = struct
 
   let originate_contract ~b ~state =
     let open Lwt_result_syntax in
+    let local_fact_path = "../michelson/contracts/rec_fact.tz" in
+    let root_fact_path =
+      "./src/proto_alpha/lib_protocol/test/integration/michelson/contracts/rec_fact.tz"
+    in
+    let resolved_fact_path =
+      if Sys.file_exists local_fact_path then local_fact_path
+      else root_fact_path
+    in
     let contract =
-      Contract_helpers.load_script
-        ~storage:"0"
-        "./src/proto_alpha/lib_protocol/test/integration/michelson/contracts/rec_fact.tz"
+      Contract_helpers.load_script ~storage:"0" resolved_fact_path
     in
     let* op, c =
       Op.contract_origination
