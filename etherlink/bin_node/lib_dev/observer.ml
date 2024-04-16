@@ -235,6 +235,7 @@ and[@tailrec] stream_loop ~evm_node_endpoint (Qty next_blueprint_number) stream
 let main ?kernel_path ~rollup_node_endpoint ~evm_node_endpoint ~data_dir
     ~(config : Configuration.t) () =
   let open Lwt_result_syntax in
+  Metrics.Info.init ~devmode:true ~mode:"observer" ;
   let* smart_rollup_address =
     Evm_services.get_smart_rollup_address ~evm_node_endpoint
   in

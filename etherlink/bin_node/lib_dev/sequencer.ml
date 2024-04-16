@@ -190,6 +190,7 @@ let main ~data_dir ~rollup_node_endpoint ~max_blueprints_lag
     ~(configuration : Configuration.t) ?kernel () =
   let open Lwt_result_syntax in
   let open Configuration in
+  Metrics.Info.init ~devmode:true ~mode:"sequencer" ;
   let* smart_rollup_address =
     Rollup_services.smart_rollup_address
       ~keep_alive:configuration.keep_alive
