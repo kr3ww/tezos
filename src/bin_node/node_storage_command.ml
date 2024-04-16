@@ -268,6 +268,7 @@ module Term = struct
       Tezos_context.Context.Checks.Pack.Integrity_check_index.run
         ~root
         ~auto_repair
+        ~always:true
         () ;
       return_unit)
 
