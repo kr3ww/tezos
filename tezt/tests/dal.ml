@@ -970,7 +970,7 @@ let test_slots_attestation_operation_behavior _protocol parameters _cryptobox
        [h4] becomes applied.
      - No slot is confirmed as no slot header is published.
   *)
-  let* now = Node.get_level node in
+  let* now = Node.wait_for_level node 5 in
   let* (`OpHash h1) = attest ~level:2 () in
   let outdated = [h1] in
   Log.info "expected mempool: outdated: h1 = %s" h1 ;
