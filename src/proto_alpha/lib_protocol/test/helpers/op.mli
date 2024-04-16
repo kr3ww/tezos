@@ -125,6 +125,18 @@ type gas_limit =
 (** Pretty printer for gas_limit type. *)
 val pp_gas_limit : Format.formatter -> gas_limit -> unit
 
+val manager_operation :
+  ?force_reveal:bool ->
+  ?counter:Manager_counter.t ->
+  ?fee:Tez.t ->
+  ?gas_limit:gas_limit ->
+  ?storage_limit:Z.t ->
+  ?public_key:public_key ->
+  source:Contract.t ->
+  Context.t ->
+  'a manager_operation ->
+  packed_contents_list tzresult Lwt.t
+
 val transaction :
   ?force_reveal:bool ->
   ?counter:Manager_counter.t ->
