@@ -265,7 +265,7 @@ let job_tezt ~__POS__ ?rules ?parallel ?(tags = ["gcp_tezt"]) ~name
          because if the CI timeout is reached, there are no artefacts,
          and thus no logs to investigate.
          See also: https://gitlab.com/gitlab-org/gitlab/-/issues/19818 *)
-      "./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh \
+      "./scripts/ci/exit_code.sh timeout -k 360 1860 ./scripts/ci/tezt.sh \
        \"${TESTS}\" --color --log-buffer-size 5000 --log-file tezt.log \
        --global-timeout 1800 --on-unknown-regression-files fail --junit \
        ${JUNIT} --from-record tezt/records --job \
@@ -423,7 +423,7 @@ let jobs pipeline_type =
                   ();
                 job_rule ~when_:Always ();
               ]
-            ~timeout:(Minutes 10)
+            ~timeout:(Minutes 20)
             ~name:"trigger"
             [
               "echo 'Trigger pipeline!'";
