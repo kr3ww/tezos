@@ -39,4 +39,5 @@ features = ["default"]
 
 [features]
 proto-nairobi = ["tezos-smart-rollup-core/proto-nairobi", "tezos-smart-rollup-host/proto-nairobi"]
+proto-oxford = ["tezos-smart-rollup-core/proto-oxford", "tezos-smart-rollup-host/proto-oxford"]
 proto-alpha = ["tezos-smart-rollup-core/proto-alpha", "tezos-smart-rollup-host/proto-alpha"]

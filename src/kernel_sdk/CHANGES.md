@@ -9,6 +9,7 @@
 - Add `From OutboxMessageTransaction`, `From OutboxMessageTransactionBatch` for `OutboxMessage` to simplify construction.
 - Fix the incomplete inbox on the first level of using `MockHost::default()`.
 - Add support for new michelson `Ticket` constructor.
+- Add uses of `proto-oxford` feature flag.
 - Add michelson `nat`.
 
 ### Installer client/kernel

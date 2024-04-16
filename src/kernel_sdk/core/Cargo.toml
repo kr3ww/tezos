@@ -27,4 +27,5 @@ path = "../constants"
 [features]
 "testing" = ["mockall"]
 "proto-nairobi" = []
+"proto-oxford" = []
 "proto-alpha" = []
