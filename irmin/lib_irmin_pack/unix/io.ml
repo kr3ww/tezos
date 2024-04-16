@@ -295,4 +295,17 @@ module Unix = struct
 
   let unlink_dont_wait ~on_exn path =
     Lwt.dont_wait (fun () -> Lwt_unix.unlink path) on_exn
+
+  let fsync_dir path =
+    try
+      let dirfd = Unix.openfile path Unix.[ O_RDONLY ] default_open_perm in
+      let fsync_result =
+        try
+          Unix.fsync dirfd;
+          Ok ()
+        with Unix.Unix_error (e, s1, s2) -> Error (`Io_misc (e, s1, s2))
+      in
+      Unix.close dirfd;
+      fsync_result
+    with Unix.Unix_error (e, s1, s2) -> Error (`Io_misc (e, s1, s2))
 end
