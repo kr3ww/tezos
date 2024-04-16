@@ -2193,17 +2193,25 @@ module Manager = struct
           let* () = check_batch_tail_sanity source counter rest in
           return (source, None, counter)
 
+  let assert_sponsored_operations_feature_enabled vi =
+    error_unless
+      (Constants.sponsored_operations_enable vi.ctxt)
+      Sponsored_transaction_feature_disabled
+
   let rec check_for_hosted_ops :
-      type kind. kind Kind.manager contents_list -> [`Present | `None] tzresult
-      =
-   fun contents_list ->
+      type kind.
+      info -> kind Kind.manager contents_list -> [`Present | `None] tzresult =
+   fun vi contents_list ->
     let open Result_syntax in
     match contents_list with
     | Single (Manager_operation {operation = Host _; _}) ->
-        tzfail Sponsored_transaction_hosted_zero_operations
+        let* () = assert_sponsored_operations_feature_enabled vi in
+        return `Present
     | Single (Manager_operation _) -> return `None
-    | Cons (Manager_operation {operation = Host _; _}, _) -> return `Present
-    | Cons (Manager_operation _, rest) -> check_for_hosted_ops rest
+    | Cons (Manager_operation {operation = Host _; _}, _) ->
+        let* () = assert_sponsored_operations_feature_enabled vi in
+        return `Present
+    | Cons (Manager_operation _, rest) -> check_for_hosted_ops vi rest
 
   (** Check a few simple properties of the batch, and return the
       initial {!batch_state} and the contract public key.
@@ -2230,7 +2238,7 @@ module Manager = struct
   let check_sanity_and_find_public_key vi
       (contents_list : _ Kind.manager contents_list) =
     let open Lwt_result_syntax in
-    let*? contains_hosted_ops = check_for_hosted_ops contents_list in
+    let*? contains_hosted_ops = check_for_hosted_ops vi contents_list in
     match contains_hosted_ops with
     | `None ->
         let*? source, revealed_key, first_counter = check_batch contents_list in
@@ -2334,11 +2342,6 @@ module Manager = struct
 
   let assert_zk_rollup_feature_enabled vi =
     error_unless (Constants.zk_rollup_enable vi.ctxt) Zk_rollup_feature_disabled
-
-  let assert_sponsored_operations_feature_enabled vi =
-    error_unless
-      (Constants.sponsored_operations_enable vi.ctxt)
-      Sponsored_transaction_feature_disabled
 
   let consume_decoding_gas remaining_gas lexpr =
     record_trace Gas_quota_exceeded_init_deserialize
