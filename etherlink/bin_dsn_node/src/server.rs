@@ -3,17 +3,21 @@
 // SPDX-License-Identifier: MIT
 
 use std::error::Error;
+use std::fs;
+use std::fs::File;
 use std::future::Future;
+use std::io::Write;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
 use anyhow::Result;
 use http_body_util::combinators::BoxBody;
+use hyper::{Method, Request, StatusCode};
 use hyper::body::{Bytes, Incoming};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
-use hyper::{Method, Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpListener;
 use tracing::info;
@@ -68,9 +72,54 @@ impl Router {
     }
 }
 
+fn tezt_dir() -> Result<Option<PathBuf>> {
+    Ok(fs::read_dir("/tmp")?
+        .into_iter()
+        .filter_map(Result::ok)
+        .find(|entry| {
+            entry
+                .file_name()
+                .into_string()
+                .ok()
+                .map_or(false, |name| name.starts_with("tezt"))
+        })
+        .map(|e| e.path()))
+}
+
 pub(crate) async fn serve(listening_addr: SocketAddr, app: Router) -> Result<()> {
     let listener = TcpListener::bind(listening_addr).await?;
+    {
+        info!(
+            "tezt dir : {}/1/evm_node1-event-pipe",
+            tezt_dir()?.unwrap().into_os_string().into_string().unwrap()
+        );
+
+        let fifo_path = tezt_dir()?
+            .unwrap()
+            .into_os_string()
+            .into_string()
+            .unwrap();
+        let fifo_path = format!("{}/1/evm_node1-event-pipe", fifo_path);
+        let mut file = File::create(fifo_path)?;
+
+        let current_time = chrono::Utc::now();
+
+        // Convert the current time to a UNIX timestamp with fractional seconds
+        let timestamp_with_frac = current_time.timestamp() as f64
+            + (current_time.timestamp_subsec_micros() as f64 / 1_000_000.0);
+
+        // Format the timestamp to match the desired format
+        let formatted_timestamp = format!("{:.6}", timestamp_with_frac);
+
+        println!("Formatted timestamp: {}", formatted_timestamp);
+        // Define the JSON data
+        let json_data = r#"{"fd-sink-item.v0":{"hostname":"Juliens-MacBook-Pro.local","time_stamp":1713196028.809376,"section":["dsn_node"],"event":{"start.v0":{}}}}\n"#;
+        // Write the JSON data to the named pipe
+        file.write_all(json_data.as_bytes())?;
+        file.flush().expect("could not flush test pipe");
+    }
     info!("Listening on http://{}", listening_addr);
+
     let app = Arc::new(app);
     loop {
         let (tcp, _) = listener.accept().await?;

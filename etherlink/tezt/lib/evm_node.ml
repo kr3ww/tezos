@@ -555,6 +555,7 @@ let run ?(wait = true) ?(extra_arguments = []) evm_node =
       pending_blueprint_applied ;
     unit
   in
+  let () = log_events evm_node in
   let* () =
     run
       ~event_level:`Debug

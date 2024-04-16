@@ -3,12 +3,14 @@
 // SPDX-License-Identifier: MIT
 
 use crate::errors::Error;
-use http_body_util::BodyExt;
 use http_body_util::BodyStream;
+use http_body_util::{BodyExt, Empty};
 use hyper::body::{Buf, Bytes};
 use hyper::client::conn::http1::SendRequest;
+use hyper::{Method, Request, Uri};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
+use std::str::FromStr;
 use tokio::io::AsyncRead;
 use tokio_stream::{Stream, StreamExt};
 use tokio_util::codec::{FramedRead, LinesCodec};
@@ -23,22 +25,18 @@ where
 }
 
 pub(crate) async fn receive_streamed_values<T>(
-    mut request_sender: SendRequest<hyper::body::Incoming>,
-    req: hyper::Request<hyper::body::Incoming>,
+    mut request_sender: SendRequest<Empty<Bytes>>,
+    uri: &str,
 ) -> anyhow::Result<impl Stream<Item = anyhow::Result<T>> + Sized>
 where
     T: DeserializeOwned,
 {
-    let path = req
-        .uri()
-        .path_and_query()
-        .ok_or(Error::MissingPathQuery)?
-        .to_string();
+    let uri = Uri::from_str(uri)?;
 
-    let request = hyper::Request::builder()
-        .method(req.method())
-        .uri(path)
-        .body(req.into_body())?;
+    let request: Request<Empty<Bytes>> = hyper::Request::builder()
+        .method(Method::GET)
+        .uri(uri)
+        .body(Empty::<Bytes>::new().into())?;
 
     let response = request_sender.send_request(request).await?;
 
