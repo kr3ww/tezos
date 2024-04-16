@@ -376,9 +376,9 @@ module Cli = struct
       cors_headers =
         Option.value ~default:configuration.cors_headers cors_headers;
       log_filter = Option.value ~default:configuration.log_filter log_filter;
-      proxy = Option.either configuration.proxy proxy;
-      sequencer = Option.either configuration.sequencer sequencer;
-      observer = Option.either configuration.observer observer;
+      proxy = Option.either proxy configuration.proxy;
+      sequencer = Option.either sequencer configuration.sequencer;
+      observer = Option.either observer configuration.observer;
       max_active_connections = configuration.max_active_connections;
       tx_pool_timeout_limit =
         Option.value
