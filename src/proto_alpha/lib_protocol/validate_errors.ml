@@ -1107,6 +1107,7 @@ module Manager = struct
     | Sponsored_transaction_attempting_to_sponsor_non_hosted_source of
         public_key_hash
     | Sponsored_transaction_hosted_zero_operations
+    | Sponsored_invalid_guest_signature
 
   let () =
     register_error_kind
@@ -1349,7 +1350,19 @@ module Manager = struct
             Some pkh
         | _ -> None)
       (fun pkh ->
-        Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh)
+        Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.sponsored_invalid_guest_signature"
+      ~title:"Invalid guest signature in sponsored batch"
+      ~description:
+        "The sponsored guest signature is ill-formed or has been made with the \
+         wrong public key"
+      ~pp:(fun ppf () ->
+        Format.fprintf ppf "The sponsored guest signature is invalid")
+      Data_encoding.unit
+      (function Sponsored_invalid_guest_signature -> Some () | _ -> None)
+      (fun () -> Sponsored_invalid_guest_signature)
 end
 
 type error += Failing_noop_error

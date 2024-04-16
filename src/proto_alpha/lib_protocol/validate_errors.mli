@@ -198,6 +198,7 @@ module Manager : sig
     | Sponsored_transaction_attempting_to_sponsor_non_hosted_source of
         public_key_hash
     | Sponsored_transaction_hosted_zero_operations
+    | Sponsored_invalid_guest_signature
 end
 
 type error += Failing_noop_error

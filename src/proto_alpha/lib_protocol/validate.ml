@@ -2610,7 +2610,8 @@ module Manager = struct
                   | Some key -> return key
                   | None -> Contract.get_manager_key vi.ctxt guest_pkh
                 in
-                Lwt_syntax.return
+                trace Validate_errors.Manager.Sponsored_invalid_guest_signature
+                @@ Lwt_syntax.return
                 @@ Operation.check_signature key vi.chain_id operation)
               seen_batches
       else return_unit
