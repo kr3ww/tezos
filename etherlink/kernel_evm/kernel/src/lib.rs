@@ -437,7 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn test_reboot_during_block_production() {
+    fn longtest_reboot_during_block_production() {
         // init host
         let mut host = MockHost::default();
 

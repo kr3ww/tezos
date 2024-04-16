@@ -1496,6 +1496,23 @@ mod tests {
 
     const CREATE_LOOP_DATA: &str = "608060405234801561001057600080fd5b506101d0806100206000396000f3fe608060405234801561001057600080fd5b506004361061002b5760003560e01c80630b7d796e14610030575b600080fd5b61004a600480360381019061004591906100c2565b61004c565b005b60005b81811015610083576001600080828254610069919061011e565b92505081905550808061007b90610152565b91505061004f565b5050565b600080fd5b6000819050919050565b61009f8161008c565b81146100aa57600080fd5b50565b6000813590506100bc81610096565b92915050565b6000602082840312156100d8576100d7610087565b5b60006100e6848285016100ad565b91505092915050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b60006101298261008c565b91506101348361008c565b925082820190508082111561014c5761014b6100ef565b5b92915050565b600061015d8261008c565b91507fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff820361018f5761018e6100ef565b5b60018201905091905056fea26469706673582212200cd6584173dbec22eba4ce6cc7cc4e702e00e018d340f84fc0ff197faf980ad264736f6c63430008150033";
 
+    // 5000 fit in a reboot beside create and 2 transfers for around 8b ticks and 3m gas
+    // 7000 also, for around 11b ticks and 4m gas
+    // 10000 for 17b ticks and 6m gas
+    // 15000 for 24b ticks and 9m gas
+    // 20000 for 33b ticks and 11m gas
+    // 30000 for 49b ticks and 17m gas
+    // 40000 doesn't fit
+
+    // A calldata for a loop that fits in a reboot, but two do not
+    const LOOP_BIG: &str =
+        "0b7d796e0000000000000000000000000000000000000000000000000000000000004e20";
+
+    // A calldata for a loop that doesn't fit in a reboot, but it is still valid
+    // ie require less than maximum amount of gas (30m gas)
+    const LOOP_TOO_BIG: &str =
+        "0b7d796e0000000000000000000000000000000000000000000000000000000000009c40";
+
     // First two should each fit in a reboot, but not both at same time
     const LOOP_65000: &str =
         "0b7d796e000000000000000000000000000000000000000000000000000000000000fde8";
@@ -1555,7 +1572,7 @@ mod tests {
     }
 
     #[test]
-    fn test_reboot_many_tx_one_proposal() {
+    fn longtest_reboot_many_tx_one_proposal() {
         // init host
         let mut host = MockHost::default();
         crate::storage::store_minimum_base_fee_per_gas(
@@ -1590,16 +1607,16 @@ mod tests {
         let loop_addr: H160 =
             evm_execution::utilities::create_address_legacy(&sender, &0);
         let loop_1200_tx = create_and_sign_transaction(
-            LOOP_65000,
+            LOOP_BIG,
             1,
             30_000_000,
             Some(loop_addr),
             TEST_SK,
         );
         let loop_4600_tx = create_and_sign_transaction(
-            LOOP_230000,
+            LOOP_BIG,
             2,
-            100_600_000,
+            30_000_000,
             Some(loop_addr),
             TEST_SK,
         );
@@ -1634,7 +1651,7 @@ mod tests {
     }
 
     #[test]
-    fn test_reboot_many_tx_many_proposal() {
+    fn longtest_reboot_many_tx_many_proposal() {
         // init host
         let mut host = MockHost::default();
 
@@ -1668,15 +1685,15 @@ mod tests {
             create_and_sign_transaction(CREATE_LOOP_DATA, 0, 3_000_000, None, TEST_SK);
         let loop_addr: H160 =
             evm_execution::utilities::create_address_legacy(&sender, &0);
-        let loop_1200_tx = create_and_sign_transaction(
-            LOOP_65000,
+        let loop_big_tx_1 = create_and_sign_transaction(
+            LOOP_BIG,
             1,
             30_000_000,
             Some(loop_addr),
             TEST_SK,
         );
-        let loop_4600_tx = create_and_sign_transaction(
-            LOOP_230000,
+        let loop_big_tx_2 = create_and_sign_transaction(
+            LOOP_BIG,
             2,
             30_000_000,
             Some(loop_addr),
@@ -1686,8 +1703,8 @@ mod tests {
         let proposals = vec![
             blueprint(vec![wrap_transaction(0, create_transaction)]),
             blueprint(vec![
-                wrap_transaction(1, loop_1200_tx),
-                wrap_transaction(2, loop_4600_tx),
+                wrap_transaction(1, loop_big_tx_1),
+                wrap_transaction(2, loop_big_tx_2),
             ]),
         ];
 
@@ -1807,7 +1824,7 @@ mod tests {
     }
 
     #[test]
-    fn test_non_retriable_transaction_are_marked_as_failed() {
+    fn longtest_non_retriable_transaction_are_marked_as_failed() {
         // init host
         let mut host = MockHost::default();
         crate::storage::store_minimum_base_fee_per_gas(
@@ -1833,18 +1850,16 @@ mod tests {
             sender_initial_balance,
         );
 
-        // These transactions are generated with the loop.sol contract, which are:
-        // - create the contract
-        // - call `loop(1200)`
-        // - call `loop(5800)`
         let create_transaction =
             create_and_sign_transaction(CREATE_LOOP_DATA, 0, 3_000_000, None, TEST_SK);
         let loop_addr: H160 =
             evm_execution::utilities::create_address_legacy(&sender, &0);
+        // This tx shouldn't fit in a reboot. It will be the first to be executed
+        // so it's non retriable and should immediatly fail
         let loop_5800_tx = create_and_sign_transaction(
-            LOOP_290000,
+            LOOP_TOO_BIG,
             1,
-            4_000_000,
+            30_000_000,
             Some(loop_addr),
             TEST_SK,
         );

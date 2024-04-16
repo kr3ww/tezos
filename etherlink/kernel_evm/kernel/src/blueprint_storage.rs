@@ -292,7 +292,12 @@ fn parse_and_validate_blueprint<Host: Runtime>(
             }
 
             #[cfg(feature = "benchmark")]
-            fetch_delayed_txs(host, blueprint_with_hashes, delayed_inbox)
+            fetch_delayed_txs(
+                host,
+                blueprint_with_hashes,
+                delayed_inbox,
+                current_blueprint_size,
+            )
         }
     }
 }
