@@ -882,6 +882,38 @@ let test_sc_rollup_origination_as_guest_operation () =
           Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest)
       | _ -> false)
 
+(** Not enough gas for sponsored operations *)
+
+(** Not enough gas for a guest signature check of the guest subbatch
+
+    Expects: [Insufficient_gas_for_manager].
+ *)
+let test_not_enough_gas_for_guest_signature_check () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero in
+  let* batch = Op.host ~gas_limit:Op.Zero (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Insufficient_gas_for_manager -> true
+      | _ -> false)
+
+(** Not enough gas for a sponsored guest operation
+
+    Expects: [Insufficient_gas_for_manager].
+ *)
+let test_not_enough_gas_for_guest_operation () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction ~gas_limit:Op.Zero (B b) guest fact Tez.zero in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Insufficient_gas_for_manager -> true
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -927,6 +959,10 @@ let tests =
         test_staking_as_guest_operation );
       ( "Validation KO: sc rollup origination as a guest operation",
         test_sc_rollup_origination_as_guest_operation );
+      ( "Validation KO: not enough gas for guest signature check",
+        test_not_enough_gas_for_guest_signature_check );
+      ( "Validation KO: not enough gas for guest operation",
+        test_not_enough_gas_for_guest_operation );
     ]
 
 let () =
