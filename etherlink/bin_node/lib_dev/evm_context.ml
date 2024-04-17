@@ -468,6 +468,13 @@ module State = struct
     let (Qty next) = ctxt.session.next_blueprint_number in
 
     let* try_apply =
+      Helpers.with_timing (fun timing ->
+          Metrics.set_block
+            ~time_processed:timing (* TODO: I need transactions. *)
+            ~transactions:0
+            ~delayed_transactions:(List.length delayed_transactions) ;
+          Lwt.return_unit)
+      @@ fun () ->
       Evm_state.apply_blueprint ~data_dir ~config ctxt.session.evm_state payload
     in
 

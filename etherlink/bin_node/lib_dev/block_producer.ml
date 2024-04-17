@@ -158,7 +158,9 @@ let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
         Tx_pool.pop_transactions
           ~maximum_cumulative_size:remaining_cumulative_size
     in
-    let n = List.length transactions + List.length delayed_transactions in
+    let n_transactions = List.length transactions in
+    let n_delayed_transactions = List.length delayed_transactions in
+    let n = n_transactions + n_delayed_transactions in
     if force || n > 0 then
       let*! head_info = Evm_context.head_info () in
       Helpers.with_timing

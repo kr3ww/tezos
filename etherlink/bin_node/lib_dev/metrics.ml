@@ -87,14 +87,90 @@ module Info = struct
          [commit_hash; commit_date; string_of_bool devmode; mode])
 end
 
-type t = {chain : Chain.t}
+module Block = struct
+  type t = {time_processed : Gauge.t}
+
+  module Process_time_histogram = Histogram (struct
+    let spec = Histogram_spec.of_list [0.1; 0.1; 0.5; 1.; 2.; 5.; 10.]
+  end)
+
+  let process_time_histogram =
+    Process_time_histogram.v
+      ~registry
+      ~namespace
+      ~subsystem
+      ~help:"The time the EVM node spent processing a block"
+      "block_process_time_histogram"
+
+  module Transactions = struct
+    let counter_transactions = ref 0.
+
+    let counter_delayed_transactions = ref 0.
+  end
+
+  let init name =
+    let time_processed =
+      Gauge.v_label
+        ~registry
+        ~label_name:"time_processed"
+        ~help:"Time to process the head block"
+        ~namespace
+        ~subsystem
+        "time_processed"
+        name
+    in
+    CollectorRegistry.register
+      registry
+      MetricInfo.
+        {
+          name =
+            MetricName.v
+              (String.concat "_" [namespace; subsystem; "transactions"]);
+          help = "Number of transactions";
+          metric_type = Gauge;
+          label_names = [];
+        }
+      (fun () ->
+        let transactions = !Transactions.counter_transactions in
+        Transactions.counter_transactions := 0. ;
+        LabelSetMap.singleton [] [Prometheus.Sample_set.sample transactions]) ;
+    CollectorRegistry.register
+      registry
+      MetricInfo.
+        {
+          name =
+            MetricName.v
+              (String.concat "_" [namespace; subsystem; "delayed_transactions"]);
+          help = "Number of delayed transactions";
+          metric_type = Gauge;
+          label_names = [];
+        }
+      (fun () ->
+        let transactions = !Transactions.counter_transactions in
+        Transactions.counter_transactions := 0. ;
+        LabelSetMap.singleton [] [Prometheus.Sample_set.sample transactions]) ;
+    {time_processed}
+end
+
+type t = {chain : Chain.t; block : Block.t}
 
 let metrics =
   let name = "Etherlink" in
   let chain = Chain.init name in
-  {chain}
+  let block = Block.init name in
+  {chain; block}
 
 let set_level ~level = Gauge.set metrics.chain.head (Z.to_float level)
 
 let set_confirmed_level ~level =
   Gauge.set metrics.chain.confirmed_head (Z.to_float level)
+
+let set_block ~time_processed ~transactions ~delayed_transactions =
+  let pt = Ptime.Span.to_float_s time_processed in
+  Block.(Process_time_histogram.(observe process_time_histogram pt)) ;
+  Gauge.set metrics.block.time_processed pt ;
+  Block.Transactions.counter_transactions :=
+    !Block.Transactions.counter_transactions +. Int.to_float transactions ;
+  Block.Transactions.counter_delayed_transactions :=
+    !Block.Transactions.counter_delayed_transactions
+    +. Int.to_float delayed_transactions
