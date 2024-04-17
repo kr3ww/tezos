@@ -636,6 +636,57 @@ let test_non_zero_guest_transaction () =
       | Sponsored_transaction_amount_more_than_zero -> true
       | _ -> false)
 
+(** Not enough gas for sponsored operations *)
+
+(** Not enough gas for a guest signature check of the guest subbatch
+
+    Expects: [Insufficient_gas_for_manager].
+ *)
+let test_not_enough_gas_for_guest_signature_check () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero in
+  let* batch = Op.host ~gas_limit:Op.Zero (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Insufficient_gas_for_manager -> true
+      | _ -> false)
+
+(** Not enough gas for a sponsored guest operation
+
+    Expects: [Insufficient_gas_for_manager].
+ *)
+let test_not_enough_gas_for_guest_operation () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction ~gas_limit:Op.Zero (B b) guest fact Tez.zero in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Insufficient_gas_for_manager -> true
+      | _ -> false)
+
+(** Not enough gas for a sponsor operation in a guest subbatch
+
+    Expects: [Insufficient_gas_for_manager].
+ *)
+let test_not_enough_gas_for_sponsor_operation_in_batch () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero in
+  let* op2 = Op.transaction ~gas_limit:Op.Zero (B b) host fact Tez.zero in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1; op2] in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true (B b) ~source:host [batch]
+  in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Insufficient_gas_for_manager -> true
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -665,6 +716,12 @@ let tests =
         test_no_op_with_guest_in_host );
       ( "Validation KO: with non-zero guest transaction",
         test_non_zero_guest_transaction );
+      ( "Validation KO: not enough gas for guest signature check",
+        test_not_enough_gas_for_guest_signature_check );
+      ( "Validation KO: not enough gas for guest operation",
+        test_not_enough_gas_for_guest_operation );
+      ( "Validation KO: not enough gas for sponsor operation in batch",
+        test_not_enough_gas_for_sponsor_operation_in_batch );
     ]
 
 let () =
