@@ -587,19 +587,22 @@ let job_docker_rust_toolchain ?(always_rebuild = false) ?rules ?dependencies
          [])
     ["./scripts/ci/docker_rust_toolchain_build.sh"]
 
-let job_docker_opam_repo ?(always_rebuild = false) ?rules ?dependencies ~__POS__
-    () =
+let job_docker_opam_repo ?(always_rebuild = false) ?rules ?dependencies ~arch
+    ~__POS__ () =
   let variables =
-    if always_rebuild then Some [("OPAM_REPO_ALWAYS_REBUILD", "true")] else None
+    Some
+      ([("ARCH", arch_to_string_alt arch)]
+      @ if always_rebuild then [("OPAM_REPO_ALWAYS_REBUILD", "true")] else [])
   in
   job_docker_authenticated
     ?rules
     ?dependencies
     ?variables
     ~__POS__
+    ~arch
     ~skip_docker_initialization:true
     ~stage:Stages.images
-    ~name:"oc.docker:opam-repo"
+    ~name:("oc.docker:opam-repo:" ^ arch_to_string_alt arch)
     ~ci_docker_hub:false
     ~artifacts:
       (artifacts

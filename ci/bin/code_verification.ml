@@ -155,8 +155,13 @@ let jobs pipeline_type =
       ~schedule_extended_test:(fun () -> Staged [])
   in
   (* Builds the [Images.runtime_*] (opam repository) images. *)
-  let job_docker_opam_repo = job_docker_opam_repo ~__POS__ () in
-  let images = [job_docker_opam_repo] in
+  let job_docker_opam_repo_amd64 =
+    job_docker_opam_repo ~__POS__ ~arch:Amd64 ()
+  in
+  let job_docker_opam_repo_arm64 =
+    job_docker_opam_repo ~__POS__ ~arch:Arm64 ()
+  in
+  let images = [job_docker_opam_repo_amd64; job_docker_opam_repo_arm64] in
   let sanity =
     let job_sanity_ci : tezos_job =
       job
@@ -165,7 +170,7 @@ let jobs pipeline_type =
           (* To use any of the [Images.runtime_*] images, the job must depend on
              [job_docker_opam_repo]. *)
         ~image:Images.runtime_build_dependencies
-        ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+        ~dependencies:(Dependent [Artifacts job_docker_opam_repo_amd64])
         ~stage:Stages.sanity
         ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
         [
@@ -203,7 +208,7 @@ let jobs pipeline_type =
       ~__POS__
       ~arch:Amd64
         (* I just happen to know that these jobs uses a run-time image so I add the dependency by hand *)
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+      ~dependencies:(Dependent [Artifacts job_docker_opam_repo_amd64])
       ~release:true
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
@@ -215,7 +220,7 @@ let jobs pipeline_type =
     job_build_dynamic_binaries
       ~__POS__
       ~arch:Amd64
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+      ~dependencies:(Dependent [Artifacts job_docker_opam_repo_amd64])
       ~release:false
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
@@ -227,7 +232,7 @@ let jobs pipeline_type =
         ~name:"ocaml-check"
         ~image:Images.runtime_build_dependencies
         ~stage:Stages.build
-        ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+        ~dependencies:(Dependent [Artifacts job_docker_opam_repo_amd64])
         ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
         ~before_script:
           (before_script
@@ -254,28 +259,21 @@ let jobs pipeline_type =
           job_docker_build
             ~__POS__
             ~arch:Amd64
-              (* If we were to start producing the evm artifacts in
-                 the manual Docker jobs on before_merging pipelines
-                 (we currently dont -- they are only produced on
-                 master_branch), then these jobs jobs must have the
-                 [job_docker_opam_repo] images to work. Not because
-                 they run in them, but because they use them as inputs
-                 to produce other images. However, manual jobs with
-                 dependencies are a bit annoying.
+              (* We require the runtime-dependencies and
+                 runtime-build-dependencies images as they are used as
+                 input for the Octez docker build.
 
-                 I here add a dependency on [job_docker_opam_repo] as
-                 if we're producing EVM artifacts just to show how to
-                 depend on an internally produced image that the job
-                 doesn't run in.
-
-                 One alternative is to do as done in the Docker jobs
-                 of the master branch and produce the input image
-                 (rust_toolchain) in this same job. *)
-            ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+                 TODO: verify that this does not create the very
+                 problem discussed in the preceding comment. *)
+            ~dependencies:(Dependent [Artifacts job_docker_opam_repo_amd64])
             Test_manual
         in
         let job_docker_arm64_test_manual : Tezos_ci.tezos_job =
-          job_docker_build ~__POS__ ~arch:Arm64 Test_manual
+          job_docker_build
+            ~__POS__
+            ~arch:Arm64
+            ~dependencies:(Dependent [Artifacts job_docker_opam_repo_arm64])
+            Test_manual
         in
         let job_build_dpkg_amd64_manual =
           job_build_bin_package

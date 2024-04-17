@@ -18,7 +18,7 @@ trigger:
   - echo 'Trigger pipeline!'
   - ./scripts/ci/check_alpine_version.sh
 
-oc.docker:opam-repo:
+oc.docker:opam-repo:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.10.0
   stage: images
   tags:
@@ -32,6 +32,26 @@ oc.docker:opam-repo:
   variables:
     DOCKER_VERSION: 24.0.6
     CI_DOCKER_HUB: "false"
+    ARCH: amd64
+  artifacts:
+    reports:
+      dotenv: opam_repository_image_tag.env
+
+oc.docker:opam-repo:arm64:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.10.0
+  stage: images
+  tags:
+  - gcp_arm64
+  dependencies: []
+  before_script: []
+  script:
+  - ./images/ci_create_opam_repository_images.sh
+  services:
+  - docker:${DOCKER_VERSION}-dind
+  variables:
+    DOCKER_VERSION: 24.0.6
+    CI_DOCKER_HUB: "false"
+    ARCH: arm64
   artifacts:
     reports:
       dotenv: opam_repository_image_tag.env
@@ -42,9 +62,9 @@ sanity_ci:
   tags:
   - gcp
   needs:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   dependencies:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
@@ -85,9 +105,9 @@ oc.build_x86_64-released:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   dependencies:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -125,9 +145,9 @@ oc.build_x86_64-exp-dev-extra:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   dependencies:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -167,9 +187,9 @@ ocaml-check:
     - tezt/**/*
     when: on_success
   needs:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   dependencies:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -183,9 +203,9 @@ oc.docker:amd64:
   tags:
   - gcp
   needs:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   dependencies:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   allow_failure: true
   before_script: []
   script:
@@ -209,7 +229,10 @@ oc.docker:arm64:
   stage: manual
   tags:
   - gcp_arm64
-  dependencies: []
+  needs:
+  - oc.docker:opam-repo:arm64
+  dependencies:
+  - oc.docker:opam-repo:arm64
   allow_failure: true
   before_script:
   - ./scripts/ci/docker_initialize.sh

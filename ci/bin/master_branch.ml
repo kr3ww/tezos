@@ -21,9 +21,10 @@ open Gitlab_ci.Util
 open Tezos_ci
 
 let jobs =
-  let job_docker_opam_repo =
+  let job_docker_opam_repo_amd64 =
     job_docker_opam_repo
-    (* Always rebuild on master to reduce risk of tampering *)
+      ~__POS__ (* Always rebuild on master to reduce risk of tampering *)
+      ~arch:Amd64
       ~always_rebuild:true
         (* Why always run this job on [master_branch]?
 
@@ -34,7 +35,14 @@ let jobs =
            running the job [On_success]. Since the job has no
            predecssors [On_success] is equivalent to [Always].*)
       ~rules:[job_rule ~when_:Always ()]
+      ()
+  in
+  let job_docker_opam_repo_arm64 =
+    job_docker_opam_repo
       ~__POS__
+      ~arch:Arm64
+      ~always_rebuild:true
+      ~rules:[job_rule ~when_:Always ()]
       ()
   in
   let job_docker_rust_toolchain =
@@ -56,7 +64,7 @@ let jobs =
   let job_docker_amd64_experimental : tezos_job =
     job_docker_build
       ~__POS__
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+      ~dependencies:(Dependent [Artifacts job_docker_opam_repo_amd64])
       ~rules:rules_octez_docker_changes_or_master
       ~arch:Amd64
       Experimental
@@ -67,7 +75,7 @@ let jobs =
   let job_docker_arm64_experimental : tezos_job =
     job_docker_build
       ~__POS__ (* TODO: this will fetch an image with the wrong arch *)
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+      ~dependencies:(Dependent [Artifacts job_docker_opam_repo_arm64])
       ~rules:rules_octez_docker_changes_or_master
       ~arch:Arm64
       Experimental
@@ -82,7 +90,7 @@ let jobs =
   let job_static_arm64 =
     job_build_static_binaries
       ~__POS__
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+      ~dependencies:(Dependent [Artifacts job_docker_opam_repo_arm64])
       ~arch:Arm64
       ~rules:[job_rule ~when_:Always ()]
       ()
@@ -90,7 +98,7 @@ let jobs =
   let job_static_x86_64 =
     job_build_static_binaries
       ~__POS__
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+      ~dependencies:(Dependent [Artifacts job_docker_opam_repo_amd64])
       ~arch:Amd64
       ~rules:[job_rule ~when_:Always ()]
       ()
@@ -99,7 +107,7 @@ let jobs =
     job
       ~__POS__
       ~image:Images.runtime_build_test_dependencies
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+      ~dependencies:(Dependent [Artifacts job_docker_opam_repo_amd64])
       ~name:"oc.unified_coverage"
       ~stage:Stages.test_coverage
       ~variables:
@@ -129,7 +137,7 @@ let jobs =
       ~name:"publish:documentation"
       ~image:Images.runtime_build_test_dependencies
       ~stage:Stages.doc
-      ~dependencies:(Dependent [Artifacts job_docker_opam_repo])
+      ~dependencies:(Dependent [Artifacts job_docker_opam_repo_amd64])
       ~before_script:
         (before_script
            ~eval_opam:true
@@ -184,20 +192,15 @@ let jobs =
   (* arm builds are manual on the master branch pipeline *)
   let build_arm_rules = [job_rule ~when_:Manual ~allow_failure:Yes ()] in
   let job_build_arm64_release =
-    job_build_arm64_release
-      ~rules:build_arm_rules
-      ~dependencies:(Dependent [Artifacts job_docker_rust_toolchain])
-      ()
+    job_build_arm64_release ~rules:build_arm_rules ()
   in
   let job_build_arm64_exp_dev_extra =
-    job_build_arm64_exp_dev_extra
-      ~rules:build_arm_rules
-      ~dependencies:(Dependent [Artifacts job_docker_rust_toolchain])
-      ()
+    job_build_arm64_exp_dev_extra ~rules:build_arm_rules ()
   in
   [
     (* Stage: images *)
-    job_docker_opam_repo;
+    job_docker_opam_repo_amd64;
+    job_docker_opam_repo_arm64;
     (* Stage: build *)
     job_docker_rust_toolchain;
     job_static_x86_64;
