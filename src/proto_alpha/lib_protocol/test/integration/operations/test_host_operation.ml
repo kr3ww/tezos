@@ -67,6 +67,15 @@ let originate_contract ~b source =
   let* b = Block.bake b ~operation:op in
   return (b, c)
 
+let originate_implicit_unrevealed_account b ?(amount = Tez_helpers.of_int 10)
+    source =
+  let open Lwt_result_syntax in
+  let a = Account.new_account () in
+  let c = Contract.Implicit a.pkh in
+  let* operation = Op.transaction (B b) ~fee:Tez.zero source c amount in
+  let* b = Block.bake b ~operation in
+  return (b, c)
+
 let validate_single_operation c op =
   let open Lwt_result_syntax in
   let* inc =
@@ -439,6 +448,125 @@ let test_bad_host_counter_after_sponsor_tx () =
   let* () = Assert.proto_error ~loc:__LOC__ r (function _ -> false) in
   return_unit
 
+(** Guest revelation *)
+
+(** Incorrect guest reveal in a sponsor
+
+    Tests that a guest reveal in an invalid position fails.
+
+    Expects: [Sponsored_transaction_incorrect_reveal_position].
+ *)
+let test_incorrect_guest_revelation () =
+  let open Lwt_result_syntax in
+  let* b, (host, originated_guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* b, unrevealed_guest = originate_implicit_unrevealed_account b host in
+  let* guest_account = Account.(find (pkh_of_contract_exn unrevealed_guest)) in
+  (* Case 1: guest reveal is the second guest' operation of the first batch *)
+  let* reveal = Op.revelation (B b) guest_account.pk in
+  let* op =
+    Op.transaction
+      (B b)
+      unrevealed_guest
+      fact
+      Tez.zero
+      ~fee:Tez_helpers.one_mutez
+  in
+  let* guest_batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:unrevealed_guest
+      (B b)
+      [op; reveal]
+  in
+  let* batch = Op.host (B b) ~host ~guest:unrevealed_guest ~ops:[guest_batch] in
+  let*! r = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Validate_errors.Manager
+          .Sponsored_transaction_incorrect_reveal_position pkh
+          when Signature.Public_key_hash.(guest_account.pkh = pkh) ->
+            true
+        | _ -> false)
+  in
+  (* Case 2: internal sponsor operation in guest batch before
+     reveal *)
+  let* op_sponsor =
+    Op.transaction (B b) host fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let* batch =
+    Op.host (B b) ~host ~guest:unrevealed_guest ~ops:[op_sponsor; guest_batch]
+  in
+  let* batch =
+    Op.batch_operations (B b) ~recompute_counters:true ~source:host [batch]
+  in
+  let*! r = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Validate_errors.Manager
+          .Sponsored_transaction_incorrect_reveal_position pkh
+          when Signature.Public_key_hash.(guest_account.pkh = pkh) ->
+            true
+        | _ -> false)
+  in
+  (* Case 3: internal sponsor operation guest batch between tx &
+     reveal *)
+  let* guest_batch =
+    Op.batch_operations ~source:unrevealed_guest (B b) [op; op_sponsor; reveal]
+  in
+  let* batch = Op.host (B b) ~host ~guest:unrevealed_guest ~ops:[guest_batch] in
+  let* batch =
+    Op.batch_operations (B b) ~recompute_counters:true ~source:host [batch]
+  in
+  let*! r = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Validate_errors.Manager
+          .Sponsored_transaction_incorrect_reveal_position pkh
+          when Signature.Public_key_hash.(guest_account.pkh = pkh) ->
+            true
+        | _ -> false)
+  in
+  (* Case 4: guest revelation is in a second host batch *)
+  let* originated_guest_batch =
+    Op.transaction
+      (B b)
+      originated_guest
+      fact
+      Tez.zero
+      ~fee:Tez_helpers.one_mutez
+  in
+  let* host1_batch =
+    Op.host (B b) ~host ~guest:originated_guest ~ops:[originated_guest_batch]
+  in
+  let* unrevealed_guest_batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:unrevealed_guest
+      (B b)
+      [op; reveal]
+  in
+  let* host2_batch =
+    Op.host (B b) ~host ~guest:unrevealed_guest ~ops:[unrevealed_guest_batch]
+  in
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [host1_batch; host2_batch]
+  in
+  let*! r = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Validate_errors.Manager
+          .Sponsored_transaction_incorrect_reveal_position pkh
+          when Signature.Public_key_hash.(guest_account.pkh = pkh) ->
+            true
+        | _ -> false)
+  in
+  return_unit
+
 let tests =
   let open Tztest in
   List.map
@@ -459,6 +587,8 @@ let tests =
         test_wrong_sponsor_counter_after_host_operation );
       ( "Validation KO: bad host counter after sponsor tx",
         test_bad_host_counter_after_sponsor_tx );
+      ( "Validation KO: incorrect guest revelation",
+        test_incorrect_guest_revelation );
     ]
 
 let () =
