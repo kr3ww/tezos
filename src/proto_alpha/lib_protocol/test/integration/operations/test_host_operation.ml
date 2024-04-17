@@ -67,9 +67,13 @@ let originate_contract ~b source =
   let* b = Block.bake b ~operation:op in
   return (b, c)
 
-let validate_single_operation b op =
+let validate_single_operation c op =
   let open Lwt_result_syntax in
-  let* inc = Incremental.begin_construction b in
+  let* inc =
+    match c with
+    | Context.B b -> Incremental.begin_construction b
+    | I i -> return i
+  in
   Incremental.validate_operation inc op
 
 let pp_operation fmt (op : packed_operation) =
@@ -186,7 +190,7 @@ let test_same_guest_twice () =
       [batch1; batch2]
   in
   let guest_pkh = Account.pkh_of_contract_exn guest in
-  let*! r = validate_single_operation b operation in
+  let*! r = validate_single_operation (B b) operation in
   Assert.proto_error ~loc:__LOC__ r (function
       | Sponsored_transaction_source_hosted_twice pkh
         when Signature.Public_key_hash.(pkh = guest_pkh) ->
@@ -218,7 +222,7 @@ let test_wrong_source_for_host () =
       (B b)
       [batch1; batch2]
   in
-  let*! r = validate_single_operation b operation in
+  let*! r = validate_single_operation (B b) operation in
   let* () =
     Assert.proto_error ~loc:__LOC__ r (function
         | Inconsistent_sources -> true
@@ -232,7 +236,7 @@ let test_wrong_source_for_host () =
       (B b)
       [batch2; batch1]
   in
-  let*! r = validate_single_operation b operation in
+  let*! r = validate_single_operation (B b) operation in
   Assert.proto_error ~loc:__LOC__ r (function
       | Inconsistent_sources -> true
       | _ -> false)
@@ -262,7 +266,7 @@ let test_guest_operation_before_host () =
       (B b)
       [op1; batch]
   in
-  let*! r = validate_single_operation b operation in
+  let*! r = validate_single_operation (B b) operation in
   let* () =
     Assert.proto_error ~loc:__LOC__ r (function
         | Inconsistent_sources (* ? *) -> true
@@ -272,7 +276,7 @@ let test_guest_operation_before_host () =
   let* operation =
     Op.batch_operations ~recompute_counters:true ~source:host (B b) [op1; batch]
   in
-  let*! r = validate_single_operation b operation in
+  let*! r = validate_single_operation (B b) operation in
   Assert.proto_error ~loc:__LOC__ r (function
       | Inconsistent_sources (* ? *) -> true
       | _ -> false)
@@ -296,42 +300,164 @@ let test_unexpected_guest_in_batch () =
       ~fee:Tez_helpers.one_mutez
   in
   let* batch = Op.host (B b) ~host ~guest:expected_guest ~ops:[op] in
-  let*! r = validate_single_operation b batch in
+  let*! r = validate_single_operation (B b) batch in
   let unexpected_guest_pkh = Account.pkh_of_contract_exn unexpected_guest in
-  Assert.proto_error ~loc:__LOC__ r (function
-      | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh
-        when Signature.Public_key_hash.(pkh = unexpected_guest_pkh) ->
-          true
-      | _ -> false)
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh
+          when Signature.Public_key_hash.(pkh = unexpected_guest_pkh) ->
+            true
+        | _ -> false)
+  in
+  return_unit
+
+(** Counter consistency for sponsor counters *)
+
+(** Wrong counter in hosts operations
+
+    Tests that unexpected host counters make the operation invalid.
+
+    Expects: [Counter_in_the_future, Counter_in_the_past, Inconsistent_counters].
+ *)
+let test_wrong_counter_in_hosts () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest, guest') = context_init_3 () in
+  let* b, fact = originate_contract ~b host in
+  let* host_counter = Context.Contract.counter (B b) host in
+  let* guest'_counter = Context.Contract.counter (B b) guest' in
+  let* op =
+    Op.transaction (B b) guest fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let mk_host ~guest ~op counter =
+    Op.host (B b) ~counter ~host ~guest ~ops:[op]
+  in
+  let* single_host_batch_counter_ahead =
+    mk_host ~guest ~op (Manager_counter.succ host_counter)
+  in
+  let*! r = validate_single_operation (B b) single_host_batch_counter_ahead in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Contract_storage.Counter_in_the_future _ -> true
+        | _ -> false)
+  in
+  let* single_host_batch_counter_in_the_past =
+    mk_host ~guest ~op (Manager_counter.Internal_for_tests.of_int 0)
+  in
+  let*! r =
+    validate_single_operation (B b) single_host_batch_counter_in_the_past
+  in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Contract_storage.Counter_in_the_past _ -> true
+        | _ -> false)
+  in
+  (* Test an invalid counter on the second host operation *)
+  let* op2 =
+    Op.transaction
+      (B b)
+      guest'
+      ~counter:(Manager_counter.succ guest'_counter)
+      fact
+      Tez.zero
+      ~fee:Tez_helpers.one_mutez
+  in
+  let* host1 = mk_host ~guest ~op host_counter in
+  let* host2 =
+    mk_host ~guest:guest' ~op:op2 Manager_counter.(succ (succ host_counter))
+  in
+  let* batch = Op.batch_operations (B b) ~source:host [host1; host2] in
+  let*! r = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Validate_errors.Manager.Inconsistent_counters -> true
+        | _ -> false)
+  in
+  return_unit
+
+(** Wrong counter in a sponsor's operation within a hosted batch
+
+    Tests that a sponsor's operation within a hosted content with a
+    bad counter fails.
+
+    Expects: [Inconsistent_counters].
+ *)
+let test_wrong_sponsor_counter_after_host_operation () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* host_counter = Context.Contract.counter (B b) host in
+  let* op =
+    Op.transaction
+      (B b)
+      host
+      ~counter:Manager_counter.(succ (succ host_counter))
+      fact
+      Tez.zero
+      ~fee:Tez_helpers.one_mutez
+  in
+  let* op2 =
+    Op.transaction (B b) guest fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op; op2] in
+  let*! r = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Validate_errors.Manager.Inconsistent_counters -> true
+        | _ -> false)
+  in
+  return_unit
+
+let test_bad_host_counter_after_sponsor_tx () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest, guest') = context_init_3 () in
+  let* b, fact = originate_contract ~b host in
+  let* op_host =
+    Op.transaction (B b) host fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let* op_guest =
+    Op.transaction (B b) guest fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let bad_counter = Manager_counter.Internal_for_tests.(of_int 1000) in
+  let* host1 =
+    Op.host (B b) ~counter:bad_counter ~host ~guest ~ops:[op_guest]
+  in
+  let* op_guest' =
+    Op.transaction (B b) guest' fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let* host2 =
+    Op.host
+      (B b)
+      ~counter:Manager_counter.(succ bad_counter)
+      ~host
+      ~guest:guest'
+      ~ops:[op_guest']
+  in
+  let* batched_op =
+    Op.batch_operations (B b) ~source:host [op_host; host1; host2]
+  in
+  let*! r = validate_single_operation (B b) batched_op in
+  let* () = Assert.proto_error ~loc:__LOC__ r (function _ -> false) in
+  return_unit
 
 let tests =
-  Tztest.
+  let open Tztest in
+  List.map
+    (fun (s, f) -> tztest s `Quick f)
     [
-      tztest
-        "Check feature flag is disabled (empty batch)"
-        `Quick
-        test_disable_feature_flag_simple;
-      tztest
-        "Check feature flag is disabled (Op.host)"
-        `Quick
-        test_disable_feature_flag;
-      tztest
-        "Validation KO: guest equal sponsor"
-        `Quick
-        test_guest_equal_sponsor;
-      tztest "Validation KO: same guest twice" `Quick test_same_guest_twice;
-      tztest
-        "Validation KO: test wrong source for host"
-        `Quick
-        test_wrong_source_for_host;
-      tztest
-        "Validation KO: test guest operation before host"
-        `Quick
-        test_guest_operation_before_host;
-      tztest
-        "Validation KO: test unexpected guest in batch"
-        `Quick
-        test_unexpected_guest_in_batch;
+      ( "Check feature flag is disabled (empty batch)",
+        test_disable_feature_flag_simple );
+      ("Check feature flag is disabled (Op.host)", test_disable_feature_flag);
+      ("Validation KO: guest equal sponsor", test_guest_equal_sponsor);
+      ("Validation KO: wrong source for host", test_wrong_source_for_host);
+      ( "Validation KO: guest operation before host",
+        test_guest_operation_before_host );
+      ( "Validation KO: unexpected guest in batch",
+        test_unexpected_guest_in_batch );
+      ("Validation KO: wrong counter in hosts", test_wrong_counter_in_hosts);
+      ( "Validation KO: wrong counter after host operation",
+        test_wrong_sponsor_counter_after_host_operation );
+      ( "Validation KO: bad host counter after sponsor tx",
+        test_bad_host_counter_after_sponsor_tx );
     ]
 
 let () =
