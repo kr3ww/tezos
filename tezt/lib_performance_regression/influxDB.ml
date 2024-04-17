@@ -252,10 +252,11 @@ let write (V1_8 cfg as config) data_points =
       ( with_buffer 256 @@ fun buffer ->
         Line_protocol.write_data_points buffer data_points )
   in
-  let* response, body =
+  let* t, _ =
     with_timeout config
     @@ Cohttp_lwt_unix.Client.call ~body `POST (make_url config "write")
   in
+  let* response, body = t in
   match response.status with
   | #Cohttp.Code.success_status -> Cohttp_lwt.Body.drain_body body
   | status ->
@@ -618,9 +619,8 @@ let raw_query config select =
   let select = prefix_measurement config select in
   let query = show_select select in
   let url = Uri.add_query_param' (make_url config "query") ("q", query) in
-  let* response, body =
-    with_timeout config @@ Cohttp_lwt_unix.Client.call `GET url
-  in
+  let* t, _ = with_timeout config @@ Cohttp_lwt_unix.Client.call `GET url in
+  let* response, body = t in
   let* body = Cohttp_lwt.Body.to_string body in
   match response.status with
   | #Cohttp.Code.success_status -> (

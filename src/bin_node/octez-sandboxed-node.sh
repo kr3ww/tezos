@@ -45,7 +45,7 @@ EOF
         --network "sandbox" \
         --data-dir "$node_dir" \
         --net-addr "127.0.0.1:$port" \
-        --rpc-addr "127.0.0.1:$rpc" \
+        --external-rpc-addr "127.0.0.1:$rpc" \
         --rpc-tls "${node_dir}/tezos.crt,${node_dir}/tezos.key" \
         --expected-pow "$expected_pow" \
         --connections "$expected_connections"
@@ -174,7 +174,7 @@ EOF
         --network "sandbox" \
         --data-dir "$node_dir" \
         --net-addr "127.0.0.1:$port" \
-        --rpc-addr "127.0.0.1:$rpc" \
+        --external-rpc-addr "127.0.0.1:$rpc" \
         --expected-pow "$expected_pow" \
         --connections "$expected_connections"
     fi

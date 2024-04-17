@@ -28,6 +28,8 @@ type forwarder_events = {
   on_locally_handled : Cohttp.Request.t -> unit Lwt.t;
 }
 
+let id = ref 0
+
 let make_transform_callback ?ctx ?forwarder_events forwarding_endpoint callback
     conn req body =
   let open Lwt_syntax in
@@ -57,7 +59,7 @@ let make_transform_callback ?ctx ?forwarder_events forwarding_endpoint callback
     | `Expert (response, _) | `Response (response, _) ->
         Response.status response = `Not_found
   in
-  if answer_has_not_found_status answer then
+  if answer_has_not_found_status answer then (
     let* () =
       match forwarder_events with
       | Some {on_forwarding; _} -> on_forwarding req
@@ -86,7 +88,7 @@ let make_transform_callback ?ctx ?forwarder_events forwarding_endpoint callback
       Header.remove h "connection" |> fun h ->
       Header.add h "accept-encoding" "identity"
     in
-    let* resp, body =
+    let* t, closefn =
       Cohttp_lwt_unix.Client.call
         ?ctx
         ~headers
@@ -94,6 +96,17 @@ let make_transform_callback ?ctx ?forwarder_events forwarding_endpoint callback
         (Request.meth req)
         uri
     in
+    let f id =
+      Lwt.async (fun () ->
+          let* () = Lwt_unix.sleep 30. in
+          Format.printf "Closing ressource %d@." id ;
+          closefn () ;
+          return_unit)
+    in
+    f !id ;
+    Format.printf "Registering ressource %d@." !id ;
+    incr id ;
+    let* resp, body = t in
     let status = Response.status resp in
     let headers =
       Response.headers resp |> fun h ->
@@ -101,7 +114,7 @@ let make_transform_callback ?ctx ?forwarder_events forwarding_endpoint callback
       Header.remove h "content-length" |> fun h -> Header.remove h "connection"
     in
     let* answer = Cohttp_lwt_unix.Server.respond ~headers ~status ~body () in
-    Lwt.return (`Response answer)
+    Lwt.return (`Response answer))
   else
     let* () =
       match forwarder_events with

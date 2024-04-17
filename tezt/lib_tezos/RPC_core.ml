@@ -135,7 +135,7 @@ let call_raw ?rpc_hooks ?(log_request = true) ?(log_response_status = true)
     | None -> []
     | Some _ -> [("Content-Type", "application/json")]
   in
-  let* response, response_body =
+  let* t, _ =
     Cohttp_lwt_unix.Client.call
       ~headers:(Cohttp.Header.of_list headers)
       ?body:
@@ -147,6 +147,7 @@ let call_raw ?rpc_hooks ?(log_request = true) ?(log_response_status = true)
       (cohttp_of_verb rpc.verb)
       uri
   in
+  let* response, response_body = t in
   if log_response_status then
     Log.debug
       ~prefix:"RPC"

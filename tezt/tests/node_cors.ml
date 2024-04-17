@@ -31,12 +31,13 @@
 *)
 
 let rpc ~verb ~headers uri =
-  let* response, response_body =
+  let* t, _ =
     Cohttp_lwt_unix.Client.call
       ~headers:(Cohttp.Header.of_list headers)
       verb
       uri
   in
+  let* response, response_body = t in
   Log.debug
     ~prefix:"RPC"
     "RPC response: %s"

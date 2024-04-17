@@ -328,7 +328,8 @@ module Slack = struct
     in
     let body = `O [("text", `String message)] in
     let send () =
-      let* response, body = http_post_json ~timeout webhook_url body in
+      let* t, _ = http_post_json ~timeout webhook_url body in
+      let* response, body = t in
       match response.status with
       | #Cohttp.Code.success_status -> Cohttp_lwt.Body.drain_body body
       | status ->
