@@ -777,6 +777,24 @@ let test_empty_guest_batch_complex_batch () =
           Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest1)
       | _ -> false)
 
+(** Forbidden guest operations *)
+
+(** Transaction with amount > 0tz
+
+    Expects: [Guest_transaction_non_zero_amount].
+ *)
+let test_non_zero_guest_transaction () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) guest fact Tez_helpers.one_cent in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Guest_transaction_non_zero_amount {guest = pkh} ->
+          Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest)
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -812,6 +830,8 @@ let tests =
       ( "Validation KO: empty guest batch (Host operation alone) within a \
          complex batch",
         test_empty_guest_batch_complex_batch );
+      ( "Validation KO: with non-zero guest transaction",
+        test_non_zero_guest_transaction );
     ]
 
 let () =
