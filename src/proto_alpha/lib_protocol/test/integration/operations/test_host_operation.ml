@@ -171,7 +171,7 @@ let test_guest_equal_sponsor () =
   in
   let* batch = Op.host (B b) ~host ~guest:host ~ops:[op1] in
   let*! r = Block.bake ~operation:batch b in
-  Assert.proto_error ~loc:__LOC__ r (function (* TBD *) _ -> true)
+  Assert.proto_error ~loc:__LOC__ r (function (* TBD *) _ -> false)
 
 (** Same guest twice
 
@@ -619,6 +619,20 @@ let test_no_op_with_guest_in_host () =
   in
   Assert.proto_error ~loc:__LOC__ r2 (function _ (* TBD *) -> false)
 
+(* Forbidden guest operations *)
+(* Transaction with amount > 0tz *)
+let test_non_zero_guest_transaction () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) guest fact Tez_helpers.one_cent in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Validate_errors.Manager.Sponsored_transaction_amount_more_than_zero ->
+          true
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -646,6 +660,8 @@ let tests =
         test_no_op_with_guest_in_host_simple );
       ( "Validation KO: no operation with source=guest after Host{guest}",
         test_no_op_with_guest_in_host );
+      ( "Validation KO: with non-zero guest transaction",
+        test_non_zero_guest_transaction );
     ]
 
 let () =
