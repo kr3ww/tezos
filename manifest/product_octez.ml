@@ -532,8 +532,8 @@ let octez_rpc =
       ]
     ~js_compatible:true
 
-let octez_risc_v_pvm =
-  let base_name = "octez_risc_v_pvm" in
+let octez_risc_v_pvm_bindings =
+  let base_name = "octez_risc_v_pvm_bindings" in
   let archive_file = Format.sprintf "lib%s.a" base_name in
   let archive_output_file =
     Format.sprintf "../target/release/%s" archive_file
@@ -609,7 +609,14 @@ let octez_risc_v_pvm =
           [
             S "progn";
             of_atom_list
-              ["run"; "cargo"; "build"; "--release"; "-p"; "octez-risc-v-pvm"];
+              [
+                "run";
+                "cargo";
+                "build";
+                "--release";
+                "-p";
+                "octez-risc-v-pvm-bindings";
+              ];
             transform archive_output_file archive_file;
           ];
         ];
@@ -645,8 +652,8 @@ let octez_risc_v_pvm =
       ()
   in
   public_lib
-    "octez-risc-v-pvm"
-    ~path:"src/risc_v/pvm"
+    "octez-risc-v-pvm-bindings"
+    ~path:"src/risc_v/pvm_bindings"
     ~synopsis:"Bindings for RISC-V interpreter"
     ~deps:[ctypes; ctypes_foreign]
     ~flags:(Flags.standard ~disable_warnings:[9; 27] ())
@@ -655,7 +662,7 @@ let octez_risc_v_pvm =
         {
           external_library_name = base_name;
           include_header = header_file;
-          extra_search_dir = "%{env:INSIDE_DUNE=.}/src/risc_v/pvm";
+          extra_search_dir = "%{env:INSIDE_DUNE=.}/src/risc_v/pvm_bindings";
           type_description = {instance = "Types"; functor_ = "Api_types_desc"};
           function_description =
             {instance = "Functions"; functor_ = "Api_funcs_desc"};
@@ -666,14 +673,6 @@ let octez_risc_v_pvm =
           deps = [archive_file; header_file];
         }
     ~dune:Dune.[armerge; rust_foreign_library; rust_foreign_library_darwin]
-
-let _octez_risc_v_pvm_test =
-  tezt
-    ["test_main"]
-    ~path:"src/risc_v/pvm/test"
-    ~opam:"octez-risc-v-pvm-test"
-    ~synopsis:"Tests for RISC-V interpreter bindings"
-    ~deps:[alcotezt; octez_risc_v_pvm]
 
 let bls12_381 =
   public_lib
@@ -4881,6 +4880,26 @@ let _octez_scoru_wasm_fast_tests =
         alcotezt;
       ]
     ~preprocess:[staged_pps [ppx_import; ppx_deriving_show]]
+
+let octez_risc_v_pvm =
+  public_lib
+    "octez-risc-v-pvm"
+    ~path:"src/risc_v/pvm"
+    ~synopsis:"RISC-V PVM"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_risc_v_pvm_bindings;
+        octez_layer2_store |> open_;
+      ]
+
+let _octez_risc_v_pvm_test =
+  tezt
+    ["test_main"]
+    ~path:"src/risc_v/pvm/test"
+    ~opam:"octez-risc-v-pvm-test"
+    ~synopsis:"Tests for RISC-V PVM"
+    ~deps:[alcotezt; octez_risc_v_pvm]
 
 (* PROTOCOL PACKAGES *)
 

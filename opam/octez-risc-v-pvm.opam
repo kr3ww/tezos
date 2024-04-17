@@ -10,12 +10,13 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "ctypes" { >= "0.18.0" }
-  "ctypes-foreign" { >= "0.18.0" }
+  "octez-libs" { = version }
+  "octez-risc-v-pvm-bindings" { = version }
+  "octez-l2-libs" { = version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]
   ["dune" "build" "-p" name "-j" jobs]
   ["dune" "runtest" "-p" name "-j" jobs] {with-test}
 ]
-synopsis: "Bindings for RISC-V interpreter"
+synopsis: "RISC-V PVM"

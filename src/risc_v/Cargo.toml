@@ -4,7 +4,7 @@ members = [
   # Libraries
   "kernel_loader",
   "interpreter",
-  "pvm",
+  "pvm_bindings",
   # Executables
   "sandbox",
 ]

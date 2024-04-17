@@ -1113,7 +1113,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "octez-risc-v-pvm"
+name = "octez-risc-v-pvm-bindings"
 version = "0.0.0"
 dependencies = [
  "cbindgen",
