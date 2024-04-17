@@ -1,0 +1,42 @@
+# pack-refs with: peeled fully-peeled sorted 
+79ecbaf85720150e866c5ced795b69ebb3c13171 refs/remotes/origin/abate@deprecation
+106b8d34b62c14c8adcdf437be7e3354975f7fa6 refs/remotes/origin/abate@rpc-time
+5ff26b3934f6d2b082507399a4e249b3af988a2e refs/remotes/origin/add-acl-query-param-feature
+4be85777cb8cb72d347b3d0995a634eeb0e9d824 refs/remotes/origin/allow-iter-over-services
+3b9c0d23d4420268e621fddd0039a641e38d7a6c refs/remotes/origin/francois@add-filter
+2cf2a3a39b640e7f509a643e519e3307bac5065b refs/remotes/origin/killian@encoding_of_service
+a0aeace3c426835c55d1782137e379fd448e2672 refs/remotes/origin/low_level_server
+5d4022489f1c07fbb36d74a121ea2f754176c93f refs/remotes/origin/master
+454a8a2f6bd533374241643d56e5aded4b67bf7a refs/remotes/origin/minor-fixes-and-improvements
+b6c89ef8d51a617de512d372770255b2006d352f refs/remotes/origin/minor-improvements
+b2e477d5afc2321c8795111d463fb314f91ac1b4 refs/remotes/origin/more-logs-for-stream
+56b6e05acc514330f400cf8bb68903ae2b8e0715 refs/remotes/origin/non-json-service
+17b1b6673696237d8a94b9e93d8d0ce5191e2b7b refs/remotes/origin/prepare-for-release-0.2
+0bb59b906fc5e7d939f93111df5ef06b50d6c553 refs/remotes/origin/prepare-for-v0.3
+af509103e0dc46cd314d3ab2e314c82932c5dd01 refs/remotes/origin/refactorings
+a111374c5501f00bb6281895f7d4781157688891 refs/remotes/origin/release-v1.1
+74490703ca3202c6f4d56f1f98a1c2fa499f4601 refs/remotes/origin/smelc@moved-permanently
+bbc5b9e061941b8afcd54c64e9938eefbe04f15e refs/remotes/origin/smelc@server-not-found-fallback
+03676fd5fab73474e733e4e51ca1eb81481f5b4c refs/remotes/origin/type-refactoring
+17b1b6673696237d8a94b9e93d8d0ce5191e2b7b refs/remotes/origin/v.0.2
+7edec4126aab226ee852367b030776324dfa262a refs/remotes/origin/vbot@fix-merge-cases
+e19ecb31f4948d9705c08a02d9f02c692a358999 refs/remotes/origin/vbot@limit-active-connections
+6440e91638d13c196726ac681967555c968506ff refs/tags/0.1
+323ce3e55de406f00d89c61ef711ce8d1d01d89f refs/tags/v0.10
+^0583ca140ec4d1a69e5f03c6550a469b23f5d843
+17b1b6673696237d8a94b9e93d8d0ce5191e2b7b refs/tags/v0.2
+0bb59b906fc5e7d939f93111df5ef06b50d6c553 refs/tags/v0.3
+099145d1997ed8b38c98d9b6197c734d5afa9ea1 refs/tags/v0.4
+8e3bc1ba27ab0bb5eb71eb5c7b699dd658827b2f refs/tags/v0.5
+f47c0273e41842e7f516c93656003a5d85003b62 refs/tags/v0.6
+ad4abe872ddd5ef38c55c3f88ca4db64e65e2b69 refs/tags/v0.6.1
+959ed769a7b8f27ddafb74f27c068ee08a89e527 refs/tags/v0.7
+c998d06d4ba0953bc1fe1575035f792a6f391ef9 refs/tags/v0.8
+c3bfda1a7cee03df1382cb080d0320ca5487dcba refs/tags/v0.9
+^2afeca9eb4c06d5523b9d62ddaaebbdb8ce93977
+a41d123c84e6c10622b35667b8cd520cd5becf62 refs/tags/v1.0
+^86f3b01b99a0fffe75f2e950219f3b1dee380368
+30bbbab7e481fbc3354f71f4b7895fb33c8c6c29 refs/tags/v1.1
+^78836b2fc0bd635e4fd5f6e75be0dab2e8050eed
+dec569bd346d93c2792e52dc4c34547e7ed0510c refs/tags/v1.2
+^5d4022489f1c07fbb36d74a121ea2f754176c93f
