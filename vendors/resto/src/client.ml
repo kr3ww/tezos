@@ -36,7 +36,7 @@ module type CALL = sig
 end
 
 module OfCohttp (Client : Cohttp_lwt.S.Client) : CALL = struct
-  let call ?headers ?body meth uri = Client.call ?headers ?body meth uri
+  let call ?headers ?body meth uri = Client.call ?headers ?body meth uri >>= fun (t, _) -> t
 end
 
 type redirect_behaviour =
