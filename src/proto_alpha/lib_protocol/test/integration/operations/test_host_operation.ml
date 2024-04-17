@@ -681,6 +681,65 @@ let test_not_enough_gas_for_sponsor_operation_in_batch () =
       | Insufficient_gas_for_manager -> true
       | _ -> false)
 
+(** Invalid signature *)
+
+(** Invalid sponsor’s signature
+
+    Expects: [Operation.Invalid_signature] *)
+let test_invalid_sponsor_signature () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let batch =
+    {
+      batch with
+      protocol_data =
+        (let (Operation_data data) = batch.protocol_data in
+         Operation_data {data with signature = Some Signature.zero});
+    }
+  in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Operation.Invalid_signature -> true
+      | _ -> false)
+
+(** Invalid guest signature
+
+    Tests when a signature is zero and any bad signature.
+
+    Expects: [Sponsored_invalid_guest_signature] *)
+let test_invalid_guest_signature () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero in
+  let* guest_account = Context.Contract.manager (B b) guest in
+  let* host_account = Context.Contract.manager (B b) host in
+  let f guest_signature =
+    let* unsigned_host =
+      Op.manager_operation
+        ~source:host
+        (B b)
+        (Host {guest = guest_account.pkh; guest_signature})
+    in
+    let {protocol_data = Operation_data {contents; _}; _} = op1 in
+    let*? contents =
+      let host = Operation.to_list unsigned_host in
+      let contents = Operation.to_list (Contents_list contents) in
+      Environment.wrap_tzresult @@ Operation.of_list (host @ contents)
+    in
+    let op = Op.sign host_account.sk (Context.branch (B b)) contents in
+
+    let*! r = validate_single_operation (B b) op in
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Sponsored_invalid_guest_signature -> true
+        | _ -> false)
+  in
+  let* () = f Signature.zero in
+  f @@ Signature.sign guest_account.sk (Bytes.unsafe_of_string "123")
+
 let tests =
   let open Tztest in
   List.map
@@ -716,6 +775,9 @@ let tests =
         test_not_enough_gas_for_guest_operation );
       ( "Validation KO: not enough gas for sponsor operation in batch",
         test_not_enough_gas_for_sponsor_operation_in_batch );
+      ( "Validation KO: invalid sponsor signature",
+        test_invalid_sponsor_signature );
+      ("Validation KO: invalid guest signature", test_invalid_guest_signature);
     ]
 
 let () =
