@@ -1,25 +1,8 @@
 (*****************************************************************************)
 (*                                                                           *)
-(* Open Source License                                                       *)
+(* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2021 Nomadic Labs <contact@nomadic-labs.com>                *)
-(*                                                                           *)
-(* Permission is hereby granted, free of charge, to any person obtaining a   *)
-(* copy of this software and associated documentation files (the "Software"),*)
-(* to deal in the Software without restriction, including without limitation *)
-(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
-(* and/or sell copies of the Software, and to permit persons to whom the     *)
-(* Software is furnished to do so, subject to the following conditions:      *)
-(*                                                                           *)
-(* The above copyright notice and this permission notice shall be included   *)
-(* in all copies or substantial portions of the Software.                    *)
-(*                                                                           *)
-(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
-(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
-(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
-(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
-(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
-(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
-(* DEALINGS IN THE SOFTWARE.                                                 *)
+(* Copyright (c) 2024 TriliTech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -252,10 +235,11 @@ let write (V1_8 cfg as config) data_points =
       ( with_buffer 256 @@ fun buffer ->
         Line_protocol.write_data_points buffer data_points )
   in
-  let* response, body =
+  let* t, _ =
     with_timeout config
     @@ Cohttp_lwt_unix.Client.call ~body `POST (make_url config "write")
   in
+  let* response, body = t in
   match response.status with
   | #Cohttp.Code.success_status -> Cohttp_lwt.Body.drain_body body
   | status ->
@@ -618,9 +602,8 @@ let raw_query config select =
   let select = prefix_measurement config select in
   let query = show_select select in
   let url = Uri.add_query_param' (make_url config "query") ("q", query) in
-  let* response, body =
-    with_timeout config @@ Cohttp_lwt_unix.Client.call `GET url
-  in
+  let* t, _ = with_timeout config @@ Cohttp_lwt_unix.Client.call `GET url in
+  let* response, body = t in
   let* body = Cohttp_lwt.Body.to_string body in
   match response.status with
   | #Cohttp.Code.success_status -> (
