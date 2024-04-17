@@ -69,6 +69,17 @@ let check_storage ~contract ~b ~expected =
   in
   Assert.equal_with_encoding ~loc:__LOC__ Script.expr_encoding b prim
 
+let ( ++ ) a b = Tez_helpers.( +! ) b a
+
+let ( -- ) a b = Tez_helpers.( -! ) b a
+
+let check_balance_delta ~loc ~before ~after account delta =
+  let open Lwt_result_syntax in
+  let* before = Context.Contract.full_balance (B before) account in
+  let* after = Context.Contract.full_balance (B after) account in
+  let expected = delta before in
+  Assert.equal_tez ~loc expected after
+
 let param number =
   let open Op.Micheline in
   Script.lazy_expr @@ strip_locations (Int ((), Z.of_int number))
