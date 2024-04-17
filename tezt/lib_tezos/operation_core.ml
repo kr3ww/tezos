@@ -667,6 +667,7 @@ module Manager = struct
         opponent : string;
         refutation : sc_rollup_refutation;
       }
+    | Host of {guest : string; guest_signature : Tezos_crypto.Signature.t}
 
   let reveal account = Reveal account
 
@@ -687,6 +688,8 @@ module Manager = struct
 
   let sc_rollup_refute ~refutation ~sc_rollup ~opponent () =
     Sc_rollup_refute {sc_rollup; opponent; refutation}
+
+  let host ~guest ~guest_signature = Host {guest; guest_signature}
 
   type t = {
     source : Account.key;
@@ -743,6 +746,13 @@ module Manager = struct
           sc_rollup
           opponent
           refutation
+    | Host {guest; guest_signature} ->
+        [
+          ("kind", `String "host");
+          ("guest", `String guest);
+          ( "guest_signature",
+            `String (Tezos_crypto.Signature.to_b58check guest_signature) );
+        ]
 
   let json client {source; counter; fee; gas_limit; storage_limit; payload} =
     let* counter =
@@ -809,6 +819,40 @@ module Manager = struct
         let gas_limit = Option.value gas_limit ~default:12_000 in
         let storage_limit = Option.value storage_limit ~default:1028 in
         {source; counter; fee; gas_limit; storage_limit; payload}
+    | Host _ ->
+        let fee = Option.value fee ~default:20_000 in
+        let gas_limit = Option.value gas_limit ~default:20_000 in
+        let storage_limit = Option.value storage_limit ~default:1028 in
+        {source; counter; fee; gas_limit; storage_limit; payload}
+
+  let sponsor_operation ?branch ~protocol ~sponsor ~guest manager_operations
+      client =
+    let* branch =
+      match branch with
+      | None -> get_branch client
+      | Some branch -> return branch
+    in
+    let sponsor_op, guest_op = manager_operations in
+    let sponsor_operation = make ~source:sponsor sponsor_op in
+    let guest_operation = make ~source:guest guest_op in
+    let* op =
+      operation
+        ~branch
+        ~signer:guest
+        [sponsor_operation; guest_operation]
+        client
+    in
+    let* signature = sign ~protocol op client in
+    let sponsor_op =
+      match sponsor_op with
+      | Host {guest; _} -> host ~guest ~guest_signature:signature
+      | _ -> assert false
+    in
+    operation
+      ~branch
+      ~signer:sponsor
+      [make ~source:sponsor sponsor_op; guest_operation]
+      client
 
   let make_batch ?source ?fee ?gas_limit ?storage_limit ~counter payloads =
     List.mapi
