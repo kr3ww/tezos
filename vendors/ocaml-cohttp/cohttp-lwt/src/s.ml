@@ -57,7 +57,7 @@ module type Client = sig
     ?chunked:bool ->
     Cohttp.Code.meth ->
     Uri.t ->
-    (Cohttp.Response.t * Body.t) Lwt.t
+    ((Cohttp.Response.t * Body.t) Lwt.t * (unit -> unit)) Lwt.t
   (** [call ?ctx ?headers ?body ?chunked meth uri] will resolve the [uri] to a
       concrete network endpoint using context [ctx]. It will then issue an HTTP
       request with method [meth], adding request headers from [headers] if

@@ -40,7 +40,8 @@ let handler ~verbose _ req body =
   in
   (* Fetch the remote URI *)
   let meth = Request.meth req in
-  Client.call ~headers ~body meth uri >>= fun (resp, body) ->
+  Client.call ~headers ~body meth uri >>= fun (resp, _) ->
+  resp >>= fun (resp, body) ->
   if verbose then
     eprintf "<-- %s %s\n%!"
       (Uri.to_string (Request.uri req))
