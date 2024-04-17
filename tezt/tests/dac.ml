@@ -2227,7 +2227,8 @@ module Api_regression = struct
         body_json
     in
     let* () = capture_rpc_request headers ?body verb uri in
-    let* _respone, body = Cohttp_lwt_unix.Client.call ~headers ?body verb uri in
+    let* t, _ = Cohttp_lwt_unix.Client.call ~headers ?body verb uri in
+    let* _response, body = t in
     let* raw_body = Cohttp_lwt.Body.to_string body in
     return @@ capture @@ sf "RPC_RESPONSE_BODY: %s" raw_body
 
