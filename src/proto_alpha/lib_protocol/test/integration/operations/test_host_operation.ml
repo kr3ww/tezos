@@ -9,6 +9,7 @@
 open Protocol
 open Alpha_context
 open Validate_errors.Manager
+open Error_helpers
 
 (** Testing
     -------
@@ -67,6 +68,15 @@ let originate_contract ~b source =
   let contract = Contract_helpers.load_script ~storage:"0" resolved_fact_path in
   let* op, c = Op.contract_origination (B b) ~script:contract source in
   let* b = Block.bake b ~operation:op in
+  return (b, c)
+
+let originate_implicit_unrevealed_account b ?(amount = Tez_helpers.of_int 10)
+    source =
+  let open Lwt_result_syntax in
+  let a = Account.new_account () in
+  let c = Contract.Implicit a.pkh in
+  let* operation = Op.transaction (B b) ~fee:Tez.zero source c amount in
+  let* b = Block.bake b ~operation in
   return (b, c)
 
 let validate_single_operation ?expect_failure c op =
@@ -557,6 +567,72 @@ let test_wrong_counter_in_guest_operations () =
   in
   return_unit
 
+(** Guest revelation *)
+
+(** Incorrect guest reveal in a sponsor
+
+    Tests that a guest reveal in an invalid position fails.
+
+    Expects: [Sponsored_transaction_incorrect_reveal_position].
+ *)
+let test_incorrect_guest_revelation () =
+  let open Lwt_result_syntax in
+  let* b, (host, originated_guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* b, unrevealed_guest = originate_implicit_unrevealed_account b host in
+  let check_incorrect_reveal_position ~loc batch =
+    let* (_ : Incremental.t) =
+      validate_single_operation
+        ~expect_failure:
+          (expect_guest_incorrect_reveal_position ~loc ~guest:unrevealed_guest)
+        (B b)
+        batch
+    in
+    return_unit
+  in
+  (* Case 1: Guest reveal is the second guest operation of the first
+     and only guest subbatch. *)
+  let* guest_account = Account.(find (pkh_of_contract_exn unrevealed_guest)) in
+  let* reveal = Op.revelation (B b) guest_account.pk in
+  let* op =
+    Op.transaction
+      (B b)
+      unrevealed_guest
+      fact
+      Tez.zero
+      ~fee:Tez_helpers.one_mutez
+  in
+  let* guest_batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:unrevealed_guest
+      (B b)
+      [op; reveal]
+  in
+  let* batch = Op.host (B b) ~host ~guest:unrevealed_guest ~ops:[guest_batch] in
+  let* () = check_incorrect_reveal_position ~loc:__LOC__ batch in
+  (* Case 2: Guest reveal is the second guest operation of the second
+     guest subbatch. *)
+  let* other_guest_op =
+    Op.transaction
+      (B b)
+      originated_guest
+      fact
+      Tez.zero
+      ~fee:Tez_helpers.one_mutez
+  in
+  let* other_guest_batch =
+    Op.host (B b) ~host ~guest:originated_guest ~ops:[other_guest_op]
+  in
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [other_guest_batch; batch]
+  in
+  check_incorrect_reveal_position ~loc:__LOC__ batch
+
 let tests =
   let open Tztest in
   List.map
@@ -582,6 +658,8 @@ let tests =
         test_bad_host_counter_after_sponsor_tx );
       ( "Validation KO: wrong counter in guest operations",
         test_wrong_counter_in_guest_operations );
+      ( "Validation KO: incorrect guest revelation",
+        test_incorrect_guest_revelation );
     ]
 
 let () =
