@@ -95,6 +95,32 @@ let pp_operation fmt (op : packed_operation) =
     Data_encoding.Json.pp
     (Data_encoding.Json.construct Operation.encoding op)
 
+(** Creates a standalone [Host] operation (with no guest operations):
+    {
+    Hosted by [host]
+    }
+*)
+let host_with_no_guest_operations ?counter ?fee ?gas_limit ?storage_limit ctxt
+    ~host ~guest =
+  let open Lwt_result_syntax in
+  let* host_account = Context.Contract.manager ctxt host in
+  let* guest_account = Context.Contract.manager ctxt guest in
+  (* The validate couldn't recreate a value corresponding to the
+     signature, so we don't even try to correctly sign a faulty
+     operation: we use Signature.zero *)
+  let* unsigned_host =
+    Op.manager_operation
+      ~force_reveal:false
+      ?counter
+      ?fee
+      ?gas_limit
+      ?storage_limit
+      ~source:host
+      ctxt
+      (Host {guest = guest_account.pkh; guest_signature = Signature.zero})
+  in
+  return @@ Op.sign host_account.sk (Context.branch ctxt) unsigned_host
+
 (** Injects a standalone [Host] operation (with no guest operations):
     {
     Hosted by [host]
@@ -109,16 +135,7 @@ let test_disable_feature_flag () =
   let* b, (host, guest) =
     Context.init2 ~consensus_threshold:0 ~sponsored_operations_enable:false ()
   in
-  let ctxt = Context.B b in
-  let* guest = Context.Contract.manager ctxt guest in
-  let* to_sign_op =
-    Op.manager_operation
-      ~source:host
-      ctxt
-      (Host {guest = guest.pkh; guest_signature = Signature.zero})
-  in
-  let* account = Context.Contract.manager ctxt host in
-  let op = Op.sign account.sk (Context.branch ctxt) to_sign_op in
+  let* op = host_with_no_guest_operations (B b) ~host ~guest in
   let*! b = Block.bake ~operation:op b in
   Assert.proto_error ~loc:__LOC__ b (function
       | Sponsored_transaction_feature_disabled -> true
@@ -681,6 +698,85 @@ let test_unrevealed_existing_guest () =
       | Contract_manager_storage.Unrevealed_manager_key _ -> true
       | _ -> false)
 
+(** Empty guest batch *)
+
+(** Standalone host operation with no operations from
+    either a guest or a sponsor.
+
+    Expects: [Guest_has_no_operations].
+*)
+let test_empty_guest_batch () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* op = host_with_no_guest_operations (B b) ~host ~guest in
+  let*! r = validate_single_operation (B b) op in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Guest_has_no_operations {guest = pkh} ->
+          Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest)
+      | _ -> false)
+
+(** Standalone host operation with no operations from
+    either a guest or a sponsor within a complex batch.
+
+    Expects: [Guest_has_no_operations].
+*)
+let test_empty_guest_batch_complex_batch () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest1, guest2, guest3) = context_init_4 () in
+  let* b, fact = originate_contract ~b host in
+  let* op_host = host_with_no_guest_operations (B b) ~host ~guest:guest1 in
+  let* op2 =
+    Op.transaction (B b) guest2 fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let* batch2 = Op.host (B b) ~host ~guest:guest2 ~ops:[op2] in
+  let* op3 =
+    Op.transaction (B b) guest3 fact Tez.zero ~fee:Tez_helpers.one_cent
+  in
+  let* batch3 = Op.host (B b) ~host ~guest:guest3 ~ops:[op3] in
+  (* Case 1: The standalone host operation comes first *)
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [op_host; batch2; batch3]
+  in
+  let*! r1 = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r1 (function
+        | Guest_has_no_operations {guest = pkh} ->
+            Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest1)
+        | _ -> false)
+  in
+  (* Case 2: The standalone host operation comes second *)
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [batch2; op_host; batch3]
+  in
+  let*! r2 = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r2 (function
+        | Guest_has_no_operations {guest = pkh} ->
+            Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest1)
+        | _ -> false)
+  in
+  (* Case 3: The standalone host operation comes last *)
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [batch2; batch3; op_host]
+  in
+  let*! r3 = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r3 (function
+      | Guest_has_no_operations {guest = pkh} ->
+          Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest1)
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -711,6 +807,11 @@ let tests =
       ("Validation KO: guest does not exist", test_guest_not_exist);
       ( "Validation KO: unrevealed existing guest transaction",
         test_unrevealed_existing_guest );
+      ( "Validation KO: empty guest batch (Host operation alone)",
+        test_empty_guest_batch );
+      ( "Validation KO: empty guest batch (Host operation alone) within a \
+         complex batch",
+        test_empty_guest_batch_complex_batch );
     ]
 
 let () =
