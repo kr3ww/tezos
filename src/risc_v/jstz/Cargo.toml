@@ -1,5 +1,8 @@
 [workspace]
-members = ["kernel"]
+members = [
+  "bench",
+  "kernel"
+]
 resolver = "2"
 
 [patch.crates-io]
@@ -34,5 +37,16 @@ features = [
 ]
 
 [workspace.dependencies.jstz_kernel]
+# path = "../../../../jstz/crates/jstz_kernel"
+git = "https://github.com/trilitech/jstz.git"
+rev = "b205709a811eff75c5584ca8b3e60a08cb692b40"
+
+[workspace.dependencies.jstz_crypto]
+# path = "../../../../jstz/crates/jstz_crypto"
+git = "https://github.com/trilitech/jstz.git"
+rev = "b205709a811eff75c5584ca8b3e60a08cb692b40"
+
+[workspace.dependencies.jstz_proto]
+# path = "../../../../jstz/crates/jstz_proto"
 git = "https://github.com/trilitech/jstz.git"
 rev = "b205709a811eff75c5584ca8b3e60a08cb692b40"

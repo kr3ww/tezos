@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-CLIENT='octez-client --mode mockup --base-dir /tmp/mockup'
+CLIENT='./octez-client --mode mockup --base-dir /tmp/mockup'
 STACK='{}'
 
 while :; do
