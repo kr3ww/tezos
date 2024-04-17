@@ -63,20 +63,21 @@ module RetryClient :
   let call ?ctx ?headers ?body ?chunked meth uri =
     let rec call_and_retry_on_502 attempt delay =
       let open Lwt_syntax in
-      let* response, ansbody =
+      let* r, closefn =
         Cohttp_lwt_unix.Client.call ?ctx ?headers ?body ?chunked meth uri
       in
+      let* response, ansbody = r in
       let status = Cohttp.Response.status response in
       match status with
       | `Bad_gateway ->
           let log_ansbody = clone_body ansbody in
           let* text = Cohttp_lwt.Body.to_string log_ansbody in
           let* _ = Attempt_logging.emit {attempt; delay; text} in
-          if attempt >= 10 then return (response, ansbody)
+          if attempt >= 10 then return (r, closefn)
           else
             let* () = Lwt_unix.sleep delay in
             call_and_retry_on_502 (attempt + 1) (delay +. 0.1)
-      | _ -> return (response, ansbody)
+      | _ -> return (r, closefn)
     in
     call_and_retry_on_502 1 0.
 end
