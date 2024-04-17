@@ -27,6 +27,7 @@ let default_constants =
   |> consensus_threshold 0 |> origination_size 0
   |> Issuance_weights.base_total_issued_per_minute Tez.zero
   |> liquidity_baking_subsidy Tez.zero
+  |> cost_per_byte Tez.zero
 
 let context_init ?(constants = default_constants) n =
   Context.init_with_constants_n constants n
