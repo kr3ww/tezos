@@ -88,23 +88,23 @@ module Make (IO : S.IO) (Net : S.Net with module IO = IO) = struct
     |> fun t ->
     Lwt.on_cancel t closefn;
     Lwt.on_failure t (fun _exn -> closefn ());
-    t
+    Lwt.return (t,closefn)
 
   (* The HEAD should not have a response body *)
-  let head ?ctx ?headers uri = call ?ctx ?headers `HEAD uri >|= fst
-  let get ?ctx ?headers uri = call ?ctx ?headers `GET uri
+  let head ?ctx ?headers uri = call ?ctx ?headers `HEAD uri >>= fun (t,_) -> t >|= fst
+  let get ?ctx ?headers uri = call ?ctx ?headers `GET uri >>= fun (t,_) -> t
 
   let delete ?ctx ?body ?chunked ?headers uri =
-    call ?ctx ?headers ?body ?chunked `DELETE uri
+    call ?ctx ?headers ?body ?chunked `DELETE uri >>= fun (t,_) -> t
 
   let post ?ctx ?body ?chunked ?headers uri =
-    call ?ctx ?headers ?body ?chunked `POST uri
+    call ?ctx ?headers ?body ?chunked `POST uri >>= fun (t,_) -> t
 
   let put ?ctx ?body ?chunked ?headers uri =
-    call ?ctx ?headers ?body ?chunked `PUT uri
+    call ?ctx ?headers ?body ?chunked `PUT uri >>= fun (t,_) -> t
 
   let patch ?ctx ?body ?chunked ?headers uri =
-    call ?ctx ?headers ?body ?chunked `PATCH uri
+    call ?ctx ?headers ?body ?chunked `PATCH uri >>= fun (t,_) -> t
 
   let post_form ?ctx ?headers ~params uri =
     let headers =
