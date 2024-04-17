@@ -539,8 +539,11 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
          ~ctx
          ~mode
          ~on_exn
-         (Cohttp_lwt_unix.Server.make_response_action ~callback ~conn_closed ())) ;
-    Log.lwt_log_info "Server started (agent: %s)" server.agent
+         (Cohttp_lwt_unix.Server.make_response_action
+            ~callback
+            ~sleep_fn: (fun _ -> Lwt_unix.sleep 1.0)
+            ~conn_closed ())) ;
+    Log.lwt_log_info "Resto server started (agent: %s)" server.agent
 
   let init_and_launch ?(host = "::") ?(cors = Cors.default)
       ?(agent = Agent.default_agent) ?(acl = Acl.Allow_all {except = []})
