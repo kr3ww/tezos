@@ -567,6 +567,58 @@ let test_incorrect_guest_revelation () =
   in
   return_unit
 
+(* No operations with source=guest after Host{guest} *)
+(* Even if there are operations with source=sponsor  *)
+let test_no_op_with_guest_in_host_simple () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 =
+    Op.transaction (B b) host fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true ~source:host (B b) [batch]
+  in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+
+(* No operations with source=guest after Host{guest} *)
+(* Even if there are other guests before/after  *)
+let test_no_op_with_guest_in_host () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest1, guest2) = context_init_3 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 =
+    Op.transaction (B b) host fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let* batch1 = Op.host (B b) ~host ~guest:guest1 ~ops:[op1] in
+  let* op2 =
+    Op.transaction (B b) guest2 fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let* batch2 = Op.host (B b) ~host ~guest:guest2 ~ops:[op2] in
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [batch1; batch2]
+  in
+  let*! r1 = validate_single_operation (B b) batch in
+  (* Other way around *)
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [batch2; batch1]
+  in
+  let*! r2 = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r1 (function _ (* TBD *) -> false)
+  in
+  Assert.proto_error ~loc:__LOC__ r2 (function _ (* TBD *) -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -589,6 +641,11 @@ let tests =
         test_bad_host_counter_after_sponsor_tx );
       ( "Validation KO: incorrect guest revelation",
         test_incorrect_guest_revelation );
+      ( "Validation KO: no operation with source=guest after Host{guest} \
+         (simple)",
+        test_no_op_with_guest_in_host_simple );
+      ( "Validation KO: no operation with source=guest after Host{guest}",
+        test_no_op_with_guest_in_host );
     ]
 
 let () =
