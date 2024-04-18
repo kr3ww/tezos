@@ -77,3 +77,7 @@ pretty_assertions = { version = "1.4.0" }
 # alloy
 alloy-sol-types = { version = "0.7.6", default-features = false, features = ["json"]}
 alloy-primitives = { version = "0.7.6", default-features = false }
+
+[patch.crates-io]
+# The original num-bigint crate uses floating point operations that are not supported by etherlink
+num-bigint = { path = '../../contrib/num-bigint' }
