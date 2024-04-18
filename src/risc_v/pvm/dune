@@ -99,7 +99,7 @@
     (run cargo build --release -p octez-risc-v-pvm)
     (run
      helpers/bin/armerge
-     --keep-symbols=^_?octez_
      ../target/release/liboctez_risc_v_pvm.a
+     ../../../../../_opam/lib/tezos-rust-libs/libwasmer.a
      --output
      liboctez_risc_v_pvm.a)))))
