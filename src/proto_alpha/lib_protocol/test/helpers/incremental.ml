@@ -213,6 +213,23 @@ let validate_operation ?expect_failure ?check_size st op =
   | None, Ok validation_state ->
       return {st with state = (validation_state, application_state)}
 
+let apply_operation st op =
+  let open Lwt_result_wrap_syntax in
+  let validation_state, application_state = st.state in
+  let oph = Operation.hash_packed op in
+  let*@ application_state, metadata =
+    apply_operation application_state oph op
+  in
+  let st =
+    {
+      st with
+      state = (validation_state, application_state);
+      rev_operations = op :: st.rev_operations;
+      rev_tickets = metadata :: st.rev_tickets;
+    }
+  in
+  return (st, metadata)
+
 let add_operation ?expect_failure ?expect_apply_failure ?allow_manager_failure
     ?check_size st op =
   let open Lwt_result_wrap_syntax in
@@ -224,19 +241,7 @@ let add_operation ?expect_failure ?expect_apply_failure ?allow_manager_failure
          [validate_operation]. *)
       return st
   | None -> (
-      let validation_state, application_state = st.state in
-      let oph = Operation.hash_packed op in
-      let*@ application_state, metadata =
-        apply_operation application_state oph op
-      in
-      let st =
-        {
-          st with
-          state = (validation_state, application_state);
-          rev_operations = op :: st.rev_operations;
-          rev_tickets = metadata :: st.rev_tickets;
-        }
-      in
+      let* st, metadata = apply_operation st op in
       match allow_manager_failure with
       | Some true -> return st
       | None | Some false -> (

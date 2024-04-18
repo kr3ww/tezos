@@ -82,6 +82,11 @@ val validate_operation :
   Operation.packed ->
   incremental tzresult Lwt.t
 
+val apply_operation :
+  incremental ->
+  Operation.packed ->
+  (incremental * operation_receipt) tzresult Lwt.t
+
 (** [add_operation ?expect_failure ?expect_apply_failure
     ?allow_manager_failure ?check_size i op] tries to validate then
     apply [op] in the validation and application state of [i]. If the
