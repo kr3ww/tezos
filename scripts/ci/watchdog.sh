@@ -13,6 +13,9 @@ report() {
   /^#/ { if (s != "" ) { s = s "," $4} else { s = $4 } } \
   END { print s }' |
     sort | uniq -c | sort -r -n -k 1,1
+  rm -f ${FILE}
+  du -h tezt*.log ./*.xml ./*.json ./_coverage_output
+  tail -f tezt*.log
 }
 
 trap report EXIT INT HUP
@@ -20,16 +23,17 @@ trap report EXIT INT HUP
 echo "Starting $0"
 rm -f ${FILE}
 echo "" > ${FILE}
-while true; do
+
+echo "watchdog: waiting for tezt"
+pid=""
+while [ -z "$pid" ]; do
+  sleep 1
   pid=$(pidof main.exe || true)
-  while [ -z "$pid" ]; do
-    sleep 1
-    pid=$(pidof main.exe || true)
-  done
-  if [ -z "$pid" ]; then
-    sleep 1
-    continue
-  fi
+done
+echo "watchdog: got tezt pid: $pid"
+
+t0=$(date +"%s")
+while true; do
   # du -hs ./*.log ./*.xml ./*.json 2> /dev/null || true
   # Poor man profiler
   gdb -ex "set pagination 0" -ex "thread apply all bt" --batch -p "${pid}" 2> /dev/null >> ${FILE}
@@ -43,6 +47,17 @@ while true; do
   size=$(du -s _coverage_output | cut -f 1)
   if [ "$size" -gt 1073741824 ]; then
     truncate -s 0 _coverage_output/*
+  fi
+  pid=$(pidof main.exe || true)
+  if [ -z "$pid" ]; then
+    report
+    exit 0
+  fi
+  t1=$(date +"%s")
+  delta=$((t1 - t0))
+  if [ $delta -gt 1800 ]; then
+    killall main.exe || true
+    exit 0
   fi
   sleep "$sleeptime"
 done
