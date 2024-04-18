@@ -1,0 +1,13 @@
+(library
+ (name tezt_core)
+ (public_name tezt.core)
+ (libraries
+  re
+  lwt
+  unix
+  tezt.json
+  clap)
+ (js_of_ocaml))
+
+(ocamllex TSL_lexer)
+(ocamlyacc TSL_parser)
