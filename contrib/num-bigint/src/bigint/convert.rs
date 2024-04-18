@@ -165,16 +165,6 @@ impl FromPrimitive for BigInt {
     fn from_u128(n: u128) -> Option<BigInt> {
         Some(BigInt::from(n))
     }
-
-    #[inline]
-    fn from_f64(n: f64) -> Option<BigInt> {
-        if n >= 0.0 {
-            BigUint::from_f64(n).map(BigInt::from)
-        } else {
-            let x = BigUint::from_f64(-n)?;
-            Some(-BigInt::from(x))
-        }
-    }
 }
 
 impl From<i64> for BigInt {
