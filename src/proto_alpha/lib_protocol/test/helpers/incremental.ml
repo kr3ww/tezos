@@ -314,3 +314,82 @@ let assert_validate_operation_fails expect_failure op block =
   let* i = begin_construction block in
   let* (_i : incremental) = validate_operation ~expect_failure i op in
   return_unit
+
+(* Helper functions to parse operation receipts *)
+type expected_result = [`Applied | `Failed | `Backtracked | `Skipped]
+
+type expected_operation_result = expected_result * expected_result list
+
+let equal_expected_result a b =
+  match (a, b) with
+  | `Applied, `Applied
+  | `Failed, `Failed
+  | `Backtracked, `Backtracked
+  | `Skipped, `Skipped ->
+      true
+  | _ -> false
+
+let equal_expected_operation_result (a, ia) (b, ib) =
+  equal_expected_result a b && List.equal equal_expected_result ia ib
+
+let pp_expected_result fmt op_res =
+  let s =
+    match op_res with
+    | `Applied -> "applied"
+    | `Failed -> "failed"
+    | `Backtracked -> "backtracked"
+    | `Skipped -> "skipped"
+  in
+  Format.fprintf fmt "%s" s
+
+let pp_expected_operation_result fmt (op, int_op) =
+  Format.fprintf
+    fmt
+    "(%a, [%a])"
+    pp_expected_result
+    op
+    (Format.pp_print_list
+       ~pp_sep:(fun fmt () -> Format.fprintf fmt ", ")
+       pp_expected_result)
+    int_op
+
+let parse_operation_result operation_result =
+  match operation_result with
+  | Apply_operation_result.Applied _successful -> `Applied
+  | Backtracked (_successful, _error_list_opt) -> `Backtracked
+  | Failed (_manager, _error_list) -> `Failed
+  | Skipped _manager -> `Skipped
+
+let parse_internal_operation_result internal_operation_result =
+  match internal_operation_result with
+  | Apply_internal_results.Internal_operation_result
+      (_, internal_operation_result) ->
+      parse_operation_result internal_operation_result
+
+let parse_internal_operation_results = List.map parse_internal_operation_result
+
+let get_application_result_from_packed_receipt = function
+  | Apply_results.Manager_operation_result
+      {operation_result; internal_operation_results; _} ->
+      ( parse_operation_result operation_result,
+        parse_internal_operation_results internal_operation_results )
+
+let get_application_result_from_receipt (metadata : operation_receipt) =
+  match metadata with
+  | No_operation_metadata -> []
+  | Operation_metadata {contents} ->
+      let rec aux :
+          type k.
+          k Apply_results.contents_result_list -> expected_operation_result list
+          =
+       fun contents ->
+        match contents with
+        | Apply_results.Single_result
+            (Apply_results.Manager_operation_result _ as manager_op) ->
+            [get_application_result_from_packed_receipt manager_op]
+        | Cons_result
+            ((Apply_results.Manager_operation_result _ as manager_op), rest) ->
+            get_application_result_from_packed_receipt manager_op :: aux rest
+        | _ -> assert false
+      in
+      aux contents

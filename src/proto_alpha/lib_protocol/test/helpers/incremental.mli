@@ -142,3 +142,16 @@ val rpc_ctxt : incremental Environment.RPC_context.simple
 val alpha_ctxt : incremental -> Alpha_context.context
 
 val set_alpha_ctxt : incremental -> Alpha_context.context -> incremental
+
+type expected_result = [`Applied | `Failed | `Backtracked | `Skipped]
+
+type expected_operation_result = expected_result * expected_result list
+
+val equal_expected_operation_result :
+  expected_operation_result -> expected_operation_result -> bool
+
+val get_application_result_from_receipt :
+  operation_receipt -> expected_operation_result list
+
+val pp_expected_operation_result :
+  Format.formatter -> expected_operation_result -> unit
