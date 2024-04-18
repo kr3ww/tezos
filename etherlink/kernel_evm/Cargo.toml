@@ -81,3 +81,7 @@ tezos-smart-rollup-storage = { path = "../../src/kernel_sdk/storage" }
 # property based testing
 rand = { version = "0.8" }
 proptest = { version = "1.0" }
+
+[patch.crates-io]
+# The original num-bigint crate uses floating point operations that are not supported by etherlink
+num-bigint = { path = '../../contrib/num-bigint' }
