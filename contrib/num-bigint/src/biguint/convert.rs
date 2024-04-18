@@ -10,13 +10,11 @@ use crate::ParseBigIntError;
 #[cfg(has_try_from)]
 use crate::TryFromBigIntError;
 
-use core::cmp::Ordering::{Equal, Greater, Less};
 #[cfg(has_try_from)]
 use core::convert::TryFrom;
 use core::mem;
 use core::str::FromStr;
 use num_integer::Integer;
-use num_traits::float::FloatCore;
 use num_traits::{FromPrimitive, Num, PrimInt, ToPrimitive, Zero};
 
 /// Find last set bit
@@ -102,14 +100,15 @@ fn from_radix_digits_be(v: &[u8], radix: u32) -> BigUint {
     debug_assert!(!v.is_empty() && !radix.is_power_of_two());
     debug_assert!(v.iter().all(|&c| u32::from(c) < radix));
 
-    #[cfg(feature = "std")]
-    let radix_log2 = f64::from(radix).log2();
-    #[cfg(not(feature = "std"))]
-    let radix_log2 = ilog2(radix.next_power_of_two()) as f64;
+    let radix_log2 = ilog2(radix.next_power_of_two()) as usize;
 
     // Estimate how big the result will be, so we can pre-allocate it.
-    let bits = radix_log2 * v.len() as f64;
-    let big_digits = (bits / big_digit::BITS as f64).ceil();
+    let bits = radix_log2 * v.len();
+    let big_digits = match bits % big_digit::BITS as usize {
+        0 => bits / big_digit::BITS as usize,
+        r => bits / big_digit::BITS as usize + 1 + (r > 0) as usize,
+    };
+
     let mut data = Vec::with_capacity(big_digits.to_usize().unwrap_or(0));
 
     let (base, power) = get_radix_base(radix, big_digit::BITS);
@@ -263,44 +262,6 @@ impl Num for BigUint {
     }
 }
 
-fn high_bits_to_u64(v: &BigUint) -> u64 {
-    match v.data.len() {
-        0 => 0,
-        1 => {
-            // XXX Conversion is useless if already 64-bit.
-            #[allow(clippy::useless_conversion)]
-            let v0 = u64::from(v.data[0]);
-            v0
-        }
-        _ => {
-            let mut bits = v.bits();
-            let mut ret = 0u64;
-            let mut ret_bits = 0;
-
-            for d in v.data.iter().rev() {
-                let digit_bits = (bits - 1) % u64::from(big_digit::BITS) + 1;
-                let bits_want = Ord::min(64 - ret_bits, digit_bits);
-
-                if bits_want != 64 {
-                    ret <<= bits_want;
-                }
-                // XXX Conversion is useless if already 64-bit.
-                #[allow(clippy::useless_conversion)]
-                let d0 = u64::from(*d) >> (digit_bits - bits_want);
-                ret |= d0;
-                ret_bits += bits_want;
-                bits -= bits_want;
-
-                if ret_bits == 64 {
-                    break;
-                }
-            }
-
-            ret
-        }
-    }
-}
-
 impl ToPrimitive for BigUint {
     #[inline]
     fn to_i64(&self) -> Option<i64> {
@@ -346,30 +307,6 @@ impl ToPrimitive for BigUint {
         }
 
         Some(ret)
-    }
-
-    #[inline]
-    fn to_f32(&self) -> Option<f32> {
-        let mantissa = high_bits_to_u64(self);
-        let exponent = self.bits() - u64::from(fls(mantissa));
-
-        if exponent > core::f32::MAX_EXP as u64 {
-            Some(core::f32::INFINITY)
-        } else {
-            Some((mantissa as f32) * 2.0f32.powi(exponent as i32))
-        }
-    }
-
-    #[inline]
-    fn to_f64(&self) -> Option<f64> {
-        let mantissa = high_bits_to_u64(self);
-        let exponent = self.bits() - u64::from(fls(mantissa));
-
-        if exponent > core::f64::MAX_EXP as u64 {
-            Some(core::f64::INFINITY)
-        } else {
-            Some((mantissa as f64) * 2.0f64.powi(exponent as i32))
-        }
     }
 }
 
@@ -438,36 +375,6 @@ impl FromPrimitive for BigUint {
     #[inline]
     fn from_u128(n: u128) -> Option<BigUint> {
         Some(BigUint::from(n))
-    }
-
-    #[inline]
-    fn from_f64(mut n: f64) -> Option<BigUint> {
-        // handle NAN, INFINITY, NEG_INFINITY
-        if !n.is_finite() {
-            return None;
-        }
-
-        // match the rounding of casting from float to int
-        n = n.trunc();
-
-        // handle 0.x, -0.x
-        if n.is_zero() {
-            return Some(BigUint::zero());
-        }
-
-        let (mantissa, exponent, sign) = FloatCore::integer_decode(n);
-
-        if sign == -1 {
-            return None;
-        }
-
-        let mut ret = BigUint::from(mantissa);
-        match exponent.cmp(&0) {
-            Greater => ret <<= exponent as usize,
-            Equal => {}
-            Less => ret >>= (-exponent) as usize,
-        }
-        Some(ret)
     }
 }
 
@@ -646,13 +553,14 @@ fn to_inexact_bitwise_digits_le(u: &BigUint, bits: u8) -> Vec<u8> {
 pub(super) fn to_radix_digits_le(u: &BigUint, radix: u32) -> Vec<u8> {
     debug_assert!(!u.is_zero() && !radix.is_power_of_two());
 
-    #[cfg(feature = "std")]
-    let radix_log2 = f64::from(radix).log2();
-    #[cfg(not(feature = "std"))]
-    let radix_log2 = ilog2(radix) as f64;
+    let radix_log2 = ilog2(radix) as u64;
 
     // Estimate how big the result will be, so we can pre-allocate it.
-    let radix_digits = ((u.bits() as f64) / radix_log2).ceil();
+    let radix_digits = match u.bits() % radix_log2 {
+        0 => u.bits() / radix_log2,
+        r => u.bits() / radix_log2 + 1 + (r > 0) as u64,
+    };
+
     let mut res = Vec::with_capacity(radix_digits.to_usize().unwrap_or(0));
 
     let mut digits = u.clone();

@@ -378,29 +378,6 @@ impl Roots for BigUint {
 
         let max_bits = bits / n64 + 1;
 
-        #[cfg(feature = "std")]
-        let guess = match self.to_f64() {
-            Some(f) if f.is_finite() => {
-                use num_traits::FromPrimitive;
-
-                // We fit in `f64` (lossy), so get a better initial guess from that.
-                BigUint::from_f64((f.ln() / f64::from(n)).exp()).unwrap()
-            }
-            _ => {
-                // Try to guess by scaling down such that it does fit in `f64`.
-                // With some (x * 2ⁿᵏ), its nth root ≈ (ⁿ√x * 2ᵏ)
-                let extra_bits = bits - (core::f64::MAX_EXP as u64 - 1);
-                let root_scale = Integer::div_ceil(&extra_bits, &n64);
-                let scale = root_scale * n64;
-                if scale < bits && bits - scale > n64 {
-                    (self >> scale).nth_root(n) << root_scale
-                } else {
-                    BigUint::one() << max_bits
-                }
-            }
-        };
-
-        #[cfg(not(feature = "std"))]
         let guess = BigUint::one() << max_bits;
 
         let n_min_1 = n - 1;
@@ -426,25 +403,6 @@ impl Roots for BigUint {
         let bits = self.bits();
         let max_bits = bits / 2 + 1;
 
-        #[cfg(feature = "std")]
-        let guess = match self.to_f64() {
-            Some(f) if f.is_finite() => {
-                use num_traits::FromPrimitive;
-
-                // We fit in `f64` (lossy), so get a better initial guess from that.
-                BigUint::from_f64(f.sqrt()).unwrap()
-            }
-            _ => {
-                // Try to guess by scaling down such that it does fit in `f64`.
-                // With some (x * 2²ᵏ), its sqrt ≈ (√x * 2ᵏ)
-                let extra_bits = bits - (core::f64::MAX_EXP as u64 - 1);
-                let root_scale = (extra_bits + 1) / 2;
-                let scale = root_scale * 2;
-                (self >> scale).sqrt() << root_scale
-            }
-        };
-
-        #[cfg(not(feature = "std"))]
         let guess = BigUint::one() << max_bits;
 
         fixpoint(guess, max_bits, move |s| {
@@ -467,25 +425,6 @@ impl Roots for BigUint {
         let bits = self.bits();
         let max_bits = bits / 3 + 1;
 
-        #[cfg(feature = "std")]
-        let guess = match self.to_f64() {
-            Some(f) if f.is_finite() => {
-                use num_traits::FromPrimitive;
-
-                // We fit in `f64` (lossy), so get a better initial guess from that.
-                BigUint::from_f64(f.cbrt()).unwrap()
-            }
-            _ => {
-                // Try to guess by scaling down such that it does fit in `f64`.
-                // With some (x * 2³ᵏ), its cbrt ≈ (∛x * 2ᵏ)
-                let extra_bits = bits - (core::f64::MAX_EXP as u64 - 1);
-                let root_scale = (extra_bits + 2) / 3;
-                let scale = root_scale * 3;
-                (self >> scale).cbrt() << root_scale
-            }
-        };
-
-        #[cfg(not(feature = "std"))]
         let guess = BigUint::one() << max_bits;
 
         fixpoint(guess, max_bits, move |s| {
