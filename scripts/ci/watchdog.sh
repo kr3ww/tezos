@@ -13,9 +13,9 @@ report() {
   /^#/ { if (s != "" ) { s = s "," $4} else { s = $4 } } \
   END { print s }' |
     sort | uniq -c | sort -r -n -k 1,1
-  rm -f ${FILE}
-  du -h tezt*.log ./*.xml ./*.json ./_coverage_output
+  du -h tezt*.log ./*.xml ./*.json ./_coverage_output ${FILE}
   tail -f tezt*.log
+  rm -f ${FILE} tezt*.log
 }
 
 trap report EXIT INT HUP
