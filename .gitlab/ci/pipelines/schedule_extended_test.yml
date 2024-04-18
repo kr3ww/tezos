@@ -1,7 +1,7 @@
 # This file was automatically generated, do not edit.
 # Edit file ci/bin/main.ml instead.
 
-oc.docker:opam-repo:
+oc.docker:opam-repo:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.10.0
   stage: images
   tags:
@@ -15,6 +15,7 @@ oc.docker:opam-repo:
   variables:
     DOCKER_VERSION: 24.0.6
     CI_DOCKER_HUB: "false"
+    ARCH: amd64
   artifacts:
     reports:
       dotenv: opam_repository_image_tag.env
@@ -25,9 +26,9 @@ sanity_ci:
   tags:
   - gcp
   needs:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   dependencies:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
@@ -57,9 +58,9 @@ oc.build_x86_64-released:
   rules:
   - when: always
   needs:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   dependencies:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -89,9 +90,9 @@ oc.build_x86_64-exp-dev-extra:
   rules:
   - when: always
   needs:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   dependencies:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -123,9 +124,9 @@ ocaml-check:
   rules:
   - when: always
   needs:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   dependencies:
-  - oc.docker:opam-repo
+  - oc.docker:opam-repo:amd64
   before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh

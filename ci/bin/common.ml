@@ -482,7 +482,7 @@ module Images = struct
   let rust_toolchain =
     (* The job that builds the rust_toolchain image.
        This job is automatically included in any pipeline that uses this image. *)
-    let image_builder ?(always_rebuild = false) ?rules () =
+    let image_builder ?(always_rebuild = false) ?rules ~arch () =
       let variables =
         if always_rebuild then Some [("RUST_TOOLCHAIN_ALWAYS_REBUILD", "true")]
         else None
@@ -491,9 +491,10 @@ module Images = struct
         ~__POS__
         ?rules
         ?variables
+        ~arch
         ~skip_docker_initialization:true
         ~stage:Stages.images
-        ~name:"oc.docker:rust-toolchain"
+        ~name:("oc.docker:rust-toolchain:" ^ arch_to_string_alt arch)
         ~ci_docker_hub:false
         ~artifacts:
           (artifacts
@@ -508,18 +509,21 @@ module Images = struct
 
   (* The job that builds the opam repo images.
      This job is automatically included in any pipeline that uses this image. *)
-  let job_docker_opam_repo ?(always_rebuild = false) ?rules () =
+  let job_docker_opam_repo ?(always_rebuild = false) ?rules ~arch () =
     let variables =
-      if always_rebuild then Some [("OPAM_REPO_ALWAYS_REBUILD", "true")]
-      else None
+      Some
+        ([("ARCH", arch_to_string_alt arch)]
+        @ if always_rebuild then [("OPAM_REPO_ALWAYS_REBUILD", "true")] else []
+        )
     in
     job_docker_authenticated
       ?rules
       ?variables
       ~__POS__
+      ~arch
       ~skip_docker_initialization:true
       ~stage:Stages.images
-      ~name:"oc.docker:opam-repo"
+      ~name:("oc.docker:opam-repo:" ^ arch_to_string_alt arch)
       ~ci_docker_hub:false
       ~artifacts:
         (artifacts

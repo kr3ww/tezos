@@ -121,10 +121,21 @@ module Pipeline : sig
   val write : unit -> unit
 end
 
+(** Represents architectures. *)
+type arch = Amd64 | Arm64
+
+(** String representation of architectures ([Amd64] is ["x86_64"]) *)
+val arch_to_string : arch -> string
+
+(** Alternative string representation of architectures ([Amd64] is ["amd64"]) *)
+val arch_to_string_alt : arch -> string
+
 (** The signature of a function that builds image building jobs *)
 type image_builder =
   ?always_rebuild:bool ->
   ?rules:Gitlab_ci.Types.job_rule list ->
+  (* The image builder job must produce an image of the given architecture *)
+  arch:arch ->
   unit ->
   tezos_job
 
@@ -171,15 +182,6 @@ module Changeset : sig
   (** Operator for {!union}. *)
   val ( @ ) : t -> t -> t
 end
-
-(** Represents architectures. *)
-type arch = Amd64 | Arm64
-
-(** String representation of architectures ([Amd64] is ["x86_64"]) *)
-val arch_to_string : arch -> string
-
-(** Alternative string representation of architectures ([Amd64] is ["amd64"]) *)
-val arch_to_string_alt : arch -> string
 
 (** The list of available runner tags. *)
 type tag =
@@ -278,8 +280,13 @@ val enc_git_strategy : git_strategy -> string
         [~arch:Amd64].
 
     - Throws a run-time error if both [rules] and [when_] are passed. A
-     [when_] field can always be represented by [rules] instead, so use
-     the latter for more complex conditions. *)
+      [when_] field can always be represented by [rules] instead, so use
+      the latter for more complex conditions.
+
+    - If the [image] used is {!Internal} and [tag] is set to
+      {!Dynamic} then a run-time error is generated as the required
+      architecture for the internal image cannot be statically
+      deduced. *)
 val job :
   ?arch:arch ->
   ?after_script:string list ->

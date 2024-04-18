@@ -76,7 +76,6 @@ let tag_to_string = function
   | Aws_specific -> "aws_specific"
   | Dynamic -> Gitlab_ci.Var.encode dynamic_tag_var
 
-(** The architecture of the runner associated to a tag . *)
 let arch_of_tag = function
   | Gcp_arm64 | Gcp_dev_arm64 -> Some Arm64
   | Gcp | Gcp_dev | Gcp_tezt | Gcp_tezt_dev | Aws_specific -> Some Amd64
@@ -89,6 +88,7 @@ type tezos_image =
 and image_builder =
   ?always_rebuild:bool ->
   ?rules:Gitlab_ci.Types.job_rule list ->
+  arch:arch ->
   unit ->
   tezos_job
 
@@ -97,6 +97,7 @@ and tezos_job = {
   source_position : string * int * int * int;
   image : tezos_image;
   image_dependencies : tezos_image list;
+  arch : arch option;  (** The jobs architecture, if statically known. *)
 }
 
 let name_of_tezos_job tezos_job = tezos_job.job.name
@@ -296,21 +297,25 @@ module Pipeline = struct
        the appropriate builder job. *)
   let add_image_builders pipeline =
     (* Note: one job can create many different image paths *)
-    let image_builders : (Gitlab_ci.Types.image, tezos_job) Hashtbl.t =
+    let image_builders : (Gitlab_ci.Types.image * arch, tezos_job) Hashtbl.t =
       Hashtbl.create 5
     in
-    let get_builder_job image (builder : image_builder) =
+    let get_builder_job image arch (builder : image_builder) : tezos_job =
       (* TODO: a more robust way of knowing whether a given image has been included? *)
-      match Hashtbl.find_opt image_builders image with
+      match Hashtbl.find_opt image_builders (image, arch) with
       | None ->
           let builder_rules =
             if pipeline.protected then Some [job_rule ~when_:Always ()]
             else None
           in
-          let builder_job =
-            builder ~always_rebuild:pipeline.protected ?rules:builder_rules ()
+          let builder_job : tezos_job =
+            builder
+              ~always_rebuild:pipeline.protected
+              ?rules:builder_rules
+              ~arch
+              ()
           in
-          Hashtbl.replace image_builders image builder_job ;
+          Hashtbl.replace image_builders (image, arch) builder_job ;
           builder_job
       | Some builder_job -> builder_job
     in
@@ -354,17 +359,20 @@ module Pipeline = struct
       {tezos_job with job}
     in
     let jobs' =
-      List.map
-        (fun tezos_job ->
-          List.fold_left
-            (fun tezos_job image_dep ->
-              match image_dep with
-              | Internal {image; builder} ->
-                  add_dep tezos_job (get_builder_job image builder)
-              | External _ -> tezos_job)
-            tezos_job
-            (tezos_job.image :: tezos_job.image_dependencies))
-        pipeline.jobs
+      Fun.flip List.map pipeline.jobs @@ fun tezos_job ->
+      List.fold_left
+        (fun tezos_job image_dep ->
+          match (image_dep, tezos_job.arch) with
+          | Internal {image; builder}, Some arch ->
+              add_dep tezos_job (get_builder_job image arch builder)
+          | Internal _, None ->
+              (* This case is precluded by {!job} which assures that
+                 jobs using {!Internal} images have a statically known
+                 architecture. *)
+              assert false
+          | External _, _ -> tezos_job)
+        tezos_job
+        (tezos_job.image :: tezos_job.image_dependencies)
     in
     let image_builders =
       image_builders |> Hashtbl.to_seq_values |> List.of_seq
@@ -504,6 +512,17 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
            '%s'."
           name
   in
+  let arch = if Option.is_some arch then arch else arch_of_tag tag in
+  (match (image, arch) with
+  | Internal {image = Image image_path; _}, None ->
+      failwith
+        "[job] the job '%s' has tag '%s' whose architecture is not statically \
+         known cannot use the image '%s' since it is Internal. Set a static \
+         tag or use an external image."
+        name
+        (tag_to_string tag)
+        image_path
+  | _ -> ()) ;
   let tags = Some [tag_to_string tag] in
   let stage = Some (Stage.name stage) in
   (match (parallel : Gitlab_ci.Types.parallel option) with
@@ -596,7 +615,7 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
       parallel;
     }
   in
-  {job; source_position = __POS__; image; image_dependencies = []}
+  {job; source_position = __POS__; image; image_dependencies = []; arch}
 
 let add_artifacts ?name ?expose_as ?reports ?expire_in ?when_ paths
     (tezos_job : tezos_job) =
