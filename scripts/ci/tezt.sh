@@ -11,7 +11,8 @@ if [ ! -f selected_tezts.tsl ]; then
   exit 1
 fi
 
-strace -o strace.log -f -c -w --quiet=attach,personality,exit _build/default/tezt/tests/main.exe "$(cat selected_tezts.tsl)" "$@"
+#strace -o strace.log -f -c -w --quiet=attach,personality,exit _build/default/tezt/tests/main.exe "$(cat selected_tezts.tsl)" "$@"
+_build/default/tezt/tests/main.exe "$(cat selected_tezts.tsl)" "$@"
 TEZT_EXIT_CODE="$?"
 echo "Tezt exited with code: $TEZT_EXIT_CODE"
 

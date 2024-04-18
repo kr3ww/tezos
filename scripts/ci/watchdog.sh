@@ -1,7 +1,5 @@
 #!/bin/sh
 
-set -e
-
 FILE=profiling.log
 
 sleeptime=0.1
@@ -14,7 +12,10 @@ report() {
   /^#/ { if (s != "" ) { s = s "," $4} else { s = $4 } } \
   END { print s }' |
     sort | uniq -c | sort -r -n -k 1,1 >&2
+
+  echo "watchdog: listing sizes" >&2
   du -h tezt*.log ./*.xml ./*.json strace.log ./_coverage_output ${FILE}
+  echo "watchdog: removing coverage files" >&2
   rm -f ./_coverage_output/*
   for log in tezt*.log; do
     size=$(du "$log" | cut -f 1)
@@ -46,7 +47,7 @@ t0=$(date +"%s")
 while true; do
   # du -hs ./*.log ./*.xml ./*.json 2> /dev/null || true
   # Poor man profiler
-  gdb -ex "set pagination 0" -ex "thread apply all bt" --batch -p "${pid}" 2> /dev/null >> ${FILE}
+  # gdb -ex "set pagination 0" -ex "thread apply all bt" --batch -p "${pid}" 2> /dev/null >> ${FILE}
   logs=$(ls -1 ./*.log)
   for log in $logs; do
     size=$(stat -c "%s" "$log")
@@ -66,7 +67,7 @@ while true; do
   t1=$(date +"%s")
   delta=$((t1 - t0))
   if [ $delta -gt 1780 ]; then
-    echo "watchdog: killing main.exe" >&2
+    echo "watchdog: timeouting: killing main.exe" >&2
     killall main.exe || true
     exit 0
   fi
