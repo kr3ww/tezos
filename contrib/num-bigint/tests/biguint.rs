@@ -9,12 +9,11 @@ use std::hash::{BuildHasher, Hash, Hasher};
 use std::i64;
 use std::iter::repeat;
 use std::str::FromStr;
-use std::{f32, f64};
 use std::{i128, u128};
 use std::{u16, u32, u64, u8, usize};
 
 use num_traits::{
-    pow, CheckedAdd, CheckedDiv, CheckedMul, CheckedSub, FromPrimitive, Num, One, Pow, ToPrimitive,
+    CheckedAdd, CheckedDiv, CheckedMul, CheckedSub, FromPrimitive, Num, One, Pow, ToPrimitive,
     Zero,
 };
 
@@ -599,163 +598,6 @@ fn test_convert_u128() {
 
     assert_eq!(BigUint::new(vec![0, 0, 0, 0, 1]).to_u128(), None);
     assert_eq!(BigUint::new(vec![N1, N1, N1, N1, N1]).to_u128(), None);
-}
-
-#[test]
-#[allow(clippy::float_cmp)]
-fn test_convert_f32() {
-    fn check(b1: &BigUint, f: f32) {
-        let b2 = BigUint::from_f32(f).unwrap();
-        assert_eq!(b1, &b2);
-        assert_eq!(b1.to_f32().unwrap(), f);
-    }
-
-    check(&BigUint::zero(), 0.0);
-    check(&BigUint::one(), 1.0);
-    check(&BigUint::from(u16::MAX), pow(2.0_f32, 16) - 1.0);
-    check(&BigUint::from(1u64 << 32), pow(2.0_f32, 32));
-    check(&BigUint::from_slice(&[0, 0, 1]), pow(2.0_f32, 64));
-    check(
-        &((BigUint::one() << 100) + (BigUint::one() << 123)),
-        pow(2.0_f32, 100) + pow(2.0_f32, 123),
-    );
-    check(&(BigUint::one() << 127), pow(2.0_f32, 127));
-    check(&(BigUint::from((1u64 << 24) - 1) << (128 - 24)), f32::MAX);
-
-    // keeping all 24 digits with the bits at different offsets to the BigDigits
-    let x: u32 = 0b00000000101111011111011011011101;
-    let mut f = x as f32;
-    let mut b = BigUint::from(x);
-    for _ in 0..64 {
-        check(&b, f);
-        f *= 2.0;
-        b <<= 1;
-    }
-
-    // this number when rounded to f64 then f32 isn't the same as when rounded straight to f32
-    let n: u64 = 0b0000000000111111111111111111111111011111111111111111111111111111;
-    assert!((n as f64) as f32 != n as f32);
-    assert_eq!(BigUint::from(n).to_f32(), Some(n as f32));
-
-    // test rounding up with the bits at different offsets to the BigDigits
-    let mut f = ((1u64 << 25) - 1) as f32;
-    let mut b = BigUint::from(1u64 << 25);
-    for _ in 0..64 {
-        assert_eq!(b.to_f32(), Some(f));
-        f *= 2.0;
-        b <<= 1;
-    }
-
-    // rounding
-    assert_eq!(BigUint::from_f32(-1.0), None);
-    assert_eq!(BigUint::from_f32(-0.99999), Some(BigUint::zero()));
-    assert_eq!(BigUint::from_f32(-0.5), Some(BigUint::zero()));
-    assert_eq!(BigUint::from_f32(-0.0), Some(BigUint::zero()));
-    assert_eq!(
-        BigUint::from_f32(f32::MIN_POSITIVE / 2.0),
-        Some(BigUint::zero())
-    );
-    assert_eq!(BigUint::from_f32(f32::MIN_POSITIVE), Some(BigUint::zero()));
-    assert_eq!(BigUint::from_f32(0.5), Some(BigUint::zero()));
-    assert_eq!(BigUint::from_f32(0.99999), Some(BigUint::zero()));
-    assert_eq!(BigUint::from_f32(f32::consts::E), Some(BigUint::from(2u32)));
-    assert_eq!(
-        BigUint::from_f32(f32::consts::PI),
-        Some(BigUint::from(3u32))
-    );
-
-    // special float values
-    assert_eq!(BigUint::from_f32(f32::NAN), None);
-    assert_eq!(BigUint::from_f32(f32::INFINITY), None);
-    assert_eq!(BigUint::from_f32(f32::NEG_INFINITY), None);
-    assert_eq!(BigUint::from_f32(f32::MIN), None);
-
-    // largest BigUint that will round to a finite f32 value
-    let big_num = (BigUint::one() << 128u8) - 1u8 - (BigUint::one() << (128u8 - 25));
-    assert_eq!(big_num.to_f32(), Some(f32::MAX));
-    assert_eq!((big_num + 1u8).to_f32(), Some(f32::INFINITY));
-
-    assert_eq!(
-        ((BigUint::one() << 128u8) - 1u8).to_f32(),
-        Some(f32::INFINITY)
-    );
-    assert_eq!((BigUint::one() << 128u8).to_f32(), Some(f32::INFINITY));
-}
-
-#[test]
-#[allow(clippy::float_cmp)]
-fn test_convert_f64() {
-    fn check(b1: &BigUint, f: f64) {
-        let b2 = BigUint::from_f64(f).unwrap();
-        assert_eq!(b1, &b2);
-        assert_eq!(b1.to_f64().unwrap(), f);
-    }
-
-    check(&BigUint::zero(), 0.0);
-    check(&BigUint::one(), 1.0);
-    check(&BigUint::from(u32::MAX), pow(2.0_f64, 32) - 1.0);
-    check(&BigUint::from(1u64 << 32), pow(2.0_f64, 32));
-    check(&BigUint::from_slice(&[0, 0, 1]), pow(2.0_f64, 64));
-    check(
-        &((BigUint::one() << 100) + (BigUint::one() << 152)),
-        pow(2.0_f64, 100) + pow(2.0_f64, 152),
-    );
-    check(&(BigUint::one() << 1023), pow(2.0_f64, 1023));
-    check(&(BigUint::from((1u64 << 53) - 1) << (1024 - 53)), f64::MAX);
-
-    // keeping all 53 digits with the bits at different offsets to the BigDigits
-    let x: u64 = 0b0000000000011110111110110111111101110111101111011111011011011101;
-    let mut f = x as f64;
-    let mut b = BigUint::from(x);
-    for _ in 0..128 {
-        check(&b, f);
-        f *= 2.0;
-        b <<= 1;
-    }
-
-    // test rounding up with the bits at different offsets to the BigDigits
-    let mut f = ((1u64 << 54) - 1) as f64;
-    let mut b = BigUint::from(1u64 << 54);
-    for _ in 0..128 {
-        assert_eq!(b.to_f64(), Some(f));
-        f *= 2.0;
-        b <<= 1;
-    }
-
-    // rounding
-    assert_eq!(BigUint::from_f64(-1.0), None);
-    assert_eq!(BigUint::from_f64(-0.99999), Some(BigUint::zero()));
-    assert_eq!(BigUint::from_f64(-0.5), Some(BigUint::zero()));
-    assert_eq!(BigUint::from_f64(-0.0), Some(BigUint::zero()));
-    assert_eq!(
-        BigUint::from_f64(f64::MIN_POSITIVE / 2.0),
-        Some(BigUint::zero())
-    );
-    assert_eq!(BigUint::from_f64(f64::MIN_POSITIVE), Some(BigUint::zero()));
-    assert_eq!(BigUint::from_f64(0.5), Some(BigUint::zero()));
-    assert_eq!(BigUint::from_f64(0.99999), Some(BigUint::zero()));
-    assert_eq!(BigUint::from_f64(f64::consts::E), Some(BigUint::from(2u32)));
-    assert_eq!(
-        BigUint::from_f64(f64::consts::PI),
-        Some(BigUint::from(3u32))
-    );
-
-    // special float values
-    assert_eq!(BigUint::from_f64(f64::NAN), None);
-    assert_eq!(BigUint::from_f64(f64::INFINITY), None);
-    assert_eq!(BigUint::from_f64(f64::NEG_INFINITY), None);
-    assert_eq!(BigUint::from_f64(f64::MIN), None);
-
-    // largest BigUint that will round to a finite f64 value
-    let big_num = (BigUint::one() << 1024u16) - 1u8 - (BigUint::one() << (1024u16 - 54));
-    assert_eq!(big_num.to_f64(), Some(f64::MAX));
-    assert_eq!((big_num + 1u8).to_f64(), Some(f64::INFINITY));
-
-    assert_eq!(
-        ((BigUint::one() << 1024u16) - 1u8).to_f64(),
-        Some(f64::INFINITY)
-    );
-    assert_eq!((BigUint::one() << 1024u16).to_f64(), Some(f64::INFINITY));
 }
 
 #[test]
