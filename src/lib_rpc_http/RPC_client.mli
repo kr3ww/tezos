@@ -90,7 +90,7 @@ module type S = sig
     'p ->
     'q ->
     'i ->
-    (unit -> unit) tzresult Lwt.t
+    (unit -> unit Lwt.t) tzresult Lwt.t
 
   val generic_media_type_call :
     ?headers:(string * string) list ->
@@ -114,4 +114,15 @@ module type S = sig
     (content, content) Tezos_rpc.Context.rest_result Lwt.t
 end
 
-module Make (Client : Resto_cohttp_client.Client.CALL) : S
+module type CALL = sig
+  include Resto_cohttp_client.Client.CALL
+
+  val callc :
+    ?headers:Cohttp.Header.t ->
+    ?body:Cohttp_lwt.Body.t ->
+    Cohttp.Code.meth ->
+    Uri.t ->
+    (Cohttp.Response.t * Cohttp_lwt.Body.t * (unit -> unit Lwt.t)) Lwt.t
+end
+
+module Make (Client : CALL) : S

@@ -579,7 +579,7 @@ let create ?(monitor_node_operations = true)
         let* () = Events.(emit starting_new_monitoring ()) in
         state.canceler <- Lwt_canceler.create () ;
         Lwt_canceler.on_cancel state.canceler (fun () ->
-            op_stream_stopper () ;
+            let* () = op_stream_stopper () in
             cancel_monitoring state ;
             return_unit) ;
         update_operations_pool state head ;
@@ -590,7 +590,7 @@ let create ?(monitor_node_operations = true)
               (* When the stream closes, it means a new head has been set,
                  we reset the monitoring and flush current operations *)
               let* () = Events.(emit end_of_stream ()) in
-              op_stream_stopper () ;
+              let* () = op_stream_stopper () in
               let* () = reset_monitoring state in
               worker_loop ()
           | Some ops ->

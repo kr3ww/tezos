@@ -334,7 +334,7 @@ module Handler = struct
               block_header.Block_header.shell.proto_level
           in
           let*! () = Event.(emit node_is_ready ()) in
-          stopper () ;
+          let*! () = stopper () in
           return_unit
       | None ->
           (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3605
@@ -606,7 +606,7 @@ let daemonize handlers =
   let (_ : Lwt_exit.clean_up_callback_id) =
     (* close the stream when an exit signal is received *)
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
-        List.iter (fun (_, stopper) -> stopper ()) handlers ;
+        let*! () = List.iter_s (fun (_, stopper) -> stopper ()) handlers in
         Lwt.return_unit)
   in
   (let* _ = all (List.map fst handlers) in

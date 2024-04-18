@@ -279,7 +279,7 @@ let await_protocol_activation cctxt ~chain () =
     Monitor_services.heads cctxt ~next_protocols:[Protocol.hash] chain
   in
   let*! _ = Lwt_stream.get block_stream in
-  stop () ;
+  let*! () = stop () in
   return_unit
 
 let fetch_dal_config cctxt =

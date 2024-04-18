@@ -57,10 +57,12 @@ let init_block_stream_with_stopper cctxt chain =
     chain
 
 let stop_block_stream state =
-  Option.iter
+  let open Lwt_syntax in
+  Option.iter_s
     (fun stopper ->
-      stopper () ;
-      state.stream_stopper <- None)
+      let* () = stopper () in
+      state.stream_stopper <- None ;
+      return_unit)
     state.stream_stopper
 
 let emit_with_level msg level =
@@ -475,7 +477,7 @@ let start_vdf_worker (cctxt : Protocol_client_context.full) ~canceler constants
   in
   Lwt_canceler.on_cancel canceler (fun () ->
       let*! () = maybe_kill_running_vdf_computation state in
-      stop_block_stream state ;
+      let*! () = stop_block_stream state in
       Lwt.return_unit) ;
   let rec worker_loop () =
     let*! b =
@@ -491,7 +493,7 @@ let start_vdf_worker (cctxt : Protocol_client_context.full) ~canceler constants
     | `Termination -> return_unit
     | `Block (None | Some (Error _)) ->
         (* Exit when the node is unavailable *)
-        stop_block_stream state ;
+        let*! () = stop_block_stream state in
         let*! () = Events.(emit vdf_daemon_connection_lost) name in
         tzfail Baking_errors.Node_connection_lost
     | `Block (Some (Ok bi)) ->

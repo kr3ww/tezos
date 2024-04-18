@@ -168,7 +168,7 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
           let* r = process hash shell in
           match r with
           | Confirmed block ->
-              stop () ;
+              let*! () = stop () in
               return block
           | Pending | Still_not_found -> loop (n - 1)
         else
@@ -197,7 +197,7 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
           match o with
           | None -> failwith "..."
           | Some (hash, _) -> (
-              stop () ;
+              let*! () = stop () in
               match Block_hash.Table.find blocks hash with
               | None | Some None -> assert false
               | Some (Some (hash, _)) -> return hash)

@@ -93,7 +93,7 @@ type 'a state = {
   (* operations stream. Reset on new heads flush *)
   mutable ops_stream : ops_stream;
   (* operatons stream stopper. Used when a q new *)
-  mutable ops_stream_stopper : unit -> unit;
+  mutable ops_stream_stopper : unit -> unit Lwt.t;
 }
 
 let create_state ~preserved_levels blocks_stream ops_stream ops_stream_stopper =
@@ -561,7 +561,7 @@ let create (cctxt : #Protocol_client_context.full) ?canceler ~preserved_levels
   Option.iter
     (fun canceler ->
       Lwt_canceler.on_cancel canceler (fun () ->
-          state.ops_stream_stopper () ;
+          let*! () = state.ops_stream_stopper () in
           Lwt.return_unit))
     canceler ;
   let last_get_block = ref None in
@@ -612,7 +612,7 @@ let create (cctxt : #Protocol_client_context.full) ?canceler ~preserved_levels
     | `Operations None ->
         (* restart a new operations monitor stream *)
         last_get_ops := None ;
-        state.ops_stream_stopper () ;
+        let*! () = state.ops_stream_stopper () in
         let* ops_stream, ops_stream_stopper = start_ops_monitor cctxt in
         state.ops_stream <- ops_stream ;
         state.ops_stream_stopper <- ops_stream_stopper ;

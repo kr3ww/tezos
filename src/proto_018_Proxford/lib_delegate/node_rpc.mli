@@ -66,7 +66,7 @@ val monitor_valid_proposals :
   chain:Shell_services.chain ->
   ?cache:Baking_state.block_info Baking_cache.Block_cache.t ->
   unit ->
-  (Baking_state.proposal Lwt_stream.t * (unit -> unit)) tzresult Lwt.t
+  (Baking_state.proposal Lwt_stream.t * (unit -> unit Lwt.t)) tzresult Lwt.t
 
 (** Monitor heads from the node. *)
 val monitor_heads :
@@ -74,7 +74,7 @@ val monitor_heads :
   chain:Shell_services.chain ->
   ?cache:Baking_state.block_info Baking_cache.Block_cache.t ->
   unit ->
-  (Baking_state.proposal Lwt_stream.t * (unit -> unit)) tzresult Lwt.t
+  (Baking_state.proposal Lwt_stream.t * (unit -> unit Lwt.t)) tzresult Lwt.t
 
 (** Await the current protocol to be activated. *)
 val await_protocol_activation :

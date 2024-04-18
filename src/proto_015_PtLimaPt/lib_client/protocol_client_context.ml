@@ -64,7 +64,7 @@ class wrap_rpc_context (t : Tezos_rpc.Context.generic) : rpc_context =
           'p ->
           'q ->
           'i ->
-          (unit -> unit) tzresult Lwt.t =
+          (unit -> unit Lwt.t) tzresult Lwt.t =
       t#call_streamed_service
 
     (** Abstracts variables <chain_id> and <block_id> in protocol RPCs

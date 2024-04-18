@@ -67,7 +67,7 @@ let min_timeout = 10.
 let timeout_factor = 10.
 
 type rollup_node_connection = {
-  close : unit -> unit;  (** stream closing function *)
+  close : unit -> unit Lwt.t;  (** stream closing function *)
   stream : Sc_rollup_block.t Lwt_stream.t;
       (** current rollup node block stream *)
   rollup_node_endpoint : Uri.t;  (** endpoint used to reconnect to the node *)
@@ -181,7 +181,7 @@ let[@tailrec] rec catchup_and_next_block ~proxy ~catchup_event ~connection =
       in
       return (block, connection)
   | Error [Connection_lost] | Error [Connection_timeout] ->
-      connection.close () ;
+      let*! () = connection.close () in
       let* connection =
         connect_to_stream
           ~count:1

@@ -95,7 +95,7 @@ let infinite_daemon_max_delay = 128.
     - [connect] is a streamed daemon constructor.
     - [~on_disconnect] is used to emit event when the daemon disconnects.
     - [~on_failed_connection] is used to emit event when unable to re-establish
-      connection. 
+      connection.
 
       TODO: https://gitlab.com/tezos/tezos/-/issues/5931
             We would want an upper bound in [max_retries] for this function.
@@ -110,7 +110,7 @@ let make_infinite_stream_daemon ~on_disconnect ~on_failed_connection connect =
         (* [daemon] promise is resolved when underlying stream closes. E.g.
            this happens when rebooting Coordinator's node. *)
         let* () = daemon in
-        let () = stopper () in
+        let*! () = stopper () in
         let*! () = on_disconnect () in
         (* Before reconnecting we wait. *)
         let*! () = Lwt_unix.sleep delay in
@@ -143,7 +143,7 @@ let resolve_plugin_and_set_ready ctxt =
     | Some dac_plugin ->
         Node_context.set_ready ctxt dac_plugin ;
         let*! () = Event.(emit node_is_ready ()) in
-        stopper () ;
+        let*! () = stopper () in
         return_unit
     | None -> return_unit
   in

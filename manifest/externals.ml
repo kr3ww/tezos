@@ -130,6 +130,20 @@ let hashcons = external_lib "hashcons" V.True
 
 let hex = external_lib ~js_compatible:true "hex" V.(at_least "1.3.0")
 
+let httpaf = vendored_lib "httpaf" ~released_on_opam:false V.(at_least "0.7.1")
+
+let httpaf_lwt =
+  vendored_lib "httpaf-lwt" ~released_on_opam:false V.(at_least "0.7.1")
+
+let gluten_lwt_unix = external_lib "gluten-lwt-unix" V.(at_least "0.2.0")
+
+let httpaf_lwt_unix =
+  vendored_lib
+    "httpaf-lwt-unix"
+    ~released_on_opam:false
+    V.(at_least "0.7.1")
+    ~deps:[httpaf; gluten_lwt_unix]
+
 let index = external_lib "index" V.(at_least "1.6.0" && less_than "1.7.0")
 
 let index_unix = external_sublib index "index.unix"

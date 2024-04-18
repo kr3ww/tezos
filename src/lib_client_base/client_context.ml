@@ -187,7 +187,7 @@ class proxy_context (obj : full) =
           'p ->
           'q ->
           'i ->
-          (unit -> unit) tzresult Lwt.t =
+          (unit -> unit Lwt.t) tzresult Lwt.t =
       obj#call_streamed_service
 
     method error : type a b. (a, b) lwt_format -> a = obj#error

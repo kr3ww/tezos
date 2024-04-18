@@ -58,6 +58,12 @@ type error +=
       uri : Uri.t;
       error : rpc_error;
     }
+  | Generic_request_failed of {
+      meth : Tezos_rpc.Service.meth;
+      uri : Uri.t;
+      status : Cohttp.Code.status_code;
+      body : string;
+    }
 
 let rpc_error_encoding =
   let open Data_encoding in
@@ -291,3 +297,37 @@ let () =
     (function
       | Request_failed {uri; error; meth} -> Some (meth, uri, error) | _ -> None)
     (fun (meth, uri, error) -> Request_failed {uri; meth; error})
+
+let status_encoding : Cohttp.Code.status_code Data_encoding.t =
+  Data_encoding.conv
+    Cohttp.Code.code_of_status
+    Cohttp.Code.status_of_code
+    Data_encoding.uint16
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"rpc_client.generic_request_failed"
+    ~title:""
+    ~description:""
+    ~pp:(fun ppf (meth, uri, status, body) ->
+      Format.fprintf
+        ppf
+        "@[<v 2>Rpc request failed:@  - meth: %s@  - uri: %s@  - status: %s@  \
+         - body: %S@]"
+        (Tezos_rpc.Service.string_of_meth meth)
+        (Uri.to_string uri)
+        (Cohttp.Code.string_of_status status)
+        body)
+    Data_encoding.(
+      obj4
+        (req "meth" Tezos_rpc.Service.meth_encoding)
+        (req "uri" Tezos_rpc.Encoding.uri_encoding)
+        (req "status" status_encoding)
+        (req "body" string))
+    (function
+      | Generic_request_failed {uri; body; status; meth} ->
+          Some (meth, uri, status, body)
+      | _ -> None)
+    (fun (meth, uri, status, body) ->
+      Generic_request_failed {uri; meth; status; body})

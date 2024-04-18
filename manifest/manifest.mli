@@ -1015,6 +1015,7 @@ val vendored_lib :
   ?main_module:string ->
   ?js_compatible:bool ->
   ?npm_deps:Npm.t list ->
+  ?deps:target list ->
   string ->
   Version.constraints ->
   target

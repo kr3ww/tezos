@@ -39,6 +39,7 @@
   octez-libs.base
   cohttp-lwt-unix
   resto-cohttp-client
+  httpaf-lwt-unix
   octez-libs.rpc
   octez-libs.rpc-http-client)
  (flags
