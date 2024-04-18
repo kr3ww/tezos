@@ -12,7 +12,7 @@ if [ ! -f selected_tezts.tsl ]; then
 fi
 
 scripts/ci/watchdog.sh &
-strace -f -c -w _build/default/tezt/tests/main.exe "$(cat selected_tezts.tsl)" "$@"
+strace -f -c -w --quiet=attach,personality,exit _build/default/tezt/tests/main.exe "$(cat selected_tezts.tsl)" "$@"
 TEZT_EXIT_CODE="$?"
 echo "Tezt exited with code: $TEZT_EXIT_CODE"
 
