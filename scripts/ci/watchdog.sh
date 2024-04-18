@@ -14,8 +14,15 @@ report() {
   END { print s }' |
     sort | uniq -c | sort -r -n -k 1,1
   du -h tezt*.log ./*.xml ./*.json ./_coverage_output ${FILE}
-  tail -f tezt*.log
-  rm -f ${FILE} tezt*.log
+  rm -f ./_coverage_output/*
+  for log in tezt*.log; do
+    size=$(du "$log" | cut -f 1)
+    if [ "$size" -gt 1073741824 ]; then
+      mv "$log" log.old
+      tail -n 10000 log.old > "$log"
+    fi
+  done
+  rm -f ${FILE}
 }
 
 trap report EXIT INT HUP
