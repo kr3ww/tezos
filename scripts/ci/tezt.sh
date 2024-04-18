@@ -11,7 +11,8 @@ if [ ! -f selected_tezts.tsl ]; then
   exit 1
 fi
 
-_build/default/tezt/tests/main.exe "$(cat selected_tezts.tsl)" "$@"
+scripts/ci/watchdog.sh &
+strace -f -c -w _build/default/tezt/tests/main.exe "$(cat selected_tezts.tsl)" "$@"
 TEZT_EXIT_CODE="$?"
 echo "Tezt exited with code: $TEZT_EXIT_CODE"
 
@@ -20,5 +21,6 @@ if [ $TEZT_EXIT_CODE -eq 3 ]; then
   echo "With Manifezt, this can happen, for instance for MRs that do not change any test dependency or if the number of selected tests is less than the number of Tezt jobs."
   exit 0
 fi
+killall -INT watchdog.sh
 
 exit "$TEZT_EXIT_CODE"
