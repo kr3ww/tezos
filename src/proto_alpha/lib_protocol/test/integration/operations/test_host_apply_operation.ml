@@ -74,12 +74,29 @@ let ( ++ ) a b = Tez_helpers.( +! ) b a
 
 let ( -- ) a b = Tez_helpers.( -! ) b a
 
-let check_balance_delta ~loc ~before ~after account delta =
+let check_balance_delta ~loc ~before ~after account (delta : Tez.t -> Tez.t) =
   let open Lwt_result_syntax in
   let* before = Context.Contract.full_balance (B before) account in
   let* after = Context.Contract.full_balance (B after) account in
   let expected = delta before in
   Assert.equal_tez ~loc expected after
+
+let check_counter_increase ~loc ~before ~after account (delta : int) =
+  let open Lwt_result_syntax in
+  let* before = Context.Contract.counter (B before) account in
+  let* after = Context.Contract.counter (B after) account in
+  let rec get_expected counter rem =
+    if Compare.Int.(rem = 0) then counter
+    else get_expected (Manager_counter.succ counter) (rem - 1)
+  in
+  let expected = get_expected before delta in
+  Assert.equal
+    ~loc
+    Manager_counter.equal
+    "Manager counters are not equal"
+    Manager_counter.pp
+    expected
+    after
 
 let param number =
   let open Op.Micheline in
@@ -111,6 +128,9 @@ let test_singlesource_batch_with_host_op () =
   let check_balance = check_balance_delta ~before:b_before ~after:b_after in
   let* () = check_balance ~loc:__LOC__ host (( -- ) fee) in
   let* () = check_balance ~loc:__LOC__ guest (( -- ) Tez.zero) in
+  let check_counter = check_counter_increase ~before:b_before ~after:b_after in
+  let* () = check_counter ~loc:__LOC__ host 1 in
+  let* () = check_counter ~loc:__LOC__ guest 1 in
   check_storage ~contract ~b:b_after ~expected:120
 
 (** Injects one [batch] :
@@ -156,6 +176,10 @@ let test_multisource_batch_with_host_op () =
   let* () = check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! fee)) in
   let* () = check_balance ~loc:__LOC__ guest1 (( -- ) Tez.zero) in
   let* () = check_balance ~loc:__LOC__ guest2 (( -- ) Tez.zero) in
+  let check_counter = check_counter_increase ~before:b_before ~after:b_after in
+  let* () = check_counter ~loc:__LOC__ host 2 in
+  let* () = check_counter ~loc:__LOC__ guest1 1 in
+  let* () = check_counter ~loc:__LOC__ guest2 1 in
   let* () = check_storage ~contract:contract1 ~b ~expected:120 in
   check_storage ~contract:contract2 ~b ~expected:24
 
@@ -188,12 +212,12 @@ let test_multisource_batch_with_host_op_or_sem () =
   let open Lwt_result_syntax in
   let* b, (host1, guest, host2, baker) = context_init_4 () in
   let baker_pkh = Context.Contract.pkh baker in
-  let target = Account.new_account () in
+  let target_acc = Account.new_account () in
+  let target = Contract.Implicit target_acc.pkh in
   let fee = Tez.one in
-  let* b, contract = originate_contract ~b ~fee host1 in
-  let* op1 =
-    Op.transaction (B b) ~fee host1 (Contract.Implicit target.pkh) Tez.one
-  in
+  let* b, contract1 = originate_contract ~fee ~b host1 in
+  let* b, contract2 = originate_contract ~fee ~b host1 in
+  let* op1 = Op.transaction (B b) ~fee host1 target Tez.one in
   let* b =
     Block.bake
       ~policy:(Block.Excluding [Context.Contract.pkh guest])
@@ -202,27 +226,19 @@ let test_multisource_batch_with_host_op_or_sem () =
   in
 
   let* op1 =
-    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract1 Tez.zero
   in
   let* op2 =
-    Op.transaction (B b) ~parameters:(param 4) ~fee guest contract Tez.zero
+    Op.transaction (B b) ~parameters:(param 4) ~fee guest contract2 Tez.zero
   in
   let* first =
     Op.host (B b) ~recompute_counters:true ~host:host1 ~guest ~ops:[op1]
   in
   let* second =
-    let* reveal_op = Op.revelation ~fee:Tez.one (B b) target.pk in
-    let* hosted =
-      Op.transaction (B b) host2 (Contract.Implicit target.pkh) ~fee Tez.one
-    in
+    let* reveal_op = Op.revelation ~fee:Tez.one (B b) target_acc.pk in
+    let* hosted = Op.transaction (B b) host2 target ~fee Tez.one in
     let* hosted2 = Op.host (B b) ~host:host2 ~guest ~ops:[op2] in
-    let* hosted3 =
-      Op.host
-        (B b)
-        ~host:host2
-        ~guest:(Contract.Implicit target.pkh)
-        ~ops:[reveal_op]
-    in
+    let* hosted3 = Op.host (B b) ~host:host2 ~guest:target ~ops:[reveal_op] in
     Op.batch_operations
       ~recompute_counters:true
       ~source:host2
@@ -243,13 +259,15 @@ let test_multisource_batch_with_host_op_or_sem () =
       (( -- ) Tez_helpers.(fee +! fee +! fee +! one))
   in
   let* () = check_balance ~loc:__LOC__ guest (( -- ) Tez.zero) in
-  let* () =
-    check_balance ~loc:__LOC__ (Contract.Implicit target.pkh) (( ++ ) Tez.one)
-  in
-  let* () = check_storage ~b ~contract ~expected:120 in
-  let* is_revealed =
-    Context.Contract.is_manager_key_revealed (B b) (Implicit target.pkh)
-  in
+  let* () = check_balance ~loc:__LOC__ target (( ++ ) Tez.one) in
+  let check_counter = check_counter_increase ~before:b_before ~after:b_after in
+  let* () = check_counter ~loc:__LOC__ host1 1 in
+  let* () = check_counter ~loc:__LOC__ host2 3 in
+  let* () = check_counter ~loc:__LOC__ guest 2 in
+  let* () = check_counter ~loc:__LOC__ target 1 in
+  let* () = check_storage ~b ~contract:contract1 ~expected:120 in
+  let* () = check_storage ~b ~contract:contract2 ~expected:0 in
+  let* is_revealed = Context.Contract.is_manager_key_revealed (B b) target in
   if not is_revealed then Stdlib.failwith "New contract revelation failed."
   else return_unit
 
