@@ -79,10 +79,14 @@ for layer_target in $docker_images; do
     ! docker manifest inspect "${image_name}" > /dev/null 2>&1; then
     echo "Image ${image_name} does not exists in the registry, re-build."
     exists="false"
+  else
+    # TODO: update the tag but correct for target
+    echo "Image ${image_name} already exists in the registry, update tag ${image_base}:${CI_COMMIT_REF_SLUG}."
+    # regctl image copy "${image_name}" "${image_base}:${CI_COMMIT_REF_SLUG}"
   fi
 done
 if [ "$exists" = "true" ]; then
-  echo "opam-repository images with tag suffix ${image_tag_suffix} already exists in the registry, do nothing."
+  echo "opam-repository images at ${image_base} with tag suffix ${image_tag_suffix} already exists in the registry, do nothing."
   exit 0
 fi
 

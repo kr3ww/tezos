@@ -21,26 +21,28 @@ Usage: $0 [image_base [tag_suffix [tag_cache_suffix [tag_extra [targetarch [laye
  - Catches are fetched from 'tag_cache_suffix' but images are not aliased to this tag (should thus point to e.g. master)
  - Catches are fetched from 'tag_extra' and images are aliased to this tag (should thus point to e.g. topic branches)
 
-This script creates all the tezos/tezos build-deps images from the
-file 'Dockerfile'. Each image corresponds to a target in that
-file. The set of all targets are in the variable 'docker_images' from
-'docker.sh'.
+Creates all the tezos/tezos build-deps images from
+'images/opam-repository/Dockerfile'. Each image corresponds to a
+target in that file. The set of all targets are in the variable
+'docker_images' of 'opam-repository.inc.sh'.
 
-Each image is named 'image_base/\$f_image_target:image_tag'. If 'image_base' is
+Each image is named 'image_base/image_target:image_tag'. If 'image_base' is
 omitted, it defaults to 'tezos/opam-repository'. The tag 'image_tag'
-will be on the form '[tag_suffix]--[targetarch]'. 'tag_suffix'
-typically identifies the revision of the repository. If omitted,
-'targetarch' defaults to 'amd64'.
+will be on the form '[targetarch]--[tag_suffix]'. 'tag_suffix'
+typically identifies an input hash. If omitted, 'targetarch' defaults
+to 'amd64'.
 
-Images are built with buildkit inline layer caching. When building,
-caches are fetched from 'image_base/\$f_image_target/\$image_tag_cache'. The tag
-'image_tag_cache' is on the form
+Images use BuildKit inline layer caching. If 'tag_cache_suffix' is
+supplied, then caches are fetched from
+'image_base/image_target:image_tag_cache'. The tag 'image_tag_cache'
+is set based on the target, the argument 'tag_cache_suffix' and the
+architecture. It is on the form
 'target[--tag_cache_suffix][--targetarch]'. 'tag_cache_suffix'
-typically identifies an older revision of the repository.
+typically identifies an older input hash.
 
-If 'tag_extra' is given, images are aliased with
-'image_base/\$f_image_target:image_tag_extra' and caches are also fetched from
-that same name. The tag 'image_tag_extra' will be on the form
+If 'tag_extra' is given, built images are also named
+'image_base/image_target:image_tag_extra' and caches are also fetched
+from that same name. The tag 'image_tag_extra' will be on the form
 'target[--tag_extra][--targetarch]'. 'tag_extra' typically identifies
 the sanitized branch name.
 
@@ -48,6 +50,30 @@ Finally, 'layer_targets', if supplied, should be a space-separated list
 of targets to build. By default all valid targets are built, which are:
 
 - $(echo "$docker_images" | sed "s/ /\n- /g")
+
+EXAMPLES
+
+With no argument, builds targets for amd64, tagged
+[tezos/opam-repository/TARGET:amd64]. Caches are fetched from the
+same tag:
+
+  $ ./images/create_opam_repository_images.sh
+
+We can parameterize the script to fetch caches from a CI build of the
+build-deps images in a given branch. First, we use the same image base
+as the tezos/tezos CI. The tag suffix is the input hash of the image
+(as given by 'images/image_tag.sh'). The key is to set the 'tag_extra'
+argument to the slugified version of the branch of interest -- here
+'master'. Finally, we tag our image 'latest' and build only the two
+first layers 'runtime-dependencies' and 'runtime-prebuild-dependencies':
+
+  $ ./images/create_opam_repository_images.sh \\
+        us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/opam-repository \\
+        \$(./images/image_tag.sh images/opam-repository) \\
+        master \\
+        latest \\
+        amd64 \\
+        "runtime-dependencies runtime-prebuild-dependencies"
 EOT
   exit 1
 fi
@@ -101,7 +127,9 @@ build() {
 
   echo
   echo "### Building ${f_image_name} image ($(docker_cache_disabled_pp))"
-  echo "### (cache from: ${f_image_name_cache})"
+  if [ -n "$tag_cache_suffix" ]; then
+    echo "### (cache from: ${f_image_name_cache})"
+  fi
   if [ -n "$tag_extra" ]; then
     echo "### (cache from: ${f_image_name_extra})"
   fi
@@ -111,8 +139,8 @@ build() {
   docker_build \
     --target="$f_image_target" \
     --build-arg BUILDKIT_INLINE_CACHE=1 \
-    --cache-from="$f_image_name_cache" \
-    $(if [ -n "$tag_extra" ]; then echo "--cache-from $f_image_name_extra"; fi) \
+    $(if [ -n "$tag_cache_suffix" ]; then echo "--cache-from=$f_image_name_cache"; fi) \
+    $(if [ -n "$tag_extra" ]; then echo "--cache-from=$f_image_name_extra"; fi) \
     --build-arg BUILD_IMAGE="alpine:${alpine_version}" \
     --build-arg OCAML_VERSION="${ocaml_version}" \
     --build-arg TARGETARCH="${targetarch}" \

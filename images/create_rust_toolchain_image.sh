@@ -6,10 +6,10 @@ usage() {
   cat << EOT
 Usage: $0 [image_base [image_tag [docker build args...]]]
 
-Creates the Rust toolchain from image/rust-toolchain/Dockerfile.  The
+Creates the Rust toolchain from 'images/rust-toolchain/Dockerfile'. The
 built image is tagged with image_base:image_tag. If omitted, they
 default to 'registry.gitlab.com/tezos/tezos/rust-toolchain'
-respectively 'latest'.  Remaining arguments, if any, are passed on to
+respectively 'latest'. Remaining arguments, if any, are passed on to
 'docker build'.
 EOT
   exit 1

@@ -26,7 +26,7 @@ docker_cache_disabled_pp() {
 #  Optional argument 1: target architecture
 #  Optional argument 2: tag suffix, typically a commit hash
 # echoes "${target}(--${target_architecture})(--${tag_suffix})"
-# If no argument is given, echoes "latest".
+# If both arguments are omitted or the empty strings, echoes "latest".
 docker_tag() {
   if [ -z "${1:-}" ] && [ -z "${2:-}" ]; then
     f_image_tag="latest"
