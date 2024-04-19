@@ -836,6 +836,32 @@ let test_invalid_guest_signature () =
   let* () = f Signature.zero in
   f @@ Signature.sign guest_account.sk (Bytes.unsafe_of_string "123")
 
+(** Guest contract does not exist (at the beginning of the block)
+
+    Tests when a first guest operation is a Reveal or a Transaction.
+
+    Expects: [Contract_storage.Empty_implicit_contract] *)
+let test_guest_not_exist () =
+  let open Lwt_result_syntax in
+  let* b, host = context_init_1 () in
+  let* b, fact = originate_contract ~b host in
+  let guest_account = Account.new_account () in
+  let guest = Contract.Implicit guest_account.pkh in
+  let* op1 = Op.revelation (B b) guest_account.pk in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Contract_storage.Empty_implicit_contract _ -> true
+        | _ -> false)
+  in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Contract_storage.Empty_implicit_contract _ -> true
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -881,6 +907,7 @@ let tests =
       ( "Validation KO: invalid sponsor signature",
         test_invalid_sponsor_signature );
       ("Validation KO: invalid guest signature", test_invalid_guest_signature);
+      ("Validation KO: guest doesn't exist", test_guest_not_exist);
     ]
 
 let () =
