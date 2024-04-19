@@ -891,6 +891,47 @@ let test_unrevealed_existing_guest () =
       | Contract_manager_storage.Unrevealed_manager_key _ -> true
       | _ -> false)
 
+(** Inject a guest batch without sponsoring it
+
+    Expects: [Operation.Invalid_signature] or [TBD].
+    Note: with the new semantics, the test will fail with
+    the wrong watermark error.
+ *)
+let test_guest_batch_injection () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let guest_signature =
+    match batch.protocol_data with
+    | Operation_data
+        {
+          contents =
+            Cons
+              (Manager_operation {operation = Host {guest_signature; _}; _}, _);
+          _;
+        } ->
+        guest_signature
+    | _ -> assert false
+  in
+  let (Contents_list op1_contents) =
+    match op1.protocol_data with
+    | Operation_data {contents; _} -> Contents_list contents
+  in
+  let op1_with_guest_signature =
+    {
+      shell = op1.shell;
+      protocol_data =
+        Operation_data
+          {contents = op1_contents; signature = Some guest_signature};
+    }
+  in
+  let*! r = validate_single_operation (B b) op1_with_guest_signature in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Operation.Invalid_signature -> true
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -939,6 +980,7 @@ let tests =
       ("Validation KO: guest doesn't exist", test_guest_not_exist);
       ( "Validation KO: unrevealed existing guest transaction",
         test_unrevealed_existing_guest );
+      ("Validation KO: guest batch direct injection", test_guest_batch_injection);
     ]
 
 let () =
