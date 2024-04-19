@@ -33,10 +33,7 @@ export full_opam_repository_tag=518f55a1ee5da870035b9593f98db03f43ce7f5f
 ## of `.gitlab-ci.yml`, which is ensured by running `make -C ci` from the root.
 
 # TODO: these should no longer be used
-export opam_repository_url=https://gitlab.com/tezos/opam-repository
 export opam_repository_tag="${OPAM_REPOSITORY_TAG:-07a7c6694aeb8355724a9fad11c3729143523cd9}"
-export opam_repository_git="$opam_repository_url.git"
-export opam_repository="$opam_repository_git"\#"$opam_repository_tag"
 
 # SHA-256 hashes of the DAL SRSs, as used in 'scripts/install_dal_trusted_setup.sh' to verify
 # integrity of downloaded SRS.
