@@ -836,6 +836,51 @@ let test_invalid_guest_signature () =
   let* () = f Signature.zero in
   f @@ Signature.sign guest_account.sk (Bytes.unsafe_of_string "123")
 
+(** Invalid guest signature
+
+    Tests when a guest signs only a prefix of the guest batch.
+
+    Expects: [Sponsored_invalid_guest_signature] *)
+let test_invalid_guest_signature_with_last_sponsor_op () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* guest_counter = Context.Contract.counter (B b) guest in
+  let* host_counter = Context.Contract.counter (B b) guest in
+  let* op1 =
+    Op.transaction (B b) guest fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let* op2 =
+    Op.transaction
+      ~counter:Manager_counter.(succ guest_counter)
+      (B b)
+      guest
+      fact
+      Tez.zero
+      ~fee:Tez_helpers.one_cent
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1; op2] in
+  let* op3 =
+    Op.transaction
+      ~counter:Manager_counter.(succ (succ host_counter))
+      (B b)
+      host
+      fact
+      Tez.zero
+      ~fee:Tez_helpers.one_mutez
+  in
+  let* operation =
+    Op.batch_operations
+      ~recompute_counters:false
+      ~source:host
+      (B b)
+      [batch; op3]
+  in
+  let*! r = validate_single_operation (B b) operation in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Sponsored_invalid_guest_signature -> true
+      | _ -> false)
+
 (** Guest contract does not exist (at the beginning of the block)
 
     Tests when a first guest operation is a Reveal or a Transaction.
@@ -956,6 +1001,8 @@ let tests =
       ( "Validation KO: invalid sponsor signature",
         test_invalid_sponsor_signature );
       ("Validation KO: invalid guest signature", test_invalid_guest_signature);
+      ( "Validation KO: invalid guest signature with last sponsor operation",
+        test_invalid_guest_signature_with_last_sponsor_op );
       ("Validation KO: guest doesn't exist", test_guest_not_exist);
       ( "Validation KO: unrevealed existing guest transaction",
         test_unrevealed_existing_guest );
