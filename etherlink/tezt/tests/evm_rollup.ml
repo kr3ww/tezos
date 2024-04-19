@@ -5514,6 +5514,20 @@ let test_whitelist_is_executed =
       ~error_msg:"found %R expected %L") ;
   unit
 
+let test_send_EIP_1559 =
+  register_both
+    ~tags:["evm"; "raw_tx"; "eip_1559"]
+    ~title:"Send raw EIP-1559 transaction succeeds"
+    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; _} ->
+  let tx =
+    "f86d8205398082520885174876e800825b0494b53dc01974176e5dff2298c5a94343c2585e3c540180c0820a95a0c27c660bef07a03b86a68b6047ad4e2b27f4eb75e5907a98e54a1c135e6e80f2a0794ead01237e89d2596c4616c7150aaf6f820f35ee1eebdcab02ea60ceb497c1"
+  in
+
+  let*@ _ = Rpc.send_raw_transaction ~raw_tx:tx evm_node in
+
+  unit
+
 let register_evm_node ~protocols =
   test_originate_evm_kernel protocols ;
   test_kernel_root_hash_originate_absent protocols ;
@@ -5612,7 +5626,8 @@ let register_evm_node ~protocols =
   test_tx_pool_timeout protocols ;
   test_tx_pool_address_boundaries protocols ;
   test_tx_pool_transaction_size_exceeded protocols ;
-  test_whitelist_is_executed protocols
+  test_whitelist_is_executed protocols ;
+  test_send_EIP_1559 protocols
 
 let protocols = Protocol.all
 

@@ -440,7 +440,7 @@ impl EthereumTransactionCommon {
         }
     }
 
-    fn to_rlp_any(self: &EthereumTransactionCommon, stream: &mut RlpStream) {
+    pub fn to_rlp_any(self: &EthereumTransactionCommon, stream: &mut RlpStream) {
         match &self.type_ {
             TransactionType::Legacy => self.rlp_encode_legacy_tx(stream),
             TransactionType::Eip2930 => self.rlp_encode_eip2930_tx(stream),
