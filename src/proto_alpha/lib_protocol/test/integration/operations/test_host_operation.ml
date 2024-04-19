@@ -633,6 +633,38 @@ let test_incorrect_guest_revelation () =
   in
   check_incorrect_reveal_position ~loc:__LOC__ batch
 
+(** Guest contract does not exist (at the beginning of the block)
+
+    Tests when a first guest operation is a Reveal or a Transaction.
+
+    Expects: [Contract_storage.Empty_implicit_contract] if the batch
+    reveals the pk,
+    [Contract_manager_storage.Missing_manager_contract] otherwise.  *)
+let test_guest_not_exist () =
+  let open Lwt_result_syntax in
+  let* b, host = context_init_1 () in
+  let* b, fact = originate_contract ~b host in
+  let guest_account = Account.new_account () in
+  let guest = Contract.Implicit guest_account.pkh in
+  let* op1 = Op.revelation (B b) guest_account.pk in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Contract_storage.Empty_implicit_contract pkh
+          when Signature.Public_key_hash.(guest_account.pkh = pkh) ->
+            true
+        | _ -> false)
+  in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Contract_manager_storage.Missing_manager_contract contract
+        when Contract_repr.(contract = Implicit guest_account.pkh) ->
+          true
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -660,6 +692,7 @@ let tests =
         test_wrong_counter_in_guest_operations );
       ( "Validation KO: incorrect guest revelation",
         test_incorrect_guest_revelation );
+      ("Validation KO: guest does not exist", test_guest_not_exist);
     ]
 
 let () =
