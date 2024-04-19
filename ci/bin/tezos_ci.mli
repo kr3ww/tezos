@@ -97,6 +97,12 @@ module Pipeline : sig
   val register :
     ?variables:Gitlab_ci.Types.variables ->
     jobs:tezos_job list ->
+    (* Must be true for pipelines that run on protected branches.
+
+       Can be checked in the CI ({!Predefined_variables.CI_PROTECTED_REF}).
+
+       Is used to automatically force the rebuild of all internal images. *)
+    ?protected:bool ->
     string ->
     Gitlab_ci.If.t ->
     unit
@@ -115,19 +121,33 @@ module Pipeline : sig
   val write : unit -> unit
 end
 
-(** A facility for registering images for [image:] keywords. *)
+(** The signature of a function that builds image building jobs *)
+type image_builder =
+  ?always_rebuild:bool ->
+  ?rules:Gitlab_ci.Types.job_rule list ->
+  unit ->
+  tezos_job
+
+(** A facility for registering images for [image:] keywords.
+
+    Images come in two flavors:
+     - External images are built outside the [tezos/tezos] CI.
+       All that is required to use them is their path (i.e. [alpine:3.18]).
+
+     - Internal images are built in the pipeline they are used. *)
 module Image : sig
-  (** Represents an image *)
-  type t = Gitlab_ci.Types.image
+  (** Represents a Docker image in which a job can execute. *)
+  type t
 
-  (** Register an image of the given [name] and [image_path]. *)
-  val register : name:string -> image_path:string -> t
+  (** Make an external image of the given [image_path]. *)
+  val mk_external : image_path:string -> t
 
-  (** The [name] of an image *)
-  val name : t -> string
+  (** Make an internal image of the given [image_path] built by the job [image_builder]. *)
+  val mk_internal : image_builder:image_builder -> image_path:string -> t
 
-  (** Returns the set of registered images as [name, image_path] tuples. *)
-  val all : unit -> (string * t) list
+  val image : t -> Gitlab_ci.Types.image
+
+  val depend_on_builder : t -> tezos_job -> tezos_job
 end
 
 (** Changesets are used to specify [changes:] clauses in rules.

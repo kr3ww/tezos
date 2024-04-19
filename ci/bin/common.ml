@@ -25,6 +25,9 @@ open Tezos_ci
 module Stages = struct
   let trigger = Stage.register "trigger"
 
+  (* All automatic image creation is done in the stage [images]. *)
+  let images = Stage.register "images"
+
   let sanity = Stage.register "sanity"
 
   let build = Stage.register "build"
@@ -48,18 +51,6 @@ module Stages = struct
   let manual = Stage.register "manual"
 end
 
-(* Get the [build_deps_image_version] from the environment, which is
-   typically set by sourcing [scripts/version.sh]. This is used to write
-   [build_deps_image_version] in the top-level [variables:], used to
-   specify the versions of the [build_deps] images. *)
-let build_deps_image_version =
-  match Sys.getenv_opt "opam_repository_tag" with
-  | None ->
-      failwith
-        "Please set the environment variable [opam_repository_tag], by e.g. \
-         sourcing [scripts/version.sh] before running."
-  | Some v -> v
-
 (* Get the [alpine_version] from the environment, which is typically
    set by sourcing [scripts/version.sh]. This is used to set the tag
    of the image {!Images.alpine}. *)
@@ -71,52 +62,8 @@ let alpine_version =
          sourcing [scripts/version.sh] before running."
   | Some v -> v
 
-(* Register images.
-
-   For documentation on the [runtime_X_dependencies] and the
-   [rust_toolchain] images, refer to
-   {{:https://gitlab.com/tezos/opam-repository/}
-   tezos/opam-repository}. *)
-module Images = struct
-  let runtime_e2etest_dependencies =
-    Image.register
-      ~name:"runtime_e2etest_dependencies"
-      ~image_path:
-        "${build_deps_image_name}:runtime-e2etest-dependencies--${build_deps_image_version}"
-
-  let runtime_build_test_dependencies =
-    Image.register
-      ~name:"runtime_build_test_dependencies"
-      ~image_path:
-        "${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}"
-
-  let runtime_build_dependencies =
-    Image.register
-      ~name:"runtime_build_dependencies"
-      ~image_path:
-        "${build_deps_image_name}:runtime-build-dependencies--${build_deps_image_version}"
-
-  let runtime_prebuild_dependencies =
-    Image.register
-      ~name:"runtime_prebuild_dependencies"
-      ~image_path:
-        "${build_deps_image_name}:runtime-prebuild-dependencies--${build_deps_image_version}"
-
-  let client_libs_dependencies =
-    Image.register
-      ~name:"client_libs_dependencies"
-      ~image_path:
-        "${client_libs_dependencies_image_name}:${client_libs_dependencies_image_tag}"
-
-  let rust_toolchain =
-    (* Warning: we are relying on ill-specified behavior from GitLab that allows
-       the expansion of dotenv variables (here: $rust_toolchain_image_tag) in
-       the image field.
-       See: https://gitlab.com/gitlab-org/gitlab-runner/-/issues/37361. *)
-    Image.register
-      ~name:"rust_toolchain"
-      ~image_path:"${rust_toolchain_image_name}:${rust_toolchain_image_tag}"
-
+(** A set of external images. *)
+module Images_external = struct
   (* Match GitLab executors version and directly use the Docker socket
      The Docker daemon is already configured, experimental features are enabled
      The following environment variables are already set:
@@ -127,59 +74,43 @@ module Images = struct
 
      This image is defined in {{:https://gitlab.com/tezos/docker-images/ci-docker}tezos/docker-images/ci-docker}. *)
   let docker =
-    Image.register
-      ~name:"docker"
+    Image.mk_external
       ~image_path:"${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.10.0"
 
   (* The Alpine version should be kept up to date with the version
      used for the [build_deps_image_name] images and specified in the
      variable [alpine_version] in [scripts/version.sh]. This is
      checked by the jobs [trigger] and [sanity_ci]. *)
-  let alpine =
-    Image.register ~name:"alpine" ~image_path:("alpine:" ^ alpine_version)
+  let alpine = Image.mk_external ~image_path:("alpine:" ^ alpine_version)
 
-  let debian_bookworm =
-    Image.register ~name:"debian_bookworm" ~image_path:"debian:bookworm"
+  let debian_bookworm = Image.mk_external ~image_path:"debian:bookworm"
 
-  let debian_bullseye =
-    Image.register ~name:"debian_bullseye" ~image_path:"debian:bullseye"
+  let debian_bullseye = Image.mk_external ~image_path:"debian:bullseye"
 
   let ubuntu_focal =
-    Image.register
-      ~name:"ubuntu_focal"
-      ~image_path:"public.ecr.aws/lts/ubuntu:20.04_stable"
+    Image.mk_external ~image_path:"public.ecr.aws/lts/ubuntu:20.04_stable"
 
   let ubuntu_jammy =
-    Image.register
-      ~name:"ubuntu_jammy"
-      ~image_path:"public.ecr.aws/lts/ubuntu:22.04_stable"
+    Image.mk_external ~image_path:"public.ecr.aws/lts/ubuntu:22.04_stable"
 
-  let fedora_37 = Image.register ~name:"fedora_37" ~image_path:"fedora:37"
+  let fedora_37 = Image.mk_external ~image_path:"fedora:37"
 
-  let fedora_39 = Image.register ~name:"fedora_39" ~image_path:"fedora:39"
+  let fedora_39 = Image.mk_external ~image_path:"fedora:39"
 
   let opam_ubuntu_focal =
-    Image.register
-      ~name:"opam_ubuntu_focal"
-      ~image_path:"ocaml/opam:ubuntu-20.04"
+    Image.mk_external ~image_path:"ocaml/opam:ubuntu-20.04"
 
   let opam_ubuntu_mantic =
-    Image.register
-      ~name:"opam_ubuntu_mantic"
-      ~image_path:"ocaml/opam:ubuntu-23.10"
+    Image.mk_external ~image_path:"ocaml/opam:ubuntu-23.10"
 
   let opam_debian_bullseye =
-    Image.register
-      ~name:"opam_debian_bullseye"
-      ~image_path:"ocaml/opam:debian-11"
+    Image.mk_external ~image_path:"ocaml/opam:debian-11"
 
   let ci_release =
-    Image.register
-      ~name:"ci_release"
+    Image.mk_external
       ~image_path:"${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.4.0"
 
-  let hadolint =
-    Image.register ~name:"hadolint" ~image_path:"hadolint/hadolint:2.9.3-debian"
+  let hadolint = Image.mk_external ~image_path:"hadolint/hadolint:2.9.3-debian"
 
   (* We specify the semgrep image by hash to avoid flakiness. Indeed, if we took the
      latest release, then an update in the parser or analyser could result in new
@@ -190,9 +121,13 @@ module Images = struct
      Update the hash in scripts/semgrep/README.md too when updating it here
      Last update: 2022-01-03 *)
   let semgrep_agent =
-    Image.register
-      ~name:"semgrep_agent"
-      ~image_path:"returntocorp/semgrep-agent:sha-c6cd7cf"
+    Image.mk_external ~image_path:"returntocorp/semgrep-agent:sha-c6cd7cf"
+
+  (* TODO: should be internally defined, but we don't need it for this experiment. *)
+  let client_libs_dependencies =
+    Image.mk_external
+      ~image_path:
+        "${client_libs_dependencies_image_name}:${client_libs_dependencies_image_tag}"
 end
 
 (** {2 Helpers} *)
@@ -524,7 +459,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ?allow_failure
     ?parallel
     ~__POS__
-    ~image:Images.docker
+    ~image:Images_external.docker
     ~variables:
       ([("DOCKER_VERSION", docker_version)]
       @ opt_var "CI_DOCKER_HUB" Bool.to_string ci_docker_hub
@@ -537,6 +472,96 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ~stage
     ~name
     script
+
+(** A set of internally and externally built images. *)
+module Images = struct
+  (* Include external images here for convenience. *)
+  include Images_external
+
+  (** The rust toolchain image *)
+  let rust_toolchain =
+    (* The job that builds the rust_toolchain image.
+       This job is automatically included in any pipeline that uses this image. *)
+    let image_builder ?(always_rebuild = false) ?rules () =
+      let variables =
+        if always_rebuild then Some [("RUST_TOOLCHAIN_ALWAYS_REBUILD", "true")]
+        else None
+      in
+      job_docker_authenticated
+        ~__POS__
+        ?rules
+        ?variables
+        ~skip_docker_initialization:true
+        ~stage:Stages.images
+        ~name:"oc.docker:rust-toolchain"
+        ~ci_docker_hub:false
+        ~artifacts:
+          (artifacts
+             ~reports:(reports ~dotenv:"rust_toolchain_image_tag.env" ())
+             [])
+        ["./scripts/ci/docker_rust_toolchain_build.sh"]
+    in
+    let image_path =
+      "${rust_toolchain_image_name}:${rust_toolchain_image_tag}"
+    in
+    Image.mk_internal ~image_builder ~image_path
+
+  (* The job that builds the opam repo images.
+     This job is automatically included in any pipeline that uses this image. *)
+  let job_docker_opam_repo ?(always_rebuild = false) ?rules () =
+    let variables =
+      if always_rebuild then Some [("OPAM_REPO_ALWAYS_REBUILD", "true")]
+      else None
+    in
+    job_docker_authenticated
+      ?rules
+      ?variables
+      ~__POS__
+      ~skip_docker_initialization:true
+      ~stage:Stages.images
+      ~name:"oc.docker:opam-repo"
+      ~ci_docker_hub:false
+      ~artifacts:
+        (artifacts
+           ~reports:(reports ~dotenv:"opam_repository_image_tag.env" ())
+           [])
+      ["./images/ci_create_opam_repository_images.sh"]
+
+  (* Reuse the same image_builder job [job_docker_opam_repo] for all
+     the below images, since they're all produced in that same job.
+
+     Depending on any of these images ensures that the job
+     [job_docker_opam_repo] is included exactly once in the pipeline. *)
+  let runtime_dependencies =
+    Image.mk_internal
+      ~image_builder:job_docker_opam_repo
+      ~image_path:
+        "${opam_repository_image_name}/runtime-dependencies:${opam_repository_image_tag}"
+
+  let runtime_prebuild_dependencies =
+    Image.mk_internal
+      ~image_builder:job_docker_opam_repo
+      ~image_path:
+        "${opam_repository_image_name}/runtime-prebuild-dependencies:${opam_repository_image_tag}"
+
+  let runtime_build_dependencies =
+    Image.mk_internal
+      ~image_builder:job_docker_opam_repo
+      ~image_path:
+        "${opam_repository_image_name}/runtime-build-dependencies:${opam_repository_image_tag}"
+
+  let runtime_build_test_dependencies =
+    Image.mk_internal
+      ~image_builder:job_docker_opam_repo
+      ~image_path:
+        "${opam_repository_image_name}/runtime-build-test-dependencies:${opam_repository_image_tag}"
+
+  let runtime_e2etest_dependencies =
+    Image.mk_internal
+      ~image_builder:job_docker_opam_repo
+      ~image_path:
+        "${opam_repository_image_name}/runtime-e2etest-dependencies:${opam_repository_image_tag}"
+end
 
 (* This version of the job builds both released and experimental executables.
    It is used in the following pipelines:
@@ -573,27 +598,6 @@ let job_build_static_binaries ~__POS__ ~arch ?(release = false) ?rules
     ~variables:[("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files)]
     ~artifacts
     ["./scripts/ci/build_static_binaries.sh"]
-
-let job_docker_rust_toolchain ?(always_rebuild = false) ?rules ?dependencies
-    ~__POS__ () =
-  let variables =
-    if always_rebuild then Some [("RUST_TOOLCHAIN_ALWAYS_REBUILD", "true")]
-    else None
-  in
-  job_docker_authenticated
-    ?rules
-    ?dependencies
-    ?variables
-    ~__POS__
-    ~skip_docker_initialization:true
-    ~stage:Stages.build
-    ~name:"oc.docker:rust-toolchain"
-    ~ci_docker_hub:false
-    ~artifacts:
-      (artifacts
-         ~reports:(reports ~dotenv:"rust_toolchain_image_tag.env" ())
-         [])
-    ["./scripts/ci/docker_rust_toolchain_build.sh"]
 
 (** Type of Docker build jobs.
 

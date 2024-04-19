@@ -21,13 +21,6 @@ open Gitlab_ci.Util
 open Tezos_ci
 
 let jobs =
-  let job_docker_rust_toolchain =
-    job_docker_rust_toolchain
-      ~__POS__ (* Always rebuild on master to reduce risk of tampering *)
-      ~always_rebuild:true
-      ~rules:[job_rule ~when_:Always ()]
-      ()
-  in
   let rules_octez_docker_changes_or_master =
     [
       job_rule ~if_:Rules.on_master ~when_:Always ();
@@ -42,6 +35,9 @@ let jobs =
       ~rules:rules_octez_docker_changes_or_master
       ~arch:Amd64
       Experimental
+    (* TODO: we could move this directly to [job_docker_build] ? *)
+    |> Tezos_ci.Image.depend_on_builder Images.runtime_dependencies
+    |> Tezos_ci.Image.depend_on_builder Images.runtime_build_dependencies
   in
   let job_docker_arm64_experimental : tezos_job =
     job_docker_build
@@ -49,6 +45,8 @@ let jobs =
       ~rules:rules_octez_docker_changes_or_master
       ~arch:Arm64
       Experimental
+    |> Tezos_ci.Image.depend_on_builder Images.runtime_dependencies
+    |> Tezos_ci.Image.depend_on_builder Images.runtime_build_dependencies
   in
   let job_docker_merge_manifests =
     job_docker_merge_manifests
@@ -145,7 +143,6 @@ let jobs =
           job_rule ~when_:Manual ~allow_failure:No ();
         ]
       ~allow_failure:Yes
-      ~dependencies:(Dependent [Artifacts job_docker_rust_toolchain])
       ~interruptible:false
       ~variables:
         [("CARGO_HOME", Predefined_vars.(show ci_project_dir) // "cargo")]
@@ -166,7 +163,6 @@ let jobs =
   in
   [
     (* Stage: build *)
-    job_docker_rust_toolchain;
     job_static_x86_64;
     job_static_arm64;
     job_build_arm64_release;

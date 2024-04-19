@@ -82,9 +82,21 @@ let arch_of_tag = function
   | Gcp | Gcp_dev | Gcp_tezt | Gcp_tezt_dev | Aws_specific -> Some Amd64
   | Dynamic -> None
 
-type tezos_job = {
+type tezos_image =
+  | Internal of {image : Gitlab_ci.Types.image; builder : image_builder}
+  | External of Gitlab_ci.Types.image
+
+and image_builder =
+  ?always_rebuild:bool ->
+  ?rules:Gitlab_ci.Types.job_rule list ->
+  unit ->
+  tezos_job
+
+and tezos_job = {
   job : Gitlab_ci.Types.job;
   source_position : string * int * int * int;
+  image : tezos_image;
+  image_dependencies : tezos_image list;
 }
 
 let name_of_tezos_job tezos_job = tezos_job.job.name
@@ -146,6 +158,7 @@ module Pipeline = struct
     if_ : Gitlab_ci.If.t;
     variables : Gitlab_ci.Types.variables option;
     jobs : tezos_job list;
+    protected : bool;
   }
 
   let pipelines : t list ref = ref []
@@ -153,8 +166,8 @@ module Pipeline = struct
   let filename : name:string -> string =
    fun ~name -> sf ".gitlab/ci/pipelines/%s.yml" name
 
-  let register ?variables ~jobs name if_ =
-    let pipeline : t = {variables; if_; name; jobs} in
+  let register ?variables ~jobs ?(protected = false) name if_ =
+    let pipeline : t = {variables; if_; name; jobs; protected} in
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7015
        check that stages have not been crossed. *)
     if List.exists (fun {name = name'; _} -> name' = name) !pipelines then
@@ -182,6 +195,7 @@ module Pipeline = struct
               job.name)
       jobs ;
     (* Check usage of [needs:] & [depends:] *)
+    (* TODO: check that there are no needs on jobs in subsequent stages. *)
     Fun.flip List.iter jobs @@ fun {job; _} ->
     (* Get the [needs:] / [dependencies:] of job *)
     let needs =
@@ -276,9 +290,93 @@ module Pipeline = struct
 
     ()
 
+  (* Pre-process the pipeline:
+
+     - Find usage of internal images. For each internal image, add
+       the appropriate builder job. *)
+  let add_image_builders pipeline =
+    (* Note: one job can create many different image paths *)
+    let image_builders : (Gitlab_ci.Types.image, tezos_job) Hashtbl.t =
+      Hashtbl.create 5
+    in
+    let get_builder_job image (builder : image_builder) =
+      (* TODO: a more robust way of knowing whether a given image has been included? *)
+      match Hashtbl.find_opt image_builders image with
+      | None ->
+          let builder_rules =
+            if pipeline.protected then Some [job_rule ~when_:Always ()]
+            else None
+          in
+          let builder_job =
+            builder ~always_rebuild:pipeline.protected ?rules:builder_rules ()
+          in
+          Hashtbl.replace image_builders image builder_job ;
+          builder_job
+      | Some builder_job -> builder_job
+    in
+    let add_dep tezos_job dependency =
+      (* TODO: might refactor with code below in {!val-job} *)
+      let job =
+        {
+          tezos_job.job with
+          needs =
+            (* If the dependency already exist, make sure it is non-optional. Otherwise add it. *)
+            Some
+              (let needs = Option.value ~default:[] tezos_job.job.needs in
+               if
+                 List.exists
+                   (fun Gitlab_ci.Types.{job; optional = _} ->
+                     job = dependency.job.name)
+                   needs
+               then
+                 List.map
+                   (fun Gitlab_ci.Types.{job; optional} ->
+                     Gitlab_ci.Types.
+                       {
+                         job;
+                         optional =
+                           (if job = dependency.job.name then false
+                           else optional);
+                       })
+                   needs
+               else {job = dependency.job.name; optional = false} :: needs);
+          dependencies =
+            Some
+              (match tezos_job.job.dependencies with
+              | None -> [dependency.job.name]
+              (* avoid duplicates *)
+              | Some dependencies when List.mem dependency.job.name dependencies
+                ->
+                  dependencies
+              | Some dependencies -> dependency.job.name :: dependencies);
+        }
+      in
+      {tezos_job with job}
+    in
+    let jobs' =
+      List.map
+        (fun tezos_job ->
+          List.fold_left
+            (fun tezos_job image_dep ->
+              match image_dep with
+              | Internal {image; builder} ->
+                  add_dep tezos_job (get_builder_job image builder)
+              | External _ -> tezos_job)
+            tezos_job
+            (tezos_job.image :: tezos_job.image_dependencies))
+        pipeline.jobs
+    in
+    let image_builders =
+      image_builders |> Hashtbl.to_seq_values |> List.of_seq
+      |> (* TODO: remove this hack for sorting out duplicate jobs *)
+      List.sort_uniq (fun tj1 tj2 -> String.compare tj1.job.name tj2.job.name)
+    in
+    {pipeline with jobs = image_builders @ jobs'}
+
   let write () =
     all ()
-    |> List.iter @@ fun ({name; jobs; _} as pipeline) ->
+    |> List.iter @@ fun pipeline ->
+       let {name; jobs; _} = add_image_builders pipeline in
        if not (Sys.getenv_opt "CI_DISABLE_PRECHECK" = Some "true") then
          precheck pipeline ;
        match jobs with
@@ -302,7 +400,7 @@ module Pipeline = struct
   let workflow_includes () :
       Gitlab_ci.Types.workflow * Gitlab_ci.Types.include_ list =
     let workflow_rule_of_pipeline = function
-      | {name; if_; variables; jobs = _} ->
+      | {name; if_; variables; jobs = _; _} ->
           (* Add [PIPELINE_TYPE] to the variables of the workflow rules, so
              that it can be added to the pipeline [name] *)
           let variables =
@@ -311,7 +409,7 @@ module Pipeline = struct
           workflow_rule ~if_ ~variables ~when_:Always ()
     in
     let include_of_pipeline = function
-      | {name; if_; variables = _; jobs = _} ->
+      | {name; if_; variables = _; jobs = _; _} ->
           (* Note that variables associated to the pipeline are not
              set in the include rule, they are set in the workflow
              rule *)
@@ -328,21 +426,30 @@ module Pipeline = struct
 end
 
 module Image = struct
-  type t = Gitlab_ci.Types.image
+  type t = tezos_image
 
-  let images : t String_map.t ref = ref String_map.empty
+  let mk_internal ~image_builder ~image_path : t =
+    ignore image_builder ;
+    Internal {builder = image_builder; image = Image image_path}
 
-  let register ~name ~image_path =
-    let image : t = Image image_path in
-    if String_map.mem name !images then
-      failwith "[Image.register] attempted to register image %S twice" name
-    else (
-      images := String_map.add name image !images ;
-      image)
+  let mk_external ~image_path : t = External (Image image_path)
 
-  let name (Gitlab_ci.Types.Image name) = name
+  let image = function Internal {image; _} | External image -> image
 
-  let all () = String_map.bindings !images
+  let depend_on_builder img (tezos_job : tezos_job) =
+    match img with
+    | Internal _ ->
+        {
+          tezos_job with
+          image_dependencies = img :: tezos_job.image_dependencies;
+        }
+    | External _ ->
+        failwith
+          "It doesn't make any sense for job %s to depend on the external \
+           image %s"
+          (name_of_tezos_job tezos_job)
+          (let (Image s) = image img in
+           s)
 end
 
 module Changeset = struct
@@ -468,7 +575,7 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
       artifacts;
       before_script;
       cache;
-      image = Some image;
+      image = Some (Image.image image);
       interruptible;
       needs;
       (* Note that [dependencies] is always filled, because we want to
@@ -489,7 +596,7 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
       parallel;
     }
   in
-  {job; source_position = __POS__}
+  {job; source_position = __POS__; image; image_dependencies = []}
 
 let add_artifacts ?name ?expose_as ?reports ?expire_in ?when_ paths
     (tezos_job : tezos_job) =

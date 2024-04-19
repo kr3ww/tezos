@@ -136,9 +136,6 @@ let jobs pipeline_type =
             ~name:"trigger"
             [
               "echo 'Trigger pipeline!'";
-              (* Check that [.gitlab-ci.yml]'s [build_deps_image_version] and
-                 [scripts/version.sh]'s [opam_repository_tag] are the same. *)
-              "./scripts/ci/check_opam_repository_tag.sh";
               (* Check that the Alpine version of the trigger job's image
                  corresponds to the value in scripts/version.sh. *)
               "./scripts/ci/check_alpine_version.sh";
@@ -251,6 +248,11 @@ let jobs pipeline_type =
             ~arch:Amd64
             ~dependencies:(Dependent [])
             Test_manual
+          (* The Docker images do not run in the runtime images, but
+             they need them as input to produce the Octez docker
+             distirbution. *)
+          |> Tezos_ci.Image.depend_on_builder Images.runtime_dependencies
+          |> Tezos_ci.Image.depend_on_builder Images.runtime_build_dependencies
         in
         let job_docker_arm64_test_manual : Tezos_ci.tezos_job =
           job_docker_build
@@ -258,6 +260,21 @@ let jobs pipeline_type =
             ~arch:Arm64
             ~dependencies:(Dependent [])
             Test_manual
+          (* Todo: this job can't use the same input images as above,
+             since this is arm64 -- we need to have either multi-arch
+             images or distinguish image based on arch.
+
+             I prefer the latter option. Producing multi-arch images
+             requires one job per arch + one job for merging manifests
+             (or using the slower QEMU approach). This makes the
+             configuration much more complicated.
+
+             But multi-arch images are only required for the final
+             consumer. In all intermediate steps we know statically
+             the architecture and can just the request an image of the
+             appropriate arch. *)
+          |> Tezos_ci.Image.depend_on_builder Images.runtime_dependencies
+          |> Tezos_ci.Image.depend_on_builder Images.runtime_build_dependencies
         in
         let job_build_dpkg_amd64_manual =
           job_build_bin_package
