@@ -92,6 +92,32 @@ let pp_operation fmt (op : packed_operation) =
     Data_encoding.Json.pp
     (Data_encoding.Json.construct Operation.encoding op)
 
+(** Creates a standalone [Host] operation (with no guest operations):
+    {
+    Hosted by [host]
+    }
+*)
+let host_with_no_guest_operations ?counter ?fee ?gas_limit ?storage_limit ctxt
+    ~(host : Contract.t) ~(guest : Contract.t) =
+  let open Lwt_result_syntax in
+  let* host_account = Context.Contract.manager ctxt host in
+  let* guest_account = Context.Contract.manager ctxt guest in
+  (* The validate couldn't recreate a value corresponding to the
+     signature, so we don't even try to correctly sign a faulty
+     operation: we use Signature.zero *)
+  let* unsigned_host =
+    Op.manager_operation
+      ~force_reveal:false
+      ?counter
+      ?fee
+      ?gas_limit
+      ?storage_limit
+      ~source:host
+      ctxt
+      (Host {guest = guest_account.pkh; guest_signature = Signature.zero})
+  in
+  return @@ Op.sign host_account.sk (Context.branch ctxt) unsigned_host
+
 (** Injects empty batch :
     {
     Hosted by [host]
@@ -105,16 +131,7 @@ let test_disable_feature_flag_simple () =
   let* b, (host, guest) =
     Context.init2 ~consensus_threshold:0 ~sponsored_operations_enable:false ()
   in
-  let ctxt = Context.B b in
-  let* guest = Context.Contract.manager ctxt guest in
-  let* to_sign_op =
-    Op.manager_operation
-      ~source:host
-      ctxt
-      (Host {guest = guest.pkh; guest_signature = Signature.zero})
-  in
-  let* account = Context.Contract.manager ctxt host in
-  let op = Op.sign account.sk (Context.branch ctxt) to_sign_op in
+  let* op = host_with_no_guest_operations (B b) ~host ~guest in
   let*! b = Block.bake ~operation:op b in
   Assert.proto_error ~loc:__LOC__ b (function
       | Validate_errors.Manager.Sponsored_transaction_feature_disabled -> true
@@ -567,9 +584,28 @@ let test_incorrect_guest_revelation () =
   in
   return_unit
 
-(* No operations with source=guest after Host{guest} *)
-(* Even if there are operations with source=sponsor  *)
-let test_no_op_with_guest_in_host_simple () =
+(** Empty guest batch *)
+
+(** Standalone host operation with no operations from
+    either a guest or a sponsor.
+
+    Expects: [Sponsored_transaction_hosted_zero_operations].
+*)
+let test_host_with_no_guest_or_sponsor_operations () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* op = host_with_no_guest_operations (B b) ~host ~guest in
+  let*! r = validate_single_operation (B b) op in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Sponsored_transaction_hosted_zero_operations -> true
+      | _ -> false)
+
+(** Host operation with no operations from a guest
+    but with operations from a sponsor.
+
+    Expects: [TBD].
+*)
+let test_host_with_no_guest_operations_simple_batch () =
   let open Lwt_result_syntax in
   let* b, (host, guest) = context_init_2 () in
   let* b, fact = originate_contract ~b host in
@@ -583,9 +619,12 @@ let test_no_op_with_guest_in_host_simple () =
   let*! r = validate_single_operation (B b) batch in
   Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
 
-(* No operations with source=guest after Host{guest} *)
-(* Even if there are other guests before/after  *)
-let test_no_op_with_guest_in_host () =
+(** Host operation with no operations from a guest
+    but with operations from a sponsor within a complex batch.
+
+    Expects: [TBD].
+*)
+let test_host_with_no_guest_operations_complex_batch () =
   let open Lwt_result_syntax in
   let* b, (host, guest1, guest2) = context_init_3 () in
   let* b, fact = originate_contract ~b host in
@@ -604,8 +643,11 @@ let test_no_op_with_guest_in_host () =
       (B b)
       [batch1; batch2]
   in
-  let*! r1 = validate_single_operation (B b) batch in
-  (* Other way around *)
+  let*! r = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+  in
+  (* The other way around *)
   let* batch =
     Op.batch_operations
       ~recompute_counters:true
@@ -613,11 +655,65 @@ let test_no_op_with_guest_in_host () =
       (B b)
       [batch2; batch1]
   in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+
+(** Standalone host operation with no operations from
+    either a guest or a sponsor within a complex batch.
+
+    Expects: [Sponsored_invalid_guest_signature], [TBD].
+*)
+let test_host_with_no_guest_or_sponsor_operations_complex_batch () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest1, guest2, guest3) = context_init_4 () in
+  let* b, fact = originate_contract ~b host in
+  let* op_host = host_with_no_guest_operations (B b) ~host ~guest:guest1 in
+  let* op2 =
+    Op.transaction (B b) guest2 fact Tez.zero ~fee:Tez_helpers.one_mutez
+  in
+  let* batch2 = Op.host (B b) ~host ~guest:guest2 ~ops:[op2] in
+  let* op3 =
+    Op.transaction (B b) guest3 fact Tez.zero ~fee:Tez_helpers.one_cent
+  in
+  let* batch3 = Op.host (B b) ~host ~guest:guest3 ~ops:[op3] in
+  (* The standalone host operation comes first *)
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [op_host; batch2; batch3]
+  in
+  let*! r1 = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r1 (function
+        | Sponsored_invalid_guest_signature -> true
+        | _ -> false)
+  in
+  (* The standalone host operation comes second *)
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [batch2; op_host; batch3]
+  in
   let*! r2 = validate_single_operation (B b) batch in
   let* () =
-    Assert.proto_error ~loc:__LOC__ r1 (function _ (* TBD *) -> false)
+    Assert.proto_error ~loc:__LOC__ r2 (function
+        | Sponsored_invalid_guest_signature -> true
+        | _ -> false)
   in
-  Assert.proto_error ~loc:__LOC__ r2 (function _ (* TBD *) -> false)
+  (* The standalone host operation comes last *)
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [batch2; batch3; op_host]
+  in
+  let*! r3 = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r3 (function _ (* TBD *) -> false)
 
 (** Forbidden guest operations *)
 
@@ -770,11 +866,18 @@ let tests =
         test_bad_host_counter_after_sponsor_tx );
       ( "Validation KO: incorrect guest revelation",
         test_incorrect_guest_revelation );
+      ( "Validation KO: no operation with source=guest after Host{guest} (Host \
+         operation alone)",
+        test_host_with_no_guest_or_sponsor_operations );
       ( "Validation KO: no operation with source=guest after Host{guest} \
-         (simple)",
-        test_no_op_with_guest_in_host_simple );
-      ( "Validation KO: no operation with source=guest after Host{guest}",
-        test_no_op_with_guest_in_host );
+         (simple batch)",
+        test_host_with_no_guest_operations_simple_batch );
+      ( "Validation KO: no operation with source=guest after Host{guest} \
+         (complex batch)",
+        test_host_with_no_guest_operations_complex_batch );
+      ( "Validation KO: no operation with source=guest after Host{guest} \
+         (complex batch with standalone Host operation)",
+        test_host_with_no_guest_or_sponsor_operations_complex_batch );
       ( "Validation KO: with non-zero guest transaction",
         test_non_zero_guest_transaction );
       ( "Validation KO: not enough gas for guest signature check",
