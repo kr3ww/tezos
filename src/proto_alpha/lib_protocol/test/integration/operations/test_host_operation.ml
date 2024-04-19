@@ -665,6 +665,22 @@ let test_guest_not_exist () =
           true
       | _ -> false)
 
+(** Unrevealed existing guest does a sponsored transaction
+
+    Expects: [Contract_manager_storage.Unrevealed_manager_key].
+ *)
+let test_unrevealed_existing_guest () =
+  let open Lwt_result_syntax in
+  let* b, host = context_init_1 () in
+  let* b, fact = originate_contract ~b host in
+  let* b, guest = originate_implicit_unrevealed_account b host in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Contract_manager_storage.Unrevealed_manager_key _ -> true
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -693,6 +709,8 @@ let tests =
       ( "Validation KO: incorrect guest revelation",
         test_incorrect_guest_revelation );
       ("Validation KO: guest does not exist", test_guest_not_exist);
+      ( "Validation KO: unrevealed existing guest transaction",
+        test_unrevealed_existing_guest );
     ]
 
 let () =
