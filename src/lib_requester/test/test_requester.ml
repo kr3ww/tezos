@@ -81,7 +81,7 @@ let test_full_requester_create _ () =
   let* _ = Test_Requester.inject requester "foo" 1 in
   let* r = Test_Requester.known requester "foo" in
   assert_true "injected value is known" r ;
-  Lwt.return_unit
+  return_unit
 
 (** Creates a full requester with a Lwt_watcher [global_input]. Fetches
     the value for keys "foo" and "bar" whenever they are
@@ -112,7 +112,7 @@ let test_full_requester_create_with_global_input _ () =
     [("foo", 1); ("bar", 2)]
     stream_list ;
   Lwt_watcher.shutdown stopper ;
-  Lwt.return_unit
+  return_unit
 
 (** Creates a requester. At first, no key "baz" is known. When reading
     it with {!Test_Requester.read}, it shall fail with error
@@ -140,7 +140,7 @@ let test_read_known_read_opt _ () =
   check (tzresults testable_test_value) "baz can be read" (Ok 1) r ;
   let* ro = Test_Requester.read_opt requester "baz" in
   check (option testable_test_value) "read_opt baz is (Some 1)" (Some 1) ro ;
-  Lwt.return_unit
+  return_unit
 
 (** Creates a requester. At first, no key "boo" is known to the
     requester. It adds the key-value ("boo", 15) to the disk table and
@@ -174,7 +174,7 @@ let test_full_requester_fetch_timeout _ () =
       "should timeout"
       (Error [Test_Requester.Timeout v])
       res ;
-    Lwt.return_unit
+    return_unit
   in
   let* () = do_timeout (Ptime.Span.of_int_s 0) "foo" in
   do_timeout
@@ -229,7 +229,7 @@ let test_full_fetch_issues_request _ () =
         (WithExceptions.Option.get ~loc:__LOC__
         @@ List.hd !Test_request.registered_requests)) ;
     Lwt.cancel f1 ;
-    Lwt.return_unit
+    return_unit
 
 (** Creates a requester. Clears registered requests, then asserts that
     [!Test_request.registered_requests] is empty. Add 4 peers to active.
@@ -351,7 +351,7 @@ let test_full_fetch_request_unrequested_peers_first _ () =
         ok )) ;
   (* Clean up. *)
   Test_request.reinitialize () ;
-  Lwt.return_unit
+  return_unit
 
 (** Creates a requester. Injects ("foo", 1), key "foo" is known.
     Removes this data from the memory table. This key is now unknown.
@@ -393,7 +393,7 @@ let test_clear_or_cancel_cancels _ () =
     "fetch returns cancellation"
     (Error [Test_Requester.Canceled "foo"])
     res ;
-  Lwt.return_unit
+  return_unit
 
 (** Creates a requester. Key "foo" is unknown yet. It is fetched two times,
     thereby pending. It is cancelled one time, thereby still pending. After
@@ -427,7 +427,7 @@ let test_clear_or_cancel_decrements _ () =
     "fetch returns cancellation"
     (Error [Test_Requester.Canceled "foo"])
     res ;
-  Lwt.return_unit
+  return_unit
 
 (** Test pending *)
 
@@ -517,7 +517,7 @@ let test_full_requester_test_simple_watch _ () =
     [("foo", 1); ("bar", 2)]
     stream_list ;
   Lwt_watcher.shutdown stopper ;
-  Lwt.return_unit
+  return_unit
 
 (** Add a watcher, notify a value that is not requested. The
     stream that is watched will remain empty in the end.
@@ -570,7 +570,7 @@ let test_full_requester_test_double_watcher _ () =
     [("bar", 2)]
     stream_list2 ;
   Lwt_watcher.shutdown stopper2 ;
-  Lwt.return_unit
+  return_unit
 
 (** Test inject *)
 
@@ -604,7 +604,7 @@ let test_full_requester_test_inject_requested _ () =
   let* b = Test_Requester.inject req "foo" 1 in
   let* () = lwt_assert_false "Inject is false when already requested" b in
   Test_Requester.clear_or_cancel req "foo" ;
-  Lwt.return_unit
+  return_unit
 
 (** Injects a value not yet requested: true is returned *)
 let test_full_requester_test_inject _ () =
@@ -616,7 +616,7 @@ let test_full_requester_test_inject _ () =
       "Inject is true as value not in disk/mem/already requested"
       b
   in
-  Lwt.return_unit
+  return_unit
 
 (** Test notify *)
 
@@ -700,10 +700,10 @@ let test_full_requester_test_pending_requests _ () =
     (check int) msg count (Test_Requester.pending_requests req)
   in
   let with_request key k =
-    Lwt.join
+    join
       [
         (let* _ = Test_Requester.fetch req key precheck_pass in
-         Lwt.return_unit);
+         return_unit);
         (* Ensure that the request is registered before [k] is
            scheduled and that enough time is given to the
            throttler. *)
@@ -736,7 +736,7 @@ let test_full_requester_test_pending_requests _ () =
                 Lwt_unix.sleep 0.1)))
   in
   check_pending_count "back to 1 pending requests" 1 ;
-  Lwt.return_unit
+  return_unit
 
 (** Test memory_table_length *)
 
@@ -753,7 +753,7 @@ let test_full_requester_test_memory_table_length _ () =
   (check int) "still 2 cached values" 2 (Test_Requester.memory_table_length req) ;
   let* _ = Test_Requester.inject req "baz" 3 in
   (check int) "now 3 cached values" 3 (Test_Requester.memory_table_length req) ;
-  Lwt.return_unit
+  return_unit
 
 (** Test shutdown *)
 
