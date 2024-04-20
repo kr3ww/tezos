@@ -147,6 +147,18 @@ resource "google_compute_firewall" "default" {
     ports    = ["22"]
   }
 
+  # Rule to enable static page web access
+  allow {
+    protocol = "tcp"
+    ports    = ["8080"]
+  }
+
+  # Rule to enable prometheus access
+  allow {
+    protocol = "tcp"
+    ports    = ["9090"]
+  }
+
   # Define a plage of ports accessible from the internet for Octez
   # binaries
   allow {
