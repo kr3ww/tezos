@@ -11,6 +11,10 @@ include module type of Tezt.Cli
     can be used to test a scenario before deploying it. *)
 val localhost : bool
 
+(** When [proxy] is [true], the scenario is run via a VM instead of the host
+  machine. *)
+val proxy : bool
+
 (** When [monitoring] is [true], VMs are monitored with netdata.  *)
 val monitoring : bool
 

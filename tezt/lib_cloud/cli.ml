@@ -20,6 +20,14 @@ let localhost =
     ~description:"If set, the test is run locally"
     false
 
+let proxy =
+  Clap.flag
+    ~section
+    ~set_long:"proxy"
+    ~description:
+      "Enables to run the orchestrator on a VM instead of the host machine"
+    false
+
 let monitoring =
   Clap.flag
     ~section
