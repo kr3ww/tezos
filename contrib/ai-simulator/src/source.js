@@ -824,13 +824,15 @@ export class Delegate {
         : bigInt.zero;
 
     const own_delegated = bigInt(this.#own_spendable_balance(cycle));
+
     const third_party_delegated = bigInt(
       this.#third_party_delegated_balance(cycle),
     );
 
     const extended_delegated = own_delegated
       .add(third_party_delegated)
-      .add(over_staked);
+      .add(over_staked)
+      .add(this.simulator.is_ai_activated(cycle) ? bigInt.zero : own_staked);
 
     const max_delegated = considered_staked.times(9);
 
