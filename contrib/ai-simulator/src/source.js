@@ -834,7 +834,9 @@ export class Delegate {
       .add(over_staked)
       .add(this.simulator.is_ai_activated(cycle) ? bigInt.zero : own_staked);
 
-    const max_delegated = considered_staked.times(9);
+    const max_delegated = this.simulator.is_ai_activated(cycle)
+      ? own_staked.times(9)
+      : own_staked.add(own_delegated).times(10);
 
     const delegated_diff = max_delegated.minus(extended_delegated);
 
