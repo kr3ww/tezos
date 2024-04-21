@@ -885,7 +885,7 @@ export class Delegate {
 
     const num = this.simulator.is_ai_activated(adjusted_cycle)
       ? considered_staked.times(2).add(considered_delegated)
-      : considered_staked.add(considered_delegated);
+      : considered_delegated;
 
     const den = this.simulator.is_ai_activated(adjusted_cycle)
       ? total_staked.times(2).add(total_delegated)
