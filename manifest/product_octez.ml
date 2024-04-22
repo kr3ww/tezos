@@ -2981,6 +2981,7 @@ let _irmin_tests =
         octez_context_disk;
         octez_context_memory;
         octez_context_encoding;
+        irmin;
         irmin_test_helpers;
         octez_stdlib_unix |> open_;
         octez_test_helpers |> open_;
@@ -2998,6 +2999,9 @@ let _brassaia_tests =
         octez_base |> open_ ~m:"TzPervasives";
         octez_base_unix;
         brassaia_test_helpers;
+        octez_context_brassaia_encoding;
+        octez_context_brassaia_disk;
+        brassaia_mem;
         octez_stdlib_unix |> open_;
         octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
@@ -3090,6 +3094,8 @@ let _irmin_tests =
         octez_context_memory;
         octez_context_encoding;
         irmin_test_helpers |> open_;
+        irmin;
+        irmin_mem;
         alcotezt;
         octez_stdlib_unix |> open_;
         octez_test_helpers |> open_;
@@ -3108,6 +3114,7 @@ let _brassaia_tests =
         octez_base |> open_ ~m:"TzPervasives";
         octez_base_unix;
         brassaia_test_helpers |> open_;
+        brassaia_mem;
         alcotezt;
         octez_stdlib_unix |> open_;
         octez_test_helpers |> open_;
@@ -3125,6 +3132,8 @@ let _irmin_mem_tests =
       [
         octez_context_memory;
         irmin_test_helpers;
+        irmin;
+        irmin_mem;
         octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
@@ -3361,6 +3370,7 @@ let octez_shell_context =
         octez_base |> open_ ~m:"TzPervasives";
         octez_protocol_environment;
         octez_context;
+        octez_context_brassaia;
       ]
 
 let _octez_protocol_environment_tests =
