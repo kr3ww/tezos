@@ -6,5 +6,20 @@ table {
   font-family: sans-serif;
   font-size: 0.8rem;
   letter-spacing: 1px;
-  color:white;
+  color: text-slate-800;
+}
+
+input:invalid {
+  border: 2px solid red;
+}
+
+input:invalid:required {
+}
+
+input:valid {
+  border: 1px solid green;
+}
+
+a{
+  color: blue;
 }
