@@ -165,6 +165,112 @@
         id="issuanceChart"
         class="w-full min-w-full min-w-screen"
       ></canvas>
+      <hr class="h-px my-8 border-0 bg-gray-700" />
+      <section>
+        <div class="py-8 px-4 mx-auto max-w-screen-xl lg:py-16 lg:px-6">
+          <div class="max-w-screen-lg sm:text-lg">
+            <h3 class="mb-4 text-2xl tracking-tight font-bold text-gray-900">
+              Delegate reward simulator
+            </h3>
+            <p class="mb-4">
+              The following simulation allows one to estimate the delegate
+              rewards according to the issuance rate provided by the charts
+              above and the delegate staking policy. It a projection given the
+              delegate balances for the cycle 718.
+            </p>
+            <p class="mb-4">
+              Once adaptive issuance is activated (cycle 748), the charts allow
+              to play with two different ratios. The first one concerns the
+              delegate spendable balance and its staked balance. The second one,
+              providing the delegate limit of staking over baking is non-null,
+              allows to balance between the delegate third-party delegated
+              balance and its third-party staked balance.
+            </p>
+          </div>
+          <form
+            id="form"
+            autocomplete="off"
+            class="my-20 pt-6 pb-8 mb-4 border-0 bg-gray-100 p-8"
+          >
+            <div class="mb-4">
+              <label class="block font-bold" for="addr"
+                >Delegate address
+              </label>
+              <div class="relative pb-4">
+                <span class="block">
+                  The delegate address you are interested in.
+                </span>
+              </div>
+              <input
+                class="shadow appearance-none border w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline max-w-xs mb-8"
+                id="bk-addr"
+                type="text"
+                placeholder="tz1..."
+                required
+              />
+
+              <label class="block font-bold mb-2">
+                Edge of baking over staking
+              </label>
+              <div class="relative pb-4">
+                <span class="block">
+                  A ratio between 0 and 1, whose default value is 1. This
+                  parameter determines the fraction of the rewards that accrue
+                  to the delegate’s frozen deposit – the remainder is shared
+                  among its stakers.
+                </span>
+              </div>
+
+              <input
+                class="shadow appearance-none border w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline max-w-xs mb-8"
+                id="edge-of-baking-over-staking"
+                type="number"
+                step="0.0001"
+                min="0"
+                value="1"
+                max="1"
+                placeholder="1"
+                required
+              />
+
+              <label class="block font-bold mb-2">
+                Limit of staking over baking
+              </label>
+              <div class="relative pb-4">
+                <span class="block">
+                  A non-negative number, denoting the maximum portion of
+                  external stake by stakers over the delegate's own staked
+                  funds. It defaults to 0 – which entails that delegates do not
+                  accept external stakes by default. It is moreover capped by a
+                  global constant, set to 5, which ensures the baker controls a
+                  significant part of the stake.
+                </span>
+              </div>
+              <input
+                class="shadow appearance-none border w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline max-w-xs mb-8"
+                id="limit-of-staking-over-baking"
+                type="number"
+                min="0"
+                max="5"
+                value="0"
+                placeholder="1"
+                required
+              />
+            </div>
+            <div class="flex items-center justify-between">
+              <button
+                id="button-report"
+                class="bg-blue-800 hover:bg-blue-900 text-white font-bold py-2 px-4 focus:outline-none focus:shadow-outline"
+                type="submit"
+              >
+                Launch
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div id="delegateChartsContainer"></div>
+      </section>
     </div>
     <footer class="rounded-lg shadow m-4">
       <hr class="my-6 border-gray-200 sm:mx-auto lg:my-8" />
@@ -223,7 +329,7 @@
       // curl https://rpc.tzkt.io/mainnet/chains/main/blocks/5332882/context/total_supply
       const total_supply_718 = 998_399_388_471_485;
 
-      // curl https://rpc.tzkt.io/mainnet/chains/main/blocks/5332882/context/total_frozen_stake
+      // curl https://rpc.tzkt.io/mainnet/chains/main/blocks/5332992/context/total_frozen_stake
       const total_frozen_stake_718 = 67_433_481_838_998;
       // curl https://rpc.tzkt.io/mainnet/chains/main/blocks/5349376/context/total_frozen_stake
       const total_frozen_stake_719 = 67_477_602_776_864;
@@ -241,6 +347,24 @@
       simulator.set_total_staked(1, total_frozen_stake_719);
       simulator.set_total_staked(2, total_frozen_stake_720);
       simulator.set_total_staked(3, total_frozen_stake_721);
+
+      async function check_delegate(addr) {
+        try {
+          const response = await fetch(
+            `https://api.tzkt.io/v1/delegates/${addr}`,
+          );
+          if (!response.ok) {
+            throw new Error(`HTTP error! Status: ${response.status}`);
+          }
+          const data = await response.json();
+          return data === null ? false : true;
+        } catch (error) {
+          return false;
+        }
+      }
+
+      const mk_endpoint = (address, cycle) =>
+        `https://api.tzkt.io/v1/rewards/bakers/${address}?cycle=${cycle}`;
 
       const gen_idx = (start, end) => {
         let arr = [];
@@ -612,6 +736,438 @@
         },
       };
 
+      const chart_delegate_rewards_config = {
+        type: "line",
+        data: {
+          labels: idx,
+          datasets: [
+            {
+              label: "Rewards from delegation",
+              yAxisID: "y1",
+              borderColor: "rgb(175, 0, 0)",
+              data: idx.map((i) => 0),
+              order: 2,
+              borderWidth: 2,
+              pointStyle: false,
+            },
+            {
+              label: "Rewards from own staking",
+              yAxisID: "y1",
+              borderColor: "rgb(0, 0,175)",
+              data: idx.map((i) => 0),
+              order: 2,
+              pointStyle: false,
+              borderWidth: 2,
+            },
+            {
+              label: "Rewards from third-party staking",
+              yAxisID: "y1",
+              borderColor: "rgb(0, 175, 0)",
+              data: idx.map((i) => 0),
+              order: 2,
+              pointStyle: false,
+              borderWidth: 2,
+            },
+            {
+              label: "Rewards from edge of baking over staking",
+              yAxisID: "y1",
+              borderColor: "rgb(100, 100, 0)",
+              data: idx.map((i) => 0),
+              order: 2,
+              pointStyle: false,
+              borderWidth: 2,
+            },
+          ],
+        },
+        options: {
+          scales: {
+            y1: {
+              display: true,
+              dragData: false,
+              min: 0,
+            },
+            x: {
+              display: true,
+              dragData: false,
+              min: 0,
+              max: 100,
+              position: "right",
+              ticks: {
+                stepSize: 20,
+                callback: function (value, index, values) {
+                  return value + 718;
+                },
+              },
+            },
+          },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                title: function (context) {
+                  return 718 + Number(context[0].label);
+                },
+              },
+            },
+          },
+        },
+      };
+
+      const chart_config_delegate_balances = {
+        type: "line",
+        data: {
+          labels: idx,
+          datasets: [
+            {
+              label: "Own spendable balance",
+              yAxisID: "y1",
+              borderColor: "rgb(50, 50, 50)",
+              data: idx.map((i) => 0),
+              order: 2,
+              borderWidth: 2,
+              pointStyle: false,
+            },
+            {
+              label: "Own staked balance",
+              yAxisID: "y1",
+              borderColor: "rgb(0, 0, 150)",
+              data: idx.map((i) => 0),
+              order: 2,
+              pointStyle: false,
+              borderWidth: 2,
+            },
+            {
+              label: "Third-party staked balance",
+              yAxisID: "y1",
+              borderColor: "rgb(50, 50, 200)",
+              data: idx.map((i) => 0),
+              order: 2,
+              pointStyle: false,
+              borderWidth: 2,
+            },
+            {
+              label: "Third party delegated balance",
+              yAxisID: "y1",
+              borderColor: "rgb(50, 200, 50)",
+              data: idx.map((i) => 0),
+              order: 2,
+              pointStyle: false,
+              borderWidth: 2,
+            },
+            {
+              label: "Ratio own staked/own spendable balance",
+              yAxisID: "y2",
+              borderColor: "rgb(10, 235, 174)",
+              data: idx.map((i) => 0),
+              order: 2,
+              pointRadius: 2,
+              borderWidth: 2,
+            },
+            {
+              label: "Ratio third-party delegated/staked balance",
+              yAxisID: "y2",
+              borderColor: "rgb(150, 100, 150)",
+              data: idx.map((i) => 0),
+              order: 1,
+              pointRadius: 2,
+              borderWidth: 2,
+            },
+            {
+              label: "Free stake space",
+              yAxisID: "y1",
+              borderColor: "rgb(0, 0, 255)",
+              data: idx.map((i) => 0),
+              order: 1,
+              pointStyle: false,
+              pointRadius: 2,
+              borderWidth: 2,
+            },
+            {
+              label: "Free delegation space",
+              yAxisID: "y1",
+              borderColor: "rgb(0, 255, 0)",
+              data: idx.map((i) => 0),
+              order: 1,
+              pointStyle: false,
+              pointRadius: 2,
+              borderWidth: 2,
+            },
+            {
+              label: "Over-staked",
+              yAxisID: "y1",
+              borderColor: "rgb(0, 200, 200)",
+              data: idx.map((i) => 0),
+              order: 1,
+              pointStyle: false,
+              pointRadius: 2,
+              borderWidth: 2,
+            },
+            {
+              label: "Over-delegation",
+              yAxisID: "y1",
+              borderColor: "rgb(200, 200, 0)",
+              data: idx.map((i) => 0),
+              order: 1,
+              pointStyle: false,
+              pointRadius: 2,
+              borderWidth: 2,
+            },
+          ],
+        },
+        options: {
+          scales: {
+            y1: {
+              display: true,
+              dragData: false,
+              min: 0,
+            },
+            y2: {
+              display: true,
+              dragData: true,
+              min: 0,
+              max: 100,
+              position: "right",
+              ticks: {
+                stepSize: 20,
+                callback: function (value, index, values) {
+                  return value + " %";
+                },
+              },
+            },
+            x: {
+              display: true,
+              min: 0,
+              max: 100,
+              position: "right",
+              ticks: {
+                stepSize: 20,
+                callback: function (value, index, values) {
+                  return value + 718;
+                },
+              },
+            },
+          },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                title: function (context) {
+                  return 718 + Number(context[0].label);
+                },
+              },
+            },
+            dragData: {
+              round: 5,
+              showTooltip: true,
+              onDrag: function (e, datasetIndex, index, value) {},
+              onDragEnd: function (e, datasetIndex, index, value) {
+                if (datasetIndex == 4) {
+                  window.delegate.set_ratio_own_staked_spendable_balance(
+                    index,
+                    value,
+                  );
+                }
+                if (datasetIndex == 5) {
+                  window.delegate.set_ratio_third_party_staked_delegated_balance(
+                    index,
+                    value,
+                  );
+                }
+                compute_delegate_data();
+              },
+            },
+          },
+        },
+      };
+
+      const update_chart_delegate_rewards = (index, cycle, value) =>
+        (window.chart_delegate_rewards.data.datasets[index].data[cycle] =
+          value);
+
+      const update_chart_delegate_balances = (index, cycle, value) =>
+        (window.chart_delegate_balances.data.datasets[index].data[cycle] =
+          value);
+
+      const update_chart_rewards_from_delegating_data = (cycle, value) =>
+        update_chart_delegate_rewards(0, cycle, value);
+
+      const update_chart_rewards_from_own_staking_data = (cycle, value) =>
+        update_chart_delegate_rewards(1, cycle, value);
+
+      const update_chart_rewards_from_third_party_staking_data = (
+        cycle,
+        value,
+      ) => update_chart_delegate_rewards(2, cycle, value);
+
+      const update_chart_rewards_from_edge_of_baking_over_staking_data = (
+        cycle,
+        value,
+      ) => update_chart_delegate_rewards(3, cycle, value);
+
+      const update_chart_own_spendable_balance_data = (cycle, value) =>
+        update_chart_delegate_balances(0, cycle, value);
+
+      const update_chart_own_staked_balance_data = (cycle, value) =>
+        update_chart_delegate_balances(1, cycle, value);
+
+      const update_chart_third_party_staked_balance_data = (cycle, value) =>
+        update_chart_delegate_balances(2, cycle, value);
+
+      const update_chart_third_party_delegated_balance_data = (cycle, value) =>
+        update_chart_delegate_balances(3, cycle, value);
+
+      const update_chart_own_staked_spendable_ratio_data = (cycle, value) =>
+        update_chart_delegate_balances(4, cycle, value);
+
+      const update_chart_third_party_staked_delegated_ratio_data = (
+        cycle,
+        value,
+      ) => update_chart_delegate_balances(5, cycle, value);
+
+      const update_chart_available_stake_data = (cycle, value) =>
+        update_chart_delegate_balances(6, cycle, value);
+
+      const update_chart_available_delegation_data = (cycle, value) =>
+        update_chart_delegate_balances(7, cycle, value);
+
+      const update_chart_over_stake_data = (cycle, value) =>
+        update_chart_delegate_balances(8, cycle, value);
+
+      const update_chart_over_delegation_data = (cycle, value) =>
+        update_chart_delegate_balances(9, cycle, value);
+
+      function compute_delegate_data() {
+        idx.forEach((cycle) => {
+          const estimated_rewards = window.delegate.estimated_rewards(cycle);
+
+          update_chart_rewards_from_delegating_data(
+            cycle,
+            mutez_to_tez(estimated_rewards.estimated_rewards_from_delegating),
+          );
+
+          update_chart_rewards_from_own_staking_data(
+            cycle,
+            mutez_to_tez(estimated_rewards.estimated_rewards_from_own_staking),
+          );
+
+          update_chart_rewards_from_third_party_staking_data(
+            cycle,
+            mutez_to_tez(
+              estimated_rewards.estimated_rewards_from_third_party_staking,
+            ),
+          );
+
+          update_chart_rewards_from_edge_of_baking_over_staking_data(
+            cycle,
+            mutez_to_tez(
+              estimated_rewards.estimated_rewards_from_edge_of_baking_over_staking,
+            ),
+          );
+
+          update_chart_own_spendable_balance_data(
+            cycle,
+            mutez_to_tez(
+              window.delegate.estimated_own_spendable_balance(cycle),
+            ),
+          );
+
+          update_chart_own_staked_balance_data(
+            cycle,
+            mutez_to_tez(window.delegate.estimated_own_staked_balance(cycle)),
+          );
+
+          update_chart_third_party_staked_balance_data(
+            cycle,
+            mutez_to_tez(
+              window.delegate.estimated_third_party_staked_balance(cycle),
+            ),
+          );
+
+          update_chart_third_party_delegated_balance_data(
+            cycle,
+            mutez_to_tez(window.delegate.third_party_delegated_balance(cycle)),
+          );
+
+          update_chart_own_staked_spendable_ratio_data(
+            cycle,
+            window.delegate.ratio_own_staked_spendable_balance(cycle),
+          );
+
+          update_chart_third_party_staked_delegated_ratio_data(
+            cycle,
+            window.delegate.ratio_third_party_staked_delegated_balance(cycle),
+          );
+
+          const delegate_info = window.delegate.delegate_info(cycle);
+
+          update_chart_available_stake_data(
+            cycle,
+            mutez_to_tez(delegate_info.available_staked),
+          );
+
+          update_chart_available_delegation_data(
+            cycle,
+            mutez_to_tez(delegate_info.available_delegated),
+          );
+
+          update_chart_over_stake_data(
+            cycle,
+            mutez_to_tez(delegate_info.over_staked),
+          );
+
+          update_chart_over_delegation_data(
+            cycle,
+            mutez_to_tez(delegate_info.over_delegated),
+          );
+        });
+
+        window.chart_delegate_rewards.update();
+        window.chart_delegate_balances.update();
+      }
+
+      async function gen_report(
+        address,
+        edge_of_baking_over_staking,
+        limit_of_staking_over_baking,
+      ) {
+        const {
+          ownDelegatedBalance: ownDelegatedBalance718,
+          externalStakedBalance: externalStakedBalance718,
+          externalDelegatedBalance: externalDelegatedBalance718,
+        } = await fetch(mk_endpoint(address, 718))
+          .then((data) => data.json())
+          .then((res) => res[0]);
+
+        const ownStakedBalance718 = Math.round(
+          (1 / 9) * (ownDelegatedBalance718 + externalDelegatedBalance718),
+        );
+
+        const delegate_config = {
+          delegate_registration_cycle: 0,
+          delegate_policy: {
+            limit_of_staking_over_baking,
+            edge_of_baking_over_staking,
+          },
+        };
+
+        const delegate = new Delegate(simulator, delegate_config);
+
+        window.delegate = delegate;
+
+        // Set the initial balances of the delegate.
+
+        delegate.set_own_staked_balance(0, ownStakedBalance718);
+        delegate.set_third_party_staked_balance(0, externalStakedBalance718);
+        delegate.set_own_spendable_balance(0, ownDelegatedBalance718);
+
+        delegate.set_third_party_delegated_balance(
+          0,
+          externalDelegatedBalance718,
+        );
+
+        compute_delegate_data();
+      }
+
+      const button = document.getElementById("button-report");
+
       const ctx_global_chart = document
         .getElementById("globalChart")
         .getContext("2d");
@@ -622,6 +1178,82 @@
 
       window.chart_global = new Chart(ctx_global_chart, global_chart_config);
       window.chart_issuance = new Chart(ctx_issuance_chart, issuance_config);
+
+      const form = document.getElementById("form");
+      const addr = document.getElementById("bk-addr");
+
+      addr.addEventListener("input", (event) => {
+        addr.setCustomValidity("");
+        addr.reportValidity();
+      });
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        if (window.chart_delegate_rewards) {
+          window.chart_delegate_rewards.destroy();
+          window.chart_delegate_balances.destroy();
+        }
+
+        check_delegate(addr.value).then((valid) => {
+          addr.setCustomValidity("");
+          addr.reportValidity();
+
+          if (valid) {
+            if (!window.chart_delegate_rewards) {
+              const container = document.getElementById(
+                "delegateChartsContainer",
+              );
+
+              const rewardsCanvas = document.createElement("canvas");
+              rewardsCanvas.id = "delegateRewardsChart";
+              rewardsCanvas.className = "my-4 w-full min-w-full min-w-screen";
+
+              const balancesCanvas = document.createElement("canvas");
+              balancesCanvas.id = "delegateBalancesChart";
+              balancesCanvas.className = "my-4 w-full min-w-full min-w-screen";
+
+              container.appendChild(rewardsCanvas);
+              container.appendChild(balancesCanvas);
+            }
+
+            const ctx_delegate_rewards_chart = document
+              .getElementById("delegateRewardsChart")
+              .getContext("2d");
+
+            const ctx_delegate_balances_chart = document
+              .getElementById("delegateBalancesChart")
+              .getContext("2d");
+
+            const edge_of_baking_over_staking = document.getElementById(
+              "edge-of-baking-over-staking",
+            ).value;
+
+            const limit_of_staking_over_baking = document.getElementById(
+              "limit-of-staking-over-baking",
+            ).value;
+
+            window.chart_delegate_rewards = new Chart(
+              ctx_delegate_rewards_chart,
+              chart_delegate_rewards_config,
+            );
+
+            window.chart_delegate_balances = new Chart(
+              ctx_delegate_balances_chart,
+              chart_config_delegate_balances,
+            );
+
+            gen_report(
+              addr.value,
+              edge_of_baking_over_staking,
+              limit_of_staking_over_baking,
+            );
+          } else {
+            addr.setCustomValidity("Please enter a valid delegate address.");
+            addr.reportValidity();
+          }
+        });
+      });
     </script>
   </body>
 </html>
