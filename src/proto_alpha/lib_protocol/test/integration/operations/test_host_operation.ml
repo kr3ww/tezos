@@ -85,6 +85,15 @@ let validate_single_operation c op =
   in
   Incremental.validate_operation inc op
 
+let validate_operations c ops =
+  let open Lwt_result_syntax in
+  let* inc =
+    match c with
+    | Context.B b -> Incremental.begin_construction b
+    | I i -> return i
+  in
+  List.fold_left_es Incremental.validate_operation inc ops
+
 let pp_operation fmt (op : packed_operation) =
   Format.fprintf
     fmt
@@ -1046,6 +1055,58 @@ let test_sponsor_cannot_pay_fees_for_guest_op () =
       | Contract_storage.Balance_too_low _ -> true
       | _ -> false)
 
+(** 1M restriction *)
+
+(** Sponsored and standalone operations from the same sponsor in a block
+
+    Expects: [Manager_restriction].
+ *)
+let test_few_operations_from_sponsor () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest, another_contract) = context_init_3 () in
+  let* b, fact = originate_contract ~b host in
+  let* host_op = Op.transaction (B b) host fact Tez.zero in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let* op2 =
+    Op.transaction (B b) another_contract host (Tez_helpers.of_int 100)
+  in
+  let*! r = validate_operations (B b) [host_op; op2; batch] in
+  let host_pkh = Account.pkh_of_contract_exn host in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Manager_restriction {source; _}
+          when Signature.Public_key_hash.(source = host_pkh) ->
+            true
+        | _ -> false)
+  in
+  let*! r = validate_operations (B b) [batch; op2; host_op] in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Manager_restriction {source; _}
+        when Signature.Public_key_hash.(source = host_pkh) ->
+          true
+      | _ -> false)
+
+(** Two sponsored operations from the same sponsor in a block
+
+    Expects: [Manager_restriction].
+ *)
+let test_few_host_operations_from_sponsor () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest1, guest2) = context_init_3 () in
+  let* b, fact = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) guest1 fact Tez.zero in
+  let* batch1 = Op.host (B b) ~host ~guest:guest1 ~ops:[op1] in
+  let* op2 = Op.transaction (B b) guest2 fact Tez.zero in
+  let* batch2 = Op.host (B b) ~host ~guest:guest2 ~ops:[op2] in
+  let*! r = validate_operations (B b) [batch1; batch2] in
+  let host_pkh = Account.pkh_of_contract_exn host in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Manager_restriction {source; _}
+        when Signature.Public_key_hash.(source = host_pkh) ->
+          true
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -1101,6 +1162,10 @@ let tests =
         test_sponsor_cannot_pay_fees_for_own_op );
       ( "Validation KO: sponsor cannot pay fees for its guest operation",
         test_sponsor_cannot_pay_fees_for_guest_op );
+      ( "Validation KO: few operations from the sponsor (1M)",
+        test_few_operations_from_sponsor );
+      ( "Validation KO: few host operations from the sponsor (1M)",
+        test_few_host_operations_from_sponsor );
     ]
 
 let () =
