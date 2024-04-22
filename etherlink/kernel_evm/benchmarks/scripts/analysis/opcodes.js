@@ -284,7 +284,7 @@ const ${default_constant_name}: u64 = ${default_value};
 }
 
 function constant_name(opcode) {
-    return "MODEL_" + String.prototype.toUpperCase.call(opcode);
+    return "model_" + opcode;
 }
 
 /// Translates to `const MODEL_<OPCODE>: u64 = median + deviation
@@ -295,21 +295,44 @@ function create_constant(opcode, average, deviation) {
     return comment + "\n" + constant + "\n"
 }
 
+function create_linear_model(opcode, model, delta) {
+    if (!!model) {
+        let fn =
+            `// Linear regression model with delta\n\
+#[inline]\n\
+fn ${constant_name(opcode)}(gas: u64) -> u64 {\n\
+        let coef = ${!!model.weights[0][0] ? model.weights[0][0].toFixed() : 0};\n\
+        let intercept = ${!!model.weights[1][0] ? model.weights[1][0].toFixed() : 0};\n\
+        let delta = ${(delta * 1.5).toFixed()};
+coef * gas + intercept + delta\n\
+}\n\n`
+        return fn
+    } else {
+        return `// No linear regression for ${constant_name(opcode)}`
+    }
+}
+
+function create_upperbound_model(opcode, max_ticks, ticks_standard_deviation) {
+    let fn =
+        `// Upperbound model, gas is ignored but kept to ease the automatic update from the script\n\
+#[inline]
+fn ${constant_name(opcode)}(_gas: u64) -> u64 {\n\
+let upperbound = ${max_ticks.ticks};\n\
+let delta = ${(ticks_standard_deviation * 2).toFixed()};\n\
+    upperbound + delta
+}\n\n`
+    return fn
+}
+
 function create_constant_without_data(opcode) {
     let comment = "// No data";
     let constant = `const ${constant_name(opcode)}: u64 = ${default_constant_name};`;
     return comment + "\n" + constant + "\n"
-
 }
 
 /// Translates to `Opcode::<Opcode> => <OPCODE_CONSTANT> * gas`
 function match_branch(opcode, no_gas) {
-    let branch = opcode + " => " + constant_name(opcode);
-    if (no_gas) {
-        return branch + ", // constant, no gas accounted";
-    } else {
-        return branch + " * gas,";
-    }
+    return `${opcode} => ${constant_name(opcode)}(gas)`
 }
 
 /// Generate the big pattern matching.
@@ -339,9 +362,11 @@ function create_model_template(results, opcodes_complete_list, file) {
             constants.push(create_constant_without_data(opcode));
             branches.push(match_branch(opcode, check_no_gas_expected(opcode)));
         } else {
-            let { median, standard_deviation, no_gas_expected } = results[opcode].analysis;
+            let { lr, no_gas_expected, delta, max_ticks, ticks_standard_deviation, is_constant_in_gas } = results[opcode].analysis;
 
-            constants.push(create_constant(opcode, median, standard_deviation));
+            // If gas in constant, the linear model doesn't make sense
+            if (!is_constant_in_gas) { constants.push(create_linear_model(opcode, lr, delta)) }
+            constants.push(create_upperbound_model(opcode, max_ticks, ticks_standard_deviation));
             branches.push(match_branch(opcode, no_gas_expected));
         }
     };
