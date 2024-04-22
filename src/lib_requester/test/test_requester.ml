@@ -91,7 +91,7 @@ let tags = "start" :: common_tags
 let test_full_requester () =
   Test.register ~__FILE__ ~title:"test create: simple" ~tags @@ fun () ->
   let (_ : Test_Requester.t) = init_full_requester () in
-  Lwt.return_unit
+  unit
 
 (** Creates a requester with [Disk_table] (of size 16) as the store.
     Injects the key-value ("foo", 1), the operation result is
@@ -99,13 +99,12 @@ let test_full_requester () =
     table or disk.
 *)
 let test_full_requester_create () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test create: test known" ~tags @@ fun () ->
   let requester = init_full_requester () in
   let* _ = Test_Requester.inject requester "foo" 1 in
   let* r = Test_Requester.known requester "foo" in
   Check.((r = true) bool ~__LOC__ ~error_msg:"injected value is known") ;
-  return_unit
+  unit
 
 (** Creates a full requester with a Lwt_watcher [global_input]. Fetches
     the value for keys "foo" and "bar" whenever they are
@@ -114,7 +113,6 @@ let test_full_requester_create () =
     notified values.
 *)
 let test_full_requester_create_with_global_input () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test create: with global_input" ~tags
   @@ fun () ->
   let (global_input : (Parameters.key * Parameters.value) Lwt_watcher.input) =
@@ -138,7 +136,7 @@ let test_full_requester_create_with_global_input () =
       ~__LOC__
       ~error_msg:"obtained stream") ;
   Lwt_watcher.shutdown stopper ;
-  return_unit
+  unit
 
 let tags = common_tags
 
@@ -149,7 +147,6 @@ let tags = common_tags
     this key is now known and can be read by both functions.
 *)
 let test_read_known_read_opt () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test read: (and variations)" ~tags
   @@ fun () ->
   let requester = init_full_requester () in
@@ -174,7 +171,7 @@ let test_read_known_read_opt () =
       (option value_typ)
       ~__LOC__
       ~error_msg:"read_opt baz is (Some 1)") ;
-  return_unit
+  unit
 
 (** Creates a requester. At first, no key "boo" is known to the
     requester. It adds the key-value ("boo", 15) to the disk table and
@@ -182,7 +179,6 @@ let test_read_known_read_opt () =
     now knows this key.
 *)
 let test_full_requester_disk_found_value () =
-  let open Lwt_syntax in
   Test.register
     ~__FILE__
     ~title:"test known: found values in disk are cached"
@@ -198,14 +194,13 @@ let test_full_requester_disk_found_value () =
   (* now, fetching the value from disk requesters it in memory *)
   let* b = Test_Requester.known requester "boo" in
   if not b then Test.fail "requester now knows value" ;
-  return_unit
+  unit
 
 (** Creates a requester. Perform key fetching with timeout of [0] at
     first, then with [0.1] picoseconds. Both tests are supposed to
     timeout (as the requester is empty).
 *)
 let test_full_requester_fetch_timeout () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test fetch: full requester timeout" ~tags
   @@ fun () ->
   let requester = init_full_requester () in
@@ -216,7 +211,7 @@ let test_full_requester_fetch_timeout () =
         value_tzresult_typ
         ~__LOC__
         ~error_msg:"should timeout") ;
-    return_unit
+    unit
   in
   let* () = do_timeout (Ptime.Span.of_int_s 0) "foo" in
   do_timeout
@@ -229,7 +224,6 @@ let test_full_requester_fetch_timeout () =
     is 5, and that "baz" is part of them.
 *)
 let test_full_fetch_issues_request () =
-  let open Lwt_syntax in
   Test.register
     ~__FILE__
     ~title:"test fetch: full requester issues request"
@@ -273,7 +267,7 @@ let test_full_fetch_issues_request () =
       ~__LOC__
       ~error_msg:"should have sent a request") ;
   Lwt.cancel f1 ;
-  return_unit
+  unit
 
 (** Creates a requester. Clears registered requests, then asserts that
     [!Test_request.registered_requests] is empty. Add 4 peers to active.
@@ -282,7 +276,6 @@ let test_full_fetch_issues_request () =
     has not been requested.
 *)
 let test_full_fetch_request_unrequested_peers_first () =
-  let open Lwt_syntax in
   Test.register
     ~__FILE__
     ~title:"test inject: request unrequested peers first"
@@ -402,13 +395,12 @@ let test_full_fetch_request_unrequested_peers_first () =
          peer") ;
   (* Clean up. *)
   Test_request.reinitialize () ;
-  return_unit
+  unit
 
 (** Creates a requester. Injects ("foo", 1), key "foo" is known.
     Removes this data from the memory table. This key is now unknown.
 *)
 let test_clear_or_cancel_removes () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test clear_or_cancel: removes" ~tags
   @@ fun () ->
   let requester = init_full_requester () in
@@ -420,7 +412,7 @@ let test_clear_or_cancel_removes () =
   Test_Requester.clear_or_cancel requester "foo" ;
   let* r = Test_Requester.known requester "foo" in
   if r then Test.fail "injected value is cleared" ;
-  return_unit
+  unit
 
 (** Creates a requester. Key "foo" is unknown yet. It is fetched,
     thereby pending. It is cancelled, thereby no longer pending. As of
@@ -428,7 +420,6 @@ let test_clear_or_cancel_removes () =
     indicates that is has been cancelled.
 *)
 let test_clear_or_cancel_cancels () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test clear_or_cancel: cancels" ~tags
   @@ fun () ->
   let requester = init_full_requester () in
@@ -449,7 +440,7 @@ let test_clear_or_cancel_cancels () =
       value_tzresult_typ
       ~__LOC__
       ~error_msg:"fetch returns cancellation") ;
-  return_unit
+  unit
 
 (** Creates a requester. Key "foo" is unknown yet. It is fetched two times,
     thereby pending. It is cancelled one time, thereby still pending. After
@@ -458,7 +449,6 @@ let test_clear_or_cancel_cancels () =
     cancelled.
 *)
 let test_clear_or_cancel_decrements () =
-  let open Lwt_syntax in
   Test.register
     ~__FILE__
     ~title:"test clear_or_cancel: decrements pending"
@@ -488,7 +478,7 @@ let test_clear_or_cancel_decrements () =
       value_tzresult_typ
       ~__LOC__
       ~error_msg:"fetch returns cancellation") ;
-  return_unit
+  unit
 
 (** Test pending *)
 let tags = "pending" :: common_tags
@@ -508,11 +498,10 @@ let test_pending_cancelled () =
   Test_Requester.clear_or_cancel requester "foo" ;
   if Test_Requester.pending requester "foo" then
     Test.fail "value is no longer pending after cancellation" ;
-  Lwt.return_unit
+  unit
 
 (** Checks that values are not pending after notification *)
 let test_pending_notified () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test watch: simple" ~tags @@ fun () ->
   let requester = init_full_requester () in
   if Test_Requester.pending requester "foo" then
@@ -523,11 +512,10 @@ let test_pending_notified () =
   let* () = Test_Requester.notify requester P2p_peer.Id.zero "foo" 1 in
   if Test_Requester.pending requester "foo" then
     Test.fail "value is no longer pending after notification" ;
-  return_unit
+  unit
 
 (** Check that values are not pending after timeout *)
 let test_pending_timeout () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test pending notified" ~tags @@ fun () ->
   let requester = init_full_requester () in
   if Test_Requester.pending requester "foo" then
@@ -548,7 +536,7 @@ let test_pending_timeout () =
   assert (res = Error [Test_Requester.Timeout "foo"]) ;
   if Test_Requester.pending requester "foo" then
     Test.fail "value is no longer pending after timeout" ;
-  return_unit
+  unit
 
 (** Test watch *)
 let tags = "watch" :: common_tags
@@ -558,7 +546,6 @@ let tags = "watch" :: common_tags
    that both are watched.
 *)
 let test_full_requester_test_simple_watch () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test pending timeout" ~tags @@ fun () ->
   let requester = init_full_requester () in
   let stream, stopper = Test_Requester.watch requester in
@@ -578,13 +565,12 @@ let test_full_requester_test_simple_watch () =
       ~__LOC__
       ~error_msg:"obtained stream") ;
   Lwt_watcher.shutdown stopper ;
-  return_unit
+  unit
 
 (** Add a watcher, notify a value that is not requested. The
     stream that is watched will remain empty in the end.
 *)
 let test_full_requester_test_notify_non_fetched_watch () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test watch: non fetched" ~tags @@ fun () ->
   let requester = init_full_requester () in
   let stream, stopper = Test_Requester.watch requester in
@@ -594,13 +580,12 @@ let test_full_requester_test_notify_non_fetched_watch () =
   Lwt_watcher.shutdown stopper ;
   let* b = Lwt_stream.is_empty stream in
   if not b then Test.fail "obtained stream should be empty" ;
-  return_unit
+  unit
 
 (** Add two watchers, verify that both receive notified values.
     Stop one watcher, verify that the remaining receives notified values.
 *)
 let test_full_requester_test_double_watcher () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test watch: double watchers" ~tags
   @@ fun () ->
   let requester = init_full_requester () in
@@ -644,7 +629,7 @@ let test_full_requester_test_double_watcher () =
       ~__LOC__
       ~error_msg:"obtained second value in stream2 ") ;
   Lwt_watcher.shutdown stopper2 ;
-  return_unit
+  unit
 
 (** Test inject *)
 
@@ -654,7 +639,6 @@ let tags = "inject" :: common_tags
     returned.
 *)
 let test_full_requester_test_inject_memory () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test inject: already in memory" ~tags
   @@ fun () ->
   let req = init_full_requester () in
@@ -664,22 +648,20 @@ let test_full_requester_test_inject_memory () =
   if b then Test.fail "Inject is false second time" ;
   let* b = Test_Requester.inject req "foo" 2 in
   if b then Test.fail "Inject is false third time with new value" ;
-  return_unit
+  unit
 
 (** Injects a value present on disk: false should be returned. *)
 let test_full_requester_test_inject_disk () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test inject: already in disk" ~tags
   @@ fun () ->
   let req, store = init_full_requester_disk () in
   Test_disk_table_hash.add store "foo" 1 ;
   let* b = Test_Requester.inject req "foo" 1 in
   if b then Test.fail "Inject is false when present on disk" ;
-  return_unit
+  unit
 
 (** Injects a value already requested: false should be returned. *)
 let test_full_requester_test_inject_requested () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test inject: already in requested" ~tags
   @@ fun () ->
   let req = init_full_requester () in
@@ -688,17 +670,16 @@ let test_full_requester_test_inject_requested () =
   let* b = Test_Requester.inject req "foo" 1 in
   if b then Test.fail "Inject is false when already requested" ;
   Test_Requester.clear_or_cancel req "foo" ;
-  return_unit
+  unit
 
 (** Injects a value not yet requested: true is returned *)
 let test_full_requester_test_inject () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test inject: otherwise" ~tags @@ fun () ->
   let req = init_full_requester () in
   let* b = Test_Requester.inject req "foo" 1 in
   if not b then
     Test.fail "Inject is true as value not in disk/mem/already requested" ;
-  return_unit
+  unit
 
 (** Test notify *)
 let tags = "notify" :: common_tags
@@ -707,7 +688,6 @@ let tags = "notify" :: common_tags
     be updated and the promises not resolved.
 *)
 let test_full_requester_test_notify_invalid () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test notify: invalid" ~tags @@ fun () ->
   let req = init_full_requester () in
   let* b = Test_Requester.known req "foo" in
@@ -719,13 +699,12 @@ let test_full_requester_test_notify_invalid () =
   let* b = Test_Requester.known req "foo" in
   if b then Test.fail "fetched value is still not known" ;
   if not (is_pending f1) then Test.fail "promise is still pending" ;
-  return_unit
+  unit
 
 (** Notifies a value with a valid value. The memory table should be
     updated, the promise resolved.
 *)
 let test_full_requester_test_notify_valid () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test notify: valid" ~tags @@ fun () ->
   let req = init_full_requester () in
   (* Fetch valid value  *)
@@ -736,20 +715,19 @@ let test_full_requester_test_notify_valid () =
   if not b then Test.fail "fetched value is now known" ;
   let* () = Lwt.pause () (* Ensure that [f1] is scheduled *) in
   if not (is_resolved f1) then Test.fail "promise is resolved" ;
-  return_unit
+  unit
 
 (** Notifies a value that has not been fetched. The notification is
     simply ignored, and value remains unknown.
 *)
 let test_full_requester_test_notify_unfetched () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test notify: unfetched" ~tags @@ fun () ->
   let req = init_full_requester () in
   (* Notify value that has not been fetched *)
   let* () = Test_Requester.notify req P2p_peer.Id.zero "foo" 1 in
   let* b = Test_Requester.known req "foo" in
   if b then Test.fail "fetched value is not known" ;
-  return_unit
+  unit
 
 (** Notifies a value that is already on disk. The notification should
     be ignored (not sure how to test this, but this code runs through
@@ -770,7 +748,6 @@ let test_full_requester_test_notify_disk_duplicate () =
     that code path).
 *)
 let test_full_requester_test_notify_memory_duplicate () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test notify: memory duplicate" ~tags
   @@ fun () ->
   let req = init_full_requester () in
@@ -788,7 +765,6 @@ let tags = common_tags
     be ignored.
 *)
 let test_full_requester_test_pending_requests () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test pending_requests" ~tags @@ fun () ->
   let req = init_full_requester () in
   let check_pending_count error_msg count =
@@ -796,10 +772,10 @@ let test_full_requester_test_pending_requests () =
       (Test_Requester.pending_requests req = count) int ~__LOC__ ~error_msg)
   in
   let with_request key k =
-    join
+    Lwt.join
       [
         (let* _ = Test_Requester.fetch req key precheck_pass in
-         return_unit);
+         unit);
         (* Ensure that the request is registered before [k] is
            scheduled and that enough time is given to the
            throttler. *)
@@ -812,7 +788,7 @@ let test_full_requester_test_pending_requests () =
   let with_unmet_request key k =
     Lwt.choose
       [
-        (let+ _ = Test_Requester.fetch req key precheck_pass in
+        (let* _ = Test_Requester.fetch req key precheck_pass in
          Test.fail "Request should not have been satisfied");
         (let* () = Lwt_unix.sleep 0.1 in
          k ());
@@ -832,13 +808,12 @@ let test_full_requester_test_pending_requests () =
                 Lwt_unix.sleep 0.1)))
   in
   check_pending_count "back to 1 pending requests" 1 ;
-  return_unit
+  unit
 
 (** Test memory_table_length *)
 
 (** Injects some values and checks the length of the memory table. *)
 let test_full_requester_test_memory_table_length () =
-  let open Lwt_syntax in
   Test.register ~__FILE__ ~title:"test memory_table_length" ~tags @@ fun () ->
   let req = init_full_requester () in
   Check.(
@@ -870,7 +845,7 @@ let test_full_requester_test_memory_table_length () =
       int
       ~__LOC__
       ~error_msg:"now 3 cached values") ;
-  return_unit
+  unit
 
 (** Test shutdown *)
 
