@@ -60,10 +60,20 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
       ~job_docker_arm64
   in
   let job_static_arm64_release =
-    job_build_static_binaries ~__POS__ ~arch:Arm64 ~release:true ()
+    job_build_static_binaries
+      ~__POS__
+      ~product:Octez
+      ~arch:Arm64
+      ~release:true
+      ()
   in
   let job_static_x86_64_release =
-    job_build_static_binaries ~__POS__ ~arch:Amd64 ~release:true ()
+    job_build_static_binaries
+      ~__POS__
+      ~product:Octez
+      ~arch:Amd64
+      ~release:true
+      ()
   in
   let job_gitlab_release ~dependencies : Tezos_ci.tezos_job =
     job
@@ -88,8 +98,8 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
       ~name:"gitlab:publish"
       ["${CI_PROJECT_DIR}/scripts/ci/create_gitlab_package.sh"]
   in
-  let job_build_dpkg_amd64 = job_build_dpkg_amd64 () in
-  let job_build_rpm_amd64 = job_build_rpm_amd64 () in
+  let job_build_dpkg_amd64 = job_build_dpkg_amd64 Octez in
+  let job_build_rpm_amd64 = job_build_rpm_amd64 Octez in
   let job_gitlab_release_or_publish =
     let dependencies =
       Dependent
@@ -128,28 +138,66 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
   | false, Release_tag -> [job_opam_release]
   | _ -> []
 
-(** Create an etherlink release tag pipeline of type {!release_tag_pipeline_type}. *)
+(** Create an etherlink release tag pipeline. *)
 let etherlink_jobs () =
-  let job_produce_docker_artifacts : Tezos_ci.tezos_job =
+  let job_static_arm64_release =
+    job_build_static_binaries
+      ~__POS__
+      ~product:Etherlink
+      ~arch:Arm64
+      ~release:true
+      ()
+  in
+  let job_static_x86_64_release =
+    job_build_static_binaries
+      ~__POS__
+      ~product:Etherlink
+      ~arch:Amd64
+      ~release:true
+      ()
+  in
+  let job_build_dpkg_amd64 = job_build_dpkg_amd64 Etherlink in
+  let job_build_rpm_amd64 = job_build_rpm_amd64 Etherlink in
+  let job_build_docker_kernel : Tezos_ci.tezos_job =
     job_docker_authenticated
       ~__POS__
       ~stage:Stages.prepare_release
-      ~name:"docker:prepare-etherlink-release"
+      ~name:"eth.build:docker:kernel"
       ~artifacts:
         (Gitlab_ci.Util.artifacts
            ~expire_in:(Duration (Hours 1))
            ["kernels.tar.gz"])
       ["./scripts/ci/docker_prepare_etherlink_release.sh"]
   in
+  let dependencies =
+    Dependent
+      [
+        Artifacts job_static_x86_64_release;
+        Artifacts job_static_arm64_release;
+        Artifacts job_build_dpkg_amd64;
+        Artifacts job_build_rpm_amd64;
+        Artifacts job_build_docker_kernel;
+      ]
+  in
   let job_gitlab_release : Tezos_ci.tezos_job =
     job
       ~__POS__
       ~image:Images.ci_release
-      ~stage:Stages.publish_package_gitlab
+      ~stage:Stages.publish_release_gitlab
       ~interruptible:false
-      ~dependencies:(Dependent [Job job_produce_docker_artifacts])
+      ~dependencies
       ~artifacts:(Gitlab_ci.Util.artifacts ~expire_in:Never ["kernels.tar.gz"])
       ~name:"gitlab:etherlink-release"
-      ["./scripts/ci/create_gitlab_etherlink_release.sh"]
+      [
+        "./scripts/ci/create_gitlab_etherlink_package.sh";
+        "./scripts/ci/create_gitlab_etherlink_release.sh";
+      ]
   in
-  [job_produce_docker_artifacts; job_gitlab_release]
+  [
+    job_static_x86_64_release;
+    job_static_arm64_release;
+    job_build_dpkg_amd64;
+    job_build_rpm_amd64;
+    job_build_docker_kernel;
+    job_gitlab_release;
+  ]

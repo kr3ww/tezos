@@ -57,10 +57,20 @@ let jobs =
       ~job_docker_arm64:job_docker_arm64_experimental
   in
   let job_static_arm64 =
-    job_build_static_binaries ~__POS__ ~arch:Arm64 ~rules:rules_always ()
+    job_build_static_binaries
+      ~__POS__
+      ~product:Octez
+      ~arch:Arm64
+      ~rules:rules_always
+      ()
   in
   let job_static_x86_64 =
-    job_build_static_binaries ~__POS__ ~arch:Amd64 ~rules:rules_always ()
+    job_build_static_binaries
+      ~__POS__
+      ~product:Octez
+      ~arch:Amd64
+      ~rules:rules_always
+      ()
   in
   let job_unified_coverage_default : tezos_job =
     job
