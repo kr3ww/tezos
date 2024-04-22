@@ -159,6 +159,12 @@
           </div>
         </div>
       </section>
+      <canvas id="globalChart" class="w-full min-w-full min-w-screen"></canvas>
+      <hr class="h-px my-8" />
+      <canvas
+        id="issuanceChart"
+        class="w-full min-w-full min-w-screen"
+      ></canvas>
     </div>
     <footer class="rounded-lg shadow m-4">
       <hr class="my-6 border-gray-200 sm:mx-auto lg:my-8" />
@@ -166,5 +172,456 @@
         >© Copyright 2024, Nomadic Labs</span
       >
     </footer>
+
+    <script type="module">
+      import { Simulator, Delegate } from "./app.js";
+
+      const oxford = {
+        attestation_rewards: 10_240,
+        base_total_issued_per_minute: 85_007_812,
+        blocks_per_cycle: 16384,
+        blocks_per_commitment: 128,
+        bonus_baking_rewards: 5_120,
+        consensus_committee_size: 7000,
+        consensus_rights_delay: 2,
+        consensus_threshold: 4667,
+        fixed_baking_rewards: 5_120,
+        max_bonus: 0.05,
+        minimal_block_delay: 15,
+        nonce_revelation_tip: 1,
+        vdf_tip: 1,
+        max_limit_of_staking_over_baking: 5,
+      };
+
+      const paris = {
+        attestation_rewards: 10_240,
+        base_total_issued_per_minute: 80_007_812,
+        blocks_per_cycle: 24576,
+        blocks_per_commitment: 192,
+        bonus_baking_rewards: 5_120,
+        consensus_committee_size: 7000,
+        consensus_rights_delay: 2,
+        consensus_threshold: 4667,
+        fixed_baking_rewards: 5_120,
+        max_bonus: 0.05,
+        minimal_block_delay: 10,
+        nonce_revelation_tip: 1,
+        vdf_tip: 1,
+        max_limit_of_staking_over_baking: 5,
+      };
+
+      const config = {
+        proto: paris,
+        chain: {
+          ai_activation_cycle: 30,
+        },
+      };
+
+      // Creation of the simulator using the above configuration.
+      const simulator = new Simulator(config);
+
+      // curl https://rpc.tzkt.io/mainnet/chains/main/blocks/5332882/context/total_supply
+      const total_supply_718 = 998_399_388_471_485;
+
+      // curl https://rpc.tzkt.io/mainnet/chains/main/blocks/5332882/context/total_frozen_stake
+      const total_frozen_stake_718 = 67_433_481_838_998;
+      // curl https://rpc.tzkt.io/mainnet/chains/main/blocks/5349376/context/total_frozen_stake
+      const total_frozen_stake_719 = 67_477_602_776_864;
+      // curl https://rpc.tzkt.io/mainnet/chains/main/blocks/5365760/context/total_frozen_stake
+      const total_frozen_stake_720 = 67_506_866_797_463;
+      // curl https://rpc.tzkt.io/mainnet/chains/main/blocks/5382144/context/total_frozen_stake
+      const total_frozen_stake_721 = 67_533_201_473_135;
+
+      // Stake for cycle 718 at https://tzstats.com/cycle/724
+      const total_delegated_718 = 668_933_548_000_000 - total_frozen_stake_718;
+
+      simulator.set_total_supply(0, total_supply_718);
+      simulator.set_total_delegated(0, total_delegated_718);
+      simulator.set_total_staked(0, total_frozen_stake_718);
+      simulator.set_total_staked(1, total_frozen_stake_719);
+      simulator.set_total_staked(2, total_frozen_stake_720);
+      simulator.set_total_staked(3, total_frozen_stake_721);
+
+      const gen_idx = (start, end) => {
+        let arr = [];
+        for (let i = start; i <= end; i++) {
+          arr.push(i);
+        }
+        return arr;
+      };
+
+      // Start cycle and max cycle
+      const start_cycle = 0;
+      const max_cycle = 120;
+
+      // Array whose values correspond to the cycles, starting from 0 to max_cycle.
+      const idx = gen_idx(start_cycle, max_cycle);
+
+      // Array used to mask values before the AI activation cycle.
+      const idx_mask = Array(config.chain.ai_activation_cycle).fill(null);
+
+      // Array whose values are the cycles starting from the AI activation cycle to max_cycle.
+      const idx_ai = gen_idx(config.chain.ai_activation_cycle, max_cycle);
+
+      // Helpers
+      const mutez_to_tez = (x) => Math.round(x / 1_000_000);
+
+      const global_chart_config = {
+        type: "line",
+        data: {
+          labels: idx,
+          datasets: [
+            {
+              label: "Total supply",
+              yAxisID: "y1",
+              borderColor: "rgb(175, 0, 0)",
+              data: idx.map((i) => mutez_to_tez(simulator.total_supply(i))),
+              order: 2,
+              borderWidth: 2,
+              pointStyle: false,
+              pointRadius: 10,
+            },
+            {
+              label: "Total delegated",
+              yAxisID: "y1",
+              borderColor: "rgb(0, 0,175)",
+              data: idx.map((i) =>
+                mutez_to_tez(simulator.total_delegated_balance(i)),
+              ),
+              order: 2,
+              pointRadius: 10,
+              pointStyle: false,
+              borderWidth: 2,
+            },
+            {
+              label: "Total staked",
+              yAxisID: "y1",
+              borderColor: "rgb(0, 0, 0)",
+              data: idx.map((i) =>
+                mutez_to_tez(simulator.total_staked_balance(i)),
+              ),
+              order: 2,
+              pointRadius: 10,
+              pointStyle: false,
+              borderWidth: 2,
+            },
+            {
+              label: "Staked ratio for next cycle",
+              yAxisID: "y2",
+              borderColor: "rgb(100, 100, 0)",
+              data: idx.map(
+                (i) =>
+                  simulator.staked_ratio_for_next_cycle(i).toDecimal(4) * 100,
+              ),
+              order: 2,
+              pointRadius: 2,
+              borderWidth: 2,
+            },
+            {
+              label: "Upper ratio target",
+              yAxisID: "y2",
+              data: idx_mask.concat(idx_ai.map((_) => 52)),
+              borderColor: "rgb(0, 150, 0)",
+              order: 2,
+              dragData: false,
+              pointRadius: 10,
+              pointStyle: false,
+              borderWidth: 2,
+              fill: {
+                target: { value: 48 },
+                above: "rgb(0, 100, 0, 0.3)",
+              },
+            },
+            {
+              label: "Lower ratio target",
+              yAxisID: "y2",
+              dragData: false,
+              data: idx_mask.concat(idx_ai.map((_) => 48)),
+              borderColor: "rgb(0, 150, 0)",
+              order: 2,
+              pointRadius: 10,
+              pointStyle: false,
+              borderWidth: 2,
+            },
+          ],
+        },
+        options: {
+          scales: {
+            y1: {
+              display: true,
+              dragData: false,
+              min: 0,
+            },
+            y2: {
+              display: true,
+              dragData: true,
+              min: 0,
+              max: 100,
+              position: "right",
+              ticks: {
+                stepSize: 20,
+                callback: function (value, index, values) {
+                  return value + " %";
+                },
+              },
+            },
+            x: {
+              display: true,
+              min: 0,
+              max: 100,
+              position: "right",
+              ticks: {
+                stepSize: 20,
+                callback: function (value, index, values) {
+                  return value + 718;
+                },
+              },
+            },
+          },
+          plugins: {
+            annotation: {
+              annotations: {
+                line_ai_launch: {
+                  type: "line",
+                  xMin: simulator.initial_period_start_cycle,
+                  xMax: simulator.initial_period_start_cycle,
+                  borderColor: "rgb(0, 0, 0)",
+                  borderWidth: 1,
+                  order: 0,
+                },
+              },
+            },
+            tooltip: {
+              callbacks: {
+                title: function (context) {
+                  return 718 + Number(context[0].label);
+                },
+              },
+            },
+            dragData: {
+              round: 5,
+              showTooltip: true,
+              onDrag: function (e, datasetIndex, index, value) {},
+              onDragEnd: function (e, datasetIndex, index, value) {
+                simulator.set_staked_ratio_at(index, value / 100);
+
+                window.chart_global.data.datasets[0].data = idx.map((i) =>
+                  mutez_to_tez(simulator.total_supply(i)),
+                );
+
+                window.chart_global.data.datasets[1].data = idx.map((i) =>
+                  mutez_to_tez(simulator.total_delegated_balance(i)),
+                );
+
+                window.chart_global.data.datasets[2].data = idx.map((i) =>
+                  mutez_to_tez(simulator.total_staked_balance(i)),
+                );
+
+                window.chart_global.data.datasets[3].data = idx.map(
+                  (i) =>
+                    simulator.staked_ratio_for_next_cycle(i).toDecimal(4) * 100,
+                );
+
+                window.chart_issuance.data.datasets[2].data = idx_mask.concat(
+                  idx_ai.map(
+                    (i) =>
+                      simulator
+                        .issuance_rate_for_next_cycle(i - 1)
+                        .toDecimal(4) * 100,
+                  ),
+                );
+
+                window.chart_issuance.data.datasets[3].data = idx_mask.concat(
+                  idx_ai.map(
+                    (i) =>
+                      simulator.static_rate_for_next_cycle(i - 1).toDecimal(4) *
+                      100,
+                  ),
+                );
+
+                window.chart_issuance.data.datasets[4].data = idx_mask.concat(
+                  idx_ai.map(
+                    (i) =>
+                      simulator
+                        .dynamic_rate_for_next_cycle(i - 1)
+                        .toDecimal(4) * 100,
+                  ),
+                );
+
+                if (window.delegate) {
+                  compute_delegate_data();
+                }
+                window.chart_global.update();
+                window.chart_issuance.update();
+              },
+            },
+          },
+        },
+      };
+
+      const issuance_config = {
+        type: "line",
+        data: {
+          labels: idx,
+          datasets: [
+            {
+              label: "Min issuance rate",
+              data: idx_mask.concat(
+                idx_ai.map(
+                  (i) => simulator.minimum_ratio(i).toDecimal(4) * 100,
+                ),
+              ),
+              borderColor: "rgb(0, 0, 255)",
+              pointRadius: 10,
+              pointStyle: false,
+              borderWidth: 2,
+              order: 2,
+              fill: {
+                target: "origin",
+                above: "rgb(5, 5, 5, 0.6)",
+              },
+            },
+            {
+              label: "Max issuance rate",
+              data: idx_mask.concat(
+                idx_ai.map(
+                  (i) => simulator.maximum_ratio(i).toDecimal(4) * 100,
+                ),
+              ),
+              borderColor: "rgb(150, 0, 0)",
+              pointRadius: 10,
+              pointStyle: false,
+              borderWidth: 2,
+              order: 2,
+              fill: {
+                target: { value: 10 },
+                below: "rgb(5, 5, 5, 0.6)",
+              },
+            },
+            {
+              label: "Issuance rate",
+              data: idx_mask.concat(
+                idx_ai.map(
+                  (i) =>
+                    simulator.issuance_rate_for_next_cycle(i - 1).toDecimal(4) *
+                    100,
+                ),
+              ),
+              pointRadius: 10,
+              pointStyle: false,
+              borderWidth: 2,
+              borderColor: "rgb(146, 51, 255)",
+              order: 1,
+            },
+            {
+              label: "Static rate",
+              data: idx_mask.concat(
+                idx_ai.map(
+                  (i) =>
+                    simulator.static_rate_for_next_cycle(i - 1).toDecimal(4) *
+                    100,
+                ),
+              ),
+              pointRadius: 10,
+              pointStyle: false,
+              borderWidth: 2,
+              borderColor: "rgb(15, 120, 200)",
+              order: 1,
+            },
+            {
+              label: "Dynamic rate",
+              data: idx_mask.concat(
+                idx_ai.map(
+                  (i) =>
+                    simulator.dynamic_rate_for_next_cycle(i - 1).toDecimal(4) *
+                    100,
+                ),
+              ),
+              pointRadius: 10,
+              pointStyle: false,
+              borderWidth: 2,
+              borderColor: "rgb(200, 15, 200)",
+              order: 1,
+            },
+          ],
+        },
+        options: {
+          scales: {
+            y: {
+              type: "linear",
+              position: "left",
+              max: 10,
+              min: 0,
+              dragData: false,
+              ticks: {
+                stepSize: 0.5,
+                callback: function (value, index, values) {
+                  return value + " %";
+                },
+              },
+            },
+            x: {
+              display: true,
+              dragData: false,
+              min: 0,
+              max: 100,
+              position: "right",
+              ticks: {
+                stepSize: 20,
+                callback: function (value, index, values) {
+                  return value + 718;
+                },
+              },
+            },
+          },
+          responsive: true,
+          plugins: {
+            tooltip: {
+              callbacks: {
+                title: function (context) {
+                  return 718 + Number(context[0].label);
+                },
+              },
+            },
+            annotation: {
+              annotations: {
+                line_ai_launch: {
+                  type: "line",
+                  xMin: simulator.initial_period_start_cycle,
+                  xMax: simulator.initial_period_start_cycle,
+                  borderColor: "rgb(0, 0, 0)",
+                  borderWidth: 1,
+                },
+                line_transition_period_start_cycle: {
+                  type: "line",
+                  xMin: simulator.transition_period_start_cycle,
+                  xMax: simulator.transition_period_start_cycle,
+                  borderColor: "rgb(0, 0, 0)",
+                  borderWidth: 1,
+                },
+                line_final_period_start_cycle: {
+                  type: "line",
+                  xMin: simulator.final_period_start_cycle,
+                  xMax: simulator.final_period_start_cycle,
+                  borderColor: "rgb(0, 0, 0)",
+                  borderWidth: 1,
+                },
+              },
+            },
+          },
+        },
+      };
+
+      const ctx_global_chart = document
+        .getElementById("globalChart")
+        .getContext("2d");
+
+      const ctx_issuance_chart = document
+        .getElementById("issuanceChart")
+        .getContext("2d");
+
+      window.chart_global = new Chart(ctx_global_chart, global_chart_config);
+      window.chart_issuance = new Chart(ctx_issuance_chart, issuance_config);
+    </script>
   </body>
 </html>
