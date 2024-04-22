@@ -1063,6 +1063,74 @@ let test_guest_batch_injection () =
       | Operation.Invalid_signature -> true
       | _ -> false)
 
+(** Sponsor balance is too low *)
+
+(** Sponsor cannot pay fees for its own operation
+
+    Expects: [Contract_storage.Balance_too_low].
+ *)
+let test_sponsor_cannot_pay_fees_for_own_op () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* host_balance = Context.Contract.balance (B b) host in
+  let* host_op =
+    Op.transaction
+      ~fee:Tez_helpers.(host_balance +! one)
+      (B b)
+      host
+      fact
+      Tez.one
+  in
+  let* op1 =
+    Op.transaction ~fee:(Tez_helpers.of_int 10) (B b) guest fact Tez.zero
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let* operation =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [host_op; batch]
+  in
+  let*! r = validate_single_operation (B b) operation in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Contract_storage.Balance_too_low _ -> true
+      | _ -> false)
+
+(** Sponsor cannot pay fees for its guest operation
+
+    Expects: [Contract_storage.Balance_too_low].
+ *)
+let test_sponsor_cannot_pay_fees_for_guest_op () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* host_balance = Context.Contract.balance (B b) host in
+  let* host_op =
+    Op.transaction ~fee:(Tez_helpers.of_int 10) (B b) host fact Tez.one
+  in
+  let* op1 =
+    Op.transaction
+      ~fee:Tez_helpers.(host_balance +! one)
+      (B b)
+      guest
+      fact
+      Tez.zero
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let* operation =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [host_op; batch]
+  in
+  let*! r = validate_single_operation (B b) operation in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Contract_storage.Balance_too_low _ -> true
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -1118,6 +1186,10 @@ let tests =
       ( "Validation KO: invalid guest signature (prefix)",
         test_invalid_guest_signature_prefix );
       ("Validation KO: guest batch direct injection", test_guest_batch_injection);
+      ( "Validation KO: sponsor cannot pay fees for its own operation",
+        test_sponsor_cannot_pay_fees_for_own_op );
+      ( "Validation KO: sponsor cannot pay fees for its guest operation",
+        test_sponsor_cannot_pay_fees_for_guest_op );
     ]
 
 let () =
