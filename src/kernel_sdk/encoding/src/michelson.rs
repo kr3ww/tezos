@@ -158,7 +158,7 @@ pub struct MichelsonInt(pub Zarith);
 
 /// Michelson Nat encoding.
 #[derive(Debug, PartialEq, Eq)]
-pub struct MichelsonNat(Zarith);
+pub struct MichelsonNat(pub Zarith);
 impl MichelsonNat {
     /// Create a new nat, returns none if z is negative
     pub fn new(z: Zarith) -> Option<Self> {
