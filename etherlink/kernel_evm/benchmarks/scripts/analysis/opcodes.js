@@ -55,6 +55,17 @@ function make_lr(opcode, opcode_data) {
     return utils.make_lr(opcode_data, (data) => data.gas, (data) => data.ticks);
 }
 
+function delta_for_lr(lr, opcodes_data) {
+    let max_delta = 0;
+    for (let {ticks, gas} of opcodes_data) {
+        let ticks_with_model = lr?.predict([gas]);
+        let delta = ticks - ticks_with_model;
+        if (max_delta < delta) {
+            max_delta = delta
+        }
+    }
+    return max_delta;
+}
 
 /// compute_results takes a set of result for a given opcode and computes the
 /// meaningful data to analyze and produce the tick model.
@@ -116,7 +127,21 @@ function compute_results(opcode, opcode_data) {
     }, 0);
 
     let lr = make_lr(opcode, data_without_inconsistencies);
-    let average_with_model = lr?.predict([average_gas]);
+    let average_with_model = lr?.predict([average_gas])[0];
+    // console.log(average_with_model);
+    let max_ticks = apply_comparison((res1, res2) => res1.ticks > res2.ticks ? res1 : res2, data_without_inconsistencies);
+    let min_ticks = apply_comparison((res1, res2) => res1.ticks > res2.ticks ? res2 : res1, data_without_inconsistencies);
+    let delta = delta_for_lr(lr, data_without_inconsistencies);
+
+    let is_constant_in_gas =
+        data_without_inconsistencies.reduce(
+            ({initial_gas, is_constant}, { gas }) =>
+                !!initial_gas ?
+                    (gas == initial_gas ? { initial_gas, is_constant: is_constant } :
+                        { initial_gas, is_constant : false }) :
+                    {initial_gas : gas, is_constant : true},
+            { initial_gas: undefined, is_constant: true }
+        );
 
     return {
         analysis: {
@@ -135,7 +160,11 @@ function compute_results(opcode, opcode_data) {
             inconsistencies,
             opcode,
             lr,
-            average_with_model
+            average_with_model,
+            max_ticks,
+            min_ticks,
+            is_constant_in_gas: is_constant_in_gas.is_constant,
+            delta
         },
         data: data_without_inconsistencies
     };
@@ -190,6 +219,7 @@ function produce_opcodes_csv(result, file) {
         no_gas_expected: "no gas expected",
         lr: 'computed linear regression',
         average_with_model: 'predicted ticks with average gas from model',
+        delta: 'highest delta between model and data',
         cardinal: "cardinal",
         average: "average t/g",
         median: "median t/g",
@@ -201,16 +231,21 @@ function produce_opcodes_csv(result, file) {
         total_ticks: "total_ticks",
         average_ticks: "average_ticks",
         ticks_standard_deviation: "ticks_standard_deviation",
+        max_ticks: "maximum ticks consumed",
+        min_ticks: "minimum ticks consumed",
+        is_constant_in_gas: "gas consumed is constant",
         inconsistencies: "inconsistent gas accounting"
     };
     let rows = [];
     for (const line in result) {
         let no_gas_expected = result[line].analysis.no_gas_expected ? 'true' : '';
+        let is_constant_in_gas = result[line].analysis.is_constant_in_gas ? 'true' : 'false';
         let lr =  utils.print_lr(result[line].analysis.lr, "gas");
         rows.push({
             ...result[line].analysis,
             no_gas_expected,
             lr,
+            is_constant_in_gas,
         });
     };
     fs.writeFileSync(
