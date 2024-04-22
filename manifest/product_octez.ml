@@ -2190,14 +2190,14 @@ let octez_context_sigs =
     ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib |> open_]
     ~js_compatible:true
 
-let octez_context_brassaia_sigs =
-  octez_lib
-    "context-brassaia.sigs"
-    ~internal_name:"tezos_context_brassaia_sigs"
-    ~path:"src/lib_context_brassaia/sigs"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib |> open_]
-    ~js_compatible:true
-
+(* let octez_context_sigs =
+   octez_lib
+     "context-brassaia.sigs"
+     ~internal_name:"tezos_context_brassaia_sigs"
+     ~path:"src/lib_context_brassaia/sigs"
+     ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib |> open_]
+     ~js_compatible:true
+*)
 let tree_encoding =
   octez_lib
     "tree-encoding"
@@ -2454,7 +2454,7 @@ let octez_brassaia_merkle_proof_encoding =
       [
         octez_base |> open_ ~m:"TzPervasives";
         octez_stdlib |> open_;
-        octez_context_brassaia_sigs;
+        octez_context_sigs;
       ]
     ~js_compatible:true
 
@@ -2765,7 +2765,7 @@ let octez_context_brassaia_helpers =
         octez_base |> open_ ~m:"TzPervasives";
         octez_stdlib |> open_;
         octez_context_brassaia_encoding;
-        octez_context_brassaia_sigs;
+        octez_context_sigs;
         octez_brassaia_merkle_proof_encoding;
         brassaia;
         brassaia_pack;
@@ -2800,7 +2800,7 @@ let octez_context_brassaia_memory =
         octez_stdlib |> open_;
         brassaia_pack;
         brassaia_pack_mem;
-        octez_context_brassaia_sigs;
+        octez_context_sigs;
         octez_context_brassaia_encoding;
         octez_context_brassaia_helpers;
       ]
@@ -2891,7 +2891,7 @@ let octez_context_brassaia_disk =
         logs_fmt;
         octez_stdlib_unix |> open_;
         octez_stdlib |> open_;
-        octez_context_brassaia_sigs;
+        octez_context_sigs;
         octez_context_brassaia_helpers;
         octez_context_brassaia_encoding;
         octez_context_brassaia_memory |> open_;
@@ -3370,6 +3370,17 @@ let octez_shell_context =
         octez_base |> open_ ~m:"TzPervasives";
         octez_protocol_environment;
         octez_context;
+      ]
+
+let octez_shell_context_brassaia =
+  octez_shell_lib
+    "shell-context-brassaia"
+    ~internal_name:"tezos_shell_context_brassaia"
+    ~path:"src/lib_protocol_environment/brassaia_context"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_protocol_environment;
         octez_context_brassaia;
       ]
 
@@ -3409,6 +3420,7 @@ let octez_context_ops =
         octez_context |> open_;
         octez_context_brassaia |> open_;
         octez_shell_context |> open_;
+        octez_shell_context_brassaia |> open_;
       ]
 
 let _octez_protocol_shell_context_tests =
@@ -3605,9 +3617,9 @@ let octez_validation =
         octez_base |> open_ ~m:"TzPervasives";
         octez_crypto |> open_;
         octez_rpc;
-        octez_context |> open_;
         octez_context_ops |> open_;
         octez_shell_context |> open_;
+        octez_shell_context_brassaia |> open_;
         octez_shell_services |> open_;
         octez_protocol_updater |> open_;
         octez_stdlib_unix |> open_;
@@ -3652,7 +3664,6 @@ let octez_store_unix =
         index;
         octez_store_shared |> open_;
         octez_protocol_environment |> open_;
-        octez_context |> open_;
         octez_context_ops |> open_;
         octez_shell_context;
         octez_validation |> open_;
@@ -3814,7 +3825,6 @@ let octez_shell =
         octez_base |> open_ ~m:"TzPervasives" |> open_;
         octez_base_unix |> open_;
         octez_rpc;
-        octez_context |> open_;
         octez_store |> open_;
         octez_store_shared |> open_;
         octez_protocol_environment |> open_;
@@ -7751,7 +7761,6 @@ let _octez_node =
          octez_store |> open_;
          octez_store_unix_reconstruction |> open_;
          octez_store_unix_snapshots |> open_;
-         octez_context;
          octez_validation |> open_;
          octez_shell_context |> open_;
          octez_workers |> open_;

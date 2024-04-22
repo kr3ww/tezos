@@ -27,7 +27,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 module Tezos_context_encoding = Tezos_context_brassaia_encoding
-module Tezos_context_sigs = Tezos_context_brassaia_sigs
 module Tezos_context_helpers = Tezos_context_brassaia_helpers
 module Tezos_context_dump = Tezos_context_brassaia_dump
 module Proof = Tezos_context_sigs.Context.Proof_types
@@ -40,56 +39,56 @@ type error +=
   | Cannot_find_protocol
   | Suspicious_file of int
 
-let () =
-  register_error_kind
-    `Permanent
-    ~id:"context_dump.write.cannot_open"
-    ~title:"Cannot open file for context dump"
-    ~description:""
-    ~pp:(fun ppf uerr ->
-      Format.fprintf
-        ppf
-        "@[Error while opening file for context dumping: %s@]"
-        uerr)
-    Data_encoding.(obj1 (req "context_dump_cannot_open" string))
-    (function Cannot_create_file e -> Some e | _ -> None)
-    (fun e -> Cannot_create_file e) ;
-  register_error_kind
-    `Permanent
-    ~id:"context_dump.read.cannot_open"
-    ~title:"Cannot open file for context restoring"
-    ~description:""
-    ~pp:(fun ppf uerr ->
-      Format.fprintf
-        ppf
-        "@[Error while opening file for context restoring: %s@]"
-        uerr)
-    Data_encoding.(obj1 (req "context_restore_cannot_open" string))
-    (function Cannot_open_file e -> Some e | _ -> None)
-    (fun e -> Cannot_open_file e) ;
-  register_error_kind
-    `Permanent
-    ~id:"context_dump.cannot_find_protocol"
-    ~title:"Cannot find protocol"
-    ~description:""
-    ~pp:(fun ppf () -> Format.fprintf ppf "@[Cannot find protocol in context@]")
-    Data_encoding.unit
-    (function Cannot_find_protocol -> Some () | _ -> None)
-    (fun () -> Cannot_find_protocol) ;
-  register_error_kind
-    `Permanent
-    ~id:"context_dump.read.suspicious"
-    ~title:"Suspicious file: data after end"
-    ~description:""
-    ~pp:(fun ppf uerr ->
-      Format.fprintf
-        ppf
-        "@[Remaining bytes in file after context restoring: %d@]"
-        uerr)
-    Data_encoding.(obj1 (req "context_restore_suspicious" int31))
-    (function Suspicious_file e -> Some e | _ -> None)
-    (fun e -> Suspicious_file e)
-
+(* let () =
+   register_error_kind
+     `Permanent
+     ~id:"context_dump.write.cannot_open"
+     ~title:"Cannot open file for context dump"
+     ~description:""
+     ~pp:(fun ppf uerr ->
+       Format.fprintf
+         ppf
+         "@[Error while opening file for context dumping: %s@]"
+         uerr)
+     Data_encoding.(obj1 (req "context_dump_cannot_open" string))
+     (function Cannot_create_file e -> Some e | _ -> None)
+     (fun e -> Cannot_create_file e) ;
+   register_error_kind
+     `Permanent
+     ~id:"context_dump.read.cannot_open"
+     ~title:"Cannot open file for context restoring"
+     ~description:""
+     ~pp:(fun ppf uerr ->
+       Format.fprintf
+         ppf
+         "@[Error while opening file for context restoring: %s@]"
+         uerr)
+     Data_encoding.(obj1 (req "context_restore_cannot_open" string))
+     (function Cannot_open_file e -> Some e | _ -> None)
+     (fun e -> Cannot_open_file e) ;
+   register_error_kind
+     `Permanent
+     ~id:"context_dump.cannot_find_protocol"
+     ~title:"Cannot find protocol"
+     ~description:""
+     ~pp:(fun ppf () -> Format.fprintf ppf "@[Cannot find protocol in context@]")
+     Data_encoding.unit
+     (function Cannot_find_protocol -> Some () | _ -> None)
+     (fun () -> Cannot_find_protocol) ;
+   register_error_kind
+     `Permanent
+     ~id:"context_dump.read.suspicious"
+     ~title:"Suspicious file: data after end"
+     ~description:""
+     ~pp:(fun ppf uerr ->
+       Format.fprintf
+         ppf
+         "@[Remaining bytes in file after context restoring: %d@]"
+         uerr)
+     Data_encoding.(obj1 (req "context_restore_suspicious" int31))
+     (function Suspicious_file e -> Some e | _ -> None)
+     (fun e -> Suspicious_file e)
+*)
 module type TEZOS_CONTEXT_UNIX = sig
   type error +=
     | Cannot_create_file of string
@@ -168,9 +167,9 @@ module Events = struct
     declare_3
       ~section
       ~level:Info
-      ~name:"init_context"
+      ~name:"brassaia_init_context"
       ~msg:
-        "initializing context (readonly: {readonly}, index_log_size: \
+        "Brassaia: initializing context (readonly: {readonly}, index_log_size: \
          {index_log_size}, lru_size: {lru_size})"
       ~pp1:Format.pp_print_bool
       ("readonly", Data_encoding.bool)
@@ -183,7 +182,7 @@ module Events = struct
     declare_1
       ~section
       ~level:Info
-      ~name:"starting_gc"
+      ~name:"brassaia_starting_gc"
       ~msg:"starting context garbage collection for commit {context_hash}"
       ~pp1:Context_hash.pp
       ("context_hash", Context_hash.encoding)
@@ -192,7 +191,7 @@ module Events = struct
     declare_2
       ~section
       ~level:Info
-      ~name:"ending_gc"
+      ~name:"brassaia_ending_gc"
       ~msg:
         "context garbage collection finished in {duration} (finalised in \
          {finalisation})"
@@ -205,7 +204,7 @@ module Events = struct
     declare_0
       ~section
       ~level:Debug
-      ~name:"split_context"
+      ~name:"brassaia_split_context"
       ~msg:"splitting context into a new chunk"
       ()
 
@@ -213,7 +212,7 @@ module Events = struct
     declare_1
       ~section
       ~level:Warning
-      ~name:"gc_failure"
+      ~name:"brassaia_gc_failure"
       ~msg:"context garbage collection failed: {error}"
       ("error", Data_encoding.string)
 
@@ -221,7 +220,7 @@ module Events = struct
     declare_1
       ~section
       ~level:Warning
-      ~name:"gc_launch_failure"
+      ~name:"brassaia_gc_launch_failure"
       ~msg:"context garbage collection launch failed: {error}"
       ("error", Data_encoding.string)
 end

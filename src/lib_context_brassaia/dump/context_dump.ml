@@ -31,66 +31,67 @@ include Context_dump_intf
 (*****************************************************************************)
 
 type error +=
-  | System_write_error of string
-  | Context_not_found of Bytes.t
-  | System_read_error of string
+  | (* | System_write_error of string
+       | Context_not_found of Bytes.t *)
+      System_read_error of
+      string
   | Inconsistent_context_dump
   | Restore_context_failure
 
-let () =
-  let open Data_encoding in
-  register_error_kind
-    `Permanent
-    ~id:"context_dump.writing_error"
-    ~title:"Writing error"
-    ~description:"Cannot write in file for context dump"
-    ~pp:(fun ppf s ->
-      Format.fprintf ppf "Unable to write file for context dumping: %s" s)
-    (obj1 (req "context_dump_no_space" string))
-    (function System_write_error s -> Some s | _ -> None)
-    (fun s -> System_write_error s) ;
-  register_error_kind
-    `Permanent
-    ~id:"context_dump.context_not_found"
-    ~title:"Context not found"
-    ~description:"Cannot find context corresponding to hash"
-    ~pp:(fun ppf mb ->
-      Format.fprintf ppf "No context with hash: %s" (Bytes.to_string mb))
-    (obj1 (req "context_not_found" bytes))
-    (function Context_not_found mb -> Some mb | _ -> None)
-    (fun mb -> Context_not_found mb) ;
-  register_error_kind
-    `Permanent
-    ~id:"context_dump.system_read_error"
-    ~title:"System read error"
-    ~description:"Failed to read file"
-    ~pp:(fun ppf uerr ->
-      Format.fprintf ppf "Error while reading file for context dumping: %s" uerr)
-    (obj1 (req "system_read_error" string))
-    (function System_read_error e -> Some e | _ -> None)
-    (fun e -> System_read_error e) ;
-  register_error_kind
-    `Permanent
-    ~id:"context_dump.inconsistent_context_dump"
-    ~title:"Inconsistent context dump"
-    ~description:"Error while reading context dump"
-    ~pp:(fun ppf () ->
-      Format.fprintf
-        ppf
-        "Failed to read context dump. The provided file is inconsistent.")
-    empty
-    (function Inconsistent_context_dump -> Some () | _ -> None)
-    (fun () -> Inconsistent_context_dump) ;
-  register_error_kind
-    `Permanent
-    ~id:"context_dump.restore_context_failure"
-    ~title:"Failed to restore context"
-    ~description:"Internal error while restoring the context"
-    ~pp:(fun ppf () ->
-      Format.fprintf ppf "Internal error while restoring the context.")
-    empty
-    (function Restore_context_failure -> Some () | _ -> None)
-    (fun () -> Restore_context_failure)
+(* let () =
+   let open Data_encoding in
+   register_error_kind
+     `Permanent
+     ~id:"context_dump.writing_error"
+     ~title:"Writing error"
+     ~description:"Cannot write in file for context dump"
+     ~pp:(fun ppf s ->
+       Format.fprintf ppf "Unable to write file for context dumping: %s" s)
+     (obj1 (req "context_dump_no_space" string))
+     (function System_write_error s -> Some s | _ -> None)
+     (fun s -> System_write_error s) ;
+   register_error_kind
+     `Permanent
+     ~id:"context_dump.context_not_found"
+     ~title:"Context not found"
+     ~description:"Cannot find context corresponding to hash"
+     ~pp:(fun ppf mb ->
+       Format.fprintf ppf "No context with hash: %s" (Bytes.to_string mb))
+     (obj1 (req "context_not_found" bytes))
+     (function Context_not_found mb -> Some mb | _ -> None)
+     (fun mb -> Context_not_found mb) ;
+   register_error_kind
+     `Permanent
+     ~id:"context_dump.system_read_error"
+     ~title:"System read error"
+     ~description:"Failed to read file"
+     ~pp:(fun ppf uerr ->
+       Format.fprintf ppf "Error while reading file for context dumping: %s" uerr)
+     (obj1 (req "system_read_error" string))
+     (function System_read_error e -> Some e | _ -> None)
+     (fun e -> System_read_error e) ;
+   register_error_kind
+     `Permanent
+     ~id:"context_dump.inconsistent_context_dump"
+     ~title:"Inconsistent context dump"
+     ~description:"Error while reading context dump"
+     ~pp:(fun ppf () ->
+       Format.fprintf
+         ppf
+         "Failed to read context dump. The provided file is inconsistent.")
+     empty
+     (function Inconsistent_context_dump -> Some () | _ -> None)
+     (fun () -> Inconsistent_context_dump) ;
+   register_error_kind
+     `Permanent
+     ~id:"context_dump.restore_context_failure"
+     ~title:"Failed to restore context"
+     ~description:"Internal error while restoring the context"
+     ~pp:(fun ppf () ->
+       Format.fprintf ppf "Internal error while restoring the context.")
+     empty
+     (function Restore_context_failure -> Some () | _ -> None)
+     (fun () -> Restore_context_failure) *)
 
 (* IO toolkit. *)
 

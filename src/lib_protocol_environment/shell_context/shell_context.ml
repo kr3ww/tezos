@@ -32,84 +32,22 @@ module C = struct
   let set_protocol = add_protocol
 end
 
-type backend = Irmin | Brassaia | Both
-
-let backend =
-  match Sys.getenv_opt "TEZOS_CONTEXT_BACKEND" with
-  | Some "irmin" -> Irmin
-  | Some "brassaia" -> Brassaia
-  | Some "both" -> Both
-  | _ -> Irmin
-
-let impl_name =
-  match backend with
-  | Irmin -> "shell-irmin"
-  | Brassaia -> "shell-brassaia"
-  | Both -> "shell-brassaia-irmin"
-
-(* create a first-class context module depending of the backend *)
-(* module type Context = module type of Tezos_context.Context with type index = int
-
-   let context_module =
-     match backend with
-     | Irmin -> (module Tezos_context.Context : Context)
-     | Brassaia ->
-         (module Tezos_context_brassaia.Tezos_context.Context : Context
-           with type index = Tezos_context_brassaia.Tezos_context.Context.index)
-     | Both -> assert false *)
-
 include Register (C)
 
-(* Use TEZOS_CONTEXT_BACKEND environment variable to choose the backend *)
-(* let backend =
-     match Sys.getenv_opt "TEZOS_CONTEXT_BACKEND" with
-     | Some "irmin" -> Irmin
-     | Some "brassaia" -> Brassaia
-     | Some "both" -> Both
-     | _ -> Irmin
-
-   let impl_name =
-     match backend with
-     | Irmin -> "shell-irmin"
-     | Brassaia -> "shell-brassaia"
-     | Both -> "shell-brassaia-irmin" *)
+let impl_name = "shell"
 
 let checkout index context_hash =
   let open Lwt_syntax in
-  match backend with
-  | Irmin ->
-      let+ oc = Tezos_context.Context.checkout index context_hash in
-      Option.map
-        (fun ctxt ->
-          Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name)
-        oc
-  | Brassaia ->
-      let+ oc =
-        Tezos_context_brassaia.Tezos_context.Context.checkout
-          (Obj.magic index)
-          context_hash
-      in
-      Option.map
-        (fun ctxt ->
-          Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name)
-        (Obj.magic oc)
-  | Both -> assert false
+  let+ oc = Tezos_context.Context.checkout index context_hash in
+  Option.map
+    (fun ctxt ->
+      Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name)
+    oc
 
 let checkout_exn index context_hash =
   let open Lwt_syntax in
-  match backend with
-  | Irmin ->
-      let+ ctxt = Tezos_context.Context.checkout_exn index context_hash in
-      Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name
-  | Brassaia ->
-      let+ ctxt =
-        Obj.magic
-        @@ Tezos_context_brassaia.Tezos_context.Context.checkout_exn
-             (Obj.magic index)
-             context_hash
-      in
-      Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name
-  | Both -> assert false
+  let+ ctxt = Tezos_context.Context.checkout_exn index context_hash in
+  Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name
 
 let wrap_disk_context ctxt =
   Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name

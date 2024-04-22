@@ -9,7 +9,7 @@
   octez-libs.base
   octez-libs.stdlib
   octez-libs.tezos-context-brassaia.encoding
-  octez-libs.context-brassaia.sigs
+  octez-libs.context.sigs
   octez-libs.tezos-context-brassaia.merkle_proof_encoding
   octez-internal-libs.brassaia
   octez-internal-libs.brassaia_pack)

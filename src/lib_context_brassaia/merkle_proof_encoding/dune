@@ -10,7 +10,7 @@
  (libraries
   octez-libs.base
   octez-libs.stdlib
-  octez-libs.context-brassaia.sigs)
+  octez-libs.context.sigs)
  (js_of_ocaml)
  (flags
   (:standard)

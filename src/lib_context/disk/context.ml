@@ -167,7 +167,7 @@ module Events = struct
       ~level:Info
       ~name:"init_context"
       ~msg:
-        "initializing context (readonly: {readonly}, index_log_size: \
+        "Irmin: initializing context (readonly: {readonly}, index_log_size: \
          {index_log_size}, lru_size: {lru_size})"
       ~pp1:Format.pp_print_bool
       ("readonly", Data_encoding.bool)

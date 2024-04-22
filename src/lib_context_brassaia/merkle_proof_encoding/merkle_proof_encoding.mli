@@ -22,7 +22,6 @@
 (* DEALINGS IN THE SOFTWARE.                                                 *)
 (*                                                                           *)
 (*****************************************************************************)
-module Tezos_context_sigs = Tezos_context_brassaia_sigs
 open Tezos_context_sigs.Context
 
 (** V1: using vanilla Data_encoding. Easier to parse by non-OCaml programs

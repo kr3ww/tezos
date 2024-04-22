@@ -24,7 +24,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 module Tezos_context_encoding = Tezos_context_brassaia_encoding
-module Tezos_context_sigs = Tezos_context_brassaia_sigs
 module Tezos_context_merkle_proof_encoding =
   Tezos_context_brassaia_merkle_proof_encoding
 open Tezos_context_encoding.Context
@@ -391,20 +390,20 @@ end
 
 type error += Unsupported_context_hash_version of Context_hash.Version.t
 
-let () =
-  register_error_kind
-    `Permanent
-    ~id:"context_hash.unsupported_version"
-    ~title:"Unsupported context hash version"
-    ~description:"Unsupported context hash version."
-    ~pp:(fun ppf version ->
-      Format.fprintf
-        ppf
-        "@[Context hash version %a is not supported.@,\
-         You might need to update the shell.@]"
-        Context_hash.Version.pp
-        version)
-    Data_encoding.(obj1 (req "version" Context_hash.Version.encoding))
-    (function
-      | Unsupported_context_hash_version version -> Some version | _ -> None)
-    (fun version -> Unsupported_context_hash_version version)
+(* let () =
+   register_error_kind
+     `Permanent
+     ~id:"context_hash.unsupported_version"
+     ~title:"Unsupported context hash version"
+     ~description:"Unsupported context hash version."
+     ~pp:(fun ppf version ->
+       Format.fprintf
+         ppf
+         "@[Context hash version %a is not supported.@,\
+          You might need to update the shell.@]"
+         Context_hash.Version.pp
+         version)
+     Data_encoding.(obj1 (req "version" Context_hash.Version.encoding))
+     (function
+       | Unsupported_context_hash_version version -> Some version | _ -> None)
+     (fun version -> Unsupported_context_hash_version version) *)

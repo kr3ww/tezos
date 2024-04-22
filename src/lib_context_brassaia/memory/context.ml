@@ -23,7 +23,6 @@
 (* DEALINGS IN THE SOFTWARE.                                                 *)
 (*                                                                           *)
 (*****************************************************************************)
-module Tezos_context_sigs = Tezos_context_brassaia_sigs
 module Tezos_context_encoding = Tezos_context_brassaia_encoding
 module Tezos_context_helpers = Tezos_context_brassaia_helpers
 module Proof = Tezos_context_sigs.Context.Proof_types

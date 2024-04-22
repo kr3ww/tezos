@@ -15,7 +15,7 @@
   logs.fmt
   octez-libs.stdlib-unix
   octez-libs.stdlib
-  octez-libs.context-brassaia.sigs
+  octez-libs.context.sigs
   octez-libs.tezos-context-brassaia.helpers
   octez-libs.tezos-context-brassaia.encoding
   octez-libs.tezos-context-brassaia.memory

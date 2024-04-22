@@ -1,7 +1,7 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* Open Source License                                                       *)
-(* Copyright (c) 2018-2021 Tarides <contact@tarides.com>                     *)
+(* Copyright (c) 2018 Dynamic Ledger Solutions, Inc. <contact@tezos.com>     *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -23,26 +23,37 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type inode_child_order =
-  [`Seeded_hash | `Hash_bits | `Custom of depth:int -> bytes -> int]
+open Tezos_protocol_environment
+open Tezos_context_brassaia
+open Context
 
-let equal_inode_child_order x y =
-  match (x, y) with
-  | `Seeded_hash, `Seeded_hash -> true
-  | `Hash_bits, `Hash_bits -> true
-  | `Custom x, `Custom y -> x == y
-  | _ -> false
+module C = struct
+  include Tezos_context.Context
 
-type t = {
-  entries : int;
-  stable_hash : int;
-  inode_child_order : inode_child_order;
-}
+  let set_protocol = add_protocol
+end
 
-let equal x y =
-  x.entries = y.entries
-  && x.stable_hash = y.stable_hash
-  && equal_inode_child_order x.inode_child_order y.inode_child_order
+include Register (C)
 
-let v ~entries ~stable_hash ~inode_child_order =
-  {entries; stable_hash; inode_child_order}
+let impl_name = "brassaia"
+
+let checkout index context_hash =
+  let open Lwt_syntax in
+  let+ oc = Tezos_context.Context.checkout index context_hash in
+  Option.map
+    (fun ctxt ->
+      Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name)
+    oc
+
+let checkout_exn index context_hash =
+  let open Lwt_syntax in
+  let+ ctxt = Tezos_context.Context.checkout_exn index context_hash in
+  Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name
+
+let wrap_brassaia_context ctxt =
+  Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name
+
+let unwrap_brassaia_context : t -> Tezos_context.Context.t = function
+  | Context.Context {ctxt; kind = Context; _} -> ctxt
+  | Context.Context t ->
+      err_implementation_mismatch ~expected:impl_name ~got:t.impl_name

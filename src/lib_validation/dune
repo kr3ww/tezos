@@ -10,9 +10,9 @@
   octez-libs.base
   octez-libs.crypto
   octez-libs.rpc
-  octez-libs.tezos-context
   octez-shell-libs.context-ops
   octez-shell-libs.shell-context
+  octez-shell-libs.shell-context-brassaia
   octez-shell-libs.shell-services
   octez-shell-libs.protocol-updater
   octez-libs.stdlib-unix
@@ -21,9 +21,9 @@
   (:standard)
   -open Tezos_base.TzPervasives
   -open Tezos_crypto
-  -open Tezos_context
   -open Tezos_context_ops
   -open Tezos_shell_context
+  -open Tezos_shell_context_brassaia
   -open Tezos_shell_services
   -open Tezos_protocol_updater
   -open Tezos_stdlib_unix))

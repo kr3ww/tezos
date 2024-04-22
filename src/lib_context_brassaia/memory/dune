@@ -10,7 +10,7 @@
   octez-libs.stdlib
   octez-internal-libs.brassaia_pack
   octez-internal-libs.brassaia_pack.mem
-  octez-libs.context-brassaia.sigs
+  octez-libs.context.sigs
   octez-libs.tezos-context-brassaia.encoding
   octez-libs.tezos-context-brassaia.helpers)
  (flags

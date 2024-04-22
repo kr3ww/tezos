@@ -22,7 +22,6 @@
 (* DEALINGS IN THE SOFTWARE.                                                 *)
 (*                                                                           *)
 (*****************************************************************************)
-module Tezos_context_sigs = Tezos_context_brassaia_sigs
 
 (* Using vanilla Data_encoding.  Easier to parse but less efficient *)
 module Make_V1 (Conf : sig

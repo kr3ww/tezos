@@ -26,7 +26,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 module Tezos_context_encoding = Tezos_context_brassaia_encoding
-module Tezos_context_sigs = Tezos_context_brassaia_sigs
 
 module type TEZOS_CONTEXT_UNIX = sig
   type error +=
