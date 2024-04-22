@@ -127,6 +127,7 @@ in
         devPackageSet.ocp-indent
         devPackageSet.merlin
         devPackageSet.utop
+        glibc_multi
       ]
       ++ (
         if pkgs.stdenv.isDarwin
