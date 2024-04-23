@@ -17,11 +17,11 @@ use crate::{
     state_backend::{AllocatedOf, Atom, Cell, Manager},
     traps::EnvironException,
 };
-use tezos_smart_rollup_constants::riscv::{
-    SBI_CONSOLE_PUTCHAR, SBI_FIRMWARE_TEZOS, SBI_SHUTDOWN, SBI_TEZOS_BLAKE2B_HASH256,
-    SBI_TEZOS_ED25519_SIGN, SBI_TEZOS_ED25519_VERIFY, SBI_TEZOS_INBOX_NEXT, SBI_TEZOS_META_ADDRESS,
-    SBI_TEZOS_META_ORIGINATION_LEVEL,
-};
+// use tezos_smart_rollup_constants::riscv::{
+//     SBI_CONSOLE_PUTCHAR, SBI_FIRMWARE_TEZOS, SBI_SHUTDOWN, SBI_TEZOS_BLAKE2B_HASH256,
+//     SBI_TEZOS_ED25519_SIGN, SBI_TEZOS_ED25519_VERIFY, SBI_TEZOS_INBOX_NEXT, SBI_TEZOS_META_ADDRESS,
+//     SBI_TEZOS_META_ORIGINATION_LEVEL,
+// };
 
 /// PVM execution environment
 pub enum PvmSbi {}
