@@ -1095,6 +1095,12 @@ let replay ?profile ?(alter_evm_state = Lwt_result_syntax.return)
       let* evm_state = alter_evm_state evm_state in
       let*! data_dir, config = execution_config in
       let* blueprint = get_blueprint (Qty number) in
+      Format.printf
+        "Blueprint: %a\n%!"
+        Data_encoding.Json.(
+          fun ppf blueprint ->
+            construct Blueprint_types.with_events_encoding blueprint |> pp ppf)
+        blueprint ;
       Evm_state.apply_blueprint
         ~log_file:"replay"
         ?profile
