@@ -199,6 +199,7 @@ module Manager : sig
         public_key_hash
     | Sponsored_transaction_hosted_zero_operations
     | Sponsored_invalid_guest_signature
+    | Sponsored_guest_is_sponsor of public_key_hash
 end
 
 type error += Failing_noop_error

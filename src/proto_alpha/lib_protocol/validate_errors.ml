@@ -1106,8 +1106,10 @@ module Manager = struct
     | Sponsored_transaction_source_hosted_twice of public_key_hash
     | Sponsored_transaction_attempting_to_sponsor_non_hosted_source of
         public_key_hash
+      (* TODO-SO: rename to something like "not the guest from the last host op" *)
     | Sponsored_transaction_hosted_zero_operations
     | Sponsored_invalid_guest_signature
+    | Sponsored_guest_is_sponsor of public_key_hash
 
   let () =
     register_error_kind
@@ -1362,7 +1364,21 @@ module Manager = struct
         Format.fprintf ppf "The sponsored guest signature is invalid")
       Data_encoding.unit
       (function Sponsored_invalid_guest_signature -> Some () | _ -> None)
-      (fun () -> Sponsored_invalid_guest_signature)
+      (fun () -> Sponsored_invalid_guest_signature) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.sponsored_guest_is_sponsor"
+      ~title:"Sponsored guest is sponsor"
+      ~description:"A sponsored batch cannot host the sponsor as a guest"
+      ~pp:(fun ppf pkh ->
+        Format.fprintf
+          ppf
+          "The sponsor %a of the batch cannot also be a guest in the same batch"
+          Signature.Public_key_hash.pp
+          pkh)
+      Data_encoding.(obj1 (req "sponsor" Signature.Public_key_hash.encoding))
+      (function Sponsored_guest_is_sponsor pkh -> Some pkh | _ -> None)
+      (fun pkh -> Sponsored_guest_is_sponsor pkh)
 end
 
 type error += Failing_noop_error

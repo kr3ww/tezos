@@ -2213,6 +2213,295 @@ module Manager = struct
         return `Present
     | Cons (Manager_operation _, rest) -> check_for_hosted_ops vi rest
 
+  (*
+own batch (single source or sponsor's operations)
+can be empty only if sponsored batch
+
+guest batches
+- 'Host' op
+- guest ops
+
+
+- 1 passe pour fee & gas_limit
+
+*)
+
+  type packed_manager_contents =
+    | Pack : 'kind Kind.manager contents -> packed_manager_contents
+
+  type guest_batch = {
+    host_op : Kind.host Kind.manager contents;
+    guest_ops : packed_manager_contents list;
+  }
+
+  type full_batch = {
+    own_ops : packed_manager_contents list;
+    guest_batches : guest_batch list;
+  }
+
+  type current_guest_batch = {
+    current_host_op : Kind.host Kind.manager contents;
+    rev_guest_ops : packed_manager_contents list;
+  }
+
+  type accumulator = {
+    rev_own_ops : packed_manager_contents list;
+    rev_guest_batches : guest_batch list;
+    current_guest_batch : current_guest_batch option;
+  }
+
+  let add_non_host_op op acc =
+    let op = Pack op in
+    match acc.current_guest_batch with
+    | None -> {acc with rev_own_ops = op :: acc.rev_own_ops}
+    | Some guest_batch ->
+        let guest_batch =
+          {guest_batch with rev_guest_ops = op :: guest_batch.rev_guest_ops}
+        in
+        {acc with current_guest_batch = Some guest_batch}
+
+  let add_host_op host_op acc =
+    let current_guest_batch =
+      Some {current_host_op = host_op; rev_guest_ops = []}
+    in
+    match acc.current_guest_batch with
+    | None ->
+        assert (List.is_empty acc.rev_guest_batches) ;
+        {acc with current_guest_batch}
+    | Some {current_host_op; rev_guest_ops} ->
+        let previous_guest_batch =
+          {host_op = current_host_op; guest_ops = List.rev rev_guest_ops}
+        in
+        let rev_guest_batches = previous_guest_batch :: acc.rev_guest_batches in
+        {acc with rev_guest_batches; current_guest_batch}
+
+  let rec decompose_batch_aux :
+      type kind. accumulator -> kind Kind.manager contents_list -> accumulator =
+   fun acc contents_list ->
+    match contents_list with
+    | Single (Manager_operation {operation = Host _; _} as new_host_op) ->
+        add_host_op new_host_op acc
+    | Cons ((Manager_operation {operation = Host _; _} as new_host_op), tail) ->
+        let acc = add_host_op new_host_op acc in
+        decompose_batch_aux acc tail
+    | Single op -> add_non_host_op op acc
+    | Cons (op, tail) ->
+        let acc = add_non_host_op op acc in
+        decompose_batch_aux acc tail
+
+  let decompose_batch batch =
+    let init_acc =
+      {rev_own_ops = []; rev_guest_batches = []; current_guest_batch = None}
+    in
+    let {rev_own_ops; rev_guest_batches; current_guest_batch} =
+      decompose_batch_aux init_acc batch
+    in
+    let rev_guest_batches =
+      match current_guest_batch with
+      | None -> rev_guest_batches
+      | Some {current_host_op; rev_guest_ops} ->
+          let last_guest_batch =
+            {host_op = current_host_op; guest_ops = List.rev rev_guest_ops}
+          in
+          last_guest_batch :: rev_guest_batches
+    in
+    {own_ops = List.rev rev_own_ops; guest_batches = List.rev rev_guest_batches}
+
+  let check_source_and_counter ~as_guest ~expected_source ~source
+      ~previous_counter ~counter =
+    let open Result_syntax in
+    let* () =
+      if Signature.Public_key_hash.equal expected_source source then return_unit
+      else if as_guest then
+        tzfail
+          (Sponsored_transaction_attempting_to_sponsor_non_hosted_source source)
+      else tzfail Inconsistent_sources
+    in
+    error_unless
+      Manager_counter.(succ previous_counter = counter)
+      Inconsistent_counters
+
+  let check_same_source_and_counter_increment ~as_guest ~source ~counter ops =
+    let open Result_syntax in
+    List.fold_left_e
+      (fun (expected_source, previous_counter) -> function
+        | Pack (Manager_operation {source; counter; _}) ->
+            let* () =
+              check_source_and_counter
+                ~as_guest
+                ~expected_source
+                ~source
+                ~previous_counter
+                ~counter
+            in
+            return (source, counter))
+      (source, counter)
+      ops
+
+  let check_integrity_own_ops (own_ops : packed_manager_contents list) =
+    let open Result_syntax in
+    match own_ops with
+    | [] -> return_none
+    | Pack (Manager_operation {source; counter; _}) :: tail ->
+        let* (_source : public_key_hash), last_counter =
+          check_same_source_and_counter_increment
+            ~as_guest:false
+            ~source
+            ~counter
+            tail
+        in
+        return_some (source, last_counter)
+
+  let check_integrity_guest_batch expected_sponsor {host_op; guest_ops} =
+    let open Result_syntax in
+    let (Manager_operation
+          {
+            source = sponsor;
+            counter = sponsor_counter;
+            operation = Host {guest; _};
+            _;
+          }) =
+      host_op
+    in
+    let* () =
+      match expected_sponsor with
+      | Some (expected_source, previous_counter) ->
+          check_source_and_counter
+            ~as_guest:false
+            ~expected_source
+            ~source:sponsor
+            ~previous_counter
+            ~counter:sponsor_counter
+      | None -> return_unit
+    in
+    match guest_ops with
+    | [] -> tzfail Sponsored_transaction_hosted_zero_operations
+    | Pack (Manager_operation {source; counter; _}) :: tail ->
+        let* () =
+          error_unless
+            Signature.Public_key_hash.(source = guest)
+            (Sponsored_transaction_attempting_to_sponsor_non_hosted_source
+               source)
+        in
+        let* (_guest : public_key_hash), (_last_counter : Manager_counter.t) =
+          check_same_source_and_counter_increment
+            ~as_guest:true
+            ~source
+            ~counter
+            tail
+        in
+        return (Some (sponsor, sponsor_counter))
+
+  let check_sponsor_guests_distinct guest_batches =
+    let open Result_syntax in
+    match guest_batches with
+    | [] -> return_unit
+    | {host_op = Manager_operation {source = sponsor; _}; _} :: _ ->
+        let* _ =
+          List.fold_left_e
+            (fun previous_guests
+                 {
+                   host_op = Manager_operation {operation = Host {guest; _}; _};
+                   _;
+                 } ->
+              let* () =
+                error_when
+                  Signature.Public_key_hash.(guest = sponsor)
+                  (Sponsored_guest_is_sponsor sponsor)
+              in
+              let* () =
+                error_when
+                  (Signature.Public_key_hash.Set.mem guest previous_guests)
+                  (Sponsored_transaction_source_hosted_twice guest)
+              in
+              return (Signature.Public_key_hash.Set.add guest previous_guests))
+            Signature.Public_key_hash.Set.empty
+            guest_batches
+        in
+        return_unit
+
+  (* Checks:
+     - source consistency
+     - counter increment
+     - guest batches are non-empty
+     - sponsor and guest pkhs are all distinct *)
+  let check_structural_integrity {own_ops; guest_batches} =
+    let open Result_syntax in
+    let* expected_sponsor = check_integrity_own_ops own_ops in
+    let* (_ : (public_key_hash * Manager_counter.t) option) =
+      List.fold_left_e
+        check_integrity_guest_batch
+        expected_sponsor
+        guest_batches
+    in
+    check_sponsor_guests_distinct guest_batches
+
+  (* Checks:
+     - reveal op must be first op from this source (own or guest)
+     - guest ops can only be tx of 0tz (or reveal if first) *)
+  let check_op_kind_sanity {own_ops; guest_batches} =
+    let open Result_syntax in
+    let check_kind ~reveal_allowed ~in_guest_ops
+        (Pack (Manager_operation {operation; source; _})) =
+      match operation with
+      | Reveal _ ->
+          if reveal_allowed then return_unit
+          else if in_guest_ops then
+            tzfail (Sponsored_transaction_incorrect_reveal_position source)
+          else tzfail Incorrect_reveal_position
+      | Transaction {amount; _} ->
+          error_when
+            (in_guest_ops && Tez.(amount > zero))
+            Sponsored_transaction_amount_more_than_zero
+      | Host _ -> assert false
+      | _ ->
+          (* TODO-SO: better error *)
+          error_when in_guest_ops Sponsored_transaction_amount_more_than_zero
+    in
+    let check_list ~in_guest_ops = function
+      | [] -> return_unit
+      | head :: tail ->
+          let* () = check_kind ~in_guest_ops ~reveal_allowed:true head in
+          List.iter_e (check_kind ~in_guest_ops ~reveal_allowed:false) tail
+    in
+    let* () = check_list ~in_guest_ops:false own_ops in
+    List.iter_e
+      (fun {host_op = _; guest_ops} -> check_list ~in_guest_ops:true guest_ops)
+      guest_batches
+
+  let pp_manager_kind fmt (type kind) (op : kind manager_operation) =
+    match op with
+    | Reveal _ -> Format.fprintf fmt "reveal"
+    | Transaction {amount; _} ->
+        Format.fprintf fmt "transaction{amount=%a}" Tez.pp amount
+    | Host _ -> Format.fprintf fmt "host"
+    | _ -> Format.fprintf fmt "other"
+
+  let pp_manager_content fmt (Manager_operation {source; counter; operation; _})
+      =
+    Format.fprintf
+      fmt
+      "source=%a; counter=%a; kind=%a@."
+      Signature.Public_key_hash.pp
+      source
+      Manager_counter.pp
+      counter
+      pp_manager_kind
+      operation
+
+  let pp_packed fmt (Pack op) = pp_manager_content fmt op
+
+  let pp_packed_list = Format.pp_print_list pp_packed
+
+  let pp_guest_batch fmt {host_op; guest_ops} =
+    Format.fprintf
+      fmt
+      ">> %a {\n%a\n}@."
+      pp_manager_content
+      host_op
+      pp_packed_list
+      guest_ops
+
   (** Check a few simple properties of the batch, and return the
       initial {!batch_state} and the contract public key.
 
@@ -2235,18 +2524,49 @@ module Manager = struct
       so all operations in the batch are required to originate from the
       same manager. This may change in the future, in order to allow
       several managers to group-sign a sequence of operations. *)
-  let check_sanity_and_find_public_key vi
-      (contents_list : _ Kind.manager contents_list) =
+  let check_sanity_and_find_public_key (type kind) vi
+      (contents_list : kind Kind.manager contents_list) =
     let open Lwt_result_syntax in
+    (*NEW*)
+    let full_batch = decompose_batch contents_list in
+    let _ =
+      (* if not (List.is_empty full_batch.guest_batches) then *)
+      (*   failwith *)
+      (*   @@  *)
+      Format.asprintf
+        "own_ops:\n %a@;guest_batches:\n%a@."
+        pp_packed_list
+        full_batch.own_ops
+        (Format.pp_print_list pp_guest_batch)
+        full_batch.guest_batches
+    in
+    let*? () =
+      (* If the batch contains guest operations, check the sponsored
+         operations feature flag before anything else. *)
+      error_unless
+        (List.is_empty full_batch.guest_batches
+        || Constants.sponsored_operations_enable vi.ctxt)
+        Sponsored_transaction_feature_disabled
+    in
+    let*? () = check_structural_integrity full_batch in
+    let*? () = check_op_kind_sanity full_batch in
+    let first_source, first_counter =
+      match contents_list with
+      | Single (Manager_operation {source; counter; _}) -> (source, counter)
+      | Cons (Manager_operation {source; counter; _}, _) -> (source, counter)
+    in
+    let* balance =
+      Contract.check_allocated_and_get_balance vi.ctxt first_source
+    in
+    let* () =
+      Contract.check_counter_increment vi.ctxt first_source first_counter
+    in
+
     let*? contains_hosted_ops = check_for_hosted_ops vi contents_list in
     match contains_hosted_ops with
     | `None ->
-        let*? source, revealed_key, first_counter = check_batch contents_list in
-        let* balance =
-          Contract.check_allocated_and_get_balance vi.ctxt source
-        in
-        let* () =
-          Contract.check_counter_increment vi.ctxt source first_counter
+        let*? source, revealed_key, _first_counter =
+          check_batch contents_list
         in
         let* pk =
           (* Note that it is important to always retrieve the public
@@ -2276,7 +2596,7 @@ module Manager = struct
         in
         return (initial_batch_state, pk)
     | `Present ->
-        let* source, revealed_key, first_counter, state =
+        let* source, revealed_key, _first_counter, state =
           check_hosted_batch
             vi
             ~state:
@@ -2287,12 +2607,6 @@ module Manager = struct
                   seen_batches = [];
                 }
             contents_list
-        in
-        let* balance =
-          Contract.check_allocated_and_get_balance vi.ctxt source
-        in
-        let* () =
-          Contract.check_counter_increment vi.ctxt source first_counter
         in
         let* pk =
           match revealed_key with
