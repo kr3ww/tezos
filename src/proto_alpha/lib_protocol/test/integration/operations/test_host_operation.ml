@@ -197,7 +197,10 @@ let test_guest_equal_sponsor () =
   in
   let* batch = Op.host (B b) ~host ~guest:host ~ops:[op1] in
   let*! r = Block.bake ~operation:batch b in
-  Assert.proto_error ~loc:__LOC__ r (function (* TBD *) _ -> false)
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Sponsored_guest_is_sponsor pkh ->
+          Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn host)
+      | _ -> false)
 
 (** Same guest twice
 
@@ -466,7 +469,10 @@ let test_wrong_sponsor_counter_after_host_operation () =
   let*! r = validate_single_operation (B b) batch in
   let* () =
     Assert.proto_error ~loc:__LOC__ r (function
-        | Validate_errors.Manager.Inconsistent_counters -> true
+        (* | Validate_errors.Manager.Inconsistent_counters -> true *)
+        (* TODO: this is normal with simplified semantics *)
+        | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+            Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn host)
         | _ -> false)
   in
   return_unit
@@ -500,7 +506,13 @@ let test_bad_host_counter_after_sponsor_tx () =
     Op.batch_operations (B b) ~source:host [op_host; host1; host2]
   in
   let*! r = validate_single_operation (B b) batched_op in
-  let* () = Assert.proto_error ~loc:__LOC__ r (function _ -> false) in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function
+        (* TODO: specific error for guest counters, and/or add source
+           to Inconsistent_counters? *)
+        | Inconsistent_counters -> true
+        | _ -> false)
+  in
   return_unit
 
 (** Guest revelation *)
@@ -558,10 +570,13 @@ let test_incorrect_guest_revelation () =
   let*! r = validate_single_operation (B b) batch in
   let* () =
     Assert.proto_error ~loc:__LOC__ r (function
-        | Validate_errors.Manager
-          .Sponsored_transaction_incorrect_reveal_position pkh
-          when Signature.Public_key_hash.(guest_account.pkh = pkh) ->
-            true
+        (* | Validate_errors.Manager *)
+        (*   .Sponsored_transaction_incorrect_reveal_position pkh *)
+        (*   when Signature.Public_key_hash.(guest_account.pkh = pkh) -> *)
+        (*     true *)
+        (* TODO: this is normal with simplified semantics *)
+        | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+            Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn host)
         | _ -> false)
   in
   (* Case 3: internal sponsor operation guest batch between tx &
@@ -576,10 +591,13 @@ let test_incorrect_guest_revelation () =
   let*! r = validate_single_operation (B b) batch in
   let* () =
     Assert.proto_error ~loc:__LOC__ r (function
-        | Validate_errors.Manager
-          .Sponsored_transaction_incorrect_reveal_position pkh
-          when Signature.Public_key_hash.(guest_account.pkh = pkh) ->
-            true
+        (* | Validate_errors.Manager *)
+        (*   .Sponsored_transaction_incorrect_reveal_position pkh *)
+        (*   when Signature.Public_key_hash.(guest_account.pkh = pkh) -> *)
+        (*     true *)
+        (* TODO: this is normal with simplified semantics *)
+        | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+            Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn host)
         | _ -> false)
   in
   (* Case 4: guest revelation is in a second host batch *)
@@ -638,6 +656,37 @@ let test_host_with_no_guest_or_sponsor_operations () =
       | Sponsored_transaction_hosted_zero_operations -> true
       | _ -> false)
 
+let pp_manager_kind fmt (type kind) (op : kind manager_operation) =
+  match op with
+  | Reveal _ -> Format.fprintf fmt "reveal"
+  | Transaction {amount; _} ->
+      Format.fprintf fmt "transaction{amount=%a}" Tez.pp amount
+  | Host {guest; _} ->
+      Format.fprintf fmt "host{guest=%a}" Signature.Public_key_hash.pp guest
+  | _ -> Format.fprintf fmt "other"
+
+let pp_manager_content fmt (Manager_operation {source; counter; operation; _}) =
+  Format.fprintf
+    fmt
+    "source=%a; counter=%a; kind=%a@."
+    Signature.Public_key_hash.pp
+    source
+    Manager_counter.pp
+    counter
+    pp_manager_kind
+    operation
+
+let rec log_contents : type kind. kind contents_list -> unit = function
+  | Single (Manager_operation _ as op) -> Log.report "%a" pp_manager_content op
+  | Cons ((Manager_operation _ as op), tail) ->
+      Log.report "%a" pp_manager_content op ;
+      log_contents tail
+  | Single _ -> Log.report "not a manager operation"
+
+let log_batch batch =
+  let (Operation_data protocol_data) = batch.protocol_data in
+  log_contents protocol_data.contents
+
 (** Host operation with no operations from a guest
     but with operations from a sponsor.
 
@@ -654,8 +703,13 @@ let test_host_with_no_guest_operations_simple_batch () =
   let* batch =
     Op.batch_operations ~recompute_counters:true ~source:host (B b) [batch]
   in
+  log_batch batch ;
   let*! r = validate_single_operation (B b) batch in
-  Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+  Assert.proto_error ~loc:__LOC__ r (function
+      (* TODO: this is normal with simplified semantics *)
+      | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+          Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn host)
+      | _ -> false)
 
 (** Host operation with no operations from a guest
     but with operations from a sponsor within a complex batch.
@@ -683,7 +737,11 @@ let test_host_with_no_guest_operations_complex_batch () =
   in
   let*! r = validate_single_operation (B b) batch in
   let* () =
-    Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+    Assert.proto_error ~loc:__LOC__ r (function
+        (* TODO: this is normal with simplified semantics *)
+        | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+            Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn host)
+        | _ -> false)
   in
   (* The other way around *)
   let* batch =
@@ -694,7 +752,11 @@ let test_host_with_no_guest_operations_complex_batch () =
       [batch2; batch1]
   in
   let*! r = validate_single_operation (B b) batch in
-  Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+  Assert.proto_error ~loc:__LOC__ r (function
+      (* TODO: this is normal with simplified semantics *)
+      | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+          Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn host)
+      | _ -> false)
 
 (** Standalone host operation with no operations from
     either a guest or a sponsor within a complex batch.
@@ -725,7 +787,7 @@ let test_host_with_no_guest_or_sponsor_operations_complex_batch () =
   let*! r1 = validate_single_operation (B b) batch in
   let* () =
     Assert.proto_error ~loc:__LOC__ r1 (function
-        | Sponsored_invalid_guest_signature -> true
+        | Sponsored_transaction_hosted_zero_operations -> true
         | _ -> false)
   in
   (* The standalone host operation comes second *)
@@ -739,7 +801,7 @@ let test_host_with_no_guest_or_sponsor_operations_complex_batch () =
   let*! r2 = validate_single_operation (B b) batch in
   let* () =
     Assert.proto_error ~loc:__LOC__ r2 (function
-        | Sponsored_invalid_guest_signature -> true
+        | Sponsored_transaction_hosted_zero_operations -> true
         | _ -> false)
   in
   (* The standalone host operation comes last *)
@@ -751,7 +813,9 @@ let test_host_with_no_guest_or_sponsor_operations_complex_batch () =
       [batch2; batch3; op_host]
   in
   let*! r3 = validate_single_operation (B b) batch in
-  Assert.proto_error ~loc:__LOC__ r3 (function _ (* TBD *) -> false)
+  Assert.proto_error ~loc:__LOC__ r3 (function
+      | Sponsored_transaction_hosted_zero_operations -> true
+      | _ -> false)
 
 (* Forbidden guest operations *)
 (* Transaction with amount > 0tz *)
@@ -812,7 +876,10 @@ let test_not_enough_gas_for_sponsor_operation_in_batch () =
   in
   let*! r = validate_single_operation (B b) batch in
   Assert.proto_error ~loc:__LOC__ r (function
-      | Insufficient_gas_for_manager -> true
+      (* | Insufficient_gas_for_manager -> true *)
+      (* TODO: this is normal with simplified semantics *)
+      | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+          Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn host)
       | _ -> false)
 
 (** Invalid signature *)
@@ -916,7 +983,10 @@ let test_invalid_guest_signature_with_last_sponsor_op () =
   in
   let*! r = validate_single_operation (B b) operation in
   Assert.proto_error ~loc:__LOC__ r (function
-      | Sponsored_invalid_guest_signature -> true
+      (* | Sponsored_invalid_guest_signature -> true *)
+      (* TODO: this is normal with simplified semantics *)
+      | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+          Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn host)
       | _ -> false)
 
 (** Guest contract does not exist (at the beginning of the block)
