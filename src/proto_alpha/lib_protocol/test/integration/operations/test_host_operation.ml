@@ -346,6 +346,34 @@ let test_unexpected_guest_in_batch () =
   in
   return_unit
 
+(** No sponsor operation in a guest subbatch
+
+    Tests when a sponsor operation is the first or last operation in a guest subbatch.
+
+    Expects: [TBD].
+    Note: the test will fail with the new semantics.
+*)
+let test_no_sponsor_operation_in_guest_subbatch () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* op_host = Op.transaction (B b) host fact Tez.zero in
+  let* op_guest = Op.transaction (B b) guest fact Tez.zero in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op_host; op_guest] in
+  let* batch =
+    Op.batch_operations (B b) ~recompute_counters:true ~source:host [batch]
+  in
+  let*! r = validate_single_operation (B b) batch in
+  let* () =
+    Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op_guest; op_host] in
+  let* batch =
+    Op.batch_operations (B b) ~recompute_counters:true ~source:host [batch]
+  in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+
 (** Counter consistency for sponsor counters *)
 
 (** Wrong counter in hosts operations
@@ -1122,6 +1150,8 @@ let tests =
         test_guest_operation_before_host );
       ( "Validation KO: unexpected guest in batch",
         test_unexpected_guest_in_batch );
+      ( "Validation KO: no sponsor operation in guest subbatch",
+        test_no_sponsor_operation_in_guest_subbatch );
       ("Validation KO: wrong counter in hosts", test_wrong_counter_in_hosts);
       ( "Validation KO: wrong counter after host operation",
         test_wrong_sponsor_counter_after_host_operation );
