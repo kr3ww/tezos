@@ -2,10 +2,9 @@
 //
 // SPDX-License-Identifier: MIT
 
+// TODO: https://app.asana.com/0/0/1207084706748996/f 
+// Make use of PVM EE, then delete this macro.
 // Allow dead code while this module contains stubs.
-// This should be deleted when this EE is complete:
-// @asana task: Implement PVM Execution Environment
-// https://app.asana.com/0/1206655199123740/1206712689292215/f
 #![allow(dead_code)]
 
 use super::{EcallOutcome, ExecutionEnvironment, ExecutionEnvironmentState};
@@ -44,10 +43,6 @@ where
 {
     type ExecutionEnvironment = PvmSbi;
 
-    // _space unused because the function is not implemented. 
-    // Underscore should be removed when <bind> implemented as part of
-    // @asana task: Implement PVM Execution Environment
-    // https://app.asana.com/0/1206655199123740/1206712689292215/f
     fn bind(_space: AllocatedOf<<PvmSbi as ExecutionEnvironment>::Layout, M>) -> Self {
         todo!()
     }
