@@ -1212,14 +1212,14 @@ let prepare_first_block ~level ~timestamp _chain_id ctxt =
               sponsored_operations_enable;
             }
         in
-        let block_time_is_at_least_5s =
+        let block_time_is_at_least_8s =
           (* This check is used to trigger the constants changes at migration on
              this protocol for network that have block time strictly greater
-             than 4s such as mainnet and ghostnet *)
-          Compare.Int64.(Period_repr.to_seconds c.minimal_block_delay >= 5L)
+             than 8s such as mainnet and ghostnet *)
+          Compare.Int64.(Period_repr.to_seconds c.minimal_block_delay >= 8L)
         in
         let* ctxt, constants =
-          if block_time_is_at_least_5s then
+          if block_time_is_at_least_8s then
             let new_constants : Constants_parametric_repr.t =
               update_block_time_related_constants constants
             in
