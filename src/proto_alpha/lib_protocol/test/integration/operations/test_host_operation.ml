@@ -795,6 +795,27 @@ let test_non_zero_guest_transaction () =
           Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest)
       | _ -> false)
 
+(** Contract origination with credit > 0tz
+
+    Expects: [Guest_operation_not_supported].
+ *)
+let test_origination_with_non_zero_credit () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* op, _contract =
+    Op.contract_origination
+      (B b)
+      guest
+      ~script:Op.dummy_script
+      ~credit:(Tez_helpers.of_int 15000)
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Guest_operation_not_supported {guest = pkh} ->
+          Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest)
+      | _ -> false)
+
 let tests =
   let open Tztest in
   List.map
@@ -832,6 +853,8 @@ let tests =
         test_empty_guest_batch_complex_batch );
       ( "Validation KO: with non-zero guest transaction",
         test_non_zero_guest_transaction );
+      ( "Validation KO: origination with non-zero credit",
+        test_origination_with_non_zero_credit );
     ]
 
 let () =
