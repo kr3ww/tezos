@@ -769,6 +769,24 @@ let test_non_zero_guest_transaction () =
       | Sponsored_transaction_amount_more_than_zero -> true
       | _ -> false)
 
+(** Contract origination with credit > 0tz
+
+    Expects: [TBD].
+ *)
+let test_origination_with_non_zero_credit () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* op, _contract =
+    Op.contract_origination
+      (B b)
+      guest
+      ~script:Op.dummy_script
+      ~credit:(Tez_helpers.of_int 15000)
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+
 (** Not enough gas for sponsored operations *)
 
 (** Not enough gas for a guest signature check of the guest subbatch
@@ -1173,6 +1191,8 @@ let tests =
         test_host_with_no_guest_or_sponsor_operations_complex_batch );
       ( "Validation KO: with non-zero guest transaction",
         test_non_zero_guest_transaction );
+      ( "Validation KO: origination with non-zero credit",
+        test_origination_with_non_zero_credit );
       ( "Validation KO: not enough gas for guest signature check",
         test_not_enough_gas_for_guest_signature_check );
       ( "Validation KO: not enough gas for guest operation",
