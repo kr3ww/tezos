@@ -1802,57 +1802,6 @@ end
 module Manager = struct
   open Validate_errors.Manager
 
-  module Hosted = struct
-    module Batch = struct
-      (** this is the state of the hosted batch.
-          We need to track the counter of the guest and whether or not the sponsee revealed the pk.
-          also the signature used for batch validation is stored here for easy access.
-          *)
-      type t = {
-        guest_pkh : public_key_hash;  (** guest_source *)
-        guest_counter : Manager_counter.t option;
-            (** guest's counter to track counter increments *)
-        ops : packed_contents list;
-            (** manager operations after latest Host {..} *)
-        pk : public_key option;  (** guests pk in case of Reveal operation *)
-        guest_signature : signature;
-            (** guests signature stored here to validate signature agains hosted operations in this batch *)
-      }
-    end
-
-    (** state for hosted batch validation.
-        contains:
-        - set guest addresses that we've seen alredy
-        - set of addresses that have been revealed
-        - a list of all encountered batches for signature validation
-        *)
-    type hosted_state = {
-      seen_addr : Signature.Public_key_hash.Set.t;
-          (** pkhs of guests we've already seen, we keep to disallow having multiple hosted operation batches by the same guest in single sponsor batch *)
-      reveals_seen : Signature.Public_key_hash.Set.t;
-          (** set of guests who did a reveal operation *)
-      seen_batches : Batch.t list;
-          (** list of already validated sponsored batches, used later for signature verification *)
-    }
-
-    type t = No_hosted_operations | Hosted of hosted_state
-
-    let is_hosted ~source t =
-      match t with
-      | {seen_addr; _} when Signature.Public_key_hash.Set.mem source seen_addr
-        ->
-          true
-      | _ -> false
-
-    let is_not_revealed_yet ~source t =
-      let open Result_syntax in
-      match t with
-      | {reveals_seen; _}
-        when Signature.Public_key_hash.Set.mem source reveals_seen ->
-          tzfail (Sponsored_transaction_incorrect_reveal_position source)
-      | _ -> return ()
-  end
-
   (** State that simulates changes from individual operations that have
       an effect on future operations inside the same batch. *)
   type batch_state = {
@@ -1868,363 +1817,12 @@ module Manager = struct
             empty account cleanup mechanism to avoid the need for this
             field. *)
     total_gas_used : Gas.Arith.fp;
-    hosted : Hosted.t;
   }
-
-  let check_source_and_counter ~expected_source ~source ~previous_counter
-      ~counter =
-    let open Result_syntax in
-    let* () =
-      error_unless
-        (Signature.Public_key_hash.equal expected_source source)
-        Inconsistent_sources
-    in
-    error_unless
-      Manager_counter.(succ previous_counter = counter)
-      Inconsistent_counters
-
-  let rec check_hosted_batch_tail_sanity :
-      type kind.
-      info ->
-      host:public_key_hash * Manager_counter.t ->
-      state:Hosted.hosted_state ->
-      batch:Hosted.Batch.t ->
-      kind Kind.manager contents_list ->
-      Hosted.hosted_state tzresult Lwt.t =
-    let open Lwt_result_syntax in
-    fun vi ~host ~state ~batch op ->
-      let module Set = Signature.Public_key_hash.Set in
-      let add_revealed (state : Hosted.hosted_state) source =
-        {state with reveals_seen = Set.add source state.reveals_seen}
-      in
-      let validate_guest (type kind) ~host ~state
-          ~batch:(Hosted.Batch.{guest_pkh; guest_counter; ops; _} as batch)
-          (Manager_operation
-             {source; counter; operation : kind manager_operation; _} as op) =
-        let*? batch =
-          let open Result_syntax in
-          match operation with
-          | Host _ -> tzfail Inconsistent_sources
-          | Reveal key ->
-              let* () = Hosted.is_not_revealed_yet ~source state in
-              return {batch with pk = Some key}
-          | Transaction {amount; _} ->
-              if Tez.( > ) amount Tez.zero then
-                tzfail Sponsored_transaction_amount_more_than_zero
-              else return batch
-          | _ -> return batch
-        in
-        let*? () =
-          Option.iter_e
-            (fun guest_counter ->
-              check_source_and_counter
-                ~expected_source:guest_pkh
-                ~source
-                ~previous_counter:guest_counter
-                ~counter)
-            guest_counter
-        in
-        let batch =
-          {batch with guest_counter = Some counter; ops = Contents op :: ops}
-        in
-        let state = add_revealed state source in
-        return (host, state, batch)
-      in
-      let validate_host (type kind) ~host ~state
-          ~batch:(Hosted.Batch.{ops; _} as batch)
-          (Manager_operation
-             {source; counter; operation : kind manager_operation; _} as op) =
-        let*? () =
-          let open Result_syntax in
-          match operation with
-          | Reveal _ -> tzfail Incorrect_reveal_position
-          | _ -> return ()
-        in
-        let host_source, host_counter = host in
-        let*? () =
-          check_source_and_counter
-            ~expected_source:host_source
-            ~source
-            ~previous_counter:host_counter
-            ~counter
-        in
-        let batch = {batch with ops = Contents op :: ops} in
-        return ((host_source, counter), state, batch)
-      in
-      let validate ~host:(host_source, _) ~state ~batch
-          (Manager_operation {source; _} as op) =
-        if Signature.Public_key_hash.equal source host_source then
-          validate_host ~host ~state ~batch op
-        else
-          let*? () =
-            (* hosted batch can contain operations only by either the host or the guest *)
-            error_unless
-              (Signature.Public_key_hash.equal source batch.guest_pkh)
-              (Sponsored_transaction_attempting_to_sponsor_non_hosted_source
-                 source)
-          in
-          validate_guest ~host ~state ~batch op
-      in
-      match op with
-      | Single op ->
-          let* _, state, batch = validate ~host ~state ~batch op in
-          let state = {state with seen_batches = batch :: state.seen_batches} in
-          return state
-      | Cons
-          ( Manager_operation
-              ({source; counter; operation = Host host_op; _} as init),
-            rest ) ->
-          let host_pkh = fst host in
-          let*? () =
-            (* check that source of Host operation is the same as the original sponsor *)
-            error_unless
-              (Signature.Public_key_hash.equal source host_pkh)
-              Inconsistent_sources
-          in
-          let*? () =
-            (* check that guest hasn't been hosted already *)
-            error_when
-              (Hosted.is_hosted ~source:host_op.guest state)
-              (Sponsored_transaction_source_hosted_twice host_op.guest)
-          in
-          let*? () =
-            let expected_source, previous_counter = host in
-            check_source_and_counter
-              ~expected_source
-              ~source
-              ~previous_counter
-              ~counter
-          in
-          let zeroed_out_host =
-            Contents
-              (Manager_operation
-                 {
-                   init with
-                   operation =
-                     Host {host_op with guest_signature = Signature.zero};
-                 })
-          in
-          let* () =
-            Contract.must_be_allocated vi.ctxt (Contract.Implicit host_op.guest)
-          in
-          let state =
-            {
-              state with
-              seen_batches = batch :: state.seen_batches;
-              seen_addr = Set.add host_op.guest state.seen_addr;
-            }
-          in
-          let batch =
-            Hosted.Batch.
-              {
-                guest_pkh = host_op.guest;
-                pk = None;
-                guest_signature = host_op.guest_signature;
-                guest_counter = None;
-                ops = [zeroed_out_host];
-              }
-          in
-          check_hosted_batch_tail_sanity
-            vi
-            ~host:(source, counter)
-            ~batch
-            ~state
-            rest
-      | Cons ((Manager_operation _ as op), rest) ->
-          let* host, state, batch = validate ~host ~state ~batch op in
-          check_hosted_batch_tail_sanity vi ~host ~state ~batch rest
-
-  (** Check a few simple properties of sponsored transactions batch, and return the
-      initial {!Hosted.hosted_state} and the sponsors public key along with his pkh and counter.
-
-      Invariants checked:
-
-      - All Host {..} operations in a batch have the same source
-
-      - The Sponsor's and guest's contracts are allocated.
-
-      - The counters in a batch are successive for each of the guests and Sponsor, and the first of them
-        is the source's next expected counter.
-
-      - A batch contains at most one Reveal operation per guest_source.
-
-      - All transfers of guest must have [amount = zero]
-
-      - There must be at least one operation by guest_source after each Host {..} operation for that guest_source
-
-      - The sponsor can't host themsevles
-
-      - The sponsors source's public key has been revealed (either before the
-        considered batch, or during its first operation).
-
-      - Each guest can only be hosted once per whole batch
-
-       *)
-  and check_hosted_batch :
-      type kind.
-      info ->
-      ?host:public_key_hash * Manager_counter.t ->
-      state:Hosted.hosted_state ->
-      kind Kind.manager contents_list ->
-      (public_key_hash
-      * public_key option
-      * Manager_counter.t
-      * Hosted.hosted_state)
-      tzresult
-      Lwt.t =
-    let open Lwt_result_syntax in
-    fun vi ?host ~state contents_list ->
-      match contents_list with
-      | Single (Manager_operation _) ->
-          tzfail Sponsored_transaction_hosted_zero_operations
-      | Cons
-          (Manager_operation {source; operation = Reveal key; counter; _}, rest)
-        when Option.is_none host ->
-          let* _, _, _, new_state =
-            check_hosted_batch vi ~host:(source, counter) ~state rest
-          in
-          return (source, Some key, counter, new_state)
-      | Cons (Manager_operation {operation = Reveal _; _}, _) ->
-          tzfail Incorrect_reveal_position
-      | Cons
-          ( Manager_operation
-              ({source; counter; operation = Host host_op; _} as init),
-            rest ) ->
-          let zeroed_out_host =
-            Contents
-              (Manager_operation
-                 {
-                   init with
-                   operation =
-                     Host {host_op with guest_signature = Signature.zero};
-                 })
-          in
-          let* () =
-            Contract.must_be_allocated vi.ctxt (Contract.Implicit host_op.guest)
-          in
-          let batch =
-            Hosted.Batch.
-              {
-                guest_pkh = host_op.guest;
-                pk = None;
-                guest_signature = host_op.guest_signature;
-                guest_counter = None;
-                ops = [zeroed_out_host];
-              }
-          in
-          let state =
-            {
-              state with
-              seen_addr =
-                Signature.Public_key_hash.Set.add host_op.guest state.seen_addr;
-            }
-          in
-          let* new_state =
-            check_hosted_batch_tail_sanity
-              vi
-              ~host:(source, counter)
-              ~batch
-              ~state
-              rest
-          in
-          return (source, None, counter, new_state)
-      | Cons (Manager_operation {source; counter; _}, rest) ->
-          let*? () =
-            match host with
-            | Some (expected_source, previous_counter) ->
-                check_source_and_counter
-                  ~expected_source
-                  ~source
-                  ~previous_counter
-                  ~counter
-            | None -> Ok ()
-          in
-          let* _, _, _, new_state =
-            check_hosted_batch vi ~host:(source, counter) ~state rest
-          in
-          return (source, None, counter, new_state)
-
-  let rec check_batch_tail_sanity :
-      type kind.
-      public_key_hash ->
-      Manager_counter.t ->
-      kind Kind.manager contents_list ->
-      unit tzresult =
-    let open Result_syntax in
-    fun expected_source previous_counter -> function
-      | Single (Manager_operation {operation = Reveal _key; _}) ->
-          tzfail Incorrect_reveal_position
-      | Cons (Manager_operation {operation = Reveal _key; _}, _res) ->
-          tzfail Incorrect_reveal_position
-      | Single (Manager_operation {source; counter; _}) ->
-          check_source_and_counter
-            ~expected_source
-            ~source
-            ~previous_counter
-            ~counter
-      | Cons (Manager_operation {source; counter; _}, rest) ->
-          let* () =
-            check_source_and_counter
-              ~expected_source
-              ~source
-              ~previous_counter
-              ~counter
-          in
-          check_batch_tail_sanity source counter rest
-
-  let _check_batch :
-      type kind.
-      kind Kind.manager contents_list ->
-      (public_key_hash * public_key option * Manager_counter.t) tzresult =
-    let open Result_syntax in
-    fun contents_list ->
-      match contents_list with
-      | Single (Manager_operation {source; operation = Reveal key; counter; _})
-        ->
-          return (source, Some key, counter)
-      | Single (Manager_operation {source; counter; _}) ->
-          return (source, None, counter)
-      | Cons
-          (Manager_operation {source; operation = Reveal key; counter; _}, rest)
-        ->
-          let* () = check_batch_tail_sanity source counter rest in
-          return (source, Some key, counter)
-      | Cons (Manager_operation {source; counter; _}, rest) ->
-          let* () = check_batch_tail_sanity source counter rest in
-          return (source, None, counter)
 
   let assert_sponsored_operations_feature_enabled vi =
     error_unless
       (Constants.sponsored_operations_enable vi.ctxt)
       Sponsored_transaction_feature_disabled
-
-  let rec check_for_hosted_ops :
-      type kind.
-      info -> kind Kind.manager contents_list -> [`Present | `None] tzresult =
-   fun vi contents_list ->
-    let open Result_syntax in
-    match contents_list with
-    | Single (Manager_operation {operation = Host _; _}) ->
-        let* () = assert_sponsored_operations_feature_enabled vi in
-        return `Present
-    | Single (Manager_operation _) -> return `None
-    | Cons (Manager_operation {operation = Host _; _}, _) ->
-        let* () = assert_sponsored_operations_feature_enabled vi in
-        return `Present
-    | Cons (Manager_operation _, rest) -> check_for_hosted_ops vi rest
-
-  (*
-own batch (single source or sponsor's operations)
-can be empty only if sponsored batch
-
-guest batches
-- 'Host' op
-- guest ops
-
-
-- 1 passe pour fee & gas_limit
-
-*)
 
   type packed_manager_contents =
     | Pack : 'kind Kind.manager contents -> packed_manager_contents
@@ -2652,44 +2250,17 @@ guest batches
     let* full_batch =
       check_public_keys_and_build_signable vi full_batch contents_list
     in
-
-    let*? contains_hosted_ops = check_for_hosted_ops vi contents_list in
-    match contains_hosted_ops with
-    | `None ->
-        let initial_batch_state =
-          {
-            balance;
-            (* Initial contract allocation is ensured by the success of
-               the call to {!Contract.check_allocated_and_get_balance}
-               above. *)
-            is_allocated = true;
-            total_gas_used = Gas.Arith.zero;
-            hosted = Hosted.No_hosted_operations;
-          }
-        in
-        return (initial_batch_state, full_batch)
-    | `Present ->
-        let* _source, _revealed_key, _first_counter, state =
-          check_hosted_batch
-            vi
-            ~state:
-              Hosted.
-                {
-                  seen_addr = Signature.Public_key_hash.Set.empty;
-                  reveals_seen = Signature.Public_key_hash.Set.empty;
-                  seen_batches = [];
-                }
-            contents_list
-        in
-        let initial_batch_state =
-          {
-            balance;
-            is_allocated = true;
-            total_gas_used = Gas.Arith.zero;
-            hosted = Hosted state;
-          }
-        in
-        return (initial_batch_state, full_batch)
+    let initial_batch_state =
+      {
+        balance;
+        (* Initial contract allocation is ensured by the success of
+           the call to {!Contract.check_allocated_and_get_balance}
+           above. *)
+        is_allocated = true;
+        total_gas_used = Gas.Arith.zero;
+      }
+    in
+    return (initial_batch_state, full_batch)
 
   let check_gas_limit info ~gas_limit =
     Gas.check_gas_limit
@@ -2806,7 +2377,7 @@ guest batches
         assert_zk_rollup_feature_enabled vi
     | Host _ -> assert_sponsored_operations_feature_enabled vi
 
-  let check_contents (type kind) vi batch_state
+  let check_contents (type kind) vi full_batch batch_state
       (contents : kind Kind.manager contents) ~consume_gas_for_sig_check
       ~fee_payer remaining_block_gas =
     let open Lwt_result_syntax in
@@ -2815,31 +2386,27 @@ guest batches
       contents
     in
     (* TODO-SO: do the same in apply! *)
-    let*? gas_used_for_guest_signature =
-      let open Result_syntax in
-      match (operation, batch_state.hosted) with
-      | Host {guest; _}, Hosted {seen_batches; _} -> (
-          let batch_of_interest_opt =
+    let gas_used_for_guest_signature =
+      match operation with
+      | Host {guest; _} ->
+          let guest_batch =
             List.find
-              (fun {Hosted.Batch.guest_pkh; _} ->
-                Signature.Public_key_hash.(guest = guest_pkh))
-              seen_batches
+              (fun {
+                     host_op =
+                       Manager_operation {operation = Host {guest = g; _}; _};
+                     _;
+                   } -> Signature.Public_key_hash.(g = guest))
+              full_batch.guest_batches
           in
-          match batch_of_interest_opt with
-          | None -> assert false
-          | Some batch_of_interest ->
-              let* l = Operation.of_list batch_of_interest.ops in
-              let (Contents_list ops) = l in
-              return
-                (Operation_costs.check_signature_cost
-                   (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash
-                      guest)
-                   {
-                     shell = {branch = Block_hash.zero};
-                     protocol_data = {contents = ops; signature = None};
-                   }))
-      | Host _, _ -> assert false
-      | _ -> return Gas.free
+          let {to_sign = Operation_data protocol_data; _} =
+            match guest_batch with
+            | Some guest_batch -> guest_batch
+            | None -> assert false
+          in
+          Operation_costs.check_signature_cost
+            (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash guest)
+            {shell = {branch = Block_hash.zero}; protocol_data}
+      | _ -> Gas.free
     in
     let*? () = check_gas_limit vi ~gas_limit in
     let total_gas_used =
@@ -2891,7 +2458,7 @@ guest batches
         ~amount:fee
         fee_payer
     in
-    return {total_gas_used; balance; is_allocated; hosted = batch_state.hosted}
+    return {total_gas_used; balance; is_allocated}
 
   (** This would be [fold_left_es (check_contents vi) batch_state
      contents_list] if [contents_list] were an ordinary [list].  The
@@ -2904,6 +2471,7 @@ guest batches
   let rec check_contents_list :
       type kind.
       info ->
+      _ ->
       batch_state ->
       kind Kind.manager contents_list ->
       consume_gas_for_sig_check:Gas.cost option ->
@@ -2911,6 +2479,7 @@ guest batches
       Gas.Arith.fp ->
       Gas.Arith.fp tzresult Lwt.t =
    fun vi
+       full_batch
        batch_state
        contents_list
        ~consume_gas_for_sig_check
@@ -2922,6 +2491,7 @@ guest batches
         let* batch_state =
           check_contents
             vi
+            full_batch
             batch_state
             contents
             ~consume_gas_for_sig_check
@@ -2933,6 +2503,7 @@ guest batches
         let* batch_state =
           check_contents
             vi
+            full_batch
             batch_state
             contents
             ~consume_gas_for_sig_check
@@ -2941,6 +2512,7 @@ guest batches
         in
         check_contents_list
           vi
+          full_batch
           batch_state
           tail
           ~consume_gas_for_sig_check:None
@@ -2968,6 +2540,7 @@ guest batches
     let* gas_used =
       check_contents_list
         vi
+        full_batch
         batch_state
         contents_list
         ~consume_gas_for_sig_check:(Some signature_checking_gas_cost)
