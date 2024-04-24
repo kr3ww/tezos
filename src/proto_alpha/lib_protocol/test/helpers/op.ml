@@ -206,23 +206,15 @@ let resign_hosted_batches ctxt operations =
   let partitions = partition [] [] operations in
   let resign_partition (Contents_list contents) =
     match contents with
-    | Cons (Manager_operation ({operation = Host {guest; _}; _} as host_op), r)
-      ->
-        let sponsor_unsigned_contents =
-          Cons
-            ( Manager_operation
-                {
-                  host_op with
-                  operation = Host {guest; guest_signature = Signature.zero};
-                },
-              r )
-        in
+    | Cons
+        ( Manager_operation ({operation = Host {guest; _}; _} as host_op),
+          guest_ops ) ->
         let* guest_account = Context.Contract.manager ctxt (Implicit guest) in
         let guest_signature =
           raw_sign
             guest_account.sk
             (Context.branch ctxt)
-            (Contents_list sponsor_unsigned_contents)
+            (Contents_list guest_ops)
         in
         return
           (Operation.to_list
@@ -230,7 +222,7 @@ let resign_hosted_batches ctxt operations =
                 (Cons
                    ( Manager_operation
                        {host_op with operation = Host {guest; guest_signature}},
-                     r ))))
+                     guest_ops ))))
     | Single (Manager_operation _ as op) -> return [Contents op]
     | _ -> assert false
   in
@@ -1168,7 +1160,7 @@ let host ?recompute_counters ?counter ?fee ?gas_limit ?storage_limit ctxt
     ~(host : Contract.t) ~(guest : Contract.t) ~ops =
   let open Lwt_result_syntax in
   let* guest = Context.Contract.manager ctxt guest in
-  let* to_sign_op =
+  let* packed_host_op =
     manager_operation
       ~force_reveal:false
       ?counter
@@ -1179,19 +1171,17 @@ let host ?recompute_counters ?counter ?fee ?gas_limit ?storage_limit ctxt
       ctxt
       (Host {guest = guest.pkh; guest_signature = Signature.zero})
   in
-  match to_sign_op with
-  | Contents_list (Single (Manager_operation _ as op)) ->
+  match packed_host_op with
+  | Contents_list (Single (Manager_operation host_op)) ->
       let* ops = batch_operations ?recompute_counters ~source:host ctxt ops in
       let {protocol_data = Operation_data {contents; _}; _} = ops in
       let contents = Contents_list contents in
-      let batch = append_manager_contents op contents in
-      let guest_signature = raw_sign guest.sk (Context.branch ctxt) batch in
-      let (Manager_operation op) = op in
-      let op =
+      let guest_signature = raw_sign guest.sk (Context.branch ctxt) contents in
+      let host_op =
         Manager_operation
-          {op with operation = Host {guest = guest.pkh; guest_signature}}
+          {host_op with operation = Host {guest = guest.pkh; guest_signature}}
       in
-      let contents = append_manager_contents op contents in
+      let contents = append_manager_contents host_op contents in
       let* host_account = Context.Contract.manager ctxt host in
       return @@ sign host_account.sk (Context.branch ctxt) contents
   | _ -> assert false
