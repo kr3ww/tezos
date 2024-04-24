@@ -2172,7 +2172,7 @@ module Manager = struct
           in
           check_batch_tail_sanity source counter rest
 
-  let check_batch :
+  let _check_batch :
       type kind.
       kind Kind.manager contents_list ->
       (public_key_hash * public_key option * Manager_counter.t) tzresult =
@@ -2502,6 +2502,86 @@ guest batches
       pp_packed_list
       guest_ops
 
+  type guest_batch_with_signature_info = {
+    host_op : Kind.host Kind.manager contents;
+    guest_ops : packed_manager_contents list;
+    to_sign : packed_protocol_data;
+    guest_pk : public_key;
+  }
+
+  type full_batch_with_signature_info = {
+    fee_payer : public_key_hash;
+    own_pk : public_key;
+    own_ops : packed_manager_contents list;
+    guest_batches : guest_batch_with_signature_info list;
+  }
+
+  type packed_manager_contents_list =
+    | Pack_list :
+        'kind Kind.manager contents_list
+        -> packed_manager_contents_list
+
+  let as_contents_list ops =
+    let rec to_contents_list acc = function
+      | [] -> acc
+      | Pack contents :: tail ->
+          let (Pack_list acc) = acc in
+
+          to_contents_list (Pack_list (Cons (contents, acc))) tail
+    in
+    match List.rev ops with
+    | [] -> assert false
+    | Pack contents :: tail ->
+        to_contents_list (Pack_list (Single contents)) tail
+
+  (* Note that it is important to always retrieve the public
+     key. This includes the case where the key ends up not being
+     used because the signature check is skipped in
+     {!validate_manager_operation} called with
+     [~check_signature:false]. Indeed, the mempool may use
+     this argument when it has already checked the signature of
+     the operation in the past; but if there has been a branch
+     reorganization since then, the key might not be revealed in
+     the new branch anymore, in which case
+     {!Contract.get_manager_key} will return an error. *)
+  let check_public_keys_and_build_signable vi (full_batch : full_batch)
+      (type kind) (full_batch_contents_list : kind Kind.manager contents_list) =
+    let open Lwt_result_syntax in
+    let find_public_key (type kind')
+        (contents_list : kind' Kind.manager contents_list) =
+      let pkh, revealed_pk_opt =
+        match contents_list with
+        | Single (Manager_operation {source; operation = Reveal pk; _}) ->
+            (source, Some pk)
+        | Cons (Manager_operation {source; operation = Reveal pk; _}, _) ->
+            (source, Some pk)
+        | Single (Manager_operation {source; _}) -> (source, None)
+        | Cons (Manager_operation {source; _}, _) -> (source, None)
+      in
+      match revealed_pk_opt with
+      | Some pk -> return (pkh, pk)
+      | None ->
+          let* pk = Contract.get_manager_key vi.ctxt pkh in
+          return (pkh, pk)
+    in
+    let* fee_payer, own_pk = find_public_key full_batch_contents_list in
+
+    let convert_guest_batch ({host_op; guest_ops} : guest_batch) =
+      let (Pack_list contents) = as_contents_list guest_ops in
+      let* _, guest_pk = find_public_key contents in
+      let (Manager_operation {operation = Host {guest_signature; _}; _}) =
+        host_op
+      in
+      let to_sign =
+        Operation_data {contents; signature = Some guest_signature}
+      in
+      return {host_op; guest_ops; to_sign; guest_pk}
+    in
+    let* guest_batches =
+      List.map_es convert_guest_batch full_batch.guest_batches
+    in
+    return {fee_payer; own_pk; own_ops = full_batch.own_ops; guest_batches}
+
   (** Check a few simple properties of the batch, and return the
       initial {!batch_state} and the contract public key.
 
@@ -2561,28 +2641,21 @@ guest batches
     let* () =
       Contract.check_counter_increment vi.ctxt first_source first_counter
     in
+    let* () =
+      List.iter_es
+        (fun ({host_op; _} : guest_batch) ->
+          let (Manager_operation {operation = Host {guest; _}; _}) = host_op in
+          let* _ = Contract.check_allocated_and_get_balance vi.ctxt guest in
+          return_unit)
+        full_batch.guest_batches
+    in
+    let* full_batch =
+      check_public_keys_and_build_signable vi full_batch contents_list
+    in
 
     let*? contains_hosted_ops = check_for_hosted_ops vi contents_list in
     match contains_hosted_ops with
     | `None ->
-        let*? source, revealed_key, _first_counter =
-          check_batch contents_list
-        in
-        let* pk =
-          (* Note that it is important to always retrieve the public
-             key. This includes the case where the key ends up not being
-             used because the signature check is skipped in
-             {!validate_manager_operation} called with
-             [~check_signature:false]. Indeed, the mempool may use
-             this argument when it has already checked the signature of
-             the operation in the past; but if there has been a branch
-             reorganization since then, the key might not be revealed in
-             the new branch anymore, in which case
-             {!Contract.get_manager_key} will return an error. *)
-          match revealed_key with
-          | Some pk -> return pk
-          | None -> Contract.get_manager_key vi.ctxt source
-        in
         let initial_batch_state =
           {
             balance;
@@ -2594,9 +2667,9 @@ guest batches
             hosted = Hosted.No_hosted_operations;
           }
         in
-        return (initial_batch_state, pk)
+        return (initial_batch_state, full_batch)
     | `Present ->
-        let* source, revealed_key, _first_counter, state =
+        let* _source, _revealed_key, _first_counter, state =
           check_hosted_batch
             vi
             ~state:
@@ -2608,11 +2681,6 @@ guest batches
                 }
             contents_list
         in
-        let* pk =
-          match revealed_key with
-          | Some pk -> return pk
-          | None -> Contract.get_manager_key vi.ctxt source
-        in
         let initial_batch_state =
           {
             balance;
@@ -2621,7 +2689,7 @@ guest batches
             hosted = Hosted state;
           }
         in
-        return (initial_batch_state, pk)
+        return (initial_batch_state, full_batch)
 
   let check_gas_limit info ~gas_limit =
     Gas.check_gas_limit
@@ -2883,12 +2951,13 @@ guest batches
       (operation : kind Kind.manager operation) remaining_block_gas =
     let open Lwt_result_syntax in
     let contents_list = operation.protocol_data.contents in
-    let* batch_state, source_pk =
+    let* batch_state, full_batch =
       check_sanity_and_find_public_key vi contents_list
     in
     let signature_checking_gas_cost =
       Operation_costs.check_signature_cost
-        (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key source_pk)
+        (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key
+           full_batch.own_pk)
         operation
     in
     let fee_payer =
@@ -2905,32 +2974,20 @@ guest batches
         ~fee_payer
         remaining_block_gas
     in
-    let* () =
+    let*? () =
+      let open Result_syntax in
       if check_signature then
-        let*? () = Operation.check_signature source_pk vi.chain_id operation in
-        match batch_state.hosted with
-        | No_hosted_operations -> return_unit
-        | Hosted {seen_batches; _} ->
-            List.iter_es
-              (fun Hosted.Batch.{guest_signature; pk = key; ops; guest_pkh; _} ->
-                let txs = List.rev ops in
-                let*? (Contents_list txs) = Operation.of_list txs in
-                let operation : _ operation =
-                  {
-                    protocol_data =
-                      {signature = Some guest_signature; contents = txs};
-                    shell = operation.shell;
-                  }
-                in
-                let* key =
-                  match key with
-                  | Some key -> return key
-                  | None -> Contract.get_manager_key vi.ctxt guest_pkh
-                in
-                trace Validate_errors.Manager.Sponsored_invalid_guest_signature
-                @@ Lwt_syntax.return
-                @@ Operation.check_signature key vi.chain_id operation)
-              seen_batches
+        let* () =
+          Operation.check_signature full_batch.own_pk vi.chain_id operation
+        in
+        List.iter_e
+          (fun {guest_pk; to_sign = Operation_data protocol_data; _} ->
+            let signed_content : _ operation =
+              {shell = operation.shell; protocol_data}
+            in
+            record_trace Sponsored_invalid_guest_signature
+            @@ Operation.check_signature guest_pk vi.chain_id signed_content)
+          full_batch.guest_batches
       else return_unit
     in
     return gas_used
