@@ -368,15 +368,22 @@ let test_no_sponsor_operation_in_guest_subbatch () =
   (*     Op.batch_operations (B b) ~recompute_counters:true ~source:host [batch] *)
   (*   in *)
   let*! r = validate_single_operation (B b) batch in
+  let host_pkh = Account.pkh_of_contract_exn host in
   let* () =
-    Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+    Assert.proto_error ~loc:__LOC__ r (function
+        | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+            Signature.Public_key_hash.(pkh = host_pkh)
+        | _ -> false)
   in
-  let* batch = Op.host (B b) ~host ~guest ~ops:[op_guest; op_guest] in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op_guest; op_host] in
   let* batch =
     Op.batch_operations (B b) ~recompute_counters:true ~source:host [batch]
   in
   let*! r = validate_single_operation (B b) batch in
-  Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Sponsored_transaction_attempting_to_sponsor_non_hosted_source pkh ->
+          Signature.Public_key_hash.(pkh = host_pkh)
+      | _ -> false)
 
 (** Counter consistency for sponsor counters *)
 
