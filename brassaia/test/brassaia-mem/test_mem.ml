@@ -25,3 +25,7 @@ let init ~config:_ = Lwt.return_unit
 let suite =
   Brassaia_test_helpers.Brassaia_test.Suite.create ~name:"MEM" ~init ~store
     ~config ()
+
+let register () =
+  Brassaia_test_helpers.Brassaia_test.Store.register_tests ~__FILE__
+    ~section:"mem" ~tags:[ "mem" ] ~sleep:Lwt_unix.sleep suite

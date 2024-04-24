@@ -18,11 +18,8 @@
     -------
     Component:    Brassaia-mem
     Invocation:   dune exec brassaia/test/brassaia-mem/main.exe
-    Subject:      This file is the entrypoint of all Brassaia-mem Tezt tests. It dispatches to other files.
+    Subject:      This file is the entrypoint of all Brassaia-mem Tezt tests.
+                  It dispatches to other files.
 *)
 
-let () =
-  Lwt_main.run
-  @@ Brassaia_test_helpers.Brassaia_test.Store.run ~__FILE__ "brassaia-mem"
-       ~slow:true ~misc:[] ~sleep:Lwt_unix.sleep
-       [ (`Quick, Test_mem.suite) ]
+let () = Test_mem.register ()
