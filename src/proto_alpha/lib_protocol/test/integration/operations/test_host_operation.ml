@@ -787,6 +787,65 @@ let test_origination_with_non_zero_credit () =
   let*! r = validate_single_operation (B b) batch in
   Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
 
+(** Forbid delegation in a guest subbatch
+
+    Expects: [TBD].
+ *)
+let test_delegation_as_guest_operation () =
+  let open Lwt_result_syntax in
+  let* b, host = context_init_1 () in
+  let* b, guest =
+    originate_implicit_unrevealed_account
+      ~amount:(Tez_helpers.of_int 1000000)
+      b
+      host
+  in
+  let* host_account = Context.Contract.manager (B b) host in
+  let* op =
+    Op.delegation ~force_reveal:true (B b) guest (Some host_account.pkh)
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+
+(** Forbid staking in a guest subbatch
+
+    Expects: [Sponsored_transaction_amount_more_than_zero].
+ *)
+let test_staking_as_guest_operation () =
+  let open Lwt_result_syntax in
+  let constants =
+    default_constants
+    |> Constants_helpers.Set.Adaptive_issuance.force_activation true
+  in
+  let* b, (host, guest) = context_init_2 ~constants () in
+  let* op =
+    Adaptive_issuance_helpers.stake (B b) guest (Tez_helpers.of_int 1000000)
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Sponsored_transaction_amount_more_than_zero -> true
+      | _ -> false)
+
+(** Forbid SC rollup origination in a guest subbatch
+
+    Expects: [TBD].
+ *)
+let test_sc_rollup_origination_as_guest_operation () =
+  let open Lwt_result_syntax in
+  let constants =
+    default_constants
+    |> Constants_helpers.Set.sc_rollup
+         {default_constants.sc_rollup with arith_pvm_enable = true}
+  in
+  let* b, (host, guest) = context_init_2 ~constants () in
+  let kind = Sc_rollup.Kind.Example_arith in
+  let* op, _ = Sc_rollup_helpers.origination_op (B b) guest kind in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function _ (* TBD *) -> false)
+
 (** Not enough gas for sponsored operations *)
 
 (** Not enough gas for a guest signature check of the guest subbatch
@@ -1193,6 +1252,12 @@ let tests =
         test_non_zero_guest_transaction );
       ( "Validation KO: origination with non-zero credit",
         test_origination_with_non_zero_credit );
+      ( "Validation KO: delegation as a guest operation",
+        test_delegation_as_guest_operation );
+      ( "Validation KO: staking as a guest operation",
+        test_staking_as_guest_operation );
+      ( "Validation KO: sc rollup origination as a guest operation",
+        test_sc_rollup_origination_as_guest_operation );
       ( "Validation KO: not enough gas for guest signature check",
         test_not_enough_gas_for_guest_signature_check );
       ( "Validation KO: not enough gas for guest operation",
