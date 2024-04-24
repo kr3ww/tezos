@@ -887,16 +887,16 @@ let call_extendable_encoding =
   merge_objs
     (conv_with_guard
        (fun {from; to_; gas; gasPrice; value; data} ->
-         (from, Some to_, gas, gasPrice, value, data, None))
+         (from, to_, gas, gasPrice, value, data, None))
        (function
          | from, to_, gas, gasPrice, value, data, None
          | from, to_, gas, gasPrice, value, None, data ->
-             Ok {from; to_ = Option.join to_; gas; gasPrice; value; data}
+             Ok {from; to_; gas; gasPrice; value; data}
          | _, _, _, _, _, Some _, Some _ ->
              Error "Cannot specify both data and input")
        (obj7
           (opt "from" address_encoding)
-          (opt "to" (option address_encoding))
+          (req "to" (option address_encoding))
           (* `call` is also used for estimateGas, which allows all fields to be
              empty, hence `to` can be `null` or absent. *)
           (opt "gas" quantity_encoding)
