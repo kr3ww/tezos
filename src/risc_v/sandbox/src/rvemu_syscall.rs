@@ -57,7 +57,12 @@ fn read_memory(emu: &mut Emulator, address: u64, len: u64) -> Result<Vec<u8>, Bo
 /// SBI extension ID 0x01
 fn sbi_console_putchar(emu: &mut Emulator) -> SBIResult {
     let c = emu.cpu.xregs.read(A0) as u8;
-    io::stdout().lock().write_all(&[c])?;
+    let mut stdout = io::stdout().lock();
+    stdout.write_all(&[c])?;
+
+    if c == b'\n' {
+        write!(stdout, "{:?} |", std::time::Instant::now())?;
+    }
     emu.cpu.xregs.write(A0, 0);
     Ok(())
 }
