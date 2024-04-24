@@ -502,6 +502,33 @@ let test_bad_host_counter_after_sponsor_tx () =
   let* () = Assert.proto_error ~loc:__LOC__ r (function _ -> false) in
   return_unit
 
+(** Counter consistency for guest counters *)
+
+(** Test guest counters for consistency
+
+    Expects: [Inconsistent_counters].
+ *)
+let test_wrong_counter_in_guest_operations () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest) = context_init_2 () in
+  let* b, fact = originate_contract ~b host in
+  let* guest_counter = Context.Contract.counter (B b) guest in
+  let* op1 = Op.transaction (B b) guest fact Tez.zero ~fee:Tez.one_cent in
+  let* op2 =
+    Op.transaction
+      ~counter:Manager_counter.(succ (succ guest_counter))
+      (B b)
+      guest
+      fact
+      Tez.zero
+      ~fee:Tez.one_mutez
+  in
+  let* batch = Op.host (B b) ~host ~guest ~ops:[op1; op2] in
+  let*! r = validate_single_operation (B b) batch in
+  Assert.proto_error ~loc:__LOC__ r (function
+      | Inconsistent_counters -> true
+      | _ -> false)
+
 (** Guest revelation *)
 
 (** Incorrect guest reveal in a sponsor
@@ -1234,6 +1261,8 @@ let tests =
         test_wrong_sponsor_counter_after_host_operation );
       ( "Validation KO: bad host counter after sponsor tx",
         test_bad_host_counter_after_sponsor_tx );
+      ( "Validation KO: wrong counter in guest operations",
+        test_wrong_counter_in_guest_operations );
       ( "Validation KO: incorrect guest revelation",
         test_incorrect_guest_revelation );
       ( "Validation KO: no operation with source=guest after Host{guest} (Host \
