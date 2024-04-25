@@ -3047,7 +3047,7 @@ let _irmin_tezos_tests =
 
 let _brassaia_tezos_tests =
   tezt
-    ["tezt_main"; "generate"]
+    ["test"; "generate"]
     ~path:"brassaia/test/brassaia-tezos"
     ~opam:"tezos_internal_brassaia_tests"
     ~synopsis:"Tezos internal brassaia tests"

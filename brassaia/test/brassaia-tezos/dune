@@ -18,7 +18,7 @@
   -open Tezos_test_helpers
   -open Tezt
   -open Tezt.Base)
- (modules tezt_main generate))
+ (modules test generate))
 
 (executable
  (name main)
