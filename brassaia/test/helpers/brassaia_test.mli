@@ -72,6 +72,14 @@ module Store : sig
     misc:unit Alcotest_lwt.test list ->
     (Alcotest.speed_level * Suite.t) list ->
     unit Lwt.t
+
+  val register_tests :
+    __FILE__:string ->
+    ?tags:string list ->
+    ?section:string ->
+    sleep:(float -> unit Lwt.t) ->
+    Suite.t ->
+    unit
 end
 
 module Node = Node

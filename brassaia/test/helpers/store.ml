@@ -2519,3 +2519,75 @@ let run ~__FILE__ name ?(slow = false) ?random_seed ~sleep ~misc tl =
   let tl1 = List.map (suite sleep) tl in
   let tl1 = if slow then tl1 @ List.map slow_suite tl else tl1 in
   Alcotest_lwt.run ~__FILE__ name (misc @ tl1)
+
+let suite ~sleep x =
+  let (module S) = Suite.store_generic_key x in
+  let module Zzz = struct
+    let sleep = sleep
+  end in
+  let module T = Make (S) in
+  let module T_graph = Store_graph.Make (S) in
+  let module T_watch = Store_watch.Make (Log) (Zzz) (S) in
+  let with_tree_enabled =
+    (* Disabled for flakiness. See https://github.com/mirage/irmin/issues/1090. *)
+    not
+      (List.mem ~equal:String.equal (Suite.name x)
+         [
+           "FS";
+           "FS.UNIX";
+           "GIT";
+           "GIT.UNIX";
+           "HTTP.FS";
+           "HTTP.FS.UNIX";
+           "HTTP.GIT";
+           "HTTP.GIT.UNIX";
+         ])
+  in
+  [
+    ("High-level operations on trees", T.test_trees x);
+    ("Basic operations on contents", T.test_contents x);
+    ("Basic operations on nodes", T.test_nodes x);
+    ("Basic operations on commits", T.test_commits x);
+    ("Basic operations on branches", T.test_branches x);
+    ("Hash operations on trees", T.test_tree_hashes x);
+    ("Basic merge operations", T.test_simple_merges x);
+    ("Test merges on tree updates", T.test_merge_outdated_tree x);
+    ("Tree caches and hashconsing", T.test_tree_caches x);
+    ("Tree proofs", T.test_proofs x);
+    ("Complex histories", T.test_history x);
+    ("Empty stores", T.test_empty x);
+    ("Backend node manipulation", T.test_backend_nodes x);
+    ("High-level store operations", T.test_stores x);
+    ("High-level atomic store operations", T.test_atomic x);
+    ("High-level store merges", T.test_merge x);
+    ("Unrelated merges", T.test_merge_unrelated x);
+    ("Low-level concurrency", T.test_concurrent_low x);
+    ("Concurrent updates", T.test_concurrent_updates x);
+    ("Concurrent head updates", T.test_concurrent_head_updates x);
+    ("Concurrent merges", T.test_concurrent_merges x);
+    ("Shallow objects", T.test_shallow_objects x);
+    ("Closure with disconnected commits", T.test_closure x);
+    ("Prehash collisions", T.test_pre_hash_collisions x);
+  ]
+  @ when_ x.import_supported
+      [
+        ("Basic operations on slices", T.test_slice x);
+        ("High-level store synchronisation", T.test_sync x);
+      ]
+  @ when_ with_tree_enabled [ ("with_tree strategies", T.test_with_tree x) ]
+  @ List.map (fun (n, test) -> ("Graph." ^ n, test x)) T_graph.tests
+  @ List.map (fun (n, test) -> ("Watch." ^ n, test x)) T_watch.tests
+
+let slow_suite x =
+  let (module S) = Suite.store_generic_key x in
+  let module T = Make (S) in
+  [
+    ("Commit wide node", T.test_commit_wide_node x);
+    ("Wide nodes", T.test_wide_nodes x);
+  ]
+
+let register_tests ~__FILE__ ?tags ?section ~sleep x =
+  Test.register_tests ~__FILE__ ?section ?tags (suite ~sleep x);
+  Test.register_tests ~__FILE__ ?section
+    ~tags:(Tag.slow :: Option.value ~default:[] tags)
+    (slow_suite x)

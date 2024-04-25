@@ -23,3 +23,11 @@ val run :
   misc:unit Alcotest_lwt.test list ->
   (Alcotest.speed_level * Common.t) list ->
   unit Lwt.t
+
+val register_tests :
+  __FILE__:string ->
+  ?tags:string list ->
+  ?section:string ->
+  sleep:(float -> unit Lwt.t) ->
+  Common.t ->
+  unit
