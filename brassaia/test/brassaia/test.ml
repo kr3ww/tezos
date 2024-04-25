@@ -14,26 +14,20 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  *)
 
+(** Testing
+    -------
+    Component:    Brassaia
+    Invocation:   dune exec brassaia/test/brassaia/main.exe
+    Subject:      This file is the entrypoint of all Brassaia Tezt tests.
+                  It dispatches to other files.
+*)
+
 module Test_node =
   Brassaia_test_helpers.Brassaia_test.Node.Make (Brassaia.Node.Generic_key.Make)
 
-let suite_lwt =
-  [
-    ("tree", Test_tree.suite);
-    ("hash", Test_hash.suite);
-    ("conf", Test_conf.suite);
-  ]
-
 let () =
-  Logs.set_level (Some Info);
-  Logs.set_reporter (Brassaia_test_helpers.Brassaia_test.reporter ());
-  Random.self_init ();
-  Lwt_main.run (Alcotest_lwt.run ~__FILE__ "brassaia" suite_lwt)
-
-let suite = [ ("lru", Test_lru.suite); ("node", Test_node.suite) ]
-
-let () =
-  Logs.set_level (Some Info);
-  Logs.set_reporter (Brassaia_test_helpers.Brassaia_test.reporter ());
-  Random.self_init ();
-  Alcotest.run ~__FILE__ "brassaia" suite
+  Test_tree.register ();
+  Test_hash.register ();
+  Test_conf.register ();
+  Test_lru.register ();
+  Test_node.register ()

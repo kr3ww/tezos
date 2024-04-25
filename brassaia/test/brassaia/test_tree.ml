@@ -97,7 +97,7 @@ let invalid_tree () =
   let hash = Store.Hash.hash (fun f -> f "") in
   Tree.shallow repo (`Node hash)
 
-let test_bindings _ () =
+let test_bindings () =
   let tree =
     Tree.of_concrete
       (`Tree [ ("aa", c "0"); ("ab", c "1"); ("a", c "2"); ("b", c "3") ])
@@ -109,7 +109,7 @@ let test_bindings _ () =
   (* [Tree.list] returns all keys in lexicographic order *)
   Tree.list tree [] >|= (List.map fst >> check_sorted)
 
-let test_paginated_bindings _ () =
+let test_paginated_bindings () =
   let tree =
     Tree.of_concrete
       (`Tree
@@ -149,7 +149,7 @@ let test_paginated_bindings _ () =
 let tree bs = Tree.of_concrete (`Tree bs)
 
 (** Basic tests of the [Tree.diff] operation. *)
-let test_diff _ () =
+let test_diff () =
   let empty = tree [] in
   let single = tree [ ("k", c "v") ] in
 
@@ -175,7 +175,7 @@ let test_diff _ () =
         "Changed metadata"
         [ ([ "k" ], `Updated (("v", Left), ("v", Right))) ]
 
-let test_empty _ () =
+let test_empty () =
   let* () =
     Alcotest.check_tree_lwt "The empty tree is empty" ~expected:(`Tree [])
       (Lwt.return (Tree.empty ()))
@@ -204,7 +204,7 @@ let test_empty _ () =
 
   Lwt.return_unit
 
-let test_add _ () =
+let test_add () =
   let sample_tree ?(ab = "ab_v") ?ac () : Tree.concrete =
     let ac = match ac with Some ac -> [ ("ac", ac) ] | None -> [] in
     `Tree [ ("a", `Tree ([ ("aa", c "0"); ("ab", c ab) ] @ ac)); ("b", c "3") ]
@@ -249,7 +249,7 @@ let test_add _ () =
 
   Lwt.return_unit
 
-let test_remove _ () =
+let test_remove () =
   let tree =
     Tree.of_concrete
       (`Tree [ ("a", `Tree [ ("aa", c "0"); ("ab", c "1") ]); ("b", c "3") ])
@@ -302,7 +302,7 @@ let transform_once : type a b. a Type.t -> a -> b -> a -> b =
       if equal source x then target
       else Alcotest.failf "Expected %a but got %a" pp source pp x
 
-let test_update _ () =
+let test_update () =
   let unrelated_binding = ("a_unrelated", c "<>") in
   let abc ?info v =
     `Tree
@@ -467,7 +467,7 @@ let persist_tree ?clear : Store.tree -> Store.tree Lwt.t =
 
 type path = Store.Path.t [@@deriving brassaia ~pp ~equal]
 
-let test_clear _ () =
+let test_clear () =
   (* 1. Build a tree *)
   let size = 830829 in
   let* t =
@@ -516,7 +516,7 @@ let test_clear _ () =
   in
   Lwt.return_unit
 
-let test_minimal_reads _ () =
+let test_minimal_reads () =
   (* 1. Build a tree *)
   let size = 10 in
   let* t =
@@ -548,7 +548,7 @@ let clear_and_assert_lazy tree =
   >|= Alcotest.(gcheck Tree.stats_t)
         "Initially the tree is entirely lazy" lazy_stats
 
-let test_fold_force _ () =
+let test_fold_force () =
   let* invalid_tree =
     let+ repo = Store.Repo.init (Brassaia_mem.config ()) in
     let hash = Store.Hash.hash (fun f -> f "") in
@@ -671,7 +671,7 @@ module Broken = struct
     let value_ptr = `Node (Tree.hash value) in
     (value, value_ptr)
 
-  let test_hashes _ () =
+  let test_hashes () =
     let&* leaf_type, (leaf, leaf_ptr) =
       [ ("contents", random_contents ()); ("node", random_node ()) ]
     and&* operation_name, operation =
@@ -691,7 +691,7 @@ module Broken = struct
          path leaf_type)
       hash_expected hash_actual
 
-  let test_trees _ () =
+  let test_trees () =
     let run_tests ~exn_type ~broken_contents ~broken_node ~path =
       [%logs.app
         "Testing operations on a tree with a broken position at %a" pp_path path];
@@ -766,7 +766,7 @@ module Broken = struct
     let* broken_node = tree_of_ptr (snd (random_node ())) in
     run_tests ~exn_type ~broken_contents ~broken_node ~path
 
-  let test_pruned_fold _ () =
+  let test_pruned_fold () =
     let&* _, ptr = [ random_contents (); random_node () ]
     and&* path = [ []; [ "k" ] ] in
     let* tree = Tree.(add_tree (empty ())) path (Tree.pruned ptr) in
@@ -787,7 +787,7 @@ module Broken = struct
             Store.save_tree repo c n tree >|= ignore))
 end
 
-let test_kind_empty_path _ () =
+let test_kind_empty_path () =
   let cont = c "c" |> Tree.of_concrete in
   let tree = `Tree [ ("k", c "c") ] |> Tree.of_concrete in
   let* k = Tree.kind cont [] in
@@ -798,7 +798,7 @@ let test_kind_empty_path _ () =
     "Kind of empty path in tree" (Some `Node) k;
   Lwt.return_unit
 
-let test_generic_equality _ () =
+let test_generic_equality () =
   (* Regression test for a bug in which the equality derived from [tree_t] did
      not respect equivalences between in-memory trees and lazy trees. *)
   let* tree = persist_tree (tree [ ("k", c "v") ]) in
@@ -807,7 +807,7 @@ let test_generic_equality _ () =
     "Modified empty tree is equal to [(Tree.empty ())]" (Tree.empty ())
     should_be_empty
 
-let test_is_empty _ () =
+let test_is_empty () =
   (* Test for equivalence against an [is_equal] derived from generic equality,
      for backwards compatibility. *)
   let is_empty =
@@ -838,7 +838,7 @@ let test_is_empty _ () =
   in
   Lwt.return_unit
 
-let test_of_concrete _ () =
+let test_of_concrete () =
   let* () =
     let aa = ("aa", c "aa-v") in
     let ac = ("ac", c "ac-v") in
@@ -859,21 +859,36 @@ let test_of_concrete _ () =
 
 let suite =
   [
-    Alcotest_lwt.test_case "bindings" `Quick test_bindings;
-    Alcotest_lwt.test_case "paginated bindings" `Quick test_paginated_bindings;
-    Alcotest_lwt.test_case "diff" `Quick test_diff;
-    Alcotest_lwt.test_case "empty" `Quick test_empty;
-    Alcotest_lwt.test_case "add" `Quick test_add;
-    Alcotest_lwt.test_case "remove" `Quick test_remove;
-    Alcotest_lwt.test_case "update" `Quick test_update;
-    Alcotest_lwt.test_case "clear" `Quick test_clear;
-    Alcotest_lwt.test_case "minimal_reads" `Quick test_minimal_reads;
-    Alcotest_lwt.test_case "fold" `Quick test_fold_force;
-    Alcotest_lwt.test_case "Broken.hashes" `Quick Broken.test_hashes;
-    Alcotest_lwt.test_case "Broken.trees" `Quick Broken.test_trees;
-    Alcotest_lwt.test_case "Broken.pruned_fold" `Quick Broken.test_pruned_fold;
-    Alcotest_lwt.test_case "kind of empty path" `Quick test_kind_empty_path;
-    Alcotest_lwt.test_case "generic equality" `Quick test_generic_equality;
-    Alcotest_lwt.test_case "is_empty" `Quick test_is_empty;
-    Alcotest_lwt.test_case "of_concrete" `Quick test_of_concrete;
+    ("bindings", test_bindings);
+    ("paginated bindings", test_paginated_bindings);
+    ("diff", test_diff);
+    ("empty", test_empty);
+    ("add", test_add);
+    ("remove", test_remove);
+    ("update", test_update);
+    ("clear", test_clear);
+    ("minimal_reads", test_minimal_reads);
+    ("fold", test_fold_force);
+    ("Broken.hashes", Broken.test_hashes);
+    ("Broken.trees", Broken.test_trees);
+    ("Broken.pruned_fold", Broken.test_pruned_fold);
+    ("kind of empty path", test_kind_empty_path);
+    ("generic equality", test_generic_equality);
+    ("is_empty", test_is_empty);
+    ("of_concrete", test_of_concrete);
   ]
+
+let set_debug_and_reporter () =
+  Logs.set_level (Some Info);
+  Logs.set_reporter (Brassaia_test_helpers.Brassaia_test.reporter ())
+
+let register () =
+  let suite =
+    List.map
+      (fun (title, f) ->
+        set_debug_and_reporter ();
+        (title, f))
+      suite
+  in
+  Brassaia_test_helpers.Test.register_tests ~tags:[ "tree" ] ~__FILE__
+    ~section:"tree" suite

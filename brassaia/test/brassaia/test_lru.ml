@@ -76,3 +76,18 @@ let test_map =
     (fun t -> eq (run t) (run' t))
 
 let suite = List.map QCheck_alcotest.to_alcotest [ test_map ]
+
+let set_debug_and_reporter () =
+  Logs.set_level (Some Info);
+  Logs.set_reporter (Brassaia_test_helpers.Brassaia_test.reporter ())
+
+let register () =
+  let suite =
+    List.map
+      (fun (title, _speed, f) ->
+        set_debug_and_reporter ();
+        (title, fun () -> Lwt.return (f ())))
+      suite
+  in
+  Brassaia_test_helpers.Test.register_tests ~tags:[ "lru" ] ~__FILE__
+    ~section:"lru" suite

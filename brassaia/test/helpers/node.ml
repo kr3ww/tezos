@@ -105,7 +105,7 @@ module Suite (Map : Map) = struct
 end
 
 module Make (Make_node : Brassaia.Node.Generic_key.Maker) : sig
-  val suite : unit Alcotest.test_case list
+  val register : unit -> unit
 end = struct
   (* For each [Node] maker, we can instantiate the test suite above twice: once
      for regular nodes, and once for portable nodes. *)
@@ -150,4 +150,12 @@ end = struct
     @ List.map
         (fun (name, f) -> tc ("Portable." ^ name, f))
         Suite_node_portable.suite
+
+  let register () =
+    let suite =
+      List.map
+        (fun (title, _speed, f) -> (title, fun () -> Lwt.return (f ())))
+        suite
+    in
+    Test.register_tests ~__FILE__ ~tags:[ "node" ] ~section:"node" suite
 end

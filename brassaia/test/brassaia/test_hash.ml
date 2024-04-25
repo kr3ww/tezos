@@ -34,4 +34,12 @@ let test_short_hash () =
   in
   ()
 
-let suite = [ Alcotest_lwt.test_case_sync "short_hash" `Quick test_short_hash ]
+let set_debug_and_reporter () =
+  Logs.set_level (Some Info);
+  Logs.set_reporter (Brassaia_test_helpers.Brassaia_test.reporter ())
+
+let register () =
+  Brassaia_test_helpers.Test.register_test ~tags:[ "hash" ] ~__FILE__
+    ~title:"hash: short hash" (fun () ->
+      set_debug_and_reporter ();
+      Lwt.return (test_short_hash ()))

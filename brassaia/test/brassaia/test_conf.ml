@@ -50,8 +50,19 @@ let test_duplicate_key_names () =
     (fun () -> ignore (key ~spec name Brassaia.Type.bool false))
 
 let suite =
-  [
-    Alcotest_lwt.test_case_sync "conf" `Quick test_conf;
-    Alcotest_lwt.test_case_sync "duplicate key names" `Quick
-      test_duplicate_key_names;
-  ]
+  [ ("conf", test_conf); ("duplicate key names", test_duplicate_key_names) ]
+
+let set_debug_and_reporter () =
+  Logs.set_level (Some Info);
+  Logs.set_reporter (Brassaia_test_helpers.Brassaia_test.reporter ())
+
+let register () =
+  let suite =
+    List.map
+      (fun (title, f) ->
+        set_debug_and_reporter ();
+        (title, fun () -> Lwt.return (f ())))
+      suite
+  in
+  Brassaia_test_helpers.Test.register_tests ~tags:[ "conf" ] ~__FILE__
+    ~section:"conf" suite
