@@ -120,6 +120,27 @@ let jobs =
         ]
       ["./scripts/ci/doc_publish.sh"]
   in
+  let job_publish_ai_simulator : tezos_job =
+    job
+      ~__POS__
+      ~name:"publish:ai_simulator"
+      ~image:Images.runtime_build_test_dependencies
+      ~stage:Stages.doc
+      ~dependencies:(Dependent [])
+      ~before_script:
+        (* The variable CI_PK_GITLAB_AISIM_DOC holds the private key that corresponds *)
+        (* to the (public) deploy key for the https://gitlab.com/tezos/ai-simulator project. *)
+        (before_script
+           ~source_version:true
+           ~install_js_deps:true (* Make npm available. *)
+           [
+             {|echo "${CI_PK_GITLAB_AISIM_DOC}" > ~/.ssh/id_ed25519|};
+             {|echo "${CI_KH}" > ~/.ssh/known_hosts|};
+             {|chmod 400 ~/.ssh/id_ed25519|};
+           ])
+      ~interruptible:false
+      ["./scripts/ci/sim_publish.sh"]
+  in
   (* Smart Rollup: Kernel SDK
 
      See [src/kernel_sdk/RELEASE.md] for more information. *)
@@ -162,6 +183,7 @@ let jobs =
     job_unified_coverage_default;
     (* Stage: doc *)
     job_publish_documentation;
+    job_publish_ai_simulator;
     (* Stage: prepare_release *)
     job_docker_merge_manifests;
     (* Stage: manual *)
