@@ -120,6 +120,26 @@ let jobs =
         ]
       ["./scripts/ci/doc_publish.sh"]
   in
+  let job_publish_ai_simulator : tezos_job =
+    job
+      ~__POS__
+      ~name:"publish:ai_simulator"
+      ~image:Images.runtime_build_test_dependencies
+      ~stage:Stages.doc
+      ~dependencies:(Dependent [])
+      ~before_script:
+        (before_script
+           [
+             {|echo "${CI_PK_GITLAB_DOC}" > ~/.ssh/id_ed25519|};
+             {|echo "${CI_KH}" > ~/.ssh/known_hosts|};
+             {|chmod 400 ~/.ssh/id_ed25519|};
+           ])
+      ~interruptible:false
+        (* We publish documentation [Always] -- the job has no
+           dependencies and so [On_success] is actually equivalent to
+           [Always], but the latter is more explicit. *)
+      ["./scripts/ci/sim_publish.sh"]
+  in
   (* Smart Rollup: Kernel SDK
 
      See [src/kernel_sdk/RELEASE.md] for more information. *)
@@ -162,6 +182,7 @@ let jobs =
     job_unified_coverage_default;
     (* Stage: doc *)
     job_publish_documentation;
+    job_publish_ai_simulator;
     (* Stage: prepare_release *)
     job_docker_merge_manifests;
     (* Stage: manual *)
