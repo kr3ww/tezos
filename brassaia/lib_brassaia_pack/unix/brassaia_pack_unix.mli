@@ -24,7 +24,7 @@
 
 module type S = Store.S
 
-module Maker (Config : Brassaia_pack.Conf.S) : Store.Maker
+module Maker : Store.Maker
 module KV (Config : Brassaia_pack.Conf.S) : Store.KV
 
 (** {1 Key and Values} *)
