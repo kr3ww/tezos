@@ -17,4 +17,4 @@
 include Store_intf.Sigs
 (** @inline *)
 
-module Maker (Config : Brassaia_pack.Conf.S) : Maker
+include Maker
