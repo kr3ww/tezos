@@ -232,6 +232,21 @@ publish:documentation:
   script:
   - ./scripts/ci/doc_publish.sh
 
+publish:ai_simulator:
+  image: ${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}
+  stage: doc
+  tags:
+  - gcp
+  needs: []
+  dependencies: []
+  interruptible: false
+  before_script:
+  - echo "${CI_PK_GITLAB_DOC}" > ~/.ssh/id_ed25519
+  - echo "${CI_KH}" > ~/.ssh/known_hosts
+  - chmod 400 ~/.ssh/id_ed25519
+  script:
+  - ./scripts/ci/sim_publish.sh
+
 docker:merge_manifests:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: prepare_release
