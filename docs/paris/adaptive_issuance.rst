@@ -210,23 +210,23 @@ The dynamic reward rate adjusts itself over time based on the distance between t
 .. code-block:: python
 
   def dyn(cycle):
-	if cycle <= ai_activation_cycle:
-    		return 0
-	previous_bonus = dyn(cycle - 1)
-	staked_ratio_value = staked_ratio(cycle)
-	seconds_per_cycle = blocks_per_cycle * minimal_block_delay
-	ratio_min = minimum_ratio(cycle + 1)
-	ratio_max = maximum_ratio(cycle + 1)
-	static_rate_value = static_rate(cycle)
-	static_rate_dist_to_max = ratio_max - static_rate_clipped
-	udist = abs(staked_ratio_value - ratio_target) - ratio_radius
-	dist = -udist if staked_ratio_value >= ratio_target else udist
-	days_per_cycle = seconds_per_cycle / 86400
-	new_bonus = max(previous_bonus + dist * growth_rate * days_per_cycle, 0)
-	max_new_bonus = min(static_rate_dist_to_max, max_bonus)
-	res = min(new_bonus, max_new_bonus)
-	assert 0 <= res <= max_bonus
-	return res
+        if cycle <= ai_activation_cycle:
+                return 0
+        previous_bonus = dyn(cycle - 1)
+        staked_ratio_value = staked_ratio(cycle)
+        seconds_per_cycle = blocks_per_cycle * minimal_block_delay
+        ratio_min = minimum_ratio(cycle + 1)
+        ratio_max = maximum_ratio(cycle + 1)
+        static_rate_value = static_rate(cycle)
+        static_rate_dist_to_max = ratio_max - static_rate_clipped
+        udist = abs(staked_ratio_value - ratio_target) - ratio_radius
+        dist = -udist if staked_ratio_value >= ratio_target else udist
+        days_per_cycle = seconds_per_cycle / 86400
+        new_bonus = max(previous_bonus + dist * growth_rate * days_per_cycle, 0)
+        max_new_bonus = min(static_rate_dist_to_max, max_bonus)
+        res = min(new_bonus, max_new_bonus)
+        assert 0 <= res <= max_bonus
+        return res
 
 Where
 - ratio_target (0.5), ratio_radius (0.02) denote, respectively, the target staked funds ratio and the radius of the interval centered on the target ratio.
@@ -288,11 +288,11 @@ The total sum sum_rewards_weight of all weights is 20482.
 .. code-block:: python
 
    sum_rewards_weight = (
-	attestation_rewards +
-	fixed_baking_rewards +
-	bonus_baking_rewards +
-	nonce_revelation_tip +
-	vdf_tip)
+        attestation_rewards +
+        fixed_baking_rewards +
+        bonus_baking_rewards +
+        nonce_revelation_tip +
+        vdf_tip)
 
 The coefficien to apply for reward computation is defined as follows.
 
