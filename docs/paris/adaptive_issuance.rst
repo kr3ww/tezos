@@ -78,10 +78,10 @@ the target.
 Adaptive issuance rate
 ----------------------
 
-The :ref:`adaptive issuance rate <adaptive_rate_paris>` determines, at the end
+The adaptive issuance rate determines, at the end
 of cycle :math:`\IL{c}`, the issuance for cycle :math:`\IL{c + 3}`. The
-adaptive issuance rate is the sum of a :ref:`static rate <static_rate_paris>`
-and a :ref:`dynamic rate <dynamic_rate_paris>`. The final result is clipped to
+adaptive issuance rate is the sum of a :ref:`static rate <static_rate>`
+and a :ref:`dynamic rate <dynamic_rate>`. The final result is clipped to
 ensure nominal emissions remain within the minimal and the maximum ratios.
 
 .. _minimum_and_maximum_ratios:
@@ -104,6 +104,7 @@ values of Adaptive Issuance.
  to Adaptive Issuance.
 
 The schedule consists of three periods:
+
 - an initial period, set to 1 month, where the minimum and maximum
   issuance rates are close to the current issuance rate and stay
   constant,
@@ -193,7 +194,7 @@ and *vice versa*. The static rate is defined as follows.
     static_rate_value = 1 / 1600 * (1 / (staked_ratio_value ** 2))
     return clip(static_rate_value, minimum_ratio(cycle + 1), maximum_ratio(cycle + 1))
 
-Where the function `clip` is defined as follows.
+Where the function ``clip`` is defined as follows.
 
 .. code-block:: python
 
@@ -201,6 +202,8 @@ Where the function `clip` is defined as follows.
     return max(min_value, min(value, max_value))
 
 The choice of as a scaling factor ensures that the curve takes reasonable values for plausible staking ratios. Moreover, assuming Adaptive Issuance is activated with a dynamic ratio of 0, and at current staked funds ratio (that is, ~7.5% of the total supply), this factor allows for a smooth transition from current issuance rate (~4.6%).
+
+.. _dynamic_rate:
 
 Dynamic rate
 ............
@@ -240,12 +243,12 @@ Where
 
 In a nutshell, dyn(c) increases and decreases by an amount proportional to the distance between the target rate and the interval [ratio_target - ratio_radius; ratio_target + ratio_radius], while ensuring that the adaptive issuance rate is kept within the minimum and maximum bounds.
 
-.. _adaptive_issuance_rate:
+.. _issuance_rate:
 
-Adaptive Issuance rate
+Issuance rate
 ......................
 
-Finally, as mentioned before, the nominal adaptive issuance rate[1] for a cycle (c + consensus_rights_delay + 1) is defined as the sum of the static rate and the dynamic rate computed for the cycle c, clipped to stay within the minimum and maximum ratios computed for the cycle (c + 1).
+Finally, as mentioned before, the nominal adaptive issuance rate [1]_ for a cycle (c + consensus_rights_delay + 1) is defined as the sum of the static rate and the dynamic rate computed for the cycle c, clipped to stay within the minimum and maximum ratios computed for the cycle (c + 1).
 
 .. code-block:: python
 
@@ -266,10 +269,10 @@ Adaptive rewards
 
 Before adaptive issuance activation, participation rewards
 are fixed values defined by protocol constants. With the
-proposed mechanism, the :ref:`adaptive issuance rate <adaptive_rate_paris>`
+proposed mechanism, the adaptive issuance rate
 provides instead a budget for the whole cycle, which gets allocated
 equally to each block of the cycle and distributed between the various
-rewards, in proportion to their relative :ref:`weights <reward_weights_paris>`.
+rewards, in proportion to their relative :ref:`weights <rewards_weights>`.
 
 .. _rewards_weights:
 
@@ -370,6 +373,7 @@ for contributing to :ref:`random seed generation <randomness_generation_paris>`
 each block, but rather every 192 blocks.
 
 .. code-block:: python
+
    def  seed_nonce_revelation_tip(cycle):
     return reward_from_constants(cycle, nonce_revelation_tip * blocks_per_commitment)
 
