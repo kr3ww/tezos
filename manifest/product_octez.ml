@@ -1832,7 +1832,17 @@ let brassaia_test_helpers =
     ~path:"brassaia/test/helpers"
     ~deps:
       [
-        alcotezt; astring; fmt; brassaia; jsonm; logs; lwt; mtime; mtime_clock_os;
+        octez_test_helpers |> open_;
+        tezt_lib;
+        alcotezt;
+        astring;
+        fmt;
+        brassaia;
+        jsonm;
+        logs;
+        lwt;
+        mtime;
+        mtime_clock_os;
       ]
     ~preprocess:[pps ppx_brassaia_internal]
     ~flags:(Flags.standard ~disable_warnings:[66; 68] ())

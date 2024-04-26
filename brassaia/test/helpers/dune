@@ -3,9 +3,11 @@
 
 (library
  (name brassaia_test_helpers)
- (public_name octez-internal-libs.brassaia_test_helpers)
+ (public_name octez-libs.brassaia_test_helpers)
  (instrumentation (backend bisect_ppx))
  (libraries
+  octez-libs.test-helpers
+  tezt
   octez-alcotezt
   astring
   fmt
@@ -19,4 +21,5 @@
  (flags
   (:standard)
   -w -66-68
+  -open Tezos_test_helpers
   -open Octez_alcotezt))
