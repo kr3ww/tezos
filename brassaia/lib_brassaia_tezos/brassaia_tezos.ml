@@ -15,5 +15,4 @@
  *)
 
 module Schema = Schema
-module Maker = Brassaia_pack_unix.Maker
-module Store = Maker.Make (Schema)
+module Store = Brassaia_pack_unix.Store.Make (Schema)
