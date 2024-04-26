@@ -11,6 +11,7 @@ use chacha20::{
 };
 use ff::Field;
 use primitive_types::H160;
+use rand::{CryptoRng, RngCore};
 use rlp::DecoderError;
 use sha3::{Digest, Keccak256};
 
@@ -125,6 +126,15 @@ pub fn rlp_decode_array<const N: usize>(
     Ok(raw_bytes)
 }
 
+pub(crate) fn random_non_zero_scalar<R: RngCore + CryptoRng>(rng: &mut R) -> Scalar {
+    loop {
+        let alpha = Scalar::random(&mut *rng);
+        if (!alpha.is_zero()).into() {
+            return alpha;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use blstrs::{G1Affine, Scalar};
@@ -132,9 +142,9 @@ mod tests {
     use pairing_lib::group::prime::PrimeCurveAffine;
     use rand::{distributions::Standard, Rng};
 
-    use crate::helpers::hash_to_g2;
+    use crate::helpers::{elgamal_apply, hash_to_g2};
 
-    use super::{chacha20_apply, elgamal_apply, lagrange_coeff};
+    use super::{chacha20_apply, lagrange_coeff};
 
     #[test]
     fn test_chacha_stream_cipher() {

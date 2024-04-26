@@ -10,6 +10,7 @@ members = [
     "crates/core",
     "crates/threshold_encryption",
     "crates/rpc",
+    "crates/non_interactive_distributed_key_generation"
 ]
 
 [workspace.package]

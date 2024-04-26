@@ -10,7 +10,7 @@
 
 use std::ops::Mul;
 
-use blstrs::{G1Affine, Scalar};
+use blstrs::{G2Affine, Scalar};
 use ff::Field;
 use pairing_lib::group::prime::PrimeCurveAffine;
 use serde::{Deserialize, Serialize};
@@ -22,9 +22,9 @@ pub struct PublicKeyShare {
     /// Key holder ID as per DKG/SSS instantiation
     pub authority: u8,
     /// Public keys in G1 (minpk)
-    pub share: G1Affine,
+    pub share: G2Affine,
     /// Public key inverted, used for faster pairing checks
-    share_inv: G1Affine,
+    share_inv: G2Affine,
 }
 
 /// Secret key share, used for partial decryption
@@ -37,7 +37,7 @@ pub struct SecretKeyShare {
 }
 
 impl PublicKeyShare {
-    pub fn new(authority: u8, share: G1Affine) -> Self {
+    pub fn new(authority: u8, share: G2Affine) -> Self {
         Self {
             authority,
             share_inv: -share,
@@ -45,7 +45,7 @@ impl PublicKeyShare {
         }
     }
 
-    pub fn inv(&self) -> &G1Affine {
+    pub fn inv(&self) -> &G2Affine {
         &self.share_inv
     }
 }
@@ -56,7 +56,7 @@ impl SecretKeyShare {
     }
 
     pub fn public_key_share(&self) -> PublicKeyShare {
-        PublicKeyShare::new(self.authority, G1Affine::generator().mul(self.share).into())
+        PublicKeyShare::new(self.authority, G2Affine::generator().mul(self.share).into())
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -86,7 +86,7 @@ impl AsRef<Scalar> for SecretKeyShare {
 /// Secret Shamir Sharing (for testing purposes only)
 #[cfg(any(test, feature = "testing"))]
 pub mod sss {
-    use blstrs::{G1Affine, Scalar};
+    use blstrs::{G2Affine, Scalar};
     use ff::{Field, PrimeField};
     use pairing_lib::group::prime::PrimeCurveAffine;
     use rand::rngs::StdRng;
@@ -98,7 +98,7 @@ pub mod sss {
     pub struct KeygenResult {
         pub secret_key_shares: Vec<SecretKeyShare>,
         pub public_key_shares: Vec<PublicKeyShare>,
-        pub master_public_key: G1Affine,
+        pub master_public_key: G2Affine,
         pub secret_key: Scalar,
     }
 
@@ -107,7 +107,7 @@ pub mod sss {
         let poly_coeff: Vec<Scalar> = (0..threshold).map(|_| Scalar::random(&mut rng)).collect();
 
         let secret_key = poly_coeff[0];
-        let master_public_key = G1Affine::generator().mul(secret_key).into();
+        let master_public_key = G2Affine::generator().mul(secret_key).into();
 
         let evaluate = |authority: usize| {
             let mut y = Scalar::ZERO;

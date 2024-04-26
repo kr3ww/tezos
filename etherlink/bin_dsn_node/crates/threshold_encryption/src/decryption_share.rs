@@ -11,15 +11,19 @@
 //! of the subgroup checks) and often we can return earlier skipping processing some items,
 //! which can lead to unnecessary computations. It is especially important for the kernel.
 
-use blstrs::{Bls12, G1Affine, G1Projective, Gt, Scalar};
-use pairing_lib::{group::Group, MillerLoopResult, MultiMillerLoop};
-use rlp::{Decodable, DecoderError, Encodable};
 use std::ops::Mul;
+
+use blstrs::{Bls12, G1Affine, G1Projective, G2Affine, Scalar};
+use pairing_lib::group::prime::PrimeCurveAffine;
+use pairing_lib::group::Curve;
+use pairing_lib::{group::Group, MillerLoopResult, MultiMillerLoop};
+use rand::rngs::OsRng;
+use rlp::{Decodable, DecoderError, Encodable};
 
 use crate::{
     ciphertext::UHW,
     error::ThresholdEncryptionError,
-    helpers::{lagrange_coeff, rlp_decode_array, G1Compressed},
+    helpers::{lagrange_coeff, random_non_zero_scalar, rlp_decode_array, G1Compressed},
     key_shares::{PublicKeyShare, SecretKeyShare},
 };
 
@@ -70,16 +74,27 @@ impl DecryptionShare {
             }
         };
 
-        let (_, h, w) = *ciphertext;
-        let pk_inv = public_key_share.inv();
+        let (u, h, w) = *ciphertext;
 
-        let res = Bls12::multi_miller_loop(&[(pk_inv, &w.into()), (&dsh, &h.into())])
-            .final_exponentiation();
-        if res != Gt::identity() {
+        // verify ciphertext and decryption key share
+        let g1_inv = -G1Affine::generator();
+        let g2_inv = -G2Affine::generator();
+        let pk = public_key_share.share;
+        let alpha = random_non_zero_scalar(&mut OsRng);
+
+        let res = Bls12::multi_miller_loop(&[
+            (&g1_inv, &w.into()),
+            (&dsh, &(g2_inv * alpha).to_affine().into()),
+            (&u, &(h + pk * alpha).to_affine().into()),
+        ])
+        .final_exponentiation();
+
+        if (!res.is_identity()).into() {
             return Err(ThresholdEncryptionError::DecryptionShareInvalid(
                 "product of pairings is not 1",
             ));
         }
+
         Ok((self.authority, dsh))
     }
 
@@ -139,16 +154,17 @@ impl Decodable for DecryptionShare {
 mod tests {
     use std::ops::Mul;
 
-    use blstrs::{G1Affine, G2Affine, Scalar};
+    use blstrs::{pairing, G1Affine, G2Affine, Scalar};
     use ff::Field;
     use pairing_lib::group::prime::PrimeCurveAffine;
     use rand::{rngs::OsRng, RngCore};
     use rlp::Encodable;
 
+    use crate::helpers::elgamal_apply;
     use crate::{
         ciphertext::UHW,
         decryption_share::{DecryptionShare, DSH},
-        helpers::{elgamal_apply, hash_to_g2, Bytes32},
+        helpers::{hash_to_g2, Bytes32},
         key_shares::{
             sss::{keygen, KeygenResult},
             SecretKeyShare,
@@ -188,7 +204,9 @@ mod tests {
             .collect();
 
         let res = DecryptionShare::combine(&shares).unwrap();
-        assert_eq!(res, y);
+        let p = pairing(&res, &G2Affine::generator());
+        let q = pairing(&G1Affine::generator(), &y);
+        assert_eq!(p, q);
     }
 
     #[test]

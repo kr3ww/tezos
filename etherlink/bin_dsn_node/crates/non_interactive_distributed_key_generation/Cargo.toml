@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: INTERNET COMPUTER COMMUNITY SOURCE LICENSE v1.0
+
+# DISCLAIMER:
+#
+# Non-interactive DKG, whose implementation is the intellectual property of the DFINITY Foundation,
+# is distributed under the terms of the IC-1.0 license. You are not receiving the original Internet
+# Computer software. This is a derivative work of the code found under the
+# `https://github.com/dfinity/ic/blob/master/rs/crypto/internal/crypto_service_provider/src/threshold/ni_dkg/mod.rs`
+# directory.
+#
+# Please note:
+# - Modifications to the original software have been made.
+# - These modifications were implemented on April 29th, 2024.
+#
+# Refer to the IC-1.0 license for comprehensive details regarding your rights and obligations.
+#
+# END OF DISCLAIMER.
+
+[package]
+name = "non_interactive_distributed_key_generation"
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+ic-crypto-internal-threshold-sig-bls12381 = {git = "https://github.com/dfinity/ic.git"}
+ic-crypto-internal-csp = {git = "https://github.com/dfinity/ic.git"}
+ic-crypto-internal-types = {git = "https://github.com/dfinity/ic.git"}
+ic-crypto-internal-seed = {git = "https://github.com/dfinity/ic.git"}
+anyhow.workspace = true
+rand_core = "0.6.4"
+threshold-encryption = {path="../threshold_encryption"}
+blstrs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+pairing_lib.workspace = true

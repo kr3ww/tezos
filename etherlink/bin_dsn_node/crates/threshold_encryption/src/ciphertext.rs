@@ -17,8 +17,7 @@
 
 use std::ops::Mul;
 
-use blstrs::{Bls12, G1Affine, G2Affine, Gt, Scalar};
-use ff::Field;
+use blstrs::{Bls12, G1Affine, G2Affine, Gt};
 use pairing_lib::{
     group::{prime::PrimeCurveAffine, Group},
     MillerLoopResult, MultiMillerLoop,
@@ -26,11 +25,12 @@ use pairing_lib::{
 use rand::{rngs::OsRng, CryptoRng, RngCore};
 use rlp::{Decodable, Encodable};
 
+use crate::helpers::{elgamal_apply, random_non_zero_scalar};
 use crate::{
     error::ThresholdEncryptionError,
     helpers::{
-        chacha20_apply, elgamal_apply, hash_to_g2, keccak_256, rlp_decode_array, rlp_decode_vec,
-        Bytes32, G1Compressed, G2Compressed,
+        chacha20_apply, hash_to_g2, keccak_256, rlp_decode_array, rlp_decode_vec, Bytes32,
+        G1Compressed, G2Compressed,
     },
 };
 
@@ -79,10 +79,10 @@ impl Ciphertext {
             .map_err(|_| ThresholdEncryptionError::TransactionEncryptionFailed(tx_hash.into()))?;
 
         // Encrypt the key (El Gamal)
-        let r = Scalar::random(rng);
+        let r = random_non_zero_scalar(rng);
         let u_nonce = G1Affine::generator().mul(r).to_compressed();
-        let y = mpk.mul(r);
-        let encrypted_key = elgamal_apply(&key, &y.into());
+        let y = mpk.mul(r).into();
+        let encrypted_key = elgamal_apply(&key, &y);
 
         // Sign encrypted key (BLS) with tx hash as AAD (additional authenticated data).
         // This binds encrypted key and transaction together, preventing replay attacks.
@@ -135,7 +135,7 @@ impl Ciphertext {
         &self,
         y_shared_key: &G1Affine,
     ) -> Result<Bytes32, ThresholdEncryptionError> {
-        let key = elgamal_apply(&self.encrypted_key, y_shared_key);
+        let key = elgamal_apply(&self.encrypted_key, &y_shared_key);
         let key_hash = keccak_256(&key);
         if key_hash != self.key_hash {
             return Err(ThresholdEncryptionError::KeyHashMismatch {
@@ -261,7 +261,7 @@ pub(crate) mod tests {
     #[test]
     fn test_decrypt_key() {
         let key = [1u8; 32];
-        let y = G1Affine::generator().mul(Scalar::from(42u64)).into();
+        let y: G1Affine = G1Affine::generator().mul(Scalar::from(42u64)).into();
         let ct = Ciphertext {
             encrypted_key: elgamal_apply(&key, &y),
             key_hash: keccak_256(&key),
