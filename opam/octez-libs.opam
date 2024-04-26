@@ -52,10 +52,12 @@ depends: [
   "ptime" { >= "1.1.0" }
   "mtime" { >= "2.0.0" }
   "conf-libev"
+  "octez-internal-libs" { = version }
+  "astring"
+  "jsonm"
   "uutf"
   "lwt-exit"
   "ringo" { >= "1.0.0" }
-  "octez-internal-libs" { = version }
   "conf-rust"
   "integers"
   "integers_stubs_js"

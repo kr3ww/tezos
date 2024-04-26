@@ -6,7 +6,7 @@
  (instrumentation (backend bisect_ppx))
  (libraries
   tezt.core
-  octez-internal-libs.brassaia_test_helpers
+  octez-libs.brassaia_test_helpers
   octez-internal-libs.brassaia_tezos
   octez-libs.test-helpers
   tezt)

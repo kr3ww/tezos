@@ -8,7 +8,7 @@
   tezt.core
   octez-libs.tezos-context.memory
   octez-internal-libs.brassaia
-  octez-internal-libs.brassaia_test_helpers
+  octez-libs.brassaia_test_helpers
   octez-internal-libs.brassaia_pack
   octez-internal-libs.brassaia_pack.unix
   octez-internal-libs.brassaia_tezos

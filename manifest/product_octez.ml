@@ -1827,7 +1827,7 @@ let irmin_test_helpers =
     ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
 
 let brassaia_test_helpers =
-  octez_internal_lib
+  octez_lib
     "brassaia_test_helpers"
     ~path:"brassaia/test/helpers"
     ~deps:
