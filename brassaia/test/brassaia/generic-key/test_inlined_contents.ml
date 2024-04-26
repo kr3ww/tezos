@@ -95,3 +95,9 @@ let suite =
   let config = Brassaia_mem.config () in
   Brassaia_test_helpers.Brassaia_test.Suite.create_generic_key
     ~name:"inlined_contents" ~store ~config ~import_supported:false ()
+
+let register () =
+  Brassaia_test_helpers.Brassaia_test.Store.register_tests ~__FILE__
+    ~section:"generic-key/inlined_contents"
+    ~tags:[ "generic_key"; "inlined_contents" ]
+    ~sleep:Lwt_unix.sleep suite
