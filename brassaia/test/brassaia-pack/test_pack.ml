@@ -85,9 +85,10 @@ let suite =
     let forbid_empty_dir_persistence = false
   end in
   [
-    suite_pack " { Tezos }" Index.minimal (module Brassaia_tezos_conf);
-    suite_pack " { Small_nodes }" Index.always (module Conf_small_nodes);
-    suite_mem;
+    ("tezos", suite_pack " { Tezos }" Index.minimal (module Brassaia_tezos_conf));
+    ( "small_nodes",
+      suite_pack " { Small_nodes }" Index.always (module Conf_small_nodes) );
+    ("mem", suite_mem);
   ]
 
 module Context = Make_context (struct
@@ -581,3 +582,18 @@ let misc =
     ("lower: direct", Test_lower.Direct.tests);
     ("lower: store", Test_lower.Store.tests);
   ]
+
+let register () =
+  List.iter
+    (fun (section, f) ->
+      Brassaia_test_helpers.Brassaia_test.Store.register_tests ~__FILE__
+        ~section:(Format.sprintf "pack/%s" section)
+        ~tags:[ "pack" ] ~sleep:Lwt_unix.sleep f)
+    suite;
+  List.iter
+    (fun (section, l) ->
+      Brassaia_test_helpers.Test.register_tests ~__FILE__
+        ~tags:[ "pack"; "misc" ]
+        ~section:(Format.sprintf "pack/%s" section)
+        (List.map (fun (title, _speed, f) -> (title, f)) l))
+    misc

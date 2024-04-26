@@ -14,8 +14,4 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  *)
 
-let () =
-  Lwt_main.run
-  @@ Brassaia_test_helpers.Brassaia_test.Store.run ~__FILE__ "brassaia-pack"
-       ~misc:Test_pack.misc ~sleep:Lwt_unix.sleep
-       (List.map (fun s -> (`Quick, s)) Test_pack.suite)
+let () = Test_pack.register ()
