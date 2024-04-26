@@ -558,7 +558,10 @@ fn read_chunks<Host: Runtime>(
 
 fn read_input<Host: Runtime>(host: &mut Host) -> Result<Input, Error> {
     match host.read_input()? {
-        Some(input) => Ok(Input::parse(input.as_ref())),
+        Some(input) => {
+            log!(host, Info, "Input Message: {:?}", input);
+            Ok(Input::parse(input.as_ref()))
+        }
         None => Ok(Input::Unparsable),
     }
 }
@@ -566,7 +569,9 @@ fn read_input<Host: Runtime>(host: &mut Host) -> Result<Input, Error> {
 fn parse_inbox<Host: Runtime>(host: &mut Host) -> Result<Message, Error> {
     // we just received simulation tag
     // next message is either a simulation or the nb of chunks needed
-    match read_input(host)? {
+    let read_input_result = read_input(host)?;
+    log!(host, Info, "Read input succeeds: {:?}", read_input_result);
+    match read_input_result {
         Input::Simple(s) => Ok(*s),
         Input::NewChunked(num_chunks) => {
             // loop to find the chunks
@@ -579,14 +584,16 @@ fn parse_inbox<Host: Runtime>(host: &mut Host) -> Result<Message, Error> {
 pub fn start_simulation_mode<Host: Runtime>(
     host: &mut Host,
 ) -> Result<(), anyhow::Error> {
-    log!(host, Debug, "Starting simulation mode ");
+    log!(host, Info, "Starting simulation mode ");
     let simulation = parse_inbox(host)?;
+    log!(host, Info, "Parse simulation message inbox succeeds");
     match simulation {
         Message::Evaluation(simulation) => {
             let outcome = simulation.run(host)?;
             storage::store_simulation_result(host, outcome)
         }
         Message::TxValidation(tx_validation) => {
+            log!(host, Info, "Validating transaction");
             let outcome = tx_validation.run(host)?;
             storage::store_simulation_result(host, outcome)
         }

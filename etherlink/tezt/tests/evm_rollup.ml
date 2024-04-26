@@ -5567,6 +5567,24 @@ let test_whitelist_is_executed =
       ~error_msg:"found %R expected %L") ;
   unit
 
+let test_add_encrypted_transaction_to_tx_pool =
+  register_both
+    ~tags:["evm"; "threshold"; "encryption"]
+    ~title:
+      "Check that encrypted transaction can be added to transaction pool \
+       correctly."
+    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; _} ->
+  let _tx =
+    "f86480825208831e8480946ce4d79d4e77402e1ef3417fdda433aa744c6e1c8080820a95a0964f3d64696410dc1054af0aca06d5a4005a3bdf3db0b919e3de207af93e1004a03eb79935b4e15a576955c104fd6a614437dd0464d382198dde4c52a8eed4061a"
+  in
+  let raw_tx =
+    "7ef9013df8f780a00000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000000b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b86000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080b84101d16d7b197f398cd217e38a9c2b9f77116b72b0892da4f62f6b27452bbe9b6e9f194c92e9e74480429f07d40027264a8eb3d13a1b1500241907b16ab0db2dc5b9"
+  in
+  (* let*@ _ = Rpc.send_raw_transaction ~raw_tx:tx evm_node in *)
+  let*@ _ = Rpc.send_raw_transaction ~raw_tx evm_node in
+  unit
+
 let register_evm_node ~protocols =
   test_originate_evm_kernel protocols ;
   test_kernel_root_hash_originate_absent protocols ;
@@ -5667,7 +5685,8 @@ let register_evm_node ~protocols =
   test_tx_pool_timeout protocols ;
   test_tx_pool_address_boundaries protocols ;
   test_tx_pool_transaction_size_exceeded protocols ;
-  test_whitelist_is_executed protocols
+  test_whitelist_is_executed protocols ;
+  test_add_encrypted_transaction_to_tx_pool protocols
 
 let protocols = Protocol.all
 

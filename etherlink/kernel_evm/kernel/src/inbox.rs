@@ -204,6 +204,8 @@ pub fn read_input<Host: Runtime, Mode: Parsable>(
 ) -> Result<InputResult<Mode>, Error> {
     let input = host.read_input()?;
 
+    log!(host, Info, "INPUT: {:?}", input);
+
     match input {
         Some(input) => {
             *inbox_is_empty = false;
@@ -297,14 +299,14 @@ impl InputHandler for SequencerInput {
             Self::DelayedInput(tx) => {
                 let previous_timestamp = read_last_info_per_level_timestamp(host)?;
                 let level = read_l1_level(host)?;
-                log!(host, Benchmarking, "Handling a delayed input");
+                log!(host, Info, "Handling a delayed input");
                 delayed_inbox.save_transaction(host, *tx, previous_timestamp, level)?
             }
             Self::SequencerBlueprint(seq_blueprint) => {
-                log!(host, Benchmarking, "Handling a blueprint input");
+                log!(host, Info, "Handling a blueprint input");
                 log!(
                     host,
-                    Debug,
+                    Info,
                     "Storing chunk {} of sequencer blueprint number {}",
                     seq_blueprint.blueprint.chunk_index,
                     seq_blueprint.blueprint.number
@@ -468,8 +470,10 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
         inbox_is_empty,
         parsing_context,
     )?;
+    log!(host, Info, "Location 1");
     match input {
         InputResult::NoInput => {
+            log!(host, Info, "No INPUT");
             if *inbox_is_empty {
                 // If `inbox_is_empty` is true, that means we haven't see
                 // any input in the current call of `read_inbox`. Therefore,
@@ -481,15 +485,20 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
                 Ok(ReadStatus::FinishedRead)
             }
         }
-        InputResult::Unparsable => Ok(ReadStatus::Ongoing),
+        InputResult::Unparsable => {
+            log!(host, Info, "UNPARSABLE");
+            Ok(ReadStatus::Ongoing)
+        }
         InputResult::Simulation => {
             // kernel enters in simulation mode, reading will be done by the
             // simulation and all the previous and next transactions are
             // discarded.
+            log!(host, Info, "SIMULATION");
             simulation::start_simulation_mode(host)?;
             Ok(ReadStatus::FinishedIgnore)
         }
         InputResult::Input(input) => {
+            log!(host, Info, "INPUT");
             handle_input(host, input, res)?;
             Ok(ReadStatus::Ongoing)
         }
@@ -527,7 +536,7 @@ pub fn read_proxy_inbox<Host: Runtime>(
                 log!(
                     host,
                     Fatal,
-                    "An input made `read_and_dispatch_input` fail, we ignore it ({:?})",
+                    "An input from proxy made `read_and_dispatch_input` fail, we ignore it ({:?})",
                     err
                 )
             }
@@ -569,6 +578,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
     // inbox was empty or not. As we consume all the inbox in one go, if the
     // variable remains true, that means that the inbox was already consumed
     // during this kernel run.
+    log!(host, Info, "Location 2");
     let mut inbox_is_empty = true;
     let limits = fetch_limits(host);
     let mut parsing_context = SequencerParsingContext {
@@ -592,6 +602,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
             );
             return Ok(StageOneStatus::Reboot);
         };
+        log!(host, Info, "Location 0");
         match read_and_dispatch_input::<Host, SequencerInput>(
             host,
             smart_rollup_address,
@@ -609,7 +620,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
                 log!(
                     host,
                     Fatal,
-                    "An input made `read_and_dispatch_input` fail, we ignore it ({:?})",
+                    "An input from sequencer made `read_and_dispatch_input` fail, we ignore it ({:?})",
                     err
                 )
             }

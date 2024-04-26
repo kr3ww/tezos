@@ -110,6 +110,13 @@ mod tests {
         let signing_key = libsecp256k1::SecretKey::random(&mut OsRng);
         let tx = EncryptedTransaction::create_signed(dummy_ciphertext(), 0, &signing_key);
         let encoded = tx.to_bytes();
+        println!(
+            "{:?}",
+            encoded
+                .iter()
+                .map(|b| format!("{:02x}", b))
+                .collect::<String>()
+        );
         assert_eq!(encoded[0], ENCRYPTED_TX_TYPE);
         let decoded = EncryptedTransaction::from_bytes(&encoded).unwrap();
         assert_eq!(decoded, tx);

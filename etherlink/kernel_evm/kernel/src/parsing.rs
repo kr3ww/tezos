@@ -252,6 +252,7 @@ impl Parsable for ProxyInput {
 
     fn parse_external(tag: &u8, input: &[u8], _: &mut ()) -> InputResult<Self> {
         // External transactions are only allowed in proxy mode
+
         match *tag {
             SIMPLE_TRANSACTION_TAG => Self::parse_simple_transaction(input),
             NEW_CHUNKED_TRANSACTION_TAG => Self::parse_new_chunked_transaction(input),

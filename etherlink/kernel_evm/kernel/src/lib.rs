@@ -130,6 +130,8 @@ pub fn stage_one<Host: Runtime>(
     log!(host, Debug, "Entering stage one.");
     log!(host, Debug, "Configuration: {}", configuration);
 
+    log!(host, Info, "Fetching blueprint");
+
     fetch_blueprints(host, smart_rollup_address, configuration)
 }
 
