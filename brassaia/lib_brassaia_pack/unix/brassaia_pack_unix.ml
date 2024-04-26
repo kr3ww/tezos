@@ -18,18 +18,18 @@
 
 module type S = Store_intf.S
 
-module Maker = Store
+module Store = Store
 
 module KV (Config : Brassaia_pack.Conf.S) = struct
   type endpoint = unit
   type hash = Brassaia.Schema.default_hash
 
   include Pack_key.Store_spec
-  module Maker = Maker
+  module Store = Store
 
   type metadata = Brassaia.Metadata.None.t
 
-  module Make (C : Brassaia.Contents.S) = Maker.Make (Brassaia.Schema.KV (C))
+  module Make (C : Brassaia.Contents.S) = Store.Make (Brassaia.Schema.KV (C))
 end
 
 (** {1 Key and Values} *)
