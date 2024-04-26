@@ -2920,7 +2920,6 @@ let _brassaia_data_tests =
       [
         octez_base |> open_ ~m:"TzPervasives";
         octez_base_unix;
-        alcotezt;
         brassaia_test_helpers;
         octez_stdlib_unix |> open_;
         octez_test_helpers |> open_;

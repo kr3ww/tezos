@@ -23,7 +23,8 @@ let test_add_and_mem () =
   String_set.add set "a" |> check_ok_or_duplicate __POS__ ~expected:`Duplicate;
   String_set.add set "b" |> check_ok_or_duplicate __POS__ ~expected:`Duplicate;
   String_set.add set "c" |> check_ok_or_duplicate __POS__ ~expected:`Duplicate;
-  String_set.add set "d" |> check_ok_or_duplicate __POS__ ~expected:`Ok
+  String_set.add set "d" |> check_ok_or_duplicate __POS__ ~expected:`Ok;
+  unit
 
 let test_random () =
   let elt_length = 8 in
@@ -64,7 +65,8 @@ let test_random () =
           check_bool __POS__ ~expected:true
             (Stdlib.Hashtbl.mem reference_tbl elt))
         set
-  done
+  done;
+  unit
 
 let test_invalid_argument () =
   (* [create] *)
@@ -96,13 +98,13 @@ let test_invalid_argument () =
     String_set.add_exn t "a";
     check_invalid_arg __POS__ (fun () -> String_set.add_exn t "a")
   in
+  unit
 
-  ()
-
-let tests =
-  let test name fn = Alcotest.test_case name `Quick fn in
-  [
-    test "add_and_mem" test_add_and_mem;
-    test "random" test_random;
-    test "invalid_argument" test_invalid_argument;
-  ]
+let register () =
+  Brassaia_test_helpers.Test.register_tests ~tags:[ "data" ] ~section:"data"
+    ~__FILE__
+    [
+      ("add_and_mem", test_add_and_mem);
+      ("random", test_random);
+      ("invalid_argument", test_invalid_argument);
+    ]
