@@ -592,12 +592,12 @@ module Data_unparser (P : MICHELSON_PARSER) = struct
         in
         unparse_items_rec ctxt ~stack_depth:(stack_depth + 1) mode kt vt items
         >|=? fun (items, ctxt) -> (Micheline.Seq (loc, items), ctxt)
-    | Lambda_t _, Lam (_, original_code) ->
-        unparse_code_rec ctxt ~stack_depth:(stack_depth + 1) mode original_code
-    | Lambda_t _, LamRec (_, original_code) ->
-        unparse_code_rec ctxt ~stack_depth:(stack_depth + 1) mode original_code
-        >|=? fun (body, ctxt) ->
-        (Micheline.Prim (loc, D_Lambda_rec, [body], []), ctxt)
+    | Lambda_t _, lam -> (
+        unparse_lambda_rec ctxt ~stack_depth:(stack_depth + 1) mode lam
+        >|=? fun (lam_kind, body, ctxt) ->
+        match lam_kind with
+        | `Lam -> (body, ctxt)
+        | `LamRec _ -> (Micheline.Prim (loc, D_Lambda_rec, [body], []), ctxt))
     | Never_t, _ -> .
     | Sapling_transaction_t _, s ->
         Lwt.return
@@ -654,6 +654,87 @@ module Data_unparser (P : MICHELSON_PARSER) = struct
           (Unparse_costs.chest
              ~plaintext_size:(Script_timelock.get_plaintext_size s))
           Script_timelock.chest_encoding
+
+  and unparse_lambda_rec :
+      type arg ret.
+      context ->
+      stack_depth:int ->
+      unparsing_mode ->
+      (arg, ret) lambda ->
+      ([`Lam | `LamRec of Script.node * Script.node] * Script.node * context)
+      tzresult
+      Lwt.t =
+   fun ctxt ~stack_depth mode lam ->
+    Gas.consume ctxt Unparse_costs.unparse_lambda_cycle >>?= fun ctxt ->
+    let non_terminal_recursion ctxt mode lam =
+      if Compare.Int.(stack_depth > 10_000) then
+        tzfail Script_tc_errors.Unparsing_too_many_recursive_calls
+      else unparse_lambda_rec ctxt ~stack_depth:(stack_depth + 1) mode lam
+    in
+    let loc = Micheline.dummy_location in
+    match lam with
+    | Lam (_, original_code) ->
+        unparse_code_rec ctxt ~stack_depth:(stack_depth + 1) mode original_code
+        >|=? fun (body, ctxt) -> (`Lam, body, ctxt)
+    | LamRec (descr, original_code) ->
+        unparse_code_rec ctxt ~stack_depth:(stack_depth + 1) mode original_code
+        >>=? fun (body, ctxt) ->
+        let (Item_t (arg_ty, _)) = descr.kbef in
+        let (Item_t (ret_ty, Bot_t)) = descr.kaft in
+        unparse_ty ~loc ctxt arg_ty >>?= fun (arg_ty_expr, ctxt) ->
+        unparse_ty ~loc ctxt ret_ty >>?= fun (ret_ty_expr, ctxt) ->
+        return (`LamRec (arg_ty_expr, ret_ty_expr), body, ctxt)
+    | Apply (captured_ty, captured, lam) -> (
+        (* Unparsing for partially applied functions is determined by
+           the legacy implementation of [I_APPLY]. *)
+        unparse_ty ~loc ctxt captured_ty
+        >>?= fun (captured_ty_expr, ctxt) ->
+        unparse_data_rec
+          ctxt
+          Optimized
+          ~stack_depth:(stack_depth + 1)
+          captured_ty
+          captured
+        >>=? fun (captured_expr, ctxt) ->
+        non_terminal_recursion ctxt mode lam >>=? fun (lam_kind, body, ctxt) ->
+        match lam_kind with
+        | `Lam ->
+            return
+              ( `Lam,
+                Micheline.(
+                  Seq
+                    ( loc,
+                      [
+                        Prim (loc, I_PUSH, [captured_ty_expr; captured_expr], []);
+                        Prim (loc, I_PAIR, [], []);
+                        body;
+                      ] )),
+                ctxt )
+        | `LamRec (arg_ty_expr, ret_ty_expr) ->
+            (* Legacy unparsing method for recursive lambdas:
+
+               To avoid duplicating the recursive lambda [lam], we
+               return a regular lambda that builds the tuple of
+               parameters and applies it to `lam`. Since `lam` is
+               recursive it will push itself on top of the stack at
+               execution time. *)
+            return
+              ( `Lam,
+                Micheline.(
+                  Seq
+                    ( loc,
+                      [
+                        Prim (loc, I_PUSH, [captured_ty_expr; captured_expr], []);
+                        Prim (loc, I_PAIR, [], []);
+                        Prim
+                          ( loc,
+                            I_LAMBDA_REC,
+                            [arg_ty_expr; ret_ty_expr; body],
+                            [] );
+                        Prim (loc, I_SWAP, [], []);
+                        Prim (loc, I_EXEC, [], []);
+                      ] )),
+                ctxt ))
 
   and unparse_items_rec :
       type k v vc.
@@ -738,6 +819,12 @@ module Data_unparser (P : MICHELSON_PARSER) = struct
   let unparse_code ctxt ~stack_depth mode v =
     unparse_code_rec ctxt ~stack_depth mode v >>=? fun (unparsed_data, ctxt) ->
     Lwt.return (account_for_future_serialization_cost unparsed_data ctxt)
+
+  let unparse_lambda ctxt ~stack_depth mode lam =
+    unparse_lambda_rec ctxt ~stack_depth mode lam
+    >>=? fun (lam_kind, body, ctxt) ->
+    account_for_future_serialization_cost body ctxt >|?= fun (body, ctxt) ->
+    Lwt.return (lam_kind, Micheline.root body, ctxt)
 
   let unparse_items ctxt ~stack_depth mode ty vty vs =
     unparse_items_rec ctxt ~stack_depth mode ty vty vs

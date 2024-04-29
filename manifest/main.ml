@@ -4655,6 +4655,7 @@ end = struct
               main |> open_;
               test_helpers |> if_some |> open_;
               octez_base_test_helpers |> open_;
+              octez_micheline |> open_;
             ]
       in
       let _integration_michelson =

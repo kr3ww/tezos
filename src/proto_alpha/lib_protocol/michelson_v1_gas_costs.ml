@@ -56,7 +56,7 @@ let cost_N_ISapling_verify_update size1 size2 bound_data =
    The current generated model receives int as a flag,
    but it should receive bool. *)
 (* model N_IApply *)
-let cost_N_IApply rec_flag = if rec_flag then S.safe_int 220 else S.safe_int 140
+let cost_N_IApply = S.safe_int 140
 
 (* N_KIter
    The empty_branch_model are used as the models.
@@ -103,6 +103,11 @@ let cost_UNPARSE_TYPE type_size =
    This is the cost of one iteration of parse_instr, extracted by hand from the
    parameter fit for the TYPECHECKING_CODE benchmark. *)
 let cost_TYPECHECKING_CODE = S.safe_int 220
+
+(* model UNPARSING_LAMBDA
+   This is the cost of one iteration of unparse_lambda, extracted by hand from the
+   parameter fit for the UNPARSING_LAMBDA benchmark. *)
+let cost_UNPARSING_LAMBDA = S.safe_int 115
 
 (* model UNPARSING_CODE
    This is the cost of one iteration of unparse_instr, extracted by hand from the
@@ -318,7 +323,11 @@ let cost_N_IEmpty_big_map = S.safe_int 300
 *)
 
 (* model N_IExec *)
-let cost_N_IExec = S.safe_int 10
+let cost_N_IExec n =
+  (* TODO: Use snoop to generate model *)
+  let open S.Syntax in
+  let v0 = S.safe_int n in
+  S.safe_int 10 + (v0 lsr 1)
 
 (* model N_IIf *)
 let cost_N_IIf = S.safe_int 10

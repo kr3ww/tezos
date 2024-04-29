@@ -156,8 +156,7 @@ type instruction_name =
   | N_IDip
   | N_IExec
   | N_IApply
-  | N_ILambda_lam
-  | N_ILambda_lamrec
+  | N_ILambda
   | N_IFailwith
   (* comparison, warning: ad-hoc polymorphic instruction *)
   | N_ICompare
@@ -368,8 +367,7 @@ let string_of_instruction_name : instruction_name -> string =
   | N_IDip -> "N_IDip"
   | N_IExec -> "N_IExec"
   | N_IApply -> "N_IApply"
-  | N_ILambda_lam -> "N_ILambda_lam"
-  | N_ILambda_lamrec -> "N_ILambda_lamrec"
+  | N_ILambda -> "N_ILambda"
   | N_IFailwith -> "N_IFailwith"
   | N_ICompare -> "N_ICompare"
   | N_IEq -> "N_IEq"
@@ -600,8 +598,7 @@ let all_instructions =
     N_IDip;
     N_IExec;
     N_IApply;
-    N_ILambda_lam;
-    N_ILambda_lamrec;
+    N_ILambda;
     N_IFailwith;
     N_ICompare;
     N_IEq;
@@ -999,14 +996,12 @@ module Instructions = struct
 
   let dip = ir_sized_step N_IDip nullary
 
-  let exec = ir_sized_step N_IExec nullary
+  let exec closure_size =
+    ir_sized_step N_IExec (unary "closure_size" closure_size)
 
-  let apply ~(rec_flag : bool) =
-    ir_sized_step N_IApply (unary "rec" (if rec_flag then 1 else 0))
+  let apply = ir_sized_step N_IApply nullary
 
-  let lambda ~(rec_flag : bool) =
-    if rec_flag then ir_sized_step N_ILambda_lamrec nullary
-    else ir_sized_step N_ILambda_lam nullary
+  let lambda = ir_sized_step N_ILambda nullary
 
   let failwith_ = ir_sized_step N_IFailwith nullary
 
@@ -1416,13 +1411,9 @@ let extract_ir_sized_step :
       let or_ = match or_ with L _ -> true | R _ -> false in
       Instructions.loop_left or_
   | IDip (_, _, _, _), _ -> Instructions.dip
-  | IExec (_, _, _), _ -> Instructions.exec
-  | IApply (_, _, _), (_, (l, _)) ->
-      let rec_flag = match l with Lam _ -> false | LamRec _ -> true in
-      Instructions.apply ~rec_flag
-  | ILambda (_, l, _), _ ->
-      let rec_flag = match l with Lam _ -> false | LamRec _ -> true in
-      Instructions.lambda ~rec_flag
+  | IExec (_, _, _), (_, (lam, _)) -> Instructions.exec (Size.lambda lam)
+  | IApply (_, _, _), _ -> Instructions.apply
+  | ILambda (_, _, _), _ -> Instructions.lambda
   | IFailwith (_, _), _ -> Instructions.failwith_
   | ICompare (_, cmp_ty, _), (a, (b, _)) ->
       extract_compare_sized_step cmp_ty a b

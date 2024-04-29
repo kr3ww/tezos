@@ -2407,7 +2407,7 @@ module Registration_section = struct
         IHalt
        *)
       simple_benchmark
-        ~name:Interpreter_workload.N_ILambda_lam
+        ~name:Interpreter_workload.N_ILambda
         ~stack_type:(unit @$ bot)
         ~kinstr:(ILambda (dummy_loc, dummy_lambda, halt))
         ()
@@ -2418,7 +2418,7 @@ module Registration_section = struct
         IHalt
        *)
       simple_benchmark
-        ~name:Interpreter_workload.N_ILambda_lamrec
+        ~name:Interpreter_workload.N_ILambda
         ~stack_type:(unit @$ bot)
         ~kinstr:(ILambda (dummy_loc, dummy_lambda_rec, halt))
         ()

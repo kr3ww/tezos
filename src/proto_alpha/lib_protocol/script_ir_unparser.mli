@@ -234,6 +234,18 @@ module Data_unparser : functor (P : MICHELSON_PARSER) -> sig
     Script.node ->
     (Script.expr * context, error trace) result Lwt.t
 
+  (** [unparse_lambda ~loc ctxt unparsing_mode lam] returns the Micheline
+    representation of a lambda functions kind (rec or nonrec) and it's body 
+    in a given [unparsing_mode]. Consumes gas from [ctxt]. *)
+  val unparse_lambda :
+    context ->
+    stack_depth:int ->
+    unparsing_mode ->
+    ('arg, 'ret) lambda ->
+    ([`Lam | `LamRec of Script.node * Script.node] * Script.node * context)
+    tzresult
+    Lwt.t
+
   (** For benchmarking purpose, we also export versions of the unparsing
       functions which don't call location stripping. These functions are
       not carbonated and should not be called directly from the protocol. *)

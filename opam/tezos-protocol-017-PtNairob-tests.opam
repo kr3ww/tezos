@@ -19,8 +19,8 @@ depends: [
   "tezos-017-PtNairob-test-helpers" {with-test}
   "tezos-base-test-helpers" {with-test}
   "tezos-protocol-plugin-017-PtNairob" {with-test}
-  "tezos-benchmark" {with-test}
   "tezos-micheline" {with-test}
+  "tezos-benchmark" {with-test}
   "tezos-benchmark-017-PtNairob" {with-test}
   "tezos-benchmark-type-inference-017-PtNairob" {with-test}
   "qcheck-alcotest" { with-test & >= "0.20" }

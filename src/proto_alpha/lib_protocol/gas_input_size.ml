@@ -35,6 +35,11 @@ let map (map : ('a, 'b) Script_typed_ir.map) : t =
   let res = Script_int.to_int (Script_map.size map) in
   match res with None -> assert false | Some x -> x
 
+let rec lambda : type a b. (a, b) Script_typed_ir.lambda -> t = function
+  | Lam _ -> 1
+  | LamRec _ -> 1
+  | Apply (_, _, lam) -> 1 + lambda lam
+
 (* ------------------------------------------------------------------------- *)
 (* Micheline/Michelson-related *)
 

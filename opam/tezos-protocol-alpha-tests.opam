@@ -19,8 +19,8 @@ depends: [
   "tezos-alpha-test-helpers" {with-test}
   "tezos-base-test-helpers" {with-test}
   "tezos-protocol-plugin-alpha" {with-test}
-  "tezos-benchmark" {with-test}
   "tezos-micheline" {with-test}
+  "tezos-benchmark" {with-test}
   "tezos-benchmark-alpha" {with-test}
   "tezos-benchmark-type-inference-alpha" {with-test}
   "qcheck-alcotest" { with-test & >= "0.20" }

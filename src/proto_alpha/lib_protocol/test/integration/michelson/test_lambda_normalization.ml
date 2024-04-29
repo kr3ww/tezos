@@ -54,6 +54,10 @@ let parse_and_project (ty : ((_, _) lambda, _) ty) (node : Script.node) =
       return
         Micheline.(
           Prim (dummy_location, Michelson_v1_primitives.D_Lambda_rec, [node], []))
+  | Apply _ ->
+    (* [Script_ir_translator.parse_data] currently cannot return a 
+       lambda encoded using [Apply]. *)
+    assert false
 
 let node_of_string str =
   let open Lwt_result_wrap_syntax in

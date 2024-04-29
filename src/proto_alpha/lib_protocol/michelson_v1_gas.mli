@@ -327,9 +327,9 @@ module Cost_of : sig
 
     val ge : Gas.cost
 
-    val exec : Gas.cost
+    val exec : ('a, 'b) Script_typed_ir.lambda -> Gas.cost
 
-    val apply : rec_flag:bool -> Gas.cost
+    val apply : Gas.cost
 
     val lambda : Gas.cost
 
@@ -523,6 +523,8 @@ module Cost_of : sig
     val bls12_381_fr : Gas.cost
 
     val unparse_type : ('a, _) Script_typed_ir.ty -> Gas.cost
+
+    val unparse_lambda_cycle : Gas.cost
 
     val unparse_instr_cycle : Gas.cost
 

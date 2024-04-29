@@ -372,6 +372,13 @@ and lambda_size :
   match lam with
   | Lam (kdescr, node) -> count_lambda_body kdescr node
   | LamRec (kdescr, node) -> count_lambda_body kdescr node
+  | Apply (ty, x, lam) ->
+      let accu =
+        ret_adding
+          (accu ++ ty_size ty ++ value_size ~count_lambda_nodes accu ty x)
+          h3w
+      in
+      lambda_size ~count_lambda_nodes accu lam
 
 and kdescr_size :
     type a s r f.
