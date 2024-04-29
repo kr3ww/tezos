@@ -20,7 +20,7 @@ module type S = Store_intf.S
 
 module Store = Store
 
-module KV (Config : Brassaia_pack.Conf.S) = struct
+module KV = struct
   type endpoint = unit
   type hash = Brassaia.Schema.default_hash
 
