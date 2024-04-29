@@ -17,6 +17,7 @@ mod blake2;
 mod ecdsa;
 mod hash;
 mod identity;
+mod michelson;
 mod modexp;
 mod withdrawal;
 mod zero_knowledge;
@@ -30,6 +31,7 @@ use evm::{Context, ExitReason, Handler, Transfer};
 use hash::{ripemd160_precompile, sha256_precompile};
 use host::runtime::Runtime;
 use identity::identity_precompile;
+use michelson::mir_precompile;
 use modexp::modexp_precompile;
 use primitive_types::H160;
 use tezos_ethereum::withdrawal::Withdrawal;
@@ -189,6 +191,10 @@ pub fn precompile_set<Host: Runtime>() -> PrecompileBTreeMap<Host> {
             // NB: The `unwrap()` here is safe.
             H160::from_str("ff00000000000000000000000000000000000001").unwrap(),
             withdrawal_precompile as PrecompileFn<Host>,
+        ),
+        (
+            H160::from_str("ff00000000000000000000000000000000000002").unwrap(),
+            mir_precompile as PrecompileFn<Host>,
         ),
     ])
 }

@@ -36,6 +36,10 @@ evm = { path = "../sputnikvm", default-features = false }
 aurora-engine-modexp = { version = "1.0", default-features = false }
 bn = { package = "substrate-bn", version = "0.6", default-features = false }
 
+# michelson in rust
+mir = { path = "../../contrib/mir" }
+typed-arena = "2"
+
 # crypto stuff
 sha2 = { version = "0.10.6", default-features = false }
 sha3 = { version = "0.10.6", default-features = false }
