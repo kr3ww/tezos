@@ -263,3 +263,12 @@ let send_n_transactions ~sc_rollup_node ~client ~evm_node ?wait_for_blocks txs =
   return (requests, receipt, hashes)
 
 let default_bootstrap_account_balance = Wei.of_eth_int 9999
+
+let compile_contracts source =
+  let output_dir = Tezt.Temp.dir "contracts" in
+  let _ =
+    Tezt.Process.run
+      "npx"
+      ["--yes"; "solc"; "--evm-version"; "london"; "-o"; output_dir; "--optimize"; "--bin"; "--abi"; source]
+  in
+  return output_dir

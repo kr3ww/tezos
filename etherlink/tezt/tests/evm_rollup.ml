@@ -995,6 +995,103 @@ let test_l2_call_simple_storage =
   in
   unit
 
+let test_l2_deploy_michelson =
+  register_proxy
+    ~tags:["evm"; "l2_deploy"; "michelson"; "l2_call"]
+    ~title:"Check L2 counter_michelson contract deployment"
+  @@ fun ~protocol:_ ~evm_setup ->
+  (* setup *)
+  let {evm_node; client; sc_rollup_node; _} = evm_setup in
+  let endpoint = Evm_node.endpoint evm_node in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+
+  let source = "etherlink/kernel_evm/benchmarks/scripts/benchmarks/contracts/michelson.sol" in
+  let* counter_path = Helpers.compile_contracts source in
+
+  let counter_michelson = 
+    {
+      label = "counter_michelson";
+      abi = counter_path ^ "/counter_michelson.abi";
+      bin = counter_path ^ "/counter_michelson.bin"; 
+    }
+  in
+
+  (* deploy the contract *)
+  let* address, tx = deploy ~contract:counter_michelson ~sender evm_setup in
+  (* Check.(
+    (String.lowercase_ascii address
+    = "0xd77420f73b4612a7a99dba8c2afd30a1886b0344")
+      string
+      ~error_msg:"Expected address to be %R but was %L.") ; *)
+
+  (* check tx status *)
+  let* () = check_tx_succeeded ~endpoint ~tx in
+
+  (* check account was created *)
+  let* accounts =
+    Sc_rollup_node.RPC.call sc_rollup_node ~rpc_hooks:Tezos_regression.rpc_hooks
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind
+         ~operation:Sc_rollup_rpc.Subkeys
+         ~key:Durable_storage_path.eth_accounts
+         ()
+  in
+  Check.(
+    list_mem
+      string
+      (Durable_storage_path.normalize address)
+      (List.map String.lowercase_ascii accounts)
+      ~error_msg:"Expected %L account to be initialized by contract creation.") ;
+  let call_increment (sender : Eth_account.t) n =
+    Eth_cli.contract_send
+      ~source_private_key:sender.private_key
+      ~endpoint
+      ~abi_label:counter_michelson.label
+      ~address
+      ~method_call:(Printf.sprintf "call_contract(\"%s\", \"%d\")" "increment" n)
+  in
+  let call_decrement (sender : Eth_account.t) n =
+    Eth_cli.contract_send
+      ~source_private_key:sender.private_key
+      ~endpoint
+      ~abi_label:counter_michelson.label
+      ~address
+      ~method_call:(Printf.sprintf "call_contract(\"%s\", \"%d\")" "decrement" n)
+  in 
+  (* increment counter by 10 *)
+  let* _ =
+    wait_for_application ~evm_node ~sc_rollup_node ~client (call_increment sender 10)
+  in
+  let* inc_hex_value =
+    Evm_node.(
+      let* value =
+        call_evm_rpc
+          evm_node
+          {
+            method_ = "eth_getStorageAt";
+            parameters = `A [`String address; `String "0x0"; `String "latest"];
+          }
+      in
+      return JSON.(value |-> "result" |> as_string))
+  in
+  let _ = Log.info "storage after increment: %s" inc_hex_value
+  in
+  let* _ =
+    wait_for_application ~evm_node ~sc_rollup_node ~client (call_decrement sender 3)
+  in
+  let* storage_dec = get_value_in_storage evm_setup.sc_rollup_node address 0 in
+  let _ =
+    match storage_dec with
+  | None -> 
+    Log.info "storage after decrement: not available" ; 
+    Lwt.return_unit 
+  | Some storage ->
+    let* decoded_storage = Client.convert_data ~data:("0x" ^ storage) ~src_format:`Binary ~dst_format:`Michelson client in
+    Log.info "storage after decrement: %s" decoded_storage ;
+    Lwt.return_unit 
+  in
+  unit
+
 let test_l2_deploy_erc20 =
   register_proxy
     ~tags:["evm"; "l2_deploy"; "erc20"; "l2_call"]
@@ -5384,6 +5481,7 @@ let register_evm_node ~protocols =
   test_eth_call_nullable_recipient protocols ;
   test_l2_deploy_simple_storage protocols ;
   test_l2_call_simple_storage protocols ;
+  test_l2_deploy_michelson protocols ;
   test_l2_deploy_erc20 protocols ;
   test_deploy_contract_for_shanghai protocols ;
   test_inject_100_transactions protocols ;
