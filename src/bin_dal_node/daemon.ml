@@ -446,6 +446,19 @@ module Handler = struct
     in
     let*? block_round = Plugin.get_round shell_header.fitness in
     let* slot_headers = Plugin.get_published_slot_headers block_info in
+    let () =
+      let table = Node_context.published_commitments ctxt in
+      let commitments =
+        List.map
+          (fun (Dal_plugin.{slot_index; commitment; _}, _) ->
+            (slot_index, commitment))
+          slot_headers
+      in
+      (* TODO: change 100 into the good value. *)
+      Stdlib.Hashtbl.remove table (Int32.sub block_level 100l) ;
+      (* TODO: This update should probably done earlier so that in the general case, we don't have any issue. *)
+      Stdlib.Hashtbl.replace table block_level commitments
+    in
     let* () =
       if should_store_cells ctxt then
         let* cells_of_level =
