@@ -461,7 +461,7 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
         name
   | _ -> ()) ;
   (match
-     (Sys.getenv_opt Gitlab_ci.Predefined_vars.(show gitlab_user_login), tag)
+     (Sys.getenv_opt Gitlab_ci.Predefined_vars.(name gitlab_user_login), tag)
    with
   | Some "nomadic-margebot", (Gcp_dev | Gcp_dev_arm64) ->
       failwith

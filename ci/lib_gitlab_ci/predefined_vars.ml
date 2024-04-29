@@ -13,6 +13,8 @@ open Var
 
 let show = encode
 
+let name = name
+
 let chat_channel = make "CHAT_CHANNEL"
 
 let chat_input = make "CHAT_INPUT"

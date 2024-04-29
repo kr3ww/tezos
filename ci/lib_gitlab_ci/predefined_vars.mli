@@ -16,6 +16,11 @@
     A handy alias of {!Var.encode}. *)
 val show : Var.t -> string
 
+(** String representation of a variable without the sigil-sign.
+
+    A handy alias of {!Var.name}. *)
+val name : Var.t -> string
+
 (** Corresponds to [CHAT_CHANNEL].
 
     The Source chat channel that triggered the ChatOps command.
