@@ -590,6 +590,22 @@ module Handler = struct
           let* () =
             remove_old_level_slots_and_shards proto_parameters ctxt head_level
           in
+          let block = `Level head_level in
+          let* block_info = Plugin.block_info cctxt ~block ~metadata:`Always in
+          let* slot_headers = Plugin.get_published_slot_headers block_info in
+          let () =
+            let table = Node_context.published_commitments ctxt in
+            let commitments =
+              List.map
+                (fun (Dal_plugin.{slot_index; commitment; _}, _) ->
+                  (slot_index, commitment))
+                slot_headers
+            in
+            (* TODO: change 100 into the good value. *)
+            Stdlib.Hashtbl.remove table (Int32.sub head_level 100l) ;
+            (* TODO: This update should probably done earlier so that in the general case, we don't have any issue. *)
+            Stdlib.Hashtbl.replace table head_level commitments
+          in
           let process_block =
             process_block
               ctxt
