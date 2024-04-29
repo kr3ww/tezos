@@ -261,3 +261,6 @@ module P2P : sig
     val get_message_cache : t -> (int64 * (Types.Topic.t * int) list) list
   end
 end
+
+val published_commitments :
+  t -> (int32, (int * Cryptobox.commitment) list) Stdlib.Hashtbl.t

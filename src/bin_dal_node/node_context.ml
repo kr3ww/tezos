@@ -45,6 +45,8 @@ type t = {
   tezos_node_cctxt : Tezos_rpc.Context.generic;
   neighbors_cctxts : Dal_node_client.cctxt list;
   committee_cache : Committee_cache.t;
+  published_commitments :
+    (int32, (int * Cryptobox.Commitment.t) list) Stdlib.Hashtbl.t;
   gs_worker : Gossipsub.Worker.t;
   transport_layer : Gossipsub.Transport_layer.t;
   mutable profile_ctxt : Profile_manager.t;
@@ -70,6 +72,7 @@ let init config store gs_worker transport_layer cctxt metrics_server crawler =
     neighbors_cctxts;
     committee_cache =
       Committee_cache.create ~max_size:Constants.committee_cache_size;
+    published_commitments = Stdlib.Hashtbl.create 11;
     gs_worker;
     transport_layer;
     profile_ctxt = Profile_manager.empty;
@@ -139,6 +142,8 @@ let () =
     Data_encoding.(unit)
     (function Node_not_ready -> Some () | _ -> None)
     (fun () -> Node_not_ready)
+
+let published_commitments ctxt = ctxt.published_commitments
 
 let get_ready ctxt =
   let open Result_syntax in

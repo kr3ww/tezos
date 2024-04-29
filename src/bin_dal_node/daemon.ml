@@ -189,7 +189,24 @@ module Handler = struct
 
      - That the bounds on the slot/shard indexes are respected.
   *)
-  let gossipsub_message_id_validation _ctxt _cryptobox _message_id = `Valid
+  let gossipsub_message_id_validation ctxt _cryptobox message_id =
+    match
+      Stdlib.Hashtbl.find_opt
+        (Node_context.published_commitments ctxt)
+        message_id.Types.Message_id.level
+    with
+    | None -> `Unknown
+    | Some commitments -> (
+        let slot_index = message_id.Types.Message_id.slot_index in
+        match List.assoc_opt ~equal:( = ) slot_index commitments with
+        | None -> `Invalid
+        | Some commitment ->
+            if
+              Cryptobox.Commitment.equal
+                commitment
+                message_id.Types.Message_id.commitment
+            then `Valid
+            else `Invalid)
 
   (* [gossipsub_app_messages_validation ctxt cryptobox head_level
      attestation_lag ?message ~message_id ()] checks for the validity of the
