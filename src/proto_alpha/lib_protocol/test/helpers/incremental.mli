@@ -123,6 +123,15 @@ val add_operation :
   Operation.packed ->
   incremental tzresult Lwt.t
 
+val add_operation_with_metadata :
+  ?expect_failure:(error list -> unit tzresult Lwt.t) ->
+  ?expect_apply_failure:(error list -> unit tzresult Lwt.t) ->
+  ?allow_manager_failure:bool ->
+  ?check_size:bool ->
+  incremental ->
+  Operation.packed ->
+  (incremental * operation_receipt) tzresult Lwt.t
+
 (** [finalize_block i] creates a [Block.t] based on the protocol
     states and the operations contained in [i]. The function calls
     [Main.finalize_application] to compute a new context. *)

@@ -230,8 +230,8 @@ let apply_operation st op =
   in
   return (st, metadata)
 
-let add_operation ?expect_failure ?expect_apply_failure ?allow_manager_failure
-    ?check_size st op =
+let add_operation_with_metadata ?expect_failure ?expect_apply_failure
+    ?allow_manager_failure ?check_size st op =
   let open Lwt_result_wrap_syntax in
   let open Apply_results in
   let* st = validate_operation ?expect_failure ?check_size st op in
@@ -239,17 +239,17 @@ let add_operation ?expect_failure ?expect_apply_failure ?allow_manager_failure
   | Some _ ->
       (* The expected failure has already been observed in
          [validate_operation]. *)
-      return st
+      return (st, No_operation_metadata)
   | None -> (
       let* st, metadata = apply_operation st op in
       match allow_manager_failure with
-      | Some true -> return st
+      | Some true -> return (st, metadata)
       | None | Some false -> (
           match (expect_apply_failure, metadata) with
-          | None, No_operation_metadata -> return st
+          | None, No_operation_metadata -> return (st, metadata)
           | None, Operation_metadata result ->
               let*? () = detect_script_failure result in
-              return st
+              return (st, metadata)
           | Some _, No_operation_metadata ->
               failwith "Error expected while adding operation"
           | Some f, Operation_metadata result -> (
@@ -257,7 +257,21 @@ let add_operation ?expect_failure ?expect_apply_failure ?allow_manager_failure
               | Ok _ -> failwith "Error expected while adding operation"
               | Error err ->
                   let* () = f err in
-                  return st)))
+                  return (st, metadata))))
+
+let add_operation ?expect_failure ?expect_apply_failure ?allow_manager_failure
+    ?check_size st op =
+  let open Lwt_result_syntax in
+  let* st, _ =
+    add_operation_with_metadata
+      ?expect_failure
+      ?expect_apply_failure
+      ?allow_manager_failure
+      ?check_size
+      st
+      op
+  in
+  return st
 
 let finalize_validation_and_application (validation_state, application_state)
     shell_header =

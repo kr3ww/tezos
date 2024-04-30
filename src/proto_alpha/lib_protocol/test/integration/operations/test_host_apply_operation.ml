@@ -49,6 +49,22 @@ let originate_contract ~b source =
   let* b = Block.bake b ~operation:op in
   return (b, c)
 
+let originate_faucet ~b ~credit source =
+  let open Lwt_result_syntax in
+  let local_fact_path = "../michelson/contracts/faucet.tz" in
+  let root_fact_path =
+    "./src/proto_alpha/lib_protocol/test/integration/michelson/contracts/faucet.tz"
+  in
+  let resolved_fact_path =
+    if Sys.file_exists local_fact_path then local_fact_path else root_fact_path
+  in
+  let contract =
+    Contract_helpers.load_script ~storage:"Unit" resolved_fact_path
+  in
+  let* op, c = Op.contract_origination (B b) ~credit ~script:contract source in
+  let* b = Block.bake b ~operation:op in
+  return (b, c)
+
 let alloc_account ~b ~host =
   let open Lwt_result_syntax in
   let new_account = Account.new_account () in
@@ -61,17 +77,17 @@ let alloc_account ~b ~host =
   in
   return (b, guest)
 
-let check_storage ~contract ~b ~expected =
+let check_storage ~contract ~i ~expected =
   let open Lwt_result_syntax in
   let hash =
     match contract with Contract.Originated hash -> hash | _ -> assert false
   in
-  let* b = Context.Contract.storage (I b) hash in
+  let* storage = Context.Contract.storage (I i) hash in
   let prim =
     let open Op.Micheline in
     strip_locations (Int ((), Z.of_int expected))
   in
-  Assert.equal_with_encoding ~loc:__LOC__ Script.expr_encoding b prim
+  Assert.equal_with_encoding ~loc:__LOC__ Script.expr_encoding storage prim
 
 let ( ++ ) a b = Tez_helpers.( +! ) b a
 
@@ -117,6 +133,11 @@ let param number =
   let open Op.Micheline in
   Script.lazy_expr @@ strip_locations (Int ((), Z.of_int number))
 
+let key_hash pkh =
+  let open Op.Micheline in
+  Script.lazy_expr
+  @@ strip_locations (Bytes ((), Signature.Public_key_hash.to_bytes pkh))
+
 (** Injects one [batch] :
     {
     Hosted by [host]
@@ -131,26 +152,30 @@ let test_singlesource_batch_with_host_op () =
   let open Lwt_result_syntax in
   let* b, (host, guest, baker) = context_init_3 () in
   let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
   let fee = Tez_helpers.of_int 10 in
   let* b, contract = originate_contract ~b host in
   let* op1 =
     Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
   in
-  let* batch = Op.host (B b) ~host ~guest ~ops:[op1] in
-  let* b = Incremental.begin_construction ~policy:(By_account baker_pkh) b in
-  let b_before = b in
-  let* b, op_metadata = Incremental.apply_operation b batch in
-  let b_after = b in
+  let* hosted = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true ~source:host (B b) [hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
   (* Format.printf
      "%a@.%a@."
      Data_encoding.Json.pp
      Data_encoding.(Json.construct operation_receipt_encoding op_metadata)
      Format.(pp_print_list pp_pp)
      (get_application_result_from_receipt op_metadata) ; *)
-  let check_balance = check_balance_delta ~before:b_before ~after:b_after in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
   let* () = check_balance ~loc:__LOC__ host (( -- ) fee) in
   let* () = check_balance ~loc:__LOC__ guest (( -- ) Tez.zero) in
-  let check_counter = check_counter_increase ~before:b_before ~after:b_after in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
   let* () = check_counter ~loc:__LOC__ host 1 in
   let* () = check_counter ~loc:__LOC__ guest 1 in
   let* () =
@@ -159,7 +184,7 @@ let test_singlesource_batch_with_host_op () =
       op_metadata
       [(`Applied, []); (`Applied, [`Applied; `Applied; `Applied; `Applied])]
   in
-  check_storage ~contract ~b:b_after ~expected:120
+  check_storage ~contract ~i:i_after ~expected:120
 
 (** Injects one [batch] :
     {
@@ -179,6 +204,7 @@ let test_multisource_batch_with_host_op () =
   let open Lwt_result_syntax in
   let* b, (host, guest1, guest2, baker) = context_init_4 () in
   let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
   let fee = Tez_helpers.of_int 10 in
   let* b, contract1 = originate_contract ~b host in
   let* b, contract2 = originate_contract ~b host in
@@ -197,15 +223,15 @@ let test_multisource_batch_with_host_op () =
       (B b)
       [hosted1; hosted2]
   in
-  let* b = Incremental.begin_construction ~policy:(By_account baker_pkh) b in
-  let b_before = b in
-  let* b, op_metadata = Incremental.apply_operation b batch in
-  let b_after = b in
-  let check_balance = check_balance_delta ~before:b_before ~after:b_after in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
   let* () = check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! fee)) in
   let* () = check_balance ~loc:__LOC__ guest1 (( -- ) Tez.zero) in
   let* () = check_balance ~loc:__LOC__ guest2 (( -- ) Tez.zero) in
-  let check_counter = check_counter_increase ~before:b_before ~after:b_after in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
   let* () = check_counter ~loc:__LOC__ host 2 in
   let* () = check_counter ~loc:__LOC__ guest1 1 in
   let* () = check_counter ~loc:__LOC__ guest2 1 in
@@ -220,8 +246,8 @@ let test_multisource_batch_with_host_op () =
         (`Applied, [`Applied; `Applied; `Applied]);
       ]
   in
-  let* () = check_storage ~contract:contract1 ~b ~expected:120 in
-  check_storage ~contract:contract2 ~b ~expected:24
+  let* () = check_storage ~contract:contract1 ~i ~expected:120 in
+  check_storage ~contract:contract2 ~i ~expected:24
 
 (** Injects one [batch] :
     {
@@ -238,6 +264,7 @@ let test_monosource_multiple_ops () =
   let open Lwt_result_syntax in
   let* b, (host, guest, baker) = context_init_3 () in
   let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
   let fee = Tez_helpers.of_int 10 in
   let* b, contract1 = originate_contract ~b host in
   let* b, contract2 = originate_contract ~b host in
@@ -247,15 +274,18 @@ let test_monosource_multiple_ops () =
   let* op2 =
     Op.transaction (B b) ~parameters:(param 4) ~fee guest contract2 Tez.zero
   in
-  let* batch = Op.host (B b) ~host ~guest ~ops:[op1; op2] in
-  let* b = Incremental.begin_construction ~policy:(By_account baker_pkh) b in
-  let b_before = b in
-  let* b, op_metadata = Incremental.apply_operation b batch in
-  let b_after = b in
-  let check_balance = check_balance_delta ~before:b_before ~after:b_after in
+  let* hosted = Op.host (B b) ~host ~guest ~ops:[op1; op2] in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true ~source:host (B b) [hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
   let* () = check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! fee)) in
   let* () = check_balance ~loc:__LOC__ guest (( -- ) Tez.zero) in
-  let check_counter = check_counter_increase ~before:b_before ~after:b_after in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
   let* () = check_counter ~loc:__LOC__ host 1 in
   let* () = check_counter ~loc:__LOC__ guest 2 in
   let* () =
@@ -268,15 +298,15 @@ let test_monosource_multiple_ops () =
         (`Applied, [`Applied; `Applied; `Applied]);
       ]
   in
-  let* () = check_storage ~contract:contract1 ~b ~expected:120 in
-  check_storage ~contract:contract2 ~b ~expected:24
+  let* () = check_storage ~contract:contract1 ~i ~expected:120 in
+  check_storage ~contract:contract2 ~i ~expected:24
 
 (** Injects one batch :
     {
     [host] transfers [1 tez] to [target];
     Hosted by [host]
       {
-        [guest] calls [fact(4)]
+        [guest] calls [fact(5)]
       };
     }
 
@@ -286,24 +316,15 @@ let test_manager_op_before_host_batch () =
   let open Lwt_result_syntax in
   let* b, (host, guest, baker) = context_init_3 () in
   let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
   let target_acc = Account.new_account () in
   let target = Contract.Implicit target_acc.pkh in
   let fee = Tez.one in
   let* b, contract = originate_contract ~b host in
   let* op1 = Op.transaction (B b) ~fee host target Tez.one in
-  let* b =
-    Block.bake
-      ~policy:(Block.Excluding [Context.Contract.pkh guest])
-      b
-      ~operation:op1
-  in
-  let* reveal_op = Op.revelation ~fee:Tez.zero (B b) target_acc.pk in
-  let* b =
-    Block.bake
-      ~policy:(Block.Excluding [Context.Contract.pkh guest])
-      b
-      ~operation:reveal_op
-  in
+  let* b = Block.bake ~policy b ~operation:op1 in
+  let* reveal_op = Op.revelation ~fee:Tez.one_mutez (B b) target_acc.pk in
+  let* b = Block.bake ~policy b ~operation:reveal_op in
   let* op1 = Op.transaction (B b) host target ~fee Tez.one in
   let* op2 =
     Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
@@ -316,17 +337,17 @@ let test_manager_op_before_host_batch () =
       (B b)
       [op1; hosted]
   in
-  let* b = Incremental.begin_construction ~policy:(By_account baker_pkh) b in
-  let b_before = b in
-  let* b, op_metadata = Incremental.apply_operation b batch in
-  let b_after = b in
-  let check_balance = check_balance_delta ~before:b_before ~after:b_after in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
   let* () =
     check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! fee +! one))
   in
   let* () = check_balance ~loc:__LOC__ guest (( -- ) Tez.zero) in
   let* () = check_balance ~loc:__LOC__ target (( ++ ) Tez.one) in
-  let check_counter = check_counter_increase ~before:b_before ~after:b_after in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
   let* () = check_counter ~loc:__LOC__ host 2 in
   let* () = check_counter ~loc:__LOC__ guest 1 in
   let* () = check_counter ~loc:__LOC__ target 0 in
@@ -346,10 +367,583 @@ let test_manager_op_before_host_batch () =
         (`Applied, [`Applied; `Applied; `Applied; `Applied]);
       ]
   in
-  let* () = check_storage ~b ~contract ~expected:120 in
-  let* is_revealed = Context.Contract.is_manager_key_revealed (I b) target in
+  let* () = check_storage ~i ~contract ~expected:120 in
+  let* is_revealed = Context.Contract.is_manager_key_revealed (I i) target in
   if not is_revealed then Stdlib.failwith "New contract revelation failed."
   else return_unit
+
+(** Injects one batch :
+    {
+    [host] revealed;
+    Hosted by [host]
+      {
+        [guest] calls [fact(5)]
+      };
+    }
+
+    Expects: all operations succeed.
+*)
+let test_reveal_host_before_host () =
+  let open Lwt_result_syntax in
+  let* b, (funder, guest, baker) = context_init_3 () in
+  let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
+  let host_acc = Account.new_account () in
+  let host = Contract.Implicit host_acc.pkh in
+  let fee = Tez.one in
+  let* b, contract = originate_contract ~b funder in
+  let* op1 =
+    Op.transaction (B b) funder host (Tez_helpers.of_mutez 1_000_000_000L)
+  in
+  let* b = Block.bake ~policy b ~operation:op1 in
+  let* reveal_op = Op.revelation ~fee:Tez.one_mutez (B b) host_acc.pk in
+  let* op_hosted =
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+  in
+  let* hosted = Op.host (B b) ~host ~guest ~ops:[op_hosted] in
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [reveal_op; hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
+  let* () =
+    check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! one_mutez))
+  in
+  let* () = check_balance ~loc:__LOC__ guest (( -- ) Tez.zero) in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
+  let* () = check_counter ~loc:__LOC__ host 2 in
+  let* () = check_counter ~loc:__LOC__ guest 1 in
+  let* () =
+    check_operation_results
+      ~loc:__LOC__
+      op_metadata
+      [
+        (`Applied, []);
+        (`Applied, []);
+        (`Applied, [`Applied; `Applied; `Applied; `Applied]);
+      ]
+  in
+  let* () = check_storage ~i ~contract ~expected:120 in
+  let* is_revealed = Context.Contract.is_manager_key_revealed (I i) host in
+  if not is_revealed then Stdlib.failwith "Host revelation failed."
+  else return_unit
+
+(** Injects one batch :
+    {
+    Hosted by [host]
+      {
+        [guest] revealed;
+        [guest] calls [fact(5)]
+      };
+    }
+
+    Expects: all operations succeed.
+*)
+let test_reveal_guest_start_batch () =
+  let open Lwt_result_syntax in
+  let* b, (host, baker) = context_init_2 () in
+  let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
+  let guest_acc = Account.new_account () in
+  let guest = Contract.Implicit guest_acc.pkh in
+  let fee = Tez.one in
+  let* b, contract = originate_contract ~b host in
+  let* op1 =
+    Op.transaction (B b) host guest (Tez_helpers.of_mutez 1_000_000_000L)
+  in
+  let* b = Block.bake ~policy b ~operation:op1 in
+  let* reveal_op = Op.revelation ~fee:Tez.one_mutez (B b) guest_acc.pk in
+  let* op_hosted =
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+  in
+  let* hosted = Op.host (B b) ~host ~guest ~ops:[reveal_op; op_hosted] in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true ~source:host (B b) [hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
+  let* () =
+    check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! one_mutez))
+  in
+  let* () = check_balance ~loc:__LOC__ guest (( -- ) Tez.zero) in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
+  let* () = check_counter ~loc:__LOC__ host 1 in
+  let* () = check_counter ~loc:__LOC__ guest 2 in
+  let* () =
+    check_operation_results
+      ~loc:__LOC__
+      op_metadata
+      [
+        (`Applied, []);
+        (`Applied, []);
+        (`Applied, [`Applied; `Applied; `Applied; `Applied]);
+      ]
+  in
+  let* () = check_storage ~i ~contract ~expected:120 in
+  let* is_revealed = Context.Contract.is_manager_key_revealed (I i) guest in
+  if not is_revealed then Stdlib.failwith "Guest revelation failed."
+  else return_unit
+
+(** Injects one batch :
+    {
+    Hosted by [host]
+      {
+        [guest] calls [fact(5)] on [contract1]
+        [guest] revealed;
+        [guest] calls [fact(4)] on [contract2]
+      };
+    }
+
+    Expects: Bad reveal position (validation).
+*)
+let test_reveal_guest_middle_batch () =
+  let open Lwt_result_syntax in
+  let* b, (host, baker) = context_init_2 () in
+  let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
+  let guest_acc = Account.new_account () in
+  let guest = Contract.Implicit guest_acc.pkh in
+  let fee = Tez.one in
+  let* b, contract1 = originate_contract ~b host in
+  let* b, contract2 = originate_contract ~b host in
+  let* op1 =
+    Op.transaction (B b) host guest (Tez_helpers.of_mutez 1_000_000_000L)
+  in
+  let* b = Block.bake ~policy b ~operation:op1 in
+  let* reveal_op = Op.revelation ~fee:Tez.one_mutez (B b) guest_acc.pk in
+  let* op1_hosted =
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract1 Tez.zero
+  in
+  let* op2_hosted =
+    Op.transaction (B b) ~parameters:(param 4) ~fee guest contract2 Tez.zero
+  in
+  let* hosted =
+    Op.host (B b) ~host ~guest ~ops:[op1_hosted; reveal_op; op2_hosted]
+  in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true ~source:host (B b) [hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
+  let* () =
+    check_balance
+      ~loc:__LOC__
+      host
+      (( -- ) Tez_helpers.(fee +! fee +! one_mutez))
+  in
+  let* () = check_balance ~loc:__LOC__ guest (( -- ) Tez.zero) in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
+  let* () = check_counter ~loc:__LOC__ host 1 in
+  let* () = check_counter ~loc:__LOC__ guest 3 in
+  let* () =
+    check_operation_results
+      ~loc:__LOC__
+      op_metadata
+      [
+        (`Applied, []);
+        (`Applied, [`Applied; `Applied; `Applied; `Applied]);
+        (`Applied, []);
+        (`Applied, [`Applied; `Applied; `Applied]);
+      ]
+  in
+  let* () = check_storage ~i ~contract:contract1 ~expected:120 in
+  let* () = check_storage ~i ~contract:contract2 ~expected:24 in
+  let* is_revealed = Context.Contract.is_manager_key_revealed (I i) guest in
+  if not is_revealed then Stdlib.failwith "Guest revelation failed."
+  else return_unit
+
+(** NOTE: [guest] is NOT revealed
+
+    Injects one batch :
+    {
+    Hosted by [host]
+      {
+        [guest] calls [fact(5)]
+      };
+    }
+
+    Expects: doesn't pass validate.
+*)
+let test_unrevealed_guest_in_batch () =
+  let open Lwt_result_syntax in
+  let* b, (host, baker) = context_init_2 () in
+  let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
+  let guest_acc = Account.new_account () in
+  let guest = Contract.Implicit guest_acc.pkh in
+  let fee = Tez.one in
+  let* b, contract = originate_contract ~b host in
+  let* op1 =
+    Op.transaction (B b) host guest (Tez_helpers.of_mutez 1_000_000_000L)
+  in
+  let* b = Block.bake ~policy b ~operation:op1 in
+  let* op_hosted =
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+  in
+  let* hosted = Op.host (B b) ~host ~guest ~ops:[op_hosted] in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true ~source:host (B b) [hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
+  let* () = check_balance ~loc:__LOC__ host (( -- ) fee) in
+  let* () = check_balance ~loc:__LOC__ guest (( -- ) Tez.zero) in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
+  let* () = check_counter ~loc:__LOC__ host 1 in
+  let* () = check_counter ~loc:__LOC__ guest 1 in
+  let* () =
+    check_operation_results
+      ~loc:__LOC__
+      op_metadata
+      [(`Applied, []); (`Applied, [`Applied; `Applied; `Applied; `Applied])]
+  in
+  let* () = check_storage ~i ~contract ~expected:120 in
+  let* is_revealed = Context.Contract.is_manager_key_revealed (I i) guest in
+  if is_revealed then Stdlib.failwith "Unexpected guest revelation."
+  else return_unit
+
+(** Injects one batch :
+    {
+    Hosted by [host]
+      {
+        [guest] calls [fact(5)] on [contract1]
+        [host] calls [fact(4)] on [contract2]
+        [guest] calls [fact(3)] on [contract3]
+      };
+    }
+
+    Expects: all operations succeed.
+    (OLD SEMANTICS ONLY)
+*)
+let test_host_op_in_host_batch () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest, baker) = context_init_3 () in
+  let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
+  let fee = Tez.one in
+  let* b, contract1 = originate_contract ~b host in
+  let* b, contract2 = originate_contract ~b host in
+  let* b, contract3 = originate_contract ~b host in
+  let* op1_hosted =
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract1 Tez.zero
+  in
+  let* op2_hosted =
+    Op.transaction (B b) ~parameters:(param 4) ~fee host contract2 Tez.zero
+  in
+  let* op3_hosted =
+    Op.transaction (B b) ~parameters:(param 3) ~fee guest contract3 Tez.zero
+  in
+  let* hosted =
+    Op.host (B b) ~host ~guest ~ops:[op1_hosted; op2_hosted; op3_hosted]
+  in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true ~source:host (B b) [hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
+  let* () =
+    check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! fee +! fee))
+  in
+  let* () = check_balance ~loc:__LOC__ guest (( -- ) Tez.zero) in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
+  let* () = check_counter ~loc:__LOC__ host 2 in
+  let* () = check_counter ~loc:__LOC__ guest 2 in
+  let* () =
+    check_operation_results
+      ~loc:__LOC__
+      op_metadata
+      [
+        (`Applied, []);
+        (`Applied, [`Applied; `Applied; `Applied; `Applied]);
+        (`Applied, [`Applied; `Applied; `Applied]);
+        (`Applied, [`Applied; `Applied]);
+      ]
+  in
+  let* () = check_storage ~i ~contract:contract1 ~expected:120 in
+  let* () = check_storage ~i ~contract:contract2 ~expected:24 in
+  check_storage ~i ~contract:contract3 ~expected:6
+
+(** Injects one batch :
+    {
+    [host] transfers [1 tez] to [guest];
+    Hosted by [host]
+      {
+        [guest] calls [fact(5)]
+      };
+    }
+
+    Expects: all operations succeed.
+*)
+let test_transfer_to_guest_before_hosting_guest () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest, baker) = context_init_3 () in
+  let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
+  let fee = Tez.one in
+  let* b, contract = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) host guest ~fee Tez.one in
+  let* op2_hosted =
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+  in
+  let* hosted = Op.host (B b) ~host ~guest ~ops:[op2_hosted] in
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [op1; hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
+  let* () =
+    check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! fee +! one))
+  in
+  let* () = check_balance ~loc:__LOC__ guest (( ++ ) Tez.one) in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
+  let* () = check_counter ~loc:__LOC__ host 2 in
+  let* () = check_counter ~loc:__LOC__ guest 1 in
+  let* () =
+    check_operation_results
+      ~loc:__LOC__
+      op_metadata
+      [
+        (`Applied, []);
+        (`Applied, []);
+        (`Applied, [`Applied; `Applied; `Applied; `Applied]);
+      ]
+  in
+  check_storage ~i ~contract ~expected:120
+
+(** Injects one batch :
+    {
+    Hosted by [host]
+      {
+        [host] transfers [1 tez] to [guest];
+        [guest] calls [fact(5)]
+      };
+    }
+
+    Expects: all operations succeed.
+    (OLD SEMANTICS ONLY)
+*)
+let test_transfer_to_guest_while_hosting_guest () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest, baker) = context_init_3 () in
+  let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
+  let fee = Tez.one in
+  let* b, contract = originate_contract ~b host in
+  let* op1_hosted = Op.transaction (B b) host guest ~fee Tez.one in
+  let* op2_hosted =
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+  in
+  let* hosted = Op.host (B b) ~host ~guest ~ops:[op1_hosted; op2_hosted] in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true ~source:host (B b) [hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
+  let* () =
+    check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! fee +! one))
+  in
+  let* () = check_balance ~loc:__LOC__ guest (( ++ ) Tez.one) in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
+  let* () = check_counter ~loc:__LOC__ host 2 in
+  let* () = check_counter ~loc:__LOC__ guest 1 in
+  let* () =
+    check_operation_results
+      ~loc:__LOC__
+      op_metadata
+      [
+        (`Applied, []);
+        (`Applied, []);
+        (`Applied, [`Applied; `Applied; `Applied; `Applied]);
+      ]
+  in
+  check_storage ~i ~contract ~expected:120
+
+(** Note: [guest] is not revealed and has no funds before the injection of the operation.
+
+    Injects one batch :
+    {
+    [host] transfers [1 tez] to [guest];
+    Hosted by [host]
+      {
+        [guest] calls [fact(5)]
+      };
+    }
+
+    Expects: Fails on validate (empty account).
+*)
+let test_create_guest_before_hosting_guest () =
+  let open Lwt_result_syntax in
+  let* b, (host, baker) = context_init_2 () in
+  let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
+  let guest_acc = Account.new_account () in
+  let guest = Contract.Implicit guest_acc.pkh in
+  let fee = Tez.one in
+  let* b, contract = originate_contract ~b host in
+  let* op1 = Op.transaction (B b) host guest ~fee Tez.one in
+  let* op2_hosted =
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+  in
+  let* hosted = Op.host (B b) ~host ~guest ~ops:[op2_hosted] in
+  let* batch =
+    Op.batch_operations
+      ~recompute_counters:true
+      ~source:host
+      (B b)
+      [op1; hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
+  let* () =
+    check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! fee +! one))
+  in
+  let* () = check_balance ~loc:__LOC__ guest (( ++ ) Tez.one) in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
+  let* () = check_counter ~loc:__LOC__ host 2 in
+  let* () = check_counter ~loc:__LOC__ guest 1 in
+  let* () =
+    check_operation_results
+      ~loc:__LOC__
+      op_metadata
+      [
+        (`Applied, []);
+        (`Applied, []);
+        (`Applied, [`Applied; `Applied; `Applied; `Applied]);
+      ]
+  in
+  check_storage ~i ~contract ~expected:120
+
+(** Note: [guest] is not revealed and has no funds before the injection of the operation.
+
+    Injects one batch :
+    {
+    Hosted by [host]
+      {
+        [host] transfers [1 tez] to [guest];
+        [guest] calls [fact(5)]
+      };
+    }
+
+    Expects: Fails on validate (empty account).
+    (OLD SEMANTICS ONLY)
+*)
+let test_host_create_guest () =
+  let open Lwt_result_syntax in
+  let* b, (host, baker) = context_init_2 () in
+  let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
+  let guest_acc = Account.new_account () in
+  let guest = Contract.Implicit guest_acc.pkh in
+  let fee = Tez.one in
+  let* b, contract = originate_contract ~b host in
+  let* op1_hosted = Op.transaction (B b) host guest ~fee Tez.one in
+  let* op2_hosted =
+    Op.transaction (B b) ~parameters:(param 5) ~fee guest contract Tez.zero
+  in
+  let* hosted = Op.host (B b) ~host ~guest ~ops:[op1_hosted; op2_hosted] in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true ~source:host (B b) [hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
+  let* () =
+    check_balance ~loc:__LOC__ host (( -- ) Tez_helpers.(fee +! fee +! one))
+  in
+  let* () = check_balance ~loc:__LOC__ guest (( ++ ) Tez.one) in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
+  let* () = check_counter ~loc:__LOC__ host 2 in
+  let* () = check_counter ~loc:__LOC__ guest 1 in
+  let* () =
+    check_operation_results
+      ~loc:__LOC__
+      op_metadata
+      [
+        (`Applied, []);
+        (`Applied, []);
+        (`Applied, [`Applied; `Applied; `Applied; `Applied]);
+      ]
+  in
+  check_storage ~i ~contract ~expected:120
+
+(** Injects one [batch] :
+    {
+    Hosted by [host]
+      {
+        [guest] calls [faucet(guest)]
+      }
+    }
+
+    Expects: all operations succeed.
+*)
+let test_credit_guest_with_contract_call_in_hosted_batch () =
+  let open Lwt_result_syntax in
+  let* b, (host, guest, baker) = context_init_3 () in
+  let baker_pkh = Context.Contract.pkh baker in
+  let policy = Block.By_account baker_pkh in
+  let fee = Tez_helpers.of_int 10 in
+  let* b, faucet_contract =
+    originate_faucet ~b ~credit:(Tez_helpers.of_mutez 1_000_000_000L) host
+  in
+  let* op1 = Op.transaction (B b) ~fee guest faucet_contract Tez.zero in
+  let* hosted = Op.host (B b) ~host ~guest ~ops:[op1] in
+  let* batch =
+    Op.batch_operations ~recompute_counters:true ~source:host (B b) [hosted]
+  in
+  let* i = Incremental.begin_construction ~policy b in
+  let i_before = i in
+  let* i, op_metadata = Incremental.add_operation_with_metadata i batch in
+  let i_after = i in
+  (* Format.printf
+     "%a@.%a@."
+     Data_encoding.Json.pp
+     Data_encoding.(Json.construct operation_receipt_encoding op_metadata)
+     Format.(pp_print_list Incremental.pp_expected_operation_result)
+      (Incremental.get_application_result_from_receipt op_metadata) ; *)
+  let check_balance = check_balance_delta ~before:i_before ~after:i_after in
+  let* () = check_balance ~loc:__LOC__ host (( -- ) fee) in
+  let* () = check_balance ~loc:__LOC__ guest (( ++ ) Tez.one) in
+  let check_counter = check_counter_increase ~before:i_before ~after:i_after in
+  let* () = check_counter ~loc:__LOC__ host 1 in
+  let* () = check_counter ~loc:__LOC__ guest 1 in
+  check_operation_results
+    ~loc:__LOC__
+    op_metadata
+    [(`Applied, []); (`Applied, [`Applied])]
 
 let tests =
   [
@@ -362,14 +956,55 @@ let tests =
       `Quick
       test_multisource_batch_with_host_op;
     Tztest.tztest
+      "Test single-source batch with multiple operations OK"
+      `Quick
+      test_monosource_multiple_ops;
+    Tztest.tztest
       "Test multi-source batch with or semantics with Host manager operation \
        succeeds"
       `Quick
       test_manager_op_before_host_batch;
     Tztest.tztest
-      "Test single-source batch with multiple operations OK"
+      "Test reveal of host before hosting operations"
       `Quick
-      test_monosource_multiple_ops;
+      test_reveal_host_before_host;
+    Tztest.tztest
+      "Test reveal guest at start of batch"
+      `Quick
+      test_reveal_guest_start_batch;
+    Tztest.tztest
+      "Test reveal guest in middle of batch"
+      `Quick
+      test_reveal_guest_middle_batch;
+    Tztest.tztest
+      "Test unrevealed guest in hosted batch"
+      `Quick
+      test_unrevealed_guest_in_batch;
+    Tztest.tztest
+      "Test host hosts its own operation in a hosted batch for a guest"
+      `Quick
+      test_host_op_in_host_batch;
+    Tztest.tztest
+      "Test transfer to guest before hosting guest"
+      `Quick
+      test_transfer_to_guest_before_hosting_guest;
+    Tztest.tztest
+      "Test transfer to guest while hosting guest"
+      `Quick
+      test_transfer_to_guest_while_hosting_guest;
+    Tztest.tztest
+      "Test create guest then host guest (in same batch)"
+      `Quick
+      test_create_guest_before_hosting_guest;
+    Tztest.tztest
+      "Test host guest that has yet to be created, credit it and host a call \
+       both in hosted batch"
+      `Quick
+      test_host_create_guest;
+    Tztest.tztest
+      "Test credit guest with contract call in hosted batch"
+      `Quick
+      test_credit_guest_with_contract_call_in_hosted_batch;
   ]
 
 let () =
