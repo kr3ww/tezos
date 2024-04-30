@@ -1,0 +1,21 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_grpc)
+ (public_name octez-libs.tezos_grpc)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-libs.stdlib
+  octez-libs.error-monad
+  octez-libs.lwt-result-stdlib
+  ocaml-protoc-plugin
+  grpc-lwt
+  h2-lwt-unix
+  lwt
+  lwt.unix)
+ (flags
+  (:standard)
+  -open Tezos_stdlib
+  -open Tezos_error_monad
+  -open Tezos_error_monad.TzLwtreslib))

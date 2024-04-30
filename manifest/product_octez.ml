@@ -536,6 +536,23 @@ let octez_rpc =
       ]
     ~js_compatible:true
 
+let _octez_grpc =
+  octez_lib
+    "tezos_grpc"
+    ~path:"src/lib_grpc"
+    ~synopsis:"A library for easily defining and calling services in grpc/http2"
+    ~deps:
+      [
+        octez_stdlib |> open_;
+        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+        octez_lwt_result_stdlib;
+        ocaml_protoc_compiler;
+        grpc_lwt;
+        h2_lwt_unix;
+        lwt;
+        lwt_unix;
+      ]
+
 let bls12_381 =
   public_lib
     "bls12-381"
