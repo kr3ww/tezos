@@ -7,9 +7,7 @@
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
-  grpc-lwt
-  h2-lwt-unix
-  lwt.unix
+  octez-libs.tezos_grpc
   octez-evm-node-libs.evm_node_sequencer_protobuf)
  (flags
   (:standard)

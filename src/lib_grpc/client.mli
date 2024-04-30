@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Error_monad
+
 (** Errors that can be returned by creating gRPC connections and invoking gRPC
     methods. *)
 type Error_monad.error +=
@@ -26,8 +28,8 @@ module Rpc : sig
     via the `ocaml-protoc-compiler`, and supply the information to encode and
     decode requests and responses, respectively, in and from protobuf. *)
   val make :
-    (module Ocaml_protoc_plugin.Service.Message with type t = 'request)
-    * (module Ocaml_protoc_plugin.Service.Message with type t = 'response) ->
+    (module Ocaml_protoc_plugin.Spec.Message with type t = 'request)
+    * (module Ocaml_protoc_plugin.Spec.Message with type t = 'response) ->
     service:string ->
     method_:string ->
     ('request, 'response) t
@@ -58,7 +60,7 @@ val make :
   ?error_handler:H2.Client_connection.error_handler ->
   string ->
   int ->
-  (H2_lwt_unix.Client.t, error trace) result Lwt.t
+  H2_lwt_unix.Client.t tzresult Lwt.t
 
 (** [call ~timeout ~rpc ~error_handler client message] sends [message] to the
       method and service specified by [rpc], using [client] to send the

@@ -536,7 +536,7 @@ let octez_rpc =
       ]
     ~js_compatible:true
 
-let _octez_grpc =
+let octez_grpc =
   octez_lib
     "tezos_grpc"
     ~path:"src/lib_grpc"

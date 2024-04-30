@@ -82,14 +82,12 @@ let evm_node_sequencer_protobuf =
 let evm_node_lib_sequencer_client =
   octez_evm_node_lib
     "evm_node_lib_sequencer_client"
-    ~path:"etherlink/bin_evm_node/lib_sequencer_client"
+    ~path:"etherlink/bin_node/lib_sequencer_grpc_client"
     ~synopsis:" A client library for interacting with the sequencer"
     ~deps:
       [
         octez_base |> open_ ~m:"TzPervasives";
-        grpc_lwt;
-        h2_lwt_unix;
-        lwt_unix;
+        octez_grpc;
         evm_node_sequencer_protobuf |> open_;
       ]
 
