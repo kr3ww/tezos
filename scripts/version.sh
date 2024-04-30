@@ -26,13 +26,13 @@ export alpine_version='3.18'
 
 ## full_opam_repository is a commit hash of the public OPAM repository, i.e.
 ## https://github.com/ocaml/opam-repository
-export full_opam_repository_tag=518f55a1ee5da870035b9593f98db03f43ce7f5f
+export full_opam_repository_tag=bafea8d973125b41dbbd32e9c5b409df0d2d320a
 
 ## opam_repository is an additional, tezos-specific opam repository.
 ## This value MUST be reflected in the `build_deps_image_version` variable
 ## of `.gitlab-ci.yml`, which is ensured by running `make -C ci` from the root.
 export opam_repository_url=https://gitlab.com/tezos/opam-repository
-export opam_repository_tag="${OPAM_REPOSITORY_TAG:-07a7c6694aeb8355724a9fad11c3729143523cd9}"
+export opam_repository_tag="${OPAM_REPOSITORY_TAG:-a4f35e7b82d2b44943a3e7ede1e1004564020e77}"
 export opam_repository_git="$opam_repository_url.git"
 export opam_repository="$opam_repository_git"\#"$opam_repository_tag"
 
