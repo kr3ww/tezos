@@ -294,6 +294,7 @@ module Make (Args : Args) = struct
       (set_visit, visited, None)
 
     let save_in_memory () =
+      let module Hashtbl = Stdlib.Hashtbl in
       [%log.info "save in memory"];
       let tbl : (Hash.t, Hash.t Pack_key.t) Hashtbl.t = Hashtbl.create 10 in
       let set_visit h k = Hashtbl.add tbl h k in

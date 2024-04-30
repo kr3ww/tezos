@@ -715,6 +715,8 @@ struct
         ]
   end
 
+  module Hashtbl = Stdlib.Hashtbl
+
   type t = {
     visited : (S.Hash.t, Metrics.node) Hashtbl.t;
     mutable max_width : Metrics.max;

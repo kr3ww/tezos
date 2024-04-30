@@ -38,8 +38,8 @@ end
 
 module Append_only_is_a_read_only (X : S) : Read_only.S = X
 
-module type Maker = functor (K : Type.S) (V : Type.S) -> sig
-  include S with type key = K.t and type value = V.t
+module type Maker = functor (V : Type.S) -> sig
+  include S with type key = Hash.t and type value = V.t
 
   include Of_config with type 'a t := 'a t
   (** @inline *)

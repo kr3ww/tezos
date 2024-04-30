@@ -37,7 +37,7 @@ module Make (Args : Gc_args.S) = struct
       let compare a b = Int63.compare b a
     end
 
-    module Table = Hashtbl.Make (Offset_rev)
+    module Table = Stdlib.Hashtbl.Make (Offset_rev)
     module Pq = Binary_heap.Make (Offset_rev)
 
     type 'a t = { pq : Pq.t; marks : 'a Table.t }

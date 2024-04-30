@@ -3,7 +3,7 @@ include Brassaia_pack.Atomic_write
 
 let current_version = `V1
 
-module Table (K : Brassaia.Type.S) = Hashtbl.Make (struct
+module Table (K : Brassaia.Type.S) = Stdlib.Hashtbl.Make (struct
   type t = K.t [@@deriving brassaia ~short_hash ~equal]
 
   let hash = short_hash ?seed:None

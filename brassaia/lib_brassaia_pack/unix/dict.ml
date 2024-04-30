@@ -16,6 +16,7 @@
 
 open! Import
 include Dict_intf
+module Hashtbl = Stdlib.Hashtbl
 
 module Make (File_manager : File_manager.S) = struct
   module File_manager = File_manager

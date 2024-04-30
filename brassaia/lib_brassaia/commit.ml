@@ -142,7 +142,7 @@ struct
   module Node = N
   module Val = V
   module Key = S.Key
-  module Hash = Hash.Typed (H) (V)
+  module Hash = Hash.Typed (V)
   module Info = I
 
   type 'a t = 'a N.t * 'a S.t

@@ -49,8 +49,8 @@ module type S = sig
   (** [close t] frees up all the resources associated with [t]. *)
 end
 
-module type Make = functor (Key : Type.S) (Value : Type.S) ->
-  S with type key = Key.t and type value = Value.t
+module type Make = functor (Value : Type.S) ->
+  S with type key = Hash.t and type value = Value.t
 
 module type Sigs = sig
   module type S = S

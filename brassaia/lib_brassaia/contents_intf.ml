@@ -83,22 +83,16 @@ module type Sigs = sig
   (** Contents store. *)
 
   (** [Store] creates a contents store. *)
-  module Store
-      (S : Content_addressable.S)
-      (H : Hash.S with type t = S.key)
-      (C : S with type t = S.value) :
+  module Store (S : Content_addressable.S) (C : S with type t = S.value) :
     Store
       with type 'a t = 'a S.t
-       and type key = H.t
-       and type hash = H.t
+       and type key = Hash.t
+       and type hash = Hash.t
        and type value = C.t
 
   (** [Store_indexable] is like {!module-Store} but uses an indexable store as a
       backend (rather than a content-addressable one). *)
-  module Store_indexable
-      (S : Indexable.S)
-      (H : Hash.S with type t = S.hash)
-      (C : S with type t = S.value) :
+  module Store_indexable (S : Indexable.S) (C : S with type t = S.value) :
     Store
       with type 'a t = 'a S.t
        and type key = S.key

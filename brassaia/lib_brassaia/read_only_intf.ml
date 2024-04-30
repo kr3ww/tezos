@@ -27,7 +27,7 @@ module type S = sig
   (** The type for stores. The ['a] phantom type carries information about the
       store mutability. *)
 
-  type key
+  type key = Hash.t
   (** The type for keys. *)
 
   type value
@@ -44,8 +44,8 @@ module type S = sig
   (** @inline *)
 end
 
-module type Maker = functor (Key : Type.S) (Value : Type.S) -> sig
-  include S with type key = Key.t and type value = Value.t
+module type Maker = functor (Value : Type.S) -> sig
+  include S with type key = Hash.t and type value = Value.t
 
   include Of_config with type 'a t := 'a t
   (** @inline *)

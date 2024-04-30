@@ -330,8 +330,9 @@ module type Maker = sig
   type endpoint = unit
 
   include Brassaia.Key.Store_spec.S
+  module Schema : Brassaia.Schema.Extended
 
-  module Make (Schema : Brassaia.Schema.Extended) :
+  module Make :
     S
     (* We can't have `with module Schema = Schema` here, since the Schema
        on the RHS contains more information than the one on the LHS. We _want_

@@ -29,7 +29,7 @@ module KV = struct
 
   type metadata = Brassaia.Metadata.None.t
 
-  module Make (C : Brassaia.Contents.S) = Store.Make (Brassaia.Schema.KV (C))
+  module Make (C : Brassaia.Contents.S) = Store.Make
 end
 
 (** {1 Key and Values} *)

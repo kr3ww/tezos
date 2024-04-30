@@ -40,7 +40,7 @@ module type S = sig
   (** @inline *)
 end
 
-module type Maker = functor (Hash : Hash.S) (Value : Type.S) -> sig
+module type Maker = functor (Value : Type.S) -> sig
   include S with type value = Value.t and type key = Hash.t
 
   include Of_config with type 'a t := 'a t
@@ -51,13 +51,10 @@ module type Sigs = sig
   module type S = S
   module type Maker = Maker
 
-  module Make
-      (Append_only_maker : Append_only.Maker)
-      (Hash : Hash.S)
-      (Value : Type.S) : sig
+  module Make (Append_only_maker : Append_only.Maker) (Value : Type.S) : sig
     include
       S
-        with type 'a t = 'a Append_only_maker(Hash)(Value).t
+        with type 'a t = 'a Append_only_maker(Value).t
          and type value = Value.t
          and type key = Hash.t
 

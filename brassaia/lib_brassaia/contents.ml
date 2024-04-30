@@ -212,13 +212,9 @@ module String = struct
   let merge = Merge.idempotent Type.(option string)
 end
 
-module Store_indexable
-    (S : Indexable.S)
-    (H : Hash.S with type t = S.hash)
-    (C : S with type t = S.value) =
-struct
+module Store_indexable (S : Indexable.S) (C : S with type t = S.value) = struct
   module Val = C
-  module Hash = Hash.Typed (H) (C)
+  module Hash = Hash.Typed (C)
   include S
 
   let read_opt t = function None -> Lwt.return_none | Some k -> find t k
@@ -232,10 +228,9 @@ struct
 end
 
 module Store
-    (S : Content_addressable.S)
-    (H : Hash.S with type t = S.key)
+    (S : Content_addressable.S with type key = Hash.t)
     (C : S with type t = S.value) =
-  Store_indexable (Indexable.Of_content_addressable (H) (S)) (H) (C)
+  Store_indexable (Indexable.Of_content_addressable (S)) (C)
 
 module V1 = struct
   module String = struct

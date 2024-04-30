@@ -22,7 +22,7 @@ module type S_without_key_impl = sig
   include Read_only.S
   (** @inline *)
 
-  type hash
+  type hash = Hash.t
   (** The type of hashes of [value]. *)
 
   val add : [> write ] t -> value -> key Lwt.t
@@ -66,7 +66,7 @@ module type S = sig
   module Key : Key.S with type t = key and type hash = hash
 end
 
-module type Maker = functor (Hash : Hash.S) (Value : Type.S) -> sig
+module type Maker = functor (Value : Type.S) -> sig
   include S with type value = Value.t and type hash = Hash.t
 
   include Of_config with type 'a t := 'a t
@@ -78,10 +78,9 @@ end
 module type Maker_concrete_key1 = sig
   type 'h key
 
-  module Key : functor (Hash : Hash.S) ->
-    Key.S with type t = Hash.t key and type hash = Hash.t
+  module Key : Key.S with type t = Hash.t key and type hash = Hash.t
 
-  module Make : functor (Hash : Hash.S) (Value : Type.S) -> sig
+  module Make : functor (Value : Type.S) -> sig
     include
       S
         with type value = Value.t
@@ -98,10 +97,10 @@ end
 module type Maker_concrete_key2 = sig
   type ('h, 'v) key
 
-  module Key : functor (Hash : Hash.S) (Value : Type.S) ->
+  module Key : functor (Value : Type.S) ->
     Key.S with type t = (Hash.t, Value.t) key and type hash = Hash.t
 
-  module Make : functor (Hash : Hash.S) (Value : Type.S) -> sig
+  module Make : functor (Value : Type.S) -> sig
     include
       S
         with type value = Value.t
@@ -124,12 +123,11 @@ module type Sigs = sig
     Maker_concrete_key2 with type ('h, _) key = 'h X.key
 
   module Of_content_addressable
-      (Key : Type.S)
-      (S : Content_addressable.S with type key = Key.t) :
+      (S : Content_addressable.S with type key = Hash.t) :
     S
       with type 'a t = 'a S.t
-       and type key = Key.t
-       and type hash = Key.t
+       and type key = Hash.t
+       and type hash = Hash.t
        and type value = S.value
 
   module Check_closed_store (CA : S) : sig

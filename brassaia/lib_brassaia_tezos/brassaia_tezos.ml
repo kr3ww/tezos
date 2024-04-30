@@ -14,5 +14,5 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  *)
 
-module Schema = Schema
-module Store = Brassaia_pack_unix.Store.Make (Schema)
+module Schema = Brassaia_pack_unix.Store.Schema
+module Store = Brassaia_pack_unix.Store.Make

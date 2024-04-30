@@ -21,19 +21,19 @@ include Indexable_intf
 module Maker_concrete_key2_of_1 (X : Maker_concrete_key1) = struct
   type ('h, _) key = 'h X.key
 
-  module Key (H : Hash.S) (_ : Type.S) = X.Key (H)
+  module Key (_ : Type.S) = X.Key
   module Make = X.Make
 end
 
-module Of_content_addressable (Key : Type.S) (S : Content_addressable.S) =
+module Of_content_addressable (S : Content_addressable.S with type key = Hash.t) =
 struct
   include S
 
-  type hash = key
-  type key = Key.t
+  type hash = Hash.t
+  type key = Hash.t
 
   module Key = struct
-    include Key
+    include Hash
 
     type nonrec hash = hash
 
@@ -59,8 +59,6 @@ module Check_closed_store (CA : S) = struct
 
   let mem t k = (get_if_open_exn t |> CA.mem) k
   let index t h = (get_if_open_exn t |> CA.index) h
-  let find t k = (get_if_open_exn t |> CA.find) k
-  let add t v = (get_if_open_exn t |> CA.add) v
   let unsafe_add t k v = (get_if_open_exn t |> CA.unsafe_add) k v
 
   let batch t f =
@@ -73,8 +71,8 @@ module Check_closed_store (CA : S) = struct
       CA.close t.t)
 end
 
-module Check_closed (M : Maker) (Hash : Hash.S) (Value : Type.S) = struct
-  module CA = M (Hash) (Value)
+module Check_closed (M : Maker) (Value : Type.S) = struct
+  module CA = M (Value)
   include Check_closed_store (CA)
 
   let init conf =

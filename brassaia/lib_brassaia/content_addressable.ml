@@ -17,14 +17,14 @@
 open! Import
 include Content_addressable_intf
 
-module Make (AO : Append_only.Maker) (K : Hash.S) (V : Type.S) = struct
-  include AO (K) (V)
+module Make (AO : Append_only.Maker) (V : Type.S) = struct
+  include AO (V)
   open Lwt.Infix
-  module H = Hash.Typed (K) (V)
+  module H = Hash.Typed (V)
 
   let hash = H.hash
-  let pp_key = Type.pp K.t
-  let equal_hash = Type.(unstage (equal K.t))
+  let pp_key = Type.pp Hash.t
+  let equal_hash = Type.(unstage (equal Hash.t))
 
   let find t k =
     find t k >>= function
@@ -43,8 +43,8 @@ module Make (AO : Append_only.Maker) (K : Hash.S) (V : Type.S) = struct
     add t k v >|= fun () -> k
 end
 
-module Check_closed (CA : Maker) (K : Hash.S) (V : Type.S) = struct
-  module S = CA (K) (V)
+module Check_closed (CA : Maker) (K : module type of Hash) (V : Type.S) = struct
+  module S = CA (V)
 
   type 'a t = { closed : bool ref; t : 'a S.t }
   type key = S.key

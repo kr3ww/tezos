@@ -238,8 +238,8 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
 
   module Store = struct
     module Store = Brassaia_pack_unix.Store
-    include Store.Make (Schema)
-    module Schema = Tezos_context_encoding.Context.Schema
+    include Store.Make
+    module Schema = Brassaia_pack_unix.Store.Schema
   end
 
   module Info = Store.Info
@@ -252,7 +252,7 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
 
     module Store = struct
       module Store = Brassaia_pack_unix.Store
-      include Store.Make (Schema)
+      include Store.Make
     end
 
     module Pack : Brassaia_pack_unix.Checks.S =

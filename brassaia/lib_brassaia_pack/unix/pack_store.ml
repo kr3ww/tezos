@@ -24,7 +24,7 @@ exception Dangling_hash
 let invalid_read fmt = Fmt.kstr (fun s -> raise (Invalid_read s)) fmt
 let corrupted_store fmt = Fmt.kstr (fun s -> raise (Corrupted_store s)) fmt
 
-module Table (K : Brassaia.Hash.S) = Hashtbl.Make (struct
+module Table (K : Brassaia.Hash.S) = Stdlib.Hashtbl.Make (struct
   type t = K.t
 
   let hash = K.short_hash

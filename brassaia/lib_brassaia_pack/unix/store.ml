@@ -41,7 +41,6 @@ module Hash = struct
   let to_context_hash h = Hashed.Context_hash.of_string_exn (H.to_raw_string h)
 
   let of_string x =
-    let open Hashed.Context_hash in
     match Hashed.Context_hash.of_b58check x with
     | Ok x -> Ok (of_context_hash x)
     | Error err ->
@@ -134,6 +133,19 @@ struct
   let t = Brassaia.Type.(like t ~pre_hash:V1.pre_hash)
 end
 
+module Commit
+    (Node_key : Brassaia.Key.S with type hash = Hash.t)
+    (Commit_key : Brassaia.Key.S with type hash = Hash.t) =
+struct
+  module M = Brassaia.Commit.Generic_key.Make (Hash) (Node_key) (Commit_key)
+  module V1 = Brassaia.Commit.V1.Make (Hash) (M)
+  include M
+
+  let pre_hash_v1_t = Brassaia.Type.(unstage (pre_hash V1.t))
+  let pre_hash_v1 t = pre_hash_v1_t (V1.import t)
+  let t = Brassaia.Type.(like t ~pre_hash:pre_hash_v1)
+end
+
 module Schema = struct
   module Info = Info
   module Metadata = Metadata
@@ -150,7 +162,7 @@ module Schema = struct
   end
 
   module Commit = Commit
-  module Branch = Branch
+  module Branch = Brassaia.Branch.String
   module Path = Path
   module Hash = Hash
 end
@@ -193,7 +205,7 @@ module Make = struct
 
       module CA = struct
         module Inter =
-          Brassaia_pack.Inode.Make_internal (Octez_conf) (H) (XKey) (Value)
+          Brassaia_pack.Inode.Make_internal (Octez_conf) (Hash) (XKey) (Value)
 
         module Pack' =
           Pack_store.Make (File_manager) (Dict) (Dispatcher) (H) (Inter.Raw)
@@ -221,14 +233,15 @@ module Make = struct
         type hash = Hash.t [@@deriving brassaia]
       end
 
-      module Pack_value = Pack_value.Of_commit (H) (XKey) (Value)
+      module Pack_value = Pack_value.Of_commit (Hash) (XKey) (Value)
 
       module CA =
-        Pack_store.Make (File_manager) (Dict) (Dispatcher) (H) (Pack_value)
+        Pack_store.Make (File_manager) (Dict) (Dispatcher) (Hash) (Pack_value)
           (Errs)
 
       include
-        Brassaia.Commit.Generic_key.Store (Schema.Info) (Node) (CA) (H) (Value)
+        Brassaia.Commit.Generic_key.Store (Schema.Info) (Node) (CA) (Hash)
+          (Value)
     end
 
     module Commit_portable = struct

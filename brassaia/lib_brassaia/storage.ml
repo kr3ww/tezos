@@ -19,11 +19,10 @@ include Storage_intf
 
 module Read_only (M : Make) =
 functor
-  (K : Type.S)
   (V : Type.S)
   ->
   struct
-    module S = M (K) (V)
+    module S = M (V)
 
     type 'a t = S.t
     type key = S.key
@@ -37,12 +36,11 @@ functor
 
 module Content_addressable (M : Make) : Content_addressable.Maker =
 functor
-  (H : Hash.S)
   (V : Type.S)
   ->
   struct
-    include Read_only (M) (H) (V)
-    module H = Hash.Typed (H) (V)
+    include Read_only (M) (V)
+    module H = Hash.Typed (V)
 
     let batch = S.batch
 
