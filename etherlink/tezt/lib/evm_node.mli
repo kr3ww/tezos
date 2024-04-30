@@ -127,11 +127,16 @@ val wait_for_successful_upgrade : ?timeout:float -> t -> (string * int) Lwt.t
 
 val wait_for_block_producer_locked : ?timeout:float -> t -> unit Lwt.t
 
+val wait_for_block_producer_unlocked : ?timeout:float -> t -> unit Lwt.t
+
 val wait_for_block_producer_tx_injected : ?timeout:float -> t -> string Lwt.t
 
 val wait_for_retrying_connect : ?timeout:float -> t -> unit Lwt.t
 
 val wait_for_rollup_node_follower_connection_acquired :
+  ?timeout:float -> t -> unit Lwt.t
+
+val wait_for_rollup_node_follower_connection_lost :
   ?timeout:float -> t -> unit Lwt.t
 
 (** [init ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port ?keep_alive

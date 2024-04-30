@@ -1491,3 +1491,16 @@ module Evm_events = struct
             New_delayed_transaction delayed_transaction);
       ]
 end
+
+module Health = struct
+  type t = {tx_pool : bool; rollup_node_connection : bool}
+
+  let encoding =
+    let open Data_encoding in
+    conv
+      (fun {tx_pool; rollup_node_connection} ->
+        (tx_pool, rollup_node_connection))
+      (fun (tx_pool, rollup_node_connection) ->
+        {tx_pool; rollup_node_connection})
+      (obj2 (req "tx_pool" bool) (req "rollup_node_connection" bool))
+end

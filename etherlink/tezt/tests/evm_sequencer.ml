@@ -2772,27 +2772,32 @@ let test_sequencer_health =
     (fun protocol ->
       let max_blueprints_ahead = 3 in
 
-      let* {sequencer; sc_rollup_node; sc_rollup_address; proxy; observer; _} =
+      let* {
+             sequencer;
+             sc_rollup_node;
+             sc_rollup_address;
+             proxy;
+             observer;
+             client;
+             _;
+           } =
         setup_sequencer
           ~max_blueprints_ahead
           ~time_between_blocks:Nothing
           protocol
       in
-
-      (* On a correct setup, the sequencer should be healthy *)
-      let* health_ok = Rpc.health ~expect_failure:false sequencer in
-      Check.(
-        (JSON.unannotate health_ok = `O [])
-          json_u
-          ~error_msg:
-            "The health RPC should return the empty object on healthy node") ;
+      let*@ _ = Rpc.produce_block sequencer in
+      let* () = check_health sequencer in
       (* Stop the rollup node. *)
-      let* () = Sc_rollup_node.terminate sc_rollup_node in
-      let* health_ko = Rpc.health ~expect_failure:true sequencer in
-      let msg = JSON.(health_ko |=> 0 |-> "id" |> as_string) in
-      Check.(
-        (msg =~ rex "rollup-node-disconnected")
-          ~error_msg:"Health didn't fail because of rollup disconnection") ;
+      let* () = Sc_rollup_node.terminate sc_rollup_node
+      and* () =
+        Evm_node.wait_for_rollup_node_follower_connection_lost sequencer
+      in
+      let*@ _tx_pool_status, rollup_node_connection =
+        Rpc.node_health sequencer
+      in
+      if rollup_node_connection then
+        Test.fail "Health check didn't fail because of rollup disconnection" ;
 
       (* Let's restart the rollup node and wait for the connection *)
       let* () = Sc_rollup_node.run sc_rollup_node sc_rollup_address [] in
@@ -2804,27 +2809,29 @@ let test_sequencer_health =
       and* () =
         Evm_node.wait_for_rollup_node_follower_connection_acquired proxy
       in
-      (* Health should be ok again *)
-      let* health_ok = Rpc.health ~expect_failure:false sequencer in
-      Check.(
-        (JSON.unannotate health_ok = `O [])
-          json_u
-          ~error_msg:
-            "The health RPC should return the empty object on healthy node") ;
-
+      let* () = check_health sequencer in
+      let*@ _ = Rpc.produce_block sequencer in
+      let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
       (* Produce too much blocks so that the tx_pool is locked *)
       let* () =
         repeat (max_blueprints_ahead * 2) (fun () ->
             let*@ _ = Rpc.produce_block sequencer in
             unit)
       and* () = Evm_node.wait_for_block_producer_locked sequencer in
-      let* () = Sc_rollup_node.terminate sc_rollup_node in
-      let* health_ko = Rpc.health ~expect_failure:true sequencer in
-      let msg = JSON.(health_ko |=> 0 |-> "id" |> as_string) in
-      Check.(
-        (msg =~ rex "tx-pool-locked")
-          ~error_msg:"Health didn't fail because of tx pool locking") ;
-      unit)
+      let*@ tx_pool_status, _rollup_node_connection =
+        Rpc.node_health sequencer
+      in
+      if tx_pool_status then
+        Test.fail "Health check didn't fail because of tx pool locking" ;
+      (* Resynchronize and check the tx pool is not locked anymore so that the
+         setup is healthy. *)
+      let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+      let* _ =
+        repeat (max_blueprints_ahead + 1) (fun () ->
+            let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+            unit)
+      and* () = Evm_node.wait_for_block_producer_unlocked sequencer in
+      check_health sequencer)
 
 let protocols = Protocol.all
 

@@ -265,6 +265,10 @@ let wait_for_block_producer_locked ?timeout evm_node =
   wait_for_event ?timeout evm_node ~event:"block_producer_locked.v0"
   @@ Fun.const (Some ())
 
+let wait_for_block_producer_unlocked ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"block_producer_unlocked.v0"
+  @@ Fun.const (Some ())
+
 let wait_for_block_producer_tx_injected ?timeout evm_node =
   wait_for_event
     ?timeout
@@ -290,6 +294,13 @@ let wait_for_rollup_node_follower_connection_acquired ?timeout evm_node =
     ?timeout
     evm_node
     ~event:"rollup_node_follower_connection_acquired.v0"
+  @@ Fun.const (Some ())
+
+let wait_for_rollup_node_follower_connection_lost ?timeout evm_node =
+  wait_for_event
+    ?timeout
+    evm_node
+    ~event:"rollup_node_follower_connection_lost.v0"
   @@ Fun.const (Some ())
 
 type 'a evm_event_kind =

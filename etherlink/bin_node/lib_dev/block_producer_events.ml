@@ -44,6 +44,14 @@ module Event = struct
          is progressing too far in advance in comparison to the rollup node."
       ~level:Error
       ()
+
+  let production_unlocked =
+    declare_0
+      ~section
+      ~name:"block_producer_unlocked"
+      ~msg:"Transaction pool has been unlocked, block production starts again."
+      ~level:Error
+      ()
 end
 
 let transaction_selected ~hash =
@@ -54,3 +62,6 @@ let started () = Internal_event.Simple.emit Event.started ()
 let shutdown () = Internal_event.Simple.emit Event.shutdown ()
 
 let production_locked () = Internal_event.Simple.emit Event.production_locked ()
+
+let production_unlocked () =
+  Internal_event.Simple.emit Event.production_unlocked ()

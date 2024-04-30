@@ -258,3 +258,12 @@ let send_n_transactions ~sc_rollup_node ~client ~evm_node ?wait_for_blocks txs =
          ~transaction_hash:first_hash)
   in
   return (requests, receipt, hashes)
+
+let check_health evm_node =
+  let open Rpc.Syntax in
+  let*@ tx_pool_status, rollup_node_connection = Rpc.node_health evm_node in
+  if (not rollup_node_connection) || not tx_pool_status then
+    Test.fail
+      "The health RPC should return OK for both the Tx Pool and the connection \
+       to the rollup node." ;
+  unit

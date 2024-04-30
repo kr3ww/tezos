@@ -85,6 +85,8 @@ module Request = struct
       method_ = "eth_call";
       parameters = `A [eth_call_obj ~to_ ~data; `String "latest"];
     }
+
+  let node_health = {method_ = "node_health"; parameters = `Null}
 end
 
 let net_version evm_node =
@@ -245,9 +247,13 @@ let call ~to_ ~data evm_node =
        (fun response -> Evm_node.extract_result response |> JSON.as_string)
        response
 
-let health ~expect_failure evm_node =
-  let endpoint = Evm_node.endpoint evm_node in
-  let health_url = endpoint ^ "/health" in
-  let runnable = Curl.get_raw ~args:["--fail-with-body"] health_url in
-  let* result = Process.check_and_read_stdout ~expect_failure runnable.value in
-  return (JSON.parse ~origin:health_url result)
+let node_health evm_node =
+  let* response = Evm_node.call_evm_rpc evm_node Request.node_health in
+  return
+  @@ decode_or_error
+       (fun response ->
+         let result = Evm_node.extract_result response in
+         JSON.
+           ( result |-> "tx_pool" |> as_bool,
+             result |-> "rollup_node_connection" |> as_bool ))
+       response

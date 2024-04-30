@@ -5426,19 +5426,17 @@ let test_proxy_health =
       let* {sc_rollup_node; evm_node; _} =
         setup_evm_kernel ~keep_alive:true ~admin:None protocol
       in
-      let* health_ok = Rpc.health ~expect_failure:false evm_node in
-      Check.(
-        (JSON.unannotate health_ok = `O [])
-          json_u
-          ~error_msg:
-            "The health RPC should return the empty object on healthy node") ;
+      (* On an healthy proxy setup, only the connection to the rollup node
+         matters. There is no tx_pool lockdown. *)
+      let* () = check_health evm_node in
       (* Stop the rollup node. *)
-      let* () = Sc_rollup_node.terminate sc_rollup_node in
-      let* health_ko = Rpc.health ~expect_failure:true evm_node in
-      let msg = JSON.(health_ko |=> 0 |-> "id" |> as_string) in
-      Check.(
-        (msg =~ rex "rollup-node-disconnected")
-          ~error_msg:"Health didn't fail because of rollup disconnection") ;
+      let* () = Sc_rollup_node.terminate sc_rollup_node
+      and* () =
+        Evm_node.wait_for_rollup_node_follower_connection_lost evm_node
+      in
+      let*@ _, rollup_node_connection = Rpc.node_health evm_node in
+      if rollup_node_connection then
+        Test.fail "Health check didn't fail because of rollup disconnection" ;
       unit)
 
 let register_evm_node ~protocols =

@@ -667,6 +667,20 @@ module Durable_state_value = struct
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+module Health = struct
+  type input = unit
+
+  type output = Ethereum_types.Health.t
+
+  let input_encoding = Data_encoding.unit
+
+  let output_encoding = Ethereum_types.Health.encoding
+
+  let method_ = "node_health"
+
+  type ('input, 'output) method_ += Method : (input, output) method_
+end
+
 type map_result =
   | Method :
       ('input, 'output) method_
@@ -710,6 +724,7 @@ let supported_methods : (module METHOD) list =
     (module Web3_sha3);
     (module Produce_block);
     (module Durable_state_value);
+    (module Health);
   ]
 
 let unsupported_methods : string list =

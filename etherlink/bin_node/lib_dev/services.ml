@@ -437,6 +437,13 @@ let dispatch_request (config : Configuration.t)
           rpc_ok kernel_root_hash
         in
         build ~f module_ parameters
+    | Method (Rpc_encodings.Health.Method, module_) ->
+        let f (_ : unit option) =
+          let* tx_pool_locked = Tx_pool.is_locked () in
+          let rollup_node_connection = Rollup_node_follower.is_connected () in
+          rpc_ok Health.{tx_pool = not tx_pool_locked; rollup_node_connection}
+        in
+        build ~f module_ parameters
     | _ -> Stdlib.failwith "The pattern matching of methods is not exhaustive"
   in
   Lwt.return JSONRPC.{value; id}
@@ -513,26 +520,9 @@ let dispatch_private config ctx dir =
     Path.(add_suffix root "private")
     dispatch_private_request
 
-let health_service =
-  Service.get_service
-    ~description:"health"
-    ~query:Query.empty
-    ~output:Data_encoding.unit
-    Path.(root / "health")
-
-let health_handler () () =
-  let open Lwt_result_syntax in
-  let* tx_pool_is_locked = Tx_pool.is_locked () in
-  let rollup_node_connected = Rollup_node_follower.is_connected () in
-  if tx_pool_is_locked then tzfail Health_tx_pool_locked
-  else if not rollup_node_connected then tzfail Health_rollup_node_disconnected
-  else return_unit
-
-let health dir = Directory.register0 dir health_service health_handler
-
 let directory config
     ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address) =
-  Directory.empty |> version |> health
+  Directory.empty |> version
   |> dispatch_public
        config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
