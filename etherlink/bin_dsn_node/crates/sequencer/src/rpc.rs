@@ -42,7 +42,7 @@ impl SequencerRpc {
     }
 }
 
-pub fn router() -> Router<SequencerClient> {
+fn router() -> Router<SequencerClient> {
     let post_proposal =
         |client: SequencerClient, req| async { post_proposal_handler(client, req).await }.boxed();
 
@@ -55,16 +55,16 @@ pub fn router() -> Router<SequencerClient> {
         .build()
 }
 
-pub async fn monitor_proposal(
+async fn monitor_proposal(
     client: SequencerClient,
     _req: Request<Incoming>,
 ) -> Result<Resp, RpcError> {
-    debug!("New preblocks subscription");
+    debug!("New subscription to preblocks");
     let receiver = client.preblock_streams().await;
     handle_monitor_request_with_broadcast_receiver(receiver).await
 }
 
-pub async fn post_proposal_handler(
+async fn post_proposal_handler(
     client: SequencerClient,
     req: Request<Incoming>,
 ) -> Result<Resp, RpcError> {

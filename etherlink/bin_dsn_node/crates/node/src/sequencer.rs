@@ -36,7 +36,7 @@ impl From<PreblockTime> for Duration {
 #[derive(Clone, Debug, clap::Args)]
 pub struct Args {
     #[arg(short, long, default_value_t=DEFAULT_RPC_ADDRESS.into())]
-    /// Rpc Address
+    /// RPC server exposed on this address
     pub rpc_address: SocketAddr,
     #[arg(short, long)]
     /// Minimum time, in milliseconds, to produce a preblock.
@@ -52,10 +52,12 @@ pub async fn run(
     info!("Starting DSN node in Sequencer sidecar mode");
 
     let shutdown = Shutdown::default();
-    let mut config = SequencerConfig::default();
-    // TODO: either merge args and config or rely on config only
-    // and use args for generic purposes (e.g. specify config file path or logging level)
-    config.min_block_time = preblock_time.into();
+    let config = SequencerConfig {
+        // TODO: either merge args and config or rely on config only
+        // and use args for generic purposes (e.g. specify config file path or logging level)
+        min_block_time: preblock_time.into(),
+        ..Default::default()
+    };
 
     let (client, mut runner) = sequencer(config, shutdown.subscribe());
     let mut rpc = SequencerRpc::new(rpc_address, shutdown.subscribe(), client);

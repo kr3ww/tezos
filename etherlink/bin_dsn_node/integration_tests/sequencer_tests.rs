@@ -25,16 +25,14 @@ fn dummy_proposal() -> Proposal {
 
 #[tokio::test]
 async fn test_sequencer_accepts_proposals_and_returns_preblocks() {
-    let mut node = RpcNode::run(
-        "dsn-node",
-        vec!["sequencer", "--preblock-time", "1000"],
-    );
+    let mut node = RpcNode::run("dsn-node", vec!["sequencer", "--preblock-time", "1000"]);
     node.wait_till_started().await;
 
     let client = reqwest::Client::new();
 
     // Subscribe to preblocks
-    let ss = client.get(node.endpoint().join("monitor/preblocks").unwrap())
+    let ss = client
+        .get(node.endpoint().join("monitor/preblocks").unwrap())
         .send()
         .await
         .unwrap();
@@ -42,7 +40,8 @@ async fn test_sequencer_accepts_proposals_and_returns_preblocks() {
 
     // Send proposal
     let proposal = dummy_proposal();
-    let res = client.post(node.endpoint().join("proposal").unwrap())
+    let res = client
+        .post(node.endpoint().join("proposal").unwrap())
         .json(&proposal)
         .send()
         .await

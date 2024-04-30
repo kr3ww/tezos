@@ -26,13 +26,6 @@ use crate::router::Router;
 
 pub type Response = hyper::Response<BoxBody<Bytes, Infallible>>;
 
-// pub type Service = dyn Fn(
-//         Request<Incoming>,
-//     ) -> Pin<Box<dyn Future<Output = Result<Response, RpcError>> + Send + Sync + 'static>>
-//     + Send
-//     + Sync
-//     + 'static;
-
 /// A singleton for spawning main RPC server thread.
 #[derive(Debug)]
 pub struct RpcServer<S> {

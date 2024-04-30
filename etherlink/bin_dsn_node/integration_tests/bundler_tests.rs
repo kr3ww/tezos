@@ -25,7 +25,7 @@ async fn test_bundler_proxies_only_raw_transaction_requests() {
     // Bundler does not support methods other from send raw tx
     if let Err(ProviderError::JsonRpcClientError(_)) = provider.get_block_number().await {
     } else {
-        assert!(false)
+        panic!("Expected JSON-RPC error")
     }
 
     let pending_tx = provider.send_raw_transaction(Bytes::new()).await.unwrap();

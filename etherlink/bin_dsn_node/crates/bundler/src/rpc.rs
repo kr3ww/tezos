@@ -59,7 +59,7 @@ async fn handle_http_request(
     req: Request<Incoming>,
 ) -> Result<Resp, RpcError> {
     let request_body = &req.collect().await?.to_bytes();
-    let Ok(json_rpc_req) = serde_json::from_slice::<jsonrpsee_types::Request>(&request_body) else {
+    let Ok(json_rpc_req) = serde_json::from_slice::<jsonrpsee_types::Request>(request_body) else {
         return bad_request();
     };
 
@@ -76,9 +76,9 @@ async fn handle_http_request(
     Ok(Response::new(res))
 }
 
-fn jsonrpc_err_response<'a>(
+fn jsonrpc_err_response(
     err: ErrorObjectOwned,
-    id: Id<'a>,
+    id: Id<'_>,
 ) -> jsonrpsee_types::Response<'static, ()> {
     jsonrpsee_types::Response {
         jsonrpc: Some(TwoPointZero),
@@ -87,9 +87,9 @@ fn jsonrpc_err_response<'a>(
     }
 }
 
-async fn handle_json_rpc_request<'a>(
+async fn handle_json_rpc_request(
     client: BundlerClient,
-    req: jsonrpsee_types::Request<'a>,
+    req: jsonrpsee_types::Request<'_>,
 ) -> Result<jsonrpsee_types::Response<HexString>, ErrorObjectOwned> {
     match req.method_name() {
         "eth_sendRawTransaction" => {

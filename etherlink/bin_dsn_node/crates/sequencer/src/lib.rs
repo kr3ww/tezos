@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! Sequencer sidecar components.
+
 use client::SequencerClient;
 use config::SequencerConfig;
 use runner::SequencerRunner;
@@ -13,6 +15,7 @@ pub mod error;
 pub mod rpc;
 pub mod runner;
 
+/// Create a pair of sequencer local client (clonable) and runner, wired together
 pub fn sequencer(
     config: SequencerConfig,
     rx_shutdown: broadcast::Receiver<()>,
