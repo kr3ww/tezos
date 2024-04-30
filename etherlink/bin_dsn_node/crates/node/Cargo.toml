@@ -10,9 +10,6 @@ authors.workspace = true
 edition.workspace = true
 version.workspace = true
 
-[dependencies.dsn-core]
-path = "../core"
-
 [dependencies]
 chrono.workspace = true
 clap.workspace = true
@@ -29,3 +26,8 @@ tokio-stream.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
+
+# Project
+dsn-core.workspace = true
+dsn-sequencer.workspace = true
+dsn-bundler.workspace = true
