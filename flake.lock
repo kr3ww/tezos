@@ -106,11 +106,11 @@
     "opam-repository_2": {
       "flake": false,
       "locked": {
-        "lastModified": 1711456989,
-        "narHash": "sha256-AekoreNjHvewT94l8iWBb/4cr4+FoCOS2GFpXA6HF3g=",
+        "lastModified": 1714502463,
+        "narHash": "sha256-ANTo+ebrZWyt9aZNHIHrn1Lbmz6VTx6wbHWI1Or/VVc=",
         "owner": "ocaml",
         "repo": "opam-repository",
-        "rev": "518f55a1ee5da870035b9593f98db03f43ce7f5f",
+        "rev": "bafea8d973125b41dbbd32e9c5b409df0d2d320a",
         "type": "github"
       },
       "original": {
@@ -161,11 +161,11 @@
     "tezos-opam-repository": {
       "flake": false,
       "locked": {
-        "lastModified": 1712845588,
-        "narHash": "sha256-LOlySwYOGBkn6d9ac+Tvmo5t5xcrkd5QGFhMLpJjUCE=",
+        "lastModified": 1714509180,
+        "narHash": "sha256-ZXcjHdjJzD4KRDKC3c9RdMbtFMOO/uO5eMSp+XA2tT8=",
         "owner": "tezos",
         "repo": "opam-repository",
-        "rev": "07a7c6694aeb8355724a9fad11c3729143523cd9",
+        "rev": "a4f35e7b82d2b44943a3e7ede1e1004564020e77",
         "type": "gitlab"
       },
       "original": {

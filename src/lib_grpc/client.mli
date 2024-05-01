@@ -43,9 +43,9 @@ type 'response streamed_call_handler = private {
       (** The handler responsbile for receiving responses from the server. *)
 }
 
-(** [make ~error_handler address port] establishes a gRPC over HTTP/2 at the
-    host [address]:[port]. The connection does not use TLS. If the connection
-    fails, [error_handler] is invoked.
+(** [make ~error_handler address port] establishes a gRPC connection over
+    HTTP/2 at the host [address]:[port]. The connection does not use TLS.
+    If the connection fails, [error_handler] is invoked.
     Can fail with:
     {ul
       {li [Cannot_recover_address_info (address, port)] if the underlying call
@@ -87,7 +87,7 @@ val call :
   'request ->
   'response tzresult Lwt.t
 
-(** [streamed_call ~rpc ~error_handler ~on_grpc_closed_connection ~on_http2_closed_connection] client message]
+(** [streamed_call ~rpc ~error_handler ~on_grpc_closed_connection ~on_http2_closed_connection client message]
     sends a streamed [message] request via [client] using [rpc].
     It returns a ['response streamed_call_handler] that can be used to extract
     the values of type ['response] streamed by the server. *)
