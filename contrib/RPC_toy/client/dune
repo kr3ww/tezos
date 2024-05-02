@@ -1,0 +1,11 @@
+(vendored_dirs vendors)
+
+(library
+ (name requests)
+ (libraries globals)
+ (modules Requests))
+
+(executable
+ (name test_client)
+ (libraries requests)
+ (modules test_client))
