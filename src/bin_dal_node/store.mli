@@ -103,6 +103,10 @@ module Commitment_indexed_cache : sig
   (** Returns the element associated to the commitment in the cache,
       or [None] if there is none. *)
   val find_opt : 'a t -> commitment -> 'a option
+
+  (** Remove the element associated to the given commitment from the
+      cache.  *)
+  val remove : 'a t -> commitment -> unit
 end
 
 (** Shard proofs are not stored on disk because we can recompute
