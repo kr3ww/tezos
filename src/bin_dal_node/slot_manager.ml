@@ -426,6 +426,11 @@ let publish_slot_data ~level_committee (node_store : Store.t) gs_worker
       let () =
         Store.Shard_cache.remove node_store.not_yet_published_shards commitment
       in
+      let () =
+        Store.Shard_proofs_cache.remove
+          node_store.in_memory_shard_proofs
+          commitment
+      in
       return_unit
 
 let store_slot_headers ~number_of_slots ~block_level slot_headers node_store =
