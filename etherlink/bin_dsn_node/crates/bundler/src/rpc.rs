@@ -4,9 +4,10 @@
 
 use std::net::SocketAddr;
 
+use dsn_core::types;
 use dsn_rpc::errors::RpcError;
 use dsn_rpc::handlers::Resp;
-use dsn_rpc::responses::{bad_request, internal_server_error};
+use dsn_rpc::responses::{bad_request, bad_request2, internal_server_error};
 use dsn_rpc::router::Router;
 use futures::FutureExt;
 use http_body_util::{BodyExt, Full};
@@ -59,12 +60,15 @@ async fn handle_http_request(
     req: Request<Incoming>,
 ) -> Result<Resp, RpcError> {
     let request_body = &req.collect().await?.to_bytes();
-    let Ok(json_rpc_req) = serde_json::from_slice::<jsonrpsee_types::Request>(request_body) else {
-        return bad_request();
+    info!("GOT IT");
+    let Ok(json_rpc_req) = serde_json::from_slice::<types::Request>(request_body) else {
+        info!("FAIL");
+        return bad_request2(request_body.clone());
     };
+    info!("GOTCHA");
 
     let req_id = json_rpc_req.id();
-    let json_rpc_res = match handle_json_rpc_request(client, json_rpc_req).await {
+    let json_rpc_res = match handle_json_rpc_request(client, &json_rpc_req).await {
         Ok(res) => serde_json::to_vec(&res),
         Err(err) => serde_json::to_vec(&jsonrpc_err_response(err, req_id)),
     };
@@ -87,19 +91,22 @@ fn jsonrpc_err_response(
     }
 }
 
-async fn handle_json_rpc_request(
+async fn handle_json_rpc_request<'a>(
     client: BundlerClient,
-    req: jsonrpsee_types::Request<'_>,
-) -> Result<jsonrpsee_types::Response<HexString>, ErrorObjectOwned> {
-    match req.method_name() {
+    req: &types::Request<'a>,
+) -> Result<jsonrpsee_types::Response<'a, HexString>, ErrorObjectOwned> {
+    info!("HOLA");
+
+    match req.method_name().as_ref() {
         "eth_sendRawTransaction" => {
+            info!("HEYYAAA");
             let tx = req.params().one::<HexString>()?;
             let tx_hash = client.bundle_raw_transaction(&tx.0).await.map_err(|e| {
                 warn!("Bundler failed with {}", e);
                 ErrorObjectOwned::from(ErrorCode::InternalError)
             })?;
             Ok(jsonrpsee_types::Response {
-                jsonrpc: Some(req.jsonrpc),
+                jsonrpc: Some(req.version()),
                 payload: ResponsePayload::success(HexString(tx_hash.to_vec())),
                 id: req.id(),
             })

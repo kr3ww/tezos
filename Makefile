@@ -338,7 +338,7 @@ build-simulation-scenario:
 .PHONY: dsn-sequencer
 dsn-sequencer:
 	@cd etherlink/bin_dsn_node; cargo build --release
-	@cp etherlink/bin_dsn_node/target/release/bin_dsn_node octez-dsn-node
+	@cp etherlink/bin_dsn_node/target/release/dsn-node octez-dsn-node
 
 .PHONY: test-tezt
 test-tezt: build-additional-tezt-test-dependency-executables

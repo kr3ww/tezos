@@ -45,6 +45,15 @@ pub fn bad_request() -> Result<Resp, RpcError> {
     Ok(response)
 }
 
+pub fn bad_request2(request_body: Bytes) -> Result<Resp, RpcError> {
+    let response_body: ResponseBody = Full::new(request_body.into()).boxed();
+    let response = Response::builder()
+        .status(StatusCode::BAD_REQUEST)
+        .body(response_body)?;
+
+    Ok(response)
+}
+
 /// Simple handler for bad requests. It returns a response with status code `500 (Internal server error)`.
 /// This handler returns a [RpcError] in case of connection errors.
 ///

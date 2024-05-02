@@ -3,8 +3,47 @@
 // SPDX-License-Identifier: MIT
 
 use chrono::Utc;
+use jsonrpsee_types::{Id, Params, TwoPointZero};
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Request<'a> {
+    #[serde(borrow)]
+    Req(jsonrpsee_types::Request<'a>),
+    #[serde(borrow)]
+    Not(jsonrpsee_types::Notification<'a, &'a str>),
+}
+
+impl<'a> Request<'a> {
+    pub fn version(&self) -> TwoPointZero {
+        match self {
+            Request::Not(n) => n.jsonrpc,
+            Request::Req(r) => r.jsonrpc,
+        }
+    }
+    pub fn id(&self) -> Id<'a> {
+        match self {
+            Request::Not(_) => Id::Null,
+            Request::Req(r) => r.id(),
+        }
+    }
+
+    pub fn method_name(&self) -> String {
+        match self {
+            Request::Not(n) => n.method.to_string(),
+            Request::Req(r) => r.method_name().into(),
+        }
+    }
+
+    pub fn params(&'a self) -> Params<'a> {
+        match self {
+            Request::Not(n) => Params::new(Some(n.params)),
+            Request::Req(r) => r.params(),
+        }
+    }
+}
 
 /// Transaction type: a list of bytes serialized in hex format.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
