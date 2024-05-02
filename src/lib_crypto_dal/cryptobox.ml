@@ -853,26 +853,20 @@ module Inner = struct
 
   (* Proves that degree(p) < t.max_polynomial_length *)
   let prove_commitment ({max_polynomial_length; degree_check; _} : t) p =
-    let t0 = Unix.gettimeofday () in
-    let r =
-      match degree_check with
-      | None -> Error `Prover_SRS_not_loaded
-      | Some srs_g2 ->
-          if Srs_g2.size srs_g2 >= max_polynomial_length then
-            Ok
-              (Degree_check.prove
-                 ~max_commit:(Srs_g2.size srs_g2 - 1)
-                 ~max_degree:(max_polynomial_length - 1)
-                 srs_g2
-                 p)
-          else
-            Error
-              (`Invalid_degree_strictly_less_than_expected
-                {given = max_polynomial_length; expected = Srs_g2.size srs_g2})
-    in
-    let t1 = Unix.gettimeofday () in
-    Format.eprintf "prove_commitment: %f secs\n%!" (t1 -. t0) ;
-    r
+    match degree_check with
+    | None -> Error `Prover_SRS_not_loaded
+    | Some srs_g2 ->
+        if Srs_g2.size srs_g2 >= max_polynomial_length then
+          Ok
+            (Degree_check.prove
+               ~max_commit:(Srs_g2.size srs_g2 - 1)
+               ~max_degree:(max_polynomial_length - 1)
+               srs_g2
+               p)
+        else
+          Error
+            (`Invalid_degree_strictly_less_than_expected
+              {given = max_polynomial_length; expected = Srs_g2.size srs_g2})
 
   (* Verifies that the degree of the committed polynomial is < t.max_polynomial_length *)
   let verify_commitment (t : t) cm proof =
