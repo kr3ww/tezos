@@ -85,7 +85,7 @@ val call :
   ?error_handler:(H2.Client_connection.error -> unit) ->
   H2_lwt_unix.Client.t ->
   'request ->
-  'response tzresult Lwt.t
+  'response option tzresult Lwt.t
 
 (** [streamed_call ~rpc ~error_handler ~on_grpc_closed_connection ~on_http2_closed_connection client message]
     sends a streamed [message] request via [client] using [rpc].

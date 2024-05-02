@@ -179,23 +179,31 @@ let call (type request response) ~(rpc : (request, response) Rpc.t)
         (Grpc_lwt.Client.Rpc.unary encoded_message ~f:(fun response_p ->
              let open Lwt_syntax in
              let* response = response_p in
-             let res : response tzresult option =
+             let* (res : response option tzresult) =
                match response with
-               | None -> None
-               | Some res -> Some (rpc.decode res)
+               | None -> Lwt.return @@ Ok None
+               | Some res -> (
+                   let decoded = rpc.decode res in
+                   match decoded with
+                   | Ok res -> Lwt.return @@ Ok (Some res)
+                   | Error e -> Lwt.return @@ Error e)
              in
              Lwt.return res))
       ()
   in
   match res with
-  | Ok (res, grpc_status) -> (
-      match res with
-      | None ->
-          tzfail
-          @@ Grpc_request_failed Grpc.Status.(int_of_code @@ code grpc_status)
-      | Some res -> Lwt.return res)
   | Error error_status ->
       tzfail @@ Http2_request_failed (H2.Status.to_code error_status)
+  | Ok (res, grpc_status) -> (
+      match Grpc.Status.code grpc_status with
+      | Grpc.Status.OK -> (
+          match res with
+          | Ok res -> return res
+          | Error _e -> tzfail @@ Cannot_decode_response "")
+      | error_status_code ->
+          (* Do not try to fetch the response since it failed*)
+          tzfail
+          @@ Grpc_request_failed Grpc.Status.(int_of_code @@ error_status_code))
 
 let call (type request response) ?timeout ~(rpc : (request, response) Rpc.t)
     ?(error_handler = ignore) http2_connection message =
