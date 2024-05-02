@@ -10,6 +10,7 @@ members = [
     "crates/core",
     "crates/threshold_encryption",
     "crates/rpc",
+    "crates/types",
 ]
 
 [workspace.package]
@@ -59,3 +60,6 @@ zeroize = "1.5.7"
 ff = "0.13.0"
 pairing_lib = { version = "0.23", package = "pairing" }
 rand = "0.8"
+
+# Project
+threshold-encryption = { path = "crates/threshold_encryption" }
