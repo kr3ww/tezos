@@ -97,6 +97,8 @@ let jobs =
       ~stage:Stages.doc
       ~dependencies:(Dependent [])
       ~before_script:
+        (* The variable CI_PK_GITLAB_DOC holds the private key that corresponds *)
+        (* to the (public) deploy key for the https://gitlab.com/tezos/tezos.gitlab.io project. *)
         (before_script
            ~eval_opam:true
              (* Load the environment poetry previously created in the docker image.
