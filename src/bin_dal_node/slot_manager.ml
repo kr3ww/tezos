@@ -393,14 +393,20 @@ let publish_slot_data ~level_committee (node_store : Store.t) gs_worker
         | None ->
             Store.Shards.read_all node_store.shards commitment ~number_of_shards
       in
-      publish_proved_shards
-        ~published_level
-        ~slot_index
-        ~level_committee
-        proto_parameters
-        shards
-        shard_proofs
-        gs_worker
+      let* () =
+        publish_proved_shards
+          ~published_level
+          ~slot_index
+          ~level_committee
+          proto_parameters
+          shards
+          shard_proofs
+          gs_worker
+      in
+      let () =
+        Store.Shard_cache.remove node_store.not_yet_published_shards commitment
+      in
+      return_unit
 
 let store_slot_headers ~number_of_slots ~block_level slot_headers node_store =
   Store.Legacy.add_slot_headers
