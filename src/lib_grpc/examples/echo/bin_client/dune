@@ -1,0 +1,23 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(executable
+ (name main)
+ (libraries
+  tezos_grpc_echo_example_client
+  octez-libs.tezos_grpc
+  octez-libs.stdlib
+  octez-libs.base
+  octez-libs.clic
+  octez-shell-libs.client-base
+  octez-shell-libs.client-base-unix)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_stdlib
+  -open Tezos_base
+  -open Tezos_base.TzPervasives
+  -open Tezos_client_base
+  -open Tezos_client_base_unix))

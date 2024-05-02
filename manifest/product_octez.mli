@@ -43,6 +43,8 @@ val octez_rpc_http_server : Manifest.target
 
 val octez_grpc : Manifest.target
 
+val octez_grpc_example_echo_binary: Manifest.target
+
 val octez_scoru_wasm_debugger_lib : Manifest.target
 
 val octez_scoru_wasm_debugger_plugin : Manifest.target

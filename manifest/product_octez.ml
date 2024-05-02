@@ -553,6 +553,31 @@ let octez_grpc =
         lwt_unix;
       ]
 
+let octez_grpc_example_echo_protobuf =
+  let protobuf_rules = Dune.[protobuf_rule "echo"] in
+  private_lib
+    "tezos_grpc_echo_example_protobuf"
+    ~path:"src/lib_grpc/examples/echo/proto"
+    ~opam:"grpc_echo_example_protobuf"
+    ~synopsis:"Protobuf definitions for a simple echo service"
+    ~deps:[ocaml_protoc_compiler]
+    ~dune:protobuf_rules
+
+let octez_grpc_example_echo_client =
+  private_lib
+    "tezos_grpc_echo_example_client"
+    ~path:"src/lib_grpc/examples/echo/lib_client"
+    ~opam:"grpc_echo_example_client_lib"
+    ~synopsis:"A grpc client library for interacting with the toy echo server"
+    ~deps:
+      [
+        octez_stdlib |> open_;
+        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+        octez_lwt_result_stdlib;
+        octez_grpc;
+        octez_grpc_example_echo_protobuf |> open_;
+      ]
+
 let bls12_381 =
   public_lib
     "bls12-381"
@@ -4337,6 +4362,26 @@ let _octez_client_base_unix_tests =
         octez_client_base_unix;
         octez_base_test_helpers |> open_;
         alcotezt;
+      ]
+
+let octez_grpc_example_echo_binary =
+  private_exe
+    "main"
+    ~path:"src/lib_grpc/examples/echo/bin_client"
+    ~opam:"grpc_echo_example_client_bin"
+    ~synopsis:"A grpc client binary for interacting with the toy echo server"
+    ~bisect_ppx:No
+    ~with_macos_security_framework:true
+    ~release_status:Unreleased
+    ~deps:
+      [
+        octez_grpc_example_echo_client;
+        octez_grpc;
+        octez_stdlib |> open_;
+        octez_base |> open_ |> open_ ~m:"TzPervasives";
+        octez_clic;
+        octez_client_base |> open_;
+        octez_client_base_unix |> open_;
       ]
 
 let octez_benchmark =
