@@ -227,9 +227,13 @@ module Proto = struct
           ('a, _) Script_typed_ir.ty * ('a -> ex_lambda list) list
           -> ex_ty_lambdas
 
-    let lam_node node =
-      match node with
-      | Ex_lambda (_, Lam (_, node)) | Ex_lambda (_, LamRec (_, node)) -> node
+    let lam_node (ctxt : Context.t) (Ex_lambda (_, lam)) =
+      let open Lwt_result_syntax in
+      let+ lam, _ctxt =
+        Lwt.map wrap_tzresult
+        @@ Script_ir_translator.unparse_lambda (Obj.magic ctxt) Readable lam
+      in
+      lam
 
     let rec find_lambda_tys :
         type a c. (a, c) Script_typed_ir.ty -> (a -> ex_lambda list) list =
