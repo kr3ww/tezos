@@ -67,7 +67,7 @@ while true; do
   delta=$((t1 - t0))
   if [ $delta -gt 1780 ]; then
     echo "watchdog: timeouting: killing main.exe" >&2
-    killall main.exe || true
+    #killall main.exe || true
     exit 2
   fi
   sleep "$sleeptime"
