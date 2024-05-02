@@ -337,6 +337,12 @@ let iter_heads ?name l1_ctxt f =
   let*! conn = connect l1_ctxt in
   loop conn
 
+module Levels_table = Hashtbl.Make (struct
+  include Int32
+
+  let hash = Int32.to_int
+end)
+
 let wait_first l1_ctxt =
   let open Lwt_syntax in
   let rec loop conn =
@@ -510,6 +516,27 @@ let get_tezos_reorg_for_new_head l1_state ?get_old_predecessor old_head new_head
         ?get_old_predecessor
         old_head
         new_head
+
+let iter_finalized_heads ?name l1_ctxt f =
+  let open Lwt_result_syntax in
+  let levels = Levels_table.create 2 in
+  iter_heads ?name l1_ctxt @@ fun ((_hash, header) as head) ->
+  Levels_table.replace levels header.shell.level head ;
+  let finalized_level = Int32.sub header.shell.level 2l in
+  match Levels_table.find levels finalized_level with
+  | None ->
+      let* header =
+        Tezos_shell_services.Shell_services.Blocks.raw_header
+          l1_ctxt.cctxt
+          ~block:(`Level finalized_level)
+          ()
+      in
+      let hash = Block_header.hash_raw header in
+      let header = Block_header.of_bytes_exn header in
+      f (hash, header)
+  | Some finalized_block ->
+      Levels_table.remove levels finalized_level ;
+      f finalized_block
 
 module Internal_for_tests = struct
   let dummy cctxt =

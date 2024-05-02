@@ -77,6 +77,14 @@ val iter_heads :
   (Block_hash.t * Block_header.t -> unit tzresult Lwt.t) ->
   unit tzresult Lwt.t
 
+(** [iter_finalized_heads ?name t f] is identical to {!iter_heads} but iterates
+    only on new heads when they are finalized.  *)
+val iter_finalized_heads :
+  ?name:string ->
+  t ->
+  (Block_hash.t * Block_header.t -> unit tzresult Lwt.t) ->
+  unit tzresult Lwt.t
+
 (** [wait_first t] waits for the first head to appear in the stream and
     returns it. *)
 val wait_first : t -> (Block_hash.t * Block_header.t) Lwt.t
