@@ -1,0 +1,7 @@
+(executable
+ (name main)
+ (libraries spaghetti_exit tezt clap)
+ (flags (:standard) -open Tezt -open Tezt.Base))
+
+(cram
+ (deps tezt.sh record-job-selection.json record-dir/record-job-selection.json main.exe))
