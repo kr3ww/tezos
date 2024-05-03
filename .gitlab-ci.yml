@@ -123,35 +123,45 @@ phony_build:
   script:
     - echo "build the thing"
 
-#
-# Manual stage
-#
-
-.pkg_build_rules:
-  rules:
-    - changes:
-        - script/version.sh
-      when: on_success
-    - when: manual
-
 pkg_build_deps:
   image: alpine:3.18
-  extends: .pkg_build_rules
   stage: manual
-  needs: []
-  parallel:
-    matrix:
-      - DISTRIBUTION: ["ubuntu", "debian"]
+  when: manual
+  allow_failure: true
+  needs: [phony_build]
+  dependencies: [phony_build]
   script:
     - echo "build the dependencies image for ${DISTRIBUTION}"
 
-pkg_build_packages:
-  image: alpine:3.18
-  extends: .pkg_build_rules
-  stage: manual
-  needs: [pkg_build_deps]
-  parallel:
-    matrix:
-      - DISTRIBUTION: ["ubuntu", "debian"]
-  script:
-    - echo "build the ${DISTRIBUTION} packages using the dependencies images"
+# #
+# # Manual stage
+# #
+
+# .pkg_build_rules:
+#   rules:
+#     - changes:
+#         - script/version.sh
+#       when: on_success
+#     - when: manual
+
+# pkg_build_deps:
+#   image: alpine:3.18
+#   extends: .pkg_build_rules
+#   stage: manual
+#   needs: []
+#   parallel:
+#     matrix:
+#       - DISTRIBUTION: ["ubuntu", "debian"]
+#   script:
+#     - echo "build the dependencies image for ${DISTRIBUTION}"
+
+# pkg_build_packages:
+#   image: alpine:3.18
+#   extends: .pkg_build_rules
+#   stage: manual
+#   needs: [pkg_build_deps]
+#   parallel:
+#     matrix:
+#       - DISTRIBUTION: ["ubuntu", "debian"]
+#   script:
+#     - echo "build the ${DISTRIBUTION} packages using the dependencies images"
