@@ -55,6 +55,16 @@ let cost_N_ILsl_bytes size shift =
   let v0 = S.safe_int shift in
   S.safe_int 65 + (v1 lsr 1) + (v1 lsr 2) + (v0 lsr 4)
 
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7200
+   Generated code for [N_IPack_dyn] needs generating using the reference benchmarks.
+*)
+let cost_N_IPack_dyn = S.safe_int 10
+
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7200
+   Generated code for [N_IUnpack_dyn] needs generating using the reference benchmarks.
+*)
+let cost_N_IUnpack_dyn = S.safe_int 10
+
 (* ------------------------------------------------------------------------ *)
 
 (* N_ISapling_verify_update_with_blake2b

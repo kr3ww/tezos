@@ -139,6 +139,7 @@ let rec unparse_ty_and_entrypoints_uncarbonated :
         (T_sapling_state, [unparse_memo_size ~loc memo_size])
     | Chest_key_t -> (T_chest_key, [])
     | Chest_t -> (T_chest, [])
+    | Dyn_t -> (T_dyn, [])
   in
   let annot =
     match at_node with
@@ -744,6 +745,13 @@ module Data_unparser (P : MICHELSON_PARSER) = struct
             (Unparse_costs.chest
                ~plaintext_size:(Script_timelock.get_plaintext_size s))
             Script_timelock.chest_encoding
+      | Dyn_t, Dyn (ty, v) ->
+          let* node, ctxt = non_terminal_recursion ctxt mode ty v in
+          let*? expr, ctxt = account_for_future_serialization_cost node ctxt in
+          let bytes =
+            Data_encoding.(Binary.to_bytes_exn Script_repr.expr_encoding expr)
+          in
+          return (Bytes (loc, bytes), ctxt)
 
   and unparse_items_rec :
       type k v vc.

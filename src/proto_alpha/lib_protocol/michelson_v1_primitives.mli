@@ -172,6 +172,8 @@ type prim =
   | I_EMIT
   | I_BYTES
   | I_NAT
+  | I_PACK_DYN
+  | I_UNPACK_DYN
   | T_bool
   | T_contract
   | T_int
@@ -206,6 +208,7 @@ type prim =
   | T_ticket
   | T_chest_key
   | T_chest
+  | T_dyn
   (* See the interface of [Global_constants_storage]. *)
   | H_constant
 

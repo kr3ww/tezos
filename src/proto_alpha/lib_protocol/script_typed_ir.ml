@@ -1121,6 +1121,16 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
     }
       -> ('a, 'S, 'r, 'F) kinstr
   (*
+       Dynamic types
+       -------------
+  *)
+  | IPack_dyn :
+      Script.location * ('a, _) ty * (dyn, 'S, 'r, 'F) kinstr
+      -> ('a, 'S, 'r, 'F) kinstr
+  | IUnpack_dyn :
+      Script.location * ('a, _) ty * ('a option, 'S, 'r, 'F) kinstr
+      -> (dyn, 'S, 'r, 'F) kinstr
+  (*
      Internal control instructions
      -----------------------------
   *)
@@ -1350,8 +1360,11 @@ and ('ty, 'comparable) ty =
   | Ticket_t : 'a comparable_ty * 'a ticket ty_metadata -> ('a ticket, no) ty
   | Chest_key_t : (Script_timelock.chest_key, no) ty
   | Chest_t : (Script_timelock.chest, no) ty
+  | Dyn_t : (dyn, no) ty
 
 and 'ty comparable_ty = ('ty, yes) ty
+
+and dyn = Dyn : ('a, _) ty * 'a -> dyn
 
 and ('top_ty, 'resty) stack_ty =
   | Item_t :
@@ -1707,6 +1720,8 @@ let kinstr_location : type a s b f. (a, s, b, f) kinstr -> Script.location =
   | IJoin_tickets (loc, _, _) -> loc
   | IOpen_chest (loc, _) -> loc
   | IEmit {loc; _} -> loc
+  | IPack_dyn (loc, _, _) -> loc
+  | IUnpack_dyn (loc, _, _) -> loc
   | IHalt loc -> loc
   | ILog (loc, _, _, _, _) -> loc
 
@@ -1770,6 +1785,8 @@ let bls12_381_fr_metadata : Script_bls.Fr.t ty_metadata = meta_basic
 let chest_metadata : Script_timelock.chest ty_metadata = meta_basic
 
 let chest_key_metadata : Script_timelock.chest_key ty_metadata = meta_basic
+
+let dyn_metadata : dyn ty_metadata = meta_basic
 
 let pair_metadata :
     Script.location ->
@@ -1862,6 +1879,7 @@ let ty_metadata : type a ac. (a, ac) ty -> a ty_metadata = function
   | Bls12_381_fr_t -> bls12_381_fr_metadata
   | Chest_t -> chest_metadata
   | Chest_key_t -> chest_key_metadata
+  | Dyn_t -> dyn_metadata
 
 let ty_size t = (ty_metadata t).size
 
@@ -1899,6 +1917,7 @@ let is_comparable : type v c. (v, c) ty -> c dbool = function
   | Bls12_381_fr_t -> No
   | Chest_t -> No
   | Chest_key_t -> No
+  | Dyn_t -> No
 
 type 'v ty_ex_c = Ty_ex_c : ('v, _) ty -> 'v ty_ex_c [@@ocaml.unboxed]
 
@@ -2088,6 +2107,8 @@ let ticket_t loc t =
 let chest_key_t = Chest_key_t
 
 let chest_t = Chest_t
+
+let dyn_t = Dyn_t
 
 type 'a kinstr_traverse = {
   apply : 'b 'S 'r 'F. 'a -> ('b, 'S, 'r, 'F) kinstr -> 'a;
@@ -2286,6 +2307,8 @@ let kinstr_traverse i init f =
     | IJoin_tickets (_, _, k) -> (next [@ocaml.tailcall]) k
     | IOpen_chest (_, k) -> (next [@ocaml.tailcall]) k
     | IEmit {k; _} -> (next [@ocaml.tailcall]) k
+    | IPack_dyn (_, _, k) -> (next [@ocaml.tailcall]) k
+    | IUnpack_dyn (_, _, k) -> (next [@ocaml.tailcall]) k
     | IHalt _ -> (return [@ocaml.tailcall]) ()
     | ILog (_, _, _, _, k) -> (next [@ocaml.tailcall]) k
   in
@@ -2304,7 +2327,7 @@ let ty_traverse =
     | Key_hash_t | Key_t | Timestamp_t | Address_t | Bool_t
     | Sapling_transaction_t _ | Sapling_transaction_deprecated_t _
     | Sapling_state_t _ | Operation_t | Chain_id_t | Never_t | Bls12_381_g1_t
-    | Bls12_381_g2_t | Bls12_381_fr_t ->
+    | Bls12_381_g2_t | Bls12_381_fr_t | Dyn_t ->
         (continue [@ocaml.tailcall]) accu
     | Ticket_t (cty, _) -> (aux [@ocaml.tailcall]) f accu cty continue
     | Chest_key_t | Chest_t -> (continue [@ocaml.tailcall]) accu
@@ -2403,6 +2426,9 @@ let value_traverse (type t tc) (ty : (t, tc) ty) (x : t) init f =
            delegate this case to the client. *)
         (return [@ocaml.tailcall]) ()
     | Contract_t (_, _) -> (return [@ocaml.tailcall]) ()
+    | Dyn_t ->
+        let (Dyn (ty, x)) = x in
+        (next [@ocaml.tailcall]) ty x
   and on_bindings :
       type ret k v vc.
       'accu ->

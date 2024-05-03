@@ -1689,6 +1689,21 @@ module Raw = struct
                     | Bogus_opening -> None)
               in
               (step [@ocaml.tailcall]) g gas k ks accu stack
+          | IPack_dyn (_loc, ty, k) ->
+              (step [@ocaml.tailcall]) g gas k ks (Dyn (ty, accu)) stack
+          | IUnpack_dyn (_loc, ty, k) -> (
+              let (Dyn (dyn_ty, x)) = accu in
+              let ctxt, sc = g in
+              let ctxt = update_context gas ctxt in
+              let*? eq, ctxt =
+                Gas_monad.run ctxt (ty_eq ~error_details:Fast ty dyn_ty)
+              in
+              let gas, ctxt = local_gas_counter_and_outdated_context ctxt in
+              match eq with
+              | Error Inconsistent_types_fast ->
+                  (step [@ocaml.tailcall]) (ctxt, sc) gas k ks None stack
+              | Ok Eq ->
+                  (step [@ocaml.tailcall]) (ctxt, sc) gas k ks (Some x) stack)
           | IEmit {tag; ty = event_type; unparsed_ty; k; loc = _} ->
               let event_data = accu in
               let* accu, ctxt, gas =

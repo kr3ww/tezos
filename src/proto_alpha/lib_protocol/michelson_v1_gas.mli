@@ -399,6 +399,10 @@ module Cost_of : sig
     val open_chest :
       chest:Script_typed_ir.Script_timelock.chest -> time:Z.t -> Gas.cost
 
+    val pack_dyn : Gas.cost
+
+    val unpack_dyn : Gas.cost
+
     (** cost to generate one event emission internal operation *)
     val emit : Gas.cost
 

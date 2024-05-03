@@ -679,6 +679,8 @@ module Script : sig
     | I_EMIT
     | I_BYTES
     | I_NAT
+    | I_PACK_DYN
+    | I_UNPACK_DYN
     | T_bool
     | T_contract
     | T_int
@@ -713,6 +715,7 @@ module Script : sig
     | T_ticket
     | T_chest_key
     | T_chest
+    | T_dyn
     | H_constant
 
   type location = Micheline.canonical_location

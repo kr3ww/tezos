@@ -401,6 +401,8 @@ let cost_of_instr : type a s r f. (a, s, r, f) kinstr -> a -> s -> Gas.cost =
       let (_chest_key : Script_timelock.chest_key) = accu
       and chest, (time, _) = stack in
       Interp_costs.open_chest ~chest ~time:(Script_int.to_zint time)
+  | IPack_dyn _ -> Interp_costs.pack_dyn
+  | IUnpack_dyn _ -> Interp_costs.unpack_dyn
   | IEmit _ -> Interp_costs.emit
   | ILog _ -> Gas.free
  [@@ocaml.inline always]

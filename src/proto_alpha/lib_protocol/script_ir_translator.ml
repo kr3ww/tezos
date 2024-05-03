@@ -252,6 +252,18 @@ let check_dupable_ty ctxt loc ty =
     | Big_map_t (key_ty, val_ty, _) ->
         let () = check_dupable_comparable_ty key_ty in
         aux loc val_ty
+    | Dyn_t ->
+        (* Dynamic types are dupable.
+
+           NOTE: This breaks the invariant that tickets are not dupable,
+           since one could [PACK_DYN] a ticket and then [DUP] it and unpack it.
+
+           However, this is not a concern since:
+            - [dyn] values cannot be stored.
+            - On unpacking the ticket, the ticket scanner will
+              ensure we cannot store the duplicated ticket.
+        *)
+        return_unit
   in
   let gas = aux loc ty in
   let* res, ctxt = Gas_monad.run ctxt gas in
@@ -443,6 +455,8 @@ let ty_eq :
       | Chest_t, _ -> not_equal ()
       | Chest_key_t, Chest_key_t -> return Eq
       | Chest_key_t, _ -> not_equal ()
+      | Dyn_t, Dyn_t -> return Eq
+      | Dyn_t, _ -> not_equal ()
     in
     let open Gas_monad.Syntax in
     let* () = Gas_monad.consume_gas (Typecheck_costs.ty_eq ty1 ty2) in
@@ -564,6 +578,7 @@ let rec parse_ty :
     allow_operation:bool ->
     allow_contract:bool ->
     allow_ticket:bool ->
+    allow_dyn:bool ->
     ret:(ret, name) parse_ty_ret ->
     Script.node ->
     (ret * context) tzresult =
@@ -575,6 +590,7 @@ let rec parse_ty :
       ~allow_operation
       ~allow_contract
       ~allow_ticket
+      ~allow_dyn
       ~ret
       node ->
     let* ctxt = Gas.consume ctxt Typecheck_costs.parse_type_cycle in
@@ -689,6 +705,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_dyn
               ~ret:Don't_parse_entrypoints
               utl
           in
@@ -708,6 +725,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_dyn
               ~ret:Don't_parse_entrypoints
               utr
           in
@@ -732,6 +750,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_dyn
               ~ret
               utl
           in
@@ -744,6 +763,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_dyn
               ~ret
               utr
           in
@@ -794,6 +814,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_dyn
               ~ret:Don't_parse_entrypoints
               ut
           in
@@ -810,6 +831,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_dyn
               ~ret:Don't_parse_entrypoints
               ut
           in
@@ -845,6 +867,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_dyn
               ~ret:Don't_parse_entrypoints
               utr
           in
@@ -860,6 +883,9 @@ let rec parse_ty :
             let+ memo_size = parse_memo_size memo_size in
             return ctxt (sapling_transaction_deprecated_t ~memo_size)
           else tzfail (Deprecated_instruction T_sapling_transaction_deprecated)
+      | Prim (loc, T_dyn, [], annot) ->
+          let+ () = check_type_annot loc annot in
+          return ctxt dyn_t
       (*
     /!\ When adding new lazy storage kinds, be careful to use
     [when allow_lazy_storage] /!\
@@ -888,7 +914,7 @@ let rec parse_ty :
           ( loc,
             (( T_unit | T_signature | T_int | T_nat | T_string | T_bytes
              | T_mutez | T_bool | T_key | T_key_hash | T_timestamp | T_address
-             | T_chain_id | T_operation | T_never ) as prim),
+             | T_chain_id | T_operation | T_never | T_dyn ) as prim),
             l,
             _ ) ->
           tzfail (Invalid_arity (loc, prim, 0, List.length l))
@@ -935,6 +961,7 @@ let rec parse_ty :
                  T_ticket;
                  T_timestamp;
                  T_unit;
+                 T_dyn;
                ]
 
 and parse_comparable_ty :
@@ -954,6 +981,7 @@ and parse_comparable_ty :
         ~allow_operation:false
         ~allow_contract:false
         ~allow_ticket:false
+        ~allow_dyn:false
         node
     in
     match is_comparable t with
@@ -980,6 +1008,7 @@ and parse_passable_ty :
     ~allow_operation:false
     ~allow_contract:true
     ~allow_ticket:true
+    ~allow_dyn:false
 
 and parse_any_ty :
     context ->
@@ -996,6 +1025,7 @@ and parse_any_ty :
     ~allow_operation:true
     ~allow_contract:true
     ~allow_ticket:true
+    ~allow_dyn:true
     ~ret:Don't_parse_entrypoints
 
 and parse_big_map_ty ctxt ~stack_depth ~legacy big_map_loc args map_annot =
@@ -1027,6 +1057,7 @@ and parse_big_map_value_ty ctxt ~stack_depth ~legacy value_ty =
     ~allow_operation:false
     ~allow_contract:false
     ~allow_ticket:true
+    ~allow_dyn:false
     ~ret:Don't_parse_entrypoints
     value_ty
 
@@ -1041,6 +1072,7 @@ let parse_packable_ty ctxt ~stack_depth ~legacy node =
       (* type contract is forbidden in UNPACK because of
          https://gitlab.com/tezos/tezos/-/issues/301 *)
     ~allow_ticket:false
+    ~allow_dyn:false
     ~ret:Don't_parse_entrypoints
     node
 
@@ -1053,6 +1085,7 @@ let parse_view_input_ty ctxt ~stack_depth ~legacy node =
     ~allow_operation:false
     ~allow_contract:true
     ~allow_ticket:false
+    ~allow_dyn:false
     ~ret:Don't_parse_entrypoints
     node
 
@@ -1065,6 +1098,7 @@ let parse_view_output_ty ctxt ~stack_depth ~legacy node =
     ~allow_operation:false
     ~allow_contract:true
     ~allow_ticket:false
+    ~allow_dyn:false
     ~ret:Don't_parse_entrypoints
     node
 
@@ -1077,6 +1111,7 @@ let parse_storage_ty ctxt ~stack_depth ~legacy node =
     ~allow_operation:false
     ~allow_contract:false
     ~allow_ticket:true
+    ~allow_dyn:false
     ~ret:Don't_parse_entrypoints
     node
 
@@ -1124,6 +1159,7 @@ let check_packable ~allow_contract loc root =
     | Sapling_transaction_deprecated_t _ -> return_unit
     | Chest_key_t -> return_unit
     | Chest_t -> return_unit
+    | Dyn_t -> tzfail (Unexpected_dyn loc)
   in
   check root
 
@@ -2545,6 +2581,11 @@ let rec parse_data :
   | Chest_key_t, expr ->
       Lwt.return @@ traced_no_lwt @@ parse_chest_key ctxt expr
   | Chest_t, expr -> Lwt.return @@ traced_no_lwt @@ parse_chest ctxt expr
+  | Dyn_t, _expr ->
+      (* Dynamic type values cannot appear in parameters, storage, nor
+         will we parse the byte encoding of dyn as those values may contain
+         operations. *)
+      assert false
 
 and parse_view :
     type storage storagec.
@@ -4678,6 +4719,21 @@ and parse_instr :
         {apply = (fun k -> IEmit {loc; tag; ty = data; unparsed_ty; k})}
       in
       typed ctxt loc instr (Item_t (Operation_t, rest))
+  (* Dunamic types *)
+  | Prim (loc, I_PACK_DYN, [], annot), Item_t (ty, rest) ->
+      let*? () = check_var_annot loc annot in
+      let instr = {apply = (fun k -> IPack_dyn (loc, ty, k))} in
+      let stack = Item_t (Dyn_t, rest) in
+      typed ctxt loc instr stack
+  | Prim (loc, I_UNPACK_DYN, [ty], annot), Item_t (Dyn_t, rest) ->
+      let*? Ex_ty ty, ctxt =
+        parse_any_ty ctxt ~stack_depth:(stack_depth + 1) ~legacy ty
+      in
+      let*? () = check_var_type_annot loc annot in
+      let*? oty = option_t loc ty in
+      let instr = {apply = (fun k -> IUnpack_dyn (loc, ty, k))} in
+      let stack = Item_t (oty, rest) in
+      typed ctxt loc instr stack
   (* Primitive parsing errors *)
   | ( Prim
         ( loc,
@@ -4693,7 +4749,7 @@ and parse_instr :
            | I_INT | I_SELF | I_CHAIN_ID | I_NEVER | I_VOTING_POWER
            | I_TOTAL_VOTING_POWER | I_KECCAK | I_SHA3 | I_PAIRING_CHECK
            | I_TICKET | I_READ_TICKET | I_SPLIT_TICKET | I_JOIN_TICKETS
-           | I_OPEN_CHEST ) as name),
+           | I_OPEN_CHEST | I_PACK_DYN ) as name),
           (_ :: _ as l),
           _ ),
       _ ) ->
@@ -4702,7 +4758,7 @@ and parse_instr :
         ( loc,
           (( I_NONE | I_LEFT | I_RIGHT | I_NIL | I_MAP | I_ITER | I_EMPTY_SET
            | I_LOOP | I_LOOP_LEFT | I_CONTRACT | I_CAST | I_UNPACK
-           | I_CREATE_CONTRACT | I_EMIT ) as name),
+           | I_CREATE_CONTRACT | I_EMIT | I_UNPACK_DYN ) as name),
           (([] | _ :: _ :: _) as l),
           _ ),
       _ ) ->
@@ -4759,7 +4815,7 @@ and parse_instr :
            | I_LE | I_GE | I_SIZE | I_FAILWITH | I_RENAME | I_PACK | I_ISNAT
            | I_ADDRESS | I_SET_DELEGATE | I_CAST | I_MAP | I_ITER | I_LOOP_LEFT
            | I_UNPACK | I_CONTRACT | I_NEVER | I_KECCAK | I_SHA3 | I_READ_TICKET
-           | I_JOIN_TICKETS ) as name),
+           | I_JOIN_TICKETS | I_PACK_DYN | I_UNPACK_DYN ) as name),
           _,
           _ ),
       stack ) ->
@@ -4873,6 +4929,8 @@ and parse_instr :
              I_VIEW;
              I_VOTING_POWER;
              I_XOR;
+             I_PACK_DYN;
+             I_UNPACK_DYN;
            ]
 
 and parse_contract_data :
@@ -5666,6 +5724,7 @@ let rec has_lazy_storage : type t tc. (t, tc) ty -> t has_lazy_storage =
   | Option_t (t, _, _) -> aux1 (fun h -> Option_f h) t
   | List_t (t, _) -> aux1 (fun h -> List_f h) t
   | Map_t (_, t, _) -> aux1 (fun h -> Map_f h) t
+  | Dyn_t -> False_f
 
 (**
          Transforms a value potentially containing lazy storage in an intermediary
