@@ -181,6 +181,8 @@ module Scheduler : Test.SCHEDULER = struct
         ()
 
   let rec run_single_process ~on_worker_available =
+    let () = Format.eprintf "YOOOOOOO\n%!" in
+
     Temp.set_pid (Unix.getpid ()) ;
     match on_worker_available () with
     | None -> ()
@@ -195,6 +197,8 @@ module Scheduler : Test.SCHEDULER = struct
     else None
 
   let run_multi_process ~on_worker_available ~worker_count =
+    let () = Format.eprintf "YOOOOOOO\n%!" in
+
     (* Start workers. *)
     let workers = List.init worker_count (fun _ -> spawn_worker ()) in
     (* Handle Ctrl+C in the scheduler process.
@@ -323,6 +327,7 @@ module Scheduler : Test.SCHEDULER = struct
     loop ()
 
   let run ~on_worker_available ~worker_count continue =
+    let () = Format.eprintf "YOOOOOOO\n%!" in
     (if worker_count = 1 then run_single_process ~on_worker_available
      else
        try run_multi_process ~on_worker_available ~worker_count
@@ -332,4 +337,6 @@ module Scheduler : Test.SCHEDULER = struct
   let get_current_worker_id () = !current_worker_id
 end
 
-let run () = Test.run_with_scheduler (module Scheduler)
+let run () =
+  let () = Format.eprintf "YOOOOOOO\n%!" in
+  Test.run_with_scheduler (module Scheduler)
