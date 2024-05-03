@@ -105,7 +105,7 @@ module Proto = struct
       8 * Obj.(reachable_words @@ repr code)
 
     let parse_ty (raw_ctxt : Raw_context.t) ~allow_lazy_storage ~allow_operation
-        ~allow_contract ~allow_ticket script =
+        ~allow_contract ~allow_ticket ~allow_dyn script =
       let open Result_syntax in
       let ctxt : Alpha_context.context = Obj.magic raw_ctxt in
       let+ Script_typed_ir.Ex_ty ty, updated_ctxt =
@@ -117,6 +117,7 @@ module Proto = struct
              ~allow_operation
              ~allow_contract
              ~allow_ticket
+             ~allow_dyn
              script
       in
       let consumed =
@@ -241,7 +242,7 @@ module Proto = struct
       | Big_map_t _ | Contract_t _ | Operation_t | Sapling_transaction_t _
       | Sapling_transaction_deprecated_t _ | Sapling_state_t _ | Never_t
       | Bls12_381_g1_t | Bls12_381_g2_t | Bls12_381_fr_t | Ticket_t _
-      | Chain_id_t | Chest_key_t | Chest_t ->
+      | Chain_id_t | Chest_key_t | Chest_t | Dyn_t ->
           []
       | Pair_t (t1, t2, _, _) ->
           let g1 = List.map (fun g (v, _) -> g v) @@ find_lambda_tys t1 in

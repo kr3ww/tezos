@@ -112,6 +112,7 @@ module type PROTOCOL = sig
       allow_operation:bool ->
       allow_contract:bool ->
       allow_ticket:bool ->
+      allow_dyn:bool ->
       Script.node ->
       (ex_ty * int) tzresult
 
