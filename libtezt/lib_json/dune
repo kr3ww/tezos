@@ -1,0 +1,4 @@
+(library
+ (name JSON)
+ (public_name tezt.json)
+ (libraries ezjsonm))
