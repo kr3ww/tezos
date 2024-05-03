@@ -31,12 +31,12 @@ async fn test_sequencer_accepts_proposals_and_returns_preblocks() {
     let client = reqwest::Client::new();
 
     // Subscribe to preblocks
-    let ss = client
+    let preblock_stream = client
         .get(node.endpoint().join("monitor/preblocks").unwrap())
         .send()
         .await
         .unwrap();
-    assert!(ss.status().is_success());
+    assert!(preblock_stream.status().is_success());
 
     // Send proposal
     let proposal = dummy_proposal();
@@ -48,7 +48,7 @@ async fn test_sequencer_accepts_proposals_and_returns_preblocks() {
         .unwrap();
     assert!(res.status().is_success());
 
-    let mut stream = ss.bytes_stream();
+    let mut stream = preblock_stream.bytes_stream();
     let frame = stream.next().await.unwrap().unwrap();
 
     let preblock: Preblock = serde_json::from_slice(&frame).unwrap();

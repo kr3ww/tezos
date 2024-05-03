@@ -7,9 +7,9 @@ use tokio::sync::{broadcast, mpsc};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SequencerError {
-    #[error("Could not send proposal to protocol runner for processing")]
+    #[error("Could not send proposal to sequencer runner for processing")]
     CannotForwardProposal(#[from] mpsc::error::SendError<Proposal>),
-    #[error("Could not receive next preblock from protocol runner")]
+    #[error("Could not receive next preblock from sequencer runner")]
     ProtocolRunnerCannotBroadcast(#[from] broadcast::error::RecvError),
     #[error("Broadcast receiver is lagging behind")]
     OutOfSync,
