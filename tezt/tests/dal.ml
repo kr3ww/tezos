@@ -169,7 +169,7 @@ let slot_size_param slot_size =
 
 (* Some initialization functions to start needed nodes. *)
 
-let setup_node ?(use_mock_srs_for_testing = true) ?(custom_constants = None)
+let setup_node ?(use_mock_srs_for_testing = false) ?(custom_constants = None)
     ?(additional_bootstrap_accounts = 0) ~parameters ~protocol
     ?activation_timestamp ?(event_sections_levels = []) ?(node_arguments = [])
     ?(dal_bootstrap_peers = []) () =
@@ -5846,7 +5846,13 @@ let dal_crypto_benchmark () =
                  let*? page_proof = prove_page dal polynomial i in
                  page_proof)
         in
-        if verifier_srs then Internal_for_tests.init_verifier_dal_default () ;
+        (* if verifier_srs then Internal_for_tests.init_verifier_dal_default () ; *)
+        let r =
+          if verifier_srs then
+            Cryptobox.Config.init_verifier_dal Cryptobox.Config.default
+          else Ok ()
+        in
+        assert (Result.is_ok r) ;
         let is_valid =
           Profiler.record_f Profiler.main "verify commitment" @@ fun () ->
           verify_commitment dal commitment commitment_proof
@@ -6483,11 +6489,13 @@ let register ~protocols =
   (* Tests with all nodes *)
   scenario_with_all_nodes
     ~producer_profiles:[0]
+    ~use_mock_srs_for_testing:false
     "rollup_node_downloads_slots"
     rollup_node_stores_dal_slots
     protocols ;
   scenario_with_all_nodes
     ~producer_profiles:[0]
+    ~use_mock_srs_for_testing:false
     "rollup_node_applies_dal_pages"
     (rollup_node_stores_dal_slots ~expand_test:rollup_node_interprets_dal_pages)
     protocols ;
@@ -6502,6 +6510,7 @@ let register ~protocols =
     ~redundancy_factor:8
     ~attestation_lag:4
     ~page_size:128
+    ~use_mock_srs_for_testing:false
     test_reveal_dal_page_in_fast_exec_wasm_pvm
     protocols ;
   scenario_with_all_nodes
@@ -6515,6 +6524,7 @@ let register ~protocols =
     ~redundancy_factor:8
     ~page_size:128
     ~attestation_lag:4
+    ~use_mock_srs_for_testing:false
     Tx_kernel_e2e.test_tx_kernel_e2e
     protocols ;
   scenario_with_all_nodes
@@ -6526,6 +6536,7 @@ let register ~protocols =
     ~page_size:256
     ~number_of_shards:64
     ~producer_profiles:[0]
+    ~use_mock_srs_for_testing:false
     Tx_kernel_e2e.test_echo_kernel_e2e
     protocols ;
 
