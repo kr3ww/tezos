@@ -163,6 +163,139 @@ let rec do_connect ~count ~previous_status
       let* () = Layer1_event.cannot_connect ~name ~count e in
       do_connect ~count:(count + 1) ~previous_status l1_ctxt
 
+type foo = {
+  seq : (Block_hash.t * Block_header.t) Seq_s.t;
+      (* A sequence of block headers with their hash. *)
+  stopper : unit -> unit;
+      (* The consumer of the stream can use it to stop the stream. *)
+  level : int32 ref; (* Last level seen. *)
+}
+
+(* Produce a sequence of block headers with monotonic levels. *)
+let consume_stream ?(level = ref 0l) cctxt chain =
+  let open Lwt_result_syntax in
+  let* heads, stopper =
+    Tezos_shell_services.Monitor_services.heads cctxt chain
+  in
+  let seq =
+    let next () =
+      try
+        (* Ensure levels are montonic, this is probably an existing
+           invariant of the RPC. *)
+        let rec loop () =
+          let*! hash, head = Lwt_stream.next heads in
+          if !level > head.Block_header.shell.level then loop ()
+          else Lwt.return (hash, head)
+        in
+        let*! hash, head = loop () in
+        level := max head.Block_header.shell.level !level ;
+        Lwt.return_some (hash, head)
+      with Lwt_stream.Empty -> Lwt.return_none
+    in
+    Seq_s.of_dispenser next
+  in
+  return {seq; stopper; level}
+
+let rec with_reconnection ?level f =
+  let open Lwt_syntax in
+  let* res = f ?level () in
+  match res with
+  | Ok {seq; stopper; level} ->
+      let stopper_ref = ref stopper in
+      let seq' () =
+        let* {seq; stopper; level = _} = with_reconnection ~level f in
+        stopper_ref := stopper ;
+        seq ()
+      in
+      (* Produce a new sequence from the old one and the new one after a disconnection. *)
+      let seq = Seq_s.append seq seq' in
+      Lwt.return {seq; stopper = !stopper_ref; level}
+  | Error _ ->
+      let* _timeout = Lwt_unix.sleep 5. in
+      (* TODO: Compute an exponential backoff instead of 5 seconds. *)
+      with_reconnection ?level f
+
+(* Return a sequence of block headers from (hash,head) included to a
+   (hash,head) such that level(head) = upto. *)
+let rec unfold_predecessor get_predecessor upto (hash, head) () =
+  let open Lwt_syntax in
+  if head.Block_header.shell.level <= upto then Seq_s.empty ()
+  else
+    let* phash, phead = get_predecessor (hash, head) in
+    Seq_s.append
+      (unfold_predecessor get_predecessor upto (phash, phead))
+      (Seq_s.return (hash, head))
+      ()
+
+let tail seq () =
+  let open Lwt_syntax in
+  let* res = Seq_s.uncons seq in
+  match res with None -> Seq_s.empty () | Some (_, seq) -> seq ()
+
+(* Given a sequence, compute a monothonic sequence without holes. *)
+let fill_missing_heads get_predecessor seq =
+  let predecessors level (hash, head) =
+    unfold_predecessor get_predecessor level (hash, head)
+  in
+  Seq_s.zip seq (tail seq)
+  |> Seq_s.map (fun ((_phash, phead), (hash, head)) ->
+         predecessors phead.Block_header.shell.level (hash, head))
+  |> Seq_s.concat
+
+(* Compute a new sequence with only finalized blocks. To do so, we
+   implement a double lookup to get only finalized heads. *)
+let finalized seq =
+  let open Lwt_syntax in
+  let seq =
+    (* Order blocks by level *)
+    seq
+    |> Seq_s.group (fun (_, head) (_, head') ->
+           head.Block_header.shell.level = head'.Block_header.shell.level)
+  in
+  let seq = Seq_s.zip seq (Seq_s.zip (tail seq) (tail (tail seq))) in
+  seq
+  |> Seq_s.S.map (fun (x, (y, z)) ->
+         let* predecessor_hash =
+           let* _, head =
+             let+ res = Seq_s.find (fun _ -> true) z in
+             Stdlib.Option.get res
+           in
+           Lwt.return head.Block_header.shell.predecessor
+         in
+         (* First lookup of a predecessor from a head. *)
+         let* _hash, predecessor =
+           let+ predecessor =
+             Seq_s.find
+               (fun (hash, _) -> Block_hash.equal hash predecessor_hash)
+               y
+           in
+           Stdlib.Option.get predecessor
+         in
+         (* Second lookup of a predecessor from the head predecessor. This block must be finalized.  *)
+         let* predecessor =
+           let+ predecessor =
+             Seq_s.find
+               (fun (hash, _) ->
+                 Block_hash.equal
+                   hash
+                   predecessor.Block_header.shell.predecessor)
+               x
+           in
+           Stdlib.Option.get predecessor
+         in
+         Lwt.return predecessor)
+
+(* Compute an ordered and monothonic,infinite sequence of block headers which are
+   finalized and linked by the predecessor relation. *)
+let with_finalized_heads get_predecessor cctxt chain =
+  let open Lwt_syntax in
+  (* Initialisation could be better to ensure the first block is at some level. *)
+  let* {seq; stopper; level} =
+    with_reconnection (fun ?level () -> consume_stream ?level cctxt chain)
+  in
+  let seq = seq |> fill_missing_heads get_predecessor |> finalized in
+  Lwt.return {seq; stopper; level}
+
 let do_connect ?(count = 0) l1_ctxt =
   let open Lwt_syntax in
   let previous_status = l1_ctxt.status in
