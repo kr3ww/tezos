@@ -35,7 +35,15 @@ module M = struct
     f x rng_state
    [@@inline]
 
+  let ( let+ ) : 'a sampler -> ('a -> 'b) -> 'b sampler =
+   fun sampler f rng_state ->
+    let x = sampler rng_state in
+    f x
+   [@@inline]
+
   let bind = ( let* )
+
+  let map = ( let+ )
 
   let return x _ = x
 end

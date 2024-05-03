@@ -242,6 +242,9 @@ type instruction_name =
   | N_IOpen_chest
   (* Event *)
   | N_IEmit
+  (* Dynamic types *)
+  | N_IPack_dyn
+  | N_IUnpack_dyn
 
 type continuation_name =
   | N_KNil
@@ -445,6 +448,8 @@ let string_of_instruction_name : instruction_name -> string =
   | N_ILog -> "N_ILog"
   | N_IOpen_chest -> "N_IOpen_chest"
   | N_IEmit -> "N_IEmit"
+  | N_IPack_dyn -> "N_IPack_dyn"
+  | N_IUnpack_dyn -> "N_IUnpack_dyn"
 
 let string_of_continuation_name : continuation_name -> string =
  fun c ->
@@ -684,6 +689,8 @@ let all_instructions =
     N_IXor_bytes;
     N_INot_bytes;
     N_IUnit;
+    N_IPack_dyn;
+    N_IUnpack_dyn;
   ]
 
 (* Changing the ordering breaks the workload file compatibility *)
@@ -1190,6 +1197,10 @@ module Instructions = struct
   let open_chest log_time size =
     ir_sized_step N_IOpen_chest (binary "log_time" log_time "size" size)
 
+  let pack_dyn = ir_sized_step N_IPack_dyn nullary
+
+  let unpack_dyn = ir_sized_step N_IUnpack_dyn nullary
+
   (** cost model for the EMIT instruction *)
   let emit = ir_sized_step N_IEmit nullary
 end
@@ -1229,6 +1240,10 @@ module Control = struct
     cont_sized_step N_KMap_exit_body (binary "key" key_size "map" map_size)
 
   let log = cont_sized_step N_KLog nullary
+
+  let pack_dyn = ir_sized_step N_IPack_dyn nullary
+
+  let unpack_dyn = ir_sized_step N_IUnpack_dyn nullary
 end
 
 (* ------------------------------------------------------------------------- *)
@@ -1568,6 +1583,8 @@ let extract_ir_sized_step :
   | IXor_bytes (_, _), (x, (y, _)) ->
       Instructions.xor_bytes (Size.bytes x) (Size.bytes y)
   | INot_bytes (_, _), (x, _) -> Instructions.not_bytes (Size.bytes x)
+  | IPack_dyn _, _ -> Instructions.pack_dyn
+  | IUnpack_dyn _, _ -> Instructions.unpack_dyn
 
 let extract_control_trace (type bef_top bef aft_top aft)
     (cont : (bef_top, bef, aft_top, aft) Script_typed_ir.continuation) =

@@ -83,7 +83,8 @@ type type_name =
   | `TBls12_381_g1
   | `TBls12_381_g2
   | `TBls12_381_fr
-  | `TTicket ]
+  | `TTicket
+  | `TDyn ]
 
 type atomic_type_name =
   [ `TUnit
@@ -104,7 +105,8 @@ type atomic_type_name =
   | `TChain_id
   | `TBls12_381_g1
   | `TBls12_381_g2
-  | `TBls12_381_fr ]
+  | `TBls12_381_fr
+  | `TDyn ]
 
 type non_atomic_type_name =
   [ `TPair
@@ -145,6 +147,7 @@ let all_atomic_type_names : atomic_type_name array =
     `TBls12_381_g1;
     `TBls12_381_g2;
     `TBls12_381_fr;
+    `TDyn;
   |]
 
 let all_non_atomic_type_names : non_atomic_type_name array =
@@ -319,6 +322,7 @@ end)
       | `TBls12_381_g1 -> Ex_ty bls12_381_g1_t
       | `TBls12_381_g2 -> Ex_ty bls12_381_g2_t
       | `TBls12_381_fr -> Ex_ty bls12_381_fr_t
+      | `TDyn -> Ex_ty dyn_t
 
     let comparable_type_of_comparable_atomic_type_name
         (cmp_tn : 'a comparable_and_atomic) :
@@ -659,6 +663,11 @@ end)
         | Chest_key_t ->
             fail_sampling "Michelson_samplers: chest key not handled yet"
         | Chest_t -> fail_sampling "Michelson_samplers: chest not handled yet"
+        | Dyn_t ->
+            M.(
+              let* (Ex_ty ty) = Random_type.m_type ~size:20 () in
+              let+ x = value ty in
+              Dyn (ty, x))
 
     and generate_lambda :
         type arg argc ret retc.
