@@ -119,7 +119,6 @@ trigger:
 phony_build:
   image: alpine:3.18
   # This job only runs if the user triggers the full pipeline
-  needs: [trigger]
   script:
     - echo "build the thing"
 
