@@ -1,0 +1,25 @@
+parameter unit;
+storage unit;
+code 
+  { PUSH nat 42 # good: nat -> nat, preserves value
+  ; PACK_DYN
+  ; UNPACK_DYN nat
+  ; ASSERT_SOME
+  ; PUSH nat 42
+  ; ASSERT_CMPEQ
+  ; PUSH nat 1337 # bad: nat -/> int
+  ; PACK_DYN
+  ; UNPACK_DYN int
+  ; ASSERT_NONE
+  ; PUSH int 3145 # bad: int -/> nat
+  ; PACK_DYN
+  ; UNPACK_DYN nat
+  ; ASSERT_NONE
+  ; PUSH nat 42
+  ; PACK_DYN
+  ; DUP # good: dyns are dupable
+  ; DROP 2
+  ; CAR
+  ; NIL operation
+  ; PAIR
+  }
