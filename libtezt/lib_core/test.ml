@@ -57,21 +57,6 @@ let sigint =
              Lwt.wakeup_later resolver ())) ;
       promise
 
-let sigterm =
-  let received_sigterm = ref false in
-  fun () ->
-    if !received_sigterm then unit
-    else
-      let promise, resolver = Lwt.task () in
-      Sys.(set_signal sigterm)
-        (Signal_handle
-           (fun _ ->
-             (* If the user presses Ctrl+C again, let the program die immediately. *)
-             received_sigterm := true ;
-             Sys.(set_signal sigterm) Signal_default ;
-             Lwt.wakeup_later resolver ())) ;
-      promise
-
 exception Failed of string
 
 let () =
@@ -206,7 +191,7 @@ let current_test_seed () =
 
 let really_run ~sleep ~clean_up ~temp_start ~temp_stop ~temp_clean_up test =
   current_test := Some test ;
-  Log.warn "Starting test: %s" test.title ;
+  Log.info "Starting test: %s" test.title ;
   let seed =
     match test.seed with
     | Fixed seed ->
@@ -286,12 +271,6 @@ let really_run ~sleep ~clean_up ~temp_start ~temp_stop ~temp_clean_up test =
       set_test_result Aborted ;
       unit
     in
-    let handle_sigterm () =
-      let* () = sigterm () in
-      Log.error "Received SIGTERM." ;
-      set_test_result Aborted ;
-      unit
-    in
     let global_timeout =
       match Cli.Options.global_timeout with
       | None -> []
@@ -320,8 +299,7 @@ let really_run ~sleep ~clean_up ~temp_start ~temp_stop ~temp_clean_up test =
     Lwt.catch
       (fun () ->
         Lwt.pick
-          (run_test () :: handle_sigint () :: handle_sigterm () :: fail_promise
-           :: global_timeout
+          ((run_test () :: handle_sigint () :: fail_promise :: global_timeout)
           @ test_timeout))
       handle_exception
   in
