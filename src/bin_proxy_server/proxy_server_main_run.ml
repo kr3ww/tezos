@@ -68,8 +68,10 @@ let launch_rpc_server dir {address; port; tls_cert_and_key; forwarding_endpoint}
       dir
       ~media_types:Tezos_rpc_http.Media_type.all_media_types
   in
+  let forwarding_server = Tezos_rpc_http_server.RPC_middleware.init_server () in
   let middleware =
     Tezos_rpc_http_server.RPC_middleware.proxy_server_query_forwarder
+      forwarding_server
       forwarding_endpoint
   in
   let callback =
