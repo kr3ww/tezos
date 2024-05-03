@@ -113,9 +113,15 @@ let launch_rpc_server dynamic_store (params : Parameters.t) (addr, port) =
       ~media_types:(Media_type.Command_line.of_command_line media_types)
       dir
   in
+  let forwarding_server = RPC_middleware.init_server () in
   let callback =
-    Forward_handler.callback ~acl server params.rpc_comm_socket_path
+    Forward_handler.callback
+      ~acl
+      server
+      forwarding_server
+      params.rpc_comm_socket_path
   in
+  let conn_closed = RPC_middleware.forwarding_conn_closed forwarding_server in
   Lwt.catch
     (fun () ->
       let*! () =
@@ -123,6 +129,7 @@ let launch_rpc_server dynamic_store (params : Parameters.t) (addr, port) =
           ~host
           server
           ~callback
+          ~conn_closed
           ~max_active_connections:params.config.rpc.max_active_rpc_connections
           mode
       in

@@ -28,7 +28,11 @@
     resolved locally. The forwarding happens only if the [acl] rules are
     satisfied. *)
 val callback :
-  acl:RPC_server.Acl.t -> RPC_server.server -> string -> RPC_server.callback
+  acl:RPC_server.Acl.t ->
+  RPC_server.server ->
+  RPC_middleware.forwarding_server ->
+  string ->
+  RPC_server.callback
 
 val socket_forwarding_uri : string
 

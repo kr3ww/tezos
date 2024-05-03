@@ -35,7 +35,8 @@ let build_socket_redirection_ctx socket_path =
   in
   Cohttp_lwt_unix.Client.custom_ctx ~resolver ()
 
-let callback ~acl server socket_path =
+let callback ~acl server forwarding_server socket_path =
+  let _ = forwarding_server in
   let callback (conn : Cohttp_lwt_unix.Server.conn) req body =
     Tezos_rpc_http_server.RPC_server.resto_callback server conn req body
   in
@@ -51,5 +52,6 @@ let callback ~acl server socket_path =
     ~acl
     ~ctx
     ~forwarder_events:{on_forwarding; on_locally_handled}
+    forwarding_server
     forwarding_endpoint
     callback
