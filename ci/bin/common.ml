@@ -72,36 +72,44 @@ let alpine_version =
          sourcing [scripts/version.sh] before running."
   | Some v -> v
 
-(* Register images.
+(** Register images.
 
-   For documentation on the [runtime_X_dependencies] and the
-   [rust_toolchain] images, refer to
-   {{:https://gitlab.com/tezos/opam-repository/}
-   tezos/opam-repository}. *)
+    For documentation on the [runtime_X_dependencies] and the
+    [rust_toolchain] images, refer to
+    {{:https://gitlab.com/tezos/opam-repository/}
+    tezos/opam-repository}. *)
 module Images = struct
-  let runtime_e2etest_dependencies =
-    Image.register
-      ~name:"runtime_e2etest_dependencies"
-      ~image_path:
-        "${build_deps_image_name}:runtime-e2etest-dependencies--${build_deps_image_version}"
+  (* Run-time image family *)
 
-  let runtime_build_test_dependencies =
+  (** OCaml + opam package cache + Cargo *)
+  let runtime_prebuild_dependencies =
     Image.register
-      ~name:"runtime_build_test_dependencies"
+      ~name:"runtime_prebuild_dependencies"
       ~image_path:
-        "${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}"
+        "${build_deps_image_name}:runtime-prebuild-dependencies--${build_deps_image_version}"
 
+  (** OCaml + Cargo + opam packages *)
   let runtime_build_dependencies =
     Image.register
       ~name:"runtime_build_dependencies"
       ~image_path:
         "${build_deps_image_name}:runtime-build-dependencies--${build_deps_image_version}"
 
-  let runtime_prebuild_dependencies =
+  (** Python + NVM + ShellCheck *)
+  let runtime_build_test_dependencies =
     Image.register
-      ~name:"runtime_prebuild_dependencies"
+      ~name:"runtime_build_test_dependencies"
       ~image_path:
-        "${build_deps_image_name}:runtime-prebuild-dependencies--${build_deps_image_version}"
+        "${build_deps_image_name}:runtime-build-test-dependencies--${build_deps_image_version}"
+
+  (** `eth-cli` *)
+  let runtime_e2etest_dependencies =
+    Image.register
+      ~name:"runtime_e2etest_dependencies"
+      ~image_path:
+        "${build_deps_image_name}:runtime-e2etest-dependencies--${build_deps_image_version}"
+
+  (* Other home-grown images *)
 
   let client_libs_dependencies =
     Image.register
@@ -117,6 +125,8 @@ module Images = struct
     Image.register
       ~name:"rust_toolchain"
       ~image_path:"${rust_toolchain_image_name}:${rust_toolchain_image_tag}"
+
+  (* External images *)
 
   let nix = Image.register ~name:"nix" ~image_path:"nixos/nix"
 
