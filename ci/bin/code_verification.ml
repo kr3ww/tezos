@@ -444,12 +444,13 @@ let jobs pipeline_type =
       ~schedule_extended_test:(fun () -> Staged [])
   in
   let sanity =
+    let stage = Stages.sanity in
     let job_sanity_ci : tezos_job =
       job
         ~__POS__
         ~name:"sanity_ci"
         ~image:Images.runtime_build_dependencies
-        ~stage:Stages.sanity
+        ~stage
         ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
         [
           "make -C manifest check";
@@ -460,6 +461,14 @@ let jobs pipeline_type =
           (* Check that .gitlab-ci.yml is up to date. *)
           "make -C ci check";
         ]
+    in
+    let job_arvids_job : tezos_job =
+      job
+        ~__POS__
+        ~image:Images.alpine
+        ~stage
+        ~name:"Arvids job"
+        ["echo 'My new job!'"]
     in
     let job_nix : tezos_job =
       job
@@ -507,7 +516,7 @@ let jobs pipeline_type =
           ]
       | _ -> []
     in
-    [job_sanity_ci; job_docker_hadolint] @ mr_only_jobs
+    [job_sanity_ci; job_arvids_job; job_docker_hadolint] @ mr_only_jobs
   in
   let job_docker_rust_toolchain =
     job_docker_rust_toolchain

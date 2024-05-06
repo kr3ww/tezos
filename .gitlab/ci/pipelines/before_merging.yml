@@ -34,6 +34,15 @@ sanity_ci:
   - ./scripts/ci/check_alpine_version.sh
   - make -C ci check
 
+Arvids job:
+  image: alpine:3.18
+  stage: sanity
+  tags:
+  - gcp
+  dependencies: []
+  script:
+  - echo 'My new job!'
+
 docker:hadolint-before_merging:
   image: hadolint/hadolint:2.9.3-debian
   stage: sanity
