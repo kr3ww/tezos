@@ -101,48 +101,64 @@ let () =
       && (not has_any_octez_release_tag)
       && not (has_tag_match etherlink_release_tag_re))
   in
+  (* Runs on merge requests before merging *)
   register
     "before_merging"
     If.(on_tezos_namespace && merge_request)
     ~jobs:(Code_verification.jobs Before_merging) ;
+  (* Runs on [latest-release] branches *)
   register
     "octez_latest_release"
     ~jobs:(Octez_latest_release.jobs ())
     If.(on_tezos_namespace && push && on_branch "latest-release") ;
+  (* Test pipeline for [latest-release] branches *)
   register
     "octez_latest_release_test"
     If.(not_on_tezos_namespace && push && on_branch "latest-release-test")
     ~jobs:(Octez_latest_release.jobs ~test:true ()) ;
+  (* Runs on the [master] branch for each merge *)
   register
     "master_branch"
     If.(on_tezos_namespace && push && on_branch "master")
     ~jobs:Master_branch.jobs ;
+  (* Runs on release tags *)
   register
     "octez_release_tag"
     If.(on_tezos_namespace && push && has_tag_match octez_release_tag_re)
     ~jobs:(Release_tag.octez_jobs Release_tag) ;
+  (* Runs on beta release tags *)
   register
     "octez_beta_release_tag"
     If.(on_tezos_namespace && push && has_tag_match octez_beta_release_tag_re)
     ~jobs:(Release_tag.octez_jobs Beta_release_tag) ;
+  (* Test pipeline for release tag pipelines *)
   register
     "octez_release_tag_test"
     If.(not_on_tezos_namespace && push && has_any_octez_release_tag)
     ~jobs:(Release_tag.octez_jobs ~test:true Release_tag) ;
-  (* To test this type of release, push a tag to a fork of [tezos/tezos]
+  (* Runs on etherlink release tags.
+
+     To test this type of release, push a tag to a fork of [tezos/tezos]
      e.g. [nomadic-labs/tezos] project. *)
   register
     "etherlink_release_tag"
     If.(push && has_tag_match etherlink_release_tag_re)
     ~jobs:(Release_tag.etherlink_jobs ()) ;
+  (* Runs on non-release tags *)
   register
     "non_release_tag"
     If.(on_tezos_namespace && push && has_non_release_tag)
     ~jobs:(Release_tag.octez_jobs Non_release_tag) ;
+  (* Test pipeline for non-release tag pipelines *)
   register
     "non_release_tag_test"
     If.(not_on_tezos_namespace && push && has_non_release_tag)
     ~jobs:(Release_tag.octez_jobs ~test:true Non_release_tag) ;
+  (* Scheduled extended test pipelines.
+
+     This pipeline is a variant of the [before_merging] pipeline. Jobs
+     that are conditional in [before_merging] pipelines run
+     unconditionally in the scheduled pipeline. *)
   register
     "schedule_extended_test"
     schedule_extended_tests
