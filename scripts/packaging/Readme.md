@@ -10,7 +10,7 @@ call these packages ``post-v19.1`` packages, and the packages currently release 
 
 ### Source packages vs Binaries packages
 
-post-19.1 packages are binary packages, meaning that the build process is not
+The post-19.1 packages are binary packages, meaning that the build process is not
 handled by `dpkg-buildpackage`, but the Octez binaries are instead given to the
 Debian packaging tools. The binaries are built for each triple
 distribution/release/architecture by calling `make` on the root of the Octez
