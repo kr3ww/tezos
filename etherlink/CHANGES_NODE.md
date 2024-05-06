@@ -28,6 +28,8 @@
   (rollup node version must support it). The field allows to reduce
   the cost of operating a rollup batcher node. (!13189)
 - Support enabling or disabling the `eth_sendRawTransaction` method. (!13162 !13288)
+- Add a new experimental mode to run a JSON RPC API endpoint reusing the
+  data-dir of a sequencer or observer EVM node. (!13208)
 
 ### Bug fixes
 
