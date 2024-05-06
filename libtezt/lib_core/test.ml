@@ -1196,55 +1196,55 @@ let run_with_scheduler scheduler =
   skip_test () ;
   (* Check if the list of selected test is empty. *)
   (if String_map.is_empty !registered then
-     let warn () =
-       Printf.eprintf
-         "No test found for filters: %s\n%!"
-         (String.concat
-            " "
-            (List.map
-               (fun x -> "--file " ^ Log.quote_shell x)
-               Cli.Selecting_tests.files_to_run
-            @ List.map
-                (fun x -> "--not-file " ^ Log.quote_shell x)
-                Cli.Selecting_tests.files_not_to_run
-            @ List.map
-                (fun x -> "--title " ^ Log.quote_shell x)
-                Cli.Selecting_tests.tests_to_run
-            @ List.map
-                (fun x -> "--not-title " ^ Log.quote_shell x)
-                Cli.Selecting_tests.tests_not_to_run
-            @ List.map
-                (fun r -> "--match " ^ Log.quote_shell (show_rex r))
-                Cli.Selecting_tests.patterns_to_run
-            @ List.map
-                (fun r -> "--not-match " ^ Log.quote_shell (show_rex r))
-                Cli.Selecting_tests.patterns_not_to_run
-            @ (match Cli.Selecting_tests.job with
-              | Some (index, count) -> [sf "--job %d/%d" index count]
-              | None -> [])
-            @ (if Cli.Selecting_tests.skip > 0 then
-                 ["--skip " ^ string_of_int Cli.Selecting_tests.skip]
-               else [])
-            @
-            match cli_tsl_expression with
-            | True -> []
-            | _ -> [TSL.show cli_tsl_expression])) ;
-       if
-         match Cli.Commands.command with
-         | List | List_tsv -> false
-         | Run | Suggest_jobs | Version -> true
-       then
-         prerr_endline
-           "You can use --list to get the list of tests and their tags."
-     in
-     match Cli.Selecting_tests.on_empty_test_list with
-     | Ignore -> exit 0
-     | Warn ->
-         warn () ;
-         exit 0
-     | Fail ->
-         warn () ;
-         exit 3) ;
+   let warn () =
+     Printf.eprintf
+       "No test found for filters: %s\n%!"
+       (String.concat
+          " "
+          (List.map
+             (fun x -> "--file " ^ Log.quote_shell x)
+             Cli.Selecting_tests.files_to_run
+          @ List.map
+              (fun x -> "--not-file " ^ Log.quote_shell x)
+              Cli.Selecting_tests.files_not_to_run
+          @ List.map
+              (fun x -> "--title " ^ Log.quote_shell x)
+              Cli.Selecting_tests.tests_to_run
+          @ List.map
+              (fun x -> "--not-title " ^ Log.quote_shell x)
+              Cli.Selecting_tests.tests_not_to_run
+          @ List.map
+              (fun r -> "--match " ^ Log.quote_shell (show_rex r))
+              Cli.Selecting_tests.patterns_to_run
+          @ List.map
+              (fun r -> "--not-match " ^ Log.quote_shell (show_rex r))
+              Cli.Selecting_tests.patterns_not_to_run
+          @ (match Cli.Selecting_tests.job with
+            | Some (index, count) -> [sf "--job %d/%d" index count]
+            | None -> [])
+          @ (if Cli.Selecting_tests.skip > 0 then
+             ["--skip " ^ string_of_int Cli.Selecting_tests.skip]
+            else [])
+          @
+          match cli_tsl_expression with
+          | True -> []
+          | _ -> [TSL.show cli_tsl_expression])) ;
+     if
+       match Cli.Commands.command with
+       | List | List_tsv -> false
+       | Run | Suggest_jobs | Version -> true
+     then
+       prerr_endline
+         "You can use --list to get the list of tests and their tags."
+   in
+   match Cli.Selecting_tests.on_empty_test_list with
+   | Ignore -> exit 0
+   | Warn ->
+       warn () ;
+       exit 0
+   | Fail ->
+       warn () ;
+       exit 3) ;
   let resume_file =
     if Cli.Options.resume then (
       let resume_file =
