@@ -55,7 +55,11 @@ let wait dal_node =
       Test.fail
         "DAL node %s is not running, cannot wait for it to terminate"
         (name dal_node)
-  | Running {process; _} -> Process.wait process
+  | Running {process; _} ->
+      let () = Log.report "Waiting for dal node" in
+      let* r = Process.wait process in
+      let () = Log.report "Waiting for dal node: ok" in
+      return r
 
 let is_running_not_ready dal_node =
   match dal_node.status with

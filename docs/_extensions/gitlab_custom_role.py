@@ -63,7 +63,7 @@ def expand_gitlab_shortlink(
     ]
 
     expansions = []
-    for (regexp, expander) in short_link_formats:
+    for regexp, expander in short_link_formats:
         if match := re.match(regexp, text):
             expansion = expander(match)
             expansions.append(GL_URL + expansion)

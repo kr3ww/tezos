@@ -82,7 +82,10 @@ let bake_for ?(delegates = `All) ?count ?dal_node_endpoint client =
         []
     | `For keys -> keys
   in
-  Client.bake_for_and_wait client ~keys ?count ?dal_node_endpoint
+  let () = Log.report "bake_for: wait" in
+  let* r = Client.bake_for_and_wait client ~keys ?count ?dal_node_endpoint in
+  let () = Log.report "bake_for: wait: ok" in
+  return r
 
 (* Bake until a block at some given [level] has been finalized and
    processed by the given [dal_nodes]. The head level after this is
@@ -194,7 +197,9 @@ let setup_node ?(custom_constants = None) ?(additional_bootstrap_accounts = 0)
       (Node.Config_file.set_sandbox_network_with_dal_config config)
   in
   let* () = Node.run node ~event_sections_levels node_arguments in
+  let () = Log.report "Node.wait_for_ready: start" in
   let* () = Node.wait_for_ready node in
+  let () = Log.report "Node.wait_for_ready: ok" in
   let* client = Client.init ~endpoint:(Node node) () in
   let* additional_account_keys =
     if additional_bootstrap_accounts > 0 then
@@ -971,7 +976,13 @@ let test_slots_attestation_operation_behavior _protocol parameters _cryptobox
        [h4] becomes applied.
      - No slot is confirmed as no slot header is published.
   *)
+  let () =
+    Log.report "test_slots_attestation_operation_behavior: wait for level 5"
+  in
   let* now = Node.wait_for_level node 5 in
+  let () =
+    Log.report "test_slots_attestation_operation_behavior: wait for level 5: ok"
+  in
   let* (`OpHash h1) = attest ~level:2 () in
   let outdated = [h1] in
   Log.info "expected mempool: outdated: h1 = %s" h1 ;
@@ -1283,7 +1294,9 @@ let publish_store_and_wait_slot ?counter ?force ?(fee = 1_200) node client
     slot_producer_dal_node source ~index ~wait_slot
     ~number_of_extra_blocks_to_bake content =
   let* commitment, proof = Helpers.store_slot slot_producer_dal_node content in
+  let () = Log.report "publish_store_and_wait_slot: wait slot" in
   let p = wait_slot commitment in
+  let () = Log.report "publish_store_and_wait_slot: wait slot: ok" in
   let* (`OpHash ophash) =
     publish_commitment
       ?counter
@@ -1317,7 +1330,9 @@ let publish_store_and_wait_slot ?counter ?force ?(fee = 1_200) node client
   (* Bake some more blocks to finalize the block containing the publication. *)
   let* () = bake_for ~count:number_of_extra_blocks_to_bake client in
   (* Wait for the shards to be received *)
+  let () = Log.report "wait for the shards" in
   let* res = p in
+  let () = Log.report "wait for the shards: ok" in
   return (level, commitment, res)
 
 let publish_store_and_attest_slot ?counter ?force ?fee client node dal_node
