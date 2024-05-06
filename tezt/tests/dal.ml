@@ -6285,7 +6285,6 @@ module Refutations = struct
 end
 
 let register ~protocols =
-
   (* Tests with Layer1 node only *)
   scenario_with_layer1_node
     ~additional_bootstrap_accounts:1
@@ -6498,6 +6497,7 @@ let register ~protocols =
     "rollup_node_downloads_slots"
     rollup_node_stores_dal_slots
     protocols ;
+  (* Comment *)
   scenario_with_all_nodes
     ~producer_profiles:[0]
     "rollup_node_applies_dal_pages"

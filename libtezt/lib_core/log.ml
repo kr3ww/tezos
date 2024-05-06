@@ -265,11 +265,11 @@ let log_line_to ~use_colors
           if use_colors then Option.iter output prefix_color ;
           output (f prefix) ;
           (if use_colors then
-             match prefix_color with
-             | None -> ()
-             | Some _ ->
-                 output Color.reset ;
-                 Option.iter output color) ;
+           match prefix_color with
+           | None -> ()
+           | Some _ ->
+               output Color.reset ;
+               Option.iter output color) ;
           output "] ")
         prefix) ;
   Option.iter output progress ;
@@ -313,8 +313,8 @@ let log_string ~(level : Cli.Logs.level) ?color ?prefix ?prefix_color
         | Info, (Error | Warn | Report | Info)
         | Debug, (Error | Warn | Report | Info | Debug) ->
             (if level = Error then
-               Log_buffer.iter @@ fun line ->
-               log_line_to ~use_colors:Cli.Logs.color line channel) ;
+             Log_buffer.iter @@ fun line ->
+             log_line_to ~use_colors:Cli.Logs.color line channel) ;
             Log_buffer.reset () ;
             log_line_to ~use_colors:Cli.Logs.color line channel ;
             flush channel
