@@ -17,7 +17,7 @@ distribution/release/architecture by calling `make` on the root of the Octez
 project and then copied in the `scripts/packaging/binaries` directory to be
 used by the Debian packaging tools.
 
-## Build post-19.1 packages in the CI
+## Build the post-19.1 packages in the CI
 
 The CI runs two scripts to build the dependencies images and the packages
 themselves.
