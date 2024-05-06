@@ -4,7 +4,7 @@
 The `octez` directory contains the Debian package specification for Octez.
 These Debian packages are built using Debian tools and are going to replace the
 existing Debian packages built by the scripts `scripts/dpkg/make_dpkg.sh`. We
-call these packages ``post-v19.1`` packages, and the packages currently release ``pre-19.1``.
+call the packages in this directory the ``post-v19.1`` packages, and the packages currently released the ``pre-19.1`` packages.
 
 ## Build
 
