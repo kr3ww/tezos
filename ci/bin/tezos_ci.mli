@@ -230,7 +230,12 @@ val enc_git_strategy : git_strategy -> string
 
     - Throws a run-time error if both [rules] and [when_] are passed. A
      [when_] field can always be represented by [rules] instead, so use
-     the latter for more complex conditions. *)
+     the latter for more complex conditions.
+
+    For more information on the arguments of this function, refer to
+    the corresponding keywords in the
+    {{:https://docs.gitlab.com/ee/ci/yaml/}GitLab CI/CD YAML syntax
+    reference}. *)
 val job :
   ?arch:arch ->
   ?after_script:string list ->
