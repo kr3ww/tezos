@@ -6285,6 +6285,7 @@ module Refutations = struct
 end
 
 let register ~protocols =
+
   (* Tests with Layer1 node only *)
   scenario_with_layer1_node
     ~additional_bootstrap_accounts:1
