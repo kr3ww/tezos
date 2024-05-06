@@ -321,26 +321,18 @@ module Legacy = struct
   end = struct
     type t = string list
 
-    (* FIXME: https://gitlab.com/tezos/tezos/-/issues/4457
-       Avoid the wasteful [List.append]s. *)
-    let ( / ) path suffix = path @ [suffix]
-
     let to_string ?prefix p =
       let s = String.concat "/" p in
       Option.fold ~none:s ~some:(fun pr -> pr ^ s) prefix
 
     module Level = struct
-      let root = ["levels"]
-
-      let slots_indices slot_level = root / Int32.to_string slot_level
-
-      let headers index =
-        let open Types.Slot_id in
-        slots_indices index.slot_level / Int.to_string index.slot_index
-
-      let status index =
-        let prefix = headers index in
-        prefix / "status"
+      let status (slot_id : Types.slot_id) =
+        [
+          "levels";
+          Int32.to_string slot_id.slot_level;
+          Int.to_string slot_id.slot_index;
+          "status";
+        ]
     end
   end
 
