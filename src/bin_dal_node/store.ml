@@ -304,9 +304,7 @@ let decode_header_status v =
 *)
 module Legacy = struct
   module Path : sig
-    type t = string list
-
-    val to_string : ?prefix:string -> t -> string
+    val to_string : ?prefix:string -> Irmin.Path.t -> string
 
     module Level : sig
       (**
@@ -319,8 +317,6 @@ module Legacy = struct
       val status : Types.slot_id -> Irmin.Path.t
     end
   end = struct
-    type t = string list
-
     let to_string ?prefix p =
       let s = String.concat "/" p in
       Option.fold ~none:s ~some:(fun pr -> pr ^ s) prefix
