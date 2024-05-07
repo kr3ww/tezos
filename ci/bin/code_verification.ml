@@ -1466,7 +1466,7 @@ let jobs pipeline_type =
             (* Exclude all tests with tags in [tezt_tags_always_disable] or
                [tezt_tags_exclusive_tags]. *)
           ~tezt_tests:(tezt_tests [Not (Has_tag "flaky")])
-          ~tezt_parallel:3
+          ~tezt_parallel:1
           ~parallel:(Vector 60)
           ~rules
           ~dependencies
