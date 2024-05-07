@@ -200,6 +200,12 @@ val unparse_code :
   Script.node ->
   (Script.expr * context) tzresult Lwt.t
 
+val unparse_lambda :
+  context ->
+  Script_ir_unparser.unparsing_mode ->
+  ('arg, 'ret) lambda ->
+  (Script.node * context) tzresult Lwt.t
+
 (** For benchmarking purpose, we also export versions of the unparsing
     functions which don't call location stripping. These functions are
     not carbonated and should not be called directly from the protocol. *)

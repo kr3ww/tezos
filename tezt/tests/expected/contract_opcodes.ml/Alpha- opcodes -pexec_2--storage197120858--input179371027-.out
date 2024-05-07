@@ -20,58 +20,56 @@ trace
     [ 4
       { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL }
       { 0 ; 1 ; 2 ; 3 } ]
-  - location: 24 (just consumed gas: 0.401)
-    [ { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } }
+  - location: 24 (just consumed gas: 0.140)
+    [ (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })
       { 0 ; 1 ; 2 ; 3 } ]
   - location: 25 (just consumed gas: 0.010)
     [ 3
-      { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } }
+      (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })
       { 0 ; 1 ; 2 ; 3 } ]
-  - location: 28 (just consumed gas: 0.401)
-    [ { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } }
+  - location: 28 (just consumed gas: 0.140)
+    [ (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL }))
       { 0 ; 1 ; 2 ; 3 } ]
   - location: 29 (just consumed gas: 0.010)
     [ { 0 ; 1 ; 2 ; 3 }
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 30 (just consumed gas: 0.050)
     [ 0
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 32 (just consumed gas: 0.010)
-    [ { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+    [ (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 34 (just consumed gas: 0.010)
-    [ { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } }
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+    [ (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL }))
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 32 (just consumed gas: 0.035)
     [ 0
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } }
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
-  - location: 16 (just consumed gas: 0.020)
-    [ 3
-      0 ]
-  - location: 16 (just consumed gas: 0.010)
-    [ (Pair 3 0) ]
-  - location: 16 (just consumed gas: 0.010)
-    [ 4
-      (Pair 3 0) ]
-  - location: 16 (just consumed gas: 0.010)
-    [ (Pair 4 3 0) ]
-  - location: 17 (just consumed gas: 0.010)
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL }))
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
+  - location: 17 (just consumed gas: 0.044)
     [ 4
       (Pair 3 0) ]
   - location: 18 (just consumed gas: 0.010)
@@ -90,44 +88,41 @@ trace
     [ 0 ]
   - location: 35 (just consumed gas: 0.035)
     [ 0
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 30 (just consumed gas: 0.055)
     [ 1
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 32 (just consumed gas: 0.010)
-    [ { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+    [ (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 34 (just consumed gas: 0.010)
-    [ { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } }
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+    [ (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL }))
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 32 (just consumed gas: 0.035)
     [ 1
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } }
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
-  - location: 16 (just consumed gas: 0.020)
-    [ 3
-      1 ]
-  - location: 16 (just consumed gas: 0.010)
-    [ (Pair 3 1) ]
-  - location: 16 (just consumed gas: 0.010)
-    [ 4
-      (Pair 3 1) ]
-  - location: 16 (just consumed gas: 0.010)
-    [ (Pair 4 3 1) ]
-  - location: 17 (just consumed gas: 0.010)
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL }))
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
+  - location: 17 (just consumed gas: 0.044)
     [ 4
       (Pair 3 1) ]
   - location: 18 (just consumed gas: 0.010)
@@ -146,44 +141,41 @@ trace
     [ 7 ]
   - location: 35 (just consumed gas: 0.035)
     [ 7
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 30 (just consumed gas: 0.055)
     [ 2
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 32 (just consumed gas: 0.010)
-    [ { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+    [ (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 34 (just consumed gas: 0.010)
-    [ { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } }
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+    [ (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL }))
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 32 (just consumed gas: 0.035)
     [ 2
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } }
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
-  - location: 16 (just consumed gas: 0.020)
-    [ 3
-      2 ]
-  - location: 16 (just consumed gas: 0.010)
-    [ (Pair 3 2) ]
-  - location: 16 (just consumed gas: 0.010)
-    [ 4
-      (Pair 3 2) ]
-  - location: 16 (just consumed gas: 0.010)
-    [ (Pair 4 3 2) ]
-  - location: 17 (just consumed gas: 0.010)
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL }))
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
+  - location: 17 (just consumed gas: 0.044)
     [ 4
       (Pair 3 2) ]
   - location: 18 (just consumed gas: 0.010)
@@ -202,44 +194,41 @@ trace
     [ 14 ]
   - location: 35 (just consumed gas: 0.035)
     [ 14
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 30 (just consumed gas: 0.055)
     [ 3
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 32 (just consumed gas: 0.010)
-    [ { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+    [ (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 34 (just consumed gas: 0.010)
-    [ { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } }
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+    [ (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL }))
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 32 (just consumed gas: 0.035)
     [ 3
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } }
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
-  - location: 16 (just consumed gas: 0.020)
-    [ 3
-      3 ]
-  - location: 16 (just consumed gas: 0.010)
-    [ (Pair 3 3) ]
-  - location: 16 (just consumed gas: 0.010)
-    [ 4
-      (Pair 3 3) ]
-  - location: 16 (just consumed gas: 0.010)
-    [ (Pair 4 3 3) ]
-  - location: 17 (just consumed gas: 0.010)
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL }))
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
+  - location: 17 (just consumed gas: 0.044)
     [ 4
       (Pair 3 3) ]
   - location: 18 (just consumed gas: 0.010)
@@ -258,18 +247,21 @@ trace
     [ 21 ]
   - location: 35 (just consumed gas: 0.035)
     [ 21
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 30 (just consumed gas: 0.072)
     [ { 0 ; 7 ; 14 ; 21 }
-      { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+      (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 36 (just consumed gas: 0.010)
-    [ { PUSH int 3 ;
-        PAIR ;
-        { PUSH int 4 ; PAIR ; { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL } } } ]
+    [ (Lambda_apply
+         int
+         3
+         (Lambda_apply int 4 { UNPAIR ; DIP { UNPAIR } ; ADD ; MUL })) ]
   - location: 38 (just consumed gas: 0.010)
     [  ]
   - location: 36 (just consumed gas: 0.035)

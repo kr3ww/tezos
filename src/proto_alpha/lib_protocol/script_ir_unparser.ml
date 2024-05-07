@@ -675,21 +675,8 @@ module Data_unparser (P : MICHELSON_PARSER) = struct
               items
           in
           (Micheline.Seq (loc, items), ctxt)
-      | Lambda_t _, Lam (_, original_code) ->
-          unparse_code_rec
-            ctxt
-            ~stack_depth:(stack_depth + 1)
-            mode
-            original_code
-      | Lambda_t _, LamRec (_, original_code) ->
-          let+ body, ctxt =
-            unparse_code_rec
-              ctxt
-              ~stack_depth:(stack_depth + 1)
-              mode
-              original_code
-          in
-          (Micheline.Prim (loc, D_Lambda_rec, [body], []), ctxt)
+      | Lambda_t _, lam ->
+          unparse_lambda_rec ctxt ~stack_depth:(stack_depth + 1) mode lam
       | Never_t, _ -> .
       | Sapling_transaction_t _, s ->
           let*? ctxt = Gas.consume ctxt (Unparse_costs.sapling_transaction s) in
@@ -744,6 +731,58 @@ module Data_unparser (P : MICHELSON_PARSER) = struct
             (Unparse_costs.chest
                ~plaintext_size:(Script_timelock.get_plaintext_size s))
             Script_timelock.chest_encoding
+
+  (* [unparse_lambda_rec ctxt ~stack_depth mode lam] unparses the lambda
+     [lam] into a micheline representation of [lam].
+
+     Note: despite its confusing name, [unparse_lambda_rec] unparses any
+           lambda, not just recursive ones. The [_rec] is added to fit
+           with the existing naming convention of [Data_unparser].
+  *)
+  and unparse_lambda_rec :
+      type arg ret.
+      context ->
+      stack_depth:int ->
+      unparsing_mode ->
+      (arg, ret) lambda ->
+      (Script.node * context) tzresult Lwt.t =
+   fun ctxt ~stack_depth mode lam ->
+    let open Lwt_result_syntax in
+    let non_terminal_recursion ctxt mode lam =
+      if Compare.Int.(stack_depth > 10_000) then
+        tzfail Script_tc_errors.Unparsing_too_many_recursive_calls
+      else unparse_lambda_rec ctxt ~stack_depth:(stack_depth + 1) mode lam
+    in
+    let loc = Micheline.dummy_location in
+    match lam with
+    | Lam (_, original_code) ->
+        (unparse_code_rec [@ocaml.tailcall])
+          ctxt
+          ~stack_depth
+          mode
+          original_code
+    | LamRec (_, original_code) ->
+        let+ body, ctxt =
+          unparse_code_rec
+            ctxt
+            ~stack_depth:(stack_depth + 1)
+            mode
+            original_code
+        in
+        (Micheline.Prim (loc, D_Lambda_rec, [body], []), ctxt)
+    | Apply (captured_ty, captured, lam) ->
+        let* captured, ctxt =
+          unparse_data_rec
+            ctxt
+            ~stack_depth:(stack_depth + 1)
+            mode
+            captured_ty
+            captured
+        in
+        let*? captured_ty, ctxt = unparse_ty ctxt ~loc captured_ty in
+        let+ lam, ctxt = non_terminal_recursion ctxt mode lam in
+        ( Micheline.Prim (loc, D_Lambda_apply, [captured_ty; captured; lam], []),
+          ctxt )
 
   and unparse_items_rec :
       type k v vc.
@@ -838,6 +877,12 @@ module Data_unparser (P : MICHELSON_PARSER) = struct
     let open Lwt_result_syntax in
     let* unparsed_data, ctxt = unparse_code_rec ctxt ~stack_depth mode v in
     Lwt.return (account_for_future_serialization_cost unparsed_data ctxt)
+
+  let unparse_lambda ctxt ~stack_depth mode lam =
+    let open Lwt_result_syntax in
+    let* body, ctxt = unparse_lambda_rec ctxt ~stack_depth mode lam in
+    let*? body, ctxt = account_for_future_serialization_cost body ctxt in
+    return (Micheline.root body, ctxt)
 
   let unparse_items ctxt ~stack_depth mode ty vty vs =
     let open Lwt_result_syntax in

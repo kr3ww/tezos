@@ -34,6 +34,7 @@
 *)
 
 open Protocol
+open Alpha_context
 module S = Saturation_repr
 
 let dummy_list = Script_list.(cons 42 empty)
@@ -62,6 +63,32 @@ let dummy_string =
   match Script_string.of_string "dummy" with
   | Ok s -> s
   | Error _ -> assert false
+
+let dummy_lambda : (unit, Script_int.z Script_int.num) Script_typed_ir.lambda =
+  let open Tezos_micheline in
+  let loc = Micheline.dummy_location in
+  let descr =
+    let open Script_typed_ir in
+    {
+      kloc = loc;
+      kbef = Item_t (Unit_t, Bot_t);
+      kaft = Item_t (Int_t, Bot_t);
+      kinstr = IDrop (loc, IPush (loc, Int_t, forty_two, IHalt loc));
+    }
+  in
+  let code : Script.node =
+    Seq
+      ( loc,
+        [
+          Prim (loc, I_DROP, [], []);
+          Prim
+            ( loc,
+              I_PUSH,
+              [Prim (loc, T_int, [], []); Int (loc, Z.of_int 42)],
+              [] );
+        ] )
+  in
+  Lam (descr, code)
 
 let dummy_ty = Script_typed_ir.never_t
 
@@ -152,9 +179,8 @@ let all_interpreter_costs =
       concat_string_precheck Script_list.(cons "42" empty) );
     ("concat_string", concat_string (S.safe_int 42));
     ("concat_bytes", concat_bytes (S.safe_int 42));
-    ("exec", exec);
-    ("apply_rec", apply ~rec_flag:true);
-    ("apply", apply ~rec_flag:false);
+    ("exec", exec dummy_lambda);
+    ("apply", apply);
     ("lambda", lambda);
     ("address", address);
     ("contract", contract);

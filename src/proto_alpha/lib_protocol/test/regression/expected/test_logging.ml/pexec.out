@@ -31,27 +31,17 @@ trace
     [ 77
       { UNPAIR ; ADD } ]
     - log/[halt] (exit) @ location: 19
-      [ { PUSH nat 77 ; PAIR ; { UNPAIR ; ADD } } ]
+      [ (Lambda_apply nat 77 { UNPAIR ; ADD }) ]
   - [halt] (entry) @ location: 19
-    [ { PUSH nat 77 ; PAIR ; { UNPAIR ; ADD } } ]
+    [ (Lambda_apply nat 77 { UNPAIR ; ADD }) ]
     - control: KUndip
     - control: KCons
     - log/EXEC (exit) @ location: 17
       [ 7
-        { PUSH nat 77 ; PAIR ; { UNPAIR ; ADD } } ]
+        (Lambda_apply nat 77 { UNPAIR ; ADD }) ]
   - EXEC (entry) @ location: 20
     [ 7
-      { PUSH nat 77 ; PAIR ; { UNPAIR ; ADD } } ]
-    - PUSH (entry) @ location: 12
-      [ 7 ]
-      - log/PAIR (exit) @ location: 12
-        [ 77
-          7 ]
-    - PAIR (entry) @ location: 12
-      [ 77
-        7 ]
-      - log/UNPAIR (exit) @ location: 12
-        [ (Pair 77 7) ]
+      (Lambda_apply nat 77 { UNPAIR ; ADD }) ]
     - UNPAIR (entry) @ location: 13
       [ (Pair 77 7) ]
       - log/ADD (exit) @ location: 13

@@ -1038,27 +1038,32 @@ module Stack_utils = struct
               continuation = k;
               reconstruct = (fun k -> IApply (loc, ty, k));
             }
-      | ILambda (loc, (Lam (desc, _) as l), k), s ->
-          let (Item_t (a, Bot_t)) = desc.kbef in
-          let (Item_t (b, Bot_t)) = desc.kaft in
-          let+ lam = lambda_t dummy a b in
-          let s = Item_t (lam, s) in
+      | ILambda (loc, lam, k), s ->
+          let rec reconstruct_lambda_ty :
+              type a b. (a, b) lambda -> ((a, b) lambda, _) ty tzresult =
+            function
+            | Lam (desc, _) ->
+                let (Item_t (a, Bot_t)) = desc.kbef in
+                let (Item_t (b, Bot_t)) = desc.kaft in
+                lambda_t dummy a b
+            | LamRec (desc, _) ->
+                let (Item_t (a, Item_t (Lambda_t _, Bot_t))) = desc.kbef in
+                let (Item_t (b, Bot_t)) = desc.kaft in
+                lambda_t dummy a b
+            | Apply (_, _, lam) ->
+                let* (Lambda_t (full_arg_ty, ret_ty, _)) =
+                  reconstruct_lambda_ty lam
+                in
+                let (Pair_t (_, arg_ty, _, _)) = full_arg_ty in
+                lambda_t dummy arg_ty ret_ty
+          in
+          let+ lam_ty = reconstruct_lambda_ty lam in
+          let s = Item_t (lam_ty, s) in
           Ex_split_kinstr
             {
               cont_init_stack = s;
               continuation = k;
-              reconstruct = (fun k -> ILambda (loc, l, k));
-            }
-      | ILambda (loc, (LamRec (desc, _) as l), k), s ->
-          let (Item_t (a, Item_t (Lambda_t _, Bot_t))) = desc.kbef in
-          let (Item_t (b, Bot_t)) = desc.kaft in
-          let+ lam = lambda_t dummy a b in
-          let s = Item_t (lam, s) in
-          Ex_split_kinstr
-            {
-              cont_init_stack = s;
-              continuation = k;
-              reconstruct = (fun k -> ILambda (loc, l, k));
+              reconstruct = (fun k -> ILambda (loc, lam, k));
             }
       | IFailwith (location, arg_ty), _ ->
           return

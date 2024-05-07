@@ -54,12 +54,8 @@ let parse_and_project (ty : ((_, _) lambda, _) ty) (node : Script.node) =
       ty
       node
   in
-  match lam with
-  | Lam (_kdescr, node) -> return node
-  | LamRec (_kdescr, node) ->
-      return
-        Micheline.(
-          Prim (dummy_location, Michelson_v1_primitives.D_Lambda_rec, [node], []))
+  let+@ node, _ctxt = Script_ir_translator.unparse_lambda ctxt Readable lam in
+  node
 
 let node_of_string str =
   let open Lwt_result_wrap_syntax in
