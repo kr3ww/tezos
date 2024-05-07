@@ -571,6 +571,7 @@ module Script : sig
     | D_Unit
     | D_Ticket
     | D_Lambda_rec
+    | D_Lambda_apply
     | I_PACK
     | I_UNPACK
     | I_BLAKE2B

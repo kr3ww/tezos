@@ -1172,6 +1172,7 @@ and ('arg, 'ret) lambda =
       ('arg, ('arg, 'ret) lambda * end_of_stack, 'ret, end_of_stack) kdescr
       * Script.node
       -> ('arg, 'ret) lambda
+  | Apply : ('a, _) ty * 'a * ('a * 'b, 'ret) lambda -> ('b, 'ret) lambda
 
 and 'arg typed_contract =
   | Typed_implicit : public_key_hash -> unit typed_contract

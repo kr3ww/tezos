@@ -327,9 +327,9 @@ module Cost_of : sig
 
     val ge : Gas.cost
 
-    val exec : Gas.cost
+    val exec : ('a, 'b) Script_typed_ir.lambda -> Gas.cost
 
-    val apply : rec_flag:bool -> Gas.cost
+    val apply : Gas.cost
 
     val lambda : Gas.cost
 

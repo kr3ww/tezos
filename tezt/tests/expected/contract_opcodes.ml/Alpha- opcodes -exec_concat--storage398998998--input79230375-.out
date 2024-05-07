@@ -17,7 +17,7 @@ trace
   - location: 22 (just consumed gas: 0.010)
     [ ""
       { PUSH string "_abc" ; NIL string ; SWAP ; CONS ; SWAP ; CONS ; CONCAT } ]
-  - location: 12 (just consumed gas: 0.020)
+  - location: 12 (just consumed gas: 0.021)
     [ "_abc"
       "" ]
   - location: 15 (just consumed gas: 0.010)

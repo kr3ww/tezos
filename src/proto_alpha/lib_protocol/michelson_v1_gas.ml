@@ -415,9 +415,9 @@ module Cost_of = struct
 
     let ge = atomic_step_cost cost_N_IGe
 
-    let exec = atomic_step_cost cost_N_IExec
+    let exec lam = atomic_step_cost (cost_N_IExec (Size.lambda lam))
 
-    let apply ~(rec_flag : bool) = atomic_step_cost (cost_N_IApply rec_flag)
+    let apply = atomic_step_cost cost_N_IApply
 
     let lambda = atomic_step_cost cost_N_ILambda
 

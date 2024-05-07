@@ -543,6 +543,17 @@ module Raw = struct
     | LamRec (body, _) ->
         let body, ks = log_code body in
         (step [@ocaml.tailcall]) g gas body ks arg (code, (EmptyCell, EmptyCell))
+    | Apply (_, captured, lam) ->
+        (iexec [@ocaml.tailcall])
+          instrument
+          logger
+          g
+          gas
+          cont_sty
+          k
+          ks
+          (captured, arg)
+          (lam, stack)
 
   and iview : type a b c d e f i o. (a, b, c, d, e, f, i, o) iview_type =
     let open Lwt_result_syntax in
@@ -1169,7 +1180,7 @@ module Raw = struct
           | IApply (_, capture_ty, k) ->
               let capture = accu in
               let lam, stack = stack in
-              let* lam', ctxt, gas = apply ctxt gas capture_ty capture lam in
+              let lam' = apply capture_ty capture lam in
               (step [@ocaml.tailcall]) (ctxt, sc) gas k ks lam' stack
           | ILambda (_, lam, k) ->
               (step [@ocaml.tailcall]) g gas k ks lam (accu, stack)
@@ -1735,7 +1746,14 @@ let step_descr ~log_now logger (ctxt, sc) descr accu stack =
   in
   return (accu, stack, update_context gas ctxt)
 
-let interp logger g lam arg =
+let rec interp :
+    type a b.
+    logger option ->
+    context * step_constants ->
+    (a, b) lambda ->
+    a ->
+    (b * context) tzresult Lwt.t =
+ fun logger g lam arg ->
   let open Lwt_result_syntax in
   match lam with
   | LamRec (code, _) ->
@@ -1748,6 +1766,8 @@ let interp logger g lam arg =
         step_descr ~log_now:true logger g code arg (EmptyCell, EmptyCell)
       in
       (ret, ctxt)
+  | Apply (_, captured, lam) ->
+      (interp [@ocaml.tailcall]) logger g lam (captured, arg)
 
 (*
 

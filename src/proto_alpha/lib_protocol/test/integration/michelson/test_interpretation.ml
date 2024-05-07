@@ -462,20 +462,16 @@ let tests =
          ~param_1:"Unit"
          ~expected_storage_str_1:
            {|Right
-              { PUSH unit Unit ;
-                PAIR ;
-                LAMBDA_REC
-                  (pair unit int)
-                  int
-                  { UNPAIR ;
-                    DUP 2 ;
-                    EQ ;
-                    IF { PUSH int 1 }
-                       { DUP 2 ; DUP 4 ; DUP 3 ; APPLY ; PUSH int 1 ; DUP 3 ;
-            SUB ; EXEC ; MUL } ;
-                    DIP { DROP 3 } } ;
-                SWAP ;
-                EXEC }|}
+              (Lambda_apply
+                  unit
+                  Unit
+                  (Lambda_rec
+                    { UNPAIR ;
+                      DUP 2 ;
+                      EQ ;
+                      IF { PUSH int 1 }
+                          { DUP 2 ; DUP 4 ; DUP 3 ; APPLY ; PUSH int 1 ; DUP 3 ; SUB ; EXEC ; MUL } ;
+                      DIP { DROP 3 } }))|}
          ~entrypoint_str_2:"exec"
          ~param_2:"5"
          ~expected_storage_str_2:"Left 120");

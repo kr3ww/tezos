@@ -54,12 +54,8 @@ let parse_and_project (ty : ((_, _) lambda, _) ty) (node : Script.node) =
       ty
       node
   in
-  match lam with
-  | Lam (_kdescr, node) -> return node
-  | LamRec (_kdescr, node) ->
-      return
-        Micheline.(
-          Prim (dummy_location, Michelson_v1_primitives.D_Lambda_rec, [node], []))
+  let+@ node, _ctxt = Script_ir_translator.unparse_lambda ctxt Optimized lam in
+  node
 
 let node_of_string str =
   let open Lwt_result_wrap_syntax in
@@ -205,6 +201,44 @@ let test_lambda_normalization () =
            (Lambda_rec
               {PUSH address 0x000002298c03ed7d454a101eb7022bc95f7e5f41ac78;
                FAILWITH});
+         FAILWITH}|}
+  in
+  let* () =
+    (* Code inside a partially applied lambda is normalized. *)
+    assert_normalizes_to
+      ~loc:__LOC__
+      ty
+      {|{PUSH (lambda unit never) 
+            (Lambda_apply 
+              int
+              1
+              {PUSH address "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
+               FAILWITH});
+         FAILWITH}|}
+      {|{PUSH (lambda unit never) 
+            (Lambda_apply 
+              int
+              1
+              {PUSH address 0x000002298c03ed7d454a101eb7022bc95f7e5f41ac78;
+               FAILWITH});
+         FAILWITH}|}
+  in
+  let* () =
+    (* Arguments inside a partially applied lambda are normalized. *)
+    assert_normalizes_to
+      ~loc:__LOC__
+      ty
+      {|{PUSH (lambda unit never)
+            (Lambda_apply 
+              address 
+              "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" 
+              {FAILWITH});
+         FAILWITH}|}
+      {|{PUSH (lambda unit never)
+            (Lambda_apply 
+              address 
+              0x000002298c03ed7d454a101eb7022bc95f7e5f41ac78 
+              {FAILWITH});
          FAILWITH}|}
   in
   let* () =

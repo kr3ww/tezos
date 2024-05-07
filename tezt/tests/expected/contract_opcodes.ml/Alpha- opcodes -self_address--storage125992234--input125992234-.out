@@ -16,7 +16,7 @@ trace
   - location: 14 (just consumed gas: 0.010)
     [ Unit
       { DROP ; SELF_ADDRESS } ]
-  - location: 12 (just consumed gas: 0.020)
+  - location: 12 (just consumed gas: 0.021)
     [  ]
   - location: 13 (just consumed gas: 0.010)
     [ "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi" ]

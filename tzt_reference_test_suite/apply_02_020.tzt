@@ -1,0 +1,16 @@
+code { APPLY; SWAP; APPLY } ;
+input
+  {
+    Stack_elt string "Hi" ;
+    Stack_elt (lambda (pair string bool int) nat) (Lambda_rec { DROP 2 ; PUSH nat 1 }) ;
+    Stack_elt bool True ;
+  } ;
+output
+  {
+    Stack_elt
+      (lambda int nat)
+      (Lambda_apply
+        bool
+        True
+        (Lambda_apply string "Hi" (Lambda_rec { DROP 2 ; PUSH nat 1 }))) 
+  }
