@@ -5,7 +5,6 @@ FILE=profiling.log
 sleeptime=0.1
 
 truncate_if_too_big() {
-  echo "watchdog: truncating big files" >&2
   for log in tezt*.log ./_coverage_output/*; do
     size=$(du "$log" | cut -f 1)
     if [ "$size" -gt 1073741824 ]; then
@@ -66,7 +65,8 @@ while true; do
   t1=$(date +"%s")
   delta=$((t1 - t0))
   if [ $delta -gt 1780 ]; then
-    echo "watchdog: timeouting: killing main.exe" >&2
+    echo "watchdog: main.exe still running, but not killing" >&2
+    # echo "watchdog: timeouting: not killing main.exe" >&2
     #killall main.exe || true
     exit 2
   fi
