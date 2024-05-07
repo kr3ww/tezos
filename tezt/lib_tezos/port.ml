@@ -37,8 +37,17 @@
    we close the socket.
 *)
 let fresh () =
+  Log.report "dal: fresh 0" ;
   let dummy_socket = Unix.(socket PF_INET SOCK_STREAM 0) in
+  Log.report "dal: fresh 1" ;
   Fun.protect ~finally:(fun () -> Unix.close dummy_socket) @@ fun () ->
+  Log.report "dal: fresh 2" ;
   Unix.bind dummy_socket Unix.(ADDR_INET (inet_addr_loopback, 0)) ;
+  Log.report "dal: fresh 3" ;
   let addr = Unix.getsockname dummy_socket in
-  match addr with ADDR_INET (_, port) -> port | _ -> assert false
+  Log.report "dal: fresh 4" ;
+  match addr with
+  | ADDR_INET (_, port) ->
+      Log.report "dal: fresh 5" ;
+      port
+  | _ -> assert false
