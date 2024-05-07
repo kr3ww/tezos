@@ -187,6 +187,7 @@ module Make (IO : S.IO) = struct
     | None -> return `Eof
 
   let read ic =
+    Format.printf "error debug [pid: %d] ==> COHTTP lwt  request.ml read()@." (Unix.getpid());
     parse_request_fst_line ic >>= function
     | `Eof -> return `Eof
     | `Invalid _reason as r -> return r

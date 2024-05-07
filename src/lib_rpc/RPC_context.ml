@@ -226,11 +226,17 @@ let make_call3 s ctxt x y z = make_call s ctxt ((((), x), y), z)
 type stopper = unit -> unit
 
 let make_streamed_call s (ctxt : #streamed) p q i =
+  Format.printf "error debug ==> [lib_rpc] make_streamed_call()@." ;
   let open Lwt_result_syntax in
   let stream, push = Lwt_stream.create () in
-  let on_chunk v = push (Some v) and on_close () = push None in
+  let on_chunk v = push (Some v)
+  and on_close () =
+    Format.printf "error debug ==> [lib_rpc] make_streamed_call.on_close()@." ;
+    push None
+  in
   let* spill_all = ctxt#call_streamed_service s ~on_chunk ~on_close p q i in
   let close () =
+    Format.printf "error debug ==> [lib_rpc] make_streamed_call.close()@." ;
     spill_all () ;
     (* Resto returns a function which is essentially
        [Lwt_stream.junk_while (Fun.const true)], but the function doesn't

@@ -34,6 +34,7 @@ let default_ctx =
   }
 
 let connect_uri ~ctx:{ ctx; resolver } uri =
+  Format.printf "error debug [pid: %d] ==> COHTTP lwt unix connect_uri()\n%!" (Unix.getpid ());
   Resolver_lwt.resolve_uri ~uri resolver >>= fun endp ->
   Conduit_lwt_unix.endp_to_client ~ctx endp >>= fun client ->
   Conduit_lwt_unix.connect ~ctx client
@@ -47,4 +48,6 @@ let close c =
 
 let close_in ic = Lwt.ignore_result (close ic)
 let close_out oc = Lwt.ignore_result (close oc)
-let close ic oc = Lwt.ignore_result (close ic >>= fun () -> close oc)
+let close ic oc = 
+  Format.printf "error debug [pid: %d] ==> COHTTP lwt unix close(ic, oc) \n%!" (Unix.getpid ());
+  Lwt.ignore_result (close ic >>= fun () -> close oc)

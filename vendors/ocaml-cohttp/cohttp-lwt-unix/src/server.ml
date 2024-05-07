@@ -60,6 +60,7 @@ let respond_file ?headers ~fname () =
 
 let log_on_exn = function
   | Unix.Unix_error (error, func, arg) ->
+      Format.printf "error debug ==> COHTTP lwt unix log_on_exn() %s %s@." (Unix.error_message error) func;
       Log.warn (fun m ->
           m "Client connection error %s: %s(%S)" (Unix.error_message error) func
             arg)
@@ -67,5 +68,8 @@ let log_on_exn = function
 
 let create ?timeout ?backlog ?stop ?(on_exn = log_on_exn)
     ?(ctx = Net.default_ctx) ?(mode = `TCP (`Port 8080)) spec =
+  Format.printf "error debug [pid: %d] ==> COHTTP lwt unix create()@." (Unix.getpid());
   Conduit_lwt_unix.serve ?backlog ?timeout ?stop ~on_exn ~ctx:ctx.Net.ctx ~mode
-    (callback spec)
+    (
+      Format.printf "error debug [pid: %d] ==> COHTTP lwt unix server.ml serve() incoming connection@." (Unix.getpid());
+      callback spec)

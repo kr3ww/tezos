@@ -20,13 +20,33 @@ type forwarding_server = {
 let init_server () = {opened_conns = ForwardConnMap.empty}
 
 let forwarding_conn_closed forwarding_server (_, con) : unit =
+  let con_string = Cohttp.Connection.to_string con in
+  Format.printf
+    "error debug [pid: %d] ==> [lib_rpc_process] \
+     RPC_middleware.forwarding_conn_closed(%s) @."
+    (Unix.getpid ())
+    con_string ;
   try
     let callback = ForwardConnMap.find con forwarding_server.opened_conns in
-    match callback with Some f -> f () | None -> ()
+    match callback with
+    | Some f -> f ()
+    | None ->
+        Format.printf
+          "error debug [pid: %d] ==> [lib_rpc_process] \
+           RPC_middleware.forwarding_conn_closed: Callback not found for \
+           connection %s @."
+          (Unix.getpid ())
+          con_string
   with Not_found -> ()
 
 let make_transform_callback ?ctx ?forwarder_events forwarding_server
     forwarding_endpoint callback conn req body =
+  let _, con = conn in
+  let con_string = Cohttp.Connection.to_string con in
+  Format.printf
+    "error debug [pid: %d] [lib_rpc_http] make_transform_callback(%s)@."
+    (Unix.getpid ())
+    con_string ;
   let open Lwt_syntax in
   let open Cohttp in
   let _, con = conn in
@@ -58,7 +78,13 @@ let make_transform_callback ?ctx ?forwarder_events forwarding_server
   if answer_has_not_found_status answer then (
     let* () =
       match forwarder_events with
-      | Some {on_forwarding; _} -> on_forwarding req
+      | Some {on_forwarding; _} ->
+          Format.printf
+            "error debug [pid: %d] [lib_rpc_http] make_transform_callback(%s) \
+             -> on_forwarding()@."
+            (Unix.getpid ())
+            con_string;
+          on_forwarding req
       | None -> Lwt.return_unit
     in
     let uri = Request.uri req in
@@ -84,6 +110,13 @@ let make_transform_callback ?ctx ?forwarder_events forwarding_server
       Header.remove h "connection" |> fun h ->
       Header.add h "accept-encoding" "identity"
     in
+    Format.printf
+      "error debug [pid: %d] [lib_rpc_http] make_transform_callback(%s) -> \
+       Cohttp_lwt_unix.Client.call() %a@."
+      (Unix.getpid ())
+      con_string
+      Uri.pp_hum
+      uri ;
     let* t, closefn =
       Cohttp_lwt_unix.Client.call_with_closefn
         ?ctx
@@ -93,12 +126,23 @@ let make_transform_callback ?ctx ?forwarder_events forwarding_server
         uri
     in
     let shutdown () =
+      Format.printf
+        "error debug [pid: %d] [lib_rpc_http] \
+         make_transform_callback.shutdown(%s) call closefn() @."
+        (Unix.getpid ())
+        con_string ;
       forwarding_server.opened_conns <-
         ForwardConnMap.remove con forwarding_server.opened_conns ;
       closefn ()
     in
     forwarding_server.opened_conns <-
       ForwardConnMap.add con shutdown forwarding_server.opened_conns ;
+    Format.printf
+      "error debug [pid: %d] [lib_rpc_http] make_transform_callback(%s): %a@."
+      (Unix.getpid ())
+      con_string
+      Uri.pp_hum
+      uri ;
     let* resp, body = t in
     let status = Response.status resp in
     let headers =
@@ -118,6 +162,13 @@ let make_transform_callback ?ctx ?forwarder_events forwarding_server
 
 let make_transform_callback_with_acl ~acl ?ctx ?forwarder_events
     forwarding_server forwarding_endpoint callback conn req body =
+  let _, con = conn in
+  let con_string = Cohttp.Connection.to_string con in
+  Format.printf
+    "error debug [pid: %d] [lib_rpc_http] \
+     make_transform_callback_with_acl(%s)@."
+    (Unix.getpid ())
+    con_string ;
   let allowed =
     let path =
       Resto.Utils.decode_split_path (Uri.path @@ Cohttp.Request.uri req)
@@ -145,7 +196,22 @@ let make_transform_callback_with_acl ~acl ?ctx ?forwarder_events
     Lwt.return (`Response response)
 
 let rpc_metrics_transform_callback ~update_metrics dir callback conn req body =
+  let _, con = conn in
+  let con_string = Cohttp.Connection.to_string con in
+  Format.printf
+    "error debug [pid: %d] [lib_rpc_http] rpc_metrics_transform_callback(%s)@."
+    (Unix.getpid ())
+    con_string ;
   let open Lwt_result_syntax in
+  (* let open Lwt_syntax in
+     let open Cohttp in
+     let f _conn con_string =
+       Lwt.async (fun () ->
+           let* () = Lwt_unix.sleep 30. in
+           Format.printf "error debug [%d] [lib_rpc_http] rpc_metrics_transform_callback(%s): Closing conn after 30s -> closefn ()@." (Unix.getpid ()) con_string ;
+           Lwt.return_unit)
+     in
+     f conn con_string ; *)
   let do_call () = callback conn req body in
   let cohttp_meth = Cohttp.Request.meth req in
   let uri = Cohttp.Request.uri req in
@@ -173,6 +239,9 @@ let rpc_metrics_transform_callback ~update_metrics dir callback conn req body =
 
 let proxy_server_query_forwarder ?acl ?ctx ?forwarder_events forwarding_server
     forwarding_endpoint =
+  Format.printf
+    "error debug [pid: %d] [lib_rpc_http] proxy_server_query_forwarder()@."
+    (Unix.getpid ()) ;
   match acl with
   | Some acl ->
       make_transform_callback_with_acl

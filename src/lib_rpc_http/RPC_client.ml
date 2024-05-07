@@ -361,6 +361,7 @@ module Make (Client : Resto_cohttp_client.Client.CALL) = struct
 
   let handle accept (meth, uri, ans) =
     let open Lwt_result_syntax in
+    Format.printf "error debug ==> [lib_rpc_http] Make.handle()@." ;
     match ans with
     | `Ok (Some v) -> return v
     | `Ok None -> request_failed meth uri Empty_answer
@@ -435,6 +436,8 @@ module Make (Client : Resto_cohttp_client.Client.CALL) = struct
   let call_streamed_service (type p q i o) accept ?logger ?headers ~base
       (service : (_, _, p, q, i, o) Tezos_rpc.Service.t) ~on_chunk ~on_close
       (params : p) (query : q) (body : i) : (unit -> unit) tzresult Lwt.t =
+    Format.printf
+      "error debug ==> [lib_rpc_http] Make.call_streamed_service()@." ;
     let open Lwt_syntax in
     let* ans =
       Client.call_streamed_service

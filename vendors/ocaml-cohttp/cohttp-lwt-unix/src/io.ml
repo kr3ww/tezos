@@ -52,22 +52,22 @@ let read_line ic =
   wrap_read ~if_closed:None (fun () ->
       Lwt_io.read_line_opt ic >>= function
       | None ->
-        Log.debug (fun f -> f "<<< EOF");
+        Log.debug (fun f -> f "[pid: %d] <<< EOF" (Unix.getpid()));
         Lwt.return_none
       | Some l as x ->
-        Log.debug (fun f -> f "<<< %s" l);
+        Log.debug (fun f -> f "[pid: %d] <<< %s" (Unix.getpid()) l);
         Lwt.return x)
 
 let read ic count =
   let count = min count Sys.max_string_length in
   wrap_read ~if_closed:"" (fun () ->
       Lwt_io.read ~count ic >>= fun buf ->
-      Log.debug (fun f -> f "<<<[%d] %s" count buf);
+      Log.debug (fun f -> f "[pid: %d] <<<[%d] long buf" (Unix.getpid()) count );
       Lwt.return buf)
 
 let write oc buf =
   wrap_write @@ fun () ->
-  Log.debug (fun f -> f ">>> %s" (String.trim buf));
+  Log.debug (fun f -> f "[pid: %d] >>> %s" (Unix.getpid()) (String.trim buf));
   Lwt_io.write oc buf
 
 let flush oc = wrap_write @@ fun () -> Lwt_io.flush oc

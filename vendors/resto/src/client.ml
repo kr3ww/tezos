@@ -152,7 +152,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
         let id = !cpt in
         let uri = Uri.to_string uri in
         incr cpt ;
-        Format.fprintf ppf ">>>>%d: %s@." id uri ;
+        Format.fprintf ppf ">>>>%d: ERROR RESTO %s@." id uri ;
         Lwt.return (id, uri)
 
       let log_request ?(media = faked_media) enc uri body =
@@ -161,7 +161,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
         incr cpt ;
         Format.fprintf
           ppf
-          "@[<v 2>>>>>%d: %s@,%a@]@."
+          "@[<v 2>>>>>%d: ERROR RESTO %s@,%a@]@."
           id
           uri
           (media.pp enc)
@@ -172,7 +172,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
         Lazy.force body >>= fun body ->
         Format.fprintf
           ppf
-          "@[<v 2><<<<%d: %s@,%a@]@."
+          "@[<v 2><<<<%d: ERROR RESTO %s@,%a@]@."
           id
           (Cohttp.Code.string_of_status code)
           (media.pp enc)
@@ -181,6 +181,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
     end : LOGGER)
 
   let find_media received media_types =
+    Format.printf "error debug ==> resto client Make.find_media()\n%!" ;
     match received with
     | Some received -> Media_type.find_media received media_types
     | None -> ( match media_types with [] -> None | m :: _ -> Some m)
@@ -198,6 +199,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
   let rec generic_call_loop meth redirect_status redirect_behaviour
       ?(headers = []) ?accept ?body ?media uri :
       (content, content) generic_rest_result Lwt.t =
+    Format.printf "error debug ==> resto client Make.generic_call_loop()\n%!" ;
     let orig_body = body in
     let orig_headers = headers in
     let host =
@@ -228,7 +230,9 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
     in
     let body, headers =
       match (body, media) with
-      | None, _ -> (Cohttp_lwt.Body.empty, headers)
+      | None, _ -> 
+        Format.printf "error debug ==> resto client Make.generic_call_loop() Cohttp_lwt.Body.empty\n%!" ;
+        (Cohttp_lwt.Body.empty, headers)
       | Some body, None -> (body, headers)
       | Some body, Some media ->
           (body, Header.add headers "content-type" (Media_type.name media))
@@ -241,6 +245,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
     in
     Lwt.catch
       (fun () ->
+        Format.printf "error debug ==> resto client generic_call_loop -> Call.call()\n%!" ;
         Call.call ~headers (meth :> Code.meth) ~body uri
         >>= fun (response, ansbody) ->
         let headers = Response.headers response in
@@ -255,8 +260,12 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
         in
         let media =
           match accept with
-          | None -> None
-          | Some media_types -> find_media media_name media_types
+          | None -> 
+            Format.printf "error debug ==> resto client Make.generic_call_loop() accept=None\n%!" ;
+            None
+          | Some media_types -> 
+            Format.printf "error debug ==> resto client generic_call_loop -> find_media()\n%!" ;
+            find_media media_name media_types
         in
         let status = Response.status response in
         let unexpected_status_code code =
@@ -341,6 +350,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
   let generic_call meth ?(redirect_behaviour = Do_not_follow_redirects)
       ?(headers = []) ?accept ?body ?media uri :
       (content, content) generic_rest_result Lwt.t =
+      Format.printf "error debug [pid: %d] ==> resto client generic_call() call\n%!" (Unix.getpid());
     generic_call_loop
       meth
       Redirect_not_in_progress
@@ -370,6 +380,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
 
   let prepare (type i) media_types ?(logger = null_logger) ?base
       (service : (_, _, _, _, i, _, _) Service.t) params query body =
+    (* Format.printf "error debug ==> resto Make.prepare()\n%!" ; *)
     let module Logger = (val logger : LOGGER) in
     let media =
       match Media_type.first_complete_media media_types with
@@ -394,6 +405,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
 
   let call_service media_types ?redirect_behaviour ?logger ?headers ?base
       service params query body =
+    Format.printf "error debug ==> resto client Make.call_service()\n%!" ;
     prepare media_types ?logger ?base service params query body
     >>= fun (log, meth, uri, body, media) ->
     (generic_call
@@ -440,6 +452,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
 
   let call_streamed_service media_types ?redirect_behaviour ?logger ?headers
       ?base service ~on_chunk ~on_close params query body =
+    Format.printf "error debug [pid: %d] ==> resto client Make.call_streamed_service()\n%!" (Unix.getpid ());
     prepare media_types ?logger ?base service params query body
     >>= fun (log, meth, uri, body, media) ->
     (generic_call
@@ -452,13 +465,16 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
        uri
      >>= function
      | `Ok None ->
+        Format.printf "error debug [pid: %d] ==> resto client call_streamed_service -> Ok none\n%!" (Unix.getpid ());
          on_close () ;
          log.log Encoding.untyped `No_content (lazy (Lwt.return ""))
          >>= fun () -> Lwt.return (`Ok None)
      | `Ok (Some (body, media_name, media)) -> (
+         Format.printf "error debug [pid: %d] ==> resto client call_streamed_service -> ok data()\n%!" (Unix.getpid ());
          match media with
          | None -> Lwt.return (`Unexpected_content_type (body, media_name))
          | Some media ->
+             (* Format.printf "error debug ==> resto call_streamed_service -> ok data()\n%!" ; *)
              let stream = Cohttp_lwt.Body.to_stream body in
              let buffer = Buffer.create 2048 in
              let output = Service.output_encoding service in

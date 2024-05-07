@@ -50,6 +50,7 @@ let sanitize_cors_headers ~default headers =
   |> String.Set.elements
 
 let launch_rpc_server dynamic_store (params : Parameters.t) (addr, port) =
+  Format.printf "error debug ==> [lib_rpc_process] main.launch_rpc_server()@." ;
   let open Lwt_result_syntax in
   let media_types = params.config.rpc.media_type in
   let*! acl_policy =

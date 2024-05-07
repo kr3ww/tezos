@@ -97,6 +97,7 @@ module Make (IO : S.IO) = struct
     | `No | `Unknown -> `Empty
 
   let handle_request callback conn req body =
+    Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_request()\n%!" (Unix.getpid());
     Log.debug (fun m -> m "Handle request: %a." Request.pp_hum req);
     Lwt.finalize
       (fun () ->
@@ -119,7 +120,9 @@ module Make (IO : S.IO) = struct
 
   let handle_response ~keep_alive oc res body conn_closed handle_client =
     IO.catch (fun () ->
+        Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_response() -> Response.flush()\n%!" (Unix.getpid());
         let flush = Response.flush res in
+        Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_response() -> Response.write()\n%!" (Unix.getpid());
         Response.write ~flush
           (fun writer -> Body.write_body (Response.write_body writer) body)
           res oc)
@@ -161,7 +164,7 @@ module Make (IO : S.IO) = struct
       | None -> fst (Lwt.task ()) (* wait to be cancelled *)
       | Some sleep_fn ->
           IO.wait_eof_or_closed io_id ic sleep_fn >>= fun () ->
-            Log.debug (fun m -> m "Client closed the connection, got EOF for %s" (Cohttp.Connection.to_string conn_id));
+          Log.debug (fun m -> m "Client closed the connection, got EOF for %s" (Cohttp.Connection.to_string conn_id));
           Lwt.return Call_conn_closed
     in
     Lwt.catch

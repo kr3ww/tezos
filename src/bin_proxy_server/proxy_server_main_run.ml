@@ -63,7 +63,18 @@ let launch_rpc_server dir {address; port; tls_cert_and_key; forwarding_endpoint}
   Lwt.catch
     (fun () ->
       let*! () =
-        Tezos_rpc_http_server.RPC_server.launch ~host server ~callback mode
+        Tezos_rpc_http_server.RPC_server.launch
+          ~host
+          server
+          ~callback
+          ~conn_closed:(fun (_, con) ->
+            let con_string = Cohttp.Connection.to_string con in
+            Format.printf
+              "error debug [pid: %d] ==> [proxy_server_main_run] \
+               launch_rpc_server.conn_closed(%s) @."
+              (Unix.getpid ())
+              con_string)
+          mode
       in
       Lwt.return_ok server)
     (function

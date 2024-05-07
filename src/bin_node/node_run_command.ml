@@ -434,16 +434,34 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
       dir
   in
   let callback (conn : Cohttp_lwt_unix.Server.conn) req body =
+    let _, con = conn in
+    let con_string = Cohttp.Connection.to_string con in
+    Format.printf
+      "error debug [pid: %d] ==> [bin_node] \
+       node_run_command.ml:launch_rpc_server() callback(%s)\n\
+       %!"
+      (Unix.getpid ())
+      con_string ;
     let path = Cohttp.Request.uri req |> Uri.path in
     if path = "/metrics" then
       let*! response = Metrics_server.callback conn req body in
       Lwt.return (`Response response)
-    else Tezos_rpc_http_server.RPC_server.resto_callback server conn req body
+    else (
+      Format.printf
+        "error debug [pid: %d] ==> [bin_node] \
+         node_run_command.ml:launch_rpc_server() -> resto_callback(%s)\n\
+         %!"
+        (Unix.getpid ())
+        con_string ;
+      Tezos_rpc_http_server.RPC_server.resto_callback server conn req body)
   in
   let update_metrics uri meth =
     Prometheus.Summary.(time (labels rpc_metrics [uri; meth]) Sys.time)
   in
   let callback =
+    Format.printf
+      "error debug ==> [bin_node] node_run_command.ml:launch_rpc_server() -> \
+       callback.RPC_middleware.rpc_metrics_transform_callback()@." ;
     RPC_middleware.rpc_metrics_transform_callback ~update_metrics dir callback
   in
   let mode = extract_mode rpc_server_kind in
@@ -454,6 +472,12 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
           ~host
           server
           ~callback
+          ~conn_closed:(fun (_, con) ->
+            let con_string = Cohttp.Connection.to_string con in
+            Format.printf
+              "error debug ==> [bin_node] node_run_command.ml:conn_closed(%s) \
+               callback@."
+              con_string)
           ~max_active_connections:config.rpc.max_active_rpc_connections
           mode
       in
