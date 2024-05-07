@@ -30,11 +30,13 @@ mkdir -p "${DAL_TRUSTED_SETUP}"
 # Download uncompressed g1 SRS
 FILENAME="${DAL_TRUSTED_SETUP}"/srsu_zcash_g1
 curl -s -o "${FILENAME}" "${URL}"/srsu_g1
+chmod 644 "${FILENAME}"
 SHA_OUTPUT=$(sha256sum "${FILENAME}")
 [ "${dal_srsu_g1_sha}  ${FILENAME}" = "${SHA_OUTPUT}" ]
 
 # Download uncompressed g2 SRS
 FILENAME="${DAL_TRUSTED_SETUP}"/srsu_zcash_g2
 curl -s -o "${FILENAME}" "${URL}"/srsu_g2
+chmod 644 "${FILENAME}"
 SHA_OUTPUT=$(sha256sum "${FILENAME}")
 [ "${dal_srsu_g2_sha}  ${FILENAME}" = "${SHA_OUTPUT}" ]
