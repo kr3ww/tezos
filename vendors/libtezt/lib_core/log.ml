@@ -296,6 +296,7 @@ let log_string ~(level : Cli.Logs.level) ?color ?prefix ?prefix_color
         | Do_not_warn ->
             Option.iter (log_line_to ~use_colors:false line) !log_file
         | Warn_if_log ->
+          let cs = Printexc.get_callstack 30 in
             Printf.printf
               "[warn] Cannot log %S to file: file is closed. Did you try to \
                log from an at_exit handler that is registered before the Log \
@@ -303,6 +304,8 @@ let log_string ~(level : Cli.Logs.level) ?color ?prefix ?prefix_color
                log file.\n\
                %!"
               message ;
+          let cs = Printexc.raw_backtrace_to_string cs in
+          Printf.printf "Callstack: %S" cs;
             at_exit_warning_status := Already_warned
         | Already_warned -> ()) ;
         match (Cli.Logs.level, level) with

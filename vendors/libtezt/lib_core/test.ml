@@ -344,6 +344,7 @@ let really_run ~sleep ~clean_up ~temp_start ~temp_stop ~temp_clean_up test =
       Log.warn "Failed to clean up: %s" (Printexc.to_string exn) ;
       true
   in
+  Log.info "Terminated test: %s" test.title ;
   if kept_temp then
     Log.report "Temporary files can be found in: %s" main_temporary_directory ;
   (* Resolve all pending promises so that they won't do anything
