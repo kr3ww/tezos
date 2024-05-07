@@ -4509,7 +4509,7 @@ let _octez_embedded_protocol_packer =
     ~linkall:true
     ~modules:["Main_embedded_packer"]
 
-let _octez_risc_v_api =
+let octez_risc_v_api =
   let base_name = "octez_risc_v_api" in
   let archive_file = Format.sprintf "lib%s.a" base_name in
   let dyn_archive_file = Format.sprintf "dll%s.so" base_name in
@@ -4698,6 +4698,19 @@ let _octez_layer2_indexed_store_test =
         alcotezt;
         tezt_lib;
       ]
+
+let _octez_risc_v_pvm =
+  octez_l2_lib
+    "riscv_pvm"
+    ~internal_name:"tezos_risc_v_pvm"
+    ~path:"src/lib_risc_v/pvm"
+    ~synopsis:"Risc V PVM"
+    ~deps:[octez_layer2_store; octez_risc_v_api]
+
+let _octez_risc_v_pvm_test =
+  tezt
+    ["test_octez_risc_v_pvm"]
+    ~path:"src/lib_risc_v/pvm/test"
 
 let octez_dal_node_services =
   public_lib

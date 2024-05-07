@@ -1,0 +1,10 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_risc_v_pvm)
+ (public_name octez-l2-libs.riscv_pvm)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-l2-libs.layer2_store
+  octez-risc-v-api))
