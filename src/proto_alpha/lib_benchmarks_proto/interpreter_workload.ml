@@ -999,10 +999,10 @@ module Instructions = struct
 
   let dip = ir_sized_step N_IDip nullary
 
-  let exec = ir_sized_step N_IExec nullary
+  let exec closure_size =
+    ir_sized_step N_IExec (unary "closure_size" closure_size)
 
-  let apply ~(rec_flag : bool) =
-    ir_sized_step N_IApply (unary "rec" (if rec_flag then 1 else 0))
+  let apply = ir_sized_step N_IApply nullary
 
   let lambda ~(rec_flag : bool) =
     if rec_flag then ir_sized_step N_ILambda_lamrec nullary
@@ -1416,12 +1416,31 @@ let extract_ir_sized_step :
       let or_ = match or_ with L _ -> true | R _ -> false in
       Instructions.loop_left or_
   | IDip (_, _, _, _), _ -> Instructions.dip
-  | IExec (_, _, _), _ -> Instructions.exec
-  | IApply (_, _, _), (_, (l, _)) ->
-      let rec_flag = match l with Lam _ -> false | LamRec _ -> true in
-      Instructions.apply ~rec_flag
+  | IExec (_, _, _), (_, (lam, _)) -> Instructions.exec (Size.lambda lam)
+  | IApply (_, _, _), _ -> Instructions.apply
   | ILambda (_, l, _), _ ->
-      let rec_flag = match l with Lam _ -> false | LamRec _ -> true in
+      let rec_flag =
+        match l with
+        | Lam _ -> false
+        | LamRec _ -> true
+        | Apply _ ->
+            (* IMPOSSIBLE CASE.
+
+               [l] is constructed from a script expression using
+               the [LAMBDA] (or [LAMBDA_REC]) instruction. These
+               instructions are expected to be of the form:
+                - [LAMBDA arg_ty ret_ty { ... body }]
+                - [LAMBDA_REC arg_ty ret_ty { ... body }]
+               It is not possible to produce an [APPLY] expression
+               using those instruction.
+
+               The only time an [APPLY] is produced is either from
+               deserializing it ([UNPACK] or [PUSH]) or from using
+               the [APPLY] instruction.
+
+               @see Script_ir_translator.parse_instr *)
+            assert false
+      in
       Instructions.lambda ~rec_flag
   | IFailwith (_, _), _ -> Instructions.failwith_
   | ICompare (_, cmp_ty, _), (a, (b, _)) ->
