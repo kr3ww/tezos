@@ -1230,7 +1230,7 @@ module Config = struct
                 ~srsu_g2_path
                 ~srs_size:(1 lsl srs_size_log2)
             in
-            Format.eprintf "SRS correctly loaded" ;
+            Format.printf "SRS correctly loaded\n%!" ;
             return (Prover {is_fake = false; srs_g1; srs_g2})
           in
           Lwt.return (load_parameters initialisation_parameters)
