@@ -251,6 +251,7 @@ let really_run ~sleep ~clean_up ~temp_start ~temp_stop ~temp_clean_up test =
       let* () = test.body () in
       Log.Style.set_timestamp log_timestamp_style ;
       Log.Style.set_prefix log_prefix_style ;
+      Log.report "SUCCESS: %S" test.title;
       set_test_result Successful ;
       unit
     in
@@ -262,12 +263,14 @@ let really_run ~sleep ~clean_up ~temp_start ~temp_stop ~temp_clean_up test =
       | exn ->
           let message = Printexc.to_string exn in
           set_test_result (Failed message) ;
+          Log.report "FAIL: %S" test.title;
           Log.error "%s" message ;
           unit
     in
     let handle_sigint () =
       let* () = sigint () in
       Log.debug "Received SIGINT." ;
+      Log.report "Received SIGINT.";
       set_test_result Aborted ;
       unit
     in
