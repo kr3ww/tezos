@@ -116,10 +116,11 @@ module Make (Reader : READER) = struct
     let* opt_object =
       inspect_durable_and_decode_opt
         (Durable_storage_path.Transaction_object.object_ tx_hash)
-        (Ethereum_types.transaction_object_from_rlp (Some mock_block_hash))
+        (Ethereum_types.extended_transaction_object_from_rlp
+           (Some mock_block_hash))
     in
     match opt_object with
-    | Some temp_object ->
+    | Some {transaction_object = temp_object; internal_type = _} ->
         let*? (blockNumber : quantity) =
           match temp_object.blockNumber with
           | None -> error_with "Unexpected null blockNumber in valid object"
@@ -137,7 +138,11 @@ module Make (Reader : READER) = struct
   let transaction_object_with_block_hash block_hash tx_hash =
     inspect_durable_and_decode_opt
       (Durable_storage_path.Transaction_object.object_ tx_hash)
-      (Ethereum_types.transaction_object_from_rlp block_hash)
+      (fun bytes ->
+        let {transaction_object; internal_type = _} =
+          Ethereum_types.extended_transaction_object_from_rlp block_hash bytes
+        in
+        transaction_object)
 
   let full_transactions block_hash transactions =
     let open Lwt_result_syntax in

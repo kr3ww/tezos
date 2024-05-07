@@ -233,9 +233,13 @@ module Encodings = struct
     in
     Rlp.decode_result decode_execution_result decode_revert v
 
-  let decode_validation_result bytes =
+  let decode_validation_result rlp =
     let open Result_syntax in
-    try return (transaction_object_from_rlp_item None bytes)
+    try
+      let {transaction_object; internal_type = _} =
+        extended_transaction_object_from_rlp_item None rlp
+      in
+      return transaction_object
     with _ ->
       error_with "The simulation returned an ill-encoded validation result"
 

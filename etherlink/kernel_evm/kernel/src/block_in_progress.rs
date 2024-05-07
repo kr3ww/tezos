@@ -422,6 +422,7 @@ impl BlockInProgress {
             index: object_info.index,
             value: object_info.value,
             signature: object_info.signature,
+            internal_type: object_info.internal_type,
         }
     }
 }

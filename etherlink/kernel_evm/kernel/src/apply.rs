@@ -16,7 +16,9 @@ use evm_execution::run_transaction;
 use primitive_types::{H160, U256};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockConstants;
-use tezos_ethereum::transaction::{TransactionHash, TransactionType};
+use tezos_ethereum::transaction::{
+    InternalTransactionType, TransactionHash, TransactionType,
+};
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_ethereum::tx_signature::TxSignature;
 use tezos_ethereum::withdrawal::Withdrawal;
@@ -119,6 +121,7 @@ pub struct TransactionObjectInfo {
     pub index: u32,
     pub value: U256,
     pub signature: Option<TxSignature>,
+    pub internal_type: InternalTransactionType,
 }
 
 #[inline(always)]
@@ -148,6 +151,7 @@ fn make_object_info(
     from: H160,
     index: u32,
     fee_updates: &FeeUpdates,
+    internal_type: InternalTransactionType,
 ) -> Result<TransactionObjectInfo, anyhow::Error> {
     let (gas, gas_price) = match &transaction.content {
         TransactionContent::Ethereum(e) | TransactionContent::EthereumDelayed(e) => {
@@ -169,6 +173,7 @@ fn make_object_info(
         index,
         value: transaction.value(),
         signature: transaction.signature(),
+        internal_type,
     })
 }
 
@@ -591,7 +596,19 @@ pub fn handle_transaction_result<Host: Runtime>(
         fee_updates.apply(host, evm_account_storage, caller, sequencer_pool_address)?;
     }
 
-    let object_info = make_object_info(transaction, caller, index, &fee_updates)?;
+    let object_info = make_object_info(
+        transaction,
+        caller,
+        index,
+        &fee_updates,
+        match transaction.content {
+            TransactionContent::Deposit(_) => InternalTransactionType::Deposit,
+            TransactionContent::Ethereum(_) => InternalTransactionType::Ethereum,
+            TransactionContent::EthereumDelayed(_) => {
+                InternalTransactionType::EthereumDelayed
+            }
+        },
+    )?;
 
     let receipt_info = make_receipt_info(
         transaction.tx_hash,

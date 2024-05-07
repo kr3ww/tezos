@@ -10,6 +10,9 @@
 
 ### Internal
 
+- Transaction objects now also store the kind of transaction: `Deposit`,
+  `Ethereum` or `EthereumDelayed`.
+
 ## Version b9f6c9138719220db83086f0548e49c5c4c8421f
 
 ### Features

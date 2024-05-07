@@ -21,6 +21,13 @@ pub enum TransactionType {
     Eip1559,
 }
 
+#[derive(Debug, PartialEq, Clone, Copy, Eq)]
+pub enum InternalTransactionType {
+    Deposit,
+    Ethereum,
+    EthereumDelayed,
+}
+
 #[derive(PartialEq, Debug, Clone, Copy)]
 pub enum TransactionStatus {
     Success,
@@ -77,6 +84,32 @@ impl From<TransactionType> for u8 {
             TransactionType::Legacy => 0u8,
             TransactionType::Eip2930 => 1u8,
             TransactionType::Eip1559 => 2u8,
+        }
+    }
+}
+
+impl TryFrom<&u8> for InternalTransactionType {
+    type Error = TransactionDecodingError;
+
+    fn try_from(v: &u8) -> Result<Self, Self::Error> {
+        if *v == 0 {
+            Ok(Self::Deposit)
+        } else if *v == 1 {
+            Ok(Self::Ethereum)
+        } else if *v == 2 {
+            Ok(Self::EthereumDelayed)
+        } else {
+            Err(TransactionDecodingError::InvalidEncoding)
+        }
+    }
+}
+
+impl From<InternalTransactionType> for u8 {
+    fn from(v: InternalTransactionType) -> Self {
+        match v {
+            InternalTransactionType::Deposit => 0u8,
+            InternalTransactionType::Ethereum => 1u8,
+            InternalTransactionType::EthereumDelayed => 2u8,
         }
     }
 }
@@ -268,12 +301,14 @@ pub struct TransactionObject {
     pub value: U256,
     /// ECDSA signature
     pub signature: Option<TxSignature>,
+    /// Internal kind of transaction used in the EVM node.
+    pub internal_type: InternalTransactionType,
 }
 
 impl Decodable for TransactionObject {
     fn decode(decoder: &Rlp<'_>) -> Result<Self, DecoderError> {
         if decoder.is_list() {
-            if Ok(13) == decoder.item_count() {
+            if Ok(14) == decoder.item_count() {
                 let mut it = decoder.iter();
                 let block_number: U256 =
                     decode_field_u256_le(&next(&mut it)?, "block_number")?;
@@ -287,6 +322,7 @@ impl Decodable for TransactionObject {
                 let index: u32 = decode_field(&next(&mut it)?, "index")?;
                 let value: U256 = decode_field_u256_le(&next(&mut it)?, "value")?;
                 let signature = rlp_decode_opt(&mut it)?;
+                let internal_type = decode_internal_type(&next(&mut it)?)?;
                 Ok(Self {
                     block_number,
                     from,
@@ -299,6 +335,7 @@ impl Decodable for TransactionObject {
                     index,
                     value,
                     signature,
+                    internal_type,
                 })
             } else {
                 Err(DecoderError::RlpIncorrectListLen)
@@ -311,7 +348,7 @@ impl Decodable for TransactionObject {
 
 impl Encodable for TransactionObject {
     fn rlp_append(&self, stream: &mut RlpStream) {
-        stream.begin_list(13);
+        stream.begin_list(14);
         append_u256_le(stream, &self.block_number);
         stream.append(&self.from);
         append_u256_le(stream, &self.gas_used);
@@ -326,6 +363,29 @@ impl Encodable for TransactionObject {
         stream.append(&self.index);
         append_u256_le(stream, &self.value);
         rlp_append_opt(&self.signature, stream);
+        stream.append::<u8>(&self.internal_type.into());
+    }
+}
+
+impl TransactionObject {
+    #[cfg(test)]
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecoderError> {
+        let first = *bytes
+            .first()
+            .ok_or(DecoderError::Custom("Transaction object empty bytes"))?;
+        if first == 0x01 {
+            Self::from_rlp_bytes(&bytes[1..])
+        } else {
+            // This function is defined only for tests, and the current kernel
+            // do not produce legacy transaction objects.
+            panic!("Legacy transaction object");
+        }
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut output = self.rlp_bytes().to_vec();
+        output.insert(0, 0x01);
+        output
     }
 }
 
@@ -429,6 +489,7 @@ mod test {
                 )
                 .unwrap(),
             ),
+            internal_type: InternalTransactionType::Ethereum,
         };
         object_encoding_roundtrip(v.clone());
 

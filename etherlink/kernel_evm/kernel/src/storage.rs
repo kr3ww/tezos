@@ -376,7 +376,7 @@ pub fn store_transaction_object<Host: Runtime>(
     object: &TransactionObject,
 ) -> Result<u64, anyhow::Error> {
     let object_path = object_path(&object.hash)?;
-    let encoded: &[u8] = &object.rlp_bytes();
+    let encoded: &[u8] = &object.to_bytes();
     log!(
         host,
         Benchmarking,

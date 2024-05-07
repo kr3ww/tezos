@@ -6,7 +6,8 @@
 //! Module containing helper functions for RLP encoding/decoding.
 
 use crate::transaction::{
-    TransactionHash, TransactionStatus, TransactionType, TRANSACTION_HASH_SIZE,
+    InternalTransactionType, TransactionHash, TransactionStatus, TransactionType,
+    TRANSACTION_HASH_SIZE,
 };
 use primitive_types::{H160, H256, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpIterator, RlpStream};
@@ -253,6 +254,15 @@ pub fn decode_transaction_hash_list(
         .collect::<Result<Vec<TransactionHash>, DecoderError>>()
         .map_err(custom_err)
 }
+
+pub fn decode_internal_type(
+    decoder: &Rlp<'_>,
+) -> Result<InternalTransactionType, DecoderError> {
+    let tag: u8 = decode_field(decoder, "transaction_type")?;
+    InternalTransactionType::try_from(&tag)
+        .map_err(|_| (DecoderError::Custom("Transaction type cannot be decoded")))
+}
+
 pub fn decode_transaction_type(
     decoder: &Rlp<'_>,
 ) -> Result<TransactionType, DecoderError> {

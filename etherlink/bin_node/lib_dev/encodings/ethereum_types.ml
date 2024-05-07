@@ -522,11 +522,26 @@ type transaction_object = {
   s : hash;
 }
 
-let transaction_object_from_rlp_item block_hash rlp_item =
+type internal_type = Deposit | Ethereum | EthereumDelayed
+
+type extended_transaction_object = {
+  transaction_object : transaction_object;
+  internal_type : internal_type option;
+}
+
+let decode_internal_type bytes =
+  if Bytes.length bytes == 1 then
+    match Bytes.get bytes 0 with
+    | '\x00' -> Deposit
+    | '\x01' -> Ethereum
+    | '\x02' -> EthereumDelayed
+    | _ -> raise (Invalid_argument "Internal type is an unknown tag")
+  else raise (Invalid_argument "Internal type should be 1 byte")
+
+let extended_transaction_object_from_rlp_item block_hash rlp_item =
   let decode_optional_number bytes =
     if block_hash == None then None else Some (decode_number bytes)
   in
-
   match rlp_item with
   | Rlp.List
       [
@@ -543,6 +558,7 @@ let transaction_object_from_rlp_item block_hash rlp_item =
         Value v;
         Value r;
         Value s;
+        Value internal_type;
       ] ->
       let block_number = decode_optional_number block_number in
       let from = decode_address from in
@@ -559,29 +575,96 @@ let transaction_object_from_rlp_item block_hash rlp_item =
       let v = decode_number_be v in
       let r = decode_hash r in
       let s = decode_hash s in
-      {
-        blockHash = block_hash;
-        blockNumber = block_number;
-        from;
-        gas;
-        gasPrice = gas_price;
-        hash;
-        input;
-        nonce;
-        to_;
-        transactionIndex = index;
-        value;
-        v;
-        r;
-        s;
-      }
+      let internal_type = decode_internal_type internal_type in
+      let transaction_object =
+        {
+          blockHash = block_hash;
+          blockNumber = block_number;
+          from;
+          gas;
+          gasPrice = gas_price;
+          hash;
+          input;
+          nonce;
+          to_;
+          transactionIndex = index;
+          value;
+          v;
+          r;
+          s;
+        }
+      in
+      {transaction_object; internal_type = Some internal_type}
   | _ -> raise (Invalid_argument "Expected a List of 13 elements")
 
-let transaction_object_from_rlp block_hash bytes =
-  match Rlp.decode bytes with
-  | Ok rlp_item -> transaction_object_from_rlp_item block_hash rlp_item
-  | _ -> raise (Invalid_argument "Expected a List of 13 elements")
+let extended_transaction_object_from_rlp block_hash bytes =
+  if Bytes.get bytes 0 == '\x01' then
+    extended_transaction_object_from_rlp_item
+      block_hash
+      (Rlp.decode_exn (Bytes.sub bytes 1 (Bytes.length bytes - 1)))
+  else
+    (* Legacy format. *)
+    let decode_optional_number bytes =
+      if block_hash == None then None else Some (decode_number bytes)
+    in
+    match Rlp.decode bytes with
+    | Ok
+        (Rlp.List
+          [
+            Value block_number;
+            Value from;
+            Value gas_used;
+            Value gas_price;
+            Value hash;
+            Value input;
+            Value nonce;
+            Value to_;
+            Value index;
+            Value value;
+            Value v;
+            Value r;
+            Value s;
+          ]) ->
+        let block_number = decode_optional_number block_number in
+        let from = decode_address from in
+        let gas = decode_number gas_used in
+        let gas_price = decode_number gas_price in
+        let hash = decode_hash hash in
+        let input = decode_hash input in
+        let nonce = decode_number nonce in
+        let to_ =
+          if to_ = Bytes.empty then None else Some (decode_address to_)
+        in
+        let index = decode_optional_number index in
+        let value = decode_number value in
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/7194
+            v is currently incorrectly encoded as big-endian by the kernel,
+            causing the decoded value to be incorrect *)
+        let v = decode_number v in
+        let r = decode_hash r in
+        let s = decode_hash s in
+        let transaction_object =
+          {
+            blockHash = block_hash;
+            blockNumber = block_number;
+            from;
+            gas;
+            gasPrice = gas_price;
+            hash;
+            input;
+            nonce;
+            to_;
+            transactionIndex = index;
+            value;
+            v;
+            r;
+            s;
+          }
+        in
+        {transaction_object; internal_type = None}
+    | _ -> raise (Invalid_argument "Expected a List of 13 elements")
 
+(* This encoding is used to respond to RPC. It must follow the specification. *)
 let transaction_object_encoding =
   let open Data_encoding in
   conv

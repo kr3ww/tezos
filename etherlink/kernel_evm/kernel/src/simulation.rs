@@ -420,6 +420,8 @@ impl TxValidation {
                     index: 0,
                     value: transaction.value,
                     signature: transaction.signature.clone(),
+                    internal_type:
+                        tezos_ethereum::transaction::InternalTransactionType::Ethereum,
                 },
             })),
         }
@@ -1140,6 +1142,8 @@ mod tests {
                         )
                         .unwrap(),
                     ),
+                    internal_type:
+                        tezos_ethereum::transaction::InternalTransactionType::Ethereum,
                 },
             });
         let call: SimulationResult<CallResult, String> =
