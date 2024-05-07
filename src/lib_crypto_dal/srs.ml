@@ -78,7 +78,7 @@ let read_uncompressed_srs ?len ~srsu_g1_path ~srsu_g2_path () =
       Lwt_bytes.map_file
         ~pos:(Int64.of_int header_sz)
         ~fd:(Lwt_unix.unix_file_descr fd)
-        ~shared:false
+        ~shared:true
         ()
     with
     | exception Unix.Unix_error (error_code, function_name, _) ->
