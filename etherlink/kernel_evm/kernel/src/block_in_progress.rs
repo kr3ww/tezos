@@ -5,13 +5,13 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::apply::{TransactionObjectInfo, TransactionReceiptInfo};
+use crate::apply::TransactionIntermediateInfo;
 use crate::error::Error;
 use crate::error::TransferError::CumulativeGasUsedOverflow;
 use crate::inbox::Transaction;
 use crate::safe_storage::KernelRuntime;
 use crate::storage;
-use crate::storage::{EVM_TRANSACTIONS_OBJECTS, EVM_TRANSACTIONS_RECEIPTS};
+use crate::storage::TRANSACTIONS;
 use crate::tick_model;
 use anyhow::Context;
 use evm_execution::account_storage::EVM_ACCOUNTS_PATH;
@@ -21,8 +21,7 @@ use std::collections::VecDeque;
 use tezos_ethereum::block::{BlockConstants, L2Block};
 use tezos_ethereum::rlp_helpers::*;
 use tezos_ethereum::transaction::{
-    IndexedLog, TransactionObject, TransactionReceipt, TransactionStatus,
-    TRANSACTION_HASH_SIZE,
+    logs_to_bloom, IndexedLog, TransactionInfo, TransactionStatus, TRANSACTION_HASH_SIZE,
 };
 use tezos_ethereum::Bloom;
 use tezos_evm_logging::{log, Level::*};
@@ -242,13 +241,12 @@ impl BlockInProgress {
     pub fn register_valid_transaction<Host: Runtime>(
         &mut self,
         transaction: &Transaction,
-        object_info: TransactionObjectInfo,
-        receipt_info: TransactionReceiptInfo,
+        info: TransactionIntermediateInfo,
         ticks_used: u64,
         host: &mut Host,
     ) -> Result<(), anyhow::Error> {
         // account for gas
-        let Some(gas_used) = receipt_info.execution_outcome.as_ref().map(|eo| eo.gas_used) else {
+        let Some(gas_used) = info.execution_outcome.as_ref().map(|eo| eo.gas_used) else {
             anyhow::bail!("No execution outcome on valid transaction 0x{}", hex::encode(transaction.tx_hash));
         };
         self.add_gas(gas_used.into())?;
@@ -263,26 +261,20 @@ impl BlockInProgress {
         self.valid_txs.push(transaction.tx_hash);
         self.index += 1;
 
-        // make receipt
-        let receipt = self.make_receipt(receipt_info);
-        let receipt_bloom_size: u64 = tick_model::bloom_size(&receipt.logs).try_into()?;
+        // make transaction full information
+        let info = self.make_transaction_info(info);
+
+        let receipt_bloom_size: u64 = tick_model::bloom_size(&info.logs).try_into()?;
         log!(host, Benchmarking, "bloom size: {}", receipt_bloom_size);
         // extend BIP's logs bloom
-        self.logs_bloom.accrue_bloom(&receipt.logs_bloom);
+        self.logs_bloom.accrue_bloom(&info.logs_bloom);
 
         // store info
-        let receipt_size = storage::store_transaction_receipt(host, &receipt)
-            .context("Failed to store the receipt")?;
-        let obj_size =
-            storage::store_transaction_object(host, &self.make_object(object_info))
-                .context("Failed to store the transaction object")?;
+        let info_size = storage::store_transaction_info(host, &info)
+            .context("Failed to store the transaction information")?;
 
         // account for registering ticks
-        self.add_ticks(tick_model::ticks_of_register(
-            receipt_size,
-            obj_size,
-            receipt_bloom_size,
-        ));
+        self.add_ticks(tick_model::ticks_of_register(info_size, receipt_bloom_size));
 
         Ok(())
     }
@@ -306,19 +298,19 @@ impl BlockInProgress {
         host: &mut Host,
     ) -> Result<L2Block, anyhow::Error> {
         let state_root = Self::safe_store_get_hash(host, Some(EVM_ACCOUNTS_PATH))?;
-        let receipts_root =
-            Self::safe_store_get_hash(host, Some(EVM_TRANSACTIONS_RECEIPTS))?;
-        let transactions_root =
-            Self::safe_store_get_hash(host, Some(EVM_TRANSACTIONS_OBJECTS))?;
+        // As we store transactions information containing objects and receipts, we
+        // have only one relevant subtree that we use for transactions root and
+        // receipts root.
+        let transactions_root = Self::safe_store_get_hash(host, Some(TRANSACTIONS))?;
         let new_block = L2Block::new(
             self.number,
             self.valid_txs,
             self.timestamp,
             self.parent_hash,
             self.logs_bloom,
-            transactions_root,
+            transactions_root.clone(),
             state_root,
-            receipts_root,
+            transactions_root,
             self.cumulative_gas,
         );
         storage::store_current_block(host, &new_block)
@@ -338,21 +330,24 @@ impl BlockInProgress {
         !self.tx_queue.is_empty()
     }
 
-    pub fn make_receipt(
+    fn make_transaction_info(
         &mut self,
-        receipt_info: TransactionReceiptInfo,
-    ) -> TransactionReceipt {
-        let TransactionReceiptInfo {
-            tx_hash: hash,
+        TransactionIntermediateInfo {
+            hash,
             index,
-            caller: from,
+            from,
             to,
+            input,
+            nonce,
+            value,
+            signature,
+            type_,
             execution_outcome,
             effective_gas_price,
-            type_,
-            ..
-        } = receipt_info;
-
+            sender_gas,
+            sender_gas_price,
+        }: TransactionIntermediateInfo,
+    ) -> TransactionInfo {
         let &mut Self {
             number: block_number,
             cumulative_gas,
@@ -360,68 +355,61 @@ impl BlockInProgress {
             ..
         } = self;
 
-        match execution_outcome {
-            Some(outcome) => {
-                let log_iter = outcome.logs.into_iter();
-                let logs: Vec<IndexedLog> = log_iter
-                    .enumerate()
-                    .map(|(i, log)| IndexedLog {
-                        log,
-                        index: i as u64 + logs_offset,
-                    })
-                    .collect();
-                self.logs_offset += logs.len() as u64;
-                TransactionReceipt {
-                    hash,
-                    index,
-                    block_number,
-                    from,
-                    to,
-                    cumulative_gas_used: cumulative_gas,
-                    effective_gas_price,
-                    gas_used: U256::from(outcome.gas_used),
-                    contract_address: outcome.new_address,
-                    logs_bloom: TransactionReceipt::logs_to_bloom(&logs),
-                    logs,
-                    type_,
-                    status: if outcome.is_success {
+        let (gas_used, contract_address, logs, logs_bloom, status) =
+            match execution_outcome {
+                Some(outcome) => {
+                    let log_iter = outcome.logs.into_iter();
+                    let logs: Vec<IndexedLog> = log_iter
+                        .enumerate()
+                        .map(|(i, log)| IndexedLog {
+                            log,
+                            index: i as u64 + logs_offset,
+                        })
+                        .collect();
+                    self.logs_offset += logs.len() as u64;
+                    let logs_bloom = logs_to_bloom(&logs);
+                    let status = if outcome.is_success {
                         TransactionStatus::Success
                     } else {
                         TransactionStatus::Failure
-                    },
+                    };
+                    (
+                        outcome.gas_used.into(),
+                        outcome.new_address,
+                        logs,
+                        logs_bloom,
+                        status,
+                    )
                 }
-            }
-            None => TransactionReceipt {
-                hash,
-                index,
-                block_number,
-                from,
-                to,
-                cumulative_gas_used: cumulative_gas,
-                effective_gas_price,
-                gas_used: U256::zero(),
-                contract_address: None,
-                logs: vec![],
-                logs_bloom: Bloom::default(),
-                type_,
-                status: TransactionStatus::Failure,
-            },
-        }
-    }
+                None => (
+                    U256::zero(),
+                    None,
+                    vec![],
+                    Bloom::default(),
+                    TransactionStatus::Failure,
+                ),
+            };
 
-    pub fn make_object(&self, object_info: TransactionObjectInfo) -> TransactionObject {
-        TransactionObject {
-            block_number: self.number,
-            from: object_info.from,
-            gas_used: object_info.gas,
-            gas_price: object_info.gas_price,
-            hash: object_info.hash,
-            input: object_info.input,
-            nonce: object_info.nonce,
-            to: object_info.to,
-            index: object_info.index,
-            value: object_info.value,
-            signature: object_info.signature,
+        TransactionInfo {
+            hash,
+            index,
+            block_number,
+            from,
+            to,
+            cumulative_gas_used: cumulative_gas,
+            effective_gas_price,
+            gas_used,
+            contract_address,
+            logs,
+            logs_bloom,
+            type_,
+            status,
+            sender_gas,
+            sender_gas_price,
+            input,
+            nonce,
+            value,
+            signature,
         }
     }
 }

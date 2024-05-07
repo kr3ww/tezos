@@ -111,9 +111,10 @@ impl Decodable for IndexedLog {
     }
 }
 
-/// Transaction receipt, see https://ethereum.org/en/developers/docs/apis/json-rpc/#eth_gettransactionreceipt
+/// Information related to transactions used to reconstruct transaction
+/// objects and receipts in the EVM node.
 #[derive(Debug, PartialEq, Clone)]
-pub struct TransactionReceipt {
+pub struct TransactionInfo {
     /// Hash of the transaction.
     pub hash: TransactionHash,
     /// Integer of the transactions index position in the block.
@@ -132,41 +133,52 @@ pub struct TransactionReceipt {
     pub gas_used: U256,
     /// The contract address created, if the transaction was a contract creation, otherwise null.
     pub contract_address: Option<H160>,
-    /// The logs emitted during contract execution
+    /// The logs emitted during contract execution.
     pub logs: Vec<IndexedLog>,
     /// The bloom filter corresponding to the logs.
     /// It basically contains all addresses and topics from log objects.
     pub logs_bloom: Bloom,
+    /// Transaction type.
     pub type_: TransactionType,
-    /// Transaction status
+    /// Transaction status.
     pub status: TransactionStatus,
+    /// The amount of gas set by the sender.
+    pub sender_gas: U256,
+    /// The amount of gas price provided by the sender in Wei.
+    pub sender_gas_price: U256,
+    /// The data send along with the transaction.
+    pub input: Vec<u8>,
+    /// The number of transactions made by the sender prior to this one.
+    pub nonce: u64,
+    /// Value transferred in Wei.
+    pub value: U256,
+    /// ECDSA signature
+    pub signature: Option<TxSignature>,
 }
 
-impl TransactionReceipt {
-    // DO NOT RENAME: function name is used during benchmark
-    // Never inlined when the kernel is compiled for benchmarks, to ensure the
-    // function is visible in the profiling results.
-    #[cfg_attr(feature = "benchmark", inline(never))]
-    pub fn logs_to_bloom(logs: &[IndexedLog]) -> Bloom {
-        let mut bloom = Bloom::default();
-        // According to
-        // https://github.com/ethereum/go-ethereum/blob/41ee96fdfee5924004e8fbf9bbc8aef783893917/core/types/bloom9.go#L119
-        for log in logs {
-            bloom.accrue(Input::Raw(log.log.address.as_bytes()));
-            for topic in log.log.topics.iter() {
-                bloom.accrue(Input::Raw(topic.as_bytes()));
-            }
+// DO NOT RENAME: function name is used during benchmark
+// Never inlined when the kernel is compiled for benchmarks, to ensure the
+// function is visible in the profiling results.
+#[cfg_attr(feature = "benchmark", inline(never))]
+pub fn logs_to_bloom(logs: &[IndexedLog]) -> Bloom {
+    let mut bloom = Bloom::default();
+    // According to
+    // https://github.com/ethereum/go-ethereum/blob/41ee96fdfee5924004e8fbf9bbc8aef783893917/core/types/bloom9.go#L119
+    for log in logs {
+        bloom.accrue(Input::Raw(log.log.address.as_bytes()));
+        for topic in log.log.topics.iter() {
+            bloom.accrue(Input::Raw(topic.as_bytes()));
         }
-        bloom
     }
+    bloom
 }
 
-impl Decodable for TransactionReceipt {
+impl Decodable for TransactionInfo {
     fn decode(decoder: &Rlp<'_>) -> Result<Self, DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if Ok(13) != decoder.item_count() {
+        if Ok(21) != decoder.item_count() {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
@@ -187,6 +199,15 @@ impl Decodable for TransactionReceipt {
         let logs_bloom = decode_field(&next(&mut it)?, "logs_bloom")?;
         let type_: TransactionType = decode_transaction_type(&next(&mut it)?)?;
         let status: TransactionStatus = decode_transaction_status(&next(&mut it)?)?;
+
+        let sender_gas: U256 = decode_field_u256_le(&next(&mut it)?, "sender_gas")?;
+        let sender_gas_price: U256 =
+            decode_field_u256_le(&next(&mut it)?, "sender_gas_price")?;
+        let input: Vec<u8> = decode_field(&next(&mut it)?, "input")?;
+        let nonce: u64 = decode_field_u64_le(&next(&mut it)?, "nonce")?;
+        let value: U256 = decode_field_u256_le(&next(&mut it)?, "value")?;
+        let signature = rlp_decode_opt(&mut it)?;
+
         Ok(Self {
             hash,
             index,
@@ -201,13 +222,19 @@ impl Decodable for TransactionReceipt {
             logs_bloom,
             type_,
             status,
+            sender_gas,
+            sender_gas_price,
+            input,
+            nonce,
+            value,
+            signature,
         })
     }
 }
 
-impl Encodable for TransactionReceipt {
+impl Encodable for TransactionInfo {
     fn rlp_append(&self, stream: &mut RlpStream) {
-        stream.begin_list(13);
+        stream.begin_list(21);
         stream.append(&self.hash.to_vec());
         stream.append(&self.index);
         append_u256_le(stream, &self.block_number);
@@ -227,10 +254,18 @@ impl Encodable for TransactionReceipt {
         stream.append(&self.logs_bloom);
         stream.append::<u8>(&self.type_.into());
         stream.append::<u8>(&self.status.into());
+
+        append_u256_le(stream, &self.sender_gas);
+        append_u256_le(stream, &self.sender_gas_price);
+        stream.append(&self.input);
+        append_u64_le(stream, &self.nonce);
+        append_u256_le(stream, &self.value);
+
+        rlp_append_opt(&self.signature, stream);
     }
 }
 
-impl TryFrom<&[u8]> for TransactionReceipt {
+impl TryFrom<&[u8]> for TransactionInfo {
     type Error = DecoderError;
 
     fn try_from(bytes: &[u8]) -> Result<Self, Self::Error> {
@@ -239,11 +274,9 @@ impl TryFrom<&[u8]> for TransactionReceipt {
 }
 
 /// Transaction object, https://ethereum.org/en/developers/docs/apis/json-rpc/#eth_gettransactionbyhash
-/// There a lot of redundancy between a transaction object and a transaction
-/// receipt. In fact, transaction objects should not be stored in the kernel
-/// but rather in the EVM node. Duplicating the code instead of sharing fields
-/// is intentional to facilitate the associated code to the EVM node.
-/// TODO: https://gitlab.com/tezos/tezos/-/issues/5695
+/// The structure is kept for the simulation results that returns the transaction
+/// object to the EVM node. It is no longer used by the kernel in "normal"
+/// application.
 #[derive(Debug, PartialEq, Clone)]
 pub struct TransactionObject {
     /// Block number where this transaction was in. null when its pending.
@@ -326,123 +359,5 @@ impl Encodable for TransactionObject {
         stream.append(&self.index);
         append_u256_le(stream, &self.value);
         rlp_append_opt(&self.signature, stream);
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use super::*;
-    use primitive_types::H256;
-
-    fn address_of_str(s: &str) -> H160 {
-        let data = &hex::decode(s).unwrap();
-        H160::from_slice(data)
-    }
-
-    fn receipt_encoding_roundtrip(v: TransactionReceipt) {
-        let bytes = v.rlp_bytes();
-        let v2 = TransactionReceipt::from_rlp_bytes(&bytes)
-            .expect("Transaction receipt should be decodable");
-        assert_eq!(v, v2, "Roundtrip failed on {:?}", v)
-    }
-
-    fn tx_receipt(logs: Vec<IndexedLog>) -> TransactionReceipt {
-        TransactionReceipt {
-            hash: [0; TRANSACTION_HASH_SIZE],
-            index: 15u32,
-            block_number: U256::from(42),
-            from: address_of_str("3535353535353535353535353535353535353535"),
-            to: Some(address_of_str("3635353535353535353535353535353535353536")),
-            cumulative_gas_used: U256::from(1252345235),
-            effective_gas_price: U256::from(47457345),
-            gas_used: U256::from(474573452),
-            contract_address: Some(address_of_str(
-                "4335353535353535353535353535353535353543",
-            )),
-            type_: TransactionType::Legacy,
-            logs_bloom: TransactionReceipt::logs_to_bloom(&logs),
-            logs,
-            status: TransactionStatus::Success,
-        }
-    }
-
-    #[test]
-    fn test_receipt_encoding_rountrip() {
-        let address = address_of_str("ef2d6d194084c2de36e0dabfce45d046b37d1106");
-        let topic = H256::from_slice(
-            &hex::decode(
-                "02c69be41d0b7e40352fc85be1cd65eb03d40ef8427a0ca4596b1ead9a00e9fc",
-            )
-            .expect("Valid hex"),
-        );
-        let logs = vec![IndexedLog {
-            log: Log {
-                address,
-                topics: vec![topic],
-                data: vec![0, 1, 2, 3],
-            },
-            index: 0,
-        }];
-
-        let v = tx_receipt(logs);
-        receipt_encoding_roundtrip(v.clone());
-
-        let v1 = TransactionReceipt {
-            to: None,
-            ..v.clone()
-        };
-        receipt_encoding_roundtrip(v1);
-
-        let v2 = TransactionReceipt {
-            to: None,
-            contract_address: None,
-            ..v
-        };
-        receipt_encoding_roundtrip(v2);
-    }
-
-    fn object_encoding_roundtrip(v: TransactionObject) {
-        let bytes = v.rlp_bytes();
-        let v2 = TransactionObject::from_rlp_bytes(&bytes)
-            .expect("Transaction object should be decodable");
-        assert_eq!(v, v2, "Roundtrip failed on {:?}", v)
-    }
-
-    #[test]
-    fn test_object_encoding_rountrip() {
-        let v = TransactionObject {
-            block_number: U256::from(532532),
-            from: address_of_str("3535353535353535353535353535353535353535"),
-            gas_used: U256::from(32523),
-            gas_price: U256::from(100432432),
-            hash: [5; TRANSACTION_HASH_SIZE],
-            input: vec![],
-            nonce: 8888,
-            to: Some(address_of_str("3635353535353535353535353535353535353536")),
-            index: 15u32,
-            value: U256::from(0),
-            signature: Some(
-                TxSignature::new(
-                    U256::from(1337),
-                    H256::from_low_u64_be(1),
-                    H256::from_low_u64_be(2),
-                )
-                .unwrap(),
-            ),
-        };
-        object_encoding_roundtrip(v.clone());
-
-        let v1 = TransactionObject {
-            to: None,
-            ..v.clone()
-        };
-        object_encoding_roundtrip(v1);
-
-        let v2 = TransactionObject {
-            to: None,
-            input: [15; 564].to_vec(),
-            ..v
-        };
-        object_encoding_roundtrip(v2);
     }
 }

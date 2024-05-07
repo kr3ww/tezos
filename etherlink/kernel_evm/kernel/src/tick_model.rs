@@ -50,15 +50,10 @@ pub mod constants {
     /// transfers, and apply a tick model affine in the number of tx.
     pub const FINALIZE_UPPER_BOUND: u64 = 150_000_000;
 
-    /// The number of ticks used for storing receipt is overapproximated by
-    /// an affine function of the size of the receipt
-    pub const RECEIPT_TICKS_COEF: u64 = 1028;
-    pub const RECEIPT_TICKS_INTERCEPT: u64 = 200_000;
-
     /// The number of ticks used for storing transactions is overapproximated by
     /// an affine function of the size of the transaction
-    pub const TX_OBJ_TICKS_COEF: u64 = 880;
-    pub const TX_OBJ_TICKS_INTERCEPT: u64 = 900_000;
+    pub const TX_INFO_TICKS_COEF: u64 = 0;
+    pub const TX_INFO_TICKS_INTERCEPT: u64 = 0;
 
     /// The number of ticks used to compute the bloom filter is overapproximated
     /// by an affine function of the size of the bloom
@@ -172,19 +167,14 @@ pub fn bloom_size(logs: &[IndexedLog]) -> usize {
     size
 }
 
-pub fn ticks_of_register(receipt_size: u64, obj_size: u64, bloom_size: u64) -> u64 {
-    let receipt_ticks: u64 = receipt_size
-        .saturating_mul(constants::RECEIPT_TICKS_COEF)
-        .saturating_add(constants::RECEIPT_TICKS_INTERCEPT);
-    let obj_ticks: u64 = obj_size
-        .saturating_mul(constants::TX_OBJ_TICKS_COEF)
-        .saturating_add(constants::TX_OBJ_TICKS_INTERCEPT);
+pub fn ticks_of_register(info_size: u64, bloom_size: u64) -> u64 {
+    let info_ticks: u64 = info_size
+        .saturating_mul(constants::TX_INFO_TICKS_COEF)
+        .saturating_add(constants::TX_INFO_TICKS_INTERCEPT);
     let bloom_ticks: u64 = bloom_size
         .saturating_mul(constants::BLOOM_TICKS_COEF)
         .saturating_add(constants::BLOOM_TICKS_INTERCEPT);
-    receipt_ticks
-        .saturating_add(obj_ticks)
-        .saturating_add(bloom_ticks)
+    info_ticks.saturating_add(bloom_ticks)
 }
 
 pub fn maximum_ticks_for_sequencer_chunk() -> u64 {

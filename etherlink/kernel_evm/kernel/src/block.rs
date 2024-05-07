@@ -136,14 +136,12 @@ fn compute<Host: Runtime>(
             limits,
         )? {
             ExecutionResult::Valid(ExecutionInfo {
-                receipt_info,
-                object_info,
+                transaction_intermediate_info,
                 estimated_ticks_used,
             }) => {
                 block_in_progress.register_valid_transaction(
                     &transaction,
-                    object_info,
-                    receipt_info,
+                    transaction_intermediate_info,
                     estimated_ticks_used,
                     host,
                 )?;
@@ -555,8 +553,8 @@ mod tests {
     use crate::inbox::TransactionContent::EthereumDelayed;
     use crate::storage::read_block_in_progress;
     use crate::storage::read_current_block;
+    use crate::storage::read_transaction_info;
     use crate::storage::{init_blocks_index, init_transaction_hashes_index};
-    use crate::storage::{read_transaction_receipt, read_transaction_receipt_status};
     use crate::tick_model;
     use crate::{retrieve_block_fees, retrieve_chain_id};
     use evm_execution::account_storage::{
@@ -831,8 +829,8 @@ mod tests {
         .expect("The block production failed.");
 
         assert!(
-            read_transaction_receipt_status(&mut host, &tx_hash).is_err(),
-            "Invalid transaction should not have a receipt"
+            read_transaction_info(&mut host, &tx_hash).is_err(),
+            "Invalid transaction should not have an information in the storage"
         );
     }
 
@@ -874,8 +872,9 @@ mod tests {
         )
         .expect("The block production failed.");
 
-        let status = read_transaction_receipt_status(&mut host, &tx_hash)
-            .expect("Should have found receipt");
+        let status = read_transaction_info(&mut host, &tx_hash)
+            .expect("Should have found receipt")
+            .status;
         assert_eq!(TransactionStatus::Success, status);
     }
 
@@ -920,8 +919,8 @@ mod tests {
             None,
         )
         .expect("The block production failed.");
-        let receipt = read_transaction_receipt(&mut host, &tx_hash)
-            .expect("should have found receipt");
+        let receipt =
+            read_transaction_info(&mut host, &tx_hash).expect("should have found info");
         assert_eq!(TransactionStatus::Success, receipt.status);
         assert_eq!(
             H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap(),
@@ -1058,9 +1057,9 @@ mod tests {
             None,
         )
         .expect("The block production failed.");
-        let receipt0 = read_transaction_receipt(&mut host, &tx_hash_0)
+        let receipt0 = read_transaction_info(&mut host, &tx_hash_0)
             .expect("should have found receipt");
-        let receipt1 = read_transaction_receipt(&mut host, &tx_hash_1)
+        let receipt1 = read_transaction_info(&mut host, &tx_hash_1)
             .expect("should have found receipt");
 
         assert_eq!(receipt0.cumulative_gas_used, base_gas + gas_for_fees);
@@ -1445,7 +1444,7 @@ mod tests {
         )
         .expect("The block production failed.");
         assert!(
-            read_transaction_receipt(&mut host, &tx_hash).is_err(),
+            read_transaction_info(&mut host, &tx_hash).is_err(),
             "Transaction is invalid, so should not have a receipt"
         );
 
@@ -1841,7 +1840,7 @@ mod tests {
         let expected_created_contract =
             H160::from_str("0xcA11bde05977b3631167028862bE2a173976CA11").unwrap();
 
-        let receipt = read_transaction_receipt(&mut host, &tx_hash)
+        let receipt = read_transaction_info(&mut host, &tx_hash)
             .expect("Should have found receipt");
         assert_eq!(TransactionStatus::Success, receipt.status);
         assert_eq!(Some(expected_created_contract), receipt.contract_address);
@@ -1938,8 +1937,9 @@ mod tests {
             .first()
             .expect("There should have been a transaction");
         let failed_loop_status =
-            storage::read_transaction_receipt_status(&mut host, failed_loop_hash)
-                .expect("There should have been a receipt");
+            storage::read_transaction_info(&mut host, failed_loop_hash)
+                .expect("There should have been a receipt")
+                .status;
 
         assert_eq!(
             failed_loop_status,
@@ -2018,15 +2018,15 @@ mod tests {
         )
         .expect("The block production failed.");
 
-        let receipt = read_transaction_receipt(&mut host, &tx_hash)
+        let receipt = read_transaction_info(&mut host, &tx_hash)
             .expect("Should have found receipt");
         assert_eq!(receipt.type_, TransactionType::Legacy);
 
-        let receipt_eip1559 = read_transaction_receipt(&mut host, &tx_hash_eip1559)
+        let receipt_eip1559 = read_transaction_info(&mut host, &tx_hash_eip1559)
             .expect("Should have found receipt");
         assert_eq!(receipt_eip1559.type_, TransactionType::Eip1559);
 
-        let receipt_eip2930 = read_transaction_receipt(&mut host, &tx_hash_eip2930)
+        let receipt_eip2930 = read_transaction_info(&mut host, &tx_hash_eip2930)
             .expect("Should have found receipt");
         assert_eq!(receipt_eip2930.type_, TransactionType::Eip2930);
     }

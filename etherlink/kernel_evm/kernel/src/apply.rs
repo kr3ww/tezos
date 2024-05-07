@@ -91,65 +91,38 @@ impl Transaction {
     }
 }
 
-pub struct TransactionReceiptInfo {
-    pub tx_hash: TransactionHash,
-    pub index: u32,
-    pub execution_outcome: Option<ExecutionOutcome>,
-    pub caller: H160,
-    pub to: Option<H160>,
-    pub effective_gas_price: U256,
-    pub type_: TransactionType,
-}
-
 /// Details about the original transaction.
 ///
 /// See <https://ethereum.org/en/developers/docs/apis/json-rpc/#eth_gettransactionbyhash>
 /// for more details.
 #[derive(Debug)]
-pub struct TransactionObjectInfo {
-    pub from: H160,
-    /// Gas provided by the sender
-    pub gas: U256,
-    /// Gas price provided by the sender
-    pub gas_price: U256,
+pub struct TransactionIntermediateInfo {
     pub hash: TransactionHash,
+    pub index: u32,
+    pub from: H160,
+    pub to: Option<H160>,
     pub input: Vec<u8>,
     pub nonce: u64,
-    pub to: Option<H160>,
-    pub index: u32,
     pub value: U256,
     pub signature: Option<TxSignature>,
+    pub type_: TransactionType,
+
+    pub execution_outcome: Option<ExecutionOutcome>,
+    pub effective_gas_price: U256,
+
+    pub sender_gas: U256,
+    pub sender_gas_price: U256,
 }
 
-#[inline(always)]
-fn make_receipt_info(
-    tx_hash: TransactionHash,
-    index: u32,
-    execution_outcome: Option<ExecutionOutcome>,
-    caller: H160,
-    to: Option<H160>,
-    effective_gas_price: U256,
-    type_: TransactionType,
-) -> TransactionReceiptInfo {
-    TransactionReceiptInfo {
-        tx_hash,
-        index,
-        execution_outcome,
-        caller,
-        to,
-        effective_gas_price,
-        type_,
-    }
-}
-
-#[inline(always)]
-fn make_object_info(
+fn make_transaction_intermediate_info(
     transaction: &Transaction,
     from: H160,
     index: u32,
     fee_updates: &FeeUpdates,
-) -> Result<TransactionObjectInfo, anyhow::Error> {
-    let (gas, gas_price) = match &transaction.content {
+    execution_outcome: Option<ExecutionOutcome>,
+    effective_gas_price: U256,
+) -> anyhow::Result<TransactionIntermediateInfo> {
+    let (sender_gas, sender_gas_price) = match &transaction.content {
         TransactionContent::Ethereum(e) | TransactionContent::EthereumDelayed(e) => {
             (e.gas_limit_with_fees().into(), e.max_fee_per_gas)
         }
@@ -158,17 +131,22 @@ fn make_object_info(
         }
     };
 
-    Ok(TransactionObjectInfo {
-        from,
-        gas,
-        gas_price,
+    Ok(TransactionIntermediateInfo {
         hash: transaction.tx_hash,
+        index,
+        from,
+        to: transaction.to(),
         input: transaction.data(),
         nonce: transaction.nonce(),
-        to: transaction.to(),
-        index,
         value: transaction.value(),
         signature: transaction.signature(),
+        type_: transaction.type_(),
+
+        execution_outcome,
+        effective_gas_price,
+
+        sender_gas,
+        sender_gas_price,
     })
 }
 
@@ -177,17 +155,13 @@ fn make_object_info(
 fn index_new_accounts<Host: Runtime>(
     host: &mut Host,
     accounts_index: &mut IndexableStorage,
-    receipt: &TransactionReceiptInfo,
+    info: &TransactionIntermediateInfo,
 ) -> Result<(), Error> {
-    index_account(host, &receipt.caller, accounts_index)?;
-    if let Some(to) = receipt.to {
+    index_account(host, &info.from, accounts_index)?;
+    if let Some(to) = info.to {
         index_account(host, &to, accounts_index)?
     };
-    match receipt
-        .execution_outcome
-        .as_ref()
-        .and_then(|o| o.new_address)
-    {
+    match info.execution_outcome.as_ref().and_then(|o| o.new_address) {
         Some(to) => index_account(host, &to, accounts_index),
         None => Ok(()),
     }
@@ -532,8 +506,7 @@ fn post_withdrawals<Host: Runtime>(
 }
 
 pub struct ExecutionInfo {
-    pub receipt_info: TransactionReceiptInfo,
-    pub object_info: TransactionObjectInfo,
+    pub transaction_intermediate_info: TransactionIntermediateInfo,
     pub estimated_ticks_used: u64,
 }
 
@@ -573,8 +546,6 @@ pub fn handle_transaction_result<Host: Runtime>(
         estimated_ticks_used: ticks_used,
     } = transaction_result;
 
-    let to = transaction.to();
-
     let fee_updates = transaction
         .content
         .fee_updates(&block_constants.block_fees, gas_used);
@@ -591,22 +562,18 @@ pub fn handle_transaction_result<Host: Runtime>(
         fee_updates.apply(host, evm_account_storage, caller, sequencer_pool_address)?;
     }
 
-    let object_info = make_object_info(transaction, caller, index, &fee_updates)?;
-
-    let receipt_info = make_receipt_info(
-        transaction.tx_hash,
-        index,
-        execution_outcome,
+    let transaction_intermediate_info = make_transaction_intermediate_info(
+        transaction,
         caller,
-        to,
+        index,
+        &fee_updates,
+        execution_outcome,
         fee_updates.overall_gas_price,
-        transaction.type_(),
-    );
+    )?;
 
-    index_new_accounts(host, accounts_index, &receipt_info)?;
+    index_new_accounts(host, accounts_index, &transaction_intermediate_info)?;
     Ok(ExecutionInfo {
-        receipt_info,
-        object_info,
+        transaction_intermediate_info,
         estimated_ticks_used: ticks_used,
     })
 }
