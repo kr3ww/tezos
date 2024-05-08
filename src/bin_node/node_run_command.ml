@@ -389,7 +389,8 @@ let sanitize_cors_headers ~default headers =
   |> String.Set.elements
 
 (* Launches an RPC server depending on the given server kind *)
-let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
+let launch_rpc_server ?(middleware = RPC_middleware.identity)
+    (config : Config_file.t) dir rpc_server_kind addr =
   let open Lwt_result_syntax in
   let rpc_config = config.rpc in
   let media_types = rpc_config.media_type in
@@ -446,6 +447,7 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
   let callback =
     RPC_middleware.rpc_metrics_transform_callback ~update_metrics dir callback
   in
+  let callback = middleware callback in
   let mode = extract_mode rpc_server_kind in
   Lwt.catch
     (fun () ->
@@ -480,7 +482,8 @@ type rpc_server_kind =
   | No_server
 
 (* Initializes an RPC server handled by the node main process. *)
-let init_local_rpc_server (config : Config_file.t) dir =
+let init_local_rpc_server ?(middleware = RPC_middleware.identity)
+    (config : Config_file.t) dir =
   let open Lwt_result_syntax in
   let* servers =
     List.concat_map_es
@@ -501,7 +504,12 @@ let init_local_rpc_server (config : Config_file.t) dir =
                           `No_password,
                           `Port port )
                 in
-                launch_rpc_server config dir (Local (mode, port)) addr)
+                launch_rpc_server
+                  ~middleware
+                  config
+                  dir
+                  (Local (mode, port))
+                  addr)
               addrs)
       config.rpc.listen_addrs
   in

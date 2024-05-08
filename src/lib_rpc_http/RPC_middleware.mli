@@ -26,6 +26,8 @@
 (** This module provides middlewares that is used by the RPC servers to
     forward unsupported RPCs to a full node. *)
 
+val identity : RPC_server.callback -> RPC_server.callback
+
 (** Callbacks to add side-effects to {!proxy_server_query_forwarder},
     typically used to emit events. *)
 type forwarder_events = {

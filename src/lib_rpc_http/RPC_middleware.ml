@@ -28,6 +28,8 @@ type forwarder_events = {
   on_locally_handled : Cohttp.Request.t -> unit Lwt.t;
 }
 
+let identity x = x
+
 let make_transform_callback ?ctx ?forwarder_events forwarding_endpoint callback
     conn req body =
   let open Lwt_syntax in
