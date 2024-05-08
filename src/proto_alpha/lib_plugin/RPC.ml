@@ -1982,7 +1982,7 @@ module Scripts = struct
             ~now_opt
             ~level_opt
         in
-        let cctxt = (* Big_map_cache.Context.init *) assert false in
+        let cctxt = Big_map_cache.Context.init in
         let input_nodes =
           List.map (fun (a, b) -> (Micheline.root a, Micheline.root b)) input
         in

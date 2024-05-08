@@ -59,7 +59,7 @@ let run_step ctxt code accu stack =
   let open Lwt_result_syntax in
   let open Script_interpreter in
   let open Contract_helpers in
-  let cctxt = (* Big_map_cache.Context.init *) assert false in
+  let cctxt = Big_map_cache.Context.init in
   let* ((_, _, _, ctxt') as r) =
     Internals.step_descr None ctxt cctxt default_step_constants code accu stack
   in

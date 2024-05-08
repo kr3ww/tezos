@@ -1908,7 +1908,7 @@ let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
   let*? to_update, ctxt =
     Script_ir_translator.collect_lazy_storage ctxt storage_type old_storage
   in
-  let cctxt = (* Big_map_cache.Context.init *) assert false in
+  let cctxt = Big_map_cache.Context.init in
   let* (ops, new_storage), _cctxt, ctxt =
     trace
       (Runtime_contract_error step_constants.self)
