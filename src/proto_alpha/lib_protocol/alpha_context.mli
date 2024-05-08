@@ -1377,6 +1377,8 @@ module Big_map : sig
   module Id : sig
     type t = Lazy_storage_kind.Big_map.Id.t
 
+    val compare : t -> t -> int
+
     val encoding : t Data_encoding.t
 
     (** Big map argument for a RPC call. *)

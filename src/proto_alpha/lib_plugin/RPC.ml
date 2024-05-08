@@ -1982,6 +1982,7 @@ module Scripts = struct
             ~now_opt
             ~level_opt
         in
+        let cctxt = (* Big_map_cache.Context.init *) assert false in
         let input_nodes =
           List.map (fun (a, b) -> (Micheline.root a, Micheline.root b)) input
         in
@@ -2010,6 +2011,7 @@ module Scripts = struct
               Script_interpreter.Internals.step_descr
                 None
                 ctxt
+                cctxt
                 step_constants
                 descr
                 x
@@ -2018,10 +2020,11 @@ module Scripts = struct
             match absurd with _ -> .)
         | Typed descr ->
             let descr = Script_ir_translator.close_descr descr in
-            let* y, output_st, _ctxt =
+            let* y, output_st, _cctxt, _ctxt =
               Script_interpreter.Internals.step_descr
                 None
                 ctxt
+                cctxt
                 step_constants
                 descr
                 x

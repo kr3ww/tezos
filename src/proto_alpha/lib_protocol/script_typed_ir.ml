@@ -405,6 +405,9 @@ type ('key, 'value) big_map_overlay = {
   size : int;
 }
 
+module Big_map_cache_map = Carbonated_map.Make_builder (Script_expr_hash)
+module Big_map_cache_context_map = Map.Make (Big_map.Id)
+
 type view = {
   input_ty : Script.node;
   output_ty : Script.node;
@@ -1262,9 +1265,11 @@ and logger = {
   log_kinstr : 'a 'b 'c 'd. ('a, 'b, 'c, 'd) log_kinstr;
 }
 
+and cache_context = big_map_cache_context
+
 and ('a, 'S, 'r, 'F) klog =
   logger ->
-  Local_gas_counter.outdated_context * step_constants ->
+  Local_gas_counter.outdated_context * cache_context * step_constants ->
   Local_gas_counter.local_gas_counter ->
   ('a, 'S) stack_ty ->
   ('a, 'S, 'r, 'F) continuation ->
@@ -1273,6 +1278,7 @@ and ('a, 'S, 'r, 'F) klog =
   'S ->
   ('r
   * 'F
+  * cache_context
   * Local_gas_counter.outdated_context
   * Local_gas_counter.local_gas_counter)
   tzresult
@@ -1285,7 +1291,7 @@ and ('a, 'S, 'b, 'T, 'r, 'F) ilog =
   ('a, 'S, 'b, 'T, 'r, 'F) step_type
 
 and ('a, 'S, 'b, 'T, 'r, 'F) step_type =
-  Local_gas_counter.outdated_context * step_constants ->
+  Local_gas_counter.outdated_context * cache_context * step_constants ->
   Local_gas_counter.local_gas_counter ->
   ('a, 'S, 'b, 'T) kinstr ->
   ('b, 'T, 'r, 'F) continuation ->
@@ -1293,6 +1299,7 @@ and ('a, 'S, 'b, 'T, 'r, 'F) step_type =
   'S ->
   ('r
   * 'F
+  * cache_context
   * Local_gas_counter.outdated_context
   * Local_gas_counter.local_gas_counter)
   tzresult
@@ -1383,6 +1390,20 @@ and ('key, 'value) big_map =
       value_type : ('value, _) ty;
     }
       -> ('key, 'value) big_map
+
+and ('key, 'value) big_map_cache =
+  | Big_map_cache : {
+      id : Big_map.Id.t;
+      key_type : 'key comparable_ty;
+      value_type : ('value, _) ty;
+      map : 'value option Big_map_cache_map.t;
+    }
+      -> ('key, 'value) big_map_cache
+
+and ex_big_map_cache =
+  | Ex_big_map_cache : ('key, 'value) big_map_cache -> ex_big_map_cache
+
+and big_map_cache_context = ex_big_map_cache Big_map_cache_context_map.t
 
 and ('a, 'S, 'r, 'F) kdescr = {
   kloc : Script.location;
