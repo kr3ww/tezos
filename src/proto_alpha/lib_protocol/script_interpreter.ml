@@ -853,9 +853,10 @@ module Raw = struct
           | IBig_map_get (_, k) ->
               let map, stack = stack in
               let key = accu in
-              let* res, ctxt, gas =
+              let* (res, cctxt), ctxt, gas =
                 use_gas_counter_in_context ctxt gas @@ fun ctxt ->
-                Script_big_map.get ctxt key map
+                let+ res, cctxt, ctxt = Script_big_map.get ctxt cctxt key map in
+                ((res, cctxt), ctxt)
               in
               (step [@ocaml.tailcall]) (ctxt, cctxt, sc) gas k ks res stack
           | IBig_map_update (_, k) ->
@@ -869,9 +870,12 @@ module Raw = struct
           | IBig_map_get_and_update (_, k) ->
               let key = accu in
               let v, (map, stack) = stack in
-              let* (v', map'), ctxt, gas =
+              let* (v', map', cctxt), ctxt, gas =
                 use_gas_counter_in_context ctxt gas @@ fun ctxt ->
-                Script_big_map.get_and_update ctxt key v map
+                let+ (v', map'), cctxt, ctxt =
+                  Script_big_map.get_and_update ctxt cctxt key v map
+                in
+                ((v', map', cctxt), ctxt)
               in
               (step [@ocaml.tailcall])
                 (ctxt, cctxt, sc)
