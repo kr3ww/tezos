@@ -176,3 +176,8 @@ let proxy_server_query_forwarder ?acl ?ctx ?forwarder_events forwarding_endpoint
         ?forwarder_events
         forwarding_endpoint
   | None -> make_transform_callback ?ctx ?forwarder_events forwarding_endpoint
+  
+module Http_cache_headers = struct
+  type tools
+  let middleware _tools callback = callback
+end
