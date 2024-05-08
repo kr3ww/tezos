@@ -176,3 +176,36 @@ let proxy_server_query_forwarder ?acl ?ctx ?forwarder_events forwarding_endpoint
         ?forwarder_events
         forwarding_endpoint
   | None -> make_transform_callback ?ctx ?forwarder_events forwarding_endpoint
+
+module Http_cache_headers = struct
+  (** dead code for now *)
+  let _parse_block_uri uri =
+    let path = Uri.path uri in
+    let regex =
+      Str.regexp {|/chains/\([A-Za-z0-9]+\)/blocks/\([A-Za-z0-9-~\+]+\).*|}
+    in
+    if Str.string_match regex path 0 then
+      let chain_alias = Str.matched_group 1 path in
+      let block_alias = Str.matched_group 2 path in
+      Some (chain_alias, block_alias)
+    else None
+
+  (** dead code for now *)
+  let _add_header field value response =
+    let add f v resp =
+      let headers =
+        let hs = Cohttp.Response.headers resp in
+        Cohttp.Header.add hs f v
+      in
+      Cohttp.Response.make
+        ~status:(Cohttp.Response.status resp)
+        ~encoding:(Cohttp.Response.encoding resp)
+        ~version:(Cohttp.Response.version resp)
+        ~flush:(Cohttp.Response.flush resp)
+        ~headers
+        ()
+    in
+    match response with
+    | `Response (response, body) -> `Response (add field value response, body)
+    | `Expert (response, body) -> `Expert (add field value response, body)
+end
