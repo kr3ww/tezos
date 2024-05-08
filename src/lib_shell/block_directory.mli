@@ -43,3 +43,9 @@ val build_rpc_directory_with_validator :
     depend on the validator. *)
 val build_rpc_directory_without_validator :
   Store.chain_store -> Block_services.block -> 'a Tezos_rpc.Directory.t Lwt.t
+
+(** [build_internal_rpc_directory chain_store block] builds an [RPC_directory.t] 
+    that contains internal RPCs under /blocks used to expose  block or protocol 
+    data in the middleware. *)
+val build_internal_rpc_directory :
+  Store.chain_store -> Block_services.block -> 'a Tezos_rpc.Directory.t Lwt.t

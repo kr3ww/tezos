@@ -853,6 +853,23 @@ let build_raw_rpc_directory_without_validator
        proto_services) ;
   !dir
 
+let build_raw_internal_rpc_directory (module Proto : Block_services.PROTO) =
+  let open Lwt_result_syntax in
+  let dir : (Store.chain_store * Store.Block.block) Tezos_rpc.Directory.t ref =
+    ref Tezos_rpc.Directory.empty
+  in
+  let register0 s f =
+    dir :=
+      Tezos_rpc.Directory.register
+        !dir
+        (Tezos_rpc.Service.subst0 s)
+        (fun block p q -> f block p q)
+  in
+  let module Block_services = Block_services.Make (Proto) (Proto) in
+  let module S = Block_services.S in
+  register0 S.hash (fun (_, block) () () -> return (Store.Block.hash block)) ;
+  !dir
+
 let get_protocol hash =
   match Registered_protocol.get hash with
   | None -> raise Not_found
@@ -977,6 +994,25 @@ let get_directory_without_validator chain_store block =
             in
             Lwt.return dir)
 
+let get_internal_directory chain_store block =
+  let open Lwt_syntax in
+  let* dir =
+    if Store.Block.is_genesis chain_store (Store.Block.hash block) then
+      let dir =
+        build_raw_internal_rpc_directory (module Block_services.Fake_protocol)
+      in
+      Lwt.return dir
+    else
+      let* next_protocol_hash =
+        Store.Block.protocol_hash_exn chain_store block
+      in
+      let (module Next_proto) = get_protocol next_protocol_hash in
+      let* (module Proto) = load_proto chain_store block (module Next_proto) in
+      let dir = build_raw_internal_rpc_directory (module Proto) in
+      Lwt.return dir
+  in
+  Lwt.return dir
+
 let build_rpc_directory_with_validator chain_store block =
   let open Lwt_syntax in
   let* o = Store.Chain.block_of_identifier_opt chain_store block in
@@ -994,5 +1030,15 @@ let build_rpc_directory_without_validator chain_store block =
   | None -> Lwt.fail Not_found
   | Some b ->
       let* dir = get_directory_without_validator chain_store b in
+      Lwt.return
+        (Tezos_rpc.Directory.map (fun _ -> Lwt.return (chain_store, b)) dir)
+
+let build_internal_rpc_directory chain_store block =
+  let open Lwt_syntax in
+  let* o = Store.Chain.block_of_identifier_opt chain_store block in
+  match o with
+  | None -> Lwt.fail Not_found
+  | Some b ->
+      let* dir = get_internal_directory chain_store b in
       Lwt.return
         (Tezos_rpc.Directory.map (fun _ -> Lwt.return (chain_store, b)) dir)
