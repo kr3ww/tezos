@@ -540,7 +540,7 @@ let generate (save_to : string) (tx_count : int)
          Random.State.make
          @@ Option.fold ~none:shared_seed ~some:(fun seed -> [|seed|]) seed
        in
-       let* ctxt, step_constants = Execution_context.make ~rng_state () in
+       let* ctxt, _cctxt, step_constants = Execution_context.make ~rng_state () in
        let address = Contract_hash.to_b58check step_constants.self in
        let chain_id =
          Environment.Chain_id.to_b58check step_constants.chain_id

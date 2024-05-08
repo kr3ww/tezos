@@ -748,7 +748,7 @@ end)
         let open TzPervasives in
         let result =
           Lwt_main.run
-            (let* ctxt, _ = Execution_context.make ~rng_state () in
+            (let* ctxt, _cctxt, _ = Execution_context.make ~rng_state () in
              let big_map = Script_big_map.empty key_ty elt_ty in
              (* Cannot have big maps under big maps *)
              let*? opt_elt_ty =

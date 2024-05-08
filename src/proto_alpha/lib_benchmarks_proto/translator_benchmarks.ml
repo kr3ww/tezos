@@ -212,7 +212,7 @@ module Typechecking_data : Benchmark.S = struct
       (michelson_type : Script_repr.expr) =
     let open Lwt_result_syntax in
     Lwt_main.run
-      (let* ctxt, _ = Execution_context.make ~rng_state () in
+      (let* ctxt, _cctxt, _ = Execution_context.make ~rng_state () in
        let ex_ty = Type_helpers.michelson_type_to_ex_ty michelson_type ctxt in
        let workload =
          match
@@ -293,7 +293,7 @@ module Unparsing_data : Benchmark.S = struct
       (michelson_type : Protocol.Script_repr.expr) =
     let open Lwt_result_syntax in
     Lwt_main.run
-      (let* ctxt, _ = Execution_context.make ~rng_state () in
+      (let* ctxt, _cctxt, _ = Execution_context.make ~rng_state () in
        let ex_ty = Type_helpers.michelson_type_to_ex_ty michelson_type ctxt in
        let workload =
          match
@@ -384,7 +384,7 @@ module Typechecking_code : Benchmark.S = struct
       (stack : Script_repr.expr list) =
     let open Lwt_result_syntax in
     Lwt_main.run
-      (let* ctxt, _ = Execution_context.make ~rng_state () in
+      (let* ctxt, _cctxt, _ = Execution_context.make ~rng_state () in
        let ex_stack_ty =
          Type_helpers.michelson_type_list_to_ex_stack_ty stack ctxt
        in
@@ -468,7 +468,7 @@ module Unparsing_code : Benchmark.S = struct
       (stack : Script_repr.expr list) =
     let open Lwt_result_syntax in
     Lwt_main.run
-      (let* ctxt, _ = Execution_context.make ~rng_state () in
+      (let* ctxt, _cctxt, _ = Execution_context.make ~rng_state () in
        let ex_stack_ty =
          Type_helpers.michelson_type_list_to_ex_stack_ty stack ctxt
        in
@@ -619,7 +619,7 @@ module Ty_eq : Benchmark.S = struct
   let ty_eq_benchmark rng_state nodes (ty : Script_typed_ir.ex_ty) =
     let open Lwt_result_syntax in
     Lwt_main.run
-      (let* ctxt, _ = Execution_context.make ~rng_state () in
+      (let* ctxt, _cctxt, _ = Execution_context.make ~rng_state () in
        let ctxt = Gas_helpers.set_limit ctxt in
        match ty with
        | Ex_ty ty ->
@@ -754,7 +754,9 @@ module Parse_type_benchmark : Benchmark.S = struct
 
   let create_benchmark ~rng_state config =
     let open Result_syntax in
-    (let* ctxt, _ = Lwt_main.run (Execution_context.make ~rng_state ()) in
+    (let* ctxt, _cctxt, _ =
+       Lwt_main.run (Execution_context.make ~rng_state ())
+     in
      let ctxt = Gas_helpers.set_limit ctxt in
      let size = Random.State.int rng_state config.max_size in
      let ty = dummy_type_generator size in
@@ -801,7 +803,9 @@ module Unparse_type_benchmark : Benchmark.S = struct
 
   let create_benchmark ~rng_state config =
     let open Result_syntax in
-    (let* ctxt, _ = Lwt_main.run (Execution_context.make ~rng_state ()) in
+    (let* ctxt, _cctxt, _ =
+       Lwt_main.run (Execution_context.make ~rng_state ())
+     in
      let ctxt = Gas_helpers.set_limit ctxt in
      let size = Random.State.int rng_state config.max_size in
      let ty = dummy_type_generator size in

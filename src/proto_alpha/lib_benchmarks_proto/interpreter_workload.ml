@@ -1624,7 +1624,7 @@ let extract_control_trace (type bef_top bef aft_top aft)
     benchmark, [IFailwith] must be benched. *)
 exception Stop_bench
 
-let extract_deps (type bef_top bef aft_top aft) ctxt step_constants
+let extract_deps (type bef_top bef aft_top aft) ctxt cctxt step_constants
     (sty : (bef_top, bef) Script_typed_ir.stack_ty)
     (kinstr : (bef_top, bef, aft_top, aft) Script_typed_ir.kinstr)
     (stack : bef_top * bef) =
@@ -1654,6 +1654,7 @@ let extract_deps (type bef_top bef aft_top aft) ctxt step_constants
         (Script_interpreter.Internals.kstep
            (Some logger)
            ctxt
+           cctxt
            step_constants
            sty
            kinstr
@@ -1664,12 +1665,12 @@ let extract_deps (type bef_top bef aft_top aft) ctxt step_constants
     | Error errs ->
         Format.eprintf "%a@." Error_monad.pp_print_trace errs ;
         raise (Failure "Interpreter_workload.extract_deps: error in step")
-    | Ok (_aft_top, _aft, _ctxt) ->
+    | Ok (_aft_top, _aft, _cctxt, _ctxt) ->
         (* ((aft_top, aft), List.rev !trace, ctxt) *)
         List.rev !trace
   with Stop_bench -> List.rev !trace
 
-let extract_deps_continuation (type bef_top bef aft_top aft) ctxt step_constants
+let extract_deps_continuation (type bef_top bef aft_top aft) ctxt cctxt step_constants
     (stack_type : (bef_top, bef) stack_ty)
     (cont : (bef_top, bef, aft_top, aft) Script_typed_ir.continuation)
     (stack : bef_top * bef) =
@@ -1701,7 +1702,7 @@ let extract_deps_continuation (type bef_top bef aft_top aft) ctxt step_constants
       Lwt_main.run
         (Script_interpreter.Internals.next
            (Some logger)
-           (outdated_ctxt, step_constants)
+           (outdated_ctxt, cctxt, step_constants)
            (Local_gas_counter 0xFF_FF_FF_FF)
            stack_type
            cont
@@ -1712,7 +1713,7 @@ let extract_deps_continuation (type bef_top bef aft_top aft) ctxt step_constants
     | Error errs ->
         Format.eprintf "%a@." Error_monad.pp_print_trace errs ;
         raise (Failure "Interpreter_workload.extract_deps: error in step")
-    | Ok (_aft_top, _aft, _outdated_ctxt, _gas) ->
+    | Ok (_aft_top, _aft, _cctxt, _outdated_ctxt, _gas) ->
         (* ((aft_top, aft), List.rev !trace, outdated_ctxt, gas) *)
         List.rev !trace
   with Stop_bench -> List.rev !trace
