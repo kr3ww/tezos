@@ -178,6 +178,10 @@ let proxy_server_query_forwarder ?acl ?ctx ?forwarder_events forwarding_endpoint
   | None -> make_transform_callback ?ctx ?forwarder_events forwarding_endpoint
 
 module Http_cache_headers = struct
+  type tools = {
+    get_round_end_time :
+      chain_alias:string -> block_alias:string -> Time.System.t option Lwt.t;
+  }
   (** dead code for now *)
   let _parse_block_uri uri =
     let path = Uri.path uri in
@@ -208,4 +212,6 @@ module Http_cache_headers = struct
     match response with
     | `Response (response, body) -> `Response (add field value response, body)
     | `Expert (response, body) -> `Expert (add field value response, body)
+
+  let make_tools ~get_round_end_time = {get_round_end_time}
 end

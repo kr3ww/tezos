@@ -64,4 +64,11 @@ val rpc_metrics_transform_callback :
 
 (** A Resto middleware that adds Http cache headers to responses of any block 
     query. These headers can be used to by Caches to invlidate responses. *)
-module Http_cache_headers : sig end
+module Http_cache_headers : sig
+  type tools
+
+  val make_tools :
+    get_round_end_time:
+      (chain_alias:string -> block_alias:string -> Time.System.t option Lwt.t) ->
+    tools
+end
