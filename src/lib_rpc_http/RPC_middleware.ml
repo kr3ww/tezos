@@ -182,7 +182,7 @@ module Http_cache_headers = struct
     get_round_end_time :
       chain_alias:string -> block_alias:string -> Time.System.t option Lwt.t;
   }
-  (** dead code for now *)
+
   let _parse_block_uri uri =
     let path = Uri.path uri in
     let regex =
@@ -194,8 +194,7 @@ module Http_cache_headers = struct
       Some (chain_alias, block_alias)
     else None
 
-  (** dead code for now *)
-  let _add_header field value response =
+  let add_header field value response =
     let add f v resp =
       let headers =
         let hs = Cohttp.Response.headers resp in
@@ -214,4 +213,20 @@ module Http_cache_headers = struct
     | `Expert (response, body) -> `Expert (add field value response, body)
 
   let make_tools ~get_round_end_time = {get_round_end_time}
+
+  let wrap_with_max_age_header ~chain_alias ~block_alias {get_round_end_time; _}
+      callback conn req body =
+    let open Lwt_syntax in
+    let (resp : Cohttp_lwt_unix.Server.response_action) =
+      callback conn req body
+    in
+    let* round_end_time_opt = get_round_end_time ~chain_alias ~block_alias in
+    match round_end_time_opt with
+    | None -> return resp
+    | Some time ->
+        let s = Int.of_float (Float.ceil (Ptime.to_float_s time)) in
+        let resp =
+          add_header "Cache-Control" (Format.sprintf "max-age=%d" s) resp
+        in
+        return resp
 end
