@@ -38,3 +38,8 @@ val rpc_directory_without_validator :
   unit -> Store.chain_store Tezos_rpc.Directory.t
 
 val build_rpc_directory : Validator.t -> unit Tezos_rpc.Directory.t
+
+(** [build_internal_rpc_directory validator] builds an [RPC_directory.t] that 
+    contains internal RPCs uner /chain used to expose block or protocol data
+    in the middleware. *)
+val build_internal_rpc_directory : Validator.t -> unit Tezos_rpc.Directory.t

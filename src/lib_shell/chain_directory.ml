@@ -250,3 +250,33 @@ let build_rpc_directory validator =
   @@ Tezos_rpc.Directory.map
        (fun ((), chain) -> get_chain_store_exn store chain)
        !dir
+
+(* TODO: https://gitlab.com/tezos/tezos/-/merge_requests/13262
+   Remove dependence on validator to get store access. *)
+let build_internal_rpc_directory validator =
+  let distributed_db = Validator.distributed_db validator in
+  let store = Distributed_db.store distributed_db in
+  let dir : Store.chain_store Tezos_rpc.Directory.t =
+    Tezos_rpc.Directory.empty
+  in
+  let register_dynamic_directory2 dir p f =
+    Tezos_rpc.Directory.register_dynamic_directory
+      dir
+      (Tezos_rpc.Path.subst1 p)
+      (fun (chain, a) -> f chain a)
+  in
+  (* blocks *)
+  let internal_path =
+    let r = Tezos_rpc.Path.(root / "internal") in
+    Tezos_rpc.Path.(prefix r Chain_services.path)
+  in
+  let dir =
+    register_dynamic_directory2
+      dir
+      Block_services.path
+      Block_directory.build_internal_rpc_directory
+  in
+  Tezos_rpc.Directory.prefix internal_path
+  @@ Tezos_rpc.Directory.map
+       (fun ((), chain) -> get_chain_store_exn store chain)
+       dir
