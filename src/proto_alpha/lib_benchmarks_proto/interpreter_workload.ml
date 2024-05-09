@@ -1670,8 +1670,8 @@ let extract_deps (type bef_top bef aft_top aft) ctxt cctxt step_constants
         List.rev !trace
   with Stop_bench -> List.rev !trace
 
-let extract_deps_continuation (type bef_top bef aft_top aft) ctxt cctxt step_constants
-    (stack_type : (bef_top, bef) stack_ty)
+let extract_deps_continuation (type bef_top bef aft_top aft) ctxt cctxt
+    step_constants (stack_type : (bef_top, bef) stack_ty)
     (cont : (bef_top, bef, aft_top, aft) Script_typed_ir.continuation)
     (stack : bef_top * bef) =
   let trace = ref [] in
