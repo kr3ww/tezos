@@ -8,6 +8,10 @@
 module type S = sig
   module Reader : Durable_storage.READER
 
+  exception Invalid_block_index of Z.t
+
+  exception Invalid_block_structure of string
+
   (** [balance address block_param] returns the [address]'s balance at block
       [block_param]. *)
   val balance :
