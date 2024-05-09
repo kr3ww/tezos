@@ -1,5 +1,6 @@
 (* Server running and accepting requests
    Endpoints:
+     - '/self' - self-loops
      - '/version' - returns the current version written in a special file from the disk
      - '/stream'  - returns a stream that periodically prints a ping message *)
 
@@ -27,6 +28,14 @@ let callback (_, con) req _body =
 
   let uri = req |> Request.uri |> Uri.path in
   match uri with
+  (* Self-call *)
+  | "/self" ->
+      let rec get_busy () =
+        let* () = Lwt_unix.sleep 1.0 in
+        Format.printf "I slept @." ;
+        get_busy ()
+      in
+      get_busy ()
   (* Static call *)
   | "/version" ->
       let headers = Header.init_with "content-type" "application/json" in
