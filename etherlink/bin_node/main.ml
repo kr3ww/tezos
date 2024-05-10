@@ -73,6 +73,11 @@ module Params = struct
         in
         Lwt.return_ok time_between_blocks)
 
+  let preblocks_timeout =
+    Tezos_clic.parameter (fun _ s ->
+        let preblocks_timeout = Float.of_string s in
+        Lwt.return_ok preblocks_timeout)
+
   let timestamp =
     let open Lwt_result_syntax in
     Tezos_clic.parameter (fun _ timestamp ->
@@ -338,6 +343,15 @@ let time_between_blocks_arg =
     ~doc:"Interval at which the sequencer creates an empty block by default."
     ~placeholder:"10."
     Params.time_between_blocks
+
+let preblocks_timeout_arg =
+  Tezos_clic.arg
+    ~long:"preblocks-timeout"
+    ~doc:
+      "Time in seconds the preblocks monitor waits for a new preblock to be \
+       delivered by the Dsn node."
+    ~placeholder:"2."
+    Params.preblocks_timeout
 
 let max_number_of_chunks_arg =
   Tezos_clic.arg
@@ -705,7 +719,7 @@ let start_threshold_encryption_sequencer ?password_filename ~wallet_dir
     ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
     ?catchup_cooldown ?log_filter_max_nb_blocks ?log_filter_max_nb_logs
     ?log_filter_chunk_size ?genesis_timestamp ?restricted_rpcs ?kernel
-    ?sequencer_sidecar_endpoint () =
+    ?sequencer_sidecar_endpoint ?preblocks_timeout () =
   let open Lwt_result_syntax in
   let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
   let* sequencer_key =
@@ -741,6 +755,7 @@ let start_threshold_encryption_sequencer ?password_filename ~wallet_dir
       ?log_filter_chunk_size
       ?sequencer_sidecar_endpoint
       ?restricted_rpcs
+      ?preblocks_timeout
       ()
   in
   let*! () =
@@ -1355,7 +1370,7 @@ If the <evm-node-endpoint> is set then adds the configuration for the observer
 mode.|}
     (merge_options
        common_config_args
-       (args15
+       (args16
           (* sequencer and observer config*)
           preimages_arg
           preimages_endpoint_arg
@@ -1370,6 +1385,7 @@ mode.|}
           evm_node_endpoint_arg
           bundler_node_endpoint_arg
           sequencer_sidecar_endpoint_arg
+          preblocks_timeout_arg
           (* others option *)
           wallet_dir_arg
           (Tezos_clic.switch
@@ -1407,6 +1423,7 @@ mode.|}
              evm_node_endpoint,
              threshold_encryption_bundler_endpoint,
              sequencer_sidecar_endpoint,
+             preblocks_timeout,
              wallet_dir,
              force ) )
          () ->
@@ -1446,6 +1463,7 @@ mode.|}
           ?max_blueprints_catchup
           ?catchup_cooldown
           ?restricted_rpcs
+          ?preblocks_timeout
           ~verbose
           ()
       in
@@ -1702,7 +1720,7 @@ let sequencer_simple_command =
         ())
 
 let threshold_encryption_sequencer_config_args =
-  Tezos_clic.args15
+  Tezos_clic.args16
     preimages_arg
     preimages_endpoint_arg
     time_between_blocks_arg
@@ -1717,6 +1735,7 @@ let threshold_encryption_sequencer_config_args =
     kernel_arg
     wallet_dir_arg
     sequencer_sidecar_endpoint_arg
+    preblocks_timeout_arg
     (Client_config.password_filename_arg ())
 
 let threshold_encryption_sequencer_command =
@@ -1757,6 +1776,7 @@ let threshold_encryption_sequencer_command =
              kernel,
              wallet_dir,
              sequencer_sidecar_endpoint,
+             preblocks_timeout,
              password_filename ) )
          () ->
       start_threshold_encryption_sequencer
@@ -1789,6 +1809,7 @@ let threshold_encryption_sequencer_command =
         ?genesis_timestamp
         ?sequencer_sidecar_endpoint
         ?restricted_rpcs
+        ?preblocks_timeout
         ?kernel
         ())
 

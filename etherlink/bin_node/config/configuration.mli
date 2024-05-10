@@ -84,6 +84,9 @@ type threshold_encryption_sequencer =
       blueprints_publisher_config : blueprints_publisher_config;
       sidecar_endpoint : Uri.t;
           (** Endpoint of the sequencer sidecar this sequencer connects to. *)
+      preblocks_timeout : float;
+          (** Time in seconds that  the threshold encryption sequencer waits
+              for a  preblock to be delivered from the Dsn node. *)
     }
 
 type observer = {
@@ -184,6 +187,7 @@ val threshold_encryption_sequencer_config_dft :
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
+  ?preblocks_timeout:float ->
   unit ->
   threshold_encryption_sequencer
 
@@ -229,6 +233,7 @@ module Cli : sig
     ?catchup_cooldown:int ->
     ?sequencer_sidecar_endpoint:Uri.t ->
     ?restricted_rpcs:string ->
+    ?preblocks_timeout:float ->
     unit ->
     t
 
@@ -261,6 +266,7 @@ module Cli : sig
     ?log_filter_chunk_size:int ->
     ?sequencer_sidecar_endpoint:Uri.t ->
     ?restricted_rpcs:string ->
+    ?preblocks_timeout:float ->
     unit ->
     t tzresult Lwt.t
 end
