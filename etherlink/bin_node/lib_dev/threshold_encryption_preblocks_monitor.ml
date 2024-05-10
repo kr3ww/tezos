@@ -90,7 +90,14 @@ module Connection = struct
           in
           let* () = retry_connection t () in
           (go [@tailcall]) ()
-      | Some preblock -> return @@ t.push_preblock (Some preblock)
+      | Some preblock ->
+          (* Check whether the preblock has been applied on top of the
+             EVM state. This is needed because of reproposals
+             that can happen when a preblock is late. *)
+          let* head_info = Evm_context.head_info () in
+          if preblock.current_blueprint_number < head_info.next_blueprint_number
+          then return ()
+          else return @@ t.push_preblock (Some preblock)
     in
     (go [@tailcall]) ()
 

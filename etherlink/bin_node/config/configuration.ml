@@ -47,6 +47,7 @@ type threshold_encryption_sequencer =
       sequencer : Client_keys.sk_uri;
       blueprints_publisher_config : blueprints_publisher_config;
       sidecar_endpoint : Uri.t;
+      preblocks_timeout : float;
     }
 
 type observer = {
@@ -112,6 +113,11 @@ let default_rpc_addr = "127.0.0.1"
 let default_rpc_port = 8545
 
 let default_sequencer_sidecar_endpoint = Uri.of_string "127.0.0.1:5303"
+
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7412
+   We should find a good value for the default preblock timeout
+   as 2 seconds seems a bit too high. *)
+let default_preblocks_timeout = 2.0
 
 let default_keep_alive = false
 
@@ -193,7 +199,8 @@ let sequencer_config_dft ~data_dir ?preimages ?preimages_endpoint
 let threshold_encryption_sequencer_config_dft ~data_dir ?preimages
     ?preimages_endpoint ?time_between_blocks ?max_number_of_chunks
     ?private_rpc_port ~sequencer ?sidecar_endpoint ?max_blueprints_lag
-    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown () =
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+    ?preblocks_timeout () =
   let blueprints_publisher_config =
     {
       max_blueprints_lag =
@@ -229,6 +236,8 @@ let threshold_encryption_sequencer_config_dft ~data_dir ?preimages
         Option.value
           ~default:default_sequencer_sidecar_endpoint
           sidecar_endpoint;
+      preblocks_timeout =
+        Option.value ~default:default_preblocks_timeout preblocks_timeout;
     }
 
 let observer_config_dft ~data_dir ?preimages ?preimages_endpoint
@@ -371,6 +380,7 @@ let threshold_encryption_sequencer_encoding data_dir =
             sequencer;
             blueprints_publisher_config;
             sidecar_endpoint;
+            preblocks_timeout;
           } ->
           ( preimages,
             preimages_endpoint,
@@ -379,7 +389,8 @@ let threshold_encryption_sequencer_encoding data_dir =
             private_rpc_port,
             Client_keys.string_of_sk_uri sequencer,
             blueprints_publisher_config,
-            sidecar_endpoint ))
+            sidecar_endpoint,
+            preblocks_timeout ))
     (fun ( preimages,
            preimages_endpoint,
            time_between_blocks,
@@ -387,7 +398,8 @@ let threshold_encryption_sequencer_encoding data_dir =
            private_rpc_port,
            sequencer,
            blueprints_publisher_config,
-           sidecar_endpoint ) ->
+           sidecar_endpoint,
+           preblocks_timeout ) ->
       Threshold_encryption_sequencer
         {
           preimages;
@@ -398,8 +410,9 @@ let threshold_encryption_sequencer_encoding data_dir =
           sequencer = Client_keys.sk_uri_of_string sequencer;
           blueprints_publisher_config;
           sidecar_endpoint;
+          preblocks_timeout;
         })
-    (obj8
+    (obj9
        (dft "preimages" string (default_preimages data_dir))
        (opt "preimages_endpoint" Tezos_rpc.Encoding.uri_encoding)
        (dft
@@ -419,7 +432,8 @@ let threshold_encryption_sequencer_encoding data_dir =
        (dft
           "sidecar_endpoint"
           Tezos_rpc.Encoding.uri_encoding
-          default_sequencer_sidecar_endpoint))
+          default_sequencer_sidecar_endpoint)
+       (dft "preblocks_timeout" float default_preblocks_timeout))
 
 let observer_encoding data_dir =
   let open Data_encoding in
@@ -669,7 +683,7 @@ module Cli = struct
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
       ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
       ?catchup_cooldown ?sequencer_sidecar_endpoint ?restricted_rpcs
-      ?proxy_finalized_view () =
+      ?proxy_finalized_view ?preblocks_timeout () =
     let sequencer =
       Option.map
         (fun sequencer ->
@@ -704,6 +718,7 @@ module Cli = struct
             ?catchup_cooldown
             ~sequencer
             ?sidecar_endpoint:sequencer_sidecar_endpoint
+            ?preblocks_timeout
             ())
         sequencer_key
     in
@@ -767,7 +782,7 @@ module Cli = struct
       ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?sequencer_sidecar_endpoint ?restricted_rpcs ?proxy_finalized_view
-      configuration =
+      ?preblocks_timeout configuration =
     let sequencer =
       let sequencer_config = configuration.sequencer in
       match sequencer_config with
@@ -902,6 +917,11 @@ module Cli = struct
                      ~default:
                        threshold_encryption_sequencer_config.sidecar_endpoint
                      sequencer_sidecar_endpoint;
+                 preblocks_timeout =
+                   Option.value
+                     ~default:
+                       threshold_encryption_sequencer_config.preblocks_timeout
+                     preblocks_timeout;
                })
       | None ->
           Option.map
@@ -1024,7 +1044,8 @@ module Cli = struct
       ?threshold_encryption_bundler_endpoint ?max_blueprints_lag
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
-      ?sequencer_sidecar_endpoint ?restricted_rpcs ?proxy_finalized_view () =
+      ?sequencer_sidecar_endpoint ?restricted_rpcs ?proxy_finalized_view
+      ?preblocks_timeout () =
     let open Lwt_result_syntax in
     let open Filename.Infix in
     (* Check if the data directory of the evm node is not the one of Octez
@@ -1076,6 +1097,7 @@ module Cli = struct
           ?sequencer_sidecar_endpoint
           ?restricted_rpcs
           ?proxy_finalized_view
+          ?preblocks_timeout
           configuration
       in
       return configuration
@@ -1116,6 +1138,7 @@ module Cli = struct
           ?sequencer_sidecar_endpoint
           ?restricted_rpcs
           ?proxy_finalized_view
+          ?preblocks_timeout
           ()
       in
       return config
