@@ -5,8 +5,15 @@
 use clap::{Parser, Subcommand};
 use generate::handle_generate;
 use std::error::Error;
+use std::path::Path;
+use summarise::handle_summarise;
 
 mod generate;
+mod summarise;
+
+#[allow(unused)]
+#[path = "../../../sandbox/src/inbox/file.rs"]
+mod inbox;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -24,11 +31,22 @@ enum Commands {
         #[arg(long)]
         transfers: usize,
     },
+    #[command(about = "Extract results from inbox.json & log file")]
+    Results {
+        #[arg(long)]
+        inbox_file: Box<Path>,
+        #[arg(long)]
+        log_file: Box<Path>,
+    },
 }
 
 fn main() -> Result<()> {
     match Cli::parse().command {
         Commands::Generate { transfers } => handle_generate(transfers)?,
+        Commands::Results {
+            inbox_file,
+            log_file,
+        } => handle_summarise(inbox_file, log_file)?,
     }
 
     Ok(())
