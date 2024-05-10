@@ -195,6 +195,7 @@ const MAXIMUM_SIZE_OF_DELAYED_TRANSACTION: usize = MAX_INPUT_MESSAGE_SIZE;
 pub enum BlueprintValidity {
     Valid(Blueprint),
     InvalidParentHash,
+    InvalidAttestations,
     DecoderError(DecoderError),
     DelayedHashMissing(delayed_inbox::Hash),
     BlueprintTooLarge,
@@ -276,13 +277,15 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     current_blueprint_size: usize,
 ) -> anyhow::Result<(BlueprintValidity, usize)> {
     // Decode
-    match rlp::decode(bytes) {
+    match BlueprintWithDelayedHashes::from_bytes(bytes) {
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
         Ok(blueprint_with_hashes) => {
             // Validate parent hash
             #[cfg(not(feature = "benchmark"))]
             if !valid_parent_hash(host, &blueprint_with_hashes) {
                 Ok((BlueprintValidity::InvalidParentHash, bytes.len()))
+            } else if !valid_attestations(host, &blueprint_with_hashes) {
+                Ok((BlueprintValidity::InvalidAttestations, bytes.len()))
             } else {
                 // Fetch delayed transactions
                 fetch_delayed_txs(
@@ -301,6 +304,26 @@ fn parse_and_validate_blueprint<Host: Runtime>(
                 current_blueprint_size,
             )
         }
+    }
+}
+
+/// Check that the attestation signatures are valid, authored by the selected committee,
+/// and that the quorum is met (number of attestations is sufficient).
+#[cfg_attr(feature = "benchmark", allow(dead_code))]
+fn valid_attestations<Host: Runtime>(
+    host: &Host,
+    blueprint_with_hashes: &BlueprintWithDelayedHashes,
+) -> bool {
+    if blueprint_with_hashes.version == 0 {
+        true
+    } else {
+        // TODO:
+        // 1. Load the committee (list of H160 accounts) from store
+        // 2. Check that the quorum is met exactly (number of attestations == quorum size)
+        // 3. Calculate the payload hash (that is attested)
+        // 4. Recover accounts from signatures (attestations)
+        // 5. Check that all recovered accounts are unique and belong to the committee
+        true
     }
 }
 
@@ -482,13 +505,14 @@ mod tests {
 
         let blueprint_with_invalid_hash: BlueprintWithDelayedHashes =
             BlueprintWithDelayedHashes {
+                version: 0,
                 delayed_hashes: vec![dummy_tx_hash],
                 parent_hash: dummy_parent_hash,
                 timestamp: Timestamp::from(42),
                 transactions: vec![],
+                attestations: vec![],
             };
-        let blueprint_with_hashes_bytes =
-            rlp::Encodable::rlp_bytes(&blueprint_with_invalid_hash);
+        let blueprint_with_hashes_bytes = blueprint_with_invalid_hash.to_bytes();
         let signature = Signature::from_base58_check(
           "sigdGBG68q2vskMuac4AzyNb1xCJTfuU8MiMbQtmZLUCYydYrtTd5Lessn1EFLTDJzjXoYxRasZxXbx6tHnirbEJtikcMHt3"
       ).expect("signature decoding should work");
@@ -545,13 +569,14 @@ mod tests {
         // Test with invalid parent hash
         let blueprint_with_invalid_parent_hash: BlueprintWithDelayedHashes =
             BlueprintWithDelayedHashes {
+                version: 0,
                 delayed_hashes: vec![],
                 parent_hash: H256::zero(),
                 timestamp: Timestamp::from(42),
                 transactions: vec![],
+                attestations: vec![],
             };
-        let blueprint_with_hashes_bytes =
-            rlp::Encodable::rlp_bytes(&blueprint_with_invalid_parent_hash);
+        let blueprint_with_hashes_bytes = blueprint_with_invalid_parent_hash.to_bytes();
         let signature = Signature::from_base58_check(
           "sigdGBG68q2vskMuac4AzyNb1xCJTfuU8MiMbQtmZLUCYydYrtTd5Lessn1EFLTDJzjXoYxRasZxXbx6tHnirbEJtikcMHt3"
       ).expect("signature decoding should work");

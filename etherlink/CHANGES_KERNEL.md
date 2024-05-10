@@ -4,6 +4,9 @@
 
 ### Features
 
+- Make sequencer blueprints versioned: version is the first byte of the encoded form. (!13258)
+- Introduce sequencer blueprint V1: contains list of attestations (signatures). (!13258)
+
 ### Bug fixes
 
 ### Breaking changes
