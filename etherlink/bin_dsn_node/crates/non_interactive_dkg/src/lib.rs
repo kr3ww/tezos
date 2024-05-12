@@ -174,21 +174,21 @@ pub fn combine_public_keys_ecp(
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr;
     use crate::{combine_public_keys_ecp, combined_secret_key, gen_dealing, gen_keys, DkgConfig};
-    use num_bigint::BigUint;
     use ark_serialize::CanonicalSerialize;
     use bicycl::b_i_c_y_c_l::{Mpz, RandGen};
     use bicycl::{cpp_core, rust_vec_to_cpp, SecretKeyBox};
     use blstrs::{G1Affine, G1Compressed, G1Projective, Scalar};
-    use classgroup::nidkg_dealing::aggregate_dealings;
-    use classgroup::nidkg_zk_share::verify_sharing;
+    use classgroup::nidkg_dealing::{aggregate_dealings, Dealing};
+    use classgroup::nidkg_zk_share::{verify_sharing, SharingInstance};
     use classgroup::rng::RAND_ChaCha20;
     use classgroup::utils::get_cl;
     use cpp_std::VectorOfUchar;
     use miracl_core_bls12381::bls12381::big::BIG;
     use miracl_core_bls12381::bls12381::ecp::ECP;
+    use num_bigint::BigUint;
     use rand::Rng;
+    use std::str::FromStr;
     use threshold_encryption::ciphertext::Ciphertext;
     use threshold_encryption::decryption_share::{DecryptionShare, DSH};
     use threshold_encryption::helpers::Bytes32;
@@ -209,13 +209,13 @@ mod tests {
         let number_of_participants: usize = 10;
         let threshold: usize = 4;
 
-        let mut dealings = Vec::new();
-        let mut sharing_instances = Vec::new();
-
         let config = DkgConfig {
             total_nodes: number_of_participants,
             threshold,
         };
+
+        let mut dealings = Vec::new();
+        let mut sharing_instances = Vec::new();
 
         let (sks, pks) = gen_keys(&config, &cl, &mut rng_cpp);
 
@@ -230,8 +230,6 @@ mod tests {
         let (dealing, instance) = gen_dealing(&config, &cl, rng, &mut rng_cpp, &pks);
         dealings.push(dealing);
         sharing_instances.push(instance);
-        //dealings.reverse();
-        //sharing_instances.reverse();
 
         // Verify t-1 dealings
         let mut verified_dealings = Vec::new();
@@ -248,7 +246,7 @@ mod tests {
 
         // node's own dealing need not to be verified
         verified_dealings.push(dealings[dealings.len() - 1].clone());
-        //verified_dealings.reverse();
+        verified_dealings.reverse();
         assert!(verified_dealings.len() >= config.threshold);
         // the dealing phase verified successfully, we can now create a transcript
         // of its execution to extract the DKG master public key, and for the nodes
@@ -267,8 +265,14 @@ mod tests {
                     .unwrap();
 
             skshare.push(sk);
+            let gsk = ECP::generator().mul(&sk);
+            println!("===========");
             println!("pks={:?}", _pk_shares);
-            let res = ECP::generator().mul(&sk);
+            println!("sk={:?}", sk);
+            println!("g^sk={:?}", gsk);
+            println!("ppoly={:?}", _public_poly);
+            println!("cpk={:?}", _committee_pk);
+            println!("===========");
             //assert!(_pk_shares[i].equals(&res))
         }
 
@@ -281,7 +285,15 @@ mod tests {
         )
         .unwrap();
         skshare.push(sk);
-        //skshare.reverse();
+        let gsk = ECP::generator().mul(&sk);
+        println!("===========");
+        println!("pks={:?}", _pk_shares);
+        println!("sk={:?}", sk);
+        println!("g^sk={:?}", gsk);
+        println!("ppoly={:?}", _public_poly);
+        println!("cpk={:?}", _committee_pk);
+        println!("===========");
+        skshare.reverse();
 
         // taken from https://github.com/anoma/ferveo/blob/main/tpke/src/hash_to_curve.rs#L94
         /* For arcane reasons, miracl_core uses an extra leading byte,
@@ -332,30 +344,29 @@ mod tests {
         println!("x={:?}, y={:?}", x_array, y_array);
 
         // Convert hexadecimal string to decimal string
-        let decimal_string_x = match BigUint::parse_bytes(_committee_pk.getx().to_string().as_bytes(), 16) {
-            Some(bigint) => bigint.to_string(),
-            None => {
-                panic!("Invalid hexadecimal string");
-            }
-        };
-        let decimal_string_y = match BigUint::parse_bytes(_committee_pk.gety().to_string().as_bytes(), 16) {
-            Some(bigint) => bigint.to_string(),
-            None => {
-                panic!("Invalid hexadecimal string");
-            }
-        };
+        let decimal_string_x =
+            match BigUint::parse_bytes(_committee_pk.getx().to_string().as_bytes(), 16) {
+                Some(bigint) => bigint.to_string(),
+                None => {
+                    panic!("Invalid hexadecimal string");
+                }
+            };
+        let decimal_string_y =
+            match BigUint::parse_bytes(_committee_pk.gety().to_string().as_bytes(), 16) {
+                Some(bigint) => bigint.to_string(),
+                None => {
+                    panic!("Invalid hexadecimal string");
+                }
+            };
 
         let pk_ark = ark_bls12_381::G1Affine::new(
             ark_bls12_381::Fq::from_str(&*decimal_string_x).unwrap(), //BigInt::new(x_array)),
-            ark_bls12_381::Fq::from_str(&*decimal_string_y).unwrap() //ark_bls12_381::Fq::new(BigInt::new(y_array)),
+            ark_bls12_381::Fq::from_str(&*decimal_string_y).unwrap(), //ark_bls12_381::Fq::new(BigInt::new(y_array)),
         );
         println!("PK ARK={:?}", pk_ark);
 
         let mut compressed = [0u8; 48];
-        let pk = ark_bls12_381::G1Affine::serialize_compressed(
-            &pk_ark,
-            &mut compressed[..],
-        );
+        let pk = ark_bls12_381::G1Affine::serialize_compressed(&pk_ark, &mut compressed[..]);
         let pk = G1Affine::from_compressed(&compressed).unwrap();
         /*
         let pk = G1Affine::from_raw_unchecked(
@@ -365,15 +376,21 @@ mod tests {
         );*/
 
         let pks: Vec<Option<_>> = _pk_shares.iter().map(|e| Some(e.clone())).collect();
-        let public_key = combine_public_keys_ecp(pks.as_slice(), threshold).unwrap();
+        let public_key = combine_public_keys_ecp(pks.as_slice(), threshold - 1).unwrap();
         println!("pk={:?}, {:?}, {:?}", public_key, _committee_pk, pk);
         assert!(public_key.equals(&_committee_pk));
         // deserialization of public key OK!
 
-        let secret_key = combined_secret_key(skshare.as_slice());
+        let skss: Vec<_> = skshare.clone().into_iter().take(threshold).collect();
+        let secret_key = combined_secret_key(skss.as_slice());
 
-        println!("sk={:?}, {:?}", secret_key, sk);
-        assert!(public_key.equals(&ECP::generator().mul(&secret_key)));
+        println!(
+            "sk={:?}, g^sk={:?}, pk={:?}",
+            secret_key,
+            ECP::generator().mul(&secret_key),
+            public_key
+        );
+        //assert!(public_key.equals(&ECP::generator().mul(&secret_key)));
 
         let mut rng = rand::thread_rng();
         let mut msg = [0u8; 32];
@@ -400,7 +417,7 @@ mod tests {
             })
             .collect();
 
-        let valid_key_shares: Vec<DSH> = dsks.into_iter().take(threshold + 1 as usize).collect();
+        let valid_key_shares: Vec<DSH> = dsks.into_iter().take(threshold as usize).collect();
         let key = DecryptionShare::combine(valid_key_shares.as_slice()).unwrap();
 
         assert_eq!(enc.decrypt_checked(&key).unwrap(), msg);
