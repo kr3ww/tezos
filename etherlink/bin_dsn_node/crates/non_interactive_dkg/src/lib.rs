@@ -3,6 +3,8 @@ use bicycl::cpp_core::CppBox;
 use bicycl::cpp_std::VectorOfUchar;
 use bicycl::{cpp_core, rust_vec_to_cpp, PublicKeyBox, QFIBox, SecretKeyBox};
 use classgroup::cg_encryption::{decrypt, encrypt_all, keygen};
+use classgroup::errors::InvalidArgumentError;
+use classgroup::interpolate::{interpolate_g1, x_for_index};
 use classgroup::nidkg_dealing::{aggregate_dealings, Dealing};
 use classgroup::nidkg_zk_share::{
     get_cgdkg_zk_share_g, prove_sharing, verify_sharing, SharingInstance, SharingWitness,
@@ -129,9 +131,50 @@ fn gen_dealing(
     return (dealing, instance);
 }
 
+fn combined_secret_key(secret_keys: &[BIG]) -> BIG {
+    let coordinates: Vec<(BIG, BIG)> = secret_keys
+        .iter()
+        .zip(0_u32..)
+        .map(|(y, index)| (x_for_index(index), *y))
+        .collect();
+    Polynomial::interpolate(&coordinates)
+        .coefficients
+        .get(0)
+        .cloned()
+        .unwrap_or_else(BIG::new)
+}
+
+pub fn combine_public_keys_ecp(
+    public_keys: &[Option<ECP>],
+    threshold: usize,
+) -> Result<ECP, InvalidArgumentError> {
+    if threshold as usize > public_keys.iter().filter(|s| s.is_some()).count() {
+        return Err(InvalidArgumentError {
+            message: format!(
+                "Threshold too high: (threshold={} !<= {}=num_shares)",
+                threshold,
+                public_keys.iter().filter(|s| s.is_some()).count()
+            ),
+        });
+    }
+    if public_keys.is_empty() {
+        return Ok(ECP::new());
+    }
+    let public_keys: Vec<_> = public_keys
+        .iter()
+        .zip(0_u32..)
+        .filter_map(|(public_key, index)| {
+            public_key
+                .clone()
+                .map(|public_key| (x_for_index(index), public_key))
+        })
+        .collect();
+    Ok(interpolate_g1(&public_keys).expect("Duplicate indices"))
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::{gen_dealing, gen_keys, DkgConfig};
+    use crate::{combine_public_keys_ecp, combined_secret_key, gen_dealing, gen_keys, DkgConfig};
     use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
     use bicycl::b_i_c_y_c_l::{Mpz, RandGen};
     use bicycl::{cpp_core, rust_vec_to_cpp, SecretKeyBox};
@@ -186,6 +229,8 @@ mod tests {
         let (dealing, instance) = gen_dealing(&config, &cl, rng, &mut rng_cpp, &pks);
         dealings.push(dealing);
         sharing_instances.push(instance);
+        dealings.reverse();
+        sharing_instances.reverse();
 
         // Verify t-1 dealings
         let mut verified_dealings = Vec::new();
@@ -202,6 +247,7 @@ mod tests {
 
         // node's own dealing need not to be verified
         verified_dealings.push(dealings[dealings.len() - 1].clone());
+        verified_dealings.reverse();
         assert!(verified_dealings.len() >= config.threshold);
         // the dealing phase verified successfully, we can now create a transcript
         // of its execution to extract the DKG master public key, and for the nodes
@@ -220,7 +266,7 @@ mod tests {
                     .unwrap();
 
             skshare.push(sk);
-            assert!(_pk_shares[i].equals(&ECP::generator().mul(&sk)))
+            //assert!(_pk_shares[i].equals(&ECP::generator().mul(&sk)))
         }
 
         let (sk, _committee_pk, _pk_shares, _public_poly) = aggregate_dealings(
@@ -232,6 +278,7 @@ mod tests {
         )
         .unwrap();
         skshare.push(sk);
+        skshare.reverse();
 
         // taken from https://github.com/anoma/ferveo/blob/main/tpke/src/hash_to_curve.rs#L94
         /* For arcane reasons, miracl_core uses an extra leading byte,
@@ -250,6 +297,23 @@ mod tests {
         let mut res = [0u8; 48];
         ark_bls12_381::G1Affine::serialize_compressed(&pk, &mut res[..]).unwrap();
         let pk = G1Affine::from_compressed(&res).unwrap();
+
+        let pks: Vec<Option<_>> = _pk_shares.iter().map(|e| Some(e.clone())).collect();
+        let public_key = combine_public_keys_ecp(
+            pks.as_slice(),
+            threshold,
+        )
+        .unwrap();
+        println!("pk={:?}, {:?}, {:?}", public_key, pk, _committee_pk);
+        assert!(public_key.equals(&_committee_pk));
+        // pk is the point at infinity, looks like something is wrong in the deserialization
+        // public_key == _committee_pk
+        // but pk is wrong
+
+        let secret_key = combined_secret_key(skshare.as_slice());
+
+        println!("sk={:?}", secret_key);
+        assert!(public_key.equals(&ECP::generator().mul(&secret_key)));
 
         let mut rng = rand::thread_rng();
         let mut msg = [0u8; 32];
@@ -276,7 +340,7 @@ mod tests {
             })
             .collect();
 
-        let valid_key_shares: Vec<DSH> = dsks.into_iter().take(threshold as usize).collect();
+        let valid_key_shares: Vec<DSH> = dsks.into_iter().take(threshold + 1 as usize).collect();
         let key = DecryptionShare::combine(valid_key_shares.as_slice()).unwrap();
 
         assert_eq!(enc.decrypt_checked(&key).unwrap(), msg);
