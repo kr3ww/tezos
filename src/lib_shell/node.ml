@@ -87,6 +87,8 @@ let get_version node =
   Tezos_version.Octez_node_version.
     {version; commit_info = Some commit_info; network_version}
 
+let get_store node = node.store
+
 let peer_metadata_cfg : _ P2p_params.peer_meta_config =
   {
     peer_meta_encoding = Peer_metadata.encoding;

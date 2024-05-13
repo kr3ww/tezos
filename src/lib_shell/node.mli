@@ -78,3 +78,5 @@ val build_rpc_directory :
   commit_info:Octez_node_version.commit_info ->
   t ->
   unit Tezos_rpc.Directory.t
+
+val get_store : t -> Store.t
