@@ -51,8 +51,6 @@ echo "watchdog: got tezt pid: $pid" >&2
 t0=$(date +"%s")
 while true; do
   # du -hs ./*.log ./*.xml ./*.json 2> /dev/null || true
-  # Poor man profiler
-  # gdb -ex "set pagination 0" -ex "thread apply all bt" --batch -p "${pid}" 2> /dev/null >> ${FILE}
 
   # truncating too big files
   truncate_if_too_big
@@ -64,8 +62,18 @@ while true; do
   fi
   t1=$(date +"%s")
   delta=$((t1 - t0))
-  if [ $delta -gt 1780 ]; then
+  if [ $delta -gt 1740 ]; then
+    echo "watchdog: after 1740 seconds"
     echo "watchdog: main.exe still running, but not killing" >&2
+    zombies=$(pidof -z)
+    echo "watchdog: zombies: $zombies"
+    echo "watchdog: processes:"
+    ps fSu -C main.exe
+
+    # Poor man profiler
+    for pid in $(pidof main.exe); do
+      gdb -ex "set pagination 0" -ex "thread apply all bt" --batch -p "${pid}" 2> /dev/null >> "${FILE}-${pid}.log"
+    done
     # echo "watchdog: timeouting: not killing main.exe" >&2
     #killall main.exe || true
     exit 2
