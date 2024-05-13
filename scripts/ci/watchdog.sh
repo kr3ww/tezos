@@ -74,6 +74,12 @@ while true; do
     for pid in $(pidof main.exe); do
       gdb -ex "set pagination 0" -ex "thread apply all bt" --batch -p "${pid}" 2> /dev/null >> "${FILE}-${pid}.log"
     done
+
+    if [ -z "$STRACE_LAUNCHED" ]; then
+      strace -o "strace-${pid}.log" -f -p "${pid}" &
+      export STRACE_LAUNCHED=true
+    fi
+
     # echo "watchdog: timeouting: not killing main.exe" >&2
     #killall main.exe || true
     exit 2
