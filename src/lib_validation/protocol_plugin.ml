@@ -153,6 +153,16 @@ module type METRICS = sig
     unit Lwt.t
 end
 
+module type HTTP_CACHE_HEADERS = sig
+  val hash : Protocol_hash.t
+
+  val get_round_end_time :
+    Tezos_protocol_environment.Context.t ->
+    curr_header:Tezos_base.Block_header.shell_header ->
+    pred_header:Tezos_base.Block_header.shell_header ->
+    Time.System.t option Lwt.t
+end
+
 module Undefined_metrics_plugin (Proto : sig
   val hash : Protocol_hash.t
 end) =
@@ -168,6 +178,10 @@ let rpc_table : (module RPC) Protocol_hash.Table.t =
 let metrics_table : (module METRICS) Protocol_hash.Table.t =
   Protocol_hash.Table.create 5
 
+let http_cache_headers_table : (module HTTP_CACHE_HEADERS) Protocol_hash.Table.t
+    =
+  Protocol_hash.Table.create 5
+
 let register_rpc (module Rpc : RPC) =
   assert (not (Protocol_hash.Table.mem rpc_table Rpc.Proto.hash)) ;
   Protocol_hash.Table.add rpc_table Rpc.Proto.hash (module Rpc)
@@ -175,9 +189,21 @@ let register_rpc (module Rpc : RPC) =
 let register_metrics (module Metrics : METRICS) =
   Protocol_hash.Table.replace metrics_table Metrics.hash (module Metrics)
 
+let register_http_cache_headers_plugin
+    (module Http_cache_headers : HTTP_CACHE_HEADERS) =
+  assert (
+    not
+      (Protocol_hash.Table.mem http_cache_headers_table Http_cache_headers.hash)) ;
+  Protocol_hash.Table.add
+    http_cache_headers_table
+    Http_cache_headers.hash
+    (module Http_cache_headers)
+
 let find_rpc = Protocol_hash.Table.find rpc_table
 
 let find_metrics = Protocol_hash.Table.find metrics_table
+
+let find_http_cache_headers = Protocol_hash.Table.find http_cache_headers_table
 
 let safe_find_metrics hash =
   match find_metrics hash with
