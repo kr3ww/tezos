@@ -105,7 +105,7 @@ module Proto = struct
       8 * Obj.(reachable_words @@ repr code)
 
     let parse_ty (raw_ctxt : Raw_context.t) ~allow_lazy_storage ~allow_operation
-        ~allow_contract ~allow_ticket script =
+        ~allow_contract ~allow_ticket ~allow_ref:_ script =
       let open Result_syntax in
       let ctxt : Alpha_context.context = Obj.magic raw_ctxt in
       let+ Script_typed_ir.Ex_ty ty, updated_ctxt =
