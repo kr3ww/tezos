@@ -1700,7 +1700,25 @@ module Raw = struct
                   ~tag
                   ~event_data
               in
-              (step [@ocaml.tailcall]) (ctxt, sc) gas k ks accu stack)
+              (step [@ocaml.tailcall]) (ctxt, sc) gas k ks accu stack
+          | IRef (_loc, k) ->
+              let contents = accu in
+              (step [@ocaml.tailcall])
+                g
+                gas
+                k
+                ks
+                (Script_ref.make contents)
+                stack
+          | IGet_ref (_loc, k) ->
+              let ref = accu in
+              let contents = Script_ref.get ref in
+              (step [@ocaml.tailcall]) g gas k ks contents stack
+          | ISet_ref (_loc, k) ->
+              let new_contents = accu in
+              let ref, (accu, stack) = stack in
+              Script_ref.set ref new_contents ;
+              (step [@ocaml.tailcall]) g gas k ks accu stack)
 end
 
 open Raw

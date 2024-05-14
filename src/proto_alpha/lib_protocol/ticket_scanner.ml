@@ -93,6 +93,7 @@ module Ticket_inspection = struct
     | Big_map_ht :
         'k has_tickets * 'v has_tickets
         -> ('k, 'v) Script_typed_ir.big_map has_tickets
+    | Ref_ht : 'a has_tickets -> 'a Script_ref.t has_tickets
 
   (* Returns whether or not a comparable type embeds tickets. Currently
      this function returns [false] for all input.
@@ -128,6 +129,7 @@ module Ticket_inspection = struct
     | Pair_t (_, _, _, YesYes) -> (k [@ocaml.tailcall]) False_ht
     | Or_t (_, _, _, YesYes) -> (k [@ocaml.tailcall]) False_ht
     | Option_t (_, _, Yes) -> (k [@ocaml.tailcall]) False_ht
+    | Ref_t (_, _, Yes) -> (k [@ocaml.tailcall]) False_ht
 
   (* Short circuit pairing of two [has_tickets] values.
      If neither left nor right branch contains a ticket, [False_ht] is
@@ -218,6 +220,10 @@ module Ticket_inspection = struct
     | Bls12_381_fr_t -> (k [@ocaml.tailcall]) False_ht
     | Chest_t -> (k [@ocaml.tailcall]) False_ht
     | Chest_key_t -> (k [@ocaml.tailcall]) False_ht
+    | Ref_t (contents_ty, _, _) ->
+        (has_tickets_of_ty [@ocaml.tailcall]) contents_ty (fun contents_ht ->
+            let ref_ht = map_has_tickets (fun ht -> Ref_ht ht) contents_ht in
+            (k [@ocaml.tailcall]) ref_ht)
 
   and has_tickets_of_pair :
       type a ac b bc c ret.
@@ -253,7 +259,8 @@ end
 module Ticket_collection = struct
   type accumulator = ex_ticket list
 
-  type 'a continuation = context -> accumulator -> 'a tzresult Lwt.t
+  type 'a continuation =
+    visited_refs:Script_ref.Set.t -> context -> accumulator -> 'a tzresult Lwt.t
 
   (* Currently this always returns the original list.
 
@@ -263,34 +270,37 @@ module Ticket_collection = struct
 
   let tickets_of_comparable :
       type a ret.
+      visited_refs:Script_ref.Set.t ->
       context ->
       a Script_typed_ir.comparable_ty ->
       accumulator ->
       ret continuation ->
       ret tzresult Lwt.t =
-   fun ctxt comp_ty acc k ->
+   fun ~visited_refs ctxt comp_ty acc k ->
     let open Script_typed_ir in
     match comp_ty with
-    | Unit_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Never_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Int_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Nat_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Signature_t -> (k [@ocaml.tailcall]) ctxt acc
-    | String_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Bytes_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Mutez_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Bool_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Key_hash_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Key_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Timestamp_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Chain_id_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Address_t -> (k [@ocaml.tailcall]) ctxt acc
-    | Pair_t (_, _, _, YesYes) -> (k [@ocaml.tailcall]) ctxt acc
-    | Or_t (_, _, _, YesYes) -> (k [@ocaml.tailcall]) ctxt acc
-    | Option_t (_, _, Yes) -> (k [@ocaml.tailcall]) ctxt acc
+    | Unit_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Never_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Int_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Nat_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Signature_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | String_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Bytes_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Mutez_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Bool_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Key_hash_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Key_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Timestamp_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Chain_id_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Address_t -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Pair_t (_, _, _, YesYes) -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Or_t (_, _, _, YesYes) -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Option_t (_, _, Yes) -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+    | Ref_t (_, _, Yes) -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
 
   let tickets_of_set :
       type a ret.
+      visited_refs:Script_ref.Set.t ->
       context ->
       a Script_typed_ir.comparable_ty ->
       a Script_typed_ir.set ->
@@ -298,15 +308,16 @@ module Ticket_collection = struct
       ret continuation ->
       ret tzresult Lwt.t =
     let open Lwt_result_syntax in
-    fun ctxt key_ty _set acc k ->
+    fun ~visited_refs ctxt key_ty _set acc k ->
       let*? ctxt = Ticket_costs.consume_gas_steps ctxt ~num_steps:1 in
       (* This is only invoked to support any future extensions making tickets
          comparable. *)
-      (tickets_of_comparable [@ocaml.tailcall]) ctxt key_ty acc k
+      (tickets_of_comparable [@ocaml.tailcall]) ~visited_refs ctxt key_ty acc k
 
   let rec tickets_of_value :
       type a ac ret.
       include_lazy:bool ->
+      visited_refs:Script_ref.Set.t ->
       context ->
       a Ticket_inspection.has_tickets ->
       (a, ac) Script_typed_ir.ty ->
@@ -315,23 +326,25 @@ module Ticket_collection = struct
       ret continuation ->
       ret tzresult Lwt.t =
     let open Lwt_result_syntax in
-    fun ~include_lazy ctxt hty ty x acc k ->
+    fun ~include_lazy ~visited_refs ctxt hty ty x acc k ->
       let open Script_typed_ir in
       let*? ctxt = Ticket_costs.consume_gas_steps ctxt ~num_steps:1 in
       match (hty, ty) with
-      | False_ht, _ -> (k [@ocaml.tailcall]) ctxt acc
+      | False_ht, _ -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
       | Pair_ht (hty1, hty2), Pair_t (ty1, ty2, _, _) ->
           let l, r = x in
           (tickets_of_value [@ocaml.tailcall])
             ~include_lazy
+            ~visited_refs
             ctxt
             hty1
             ty1
             l
             acc
-            (fun ctxt acc ->
+            (fun ~visited_refs ctxt acc ->
               (tickets_of_value [@ocaml.tailcall])
                 ~include_lazy
+                ~visited_refs
                 ctxt
                 hty2
                 ty2
@@ -343,6 +356,7 @@ module Ticket_collection = struct
           | L v ->
               (tickets_of_value [@ocaml.tailcall])
                 ~include_lazy
+                ~visited_refs
                 ctxt
                 htyl
                 tyl
@@ -352,6 +366,7 @@ module Ticket_collection = struct
           | R v ->
               (tickets_of_value [@ocaml.tailcall])
                 ~include_lazy
+                ~visited_refs
                 ctxt
                 htyr
                 tyr
@@ -363,34 +378,38 @@ module Ticket_collection = struct
           | Some x ->
               (tickets_of_value [@ocaml.tailcall])
                 ~include_lazy
+                ~visited_refs
                 ctxt
                 el_hty
                 el_ty
                 x
                 acc
                 k
-          | None -> (k [@ocaml.tailcall]) ctxt acc)
+          | None -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc)
       | List_ht el_hty, List_t (el_ty, _) ->
           let elements = Script_list.to_list x in
           (tickets_of_list [@ocaml.tailcall])
             ctxt
             ~include_lazy
+            ~visited_refs
             el_hty
             el_ty
             elements
             acc
             k
       | Set_ht _, Set_t (key_ty, _) ->
-          (tickets_of_set [@ocaml.tailcall]) ctxt key_ty x acc k
+          (tickets_of_set [@ocaml.tailcall]) ~visited_refs ctxt key_ty x acc k
       | Map_ht (_, val_hty), Map_t (key_ty, val_ty, _) ->
           (tickets_of_comparable [@ocaml.tailcall])
+            ~visited_refs
             ctxt
             key_ty
             acc
-            (fun ctxt acc ->
+            (fun ~visited_refs ctxt acc ->
               (tickets_of_map [@ocaml.tailcall])
                 ctxt
                 ~include_lazy
+                ~visited_refs
                 val_hty
                 val_ty
                 x
@@ -398,15 +417,44 @@ module Ticket_collection = struct
                 k)
       | Big_map_ht (_, val_hty), Big_map_t (key_ty, _, _) ->
           if include_lazy then
-            (tickets_of_big_map [@ocaml.tailcall]) ctxt val_hty key_ty x acc k
-          else (k [@ocaml.tailcall]) ctxt acc
+            (tickets_of_big_map [@ocaml.tailcall])
+              ~visited_refs
+              ctxt
+              val_hty
+              key_ty
+              x
+              acc
+              k
+          else (k [@ocaml.tailcall]) ~visited_refs ctxt acc
       | True_ht, Ticket_t (comp_ty, _) ->
-          (k [@ocaml.tailcall]) ctxt (Ex_ticket (comp_ty, x) :: acc)
+          (k [@ocaml.tailcall])
+            ~visited_refs
+            ctxt
+            (Ex_ticket (comp_ty, x) :: acc)
+      | Ref_ht ht, Ref_t (contents_ty, _, _) ->
+          (* A visited set is used to avoid visiting the same reference
+             more than once -- thereby ensuring [tickets_of_value]
+             terminates *)
+          let ref = x in
+          if Script_ref.Set.mem ref visited_refs then
+            (k [@ocaml.tailcall]) ~visited_refs ctxt acc
+          else
+            let visited_refs = Script_ref.Set.add ref visited_refs in
+            (tickets_of_value [@ocaml.tailcall])
+              ~include_lazy
+              ~visited_refs
+              ctxt
+              ht
+              contents_ty
+              (Script_ref.get x)
+              acc
+              k
 
   and tickets_of_list :
       type a ac ret.
       context ->
       include_lazy:bool ->
+      visited_refs:Script_ref.Set.t ->
       a Ticket_inspection.has_tickets ->
       (a, ac) Script_typed_ir.ty ->
       a list ->
@@ -414,31 +462,34 @@ module Ticket_collection = struct
       ret continuation ->
       ret tzresult Lwt.t =
     let open Lwt_result_syntax in
-    fun ctxt ~include_lazy el_hty el_ty elements acc k ->
+    fun ctxt ~include_lazy ~visited_refs el_hty el_ty elements acc k ->
       let*? ctxt = Ticket_costs.consume_gas_steps ctxt ~num_steps:1 in
       match elements with
       | elem :: elems ->
           (tickets_of_value [@ocaml.tailcall])
             ~include_lazy
+            ~visited_refs
             ctxt
             el_hty
             el_ty
             elem
             acc
-            (fun ctxt acc ->
+            (fun ~visited_refs ctxt acc ->
               (tickets_of_list [@ocaml.tailcall])
                 ~include_lazy
+                ~visited_refs
                 ctxt
                 el_hty
                 el_ty
                 elems
                 acc
                 k)
-      | [] -> (k [@ocaml.tailcall]) ctxt acc
+      | [] -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc
 
   and tickets_of_map :
       type k v vc ret.
       include_lazy:bool ->
+      visited_refs:Script_ref.Set.t ->
       context ->
       v Ticket_inspection.has_tickets ->
       (v, vc) Script_typed_ir.ty ->
@@ -447,7 +498,7 @@ module Ticket_collection = struct
       ret continuation ->
       ret tzresult Lwt.t =
     let open Lwt_result_syntax in
-    fun ~include_lazy ctxt val_hty val_ty map acc k ->
+    fun ~include_lazy ~visited_refs ctxt val_hty val_ty map acc k ->
       let (module M) = Script_map.get_module map in
       let*? ctxt = Ticket_costs.consume_gas_steps ctxt ~num_steps:1 in
       (* Pay gas for folding over the values *)
@@ -455,6 +506,7 @@ module Ticket_collection = struct
       let values = M.OPS.fold (fun _ v vs -> v :: vs) M.boxed [] in
       (tickets_of_list [@ocaml.tailcall])
         ~include_lazy
+        ~visited_refs
         ctxt
         val_hty
         val_ty
@@ -464,6 +516,7 @@ module Ticket_collection = struct
 
   and tickets_of_big_map :
       type k v ret.
+      visited_refs:Script_ref.Set.t ->
       context ->
       v Ticket_inspection.has_tickets ->
       k Script_typed_ir.comparable_ty ->
@@ -472,7 +525,8 @@ module Ticket_collection = struct
       ret continuation ->
       ret tzresult Lwt.t =
     let open Lwt_result_syntax in
-    fun ctxt
+    fun ~visited_refs
+        ctxt
         val_hty
         key_ty
         (Big_map {id; diff = {map = _; size}; key_type = _; value_type})
@@ -485,10 +539,11 @@ module Ticket_collection = struct
         (* Traverse the keys for tickets, although currently keys should never
            contain any tickets. *)
         (tickets_of_comparable [@ocaml.tailcall])
+          ~visited_refs
           ctxt
           key_ty
           acc
-          (fun ctxt acc ->
+          (fun ~visited_refs ctxt acc ->
             (* Accumulate tickets from values of the big-map stored in the context *)
             match id with
             | Some id ->
@@ -508,6 +563,7 @@ module Ticket_collection = struct
                 let* ctxt, exps = Big_map.list_key_values ctxt id in
                 let* values, ctxt = List.fold_left_es accum ([], ctxt) exps in
                 (tickets_of_list [@ocaml.tailcall])
+                  ~visited_refs
                   ~include_lazy:true
                   ctxt
                   val_hty
@@ -515,11 +571,18 @@ module Ticket_collection = struct
                   values
                   acc
                   k
-            | None -> (k [@ocaml.tailcall]) ctxt acc)
+            | None -> (k [@ocaml.tailcall]) ~visited_refs ctxt acc)
 
   let tickets_of_value ctxt ~include_lazy ht ty x =
-    tickets_of_value ctxt ~include_lazy ht ty x [] (fun ctxt ex_tickets ->
-        return (ex_tickets, ctxt))
+    tickets_of_value
+      ctxt
+      ~include_lazy
+      ~visited_refs:Script_ref.Set.empty
+      ht
+      ty
+      x
+      []
+      (fun ~visited_refs:_ ctxt ex_tickets -> return (ex_tickets, ctxt))
 end
 
 type 'a has_tickets =

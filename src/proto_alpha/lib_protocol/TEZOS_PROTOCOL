@@ -228,6 +228,7 @@
         "Script_ir_annot",
         "Dependent_bool",
         "Script_list",
+        "Script_ref",
         "Script_typed_ir",
         "Script_comparable",
         "Gas_comparable_input_size",

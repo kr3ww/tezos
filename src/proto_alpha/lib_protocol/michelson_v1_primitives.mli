@@ -64,6 +64,7 @@ type prim =
   | D_Unit
   | D_Ticket
   | D_Lambda_rec
+  | D_Ref
   | I_PACK
   | I_UNPACK
   | I_BLAKE2B
@@ -172,6 +173,9 @@ type prim =
   | I_EMIT
   | I_BYTES
   | I_NAT
+  | I_REF
+  | I_GET_REF
+  | I_SET_REF
   | T_bool
   | T_contract
   | T_int
@@ -206,6 +210,7 @@ type prim =
   | T_ticket
   | T_chest_key
   | T_chest
+  | T_ref
   (* See the interface of [Global_constants_storage]. *)
   | H_constant
 

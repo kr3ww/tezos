@@ -94,6 +94,8 @@ let ty_traverse_f =
            +! word_size
     | Ticket_t (_cty, a) ->
         ret_succ_adding accu @@ (base_compound a +! word_size)
+    | Ref_t (_contents_ty, a, _) ->
+        ret_succ_adding accu @@ (base_compound a +! (word_size *? 2))
   in
   ({apply} : nodes_and_size ty_traverse)
 
@@ -248,6 +250,15 @@ let chest_key_size _ =
   let nonce_size = 256 + 16 in
   h2w +? (vdf_tuple_size + nonce_size)
 
+let ref_size =
+  (*
+     type Script_ref.repr = {
+       id: 'a Equality_witness.t;
+       mutable contents: 'a;
+     }
+  *)
+  h2w
+
 (* The following mutually recursive functions are mostly
    tail-recursive and the only recursive call that is not a tailcall
    cannot be nested. (See [big_map_size].) For this reason, these
@@ -314,6 +325,7 @@ let rec value_size :
     | Ticket_t (_, _) -> ret_succ_adding accu (ticket_size x)
     | Chest_key_t -> ret_succ_adding accu (chest_key_size x)
     | Chest_t -> ret_succ_adding accu (chest_size x)
+    | Ref_t _ -> ret_succ_adding accu ref_size
   in
   value_traverse ty x accu {apply}
 
@@ -684,6 +696,9 @@ and kinstr_size :
         ret_succ_adding
           (accu ++ ty_size ty ++ expr_size unparsed_ty)
           (base1 loc k +! Entrypoint.in_memory_size tag +! (word_size *? 3))
+    | IRef (loc, k) -> ret_succ_adding accu (base1 loc k)
+    | IGet_ref (loc, k) -> ret_succ_adding accu (base1 loc k)
+    | ISet_ref (loc, k) -> ret_succ_adding accu (base1 loc k)
     | IHalt loc -> ret_succ_adding accu (base0 loc)
     | ILog _ ->
         (* This instruction is ignored because it is only used for testing.
