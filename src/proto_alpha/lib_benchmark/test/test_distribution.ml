@@ -43,6 +43,7 @@ let pp_type_name fmtr (t : type_name) =
   | `TSignature -> "signature"
   | `TUnit -> "unit"
   | `TInt -> "int"
+  | `TRef -> "ref"
 
 module Type_name = struct
   type t = type_name
@@ -99,6 +100,8 @@ let rec tnames_of_type :
   | Script_typed_ir.Ticket_t (ty, _) -> tnames_of_type ty (`TTicket :: acc)
   | Script_typed_ir.Chest_key_t -> assert false
   | Script_typed_ir.Chest_t -> assert false
+  | Script_typed_ir.Ref_t (contents_ty, _meta, _cmp) ->
+      tnames_of_type contents_ty (`TRef :: acc)
 
 module Crypto_samplers = Crypto_samplers.Make_finite_key_pool (struct
   let algo = `Default

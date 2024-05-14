@@ -242,6 +242,10 @@ type instruction_name =
   | N_IOpen_chest
   (* Event *)
   | N_IEmit
+  (* References *)
+  | N_IRef
+  | N_IGet_ref
+  | N_ISet_ref
 
 type continuation_name =
   | N_KNil
@@ -445,6 +449,9 @@ let string_of_instruction_name : instruction_name -> string =
   | N_ILog -> "N_ILog"
   | N_IOpen_chest -> "N_IOpen_chest"
   | N_IEmit -> "N_IEmit"
+  | N_IRef -> "N_IRef"
+  | N_IGet_ref -> "N_IGet_ref"
+  | N_ISet_ref -> "N_ISet_ref"
 
 let string_of_continuation_name : continuation_name -> string =
  fun c ->
@@ -684,6 +691,9 @@ let all_instructions =
     N_IXor_bytes;
     N_INot_bytes;
     N_IUnit;
+    N_IRef;
+    N_IGet_ref;
+    N_ISet_ref;
   ]
 
 (* Changing the ordering breaks the workload file compatibility *)
@@ -1192,6 +1202,12 @@ module Instructions = struct
 
   (** cost model for the EMIT instruction *)
   let emit = ir_sized_step N_IEmit nullary
+
+  let ref = ir_sized_step N_IRef nullary
+
+  let get_ref = ir_sized_step N_IGet_ref nullary
+
+  let set_ref = ir_sized_step N_ISet_ref nullary
 end
 
 module Control = struct
@@ -1568,6 +1584,9 @@ let extract_ir_sized_step :
   | IXor_bytes (_, _), (x, (y, _)) ->
       Instructions.xor_bytes (Size.bytes x) (Size.bytes y)
   | INot_bytes (_, _), (x, _) -> Instructions.not_bytes (Size.bytes x)
+  | IRef _, _ -> Instructions.ref
+  | IGet_ref _, _ -> Instructions.get_ref
+  | ISet_ref _, _ -> Instructions.set_ref
 
 let extract_control_trace (type bef_top bef aft_top aft)
     (cont : (bef_top, bef, aft_top, aft) Script_typed_ir.continuation) =
