@@ -7067,7 +7067,7 @@ tezt:
     --list-tsv > selected_tezts.tsv
   - ./scripts/ci/watchdog.sh & ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh
     "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log --global-timeout
-    1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
+    1720 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
   - ./scripts/ci/merge_coverage.sh
@@ -7124,7 +7124,7 @@ tezt-memory-3k:
     --list-tsv > selected_tezts.tsv
   - ./scripts/ci/watchdog.sh & ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh
     "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log --global-timeout
-    1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
+    1720 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
   - ./scripts/ci/merge_coverage.sh
@@ -7180,7 +7180,7 @@ tezt-memory-4k:
     --list-tsv > selected_tezts.tsv
   - ./scripts/ci/watchdog.sh & ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh
     "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log --global-timeout
-    1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
+    1720 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
   - ./scripts/ci/merge_coverage.sh
@@ -7237,7 +7237,7 @@ tezt-time-sensitive:
     --list-tsv > selected_tezts.tsv
   - ./scripts/ci/watchdog.sh & ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh
     "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log --global-timeout
-    1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
+    1720 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
   - ./scripts/ci/merge_coverage.sh
@@ -7293,7 +7293,7 @@ tezt-slow:
     --list-tsv > selected_tezts.tsv
   - ./scripts/ci/watchdog.sh & ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh
     "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log --global-timeout
-    1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
+    1720 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
   variables:
@@ -7346,7 +7346,7 @@ tezt-flaky:
     --list-tsv > selected_tezts.tsv
   - ./scripts/ci/watchdog.sh & ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh
     "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log --global-timeout
-    1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
+    1720 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
   - ./scripts/ci/merge_coverage.sh
@@ -7399,7 +7399,7 @@ tezt:static-binaries:
     --list-tsv > selected_tezts.tsv
   - ./scripts/ci/watchdog.sh & ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh
     "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log --global-timeout
-    1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
+    1720 --on-unknown-regression-files fail --junit ${JUNIT} --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
   variables:
