@@ -1,0 +1,12 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(*                                                                           *)
+(*****************************************************************************)
+
+val trace_transaction :
+  block_number:Ethereum_types.quantity ->
+  transaction_hash:Ethereum_types.hash ->
+  config:Tracer_types.config ->
+  unit tzresult Lwt.t
