@@ -300,7 +300,7 @@ let bake ?baker : t -> t tzresult Lwt.t =
     if Protocol.Alpha_context.Cycle.(current_cycle = new_current_cycle) then
       return state
     else
-      (* block was last of the cycle, activity count for next cycle *)
+      (* block was last of the cycle, activity counts for next cycle *)
       let state =
         State.update_map
           ~f:(fun acc_map ->
