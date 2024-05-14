@@ -311,13 +311,43 @@ module Handler = struct
       handler
       (Tezos_shell_services.Monitor_services.heads cctxt `Main)
 
+  (* This function removes from the store the given slot and its
+     shards. In case of error, this function emits a warning instead
+     of failing. *)
+  let remove_slot_and_shards ~slot_size (store : Store.t)
+      (slot_id : Types.slot_id) =
+    let open Lwt_syntax in
+    let* () =
+      let* res = Store.Shards.remove store.shards slot_id in
+      match res with
+      | Ok () ->
+          Event.(
+            emit removed_slot_shards (slot_id.slot_level, slot_id.slot_index))
+      | Error err ->
+          Event.(
+            emit
+              removing_shards_failed
+              (slot_id.slot_level, slot_id.slot_index, err))
+    in
+    let* () =
+      let* res = Store.Slots.remove_slot store.slots ~slot_size slot_id in
+      match res with
+      | Ok () ->
+          Event.(emit removed_slot (slot_id.slot_level, slot_id.slot_index))
+      | Error err ->
+          Event.(
+            emit
+              removing_slot_failed
+              (slot_id.slot_level, slot_id.slot_index, err))
+    in
+    return_unit
+
   (* This function removes from the store all the slots (and their
      shards) published at level exactly [Node_context.next_level_to_gc
      ~head_level]. In the future we may want to remove the shards from
      all preceeding levels, not only this one. Also, removing could be
      done more efficiently than iterating on all the slots. *)
   let remove_old_level_slots_and_shards proto_parameters ctxt head_level =
-    let open Lwt_syntax in
     let oldest_level =
       Node_context.next_level_to_gc ctxt ~current_level:head_level
     in
@@ -336,27 +366,10 @@ module Handler = struct
     List.iter_s
       (fun slot_index ->
         let slot_id : Types.slot_id = {slot_level = oldest_level; slot_index} in
-        let* () =
-          let* res = Store.Shards.remove store.shards slot_id in
-          match res with
-          | Ok () -> Event.(emit removed_slot_shards (oldest_level, slot_index))
-          | Error err ->
-              Event.(
-                emit removing_shards_failed (oldest_level, slot_index, err))
-        in
-        let* () =
-          let* res =
-            Store.Slots.remove_slot
-              store.slots
-              ~slot_size:proto_parameters.cryptobox_parameters.slot_size
-              slot_id
-          in
-          match res with
-          | Ok () -> Event.(emit removed_slot (oldest_level, slot_index))
-          | Error err ->
-              Event.(emit removing_slot_failed (oldest_level, slot_index, err))
-        in
-        return_unit)
+        remove_slot_and_shards
+          ~slot_size:proto_parameters.cryptobox_parameters.slot_size
+          store
+          slot_id)
       (WithExceptions.List.init ~loc:__LOC__ number_of_slots Fun.id)
 
   let should_store_cells ctxt =
