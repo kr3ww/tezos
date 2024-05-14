@@ -94,6 +94,7 @@ let ex_data_sampler : ex_data Tezos_benchmark.Base_samplers.sampler =
     | `TSapling_state (* Not yet supported *)
     | `TLambda (* Not yet supported *) ->
         true
+    | `TRef (* Not yet supported *) -> true
   in
   let (Ex_ty ty) =
     Samplers.Random_type.m_type ~size ~blacklist () random_state

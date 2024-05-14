@@ -77,6 +77,13 @@ let rec reference_compare_comparable : type a. a comparable_ty -> a -> a -> int
   | Option_t _, None, Some _ -> -1
   | Option_t _, Some _, None -> 1
   | Option_t (t, _, Yes), Some x, Some y -> reference_compare_comparable t x y
+  | Ref_t (ct, _meta, Yes), ref1, ref2 ->
+      if Script_ref.phys_equal ref1 ref2 then 0
+      else
+        reference_compare_comparable
+          ct
+          (Script_ref.get ref1)
+          (Script_ref.get ref2)
 
 (* Generation of one to three values of the same comparable type. *)
 

@@ -202,6 +202,7 @@ let test_parse_ty (type exp expc) ctxt node
   let allow_operation = true in
   let allow_contract = true in
   let allow_ticket = true in
+  let allow_ref = true in
   let@ result =
     let* Script_typed_ir.Ex_ty actual, ctxt =
       Script_ir_translator.parse_ty
@@ -211,6 +212,7 @@ let test_parse_ty (type exp expc) ctxt node
         ~allow_operation
         ~allow_contract
         ~allow_ticket
+        ~allow_ref
         node
     in
     let* eq, ctxt =

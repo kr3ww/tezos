@@ -1,0 +1,16 @@
+parameter unit ;
+storage unit ;
+code 
+  { PUSH int 1 
+  ; REF
+  ; DUP
+  ; PUSH int 2
+  ; SET_REF
+  ; GET_REF
+  ; PUSH int 2
+  ; COMPARE
+  ; ASSERT_EQ # setting a reference and getting it should be equal
+  ; CAR
+  ; NIL operation
+  ; PAIR
+  }
