@@ -572,6 +572,7 @@ module Script : sig
     | D_Ticket
     | D_Lambda_rec
     | D_Lambda_apply
+    | D_Ref
     | I_PACK
     | I_UNPACK
     | I_BLAKE2B
@@ -680,6 +681,9 @@ module Script : sig
     | I_EMIT
     | I_BYTES
     | I_NAT
+    | I_REF
+    | I_GET_REF
+    | I_SET_REF
     | T_bool
     | T_contract
     | T_int
@@ -714,6 +718,7 @@ module Script : sig
     | T_ticket
     | T_chest_key
     | T_chest
+    | T_ref
     | H_constant
 
   type location = Micheline.canonical_location

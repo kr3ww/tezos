@@ -734,6 +734,7 @@ let parse_ty ctxt node =
     ~allow_operation:true
     ~allow_contract:true
     ~allow_ticket:true
+    ~allow_ref:true
     node
 
 let unparse_ty ctxt ty = Script_ir_unparser.unparse_ty ~loc:(-1) ctxt ty

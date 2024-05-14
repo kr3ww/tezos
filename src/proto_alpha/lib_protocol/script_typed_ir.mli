@@ -1148,6 +1148,19 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
     }
       -> ('a, 'S, 'r, 'F) kinstr
   (*
+     References
+     ----------
+  *)
+  | IRef :
+      Script.location * ('a Script_ref.t, 'b * 'S, 'r, 'F) kinstr
+      -> ('a, 'b * 'S, 'r, 'F) kinstr
+  | IGet_ref :
+      Script.location * ('a, 'S, 'r, 'F) kinstr
+      -> ('a Script_ref.t, 'S, 'r, 'F) kinstr
+  | ISet_ref :
+      Script.location * ('b, 'S, 'r, 'F) kinstr
+      -> ('a, 'a Script_ref.t * ('b * 'S), 'r, 'F) kinstr
+  (*
 
      Internal control instructions
      =============================
@@ -1477,6 +1490,9 @@ and ('ty, 'comparable) ty =
   | Ticket_t : 'a comparable_ty * 'a ticket ty_metadata -> ('a ticket, no) ty
   | Chest_key_t : (Script_timelock.chest_key, no) ty
   | Chest_t : (Script_timelock.chest, no) ty
+  | Ref_t :
+      ('a, 'ac) ty * 'a Script_ref.t ty_metadata * 'ac dbool
+      -> ('a Script_ref.t, 'ac) ty
 
 and 'ty comparable_ty = ('ty, yes) ty
 
@@ -1830,6 +1846,9 @@ val ticket_t :
 val chest_key_t : (Script_timelock.chest_key, no) ty
 
 val chest_t : (Script_timelock.chest, no) ty
+
+val ref_t :
+  Script.location -> ('a, 'ac) ty -> ('a Script_ref.t, 'ac) ty tzresult
 
 (**
 

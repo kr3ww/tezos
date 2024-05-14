@@ -77,6 +77,37 @@ let compare_comparable : type a. a comparable_ty -> a -> a -> int =
     | Option_t _, Some _, None -> 1
     | Option_t (t, _, Yes), Some x, Some y ->
         (compare_comparable [@tailcall]) t k x y
+    | Ref_t (contents_ty, _, Yes), ref1, ref2 ->
+        (* Termination
+           -----------
+
+           For [compare_comparable] to terminate, we need to ensure that no
+           cyclic calls to [compare_comparable] occurs. Namely, we want to
+           avoid stack traces of the form:
+           {v
+             at compare_comparable r1 r2
+             at compare_comparable v1 v2
+             at ...
+             at compare_comparable r1 r2
+           v}
+           when trying to compare two references [r1] and [r2].
+
+           For this to occur, we need to have a cycle of references
+           where [v1] (or [v2]) somehow contain [r1] and [r2].
+
+           This would imply the type of [r1] and [r2] to be of the form:
+           [ref T[ref 'a] = ref 'a], for some context (with a hole) [T].
+           This is not possible for michelson types, since we do not
+           permit recursive types. Therefore a comparing the contents
+           of the references naively will always terminate.
+        *)
+        if Script_ref.phys_equal ref1 ref2 then (apply [@tailcall]) 0 k
+        else
+          compare_comparable
+            contents_ty
+            k
+            (Script_ref.get ref1)
+            (Script_ref.get ref2)
   and apply ret k =
     match (ret, k) with
     | 0, Compare_comparable (ty, x, y, k) ->
