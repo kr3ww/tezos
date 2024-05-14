@@ -267,7 +267,7 @@ let job_tezt ~__POS__ ?rules ?parallel ?(tags = ["gcp_tezt"]) ~name
          See also: https://gitlab.com/gitlab-org/gitlab/-/issues/19818 *)
       "./scripts/ci/watchdog.sh & ./scripts/ci/exit_code.sh timeout -k 60 1860 \
        ./scripts/ci/tezt.sh \"${TESTS}\" --color --log-buffer-size 5000 \
-       --log-file tezt.log --global-timeout 1800 --on-unknown-regression-files \
+       --log-file tezt.log --global-timeout 1720 --on-unknown-regression-files \
        fail --junit ${JUNIT} --from-record tezt/records --job \
        ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record \
        tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json --job-count \
