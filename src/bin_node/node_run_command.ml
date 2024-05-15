@@ -660,17 +660,25 @@ let init_rpc (config : Config_file.t) (node : Node.t) internal_events =
       dir
       Tezos_rpc.Service.description_service
   in
-  let*! () =
-    if
-      config.rpc.enable_http_cache_headers
-      && ((not @@ List.is_empty config.rpc.listen_addrs)
-         || (not @@ List.is_empty config.rpc.external_listen_addrs))
-    then Event.(emit enable_http_cache_headers ())
-    else Lwt.return_unit
+  let http_cache_headers_middleware =
+    let get_estimated_time_to_next_level =
+      Http_cache_headers.get_estimated_time_to_next_level node
+    in
+    RPC_middleware.Http_cache_headers.make ~get_estimated_time_to_next_level
   in
   let* local_rpc_server =
     if config.rpc.listen_addrs = [] then return No_server
-    else init_local_rpc_server config dir
+    else
+      let* local_rpc_server_middleware =
+        if
+          config.rpc.enable_http_cache_headers
+          && List.is_empty config.rpc.external_listen_addrs
+        then
+          let*! () = Event.(emit enable_http_cache_headers ()) in
+          return_some http_cache_headers_middleware
+        else return_none
+      in
+      init_local_rpc_server ?middleware:local_rpc_server_middleware config dir
   in
   (* Start RPC process only when at least one listen addr is given. *)
   let* rpc_server =
