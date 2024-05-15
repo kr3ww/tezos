@@ -176,6 +176,61 @@ let proxy_server_query_forwarder ?acl ?ctx ?forwarder_events forwarding_endpoint
   | None -> make_transform_callback ?ctx ?forwarder_events forwarding_endpoint
 
 module Http_cache_headers = struct
-  let make ~get_estimated_time_to_next_level:_ callback conn req body =
-    callback conn req body
+  let block_pattern =
+    Re.Str.regexp {|/chains/\([A-Za-z0-9]+\)/blocks/\([A-Za-z0-9-~\+]+\).*|}
+
+  let parse_block_uri uri =
+    let path = Uri.path uri in
+    if Re.Str.string_match block_pattern path 0 then
+      let chain_alias = Re.Str.matched_group 1 path in
+      let block_alias = Re.Str.matched_group 2 path in
+      Some (chain_alias, block_alias)
+    else None
+
+  let add_header field value response =
+    let add f v resp =
+      let headers =
+        let hs = Cohttp.Response.headers resp in
+        Cohttp.Header.add hs f v
+      in
+      Cohttp.Response.make
+        ~status:(Cohttp.Response.status resp)
+        ~encoding:(Cohttp.Response.encoding resp)
+        ~version:(Cohttp.Response.version resp)
+        ~flush:(Cohttp.Response.flush resp)
+        ~headers
+        ()
+    in
+    match response with
+    | `Response (response, body) -> `Response (add field value response, body)
+    | `Expert (response, body) -> `Expert (add field value response, body)
+
+  let may_add_max_age get_estimated_time_to_next_level chain_alias resp =
+    let open Lwt_syntax in
+    let* seconds_to_round_end_opt =
+      get_estimated_time_to_next_level ~chain_alias
+    in
+    match seconds_to_round_end_opt with
+    | None ->
+        (* Note: no-cache means that caches must validate their cache
+           before reusing their cache. *)
+        return @@ add_header "cache-control" "public, no-cache" resp
+    | Some s ->
+        let s = Float.ceil (Ptime.Span.to_float_s s) in
+        return
+        @@ add_header
+             "cache-control"
+             (Format.sprintf "public, max-age=%d" (int_of_float s))
+             resp
+
+  let make ~get_estimated_time_to_next_level callback conn req body =
+    let open Lwt_syntax in
+    let* (resp : Cohttp_lwt_unix.Server.response_action) =
+      callback conn req body
+    in
+    let uri = Cohttp.Request.uri req in
+    match parse_block_uri uri with
+    | Some (chain_alias, _block_alias) ->
+        may_add_max_age get_estimated_time_to_next_level chain_alias resp
+    | None -> return resp
 end
