@@ -609,6 +609,10 @@ let tests =
         [K_Sc_rollup_origination],
         mk_flags disabled_scoru_arith );
       ("zkru disabled", test_feature_flags, all, mk_flags disabled_zkru);
+      ( "sponsored operations disabled",
+        test_feature_flags,
+        [K_host],
+        mk_flags disabled_sponsored_operations );
     ]
 
 let () =

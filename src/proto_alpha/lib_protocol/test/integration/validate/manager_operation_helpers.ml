@@ -44,7 +44,12 @@ type accounts = {
 }
 
 (** Feature flags requirements for a context setting for a test. *)
-type feature_flags = {dal : bool; scoru_arith : bool; zkru : bool}
+type feature_flags = {
+  dal : bool;
+  scoru_arith : bool;
+  zkru : bool;
+  sponsored_operations : bool;
+}
 
 (** Infos describes the information of the setting for a test: the
    context and used accounts. *)
@@ -79,6 +84,7 @@ type manager_operation_kind =
   | K_Zk_rollup_origination
   | K_Zk_rollup_publish
   | K_Zk_rollup_update
+  | K_host
 
 (** The requirements for a tested manager operation. *)
 type operation_req = {
@@ -112,13 +118,17 @@ type ctxt_req = {
 type mode = Construction | Mempool | Application
 
 (** {2 Default values} *)
-let all_enabled = {dal = true; scoru_arith = true; zkru = true}
+let all_enabled =
+  {dal = true; scoru_arith = true; zkru = true; sponsored_operations = true}
 
 let disabled_dal = {all_enabled with dal = false}
 
 let disabled_scoru_arith = {all_enabled with scoru_arith = false}
 
 let disabled_zkru = {all_enabled with zkru = false}
+
+let disabled_sponsored_operations =
+  {all_enabled with sponsored_operations = false}
 
 let ctxt_req_default_to_flag flags =
   {
@@ -170,6 +180,7 @@ let kind_to_string = function
   | K_Zk_rollup_origination -> "Zk_rollup_origination"
   | K_Zk_rollup_publish -> "Zk_rollup_publish"
   | K_Zk_rollup_update -> "Zk_rollup_update"
+  | K_host -> "Host"
 
 (** {2 Pretty-printers} *)
 let pp_opt pp v =
@@ -221,7 +232,7 @@ let pp_ctxt_req pp
       reveal_accounts;
       fund_sc;
       fund_zk;
-      flags;
+      flags = {dal; scoru_arith; zkru; sponsored_operations};
     } =
   Format.fprintf
     pp
@@ -236,6 +247,7 @@ let pp_ctxt_req pp
      dal_flag: %a@,\
      scoru_arith_flag: %a@,\
      zkru_flag: %a@,\
+     sponsored_operations_flag: %a@,\
      @]"
     (pp_opt Gas.Arith.pp_integral)
     hard_gas_limit_per_block
@@ -251,11 +263,13 @@ let pp_ctxt_req pp
     (pp_opt Tez.pp)
     fund_zk
     Format.pp_print_bool
-    flags.dal
+    dal
     Format.pp_print_bool
-    flags.scoru_arith
+    scoru_arith
     Format.pp_print_bool
-    flags.zkru
+    zkru
+    Format.pp_print_bool
+    sponsored_operations
 
 let pp_mode pp = function
   | Construction -> Format.fprintf pp "Construction"
@@ -392,7 +406,14 @@ let manager_parameters : Parameters.t -> ctxt_req -> Parameters.t =
   in
   let zk_rollup = {params.constants.zk_rollup with enable = flags.zkru} in
   let constants =
-    {params.constants with hard_gas_limit_per_block; dal; zk_rollup; sc_rollup}
+    {
+      params.constants with
+      hard_gas_limit_per_block;
+      dal;
+      zk_rollup;
+      sc_rollup;
+      sponsored_operations_enable = flags.sponsored_operations;
+    }
   in
   {params with constants}
 
@@ -465,6 +486,10 @@ let init_infos :
   let* block =
     fund_account block (get_bootstrap bootstraps 0) source.pkh fund_src
   in
+  let source2 = Account.new_account () in
+  let* block =
+    fund_account block (get_bootstrap bootstraps 0) source2.pkh fund_src
+  in
   let* block, dest, _ =
     create_and_fund block (get_bootstrap bootstraps 1) fund_dest
   in
@@ -498,7 +523,7 @@ let init_infos :
   in
   let* reveal_operations =
     if reveal_accounts then
-      reveal_accounts_operations block [Some source; dest; del]
+      reveal_accounts_operations block [Some source; Some source2; dest; del]
     else return_nil
   in
   let operations = create_contract_hash :: reveal_operations in
@@ -512,7 +537,7 @@ let init_infos :
       zk_rollup;
     }
   in
-  {ctxt; accounts = {sources = [source]; dest; del; sc; zk}; flags}
+  {ctxt; accounts = {sources = [source; source2]; dest; del; sc; zk}; flags}
 
 (** The generic setting for a test is built up according to a context
    requirement. It provides a context and accounts where the accounts
@@ -527,6 +552,12 @@ let init_ctxt : ctxt_req -> infos tzresult Lwt.t =
 (** return the first source from the list of sources in [infos] accounts. *)
 let get_source infos =
   match infos.accounts.sources with source :: _ -> source | [] -> assert false
+
+(** return the first source from the list of sources in [infos] accounts. *)
+let get_sources infos =
+  match infos.accounts.sources with
+  | source1 :: source2 :: _ -> (source1, source2)
+  | [] | [_] -> assert false
 
 (** In addition of building up a context according to a context
     requirement, source is self-delegated.
@@ -586,6 +617,43 @@ let mk_transaction (oinfos : operation_req) (infos : infos) =
        | None -> get_source infos
        | Some dest -> dest))
     (match oinfos.amount with None -> Tez.zero | Some amount -> amount)
+
+(*hosted transaction_zero, hosted_reveal*)
+let mk_hosted_tx_of_zero_tz (oinfos : operation_req) (infos : infos) =
+  let open Lwt_result_syntax in
+  let host, guest = get_sources infos in
+  let host = contract_of host in
+  let guest = contract_of guest in
+  let* tx =
+    Op.transaction
+      ?force_reveal:oinfos.force_reveal
+      ?counter:oinfos.counter
+      ?fee:oinfos.fee
+      ?gas_limit:oinfos.gas_limit
+      ?storage_limit:oinfos.storage_limit
+      (B infos.ctxt.block)
+      guest
+      (*TODO: smart contract*)
+      (contract_of
+         (match infos.accounts.dest with
+         | None -> get_source infos
+         | Some dest -> dest))
+      (match oinfos.amount with None -> Tez.zero | Some amount -> amount)
+  in
+  Op.host (B infos.ctxt.block) ~host ~guest ~ops:[tx]
+
+let mk_host = mk_hosted_tx_of_zero_tz
+
+(* let mk_reveal (oinfos : operation_req) (infos : infos) = *)
+(*   let open Lwt_result_syntax in *)
+(*   let* pk = get_pk (B infos.ctxt.block) (contract_of (get_source infos)) in *)
+(*   Op.revelation *)
+(*     ?fee:oinfos.fee *)
+(*     ?gas_limit:oinfos.gas_limit *)
+(*     ?counter:oinfos.counter *)
+(*     ?storage_limit:oinfos.storage_limit *)
+(*     (B infos.ctxt.block) *)
+(*     pk *)
 
 let mk_delegation (oinfos : operation_req) (infos : infos) =
   Op.delegation
@@ -988,6 +1056,7 @@ let select_op (op_req : operation_req) (infos : infos) =
     | K_Zk_rollup_origination -> mk_zk_rollup_origination
     | K_Zk_rollup_publish -> mk_zk_rollup_publish
     | K_Zk_rollup_update -> mk_zk_rollup_update
+    | K_host -> mk_host
   in
   mk_op op_req infos
 
@@ -1354,6 +1423,7 @@ let subjects =
     K_Zk_rollup_origination;
     K_Zk_rollup_publish;
     K_Zk_rollup_update;
+    K_host;
   ]
 
 let is_consumer = function
@@ -1363,7 +1433,7 @@ let is_consumer = function
   | K_Sc_rollup_timeout | K_Sc_rollup_cement | K_Sc_rollup_publish
   | K_Sc_rollup_execute_outbox_message | K_Sc_rollup_recover_bond
   | K_Dal_publish_commitment | K_Zk_rollup_origination | K_Zk_rollup_publish
-  | K_Zk_rollup_update ->
+  | K_Zk_rollup_update | K_host (*TODO:?*) ->
       false
   | K_Transaction | K_Origination | K_Register_global_constant
   | K_Transfer_ticket ->
@@ -1379,7 +1449,8 @@ let is_disabled flags = function
   | K_Transaction | K_Origination | K_Register_global_constant | K_Delegation
   | K_Undelegation | K_Self_delegation | K_Set_deposits_limit
   | K_Update_consensus_key | K_Increase_paid_storage | K_Reveal
-  | K_Transfer_ticket ->
+  | K_Transfer_ticket
+  | K_host (*TODO: check feature flag? but then add test with ff true*) ->
       false
   | K_Sc_rollup_origination | K_Sc_rollup_publish | K_Sc_rollup_cement
   | K_Sc_rollup_add_messages | K_Sc_rollup_refute | K_Sc_rollup_timeout
