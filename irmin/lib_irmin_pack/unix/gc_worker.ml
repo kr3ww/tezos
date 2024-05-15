@@ -262,9 +262,9 @@ module Make (Args : Gc_args.S) = struct
       (* Step 4. Create the new prefix. *)
       stats := Gc_stats.Worker.finish_current_step !stats "prefix: start";
       let mapping =
-        Irmin_pack.Layout.V4.mapping ~root:new_files_path ~generation
+        Irmin_pack.Layout.V5.mapping ~root:new_files_path ~generation
       in
-      let data = Irmin_pack.Layout.V4.prefix ~root:new_files_path ~generation in
+      let data = Irmin_pack.Layout.V5.prefix ~root:new_files_path ~generation in
       let mapping_size =
         let prefix = Sparse.Ao.create ~mapping ~data |> Errs.raise_if_error in
         (* Step 5. Transfer to the new prefix, flush and close. *)
@@ -413,7 +413,7 @@ module Make (Args : Gc_args.S) = struct
 
   let write_gc_output ~root ~generation output =
     let open Result_syntax in
-    let path = Irmin_pack.Layout.V4.gc_result ~root ~generation in
+    let path = Irmin_pack.Layout.V5.gc_result ~root ~generation in
     let* io = Io.create ~path ~overwrite:true in
     let out = Irmin.Type.to_json_string gc_output_t output in
     let* () = Io.write_string io ~off:Int63.zero out in

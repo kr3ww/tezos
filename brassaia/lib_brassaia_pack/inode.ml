@@ -98,6 +98,7 @@ struct
     module Metadata = Node.Metadata
 
     exception Dangling_hash = Node.Dangling_hash
+    exception Unknown_inode_key of (Key.t * string)
 
     let raise_dangling_hash c hash =
       let context = "Brassaia_pack.Inode." ^ c in
@@ -775,8 +776,8 @@ struct
             | { target = Lazy key } as t -> (
                 if not force then raise_dangling_hash context (Key.to_hash key);
                 match find ~expected_depth key with
-                | None ->
-                    Fmt.failwith "%a: unknown inode key (%s)" pp_key key context
+                | None -> raise @@ Unknown_inode_key (key, context)
+                (*Fmt.failwith "%a: unknown inode key (%s)" pp_key key context*)
                 | Some x ->
                     if cache then t.target <- Lazy_loaded x;
                     x))
@@ -1366,12 +1367,21 @@ struct
             let x = t.entries.(i) in
             match x with
             | None -> None
-            | Some i ->
+            | Some i -> (
                 let expected_depth = t.depth + 1 in
-                aux
-                  (Ptr.target ~expected_depth ~cache ~force:true "find_value"
-                     layout i)
-                    .v)
+                try
+                  let v =
+                    Ptr.target ~expected_depth ~cache ~force:true "find_value"
+                      layout i
+                  in
+                  aux v.v
+                with Unknown_inode_key (key, context) ->
+                  let msg =
+                    Format.asprintf "%a unknown inode key: %s" pp_key key
+                      context
+                  in
+                  let stack = Printexc.get_backtrace () in
+                  Fmt.failwith "%s\n%s\n" msg stack))
       in
       aux t.v
 
