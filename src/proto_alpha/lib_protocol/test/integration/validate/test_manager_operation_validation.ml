@@ -503,6 +503,12 @@ let flag_expect_failure flags errs =
   ]
     when flags.zkru = false ->
       return_unit
+  | [
+   Environment.Ecoproto_error
+     Validate_errors.Manager.Sponsored_transaction_feature_disabled;
+  ]
+    when not flags.sponsored_operations ->
+      return_unit
   | err ->
       failwith
         "Error trace:@, %a does not match the expected one"

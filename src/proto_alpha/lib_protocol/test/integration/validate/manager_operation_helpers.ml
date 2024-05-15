@@ -1622,6 +1622,9 @@ let gas_consumer_in_validate_subjects, not_gas_consumer_in_validate_subjects =
 let revealed_subjects =
   List.filter (function K_Reveal -> false | _ -> true) subjects
 
+let revealed_subjects_non_sponsored =
+  List.filter (function K_Reveal | K_host -> false | _ -> true) subjects
+
 let is_disabled flags = function
   | K_Transaction | K_Origination | K_Register_global_constant | K_Delegation
   | K_Undelegation | K_Self_delegation | K_Set_deposits_limit

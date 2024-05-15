@@ -573,7 +573,6 @@ let tests =
   let mk_high_gas_limit () =
     init_ctxt {ctxt_req_default with hard_gas_limit_per_block = Some gb_limit}
   in
-  let revealed = revealed_subjects in
   [
     ( Tztest.tztest "batch reveal and transaction" `Quick @@ fun () ->
       let* infos = mk_default () in
@@ -582,29 +581,38 @@ let tests =
   @ List.map
       (fun (name, f, subjects, info_builder) ->
         make_tztest name f subjects info_builder)
-      [("batch two reveals", batch_two_reveals, revealed, mk_default)]
+      [("batch two reveals", batch_two_reveals, revealed_subjects, mk_default)]
   @ List.map
       (fun (name, f, subjects, info_builder) ->
         make_tztest_batched name f subjects info_builder)
       [
-        ("reveal in the middle", batch_in_the_middle, revealed, mk_default);
-        ("batch two sources", batch_two_sources, revealed, mk_default);
-        ("batch incons. counters", batch_incons_counters, revealed, mk_default);
+        ( "reveal in the middle",
+          batch_in_the_middle,
+          revealed_subjects_non_sponsored,
+          mk_default );
+        ( "batch two sources",
+          batch_two_sources,
+          revealed_subjects_non_sponsored,
+          mk_default );
+        ( "batch incons. counters",
+          batch_incons_counters,
+          revealed_subjects_non_sponsored,
+          mk_default );
         ( "empty balance in middle of batch",
           batch_emptying_balance_in_the_middle,
-          revealed,
+          revealed_subjects_non_sponsored,
           mk_default );
         ( "empty balance at end of batch",
           batch_empty_at_end,
-          revealed,
+          revealed_subjects_non_sponsored,
           mk_default );
         ( "too much gas consumption",
           batch_exceeding_block_gas ~mempool_mode:false,
-          revealed,
+          revealed_subjects_non_sponsored,
           mk_high_gas_limit );
         ( "too much gas consumption (mempool)",
           batch_exceeding_block_gas ~mempool_mode:true,
-          revealed,
+          revealed_subjects_non_sponsored,
           mk_high_gas_limit );
       ]
 
