@@ -24,9 +24,5 @@ let trace_transaction ~block_number ~transaction_hash ~config =
       block_number
   in
   match apply_result with
-  | Apply_failure ->
-      failwith
-        "Could not replay block %a"
-        Ethereum_types.pp_quantity
-        block_number
+  | Apply_failure -> tzfail Tracer_types.Trace_not_found
   | Apply_success _ -> return_unit
