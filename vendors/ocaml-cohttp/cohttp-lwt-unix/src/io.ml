@@ -80,3 +80,5 @@ let catch f =
     | ex -> Lwt.fail ex)
 
 let pp_error = Fmt.exn
+
+let is_ic_closed = Lwt_io.is_closed

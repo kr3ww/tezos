@@ -111,7 +111,7 @@ module Make (IO : S.IO) = struct
                 `Response rsp))
       (fun () -> Body.drain_body body)
 
-  let handle_response ~keep_alive oc res body conn_closed handle_client =
+  let handle_response ~keep_alive conn oc res body =
     IO.catch (fun () ->
         let flush = Response.flush res in
         Response.write ~flush
@@ -119,35 +119,53 @@ module Make (IO : S.IO) = struct
           res oc)
     >>= function
     | Ok () ->
-        if keep_alive then handle_client oc
-        else
-          let () = conn_closed () in
-          Lwt.return_unit
+        if keep_alive then Lwt.return (Some conn) else Lwt.return None
     | Error e ->
         Log.info (fun m -> m "IO error while writing body: %a" IO.pp_error e);
-        conn_closed ();
-        Body.drain_body body
+        Lwt.return None
 
   let rec handle_client ic oc conn spec =
-    Request.read ic >>= function
-    | `Eof ->
-        spec.conn_closed conn;
+    let open Lwt.Syntax in
+    let call_id = Random.int 10000 in
+    let _, con = conn in
+    let con_string = Cohttp.Connection.to_string con in
+    Format.printf "error debug [pid: %d call_id: %d] ==> COHTTP lwt  server.ml Make.handle_client(%s)@." (Unix.getpid()) call_id con_string;
+    let rec read_and_handle_req () = (
+      Format.printf "error debug [pid: %d call_id: %d] ==> COHTTP lwt  server.ml Make.handle_client.read_and_handle_req(%s)@." (Unix.getpid()) call_id con_string;
+      Request.read ic >>= function
+      | `Eof ->
+          Lwt.return None
+      | `Invalid data ->
+          Log.err (fun m -> m "invalid input %s while handling client" data);
+          Lwt.return None
+      | `Ok req -> (
+          let body = read_body ic req in
+          handle_request spec.callback conn req body >>= function
+          | `Response (res, body) -> (
+              let keep_alive = Request.is_keep_alive req in
+              handle_response ~keep_alive conn oc res body >>= function
+              | None -> Lwt.return None
+              | Some conn -> read_and_handle_req ())
+          | `Expert (res, io_handler) ->
+              Response.write_header res oc >>= fun () ->
+              io_handler ic oc >>= fun () -> read_and_handle_req ()))
+    in
+    let rec is_conn_closed () =
+      if IO.is_ic_closed ic then 
+        (Format.printf "error debug [pid: %d call_id: %d] ==> COHTTP lwt  server.ml Make.handle_client.is_conn_closed(%s) IO.is_ic_closed detected EOF@." (Unix.getpid()) call_id con_string;
+        Lwt.return None)
+      else Lwt_unix.sleep 1.0 >>= fun () -> is_conn_closed ()
+    in
+    Lwt.pick [
+      read_and_handle_req ();
+      is_conn_closed ()
+    ] >>= function
+    | None ->  
+      spec.conn_closed conn;
+      (* Body.drain_body body ; *)
+      Lwt.return_unit
+    | Some _conn -> 
         Lwt.return_unit
-    | `Invalid data ->
-        Log.err (fun m -> m "invalid input %s while handling client" data);
-        spec.conn_closed conn;
-        Lwt.return_unit
-    | `Ok req -> (
-        let body = read_body ic req in
-        handle_request spec.callback conn req body >>= function
-        | `Response (res, body) ->
-            let keep_alive = Request.is_keep_alive req in
-            handle_response ~keep_alive oc res body
-              (fun () -> spec.conn_closed conn)
-              (fun oc -> handle_client ic oc conn spec)
-        | `Expert (res, io_handler) ->
-            Response.write_header res oc >>= fun () ->
-            io_handler ic oc >>= fun () -> handle_client ic oc conn spec)
 
   let callback spec io_id ic oc =
     let conn_id = Cohttp.Connection.create () in
@@ -165,4 +183,6 @@ module Make (IO : S.IO) = struct
       (fun e ->
         conn_closed ();
         Lwt.fail e)
+
+    let is_ic_closed = Lwt_io.is_closed
 end

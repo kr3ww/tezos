@@ -30,3 +30,5 @@ let read_line ic = return (Sio.M.read_line ic)
 let read ic n = return (Sio.M.read ic n)
 let write oc str = return (Sio.M.write oc str)
 let flush oc = return (Sio.M.flush oc)
+
+let is_ic_closed _ic = false

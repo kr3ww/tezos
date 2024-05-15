@@ -77,4 +77,6 @@ module M = struct
     return ()
 
   let flush _x = return ()
+
+  let is_ic_closed _ = false
 end
