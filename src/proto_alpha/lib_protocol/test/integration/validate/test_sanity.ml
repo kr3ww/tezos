@@ -75,6 +75,12 @@ let ensure_kind infos kind =
           _ ) ->
           assert false)
   | Single _ -> assert false
+  | Cons
+      ( Manager_operation {operation = Host _; _},
+        Single (Manager_operation {operation; _}) ) -> (
+      match (operation, kind) with
+      | Transaction _, K_host -> return_unit
+      | _ -> assert false)
   | Cons _ -> assert false
 
 let ensure_manager_operation_coverage () =

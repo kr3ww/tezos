@@ -164,9 +164,16 @@ let batch_two_sources_diagnostic (infos : infos) op =
   in
   validate_ko_diagnostic infos op expect_failure
 
+let pop_source infos =
+  match infos.accounts.sources with
+  | source :: sources ->
+      ({infos with accounts = {infos.accounts with sources}}, source)
+  | [] -> assert false
+
 let batch_two_sources infos kind1 kind2 =
   let open Lwt_result_syntax in
-  let source = contract_of (get_source infos) in
+  let infos_without_first_source, source = pop_source infos in
+  let source = contract_of source in
   let* counter = Context.Contract.counter (B infos.ctxt.block) source in
   let counter = Manager_counter.succ counter in
   let* operation1 =
@@ -178,16 +185,10 @@ let batch_two_sources infos kind1 kind2 =
       }
       infos
   in
-  let infos =
-    let source2 =
-      match infos.accounts.del with None -> assert false | Some s -> s
-    in
-    {infos with accounts = {infos.accounts with sources = [source2]}}
-  in
   let* operation2 =
     select_op
       {(operation_req_default kind2) with force_reveal = Some false}
-      infos
+      infos_without_first_source
   in
   let* batch =
     Op.batch_operations

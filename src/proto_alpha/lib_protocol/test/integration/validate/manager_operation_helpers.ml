@@ -482,14 +482,16 @@ let init_infos :
   let get_bootstrap bootstraps n =
     Contract.Implicit (Stdlib.List.nth bootstraps n)
   in
-  let source = Account.new_account () in
-  let* block =
-    fund_account block (get_bootstrap bootstraps 0) source.pkh fund_src
+  let bootstrap0 = get_bootstrap bootstraps 0 in
+  let new_source block =
+    let source = Account.new_account () in
+    let* block = fund_account block bootstrap0 source.pkh fund_src in
+    return (block, source)
   in
-  let source2 = Account.new_account () in
-  let* block =
-    fund_account block (get_bootstrap bootstraps 0) source2.pkh fund_src
-  in
+  let* block, source1 = new_source block in
+  let* block, source2 = new_source block in
+  let* block, source3 = new_source block in
+  let sources = [source1; source2; source3] in
   let* block, dest, _ =
     create_and_fund block (get_bootstrap bootstraps 1) fund_dest
   in
@@ -523,7 +525,9 @@ let init_infos :
   in
   let* reveal_operations =
     if reveal_accounts then
-      reveal_accounts_operations block [Some source; Some source2; dest; del]
+      reveal_accounts_operations
+        block
+        (dest :: del :: List.map Option.some sources)
     else return_nil
   in
   let operations = create_contract_hash :: reveal_operations in
@@ -537,7 +541,11 @@ let init_infos :
       zk_rollup;
     }
   in
-  {ctxt; accounts = {sources = [source; source2]; dest; del; sc; zk}; flags}
+  {
+    ctxt;
+    accounts = {sources = [source1; source2; source3]; dest; del; sc; zk};
+    flags;
+  }
 
 (** The generic setting for a test is built up according to a context
    requirement. It provides a context and accounts where the accounts
@@ -553,11 +561,25 @@ let init_ctxt : ctxt_req -> infos tzresult Lwt.t =
 let get_source infos =
   match infos.accounts.sources with source :: _ -> source | [] -> assert false
 
-(** return the first source from the list of sources in [infos] accounts. *)
+(** Return the first two sources from the list of sources in [infos]. *)
 let get_sources infos =
+  let open Result_syntax in
   match infos.accounts.sources with
-  | source1 :: source2 :: _ -> (source1, source2)
-  | [] | [_] -> assert false
+  | source1 :: source2 :: _ -> return (source1, source2)
+  | [] | [_] ->
+      error_with
+        "%s: infos.accounts.sources needs to contain at least 2 sources, but \
+         only has %d"
+        __LOC__
+        (List.length infos.accounts.sources)
+
+(** Remove the first source from [infos]. Return the updated [infos]
+    and the removed source. *)
+let pop_source infos =
+  match infos.accounts.sources with
+  | source :: sources ->
+      ({infos with accounts = {infos.accounts with sources}}, source)
+  | [] -> assert false
 
 (** In addition of building up a context according to a context
     requirement, source is self-delegated.
@@ -621,13 +643,12 @@ let mk_transaction (oinfos : operation_req) (infos : infos) =
 (*hosted transaction_zero, hosted_reveal*)
 let mk_hosted_tx_of_zero_tz (oinfos : operation_req) (infos : infos) =
   let open Lwt_result_syntax in
-  let host, guest = get_sources infos in
+  let*? host, guest = get_sources infos in
   let host = contract_of host in
   let guest = contract_of guest in
   let* tx =
     Op.transaction
       ?force_reveal:oinfos.force_reveal
-      ?counter:oinfos.counter
       ?fee:oinfos.fee
       ?gas_limit:oinfos.gas_limit
       ?storage_limit:oinfos.storage_limit
@@ -638,9 +659,17 @@ let mk_hosted_tx_of_zero_tz (oinfos : operation_req) (infos : infos) =
          (match infos.accounts.dest with
          | None -> get_source infos
          | Some dest -> dest))
-      (match oinfos.amount with None -> Tez.zero | Some amount -> amount)
+      Tez.zero
   in
-  Op.host (B infos.ctxt.block) ~host ~guest ~ops:[tx]
+  Op.host
+    ?counter:oinfos.counter
+    ?fee:oinfos.fee
+    ?gas_limit:oinfos.gas_limit
+    ?storage_limit:oinfos.storage_limit
+    (B infos.ctxt.block)
+    ~host
+    ~guest
+    ~ops:[tx]
 
 let mk_host = mk_hosted_tx_of_zero_tz
 
@@ -1101,33 +1130,70 @@ let make_tztest_batched ?(fmt = Format.std_formatter) name test subjects
    increment of the counters aka 1 for a single operation, n for a
    batch of n manager operations. *)
 type probes = {
-  source : Signature.Public_key_hash.t;
+  fee_payer : Signature.Public_key_hash.t;
   fee : Tez.t;
   gas_limit : Gas.Arith.integral;
-  nb_counter : int;
+  fee_payer_nb_counter : int;
+  guests_nb_counter : int Signature.Public_key_hash.Map.t;
 }
 
-let rec contents_infos :
-    type kind. kind Kind.manager contents_list -> probes tzresult Lwt.t =
- fun op ->
+let init_probes fee_payer =
+  {
+    fee_payer;
+    fee = Tez.zero;
+    gas_limit = Gas.Arith.zero;
+    fee_payer_nb_counter = 0;
+    guests_nb_counter = Signature.Public_key_hash.Map.empty;
+  }
+
+let update_probes
+    {fee_payer; fee; gas_limit; fee_payer_nb_counter; guests_nb_counter}
+    (Manager_operation {source; fee = op_fee; gas_limit = op_gas_limit; _}) =
   let open Lwt_result_syntax in
-  match op with
-  | Single (Manager_operation {source; fee; gas_limit; _}) ->
-      return {source; fee; gas_limit; nb_counter = 1}
-  | Cons (Manager_operation manop, manops) ->
-      let* probes = contents_infos manops in
-      let*? fee = manop.fee +? probes.fee in
-      let gas_limit = Gas.Arith.add probes.gas_limit manop.gas_limit in
-      let nb_counter = succ probes.nb_counter in
-      let* () = Assert.equal_pkh ~loc:__LOC__ manop.source probes.source in
-      return {fee; source = probes.source; gas_limit; nb_counter}
+  let*? fee = fee +? op_fee in
+  let gas_limit = Gas.Arith.add gas_limit op_gas_limit in
+  if Signature.Public_key_hash.equal source fee_payer then
+    return
+      {
+        fee_payer;
+        fee;
+        gas_limit;
+        fee_payer_nb_counter = succ fee_payer_nb_counter;
+        guests_nb_counter;
+      }
+  else
+    return
+      {
+        fee_payer;
+        fee;
+        gas_limit;
+        fee_payer_nb_counter;
+        guests_nb_counter =
+          Signature.Public_key_hash.Map.update
+            source
+            (function None -> Some 1 | Some n -> Some (succ n))
+            guests_nb_counter;
+      }
+
+let rec contents_infos :
+    type kind.
+    probes -> kind Kind.manager contents_list -> probes tzresult Lwt.t =
+ fun probes batch ->
+  let open Lwt_result_syntax in
+  match batch with
+  | Single op -> update_probes probes op
+  | Cons (op, tail) ->
+      let* probes = update_probes probes op in
+      contents_infos probes tail
 
 (** Computes a [probes] from a list of manager contents. *)
 let manager_content_infos op =
   let (Operation_data {contents; _}) = op.protocol_data in
   match contents with
-  | Single (Manager_operation _) as op -> contents_infos op
-  | Cons (Manager_operation _, _) as op -> contents_infos op
+  | Single (Manager_operation {source; _}) as op ->
+      contents_infos (init_probes source) op
+  | Cons (Manager_operation {source; _}, _) as op ->
+      contents_infos (init_probes source) op
   | _ -> failwith "Should only handle manager operation"
 
 (** We need a way to get the available gas in a context of type
@@ -1136,16 +1202,44 @@ let available_gas = function
   | Context.I inc -> Some (Gas.block_level (Incremental.alpha_ctxt inc))
   | B _ -> None
 
+type witness = {
+  fee_payer_balance : Tez.t;
+  fee_payer_counter : Manager_counter.t;
+  available_block_gas : Fixed_point_repr.fp_tag Gas.Arith.t option;
+  guest_counters : Manager_counter.t Signature.Public_key_hash.Map.t;
+}
+
+let mapi_e f t =
+  let open Signature.Public_key_hash.Map in
+  fold_e
+    (fun k v acc -> Result.bind (f k v) (fun r -> Result.return (add k r acc)))
+    t
+    empty
+
+let mapi_es f t =
+  let open Signature.Public_key_hash.Map in
+  fold_es
+    (fun k v acc ->
+      Lwt_result.bind (f k v) (fun r -> Lwt_result.return (add k r acc)))
+    t
+    empty
+
 (** Computes the witness value in a state. The witness values are the
     the initial balance of source, its initial counter and the
     available gas in the state. The available gas is computed only
     when the context is an incremental one. *)
-let witness ctxt source =
+let witness ctxt ~fee_payer ~guests_map =
   let open Lwt_result_syntax in
-  let* b_in = Context.Contract.balance ctxt source in
-  let* c_in = Context.Contract.counter ctxt source in
-  let g_in = available_gas ctxt in
-  return (b_in, c_in, g_in)
+  let* fee_payer_balance = Context.Contract.balance ctxt fee_payer in
+  let* fee_payer_counter = Context.Contract.counter ctxt fee_payer in
+  let available_block_gas = available_gas ctxt in
+  let* guest_counters =
+    mapi_es
+      (fun guest _v -> Context.Contract.counter ctxt (Contract.Implicit guest))
+      guests_map
+  in
+  return
+    {fee_payer_balance; fee_payer_counter; available_block_gas; guest_counters}
 
 (** According to the witness in pre-state and the probes, computes the
     expected outputs. In any mode, when the source is not deallocated,
@@ -1162,15 +1256,16 @@ let witness ctxt source =
     of probes gas from an empty block,
     - In the [Construction] mode, it is the remaining gas after removing
     the gas of probes from the available gas in the pre-state.*)
-let expected_witness witness probes ~mode ctxt =
+let expected_witness witness_in probes ~mode ctxt =
   let open Lwt_result_syntax in
-  let b_in, c_in, g_in = witness in
-  let*? b_expected = b_in -? probes.fee in
-  let c_expected =
-    Manager_counter.Internal_for_tests.add c_in probes.nb_counter
+  let*? fee_payer_balance = witness_in.fee_payer_balance -? probes.fee in
+  let fee_payer_counter =
+    Manager_counter.Internal_for_tests.add
+      witness_in.fee_payer_counter
+      probes.fee_payer_nb_counter
   in
-  let* g_expected =
-    match (g_in, mode) with
+  let* available_block_gas =
+    match (witness_in.available_block_gas, mode) with
     | Some g_in, Construction ->
         return_some (Gas.Arith.sub g_in (Gas.Arith.fp probes.gas_limit))
     | _, Mempool ->
@@ -1185,7 +1280,31 @@ let expected_witness witness probes ~mode ctxt =
     | None, Construction ->
         failwith "In Construction mode the witness should return a gas level"
   in
-  return (b_expected, c_expected, g_expected)
+  let*? guest_counters =
+    mapi_e
+      (fun guest counter_in ->
+        match
+          Signature.Public_key_hash.Map.find guest probes.guests_nb_counter
+        with
+        | None ->
+            error_with
+              "%s: no counter found in probes for guest %a"
+              __LOC__
+              Signature.Public_key_hash.pp
+              guest
+        | Some nb ->
+            if nb <= 0 then
+              error_with
+                "%s: counter for guest %a is %d but should be positive"
+                __LOC__
+                Signature.Public_key_hash.pp
+                guest
+                nb
+            else Ok (Manager_counter.Internal_for_tests.add counter_in nb))
+      witness_in.guest_counters
+  in
+  return
+    {fee_payer_balance; fee_payer_counter; available_block_gas; guest_counters}
 
 (** The validity of a test in positve case, observes that validation
     of a manager operation implies the fee payment. This observation
@@ -1239,10 +1358,23 @@ let observe ~mode ~deallocated ctxt_pre ctxt_post op =
     | Error errs ->
         failwith "unexpected error, got %a@." Error_monad.pp_print_trace errs
   in
-  let check_still_allocated ctxt_pre ctxt_post probes contract =
-    let* witness_in = witness ctxt_pre contract in
-    let* b_out, c_out, g_out = witness ctxt_post contract in
-    let* b_expected, c_expected, g_expected =
+  let check_still_allocated ctxt_pre ctxt_post probes fee_payer =
+    let guests_map = probes.guests_nb_counter in
+    let* witness_in = witness ctxt_pre ~fee_payer ~guests_map in
+    let* {
+           fee_payer_balance = b_out;
+           fee_payer_counter = c_out;
+           available_block_gas = g_out;
+           guest_counters = guest_counters_out;
+         } =
+      witness ctxt_post ~fee_payer ~guests_map
+    in
+    let* {
+           fee_payer_balance = b_expected;
+           fee_payer_counter = c_expected;
+           available_block_gas = g_expected;
+           guest_counters = guest_counters_expected;
+         } =
       expected_witness witness_in probes ~mode ctxt_post
     in
     let b_cmp =
@@ -1261,6 +1393,51 @@ let observe ~mode ~deallocated ctxt_pre ctxt_post op =
         Manager_counter.pp
         c_out
         c_expected
+    in
+    let* () =
+      Signature.Public_key_hash.Map.iter_es
+        (fun guest guest_c_out ->
+          match
+            Signature.Public_key_hash.Map.find guest guest_counters_expected
+          with
+          | None ->
+              failwith
+                "%s: guest %a not found in guest_counters_expected"
+                __LOC__
+                Signature.Public_key_hash.pp
+                guest
+          | Some guest_c_expected -> (
+              if Manager_counter.equal guest_c_out guest_c_expected then
+                return_unit
+              else
+                match
+                  Signature.Public_key_hash.Map.find
+                    guest
+                    witness_in.guest_counters
+                with
+                | None ->
+                    failwith
+                      "%s: guest %a not found in witness_in.guest_counters"
+                      __LOC__
+                      Signature.Public_key_hash.pp
+                      guest
+                | Some guest_c_in ->
+                    if Manager_counter.equal guest_c_out guest_c_in then
+                      return_unit
+                    else
+                      failwith
+                        "%s: guest_c_out=%a for guest=%a is neither \
+                         guest_c_expected=%a nor guest_c_in=%a"
+                        __LOC__
+                        Manager_counter.pp
+                        guest_c_out
+                        Signature.Public_key_hash.pp
+                        guest
+                        Manager_counter.pp
+                        guest_c_expected
+                        Manager_counter.pp
+                        guest_c_in))
+        guest_counters_out
     in
     let g_msg =
       match mode with
@@ -1281,9 +1458,9 @@ let observe ~mode ~deallocated ctxt_pre ctxt_post op =
           g_expected
   in
   let* probes = manager_content_infos op in
-  let contract = Contract.Implicit probes.source in
-  if deallocated then check_deallocated ctxt_post contract
-  else check_still_allocated ctxt_pre ctxt_post probes contract
+  let fee_payer = Contract.Implicit probes.fee_payer in
+  if deallocated then check_deallocated ctxt_post fee_payer
+  else check_still_allocated ctxt_pre ctxt_post probes fee_payer
 
 let observe_list ~mode ~deallocated ctxt_pre ctxt_post ops =
   List.iter_es (fun op -> observe ~mode ~deallocated ctxt_pre ctxt_post op) ops
@@ -1449,8 +1626,7 @@ let is_disabled flags = function
   | K_Transaction | K_Origination | K_Register_global_constant | K_Delegation
   | K_Undelegation | K_Self_delegation | K_Set_deposits_limit
   | K_Update_consensus_key | K_Increase_paid_storage | K_Reveal
-  | K_Transfer_ticket
-  | K_host (*TODO: check feature flag? but then add test with ff true*) ->
+  | K_Transfer_ticket ->
       false
   | K_Sc_rollup_origination | K_Sc_rollup_publish | K_Sc_rollup_cement
   | K_Sc_rollup_add_messages | K_Sc_rollup_refute | K_Sc_rollup_timeout
@@ -1459,3 +1635,4 @@ let is_disabled flags = function
   | K_Dal_publish_commitment -> flags.dal = false
   | K_Zk_rollup_origination | K_Zk_rollup_publish | K_Zk_rollup_update ->
       flags.zkru = false
+  | K_host -> not flags.sponsored_operations
