@@ -811,7 +811,39 @@ let init ~(configuration : configuration) cloud next_agent =
       metrics;
     }
 
-let on_new_level t level =
+let wait_for_gossipsub_worker_event ~name dal_node lambda =
+  Dal_node.wait_for dal_node (sf "gossipsub_worker_event-%s.v0" name) lambda
+
+let check_expected expected found = if expected <> found then None else Some ()
+
+let ( let*?? ) a b = Option.bind a b
+
+let check_new_connection_event ~main_node ~other_node ~is_trusted =
+  let* id = Dal_node.read_identity other_node in
+  wait_for_gossipsub_worker_event ~name:"new_connection" main_node (fun event ->
+      let*?? () = check_expected id JSON.(event |-> "peer" |> as_string) in
+      check_expected is_trusted JSON.(event |-> "trusted" |> as_bool))
+
+(** Connect [dal_node1] and [dal_node2] using the bootstrap peer mechanism.
+    [dal_node2] will use [dal_node1] as a bootstrap peer.
+
+    For this to work, [dal_node1] must already be running. *)
+let connect_nodes_via_p2p dal_node1 dal_node2 =
+  (* We ensure that [dal_node1] connects to [dal_node2]. *)
+  let conn_ev_in_node1 =
+    check_new_connection_event
+      ~main_node:dal_node1
+      ~other_node:dal_node2
+      ~is_trusted:false
+  in
+  let* () = Dal_node.run dal_node2 in
+  Log.info
+    "Node %s started. Waiting for connection with node %s"
+    (Dal_node.name dal_node2)
+    (Dal_node.name dal_node1) ;
+  conn_ev_in_node1
+
+let on_new_level ?disconnect t level =
   let node = t.bootstrap.node in
   let client = t.bootstrap.client in
   let* () =
@@ -827,7 +859,21 @@ let on_new_level t level =
   pp_metrics t metrics ;
   push_metrics t metrics ;
   Hashtbl.replace t.metrics level metrics ;
-  Lwt.return_unit
+  match disconnect with
+  | None -> Lwt.return_unit
+  | Some (baker_index_to_disconnect, level_to_disconnect) ->
+      if level = level_to_disconnect then
+        let baker_to_disconnect =
+          (List.nth t.bakers baker_index_to_disconnect).dal_node
+        in
+        Dal_node.terminate baker_to_disconnect
+      else if level = level_to_disconnect + 5 then
+        (* wait for 5 levels to deconnect *)
+        let baker_to_disconnect =
+          (List.nth t.bakers baker_index_to_disconnect).dal_node
+        in
+        connect_nodes_via_p2p t.bootstrap.dal_node baker_to_disconnect
+      else Lwt.return_unit
 
 let produce_slot t level i =
   let producer = List.nth t.producers i in
@@ -863,7 +909,7 @@ let producers_not_ready t =
   List.for_all producer_ready t.producers
 
 let rec loop t level =
-  let p = on_new_level t level in
+  let p = on_new_level ~disconnect:(0, 10) t level in
   let _p2 =
     if producers_not_ready t then Lwt.return_unit
     else
