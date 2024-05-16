@@ -173,7 +173,7 @@ let make_and_submit_proposal_exn ~maximum_number_of_chunks ~keep_alive
        notify the preblock monitor that no proposal will be produced. *)
     let*! () = Block_producer_events.production_locked () in
     let () = notify_no_preblock () in
-    return false
+    return ()
   else
     let* delayed_transactions, remaining_cumulative_size =
       take_delayed_transactions maximum_number_of_chunks
@@ -211,12 +211,12 @@ let make_and_submit_proposal_exn ~maximum_number_of_chunks ~keep_alive
           ~sidecar_endpoint
           proposal
       in
-      return true
+      return ()
     else
       (* In this case the proposal will not make it into a preblock. We can
          notify the preblock monitor that a preblock will not be produced. *)
       let () = notify_no_preblock () in
-      return false
+      return ()
 
 let add_proposal_request ~sidecar_endpoint ~maximum_number_of_chunks ~keep_alive
     ~notify_no_preblock ~timestamp ~force ~pending_proposals =
@@ -231,7 +231,7 @@ let add_proposal_request ~sidecar_endpoint ~maximum_number_of_chunks ~keep_alive
      Tx_pool and submit the proposal. Otherwise, we return and defer the
      submission  of the proposal until as many blueprints as pending proposals have
      been applied. *)
-  let* _b =
+  let* () =
     (* It would be more convenient for the worker to send a message to itself.
        Check if that is possible. *)
     if should_submit_proposal then
@@ -243,7 +243,7 @@ let add_proposal_request ~sidecar_endpoint ~maximum_number_of_chunks ~keep_alive
         ~keep_alive
         ~notify_no_preblock
         pending_proposals
-    else return true
+    else return ()
   in
   return @@ Queue.length pending_proposals
 
@@ -256,7 +256,7 @@ let notify_proposal_processed ~sidecar_endpoint ~maximum_number_of_chunks
   let timestamp, _force = Queue.take pending_proposals in
   (* If the proposal queue is not empty, the blueprint_producer can start
      publishing the next proposal. *)
-  let*! _b =
+  let* () =
     if not @@ Queue.is_empty pending_proposals then
       (* The queue pending_proposals is not empty, it is safe to call
          `make_and_submit_proposal_exn`. *)
@@ -266,7 +266,7 @@ let notify_proposal_processed ~sidecar_endpoint ~maximum_number_of_chunks
         ~keep_alive
         ~notify_no_preblock
         pending_proposals
-    else return false
+    else return ()
   in
   return timestamp
 
