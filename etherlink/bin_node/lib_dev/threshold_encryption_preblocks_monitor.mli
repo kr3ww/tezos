@@ -6,9 +6,12 @@
 (*****************************************************************************)
 
 (** Module for monitoring preblocks produced by the Dsn node sequencer sidecar.
-    Instances of [Threshold_encryption_preblocks_monitor.t] connect to the
+    Exactly one instance of [Threshold_encryption_preblocks_monitor.t] is
+    created and used by the EVM node, when running in
+    `threshold encryption sequencer` mode.
+    The instance of [Threshold_encryption_preblocks_monitor.t] connects to the
     monitor endpoint where the Dsn node sequencer sidecar publishes preblocks.
-    They also monitors notifications from the Evm node that a request to
+    It also monitors notifications from the Evm node that a request to
     submit a proposal, handled by the [Threshold_encryption_proposals_handler],
     did not lead to a proposal being constructed and sent to the Dsn node,
     and therefore no preblock will be published by the latter. This
@@ -22,7 +25,7 @@
     be delivered by the [Threshold_encryption_preblocks_monitor.t] instance,
     the one-to-one mapping property between proposal submission requests and
     items delivered to the [Threshold_encryption_preblocks_monitor.t]
-    guarantees that these components will no wait indefinitely for a preblock.
+    guarantees that these components will not wait indefinitely for a preblock.
     *)
 
 type error += Timeout of (float * Uri.t)
