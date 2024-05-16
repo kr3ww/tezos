@@ -111,6 +111,9 @@
 (executable (name main_js) (modes js) (libraries tezts tezt.js))
     ]} *)
 
+
+Memtrace.trace_if_requested ~context:"my program" ();;
+
 (** {2 Modules} *)
 
 (** Support for running promises in the background.

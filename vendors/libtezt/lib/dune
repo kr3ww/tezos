@@ -5,7 +5,9 @@
   re
   lwt.unix
   tezt.json
-  tezt.core)
+  tezt.core
+  memtrace
+  )
  (flags
   (:standard)
   -open Tezt_core))
