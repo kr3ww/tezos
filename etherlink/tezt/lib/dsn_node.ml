@@ -41,9 +41,17 @@ let bundler ?runner ?(rpc_addr = Constant.default_host)
   bundler
 
 let sequencer ?runner ?(rpc_addr = Constant.default_host)
-    ?(rpc_port = Port.fresh ()) () =
+    ?(rpc_port = Port.fresh ()) ?preblock_time () =
   let server_addr = Format.asprintf "%s:%d" rpc_addr rpc_port in
-  let arguments = ["sequencer"; "--rpc-address"; server_addr] in
+  let preblock_time_arg =
+    preblock_time
+    |> Option.map (fun preblock_time ->
+           ["--preblock-time"; Int.to_string preblock_time])
+    |> Option.value ~default:[]
+  in
+  let arguments =
+    ["sequencer"; "--rpc-address"; server_addr] @ preblock_time_arg
+  in
   let persistent_state =
     Parameters.{arguments; rpc_addr; rpc_port; mode = Sequencer; runner}
   in
