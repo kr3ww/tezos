@@ -8,6 +8,54 @@
 module Cryptobox = Dal_common.Cryptobox
 module Helpers = Dal_common.Helpers
 
+module Disconnected = struct
+  (* The number of block during which the baker stays disconnected *)
+  let time_disconnected = 10
+
+  (* Each [disconnect_frequency] blocks, a baker is disconnected *)
+  let disconnect_frequency = 8
+
+  module Map = Map.Make (struct
+    type t = int
+
+    let compare = Int.compare
+  end)
+
+  (* The state contains bakers indexes that have been disconnected associated
+     with the level at where they have been disconnected *)
+  let state = ref Map.empty
+
+  (* The last baker disconnected is stored there ; the next baker to be
+     disconnected will be the one with the next index ; it is -1 when no baker
+     has been disconnected yet *)
+  let last_disconnected = ref (-1)
+
+  (* This function only does something when a relevant level is reached. In
+     that case, the next baker to disconnect is added with the current level in
+     the state and [f] is applied that baker *)
+  let disconnect level f =
+    if level mod disconnect_frequency <> 0 then Lwt.return_unit
+    else (
+      last_disconnected := !last_disconnected + 1 ;
+      match Map.find_opt !last_disconnected !state with
+      | Some _ -> Lwt.return_unit
+      | None ->
+          state := Map.add !last_disconnected level !state ;
+          f !last_disconnected)
+
+  (* Applies [f] on the bakers that have been disconnected for long enough *)
+  let reconnect level f =
+    let bakers_to_reconnect, bakers_to_keep_disconnected =
+      Map.partition
+        (fun _ disco_level -> level >= disco_level + time_disconnected)
+        !state
+    in
+    state := bakers_to_keep_disconnected ;
+    Map.to_seq bakers_to_reconnect
+    |> List.of_seq
+    |> Lwt_list.iter_p (fun (b, _) -> f b)
+end
+
 module Cli = struct
   let section =
     Clap.section
@@ -843,7 +891,7 @@ let connect_nodes_via_p2p dal_node1 dal_node2 =
     (Dal_node.name dal_node1) ;
   conn_ev_in_node1
 
-let on_new_level ?disconnect t level =
+let on_new_level ?(disconnect = false) t level =
   let node = t.bootstrap.node in
   let client = t.bootstrap.client in
   let* () =
@@ -859,21 +907,21 @@ let on_new_level ?disconnect t level =
   pp_metrics t metrics ;
   push_metrics t metrics ;
   Hashtbl.replace t.metrics level metrics ;
-  match disconnect with
-  | None -> Lwt.return_unit
-  | Some (baker_index_to_disconnect, level_to_disconnect) ->
-      if level = level_to_disconnect then
+  if not disconnect then Lwt.return_unit
+  else
+    let nb_bakers = List.length t.bakers in
+    let* () =
+      Disconnected.disconnect level (fun b ->
+          let baker_to_disconnect =
+            (List.nth t.bakers (b mod nb_bakers)).dal_node
+          in
+          Dal_node.terminate baker_to_disconnect)
+    in
+    Disconnected.reconnect level (fun b ->
         let baker_to_disconnect =
-          (List.nth t.bakers baker_index_to_disconnect).dal_node
+          (List.nth t.bakers (b mod nb_bakers)).dal_node
         in
-        Dal_node.terminate baker_to_disconnect
-      else if level = level_to_disconnect + 5 then
-        (* wait for 5 levels to deconnect *)
-        let baker_to_disconnect =
-          (List.nth t.bakers baker_index_to_disconnect).dal_node
-        in
-        connect_nodes_via_p2p t.bootstrap.dal_node baker_to_disconnect
-      else Lwt.return_unit
+        connect_nodes_via_p2p t.bootstrap.dal_node baker_to_disconnect)
 
 let produce_slot t level i =
   let producer = List.nth t.producers i in
@@ -909,7 +957,7 @@ let producers_not_ready t =
   List.for_all producer_ready t.producers
 
 let rec loop t level =
-  let p = on_new_level ~disconnect:(0, 10) t level in
+  let p = on_new_level ~disconnect:true t level in
   let _p2 =
     if producers_not_ready t then Lwt.return_unit
     else
