@@ -206,6 +206,13 @@ module Event = struct
         "the external RPC process is enabled. This is an unstable feature that \
          should be use with care. Please report encountered issues if any."
       ~level:Warning
+
+  let enable_http_cache_headers =
+    declare_0
+      ~section
+      ~name:"enable_http_cache_headers"
+      ~msg:"HTTP cache headers enabled"
+      ~level:Notice
       ()
 end
 
@@ -688,12 +695,18 @@ let init_rpc (config : Config_file.t) (node : Node.t) internal_events =
     if config.rpc.external_listen_addrs = [] then return No_server
     else
       (* Warn that the feature is experimental.*)
-      let*! () = Event.(emit warn_external_rpc_process_usage) () in
+      let*! () = Event.(emit (warn_external_rpc_process_usage ())) () in
       (* Starts the node's local RPC server that aims to handle the
          RPCs forwarded by the rpc_process, if they cannot be
          processed by the rpc_process itself. *)
+      let* middleware =
+        if config.rpc.enable_http_cache_headers then
+          let*! () = Event.(emit enable_http_cache_headers ()) in
+          return_some http_cache_headers_middleware
+        else return_none
+      in
       init_external_rpc_server
-        ?middleware:(Some http_cache_headers_middleware)
+        ?middleware
         config
         node_version
         dir
