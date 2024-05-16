@@ -18,7 +18,12 @@ val bundler :
 
 (** Create a sequencer sidecar instance. *)
 val sequencer :
-  ?runner:Runner.t -> ?rpc_addr:string -> ?rpc_port:int -> unit -> t
+  ?runner:Runner.t ->
+  ?rpc_addr:string ->
+  ?rpc_port:int ->
+  ?preblock_time:int ->
+  unit ->
+  t
 
 (** Returns the endpoint exposed by the DSN node. *)
 val endpoint : t -> string
