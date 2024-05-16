@@ -55,7 +55,7 @@ end
 
 module Request = struct
   type ('a, 'b) t =
-    | Add_proposal_request : (Time.Protocol.t * bool) -> (int, tztrace) t
+    | Add_proposal_request : (Time.Protocol.t * bool) -> (unit, tztrace) t
     | Notify_proposal_processed : unit -> (Time.Protocol.t, tztrace) t
 
   type view = View : _ t -> view
@@ -231,21 +231,18 @@ let add_proposal_request ~sidecar_endpoint ~maximum_number_of_chunks ~keep_alive
      Tx_pool and submit the proposal. Otherwise, we return and defer the
      submission  of the proposal until as many blueprints as pending proposals have
      been applied. *)
-  let* () =
-    (* It would be more convenient for the worker to send a message to itself.
-       Check if that is possible. *)
-    if should_submit_proposal then
-      (* It is safe to call `make_and_submit_proposal_exn`, since we have
-         just added a proposal request to the pending proposals. *)
-      make_and_submit_proposal_exn
-        ~sidecar_endpoint
-        ~maximum_number_of_chunks
-        ~keep_alive
-        ~notify_no_preblock
-        pending_proposals
-    else return ()
-  in
-  return @@ Queue.length pending_proposals
+  (* It would be more convenient for the worker to send a message to itself.
+     Check if that is possible. *)
+  if should_submit_proposal then
+    (* It is safe to call `make_and_submit_proposal_exn`, since we have
+       just added a proposal request to the pending proposals. *)
+    make_and_submit_proposal_exn
+      ~sidecar_endpoint
+      ~maximum_number_of_chunks
+      ~keep_alive
+      ~notify_no_preblock
+      pending_proposals
+  else return ()
 
 let notify_proposal_processed ~sidecar_endpoint ~maximum_number_of_chunks
     ~keep_alive ~notify_no_preblock pending_proposals =

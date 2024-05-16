@@ -177,7 +177,7 @@ let loop_sequencer
           diff >= Int64.of_float time_between_blocks
         in
         (* Submit a proposal request. *)
-        let _proposals_queue_size =
+        let* () =
           Threshold_encryption_proposals_handler.add_proposal_request now force
         in
         (* Wait until a preblock is available, or a decision that no preblock will be produced

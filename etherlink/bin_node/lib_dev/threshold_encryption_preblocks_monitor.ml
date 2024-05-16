@@ -98,7 +98,7 @@ let next ?timeout t =
 let submit_and_fetch ?timeout ~force ~timestamp t =
   let open Lwt_result_syntax in
   Lwt_mutex.with_lock t.preblocks_stream_lock @@ fun () ->
-  let* _position_in_queue =
+  let* () =
     Threshold_encryption_proposals_handler.add_proposal_request timestamp force
   in
   next_unsafe ?timeout t

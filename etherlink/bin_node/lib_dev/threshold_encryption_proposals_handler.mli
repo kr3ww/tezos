@@ -62,7 +62,7 @@ val shutdown : unit -> unit Lwt.t
     finished processing the previous proposal, that is either it produced and applied
     a blueprint, or it determined that the proposal will not be turned into a blueprint
     (for example if the [Tx_pool] is locked).  *)
-val add_proposal_request : Time.Protocol.t -> bool -> int tzresult Lwt.t
+val add_proposal_request : Time.Protocol.t -> bool -> unit tzresult Lwt.t
 
 (** [notify_proposal_processed ()] Notifies the blueprint_producer that
     a proposal has been processed, and if it led to a blueprint to
