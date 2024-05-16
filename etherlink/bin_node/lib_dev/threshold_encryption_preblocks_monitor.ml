@@ -20,7 +20,7 @@ let () =
         Uri.pp
         endpoint
         duration)
-    `Permanent
+    `Temporary
     Data_encoding.(
       obj2
         (req "duration" float)
