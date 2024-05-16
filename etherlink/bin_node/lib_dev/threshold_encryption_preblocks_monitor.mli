@@ -45,7 +45,7 @@ type preblock_notification =
 val init : Uri.t -> (t * (unit -> unit)) tzresult Lwt.t
 
 (** [next ~timeout t] delivers the next preblock from the endpoint that [t]
-    monitors, or [No_preblock] when a notifiaction that a proposal will not
+    monitors, or [No_preblock] when a notification that a proposal will not
     lead to a preblock is sent to [t].
     This function waits up to [timeout] milliseconds for a preblock to
     be delivered, and it waits indefinitely if no [timeout] parameter is
