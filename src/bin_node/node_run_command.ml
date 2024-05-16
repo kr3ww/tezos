@@ -206,6 +206,13 @@ module Event = struct
         "the external RPC process is enabled. This is an unstable feature that \
          should be use with care. Please report encountered issues if any."
       ~level:Warning
+
+  let enable_http_cache_headers =
+    declare_0
+      ~section
+      ~name:"enable_http_cache_headers"
+      ~msg:"HTTP cache headers enabled"
+      ~level:Notice
       ()
 end
 
@@ -662,6 +669,14 @@ let init_rpc (config : Config_file.t) (node : Node.t) internal_events =
     Tezos_rpc.Directory.register_describe_directory_service
       dir
       Tezos_rpc.Service.description_service
+  in
+  let*! () =
+    if
+      config.rpc.enable_http_cache_headers
+      && ((not @@ List.is_empty config.rpc.listen_addrs)
+         || (not @@ List.is_empty config.rpc.external_listen_addrs))
+    then Event.(emit enable_http_cache_headers ())
+    else Lwt.return_unit
   in
   let* local_rpc_server =
     if config.rpc.listen_addrs = [] then return No_server
