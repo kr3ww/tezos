@@ -50,7 +50,7 @@ val init : Uri.t -> (t * (unit -> unit)) tzresult Lwt.t
     the timeout expires, this function fails with error
     [Timeout (timeout, endpoint)].
     Concurrent calls to [next t] are mutually exclusive, to guarantee that
-    the same preblock is delivered to different components.  *)
+    the same preblock is not delivered to different components.  *)
 val next : ?timeout:float -> t -> preblock_notification tzresult Lwt.t
 
 (** [submit_and_fetch ~timeout ~force ~timestamp t] adds a new proposal request
