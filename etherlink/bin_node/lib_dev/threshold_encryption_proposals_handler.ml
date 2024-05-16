@@ -218,8 +218,18 @@ let make_and_submit_proposal_exn ~maximum_number_of_chunks ~keep_alive
       let () = notify_no_preblock () in
       return ()
 
-let add_proposal_request ~sidecar_endpoint ~maximum_number_of_chunks ~keep_alive
-    ~notify_no_preblock ~timestamp ~force ~pending_proposals =
+let add_proposal_request ~timestamp ~force state =
+  let Types.
+        {
+          sidecar_endpoint;
+          maximum_number_of_chunks;
+          keep_alive;
+          notify_no_preblock;
+          pending_proposals;
+          _;
+        } =
+    state
+  in
   let open Lwt_result_syntax in
   (* If there are no pending proposals, we can trigger the proposal submission. *)
   let should_submit_proposal = Queue.is_empty pending_proposals in
@@ -244,8 +254,18 @@ let add_proposal_request ~sidecar_endpoint ~maximum_number_of_chunks ~keep_alive
       pending_proposals
   else return ()
 
-let notify_proposal_processed ~sidecar_endpoint ~maximum_number_of_chunks
-    ~keep_alive ~notify_no_preblock pending_proposals =
+let notify_proposal_processed state =
+  let Types.
+        {
+          sidecar_endpoint;
+          maximum_number_of_chunks;
+          keep_alive;
+          notify_no_preblock;
+          pending_proposals;
+          _;
+        } =
+    state
+  in
   (* This function is executed once the EVM node has finished propcessing a
      proposal, either by applying the latest proposal, or if it determined
      that a proposal did not produce a preblock. *)
@@ -278,45 +298,9 @@ module Handlers = struct
     let state = Worker.state w in
     match request with
     | Request.Add_proposal_request (timestamp, force) ->
-        protect @@ fun () ->
-        let Types.
-              {
-                pending_proposals;
-                sidecar_endpoint;
-                maximum_number_of_chunks;
-                notify_no_preblock;
-                keep_alive;
-                _;
-              } =
-          state
-        in
-        add_proposal_request
-          ~sidecar_endpoint
-          ~maximum_number_of_chunks
-          ~notify_no_preblock
-          ~keep_alive
-          ~timestamp
-          ~force
-          ~pending_proposals
+        protect @@ fun () -> add_proposal_request ~timestamp ~force state
     | Request.Notify_proposal_processed () ->
-        protect @@ fun () ->
-        let Types.
-              {
-                pending_proposals;
-                sidecar_endpoint;
-                maximum_number_of_chunks;
-                notify_no_preblock;
-                keep_alive;
-                _;
-              } =
-          state
-        in
-        notify_proposal_processed
-          ~sidecar_endpoint
-          ~maximum_number_of_chunks
-          ~notify_no_preblock
-          ~keep_alive
-          pending_proposals
+        protect @@ fun () -> notify_proposal_processed state
 
   type launch_error = error trace
 
