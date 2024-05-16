@@ -76,15 +76,20 @@ let init endpoint =
    and is not exposed outside of the module. *)
 let next_unsafe ?timeout t =
   let open Lwt_result_syntax in
-  let err_on_timeout d =
-    let*! () = Lwt_unix.sleep d in
-    tzfail @@ Timeout (d, t.endpoint)
+  let timeout =
+    match timeout with
+    | None ->
+        let p, _ = Lwt.task () in
+        p
+    | Some d ->
+        let*! () = Lwt_unix.sleep d in
+        tzfail @@ Timeout (d, t.endpoint)
   in
-  let timeout () = timeout |> Option.map err_on_timeout |> Option.to_list in
   let next_preblock () =
-    Lwt_stream.next t.preblocks_stream |> Lwt.map (fun preblock -> Ok preblock)
+    let*! preblock = Lwt_stream.next t.preblocks_stream in
+    return preblock
   in
-  Lwt.choose (next_preblock () :: timeout ())
+  Lwt.choose [next_preblock (); timeout]
 
 let next ?timeout t =
   Lwt_mutex.with_lock t.preblocks_stream_lock @@ fun () ->
