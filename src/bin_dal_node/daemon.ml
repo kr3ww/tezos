@@ -388,11 +388,9 @@ module Handler = struct
     let open Lwt_syntax in
     let number_of_slots = Dal_plugin.(proto_parameters.number_of_slots) in
     let store = Node_context.get_store ctxt in
-    let module S = Set.Make (Int) in
-    let attested = List.fold_left (fun s e -> S.add e s) S.empty attested in
     List.iter_s
       (fun slot_index ->
-        if S.mem slot_index attested then return_unit
+        if attested slot_index then return_unit
         else
           let slot_id : Types.slot_id =
             {slot_level = published_level; slot_index}
@@ -498,17 +496,13 @@ module Handler = struct
               | Dal_plugin.Failed -> return_unit)
             slot_headers
         in
-        let*? attested_slots =
-          PluginPred.attested_slot_headers
-            block_info
-            ~number_of_slots:proto_parameters.number_of_slots
-        in
+        let*? attested_slots = PluginPred.attested_slot_headers block_info in
         let* () =
           Slot_manager.update_selected_slot_headers_statuses
             ~block_level
             ~attestation_lag:proto_parameters.attestation_lag
             ~number_of_slots:proto_parameters.number_of_slots
-            attested_slots
+            (PluginPred.is_attested attested_slots)
             (Node_context.get_store ctxt)
         in
         let*! () =
@@ -517,7 +511,7 @@ module Handler = struct
             ctxt
             ~published_level:
               Int32.(sub head_level (of_int proto_parameters.attestation_lag))
-            attested_slots
+            (PluginPred.is_attested attested_slots)
         in
         let* committee = Node_context.fetch_committee ctxt ~level:block_level in
         let () =
