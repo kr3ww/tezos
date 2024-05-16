@@ -313,7 +313,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     }
 
     /// Get the amount of gas still available for the current transaction.
-    fn gas_remaining(&self) -> u64 {
+    pub fn gas_remaining(&self) -> u64 {
         self.transaction_data
             .last()
             .map(|layer| {
@@ -475,7 +475,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
     /// Record the base fee part of the transaction cost. We need the SputnikVM
     /// error code in case this goes wrong, so that's what we return.
-    fn record_base_gas_cost(
+    pub fn record_base_gas_cost(
         &mut self,
         is_create: bool,
         data: &[u8],

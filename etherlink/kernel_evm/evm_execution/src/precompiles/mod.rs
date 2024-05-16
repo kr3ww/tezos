@@ -18,6 +18,7 @@ mod ecdsa;
 mod hash;
 mod identity;
 mod modexp;
+mod slashing;
 mod withdrawal;
 mod zero_knowledge;
 
@@ -35,6 +36,8 @@ use primitive_types::H160;
 use tezos_ethereum::withdrawal::Withdrawal;
 use withdrawal::withdrawal_precompile;
 use zero_knowledge::{ecadd_precompile, ecmul_precompile, ecpairing_precompile};
+
+use self::slashing::slashing_precompile;
 
 /// Outcome of executing a precompiled contract. Covers both successful
 /// return, stop and revert and additionally, it covers contract execution
@@ -189,6 +192,10 @@ pub fn precompile_set<Host: Runtime>() -> PrecompileBTreeMap<Host> {
             // NB: The `unwrap()` here is safe.
             H160::from_str("ff00000000000000000000000000000000000001").unwrap(),
             withdrawal_precompile as PrecompileFn<Host>,
+        ),
+        (
+            H160::from_str("ff00000000000000000000000000000000000003").unwrap(),
+            slashing_precompile as PrecompileFn<Host>,
         ),
     ])
 }
