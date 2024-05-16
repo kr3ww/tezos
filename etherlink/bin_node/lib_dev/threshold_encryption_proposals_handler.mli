@@ -5,8 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [Threshold_encryption_proposals_handler].
-    The proposal handler is a worker which is responsible for receiving and
+(** The proposal handler is a worker which is responsible for receiving and
     processing requests to submit proposals to the DSN node, which in turn
     will construct preblocks which are then streamed to the
     [Threshold_encryption_preblocks_monitor.t] instance used by the EVM node.
