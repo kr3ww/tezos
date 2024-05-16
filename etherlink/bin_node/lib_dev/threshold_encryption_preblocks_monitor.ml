@@ -69,7 +69,7 @@ let init endpoint =
    on its own as it is prone to data races. Rather, we require callers of
    this function to handle locking and unlocking [t.preblocks_stream] before
    and after accessing [t.preblocks_stream]. This gives users of the function
-   the treedom to decide wether they need fine-grained (e.g. as in [next]) or
+   the freedom to decide wether they need fine-grained (e.g. as in [next]) or
    coarse-grained access (e.g. as in [submit_and_fetch]) to the stream of
    preblocks.
    This function is intended to be used for internal use in this module only
