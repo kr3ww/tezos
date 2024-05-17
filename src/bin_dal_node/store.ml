@@ -189,9 +189,9 @@ module Slots = struct
       ~number_of_keys_per_file:number_of_slots
       ()
 
-  let init node_store_dir slot_store_dir =
+  let init node_store_dir slot_store_dir ~readonly =
     let root_dir = Filename.concat node_store_dir slot_store_dir in
-    KVS.init ~lru_size:Constants.slots_store_lru_size ~root_dir
+    KVS.init ~lru_size:Constants.slots_store_lru_size ~root_dir ~readonly
 
   let add_slot t ~slot_size slot (slot_id : Types.slot_id) =
     let open Lwt_result_syntax in
@@ -272,8 +272,8 @@ let init config =
   let base_dir = Configuration_file.store_path config in
   let*! repo = Irmin.Repo.v (Irmin_pack.config base_dir) in
   let*! store = Irmin.main repo in
-  let* shards = Shards.init base_dir Stores_dirs.shard in
-  let* slots = Slots.init base_dir Stores_dirs.slot in
+  let* shards = Shards.init base_dir ~readonly:false Stores_dirs.shard in
+  let* slots = Slots.init base_dir ~readonly:false Stores_dirs.slot in
   let*! () = Event.(emit store_is_ready ()) in
   return
     {

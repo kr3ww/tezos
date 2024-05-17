@@ -37,6 +37,7 @@ type error +=
   | Corrupted_data of {action : string; filepath : string; index : int}
   | Encoding_failed of {filepath : string; index : int}
   | Decoding_failed of {filepath : string; index : int}
+  | Readonly_kvs of {filepath : string}
 
 let () =
   register_error_kind
@@ -148,7 +149,20 @@ let () =
     Data_encoding.(obj2 (req "filepath" string) (req "index" int31))
     (function
       | Decoding_failed {filepath; index} -> Some (filepath, index) | _ -> None)
-    (fun (filepath, index) -> Decoding_failed {filepath; index})
+    (fun (filepath, index) -> Decoding_failed {filepath; index}) ;
+  register_error_kind
+    `Permanent
+    ~id:"stdlib_unix.read_only_kvs"
+    ~title:"Attempt to write in a read-only Key value store"
+    ~description:"Attempt to write in a read-only key value store"
+    ~pp:(fun ppf filepath ->
+      Format.fprintf
+        ppf
+        "Attempt to write in a read-only key value store: %S"
+        filepath)
+    Data_encoding.(obj1 (req "filepath" string))
+    (function Readonly_kvs {filepath} -> Some filepath | _ -> None)
+    (fun filepath -> Readonly_kvs {filepath})
 
 module Events = struct
   include Internal_event.Simple
@@ -910,13 +924,13 @@ let layout ?encoded_value_size ~encoding ~filepath ~eq ~index_of
 type ('file, 'key, 'value) t = {
   files : 'value Files.t;
   root_dir : string;
-  lockfile : Lwt_unix.file_descr;
+  lockfile : Lwt_unix.file_descr * bool;
 }
 
 type ('file, 'key, 'value) file_layout =
   root_dir:string -> 'file -> ('key, 'value) layout
 
-let with_lockfile_lock fn f =
+let with_lockfile_lock fn ~readonly f =
   let open Lwt_result_syntax in
   let* fd =
     Lwt.catch
@@ -933,9 +947,11 @@ let with_lockfile_lock fn f =
   in
   Lwt.catch
     (fun () ->
-      (* Fails if the lockfile is already taken by another process *)
-      let*! () = Lwt_unix.lockf fd F_TLOCK 0 in
-      f fd)
+      if readonly then f fd
+      else
+        (* Fails if the lockfile is already taken by another process *)
+        let*! () = Lwt_unix.lockf fd F_TLOCK 0 in
+        f fd)
     (function
       | Unix.Unix_error (unix_code, caller, arg) ->
           let* () =
@@ -954,12 +970,14 @@ let with_lockfile_lock fn f =
             (Lwt_utils_unix.Io_error {action = `Lock; unix_code; caller; arg})
       | exn -> Lwt.reraise exn)
 
-let lockfile_unlock fd =
+let lockfile_unlock ~readonly fd =
   let open Lwt_result_syntax in
   let* () =
     Lwt.catch
       (fun () ->
-        let*! () = Lwt_unix.lockf fd Unix.F_ULOCK 0 in
+        let*! () =
+          if readonly then Lwt.return_unit else Lwt_unix.lockf fd Unix.F_ULOCK 0
+        in
         return_unit)
       (function
         | Unix.Unix_error (Unix.EBADF, _, _) ->
@@ -983,19 +1001,19 @@ let lockfile_unlock fd =
             (Lwt_utils_unix.Io_error {action = `Close; unix_code; caller; arg})
       | exn -> Lwt.reraise exn)
 
-let init ~lru_size ~root_dir =
+let init ~lru_size ~readonly ~root_dir =
   let open Lwt_result_syntax in
   let*! () =
-    if not (Sys.file_exists root_dir) then Lwt_utils_unix.create_dir root_dir
-    else Lwt.return_unit
+    let*! exists = Lwt_unix.file_exists root_dir in
+    if not exists then Lwt_utils_unix.create_dir root_dir else Lwt.return_unit
   in
-  with_lockfile_lock (Filename.concat root_dir ".lock") @@ fun fd ->
-  return {files = Files.init ~lru_size; root_dir; lockfile = fd}
+  with_lockfile_lock (Filename.concat root_dir ".lock") ~readonly @@ fun fd ->
+  return {files = Files.init ~lru_size; root_dir; lockfile = (fd, readonly)}
 
-let close t =
+let close {files; lockfile = fd, readonly; _} =
   let open Lwt_result_syntax in
-  let*! () = Files.close t.files in
-  lockfile_unlock t.lockfile
+  let*! () = Files.close files in
+  lockfile_unlock ~readonly fd
 
 let write_value :
     type file key value.
@@ -1006,9 +1024,16 @@ let write_value :
     key ->
     value ->
     unit tzresult Lwt.t =
- fun ?override {files; root_dir; _} file_layout file key value ->
+ fun ?override
+     {files; root_dir; lockfile = _, readonly; _}
+     file_layout
+     file
+     key
+     value ->
+  let open Lwt_result_syntax in
   let layout = file_layout ~root_dir file in
-  Files.write ?override files layout key value
+  if readonly then tzfail (Readonly_kvs {filepath = root_dir})
+  else Files.write ?override files layout key value
 
 let read_value :
     type file key value.

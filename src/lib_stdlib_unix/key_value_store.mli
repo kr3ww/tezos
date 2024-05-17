@@ -37,6 +37,7 @@ type error +=
   | Corrupted_data of {action : string; filepath : string; index : int}
   | Encoding_failed of {filepath : string; index : int}
   | Decoding_failed of {filepath : string; index : int}
+  | Readonly_kvs of {filepath : string}
 
 (** {1 Key-value store}
 
@@ -107,13 +108,16 @@ val layout :
 (** An abstract representation of a file-based key-value store. *)
 type ('file, 'key, 'value) t
 
-(** [init ~lru_size ~root_dir] initialises a file-based key-value store. The
-    [root_dir] is created on disk if it doesn't exist. All the keys/values
-    associated to a file are stored in a single physical file.
+(** [init ~lru_size ~readonly ~root_dir] initialises a file-based key-value
+    store. The [root_dir] is created on disk if it doesn't exist. All the
+    keys/values associated to a file are stored in a single physical file.
 
     [lru_size] is a parameter that represents maximum number of open files. It
     is up to the user of this library to decide this number depending on the
     sizes of the values.
+
+    [readonly] specifies if the allowed operations are intended to be read only
+    or read write.
 
     Internally creates a lockfile and returns an error if a key value store in
     the same [root_dir] is locked by another process. This lockfile does not
@@ -121,7 +125,10 @@ type ('file, 'key, 'value) t
     mutex if necessary.
 *)
 val init :
-  lru_size:int -> root_dir:string -> ('file, 'key, 'value) t tzresult Lwt.t
+  lru_size:int ->
+  readonly:bool ->
+  root_dir:string ->
+  ('file, 'key, 'value) t tzresult Lwt.t
 
 (** [close kvs] waits until all pending reads and writes are completed
     and closes the key-value store. *)
@@ -143,7 +150,7 @@ val write_value :
 (** [write_values ?(override=false) t file_layout seq] writes the sequence [seq] onto
     the store (see {!val:write_value}). If an error occurs, the first error is
     returned. This function guarantees that up to the data for which the error
-    occured, the values were stored onto the disk. *)
+    occurred, the values were stored onto the disk. *)
 val write_values :
   ?override:bool ->
   ('file, 'key, 'value) t ->

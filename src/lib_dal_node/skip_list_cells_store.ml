@@ -51,7 +51,7 @@ module Cells = struct
     (* The size of the LRU is fixed to 2, as we don't need to frequently access
        files: it's "write once & forget", and possibility read the value in case
        of refutation. *)
-    let+ store = KVS.init ~lru_size:2 ~root_dir in
+    let+ store = KVS.init ~lru_size:2 ~readonly:false ~root_dir in
     {store; padded_encoded_cell_size}
 
   let fixed_size_cells_encoding_with_padding ~padded_encoded_cell_size =
@@ -145,7 +145,7 @@ module Hashes = struct
       ~number_of_slots =
     let open Lwt_result_syntax in
     let root_dir = node_store_dir // skip_list_store_dir // "hashes" in
-    let+ store = KVS.init ~lru_size:2 ~root_dir in
+    let+ store = KVS.init ~lru_size:2 ~readonly:false ~root_dir in
     {store; encoded_hash_size; number_of_slots}
 
   let fixed_size_hash_encoding ~encoded_hash_size =

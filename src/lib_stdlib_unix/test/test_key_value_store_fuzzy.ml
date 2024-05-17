@@ -59,7 +59,10 @@ module type S = sig
   type ('file, 'key, 'value) t
 
   val init :
-    lru_size:int -> root_dir:string -> ('file, 'key, 'value) t tzresult Lwt.t
+    lru_size:int ->
+    readonly:bool ->
+    root_dir:string ->
+    ('file, 'key, 'value) t tzresult Lwt.t
 
   val close : ('file, 'key, 'value) t -> unit tzresult Lwt.t
 
@@ -105,7 +108,8 @@ module L : S = Key_value_store
 module R : S = struct
   type ('file, 'key, 'value) t = ('file * 'key, 'value) Stdlib.Hashtbl.t
 
-  let init ~lru_size:_ ~root_dir:_ = Lwt.return_ok @@ Stdlib.Hashtbl.create 100
+  let init ~lru_size:_ ~readonly:_ ~root_dir:_ =
+    Lwt.return_ok @@ Stdlib.Hashtbl.create 100
 
   let close _ = Lwt_syntax.return_ok_unit
 
@@ -450,8 +454,8 @@ let run_scenario
       ~number_of_keys_per_file:4096
       ()
   in
-  let* left = L.init ~lru_size ~root_dir in
-  let* right = R.init ~lru_size ~root_dir in
+  let* left = L.init ~lru_size ~readonly:false ~root_dir in
+  let* right = R.init ~lru_size ~readonly:false ~root_dir in
   let action, next_actions = scenario in
   let n = ref 0 in
   let compare_tzresult finalization pp_while pp_val left_result right_result =
@@ -546,7 +550,7 @@ let run_scenario
             right_result
     in
     let finalize () =
-      let* left = L.init ~lru_size:number_of_files ~root_dir in
+      let* left = L.init ~lru_size:number_of_files ~readonly:false ~root_dir in
       let* () =
         Seq.ES.iter
           (fun (file, key) ->
