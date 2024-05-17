@@ -81,4 +81,28 @@ let catch f =
 
 let pp_error = Fmt.exn
 
-let is_ic_closed = Lwt_io.is_closed
+let is_ic_closed ic : bool Lwt.t =
+  let peek ic =
+    let buffer = Bytes.create 1 in
+    Lwt.catch
+      (fun () ->
+         Lwt_io.read_into_exactly ic buffer 0 1 >>= fun () ->
+         (* Push the byte back into the stream by re-seeking one byte backwards *)
+         Lwt_io.set_position ic (Int64.sub (Lwt_io.position ic) Int64.one) >>= fun () ->
+         Lwt.return (Some ic))
+      (function
+        | End_of_file -> Lwt.return_none
+        | ex -> Lwt.fail ex)
+  in 
+  let open Lwt.Infix in
+  let rec loop () =
+    Format.printf "error debug [pid: %d] ==> COHTTP lwt unix io.ml is_ic_closed()@." (Unix.getpid());
+    Lwt_io.atomic peek ic >>= function
+    | None -> 
+      Format.printf "error debug [pid: %d] ==> COHTTP lwt unix io.ml is_ic_closed() -> EOF. stop@." (Unix.getpid());
+      Lwt.return_true  (* EOF detected *)
+    | Some _ -> 
+      Format.printf "error debug [pid: %d] ==> COHTTP lwt unix io.ml is_ic_closed() -> sleep@." (Unix.getpid());
+      Lwt_unix.sleep 1.0 >>= loop 
+  in
+  loop ()  

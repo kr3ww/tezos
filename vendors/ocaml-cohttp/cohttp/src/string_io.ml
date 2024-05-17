@@ -78,5 +78,11 @@ module M = struct
 
   let flush _x = return ()
 
-  let is_ic_closed _ = false
+  let is_ic_closed _ = 
+    let open Lwt.Syntax in
+    (* Bind on a never-resolved promise ensures this call never returns,
+        meaning no block will ever be produced. *)
+    let task, _resolver = Lwt.task () in
+    let* () = task in
+    Lwt.return_false
 end

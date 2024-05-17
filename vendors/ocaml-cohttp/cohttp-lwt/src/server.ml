@@ -150,15 +150,27 @@ module Make (IO : S.IO) = struct
               Response.write_header res oc >>= fun () ->
               io_handler ic oc >>= fun () -> read_and_handle_req ()))
     in
-    let rec is_conn_closed () =
-      if IO.is_ic_closed ic then 
-        (Format.printf "error debug [pid: %d call_id: %d] ==> COHTTP lwt  server.ml Make.handle_client.is_conn_closed(%s) IO.is_ic_closed detected EOF@." (Unix.getpid()) call_id con_string;
-        Lwt.return None)
-      else Lwt_unix.sleep 1.0 >>= fun () -> is_conn_closed ()
+    let is_conn_closed ic =
+      let open Lwt.Infix in
+      (*  this sleep is CRITICAL. Otherwise we'll get Illegal_seek error *)
+      let* _ = Lwt_unix.sleep 1.0 in
+      Format.printf "error debug [pid: %d] ==> COHTTP lwt unix io.ml is_ic_closed()@." (Unix.getpid());
+      IO.is_ic_closed ic >>= fun is_closed ->
+        Format.printf "error debug [pid: %d] ==> COHTTP lwt unix io.ml is_ic_closed() - got soemthing! @." (Unix.getpid());
+        if is_closed then
+          (
+            Format.printf "error debug [pid: %d] ==> COHTTP lwt unix io.ml is_ic_closed() -> EOF. stop@." (Unix.getpid());
+            Lwt.return_none
+          )
+        else
+          (
+            Format.printf "error debug [pid: %d] ==> COHTTP lwt unix io.ml is_ic_closed() -> should NEVER happen ERROR@." (Unix.getpid());
+            Lwt.return_none
+          )
     in
     Lwt.pick [
       read_and_handle_req ();
-      is_conn_closed ()
+      is_conn_closed ic
     ] >>= function
     | None ->  
       spec.conn_closed conn;
