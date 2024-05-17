@@ -174,6 +174,7 @@ module Make (IO : S.IO) = struct
     let open Code in
     read_line ic >>= function
     | Some request_line -> (
+        let () = Format.printf "-> [%s] %s@." request_line __LOC__ in
         match Stringext.split request_line ~on:' ' with
         | [ meth_raw; path; http_ver_raw ] -> (
             let m = method_of_string meth_raw in

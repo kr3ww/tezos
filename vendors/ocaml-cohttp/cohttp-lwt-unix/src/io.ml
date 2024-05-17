@@ -52,9 +52,11 @@ let read_line ic =
   wrap_read ~if_closed:None (fun () ->
       Lwt_io.read_line_opt ic >>= function
       | None ->
+          let () = Format.printf "read_line -> NONE %s@." __LOC__ in
           Log.debug (fun f -> f "<<< EOF");
           Lwt.return_none
       | Some l as x ->
+          let () = Format.printf "read_line -> SOME [%s] %s@." l __LOC__ in
           Log.debug (fun f -> f "<<< %s" l);
           Lwt.return x)
 
