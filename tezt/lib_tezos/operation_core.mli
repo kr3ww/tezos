@@ -480,6 +480,14 @@ module Manager : sig
      mutez. *)
   val transfer : ?dest:Account.key -> ?amount:int -> unit -> payload
 
+  type transfer_parameters = {entrypoint : string; arg : JSON.u}
+
+  val mk_transfer :
+    amount:int ->
+    dest:string ->
+    parameters:transfer_parameters option ->
+    payload
+
   (** [origination ?(init_balance=0) ~code ~init_storage ()]
      builds an origination operation. *)
   val origination :

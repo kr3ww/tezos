@@ -55,7 +55,7 @@ let test_sponsor_batch =
   Protocol.register_test
     ~__FILE__
     ~title:"Test sponsor batch"
-    ~tags:["client"; "sponsor"; "batch"]
+    ~tags:["client"; "sponsor"; "batch"; "multiple_guests"]
     ~uses_node:true
     ~uses_client:true
     ~supports:(From_protocol Protocol.(number Alpha))
@@ -117,4 +117,170 @@ let test_sponsor_batch =
   let* () = is_in_block client () in
   unit
 
-let register ~protocols = test_sponsor_batch protocols
+let sponsored_batch_simplest smc =
+  `A
+    [
+      `O
+        [
+          ("src", `String Constant.bootstrap2.alias);
+          ("calls", `A [`O [("dest", `String smc); ("arg", `String "0")]]);
+        ];
+    ]
+  |> JSON.encode_u
+
+let sponsored_batch_complex smc =
+  `A
+    [
+      `O
+        [
+          ("src", `String Constant.bootstrap2.alias);
+          ("calls", `A [`O [("dest", `String smc); ("arg", `String "1")]]);
+        ];
+      `O
+        [
+          ("src", `String Constant.bootstrap3.alias);
+          ( "calls",
+            `A
+              [
+                `O [("dest", `String smc); ("arg", `String "5")];
+                `O [("dest", `String smc); ("arg", `String "2")];
+              ] );
+        ];
+    ]
+  |> JSON.encode_u
+
+let test_small_example =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Sponsored batch example"
+    ~tags:["client"; "sponsor"; "batch"]
+    ~uses_node:true
+    ~uses_client:true
+    ~supports:(From_protocol Protocol.(number Alpha))
+  @@ fun protocol ->
+  let* parameter_file =
+    let base = Either.Right (protocol, None) in
+    Protocol.write_parameter_file
+      ~base
+      [(["sponsored_operations_enable"], `Bool true)]
+  in
+  let* sandbox_node = Node.init [Synchronisation_threshold 0; Private_mode] in
+  let sandbox_endpoint = Client.Node sandbox_node in
+  let* client = Client.init ~endpoint:sandbox_endpoint () in
+  let* () = Client.activate_protocol ~protocol client ~parameter_file in
+
+  (* let* smart_contract_always, address = *)
+  (*   Client.originate_contract_at *)
+  (*     ~amount:(Tez.of_int 0) *)
+  (*     ~src:Constant.bootstrap5.public_key_hash *)
+  (*     ~burn_cap:Tez.one *)
+  (*     client *)
+  (*     ["attic"; "always"] *)
+  (*     protocol *)
+  (* in *)
+  (* Log.info *)
+  (*   "smart_contract_always: %s, address: %s" *)
+  (*   smart_contract_always *)
+  (*   address ; *)
+  let* smart_contract_add1, address =
+    Client.originate_contract_at
+      ~init:"0"
+      ~amount:(Tez.of_int 0)
+      ~src:Constant.bootstrap4.public_key_hash
+      ~burn_cap:Tez.one
+      client
+      ["attic"; "add1"]
+      protocol
+  in
+  Log.info "smart_contract_add1: %s, address: %s" smart_contract_add1 address ;
+
+  let* () = Client.bake_for_and_wait ~protocol client in
+  let*! () =
+    Client.sponsor_batch
+      ~burn_cap:Tez.one
+      ~host:Constant.bootstrap1.alias
+      ~sponsored_batches_json:(sponsored_batch_simplest smart_contract_add1)
+      client
+  in
+  let* mempool = Mempool.get_mempool client in
+  let () =
+    if List.length mempool.validated = 1 then ()
+    else Test.fail "sponsor batch not in mempool"
+  in
+  let* () = Client.bake_for_and_wait ~protocol client in
+  let* () = is_in_block client () in
+  unit
+
+let test_inject =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Sponsored batch direct injection"
+    ~tags:["client"; "sponsor"; "batch"; "inject"]
+    ~uses_node:true
+    ~uses_client:true
+    ~supports:(From_protocol Protocol.(number Alpha))
+  @@ fun protocol ->
+  let* parameter_file =
+    let base = Either.Right (protocol, None) in
+    Protocol.write_parameter_file
+      ~base
+      [(["sponsored_operations_enable"], `Bool true)]
+  in
+  let* sandbox_node = Node.init [Synchronisation_threshold 0; Private_mode] in
+  let sandbox_endpoint = Client.Node sandbox_node in
+  let* client = Client.init ~endpoint:sandbox_endpoint () in
+  let* () = Client.activate_protocol ~protocol client ~parameter_file in
+  let* smc_add1, address_add1 =
+    Client.originate_contract_at
+      ~init:"0"
+      ~amount:(Tez.of_int 0)
+      ~src:Constant.bootstrap4.public_key_hash
+      ~burn_cap:Tez.one
+      client
+      ["attic"; "add1"]
+      protocol
+  in
+  Log.info "smart_contract_add1: %s, address: %s" smc_add1 address_add1 ;
+  let* () = Client.bake_for_and_wait ~protocol client in
+
+  let* operation =
+    let open Operation.Manager in
+    let sponsor = Constant.bootstrap1 in
+    let guest = Constant.bootstrap2 in
+    let init_host =
+      host
+        ~guest:guest.public_key_hash
+        ~guest_signature:Tezos_crypto.Signature.zero
+    in
+    let parameters = Some {entrypoint = "default"; arg = `String "0"} in
+    let tx = mk_transfer ~amount:0 ~dest:address_add1 ~parameters in
+    let* op =
+      sponsor_operation ~protocol ~sponsor ~guest (init_host, tx) client
+    in
+    return op
+  in
+  (* Code commented out below fails because of "Json_encoding.construct_seq: consequence of bad union" which is weird *)
+  (* let* _run_operation_output =
+       let* op_json = Operation.make_run_operation_input operation client in
+       Node.RPC.(
+         call node (post_chain_block_helpers_scripts_run_operation (Data op_json)))
+     in *)
+  let* (`OpHash operation) = Operation.inject operation client in
+  let* mempool = Mempool.get_mempool client in
+  Log.info
+    "Sponsored Operation is_validated: %b,;@ op_hash: %s\n"
+    (List.mem operation mempool.validated)
+    operation ;
+  let* () = Client.bake_for_and_wait client in
+  let* mempool = Mempool.get_mempool client in
+  Log.info
+    "Sponsored Operation is_validated: %b,@op_hash: %s\n"
+    (List.mem operation mempool.validated)
+    operation ;
+  let* () = is_in_block client () in
+  unit
+
+let register ~protocols =
+  test_sponsor_batch protocols ;
+  test_small_example protocols ;
+  test_inject protocols

@@ -78,7 +78,7 @@ let test_sponsored_operation =
     ~title:"Sponsored operation"
     ~tags:["client"; "sponsored_operation"]
     ~uses_node:true
-    ~supports:(Protocol.From_protocol 19)
+    ~supports:(Protocol.From_protocol 20)
   @@ fun protocol ->
   let* node, client = setup_node protocol in
   let sponsor = Constant.bootstrap1 in
@@ -92,24 +92,38 @@ let test_sponsored_operation =
       ~amount:(2 * 1000)
   in
   let* () = Client.bake_for_and_wait ~node client in
+  let* smc_add1, address_add1 =
+    Client.originate_contract_at
+      ~init:"0"
+      ~amount:(Tez.of_int 0)
+      ~src:Constant.bootstrap4.public_key_hash
+      ~burn_cap:Tez.one
+      client
+      ["attic"; "add1"]
+      protocol
+  in
+  Log.info "smart_contract_add1: %s, address: %s" smc_add1 address_add1 ;
+  let* () = Client.bake_for_and_wait ~protocol client in
   let guest_pkh = guest.public_key_hash in
   let* operation =
     let open Operation.Manager in
     let init_host =
       host ~guest:guest_pkh ~guest_signature:Tezos_crypto.Signature.zero
     in
-    let reveal = reveal guest in
+    (* let guest_op = reveal guest in *)
+    let parameters = Some {entrypoint = "default"; arg = `String "0"} in
+    let guest_op = mk_transfer ~amount:0 ~dest:address_add1 ~parameters in
     let* op =
-      sponsor_operation ~protocol ~sponsor ~guest (init_host, reveal) client
+      sponsor_operation ~protocol ~sponsor ~guest (init_host, guest_op) client
     in
     return op
   in
   (* Code commented out below fails because of "Json_encoding.construct_seq: consequence of bad union" which is weird *)
-  (* let* _run_operation_output =
-       let* op_json = Operation.make_run_operation_input operation client in
-       Node.RPC.(
-         call node (post_chain_block_helpers_scripts_run_operation (Data op_json)))
-     in *)
+  let* _run_operation_output =
+    let* op_json = Operation.make_run_operation_input operation client in
+    Node.RPC.(
+      call node (post_chain_block_helpers_scripts_run_operation (Data op_json)))
+  in
   let* (`OpHash operation) = Operation.inject operation client in
   let* mempool = Mempool.get_mempool client in
   Log.info

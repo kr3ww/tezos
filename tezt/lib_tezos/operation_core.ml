@@ -676,6 +676,9 @@ module Manager = struct
   let transfer ?(dest = Constant.bootstrap2) ?(amount = 1_000_000) () =
     Transfer {amount; dest = dest.public_key_hash; parameters = None}
 
+  let mk_transfer ~amount ~dest ~parameters =
+    Transfer {amount; dest; parameters}
+
   let call ?(dest = "KT1LfQjDNgPpdwMHbhzyQcD8GTE2L4rwxxpN") ?(amount = 0)
       ?(entrypoint = "default") ?(arg = `O [("prim", `String "Unit")]) () =
     Transfer {amount; dest; parameters = Some {entrypoint; arg}}
