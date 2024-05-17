@@ -66,7 +66,7 @@ let install_finalizer_seq server private_server =
   in
   Helpers.unwrap_error_monad @@ fun () ->
   let open Lwt_result_syntax in
-  let* () = Tx_pool.shutdown () in
+  let* () = Threshold_encryption_tx_pool.shutdown () in
   let* () = Evm_events_follower.shutdown () in
   let* () = Blueprints_publisher.shutdown () in
   return_unit
@@ -285,7 +285,7 @@ let main ~data_dir ?(genesis_timestamp = Helpers.now ()) ~cctxt
     let smart_rollup_address = smart_rollup_address_typed
   end) in
   let* () =
-    Tx_pool.start
+    Threshold_encryption_tx_pool.start
       {
         rollup_node = (module Rollup_rpc);
         smart_rollup_address;

@@ -167,7 +167,7 @@ let make_and_submit_proposal_exn ~maximum_number_of_chunks ~keep_alive
     ~sidecar_endpoint ~notify_no_preblock pending_proposals =
   let open Lwt_result_syntax in
   let timestamp, force = Queue.peek pending_proposals in
-  let* is_locked = Tx_pool.is_locked () in
+  let* is_locked = Threshold_encryption_tx_pool.is_locked () in
   if is_locked then
     (* In this case the proposal will not make it into a preblock. We can
        notify the preblock monitor that no proposal will be produced. *)
@@ -184,7 +184,7 @@ let make_and_submit_proposal_exn ~maximum_number_of_chunks ~keep_alive
       if remaining_cumulative_size <= minimum_ethereum_transaction_size then
         return []
       else
-        Tx_pool.pop_transactions
+        Threshold_encryption_tx_pool.pop_transactions
           ~maximum_cumulative_size:remaining_cumulative_size
     in
     let n = List.length transactions + List.length delayed_transactions in

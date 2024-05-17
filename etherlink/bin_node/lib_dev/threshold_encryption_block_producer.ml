@@ -109,6 +109,12 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
       (fun hash -> Block_producer_events.transaction_selected ~hash)
       hashes
   in
+  let* () =
+    Threshold_encryption_tx_pool.remove
+      (List.map
+         Threshold_encryption_types.Transaction.to_string
+         preblock.transactions)
+  in
   return n
 
 module Handlers = struct
