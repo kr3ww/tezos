@@ -67,6 +67,9 @@ type proposal_submission_outcome =
       transaction, and not enough time has passed since when a proposal was
       submitted last. *)
   | Proposal_submitted  (** The proposal was submitted to the DSN node. *)
+  | Proposal_submission_failure of tztrace
+      (** The proposal couldn't be submitted due to the given DSN node error
+     in the included error trace. *)
 
 (** Encoding for [proposal_submission_outcome] values. *)
 val proposal_submission_outcome_encoding :

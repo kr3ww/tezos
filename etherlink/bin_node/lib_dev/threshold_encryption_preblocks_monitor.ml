@@ -240,7 +240,9 @@ let loop_on_preblocks_stream preblocks_stream state : unit tzresult Lwt.t =
            or not enough time passed before the last proposal. *)
         let*! () =
           match proposal_submission_outcome with
-          | Threshold_encryption_types.Tx_pool_is_locked | Proposal_is_early ->
+          | Threshold_encryption_types.(
+              ( Tx_pool_is_locked | Proposal_is_early
+              | Proposal_submission_failure _ )) ->
               (* The sequencer is not waiting to receive a preblock,
                  but the request to send a proposal failed. It will wait a short
                  period of time before retrying. *)

@@ -76,6 +76,7 @@ type proposal_submission_outcome =
   | Proposal_handler_is_locked
   | Proposal_is_early
   | Proposal_submitted
+  | Proposal_submission_failure of tztrace
 
 let proposal_submission_outcome_encoding =
   Data_encoding.(
@@ -105,6 +106,16 @@ let proposal_submission_outcome_encoding =
           (constant "proposal_submitted")
           (function Proposal_submitted -> Some () | _ -> None)
           (fun () -> Proposal_submitted);
+        case
+          ~title:"Proposal_submission_failure"
+          (Tag 4)
+          (obj2
+             (req "reveal_data_kind" (constant "proposal_submission_failure"))
+             (req "err_trace" @@ Error_monad.trace_encoding))
+          (function
+            | Proposal_submission_failure err_trace -> Some ((), err_trace)
+            | _ -> None)
+          (fun ((), err_trace) -> Proposal_submission_failure err_trace);
       ])
 
 type dsn_node_timeout = {timeout : float; endpoint : Uri.t}

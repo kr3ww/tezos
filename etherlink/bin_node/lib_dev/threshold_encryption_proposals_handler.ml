@@ -216,16 +216,17 @@ let submit_proposal (state : Types.state) timestamp force =
             timestamp;
           }
       in
-      (* TODO: https://gitlab.com/tezos/tezos/-/issues/7189
-         Handle reconnections, timeouts and stream closed on server side. *)
-      let* () =
+      let*! res =
         Threshold_encryption_services.submit_proposal
           ~keep_alive:state.keep_alive
           ~sidecar_endpoint:state.sidecar_endpoint
           proposal
       in
       state.Types.locked <- true ;
-      return Threshold_encryption_types.Proposal_submitted)
+      match res with
+      | Ok () -> return Threshold_encryption_types.Proposal_submitted
+      | Error e ->
+          return (Threshold_encryption_types.Proposal_submission_failure e))
     else return Threshold_encryption_types.Proposal_is_early
 
 let unlock_next_proposal state = state.Types.locked <- false
