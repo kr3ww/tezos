@@ -128,21 +128,18 @@ module Make (IO : S.IO) = struct
 
   let rec handle_client ic oc conn spec =
     let _, con = conn in
-    let call_id = Random.int 10000 in
     let con_string = Cohttp.Connection.to_string con in
-    Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client(%s)@." (Unix.getpid())  call_id con_string;
+    Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client(%s)@." (Unix.getpid()) con_string;
     let read_request () = (
-      Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.read_request(%s)@." (Unix.getpid())  call_id con_string;
       Request.read ic >>= function
       | `Eof ->
-          Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.read_request(%s) EOF@." (Unix.getpid())  call_id con_string;
+          Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.read_request(%s) EOF@." (Unix.getpid()) con_string;
           Lwt.return (None, None)
       | `Invalid data ->
-          Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.read_request(%s) Invalid input %s@." (Unix.getpid())  call_id con_string data;
           Log.err (fun m -> m "invalid input %s while handling client" data);
           Lwt.return (None, None)
       | `Ok req ->
-          Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.read_request(%s) Ok -> read_body()@." (Unix.getpid())  call_id con_string;
+          Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.read_request(%s) Ok -> read_body()@." (Unix.getpid()) con_string;
           let body = read_body ic req in
           Lwt.return (Some body, Some req)
       )
@@ -150,21 +147,21 @@ module Make (IO : S.IO) = struct
     let handler request =
       match request with
       | None -> 
-        Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.handler(%s) waiting for the request...@." (Unix.getpid())  call_id con_string;
-        (* Bind on a never-resolved promise ensures this call never returns,
-           meaning no block will ever be produced. *)
-        let task, _ = Lwt.task () in
-        let* () = task in
-        Lwt.return (None, None)
+        Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.handler(%s) waiting for the request...@." (Unix.getpid()) con_string;
+        let rec sleep_till_cancelled () = 
+          let* () = Lwt_unix.sleep 1. in
+          sleep_till_cancelled() 
+        in
+        sleep_till_cancelled()
       | Some (body, req) -> (
-        Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.handler(%s) -> handle_request()@." (Unix.getpid())  call_id con_string;
+        Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.handler(%s) -> handle_request()@." (Unix.getpid()) con_string;
         handle_request spec.callback conn req body >>= function
         | `Response (res, body) ->
-            Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.handler(%s) -> handle_response()@." (Unix.getpid())  call_id con_string;
+            Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.handler(%s) -> handle_response()@." (Unix.getpid()) con_string;
             handle_response oc res body (fun () -> spec.conn_closed conn) >>= fun () ->
             Lwt.return (None, Some req)
         | `Expert (res, io_handler) ->
-            Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.handler(%s) -> write_header()@." (Unix.getpid())  call_id con_string;
+            Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.handler(%s) -> write_header()@." (Unix.getpid()) con_string;
             Response.write_header res oc >>= fun () ->
               io_handler ic oc >>= fun () -> handle_client ic oc conn spec >>= fun () ->
               Lwt.return (None, Some req))
@@ -182,24 +179,24 @@ module Make (IO : S.IO) = struct
           read_request () ;
           handler request
         ] in
-        Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop.pick(%s) - exit@." (Unix.getpid())  call_id con_string;
+        Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop.pick(%s) - exit@." (Unix.getpid()) con_string;
         match handle_result with
         | None, None -> 
-            Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop(%s) None -> conn_closed()@." (Unix.getpid())  call_id con_string;
+            Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop(%s) None -> conn_closed()@." (Unix.getpid()) con_string;
             spec.conn_closed conn;
             Lwt.return_unit
         | Some body, Some req ->
-          Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop(%s) -> got request -> handle_request_loop()@." (Unix.getpid())  call_id con_string;
+          Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop(%s) -> got request -> handle_request_loop()@." (Unix.getpid()) con_string;
           let*  () = handle_request_loop (Some (body, req)) in
           Lwt.return_unit
         | None, Some req ->
-          Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop(%s) - done handling request@." (Unix.getpid())  call_id con_string;
+          Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop(%s) - done handling request@." (Unix.getpid()) con_string;
           let keep_alive = Request.is_keep_alive req in
           if keep_alive then (
-            Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop() -> keep_alive=true -> handle_request_loop()@." (Unix.getpid()) call_id;
+            Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop() -> keep_alive=true -> handle_request_loop()@." (Unix.getpid());
             handle_request_loop None )
           else (
-            Format.printf "error debug [pid: %d call_id:%d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop() -> keep_alive=false conn_closed()@." (Unix.getpid()) call_id;
+            Format.printf "error debug [pid: %d] ==> COHTTP lwt  server.ml Make.handle_client.handle_request_loop() -> keep_alive=false conn_closed()@." (Unix.getpid());
             let () = spec.conn_closed conn in
             Lwt.return_unit )
         )
