@@ -5,6 +5,7 @@
 
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
+use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::hash::Signature;
 use tezos_ethereum::rlp_helpers::{
     self, append_timestamp, append_u16_le, append_u256_le, decode_field_u16_le,
@@ -12,7 +13,7 @@ use tezos_ethereum::rlp_helpers::{
 };
 use tezos_smart_rollup::types::Timestamp;
 
-use crate::delayed_inbox::Hash;
+use crate::{attestation::Attestation, delayed_inbox::Hash};
 
 /// Versioned blueprint type submitted by the EVM node to inbox.
 ///
@@ -44,10 +45,24 @@ pub struct BlueprintWithDelayedHashes {
     pub attestations: Vec<Attestation>,
 }
 
-/// Attestation is ECDSA signature with recovery id [R|S|V] (65 bytes)
-pub type Attestation = Vec<u8>;
-
 impl BlueprintWithDelayedHashes {
+    /// Returns the blueprint digest that is signed by attesting authorities.
+    /// In includes:
+    ///  - parent block hash
+    ///  - delayed hashes
+    ///  - transactions
+    pub fn payload_hash(&self) -> H256 {
+        let mut hasher = Keccak256::new();
+        hasher.update(self.parent_hash);
+        for hash in self.delayed_hashes.iter() {
+            hasher.update(hash);
+        }
+        for tx in self.transactions.iter() {
+            hasher.update(&tx);
+        }
+        H256(hasher.finalize().into())
+    }
+
     fn rlp_encode_legacy(&self, stream: &mut RlpStream) {
         stream.begin_list(4);
         rlp_helpers::append_h256(stream, self.parent_hash);
@@ -89,7 +104,7 @@ impl BlueprintWithDelayedHashes {
         stream.append_list(&self.delayed_hashes);
         stream.append_list::<Vec<u8>, _>(&self.transactions);
         append_timestamp(stream, self.timestamp);
-        stream.append_list::<Vec<u8>, _>(&self.attestations);
+        stream.append_list(&self.attestations);
     }
 
     fn rlp_decode_v1(decoder: &Rlp, version: u8) -> Result<Self, DecoderError> {
@@ -232,6 +247,7 @@ mod tests {
     use super::{
         BlueprintWithDelayedHashes, SequencerBlueprint, UnsignedSequencerBlueprint,
     };
+    use crate::attestation::Attestation;
     use crate::blueprint::Blueprint;
     use crate::delayed_inbox::Hash;
     use crate::inbox::Transaction;
@@ -350,7 +366,7 @@ mod tests {
             delayed_hashes: vec![Hash([2u8; 32])],
             transactions: vec![vec![3u8; 128]],
             timestamp: 42.into(),
-            attestations: vec![vec![1u8; 64]],
+            attestations: vec![Attestation::zero()],
         };
         let bp_bytes = bp.to_bytes();
         assert_eq!(bp_bytes[0], 1);

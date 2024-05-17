@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::block_in_progress::BlockInProgress;
+use crate::committee::{Committee, EpochInfo};
 use crate::event::Event;
 use crate::indexable_storage::IndexableStorage;
 use crate::simulation::SimulationResult;
@@ -137,6 +138,10 @@ pub const WORD_SIZE: usize = 32usize;
 // Path to the tz1 administrating the sequencer. If there is nothing
 // at this path, the kernel is in proxy mode.
 pub const SEQUENCER: RefPath = RefPath::assert_from(b"/evm/sequencer");
+
+// Subpath where attesting committees are indexed (by epoch ID).
+// It is also the path where the epoch info is located.
+pub const COMMITTEE_INDEX: RefPath = RefPath::assert_from(b"/evm/committee");
 
 pub fn store_read_slice<Host: Runtime, T: Path>(
     host: &Host,
@@ -701,7 +706,7 @@ pub fn store_timestamp_path<Host: Runtime>(
 }
 
 #[allow(dead_code)]
-pub fn read_l1_level<Host: Runtime>(host: &mut Host) -> Result<u32, Error> {
+pub fn read_l1_level<Host: Runtime>(host: &Host) -> Result<u32, Error> {
     let mut buffer = [0u8; 4];
     store_read_slice(host, &EVM_L1_LEVEL, &mut buffer, 4)?;
     let level = u32::from_le_bytes(buffer);
@@ -1061,6 +1066,31 @@ pub fn delayed_inbox_min_levels<Host: Runtime>(host: &Host) -> anyhow::Result<u3
             default_min_levels
         );
         Ok(default_min_levels)
+    }
+}
+
+pub fn read_epoch_info<Host: Runtime>(host: &Host) -> Result<Option<EpochInfo>, Error> {
+    if matches!(
+        host.store_has(&COMMITTEE_INDEX)?,
+        Some(ValueType::Value) | Some(ValueType::ValueWithSubtree)
+    ) {
+        match host.store_read_all(&COMMITTEE_INDEX) {
+            Ok(bytes) => Ok(Some(EpochInfo::from_rlp_bytes(&bytes)?)),
+            Err(e) => Err(e.into()),
+        }
+    } else {
+        Ok(None)
+    }
+}
+
+pub fn read_committee<Host: Runtime>(
+    host: &Host,
+    epoch_id: u32,
+) -> Result<Committee, Error> {
+    let suffix = OwnedPath::try_from(format!("/{}", epoch_id))?;
+    match host.store_read_all(&concat(&COMMITTEE_INDEX, &suffix)?) {
+        Ok(bytes) => Ok(Committee::from_rlp_bytes(&bytes)?),
+        Err(e) => Err(e.into()),
     }
 }
 

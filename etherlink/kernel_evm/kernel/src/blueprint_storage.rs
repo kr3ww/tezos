@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::blueprint::Blueprint;
+use crate::committee::load_committee;
 use crate::configuration::{Configuration, ConfigurationMode};
 use crate::error::{Error, StorageError};
 use crate::inbox::{Transaction, TransactionContent};
@@ -284,7 +285,7 @@ fn parse_and_validate_blueprint<Host: Runtime>(
             #[cfg(not(feature = "benchmark"))]
             if !valid_parent_hash(host, &blueprint_with_hashes) {
                 Ok((BlueprintValidity::InvalidParentHash, bytes.len()))
-            } else if !valid_attestations(host, &blueprint_with_hashes) {
+            } else if !valid_attestations(host, &blueprint_with_hashes)? {
                 Ok((BlueprintValidity::InvalidAttestations, bytes.len()))
             } else {
                 // Fetch delayed transactions
@@ -313,17 +314,24 @@ fn parse_and_validate_blueprint<Host: Runtime>(
 fn valid_attestations<Host: Runtime>(
     host: &Host,
     blueprint_with_hashes: &BlueprintWithDelayedHashes,
-) -> bool {
+) -> Result<bool, Error> {
     if blueprint_with_hashes.version == 0 {
-        true
+        Ok(true)
     } else {
-        // TODO:
-        // 1. Load the committee (list of H160 accounts) from store
-        // 2. Check that the quorum is met exactly (number of attestations == quorum size)
-        // 3. Calculate the payload hash (that is attested)
-        // 4. Recover accounts from signatures (attestations)
-        // 5. Check that all recovered accounts are unique and belong to the committee
-        true
+        if let Some(committee) = load_committee(host)? {
+            match committee.verify(
+                &blueprint_with_hashes.attestations,
+                &blueprint_with_hashes.payload_hash(),
+            ) {
+                Ok(()) => Ok(true),
+                Err(err) => {
+                    log!(host, Info, "Blueprint attestations are invalid: {:?}", err);
+                    Ok(false)
+                }
+            }
+        } else {
+            Ok(true)
+        }
     }
 }
 

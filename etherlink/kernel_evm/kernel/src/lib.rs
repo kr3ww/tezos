@@ -39,10 +39,12 @@ use tezos_smart_rollup_entrypoint::kernel_entry;
 use tezos_smart_rollup_host::runtime::{Runtime, ValueType};
 
 mod apply;
+mod attestation;
 mod block;
 mod block_in_progress;
 mod blueprint;
 mod blueprint_storage;
+mod committee;
 mod configuration;
 mod delayed_inbox;
 mod error;
