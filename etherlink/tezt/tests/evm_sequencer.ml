@@ -4613,7 +4613,49 @@ let test_trace_call =
       |> Durable_storage_path.no_0x = "")
       string
       ~error_msg:"Expect return value to be empty, got %L") ;
+  unit
 
+let register_threshold_encryption_only =
+  let _, kernel = Kernel.to_uses_and_tags Latest in
+  register_test
+    ~threshold_encryption:true
+    ~mainnet_compat:Kernel.(mainnet_compat_kernel_config Latest)
+    ~kernel
+    ~enable_dal:false
+
+let test_te_sequencer_dsn_node_disconnects =
+  register_threshold_encryption_only
+    ~time_between_blocks:Nothing
+    ~tags:["evm"; "dsn_node_integration"]
+    ~title:"Sequencer resubmits proposals when Dsn node is down"
+  @@ fun {sequencer; sc_rollup_node; proxy; client; sequencer_sidecar; _}
+             _protocol ->
+  let sequencer_sidecar = Option.get sequencer_sidecar in
+
+  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  (* We stop the Dsn node. Proposal submissions to the Dsn node will fail. *)
+  let* () = Dsn_node.terminate sequencer_sidecar in
+  (* The RPC call will succeed, but no blueprint has been produced.
+     Internally, the EVM node will submit a `no_preblock`
+     notification to the preblock monitor, and no blueprint will be produced.*)
+  (* TODO: Add and wait for event that no preblock was delivered. *)
+  let*@ _ = Rpc.produce_block sequencer in
+  (* We restart the sequencer sidecar node. Proposals can now be submitted again. *)
+  let* () = Dsn_node.start sequencer_sidecar in
+  (* We keep requesting producing blocks. It might take a bit for the preblocks
+     monitor to resubscribe to the Dsn node, hence some proposal submissions
+     might result in a timeout and no preblock will be produced. Eventually the
+     EVM node will resubscribe to the preblock monitor and will detect that a proposal
+     was met with a preblock by the dsn node. Then, the EVM node will create and
+     publish a blueprint. *)
+  let* () =
+    repeat 10 (fun () ->
+        let* _ = Rpc.produce_block sequencer in
+        unit)
+  and* () = Evm_node.wait_for_blueprint_injected sequencer 1 in
+  let*@ block_number = Rpc.block_number sequencer in
+  Check.((block_number >= 1l) int32)
+    ~error_msg:"The sequencer should have produced a blueprint" ;
   unit
 
 let protocols = Protocol.all
@@ -4677,4 +4719,5 @@ let () =
   test_trace_transaction_call protocols ;
   test_miner protocols ;
   test_fa_bridge_feature_flag protocols ;
-  test_trace_call protocols
+  test_trace_call protocols ;
+  test_te_sequencer_dsn_node_disconnects protocols

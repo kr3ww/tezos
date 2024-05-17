@@ -30,3 +30,6 @@ val endpoint : t -> string
 
 (** Starts the given instance of the dsn node. *)
 val start : t -> unit Lwt.t
+
+(** Terminates the given instance of the dsn node. *)
+val terminate : ?timeout:float -> t -> unit Lwt.t
