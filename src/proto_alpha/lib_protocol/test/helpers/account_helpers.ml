@@ -51,6 +51,7 @@ type account_state = {
           or is a deactivated delegate. *)
   slashed_cycles : Cycle.t list;
   last_active_cycle : Cycle.t;
+  frozen_deposits_limit : Tez.t option;
 }
 
 let init_account ?delegate ~pkh ~contract ~parameters ?(liquid = Tez.zero)
@@ -59,7 +60,8 @@ let init_account ?delegate ~pkh ~contract ~parameters ?(liquid = Tez.zero)
     ?(unstaked_finalizable = Unstaked_finalizable.zero)
     ?(staking_delegator_numerator = Z.zero)
     ?(staking_delegate_denominator = Z.zero) ?(frozen_rights = CycleMap.empty)
-    ?(slashed_cycles = []) ?(last_active_cycle = Cycle.root) () =
+    ?(slashed_cycles = []) ?(last_active_cycle = Cycle.root)
+    ?frozen_deposits_limit () =
   {
     pkh;
     contract;
@@ -75,6 +77,7 @@ let init_account ?delegate ~pkh ~contract ~parameters ?(liquid = Tez.zero)
     frozen_rights;
     slashed_cycles;
     last_active_cycle;
+    frozen_deposits_limit;
   }
 
 type account_map = account_state String.Map.t
@@ -120,6 +123,7 @@ let balance_of_account account_name (account_map : account_map) =
         frozen_rights = _;
         slashed_cycles = _;
         last_active_cycle = _;
+        frozen_deposits_limit = _;
       } ->
       let balance =
         {

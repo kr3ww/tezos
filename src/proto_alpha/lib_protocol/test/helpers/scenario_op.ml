@@ -43,6 +43,35 @@ let set_delegate_params delegate_name parameters : (t, t) scenarios =
       (* Return both *)
       return (state, [operation]))
 
+(** Set deposit limit *)
+let set_deposits_limit delegate_name limit : (t, t) scenarios =
+  exec_op (fun (block, state) ->
+      let open Lwt_result_syntax in
+      (* Simple example of action_atom definition: *)
+      let delegate = State.find_account delegate_name state in
+      Log.info
+        ~color:action_color
+        "[Set delegate's deposit limit for \"%s\" to %a]"
+        delegate_name
+        (fun ppf opt ->
+          match opt with
+          | None -> Format.fprintf ppf "None"
+          | Some tez -> Tez.pp ppf tez)
+        limit ;
+      (* Define the operation *)
+      let* operation =
+        Op.set_deposits_limit (B block) delegate.contract limit
+      in
+      let account_state = State.find_account delegate_name state in
+      let state =
+        State.update_account
+          delegate_name
+          {account_state with frozen_deposits_limit = limit}
+          state
+      in
+      (* Return both *)
+      return (state, [operation]))
+
 (** Add a new account with the given name *)
 let add_account name : (t, t) scenarios =
   let open Lwt_result_syntax in
