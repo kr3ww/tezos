@@ -43,8 +43,20 @@ val input_encoding : (Ethereum_types.hash * config) Data_encoding.t
 
 val input_rlp_encoder : Ethereum_types.hash -> config -> string
 
-(* This is a temporary type, it should be filled in a follow up patch. *)
-type opcode_log = unit
+type opcode_log = {
+  pc : int64;
+  op : string;
+  gas : int64;
+  gas_cost : int64;
+  memory : Hex.t list;
+  mem_size : int32 option;
+  stack : Hex.t list;
+  return_data : bytes;
+  storage : (Hex.t * Hex.t) list;
+  depth : int64;
+  refund : int64;
+  error : string;
+}
 
 type output = {
   gas : int64;

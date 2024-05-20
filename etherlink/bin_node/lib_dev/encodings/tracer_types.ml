@@ -113,8 +113,91 @@ let input_rlp_encoder hash config =
   let storage = bool_encoding config.tracer_config.disable_storage in
   List [hash; return_data; memory; stack; storage] |> encode |> Bytes.to_string
 
-(* This is a temporary type, it should be filled in a follow up patch. *)
-type opcode_log = unit
+let hex_encoding =
+  let open Data_encoding in
+  conv Hex.to_bytes_exn Hex.of_bytes bytes
+
+type opcode_log = {
+  pc : int64;
+  op : string;
+  gas : int64;
+  gas_cost : int64;
+  memory : Hex.t list;
+  mem_size : int32 option;
+  stack : Hex.t list;
+  return_data : bytes;
+  storage : (Hex.t * Hex.t) list;
+  depth : int64;
+  refund : int64;
+  error : string;
+}
+
+let opcode_encoding =
+  let open Data_encoding in
+  conv
+    (fun {
+           pc;
+           op;
+           gas;
+           gas_cost;
+           memory;
+           mem_size;
+           stack;
+           return_data;
+           storage;
+           depth;
+           refund;
+           error;
+         } ->
+      ( ( pc,
+          op,
+          gas,
+          gas_cost,
+          memory,
+          mem_size,
+          stack,
+          return_data,
+          storage,
+          depth ),
+        (refund, error) ))
+    (fun ( ( pc,
+             op,
+             gas,
+             gas_cost,
+             memory,
+             mem_size,
+             stack,
+             return_data,
+             storage,
+             depth ),
+           (refund, error) ) ->
+      {
+        pc;
+        op;
+        gas;
+        gas_cost;
+        memory;
+        mem_size;
+        stack;
+        return_data;
+        storage;
+        depth;
+        refund;
+        error;
+      })
+    (merge_objs
+       (obj10
+          (req "pc" int64)
+          (req "op" string)
+          (req "gas" int64)
+          (req "gasCost" int64)
+          (req "memory" (list hex_encoding))
+          (req "memSize" (option int32))
+          (req "stack" (list hex_encoding))
+          (req "returnData" bytes)
+          (req "storage" (list (tup2 hex_encoding hex_encoding)))
+          (req "depth" int64))
+       (obj2 (req "refund" int64) (req "error" string)))
 
 type output = {
   gas : int64;
@@ -152,7 +235,7 @@ let output_encoding =
        (req "gas" int64)
        (req "failed" failed_encoding)
        (req "returnValue" Ethereum_types.hash_encoding)
-       (req "structLogs" (list unit)))
+       (req "structLogs" (list opcode_encoding)))
 
 let output_binary_decoder ~gas ~failed ~return_value =
   let gas =
