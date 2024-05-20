@@ -1115,6 +1115,7 @@ module Manager = struct
     | Guest_hosted_twice of {guest : public_key_hash}
     | Guest_is_sponsor of public_key_hash
     | Guest_incorrect_reveal_position of {guest : public_key_hash}
+    | Guest_has_no_operations of {guest : public_key_hash}
 
   let () =
     register_error_kind
@@ -1358,7 +1359,21 @@ module Manager = struct
       Data_encoding.(obj1 (req "guest" Signature.Public_key_hash.encoding))
       (function
         | Guest_incorrect_reveal_position {guest} -> Some guest | _ -> None)
-      (fun guest -> Guest_incorrect_reveal_position {guest})
+      (fun guest -> Guest_incorrect_reveal_position {guest}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.guest_has_no_operations"
+      ~title:"Guest has no operations"
+      ~description:"Hosted guest has no operations in the sponsored batch."
+      ~pp:(fun ppf guest ->
+        Format.fprintf
+          ppf
+          "Guest %a has no operations in the sponsored batch."
+          Signature.Public_key_hash.pp
+          guest)
+      Data_encoding.(obj1 (req "guest" Signature.Public_key_hash.encoding))
+      (function Guest_has_no_operations {guest} -> Some guest | _ -> None)
+      (fun guest -> Guest_has_no_operations {guest})
 end
 
 type error += Failing_noop_error

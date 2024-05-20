@@ -1872,6 +1872,7 @@ module Manager = struct
             last seen operation from [current_guest]. *)
     previous_guests : Signature.Public_key_hash.Set.t;
         (** Set of all the guests seen inside [Host] operations. *)
+    rev_elts : batch_elt list;
   }
 
   (** Checks that a batch of manager operations is well-formed.
@@ -1964,6 +1965,7 @@ module Manager = struct
         current_guest = None;
         current_guest_previous_counter = None;
         previous_guests = Signature.Public_key_hash.Set.empty;
+        rev_elts = [];
       }
     in
     let check_elt
@@ -1973,7 +1975,8 @@ module Manager = struct
           current_guest;
           current_guest_previous_counter;
           previous_guests;
-        } (Elt (Manager_operation {source; counter; operation; _})) =
+          rev_elts;
+        } (Elt (Manager_operation {source; counter; operation; _}) as elt) =
       (* Checks an individual operation of the batch. Relies on the
          given {!consistency_state} (see the type definition for
          invariants), and returns the appropriate {!consistency_state}
@@ -2005,6 +2008,7 @@ module Manager = struct
               current_guest_previous_counter = None;
               previous_guests =
                 Signature.Public_key_hash.Set.add guest previous_guests;
+              rev_elts = elt :: rev_elts;
             }
       | _ (* Not a [Host] operation *) -> (
           match current_guest with
@@ -2047,6 +2051,7 @@ module Manager = struct
                   current_guest;
                   current_guest_previous_counter;
                   previous_guests;
+                  rev_elts = elt :: rev_elts;
                 }
           | Some guest ->
               (* This means that the last encountered [Host] operation
@@ -2100,9 +2105,86 @@ module Manager = struct
                   current_guest;
                   current_guest_previous_counter = Some counter;
                   previous_guests;
+                  rev_elts = elt :: rev_elts;
                 })
     in
     batch_fold_left_e ~f:check_elt ~init:initial_state ~batch
+
+  type signed_content =
+    | Signed_content : {
+        operation : _ Kind.manager operation;
+        pk : public_key;
+      }
+        -> signed_content
+
+  type guest_subbatch = {
+    host_op : Kind.host Kind.manager contents;
+    guest_ops : batch_elt list;
+    signed_content : signed_content;
+  }
+
+  type decomposed_batch = {
+    fee_payer_own_operations : batch_elt list;
+    guest_subbatches : guest_subbatch list;
+  }
+
+  type manager_contents_list =
+    | Manager_contents_list :
+        'kind Kind.manager contents_list
+        -> manager_contents_list
+
+  let as_contents_list ops =
+    let rec as_contents_list acc = function
+      | [] -> acc
+      | Elt contents :: tail ->
+          let (Manager_contents_list acc) = acc in
+          as_contents_list (Manager_contents_list (Cons (contents, acc))) tail
+    in
+    match List.rev ops with
+    | [] -> None
+    | Elt contents :: tail ->
+        Some (as_contents_list (Manager_contents_list (Single contents)) tail)
+
+  let mk_guest_subbatch shell ctxt host_op guest_ops =
+    let open Lwt_result_syntax in
+    let (Manager_operation {operation = Host {guest; guest_signature}; _}) =
+      host_op
+    in
+    let*? (Manager_contents_list contents) =
+      match as_contents_list guest_ops with
+      | Some manager_contents_list -> ok manager_contents_list
+      | None -> error (Guest_has_no_operations {guest})
+    in
+    let (operation : _ operation) =
+      {shell; protocol_data = {contents; signature = Some guest_signature}}
+    in
+    let revealed_key =
+      match guest_ops with
+      | Elt (Manager_operation {operation = Reveal pk; _}) :: _ -> Some pk
+      | _ -> None
+    in
+    let* pk =
+      match revealed_key with
+      | Some pk -> return pk
+      | None -> Contract.get_manager_key ctxt guest
+    in
+    let* (_ : Tez.t) = Contract.check_allocated_and_get_balance ctxt guest in
+    return {host_op; guest_ops; signed_content = Signed_content {operation; pk}}
+
+  let decompose_batch ctxt (operation : _ Kind.manager operation) rev_elts =
+    let open Lwt_result_syntax in
+    let rec aux current_prefix guest_subbatches = function
+      | [] ->
+          return {fee_payer_own_operations = current_prefix; guest_subbatches}
+      | Elt (Manager_operation {operation = Host _; _} as host_op) :: rev_elts
+        ->
+          let* guest_subbatch =
+            mk_guest_subbatch operation.shell ctxt host_op current_prefix
+          in
+          aux [] (guest_subbatch :: guest_subbatches) rev_elts
+      | elt :: rev_elts -> aux (elt :: current_prefix) guest_subbatches rev_elts
+    in
+    aux [] [] rev_elts
 
   let assert_sponsored_operations_feature_enabled vi =
     error_unless
@@ -2144,10 +2226,12 @@ module Manager = struct
       same manager. This may change in the future, in order to allow
       several managers to group-sign a sequence of operations. *)
   let check_sanity_and_find_public_key vi (type kind)
-      (contents_list : kind Kind.manager contents_list) =
+      (operation : kind Kind.manager operation) =
     let open Lwt_result_syntax in
+    let contents_list = operation.protocol_data.contents in
     let*? () = check_for_hosted_ops vi contents_list in
-    let*? (_ : consistency_state) = check_consistency contents_list in
+    let*? {rev_elts; _} = check_consistency contents_list in
+    let* (_ : decomposed_batch) = decompose_batch vi.ctxt operation rev_elts in
     let source, first_counter =
       match contents_list with
       | Single (Manager_operation {source; counter; _})
@@ -2413,7 +2497,7 @@ module Manager = struct
     let open Lwt_result_syntax in
     let contents_list = operation.protocol_data.contents in
     let* batch_state, source_pk =
-      check_sanity_and_find_public_key vi contents_list
+      check_sanity_and_find_public_key vi operation
     in
     let signature_checking_gas_cost =
       Operation_costs.check_signature_cost
