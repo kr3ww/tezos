@@ -243,7 +243,7 @@ let setup_sequencer ?(devmode = true) ?genesis_timestamp ?time_between_blocks
            {
              initial_kernel = output;
              preimage_dir = Some preimages_dir;
-             private_rpc_port;
+             private_rpc_port = Some 8546;
              time_between_blocks;
              sequencer = sequencer.alias;
              genesis_timestamp;
@@ -3518,6 +3518,26 @@ let test_trace_transaction_on_invalid_transaction =
           ~error_msg:"traceTransaction failed with the wrong error")) ;
   unit
 
+let test_foo =
+  register_both ~max_blueprints_ahead:1_000_000 ~tags:["foo"] ~title:"foo"
+  @@ fun {
+           node;
+           client = _;
+           sc_rollup_address = _;
+           sc_rollup_node = _;
+           observer;
+           sequencer;
+           proxy;
+           l1_contracts = _;
+         }
+             _protocol ->
+  Log.info "Sequencer listens at %s" (Evm_node.endpoint sequencer) ;
+  let* () = Evm_node.terminate proxy in
+  let* () = Evm_node.terminate observer in
+  let* _ = Node.wait node in
+
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -3568,4 +3588,5 @@ let () =
   test_replay_rpc protocols ;
   test_txpool_content_empty_with_legacy_encoding protocols ;
   test_trace_transaction protocols ;
-  test_trace_transaction_on_invalid_transaction protocols
+  test_trace_transaction_on_invalid_transaction protocols ;
+  test_foo protocols

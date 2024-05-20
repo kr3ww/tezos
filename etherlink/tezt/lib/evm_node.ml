@@ -421,9 +421,9 @@ let wait_for_tx_pool_add_transaction ?timeout evm_node =
   @@ JSON.as_string_opt
 
 let create ?name ?runner ?(mode = Proxy {devmode = false}) ?data_dir ?rpc_addr
-    ?rpc_port endpoint =
+    ?rpc_port:_ endpoint =
   let arguments, rpc_addr, rpc_port =
-    connection_arguments ?rpc_addr ?rpc_port ()
+    connection_arguments ?rpc_addr ~rpc_port:8545 ()
   in
   let new_name () =
     match mode with
