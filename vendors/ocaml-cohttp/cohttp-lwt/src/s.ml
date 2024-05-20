@@ -155,12 +155,24 @@ module type Server = sig
 
   val make_response_action :
     ?conn_closed:(conn -> unit) ->
+    ?sleep_fn:(unit -> unit Lwt.t) option ->
     callback:(conn -> Cohttp.Request.t -> Body.t -> response_action Lwt.t) ->
     unit ->
     t
+  (** [make_response_action] creates a set of callbacks used by Cohttp Server.
+      - [callback] will be called when a new connection is accepted by the
+        server socket.
+      - [conn_closed] if provided, this function will be called when the
+        connection is closed, e.g. when an EOF is received.
+      - [sleep_fn] if provided, will be used for periodic checks for EOF from
+        the client. If this callback is not provided, Cohttp will not detect and
+        notify the client about EOF received from the peer while the client is
+        handling the new connection. This can lead to a resource leak if the
+        [callback] is designed to never resolve. *)
 
   val make_expert :
     ?conn_closed:(conn -> unit) ->
+    ?sleep_fn:(unit -> unit Lwt.t) option ->
     callback:
       (conn ->
       Cohttp.Request.t ->
@@ -171,6 +183,7 @@ module type Server = sig
 
   val make :
     ?conn_closed:(conn -> unit) ->
+    ?sleep_fn:(unit -> unit Lwt.t) option ->
     callback:
       (conn -> Cohttp.Request.t -> Body.t -> (Cohttp.Response.t * Body.t) Lwt.t) ->
     unit ->

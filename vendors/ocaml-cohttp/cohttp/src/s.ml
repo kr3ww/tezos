@@ -58,6 +58,18 @@ module type IO = sig
   val flush : oc -> unit t
   (** [flush oc] will return when all previously buffered content from calling
       {!write} have been written to the output channel [oc]. *)
+
+  val wait_eof_or_closed : conn -> ic -> (unit -> unit Lwt.t) -> unit Lwt.t
+  (** [wait_eof_or_closed conn ic sleep_fn] waits for an EOF or a Closed status
+      on the input channel [ic]. This function is designed to be used in
+      [Lwt.pick] to run concurrently with the request handling from the input
+      channel. [sleep_fn] is a function used to yield control periodically,
+      keeping the Cohttp platform independent. This function ensures that the
+      monitoring does not spin too quickly and uses CPU efficiently when the
+      input channel has read activity but the client is not reading it.
+      The function checks for EOF using [MSG_PEEK] on the input channel without
+      consuming data, thereby not disturbing the request handling. *)
+
 end
 
 module type Http_io = sig

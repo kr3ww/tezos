@@ -19,22 +19,23 @@ module Make (IO : S.IO) = struct
   type t = {
     callback : conn -> Cohttp.Request.t -> Body.t -> response_action Lwt.t;
     conn_closed : conn -> unit;
+    sleep_fn : (unit -> unit Lwt.t) option;
   }
 
-  let make_response_action ?(conn_closed = ignore) ~callback () =
-    { conn_closed; callback }
+  let make_response_action ?(conn_closed = ignore) ?(sleep_fn = None) ~callback () =
+    { conn_closed; callback;  sleep_fn}
 
-  let make ?conn_closed ~callback () =
+  let make ?conn_closed ?sleep_fn ~callback () =
     let callback conn req body =
       callback conn req body >|= fun rsp -> `Response rsp
     in
-    make_response_action ?conn_closed ~callback ()
+    make_response_action ?conn_closed ?sleep_fn ~callback ()
 
-  let make_expert ?conn_closed ~callback () =
+  let make_expert ?conn_closed ?sleep_fn ~callback () =
     let callback conn req body =
       callback conn req body >|= fun rsp -> `Expert rsp
     in
-    make_response_action ?conn_closed ~callback ()
+    make_response_action ?conn_closed ?sleep_fn ~callback ()
 
   module Transfer_IO = Cohttp__Transfer_io.Make (IO)
 
@@ -131,8 +132,7 @@ module Make (IO : S.IO) = struct
   let rec handle_client ic oc conn spec =
     Request.read ic >>= function
     | `Eof ->
-        spec.conn_closed conn;
-        Lwt.return_unit
+      Lwt.fail (Failure "Client closed the connection, got EOF")
     | `Invalid data ->
         Log.err (fun m -> m "invalid input %s while handling client" data);
         spec.conn_closed conn;
@@ -148,21 +148,39 @@ module Make (IO : S.IO) = struct
         | `Expert (res, io_handler) ->
             Response.write_header res oc >>= fun () ->
             io_handler ic oc >>= fun () -> handle_client ic oc conn spec)
-
+            
   let callback spec io_id ic oc =
     let conn_id = Cohttp.Connection.create () in
     let conn_closed () = spec.conn_closed (io_id, conn_id) in
+    let is_conn_closed io_id ic sleep_fn =
+      let open Lwt.Infix in
+      IO.wait_eof_or_closed io_id ic sleep_fn >>= fun () ->
+        Log.debug (fun m -> m "Client closed the connection, got EOF for %s" (Cohttp.Connection.to_string conn_id));
+        Lwt.fail (Failure "Client closed the connection, got EOF")
+    in
     Lwt.catch
-      (fun () ->
-        IO.catch (fun () -> handle_client ic oc (io_id, conn_id) spec)
-        >>= function
-        | Ok () -> Lwt.return_unit
-        | Error e ->
-            Log.info (fun m ->
-                m "IO error while handling client: %a" IO.pp_error e);
-            conn_closed ();
-            Lwt.return_unit)
-      (fun e ->
-        conn_closed ();
-        Lwt.fail e)
+    (fun () ->
+      IO.catch (fun () -> 
+        match spec.sleep_fn with
+        | None -> handle_client ic oc (io_id, conn_id) spec;
+        | Some sleep_fn ->
+          Lwt.pick [
+            handle_client ic oc (io_id, conn_id) spec;
+            is_conn_closed io_id ic sleep_fn
+          ]
+      )
+      >>= function
+      | Ok () -> Lwt.return_unit
+      | Error e ->
+          Log.info (fun m -> m "IO error while handling client: %a" IO.pp_error e);
+          conn_closed ();
+          Lwt.return_unit)
+    (function
+      | Failure _ ->
+          conn_closed ();
+          Lwt.return_unit
+      | e ->
+          conn_closed ();
+          Lwt.fail e)
+
 end
