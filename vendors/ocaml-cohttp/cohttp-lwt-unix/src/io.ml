@@ -18,8 +18,8 @@ exception IO_error of exn
 
 let () =
   Printexc.register_printer (function
-    | IO_error e -> Some ("IO error: " ^ Printexc.to_string e)
-    | _ -> None);
+      | IO_error e -> Some ("IO error: " ^ Printexc.to_string e)
+      | _ -> None);
   if Sys.os_type <> "Win32" then Sys.(set_signal sigpipe Signal_ignore)
 
 type 'a t = 'a Lwt.t
@@ -39,24 +39,24 @@ let wrap_read f ~if_closed =
   (* TODO Use [Lwt_io.is_closed] when available:
      https://github.com/ocsigen/lwt/pull/635 *)
   Lwt.catch f (function
-    | Lwt_io.Channel_closed _ -> Lwt.return if_closed
-    | Unix.Unix_error _ as e -> Lwt.fail (IO_error e)
-    | exn -> raise exn)
+      | Lwt_io.Channel_closed _ -> Lwt.return if_closed
+      | Unix.Unix_error _ as e -> Lwt.fail (IO_error e)
+      | exn -> raise exn)
 
 let wrap_write f =
   Lwt.catch f (function
-    | Unix.Unix_error _ as e -> Lwt.fail (IO_error e)
-    | exn -> raise exn)
+      | Unix.Unix_error _ as e -> Lwt.fail (IO_error e)
+      | exn -> raise exn)
 
 let read_line ic =
   wrap_read ~if_closed:None (fun () ->
       Lwt_io.read_line_opt ic >>= function
       | None ->
-          Log.debug (fun f -> f "<<< EOF");
-          Lwt.return_none
+        Log.debug (fun f -> f "<<< EOF");
+        Lwt.return_none
       | Some l as x ->
-          Log.debug (fun f -> f "<<< %s" l);
-          Lwt.return x)
+        Log.debug (fun f -> f "<<< %s" l);
+        Lwt.return x)
 
 let read ic count =
   let count = min count Sys.max_string_length in
@@ -76,7 +76,37 @@ type error = exn
 
 let catch f =
   Lwt.try_bind f Lwt.return_ok (function
-    | IO_error e -> Lwt.return_error e
-    | ex -> Lwt.fail ex)
+      | IO_error e -> Lwt.return_error e
+      | ex -> Lwt.fail ex)
 
 let pp_error = Fmt.exn
+
+let wait_eof_or_closed conn ic sleep_fn =
+  let open Lwt.Infix in
+  let wait_for_cancel () =
+    (* Wait till this promise is cancelled externally.
+       We cannot return from the function as it will cancel
+       another promise which is handling the request and works
+       on the same input channel *)
+    fst (Lwt.task ())
+  in
+  let rec loop fd =
+    let has_recv_eof () =
+      let bytes = Bytes.create 1 in
+      (* MSG_PEEK does not consume data from the stream and does not
+         impact normal read operations *)
+      Lwt_unix.recv fd bytes 0 1 Unix.[ MSG_PEEK ] >|= fun n -> n = 0
+    in
+    (* start with a pause to yield control to the request handler *)
+    sleep_fn () >>= fun () ->
+    if Lwt_io.is_closed ic then
+      (* the connection is closed locally, stop waiting for EOF *)
+      wait_for_cancel ()
+    else
+      has_recv_eof () >>= function
+      | true -> Lwt.return_unit (* got EOF *)
+      | false -> loop fd
+  in
+  match (conn : Conduit_lwt_unix.flow) with
+  | Vchan _ -> wait_for_cancel ()
+  | TCP { fd; _ } | Domain_socket { fd; _ } -> loop fd
