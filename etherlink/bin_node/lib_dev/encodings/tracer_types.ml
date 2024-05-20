@@ -112,3 +112,61 @@ let input_rlp_encoder hash config =
   let stack = bool_encoding config.tracer_config.disable_stack in
   let storage = bool_encoding config.tracer_config.disable_storage in
   List [hash; return_data; memory; stack; storage] |> encode |> Bytes.to_string
+
+(* This is a temporary type, it should be filled in a follow up patch. *)
+type opcode_log = unit
+
+type output = {
+  gas : int64;
+  failed : (bool, Ethereum_types.hash) Either.t;
+  return_value : Ethereum_types.hash;
+  struct_logs : opcode_log list;
+}
+
+let failed_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"bool"
+        Json_only
+        bool
+        (function Either.Left b -> Some b | _ -> None)
+        (fun b -> Either.Left b);
+      case
+        ~title:"hashed_error"
+        Json_only
+        Ethereum_types.hash_encoding
+        (function Either.Right b -> Some b | _ -> None)
+        (fun b -> Either.Right b);
+    ]
+
+let output_encoding =
+  let open Data_encoding in
+  conv
+    (fun {gas; failed; return_value; struct_logs} ->
+      (gas, failed, return_value, struct_logs))
+    (fun (gas, failed, return_value, struct_logs) ->
+      {gas; failed; return_value; struct_logs})
+    (obj4
+       (req "gas" int64)
+       (req "failed" failed_encoding)
+       (req "returnValue" Ethereum_types.hash_encoding)
+       (req "structLogs" (list unit)))
+
+let output_binary_decoder ~gas ~failed ~return_value =
+  let gas =
+    Ethereum_types.decode_number gas |> fun (Ethereum_types.Qty z) ->
+    Z.to_int64 z
+  in
+  let failed =
+    if Bytes.length failed = 0 then Either.Left false
+    else
+      let (`Hex hex_value) = Hex.of_bytes failed in
+      Either.Right (Ethereum_types.hash_of_string hex_value)
+  in
+  let return_value =
+    let (`Hex hex_value) = Hex.of_bytes return_value in
+    Ethereum_types.hash_of_string hex_value
+  in
+  {gas; failed; return_value; struct_logs = []}
