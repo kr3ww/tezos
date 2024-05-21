@@ -1,0 +1,7 @@
+instructions:
+  - set:
+      value: {{EVM_TICKETER}}
+      to: /evm/ticketer
+  - set:
+      value: {{SEQUENCER_PK}}
+      to: /evm/sequencer
