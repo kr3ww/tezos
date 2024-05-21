@@ -674,7 +674,10 @@ let init_rpc (config : Config_file.t) (node : Node.t) internal_events =
     let get_estimated_time_to_next_level =
       Http_cache_headers.get_estimated_time_to_next_level node
     in
-    RPC_middleware.Http_cache_headers.make ~get_estimated_time_to_next_level
+    let get_block_hash = Http_cache_headers.get_block_hash node in
+    RPC_middleware.Http_cache_headers.make
+      ~get_estimated_time_to_next_level
+      ~get_block_hash
   in
   let* local_rpc_server =
     if config.rpc.listen_addrs = [] then return No_server

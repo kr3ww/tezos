@@ -66,6 +66,8 @@ module Http_cache_headers : sig
   val make :
     get_estimated_time_to_next_level:
       (chain_alias:string -> Ptime.span option Lwt.t) ->
+    get_block_hash:
+      (chain_alias:string -> block_alias:string -> Block_hash.t option Lwt.t) ->
     RPC_server.callback ->
     RPC_server.callback
 end

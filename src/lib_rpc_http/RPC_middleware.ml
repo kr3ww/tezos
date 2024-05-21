@@ -223,14 +223,53 @@ module Http_cache_headers = struct
              (Format.sprintf "public, max-age=%d" (int_of_float s))
              resp
 
-  let make ~get_estimated_time_to_next_level callback conn req body =
+  let handle_if_none_match block_hash req =
     let open Lwt_syntax in
-    let* (resp : Cohttp_lwt_unix.Server.response_action) =
-      callback conn req body
+    let if_none_match_headers =
+      Cohttp.Header.get (Cohttp.Request.headers req) "if-none-match"
     in
+    match if_none_match_headers with
+    | None -> Lwt.return_none
+    | Some "*" ->
+        let* resp =
+          Cohttp_lwt_unix.Server.respond ~body:`Empty ~status:`Not_modified ()
+        in
+        Lwt.return_some (`Response resp)
+    | Some headers ->
+        let headers =
+          String.split_on_char ',' headers |> List.map (fun s -> String.trim s)
+        in
+        let block_hash = Block_hash.to_b58check block_hash in
+        if List.exists (fun h -> block_hash = h) headers then
+          let* resp =
+            Cohttp_lwt_unix.Server.respond ~body:`Empty ~status:`Not_modified ()
+          in
+          Lwt.return_some (`Response resp)
+        else Lwt.return_none
+
+  let make ~get_estimated_time_to_next_level ~get_block_hash callback conn req
+      body =
+    let open Lwt_syntax in
     let uri = Cohttp.Request.uri req in
     match parse_block_uri uri with
-    | Some (chain_alias, _block_alias) ->
+    | Some (chain_alias, block_alias) ->
+        let* block_hash_opt = get_block_hash ~chain_alias ~block_alias in
+        let* resp =
+          match block_hash_opt with
+          | Some block_hash ->
+              let* (resp : Cohttp_lwt_unix.Server.response_action) =
+                let* resp_opt = handle_if_none_match block_hash req in
+                match resp_opt with
+                | Some resp -> return resp
+                | None -> callback conn req body
+              in
+              return @@ add_header "etag" (Block_hash.to_string block_hash) resp
+          | None -> callback conn req body
+        in
         may_add_max_age get_estimated_time_to_next_level chain_alias resp
-    | None -> return resp
+    | None ->
+        let* (resp : Cohttp_lwt_unix.Server.response_action) =
+          callback conn req body
+        in
+        return resp
 end
