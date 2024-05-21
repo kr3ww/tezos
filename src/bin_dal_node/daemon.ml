@@ -261,10 +261,10 @@ module Handler = struct
     | Node_context.Starting _ ->
         let block = `Hash (block_hash, 0) in
         let level = finalized_shell_header.Block_header.level in
-        let* (module Dal_plugin : Dal_plugin.T) =
+        let* (module Plugin : Dal_plugin.T) =
           Proto_plugins.resolve_plugin_for_level cctxt ~level
         in
-        let* proto_parameters = Dal_plugin.get_constants `Main block cctxt in
+        let* proto_parameters = Plugin.get_constants `Main block cctxt in
         (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5743
            Instead of recomputing these parameters, they could be stored
            (for a given cryptobox). *)
