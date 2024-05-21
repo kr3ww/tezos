@@ -1165,15 +1165,24 @@ let apply_manager_operation :
                    entrypoints
                    entrypoint)
             in
-            let*? (Ex_ty_cstr {ty = parameters_ty; _}) = res in
+            let*? (Ex_ty_cstr {ty = parameters_ty; _}) =
+              record_trace
+                (Script_interpreter.Bad_contract_parameter
+                   (Originated contract_hash))
+                res
+            in
             let* typed_arg, ctxt =
-              Script_ir_translator.parse_data
-                ctxt
-                ~elab_conf:Script_ir_translator_config.(make ~legacy:false ())
-                ~allow_forged_tickets:true
-                ~allow_forged_lazy_storage_id:false
-                parameters_ty
-                (Micheline.root parameters)
+              trace
+                (Script_interpreter.Bad_contract_parameter
+                   (Originated contract_hash))
+                (Script_ir_translator.parse_data
+                   ctxt
+                   ~elab_conf:
+                     Script_ir_translator_config.(make ~legacy:false ())
+                   ~allow_forged_tickets:true
+                   ~allow_forged_lazy_storage_id:false
+                   parameters_ty
+                   (Micheline.root parameters))
             in
             let* ctxt, ticket_receipt, paid_storage_diff =
               Ticket_transfer.transfer_tickets_in_parameters
