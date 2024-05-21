@@ -16,6 +16,7 @@ This simulation failed:
       Parameter: (Pair "[CONTRACT_HASH]" (Pair "Ticket" 1))
       This operation FAILED.
 
+Invalid argument passed to contract [CONTRACT_HASH].
 At (unshown) location 0, invalid primitive Pair, only Ticket can be used here.
 Fatal error:
   transfer simulation failed
