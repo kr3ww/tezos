@@ -115,34 +115,11 @@ let wait_for_ready_state ctxt =
   | Ready _ -> return_unit
   | Starting s -> s.started_promise
 
-let set_ready ctxt cctxt skip_list_cells_store cryptobox
-    shards_proofs_precomputation proto_parameters ~level =
+let set_ready ctxt ready_ctxt =
   let open Lwt_result_syntax in
   match ctxt.status with
   | Starting starting_status ->
-      let*? () =
-        Profile_manager.validate_slot_indexes
-          ctxt.profile_ctxt
-          ~number_of_slots:proto_parameters.Dal_plugin.number_of_slots
-      in
-      let attestation_lag = proto_parameters.attestation_lag in
-      let* proto_plugins =
-        Proto_plugins.initial_plugins
-          cctxt
-          ~current_level:level
-          ~attestation_lag
-      in
-      ctxt.status <-
-        Ready
-          {
-            proto_plugins;
-            cryptobox;
-            proto_parameters;
-            shards_proofs_precomputation;
-            skip_list_cells_store;
-            ongoing_amplifications = Types.Slot_id.Set.empty;
-            slots_under_reconstruction = Types.Slot_id.Map.empty;
-          } ;
+      ctxt.status <- Ready ready_ctxt ;
       Lwt.wakeup starting_status.started_resolver () ;
       return_unit
   | Ready _ -> raise Status_already_ready

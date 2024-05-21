@@ -289,16 +289,31 @@ module Handler = struct
             ~encoded_hash_size
             ~number_of_slots:proto_parameters.number_of_slots
         in
-        let* () =
-          Node_context.set_ready
-            ctxt
-            cctxt
-            skip_list_cells_store
-            cryptobox
-            shards_proofs_precomputation
-            proto_parameters
-            ~level
+        let*? () =
+          Profile_manager.validate_slot_indexes
+            (Node_context.get_profile_ctxt ctxt)
+            ~number_of_slots:proto_parameters.Dal_plugin.number_of_slots
         in
+        let attestation_lag = proto_parameters.attestation_lag in
+        let* proto_plugins =
+          Proto_plugins.initial_plugins
+            cctxt
+            ~current_level:level
+            ~attestation_lag
+        in
+        let ready_ctxt =
+          Node_context.
+            {
+              proto_plugins;
+              cryptobox;
+              proto_parameters;
+              shards_proofs_precomputation;
+              skip_list_cells_store;
+              ongoing_amplifications = Types.Slot_id.Set.empty;
+              slots_under_reconstruction = Types.Slot_id.Map.empty;
+            }
+        in
+        let* () = Node_context.set_ready ctxt ready_ctxt in
         let*! () = Event.(emit node_is_ready ()) in
         return_unit
 

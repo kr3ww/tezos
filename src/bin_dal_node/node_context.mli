@@ -77,22 +77,11 @@ val init :
 (** Raised by [set_ready] when the status is already [Ready _] *)
 exception Status_already_ready
 
-(** [set_ready ctxt rpc_ctxt skip_list_cells_store cryptobox
-    shards_proofs_precomputation proto_parameters ~level] updates in place the
-    status value to [Ready], and initializes the inner [ready_ctxt] value with
-    the given parameters, except [level] which should represent the current
-    level of the L1 node and is used to determine the initial protocol plugins.
+(** [set_ready ctxt ready_ctxt] updates in place the status value to [Ready]
+    with the given [ready_ctxt].
 
     @raise Status_already_ready when the status is already [Ready _] *)
-val set_ready :
-  t ->
-  Rpc_context.t ->
-  Skip_list_cells_store.t ->
-  Cryptobox.t ->
-  Cryptobox.shards_proofs_precomputation option ->
-  Dal_plugin.proto_parameters ->
-  level:Int32.t ->
-  unit tzresult Lwt.t
+val set_ready : t -> ready_ctxt -> unit tzresult Lwt.t
 
 (** Returns all the registered plugins *)
 val get_all_plugins : t -> (module Dal_plugin.T) list
