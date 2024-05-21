@@ -1767,12 +1767,18 @@ module Simple_contract_calls = struct
         nodes
         ["mini_scenarios"; "parsable_contract"]
     in
+    let expected_errors =
+      if Protocol.number protocol > 19 then
+        [["invalid_constant"; "invalid_expression_kind"]]
+      else [["bad_contract_parameter"; "invalid_constant"]]
+    in
+
     let* _ =
       Memchecks.with_validated_checks
         ~__LOC__
         nodes
         ~expected_statuses:["failed"]
-        ~expected_errors:[["bad_contract_parameter"; "invalid_constant"]]
+        ~expected_errors
       @@ fun () ->
       Operation.inject_contract_call
         ~protocol
