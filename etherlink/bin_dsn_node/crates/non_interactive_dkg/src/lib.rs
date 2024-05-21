@@ -46,7 +46,7 @@ fn initialize(dkg_config: &DkgConfig, rng: &mut RAND_ChaCha20) -> (Vec<BIG>, Pub
     //i.e. >=threshold shares required for reconstruction
     let poly = Polynomial::random(dkg_config.threshold, rng);
     let pubpoly =
-        PublicCoefficients::from_poly_g(&poly, &get_cgdkg_zk_share_g(&"cgdkg".to_string()));
+        PublicCoefficients::from_poly_g(&poly, &ECP::generator());
 
     //a node generates n evaluations using his secret polynomial one for each of the n total nodes
     let mut evaluations: Vec<BIG> = Vec::new();
@@ -108,7 +108,7 @@ fn gen_dealing(
 
     let instance = SharingInstance {
         g1_gen: ECP::generator(),
-        g: get_cgdkg_zk_share_g(&"cgdkg".to_string()),
+        g: ECP::generator(),
         public_keys: pks.clone(),
         public_coefficients: pubpoly.coefficients.clone(),
         randomizer: QFIBox(g_r),
@@ -180,7 +180,7 @@ mod tests {
     use bicycl::{cpp_core, rust_vec_to_cpp, SecretKeyBox};
     use blstrs::{G1Affine, G1Compressed, G1Projective, Scalar};
     use classgroup::nidkg_dealing::{aggregate_dealings, Dealing};
-    use classgroup::nidkg_zk_share::{verify_sharing, SharingInstance, get_cgdkg_zk_share_g};
+    use classgroup::nidkg_zk_share::{get_cgdkg_zk_share_g, verify_sharing, SharingInstance};
     use classgroup::rng::RAND_ChaCha20;
     use classgroup::utils::get_cl;
     use cpp_std::VectorOfUchar;
@@ -191,7 +191,7 @@ mod tests {
     use std::str::FromStr;
     use threshold_encryption::ciphertext::Ciphertext;
     use threshold_encryption::decryption_share::{DecryptionShare, DSH};
-    use threshold_encryption::helpers::Bytes32;
+    use threshold_encryption::helpers::{Bytes32, keccak_256};
     use threshold_encryption::key_shares::SecretKeyShare;
 
     #[test]
@@ -211,7 +211,7 @@ mod tests {
 
         let config = DkgConfig {
             total_nodes: number_of_participants,
-            threshold,
+            threshold:threshold,
         };
 
         let mut dealings = Vec::new();
@@ -225,7 +225,6 @@ mod tests {
             dealings.push(dealing);
             sharing_instances.push(instance);
         }
-
 
         // Verify t dealings
         let mut verified_dealings = Vec::new();
@@ -257,21 +256,19 @@ mod tests {
         // each participant extracts its private key share
         let mut skshare: Vec<BIG> = vec![];
 
-
         let mut pks = vec![];
         let mut committee_pks = vec![];
         for i in 0..threshold {
             //let mut dealings = verified_dealings.clone();
             //dealings.remove(i);
             let (sk, committee_pk, pk_shares, public_poly) =
-                aggregate_dealings(&cl, &dealings, &sks[i], i, config.total_nodes)
-                    .unwrap();
+                aggregate_dealings(&cl, &dealings, &sks[i], i, config.total_nodes).unwrap();
 
             pks.push(pk_shares.clone());
             skshare.push(sk);
             committee_pks.push(committee_pk.clone());
             //let gsk = ECP::generator().mul(&sk);
-            let gsk = get_cgdkg_zk_share_g(&"cgdkg".to_string()).mul(&sk);
+            let gsk = ECP::generator().mul(&sk);
             println!("===========");
             println!("pks={:?}", pk_shares);
             println!("sk={:?}", sk);
@@ -280,7 +277,6 @@ mod tests {
             println!("cpk={:?}", committee_pk);
 
             assert!(pk_shares[i].equals(&gsk));
-
 
             // taken from https://github.com/anoma/ferveo/blob/main/tpke/src/hash_to_curve.rs#L94
             /* For arcane reasons, miracl_core uses an extra leading byte,
@@ -352,23 +348,21 @@ mod tests {
             );
             println!("PK ARK={:?}", pk_ark);
 
-            let generator = get_cgdkg_zk_share_g(&"cgdkg".to_string());
+            let generator = ECP::generator();
 
             // Convert hexadecimal string to decimal string
-            let dsx =
-                match BigUint::parse_bytes(committee_pk.getx().to_string().as_bytes(), 16) {
-                    Some(bigint) => bigint.to_string(),
-                    None => {
-                        panic!("Invalid hexadecimal string");
-                    }
-                };
-            let dsy =
-                match BigUint::parse_bytes(committee_pk.gety().to_string().as_bytes(), 16) {
-                    Some(bigint) => bigint.to_string(),
-                    None => {
-                        panic!("Invalid hexadecimal string");
-                    }
-                };
+            let dsx = match BigUint::parse_bytes(committee_pk.getx().to_string().as_bytes(), 16) {
+                Some(bigint) => bigint.to_string(),
+                None => {
+                    panic!("Invalid hexadecimal string");
+                }
+            };
+            let dsy = match BigUint::parse_bytes(committee_pk.gety().to_string().as_bytes(), 16) {
+                Some(bigint) => bigint.to_string(),
+                None => {
+                    panic!("Invalid hexadecimal string");
+                }
+            };
 
             let gene = ark_bls12_381::G1Affine::new(
                 ark_bls12_381::Fq::from_str(&*dsx).unwrap(), //BigInt::new(x_array)),
@@ -378,9 +372,8 @@ mod tests {
             let mut compressed = [0u8; 48];
             let gene2 = ark_bls12_381::G1Affine::serialize_compressed(&gene, &mut compressed[..]);
             let gene2 = G1Affine::from_compressed(&compressed).unwrap();
-            println!("GENERATOR={:?}", compressed);
-
-
+            println!("GENERATOR={:?}, {}", compressed, gene2);
+            println!("GENERATOR EC={:?}", ECP::generator());
 
             let mut compressed = [0u8; 48];
             let pk = ark_bls12_381::G1Affine::serialize_compressed(&pk_ark, &mut compressed[..]);
@@ -399,11 +392,7 @@ mod tests {
             // deserialization of public key OK!
 
             println!("===========");
-
-
         }
-
-
 
         let mut compressed = [0u8; 49];
 
@@ -486,17 +475,17 @@ mod tests {
         println!(
             "sk={:?}, g^sk={:?}, pk={:?}",
             secret_key,
-            get_cgdkg_zk_share_g(&"cgdkg".to_string()).mul(&secret_key),
+            ECP::generator().mul(&secret_key),
             public_key
         );
         //assert!(public_key.equals(&ECP::generator().mul(&secret_key)));
-        assert!(public_key.equals(&get_cgdkg_zk_share_g(&"cgdkg".to_string()).mul(&secret_key)));
-
+        assert!(public_key.equals(&ECP::generator().mul(&secret_key)));
 
         let mut rng = rand::thread_rng();
         let mut msg = [0u8; 32];
         rng.fill(&mut msg);
-        let enc = Ciphertext::encrypt(&msg, Bytes32::default(), &pk).unwrap();
+        println!("key={:?}", msg);
+        let enc = Ciphertext::encrypt(&msg, keccak_256(&msg), &pk).unwrap();
 
         let uhw = enc.verify_decode().unwrap();
         let dsks: Vec<DSH> = skshare
@@ -507,10 +496,11 @@ mod tests {
                 sk.tobytes(&mut array_u8_32);
                 //println!("res2={:?}, len={}", array_u8_32, array_u8_32.len());
                 let mut res = &mut array_u8_32[16..];
-                res.reverse();
+                //res.reverse();
                 let res: &[u8] = res;
-                println!("res={:?}, len={}", res, res.len());
-                let sk = Scalar::from_bytes_le(<&[u8; 32]>::try_from(res).unwrap()).unwrap();
+
+                let sk = Scalar::from_bytes_be(<&[u8; 32]>::try_from(res).unwrap()).unwrap();
+                println!("sk={:?}", sk);
                 let sk = SecretKeyShare::new(i as u8, sk);
                 DecryptionShare::create(&uhw, &sk)
                     .decode_unchecked()
@@ -518,8 +508,9 @@ mod tests {
             })
             .collect();
 
-        let valid_key_shares: Vec<DSH> = dsks.into_iter().take(threshold as usize).collect();
+        let valid_key_shares: Vec<DSH> = dsks.into_iter().take(threshold +2 as usize).collect();
         let key = DecryptionShare::combine(valid_key_shares.as_slice()).unwrap();
+        println!("KEY G1 = {}", key);
 
         assert_eq!(enc.decrypt_checked(&key).unwrap(), msg);
 

@@ -379,7 +379,7 @@ dependencies = [
 [[package]]
 name = "bicycl"
 version = "0.1.0"
-source = "git+https://github.com/hsaleemsupra/cgdkg_artifact#32b881e34da91af685884f6c04115d4a7a1dc16c"
+source = "git+https://github.com/jtcoolen/cgdkg_artifact?branch=prints#1f59a2af1ee0e5438cd2266efe981f46a4224523"
 dependencies = [
  "cpp_core 0.5.0",
  "cpp_std",
@@ -697,7 +697,7 @@ checksum = "98cc8fbded0c607b7ba9dd60cd98df59af97e84d24e49c8557331cfc26d301ce"
 [[package]]
 name = "classgroup"
 version = "0.1.0"
-source = "git+https://github.com/hsaleemsupra/cgdkg_artifact#32b881e34da91af685884f6c04115d4a7a1dc16c"
+source = "git+https://github.com/jtcoolen/cgdkg_artifact?branch=prints#1f59a2af1ee0e5438cd2266efe981f46a4224523"
 dependencies = [
  "anyhow",
  "arrayvec",
