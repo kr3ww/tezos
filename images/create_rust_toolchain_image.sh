@@ -35,5 +35,12 @@ images_dir="$(cd "$(dirname "$0")" && echo "$(pwd -P)/")"
 src_dir="$(dirname "$images_dir")"
 cd "$src_dir"
 
+# Create the build context
+build_context=$("${images_dir}"/image_context.sh "${images_dir}/rust-toolchain")
+cleanup() {
+  rm -rf "$build_context"
+}
+trap cleanup EXIT INT
+
 set -x
-docker build images/rust-toolchain -t "${image_name}" "$@"
+docker build -t "${image_name}" "$@" "$build_context"

@@ -9,10 +9,12 @@ usage() {
   cat << EOT
 Usage: $0 images/[image]
 
-Compute tag for [image] based on its input committed or staged state.
+Compute tag for [image] based on the commited or staged state of its
+input and, optionally, includes.
 
 Note that the tag of an image does not change if a change to to its
-inputs is not commited or staged in git.
+inputs and includes is not commited or staged in git. Paths in
+'inputs' and 'includes' are relative the root of the project.
 
 Example:
   $0 images/rust-toolchain/
@@ -25,7 +27,7 @@ if [ "${1:-}" = "--help" ]; then
   usage
 fi
 
-# Paths in the 'inputs'  file are relative to the root, so go there first.
+# Paths in the 'inputs' and 'includes' files are relative to the root, so go there first.
 cd "$src_dir"
 
 image_directory="${1:-}"
@@ -43,8 +45,21 @@ while read -r input; do
   fi
 done < "${image_directory}/inputs"
 
+# Same thing for includes.
+if [ -f "${image_directory}/includes" ]; then
+  while read -r include; do
+    if [ ! -e "$include" ]; then
+      echo "${image_directory}/includes: ${include} does not exist" >&2
+      exit 1
+    fi
+  done < "${image_directory}/includes"
+fi
+
 # the tag is the hash of this image's input which is the set of paths
 # defined in images/${image_directory}/inputs. Requires wordsplitting
 # on the inputs.
 # shellcheck disable=SC2046
-git ls-files --stage -- $(cat "${image_directory}/inputs") | git hash-object --stdin
+git ls-files --stage -- \
+  $(cat "${image_directory}/inputs") \
+  $(cat "${image_directory}/includes" || echo "") |
+  git hash-object --stdin

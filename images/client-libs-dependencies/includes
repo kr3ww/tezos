@@ -1,0 +1,4 @@
+images/common/install-nvm.sh
+scripts/install_build_deps.js.sh
+package.json
+package-lock.json

@@ -40,17 +40,20 @@ else
 fi
 image_name="${image_base}:${image_tag}"
 
-# Resolve symlinks in '${images_dir}/client-libs-dependencies' by
-# passing it as a tar:ing to Docker's build context.
+# Create the build context
+build_context=$("${images_dir}"/image_context.sh "${images_dir}/client-libs-dependencies")
+cleanup() {
+  rm -rf "$build_context"
+}
+trap cleanup EXIT INT
+
 set -x
-cd "${images_dir}/client-libs-dependencies" &&
-  tar -cvh . |
-  docker build \
-    --build-arg BUILD_IMAGE=alpine:${alpine_version} \
-    --build-arg SBT_VERSION=1.9.7 \
-    --build-arg KSC_TAG=11b8e7f1b1849aaebcae32836b393d12be78b87f \
-    --build-arg KSC_VERSION=0.11-SNAPSHOT \
-    --build-arg recommended_node_version="${recommended_node_version}" \
-    -t "${image_name}" \
-    "$@" \
-    -
+docker build \
+  --build-arg BUILD_IMAGE=alpine:${alpine_version} \
+  --build-arg SBT_VERSION=1.9.7 \
+  --build-arg KSC_TAG=11b8e7f1b1849aaebcae32836b393d12be78b87f \
+  --build-arg KSC_VERSION=0.11-SNAPSHOT \
+  --build-arg recommended_node_version="${recommended_node_version}" \
+  -t "${image_name}" \
+  "$@" \
+  "$build_context"
