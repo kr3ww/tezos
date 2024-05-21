@@ -19,7 +19,7 @@ use std::ops::Mul;
 
 use blstrs::{Bls12, G1Affine, G2Affine, Gt};
 use pairing_lib::{
-    group::{prime::PrimeCurveAffine, Group},
+    group::{Group},
     MillerLoopResult, MultiMillerLoop,
 };
 use rand::{rngs::OsRng, CryptoRng, RngCore};
@@ -33,6 +33,7 @@ use crate::{
         G2Compressed,
     },
 };
+use crate::helpers::generator_g1;
 
 /// BZTE ciphertext, where V (ElGamal encrypted bytes) replaced with H = hash_to_G2(U,V,AAD).
 /// Used to produce and verify decryption shares.
@@ -75,6 +76,8 @@ impl Ciphertext {
         let r = random_non_zero_scalar(rng);
         let u_nonce = G1Affine::generator().mul(r).to_compressed();
         let y = mpk.mul(r);
+        println!("KEY G1 = {}", y);
+        println!("GENE {}", generator_g1());
         let encrypted_key = elgamal_apply(key, &y.into());
 
         // The signature component (W) in the ciphertext binds encrypted key and transaction together,
@@ -110,6 +113,7 @@ impl Ciphertext {
         y_shared_key: &G1Affine,
     ) -> Result<Bytes32, ThresholdEncryptionError> {
         let key = elgamal_apply(&self.encrypted_key, y_shared_key);
+        println!("key={:?}", key);
         let key_hash = keccak_256(&key);
         if key_hash != self.key_hash {
             return Err(ThresholdEncryptionError::KeyHashMismatch {

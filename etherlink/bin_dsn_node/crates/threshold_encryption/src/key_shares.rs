@@ -12,7 +12,6 @@ use std::ops::Mul;
 
 use blstrs::{G1Affine, Scalar};
 use ff::Field;
-use pairing_lib::group::prime::PrimeCurveAffine;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
