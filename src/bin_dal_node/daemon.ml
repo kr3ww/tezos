@@ -251,13 +251,11 @@ module Handler = struct
         let*! () = Node_context.set_profile_ctxt ctxt pctxt in
         return_unit
 
-  let try_resolve_plugin_and_set_ready config dal_config ctxt cctxt block_hash
+  let resolve_plugin_and_set_ready config dal_config ctxt cctxt block_hash
       finalized_shell_header =
     let open Lwt_result_syntax in
     match Node_context.get_status ctxt with
-    | Node_context.Ready _ ->
-        (* Plugin already resolved*)
-        return_unit
+    | Node_context.Ready ready_ctxt -> return ready_ctxt
     | Node_context.Starting _ ->
         let block = `Hash (block_hash, 0) in
         let level = finalized_shell_header.Block_header.level in
@@ -315,7 +313,7 @@ module Handler = struct
         in
         let* () = Node_context.set_ready ctxt ready_ctxt in
         let*! () = Event.(emit node_is_ready ()) in
-        return_unit
+        return ready_ctxt
 
   (* This function removes from the store all the slots (and their
      shards) published at level exactly [Node_context.next_level_to_gc
@@ -501,7 +499,10 @@ module Handler = struct
      a block with at least two other blocks on top of it, as guaranteed by
      Tenderbake. Note that this means that shard propagation is delayed by two
      levels with respect to the publication level of the corresponding slot
-     header. *)
+     header.
+
+     The function also calls [resolve_plugin_and_set_ready] to initialize a
+     ready context, if not already done. *)
   let new_finalized_head config dal_config ctxt cctxt crawler =
     let open Lwt_result_syntax in
     let stream = Crawler.finalized_heads_stream crawler in
@@ -509,9 +510,9 @@ module Handler = struct
       let*! next_final_head = Lwt_stream.get stream in
       match next_final_head with
       | None -> Lwt.fail_with "L1 crawler lib shut down"
-      | Some (finalized_hash, finalized_shell_header) -> (
-          let* () =
-            try_resolve_plugin_and_set_ready
+      | Some (finalized_hash, finalized_shell_header) ->
+          let* ready_ctxt =
+            resolve_plugin_and_set_ready
               config
               dal_config
               ctxt
@@ -519,60 +520,51 @@ module Handler = struct
               finalized_hash
               finalized_shell_header
           in
-          match Node_context.get_status ctxt with
-          | Starting _ ->
-              (* The node is supposed to be ready thanks to [wait_for_ready_state]
-                 above. *)
-              assert false
-          | Ready ready_ctxt ->
-              let Node_context.
-                    {
-                      proto_plugins = _;
-                      proto_parameters;
-                      cryptobox;
-                      shards_proofs_precomputation = _;
-                      skip_list_cells_store;
-                      ongoing_amplifications = _;
+          let Node_context.
+                {
+                  proto_plugins = _;
+                  proto_parameters;
+                  cryptobox;
+                  shards_proofs_precomputation = _;
+                  skip_list_cells_store;
+                  ongoing_amplifications = _;
                       slots_under_reconstruction = _;
-                    } =
-                ready_ctxt
-              in
+                } =
+            ready_ctxt
+          in
               (* TODO: https://gitlab.com/tezos/tezos/-/issues/7253
                  Consider using [finalized_shell_header.level] instead of [head_level]. *)
-              let head_level = Int32.add finalized_shell_header.level 2l in
-              let* () =
-                Node_context.may_add_plugin
-                  ctxt
-                  cctxt
-                  ~proto_level:finalized_shell_header.proto_level
-                  ~block_level:finalized_shell_header.level
-              in
-              Gossipsub.Worker.Validate_message_hook.set
-                (gossipsub_app_messages_validation
-                   ctxt
-                   cryptobox
-                   head_level
-                   proto_parameters.attestation_lag) ;
-              let*! () =
-                remove_old_level_slots_and_shards
-                  proto_parameters
-                  ctxt
-                  head_level
-              in
-              let* () =
-                if finalized_shell_header.level = 1l then
-                  (* We do not process the block at level 1, as it will not
-                     contain DAL information, and it has no round. *)
-                  return_unit
-                else
-                  process_block
-                    ctxt
-                    cctxt
-                    proto_parameters
-                    skip_list_cells_store
-                    finalized_shell_header
-              in
-              loop ())
+          let head_level = Int32.add finalized_shell_header.level 2l in
+          let* () =
+            Node_context.may_add_plugin
+              ctxt
+              cctxt
+              ~proto_level:finalized_shell_header.proto_level
+              ~block_level:finalized_shell_header.level
+          in
+          Gossipsub.Worker.Validate_message_hook.set
+            (gossipsub_app_messages_validation
+               ctxt
+               cryptobox
+               head_level
+               proto_parameters.attestation_lag) ;
+          let*! () =
+            remove_old_level_slots_and_shards proto_parameters ctxt head_level
+          in
+          let* () =
+            if finalized_shell_header.level = 1l then
+              (* We do not process the block at level 1, as it will not
+                 contain DAL information, and it has no round. *)
+              return_unit
+            else
+              process_block
+                ctxt
+                cctxt
+                proto_parameters
+                skip_list_cells_store
+                finalized_shell_header
+          in
+          loop ()
     in
     let*! () = Event.(emit layer1_node_tracking_started ()) in
     loop ()
