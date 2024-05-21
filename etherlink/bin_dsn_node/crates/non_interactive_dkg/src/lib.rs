@@ -508,7 +508,7 @@ mod tests {
             })
             .collect();
 
-        let valid_key_shares: Vec<DSH> = dsks.into_iter().take(threshold +2 as usize).collect();
+        let valid_key_shares: Vec<DSH> = dsks.into_iter().take(threshold as usize).collect();
         let key = DecryptionShare::combine(valid_key_shares.as_slice()).unwrap();
         println!("KEY G1 = {}", key);
 
