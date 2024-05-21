@@ -132,6 +132,61 @@ type opcode_log = {
   error : string;
 }
 
+let opcode_rlp_decoder bytes =
+  let open Result_syntax in
+  let* rlp = Rlp.decode bytes in
+  match rlp with
+  | Rlp.List
+      [
+        Value pc;
+        Value op;
+        Value gas;
+        Value gas_cost;
+        Value depth;
+        Value error;
+        List stack;
+        Value memory;
+        List storage;
+      ] ->
+      let pc = Bytes.to_string pc |> Z.of_bits |> Z.to_int64 in
+      let op = Bytes.to_string op in
+      let gas = Bytes.to_string gas |> Z.of_bits |> Z.to_int64 in
+      let gas_cost = Bytes.to_string gas_cost |> Z.of_bits |> Z.to_int64 in
+      let depth = Bytes.to_string depth |> Z.of_bits |> Z.to_int64 in
+      let error = Bytes.to_string error in
+      let stack =
+        List.filter_map
+          (function Rlp.List _ -> None | Rlp.Value v -> Some (Hex.of_bytes v))
+          stack
+      in
+      let mem_size = Bytes.length memory |> Int32.of_int in
+      let* chunks = TzString.chunk_bytes 32 memory in
+      let memory = List.map Hex.of_string chunks in
+      let storage =
+        let parse_storage_index = function
+          | Rlp.List [Value _; Value index; Value value] ->
+              Some (Hex.of_bytes index, Hex.of_bytes value)
+          | _ -> None
+        in
+        List.filter_map parse_storage_index storage
+      in
+      return
+        {
+          pc;
+          op;
+          gas;
+          gas_cost;
+          memory;
+          mem_size = Some mem_size;
+          stack;
+          return_data = Bytes.empty;
+          storage;
+          depth;
+          refund = 0L;
+          error;
+        }
+  | _ -> tzfail (error_of_fmt "Invalid rlp encoding for opcode")
+
 let opcode_encoding =
   let open Data_encoding in
   conv
@@ -237,7 +292,8 @@ let output_encoding =
        (req "returnValue" Ethereum_types.hash_encoding)
        (req "structLogs" (list opcode_encoding)))
 
-let output_binary_decoder ~gas ~failed ~return_value =
+let output_binary_decoder ~gas ~failed ~return_value ~struct_logs =
+  let open Result_syntax in
   let gas =
     Ethereum_types.decode_number gas |> fun (Ethereum_types.Qty z) ->
     Z.to_int64 z
@@ -252,4 +308,5 @@ let output_binary_decoder ~gas ~failed ~return_value =
     let (`Hex hex_value) = Hex.of_bytes return_value in
     Ethereum_types.hash_of_string hex_value
   in
-  {gas; failed; return_value; struct_logs = []}
+  let* struct_logs = List.map_e opcode_rlp_decoder struct_logs in
+  return {gas; failed; return_value; struct_logs}
