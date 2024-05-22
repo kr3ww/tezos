@@ -308,6 +308,17 @@ let make ~version ~reveal_builtins ~write_debug state =
         in
         return result)
   in
+  let secp256k1_recover_signature =
+    fn
+      (i32 @-> i32 @-> i32 @-> returning1 i32)
+      (fun signature_addr msg_addr dst ->
+        with_mem @@ fun memory ->
+        Host_funcs.Aux.secp256k1_recover_signature
+          ~memory
+          ~signature_src:signature_addr
+          ~msg_src:msg_addr
+          ~dst)
+  in
 
   let base =
     [
@@ -337,7 +348,10 @@ let make ~version ~reveal_builtins ~write_debug state =
   let v2 = v1 @ [("store_exists", store_exists)] in
   let v3 = v2 @ [("reveal", reveal_raw)] in
   let v4 = v3 in
-  let v5 = v4 in
+  let v5 =
+    v4
+    @ [("__internal_secp256k1_recover_signature", secp256k1_recover_signature)]
+  in
   let extra =
     match version with
     | Wasm_pvm_state.V0 -> []

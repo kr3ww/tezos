@@ -282,6 +282,13 @@ module Aux = struct
       src:int32 ->
       num_bytes:int32 ->
       unit Lwt.t
+
+    val secp256k1_recover_signature :
+      memory:memory ->
+      signature_src:int32 ->
+      msg_src:int32 ->
+      dst:int32 ->
+      int32 Lwt.t
   end
 
   module Make (M : Memory_access) : S with type memory = M.t = struct
@@ -676,6 +683,26 @@ module Aux = struct
       match implem with
       | Builtins.Noop -> write_debug_impl
       | Printer f -> alternate_write_debug_impl ~f
+
+    let secp256k1_recover_signature ~memory ~signature_src ~msg_src ~dst =
+      let open Lwt_result_syntax in
+      let*! res =
+        (* Signature is 65 bytes, 64 bytes + 1 byte for recovery id. *)
+        let* signature = M.load_bytes memory signature_src 65 in
+        (* Message is the 32 bytes hash. *)
+        let* msg = M.load_bytes memory msg_src 32 in
+        match
+          Tezos_crypto.Signature.Secp256k1.recover
+            (Bytes.of_string signature)
+            (Bytes.of_string msg)
+        with
+        | Ok address ->
+            let* () = M.store_bytes memory dst (Bytes.to_string address) in
+            return 0l
+        | Error _ -> return 1l
+      in
+
+      extract_error_code res
   end
 
   include Make (Memory_access_interpreter)
@@ -1379,6 +1406,31 @@ let store_write =
             store_write_ticks key_length num_bytes code )
       | _ -> raise Bad_input)
 
+let secp256k1_recover_signature_name = "secp256k1_recover"
+
+let secp256k1_recover_signature_type =
+  let input_types =
+    Types.[NumType I32Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+(* TODO: correct value for ticks *)
+let secp256k1_recover_signature_ticks = Z.one
+
+let secp256k1_recover_signature =
+  Host_funcs.Host_func
+    (fun _input_buffer _output_buffer durable memories inputs ->
+      match inputs with
+      | Values.[Num (I32 signature_src); Num (I32 msg_src); Num (I32 dst)] ->
+          let open Lwt.Syntax in
+          let* memory = retrieve_memory memories in
+          let+ r =
+            Aux.secp256k1_recover_signature ~memory ~signature_src ~msg_src ~dst
+          in
+          (durable, [value r], secp256k1_recover_signature_ticks)
+      | _ -> raise Bad_input)
+
 let lookup_opt ~version name =
   let v1_and_above ty name =
     match version with
@@ -1394,6 +1446,11 @@ let lookup_opt ~version name =
     match version with
     | Wasm_pvm_state.V0 | V1 | V2 -> None
     | V3 | V4 | V5 -> Some (ExternFunc (HostFunc (ty, name)))
+  in
+  let v5_and_above ty name =
+    match version with
+    | Wasm_pvm_state.V0 | V1 | V2 | V3 | V4 -> None
+    | V5 -> Some (ExternFunc (HostFunc (ty, name)))
   in
   match name with
   | "read_input" ->
@@ -1432,6 +1489,10 @@ let lookup_opt ~version name =
   | "store_create" -> v1_and_above store_create_type store_create_name
   | "store_exists" -> v2_and_above store_exists_type store_exists_name
   | "reveal" -> v3_and_above reveal_raw_type reveal_raw_name
+  | "__internal_secp256k1_recover" ->
+      v5_and_above
+        secp256k1_recover_signature_type
+        secp256k1_recover_signature_name
   | _ -> None
 
 let lookup ~version name =
@@ -1515,7 +1576,13 @@ let registry_V4_noop = registry_V4 ~write_debug:Noop
 let base_V5 = base_V4
 
 let registry_V5 ~write_debug =
-  Host_funcs.(base_V5 |> with_write_debug ~write_debug |> construct)
+  Host_funcs.(
+    base_V5
+    |> with_host_function
+         ~global_name:secp256k1_recover_signature_name
+         ~implem:secp256k1_recover_signature
+    |> with_write_debug ~write_debug
+    |> construct)
 
 let registry_V5_noop = registry_V5 ~write_debug:Noop
 
@@ -1576,4 +1643,8 @@ module Internal_for_tests = struct
   let store_get_hash = Func.HostFunc (store_get_hash_type, store_get_hash_name)
 
   let write_debug = Func.HostFunc (write_debug_type, write_debug_name)
+
+  let secp256k1_recover_signature =
+    Func.HostFunc
+      (secp256k1_recover_signature_type, secp256k1_recover_signature_name)
 end
