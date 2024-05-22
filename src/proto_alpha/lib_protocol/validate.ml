@@ -2117,6 +2117,11 @@ module Manager = struct
       }
         -> signed_content
 
+  let signature_check_cost (Signed_content {pk; operation}) =
+    Operation_costs.check_signature_cost
+      (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key pk)
+      operation
+
   type guest_subbatch = {
     host_op : Kind.host Kind.manager contents;
     guest_ops : batch_elt list;
@@ -2126,6 +2131,7 @@ module Manager = struct
   type decomposed_batch = {
     fee_payer_own_operations : batch_elt list;
     guest_subbatches : guest_subbatch list;
+    whole_batch_signed_content : signed_content;
   }
 
   type manager_contents_list =
@@ -2174,8 +2180,7 @@ module Manager = struct
   let decompose_batch ctxt (operation : _ Kind.manager operation) rev_elts =
     let open Lwt_result_syntax in
     let rec aux current_prefix guest_subbatches = function
-      | [] ->
-          return {fee_payer_own_operations = current_prefix; guest_subbatches}
+      | [] -> return (current_prefix, guest_subbatches)
       | Elt (Manager_operation {operation = Host _; _} as host_op) :: rev_elts
         ->
           let* guest_subbatch =
@@ -2231,15 +2236,19 @@ module Manager = struct
     let contents_list = operation.protocol_data.contents in
     let*? () = check_for_hosted_ops vi contents_list in
     let*? {rev_elts; _} = check_consistency contents_list in
-    let* (_ : decomposed_batch) = decompose_batch vi.ctxt operation rev_elts in
-    let source, first_counter =
+    let* fee_payer_own_operations, guest_subbatches =
+      decompose_batch vi.ctxt operation rev_elts
+    in
+    let fee_payer, first_counter =
       match contents_list with
       | Single (Manager_operation {source; counter; _})
       | Cons (Manager_operation {source; counter; _}, _) ->
           (source, counter)
     in
-    let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
-    let* () = Contract.check_counter_increment vi.ctxt source first_counter in
+    let* balance = Contract.check_allocated_and_get_balance vi.ctxt fee_payer in
+    let* () =
+      Contract.check_counter_increment vi.ctxt fee_payer first_counter
+    in
     let revealed_key =
       match contents_list with
       | Single (Manager_operation {operation = Reveal pk; _})
@@ -2260,7 +2269,14 @@ module Manager = struct
          {!Contract.get_manager_key} will return an error. *)
       match revealed_key with
       | Some pk -> return pk
-      | None -> Contract.get_manager_key vi.ctxt source
+      | None -> Contract.get_manager_key vi.ctxt fee_payer
+    in
+    let decomposed_batch =
+      {
+        fee_payer_own_operations;
+        guest_subbatches;
+        whole_batch_signed_content = Signed_content {pk; operation};
+      }
     in
     let initial_batch_state =
       {
@@ -2272,7 +2288,7 @@ module Manager = struct
         total_gas_used = Gas.Arith.zero;
       }
     in
-    return (initial_batch_state, pk)
+    return (decomposed_batch, initial_batch_state)
 
   let check_gas_limit info ~gas_limit =
     Gas.check_gas_limit
@@ -2334,20 +2350,9 @@ module Manager = struct
            trace to this effect. *)
         record_trace Gas.Gas_limit_too_high
 
-  let check_kind_specific_content (type kind)
-      (contents : kind Kind.manager contents) remaining_gas vi =
+  let check_kind_specific_content (type kind) ~source
+      (operation : kind manager_operation) remaining_gas vi =
     let open Result_syntax in
-    let (Manager_operation
-          {
-            source;
-            fee = _;
-            counter = _;
-            operation;
-            gas_limit = _;
-            storage_limit = _;
-          }) =
-      contents
-    in
     match operation with
     | Reveal pk -> Contract.check_public_key pk source
     | Transaction {parameters; _} ->
@@ -2389,14 +2394,11 @@ module Manager = struct
         assert_zk_rollup_feature_enabled vi
     | Host _ -> assert_sponsored_operations_feature_enabled vi
 
-  let check_contents (type kind) vi batch_state
-      (contents : kind Kind.manager contents) ~consume_gas_for_sig_check
-      remaining_block_gas =
+  let check_individual_op (vi, remaining_block_gas) ~sig_check_cost batch_state
+      (Elt
+        (Manager_operation
+          {source; fee; counter = _; operation; gas_limit; storage_limit})) =
     let open Lwt_result_syntax in
-    let (Manager_operation
-          {source; fee; counter = _; operation = _; gas_limit; storage_limit}) =
-      contents
-    in
     let*? () = check_gas_limit vi ~gas_limit in
     let total_gas_used =
       Gas.Arith.(add batch_state.total_gas_used (fp gas_limit))
@@ -2414,7 +2416,7 @@ module Manager = struct
        the batch. *)
     let fixed_gas_cost =
       let manager_op_cost = Michelson_v1_gas.Cost_of.manager_operation in
-      match consume_gas_for_sig_check with
+      match sig_check_cost with
       | None -> manager_op_cost
       | Some gas_for_sig_check -> Gas.(manager_op_cost +@ gas_for_sig_check)
     in
@@ -2433,7 +2435,7 @@ module Manager = struct
         batch_state.is_allocated
         (Contract_storage.Empty_implicit_contract source)
     in
-    let*? () = check_kind_specific_content contents remaining_gas vi in
+    let*? () = check_kind_specific_content ~source operation remaining_gas vi in
     (* Gas should no longer be consumed below this point, because it
        would not take into account any gas consumed by
        {!check_kind_specific_content}. If you really need to consume gas here, then you
@@ -2447,77 +2449,69 @@ module Manager = struct
     in
     return {total_gas_used; balance; is_allocated}
 
-  (** This would be [fold_left_es (check_contents vi) batch_state
-     contents_list] if [contents_list] were an ordinary [list].  The
-     [consume_gas_for_sig_check] arg indicates whether or not gas for
-     checking the signature of the batch should be consumed; it is
-     [None] if the cost has already been consumed and [Some cost] if
-     the cost to be consumed is [cost] and remains to be
-     consumed. This cost is consumed in the first operation of the
-     batch. *)
-  let rec check_contents_list :
-      type kind.
-      info ->
-      batch_state ->
-      kind Kind.manager contents_list ->
-      consume_gas_for_sig_check:Gas.cost option ->
-      Gas.Arith.fp ->
-      Gas.Arith.fp tzresult Lwt.t =
-   fun vi batch_state contents_list ~consume_gas_for_sig_check remaining_gas ->
+  let check_subbatch static_data (batch_state, sig_check_cost) ops =
     let open Lwt_result_syntax in
-    match contents_list with
-    | Single contents ->
+    List.fold_left_es
+      (fun (batch_state, sig_check_cost) elt ->
         let* batch_state =
-          check_contents
-            vi
-            batch_state
-            contents
-            ~consume_gas_for_sig_check
-            remaining_gas
+          check_individual_op static_data batch_state ~sig_check_cost elt
         in
-        return batch_state.total_gas_used
-    | Cons (contents, tail) ->
-        let* batch_state =
-          check_contents
-            vi
-            batch_state
-            contents
-            ~consume_gas_for_sig_check
-            remaining_gas
-        in
-        check_contents_list
-          vi
-          batch_state
-          tail
-          ~consume_gas_for_sig_check:None
-          remaining_gas
+        return (batch_state, None))
+      (batch_state, sig_check_cost)
+      ops
+
+  let check_individual_ops static_data batch_state
+      {fee_payer_own_operations; guest_subbatches; whole_batch_signed_content} =
+    let open Lwt_result_syntax in
+    let* batch_state, unconsumed_sig_cost =
+      check_subbatch
+        static_data
+        (batch_state, Some (signature_check_cost whole_batch_signed_content))
+        fee_payer_own_operations
+    in
+    let check_guest_subbatch (batch_state, unconsumed_sig_cost)
+        {host_op; guest_ops; signed_content} =
+      let guest_sig_check_cost = signature_check_cost signed_content in
+      let total_sig_check_cost =
+        match unconsumed_sig_cost with
+        | None -> Some guest_sig_check_cost
+        | Some unconsumed_sig_cost ->
+            Some Gas.(unconsumed_sig_cost +@ guest_sig_check_cost)
+      in
+      check_subbatch
+        static_data
+        (batch_state, total_sig_check_cost)
+        (Elt host_op :: guest_ops)
+    in
+    let* batch_state, (_unconsumed_sig_cost : Gas.cost option) =
+      List.fold_left_es
+        check_guest_subbatch
+        (batch_state, unconsumed_sig_cost)
+        guest_subbatches
+    in
+    return batch_state
 
   let check_manager_operation vi ~check_signature
       (operation : _ Kind.manager operation) remaining_block_gas =
     let open Lwt_result_syntax in
-    let contents_list = operation.protocol_data.contents in
-    let* batch_state, source_pk =
+    let* decomposed_batch, initial_batch_state =
       check_sanity_and_find_public_key vi operation
     in
-    let signature_checking_gas_cost =
-      Operation_costs.check_signature_cost
-        (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key source_pk)
-        operation
-    in
-    let* gas_used =
-      check_contents_list
-        vi
-        batch_state
-        contents_list
-        ~consume_gas_for_sig_check:(Some signature_checking_gas_cost)
-        remaining_block_gas
+    let* {total_gas_used; _} =
+      check_individual_ops
+        (vi, remaining_block_gas)
+        initial_batch_state
+        decomposed_batch
     in
     let*? () =
       if check_signature then
-        Operation.check_signature source_pk vi.chain_id operation
+        let {whole_batch_signed_content = Signed_content {pk; operation}; _} =
+          decomposed_batch
+        in
+        Operation.check_signature pk vi.chain_id operation
       else ok_unit
     in
-    return gas_used
+    return total_gas_used
 
   let check_manager_operation_conflict (type kind) vs oph
       (operation : kind Kind.manager operation) =
