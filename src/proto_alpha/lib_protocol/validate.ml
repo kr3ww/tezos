@@ -2122,6 +2122,9 @@ module Manager = struct
       (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key pk)
       operation
 
+  let check_signature chain_id (Signed_content {pk; operation}) =
+    Operation.check_signature pk chain_id operation
+
   type guest_subbatch = {
     host_op : Kind.host Kind.manager contents;
     guest_ops : batch_elt list;
@@ -2491,7 +2494,7 @@ module Manager = struct
     in
     return batch_state
 
-  let check_manager_operation vi ~check_signature
+  let check_manager_operation vi ~check_signature:should_check_signature
       (operation : _ Kind.manager operation) remaining_block_gas =
     let open Lwt_result_syntax in
     let* decomposed_batch, initial_batch_state =
@@ -2504,11 +2507,13 @@ module Manager = struct
         decomposed_batch
     in
     let*? () =
-      if check_signature then
-        let {whole_batch_signed_content = Signed_content {pk; operation}; _} =
-          decomposed_batch
-        in
-        Operation.check_signature pk vi.chain_id operation
+      if should_check_signature then
+        let open Result_syntax in
+        let check_sig = check_signature vi.chain_id in
+        let* () = check_sig decomposed_batch.whole_batch_signed_content in
+        List.iter_e
+          (fun {signed_content; _} -> check_sig signed_content)
+          decomposed_batch.guest_subbatches
       else ok_unit
     in
     return total_gas_used
