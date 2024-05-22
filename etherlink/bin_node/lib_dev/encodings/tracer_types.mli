@@ -43,9 +43,17 @@ val input_encoding : (Ethereum_types.hash * config) Data_encoding.t
 
 val input_rlp_encoder : Ethereum_types.hash -> config -> string
 
+module Opcode : sig
+  type t = Char.t
+
+  val opcode_to_string : t -> string
+
+  val encoding : t Data_encoding.t
+end
+
 type opcode_log = {
   pc : int64;
-  op : string;
+  op : Opcode.t;
   gas : int64;
   gas_cost : int64;
   memory : Hex.t list;
