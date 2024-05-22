@@ -1817,6 +1817,10 @@ module Manager = struct
             empty account cleanup mechanism to avoid the need for this
             field. *)
     total_gas_used : Gas.Arith.fp;
+    fee_payer : public_key_hash;
+        (** The user contract that pays the fees for the whole
+            batch. Not really part of the state in so far as it never
+            changes, but added here for convenience. *)
   }
 
   type batch_elt = Elt : 'kind Kind.manager contents -> batch_elt
@@ -2289,6 +2293,7 @@ module Manager = struct
            above. *)
         is_allocated = true;
         total_gas_used = Gas.Arith.zero;
+        fee_payer;
       }
     in
     return (decomposed_batch, initial_batch_state)
@@ -2436,7 +2441,7 @@ module Manager = struct
          the batch. *)
       error_unless
         batch_state.is_allocated
-        (Contract_storage.Empty_implicit_contract source)
+        (Contract_storage.Empty_implicit_contract batch_state.fee_payer)
     in
     let*? () = check_kind_specific_content ~source operation remaining_gas vi in
     (* Gas should no longer be consumed below this point, because it
@@ -2448,9 +2453,10 @@ module Manager = struct
         vi.ctxt
         ~balance:batch_state.balance
         ~amount:fee
-        source
+        batch_state.fee_payer
     in
-    return {total_gas_used; balance; is_allocated}
+    return
+      {total_gas_used; balance; is_allocated; fee_payer = batch_state.fee_payer}
 
   let check_subbatch static_data (batch_state, sig_check_cost) ops =
     let open Lwt_result_syntax in
