@@ -3514,6 +3514,64 @@ let test_trace_transaction_on_invalid_transaction =
           ~error_msg:"traceTransaction failed with the wrong error")) ;
   unit
 
+let test_trace_transaction_call =
+  register_both
+    ~tags:["evm"; "rpc"; "trace"; "call"]
+    ~title:"Sequencer can run debug_traceTransaction and return a valid log"
+  @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
+  (* Transfer funds to a random address. *)
+  let endpoint = Evm_node.endpoint sequencer in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+
+  (* deploy contract *)
+  let* () =
+    Eth_cli.add_abi
+      ~label:Solidity_contracts.simple_storage.label
+      ~abi:Solidity_contracts.simple_storage.abi
+      ()
+  in
+  let* contract_address, _tx_deployment =
+    send_transaction
+      (fun () ->
+        Eth_cli.deploy
+          ~source_private_key:sender.Eth_account.private_key
+          ~endpoint
+          ~abi:Solidity_contracts.simple_storage.label
+          ~bin:Solidity_contracts.simple_storage.bin)
+      sequencer
+  in
+  (* Block few levels to ensure we are replaying on an old block. *)
+  let* () =
+    repeat 2 (fun () ->
+        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+  in
+  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* transaction_hash =
+    send_transaction
+      (Eth_cli.contract_send
+         ~source_private_key:sender.private_key
+         ~endpoint
+         ~abi_label:Solidity_contracts.simple_storage.label
+         ~address:contract_address
+         ~method_call:"set(10)")
+      sequencer
+  in
+  let* () =
+    repeat 2 (fun () ->
+        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+  in
+  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash
+      ~tracer_config:
+        [("enableMemory", `Bool true); ("enableReturnData", `Bool true)]
+      sequencer
+  in
+  match trace_result with
+  | Ok _ -> unit
+  | Error _ -> Test.fail "Trace transaction shouldn't have failed"
+
 let protocols = Protocol.all
 
 let () =
@@ -3564,4 +3622,5 @@ let () =
   test_replay_rpc protocols ;
   test_txpool_content_empty_with_legacy_encoding protocols ;
   test_trace_transaction protocols ;
-  test_trace_transaction_on_invalid_transaction protocols
+  test_trace_transaction_on_invalid_transaction protocols ;
+  test_trace_transaction_call protocols
