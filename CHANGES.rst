@@ -43,6 +43,11 @@ Node
 - Reduced the maximum allowed timestamp drift to 1 seconds. It is recommended to
   use NTP to sync the clock of the node. (MR :gl:`!13198`)
 
+- Importing a snapshot uses the configuration if it exists. It's
+  useful when an archive snapshot contains some
+  ``unsafe_pvm_patches``. The same ``unsafe_pvm_patches`` must be set
+  in the export and import or the import will fail. (MR :gl:`!13397`)
+
 Client
 ------
 
