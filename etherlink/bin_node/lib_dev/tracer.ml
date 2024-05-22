@@ -5,17 +5,25 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let read_value state path =
+let read_value ?default state path =
   let open Lwt_result_syntax in
   let*! value = Evm_state.inspect state path in
   match value with
-  | None -> tzfail Tracer_types.Trace_not_found
   | Some value -> return value
+  | None -> (
+      match default with
+      | Some d -> return d
+      | None ->
+          Format.printf "Fail reading %s\n%!" path ;
+          tzfail Tracer_types.Trace_not_found)
 
 let read_logs_length state =
   let open Lwt_result_syntax in
   let* value =
-    read_value state Durable_storage_path.Trace_transaction.logs_length
+    read_value
+      ~default:(Bytes.of_string "\000")
+      state
+      Durable_storage_path.Trace_transaction.logs_length
   in
   return (Bytes.to_string value |> Z.of_bits |> Z.to_int)
 
@@ -36,13 +44,19 @@ let read_logs state =
 let read_output state =
   let open Lwt_result_syntax in
   let* gas =
-    read_value state Durable_storage_path.Trace_transaction.output_gas
+    read_value
+      ~default:(Bytes.of_string "\000")
+      state
+      Durable_storage_path.Trace_transaction.output_gas
   in
   let* failed =
     read_value state Durable_storage_path.Trace_transaction.output_failed
   in
   let* return_value =
-    read_value state Durable_storage_path.Trace_transaction.output_return_value
+    read_value
+      ~default:Bytes.empty
+      state
+      Durable_storage_path.Trace_transaction.output_return_value
   in
   let* struct_logs = read_logs state in
   Lwt.return
