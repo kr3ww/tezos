@@ -26,13 +26,9 @@ let cost_DECODING_MICHELINE_bytes size =
 (* model encoding/ENCODING_MICHELINE *)
 (* fun size1 ->
      fun size2 ->
-       fun size3 -> max 10 (((100. * size1) + (25. * size2)) + (10. * size3)) *)
-let cost_ENCODING_MICHELINE size1 size2 size3 =
-  S.max
-    (S.safe_int 10)
-    ((size1 * S.safe_int 100)
-    + (size2 * S.safe_int 25)
-    + (size3 * S.safe_int 10))
+       fun size3 -> max 10 (((100. * size1) + (0. * size2)) + (10. * size3)) *)
+let cost_ENCODING_MICHELINE size1 _size2 size3 =
+  S.max (S.safe_int 10) ((size1 * S.safe_int 100) + (size3 * S.safe_int 10))
 
 (* model encoding/ENCODING_MICHELINE_bytes *)
 (* fun size -> max 10 (33. * size) *)

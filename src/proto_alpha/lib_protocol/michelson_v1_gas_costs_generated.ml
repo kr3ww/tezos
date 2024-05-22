@@ -228,32 +228,32 @@ let cost_ENCODING_Chest size =
 let cost_ENCODING_Chest_key = S.safe_int 7840
 
 (* model encoding/ENCODING_PUBLIC_KEY_HASH_bls *)
-(* max 10 80. *)
-let cost_ENCODING_PUBLIC_KEY_HASH_bls = S.safe_int 80
+(* max 10 103.05625 *)
+let cost_ENCODING_PUBLIC_KEY_HASH_bls = S.safe_int 105
 
 (* model encoding/ENCODING_PUBLIC_KEY_HASH_ed25519 *)
-(* max 10 70. *)
-let cost_ENCODING_PUBLIC_KEY_HASH_ed25519 = S.safe_int 70
+(* max 10 92.094166667 *)
+let cost_ENCODING_PUBLIC_KEY_HASH_ed25519 = S.safe_int 95
 
 (* model encoding/ENCODING_PUBLIC_KEY_HASH_p256 *)
-(* max 10 70. *)
-let cost_ENCODING_PUBLIC_KEY_HASH_p256 = S.safe_int 70
+(* max 10 97.0375 *)
+let cost_ENCODING_PUBLIC_KEY_HASH_p256 = S.safe_int 100
 
 (* model encoding/ENCODING_PUBLIC_KEY_HASH_secp256k1 *)
-(* max 10 70. *)
-let cost_ENCODING_PUBLIC_KEY_HASH_secp256k1 = S.safe_int 70
+(* max 10 94.852083333 *)
+let cost_ENCODING_PUBLIC_KEY_HASH_secp256k1 = S.safe_int 95
 
 (* model encoding/ENCODING_PUBLIC_KEY_bls *)
-(* max 10 90. *)
-let cost_ENCODING_PUBLIC_KEY_bls = S.safe_int 90
+(* max 10 108.20125 *)
+let cost_ENCODING_PUBLIC_KEY_bls = S.safe_int 110
 
 (* model encoding/ENCODING_PUBLIC_KEY_ed25519 *)
-(* max 10 80. *)
-let cost_ENCODING_PUBLIC_KEY_ed25519 = S.safe_int 80
+(* max 10 100.2 *)
+let cost_ENCODING_PUBLIC_KEY_ed25519 = S.safe_int 100
 
 (* model encoding/ENCODING_PUBLIC_KEY_p256 *)
-(* max 10 90. *)
-let cost_ENCODING_PUBLIC_KEY_p256 = S.safe_int 90
+(* max 10 117.39916666 *)
+let cost_ENCODING_PUBLIC_KEY_p256 = S.safe_int 120
 
 (* model encoding/ENCODING_PUBLIC_KEY_secp256k1 *)
 (* max 10 455. *)
@@ -405,11 +405,12 @@ let cost_N_IAdd_nat_synthesized size1 size2 =
   S.max (w2 + S.safe_int 35) (w2 + (w1 lsr 6) + S.safe_int 20)
 
 (* model interpreter/N_IAdd_seconds_to_timestamp *)
-(* fun size1 -> fun size2 -> max 10 (35. + (0.5 * (max size1 size2))) *)
+(* fun size1 ->
+     fun size2 -> max 10 (40.3990266332 + (0.5 * (max size1 size2))) *)
 let cost_N_IAdd_seconds_to_timestamp size1 size2 =
   let size1 = S.safe_int size1 in
   let size2 = S.safe_int size2 in
-  (S.max size1 size2 lsr 1) + S.safe_int 35
+  (S.max size1 size2 lsr 1) + S.safe_int 40
 
 (* model interpreter/N_IAdd_seconds_to_timestamp_alloc *)
 (* fun size1 ->
@@ -424,7 +425,7 @@ let cost_N_IAdd_seconds_to_timestamp_alloc size1 size2 =
 (* model interpreter/N_IAdd_seconds_to_timestamp_synthesized *)
 (* fun size1 ->
      fun size2 ->
-       let time = 35. + (0.5 * (max size1 size2)) in
+       let time = 40.3990266332 + (0.5 * (max size1 size2)) in
        let alloc = 16.6371367954 + (0.500211859928 * (max size1 size2)) in
        max 10 (max time alloc) *)
 let cost_N_IAdd_seconds_to_timestamp_synthesized size1 size2 =
@@ -432,7 +433,7 @@ let cost_N_IAdd_seconds_to_timestamp_synthesized size1 size2 =
   let size2 = S.safe_int size2 in
   let w1 = S.max size1 size2 in
   let w2 = w1 lsr 1 in
-  S.max (w2 + S.safe_int 35) (w2 + (w1 lsr 6) + S.safe_int 20)
+  S.max (w2 + S.safe_int 40) (w2 + (w1 lsr 6) + S.safe_int 20)
 
 (* model interpreter/N_IAdd_tez *)
 (* max 10 20. *)
@@ -501,7 +502,7 @@ let cost_N_IAmount_alloc = S.safe_int 15
 let cost_N_IAmount_synthesized = S.safe_int 15
 
 (* model interpreter/N_IAnd *)
-(* max 10 10. *)
+(* max 10 5.6169433 *)
 let cost_N_IAnd = S.safe_int 10
 
 (* model interpreter/N_IAnd_alloc *)
@@ -591,7 +592,7 @@ let cost_N_IAnd_nat_synthesized size1 size2 =
   S.max (w2 + S.safe_int 35) (w2 + (w1 lsr 6) + S.safe_int 20)
 
 (* model interpreter/N_IAnd_synthesized *)
-(* let time = 10. in let alloc = 0. in max 10 (max time alloc) *)
+(* let time = 5.6169433 in let alloc = 0. in max 10 (max time alloc) *)
 let cost_N_IAnd_synthesized = S.safe_int 10
 
 (* model interpreter/N_IApply_alloc *)
@@ -629,12 +630,12 @@ let cost_N_IBalance_synthesized = S.safe_int 15
 (* model interpreter/N_IBig_map_get *)
 (* fun size1 ->
      fun size2 ->
-       max 10 (822.930542675 + (1.361047057 * (size1 * (log2 (1 + size2))))) *)
+       max 10 (929.5805594 + (1.361047057 * (size1 * (log2 (1 + size2))))) *)
 let cost_N_IBig_map_get size1 size2 =
   let size1 = S.safe_int size1 in
   let size2 = S.safe_int size2 in
   let w3 = log2 (size2 + S.safe_int 1) * size1 in
-  w3 + (w3 lsr 2) + (w3 lsr 3) + S.safe_int 825
+  w3 + (w3 lsr 2) + (w3 lsr 3) + S.safe_int 930
 
 (* model interpreter/N_IBig_map_get_alloc *)
 (* fun size1 -> fun size2 -> max 10 0. *)
@@ -677,14 +678,13 @@ let cost_N_IBig_map_get_and_update_synthesized size1 size2 =
 (* model interpreter/N_IBig_map_get_synthesized *)
 (* fun size1 ->
      fun size2 ->
-       let time =
-         822.930542675 + (1.361047057 * (size1 * (log2 (1 + size2)))) in
+       let time = 929.5805594 + (1.361047057 * (size1 * (log2 (1 + size2)))) in
        let alloc = 0. in max 10 (max time alloc) *)
 let cost_N_IBig_map_get_synthesized size1 size2 =
   let size1 = S.safe_int size1 in
   let size2 = S.safe_int size2 in
   let w3 = log2 (size2 + S.safe_int 1) * size1 in
-  w3 + (w3 lsr 2) + (w3 lsr 3) + S.safe_int 825
+  w3 + (w3 lsr 2) + (w3 lsr 3) + S.safe_int 930
 
 (* model interpreter/N_IBig_map_mem *)
 (* fun size1 ->
@@ -1122,7 +1122,7 @@ let cost_N_ICons_list_alloc = S.safe_int 25
 let cost_N_ICons_list_synthesized = S.safe_int 25
 
 (* model interpreter/N_ICons_none *)
-(* max 10 10. *)
+(* max 10 5.180086535 *)
 let cost_N_ICons_none = S.safe_int 10
 
 (* model interpreter/N_ICons_none_alloc *)
@@ -1130,11 +1130,11 @@ let cost_N_ICons_none = S.safe_int 10
 let cost_N_ICons_none_alloc = S.safe_int 15
 
 (* model interpreter/N_ICons_none_synthesized *)
-(* let time = 10. in let alloc = 12. in max 10 (max time alloc) *)
+(* let time = 5.180086535 in let alloc = 12. in max 10 (max time alloc) *)
 let cost_N_ICons_none_synthesized = S.safe_int 15
 
 (* model interpreter/N_ICons_pair *)
-(* max 10 10. *)
+(* max 10 5.905797515 *)
 let cost_N_ICons_pair = S.safe_int 10
 
 (* model interpreter/N_ICons_pair_alloc *)
@@ -1142,7 +1142,7 @@ let cost_N_ICons_pair = S.safe_int 10
 let cost_N_ICons_pair_alloc = S.safe_int 15
 
 (* model interpreter/N_ICons_pair_synthesized *)
-(* let time = 10. in let alloc = 12. in max 10 (max time alloc) *)
+(* let time = 5.905797515 in let alloc = 12. in max 10 (max time alloc) *)
 let cost_N_ICons_pair_synthesized = S.safe_int 15
 
 (* model interpreter/N_ICons_some *)
@@ -1344,7 +1344,7 @@ let cost_N_IDupN_alloc _size = S.safe_int 15
 (* fun size ->
      let time =
        let size = sub size 1 in
-       (((1.25 * (min 300 size)) + (4.8094437716 * (sub (min 400 size) 300)))
+       (((1.25 * (min 300 size)) + (0.551687113 * (sub (min 400 size) 300)))
           + (2.13759591646 * (sub size 400)))
          + 20. in
      let alloc =
@@ -1360,9 +1360,8 @@ let cost_N_IDupN_synthesized size =
   let w4 = S.min (S.safe_int 300) w3 in
   let w2 = S.sub (S.min (S.safe_int 400) w3) (S.safe_int 300) in
   (w1 * S.safe_int 2)
-  + (w2 * S.safe_int 4)
-  + w4 + (w1 lsr 3) + (w1 lsr 4) + (w2 lsr 1) + (w2 lsr 2) + (w2 lsr 3)
-  + (w4 lsr 2) + S.safe_int 20
+  + w4 + (w1 lsr 3) + (w1 lsr 4) + (w2 lsr 1) + (w2 lsr 4) + (w4 lsr 2)
+  + S.safe_int 20
 
 (* model interpreter/N_IDup_alloc *)
 (* max 10 12. *)
@@ -1378,14 +1377,14 @@ let cost_N_IDup_synthesized = S.safe_int 15
        let q = sub size1 size2 in
        max 10
          (((((0.0010986328125 * q) * size2) + (1.25 * size1)) + (12. * q)) +
-            150.) *)
+            121.726189399) *)
 let cost_N_IEdiv_int size1 size2 =
   let size1 = S.safe_int size1 in
   let size2 = S.safe_int size2 in
   let w1 = S.sub size1 size2 in
   (w1 * S.safe_int 12)
   + (((w1 lsr 10) + (w1 lsr 13)) * size2)
-  + (size1 lsr 2) + size1 + S.safe_int 150
+  + (size1 lsr 2) + size1 + S.safe_int 125
 
 (* model interpreter/N_IEdiv_int_alloc *)
 (* fun size1 ->
@@ -1403,7 +1402,7 @@ let cost_N_IEdiv_int_alloc size1 size2 =
        let time =
          let q = sub size1 size2 in
          ((((0.0010986328125 * q) * size2) + (1.25 * size1)) + (12. * q)) +
-           150. in
+           121.726189399 in
        let alloc = 47.5167186214 + (0.500572259393 * (max size1 size2)) in
        max 10 (max time alloc) *)
 let cost_N_IEdiv_int_synthesized size1 size2 =
@@ -1414,7 +1413,7 @@ let cost_N_IEdiv_int_synthesized size1 size2 =
   S.max
     ((w1 * S.safe_int 12)
     + (((w1 lsr 10) + (w1 lsr 13)) * size2)
-    + (size1 lsr 2) + size1 + S.safe_int 150)
+    + (size1 lsr 2) + size1 + S.safe_int 125)
     ((w2 lsr 1) + (w2 lsr 6) + S.safe_int 50)
 
 (* model interpreter/N_IEdiv_nat *)
@@ -1423,14 +1422,14 @@ let cost_N_IEdiv_int_synthesized size1 size2 =
        let q = sub size1 size2 in
        max 10
          (((((0.0010986328125 * q) * size2) + (1.25 * size1)) + (12. * q)) +
-            150.) *)
+            122.083189399) *)
 let cost_N_IEdiv_nat size1 size2 =
   let size1 = S.safe_int size1 in
   let size2 = S.safe_int size2 in
   let w1 = S.sub size1 size2 in
   (w1 * S.safe_int 12)
   + (((w1 lsr 10) + (w1 lsr 13)) * size2)
-  + (size1 lsr 2) + size1 + S.safe_int 150
+  + (size1 lsr 2) + size1 + S.safe_int 125
 
 (* model interpreter/N_IEdiv_nat_alloc *)
 (* fun size1 ->
@@ -1451,7 +1450,7 @@ let cost_N_IEdiv_nat_alloc size1 size2 =
        let time =
          let q = sub size1 size2 in
          ((((0.0010986328125 * q) * size2) + (1.25 * size1)) + (12. * q)) +
-           150. in
+           122.083189399 in
        let alloc =
          (if size2 < size1
           then (0.500667315975 * size1) + (0. * size2)
@@ -1464,7 +1463,7 @@ let cost_N_IEdiv_nat_synthesized size1 size2 =
   S.max
     ((w1 * S.safe_int 12)
     + (((w1 lsr 10) + (w1 lsr 13)) * size2)
-    + (size1 lsr 2) + size1 + S.safe_int 150)
+    + (size1 lsr 2) + size1 + S.safe_int 125)
     ((if size2 < size1 then (size1 lsr 1) + (size1 lsr 6) else S.safe_int 0)
     + S.safe_int 45)
 
@@ -1501,16 +1500,16 @@ let cost_N_IEmit_alloc = S.safe_int 125
 let cost_N_IEmit_synthesized = S.safe_int 125
 
 (* model interpreter/N_IEmpty_big_map *)
-(* max 10 300. *)
-let cost_N_IEmpty_big_map = S.safe_int 300
+(* max 10 9.484756066 *)
+let cost_N_IEmpty_big_map = S.safe_int 10
 
 (* model interpreter/N_IEmpty_big_map_alloc *)
 (* max 10 44. *)
 let cost_N_IEmpty_big_map_alloc = S.safe_int 45
 
 (* model interpreter/N_IEmpty_big_map_synthesized *)
-(* let time = 300. in let alloc = 44. in max 10 (max time alloc) *)
-let cost_N_IEmpty_big_map_synthesized = S.safe_int 300
+(* let time = 9.484756066 in let alloc = 44. in max 10 (max time alloc) *)
+let cost_N_IEmpty_big_map_synthesized = S.safe_int 45
 
 (* model interpreter/N_IEmpty_map *)
 (* max 10 300. *)
@@ -1561,16 +1560,16 @@ let cost_N_IExec_alloc = S.safe_int 10
 let cost_N_IExec_synthesized = S.safe_int 10
 
 (* model interpreter/N_IFailwith *)
-(* max 10 167.455190659 *)
-let cost_N_IFailwith = S.safe_int 170
+(* max 10 201.093597268 *)
+let cost_N_IFailwith = S.safe_int 205
 
 (* model interpreter/N_IFailwith_alloc *)
 (* max 10 0. *)
 let cost_N_IFailwith_alloc = S.safe_int 10
 
 (* model interpreter/N_IFailwith_synthesized *)
-(* let time = 167.455190659 in let alloc = 0. in max 10 (max time alloc) *)
-let cost_N_IFailwith_synthesized = S.safe_int 170
+(* let time = 201.093597268 in let alloc = 0. in max 10 (max time alloc) *)
+let cost_N_IFailwith_synthesized = S.safe_int 205
 
 (* model interpreter/N_IGe *)
 (* max 10 10. *)
@@ -1585,7 +1584,7 @@ let cost_N_IGe_alloc = S.safe_int 10
 let cost_N_IGe_synthesized = S.safe_int 10
 
 (* model interpreter/N_IGt *)
-(* max 10 10. *)
+(* max 10 8.0719433 *)
 let cost_N_IGt = S.safe_int 10
 
 (* model interpreter/N_IGt_alloc *)
@@ -1593,7 +1592,7 @@ let cost_N_IGt = S.safe_int 10
 let cost_N_IGt_alloc = S.safe_int 10
 
 (* model interpreter/N_IGt_synthesized *)
-(* let time = 10. in let alloc = 0. in max 10 (max time alloc) *)
+(* let time = 8.0719433 in let alloc = 0. in max 10 (max time alloc) *)
 let cost_N_IGt_synthesized = S.safe_int 10
 
 (* model interpreter/N_IHalt *)
@@ -1669,7 +1668,7 @@ let cost_N_IIf_none_synthesized = S.safe_int 10
 let cost_N_IIf_synthesized = S.safe_int 10
 
 (* model interpreter/N_IImplicit_account *)
-(* max 10 10. *)
+(* max 10 5.471197646 *)
 let cost_N_IImplicit_account = S.safe_int 10
 
 (* model interpreter/N_IImplicit_account_alloc *)
@@ -1677,7 +1676,7 @@ let cost_N_IImplicit_account = S.safe_int 10
 let cost_N_IImplicit_account_alloc = S.safe_int 10
 
 (* model interpreter/N_IImplicit_account_synthesized *)
-(* let time = 10. in let alloc = 8. in max 10 (max time alloc) *)
+(* let time = 5.471197646 in let alloc = 8. in max 10 (max time alloc) *)
 let cost_N_IImplicit_account_synthesized = S.safe_int 10
 
 (* model interpreter/N_IInt_bls12_381_z_fr *)
@@ -1899,7 +1898,7 @@ let cost_N_IList_map_alloc = S.safe_int 10
 let cost_N_IList_map_synthesized = S.safe_int 20
 
 (* model interpreter/N_IList_size *)
-(* max 10 10. *)
+(* max 10 8.2194433 *)
 let cost_N_IList_size = S.safe_int 10
 
 (* model interpreter/N_IList_size_alloc *)
@@ -1907,7 +1906,7 @@ let cost_N_IList_size = S.safe_int 10
 let cost_N_IList_size_alloc = S.safe_int 10
 
 (* model interpreter/N_IList_size_synthesized *)
-(* let time = 10. in let alloc = 0. in max 10 (max time alloc) *)
+(* let time = 8.2194433 in let alloc = 0. in max 10 (max time alloc) *)
 let cost_N_IList_size_synthesized = S.safe_int 10
 
 (* model interpreter/N_ILoop *)
@@ -1981,7 +1980,7 @@ let cost_N_ILsl_bytes_alloc size1 size2 =
 (* model interpreter/N_ILsl_bytes_synthesized *)
 (* fun size1 ->
      fun size2 ->
-       let time = (65. + (0.75 * size1)) + (0.0625 * (sub size2 1)) in
+       let time = (65. + (0.75 * size1)) + (0.006012513 * (sub size2 1)) in
        let alloc =
          (11.757438371 + (0.500014421862 * size1)) +
            (0.0624426926223 * (sub size2 1)) in
@@ -1989,8 +1988,11 @@ let cost_N_ILsl_bytes_alloc size1 size2 =
 let cost_N_ILsl_bytes_synthesized size1 size2 =
   let size1 = S.safe_int size1 in
   let size2 = S.safe_int size2 in
-  let w1 = (S.sub size2 (S.safe_int 1) lsr 4) + (size1 lsr 1) in
-  S.max (w1 + (size1 lsr 2) + S.safe_int 65) (w1 + (size1 lsr 6) + S.safe_int 15)
+  let w2 = size1 lsr 1 in
+  let w1 = S.sub size2 (S.safe_int 1) in
+  S.max
+    ((w1 lsr 8) + (w1 lsr 9) + (w1 lsr 12) + w2 + (size1 lsr 2) + S.safe_int 65)
+    ((w1 lsr 4) + w2 + (size1 lsr 6) + S.safe_int 15)
 
 (* model interpreter/N_ILsl_nat_alloc *)
 (* fun size -> max 10 (29.0640101265 + (0.500355618928 * size)) *)
@@ -2065,7 +2067,7 @@ let cost_N_ILsr_nat_synthesized size =
   S.max (w1 + S.safe_int 45) (w1 + (size lsr 6) + S.safe_int 20)
 
 (* model interpreter/N_ILt *)
-(* max 10 10. *)
+(* max 10 7.898178468 *)
 let cost_N_ILt = S.safe_int 10
 
 (* model interpreter/N_ILt_alloc *)
@@ -2073,7 +2075,7 @@ let cost_N_ILt = S.safe_int 10
 let cost_N_ILt_alloc = S.safe_int 10
 
 (* model interpreter/N_ILt_synthesized *)
-(* let time = 10. in let alloc = 0. in max 10 (max time alloc) *)
+(* let time = 7.898178468 in let alloc = 0. in max 10 (max time alloc) *)
 let cost_N_ILt_synthesized = S.safe_int 10
 
 (* model interpreter/N_IMap_get *)
@@ -2513,7 +2515,7 @@ let cost_N_INeq_alloc = S.safe_int 10
 let cost_N_INeq_synthesized = S.safe_int 10
 
 (* model interpreter/N_INil *)
-(* max 10 10. *)
+(* max 10 5.773640429 *)
 let cost_N_INil = S.safe_int 10
 
 (* model interpreter/N_INil_alloc *)
@@ -2521,11 +2523,11 @@ let cost_N_INil = S.safe_int 10
 let cost_N_INil_alloc = S.safe_int 15
 
 (* model interpreter/N_INil_synthesized *)
-(* let time = 10. in let alloc = 12. in max 10 (max time alloc) *)
+(* let time = 5.773640429 in let alloc = 12. in max 10 (max time alloc) *)
 let cost_N_INil_synthesized = S.safe_int 15
 
 (* model interpreter/N_INot *)
-(* max 10 10. *)
+(* max 10 5.336273706 *)
 let cost_N_INot = S.safe_int 10
 
 (* model interpreter/N_INot_alloc *)
@@ -2576,7 +2578,7 @@ let cost_N_INot_int_synthesized size =
   S.max (w1 + S.safe_int 25) (w1 + (size lsr 6) + S.safe_int 20)
 
 (* model interpreter/N_INot_synthesized *)
-(* let time = 10. in let alloc = 0. in max 10 (max time alloc) *)
+(* let time = 5.336273706 in let alloc = 0. in max 10 (max time alloc) *)
 let cost_N_INot_synthesized = S.safe_int 10
 
 (* model interpreter/N_INow *)
@@ -2774,7 +2776,7 @@ let cost_N_IRead_ticket_alloc = S.safe_int 60
 let cost_N_IRead_ticket_synthesized = S.safe_int 60
 
 (* model interpreter/N_IRight *)
-(* max 10 10. *)
+(* max 10 5.720276633 *)
 let cost_N_IRight = S.safe_int 10
 
 (* model interpreter/N_IRight_alloc *)
@@ -2782,7 +2784,7 @@ let cost_N_IRight = S.safe_int 10
 let cost_N_IRight_alloc = S.safe_int 10
 
 (* model interpreter/N_IRight_synthesized *)
-(* let time = 10. in let alloc = 8. in max 10 (max time alloc) *)
+(* let time = 5.720276633 in let alloc = 8. in max 10 (max time alloc) *)
 let cost_N_IRight_synthesized = S.safe_int 10
 
 (* model interpreter/N_ISapling_empty_state *)
@@ -3056,10 +3058,10 @@ let cost_N_ISlice_bytes_synthesized size =
   S.max (w1 + S.safe_int 25) (w1 + (size lsr 6) + S.safe_int 15)
 
 (* model interpreter/N_ISlice_string *)
-(* fun size -> max 10 (25. + (0.5 * size)) *)
+(* fun size -> max 10 (29.29602138 + (0.5 * size)) *)
 let cost_N_ISlice_string size =
   let size = S.safe_int size in
-  (size lsr 1) + S.safe_int 25
+  (size lsr 1) + S.safe_int 30
 
 (* model interpreter/N_ISlice_string_alloc *)
 (* fun size -> max 10 (15.686099896 + (0.500163489638 * size)) *)
@@ -3069,13 +3071,13 @@ let cost_N_ISlice_string_alloc size =
 
 (* model interpreter/N_ISlice_string_synthesized *)
 (* fun size ->
-     let time = 25. + (0.5 * size) in
+     let time = 29.29602138 + (0.5 * size) in
      let alloc = 15.686099896 + (0.500163489638 * size) in
      max 10 (max time alloc) *)
 let cost_N_ISlice_string_synthesized size =
   let size = S.safe_int size in
   let w1 = size lsr 1 in
-  S.max (w1 + S.safe_int 25) (w1 + (size lsr 6) + S.safe_int 20)
+  S.max (w1 + S.safe_int 30) (w1 + (size lsr 6) + S.safe_int 20)
 
 (* model interpreter/N_ISource *)
 (* max 10 10. *)
@@ -3177,11 +3179,11 @@ let cost_N_ISub_tez_legacy_synthesized = S.safe_int 20
 let cost_N_ISub_tez_synthesized = S.safe_int 20
 
 (* model interpreter/N_ISub_timestamp_seconds *)
-(* fun size1 -> fun size2 -> max 10 (35. + (0.5 * (max size1 size2))) *)
+(* fun size1 -> fun size2 -> max 10 (38.32735997 + (0.5 * (max size1 size2))) *)
 let cost_N_ISub_timestamp_seconds size1 size2 =
   let size1 = S.safe_int size1 in
   let size2 = S.safe_int size2 in
-  (S.max size1 size2 lsr 1) + S.safe_int 35
+  (S.max size1 size2 lsr 1) + S.safe_int 40
 
 (* model interpreter/N_ISub_timestamp_seconds_alloc *)
 (* fun size1 ->
@@ -3196,7 +3198,7 @@ let cost_N_ISub_timestamp_seconds_alloc size1 size2 =
 (* model interpreter/N_ISub_timestamp_seconds_synthesized *)
 (* fun size1 ->
      fun size2 ->
-       let time = 35. + (0.5 * (max size1 size2)) in
+       let time = 38.32735997 + (0.5 * (max size1 size2)) in
        let alloc = 17.5501373306 + (0.500211925836 * (max size1 size2)) in
        max 10 (max time alloc) *)
 let cost_N_ISub_timestamp_seconds_synthesized size1 size2 =
@@ -3204,7 +3206,7 @@ let cost_N_ISub_timestamp_seconds_synthesized size1 size2 =
   let size2 = S.safe_int size2 in
   let w1 = S.max size1 size2 in
   let w2 = w1 lsr 1 in
-  S.max (w2 + S.safe_int 35) (w2 + (w1 lsr 6) + S.safe_int 20)
+  S.max (w2 + S.safe_int 40) (w2 + (w1 lsr 6) + S.safe_int 20)
 
 (* model interpreter/N_ISwap *)
 (* max 10 10. *)
@@ -3251,10 +3253,10 @@ let cost_N_ITransfer_tokens_alloc = S.safe_int 120
 let cost_N_ITransfer_tokens_synthesized = S.safe_int 120
 
 (* model interpreter/N_IUncomb *)
-(* fun size -> max 10 (30. + (4. * (sub size 2))) *)
+(* fun size -> max 10 (34.68627371 + (4. * (sub size 2))) *)
 let cost_N_IUncomb size =
   let size = S.safe_int size in
-  (S.sub size (S.safe_int 2) * S.safe_int 4) + S.safe_int 30
+  (S.sub size (S.safe_int 2) * S.safe_int 4) + S.safe_int 35
 
 (* model interpreter/N_IUncomb_alloc *)
 (* fun size -> max 10 (6.30950568452 + (11.9815614243 * size)) *)
@@ -3264,13 +3266,13 @@ let cost_N_IUncomb_alloc size =
 
 (* model interpreter/N_IUncomb_synthesized *)
 (* fun size ->
-     let time = 30. + (4. * (sub size 2)) in
+     let time = 34.68627371 + (4. * (sub size 2)) in
      let alloc = 6.30950568452 + (11.9815614243 * size) in
      max 10 (max time alloc) *)
 let cost_N_IUncomb_synthesized size =
   let size = S.safe_int size in
   S.max
-    ((S.sub size (S.safe_int 2) * S.safe_int 4) + S.safe_int 30)
+    ((S.sub size (S.safe_int 2) * S.safe_int 4) + S.safe_int 35)
     ((size * S.safe_int 12) + S.safe_int 10)
 
 (* model interpreter/N_IUnit *)
