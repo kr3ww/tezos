@@ -296,6 +296,8 @@ let main ~data_dir ?(genesis_timestamp = Helpers.now ()) ~cctxt
   let module Sequencer_rpc = struct
     let produce_block = Block_producer.produce_block
 
+    let produce_block_non_blocking = Block_producer.produce_block_non_blocking
+
     let replay_block = Replay.rpc
   end in
   let directory =

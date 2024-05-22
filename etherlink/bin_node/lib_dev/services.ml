@@ -418,6 +418,9 @@ module type Sequencer_backend = sig
   val produce_block :
     force:bool -> timestamp:Time.Protocol.t -> int tzresult Lwt.t
 
+  val produce_block_non_blocking :
+    force:bool -> timestamp:Time.Protocol.t -> bool tzresult Lwt.t
+
   val replay_block :
     Ethereum_types.quantity -> Ethereum_types.block tzresult Lwt.t
 end
@@ -455,6 +458,16 @@ let dispatch_private_request (module Sequencer_rpc : Sequencer_backend)
             Sequencer_rpc.produce_block ~force:true ~timestamp
           in
           rpc_ok (Ethereum_types.quantity_of_z @@ Z.of_int nb_transactions)
+        in
+        build ~f module_ parameters
+    | Method (Produce_block_non_blocking.Method, module_) ->
+        let f (timestamp : Time.Protocol.t option) =
+          let open Lwt_result_syntax in
+          let timestamp = Option.value timestamp ~default:(Helpers.now ()) in
+          let* _ =
+            Sequencer_rpc.produce_block_non_blocking ~force:true ~timestamp
+          in
+          rpc_ok ()
         in
         build ~f module_ parameters
     | Method (Durable_state_value.Method, module_) ->

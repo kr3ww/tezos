@@ -283,3 +283,11 @@ let produce_block ~force ~timestamp =
     worker
     (Request.Produce_block (timestamp, force))
   |> handle_request_error
+
+let produce_block_non_blocking ~force ~timestamp =
+  let open Lwt_result_syntax in
+  let*? worker = Lazy.force worker in
+  let*! success =
+    Worker.Queue.push_request worker (Request.Produce_block (timestamp, force))
+  in
+  return success

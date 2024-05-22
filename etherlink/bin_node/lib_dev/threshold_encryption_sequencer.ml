@@ -225,6 +225,16 @@ let produce_block ~force ~timestamp preblocks_monitor =
   in
   return n
 
+let produce_block_non_blocking ~force ~timestamp preblocks_monitor =
+  let open Lwt_result_syntax in
+  Lwt.dont_wait
+    (fun () ->
+      let open Lwt_syntax in
+      let* _ = produce_block ~force ~timestamp preblocks_monitor in
+      return_unit)
+    (fun _ -> ()) ;
+  return true
+
 let main ~data_dir ?(genesis_timestamp = Helpers.now ()) ~cctxt
     ~(configuration : Configuration.t) ?kernel () =
   let open Lwt_result_syntax in
@@ -343,6 +353,9 @@ let main ~data_dir ?(genesis_timestamp = Helpers.now ()) ~cctxt
     (* https://gitlab.com/tezos/tezos/-/issues/7243.
        Make the produceBlock RPC non-blocking. *)
     let produce_block = produce_block preblocks_monitor
+
+    let produce_block_non_blocking =
+      produce_block_non_blocking preblocks_monitor
 
     let replay_block = Replay.rpc
   end in

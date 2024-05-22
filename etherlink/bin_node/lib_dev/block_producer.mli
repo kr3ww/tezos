@@ -24,3 +24,6 @@ val shutdown : unit -> unit Lwt.t
     transactions is empty and [force] is set to [false]. *)
 val produce_block :
   force:bool -> timestamp:Time.Protocol.t -> int tzresult Lwt.t
+
+val produce_block_non_blocking :
+  force:bool -> timestamp:Time.Protocol.t -> bool tzresult Lwt.t
