@@ -306,6 +306,13 @@ module Aux : sig
       src:int32 ->
       num_bytes:int32 ->
       unit Lwt.t
+
+    val secp256k1_recover_signature :
+      memory:memory ->
+      signature_src:int32 ->
+      msg_src:int32 ->
+      dst:int32 ->
+      int32 Lwt.t
   end
 
   module Make (Memory_access : Memory_access) :
@@ -397,4 +404,7 @@ module Internal_for_tests : sig
   val store_get_hash : Tezos_webassembly_interpreter.Instance.func_inst
 
   val write_debug : Tezos_webassembly_interpreter.Instance.func_inst
+
+  val secp256k1_recover_signature :
+    Tezos_webassembly_interpreter.Instance.func_inst
 end
