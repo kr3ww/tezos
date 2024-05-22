@@ -2100,7 +2100,11 @@ module Manager = struct
                     | None -> (* Right after a [Host] op: OK *) return_unit
                     | Some _ -> tzfail (Guest_incorrect_reveal_position {guest})
                     )
-                | _ -> return_unit
+                | Transaction {amount; _} ->
+                    error_unless
+                      Tez.(amount = zero)
+                      (Guest_transaction_non_zero_amount {guest})
+                | _ -> tzfail (Guest_operation_not_supported {guest})
               in
               return
                 {

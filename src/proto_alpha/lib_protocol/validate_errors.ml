@@ -1116,6 +1116,8 @@ module Manager = struct
     | Guest_is_sponsor of public_key_hash
     | Guest_incorrect_reveal_position of {guest : public_key_hash}
     | Guest_has_no_operations of {guest : public_key_hash}
+    | Guest_transaction_non_zero_amount of {guest : public_key_hash}
+    | Guest_operation_not_supported of {guest : public_key_hash}
 
   let () =
     register_error_kind
@@ -1373,7 +1375,42 @@ module Manager = struct
           guest)
       Data_encoding.(obj1 (req "guest" Signature.Public_key_hash.encoding))
       (function Guest_has_no_operations {guest} -> Some guest | _ -> None)
-      (fun guest -> Guest_has_no_operations {guest})
+      (fun guest -> Guest_has_no_operations {guest}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.guest_transaction_non_zero_amount"
+      ~title:"Guest transaction with non-zero amount"
+      ~description:
+        "Sponsoring of transactions with non-zero amount is not supported."
+      ~pp:(fun ppf guest ->
+        Format.fprintf
+          ppf
+          "Sponsoring of transactions with non-zero amount is not supported. \
+           Non-zero transaction found for guest %a."
+          Signature.Public_key_hash.pp
+          guest)
+      Data_encoding.(obj1 (req "guest" Signature.Public_key_hash.encoding))
+      (function
+        | Guest_transaction_non_zero_amount {guest} -> Some guest | _ -> None)
+      (fun guest -> Guest_transaction_non_zero_amount {guest}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.guest_operation_not_supported"
+      ~title:"Unsupported guest operation"
+      ~description:
+        "Only revelation and transaction of zero tez can be sponsored."
+      ~pp:(fun ppf guest ->
+        Format.fprintf
+          ppf
+          "Only revelations and transactions of zero tez can be sponsored. An \
+           operation which is neither a revelation nor a transaction has been \
+           found for guest %a."
+          Signature.Public_key_hash.pp
+          guest)
+      Data_encoding.(obj1 (req "guest" Signature.Public_key_hash.encoding))
+      (function
+        | Guest_operation_not_supported {guest} -> Some guest | _ -> None)
+      (fun guest -> Guest_operation_not_supported {guest})
 end
 
 type error += Failing_noop_error
