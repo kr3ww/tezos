@@ -59,7 +59,7 @@ type opcode_log = {
   memory : Hex.t list;
   mem_size : int32 option;
   stack : Hex.t list;
-  return_data : bytes;
+  return_data : Hex.t;
   storage : (Hex.t * Hex.t) list;
   depth : int64;
   refund : int64;

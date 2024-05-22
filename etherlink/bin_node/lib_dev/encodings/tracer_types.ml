@@ -450,7 +450,7 @@ type opcode_log = {
   memory : Hex.t list;
   mem_size : int32 option;
   stack : Hex.t list;
-  return_data : bytes;
+  return_data : Hex.t;
   storage : (Hex.t * Hex.t) list;
   depth : int64;
   refund : int64;
@@ -470,6 +470,7 @@ let opcode_rlp_decoder bytes =
         Value depth;
         Value error;
         List stack;
+        Value return_data;
         Value memory;
         List storage;
       ] ->
@@ -488,6 +489,7 @@ let opcode_rlp_decoder bytes =
       let gas_cost = Bytes.to_string gas_cost |> Z.of_bits |> Z.to_int64 in
       let depth = Bytes.to_string depth |> Z.of_bits |> Z.to_int64 in
       let error = Bytes.to_string error in
+      let return_data = Hex.of_bytes return_data in
       let stack =
         List.filter_map
           (function Rlp.List _ -> None | Rlp.Value v -> Some (Hex.of_bytes v))
@@ -513,13 +515,13 @@ let opcode_rlp_decoder bytes =
           memory;
           mem_size = Some mem_size;
           stack;
-          return_data = Bytes.empty;
+          return_data;
           storage;
           depth;
           refund = 0L;
           error;
         }
-  | _ -> tzfail (error_of_fmt "Invalid rlp encoding for opcode")
+  | _ -> tzfail (error_of_fmt "Invalid rlp encoding for opcode: %a" Rlp.pp rlp)
 
 let opcode_encoding =
   let open Data_encoding in
@@ -583,7 +585,7 @@ let opcode_encoding =
           (req "memory" (list hex_encoding))
           (req "memSize" (option int32))
           (req "stack" (list hex_encoding))
-          (req "returnData" bytes)
+          (req "returnData" hex_encoding)
           (req "storage" (list (tup2 hex_encoding hex_encoding)))
           (req "depth" int64))
        (obj2 (req "refund" int64) (req "error" string)))
