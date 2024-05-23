@@ -7,6 +7,8 @@
 
 type t
 
+val open_connection : t -> t tzresult Lwt.t
+
 (** [init ~data_dir ()] returns a handler to the EVM node store located under
     [data_dir]. If no store is located in [data_dir], an empty store is
     created. Also returns if the store was created ([true]) or was already

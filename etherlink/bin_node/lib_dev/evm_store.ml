@@ -39,6 +39,11 @@ type t = {
   with_transaction : (module Caqti_lwt.CONNECTION) option;
 }
 
+let open_connection store =
+  let open Lwt_result_syntax in
+  let* conn = Db.caqti (Caqti_lwt_unix.connect store.db_uri) in
+  return {store with with_transaction = Some conn}
+
 let assert_in_transaction store = assert (store.with_transaction <> None)
 
 module Q = struct
@@ -391,7 +396,9 @@ let init ~read_only ~data_dir ~sqlite_journal_mode () =
   let path = data_dir // "store.sqlite" in
   let*! exists = Lwt_unix.file_exists path in
   let uri =
-    Uri.of_string Format.(sprintf "sqlite3:%s?write=%b" path (not read_only))
+    Uri.of_string
+      Format.(
+        sprintf "sqlite3:%s?write=%b&_journal_mode=wal" path (not read_only))
   in
   let store = {db_uri = uri; with_transaction = None} in
   let* () =

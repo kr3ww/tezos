@@ -20,6 +20,7 @@ let load ~data_dir ~preimages ?preimages_endpoint () =
   let* store =
     Evm_store.init ~read_only:true ~data_dir ~sqlite_journal_mode:`Identity ()
   in
+  let* store = Evm_store.open_connection store in
   let+ smart_rollup_address = Evm_store.Metadata.get store in
   {store; data_dir; preimages; preimages_endpoint; smart_rollup_address}
 
@@ -292,22 +293,21 @@ let main ~data_dir ~(config : Configuration.t) =
     end) : Services_backend_sig.S)
   in
 
-  let* () =
-    Tx_pool.start
-      {
-        rollup_node = rpc_backend;
-        smart_rollup_address =
-          Tezos_crypto.Hashed.Smart_rollup_address.to_b58check
-            ctxt.smart_rollup_address;
-        mode = Relay;
-        tx_timeout_limit = config.tx_pool_timeout_limit;
-        tx_pool_addr_limit = Int64.to_int config.tx_pool_addr_limit;
-        tx_pool_tx_per_addr_limit =
-          Int64.to_int config.tx_pool_tx_per_addr_limit;
-        max_number_of_chunks = None;
-      }
-  in
-
+  (*   let* () = *)
+  (*     Tx_pool.start *)
+  (*       { *)
+  (*         rollup_node = rpc_backend; *)
+  (*         smart_rollup_address = *)
+  (*           Tezos_crypto.Hashed.Smart_rollup_address.to_b58check *)
+  (*             ctxt.smart_rollup_address; *)
+  (*         mode = Relay; *)
+  (*         tx_timeout_limit = config.tx_pool_timeout_limit; *)
+  (*         tx_pool_addr_limit = Int64.to_int config.tx_pool_addr_limit; *)
+  (*         tx_pool_tx_per_addr_limit = *)
+  (*           Int64.to_int config.tx_pool_tx_per_addr_limit; *)
+  (*         max_number_of_chunks = None; *)
+  (*       } *)
+  (*   in *)
   let directory =
     Services.directory config (rpc_backend, ctxt.smart_rollup_address)
   in
@@ -317,6 +317,10 @@ let main ~data_dir ~(config : Configuration.t) =
   let* server = rpc_start config ~directory in
 
   let (_ : Lwt_exit.clean_up_callback_id) = install_finalizer_rpc server in
+
+  (*   let* () = *)
+  (*     Evm_store.L1_latest_known_level.store ctxt.store (Qty (Z.of_int 10)) 10l *)
+  (*   in *)
 
   (* infinite loop *)
   let p, _ = Lwt.task () in
