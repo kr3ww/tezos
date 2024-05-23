@@ -782,6 +782,7 @@ let supported_methods : (module METHOD) list =
     (module Web3_clientVersion);
     (module Web3_sha3);
     (module Produce_block);
+    (module Produce_block_non_blocking);
     (module Durable_state_value);
     (module Eth_max_priority_fee_per_gas);
     (module Replay_block);
