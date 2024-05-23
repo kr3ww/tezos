@@ -141,7 +141,11 @@ let start ~name ~chain ~reconnection_delay ~l1_blocks_cache_size
           | Some hash_and_header -> return hash_and_header
           | None -> Crawler_lib.wait_first crawler_lib
         in
-        return (Int32.sub header.shell.level 2l)
+        (* If no last notified level is given, we go 3 blocks in the past, if
+           possible, to be able to notify a block immediately. This is important
+           for Tezt tests waiting for events, otherwise, they might be stuck
+           depending on scenarios. *)
+        return (Int32.sub header.shell.level 3l)
   in
   let last_notified_level = Int32.max 0l last_notified_level in
   let headers_cache = Blocks_cache.create l1_blocks_cache_size in
