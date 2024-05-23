@@ -3431,6 +3431,63 @@ let test_txpool_content_empty_with_legacy_encoding =
       Test.fail
         "The transaction pool RPC returns more than a single transaction"
 
+let test_rpc_mode_while_block_are_produced =
+  register_test
+    ~title:"rpc node can respond to rpcs without disturbing the sequencer."
+    ~tags:["evm"; "rpc"]
+    ~time_between_blocks:Nothing
+    ~devmode:true
+  @@ fun {observer; sequencer; _} _protocol ->
+  let* rpc_node =
+    let rpc_mode =
+      match Evm_node.mode observer with
+      | Observer
+          {preimages_dir; rollup_node_endpoint; devmode; initial_kernel = _} ->
+          Evm_node.Rpc_mode {preimages_dir; rollup_node_endpoint; devmode}
+      | _ -> assert false
+    in
+    let rpc_node =
+      Evm_node.create
+        ~data_dir:(Evm_node.data_dir sequencer)
+        ~mode:rpc_mode
+        (Evm_node.endpoint sequencer)
+    in
+    let* observer_config =
+      let* config = Evm_node.Config_file.read observer in
+      return @@ JSON.get "observer" config
+    in
+    let put_observer_config = JSON.put ("observer", observer_config) in
+    let* () = Evm_node.Config_file.update rpc_node put_observer_config in
+    let* () = Evm_node.run rpc_node in
+    return rpc_node
+  in
+
+  let _ =
+    repeat 1000 (fun () ->
+        (* I could set the TBB instead *)
+        let*@ _txs = Rpc.produce_block sequencer in
+        let* () = Lwt_unix.sleep 0.5 in
+        unit)
+  in
+  let _raw_tx, _ = read_tx_from_file () |> List.hd in
+  let* () = Lwt_unix.sleep 1. in
+  let* () =
+    repeat 100 (fun () ->
+        let*@ _kernel_version = Rpc.tez_kernelVersion rpc_node in
+        (*         let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx rpc_node in *)
+        let*@ block_number = Rpc.block_number sequencer in
+        let requested_block = Int32.max 0l (Int32.sub block_number 1l) in
+        let*@ _ =
+          Rpc.get_block_by_number
+            ~full_tx_objects:true
+            ~block:(Int32.to_string requested_block)
+            sequencer
+        in
+        (*         let*@ _ = Rpc.get_transaction_receipt ~tx_hash rpc_node in *)
+        unit)
+  in
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -3479,4 +3536,5 @@ let () =
   test_preimages_endpoint protocols ;
   test_store_smart_rollup_address protocols ;
   test_replay_rpc protocols ;
-  test_txpool_content_empty_with_legacy_encoding protocols
+  test_txpool_content_empty_with_legacy_encoding protocols ;
+  test_rpc_mode_while_block_are_produced protocols

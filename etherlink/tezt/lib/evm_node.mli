@@ -108,6 +108,11 @@ type mode =
               proposals are forwarded, and from where preblocks are fetched. *)
     }
   | Proxy of {devmode : bool  (** --devmode flag. *)}
+  | Rpc_mode of {
+      preimages_dir : string;
+      rollup_node_endpoint : string;
+      devmode : bool;
+    }
 
 (** Returns the mode of the EVM node. *)
 val mode : t -> mode
@@ -138,8 +143,11 @@ val create :
   t
 
 (** [initial_kernel node] returns the path to the kernel used to initialize the
-    EVM state. Fails if [node] is a proxy node. *)
+    EVM state. Fails if [node] is a proxy or rpc node. *)
 val initial_kernel : t -> string
+
+(** [data_dir evm_node] returns the data dir of [evm_node]. *)
+val data_dir : t -> string
 
 (** [run ?wait ?extra_arguments evm_node] launches the EVM node server with
     the arguments given during {!create}, additional arguments can be

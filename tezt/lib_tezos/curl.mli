@@ -31,11 +31,21 @@
       Fails if [curl] is not found in path.
   *)
 val get :
-  ?runner:Runner.t -> ?args:string list -> string -> JSON.t Runnable.process
+  ?name:string ->
+  ?color:Log.Color.t ->
+  ?runner:Runner.t ->
+  ?args:string list ->
+  string ->
+  JSON.t Runnable.process
 
 (** Same as [get] but does not parse the returned value *)
 val get_raw :
-  ?runner:Runner.t -> ?args:string list -> string -> string Runnable.process
+  ?name:string ->
+  ?color:Log.Color.t ->
+  ?runner:Runner.t ->
+  ?args:string list ->
+  string ->
+  string Runnable.process
 
 (** [post url data] returns a runnable posting [data] to [url] with curl.
 
@@ -43,6 +53,8 @@ val get_raw :
 
       Fails if [curl] is not found in path. *)
 val post :
+  ?name:string ->
+  ?color:Log.Color.t ->
   ?runner:Runner.t ->
   ?args:string list ->
   string ->
@@ -50,6 +62,8 @@ val post :
   JSON.t Runnable.process
 
 val post_raw :
+  ?name:string ->
+  ?color:Log.Color.t ->
   ?runner:Runner.t ->
   ?args:string list ->
   string ->

@@ -80,6 +80,11 @@ type mode =
       sequencer_sidecar_endpoint : string;
     }
   | Proxy of {devmode : bool}
+  | Rpc_mode of {
+      preimages_dir : string;
+      rollup_node_endpoint : string;
+      devmode : bool;
+    }
 
 module Per_level_map = Map.Make (Int)
 
@@ -114,7 +119,7 @@ let mode t = t.persistent_state.mode
 let is_sequencer t =
   match t.persistent_state.mode with
   | Sequencer _ | Threshold_encryption_sequencer _ -> true
-  | Observer _ | Threshold_encryption_observer _ | Proxy _ -> false
+  | Observer _ | Threshold_encryption_observer _ | Proxy _ | Rpc_mode _ -> false
 
 let initial_kernel t =
   match t.persistent_state.mode with
@@ -126,13 +131,17 @@ let initial_kernel t =
   | Proxy _ ->
       Test.fail
         "Wrong argument: [initial_kernel] does not support the proxy node"
+  | Rpc_mode _ ->
+      Test.fail "Wrong argument: [initial_kernel] does not support the rpc node"
+
+let data_dir node = node.persistent_state.data_dir
 
 let can_apply_blueprint t =
   match t.persistent_state.mode with
   | Sequencer _ | Threshold_encryption_sequencer _ | Observer _
   | Threshold_encryption_observer _ ->
       true
-  | Proxy _ -> false
+  | Proxy _ | Rpc_mode _ -> false
 
 let connection_arguments ?rpc_addr ?rpc_port () =
   let open Cli_arg in
@@ -433,6 +442,7 @@ let create ?name ?runner ?(mode = Proxy {devmode = false}) ?data_dir ?rpc_addr
     | Observer _ -> "observer_" ^ fresh_name ()
     | Threshold_encryption_observer _ ->
         "threshold_encryption_observer_" ^ fresh_name ()
+    | Rpc_mode _ -> "rpc_" ^ fresh_name ()
   in
   let name = Option.value ~default:(new_name ()) name in
   let data_dir =
@@ -464,12 +474,14 @@ let create ?name ?runner ?(mode = Proxy {devmode = false}) ?data_dir ?rpc_addr
 
 let name evm_node = evm_node.name
 
-let data_dir evm_node = ["--data-dir"; evm_node.persistent_state.data_dir]
+let data_dir_arg evm_node = ["--data-dir"; evm_node.persistent_state.data_dir]
 
 (* assume a valid config for the given command and uses new latest run
    command format. *)
 let run_args evm_node =
-  let shared_args = data_dir evm_node @ evm_node.persistent_state.arguments in
+  let shared_args =
+    data_dir_arg evm_node @ evm_node.persistent_state.arguments
+  in
   let mode_args =
     match evm_node.persistent_state.mode with
     | Proxy _ -> ["run"; "proxy"]
@@ -509,6 +521,7 @@ let run_args evm_node =
           "--bundler-node-endpoint";
           bundler_node_endpoint;
         ]
+    | Rpc_mode _ -> ["experimental"; "run"; "rpc"]
   in
   mode_args @ shared_args
 
@@ -589,7 +602,9 @@ module Config_file = struct
 end
 
 let spawn_init_config ?(extra_arguments = []) evm_node =
-  let shared_args = data_dir evm_node @ evm_node.persistent_state.arguments in
+  let shared_args =
+    data_dir_arg evm_node @ evm_node.persistent_state.arguments
+  in
   let mode_args =
     match evm_node.persistent_state.mode with
     | Proxy {devmode} ->
@@ -762,7 +777,18 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
           preimages_dir;
         ]
         @ Cli_arg.optional_switch "devmode" devmode
+    | Rpc_mode {preimages_dir; rollup_node_endpoint; devmode} ->
+        [
+          "--evm-node-endpoint";
+          evm_node.persistent_state.endpoint;
+          "--rollup-node-endpoint";
+          rollup_node_endpoint;
+          "--preimages-dir";
+          preimages_dir;
+        ]
+        @ Cli_arg.optional_switch "devmode" devmode
   in
+
   spawn_command evm_node @@ ["init"; "config"] @ mode_args @ shared_args
   @ extra_arguments
 
@@ -782,6 +808,7 @@ let endpoint ?(private_ = false) (evm_node : t) =
             "Threshold encryption sequencer doesn't have a private RPC server"
       | Proxy _ -> Test.fail "Proxy doesn't have a private RPC server"
       | Observer _ -> Test.fail "Observer doesn't have a private RPC server"
+      | Rpc_mode _ -> Test.fail "Observer doesn't have a private RPC server"
       | Threshold_encryption_observer _ ->
           Test.fail
             "Threshold encryption observer doesn't have a private RPC server"
@@ -834,7 +861,7 @@ let init_from_rollup_node_data_dir ?(devmode = false) evm_node rollup_node =
     spawn_command
       evm_node
       (["init"; "from"; "rollup"; "node"; rollup_node_data_dir]
-      @ data_dir evm_node
+      @ data_dir_arg evm_node
       @ Cli_arg.optional_switch "devmode" devmode)
   in
   Process.check process
@@ -860,11 +887,21 @@ let batch_requests requests =
    function on purpose, to ensure both encoding are supported by the server. *)
 let call_evm_rpc ?(private_ = false) evm_node request =
   let endpoint = endpoint ~private_ evm_node in
-  Curl.post endpoint (build_request request) |> Runnable.run
+  Curl.post
+    ~name:("curl_" ^ evm_node.name)
+    ~color:evm_node.color
+    endpoint
+    (build_request request)
+  |> Runnable.run
 
 let batch_evm_rpc ?(private_ = false) evm_node requests =
   let endpoint = endpoint ~private_ evm_node in
-  Curl.post endpoint (batch_requests requests) |> Runnable.run
+  Curl.post
+    ~name:("curl_" ^ evm_node.name)
+    ~color:evm_node.color
+    endpoint
+    (batch_requests requests)
+  |> Runnable.run
 
 let extract_result json = JSON.(json |-> "result")
 
@@ -908,7 +945,7 @@ let transform_dump ~dump_json ~dump_rlp =
 
 let reset evm_node ~l2_level =
   let args =
-    ["reset"; "at"; string_of_int l2_level; "--force"] @ data_dir evm_node
+    ["reset"; "at"; string_of_int l2_level; "--force"] @ data_dir_arg evm_node
   in
   let process = Process.spawn (Uses.path Constant.octez_evm_node) @@ args in
   Process.check process

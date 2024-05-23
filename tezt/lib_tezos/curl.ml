@@ -28,17 +28,23 @@ let parse url process =
   let* output = Process.check_and_read_stdout process in
   return (JSON.parse ~origin:url output)
 
-let get ?runner ?(args = []) url =
-  let process = Process.spawn ?runner "curl" (args @ ["-s"; url]) in
+let get ?name ?color ?runner ?(args = []) url =
+  let process =
+    Process.spawn ?name ?color ?runner "curl" (args @ ["-s"; url])
+  in
   Runnable.{value = process; run = parse url}
 
-let get_raw ?runner ?(args = []) url =
-  let process = Process.spawn ?runner "curl" (args @ ["-s"; url]) in
+let get_raw ?name ?color ?runner ?(args = []) url =
+  let process =
+    Process.spawn ?name ?color ?runner "curl" (args @ ["-s"; url])
+  in
   Runnable.{value = process; run = Process.check_and_read_stdout}
 
-let post ?runner ?(args = []) url data =
+let post ?name ?color ?runner ?(args = []) url data =
   let process =
     Process.spawn
+      ?name
+      ?color
       ?runner
       "curl"
       (args
@@ -55,9 +61,11 @@ let post ?runner ?(args = []) url data =
   in
   Runnable.{value = process; run = parse url}
 
-let post_raw ?runner ?(args = []) url data =
+let post_raw ?name ?color ?runner ?(args = []) url data =
   let process =
     Process.spawn
+      ?name
+      ?color
       ?runner
       "curl"
       (args
