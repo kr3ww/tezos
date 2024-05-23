@@ -51,18 +51,22 @@ module Opcode : sig
   val encoding : t Data_encoding.t
 end
 
+type uint64 = Z.t
+
+val uint64_encoding : uint64 Data_encoding.t
+
 type opcode_log = {
-  pc : int64;
+  pc : uint64;
   op : Opcode.t;
-  gas : int64;
-  gas_cost : int64;
+  gas : uint64;
+  gas_cost : uint64;
   memory : Hex.t list;
   mem_size : int32 option;
   stack : Hex.t list;
   return_data : Hex.t;
   storage : (Hex.t * Hex.t) list;
-  depth : int64;
-  refund : int64;
+  depth : uint64;
+  refund : uint64;
   error : string;
 }
 

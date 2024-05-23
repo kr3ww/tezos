@@ -442,18 +442,20 @@ module Opcode = struct
     Data_encoding.conv opcode_to_string string_to_opcode Data_encoding.string
 end
 
+type uint64 = Z.t
+
 type opcode_log = {
-  pc : int64;
+  pc : uint64;
   op : Opcode.t;
-  gas : int64;
-  gas_cost : int64;
+  gas : uint64;
+  gas_cost : uint64;
   memory : Hex.t list;
   mem_size : int32 option;
   stack : Hex.t list;
   return_data : Hex.t;
   storage : (Hex.t * Hex.t) list;
-  depth : int64;
-  refund : int64;
+  depth : uint64;
+  refund : uint64;
   error : string;
 }
 
@@ -474,7 +476,7 @@ let opcode_rlp_decoder bytes =
         Value memory;
         List storage;
       ] ->
-      let pc = Bytes.to_string pc |> Z.of_bits |> Z.to_int64 in
+      let pc = Bytes.to_string pc |> Z.of_bits in
       let* op =
         if Bytes.length op > 1 then
           tzfail
@@ -485,9 +487,9 @@ let opcode_rlp_decoder bytes =
         else if Bytes.length op = 0 then return '\x00'
         else return (Bytes.get op 0)
       in
-      let gas = Bytes.to_string gas |> Z.of_bits |> Z.to_int64 in
-      let gas_cost = Bytes.to_string gas_cost |> Z.of_bits |> Z.to_int64 in
-      let depth = Bytes.to_string depth |> Z.of_bits |> Z.to_int64 in
+      let gas = Bytes.to_string gas |> Z.of_bits in
+      let gas_cost = Bytes.to_string gas_cost |> Z.of_bits in
+      let depth = Bytes.to_string depth |> Z.of_bits in
       let error = Bytes.to_string error in
       let return_data = Hex.of_bytes return_data in
       let stack =
@@ -518,10 +520,25 @@ let opcode_rlp_decoder bytes =
           return_data;
           storage;
           depth;
-          refund = 0L;
+          refund = Z.zero;
           error;
         }
   | _ -> tzfail (error_of_fmt "Invalid rlp encoding for opcode: %a" Rlp.pp rlp)
+
+let uint64_encoding =
+  let open Data_encoding in
+  let uint64_to_json i =
+    (* See {!Json_data_encoding.int53} *)
+    if i < Z.shift_left Z.one 53 then `Float (Z.to_float i)
+    else `String (Z.to_string i)
+  in
+  let json_to_uint64 = function
+    | `Float i -> Z.of_float i
+    | `String s -> Z.of_string s
+    | _ -> Stdlib.failwith "Invalid representation for uint64"
+  in
+  let json_encoding = conv uint64_to_json json_to_uint64 json in
+  splitted ~json:json_encoding ~binary:z
 
 let opcode_encoding =
   let open Data_encoding in
@@ -578,17 +595,17 @@ let opcode_encoding =
       })
     (merge_objs
        (obj10
-          (req "pc" int64)
+          (req "pc" uint64_encoding)
           (req "op" Opcode.encoding)
-          (req "gas" int64)
-          (req "gasCost" int64)
+          (req "gas" uint64_encoding)
+          (req "gasCost" uint64_encoding)
           (req "memory" (list hex_encoding))
           (req "memSize" (option int32))
           (req "stack" (list hex_encoding))
           (req "returnData" hex_encoding)
           (req "storage" (list (tup2 hex_encoding hex_encoding)))
-          (req "depth" int64))
-       (obj2 (req "refund" int64) (req "error" string)))
+          (req "depth" uint64_encoding))
+       (obj2 (req "refund" uint64_encoding) (req "error" string)))
 
 type output = {
   gas : int64;
