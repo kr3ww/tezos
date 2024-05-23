@@ -1,5 +1,0 @@
-(vendored_dirs vendors)
-
-(executable
- (name node)
- (libraries globals))

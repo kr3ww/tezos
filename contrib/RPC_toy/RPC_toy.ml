@@ -11,8 +11,10 @@
     - '/sleep' - sleeps continuously, printing messages at regular intervals
 *)
 
-open Globals
+open Lwt
 open Cohttp_lwt_unix
+
+let port = 8080
 
 let callback (_, con) req _body =
   (* Record connection established *)
@@ -24,7 +26,7 @@ let callback (_, con) req _body =
   | "/sleep" ->
       (* Continuous sleep *)
       let rec get_busy () =
-        let* () = Lwt_unix.sleep 1.0 in
+        Lwt_unix.sleep 1.0 >>= fun () ->
         Format.printf "I slept @." ;
         get_busy ()
       in
