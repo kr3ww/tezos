@@ -56,6 +56,9 @@ val init : Uri.t -> (t * (unit -> unit)) tzresult Lwt.t
     the same preblock is not delivered to different components.  *)
 val next : ?timeout:float -> t -> preblock_notification tzresult Lwt.t
 
+(* TODO comment *)
+val submit : force:bool -> timestamp:Time.Protocol.t -> unit tzresult Lwt.t
+
 (** [submit_and_fetch ~timeout ~force ~timestamp t] adds a new proposal request
   with parameters [(timestamp, force)] to the the
   [Threshold_encryption_proposals_handler], and waits for a preblock (or

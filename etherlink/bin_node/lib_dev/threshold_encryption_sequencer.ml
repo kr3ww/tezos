@@ -225,6 +225,9 @@ let produce_block ~force ~timestamp preblocks_monitor =
   in
   return n
 
+let produce_block_non_blocking ~force ~timestamp =
+  Threshold_encryption_preblocks_monitor.submit ~force ~timestamp
+
 let main ~data_dir ?(genesis_timestamp = Helpers.now ()) ~cctxt
     ~(configuration : Configuration.t) ?kernel () =
   let open Lwt_result_syntax in
@@ -340,9 +343,10 @@ let main ~data_dir ?(genesis_timestamp = Helpers.now ()) ~cctxt
     Rollup_node_follower.start ~keep_alive ~proxy:false ~rollup_node_endpoint ()
   in
   let module Sequencer_rpc : Services.Sequencer_backend = struct
-    (* https://gitlab.com/tezos/tezos/-/issues/7243.
-       Make the produceBlock RPC non-blocking. *)
+    (* TODO deprecate *)
     let produce_block = produce_block preblocks_monitor
+
+    let produce_block_non_blocking = produce_block_non_blocking
 
     let replay_block = Replay.rpc
   end in

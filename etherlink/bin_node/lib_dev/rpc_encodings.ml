@@ -680,6 +680,20 @@ module Produce_block = struct
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+module Produce_block_non_blocking = struct
+  type input = Time.Protocol.t
+
+  type output = unit
+
+  let input_encoding = Time.Protocol.encoding
+
+  let output_encoding = Data_encoding.unit
+
+  let method_ = "produceBlockNonBlocking"
+
+  type ('input, 'output) method_ += Method : (input, output) method_
+end
+
 module Durable_state_value = struct
   type input = Durable_storage_path.path
 
