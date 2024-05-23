@@ -199,7 +199,6 @@ module type HTTP_CACHE_HEADERS = sig
   val get_round_end_time :
     Tezos_protocol_environment.Context.t ->
     curr_header:Tezos_base.Block_header.shell_header ->
-    pred_header:Tezos_base.Block_header.shell_header ->
     Time.System.t option Lwt.t
 end
 
