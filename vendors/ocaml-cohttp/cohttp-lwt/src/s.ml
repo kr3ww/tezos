@@ -155,12 +155,14 @@ module type Server = sig
 
   val make_response_action :
     ?conn_closed:(conn -> unit) ->
+    ?sleep_fn:(unit -> unit Lwt.t) option ->
     callback:(conn -> Cohttp.Request.t -> Body.t -> response_action Lwt.t) ->
     unit ->
     t
 
   val make_expert :
     ?conn_closed:(conn -> unit) ->
+    ?sleep_fn:(unit -> unit Lwt.t) option ->
     callback:
       (conn ->
       Cohttp.Request.t ->
@@ -171,6 +173,7 @@ module type Server = sig
 
   val make :
     ?conn_closed:(conn -> unit) ->
+    ?sleep_fn:(unit -> unit Lwt.t) option ->
     callback:
       (conn -> Cohttp.Request.t -> Body.t -> (Cohttp.Response.t * Body.t) Lwt.t) ->
     unit ->

@@ -81,7 +81,7 @@ let catch f =
 
 let pp_error = Fmt.exn
 
-let wait_eof_or_closed conn ic =
+let wait_eof_or_closed conn ic sleep_fn =
   let open Lwt.Infix in
   let fd =
     match conn with
@@ -98,7 +98,7 @@ let wait_eof_or_closed conn ic =
   in
   let rec loop () =
     (* start with a pause to yield control to the request handler *)
-    Lwt.pause () >>= fun () ->
+    sleep_fn () >>= fun () ->
     if Lwt_io.is_closed ic then Lwt.return_unit
     else (
       has_recv_eof fd >>= function

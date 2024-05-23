@@ -31,7 +31,7 @@ let read ic n = return (Sio.M.read ic n)
 let write oc str = return (Sio.M.write oc str)
 let flush oc = return (Sio.M.flush oc)
 
-let wait_eof_or_closed _ _ =
+let wait_eof_or_closed _ _ _ =
   let open Lwt.Syntax in
   (* Bind on a never-resolved promise ensures this call never returns,
      meaning it never detects EOF. *)
