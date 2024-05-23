@@ -54,6 +54,9 @@ val start : parameters -> unit tzresult Lwt.t
 (** [shutdown ()] stops the events follower. *)
 val shutdown : unit -> unit Lwt.t
 
+(* TODO docstring *)
+val no_pending_proposals : unit -> bool tzresult Lwt.t
+
 (** [add_proposal_request timestamp force] Notifies the
     [Threshold_encryption_proposals_handler] tha a new proposal with the given
     [timestamp] should be processed. A proposal

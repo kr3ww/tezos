@@ -57,6 +57,7 @@ module Request = struct
   type ('a, 'b) t =
     | Add_proposal_request : (Time.Protocol.t * bool) -> (unit, tztrace) t
     | Notify_proposal_processed : unit -> (Time.Protocol.t, tztrace) t
+    | No_pending_proposals : unit -> (bool, tztrace) t
 
   type view = View : _ t -> view
 
@@ -86,6 +87,13 @@ module Request = struct
           (function
             | View (Notify_proposal_processed ()) -> Some () | View _ -> None)
           (fun () -> View (Notify_proposal_processed ()));
+        case
+          (Tag 2)
+          ~title:"No_pending_proposals"
+          (obj1 (req "request" (constant "no_pending_proposals")))
+          (function
+            | View (No_pending_proposals ()) -> Some () | View _ -> None)
+          (fun () -> View (No_pending_proposals ()));
       ]
 
   let pp _ppf (View _) = ()
@@ -218,6 +226,10 @@ let make_and_submit_proposal_exn ~maximum_number_of_chunks ~keep_alive
       let () = notify_no_preblock () in
       return ()
 
+let no_pending_proposals state =
+  let Types.{pending_proposals; _} = state in
+  Lwt_result.return (Queue.is_empty pending_proposals)
+
 let add_proposal_request ~timestamp ~force state =
   let Types.
         {
@@ -301,6 +313,8 @@ module Handlers = struct
         protect @@ fun () -> add_proposal_request ~timestamp ~force state
     | Request.Notify_proposal_processed () ->
         protect @@ fun () -> notify_proposal_processed state
+    | Request.No_pending_proposals () ->
+        protect @@ fun () -> no_pending_proposals state
 
   type launch_error = error trace
 
@@ -394,6 +408,12 @@ let add_proposal_request timestamp force =
   Worker.Queue.push_request_and_wait
     worker
     (Request.Add_proposal_request (timestamp, force))
+  |> handle_request_error
+
+let no_pending_proposals () =
+  let open Lwt_result_syntax in
+  let*? worker = Lazy.force worker in
+  Worker.Queue.push_request_and_wait worker (Request.No_pending_proposals ())
   |> handle_request_error
 
 let notify_proposal_processed () =
