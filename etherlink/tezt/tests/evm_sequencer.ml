@@ -3469,19 +3469,19 @@ let test_rpc_mode_while_block_are_produced =
         let* () = Lwt_unix.sleep 0.5 in
         unit)
   in
-  let _raw_tx, _ = read_tx_from_file () |> List.hd in
+  (*   let raw_tx, _ = read_tx_from_file () |> List.hd in *)
   let* () = Lwt_unix.sleep 1. in
   let* () =
     repeat 100 (fun () ->
         let*@ _kernel_version = Rpc.tez_kernelVersion rpc_node in
         (*         let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx rpc_node in *)
-        let*@ block_number = Rpc.block_number sequencer in
+        let*@ block_number = Rpc.block_number rpc_node in
         let requested_block = Int32.max 0l (Int32.sub block_number 1l) in
         let*@ _ =
           Rpc.get_block_by_number
             ~full_tx_objects:true
             ~block:(Int32.to_string requested_block)
-            sequencer
+            rpc_node
         in
         (*         let*@ _ = Rpc.get_transaction_receipt ~tx_hash rpc_node in *)
         unit)
