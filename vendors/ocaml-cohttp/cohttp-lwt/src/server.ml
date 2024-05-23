@@ -172,12 +172,11 @@ module Make (IO : S.IO) = struct
           conn_closed ();
           Lwt.return_unit)
     (function
-      | Failure "Client closed the connection, got EOF" ->
-        conn_closed ();
+      | Failure _ ->
+          conn_closed ();
           Lwt.return_unit
       | e ->
           conn_closed ();
           Lwt.fail e)
 
-    let is_ic_closed = Lwt_io.is_closed
 end
