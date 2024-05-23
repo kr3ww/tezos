@@ -863,7 +863,7 @@ let start_rpc ~data_dir ~devmode ~keep_alive ?cors_origins ?cors_headers
     ~verbose ?preimages ?preimages_endpoint ?evm_node_endpoint
     ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
     ?log_filter_chunk_size ?log_filter_max_nb_logs ?log_filter_max_nb_blocks
-    ~rpc_port ~rpc_addr () =
+    ~rpc_port ?rpc_addr () =
   let open Lwt_result_syntax in
   let* config =
     Cli.create_or_read_config
@@ -883,7 +883,7 @@ let start_rpc ~data_dir ~devmode ~keep_alive ?cors_origins ?cors_headers
       ?log_filter_max_nb_logs
       ?log_filter_max_nb_blocks
       ~rpc_port
-      ~rpc_addr
+      ?rpc_addr
       ()
   in
   let*! () =
@@ -908,7 +908,7 @@ let start_rpc ~data_dir ~devmode ~keep_alive ?cors_origins ?cors_headers
     init ~config ()
   in
   let*! () = Internal_event.Simple.emit Event.event_starting "rpc" in
-  if devmode then Evm_node_lib_dev.Rpc.main ~data_dir ~config
+  if config.devmode then Evm_node_lib_dev.Rpc.main ~data_dir ~config
   else failwith "Rpc mode not supported in prodmod yet"
 
 let rpc_run_args =
@@ -943,11 +943,6 @@ let rpc_simple_command =
         | Some rpc_port -> return rpc_port
         | None -> failwith "--rpc-port argument required"
       in
-      let* rpc_addr =
-        match rpc_addr with
-        | Some rpc_addr -> return rpc_addr
-        | None -> failwith "--rpc-addr argument required"
-      in
       let* () =
         when_ Option.(is_some rollup_node_endpoint) @@ fun () ->
         failwith "unexpected --rollup-node-endpoint argument"
@@ -956,7 +951,7 @@ let rpc_simple_command =
         ~data_dir
         ~devmode
         ~keep_alive
-        ~rpc_addr
+        ?rpc_addr
         ~rpc_port
         ?cors_origins
         ?cors_headers
