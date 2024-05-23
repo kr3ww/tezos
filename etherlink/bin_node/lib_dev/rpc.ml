@@ -17,7 +17,9 @@ let store_path ~data_dir = Filename.Infix.(data_dir // "store")
 
 let load ~data_dir ~preimages ?preimages_endpoint () =
   let open Lwt_result_syntax in
-  let* store = Evm_store.init ~data_dir ~sqlite_journal_mode:`Identity () in
+  let* store =
+    Evm_store.init ~read_only:true ~data_dir ~sqlite_journal_mode:`Identity ()
+  in
   let+ smart_rollup_address = Evm_store.Metadata.get store in
   {store; data_dir; preimages; preimages_endpoint; smart_rollup_address}
 

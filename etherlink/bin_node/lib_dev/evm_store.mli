@@ -16,6 +16,7 @@ type t
     SQLite database is updated if necessary to match the requested
     configuration. With [`Identity], the journal mode is left untouched. *)
 val init :
+  read_only:bool ->
   data_dir:string ->
   sqlite_journal_mode:[`Identity | `Force of Configuration.sqlite_journal_mode] ->
   unit ->

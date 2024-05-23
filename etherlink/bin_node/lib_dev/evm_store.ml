@@ -386,11 +386,13 @@ module Migrations = struct
     Db.exec conn Q.Migrations.register_migration (id, M.name)
 end
 
-let init ~data_dir ~sqlite_journal_mode () =
+let init ~read_only ~data_dir ~sqlite_journal_mode () =
   let open Lwt_result_syntax in
   let path = data_dir // "store.sqlite" in
   let*! exists = Lwt_unix.file_exists path in
-  let uri = Uri.of_string Format.(sprintf "sqlite3:%s" path) in
+  let uri =
+    Uri.of_string Format.(sprintf "sqlite3:%s?write=%b" path (not read_only))
+  in
   let store = {db_uri = uri; with_transaction = None} in
   let* () =
     match sqlite_journal_mode with

@@ -208,6 +208,7 @@ let main ~data_dir ?(genesis_timestamp = Helpers.now ()) ~cctxt
   let*? sequencer_config = Configuration.sequencer_config_exn configuration in
   let* status =
     Evm_context.start
+      ~read_only:false
       ?kernel_path:kernel
       ~data_dir
       ~preimages:sequencer_config.preimages

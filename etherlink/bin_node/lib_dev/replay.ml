@@ -40,6 +40,7 @@ let main ?profile ?kernel_path ~data_dir ~preimages ~preimages_endpoint
   let open Lwt_result_syntax in
   let* _init =
     Evm_context.start
+      ~read_only:false
       ~data_dir
       ~preimages
       ~preimages_endpoint

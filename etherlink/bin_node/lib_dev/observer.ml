@@ -298,6 +298,7 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) () =
   in
   let* _loaded =
     Evm_context.start
+      ~read_only:false
       ~data_dir
       ?kernel_path
       ~preimages

@@ -247,6 +247,7 @@ let main ~data_dir ?(genesis_timestamp = Helpers.now ()) ~cctxt
       ~fail_on_missing_blueprint:true
       ~sqlite_journal_mode:
         (`Force configuration.experimental_features.sqlite_journal_mode)
+      ~read_only:false
       ()
   in
   let*! head = Evm_context.head_info () in

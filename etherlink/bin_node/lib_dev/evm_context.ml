@@ -14,6 +14,7 @@ type head = {
 }
 
 type parameters = {
+  read_only : bool;
   kernel_path : string option;
   data_dir : string;
   preimages : string;
@@ -249,9 +250,9 @@ module State = struct
 
   let store_path ~data_dir = Filename.Infix.(data_dir // "store")
 
-  let load ~data_dir ~sqlite_journal_mode index =
+  let load ~read_only ~data_dir ~sqlite_journal_mode index =
     let open Lwt_result_syntax in
-    let* store = Evm_store.init ~data_dir ~sqlite_journal_mode () in
+    let* store = Evm_store.init ~read_only ~data_dir ~sqlite_journal_mode () in
     let* latest = Evm_store.Context_hashes.find_latest store in
     match latest with
     | Some (Qty latest_blueprint_number, checkpoint) ->
@@ -643,8 +644,9 @@ module State = struct
         Invalid_rollup_node
           {smart_rollup_address; rollup_node_smart_rollup_address})
 
-  let init ?kernel_path ~fail_on_missing_blueprint ~data_dir ~preimages
-      ~preimages_endpoint ?smart_rollup_address ~sqlite_journal_mode () =
+  let init ~read_only ?kernel_path ~fail_on_missing_blueprint ~data_dir
+      ~preimages ~preimages_endpoint ?smart_rollup_address ~sqlite_journal_mode
+      () =
     let open Lwt_result_syntax in
     let*! () =
       Lwt_utils_unix.create_dir (Evm_state.kernel_logs_directory ~data_dir)
@@ -655,7 +657,7 @@ module State = struct
     in
     let* store, context, next_blueprint_number, current_block_hash, init_status
         =
-      load ~data_dir ~sqlite_journal_mode index
+      load ~read_only ~data_dir ~sqlite_journal_mode index
     in
     let* pending_upgrade =
       Evm_store.Kernel_upgrades.find_latest_pending store
@@ -743,7 +745,13 @@ module State = struct
 
   let reset ~data_dir ~l2_level =
     let open Lwt_result_syntax in
-    let* store = Evm_store.init ~data_dir ~sqlite_journal_mode:`Identity () in
+    let* store =
+      Evm_store.init
+        ~read_only:false
+        ~data_dir
+        ~sqlite_journal_mode:`Identity
+        ()
+    in
     Evm_store.with_transaction store @@ fun store ->
     Evm_store.reset store ~l2_level
 
@@ -830,6 +838,7 @@ module Handlers = struct
 
   let on_launch _self ()
       {
+        read_only : bool;
         kernel_path : string option;
         data_dir : string;
         preimages : string;
@@ -841,6 +850,7 @@ module Handlers = struct
     let open Lwt_result_syntax in
     let* ctxt, status =
       State.init
+        ~read_only
         ?kernel_path
         ~data_dir
         ~preimages
@@ -998,13 +1008,15 @@ let worker_wait_for_request req =
   return_ res
 
 let start ?kernel_path ~data_dir ~preimages ~preimages_endpoint
-    ?smart_rollup_address ~fail_on_missing_blueprint ~sqlite_journal_mode () =
+    ?smart_rollup_address ~fail_on_missing_blueprint ~sqlite_journal_mode
+    ~read_only () =
   let open Lwt_result_syntax in
   let* worker =
     Worker.launch
       table
       ()
       {
+        read_only;
         kernel_path;
         data_dir;
         preimages;
@@ -1111,7 +1123,9 @@ let init_store_from_rollup_node ~data_dir ~evm_state ~irmin_context =
     | None -> failwith "The block hash was not found"
   in
   (* Init the store *)
-  let* store = Evm_store.init ~data_dir ~sqlite_journal_mode:`Identity () in
+  let* store =
+    Evm_store.init ~read_only:false ~data_dir ~sqlite_journal_mode:`Identity ()
+  in
   let* () =
     Evm_store.Context_hashes.store
       store
@@ -1187,6 +1201,7 @@ let init_from_rollup_node ~omit_delayed_tx_events ~data_dir
   let* () = init_store_from_rollup_node ~data_dir ~evm_state ~irmin_context in
   let* _loaded =
     start
+      ~read_only:false
       ~data_dir
       ~preimages:Filename.Infix.(rollup_node_data_dir // "wasm_2_0_0")
       ~preimages_endpoint:None
