@@ -1118,6 +1118,7 @@ module Manager = struct
     | Guest_has_no_operations of {guest : public_key_hash}
     | Guest_transaction_non_zero_amount of {guest : public_key_hash}
     | Guest_operation_not_supported of {guest : public_key_hash}
+    | Guest_invalid_signature of {guest : public_key_hash}
 
   let () =
     register_error_kind
@@ -1410,7 +1411,21 @@ module Manager = struct
       Data_encoding.(obj1 (req "guest" Signature.Public_key_hash.encoding))
       (function
         | Guest_operation_not_supported {guest} -> Some guest | _ -> None)
-      (fun guest -> Guest_operation_not_supported {guest})
+      (fun guest -> Guest_operation_not_supported {guest}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.guest_invalid_signature"
+      ~title:"Invalid guest signature"
+      ~description:"Invalid guest signature in sponsored batch."
+      ~pp:(fun ppf guest ->
+        Format.fprintf
+          ppf
+          "Invalid signature for guest %a in sponsored batch."
+          Signature.Public_key_hash.pp
+          guest)
+      Data_encoding.(obj1 (req "guest" Signature.Public_key_hash.encoding))
+      (function Guest_invalid_signature {guest} -> Some guest | _ -> None)
+      (fun guest -> Guest_invalid_signature {guest})
 end
 
 type error += Failing_noop_error

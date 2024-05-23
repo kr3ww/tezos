@@ -668,9 +668,24 @@ val unsigned_operation_length : _ operation -> int
 
 (** Check the signature of an operation. This function serializes the
     operation before calling the [Signature.check] function with the
-    appropriate watermark. *)
+    appropriate watermark.
+
+    @param [error_when_invalid] The error to return when the signature
+      is invalid. Defaults to {!Invalid_signature}.
+
+    This function can return the following errors:
+
+    - {!Missing_signature} if the provided operation's signature field
+    is [None].
+
+    - The [error_when_invalid] argument if the signature is invalid.
+*)
 val check_signature :
-  Signature.Public_key.t -> Chain_id.t -> _ operation -> unit tzresult
+  ?error_when_invalid:error ->
+  Signature.Public_key.t ->
+  Chain_id.t ->
+  _ operation ->
+  unit tzresult
 
 type ('a, 'b) eq = Eq : ('a, 'a) eq
 

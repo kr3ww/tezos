@@ -4791,7 +4791,13 @@ module Operation : sig
 
   val unsigned_operation_length : _ operation -> int
 
-  val check_signature : public_key -> Chain_id.t -> _ operation -> unit tzresult
+  (** See {!Operation_repr.check_signature}. *)
+  val check_signature :
+    ?error_when_invalid:error ->
+    public_key ->
+    Chain_id.t ->
+    _ operation ->
+    unit tzresult
 
   val pack : 'kind operation -> packed_operation
 

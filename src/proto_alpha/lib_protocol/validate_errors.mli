@@ -209,6 +209,7 @@ module Manager : sig
     | Guest_has_no_operations of {guest : public_key_hash}
     | Guest_transaction_non_zero_amount of {guest : public_key_hash}
     | Guest_operation_not_supported of {guest : public_key_hash}
+    | Guest_invalid_signature of {guest : public_key_hash}
 end
 
 type error += Failing_noop_error

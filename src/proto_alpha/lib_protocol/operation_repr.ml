@@ -2095,13 +2095,14 @@ let unsigned_operation_length (type kind)
     unsigned_operation_encoding
     (shell, Contents_list protocol_data.contents)
 
-let check_signature (type kind) key chain_id (op : kind operation) =
+let check_signature (type kind) ?(error_when_invalid = Invalid_signature) key
+    chain_id (op : kind operation) =
   let open Result_syntax in
   let serialized_operation = serialize_unsigned_operation op in
   let check ~watermark signature =
     if Signature.check ~watermark key signature serialized_operation then
       return_unit
-    else tzfail Invalid_signature
+    else tzfail error_when_invalid
   in
   match op.protocol_data.signature with
   | None -> tzfail Missing_signature
