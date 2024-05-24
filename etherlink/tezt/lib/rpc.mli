@@ -26,6 +26,8 @@ module Request : sig
 
   val produceBlock : ?timestamp:string -> unit -> Evm_node.request
 
+  val produceBlockNonBlocking : ?timestamp:string -> unit -> Evm_node.request
+
   val eth_sendRawTransaction : raw_tx:string -> Evm_node.request
 
   val eth_getTransactionReceipt : tx_hash:string -> Evm_node.request

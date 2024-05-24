@@ -167,11 +167,18 @@ let loop_sequencer
   match time_between_blocks with
   | Nothing ->
       let rec loop () =
+        let* () =
+            Threshold_encryption_proposals_handler.add_proposal_request
+              (Helpers.now ())
+              true
+          in
         let* preblock_opt =
           Threshold_encryption_preblocks_monitor.next preblocks_monitor
         in
         match preblock_opt with
-        | No_preblock -> loop ()
+        | No_preblock ->
+            let*! () = Lwt_io.printf "\nNo preblock!\n" in
+            loop ()
         | Preblock preblock ->
             let* _ =
               Threshold_encryption_block_producer.produce_block preblock
@@ -180,6 +187,7 @@ let loop_sequencer
               Threshold_encryption_proposals_handler.notify_proposal_processed
                 ()
             in
+            let*! () = Lwt_io.printf "\nProduced preblock!\n" in
             loop ()
       in
       loop ()

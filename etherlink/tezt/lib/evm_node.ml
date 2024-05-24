@@ -111,6 +111,11 @@ include Daemon.Make (Parameters)
 
 let mode t = t.persistent_state.mode
 
+let supports_threshold_encryption t =
+  match t.persistent_state.mode with
+  | Threshold_encryption_sequencer _ | Threshold_encryption_observer _ -> true
+  | _ -> false
+
 let is_sequencer t =
   match t.persistent_state.mode with
   | Sequencer _ | Threshold_encryption_sequencer _ -> true

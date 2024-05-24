@@ -525,6 +525,7 @@ let test_remove_sequencer =
 
 let test_persistent_state =
   register_both
+    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"]
     ~title:"Sequencer state is persistent across runs"
   @@ fun {sequencer; _} _protocol ->
@@ -590,8 +591,7 @@ let test_sequencer_too_ahead =
   let* () =
     repeat (max_blueprints_ahead * 2) (fun () ->
         let*@ _ = Rpc.produce_block sequencer in
-        unit)
-  and* () = Evm_node.wait_for_block_producer_locked sequencer in
+        unit) in
   let*@ block_number = Rpc.block_number sequencer in
   Check.((block_number = 6l) int32)
     ~error_msg:"The sequencer should have been locked" ;

@@ -112,6 +112,8 @@ type mode =
 (** Returns the mode of the EVM node. *)
 val mode : t -> mode
 
+val supports_threshold_encryption : t -> bool
+
 (** Returns the name of the EVM node. *)
 val name : t -> string
 

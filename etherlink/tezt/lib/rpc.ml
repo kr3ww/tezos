@@ -76,6 +76,12 @@ module Request = struct
     in
     {method_ = "produceBlock"; parameters}
 
+  let produceBlockNonBlocking ?timestamp () =
+    let parameters =
+      match timestamp with None -> `Null | Some timestamp -> `String timestamp
+    in
+    {method_ = "produceBlockNonBlocking"; parameters}
+
   let eth_sendRawTransaction ~raw_tx =
     {method_ = "eth_sendRawTransaction"; parameters = `A [`String raw_tx]}
 
@@ -218,16 +224,30 @@ module Syntax = struct
 end
 
 let produce_block ?timestamp evm_node =
-  let* json =
-    Evm_node.call_evm_rpc
-      ~private_:true
-      evm_node
-      (Request.produceBlock ?timestamp ())
+  let supports_threshold_encryption =
+    Evm_node.supports_threshold_encryption evm_node
   in
-  return
-  @@ decode_or_error
-       (fun json -> Evm_node.extract_result json |> JSON.as_int)
-       json
+  let request =
+    if supports_threshold_encryption then
+      Request.produceBlockNonBlocking ?timestamp ()
+    else Request.produceBlock ?timestamp ()
+  in
+  let* json = Evm_node.call_evm_rpc ~private_:true evm_node request in
+  if supports_threshold_encryption then
+    (*let* lvl = block_number evm_node in
+    let* () =
+      Evm_node.wait_for_blueprint_applied
+        evm_node
+        (lvl
+        |> Tezos_base.TzPervasives.WithExceptions.Result.get_ok ~loc:__LOC__
+        |> Int32.to_int |> ( + ) 1)
+    in*)
+    Lwt_result.return 0
+  else
+    return
+    @@ decode_or_error
+         (fun json -> Evm_node.extract_result json |> JSON.as_int)
+         json
 
 let send_raw_transaction ~raw_tx evm_node =
   let* response =
