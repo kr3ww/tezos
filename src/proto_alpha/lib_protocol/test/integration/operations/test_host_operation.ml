@@ -952,7 +952,7 @@ let test_invalid_sponsor_signature () =
 
     Tests when a signature is zero and any bad signature.
 
-    Expects: [TBD].
+    Expects: [Guest_invalid_signature].
  *)
 let test_invalid_guest_signature () =
   let open Lwt_result_syntax in
@@ -975,12 +975,11 @@ let test_invalid_guest_signature () =
       Environment.wrap_tzresult @@ Operation.of_list (host @ contents)
     in
     let op = Op.sign host_account.sk (Context.branch (B b)) contents in
-
     let*! r = validate_single_operation (B b) op in
     Assert.proto_error ~loc:__LOC__ r (function
-        (* | Sponsored_invalid_guest_signature -> true *)
-        | Operation.Invalid_signature -> true
-        | _ -> (* TBD*) false)
+        | Guest_invalid_signature {guest = pkh} ->
+            Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest)
+        | _ -> false)
   in
   let* () = f Signature.zero in
   f @@ Signature.sign guest_account.sk (Bytes.unsafe_of_string "123")
@@ -989,7 +988,7 @@ let test_invalid_guest_signature () =
 
     Tests when a guest signs only a prefix of the guest batch.
 
-    Expects: [TBD].
+    Expects: [Guest_invalid_signature].
  *)
 let test_invalid_guest_signature_prefix () =
   let open Lwt_result_syntax in
@@ -1028,8 +1027,9 @@ let test_invalid_guest_signature_prefix () =
   in
   let*! r = validate_single_operation (B b) operation in
   Assert.proto_error ~loc:__LOC__ r (function
-      | Operation.Invalid_signature -> true
-      | _ (* TBD *) -> false)
+      | Guest_invalid_signature {guest = pkh} ->
+          Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest)
+      | _ -> false)
 
 (** Inject a guest batch without sponsoring it
 
