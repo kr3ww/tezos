@@ -282,6 +282,25 @@ let wait_for_blueprint_applied ?timeout evm_node level =
   | Not_running | Running {session_state = {ready = false; _}; _} ->
       failwith "EVM node is not ready"
 
+(* TODO specify TE *)
+let wait_for_notify_proposal_processed ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"proposal_processed.v0" @@ fun _ ->
+  Some ()
+
+let wait_for_add_proposal_request ?timeout evm_node =
+  wait_for_event
+    ?timeout
+    evm_node
+    ~event:
+      "request_no_errors_evm_node-dev-threshold-encryption-blueprint-producer-worker.v0"
+  @@ JSON.(
+       fun json ->
+         let request = json |-> "view" |-> "request" |> as_string in
+         if request = "add_proposal_processed" then Some () else None)
+
+let wait_for_no_preblock ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"no_preblock.v0" (fun _ -> Some ())
+
 let wait_for_pending_upgrade ?timeout evm_node =
   wait_for_event ?timeout evm_node ~event:"pending_upgrade.v0"
   @@ JSON.(

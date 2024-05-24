@@ -6,6 +6,30 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(*                                                                           *)
+(*****************************************************************************)
+
+module Event = struct
+  open Internal_event.Simple
+
+  let section = Events.section
+
+  let proposal_processed =
+    declare_0
+      ~section
+      ~name:"proposal_processed"
+      ~msg:"proposal_processed"
+      ~level:Error
+      ()
+end
+
+let proposal_processed () =
+  Internal_event.Simple.emit Event.proposal_processed ()
+
 module MakeBackend (Ctxt : sig
   val smart_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t
 end) : Services_backend_sig.Backend = struct
@@ -164,20 +188,21 @@ let loop_sequencer
     preblocks_monitor =
   let open Lwt_result_syntax in
   let time_between_blocks = sequencer_config.time_between_blocks in
+  let*! () = Lwt_io.printf "\nin loop sequencer\n" in
   match time_between_blocks with
   | Nothing ->
       let rec loop () =
-        let* () =
-            Threshold_encryption_proposals_handler.add_proposal_request
-              (Helpers.now ())
-              true
-          in
         let* preblock_opt =
           Threshold_encryption_preblocks_monitor.next preblocks_monitor
         in
         match preblock_opt with
         | No_preblock ->
             let*! () = Lwt_io.printf "\nNo preblock!\n" in
+            let*! _ =
+              Threshold_encryption_proposals_handler.notify_proposal_processed
+                ()
+            in
+            let*! () = proposal_processed () in
             loop ()
         | Preblock preblock ->
             let* _ =
@@ -188,6 +213,7 @@ let loop_sequencer
                 ()
             in
             let*! () = Lwt_io.printf "\nProduced preblock!\n" in
+            let*! () = proposal_processed () in
             loop ()
       in
       loop ()
@@ -199,36 +225,30 @@ let loop_sequencer
           let diff = Time.Protocol.(diff now last_produced_block) in
           diff >= Int64.of_float time_between_blocks
         in
-        let* no_pending_proposals =
-          Threshold_encryption_proposals_handler.no_pending_proposals ()
-        in
-        if no_pending_proposals then
+        (* Submit a proposal request. *)
+        let* () =
           Threshold_encryption_proposals_handler.add_proposal_request now force
-        else
-          (* Submit a proposal request. *)
-          let* () =
-            Threshold_encryption_proposals_handler.add_proposal_request
-              now
-              force
-          in
-          (* Wait until a preblock is available, or a decision that no preblock will be produced
-             has been made. *)
-          let* preblock_opt =
-            Threshold_encryption_preblocks_monitor.next preblocks_monitor
-          in
-          let* nb_transactions =
-            match preblock_opt with
-            | No_preblock ->
-                let*! () = Lwt_unix.sleep 0.5 in
-                return 0
-            | Preblock preblock ->
-                Threshold_encryption_block_producer.produce_block preblock
-          in
-          let* timestamp =
-            Threshold_encryption_proposals_handler.notify_proposal_processed ()
-          in
-          if nb_transactions > 0 || force then loop timestamp
-          else loop last_produced_block
+        in
+        (* Wait until a preblock is available, or a decision that no preblock will be produced
+           has been made. *)
+        let* preblock_opt =
+          Threshold_encryption_preblocks_monitor.next preblocks_monitor
+        in
+        let* nb_transactions =
+          match preblock_opt with
+          | No_preblock ->
+              let*! () = Lwt_unix.sleep 0.5 in
+              return 0
+          | Preblock preblock ->
+              Threshold_encryption_block_producer.produce_block preblock
+        in
+        let* timestamp =
+          Threshold_encryption_proposals_handler.notify_proposal_processed ()
+        in
+        (*  *)
+        let*! () = proposal_processed () in
+        if nb_transactions > 0 || force then loop timestamp
+        else loop last_produced_block
       in
       let now = Helpers.now () in
       loop now

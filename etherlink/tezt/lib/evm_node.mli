@@ -161,6 +161,12 @@ val wait_for_blueprint_applied : ?timeout:float -> t -> int -> unit Lwt.t
     [evm_node] has injected a blueprint for level [level] to its rollup node. *)
 val wait_for_blueprint_injected : ?timeout:float -> t -> int -> unit Lwt.t
 
+val wait_for_notify_proposal_processed : ?timeout:float -> t -> unit Lwt.t
+
+val wait_for_add_proposal_request : ?timeout:float -> t -> unit Lwt.t
+
+val wait_for_no_preblock : ?timeout:float -> t -> unit Lwt.t
+
 val wait_for_pending_upgrade : ?timeout:float -> t -> (string * string) Lwt.t
 
 val wait_for_successful_upgrade : ?timeout:float -> t -> (string * int) Lwt.t
@@ -383,3 +389,5 @@ val make_kernel_installer_config :
   output:string ->
   unit ->
   (Process.t, unit) Runnable.t
+
+val log_events : ?max_length:int -> t -> unit

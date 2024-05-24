@@ -265,6 +265,7 @@ let setup_sequencer ?(devmode = true) ?genesis_timestamp ?time_between_blocks
       ~mode:sequencer_mode
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
+  Evm_node.log_events sequencer ;
   let* observer_mode =
     if threshold_encryption then
       let bundler =
@@ -591,7 +592,8 @@ let test_sequencer_too_ahead =
   let* () =
     repeat (max_blueprints_ahead * 2) (fun () ->
         let*@ _ = Rpc.produce_block sequencer in
-        unit) in
+        unit)
+  and* () = Evm_node.wait_for_block_producer_locked sequencer in
   let*@ block_number = Rpc.block_number sequencer in
   Check.((block_number = 6l) int32)
     ~error_msg:"The sequencer should have been locked" ;
@@ -1825,7 +1827,7 @@ let test_self_upgrade_kernel =
   (* Per the activation timestamp, the state will remain synchronised until
      the kernel is upgraded. *)
   let* _ =
-    repeat 2 (fun () ->
+    repeat 3 (fun () ->
         let* _ =
           Rpc.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
         in

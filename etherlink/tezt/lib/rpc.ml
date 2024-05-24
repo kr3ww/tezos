@@ -232,18 +232,13 @@ let produce_block ?timestamp evm_node =
       Request.produceBlockNonBlocking ?timestamp ()
     else Request.produceBlock ?timestamp ()
   in
-  let* json = Evm_node.call_evm_rpc ~private_:true evm_node request in
+  let json = Evm_node.call_evm_rpc ~private_:true evm_node request in
   if supports_threshold_encryption then
-    (*let* lvl = block_number evm_node in
-    let* () =
-      Evm_node.wait_for_blueprint_applied
-        evm_node
-        (lvl
-        |> Tezos_base.TzPervasives.WithExceptions.Result.get_ok ~loc:__LOC__
-        |> Int32.to_int |> ( + ) 1)
-    in*)
+    let* _ = json
+    and* _ = Evm_node.wait_for_notify_proposal_processed evm_node in
     Lwt_result.return 0
   else
+    let* json in
     return
     @@ decode_or_error
          (fun json -> Evm_node.extract_result json |> JSON.as_int)
