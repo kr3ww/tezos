@@ -1043,6 +1043,9 @@ module Scripts = struct
       | IApply _ -> pp_print_string fmt "APPLY"
       | ILambda (_, Lam _, _) -> pp_print_string fmt "LAMBDA"
       | ILambda (_, LamRec _, _) -> pp_print_string fmt "LAMBDA_REC"
+      | ILambda (_, Apply _, _) ->
+          (* Internal instruction name for the internal closure representation *)
+          pp_print_string fmt "[lambda/apply]"
       | IFailwith _ -> pp_print_string fmt "FAILWITH"
       | ICompare _ -> pp_print_string fmt "COMPARE"
       | IEq _ -> pp_print_string fmt "EQ"

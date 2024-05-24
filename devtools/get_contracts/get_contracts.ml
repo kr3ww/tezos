@@ -333,30 +333,35 @@ module Make (P : Sigs.PROTOCOL) : Sigs.MAIN = struct
           in
           ExprMap.fold
             (fun _ty_hash ex_ty_lambdas lambdas_lwt ->
-              let* lambdas = lambdas_lwt in
-              P.Lambda.fold_ex_ty_lambdas
-                ~ctxt
-                ~expr:(Micheline.root expr)
-                ~acc:lambdas
-                ~f:(fun acc ty_node lam_nodes ->
-                  List.fold_left
-                    (fun (acc_lambdas, acc_ty, acc_legacy) lambda ->
-                      let ty_expr = Micheline.strip_locations ty_node in
-                      let lam_expr =
-                        Micheline.strip_locations @@ P.Lambda.lam_node lambda
-                      in
-                      let lam_hash = hash_expr lam_expr in
-                      let acc_lambdas =
-                        ExprMap.add lam_hash lam_expr acc_lambdas
-                      in
-                      let acc_ty = ExprMap.add lam_hash ty_expr acc_ty in
-                      let acc_legacy =
-                        ExprMap.add lam_hash (not from_unpack) acc_legacy
-                      in
-                      (acc_lambdas, acc_ty, acc_legacy))
-                    acc
-                    lam_nodes)
-                ex_ty_lambdas)
+              let* result =
+                P.Lambda.fold_ex_ty_lambdas
+                  ~ctxt
+                  ~expr:(Micheline.root expr)
+                  ~acc:lambdas_lwt
+                  ~f:(fun acc ty_node lam_nodes ->
+                    List.fold_left
+                      (fun acc_lwt lambda ->
+                        let* acc_lambdas, acc_ty, acc_legacy = acc_lwt in
+                        let ty_expr = Micheline.strip_locations ty_node in
+                        let+ lam_expr_result = P.Lambda.lam_node ctxt lambda in
+                        let lam_expr =
+                          lam_expr_result |> assert_ok ~__LOC__
+                          |> Micheline.strip_locations
+                        in
+                        let lam_hash = hash_expr lam_expr in
+                        let acc_lambdas =
+                          ExprMap.add lam_hash lam_expr acc_lambdas
+                        in
+                        let acc_ty = ExprMap.add lam_hash ty_expr acc_ty in
+                        let acc_legacy =
+                          ExprMap.add lam_hash (not from_unpack) acc_legacy
+                        in
+                        (acc_lambdas, acc_ty, acc_legacy))
+                      acc
+                      lam_nodes)
+                  ex_ty_lambdas
+              in
+              result)
             types
             (Lwt.return lambdas))
         exprs

@@ -154,7 +154,7 @@ module type PROTOCOL = sig
 
     type ex_ty_lambdas
 
-    val lam_node : ex_lambda -> Script.node
+    val lam_node : context -> ex_lambda -> Script.node tzresult Lwt.t
 
     val collect_lambda_tys : Translator.ex_ty -> ex_ty_lambdas option
 

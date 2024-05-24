@@ -34,6 +34,8 @@ include module type of Gas_comparable_input_size
 
 (* ------------------------------------------------------------------------- *)
 
+val lambda : ('a, 'b) Script_typed_ir.lambda -> t
+
 val list : 'a Script_list.t -> t
 
 val set : 'a Script_typed_ir.set -> t

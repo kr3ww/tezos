@@ -2324,8 +2324,28 @@ let rec parse_data :
            tr
            lambda_rec_ty
            script_instr
+  | ( Lambda_t (ta, tr, _ty_name),
+      Prim (loc, D_Lambda_apply, [captured_ty; captured; lambda], []) ) ->
+      let*? Ex_ty captured_ty, ctxt =
+        traced_no_lwt
+        @@ parse_packable_ty
+             ~stack_depth:(stack_depth + 1)
+             ~legacy
+             ctxt
+             captured_ty
+      in
+      let* captured, ctxt =
+        traced @@ non_terminal_recursion ctxt captured_ty captured
+      in
+      let*? (Ty_ex_c lambda_arg_ty) = pair_t loc captured_ty ta in
+      let*? lambda_ty = lambda_t loc lambda_arg_ty tr in
+      let+ lambda, ctxt =
+        traced @@ non_terminal_recursion ctxt lambda_ty lambda
+      in
+      (Apply (captured_ty, captured, lambda), ctxt)
   | Lambda_t _, expr ->
-      traced_fail (Invalid_kind (location expr, [Seq_kind], kind expr))
+      traced_fail
+        (Invalid_kind (location expr, [Seq_kind; Prim_kind], kind expr))
   (* Options *)
   | Option_t (t, _, _), expr ->
       let parse_v ctxt v = non_terminal_recursion ctxt t v in
@@ -6006,6 +6026,8 @@ let unparse_code ctxt mode code =
     Global_constants_storage.expand ctxt (strip_locations code)
   in
   unparse_code ~stack_depth:0 ctxt mode (root code)
+
+let unparse_lambda = unparse_lambda ~stack_depth:0
 
 let parse_contract_data context loc arg_ty contract ~entrypoint =
   parse_contract_data ~stack_depth:0 context loc arg_ty contract ~entrypoint

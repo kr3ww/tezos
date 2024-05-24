@@ -55,6 +55,14 @@ let cost_N_ILsl_bytes size shift =
   let v0 = S.safe_int shift in
   S.safe_int 65 + (v1 lsr 1) + (v1 lsr 2) + (v0 lsr 4)
 
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7188
+   Generated code for [N_IExec] needs generating using the reference benchmarks.
+*)
+let cost_N_IExec size =
+  let open S.Syntax in
+  let size = S.safe_int size in
+  S.max (S.safe_int 10) ((size lsr 1) + (size lsr 2) + (size * S.safe_int 11))
+
 (* ------------------------------------------------------------------------ *)
 
 (* N_ISapling_verify_update_with_blake2b
@@ -64,12 +72,8 @@ let cost_N_ISapling_verify_update_with_blake2b size1 size2 bound_data =
   let open S.Syntax in
   cost_N_IBlake2b bound_data + cost_N_ISapling_verify_update size1 size2
 
-(* N_IApply
-   The current generated model receives int as a flag,
-   but it should receive bool. *)
 (* model N_IApply *)
-(* fun size -> if (size = 0) then 140 else 220 *)
-let cost_N_IApply rec_flag = if rec_flag then S.safe_int 220 else S.safe_int 140
+let cost_N_IApply = S.safe_int 140
 
 (* N_KMap_enter_body
    Removed conversion of [size] for optimization *)
