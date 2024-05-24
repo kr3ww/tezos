@@ -359,9 +359,13 @@ val combine_operations :
 
 (** Batch a list of (already signed) operations and (re-)sign with the
     [source]. No revelation is inserted and the counters are kept as
-    they are unless [recompute_counters] is set to [true] (defaults false). *)
+    they are unless [recompute_counters] is set to [true] (default: [false]).
+
+    @param [recompute_guest_signatures] If [true], re-sign guest
+      subbatches. Default: [false].  *)
 val batch_operations :
   ?recompute_counters:bool ->
+  ?recompute_guest_signatures:bool ->
   source:Contract.t ->
   Context.t ->
   packed_operation list ->
@@ -669,6 +673,31 @@ val zk_rollup_update :
   zk_rollup:Zk_rollup.t ->
   update:Zk_rollup.Update.t ->
   Operation.packed tzresult Lwt.t
+
+(** Creates a batch consisting in a standalone [Host] operation (with
+    no guest operations): [Host {guest; guest_signature}]
+
+    @param [host] Used as the [source] of the [Host] operation, and
+      the signer of the whole batch.
+
+    @param [guest] Its {!public_key_hash} is the [guest] field of the
+      [Host] operation.
+
+    @param [guest_signature] The [guest_signature] field of the [Host]
+      operation. Defaults to {!Signature.zero}.
+
+    See {!manager_operation} for other parameters.
+*)
+val host_op_alone :
+  ?counter:Manager_counter.t ->
+  ?fee:Tez.t ->
+  ?gas_limit:gas_limit ->
+  ?storage_limit:Z.t ->
+  ?guest_signature:signature ->
+  Context.t ->
+  host:Contract.t ->
+  guest:Contract.t ->
+  packed_operation tzresult Lwt.t
 
 (** [host ctxt ~host ~guest ~ops] takes a list of operations to sponsor,
     and creates a new batched operation by appending a host operation before it.

@@ -104,32 +104,6 @@ let pp_operation fmt (op : packed_operation) =
     Data_encoding.Json.pp
     (Data_encoding.Json.construct Operation.encoding op)
 
-(** Creates a standalone [Host] operation (with no guest operations):
-    {
-    Hosted by [host]
-    }
-*)
-let host_with_no_guest_operations ?counter ?fee ?gas_limit ?storage_limit ctxt
-    ~host ~guest =
-  let open Lwt_result_syntax in
-  let* host_account = Context.Contract.manager ctxt host in
-  let* guest_account = Context.Contract.manager ctxt guest in
-  (* The validate couldn't recreate a value corresponding to the
-     signature, so we don't even try to correctly sign a faulty
-     operation: we use Signature.zero *)
-  let* unsigned_host =
-    Op.manager_operation
-      ~force_reveal:false
-      ?counter
-      ?fee
-      ?gas_limit
-      ?storage_limit
-      ~source:host
-      ctxt
-      (Host {guest = guest_account.pkh; guest_signature = Signature.zero})
-  in
-  return @@ Op.sign host_account.sk (Context.branch ctxt) unsigned_host
-
 (** Injects a standalone [Host] operation (with no guest operations):
     {
     Hosted by [host]
@@ -144,7 +118,7 @@ let test_disable_feature_flag () =
   let* b, (host, guest) =
     Context.init2 ~consensus_threshold:0 ~sponsored_operations_enable:false ()
   in
-  let* op = host_with_no_guest_operations (B b) ~host ~guest in
+  let* op = Op.host_op_alone (B b) ~host ~guest in
   let*! b = Block.bake ~operation:op b in
   Assert.proto_error ~loc:__LOC__ b (function
       | Sponsored_transaction_feature_disabled -> true
@@ -717,7 +691,7 @@ let test_unrevealed_existing_guest () =
 let test_empty_guest_batch () =
   let open Lwt_result_syntax in
   let* b, (host, guest) = context_init_2 () in
-  let* op = host_with_no_guest_operations (B b) ~host ~guest in
+  let* op = Op.host_op_alone (B b) ~host ~guest in
   let*! r = validate_single_operation (B b) op in
   Assert.proto_error ~loc:__LOC__ r (function
       | Guest_has_no_operations {guest = pkh} ->
@@ -733,7 +707,7 @@ let test_empty_guest_batch_complex_batch () =
   let open Lwt_result_syntax in
   let* b, (host, guest1, guest2, guest3) = context_init_4 () in
   let* b, fact = originate_contract ~b host in
-  let* op_host = host_with_no_guest_operations (B b) ~host ~guest:guest1 in
+  let* op_host = Op.host_op_alone (B b) ~host ~guest:guest1 in
   let* op2 =
     Op.transaction (B b) guest2 fact Tez.zero ~fee:Tez_helpers.one_mutez
   in
