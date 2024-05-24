@@ -183,6 +183,8 @@ module Handlers = struct
         Lwt_exit.exit_and_raise Node_error.exit_code_when_out_of_sync
     | _ -> return_unit
 
+  let on_crash _ = Lwt.return_unit
+
   let on_completion _ _ _ _ = Lwt.return_unit
 
   let on_no_request _ = Lwt.return_unit

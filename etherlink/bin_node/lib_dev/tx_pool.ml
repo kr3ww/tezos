@@ -661,6 +661,8 @@ module Handlers = struct
       unit tzresult Lwt.t =
     Lwt_result_syntax.return_unit
 
+  let on_crash _ = Lwt.return_unit
+
   let on_completion _ _ _ _ = Lwt.return_unit
 
   let on_no_request _ = Lwt.return_unit

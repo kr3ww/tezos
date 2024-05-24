@@ -259,6 +259,8 @@ module Handlers = struct
   let on_error (type a b) _self _st (_r : (a, b) Request.t) (_errs : b) :
       unit tzresult Lwt.t =
     Lwt_result_syntax.return_unit
+
+  let on_crash _ = Lwt.return_unit
 end
 
 let table = Worker.create_table Queue

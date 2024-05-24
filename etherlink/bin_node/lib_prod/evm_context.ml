@@ -789,6 +789,8 @@ module Handlers = struct
     | Apply_evm_events _, [Node_error.Diverged _divergence] ->
         Lwt_exit.exit_and_raise Node_error.exit_code_when_diverge
     | _ -> return_unit
+
+  let on_crash _ = Lwt.return_unit
 end
 
 let table = Worker.create_table Queue
