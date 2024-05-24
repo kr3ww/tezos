@@ -116,6 +116,8 @@ module Handlers = struct
     | Request.Play _ -> emit_and_return_errors errs
     | Request.Play_opening _ -> emit_and_return_errors errs
 
+  let on_crash _ = Lwt.return_unit
+
   let on_completion _w r _ st =
     Refutation_game_event.Player.request_completed (Request.view r) st
 

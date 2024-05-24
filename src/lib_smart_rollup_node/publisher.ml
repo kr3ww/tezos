@@ -499,6 +499,8 @@ module Handlers = struct
     | Request.Publish -> emit_and_return_errors errs
     | Request.Cement -> emit_and_return_errors errs
 
+  let on_crash _ = Lwt.return_unit
+
   let on_completion _w r _ st =
     Commitment_event.Publisher.request_completed (Request.view r) st
 

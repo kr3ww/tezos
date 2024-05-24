@@ -413,6 +413,8 @@ let on_error (type a b) (_w : t) st (r : (a, b) Request.t) (errs : b) =
       (* Keep the worker alive. *)
       return_ok_unit
 
+let on_crash _ = Lwt.return_unit
+
 (* This failsafe aims to look for an irmin error that is known to be
    critical and, if found, stop the node gracefully. *)
 let check_and_quit_on_irmin_errors errors =
@@ -530,6 +532,8 @@ let create limits db validation_process ~start_testchain =
     let on_close = on_close
 
     let on_error = on_error
+
+    let on_crash = on_crash
 
     let on_completion = on_completion
 

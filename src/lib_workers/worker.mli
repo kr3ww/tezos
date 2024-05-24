@@ -124,6 +124,8 @@ module type T = sig
       'request_error ->
       unit tzresult Lwt.t
 
+    val on_crash : tztrace -> unit Lwt.t
+
     (** A function called at the end of the worker loop in case of a
         successful treatment of the current request. *)
     val on_completion :

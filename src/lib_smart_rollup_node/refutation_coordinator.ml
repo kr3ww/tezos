@@ -176,6 +176,8 @@ module Handlers = struct
     in
     match r with Request.Process _ -> emit_and_return_errors errs
 
+  let on_crash _ = Lwt.return_unit
+
   let on_completion _w r _ st =
     Refutation_game_event.Coordinator.request_completed (Request.view r) st
 

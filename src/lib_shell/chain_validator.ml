@@ -659,6 +659,8 @@ let on_error (type a b) w st (request : (a, b) Request.t) (errs : b) :
   | Notify_head _ -> ( match errs with _ -> .)
   | Disconnection _ -> ( match errs with _ -> .)
 
+let on_crash _ = Lwt.return_unit
+
 let on_completion (type a b) w (req : (a, b) Request.t) (update : a)
     request_status =
   let open Lwt_syntax in
@@ -883,6 +885,8 @@ let rec create ~start_testchain ~active_chains ?parent ~block_validator_process
     let on_close = on_close
 
     let on_error = on_error
+
+    let on_crash = on_crash
 
     let on_completion = on_completion
 

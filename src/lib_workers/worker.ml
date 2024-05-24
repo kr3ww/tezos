@@ -114,6 +114,8 @@ module type T = sig
       'request_error ->
       unit tzresult Lwt.t
 
+    val on_crash : tztrace -> unit Lwt.t
+
     (** A function called at the end of the worker loop in case of a
         successful treatment of the current request. *)
     val on_completion :
@@ -527,6 +529,8 @@ struct
       'request_error ->
       unit tzresult Lwt.t
 
+    val on_crash : tztrace -> unit Lwt.t
+
     val on_completion :
       self ->
       ('a, 'request_error) Request.t ->
@@ -642,6 +646,7 @@ struct
               | Ok () -> loop ()
               | Error errs ->
                   let* () = Worker_events.(emit crashed) errs in
+                  let* () = Handlers.on_crash errs in
                   close handlers w (Some errs)))
     in
     let* r = protect_result ~canceler:w.canceler (fun () -> loop ()) in
@@ -651,7 +656,9 @@ struct
         let* () = Worker_events.(emit terminated) () in
         close handlers w None
     | Error exn ->
-        let* () = Worker_events.(emit crashed) [Exn exn] in
+        let errs = [Exn exn] in
+        let* () = Worker_events.(emit crashed) errs in
+        let* () = Handlers.on_crash errs in
         raise exn
 
   let launch :

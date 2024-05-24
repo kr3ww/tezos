@@ -1238,6 +1238,8 @@ module Make (Parameters : PARAMETERS) = struct
       in
       match r with Request.Inject -> emit_and_return_errors errs
 
+    let on_crash _ = Lwt.return_unit
+
     let on_completion w r _ st =
       let state = Worker.state w in
       Event.(emit2 request_completed_debug) state (Request.view r) st

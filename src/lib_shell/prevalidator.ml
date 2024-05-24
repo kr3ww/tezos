@@ -1500,6 +1500,8 @@ module Make
           let* () = Events.(emit request_failed) (request_view, st, errs) in
           Lwt.return_error errs
 
+    let on_crash _ = Lwt.return_unit
+
     let on_completion _w r _ st =
       Prometheus.Counter.inc_one metrics.worker_counters.worker_completion_count ;
       match Request.view r with

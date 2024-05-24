@@ -76,6 +76,8 @@ let create_handlers (type a) ?on_completion () =
               history := "RqErr" :: !history ;
               return_unit)
 
+    let on_crash _ = Lwt.return_unit
+
     let on_completion w r _ _st =
       let open Lwt_syntax in
       let history = Worker.state w in

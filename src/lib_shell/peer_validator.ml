@@ -461,6 +461,8 @@ let on_error (type a b) w st (request : (a, b) Request.t) (err : b) :
   | New_head _ -> on_error_trace err
   | New_branch _ -> on_error_trace err
 
+let on_crash _ = Lwt.return_unit
+
 let on_close w =
   let pv = Worker.state w in
   (* We request the the P2P layer to disconnect from this peer, but we
@@ -540,6 +542,8 @@ let create ?(notify_new_block = fun _ -> ()) ?(notify_termination = fun _ -> ())
     let on_close = on_close
 
     let on_error = on_error
+
+    let on_crash = on_crash
 
     let on_completion = on_completion
 

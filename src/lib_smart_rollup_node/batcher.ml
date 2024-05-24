@@ -271,6 +271,8 @@ module Handlers = struct
     | Request.Register _ -> emit_and_return_errors errs
     | Request.Produce_batches -> emit_and_return_errors errs
 
+  let on_crash _ = Lwt.return_unit
+
   let on_completion _w r _ st =
     match Request.view r with
     | Request.View (Register _ | Produce_batches) ->
