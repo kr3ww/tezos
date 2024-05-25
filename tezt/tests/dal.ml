@@ -3943,9 +3943,10 @@ let observe_nodes_connection_via_bootstrap ?(extra_nodes_to_restart = []) client
       ~other_node:dal_node2
       ~is_trusted:false
   in
-  let* () = List.map (Dal_node.run ~wait_ready:true) nodes |> Lwt.join in
+  let* () = List.map (Dal_node.run ~wait_ready:false) nodes |> Lwt.join in
   Log.info "Bake a block and then another two to finalize it." ;
   let* () = bake_for ~count:3 client in
+  let* () = List.map Dal_node.wait_for_ready nodes |> Lwt.join in
   Log.info "Wait for dal_node2 and dal_node3 to find each other." ;
 
   let* () =
