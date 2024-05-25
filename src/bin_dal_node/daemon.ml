@@ -251,82 +251,56 @@ module Handler = struct
         let*! () = Node_context.set_profile_ctxt ctxt pctxt in
         return_unit
 
-  let try_resolve_plugin_and_set_ready ?last_notified_level config dal_config
-      ctxt cctxt (block_hash, block_header) =
+  let try_resolve_plugin_and_set_ready config dal_config ctxt cctxt block_hash
+      finalized_shell_header =
     let open Lwt_result_syntax in
-    let block = `Hash (block_hash, 0) in
-    let level = block_header.Block_header.shell.level in
-    let* (module Dal_plugin : Dal_plugin.T) =
-      Proto_plugins.resolve_plugin_for_level cctxt ~level
-    in
-    let* proto_parameters = Dal_plugin.get_constants `Main block cctxt in
-    (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5743
-       Instead of recomputing these parameters, they could be stored
-       (for a given cryptobox). *)
-    let* cryptobox, shards_proofs_precomputation =
-      init_cryptobox config dal_config proto_parameters
-    in
-    Store.Value_size_hooks.set_share_size
-      (Cryptobox.Internal_for_tests.encoded_share_size cryptobox) ;
-    let* () = set_profile_context ctxt config proto_parameters in
-    (* We support at most 64 back-pointers, each of which takes 32 bytes.
-       The cells content itself takes less than 64 bytes. *)
-    let padded_encoded_cell_size = 64 * (32 + 1) in
-    (* A pointer hash is 32 bytes length, but because of the double
-       encoding in Dal_proto_types and then in skip_list_cells_store, we
-       have an extra 4 bytes for encoding the size. *)
-    let encoded_hash_size = 32 + 4 in
-    let* skip_list_cells_store =
-      Skip_list_cells_store.init
-        ~node_store_dir:(Configuration_file.store_path config)
-        ~skip_list_store_dir:"skip_list_store"
-        ~padded_encoded_cell_size
-        ~encoded_hash_size
-        ~number_of_slots:proto_parameters.number_of_slots
-    in
-    let level =
-      match last_notified_level with None -> level | Some level -> level
-    in
-    let* () =
-      Node_context.set_ready
-        ctxt
-        cctxt
-        skip_list_cells_store
-        cryptobox
-        shards_proofs_precomputation
-        proto_parameters
-        ~level
-    in
-    let*! () = Event.(emit node_is_ready ()) in
-    return_unit
-
-  let resolve_plugin_and_set_ready config dal_config ctxt cctxt
-      ?last_notified_level () =
-    (* Monitor heads and try resolve the DAL protocol plugin corresponding to
-       the protocol of the targeted node. *)
-    let open Lwt_result_syntax in
-    let handler stopper (block_hash, block_header) =
-      let* () =
-        try_resolve_plugin_and_set_ready
-          ?last_notified_level
-          config
-          dal_config
-          ctxt
-          cctxt
-          (block_hash, block_header)
-      in
-      stopper () ;
-      return_unit
-    in
-    let handler stopper el =
-      match Node_context.get_status ctxt with
-      | Starting _ -> handler stopper el
-      | Ready _ -> return_unit
-    in
-    let*! () = Event.(emit layer1_node_tracking_started_for_plugin ()) in
-    make_stream_daemon
-      handler
-      (Tezos_shell_services.Monitor_services.heads cctxt `Main)
+    match Node_context.get_status ctxt with
+    | Node_context.Ready _ ->
+        (* Plugin already resolved*)
+        return_unit
+    | Node_context.Starting _ ->
+        let block = `Hash (block_hash, 0) in
+        let level = finalized_shell_header.Block_header.level in
+        let* (module Dal_plugin : Dal_plugin.T) =
+          Proto_plugins.resolve_plugin_for_level cctxt ~level
+        in
+        let* proto_parameters = Dal_plugin.get_constants `Main block cctxt in
+        (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5743
+           Instead of recomputing these parameters, they could be stored
+           (for a given cryptobox). *)
+        let* cryptobox, shards_proofs_precomputation =
+          init_cryptobox config dal_config proto_parameters
+        in
+        Store.Value_size_hooks.set_share_size
+          (Cryptobox.Internal_for_tests.encoded_share_size cryptobox) ;
+        let* () = set_profile_context ctxt config proto_parameters in
+        (* We support at most 64 back-pointers, each of which takes 32 bytes.
+           The cells content itself takes less than 64 bytes. *)
+        let padded_encoded_cell_size = 64 * (32 + 1) in
+        (* A pointer hash is 32 bytes length, but because of the double
+           encoding in Dal_proto_types and then in skip_list_cells_store, we
+           have an extra 4 bytes for encoding the size. *)
+        let encoded_hash_size = 32 + 4 in
+        let* skip_list_cells_store =
+          Skip_list_cells_store.init
+            ~node_store_dir:(Configuration_file.store_path config)
+            ~skip_list_store_dir:"skip_list_store"
+            ~padded_encoded_cell_size
+            ~encoded_hash_size
+            ~number_of_slots:proto_parameters.number_of_slots
+        in
+        let* () =
+          Node_context.set_ready
+            ctxt
+            cctxt
+            skip_list_cells_store
+            cryptobox
+            shards_proofs_precomputation
+            proto_parameters
+            ~level
+        in
+        let*! () = Event.(emit node_is_ready ()) in
+        return_unit
 
   (* This function removes from the store all the slots (and their
      shards) published at level exactly [Node_context.next_level_to_gc
@@ -513,33 +487,41 @@ module Handler = struct
      Tenderbake. Note that this means that shard propagation is delayed by two
      levels with respect to the publication level of the corresponding slot
      header. *)
-  let new_finalized_head ctxt cctxt crawler =
+  let new_finalized_head config dal_config ctxt cctxt crawler =
     let open Lwt_result_syntax in
     let stream = Crawler.finalized_heads_stream crawler in
-    let*! () = Node_context.wait_for_ready_state ctxt in
     let rec loop () =
-      match Node_context.get_status ctxt with
-      | Starting _ ->
-          (* The node is supposed to be ready thanks to [wait_for_ready_state]
-             above. *)
-          assert false
-      | Ready ready_ctxt -> (
-          let Node_context.
-                {
-                  proto_plugins = _;
-                  proto_parameters;
-                  cryptobox;
-                  shards_proofs_precomputation = _;
-                  skip_list_cells_store;
-                  ongoing_amplifications = _;
-                  slots_under_reconstruction = _;
-                } =
-            ready_ctxt
+      let*! next_final_head = Lwt_stream.get stream in
+      match next_final_head with
+      | None -> Lwt.fail_with "L1 crawler lib shut down"
+      | Some (finalized_hash, finalized_shell_header) -> (
+          let* () =
+            try_resolve_plugin_and_set_ready
+              config
+              dal_config
+              ctxt
+              cctxt
+              finalized_hash
+              finalized_shell_header
           in
-          let*! next_final_head = Lwt_stream.get stream in
-          match next_final_head with
-          | None -> Lwt.fail_with "L1 crawler lib shut down"
-          | Some (_finalized_hash, finalized_shell_header) ->
+          match Node_context.get_status ctxt with
+          | Starting _ ->
+              (* The node is supposed to be ready thanks to [wait_for_ready_state]
+                 above. *)
+              assert false
+          | Ready ready_ctxt ->
+              let Node_context.
+                    {
+                      proto_plugins = _;
+                      proto_parameters;
+                      cryptobox;
+                      shards_proofs_precomputation = _;
+                      skip_list_cells_store;
+                      ongoing_amplifications = _;
+                      slots_under_reconstruction = _;
+                    } =
+                ready_ctxt
+              in
               (* TODO: https://gitlab.com/tezos/tezos/-/issues/7253
                  Consider using [finalized_shell_header.level] instead of [head_level]. *)
               let head_level = Int32.add finalized_shell_header.level 2l in
@@ -799,19 +781,8 @@ let run ~data_dir configuration_override =
   Dal_metrics.collect_gossipsub_metrics gs_worker ;
   (* First wait for the L1 node to be bootstrapped. *)
   let* () = wait_for_l1_bootstrapped cctxt in
-  (* Start daemon to resolve current protocol plugin *)
-  let* () =
-    daemonize
-      [
-        Handler.resolve_plugin_and_set_ready
-          config
-          dal_config
-          ctxt
-          cctxt
-          ?last_notified_level
-          ();
-      ]
-  in
   (* Start never-ending monitoring daemons *)
-  let* () = daemonize [Handler.new_finalized_head ctxt cctxt crawler] in
+  let* () =
+    daemonize [Handler.new_finalized_head config dal_config ctxt cctxt crawler]
+  in
   return_unit
