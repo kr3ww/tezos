@@ -567,6 +567,7 @@ module Handler = struct
           loop ()
     in
     let*! () = Event.(emit layer1_node_tracking_started ()) in
+    let*! () = Event.(emit layer1_node_tracking_started_for_plugin ()) in
     loop ()
 end
 
