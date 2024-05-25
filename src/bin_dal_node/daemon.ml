@@ -528,12 +528,12 @@ module Handler = struct
                   shards_proofs_precomputation = _;
                   skip_list_cells_store;
                   ongoing_amplifications = _;
-                      slots_under_reconstruction = _;
+                  slots_under_reconstruction = _;
                 } =
             ready_ctxt
           in
-              (* TODO: https://gitlab.com/tezos/tezos/-/issues/7253
-                 Consider using [finalized_shell_header.level] instead of [head_level]. *)
+          (* TODO: https://gitlab.com/tezos/tezos/-/issues/7253
+             Consider using [finalized_shell_header.level] instead of [head_level]. *)
           let head_level = Int32.add finalized_shell_header.level 2l in
           let* () =
             Node_context.may_add_plugin
