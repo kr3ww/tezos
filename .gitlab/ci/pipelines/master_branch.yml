@@ -315,10 +315,14 @@ publish:documentation:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - brassaia/**/*
+    - client-libs/**/*
     - docs/**/*
     - dune
     - dune-project
     - dune-workspace
+    - etherlink/**/*
+    - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/
     - src/**/*
