@@ -2130,9 +2130,14 @@ module Manager = struct
       (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key pk)
       operation
 
-  let check_signature ?error_when_invalid chain_id
+  let check_signature ?error_when_invalid ~is_guest_signature chain_id
       (Signed_content {pk; operation}) =
-    Operation.check_signature ?error_when_invalid pk chain_id operation
+    Operation.check_signature
+      ?error_when_invalid
+      ~is_guest_signature
+      pk
+      chain_id
+      operation
 
   type guest_subbatch = {
     host_op : Kind.host Kind.manager contents;
@@ -2523,7 +2528,11 @@ module Manager = struct
         let check_sig ?error_when_invalid =
           check_signature ?error_when_invalid vi.chain_id
         in
-        let* () = check_sig decomposed_batch.whole_batch_signed_content in
+        let* () =
+          check_sig
+            ~is_guest_signature:false
+            decomposed_batch.whole_batch_signed_content
+        in
         List.iter_e
           (fun {
                  signed_content;
@@ -2531,6 +2540,7 @@ module Manager = struct
                  _;
                } ->
             check_sig
+              ~is_guest_signature:true
               ~error_when_invalid:(Guest_invalid_signature {guest})
               signed_content)
           decomposed_batch.guest_subbatches

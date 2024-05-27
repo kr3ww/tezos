@@ -4794,6 +4794,7 @@ module Operation : sig
   (** See {!Operation_repr.check_signature}. *)
   val check_signature :
     ?error_when_invalid:error ->
+    ?is_guest_signature:bool ->
     public_key ->
     Chain_id.t ->
     _ operation ->

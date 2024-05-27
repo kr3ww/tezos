@@ -2095,8 +2095,8 @@ let unsigned_operation_length (type kind)
     unsigned_operation_encoding
     (shell, Contents_list protocol_data.contents)
 
-let check_signature (type kind) ?(error_when_invalid = Invalid_signature) key
-    chain_id (op : kind operation) =
+let check_signature (type kind) ?(error_when_invalid = Invalid_signature)
+    ?(is_guest_signature = false) key chain_id (op : kind operation) =
   let open Result_syntax in
   let serialized_operation = serialize_unsigned_operation op in
   let check ~watermark signature =
@@ -2117,7 +2117,9 @@ let check_signature (type kind) ?(error_when_invalid = Invalid_signature) key
             | Double_preattestation_evidence _ | Double_baking_evidence _
             | Activate_account _ | Drain_delegate _ | Manager_operation _ ) ->
             Generic_operation
-        | Cons (Manager_operation _, _ops) -> Generic_operation
+        | Cons (Manager_operation _, _ops) ->
+            if is_guest_signature then Custom (Bytes.of_string "\x04")
+            else Generic_operation
       in
       check ~watermark signature
 

@@ -673,6 +673,10 @@ val unsigned_operation_length : _ operation -> int
     @param [error_when_invalid] The error to return when the signature
       is invalid. Defaults to {!Invalid_signature}.
 
+    @param [is_guest_signature] If [true], and if the operation to
+      sign is a manager operation, use the watermark [Custom
+      (Bytes.of_string "\x04")] instead of [Generic_operation].
+
     This function can return the following errors:
 
     - {!Missing_signature} if the provided operation's signature field
@@ -682,6 +686,7 @@ val unsigned_operation_length : _ operation -> int
 *)
 val check_signature :
   ?error_when_invalid:error ->
+  ?is_guest_signature:bool ->
   Signature.Public_key.t ->
   Chain_id.t ->
   _ operation ->
