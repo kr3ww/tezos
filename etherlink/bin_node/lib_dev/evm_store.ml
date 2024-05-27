@@ -35,11 +35,11 @@ module Db = struct
 end
 
 type t = {
-  db_uri : Uri.t;
-  with_transaction : (module Caqti_lwt.CONNECTION) option;
+  db_connection : (module Caqti_lwt.CONNECTION);
+  running_transaction : bool;
 }
 
-let assert_in_transaction store = assert (store.with_transaction <> None)
+let assert_in_transaction store = assert store.running_transaction
 
 module Q = struct
   open Caqti_request.Infix
@@ -307,36 +307,29 @@ module Q = struct
   end
 end
 
-let with_connection store k =
-  let open Lwt_result_syntax in
-  match store.with_transaction with
-  | Some conn -> k conn
-  | None ->
-      Caqti_lwt_unix.System.Switch.run @@ fun sw ->
-      let* conn = Db.caqti (Caqti_lwt_unix.connect ~sw store.db_uri) in
-      k conn
+let with_connection store k = k store.db_connection
 
 let with_transaction store k =
   let open Lwt_result_syntax in
-  match store.with_transaction with
-  | None -> (
-      with_connection store @@ fun conn ->
-      let* () = Db.start conn in
-      let*! res =
-        Lwt.catch
-          (fun () -> k {store with with_transaction = Some conn})
-          (fun exn -> fail_with_exn exn)
-      in
+  let* () =
+    when_ store.running_transaction (fun () ->
+        failwith "Internal error: attempting to perform a nested transaction")
+  in
 
-      match res with
-      | Ok x ->
-          let* () = Db.commit conn in
-          return x
-      | Error err ->
-          let* () = Db.rollback conn in
-          fail err)
-  | Some _ ->
-      failwith "Internal error: attempting to perform a nested transaction"
+  let* () = Db.start store.db_connection in
+  let*! res =
+    Lwt.catch
+      (fun () -> k {store with running_transaction = true})
+      (fun exn -> fail_with_exn exn)
+  in
+
+  match res with
+  | Ok x ->
+      let* () = Db.commit store.db_connection in
+      return x
+  | Error err ->
+      let* () = Db.rollback store.db_connection in
+      fail err
 
 module Journal_mode = struct
   let set_journal_mode store mode =
@@ -391,7 +384,8 @@ let init ~data_dir ~sqlite_journal_mode () =
   let path = data_dir // "store.sqlite" in
   let*! exists = Lwt_unix.file_exists path in
   let uri = Uri.of_string Format.(sprintf "sqlite3:%s" path) in
-  let store = {db_uri = uri; with_transaction = None} in
+  let* db_connection = Db.caqti @@ Caqti_lwt_unix.connect uri in
+  let store = {db_connection; running_transaction = false} in
   let* () =
     match sqlite_journal_mode with
     | `Force sqlite_journal_mode ->

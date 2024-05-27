@@ -37,6 +37,9 @@
 
 ### Internal
 
+- Reuse the same SQLite connection instead of creating a new one for each
+  request. (!13455)
+
 ## Version for b9f6c9138719220db83086f0548e49c5c4c8421f
 
 ### Features
