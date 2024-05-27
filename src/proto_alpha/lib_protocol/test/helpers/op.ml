@@ -1167,15 +1167,23 @@ let host_op_alone ?counter ?fee ?gas_limit ?storage_limit
   in
   return (sign host_account.sk (Context.branch ctxt) unsigned_host)
 
-let host ?recompute_counters ?counter ?fee ?gas_limit ?storage_limit ctxt
-    ~(host : Contract.t) ~(guest : Contract.t) ~ops =
+let host ?recompute_counters ?counter ?fee ?gas_limit ?storage_limit
+    ?guest_signature ctxt ~(host : Contract.t) ~(guest : Contract.t) ~ops =
   let open Lwt_result_syntax in
   let* host_op =
-    host_op_alone ?counter ?fee ?gas_limit ?storage_limit ctxt ~host ~guest
+    host_op_alone
+      ?counter
+      ?fee
+      ?gas_limit
+      ?storage_limit
+      ?guest_signature
+      ctxt
+      ~host
+      ~guest
   in
   batch_operations
     ?recompute_counters
-    ~recompute_guest_signatures:true
+    ~recompute_guest_signatures:(Option.is_none guest_signature)
     ~source:host
     ctxt
     (host_op :: ops)

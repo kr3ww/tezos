@@ -702,13 +702,22 @@ val host_op_alone :
 (** [host ctxt ~host ~guest ~ops] takes a list of operations to sponsor,
     and creates a new batched operation by appending a host operation before it.
     The initial batch is signed by [guest], the signature is included in
-    the [Host] manager operation, and the full batch is signed by [host]. *)
+    the [Host] manager operation, and the full batch is signed by [host].
+
+    @param [guest_signature] The [guest_signature] field of the [Host]
+      operation. If not provided, the correct signature of the guest
+      operations by the guest is used.
+
+    See {!host_op_alone} (used to build the prepended [Host]
+    operation) and {!batch_operations} for details on the other
+    arguments. *)
 val host :
   ?recompute_counters:bool ->
   ?counter:Manager_counter.t ->
   ?fee:Tez.t ->
   ?gas_limit:gas_limit ->
   ?storage_limit:Z.t ->
+  ?guest_signature:signature ->
   Context.t ->
   host:Contract.t ->
   guest:Contract.t ->

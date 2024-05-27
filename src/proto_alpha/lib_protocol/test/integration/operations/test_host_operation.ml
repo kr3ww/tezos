@@ -933,30 +933,19 @@ let test_invalid_guest_signature () =
   let* b, (host, guest) = context_init_2 () in
   let* b, fact = originate_contract ~b host in
   let* op1 = Op.transaction (B b) guest fact Tez.zero in
-  let* guest_account = Context.Contract.manager (B b) guest in
-  let* host_account = Context.Contract.manager (B b) host in
-  let f guest_signature =
-    let* unsigned_host =
-      Op.manager_operation
-        ~source:host
-        (B b)
-        (Host {guest = guest_account.pkh; guest_signature})
-    in
-    let {protocol_data = Operation_data {contents; _}; _} = op1 in
-    let*? contents =
-      let host = Operation.to_list unsigned_host in
-      let contents = Operation.to_list (Contents_list contents) in
-      Environment.wrap_tzresult @@ Operation.of_list (host @ contents)
-    in
-    let op = Op.sign host_account.sk (Context.branch (B b)) contents in
-    let*! r = validate_single_operation (B b) op in
+  let test ~guest_signature =
+    let* batch = Op.host (B b) ~host ~guest ~guest_signature ~ops:[op1] in
+    let*! r = validate_single_operation (B b) batch in
     Assert.proto_error ~loc:__LOC__ r (function
         | Guest_invalid_signature {guest = pkh} ->
             Signature.Public_key_hash.(pkh = Account.pkh_of_contract_exn guest)
         | _ -> false)
   in
-  let* () = f Signature.zero in
-  f @@ Signature.sign guest_account.sk (Bytes.unsafe_of_string "123")
+  let* () = test ~guest_signature:Signature.zero in
+  let* guest_account = Context.Contract.manager (B b) guest in
+  test
+    ~guest_signature:
+      (Signature.sign guest_account.sk (Bytes.unsafe_of_string "123"))
 
 (** Invalid guest signature
 
