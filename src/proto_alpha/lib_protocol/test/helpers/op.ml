@@ -212,6 +212,7 @@ let resign_hosted_batches ctxt operations =
         let* guest_account = Context.Contract.manager ctxt (Implicit guest) in
         let guest_signature =
           raw_sign
+            ~watermark:(Custom (Bytes.of_string "\x04"))
             guest_account.sk
             (Context.branch ctxt)
             (Contents_list guest_ops)
