@@ -1105,6 +1105,65 @@ let test_sponsor_cannot_pay_fees_for_guest_op () =
 
 (** 1M restriction *)
 
+type batch_elt = Elt : 'kind Kind.manager contents -> batch_elt
+
+let to_contents_list ops =
+  let rec to_contents_list :
+      type kind.
+      batch_elt list -> kind Kind.manager contents_list -> batch_elt list =
+   fun acc -> function
+    | Single contents -> List.rev (Elt contents :: acc)
+    | Cons (contents, tail) -> to_contents_list (Elt contents :: acc) tail
+  in
+  to_contents_list [] ops
+
+let pp_kind : type kind. Format.formatter -> kind manager_operation -> unit =
+ fun fmt -> function
+  | Reveal _ -> Format.fprintf fmt "transaction"
+  | Transaction _ -> Format.fprintf fmt "transaction"
+  | Host {guest; _} ->
+      Format.fprintf fmt "host{guest=%a}" Signature.Public_key_hash.pp guest
+  | _ -> Format.fprintf fmt "<other>"
+
+let pp_elt fmt (Elt (Manager_operation {source; counter; operation; _})) =
+  Format.fprintf
+    fmt
+    "source=%a; counter=%a; kind=%a"
+    Signature.Public_key_hash.pp
+    source
+    Manager_counter.pp
+    counter
+    pp_kind
+    operation
+
+let pp_contents_list fmt contents_list =
+  Format.pp_print_list
+    ~pp_sep:(fun fmt () -> Format.fprintf fmt "@,")
+    pp_elt
+    fmt
+    (to_contents_list contents_list)
+
+let _pp_operation fmt (op : _ operation) =
+  Format.pp_print_list
+    ~pp_sep:(fun fmt () -> Format.fprintf fmt "@,")
+    pp_elt
+    fmt
+    (to_contents_list op.protocol_data.contents)
+
+let pp_any_contents_list :
+    type kind. Format.formatter -> kind contents_list -> unit =
+ fun fmt contents_list ->
+  match contents_list with
+  | Single (Manager_operation _) -> pp_contents_list fmt contents_list
+  | Cons (_, _) -> pp_contents_list fmt contents_list
+  | _ -> Format.pp_print_string fmt "<non-manager op>"
+
+let pp_packed_operation fmt op =
+  let (Operation_data protocol_data) = op.protocol_data in
+  pp_any_contents_list fmt protocol_data.contents
+
+let _ = pp_packed_operation
+
 (** Sponsored and standalone operations from the same sponsor in a block
 
     Expects: [Manager_restriction].
@@ -1119,6 +1178,8 @@ let test_few_operations_from_sponsor () =
   let* op2 =
     Op.transaction (B b) another_contract host (Tez_helpers.of_int 100)
   in
+  Log.report "%a" pp_operation batch ;
+  Log.report "%a" pp_packed_operation batch ;
   let*! r = validate_operations (B b) [host_op; op2; batch] in
   let host_pkh = Account.pkh_of_contract_exn host in
   let* () =
@@ -1149,6 +1210,8 @@ let test_few_host_operations_from_sponsor () =
   let* batch2 = Op.host (B b) ~host ~guest:guest2 ~ops:[op2] in
   let*! r = validate_operations (B b) [batch1; batch2] in
   let host_pkh = Account.pkh_of_contract_exn host in
+  Log.report "%a" pp_operation batch1 ;
+  Log.report "%a" pp_packed_operation batch1 ;
   Assert.proto_error ~loc:__LOC__ r (function
       | Manager_restriction {source; _}
         when Signature.Public_key_hash.(source = host_pkh) ->

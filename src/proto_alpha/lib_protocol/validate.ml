@@ -2510,6 +2510,74 @@ module Manager = struct
     in
     return batch_state
 
+  let to_contents_list ops =
+    let rec to_contents_list :
+        type kind.
+        batch_elt list -> kind Kind.manager contents_list -> batch_elt list =
+     fun acc -> function
+      | Single contents -> List.rev (Elt contents :: acc)
+      | Cons (contents, tail) -> to_contents_list (Elt contents :: acc) tail
+    in
+    to_contents_list [] ops
+
+  let pp_kind : type kind. Format.formatter -> kind manager_operation -> unit =
+   fun fmt -> function
+    | Reveal _ -> Format.fprintf fmt "transaction"
+    | Transaction _ -> Format.fprintf fmt "transaction"
+    | Host {guest; _} ->
+        Format.fprintf fmt "host{guest=%a}" Signature.Public_key_hash.pp guest
+    | _ -> Format.fprintf fmt "<other>"
+
+  let pp_elt fmt (Elt (Manager_operation {source; counter; operation; _})) =
+    Format.fprintf
+      fmt
+      "source=%a; counter=%a; kind=%a"
+      Signature.Public_key_hash.pp
+      source
+      Manager_counter.pp
+      counter
+      pp_kind
+      operation
+
+  let pp_contents_list fmt contents_list =
+    Format.pp_print_list
+      ~pp_sep:(fun fmt () -> Format.fprintf fmt "@,")
+      pp_elt
+      fmt
+      (to_contents_list contents_list)
+
+  let pp_operation fmt (op : _ operation) =
+    Format.pp_print_list
+      ~pp_sep:(fun fmt () -> Format.fprintf fmt "@,")
+      pp_elt
+      fmt
+      (to_contents_list op.protocol_data.contents)
+
+  let pp_any_contents_list :
+      type kind. Format.formatter -> kind contents_list -> unit =
+   fun fmt contents_list ->
+    match contents_list with
+    | Single (Manager_operation _) -> pp_contents_list fmt contents_list
+    | Cons (_, _) -> pp_contents_list fmt contents_list
+    | _ -> Format.pp_print_string fmt "<non-manager op>"
+
+  let pp_packed_operation fmt op =
+    let (Operation_data protocol_data) = op.protocol_data in
+    pp_any_contents_list fmt protocol_data.contents
+
+  let _ = pp_operation
+
+  let _ = pp_packed_operation
+
+  let pp_signed_contents fmt (Signed_content {pk; operation}) =
+    Format.fprintf
+      fmt
+      "pk=%a; ops:@,%a"
+      Signature.Public_key.pp
+      pk
+      pp_operation
+      operation
+
   let check_manager_operation vi ~check_signature:should_check_signature
       (operation : _ Kind.manager operation) remaining_block_gas =
     let open Lwt_result_syntax in
@@ -2539,6 +2607,9 @@ module Manager = struct
                  host_op = Manager_operation {operation = Host {guest; _}; _};
                  _;
                } ->
+            let () =
+              failwith (Format.asprintf "%a" pp_signed_contents signed_content)
+            in
             check_sig
               ~is_guest_signature:true
               ~error_when_invalid:(Guest_invalid_signature {guest})
