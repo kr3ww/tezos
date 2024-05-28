@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>
+#
+# SPDX-License-Identifier: GPL v3
+
+[package]
+name = "key_holder"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+lazy_static = "1.4.0"
+arrayvec = "0.7.2"
+hex = "0.4.2"
+cpp_std = "0.1.1"
+bicycl = {git = "https://github.com/jtcoolen/cgdkg_artifact", rev="e118651"}
+miracl_core_ed25519 = "0.2.0"
+miracl_core_bls12381 = "4.1.2"
+
+rand = "0.8"
+rand_chacha = "0.2.2"
+zeroize = { version = "1.4.3", features = ["zeroize_derive"] }
+classgroup = {git="https://github.com/jtcoolen/cgdkg_artifact", rev="e118651"}
+anyhow.workspace = true
+threshold-encryption = {path="../threshold_encryption"}
+blstrs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+subtle = "2.5.0"
+ark-bls12-381 = "0.4.0"
+ark-serialize = "0.4.2"
+ark-ff = "0.4.2"
+bytemuck = "1.14.0"
+num-bigint = "0.4.2"
+bincode = "1.3.3"
+getrandom = "0.2.14"

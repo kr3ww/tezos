@@ -15,6 +15,7 @@ members = [
     "crates/types",
     "crates/keyholder"
     "crates/non_interactive_dkg",
+    "crates/key_holder",
 ]
 
 [workspace.package]
