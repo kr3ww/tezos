@@ -78,7 +78,7 @@ let test_sponsored_operation =
     ~title:"Sponsored operation"
     ~tags:["client"; "sponsored_operation"]
     ~uses_node:true
-    ~supports:(Protocol.From_protocol 19)
+    ~supports:(Protocol.From_protocol 20)
   @@ fun protocol ->
   let* node, client = setup_node protocol in
   let sponsor = Constant.bootstrap1 in
