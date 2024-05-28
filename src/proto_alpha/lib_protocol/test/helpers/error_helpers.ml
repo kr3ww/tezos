@@ -81,3 +81,11 @@ let expect_guest_incorrect_reveal_position ~loc ~guest errs =
       | [Guest_incorrect_reveal_position {guest = g}] ->
           Signature.Public_key_hash.(g = Account.pkh_of_contract_exn guest)
       | _ -> false)
+
+(** To be used as the [expect_failure] argument of
+    {!Incremental.add_operation} when expecting the
+    [Insufficient_gas_for_manager] error. *)
+let expect_insufficient_gas_for_manager ~loc errs =
+  Assert.expect_error ~loc errs (function
+      | [Insufficient_gas_for_manager; Gas.Operation_quota_exceeded] -> true
+      | _ -> false)

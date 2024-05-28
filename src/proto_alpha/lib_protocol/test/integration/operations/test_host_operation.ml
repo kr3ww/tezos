@@ -903,10 +903,13 @@ let test_not_enough_gas_for_guest_signature_check () =
   let* b, fact = originate_contract ~b host in
   let* op1 = Op.transaction (B b) guest fact Tez.zero in
   let* batch = Op.host ~gas_limit:Op.Zero (B b) ~host ~guest ~ops:[op1] in
-  let*! r = validate_single_operation (B b) batch in
-  Assert.proto_error ~loc:__LOC__ r (function
-      | Insufficient_gas_for_manager -> true
-      | _ -> false)
+  let* (_ : Incremental.t) =
+    let expect_failure =
+      Error_helpers.expect_insufficient_gas_for_manager ~loc:__LOC__
+    in
+    validate_single_operation ~expect_failure (B b) batch
+  in
+  return_unit
 
 (** Not enough gas for a sponsored guest operation
 
