@@ -16,6 +16,7 @@ members = [
     "crates/distributed_key_generation"
     "crates/keyholder"
     "crates/non_interactive_dkg",
+    "crates/key_holder",
 ]
 
 [workspace.package]

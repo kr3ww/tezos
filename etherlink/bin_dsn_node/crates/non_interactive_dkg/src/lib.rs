@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>
+//
+// SPDX-License-Identifier: GPL v3
+
 use bicycl::b_i_c_y_c_l::{CLHSMqk, Mpz, RandGen, QFI};
 use bicycl::cpp_core::CppBox;
 use bicycl::cpp_std::VectorOfUchar;
@@ -16,6 +20,7 @@ use classgroup::utils::get_cl;
 use miracl_core_bls12381::bls12381::big;
 use miracl_core_bls12381::bls12381::big::BIG;
 use miracl_core_bls12381::bls12381::ecp::ECP;
+use classgroup::rng::RAND_OsRng;
 
 struct DkgConfig {
     total_nodes: usize,
@@ -41,7 +46,7 @@ fn gen_keys(
     return (sks, pks);
 }
 
-fn initialize(dkg_config: &DkgConfig, rng: &mut RAND_ChaCha20) -> (Vec<BIG>, PublicCoefficients) {
+fn initialize(dkg_config: &DkgConfig, rng: &mut RAND_OsRng) -> (Vec<BIG>, PublicCoefficients) {
     //each node generates a random polynomial with threshold coefficients
     //i.e. >=threshold shares required for reconstruction
     let poly = Polynomial::random(dkg_config.threshold, rng);
@@ -94,7 +99,7 @@ unsafe fn compute_dealing_size(dealing: &Dealing) -> f32 {
 fn gen_dealing(
     config: &DkgConfig,
     cl: &CppBox<CLHSMqk>,
-    rng: &mut RAND_ChaCha20,
+    rng: &mut RAND_OsRng,
     rng_cpp: &mut CppBox<RandGen>,
     pks: &Vec<PublicKeyBox>,
 ) -> (Dealing, SharingInstance) {
@@ -193,17 +198,12 @@ mod tests {
     use threshold_encryption::decryption_share::{DecryptionShare, DSH};
     use threshold_encryption::helpers::{Bytes32, keccak_256};
     use threshold_encryption::key_shares::SecretKeyShare;
+    use classgroup::rng::RAND_OsRng;
 
     #[test]
     fn test_dkg_with_threshold_encryption() {
-        let seed = [4u8; 32];
-        let seed_cpp = unsafe { rust_vec_to_cpp(seed.to_vec()) };
-        let ref_seed: cpp_core::Ref<VectorOfUchar> =
-            unsafe { cpp_core::Ref::from_raw_ref(&seed_cpp) };
-        let seed_mpz = unsafe { Mpz::from_vector_of_uchar(ref_seed) };
-        let ref_seed_mpz: cpp_core::Ref<Mpz> = unsafe { cpp_core::Ref::from_raw_ref(&seed_mpz) };
-        let rng = &mut RAND_ChaCha20::new(seed);
-        let mut rng_cpp = unsafe { RandGen::new_1a(ref_seed_mpz) };
+              let  rng = &mut RAND_OsRng::new();
+        let mut rng_cpp = unsafe { RandGen::new_0a() };
         let cl = get_cl();
 
         let number_of_participants: usize = 10;
