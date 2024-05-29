@@ -98,6 +98,11 @@ module PVMState = struct
     let open Lwt_syntax in
     let+ tree = Storage.set ctxt.tree Storage.pvm_state_key state in
     {ctxt with tree}
+
+  let produce_proof _ _ = Lwt.return_none
+
+  let verify_proof _ _ =
+    failwith "PVMState.verify_proof not implemented for riscv"
 end
 
 module Internal_for_tests = struct
