@@ -93,6 +93,19 @@ struct
       | None -> failwith "Could not generate durable storage proof"
       | Some (proof, _content) -> return proof ) ;
 
+    ( Block_directory.register0
+        (Sc_rollup_services.Block.verify_durable_state_proof Kind.Wasm_2_0_0)
+    @@ fun (node_ctxt, _block) {key} proof ->
+      let open Lwt_result_syntax in
+      let pvm_impl = Pvm.context node_ctxt.kind in
+      let f state =
+        let open Lwt_syntax in
+        let* value = Durable_state.lookup (of_node_pvmstate state) key in
+        return (state, value)
+      in
+      let* _state, value = Context.PVMState.verify_proof pvm_impl proof f in
+      return value ) ;
+
     ()
 
   let build_sub_directory node_ctxt =
