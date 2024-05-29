@@ -59,6 +59,49 @@ let proved_shards_encoding =
   let shards_proofs_encoding = array Cryptobox.shard_proof_encoding in
   obj2 (req "shards" shards_encoding) (req "proofs" shards_proofs_encoding)
 
+let is_socket lwt_fd =
+  let open Lwt_syntax in
+  Lwt.catch
+    (fun () ->
+      let* stats = Lwt_unix.fstat lwt_fd in
+      stats.st_kind = Unix.S_SOCK |> Lwt.return)
+    (function
+      | Unix.Unix_error (Unix.EBADF, _, _) -> Lwt.return_false
+      | exn -> Lwt.reraise exn)
+
+let file_descr_of_int : int -> Unix.file_descr = Obj.magic
+
+let socket_fds () =
+  let open Lwt_syntax in
+  let fd_dir = Printf.sprintf "/proc/self/fd" in
+  Lwt_unix.files_of_directory fd_dir
+  |> Lwt_stream.filter_map_s (fun entry ->
+         if entry <> "." && entry <> ".." then
+           match int_of_string_opt entry with
+           | Some fd ->
+               let unix_fd = file_descr_of_int fd in
+               let lwt_fd =
+                 Lwt_unix.of_unix_file_descr
+                   ~blocking:false
+                   ~set_flags:false
+                   unix_fd
+               in
+               let* is_socket = is_socket lwt_fd in
+               if is_socket then return_some lwt_fd else return_none
+           | None -> return_none
+         else return_none)
+  |> Lwt_stream.to_list
+
+let close_fds fds =
+  let close fd =
+    Lwt.catch
+      (fun () -> Lwt_unix.close fd)
+      (function
+        | Unix.Unix_error (Unix.EBADF, _, _) -> Lwt.return_unit
+        | exn -> Lwt.reraise exn)
+  in
+  List.iter_p close fds
+
 let amplify node_store node_ctxt cryptobox commitment precomputation
     (slot_id : Types.slot_id) ~number_of_already_stored_shards
     ~number_of_needed_shards ~number_of_shards gs_worker proto_parameters =
@@ -89,12 +132,14 @@ let amplify node_store node_ctxt cryptobox commitment precomputation
      - parent stores shards and shard proofs,
      - parent->child: termination signal (any byte),
      - child exits *)
+  let*! socket_fds = socket_fds () in
   let*! () = Lwt_io.flush_all () in
   let ic_parent, oc_child = Lwt_io.pipe ~cloexec:true () in
   let ic_child, oc_parent = Lwt_io.pipe ~cloexec:true () in
   match Lwt_unix.fork () with
   | 0 ->
       (* Child *)
+      let*! () = close_fds socket_fds in
       let*! () = Lwt_io.close ic_parent in
       let*! () = Lwt_io.close oc_parent in
       let* polynomial =
