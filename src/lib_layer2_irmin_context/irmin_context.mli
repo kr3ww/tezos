@@ -221,6 +221,11 @@ module PVMState : sig
       of [f] on the PVM state of [ctxt]. *)
   val produce_proof :
     _ t -> (value -> (value * 'a) Lwt.t) -> (proof * 'a) option Lwt.t
+
+  (** [verify_proof proof f] verifies that [f] produces the proof [proof] and
+      returns the resulting [tree]. *)
+  val verify_proof :
+    proof -> (value -> (value * 'a) Lwt.t) -> (value * 'a) tzresult Lwt.t
 end
 
 module Internal_for_tests : sig

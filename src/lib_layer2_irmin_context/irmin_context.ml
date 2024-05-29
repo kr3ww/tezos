@@ -340,6 +340,21 @@ module PVMState = struct
         in
         return_some (proof, res)
     | None -> return_none
+
+  let verify_proof (proof : proof) f =
+    let open Lwt_syntax in
+    let proof =
+      match proof with
+      | Binary binary | Both {binary; _} ->
+          Data_encoding.Binary.of_bytes_exn proof_encoding (Lazy.force binary)
+      | Json json ->
+          Data_encoding.Json.destruct proof_encoding (Lazy.force json)
+    in
+    let* result = IStoreProof.verify_tree_proof proof f in
+    match result with
+    | Ok v -> return_ok v
+    | Error (`Proof_mismatch s | `Stream_too_long s | `Stream_too_short s) ->
+        failwith "Could not verify state proof: %s" s
 end
 
 let load ~cache_size ?async_domain mode path =
