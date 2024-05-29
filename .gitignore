@@ -119,6 +119,7 @@ _evm_unstripped_installer_preimages/
 # Decentralised sequencer network sandbox
 devtools/cloud-infrastructure/projects/dsn/etherlink-sandbox/bin/*
 devtools/cloud-infrastructure/projects/dsn/etherlink-sandbox/.tezos-client/*
+devtools/cloud-infrastructure/projects/dsn/etherlink-sandbox/.tezos-node/*
 
 # Terraform
 
