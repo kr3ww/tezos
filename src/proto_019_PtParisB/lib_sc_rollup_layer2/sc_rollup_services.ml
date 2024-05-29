@@ -1,27 +1,9 @@
 (*****************************************************************************)
 (*                                                                           *)
-(* Open Source License                                                       *)
-(* Copyright (c) 2021 Nomadic Labs, <contact@nomadic-labs.com>               *)
-(* Copyright (c) 2023 TriliTech <contact@trili.tech>                         *)
-(* Copyright (c) 2023 Functori, <contact@functori.com>                       *)
-(*                                                                           *)
-(* Permission is hereby granted, free of charge, to any person obtaining a   *)
-(* copy of this software and associated documentation files (the "Software"),*)
-(* to deal in the Software without restriction, including without limitation *)
-(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
-(* and/or sell copies of the Software, and to permit persons to whom the     *)
-(* Software is furnished to do so, subject to the following conditions:      *)
-(*                                                                           *)
-(* The above copyright notice and this permission notice shall be included   *)
-(* in all copies or substantial portions of the Software.                    *)
-(*                                                                           *)
-(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
-(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
-(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
-(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
-(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
-(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
-(* DEALINGS IN THE SOFTWARE.                                                 *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2023-2024 Nomadic Labs <contact@nomadic-labs.com> *)
+(* SPDX-FileCopyrightText: 2023-2024 Trili Tech <contact@trili.tech>         *)
+(* SPDX-FileCopyrightText: 2024 Functori <contact@functori.com>              *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -313,6 +295,25 @@ module Block = struct
       ~output:Data_encoding.(list (obj2 (req "key" string) (req "value" bytes)))
       (path / "durable" / Sc_rollup.Kind.to_string pvm_kind / "values")
 
+  let durable_state_proof (pvm_kind : Sc_rollup.Kind.t) =
+    Tezos_rpc.Service.get_service
+      ~description:
+        "Compute PVM proof for the specified key from PVM durable storage. PVM \
+         state is taken with respect to the specified block level."
+      ~query:Query.key_query
+      ~output:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
+      (path / "durable" / Sc_rollup.Kind.to_string pvm_kind / "proof")
+
+  let verify_durable_state_proof (pvm_kind : Sc_rollup.Kind.t) =
+    Tezos_rpc.Service.post_service
+      ~description:
+        "Verify PVM proof for the specified key from PVM durable storage. PVM \
+         state is taken with respect to the specified block level."
+      ~query:Query.key_query
+      ~input:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
+      ~output:Data_encoding.(option bytes)
+      (path / "durable" / Sc_rollup.Kind.to_string pvm_kind / "verify_proof")
+
   let status =
     Tezos_rpc.Service.get_service
       ~description:"PVM status at block"
@@ -393,5 +394,20 @@ module Block = struct
               (req "commitment" Sc_rollup.Commitment.Hash.encoding)
               (req "proof" Encodings.hex_string))
         (path / "proofs" / "outbox" /: level_param / "messages")
+
+    let state_mem_proof =
+      Tezos_rpc.Service.get_service
+        ~description:"Compute membership proof in PVM state"
+        ~query:Query.key_query
+        ~output:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
+        (path / "proofs" / "state")
+
+    let verify_state_mem_proof =
+      Tezos_rpc.Service.post_service
+        ~description:"Verify membership proof in PVM state"
+        ~query:Query.key_query
+        ~input:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
+        ~output:Data_encoding.(option Variable.bytes)
+        (path / "proofs" / "state" / "verify")
   end
 end
