@@ -339,5 +339,13 @@ module Block = struct
         ~query:Query.key_query
         ~output:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
         (path / "proofs" / "state")
+
+    let verify_state_mem_proof =
+      Tezos_rpc.Service.post_service
+        ~description:"Verify membership proof in PVM state"
+        ~query:Query.key_query
+        ~input:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
+        ~output:Data_encoding.(option Variable.bytes)
+        (path / "proofs" / "state" / "verify")
   end
 end
