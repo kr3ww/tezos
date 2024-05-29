@@ -158,6 +158,38 @@ let () =
   return (PVM.string_of_status status)
 
 let () =
+  Block_helpers_directory.register0
+    Sc_rollup_services.Block.Helpers.state_mem_proof
+  @@ fun (node_ctxt, block) {key} () ->
+  let open Lwt_result_syntax in
+  let* ctxt = Node_context.checkout_context node_ctxt block in
+  let path = String.split_on_char '/' key in
+  let f state =
+    let open Lwt_syntax in
+    let* content = Context.PVMState.lookup state path in
+    return (state, content)
+  in
+  let*! proof = Context.PVMState.produce_proof ctxt f in
+  match proof with
+  | None -> failwith "Could not generate proof"
+  | Some (proof, _content) -> return proof
+
+let () =
+  Block_helpers_directory.register0
+    Sc_rollup_services.Block.Helpers.verify_state_mem_proof
+  @@ fun (node_ctxt, _block) {key} proof ->
+  let open Lwt_result_syntax in
+  let pvm_impl = Pvm.context node_ctxt.kind in
+  let path = String.split_on_char '/' key in
+  let f state =
+    let open Lwt_syntax in
+    let* content = Context.PVMState.lookup state path in
+    return (state, content)
+  in
+  let* _state, content = Context.PVMState.verify_proof pvm_impl proof f in
+  return content
+
+let () =
   Block_directory.register0 Sc_rollup_services.Block.outbox
   @@ fun (node_ctxt, block) outbox_level () ->
   let open Lwt_result_syntax in
