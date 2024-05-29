@@ -71,6 +71,11 @@ type ('a, 'repo, 'tree) t = {
 }
   constraint 'a = [< `Read | `Write > `Read]
 
+type proof =
+  | Json of Ezjsonm.value lazy_t
+  | Binary of bytes lazy_t
+  | Both of {json : Ezjsonm.value lazy_t; binary : bytes lazy_t}
+
 module type S = sig
   type tree
 

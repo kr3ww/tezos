@@ -1,27 +1,10 @@
 (*****************************************************************************)
 (*                                                                           *)
-(* Open Source License                                                       *)
-(* Copyright (c) 2021 Nomadic Labs, <contact@nomadic-labs.com>               *)
-(* Copyright (c) 2023 Marigold <contact@marigold.dev>                        *)
-(* Copyright (c) 2024 TriliTech <contact@trili.tech>                         *)
-(*                                                                           *)
-(* Permission is hereby granted, free of charge, to any person obtaining a   *)
-(* copy of this software and associated documentation files (the "Software"),*)
-(* to deal in the Software without restriction, including without limitation *)
-(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
-(* and/or sell copies of the Software, and to permit persons to whom the     *)
-(* Software is furnished to do so, subject to the following conditions:      *)
-(*                                                                           *)
-(* The above copyright notice and this permission notice shall be included   *)
-(* in all copies or substantial portions of the Software.                    *)
-(*                                                                           *)
-(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
-(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
-(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
-(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
-(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
-(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
-(* DEALINGS IN THE SOFTWARE.                                                 *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2021-2024 Nomadic Labs <contact@nomadic-labs.com> *)
+(* SPDX-FileCopyrightText: 2023-2024 Marigold <contact@marigold.dev>         *)
+(* SPDX-FileCopyrightText: 2024 TriliTech <contact@trili.tech>               *)
+(* SPDX-FileCopyrightText: 2024 Functori <contact@functori.com>              *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -230,6 +213,9 @@ let export_snapshot {path = _; repo} hash ~path =
       let*! () = IStore.create_one_commit_store repo h path in
       return_unit
 
+module IStoreProof =
+  Tezos_context_helpers.Context.Make_proof (IStore) (Context_encoding.Conf)
+
 module Proof (Hash : sig
   type t
 
@@ -241,9 +227,6 @@ end) (Proof_encoding : sig
     Data_encoding.t
 end) =
 struct
-  module IStoreProof =
-    Tezos_context_helpers.Context.Make_proof (IStore) (Context_encoding.Conf)
-
   module Tree = struct
     include IStoreTree
 
@@ -324,6 +307,39 @@ module PVMState = struct
     @@ fun _ ->
     let+ tree = IStore.Tree.add_tree ctxt.tree key state in
     {ctxt with tree}
+
+  type proof = Context_sigs.proof
+
+  let proof_encoding =
+    let context_state_hash_encoding =
+      let open Data_encoding in
+      conv
+        Context_hash.to_bytes
+        Context_hash.of_bytes_exn
+        (Fixed.bytes Context_hash.size)
+    in
+    let module E =
+    Tezos_context_merkle_proof_encoding.Merkle_proof_encoding.V2.MakeTree2 (struct
+      let hash_encoding = context_state_hash_encoding
+    end) in
+    E.tree_proof_encoding
+
+  let produce_proof ctxt f =
+    let open Lwt_syntax in
+    let* tree = find ctxt in
+    let tree = WithExceptions.Option.get ~loc:__LOC__ tree in
+    match IStoreTree.kinded_key tree with
+    | Some k ->
+        let* p, res = IStoreProof.produce_tree_proof ctxt.index.repo k f in
+        let proof =
+          Both
+            {
+              json = lazy (Data_encoding.Json.construct proof_encoding p);
+              binary = lazy (Data_encoding.Binary.to_bytes_exn proof_encoding p);
+            }
+        in
+        return_some (proof, res)
+    | None -> return_none
 end
 
 let load ~cache_size ?async_domain mode path =

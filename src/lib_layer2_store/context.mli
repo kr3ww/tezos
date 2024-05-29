@@ -170,6 +170,13 @@ module PVMState : sig
       the updated context. Note: [set] does not perform any write on disk, this
       information must be committed using {!val:commit}. *)
   val set : 'a t -> value -> 'a t Lwt.t
+
+  (** [produce_proof ctxt f] produces and returns a proof for the execution
+      of [f] on the PVM state of [ctxt]. *)
+  val produce_proof :
+    [< `Read | `Write > `Read] t ->
+    (value -> (value * 'a) Lwt.t) ->
+    (proof * 'a) option Lwt.t
 end
 
 module Version : sig
