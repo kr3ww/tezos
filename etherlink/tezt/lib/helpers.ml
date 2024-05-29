@@ -272,3 +272,36 @@ let compile_contracts source =
       ["--yes"; "solc"; "--evm-version"; "london"; "-o"; output_dir; "--optimize"; "--bin"; "--abi"; source]
   in
   return output_dir
+
+(* Function to create the buffer *)
+let create_buffer x y =
+  let x_bytes = Bytes.of_string x in
+  let y_bytes = Bytes.of_string y in
+  let x_length = Bytes.length x_bytes in
+  let y_length = Bytes.length y_bytes in
+
+  (* Create a buffer to hold the lengths and the UTF-8 bytes *)
+  let buffer = Bytes.create (4 + x_length + 4 + y_length) in
+
+  Bytes.set_int32_be buffer 0 (Int32.of_int x_length);
+  Bytes.blit x_bytes 0 buffer 4 x_length;
+  Bytes.set_int32_be buffer (4 + x_length) (Int32.of_int y_length);
+  Bytes.blit y_bytes 0 buffer (4 + x_length + 4) y_length;
+
+  buffer
+
+(* Function to convert a byte to its hexadecimal string representation *)
+let byte_to_hex byte =
+  Printf.sprintf "%02X" (int_of_char byte)
+
+(* Function to convert a Bytes variable to a string representation of its hexadecimal values *)
+let bytes_to_hex_string bytes =
+  let len = Bytes.length bytes in
+  let rec aux idx acc =
+    if idx >= len then
+      String.concat "" (List.rev acc)
+    else
+      let hex = byte_to_hex (Bytes.get bytes idx) in
+      aux (idx + 1) (hex :: acc)
+  in
+  aux 0 []

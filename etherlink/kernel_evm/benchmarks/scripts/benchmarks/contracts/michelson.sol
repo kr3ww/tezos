@@ -2,11 +2,8 @@
 pragma solidity ^0.8.17;
 
 contract michelson {
-    event Log(string message, bytes data);
-
     // Constant used to maintain MIR's address
     address constant MIR_ADDRESS =  0xff00000000000000000000000000000000000002;
-    address constant STR_TO_MICHELINE_ADDRESS =  0xFF00000000000000000000000000000000000003;
 
     // Variable used for storing the Michelson code as a string
     // Once solidity supports immutable strings, this variable should be immutable

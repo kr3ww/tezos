@@ -1092,6 +1092,74 @@ let test_l2_deploy_michelson =
   in
   unit
 
+let test_l2_deploy_native_adder =
+  register_proxy
+    ~tags:["evm"; "l2_deploy"; "michelson"; "l2_call"; "native"]
+    ~title:"Check L2 native michelson contract deployment"
+  @@ fun ~protocol:_ ~evm_setup ->
+  (* setup *)
+  let {evm_node; client; sc_rollup_node; _} = evm_setup in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let adder_code = {|
+  parameter int;
+  storage nat;
+  code {
+      UNPAIR;
+      ABS;
+      ADD;
+      NIL operation ;
+      PAIR
+  }
+  |} in
+  let initial_storage = "0" in
+  let code_storage = Helpers.create_buffer adder_code initial_storage in
+  let deployer_address = "0xff00000000000000000000000000000000000003" in
+  let deployer_eth_call = [ ("from", Ezjsonm.encode_string sender.address);
+                            ("to", Ezjsonm.encode_string deployer_address);
+                            ("data", Ezjsonm.encode_string @@ Helpers.bytes_to_hex_string code_storage)] in
+  
+  (* call the precompiled deployer contract and get the address of the new michelson contract *)
+  let* deployer_result =
+    Evm_node.(
+      call_evm_rpc
+        evm_node
+        {
+          method_ = "eth_call";
+          parameters = `A [`O deployer_eth_call; `String "latest"];
+        })
+  in
+  let adder_address = JSON.(deployer_result |-> "result" |> as_string) in
+
+  (* call the deployed michelson contract *)
+  let adder_str_input = "5" in
+  let adder_input = Bytes.of_string adder_str_input in
+  let adder_eth_call = [  ("from", Ezjsonm.encode_string sender.address);
+                          ("to", Ezjsonm.encode_string adder_address);
+                          ("data", Ezjsonm.encode_string @@ Helpers.bytes_to_hex_string adder_input)] in
+  let* _ =
+    Evm_node.(
+      call_evm_rpc
+        evm_node
+        {
+          method_ = "eth_call";
+          parameters = `A [`O adder_eth_call; `String "latest"];
+        })
+  in
+  (* check the storage was correctly updated *)
+  (* TODO: for the moment, we print the storage, it should be changed to an assertion*)
+  let* storage_added = get_value_in_storage sc_rollup_node adder_address 0 in
+  let _ =
+    match storage_added with
+  | None -> 
+    Log.info "michelson storage: not available" ; 
+    Lwt.return_unit 
+  | Some storage ->
+    let* decoded_storage = Client.convert_data ~data:("0x" ^ storage) ~src_format:`Binary ~dst_format:`Michelson client in
+    Log.info "storage after addition: %s" decoded_storage ;
+    Lwt.return_unit 
+  in
+  unit
+  
 let test_l2_deploy_erc20 =
   register_proxy
     ~tags:["evm"; "l2_deploy"; "erc20"; "l2_call"]
@@ -5482,6 +5550,7 @@ let register_evm_node ~protocols =
   test_l2_deploy_simple_storage protocols ;
   test_l2_call_simple_storage protocols ;
   test_l2_deploy_michelson protocols ;
+  test_l2_deploy_native_adder protocols ;
   test_l2_deploy_erc20 protocols ;
   test_deploy_contract_for_shanghai protocols ;
   test_inject_100_transactions protocols ;

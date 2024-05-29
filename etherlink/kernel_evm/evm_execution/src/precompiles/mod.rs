@@ -31,7 +31,7 @@ use evm::{Context, ExitReason, Handler, Transfer};
 use hash::{ripemd160_precompile, sha256_precompile};
 use host::runtime::Runtime;
 use identity::identity_precompile;
-use michelson::mir_precompile;
+use michelson::{deployer_precompile, michelson_storage_precompile, mir_precompile};
 use modexp::modexp_precompile;
 use primitive_types::H160;
 use tezos_ethereum::withdrawal::Withdrawal;
@@ -195,6 +195,14 @@ pub fn precompile_set<Host: Runtime>() -> PrecompileBTreeMap<Host> {
         (
             H160::from_str("ff00000000000000000000000000000000000002").unwrap(),
             mir_precompile as PrecompileFn<Host>,
+        ),
+        (
+            H160::from_str("ff00000000000000000000000000000000000003").unwrap(),
+            deployer_precompile as PrecompileFn<Host>,
+        ),
+        (
+            H160::from_str("ff00000000000000000000000000000000000004").unwrap(),
+            michelson_storage_precompile as PrecompileFn<Host>,
         ),
     ])
 }

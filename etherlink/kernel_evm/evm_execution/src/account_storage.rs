@@ -134,6 +134,9 @@ const STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/storage");
 /// Flag indicating an account has already been indexed.
 const INDEXED_PATH: RefPath = RefPath::assert_from(b"/indexed");
 
+/// Flag indicating the account holds a Michelson contract.
+const MICHELSON_FLAG_PATH: RefPath = RefPath::assert_from(b"/michelson_flag");
+
 /// If a contract tries to read a value from storage and it has previously not written
 /// anything to this location or if it wrote the default value, then it gets this
 /// value back.
@@ -381,6 +384,15 @@ impl EthereumAccount {
         read_h256(host, &path, STORAGE_DEFAULT_VALUE).map_err(AccountStorageError::from)
     }
 
+    pub fn get_michelson_storage(
+        &self,
+        host: &impl Runtime,
+    ) -> Result<Vec<u8>, AccountStorageError> {
+        let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
+        host.store_read_all(&storage_path)
+            .map_err(AccountStorageError::from)
+    }
+
     /// Set the value associated with an index in durable storage. The result depends on the
     /// values being stored. It tracks whether the update went from default to non-default,
     /// non-default to default, et.c. This is for the purpose of calculating gas cost.
@@ -426,6 +438,19 @@ impl EthereumAccount {
         let value_bytes = value.to_fixed_bytes();
 
         host.store_write_all(&path, &value_bytes)
+            .map_err(AccountStorageError::from)
+    }
+
+    /// Set the value of the full storage root for an account. This is used to set the
+    /// michelson storage for contracts of this type
+    pub fn set_michelson_storage(
+        &mut self,
+        host: &mut impl Runtime,
+        value: &[u8],
+    ) -> Result<(), AccountStorageError> {
+        let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
+
+        host.store_write_all(&storage_path, &value)
             .map_err(AccountStorageError::from)
     }
 
@@ -534,6 +559,20 @@ impl EthereumAccount {
         let path = concat(&self.path, &INDEXED_PATH)?;
         host.store_write_all(&path, &[0_u8; 0])
             .map_err(DurableStorageError::from)
+    }
+
+    pub fn is_michelson(&self, host: &impl Runtime) -> Result<bool, AccountStorageError> {
+        let path = concat(&self.path, &MICHELSON_FLAG_PATH)?;
+        Ok(host.store_has(&path)?.is_some())
+    }
+
+    pub fn set_michelson(
+        &self,
+        host: &mut impl Runtime,
+    ) -> Result<(), AccountStorageError> {
+        let path = concat(&self.path, &MICHELSON_FLAG_PATH)?;
+        host.store_write_all(&path, &[0_u8; 0])
+            .map_err(AccountStorageError::from)
     }
 }
 
