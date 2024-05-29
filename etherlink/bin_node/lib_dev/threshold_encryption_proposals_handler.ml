@@ -184,7 +184,7 @@ let make_and_submit_proposal_exn ~maximum_number_of_chunks ~keep_alive
       if remaining_cumulative_size <= minimum_ethereum_transaction_size then
         return []
       else
-        Tx_pool.pop_transactions
+        Tx_pool.select_transactions
           ~maximum_cumulative_size:remaining_cumulative_size
     in
     let n = List.length transactions + List.length delayed_transactions in

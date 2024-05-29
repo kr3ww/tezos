@@ -151,6 +151,17 @@ module Pool = struct
     let selected = selected |> Nonce_map.bindings |> List.map snd in
     (selected, {transactions; global_index})
 
+  (** Returns the transactions matching the predicate. *)
+  let filter pkey predicate {transactions; _} =
+    (* Get the sequence of transaction *)
+    let selected =
+      transactions |> Pkey_map.find pkey
+      |> Option.value ~default:Nonce_map.empty
+      |> Nonce_map.filter predicate
+    in
+    (* Convert the sequence to a list *)
+    selected |> Nonce_map.bindings |> List.map snd
+
   (** Removes from the pool the transactions matching the predicate
       for the given pkey. *)
   let remove pkey predicate t =
@@ -228,6 +239,8 @@ module Request = struct
     | Add_transaction :
         Simulation.validation_result * string
         -> ((Ethereum_types.hash, string) result, tztrace) t
+    | Select_transactions : int -> (string list, tztrace) t
+    | Remove_transactions : string list -> (unit, tztrace) t
     | Pop_transactions : int -> (string list, tztrace) t
     | Pop_and_inject_transactions : (unit, tztrace) t
     | Lock_transactions : (unit, tztrace) t
@@ -292,6 +305,28 @@ module Request = struct
           (obj1 (req "request" (constant "is_locked")))
           (function View Is_locked -> Some () | _ -> None)
           (fun () -> View Is_locked);
+        case
+          (Tag 6)
+          ~title:"Select_transactions"
+          (obj2
+             (req "request" (constant "select_transactions"))
+             (req "maximum_cumulatize_size" int31))
+          (function
+            | View (Select_transactions maximum_cumulative_size) ->
+                Some ((), maximum_cumulative_size)
+            | _ -> None)
+          (fun ((), maximum_cumulative_size) ->
+            View (Select_transactions maximum_cumulative_size));
+        case
+          (Tag 7)
+          ~title:"Remove_transactions"
+          (obj2
+             (req "request" (constant "remove_transactions"))
+             (req "transactions" (list string)))
+          (function
+            | View (Remove_transactions transactions) -> Some ((), transactions)
+            | _ -> None)
+          (fun ((), transactions) -> View (Remove_transactions transactions));
       ]
 
   let pp ppf (View r) =
@@ -301,6 +336,12 @@ module Request = struct
           ppf
           "Add tx [%s] to tx-pool"
           (Hex.of_string tx_raw |> Hex.show)
+    | Select_transactions maximum_cumulative_size ->
+        Format.fprintf
+          ppf
+          "Select transactions of maximum cumulative size %d bytes"
+          maximum_cumulative_size
+    | Remove_transactions _ -> Format.fprintf ppf "Remove transactions"
     | Pop_transactions maximum_cumulative_size ->
         Format.fprintf
           ppf
@@ -427,6 +468,71 @@ let transaction_timed_out ~tx_timeout_limit ~current_timestamp
     ~inclusion_timestamp =
   Time.Protocol.diff current_timestamp inclusion_timestamp >= tx_timeout_limit
 
+(** Sorting transactions by index.
+    First tx in the pool is the first tx to be sent to the batcher. *)
+let sort_by_index txs =
+  txs
+  |> List.sort (fun Pool.{index = index_a; _} {index = index_b; _} ->
+         Int64.compare index_a index_b)
+  |> List.map (fun Pool.{raw_tx; _} -> raw_tx)
+
+(** Returns the nonce related to each address.
+    Assumes that state.locked = false *)
+let addr_with_nonces state addresses =
+  let open Lwt_result_syntax in
+  let Types.{rollup_node = (module Rollup_node : Services_backend_sig.S); _} =
+    state
+  in
+  let*! addr_with_nonces =
+    Lwt_list.map_p
+      (fun address ->
+        let* nonce =
+          Rollup_node.nonce
+            address
+            Ethereum_types.Block_parameter.(Block_parameter Latest)
+        in
+        let (Qty nonce) = Option.value ~default:(Qty Z.zero) nonce in
+        let* (Qty balance) =
+          Rollup_node.balance
+            address
+            Ethereum_types.Block_parameter.(Block_parameter Latest)
+        in
+        Lwt.return_ok (address, balance, nonce))
+      addresses
+  in
+  return @@ List.filter_ok addr_with_nonces
+
+(** Select transaction with nonce equal to user's nonce, that can be prepaid
+    and selects a sum of transactions that wouldn't go above the size limit
+    of the blueprint. *)
+let select_transactions_predicate ~current_nonce ~accumulated_size
+    ~maximum_cumulative_size ~base_fee_per_gas nonce Pool.{gas_price; raw_tx; _}
+    =
+  let check_nonce = nonce = current_nonce in
+  let can_fit =
+    !accumulated_size + String.length raw_tx <= maximum_cumulative_size
+  in
+  let can_pay = can_pay_with_current_base_fee ~gas_price ~base_fee_per_gas in
+  let selected = check_nonce && can_pay && can_fit in
+  (* If the transaction is selected, this means it will fit *)
+  if selected then accumulated_size := !accumulated_size + String.length raw_tx ;
+  selected
+
+(** Remove transactions with too low nonce, timed-out and the ones that
+    can not be prepayed anymore. *)
+let remove_invalid_transactions ~current_timestamp ~tx_timeout_limit pool
+    (pkey, balance, current_nonce) =
+  Pool.remove
+    pkey
+    (fun nonce {gas_limit; gas_price; inclusion_timestamp; _} ->
+      nonce < current_nonce
+      || (not (can_prepay ~balance ~gas_price ~gas_limit))
+      || transaction_timed_out
+           ~current_timestamp
+           ~inclusion_timestamp
+           ~tx_timeout_limit)
+    pool
+
 let pop_transactions state ~maximum_cumulative_size =
   let open Lwt_result_syntax in
   let Types.
@@ -444,24 +550,7 @@ let pop_transactions state ~maximum_cumulative_size =
     (* Get all the addresses in the tx-pool. *)
     let addresses = Pool.addresses pool in
     (* Get the nonce related to each address. *)
-    let*! addr_with_nonces =
-      Lwt_list.map_p
-        (fun address ->
-          let* nonce =
-            Rollup_node.nonce
-              address
-              Ethereum_types.Block_parameter.(Block_parameter Latest)
-          in
-          let (Qty nonce) = Option.value ~default:(Qty Z.zero) nonce in
-          let* (Qty balance) =
-            Rollup_node.balance
-              address
-              Ethereum_types.Block_parameter.(Block_parameter Latest)
-          in
-          Lwt.return_ok (address, balance, nonce))
-        addresses
-    in
-    let addr_with_nonces = List.filter_ok addr_with_nonces in
+    let* addr_with_nonces = addr_with_nonces state addresses in
     (* Remove transactions with too low nonce, timed-out and the ones that
        can not be prepayed anymore. *)
     let* (Qty base_fee_per_gas) = Rollup_node.base_fee_per_gas () in
@@ -469,17 +558,7 @@ let pop_transactions state ~maximum_cumulative_size =
     let pool =
       addr_with_nonces
       |> List.fold_left
-           (fun pool (pkey, balance, current_nonce) ->
-             Pool.remove
-               pkey
-               (fun nonce {gas_limit; gas_price; inclusion_timestamp; _} ->
-                 nonce < current_nonce
-                 || (not (can_prepay ~balance ~gas_price ~gas_limit))
-                 || transaction_timed_out
-                      ~current_timestamp
-                      ~inclusion_timestamp
-                      ~tx_timeout_limit)
-               pool)
+           (remove_invalid_transactions ~current_timestamp ~tx_timeout_limit)
            pool
     in
     (* Select transaction with nonce equal to user's nonce, that can be prepaid
@@ -496,37 +575,76 @@ let pop_transactions state ~maximum_cumulative_size =
              let selected, pool =
                Pool.partition
                  pkey
-                 (fun nonce {gas_price; raw_tx; _} ->
-                   let check_nonce = nonce = current_nonce in
-                   let can_fit =
-                     !accumulated_size + String.length raw_tx
-                     <= maximum_cumulative_size
-                   in
-                   let can_pay =
-                     can_pay_with_current_base_fee ~gas_price ~base_fee_per_gas
-                   in
-                   let selected = check_nonce && can_pay && can_fit in
-                   (* If the transaction is selected, this means it will fit *)
-                   if selected then
-                     accumulated_size :=
-                       !accumulated_size + String.length raw_tx ;
-                   selected)
+                 (select_transactions_predicate
+                    ~current_nonce
+                    ~accumulated_size
+                    ~maximum_cumulative_size
+                    ~base_fee_per_gas)
                  pool
              in
              let txs = List.append txs selected in
              (txs, pool, !accumulated_size))
            ([], pool, 0)
     in
-    (* Sorting transactions by index.
-       First tx in the pool is the first tx to be sent to the batcher. *)
-    let txs =
-      txs
-      |> List.sort (fun Pool.{index = index_a; _} {index = index_b; _} ->
-             Int64.compare index_a index_b)
-      |> List.map (fun Pool.{raw_tx; _} -> raw_tx)
-    in
+    let txs = sort_by_index txs in
     (* update the pool *)
     state.pool <- pool ;
+    return txs
+
+let select_transactions state ~maximum_cumulative_size =
+  let open Lwt_result_syntax in
+  let Types.
+        {
+          rollup_node = (module Rollup_node : Services_backend_sig.S);
+          pool;
+          locked;
+          tx_timeout_limit;
+          _;
+        } =
+    state
+  in
+  if locked then return []
+  else
+    (* Get all the addresses in the tx-pool. *)
+    let addresses = Pool.addresses pool in
+    (* Get the nonce related to each address. *)
+    let* addr_with_nonces = addr_with_nonces state addresses in
+    (* Remove transactions with too low nonce, timed-out and the ones that
+       can not be prepayed anymore. *)
+    let* (Qty base_fee_per_gas) = Rollup_node.base_fee_per_gas () in
+    let current_timestamp = Helpers.now () in
+    let pool =
+      addr_with_nonces
+      |> List.fold_left
+           (remove_invalid_transactions ~current_timestamp ~tx_timeout_limit)
+           pool
+    in
+    (* Select transaction with nonce equal to user's nonce, that can be prepaid
+       and selects a sum of transactions that wouldn't go above the size limit
+       of the blueprint.
+       Also removes the transactions from the pool. *)
+    let txs, _ =
+      addr_with_nonces
+      |> List.fold_left
+           (fun (txs, cumulative_size) (pkey, _, current_nonce) ->
+             (* This mutable counter is purely local and used only for the
+                partition. *)
+             let accumulated_size = ref cumulative_size in
+             let selected =
+               Pool.filter
+                 pkey
+                 (select_transactions_predicate
+                    ~current_nonce
+                    ~accumulated_size
+                    ~maximum_cumulative_size
+                    ~base_fee_per_gas)
+                 pool
+             in
+             let txs = List.append txs selected in
+             (txs, !accumulated_size))
+           ([], 0)
+    in
+    let txs = sort_by_index txs in
     return txs
 
 let pop_and_inject_transactions state =
@@ -568,6 +686,29 @@ let pop_and_inject_transactions state =
             in
             return_unit
       else return_unit
+
+let matching_txs (txs : string list) (nonce : Z.t) (_ : Pool.transaction) =
+  let pred raw_tx =
+    let open Result_syntax in
+    match
+      let* nonce' = Ethereum_types.transaction_nonce raw_tx in
+      return (Z.equal nonce' nonce)
+    with
+    | Ok b -> b
+    | Error _ -> false
+  in
+  Option.is_some (List.find pred txs)
+
+let remove_txs_for_address txs pool pkey =
+  ignore (Pool.remove pkey (matching_txs txs) pool)
+
+let remove_transactions state (txs : string list) =
+  let open Lwt_result_syntax in
+  let Types.{pool; _} = state in
+  (* Get all the addresses in the tx-pool. *)
+  let addresses = Pool.addresses pool in
+  List.iter (remove_txs_for_address txs pool) addresses ;
+  return_unit
 
 let lock_transactions state = state.Types.locked <- true
 
@@ -614,6 +755,10 @@ module Handlers = struct
         let* res = on_normal_transaction state is_valid txn in
         let* () = observer_self_inject_request w in
         return res
+    | Request.Select_transactions maximum_cumulative_size ->
+        protect @@ fun () -> select_transactions state ~maximum_cumulative_size
+    | Request.Remove_transactions txs ->
+        protect @@ fun () -> remove_transactions state txs
     | Request.Pop_transactions maximum_cumulative_size ->
         protect @@ fun () -> pop_transactions state ~maximum_cumulative_size
     | Request.Pop_and_inject_transactions ->
@@ -734,6 +879,20 @@ let nonce pkey =
     | Some current_nonce -> Pool.next_nonce pkey current_nonce pool
   in
   return next_nonce
+
+let remove raw_txs =
+  let open Lwt_result_syntax in
+  let*? w = Lazy.force worker in
+  Worker.Queue.push_request_and_wait w (Request.Remove_transactions raw_txs)
+  |> handle_request_error
+
+let select_transactions ~maximum_cumulative_size =
+  let open Lwt_result_syntax in
+  let*? worker = Lazy.force worker in
+  Worker.Queue.push_request_and_wait
+    worker
+    (Request.Select_transactions maximum_cumulative_size)
+  |> handle_request_error
 
 let pop_transactions ~maximum_cumulative_size =
   let open Lwt_result_syntax in

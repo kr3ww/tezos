@@ -38,10 +38,19 @@ val add :
   string ->
   (Ethereum_types.hash, string) result tzresult Lwt.t
 
+(** [remove raw_txs] removes from the tx-pool the supplied transactions. *)
+val remove : string trace -> (unit, error trace) result Lwt.t
+
 (** [nonce address] returns the nonce of the user
     Returns the first gap in the tx-pool, or the nonce stored on the rollup
     if no transactions are in the pool. *)
 val nonce : Ethereum_types.Address.t -> Ethereum_types.quantity tzresult Lwt.t
+
+(** [select_transactions maximum_cumulative_size] selects as much valid transactions
+    as possible from the pool, until their cumulative size exceeds
+    `maximum_cumulative_size`. Returns no transactions if the pool is locked. *)
+val select_transactions :
+  maximum_cumulative_size:int -> string list tzresult Lwt.t
 
 (** [pop_transactions maximum_cumulative_size] pops as much valid transactions
     as possible from the pool, until their cumulative size exceeds

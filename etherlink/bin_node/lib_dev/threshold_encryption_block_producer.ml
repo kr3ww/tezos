@@ -87,6 +87,12 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
   let transactions =
     List.map Threshold_encryption_types.Transaction.to_string transactions
   in
+  let* () =
+    Tx_pool.remove
+      (List.map
+         Threshold_encryption_types.Transaction.to_string
+         preblock.transactions)
+  in
   let*? hashes = get_hashes ~transactions ~delayed_transactions in
   let* payload =
     Sequencer_blueprint.create
