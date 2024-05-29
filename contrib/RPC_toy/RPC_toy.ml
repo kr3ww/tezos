@@ -31,6 +31,16 @@ let callback (_, con) req _body =
         get_busy ()
       in
       get_busy ()
+  | "/longrun" ->
+      let rec run count limit =
+        if count = limit then
+          Server.respond_string ~status:`OK ~body:"Terminated" ()
+        else
+          Lwt_unix.sleep 1.0 >>= fun () ->
+          Format.printf "%d/%d@." count limit ;
+          run (count + 1) limit
+      in
+      run 0 10
   (* Unknown call *)
   | _ -> Server.respond_string ~status:`Not_found ~body:"Not found" ()
 
