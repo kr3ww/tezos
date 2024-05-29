@@ -332,5 +332,12 @@ module Block = struct
               (req "commitment" Sc_rollup.Commitment.Hash.encoding)
               (req "proof" Encodings.hex_string))
         (path / "proofs" / "outbox" /: level_param / "messages")
+
+    let state_mem_proof =
+      Tezos_rpc.Service.get_service
+        ~description:"Compute membership proof in PVM state"
+        ~query:Query.key_query
+        ~output:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
+        (path / "proofs" / "state")
   end
 end
