@@ -240,7 +240,7 @@ let test_local_rpc_server =
     ~title:"RPC local server"
     ~tags:[team; "rpc"; "process"; "local_server"]
   @@ fun () ->
-  let node = Node.create [] in
+  let node = Node.create ~rpc_external:false [] in
   (* Register event watchers for local RPC server before the node is running to
      ensure they will not be missed. *)
   let local_event_promise =
@@ -315,6 +315,7 @@ let test_local_and_process_rpc_servers =
   let external_rpc_ports = List.init 2 (fun _ -> Port.fresh ()) in
   let node =
     Node.create
+      ~rpc_external:false
       (List.map
          (fun port -> Node.RPC_additional_addr (point_of_port port))
          local_rpc_ports
@@ -379,7 +380,7 @@ let test_sync_with_node =
     Node.init ~name:"node_rpc_process" ~rpc_external:true node_arguments
   in
   let* () = Node.wait_for_ready node_rpc_process in
-  let node_local_rpc = Node.create ~name:"node_local_rpc" node_arguments in
+  let node_local_rpc = Node.create ~rpc_external:false ~name:"node_local_rpc" node_arguments in
   let waiter_for_local_rpc_server = wait_for_local_rpc_server node_local_rpc in
   let* () = Node.run node_local_rpc node_arguments in
   let* () = Node.wait_for_ready node_local_rpc in
