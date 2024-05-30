@@ -379,7 +379,7 @@ dependencies = [
 [[package]]
 name = "bicycl"
 version = "0.1.0"
-source = "git+https://github.com/jtcoolen/cgdkg_artifact?rev=6b7c89f#6b7c89f36dfea3c458468bc72b1978d4f0ac1b31"
+source = "git+https://github.com/jtcoolen/cgdkg_artifact?rev=86795fb#86795fb1dee3744f79d8ff038ad22208331f2867"
 dependencies = [
  "cpp_core 0.5.0",
  "cpp_std",
@@ -707,11 +707,11 @@ checksum = "98cc8fbded0c607b7ba9dd60cd98df59af97e84d24e49c8557331cfc26d301ce"
 [[package]]
 name = "classgroup"
 version = "0.1.0"
-source = "git+https://github.com/jtcoolen/cgdkg_artifact?rev=6b7c89f#6b7c89f36dfea3c458468bc72b1978d4f0ac1b31"
+source = "git+https://github.com/jtcoolen/cgdkg_artifact?rev=86795fb#86795fb1dee3744f79d8ff038ad22208331f2867"
 dependencies = [
  "anyhow",
  "arrayvec",
- "bicycl 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=6b7c89f)",
+ "bicycl 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=86795fb)",
  "cpp_core 0.5.0",
  "cpp_std",
  "hex",
@@ -2056,6 +2056,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "half"
+version = "1.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b43ede17f21864e81be2fa654110bf1e793774238d86ef8555c37e6519c0403"
+
+[[package]]
 name = "hashbrown"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2914,10 +2920,11 @@ dependencies = [
  "ark-ff",
  "ark-serialize",
  "arrayvec",
- "bicycl 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=6b7c89f)",
+ "bicycl 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=86795fb)",
+ "bincode",
  "blstrs",
  "bytemuck",
- "classgroup 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=6b7c89f)",
+ "classgroup 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=86795fb)",
  "cpp_std",
  "getrandom",
  "hex",
@@ -2928,6 +2935,7 @@ dependencies = [
  "rand",
  "rand_chacha 0.2.2",
  "serde",
+ "serde_cbor",
  "serde_json",
  "subtle",
  "thiserror",
@@ -4148,6 +4156,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7253ab4de971e72fb7be983802300c30b5a7f0c2e56fab8abfc6a214307c0094"
 dependencies = [
  "serde_derive",
+]
+
+[[package]]
+name = "serde_cbor"
+version = "0.11.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bef2ebfde456fb76bbcf9f59315333decc4fda0b2b44b420243c11e0f5ec1f5"
+dependencies = [
+ "half",
+ "serde",
 ]
 
 [[package]]
