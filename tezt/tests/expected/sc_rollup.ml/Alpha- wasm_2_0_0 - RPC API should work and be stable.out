@@ -257,6 +257,167 @@ GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/values?key=/number
 200 OK
 [{"key":"number02","value":"02"},{"key":"number24","value":"18"},{"key":"number01","value":"01"},{"key":"number12","value":"0c"},{"key":"number04","value":"04"},{"key":"number00","value":"00"},{"key":"number03","value":"03"},{"key":"number10","value":"0a"},{"key":"number21","value":"15"},{"key":"number14","value":"0e"},{"key":"number15","value":"0f"},{"key":"number20","value":"14"},{"key":"number05","value":"05"},{"key":"number25","value":"19"},{"key":"number26","value":"1a"},{"key":"number16","value":"10"},{"key":"number29","value":"1d"},{"key":"number06","value":"06"},{"key":"number23","value":"17"},{"key":"number13","value":"0d"},{"key":"number09","value":"09"},{"key":"number08","value":"08"},{"key":"number27","value":"1b"},{"key":"number19","value":"13"},{"key":"number22","value":"16"},{"key":"number07","value":"07"},{"key":"number18","value":"12"},{"key":"number11","value":"0b"},{"key":"number28","value":"1c"},{"key":"number17","value":"11"}]
 
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/proof?key=/readonly/kernel/env/reboot_counter
+200 OK
+{"version":2,"before":{"node":"a04d7b527a0c8247a57463c6641166cc80a51dce939cba768e449685beece66e"},"after":{"node":"a04d7b527a0c8247a57463c6641166cc80a51dce939cba768e449685beece66e"},"state":{"inode":{"length":"5","proofs":[{"other_inode_trees":{"inode_values":[["64757261626c65",{"other_trees":{"node":[["6b65726e656c",{"other_trees":{"other_trees":{"blinded_node":"7d20c53bdd5b536a6be9c4cdad16e69a9af40b93a6564655fffd88bba0505190"}}}],["726561646f6e6c79",{"other_trees":{"node":[["6b65726e656c",{"other_trees":{"node":[["626f6f742e7761736d",{"other_trees":{"other_trees":{"blinded_node":"b0996343949420192cfa22cab8b8b75ce6a9ae58bceda618b013628eaf50625f"}}}],["656e76",{"other_trees":{"node":[["7265626f6f745f636f756e746572",{"other_trees":{"node":[["40",{"other_trees":{"node":[["636f6e74656e7473",{"other_trees":{"node":[["30",{"other_trees":{"other_trees":{"value":"e903000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}}}]]}}],["6c656e677468",{"other_trees":{"other_trees":{"value":"0000000000000004"}}}]]}}]]}}]]}}]]}}],["7761736d5f76657273696f6e",{"other_trees":{"other_trees":{"blinded_node":"9186ad41e13c643afd0ac06d99c4c71ee612782a6d4563ad80136f738cd5492f"}}}]]}}]]}}],["746167",{"other_trees":{"other_trees":{"blinded_value":"94ff76af80dd1c2c047975ee020a792d4e44dc7d2e720e469300bce62c2712b4"}}}]]}},{"other_inode_trees":{"other_inode_trees":{"blinded_inode":"de73c00bdb07b75ea08c6b660b8bd656c06e2a389419fd0e89b6dc2a96bd1b86"}}}]}}}
+
+POST http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/verify_proof?key=/readonly/kernel/env/reboot_counter
+Content-type: application/json
+{
+  "version": 2,
+  "before": {
+    "node": "a04d7b527a0c8247a57463c6641166cc80a51dce939cba768e449685beece66e"
+  },
+  "after": {
+    "node": "a04d7b527a0c8247a57463c6641166cc80a51dce939cba768e449685beece66e"
+  },
+  "state": {
+    "inode": {
+      "length": "5",
+      "proofs": [
+        {
+          "other_inode_trees": {
+            "inode_values": [
+              [
+                "64757261626c65",
+                {
+                  "other_trees": {
+                    "node": [
+                      [
+                        "6b65726e656c",
+                        {
+                          "other_trees": {
+                            "other_trees": {
+                              "blinded_node": "7d20c53bdd5b536a6be9c4cdad16e69a9af40b93a6564655fffd88bba0505190"
+                            }
+                          }
+                        }
+                      ],
+                      [
+                        "726561646f6e6c79",
+                        {
+                          "other_trees": {
+                            "node": [
+                              [
+                                "6b65726e656c",
+                                {
+                                  "other_trees": {
+                                    "node": [
+                                      [
+                                        "626f6f742e7761736d",
+                                        {
+                                          "other_trees": {
+                                            "other_trees": {
+                                              "blinded_node": "b0996343949420192cfa22cab8b8b75ce6a9ae58bceda618b013628eaf50625f"
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      [
+                                        "656e76",
+                                        {
+                                          "other_trees": {
+                                            "node": [
+                                              [
+                                                "7265626f6f745f636f756e746572",
+                                                {
+                                                  "other_trees": {
+                                                    "node": [
+                                                      [
+                                                        "40",
+                                                        {
+                                                          "other_trees": {
+                                                            "node": [
+                                                              [
+                                                                "636f6e74656e7473",
+                                                                {
+                                                                  "other_trees": {
+                                                                    "node": [
+                                                                      [
+                                                                        "30",
+                                                                        {
+                                                                          "other_trees": {
+                                                                            "other_trees": {
+                                                                              "value": "e903000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      ]
+                                                                    ]
+                                                                  }
+                                                                }
+                                                              ],
+                                                              [
+                                                                "6c656e677468",
+                                                                {
+                                                                  "other_trees": {
+                                                                    "other_trees": {
+                                                                      "value": "0000000000000004"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              ]
+                                                            ]
+                                                          }
+                                                        }
+                                                      ]
+                                                    ]
+                                                  }
+                                                }
+                                              ]
+                                            ]
+                                          }
+                                        }
+                                      ]
+                                    ]
+                                  }
+                                }
+                              ],
+                              [
+                                "7761736d5f76657273696f6e",
+                                {
+                                  "other_trees": {
+                                    "other_trees": {
+                                      "blinded_node": "9186ad41e13c643afd0ac06d99c4c71ee612782a6d4563ad80136f738cd5492f"
+                                    }
+                                  }
+                                }
+                              ]
+                            ]
+                          }
+                        }
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                "746167",
+                {
+                  "other_trees": {
+                    "other_trees": {
+                      "blinded_value": "94ff76af80dd1c2c047975ee020a792d4e44dc7d2e720e469300bce62c2712b4"
+                    }
+                  }
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "other_inode_trees": {
+            "other_inode_trees": {
+              "blinded_inode": "de73c00bdb07b75ea08c6b660b8bd656c06e2a389419fd0e89b6dc2a96bd1b86"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+200 OK
+"e9030000"
+
 GET http://[HOST]:[PORT]/global/block/head/status
 200 OK
 "Waiting for input message"
