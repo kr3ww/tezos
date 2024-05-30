@@ -73,12 +73,6 @@ let amplify node_store node_ctxt cryptobox commitment precomputation
           number_of_already_stored_shards,
           number_of_shards ))
   in
-  let shards =
-    Store.(Shards.read_all node_store.shards slot_id ~number_of_shards)
-    |> Seq_s.filter_map (function
-           | _, index, Ok share -> Some Cryptobox.{index; share}
-           | _ -> None)
-  in
   (* We fork a new process to handle the cryptographic aspects of
      amplification (reconstruction of the polynomial + generation of
      the proofs for all the shards). The parent and the forked child
@@ -103,6 +97,13 @@ let amplify node_store node_ctxt cryptobox commitment precomputation
       in
       let*! () = Lwt_io.close ic_parent in
       let*! () = Lwt_io.close oc_parent in
+      let* node_store = Store.restart node_store in
+      let shards =
+        Store.(Shards.read_all node_store.shards slot_id ~number_of_shards)
+        |> Seq_s.filter_map (function
+               | _, index, Ok share -> Some Cryptobox.{index; share}
+               | _ -> None)
+      in
       let* polynomial =
         Slot_manager.polynomial_from_shards_lwt
           cryptobox
