@@ -159,3 +159,6 @@ val cache_entry :
   unit
 
 val init : Configuration_file.t -> t tzresult Lwt.t
+
+(** [restart store] closes all the open file descriptors of the store and reinitialized a fresh store with an empty cache. *)
+val restart : t -> t tzresult Lwt.t

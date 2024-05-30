@@ -337,6 +337,7 @@ module Commitment_indexed_cache =
 
 (** Store context *)
 type t = {
+  config : Configuration_file.t;
   slot_header_statuses : Statuses.t;
   shards : Shards.t;
   slots : Slots.t;
@@ -363,8 +364,16 @@ let init config =
   let*! () = Event.(emit store_is_ready ()) in
   return
     {
+      config;
       shards;
       slots;
       slot_header_statuses;
       cache = Commitment_indexed_cache.create Constants.cache_size;
     }
+
+let restart {config; shards; slots; slot_header_statuses; cache = _} =
+  let open Lwt_result_syntax in
+  let* () = KVS.close shards in
+  let* () = KVS.close slots in
+  let* () = KVS.close slot_header_statuses in
+  init config
