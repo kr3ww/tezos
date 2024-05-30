@@ -120,6 +120,8 @@ _evm_unstripped_installer_preimages/
 devtools/cloud-infrastructure/projects/dsn/etherlink-sandbox/bin/*
 devtools/cloud-infrastructure/projects/dsn/etherlink-sandbox/.tezos-client/*
 devtools/cloud-infrastructure/projects/dsn/etherlink-sandbox/.tezos-node/*
+devtools/cloud-infrastructure/projects/dsn/etherlink-sandbox/.tezos-smart-rollup-node/*
+devtools/cloud-infrastructure/projects/dsn/etherlink-sandbox/.tezos-evm-sequencer-node/*
 
 # Terraform
 

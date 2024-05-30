@@ -1,5 +1,8 @@
 instructions:
   - set:
+      value: a31c000000000000000000000000000000000000000000000000000000000000
+      to: /evm/chain_id
+  - set:
       value: {{EVM_TICKETER}}
       to: /evm/ticketer
   - set:
