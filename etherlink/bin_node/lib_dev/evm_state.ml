@@ -7,6 +7,8 @@
 
 open Ethereum_types
 
+let pool = Lwt_pool.create 3 (fun () -> Lwt.return_unit)
+
 module Bare_context = struct
   module Tree = Irmin_context.Tree
 
@@ -185,6 +187,7 @@ let execute_and_inspect ~data_dir ?wasm_entrypoint ~config
   (* Messages from simulation requests are already valid inputs. *)
   let messages = List.map (fun s -> `Input s) messages in
   let* evm_state =
+    Lwt_pool.use pool @@ fun () ->
     execute
       ~kind:Simulation
       ?log_file:log_kernel_debug_file
