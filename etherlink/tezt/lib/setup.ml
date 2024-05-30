@@ -119,9 +119,10 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) ~kernel client =
       ticket_router_tester;
     }
 
-let run_new_rpc_endpoint evm_node =
+let run_new_rpc_endpoint ?rpc_port evm_node =
   let rpc_node =
     Evm_node.create
+      ?rpc_port
       ~data_dir:(Evm_node.data_dir evm_node)
       ~mode:(Rpc Evm_node.(mode evm_node))
       (Evm_node.endpoint evm_node)

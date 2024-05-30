@@ -592,6 +592,30 @@ module Protocol = struct
   [@@warning "-unused-value-declaration"]
 end
 
+let test_etherlink_sandbox =
+  let tbb = Cli.(get_float ~default:6. "tbb") in
+  register_test
+    ~tags:["evm"; "sandbox"]
+    ~title:"Etherlink sandbox for free"
+    ~time_between_blocks:(Time_between_blocks tbb)
+    ~kernel:Mainnet
+  @@ fun {sc_rollup_node; client; sequencer; observer; _} _protocol ->
+  let* _ = run_new_rpc_endpoint ~rpc_port:8546 sequencer in
+  let* _ = run_new_rpc_endpoint ~rpc_port:8547 sequencer in
+  let* _ = run_new_rpc_endpoint ~rpc_port:8548 sequencer in
+  let* _ = run_new_rpc_endpoint ~rpc_port:8549 sequencer in
+
+  Log.info "Sequencer RPC endpoint: %s" Evm_node.(endpoint sequencer) ;
+  Log.info "Observer RPC endpoint: %s" Evm_node.(endpoint observer) ;
+
+  let rec bake () =
+    let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+    let* _ = Lwt_unix.sleep tbb in
+    bake ()
+  in
+
+  bake ()
+
 let test_remove_sequencer =
   register_all
     ~time_between_blocks:Nothing
@@ -7732,6 +7756,8 @@ let test_threshold_ecnryption_benchmark =
   unit
 
 let protocols = Protocol.all
+
+let () = test_etherlink_sandbox ~__FILE__ ~enable_dal:false [Alpha]
 
 let () =
   test_remove_sequencer protocols ;
