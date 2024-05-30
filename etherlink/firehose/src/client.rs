@@ -20,21 +20,22 @@ use std::time::Duration;
 
 use crate::config::Config;
 
-const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(100);
+const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(250);
 const DEFAULT_CONFIRMATIONS: usize = 0;
 
 /// Client for etherlink RPCs
 #[derive(Debug)]
 pub struct Client {
-    client: Arc<SignerMiddleware<Provider<Http>, LocalWallet>>,
+    client: Arc<SignerMiddleware<Provider<RetryClient<Http>>, LocalWallet>>,
     pub(crate) controller: LocalWallet,
     chain_id: u64,
 }
 
 impl Client {
     pub async fn new(config: &Config) -> Result<Self> {
-        let provider =
-            Provider::<Http>::try_from(config.endpoint())?.interval(DEFAULT_POLL_INTERVAL);
+        let provider: Provider<RetryClient<Http>> =
+            Provider::<RetryClient<Http>>::new_client(config.endpoint(), 4, 10)?
+                .interval(DEFAULT_POLL_INTERVAL);
 
         let chain_id = provider.get_chainid().await?.as_u64();
         let controller = config.controller().with_chain_id(chain_id);
@@ -144,7 +145,7 @@ impl Client {
             .await?
             .confirmations(DEFAULT_CONFIRMATIONS)
             .await?
-            .ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))?;
+            .unwrap();
 
         Ok((receipt, balance - fees))
     }

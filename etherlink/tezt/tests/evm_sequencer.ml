@@ -3690,6 +3690,24 @@ let test_trace_transaction_call =
       check_trace true (Some value_in_storage) transaction_receipt trace
   | Error _ -> Test.fail "Trace transaction shouldn't have failed"
 
+let test_etherlink_sandbox =
+  let tbb = Cli.(get_float ~default:6. "tbb") in
+  register_test
+    ~tags:["evm"; "sandbox"]
+    ~title:"Etherlink sandbox for free"
+    ~time_between_blocks:(Time_between_blocks tbb)
+  @@ fun {sc_rollup_node; client; sequencer; observer; _} _protocol ->
+  Log.info "Sequencer RPC endpoint: %s" Evm_node.(endpoint sequencer) ;
+  Log.info "Observer RPC endpoint: %s" Evm_node.(endpoint observer) ;
+
+  let rec bake () =
+    let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+    let* _ = Lwt_unix.sleep tbb in
+    bake ()
+  in
+
+  bake ()
+
 let protocols = Protocol.all
 
 let () =
@@ -3742,3 +3760,5 @@ let () =
   test_trace_transaction protocols ;
   test_trace_transaction_on_invalid_transaction protocols ;
   test_trace_transaction_call protocols
+
+let () = test_etherlink_sandbox [Alpha]
