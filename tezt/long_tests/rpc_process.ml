@@ -162,7 +162,9 @@ let request_blocks_during_fixed_duration ~executors =
   let* () = Node.identity_generate node in
   let* () = Node.config_init node [] in
   let* () =
-    Node.run node [RPC_additional_addr_local (sf "localhost:%d" rpc_local_port)]
+    Node.run
+      node
+      [RPC_additional_addr_external (sf "localhost:%d" rpc_local_port)]
   in
   let* () = Node.wait_for_ready node in
   let* local_results, process_results = loop iterations [] [] in
