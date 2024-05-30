@@ -21,6 +21,7 @@ use classgroup::utils::get_cl;
 use miracl_core_bls12381::bls12381::big;
 use miracl_core_bls12381::bls12381::big::BIG;
 use miracl_core_bls12381::bls12381::ecp::ECP;
+use serde::{Deserialize, Serialize};
 
 struct DkgConfig {
     total_nodes: usize,
@@ -176,6 +177,12 @@ pub fn combine_public_keys_ecp(
     Ok(interpolate_g1(&public_keys).expect("Duplicate indices"))
 }
 
+#[derive(Serialize, Deserialize, Debug)]
+struct Deal {
+    dealing: Dealing,
+    sharing_instance: SharingInstance,
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{combine_public_keys_ecp, combined_secret_key, gen_dealing, gen_keys, DkgConfig};
@@ -184,7 +191,7 @@ mod tests {
     use bicycl::{cpp_core, rust_vec_to_cpp, SecretKeyBox};
     use blstrs::{G1Affine, G1Compressed, G1Projective, Scalar};
     use classgroup::nidkg_dealing::{aggregate_dealings, Dealing};
-    use classgroup::nidkg_zk_share::{get_cgdkg_zk_share_g, verify_sharing, SharingInstance};
+    use classgroup::nidkg_zk_share::{get_cgdkg_zk_share_g, verify_sharing, SharingInstance, ZkProofSharing};
     use classgroup::rng::RAND_ChaCha20;
     use classgroup::rng::RAND_OsRng;
     use classgroup::utils::get_cl;
@@ -194,6 +201,7 @@ mod tests {
     use num_bigint::BigUint;
     use rand::Rng;
     use std::str::FromStr;
+    use classgroup::public_coefficients::PublicCoefficients;
     use threshold_encryption::ciphertext::Ciphertext;
     use threshold_encryption::decryption_share::{DecryptionShare, DSH};
     use threshold_encryption::helpers::{keccak_256, Bytes32};
@@ -236,6 +244,20 @@ mod tests {
             let (dealing, instance) = gen_dealing(&config, &cl, rng, &mut rng_cpp, &pks);
             dealings.push(dealing);
             sharing_instances.push(instance);
+            let (dealing, instance) = gen_dealing(&config, &cl, rng, &mut rng_cpp, &pks);
+
+            /*let deal = crate::Deal {
+                dealing: dealing.clone(),
+                sharing_instance: instance,
+            };*/
+
+            //let serialized = serde_json::to_string(&deal).unwrap();
+            //let deserialized: crate::Deal = serde_json::from_str(&serialized).unwrap();
+            //println!("deser={:?}, ser={:?}", deserialized, deal);
+            let serialized = serde_cbor::to_vec(&dealing.public_coefficients).unwrap();
+            println!("ser={:?}, orig={:?}", serialized, dealing.public_coefficients);
+            let deserialized: PublicCoefficients = serde_cbor::from_slice(&serialized).unwrap();
+            println!("deser={:?}, orig={:?}", deserialized, dealing.public_coefficients);
         }
 
         // Verify t dealings
