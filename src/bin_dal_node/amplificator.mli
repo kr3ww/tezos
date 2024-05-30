@@ -34,5 +34,6 @@ val try_amplification :
   Cryptobox.Commitment.t ->
   Types.slot_id ->
   Gossipsub.Worker.t ->
+  Gossipsub.Transport_layer.t ->
   Node_context.t ->
   unit tzresult Lwt.t

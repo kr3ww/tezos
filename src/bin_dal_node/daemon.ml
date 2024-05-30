@@ -601,6 +601,7 @@ let connect_gossipsub_with_p2p gs_worker transport_layer node_store node_ctxt =
             commitment
             slot_id
             gs_worker
+            transport_layer
             node_ctxt
       | _ -> return_unit
   in

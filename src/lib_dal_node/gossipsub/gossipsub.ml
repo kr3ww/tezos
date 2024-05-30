@@ -122,6 +122,15 @@ module Transport_layer = struct
         | None -> return_unit
         | Some conn -> P2p_conn.disconnect ?wait ~reason:Explicit_RPC conn)
 
+  let close_all_sockets p2p ~reason =
+    let open Lwt_syntax in
+    match P2p.pool p2p with
+    | None -> return_unit
+    | Some pool ->
+        P2p_pool.Connection.fold pool ~init:return_unit ~f:(fun _peer conn p ->
+            let* () = p in
+            P2p_conn.close ~reason conn)
+
   let get_points ?(connected = true) p2p =
     let open Lwt_result_syntax in
     match P2p.pool p2p with

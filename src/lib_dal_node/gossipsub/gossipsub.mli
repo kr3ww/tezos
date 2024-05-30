@@ -117,6 +117,12 @@ module Transport_layer : sig
       it may occur that a discconnection takes several minutes. *)
   val disconnect_point : t -> ?wait:bool -> P2p_point.Id.t -> unit Lwt.t
 
+  (** [close_all_sockets t ~reason] closes all the network sockets
+      without disconnecting. This is useful in case of process forking
+      to avoid having two processes listening and writing to the same
+      sockets. *)
+  val close_all_sockets : t -> reason:P2p_disconnection_reason.t -> unit Lwt.t
+
   (** [disconnect_peer t ?wait point] initiaties a disconnection to
       the point [peer]. The promise returned by this function is
       fullfiled when the socket is closed on our side. If [wait] is
