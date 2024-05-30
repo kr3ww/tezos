@@ -1148,6 +1148,19 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
     }
       -> ('a, 'S, 'r, 'F) kinstr
   (*
+     References
+     ----------
+  *)
+  | IRef :
+      Script.location * ('a Script_ref.t, 'b * 'S, 'r, 'F) kinstr
+      -> ('a, 'b * 'S, 'r, 'F) kinstr
+  | IGet_ref :
+      Script.location * ('a, 'S, 'r, 'F) kinstr
+      -> ('a Script_ref.t, 'S, 'r, 'F) kinstr
+  | ISet_ref :
+      Script.location * ('b, 'S, 'r, 'F) kinstr
+      -> ('a, 'a Script_ref.t * ('b * 'S), 'r, 'F) kinstr
+  (*
 
      Internal control instructions
      =============================
@@ -1477,6 +1490,9 @@ and ('ty, 'comparable) ty =
   | Ticket_t : 'a comparable_ty * 'a ticket ty_metadata -> ('a ticket, no) ty
   | Chest_key_t : (Script_timelock.chest_key, no) ty
   | Chest_t : (Script_timelock.chest, no) ty
+  | Ref_t :
+      ('a, 'ac) ty * 'a Script_ref.t ty_metadata * 'ac dbool
+      -> ('a Script_ref.t, 'ac) ty
 
 and 'ty comparable_ty = ('ty, yes) ty
 
@@ -1672,12 +1688,23 @@ and operation = {
   lazy_storage_diff : Lazy_storage.diffs option;
 }
 
+(** A canonical Michelson value [v] (of type [ty]) must adhere to the following rule:
+     * No more than one reference can point to a given memory location. 
+    Thus an canonical value is a tree, not a graph. 
+    
+    Canonicalisation is used to maintain the protocol cache round-trip invariant on script
+    storage, since serializing and deserializing a value a given reference will 
+    duplicate and {e unshare} the contents of the reference. *)
+type 'a canonical_form = Canonical_form of 'a [@@ocaml.unboxed]
+
+val canonical_root : 'a canonical_form -> 'a
+
 type ('arg, 'storage) script =
   | Script : {
       code :
         (('arg, 'storage) pair, (operation Script_list.t, 'storage) pair) lambda;
       arg_type : ('arg, _) ty;
-      storage : 'storage;
+      storage : 'storage canonical_form;
       storage_type : ('storage, _) ty;
       views : view_map;
       entrypoints : 'arg entrypoints;
@@ -1830,6 +1857,9 @@ val ticket_t :
 val chest_key_t : (Script_timelock.chest_key, no) ty
 
 val chest_t : (Script_timelock.chest, no) ty
+
+val ref_t :
+  Script.location -> ('a, 'ac) ty -> ('a Script_ref.t, 'ac) ty tzresult
 
 (**
 

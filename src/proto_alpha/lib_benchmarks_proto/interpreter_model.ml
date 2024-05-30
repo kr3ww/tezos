@@ -743,6 +743,8 @@ let ir_model instr_or_cont =
           (const1_model, const1_model) |> m2 name
       | N_IOpen_chest -> (open_chest_model, open_chest_model) |> m2 name
       | N_IEmit | N_IOpt_map_none | N_IOpt_map_some ->
+          (const1_model, const1_model) |> m2 name
+      | N_IRef | N_IGet_ref | N_ISet_ref ->
           (const1_model, const1_model) |> m2 name)
   | Cont_name cont -> (
       match cont with

@@ -1059,6 +1059,11 @@ let test_bitwise =
       ("bytes_of_int", "Unit", "Unit", "Unit");
     ]
 
+let test_refs =
+  register_opcode_tests
+    ~supports:(Protocol.From_protocol 20)
+    [("ref", "Unit", "Unit", "Unit")]
+
 let iter l f = Lwt_list.iter_s f l
 
 let run_script_and_check ?(trace_stack = true) ?balance ?now ?level ~storage
@@ -1496,6 +1501,7 @@ let test_map_map_side_effect protocol client =
 let register ~protocols =
   test_protocol_independent protocols ;
   test_bitwise protocols ;
+  test_refs protocols ;
   List.iter
     (fun (test_opcode_name, test_function) ->
       Protocol.register_regression_test

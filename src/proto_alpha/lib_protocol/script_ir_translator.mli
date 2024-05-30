@@ -186,6 +186,15 @@ val parse_data :
   Script.node ->
   ('a * context) tzresult Lwt.t
 
+val parse_data_canonical :
+  elab_conf:Script_ir_translator_config.elab_config ->
+  context ->
+  allow_forged_tickets:bool ->
+  allow_forged_lazy_storage_id:bool ->
+  ('a, _) Script_typed_ir.ty ->
+  Script.node ->
+  ('a canonical_form * context) tzresult Lwt.t
+
 (* Unparsing an IR-typed data back into a Micheline node data *)
 val unparse_data :
   context ->
@@ -300,6 +309,7 @@ val parse_ty :
   allow_operation:bool ->
   allow_contract:bool ->
   allow_ticket:bool ->
+  allow_ref:bool ->
   Script.node ->
   (ex_ty * context) tzresult
 
@@ -331,7 +341,7 @@ val parse_storage :
   allow_forged_lazy_storage_id:bool ->
   ('storage, _) Script_typed_ir.ty ->
   storage:Script.lazy_expr ->
-  ('storage * context) tzresult Lwt.t
+  ('storage canonical_form * context) tzresult Lwt.t
 
 (** Combines [parse_code] and [parse_storage] *)
 val parse_script :
@@ -458,6 +468,12 @@ val get_single_sapling_state :
   ('a, _) Script_typed_ir.ty ->
   'a ->
   (Sapling.Id.t option * context) tzresult
+
+(** [canonical_form ty v] returns a value [v'] that is in 'canonical form'.
+    
+    @see {Script_typed_ir.canonical_form}*)
+val canonical_form :
+  context -> ('a, 'ac) ty -> 'a -> ('a canonical_form * context) tzresult
 
 (** [code_size ctxt code views] returns an overapproximation of the size of
     the in-memory representation of [code] and [views] in bytes in the

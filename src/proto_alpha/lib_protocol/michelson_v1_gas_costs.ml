@@ -63,6 +63,25 @@ let cost_N_IExec size =
   let size = S.safe_int size in
   S.max (S.safe_int 10) ((size lsr 1) + (size lsr 2) + (size * S.safe_int 11))
 
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7233
+   Generated code for [N_IRef] needs generating using the reference benchmarks.
+*)
+let cost_N_IRef = S.safe_int 10
+
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7233
+   Generated code for [N_IGet_ref] needs generating using the reference benchmarks.
+*)
+let cost_N_IGet_ref = S.safe_int 10
+
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7233
+   Generated code for [N_ISet_ref] needs generating using the reference benchmarks.
+*)
+let cost_N_ISet_ref = S.safe_int 10
+
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/????
+   Modelling and benchmarking of [Script_ir_translator.canonical_form] is required. *)
+let cost_CANONICAL_FORM = S.safe_int 100
+
 (* ------------------------------------------------------------------------ *)
 
 (* N_ISapling_verify_update_with_blake2b

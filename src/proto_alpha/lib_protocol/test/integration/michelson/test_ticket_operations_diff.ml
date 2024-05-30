@@ -269,7 +269,7 @@ let origination_operation block ~sender ~baker ~script ~storage ~forges_tickets
             (Script
               {
                 storage_type;
-                storage;
+                storage = Canonical_form storage;
                 code = _;
                 arg_type = _;
                 views = _;

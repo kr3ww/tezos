@@ -879,6 +879,9 @@ module Scripts = struct
           return (T_sapling_state, [unparse_memo_size ~loc memo_size], [])
       | Chest_t -> return (T_chest, [], [])
       | Chest_key_t -> return (T_chest_key, [], [])
+      | Ref_t (ut, _meta, _cmp) ->
+          let t = unparse_ty ~loc ut in
+          return (T_ref, [t], [])
   end
 
   module Normalize_stack = struct
@@ -903,6 +906,7 @@ module Scripts = struct
                 ~allow_operation:true
                 ~allow_contract:true
                 ~allow_ticket:true
+                ~allow_ref:true
                 ty_node
             in
             let elab_conf = elab_conf ~legacy () in
@@ -1111,6 +1115,9 @@ module Scripts = struct
       | IJoin_tickets _ -> pp_print_string fmt "JOIN_TICKETS"
       | IOpen_chest _ -> pp_print_string fmt "OPEN_CHEST"
       | IEmit _ -> pp_print_string fmt "EMIT"
+      | IRef _ -> pp_print_string fmt "REF"
+      | IGet_ref _ -> pp_print_string fmt "GET_REF"
+      | ISet_ref _ -> pp_print_string fmt "SET_REF"
       | IHalt _ -> pp_print_string fmt "[halt]"
       | ILog (_, _, _, _, instr) ->
           Format.fprintf fmt "log/%a" pp_instr_name instr
@@ -1781,7 +1788,7 @@ module Scripts = struct
           Script_ir_translator.parse_code ~elab_conf ctxt ~code
         in
         let* storage, _ =
-          Script_ir_translator.parse_data
+          Script_ir_translator.parse_data_canonical
             ~elab_conf
             ~allow_forged_tickets:true
             ~allow_forged_lazy_storage_id:true
@@ -1918,6 +1925,7 @@ module Scripts = struct
             ~allow_operation:true
             ~allow_contract:true
             ~allow_ticket:true
+            ~allow_ref:true
             (Micheline.root typ)
         in
         let normalized = Unparse_types.unparse_ty ~loc:() typ in
@@ -2361,7 +2369,7 @@ module Contract = struct
                 script
             in
             let+ storage, _ctxt =
-              unparse_data ctxt unparsing_mode storage_type storage
+              unparse_data ctxt unparsing_mode storage_type (Script_typed_ir.canonical_root storage)
             in
             Some storage) ;
     (* Patched RPC: get_script *)
@@ -2439,7 +2447,7 @@ module Contract = struct
                 ctxt
                 ~include_lazy:true
                 has_tickets
-                storage
+                (Script_typed_ir.canonical_root storage)
             in
             let+ ticket_balances, _ctxt =
               Ticket_token_map.fold_es

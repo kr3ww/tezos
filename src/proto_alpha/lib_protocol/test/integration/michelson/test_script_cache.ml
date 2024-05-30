@@ -244,13 +244,23 @@ let test_update_modifies_cached_contract () =
     let* ctxt, identifier, script, Ex_script (Script ir) = find ctxt addr in
     match ir.storage_type with
     | Int_t ->
-        let storage' = Script_int.(add ir.storage (Script_int.of_int 1)) in
+        let storage' =
+          Script_int.(
+            add
+              (Script_typed_ir.canonical_root ir.storage)
+              (Script_int.of_int 1))
+        in
         let cached_contract' =
-          (script, Ex_script (Script {ir with storage = storage'}))
+          ( script,
+            Ex_script (Script {ir with storage = Canonical_form storage'}) )
         in
         let*?@ ctxt = Script_cache.update ctxt identifier cached_contract' 1 in
         let* _, _, _, Ex_script (Script ir') = find ctxt addr in
-        let storage = value_as_int ir'.storage_type ir'.storage in
+        let storage =
+          value_as_int
+            ir'.storage_type
+            (Script_typed_ir.canonical_root ir'.storage)
+        in
         fail_unless
           (Script_int.compare storage storage' = 0)
           (err

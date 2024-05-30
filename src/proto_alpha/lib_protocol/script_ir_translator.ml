@@ -190,7 +190,7 @@ let hash_comparable_data ctxt ty data =
 let check_dupable_comparable_ty : type a. a comparable_ty -> unit = function
   | Unit_t | Never_t | Int_t | Nat_t | Signature_t | String_t | Bytes_t
   | Mutez_t | Bool_t | Key_hash_t | Key_t | Timestamp_t | Chain_id_t | Address_t
-  | Pair_t _ | Or_t _ | Option_t _ ->
+  | Pair_t _ | Or_t _ | Option_t _ | Ref_t _ ->
       ()
 
 let check_dupable_ty ctxt loc ty =
@@ -252,6 +252,10 @@ let check_dupable_ty ctxt loc ty =
     | Big_map_t (key_ty, val_ty, _) ->
         let () = check_dupable_comparable_ty key_ty in
         aux loc val_ty
+    | Ref_t (contents_ty, _, _) ->
+        (* References are dupable as long as the
+           underlying content type is dupable *)
+        aux loc contents_ty
   in
   let gas = aux loc ty in
   let* res, ctxt = Gas_monad.run ctxt gas in
@@ -443,6 +447,12 @@ let ty_eq :
       | Chest_t, _ -> not_equal ()
       | Chest_key_t, Chest_key_t -> return Eq
       | Chest_key_t, _ -> not_equal ()
+      | Ref_t (contents_ty1, meta1, _cmp1), Ref_t (contents_ty2, meta2, _cmp2)
+        ->
+          let* () = type_metadata_eq meta1 meta2 in
+          let+ Eq = help contents_ty1 contents_ty2 in
+          (Eq : ((ta, tac) ty, (tb, tbc) ty) eq)
+      | Ref_t _, _ -> not_equal ()
     in
     let open Gas_monad.Syntax in
     let* () = Gas_monad.consume_gas (Typecheck_costs.ty_eq ty1 ty2) in
@@ -564,6 +574,7 @@ let rec parse_ty :
     allow_operation:bool ->
     allow_contract:bool ->
     allow_ticket:bool ->
+    allow_ref:bool ->
     ret:(ret, name) parse_ty_ret ->
     Script.node ->
     (ret * context) tzresult =
@@ -575,6 +586,7 @@ let rec parse_ty :
       ~allow_operation
       ~allow_contract
       ~allow_ticket
+      ~allow_ref
       ~ret
       node ->
     let* ctxt = Gas.consume ctxt Typecheck_costs.parse_type_cycle in
@@ -689,6 +701,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_ref
               ~ret:Don't_parse_entrypoints
               utl
           in
@@ -708,6 +721,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_ref
               ~ret:Don't_parse_entrypoints
               utr
           in
@@ -732,6 +746,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_ref
               ~ret
               utl
           in
@@ -744,6 +759,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_ref
               ~ret
               utr
           in
@@ -794,6 +810,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_ref
               ~ret:Don't_parse_entrypoints
               ut
           in
@@ -810,6 +827,7 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_ref
               ~ret:Don't_parse_entrypoints
               ut
           in
@@ -845,11 +863,31 @@ let rec parse_ty :
               ~allow_operation
               ~allow_contract
               ~allow_ticket
+              ~allow_ref
               ~ret:Don't_parse_entrypoints
               utr
           in
           let+ ty = map_t loc ta tr in
           return ctxt ty
+      | Prim (loc, T_ref, [ut], annot) ->
+          if allow_ref then
+            let* () = check_type_annot loc annot in
+            let* Ex_ty contents_ty, ctxt =
+              parse_ty
+                ctxt
+                ~stack_depth:(stack_depth + 1)
+                ~legacy
+                ~allow_lazy_storage
+                ~allow_operation
+                ~allow_contract
+                ~allow_ticket
+                ~allow_ref
+                ~ret:Don't_parse_entrypoints
+                ut
+            in
+            let+ ty = ref_t loc contents_ty in
+            return ctxt ty
+          else tzfail (Unexpected_ref loc)
       | Prim (loc, T_sapling_transaction, [memo_size], annot) ->
           let* () = check_type_annot loc annot in
           let+ memo_size = parse_memo_size memo_size in
@@ -894,7 +932,8 @@ let rec parse_ty :
           tzfail (Invalid_arity (loc, prim, 0, List.length l))
       | Prim
           ( loc,
-            ((T_set | T_list | T_option | T_contract | T_ticket) as prim),
+            ((T_set | T_list | T_option | T_contract | T_ticket | T_ref) as
+            prim),
             l,
             _ ) ->
           tzfail (Invalid_arity (loc, prim, 1, List.length l))
@@ -935,6 +974,7 @@ let rec parse_ty :
                  T_ticket;
                  T_timestamp;
                  T_unit;
+                 T_ref;
                ]
 
 and parse_comparable_ty :
@@ -954,6 +994,7 @@ and parse_comparable_ty :
         ~allow_operation:false
         ~allow_contract:false
         ~allow_ticket:false
+        ~allow_ref:true
         node
     in
     match is_comparable t with
@@ -980,6 +1021,11 @@ and parse_passable_ty :
     ~allow_operation:false
     ~allow_contract:true
     ~allow_ticket:true
+    ~allow_ref:
+      (* References are not passable since in the case of [Typed_arg]
+         smart contract transactions, we'd require some form of implicit
+         'unsharing' or 'unreferencing'. *)
+      false
 
 and parse_any_ty :
     context ->
@@ -996,6 +1042,7 @@ and parse_any_ty :
     ~allow_operation:true
     ~allow_contract:true
     ~allow_ticket:true
+    ~allow_ref:true
     ~ret:Don't_parse_entrypoints
 
 and parse_big_map_ty ctxt ~stack_depth ~legacy big_map_loc args map_annot =
@@ -1027,6 +1074,13 @@ and parse_big_map_value_ty ctxt ~stack_depth ~legacy value_ty =
     ~allow_operation:false
     ~allow_contract:false
     ~allow_ticket:true
+    ~allow_ref:
+      (* References aren't permitted in big maps since:
+          - Without caching they cause odd semantics on getting the same
+            references from a given big map
+          - They cause the lazy storage diff calculation to be invalid
+            without considering the big map cache context *)
+      false
     ~ret:Don't_parse_entrypoints
     value_ty
 
@@ -1041,6 +1095,7 @@ let parse_packable_ty ctxt ~stack_depth ~legacy node =
       (* type contract is forbidden in UNPACK because of
          https://gitlab.com/tezos/tezos/-/issues/301 *)
     ~allow_ticket:false
+    ~allow_ref:true
     ~ret:Don't_parse_entrypoints
     node
 
@@ -1053,6 +1108,7 @@ let parse_view_input_ty ctxt ~stack_depth ~legacy node =
     ~allow_operation:false
     ~allow_contract:true
     ~allow_ticket:false
+    ~allow_ref:false
     ~ret:Don't_parse_entrypoints
     node
 
@@ -1065,6 +1121,7 @@ let parse_view_output_ty ctxt ~stack_depth ~legacy node =
     ~allow_operation:false
     ~allow_contract:true
     ~allow_ticket:false
+    ~allow_ref:false
     ~ret:Don't_parse_entrypoints
     node
 
@@ -1077,6 +1134,7 @@ let parse_storage_ty ctxt ~stack_depth ~legacy node =
     ~allow_operation:false
     ~allow_contract:false
     ~allow_ticket:true
+    ~allow_ref:true
     ~ret:Don't_parse_entrypoints
     node
 
@@ -1124,6 +1182,7 @@ let check_packable ~allow_contract loc root =
     | Sapling_transaction_deprecated_t _ -> return_unit
     | Chest_key_t -> return_unit
     | Chest_t -> return_unit
+    | Ref_t (contents_ty, _, _) -> check contents_ty
   in
   check root
 
@@ -1940,6 +1999,17 @@ let parse_option parse_v ctxt ~legacy =
       tzfail @@ Invalid_arity (loc, D_None, 0, List.length l)
   | expr -> tzfail @@ unexpected expr [] Constant_namespace [D_Some; D_None]
 
+let parse_ref parse_contents ctxt expr =
+  let open Lwt_result_syntax in
+  match expr with
+  | Prim (loc, D_Ref, [contents_expr], annot) ->
+      let*? () = error_unexpected_annot loc annot in
+      let+ contents, ctxt = parse_contents ctxt contents_expr in
+      (Script_ref.make contents, ctxt)
+  | Prim (loc, D_Ref, l, _) ->
+      tzfail @@ Invalid_arity (loc, D_Ref, 1, List.length l)
+  | expr -> tzfail @@ unexpected expr [] Constant_namespace [D_Ref]
+
 let comb_witness1 : type t tc. (t, tc) ty -> (t, unit -> unit) comb_witness =
   function
   | Pair_t _ -> Comb_Pair Comb_Any
@@ -2565,6 +2635,10 @@ let rec parse_data :
   | Chest_key_t, expr ->
       Lwt.return @@ traced_no_lwt @@ parse_chest_key ctxt expr
   | Chest_t, expr -> Lwt.return @@ traced_no_lwt @@ parse_chest ctxt expr
+  (* References *)
+  | Ref_t (contents_ty, _meta, _cmp), expr ->
+      let parse_v ctxt expr = non_terminal_recursion ctxt contents_ty expr in
+      traced @@ parse_ref parse_v ctxt expr
 
 and parse_view :
     type storage storagec.
@@ -4698,6 +4772,28 @@ and parse_instr :
         {apply = (fun k -> IEmit {loc; tag; ty = data; unparsed_ty; k})}
       in
       typed ctxt loc instr (Item_t (Operation_t, rest))
+  (* References *)
+  | Prim (loc, I_REF, [], annot), Item_t (contents_ty, rest) ->
+      let*? () = check_var_annot loc annot in
+      let instr = {apply = (fun k -> IRef (loc, k))} in
+      let*? ref_ty = ref_t loc contents_ty in
+      typed ctxt loc instr (Item_t (ref_ty, rest))
+  | ( Prim (loc, I_GET_REF, [], annot),
+      Item_t (Ref_t (contents_ty, _meta, _cmp), rest) ) ->
+      let*? () = check_var_annot loc annot in
+      let instr = {apply = (fun k -> IGet_ref (loc, k))} in
+      typed ctxt loc instr (Item_t (contents_ty, rest))
+  | ( Prim (loc, I_SET_REF, [], annot),
+      Item_t (contents_ty1, Item_t (Ref_t (contents_ty2, _meta, _cmp), rest)) )
+    ->
+      let*? () = check_var_annot loc annot in
+      let*? eq, ctxt =
+        Gas_monad.run ctxt
+        @@ ty_eq ~error_details:(Informative loc) contents_ty1 contents_ty2
+      in
+      let*? Eq = eq in
+      let instr = {apply = (fun k -> ISet_ref (loc, k))} in
+      (typed ctxt loc instr rest : ((a, s) judgement * context) tzresult Lwt.t)
   (* Primitive parsing errors *)
   | ( Prim
         ( loc,
@@ -4713,7 +4809,7 @@ and parse_instr :
            | I_INT | I_SELF | I_CHAIN_ID | I_NEVER | I_VOTING_POWER
            | I_TOTAL_VOTING_POWER | I_KECCAK | I_SHA3 | I_PAIRING_CHECK
            | I_TICKET | I_READ_TICKET | I_SPLIT_TICKET | I_JOIN_TICKETS
-           | I_OPEN_CHEST ) as name),
+           | I_OPEN_CHEST | I_REF | I_GET_REF | I_SET_REF ) as name),
           (_ :: _ as l),
           _ ),
       _ ) ->
@@ -4779,7 +4875,7 @@ and parse_instr :
            | I_LE | I_GE | I_SIZE | I_FAILWITH | I_RENAME | I_PACK | I_ISNAT
            | I_ADDRESS | I_SET_DELEGATE | I_CAST | I_MAP | I_ITER | I_LOOP_LEFT
            | I_UNPACK | I_CONTRACT | I_NEVER | I_KECCAK | I_SHA3 | I_READ_TICKET
-           | I_JOIN_TICKETS ) as name),
+           | I_JOIN_TICKETS | I_REF | I_GET_REF ) as name),
           _,
           _ ),
       stack ) ->
@@ -4790,7 +4886,7 @@ and parse_instr :
           (( I_SWAP | I_PAIR | I_CONS | I_GET | I_MEM | I_EXEC
            | I_CHECK_SIGNATURE | I_ADD | I_SUB | I_SUB_MUTEZ | I_MUL | I_EDIV
            | I_AND | I_OR | I_XOR | I_LSL | I_LSR | I_COMPARE | I_PAIRING_CHECK
-           | I_TICKET | I_SPLIT_TICKET ) as name),
+           | I_TICKET | I_SPLIT_TICKET | I_SET_REF ) as name),
           _,
           _ ),
       stack ) ->
@@ -4893,6 +4989,9 @@ and parse_instr :
              I_VIEW;
              I_VOTING_POWER;
              I_XOR;
+             I_REF;
+             I_GET_REF;
+             I_SET_REF;
            ]
 
 and parse_contract_data :
@@ -5192,7 +5291,7 @@ let parse_storage :
     allow_forged_lazy_storage_id:bool ->
     ('storage, _) ty ->
     storage:lazy_expr ->
-    ('storage * context) tzresult Lwt.t =
+    ('storage canonical_form * context) tzresult Lwt.t =
   let open Lwt_result_syntax in
   fun ~unparse_code_rec
       ~elab_conf
@@ -5211,15 +5310,20 @@ let parse_storage :
       (fun () ->
         let storage_type = serialize_ty_for_error storage_type in
         Ill_typed_data (None, storage, storage_type))
-      (parse_data
-         ~unparse_code_rec
-         ~elab_conf
-         ~stack_depth:0
-         ctxt
-         ~allow_forged_tickets
-         ~allow_forged_lazy_storage_id
-         storage_type
-         (root storage))
+      (let+ storage, ctxt =
+         parse_data
+           ~unparse_code_rec
+           ~elab_conf
+           ~stack_depth:0
+           ctxt
+           ~allow_forged_tickets
+           ~allow_forged_lazy_storage_id
+           storage_type
+           (root storage)
+       in
+       (* INVARIANT: All values returned by parsing cannot contain cycles or shared references. *)
+       (* Corollary of the invariant: parsed value must be in canonical form. *)
+       (Canonical_form storage, ctxt))
 
 let parse_script :
     unparse_code_rec:Script_ir_unparser.unparse_code_rec ->
@@ -5450,7 +5554,12 @@ let parse_and_unparse_script_unaccounted ctxt ~legacy
   in
   let* code, ctxt = unparse_code ctxt ~stack_depth:0 mode code_field in
   let* storage, ctxt =
-    unparse_data ctxt ~stack_depth:0 mode storage_type storage
+    unparse_data
+      ctxt
+      ~stack_depth:0
+      mode
+      storage_type
+      (Script_typed_ir.canonical_root storage)
   in
   let loc = Micheline.dummy_location in
   let* arg_type, storage_type, views, ctxt =
@@ -5635,6 +5744,7 @@ type 'ty has_lazy_storage =
   | Option_f : 'a has_lazy_storage -> 'a option has_lazy_storage
   | List_f : 'a has_lazy_storage -> 'a Script_list.t has_lazy_storage
   | Map_f : 'v has_lazy_storage -> (_, 'v) map has_lazy_storage
+  | Ref_f : 'a has_lazy_storage -> 'a Script_ref.t has_lazy_storage
 
 (**
            This function is called only on storage and parameter types of contracts,
@@ -5686,6 +5796,7 @@ let rec has_lazy_storage : type t tc. (t, tc) ty -> t has_lazy_storage =
   | Option_t (t, _, _) -> aux1 (fun h -> Option_f h) t
   | List_t (t, _) -> aux1 (fun h -> List_f h) t
   | Map_t (_, t, _) -> aux1 (fun h -> Map_f h) t
+  | Ref_t (cty, _, _) -> aux1 (fun h -> Ref_f h) cty
 
 (**
          Transforms a value potentially containing lazy storage in an intermediary
@@ -5701,17 +5812,32 @@ let extract_lazy_storage_updates ctxt mode ~temporary ids_to_copy acc ty x =
       context ->
       unparsing_mode ->
       temporary:bool ->
+      visited_refs:Script_ref.Set.t ->
       Lazy_storage.IdSet.t ->
       Lazy_storage.diffs ->
       (a, ac) ty ->
       a ->
       has_lazy_storage:a has_lazy_storage ->
-      (context * a * Lazy_storage.IdSet.t * Lazy_storage.diffs) tzresult Lwt.t =
+      (context
+      * a
+      * Script_ref.Set.t
+      * Lazy_storage.IdSet.t
+      * Lazy_storage.diffs)
+      tzresult
+      Lwt.t =
     let open Lwt_result_syntax in
-    fun ctxt mode ~temporary ids_to_copy acc ty x ~has_lazy_storage ->
+    fun ctxt
+        mode
+        ~temporary
+        ~visited_refs
+        ids_to_copy
+        acc
+        ty
+        x
+        ~has_lazy_storage ->
       let*? ctxt = Gas.consume ctxt Typecheck_costs.parse_instr_cycle in
       match (has_lazy_storage, ty, x) with
-      | False_f, _, _ -> return (ctxt, x, ids_to_copy, acc)
+      | False_f, _, _ -> return (ctxt, x, visited_refs, ids_to_copy, acc)
       | Big_map_f, Big_map_t (_, _, _), map ->
           let+ diff, id, ctxt =
             diff_of_big_map ctxt mode ~temporary ~ids_to_copy map
@@ -5727,7 +5853,7 @@ let extract_lazy_storage_updates ctxt mode ~temporary ids_to_copy acc ty x =
           in
           let diff = Lazy_storage.make Big_map id diff in
           let ids_to_copy = Lazy_storage.IdSet.add Big_map id ids_to_copy in
-          (ctxt, map, ids_to_copy, diff :: acc)
+          (ctxt, map, visited_refs, ids_to_copy, diff :: acc)
       | Sapling_state_f, Sapling_state_t _, sapling_state ->
           let+ diff, id, ctxt =
             diff_of_sapling_state ctxt ~temporary ~ids_to_copy sapling_state
@@ -5739,38 +5865,84 @@ let extract_lazy_storage_updates ctxt mode ~temporary ids_to_copy acc ty x =
           let ids_to_copy =
             Lazy_storage.IdSet.add Sapling_state id ids_to_copy
           in
-          (ctxt, sapling_state, ids_to_copy, diff :: acc)
+          (ctxt, sapling_state, visited_refs, ids_to_copy, diff :: acc)
       | Pair_f (hl, hr), Pair_t (tyl, tyr, _, _), (xl, xr) ->
-          let* ctxt, xl, ids_to_copy, acc =
-            aux ctxt mode ~temporary ids_to_copy acc tyl xl ~has_lazy_storage:hl
+          let* ctxt, xl, visited_refs, ids_to_copy, acc =
+            aux
+              ctxt
+              mode
+              ~temporary
+              ~visited_refs
+              ids_to_copy
+              acc
+              tyl
+              xl
+              ~has_lazy_storage:hl
           in
-          let+ ctxt, xr, ids_to_copy, acc =
-            aux ctxt mode ~temporary ids_to_copy acc tyr xr ~has_lazy_storage:hr
+          let+ ctxt, xr, visited_refs, ids_to_copy, acc =
+            aux
+              ctxt
+              mode
+              ~temporary
+              ~visited_refs
+              ids_to_copy
+              acc
+              tyr
+              xr
+              ~has_lazy_storage:hr
           in
-          (ctxt, (xl, xr), ids_to_copy, acc)
+          (ctxt, (xl, xr), visited_refs, ids_to_copy, acc)
       | Or_f (has_lazy_storage, _), Or_t (ty, _, _, _), L x ->
-          let+ ctxt, x, ids_to_copy, acc =
-            aux ctxt mode ~temporary ids_to_copy acc ty x ~has_lazy_storage
+          let+ ctxt, x, visited_refs, ids_to_copy, acc =
+            aux
+              ctxt
+              mode
+              ~temporary
+              ~visited_refs
+              ids_to_copy
+              acc
+              ty
+              x
+              ~has_lazy_storage
           in
-          (ctxt, L x, ids_to_copy, acc)
+          (ctxt, L x, visited_refs, ids_to_copy, acc)
       | Or_f (_, has_lazy_storage), Or_t (_, ty, _, _), R x ->
-          let+ ctxt, x, ids_to_copy, acc =
-            aux ctxt mode ~temporary ids_to_copy acc ty x ~has_lazy_storage
+          let+ ctxt, x, visited_refs, ids_to_copy, acc =
+            aux
+              ctxt
+              mode
+              ~temporary
+              ~visited_refs
+              ids_to_copy
+              acc
+              ty
+              x
+              ~has_lazy_storage
           in
-          (ctxt, R x, ids_to_copy, acc)
+          (ctxt, R x, visited_refs, ids_to_copy, acc)
       | Option_f has_lazy_storage, Option_t (ty, _, _), Some x ->
-          let+ ctxt, x, ids_to_copy, acc =
-            aux ctxt mode ~temporary ids_to_copy acc ty x ~has_lazy_storage
+          let+ ctxt, x, visited_refs, ids_to_copy, acc =
+            aux
+              ctxt
+              mode
+              ~temporary
+              ~visited_refs
+              ids_to_copy
+              acc
+              ty
+              x
+              ~has_lazy_storage
           in
-          (ctxt, Some x, ids_to_copy, acc)
+          (ctxt, Some x, visited_refs, ids_to_copy, acc)
       | List_f has_lazy_storage, List_t (ty, _), l ->
-          let+ ctxt, l, ids_to_copy, acc =
+          let+ ctxt, l, visited_refs, ids_to_copy, acc =
             List.fold_left_es
-              (fun (ctxt, l, ids_to_copy, acc) x ->
-                let+ ctxt, x, ids_to_copy, acc =
+              (fun (ctxt, l, visited_refs, ids_to_copy, acc) x ->
+                let+ ctxt, x, visited_refs, ids_to_copy, acc =
                   aux
                     ctxt
                     mode
+                    ~visited_refs
                     ~temporary
                     ids_to_copy
                     acc
@@ -5778,31 +5950,32 @@ let extract_lazy_storage_updates ctxt mode ~temporary ids_to_copy acc ty x =
                     x
                     ~has_lazy_storage
                 in
-                (ctxt, Script_list.cons x l, ids_to_copy, acc))
-              (ctxt, Script_list.empty, ids_to_copy, acc)
+                (ctxt, Script_list.cons x l, visited_refs, ids_to_copy, acc))
+              (ctxt, Script_list.empty, visited_refs, ids_to_copy, acc)
               l.elements
           in
           let reversed = Script_list.rev l in
-          (ctxt, reversed, ids_to_copy, acc)
+          (ctxt, reversed, visited_refs, ids_to_copy, acc)
       | Map_f has_lazy_storage, Map_t (_, ty, _), map ->
           let (module M) = Script_map.get_module map in
           let bindings m = M.OPS.fold (fun k v bs -> (k, v) :: bs) m [] in
-          let+ ctxt, m, ids_to_copy, acc =
+          let+ ctxt, m, visited_refs, ids_to_copy, acc =
             List.fold_left_es
-              (fun (ctxt, m, ids_to_copy, acc) (k, x) ->
-                let+ ctxt, x, ids_to_copy, acc =
+              (fun (ctxt, m, visited_refs, ids_to_copy, acc) (k, x) ->
+                let+ ctxt, x, visited_refs, ids_to_copy, acc =
                   aux
                     ctxt
                     mode
                     ~temporary
+                    ~visited_refs
                     ids_to_copy
                     acc
                     ty
                     x
                     ~has_lazy_storage
                 in
-                (ctxt, M.OPS.add k x m, ids_to_copy, acc))
-              (ctxt, M.OPS.empty, ids_to_copy, acc)
+                (ctxt, M.OPS.add k x m, visited_refs, ids_to_copy, acc))
+              (ctxt, M.OPS.empty, visited_refs, ids_to_copy, acc)
               (bindings M.boxed)
           in
           let module M = struct
@@ -5821,10 +5994,39 @@ let extract_lazy_storage_updates ctxt mode ~temporary ids_to_copy acc ty x =
               (module M : Boxed_map
                 with type key = M.key
                  and type value = M.value),
+            visited_refs,
             ids_to_copy,
             acc )
-      | _, Option_t (_, _, _), None -> return (ctxt, None, ids_to_copy, acc)
+      | _, Option_t (_, _, _), None ->
+          return (ctxt, None, visited_refs, ids_to_copy, acc)
+      | Ref_f has_lazy_storage, Ref_t (contents_ty, _meta, _cmp), ref ->
+          (* When computing the lazy storage updates, we may visit a given reference more than
+             once. To avoid adding the same lazy storage updates more than once, we ensure that these updates
+             are only added once (using [visited_refs]). *)
+          if Script_ref.Set.mem ref visited_refs then
+            (* Already visited this reference *)
+            return (ctxt, ref, visited_refs, ids_to_copy, acc)
+          else
+            (* First time we've visited this reference -- so we recurse to extract
+               the storage updates in the reference *)
+            let visited_refs = Script_ref.Set.add ref visited_refs in
+            let contents = Script_ref.get ref in
+            let+ ctxt, contents, visited_refs, ids_to_copy, acc =
+              aux
+                ctxt
+                mode
+                ~temporary
+                ~visited_refs
+                ids_to_copy
+                acc
+                contents_ty
+                contents
+                ~has_lazy_storage
+            in
+            Script_ref.set ref contents ;
+            (ctxt, ref, visited_refs, ids_to_copy, acc)
   in
+
   let has_lazy_storage = has_lazy_storage ty in
   aux ctxt mode ~temporary ids_to_copy acc ty x ~has_lazy_storage
 
@@ -5839,68 +6041,102 @@ end
 (** Prematurely abort if [f] generates an error. Use this function without the
            [unit] type for [error] if you are in a case where errors are impossible.
        *)
-let rec fold_lazy_storage :
-    type a ac error.
-    f:('acc, error) Fold_lazy_storage.result Lazy_storage.IdSet.fold_f ->
-    init:'acc ->
-    context ->
-    (a, ac) ty ->
-    a ->
-    has_lazy_storage:a has_lazy_storage ->
-    (('acc, error) Fold_lazy_storage.result * context) tzresult =
-  let open Result_syntax in
+let fold_lazy_storage =
+  let rec loop :
+      type a ac error.
+      f:('acc, error) Fold_lazy_storage.result Lazy_storage.IdSet.fold_f ->
+      init:'acc ->
+      visited_refs:Script_ref.Set.t ->
+      context ->
+      (a, ac) ty ->
+      a ->
+      has_lazy_storage:a has_lazy_storage ->
+      (('acc, error) Fold_lazy_storage.result * Script_ref.Set.t * context)
+      tzresult =
+    let open Result_syntax in
+    fun ~f ~init ~visited_refs ctxt ty x ~has_lazy_storage ->
+      let* ctxt = Gas.consume ctxt Typecheck_costs.parse_instr_cycle in
+      match (has_lazy_storage, ty, x) with
+      | Big_map_f, Big_map_t (_, _, _), Big_map {id = Some id; _} ->
+          let* ctxt = Gas.consume ctxt Typecheck_costs.parse_instr_cycle in
+          return (f.f Big_map id (Fold_lazy_storage.Ok init), visited_refs, ctxt)
+      | Sapling_state_f, Sapling_state_t _, {id = Some id; _} ->
+          let* ctxt = Gas.consume ctxt Typecheck_costs.parse_instr_cycle in
+          return
+            ( f.f Sapling_state id (Fold_lazy_storage.Ok init),
+              visited_refs,
+              ctxt )
+      | False_f, _, _ -> return (Fold_lazy_storage.Ok init, visited_refs, ctxt)
+      | Big_map_f, Big_map_t (_, _, _), Big_map {id = None; _} ->
+          return (Fold_lazy_storage.Ok init, visited_refs, ctxt)
+      | Sapling_state_f, Sapling_state_t _, {id = None; _} ->
+          return (Fold_lazy_storage.Ok init, visited_refs, ctxt)
+      | Pair_f (hl, hr), Pair_t (tyl, tyr, _, _), (xl, xr) -> (
+          let* init, visited_refs, ctxt =
+            loop ~f ~init ~visited_refs ctxt tyl xl ~has_lazy_storage:hl
+          in
+          match init with
+          | Fold_lazy_storage.Ok init ->
+              loop ~f ~init ~visited_refs ctxt tyr xr ~has_lazy_storage:hr
+          | Fold_lazy_storage.Error -> return (init, visited_refs, ctxt))
+      | Or_f (has_lazy_storage, _), Or_t (ty, _, _, _), L x ->
+          loop ~f ~init ~visited_refs ctxt ty x ~has_lazy_storage
+      | Or_f (_, has_lazy_storage), Or_t (_, ty, _, _), R x ->
+          loop ~f ~init ~visited_refs ctxt ty x ~has_lazy_storage
+      | _, Option_t (_, _, _), None ->
+          return (Fold_lazy_storage.Ok init, visited_refs, ctxt)
+      | Option_f has_lazy_storage, Option_t (ty, _, _), Some x ->
+          loop ~f ~init ~visited_refs ctxt ty x ~has_lazy_storage
+      | List_f has_lazy_storage, List_t (ty, _), l ->
+          List.fold_left_e
+            (fun ((init, visited_refs, ctxt) :
+                   ('acc, error) Fold_lazy_storage.result
+                   * Script_ref.Set.t
+                   * context)
+                 x ->
+              match init with
+              | Fold_lazy_storage.Ok init ->
+                  loop ~f ~init ~visited_refs ctxt ty x ~has_lazy_storage
+              | Fold_lazy_storage.Error -> return (init, visited_refs, ctxt))
+            (Fold_lazy_storage.Ok init, visited_refs, ctxt)
+            l.elements
+      | Map_f has_lazy_storage, Map_t (_, ty, _), m ->
+          Script_map.fold
+            (fun _
+                 v
+                 (acc :
+                   (('acc, error) Fold_lazy_storage.result
+                   * Script_ref.Set.t
+                   * context)
+                   tzresult) ->
+              let* init, visited_refs, ctxt = acc in
+              match init with
+              | Fold_lazy_storage.Ok init ->
+                  loop ~f ~init ~visited_refs ctxt ty v ~has_lazy_storage
+              | Fold_lazy_storage.Error -> return (init, visited_refs, ctxt))
+            m
+            (return (Fold_lazy_storage.Ok init, visited_refs, ctxt))
+      | Ref_f has_lazy_storage, Ref_t (cty, _meta, _cmp), ref ->
+          if Script_ref.Set.mem ref visited_refs then
+            return (Fold_lazy_storage.Ok init, visited_refs, ctxt)
+          else
+            let visited_refs = Script_ref.Set.add ref visited_refs in
+            let contents = Script_ref.get ref in
+            loop ~f ~init ~visited_refs ctxt cty contents ~has_lazy_storage
+  in
   fun ~f ~init ctxt ty x ~has_lazy_storage ->
-    let* ctxt = Gas.consume ctxt Typecheck_costs.parse_instr_cycle in
-    match (has_lazy_storage, ty, x) with
-    | Big_map_f, Big_map_t (_, _, _), Big_map {id = Some id; _} ->
-        let* ctxt = Gas.consume ctxt Typecheck_costs.parse_instr_cycle in
-        return (f.f Big_map id (Fold_lazy_storage.Ok init), ctxt)
-    | Sapling_state_f, Sapling_state_t _, {id = Some id; _} ->
-        let* ctxt = Gas.consume ctxt Typecheck_costs.parse_instr_cycle in
-        return (f.f Sapling_state id (Fold_lazy_storage.Ok init), ctxt)
-    | False_f, _, _ -> return (Fold_lazy_storage.Ok init, ctxt)
-    | Big_map_f, Big_map_t (_, _, _), Big_map {id = None; _} ->
-        return (Fold_lazy_storage.Ok init, ctxt)
-    | Sapling_state_f, Sapling_state_t _, {id = None; _} ->
-        return (Fold_lazy_storage.Ok init, ctxt)
-    | Pair_f (hl, hr), Pair_t (tyl, tyr, _, _), (xl, xr) -> (
-        let* init, ctxt =
-          fold_lazy_storage ~f ~init ctxt tyl xl ~has_lazy_storage:hl
-        in
-        match init with
-        | Fold_lazy_storage.Ok init ->
-            fold_lazy_storage ~f ~init ctxt tyr xr ~has_lazy_storage:hr
-        | Fold_lazy_storage.Error -> return (init, ctxt))
-    | Or_f (has_lazy_storage, _), Or_t (ty, _, _, _), L x ->
-        fold_lazy_storage ~f ~init ctxt ty x ~has_lazy_storage
-    | Or_f (_, has_lazy_storage), Or_t (_, ty, _, _), R x ->
-        fold_lazy_storage ~f ~init ctxt ty x ~has_lazy_storage
-    | _, Option_t (_, _, _), None -> return (Fold_lazy_storage.Ok init, ctxt)
-    | Option_f has_lazy_storage, Option_t (ty, _, _), Some x ->
-        fold_lazy_storage ~f ~init ctxt ty x ~has_lazy_storage
-    | List_f has_lazy_storage, List_t (ty, _), l ->
-        List.fold_left_e
-          (fun ((init, ctxt) : ('acc, error) Fold_lazy_storage.result * context)
-               x ->
-            match init with
-            | Fold_lazy_storage.Ok init ->
-                fold_lazy_storage ~f ~init ctxt ty x ~has_lazy_storage
-            | Fold_lazy_storage.Error -> return (init, ctxt))
-          (Fold_lazy_storage.Ok init, ctxt)
-          l.elements
-    | Map_f has_lazy_storage, Map_t (_, ty, _), m ->
-        Script_map.fold
-          (fun _
-               v
-               (acc :
-                 (('acc, error) Fold_lazy_storage.result * context) tzresult) ->
-            let* init, ctxt = acc in
-            match init with
-            | Fold_lazy_storage.Ok init ->
-                fold_lazy_storage ~f ~init ctxt ty v ~has_lazy_storage
-            | Fold_lazy_storage.Error -> return (init, ctxt))
-          m
-          (return (Fold_lazy_storage.Ok init, ctxt))
+    let open Result_syntax in
+    let+ ids, _visited_refs, ctxt =
+      loop
+        ~f
+        ~init
+        ~visited_refs:Script_ref.Set.empty
+        ctxt
+        ty
+        x
+        ~has_lazy_storage
+    in
+    (ids, ctxt)
 
 let collect_lazy_storage ctxt ty x =
   let open Result_syntax in
@@ -5929,8 +6165,16 @@ let extract_lazy_storage_diff ctxt mode ~temporary ~to_duplicate ~to_update ty v
          *)
   let open Lwt_result_syntax in
   let to_duplicate = Lazy_storage.IdSet.diff to_duplicate to_update in
-  let+ ctxt, v, alive, diffs =
-    extract_lazy_storage_updates ctxt mode ~temporary to_duplicate [] ty v
+  let+ ctxt, v, _visited_refs, alive, diffs =
+    extract_lazy_storage_updates
+      ctxt
+      mode
+      ~temporary
+      ~visited_refs:Script_ref.Set.empty
+      to_duplicate
+      []
+      ty
+      v
   in
   let diffs =
     if temporary then diffs
@@ -5948,6 +6192,141 @@ let extract_lazy_storage_diff ctxt mode ~temporary ~to_duplicate ~to_update ty v
 let list_of_big_map_ids ids =
   Lazy_storage.IdSet.fold Big_map (fun id acc -> id :: acc) ids []
 
+let canonical_form (type t tc) ctxt (ty : (t, tc) ty) (x : t) =
+  let open Result_syntax in
+  let rec aux :
+      type t tc.
+      context ->
+      visiting_refs:Script_ref.Set.t ->
+      (t, tc) ty ->
+      t ->
+      (t * context) tzresult =
+   fun ctxt ~visiting_refs ty x ->
+    let rec on_list ctxt ty = function
+      | [] -> return (Script_list.empty, ctxt)
+      | x :: xs ->
+          let* x, ctxt = aux ctxt ~visiting_refs ty x in
+          let+ xs, ctxt = on_list ctxt ty xs in
+          (Script_list.cons x xs, ctxt)
+    in
+    let rec on_lambda :
+        type a b. context -> (a, b) lambda -> ((a, b) lambda * context) tzresult
+        =
+     fun ctxt lam ->
+      match lam with
+      | Lam _ | LamRec _ -> return (lam, ctxt)
+      | Apply (captured_ty, captured, lam) ->
+          let* captured, ctxt = aux ctxt ~visiting_refs captured_ty captured in
+          let+ lam, ctxt = on_lambda ctxt lam in
+          (Apply (captured_ty, captured, lam), ctxt)
+    in
+    let* ctxt =
+      Gas.consume ctxt Michelson_v1_gas.Cost_of.Interpreter.canonical_form_cycle
+    in
+    match ty with
+    | Unit_t | Int_t | Nat_t | Signature_t | String_t | Bytes_t | Mutez_t
+    | Key_hash_t | Key_t | Timestamp_t | Address_t | Bool_t
+    | Sapling_transaction_t _ | Sapling_transaction_deprecated_t _
+    | Sapling_state_t _ | Operation_t | Chain_id_t | Never_t | Bls12_381_g1_t
+    | Bls12_381_g2_t | Bls12_381_fr_t | Chest_key_t | Chest_t | Contract_t _ ->
+        return (x, ctxt)
+    | Big_map_t (kty, vty, _) ->
+        let (Big_map x) = x in
+        let+ diff_map, ctxt =
+          Big_map_overlay.fold
+            (fun script_expr (k, vopt) accu ->
+              let* accu, ctxt = accu in
+              let* k, ctxt = aux ctxt ~visiting_refs kty k in
+              let+ vopt, ctxt =
+                match vopt with
+                | Some v ->
+                    let+ v, ctxt = aux ctxt ~visiting_refs vty v in
+                    (Some v, ctxt)
+                | None -> return (None, ctxt)
+              in
+              (Big_map_overlay.add script_expr (k, vopt) accu, ctxt))
+            x.diff.map
+            (return (Big_map_overlay.empty, ctxt))
+        in
+        (Big_map {x with diff = {x.diff with map = diff_map}}, ctxt)
+    | Lambda_t (_, _, _) -> on_lambda ctxt x
+    | Pair_t (ty1, ty2, _, _) ->
+        let* x1, ctxt = aux ctxt ~visiting_refs ty1 (fst x) in
+        let+ x2, ctxt = aux ctxt ~visiting_refs ty2 (snd x) in
+        ((x1, x2), ctxt)
+    | Or_t (ty1, ty2, _, _) -> (
+        match x with
+        | L l ->
+            let+ l, ctxt = aux ctxt ~visiting_refs ty1 l in
+            (L l, ctxt)
+        | R r ->
+            let+ r, ctxt = aux ctxt ~visiting_refs ty2 r in
+            (R r, ctxt))
+    | Option_t (ty, _, _) -> (
+        match x with
+        | None -> return (x, ctxt)
+        | Some v ->
+            let+ v, ctxt = aux ctxt ~visiting_refs ty v in
+            (Some v, ctxt))
+    | Ticket_t (cty, _) ->
+        let* contents, ctxt = aux ctxt ~visiting_refs cty x.contents in
+        return ({x with contents}, ctxt)
+    | List_t (ety, _) -> on_list ctxt ety x.elements
+    | Map_t (kty, vty, _) ->
+        let (Map_tag (module M)) = x in
+        let+ map, ctxt =
+          M.OPS.fold
+            (fun k v accu ->
+              let* accu, ctxt = accu in
+              let* k, ctxt = aux ctxt ~visiting_refs kty k in
+              let+ v, ctxt = aux ctxt ~visiting_refs vty v in
+              (M.OPS.add k v accu, ctxt))
+            M.boxed
+            (return (M.OPS.empty, ctxt))
+        in
+        ( Map_tag
+            (module struct
+              include M
+
+              let boxed = map
+            end),
+          ctxt )
+    | Set_t (ety, _) ->
+        let (Set_tag (module M)) = x in
+        let+ set, ctxt =
+          M.OPS.fold
+            (fun x accu ->
+              let* accu, ctxt = accu in
+              let+ x, ctxt = aux ctxt ~visiting_refs ety x in
+              (M.OPS.add x accu, ctxt))
+            M.boxed
+            (return (M.OPS.empty, ctxt))
+        in
+        ( Set_tag
+            (module struct
+              include M
+
+              let boxed = set
+            end),
+          ctxt )
+    | Ref_t (contents_ty, _meta, _cmp) ->
+        (* For references, we need to check of cycles and unshare references by creating
+           new references using [Script_ref.make] *)
+        let ref = x in
+        if Script_ref.Set.mem ref visiting_refs then
+          (* Cycle detected, no canonical form possible *)
+          tzfail Script_tc_errors.Cannot_canonicalize_cyclic_data
+        else
+          let contents = Script_ref.get ref in
+          (* Mark the references as being visited *)
+          let visiting_refs = Script_ref.Set.add ref visiting_refs in
+          (* Perform the recursive traversal. *)
+          let+ contents, ctxt = aux ctxt ~visiting_refs contents_ty contents in
+          (Script_ref.make contents, ctxt)
+  in
+  let+ x, ctxt = aux ctxt ~visiting_refs:Script_ref.Set.empty ty x in
+  (Canonical_form x, ctxt)
+
 let parse_data ~elab_conf ctxt ~allow_forged_tickets
     ~allow_forged_lazy_storage_id ty t =
   parse_data
@@ -5959,6 +6338,22 @@ let parse_data ~elab_conf ctxt ~allow_forged_tickets
     ctxt
     ty
     t
+
+let parse_data_canonical ~elab_conf ctxt ~allow_forged_tickets
+    ~allow_forged_lazy_storage_id ty t =
+  let open Lwt_result_syntax in
+  let+ v, ctxt =
+    parse_data
+      ~elab_conf
+      ~allow_forged_tickets
+      ~allow_forged_lazy_storage_id
+      ctxt
+      ty
+      t
+  in
+  (* INVARIANT: All values returned by parsing cannot contain cycles or shared references. *)
+  (* Corollary of the invariant: parsed value must be in canonical form. *)
+  (Canonical_form v, ctxt)
 
 let parse_view ~elab_conf ctxt ty view =
   parse_view ~unparse_code_rec ~elab_conf ctxt ty view
@@ -6113,7 +6508,9 @@ let script_size
           views = _;
         })) =
   let nodes, storage_size =
-    Script_typed_ir_size.value_size storage_type storage
+    Script_typed_ir_size.value_size
+      storage_type
+      (Script_typed_ir.canonical_root storage)
   in
   let cost = Script_typed_ir_size_costs.nodes_cost ~nodes in
   (Saturation_repr.(add code_size storage_size |> to_int), cost)

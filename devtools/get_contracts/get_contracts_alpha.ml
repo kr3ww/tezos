@@ -105,7 +105,7 @@ module Proto = struct
       8 * Obj.(reachable_words @@ repr code)
 
     let parse_ty (raw_ctxt : Raw_context.t) ~allow_lazy_storage ~allow_operation
-        ~allow_contract ~allow_ticket script =
+        ~allow_contract ~allow_ticket ~allow_ref script =
       let open Result_syntax in
       let ctxt : Alpha_context.context = Obj.magic raw_ctxt in
       let+ Script_typed_ir.Ex_ty ty, updated_ctxt =
@@ -117,6 +117,7 @@ module Proto = struct
              ~allow_operation
              ~allow_contract
              ~allow_ticket
+             ~allow_ref
              script
       in
       let consumed =
@@ -270,6 +271,9 @@ module Proto = struct
               List.flatten @@ List.map g @@ Script_list.to_list l)
           @@ find_lambda_tys t
       | Map_t (_, tv, _) -> find_lambda_tys_map tv
+      | Ref_t (contents_ty, _meta, _cmp) ->
+          List.map (fun g v -> g (Script_ref.get v))
+          @@ find_lambda_tys contents_ty
 
     and find_lambda_tys_map :
         type tk tv c.

@@ -20,7 +20,7 @@ enums:
       id: elt
       doc: Elt
     5:
-      id: left_0
+      id: left
       doc: Left
     6:
       id: none_0
@@ -32,7 +32,7 @@ enums:
       id: right
       doc: Right
     9:
-      id: some_0
+      id: some
       doc: Some
     10:
       id: true
@@ -158,7 +158,7 @@ enums:
       id: le
       doc: LE
     51:
-      id: left
+      id: left_0
       doc: LEFT
     52:
       id: loop
@@ -215,7 +215,7 @@ enums:
       id: size
       doc: SIZE
     70:
-      id: some
+      id: some_0
       doc: SOME
     71:
       id: source
@@ -389,10 +389,10 @@ enums:
       id: emit
       doc: EMIT
     152:
-      id: lambda_rec_0
+      id: lambda_rec
       doc: Lambda_rec
     153:
-      id: lambda_rec
+      id: lambda_rec_0
       doc: LAMBDA_REC
     154:
       id: ticket_0
@@ -409,6 +409,19 @@ enums:
     158:
       id: lambda_apply
       doc: Lambda_apply
+    159:
+      id: ref_1
+      doc: Ref
+    160:
+      id: ref_0
+      doc: REF
+    161:
+      id: get_ref
+      doc: GET_REF
+    162:
+      id: set_ref
+      doc: SET_REF
+    163: ref
 seq:
 - id: alpha__michelson__v1__primitives
   type: alpha__michelson__v1__primitives

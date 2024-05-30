@@ -91,7 +91,8 @@ type type_name =
   | `TBls12_381_g1
   | `TBls12_381_g2
   | `TBls12_381_fr
-  | `TTicket ]
+  | `TTicket
+  | `TRef ]
 
 (** The module type produced by the [Make] functor. *)
 module type S = sig
@@ -168,5 +169,6 @@ module Internal_for_tests : sig
     | `TTicket
     | `TTimestamp
     | `TOr
-    | `TUnit ]
+    | `TUnit
+    | `TRef ]
 end

@@ -472,8 +472,17 @@ module Cost_of = struct
       let log_time = Z.log2 Z.(add one time) in
       atomic_step_cost (cost_N_IOpen_chest log_time plaintext)
 
+    let ref = atomic_step_cost cost_N_IRef
+
+    let get_ref = atomic_step_cost cost_N_IGet_ref
+
+    let set_ref = atomic_step_cost cost_N_ISet_ref
     (* --------------------------------------------------------------------- *)
     (* Semi-hand-crafted models *)
+
+    let compare_ref_phys_equal = atomic_step_cost (S.safe_int 10)
+
+    let compare_ref_deref = atomic_step_cost (S.safe_int 10)
 
     let compare_unit = atomic_step_cost (S.safe_int 10)
 
@@ -580,6 +589,17 @@ module Cost_of = struct
                 (apply [@tailcall]) Gas.(acc +@ compare_option_tag) k
             | Some x, Some y ->
                 (compare [@tailcall]) t x y Gas.(acc +@ compare_option_tag) k)
+        | Ref_t (contents_ty, _meta, Yes) ->
+            (* See [Script_comparable.compare_comparable] for termination proof *)
+            if Script_ref.phys_equal x y then
+              (apply [@tailcall]) Gas.(acc +@ compare_ref_phys_equal) k
+            else
+              (compare [@tailcall])
+                contents_ty
+                (Script_ref.get x)
+                (Script_ref.get y)
+                Gas.(acc +@ compare_ref_phys_equal +@ compare_ref_deref)
+                k
       and apply cost k =
         match k with
         | Compare (ty, x, y, k) -> (compare [@tailcall]) ty x y cost k
@@ -637,6 +657,8 @@ module Cost_of = struct
              (ticket_b.amount :> Script_int.n Script_int.num))
 
     let emit = atomic_step_cost cost_N_IEmit
+
+    let canonical_form_cycle = atomic_step_cost cost_CANONICAL_FORM
 
     (* Continuations *)
     module Control = struct

@@ -662,7 +662,7 @@ module Raw = struct
                         kinstr
                         (instrument
                         @@ KView_exit (sc, KReturn (stack, sty, kcons)))
-                        (input, storage)
+                        (input, Script_typed_ir.canonical_root storage)
                         (EmptyCell, EmptyCell))))
 
   and step : type a s b t r f. (a, s, b, t, r, f) step_type =
@@ -1711,7 +1711,25 @@ module Raw = struct
                   ~tag
                   ~event_data
               in
-              (step [@ocaml.tailcall]) (ctxt, sc) gas k ks accu stack)
+              (step [@ocaml.tailcall]) (ctxt, sc) gas k ks accu stack
+          | IRef (_loc, k) ->
+              let contents = accu in
+              (step [@ocaml.tailcall])
+                g
+                gas
+                k
+                ks
+                (Script_ref.make contents)
+                stack
+          | IGet_ref (_loc, k) ->
+              let ref = accu in
+              let contents = Script_ref.get ref in
+              (step [@ocaml.tailcall]) g gas k ks contents stack
+          | ISet_ref (_loc, k) ->
+              let new_contents = accu in
+              let ref, (accu, stack) = stack in
+              Script_ref.set ref new_contents ;
+              (step [@ocaml.tailcall]) g gas k ks accu stack)
 end
 
 open Raw
@@ -1851,6 +1869,7 @@ let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
           ~allow_forged_lazy_storage_id_in_storage:true
     | Some ex_script -> return (ex_script, ctxt)
   in
+  let old_storage = Script_typed_ir.canonical_root old_storage in
   let*? r, ctxt =
     Gas_monad.run
       ctxt
@@ -1905,6 +1924,8 @@ let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
     | [] -> None
     | diff -> Some diff
   in
+  (* Ensure the storage is in canonical form (no sharing of references) *)
+  let*? storage, ctxt = Script_ir_translator.canonical_form ctxt storage_type storage in
   let script =
     Ex_script
       (Script

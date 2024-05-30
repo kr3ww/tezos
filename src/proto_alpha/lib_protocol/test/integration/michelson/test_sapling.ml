@@ -1060,7 +1060,7 @@ module Interpreter_tests = struct
         Script_ir_translator.get_single_sapling_state
           ctxt
           script.storage_type
-          script.storage
+          (Script_typed_ir.canonical_root script.storage)
       in
       let single_id = WithExceptions.Option.get ~loc:__LOC__ id in
       let id =
@@ -1193,7 +1193,7 @@ module Interpreter_tests = struct
       let state_ty = sapling_state_t ~memo_size in
       pair_t (-1) state_ty state_ty
     in
-    let*@ (state_1, state_2), _ctx =
+    let*@ Canonical_form (state_1, state_2), _ctx =
       Script_ir_translator.parse_storage
         ctx_without_gas
         ~elab_conf:(Script_ir_translator_config.make ~legacy:true ())

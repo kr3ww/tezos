@@ -62,6 +62,8 @@ type error += Unexpected_operation of Script.location
 
 type error += Unexpected_contract of Script.location
 
+type error += Unexpected_ref of Script.location
+
 type error += No_such_entrypoint of Entrypoint.t
 
 type error += Duplicate_entrypoint of Entrypoint.t
@@ -211,6 +213,9 @@ type error += Unexpected_forged_value of Script.location
 type error += Non_dupable_type of Script.location * Script.expr
 
 type error += Unexpected_ticket_owner of Destination.t
+
+(* Canonicalization errors *)
+type error += Cannot_canonicalize_cyclic_data
 
 (* Merge type errors *)
 

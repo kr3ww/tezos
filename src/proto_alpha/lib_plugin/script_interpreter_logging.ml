@@ -1748,6 +1748,32 @@ module Stack_utils = struct
                  reconstruct = (fun k -> IEmit {loc; ty; unparsed_ty; tag; k});
                }
       | IEmit _, Bot_t -> .
+      | IRef (loc, k), Item_t (contents_ty, s) ->
+          let+ ref_ty = ref_t dummy contents_ty in
+          let s = Item_t (ref_ty, s) in
+          Ex_split_kinstr
+            {
+              cont_init_stack = s;
+              continuation = k;
+              reconstruct = (fun k -> IRef (loc, k));
+            }
+      | IGet_ref (loc, k), Item_t (Ref_t (contents_ty, _meta, _cmp), s) ->
+          let s = Item_t (contents_ty, s) in
+          return
+          @@ Ex_split_kinstr
+               {
+                 cont_init_stack = s;
+                 continuation = k;
+                 reconstruct = (fun k -> IGet_ref (loc, k));
+               }
+      | ISet_ref (loc, k), Item_t (_, Item_t (Ref_t _, s)) ->
+          return
+          @@ Ex_split_kinstr
+               {
+                 cont_init_stack = s;
+                 continuation = k;
+                 reconstruct = (fun k -> ISet_ref (loc, k));
+               }
       | IHalt loc, _s -> return @@ Ex_split_halt loc
       | ILog (loc, _stack_ty, event, logger, continuation), stack ->
           return

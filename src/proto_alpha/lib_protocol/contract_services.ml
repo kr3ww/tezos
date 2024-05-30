@@ -340,7 +340,7 @@ module S = struct
           @@ Script_ir_translator.get_single_sapling_state
                ctxt
                script.storage_type
-               script.storage
+               (Script_typed_ir.canonical_root script.storage)
 
     let make_service
         Sapling_services.S.Args.{name; description; query; output; f} =
@@ -551,7 +551,7 @@ let register () =
               script
           in
           let+ storage, _ctxt =
-            unparse_data ctxt Readable storage_type storage
+            unparse_data ctxt Readable storage_type (Script_typed_ir.canonical_root storage)
           in
           Some storage) ;
   opt_register2
@@ -686,7 +686,7 @@ let register () =
                 Script_ir_translator.collect_lazy_storage
                   ctxt
                   script.storage_type
-                  script.storage
+                  (Script_typed_ir.canonical_root script.storage)
               in
               match Script_ir_translator.list_of_big_map_ids ids with
               | [] | _ :: _ :: _ -> return_some None

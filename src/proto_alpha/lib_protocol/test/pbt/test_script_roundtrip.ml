@@ -94,6 +94,7 @@ let ex_data_sampler : ex_data Tezos_benchmark.Base_samplers.sampler =
     | `TSapling_state (* Not yet supported *)
     | `TLambda (* Not yet supported *) ->
         true
+    | `TRef (* Not yet supported *) -> true
   in
   let (Ex_ty ty) =
     Samplers.Random_type.m_type ~size ~blacklist () random_state
@@ -170,7 +171,7 @@ let roundtrip (ty : ('a, 'ac) ty) (x : 'a) lazy_storage_diff ctxt =
   let elab_conf = Script_ir_translator_config.make ~legacy:true () in
   let allow_forged_tickets_in_storage = true in
   let allow_forged_lazy_storage_id_in_storage = true in
-  let* Ex_script (Script {storage_type; storage; _}), ctxt =
+  let* Ex_script (Script {storage_type; storage = Canonical_form storage; _}), ctxt =
     Script_ir_translator.parse_script
       ctxt
       script
