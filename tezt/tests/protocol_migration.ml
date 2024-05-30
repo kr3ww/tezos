@@ -176,26 +176,26 @@ let test_migration_for_whole_cycle ~migrate_from ~migrate_to =
     unit
   done
 
-(** Test weeklynet parameters are consistent when migrating to Alpha
-    - This tests starts from predecessor of protocol alpha (supposedly last
-      snapshotted protocol) and will migrate to alpha.
-    - It starts using
+(** Tests that weeklynet parameters are consistent when migrating to Alpha
+    - This test starts from the predecessor of protocol alpha (supposedly the 
+      last snapshotted protocol) and will migrate to alpha.
+    - It starts by using
       "tezt/tests/weeklynet_configs/last_snapshotted_protocol.json" parameters
       that should reflect those used for weeklynet.
     - It will then wait for 4 levels to migrate to alpha and check migration.
     - Parameters are checked after migration to ensure they are still
       consistent.
 
-    In cases of errors:
-    - Errors during initial protocol activation imply inconsitancy between Last
-      snapshotted protocol and the configuration file.
+    In case of errors:
+    - Errors during initial protocol activation imply inconsistency between the 
+      last snapshotted protocol and the configuration file.
     - Errors during migration imply that the stitching might not be consistent
       with the current parameters.
 
-    When snapshotting a protocol, this test may fail because stiching to alpha is
-    not yet implemented. You should temporarily patch this test to migrate from
-    Alpha-2 to Alpha-1 and make sure to reactivate the migration from Alpha-1 to
-    Alpha in the first MR introducing stitching to new alpha.
+    When snapshotting a protocol, this test may fail because stitching to alpha
+    is not yet implemented. You should temporarily patch this test to migrate
+    from Alpha-2 to Alpha-1 and make sure to reactivate the migration from
+    Alpha-1 to Alpha in the first MR introducing stitching to new alpha.
 *)
 let test_weeklynet_migration_parameters =
   let migrate_from =
