@@ -214,6 +214,9 @@ type error += Non_dupable_type of Script.location * Script.expr
 
 type error += Unexpected_ticket_owner of Destination.t
 
+(* Canonicalization errors *)
+type error += Cannot_canonicalize_cyclic_data
+
 (* Merge type errors *)
 
 type inconsistent_types_fast_error =

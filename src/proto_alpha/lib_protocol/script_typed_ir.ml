@@ -1525,12 +1525,16 @@ and operation = {
 
 type ex_ty = Ex_ty : ('a, _) ty -> ex_ty
 
+type 'a canonical_form = Canonical_form of 'a [@@ocaml.unboxed]
+
+let canonical_root (Canonical_form x) = x [@@ocaml.always_inline]
+
 type ('arg, 'storage) script =
   | Script : {
       code :
         (('arg, 'storage) pair, (operation Script_list.t, 'storage) pair) lambda;
       arg_type : ('arg, _) ty;
-      storage : 'storage;
+      storage : 'storage canonical_form;
       storage_type : ('storage, _) ty;
       views : view_map;
       entrypoints : 'arg entrypoints;

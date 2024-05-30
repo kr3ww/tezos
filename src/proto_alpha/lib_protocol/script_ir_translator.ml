@@ -5291,7 +5291,7 @@ let parse_storage :
     allow_forged_lazy_storage_id:bool ->
     ('storage, _) ty ->
     storage:lazy_expr ->
-    ('storage * context) tzresult Lwt.t =
+    ('storage canonical_form * context) tzresult Lwt.t =
   let open Lwt_result_syntax in
   fun ~unparse_code_rec
       ~elab_conf
@@ -5310,15 +5310,20 @@ let parse_storage :
       (fun () ->
         let storage_type = serialize_ty_for_error storage_type in
         Ill_typed_data (None, storage, storage_type))
-      (parse_data
-         ~unparse_code_rec
-         ~elab_conf
-         ~stack_depth:0
-         ctxt
-         ~allow_forged_tickets
-         ~allow_forged_lazy_storage_id
-         storage_type
-         (root storage))
+      (let+ storage, ctxt =
+         parse_data
+           ~unparse_code_rec
+           ~elab_conf
+           ~stack_depth:0
+           ctxt
+           ~allow_forged_tickets
+           ~allow_forged_lazy_storage_id
+           storage_type
+           (root storage)
+       in
+       (* INVARIANT: All values returned by parsing cannot contain cycles or shared references. *)
+       (* Corollary of the invariant: parsed value must be in canonical form. *)
+       (Canonical_form storage, ctxt))
 
 let parse_script :
     unparse_code_rec:Script_ir_unparser.unparse_code_rec ->
@@ -5549,7 +5554,12 @@ let parse_and_unparse_script_unaccounted ctxt ~legacy
   in
   let* code, ctxt = unparse_code ctxt ~stack_depth:0 mode code_field in
   let* storage, ctxt =
-    unparse_data ctxt ~stack_depth:0 mode storage_type storage
+    unparse_data
+      ctxt
+      ~stack_depth:0
+      mode
+      storage_type
+      (Script_typed_ir.canonical_root storage)
   in
   let loc = Micheline.dummy_location in
   let* arg_type, storage_type, views, ctxt =
@@ -6182,6 +6192,141 @@ let extract_lazy_storage_diff ctxt mode ~temporary ~to_duplicate ~to_update ty v
 let list_of_big_map_ids ids =
   Lazy_storage.IdSet.fold Big_map (fun id acc -> id :: acc) ids []
 
+let canonical_form (type t tc) ctxt (ty : (t, tc) ty) (x : t) =
+  let open Result_syntax in
+  let rec aux :
+      type t tc.
+      context ->
+      visiting_refs:Script_ref.Set.t ->
+      (t, tc) ty ->
+      t ->
+      (t * context) tzresult =
+   fun ctxt ~visiting_refs ty x ->
+    let rec on_list ctxt ty = function
+      | [] -> return (Script_list.empty, ctxt)
+      | x :: xs ->
+          let* x, ctxt = aux ctxt ~visiting_refs ty x in
+          let+ xs, ctxt = on_list ctxt ty xs in
+          (Script_list.cons x xs, ctxt)
+    in
+    let rec on_lambda :
+        type a b. context -> (a, b) lambda -> ((a, b) lambda * context) tzresult
+        =
+     fun ctxt lam ->
+      match lam with
+      | Lam _ | LamRec _ -> return (lam, ctxt)
+      | Apply (captured_ty, captured, lam) ->
+          let* captured, ctxt = aux ctxt ~visiting_refs captured_ty captured in
+          let+ lam, ctxt = on_lambda ctxt lam in
+          (Apply (captured_ty, captured, lam), ctxt)
+    in
+    let* ctxt =
+      Gas.consume ctxt Michelson_v1_gas.Cost_of.Interpreter.canonical_form_cycle
+    in
+    match ty with
+    | Unit_t | Int_t | Nat_t | Signature_t | String_t | Bytes_t | Mutez_t
+    | Key_hash_t | Key_t | Timestamp_t | Address_t | Bool_t
+    | Sapling_transaction_t _ | Sapling_transaction_deprecated_t _
+    | Sapling_state_t _ | Operation_t | Chain_id_t | Never_t | Bls12_381_g1_t
+    | Bls12_381_g2_t | Bls12_381_fr_t | Chest_key_t | Chest_t | Contract_t _ ->
+        return (x, ctxt)
+    | Big_map_t (kty, vty, _) ->
+        let (Big_map x) = x in
+        let+ diff_map, ctxt =
+          Big_map_overlay.fold
+            (fun script_expr (k, vopt) accu ->
+              let* accu, ctxt = accu in
+              let* k, ctxt = aux ctxt ~visiting_refs kty k in
+              let+ vopt, ctxt =
+                match vopt with
+                | Some v ->
+                    let+ v, ctxt = aux ctxt ~visiting_refs vty v in
+                    (Some v, ctxt)
+                | None -> return (None, ctxt)
+              in
+              (Big_map_overlay.add script_expr (k, vopt) accu, ctxt))
+            x.diff.map
+            (return (Big_map_overlay.empty, ctxt))
+        in
+        (Big_map {x with diff = {x.diff with map = diff_map}}, ctxt)
+    | Lambda_t (_, _, _) -> on_lambda ctxt x
+    | Pair_t (ty1, ty2, _, _) ->
+        let* x1, ctxt = aux ctxt ~visiting_refs ty1 (fst x) in
+        let+ x2, ctxt = aux ctxt ~visiting_refs ty2 (snd x) in
+        ((x1, x2), ctxt)
+    | Or_t (ty1, ty2, _, _) -> (
+        match x with
+        | L l ->
+            let+ l, ctxt = aux ctxt ~visiting_refs ty1 l in
+            (L l, ctxt)
+        | R r ->
+            let+ r, ctxt = aux ctxt ~visiting_refs ty2 r in
+            (R r, ctxt))
+    | Option_t (ty, _, _) -> (
+        match x with
+        | None -> return (x, ctxt)
+        | Some v ->
+            let+ v, ctxt = aux ctxt ~visiting_refs ty v in
+            (Some v, ctxt))
+    | Ticket_t (cty, _) ->
+        let* contents, ctxt = aux ctxt ~visiting_refs cty x.contents in
+        return ({x with contents}, ctxt)
+    | List_t (ety, _) -> on_list ctxt ety x.elements
+    | Map_t (kty, vty, _) ->
+        let (Map_tag (module M)) = x in
+        let+ map, ctxt =
+          M.OPS.fold
+            (fun k v accu ->
+              let* accu, ctxt = accu in
+              let* k, ctxt = aux ctxt ~visiting_refs kty k in
+              let+ v, ctxt = aux ctxt ~visiting_refs vty v in
+              (M.OPS.add k v accu, ctxt))
+            M.boxed
+            (return (M.OPS.empty, ctxt))
+        in
+        ( Map_tag
+            (module struct
+              include M
+
+              let boxed = map
+            end),
+          ctxt )
+    | Set_t (ety, _) ->
+        let (Set_tag (module M)) = x in
+        let+ set, ctxt =
+          M.OPS.fold
+            (fun x accu ->
+              let* accu, ctxt = accu in
+              let+ x, ctxt = aux ctxt ~visiting_refs ety x in
+              (M.OPS.add x accu, ctxt))
+            M.boxed
+            (return (M.OPS.empty, ctxt))
+        in
+        ( Set_tag
+            (module struct
+              include M
+
+              let boxed = set
+            end),
+          ctxt )
+    | Ref_t (contents_ty, _meta, _cmp) ->
+        (* For references, we need to check of cycles and unshare references by creating
+           new references using [Script_ref.make] *)
+        let ref = x in
+        if Script_ref.Set.mem ref visiting_refs then
+          (* Cycle detected, no canonical form possible *)
+          tzfail Script_tc_errors.Cannot_canonicalize_cyclic_data
+        else
+          let contents = Script_ref.get ref in
+          (* Mark the references as being visited *)
+          let visiting_refs = Script_ref.Set.add ref visiting_refs in
+          (* Perform the recursive traversal. *)
+          let+ contents, ctxt = aux ctxt ~visiting_refs contents_ty contents in
+          (Script_ref.make contents, ctxt)
+  in
+  let+ x, ctxt = aux ctxt ~visiting_refs:Script_ref.Set.empty ty x in
+  (Canonical_form x, ctxt)
+
 let parse_data ~elab_conf ctxt ~allow_forged_tickets
     ~allow_forged_lazy_storage_id ty t =
   parse_data
@@ -6193,6 +6338,22 @@ let parse_data ~elab_conf ctxt ~allow_forged_tickets
     ctxt
     ty
     t
+
+let parse_data_canonical ~elab_conf ctxt ~allow_forged_tickets
+    ~allow_forged_lazy_storage_id ty t =
+  let open Lwt_result_syntax in
+  let+ v, ctxt =
+    parse_data
+      ~elab_conf
+      ~allow_forged_tickets
+      ~allow_forged_lazy_storage_id
+      ctxt
+      ty
+      t
+  in
+  (* INVARIANT: All values returned by parsing cannot contain cycles or shared references. *)
+  (* Corollary of the invariant: parsed value must be in canonical form. *)
+  (Canonical_form v, ctxt)
 
 let parse_view ~elab_conf ctxt ty view =
   parse_view ~unparse_code_rec ~elab_conf ctxt ty view
@@ -6347,7 +6508,9 @@ let script_size
           views = _;
         })) =
   let nodes, storage_size =
-    Script_typed_ir_size.value_size storage_type storage
+    Script_typed_ir_size.value_size
+      storage_type
+      (Script_typed_ir.canonical_root storage)
   in
   let cost = Script_typed_ir_size_costs.nodes_cost ~nodes in
   (Saturation_repr.(add code_size storage_size |> to_int), cost)

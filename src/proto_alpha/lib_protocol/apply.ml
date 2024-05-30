@@ -1355,7 +1355,7 @@ let apply_manager_operation :
           apply_origination
             ~ctxt
             ~storage_type
-            ~storage
+            ~storage:(Script_typed_ir.canonical_root storage)
             ~unparsed_code
             ~contract
             ~delegate

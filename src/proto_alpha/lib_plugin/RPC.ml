@@ -1788,7 +1788,7 @@ module Scripts = struct
           Script_ir_translator.parse_code ~elab_conf ctxt ~code
         in
         let* storage, _ =
-          Script_ir_translator.parse_data
+          Script_ir_translator.parse_data_canonical
             ~elab_conf
             ~allow_forged_tickets:true
             ~allow_forged_lazy_storage_id:true
@@ -2369,7 +2369,7 @@ module Contract = struct
                 script
             in
             let+ storage, _ctxt =
-              unparse_data ctxt unparsing_mode storage_type storage
+              unparse_data ctxt unparsing_mode storage_type (Script_typed_ir.canonical_root storage)
             in
             Some storage) ;
     (* Patched RPC: get_script *)
@@ -2447,7 +2447,7 @@ module Contract = struct
                 ctxt
                 ~include_lazy:true
                 has_tickets
-                storage
+                (Script_typed_ir.canonical_root storage)
             in
             let+ ticket_balances, _ctxt =
               Ticket_token_map.fold_es

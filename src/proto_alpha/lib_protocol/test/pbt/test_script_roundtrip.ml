@@ -171,7 +171,7 @@ let roundtrip (ty : ('a, 'ac) ty) (x : 'a) lazy_storage_diff ctxt =
   let elab_conf = Script_ir_translator_config.make ~legacy:true () in
   let allow_forged_tickets_in_storage = true in
   let allow_forged_lazy_storage_id_in_storage = true in
-  let* Ex_script (Script {storage_type; storage; _}), ctxt =
+  let* Ex_script (Script {storage_type; storage = Canonical_form storage; _}), ctxt =
     Script_ir_translator.parse_script
       ctxt
       script

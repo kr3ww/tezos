@@ -658,6 +658,8 @@ module Cost_of = struct
 
     let emit = atomic_step_cost cost_N_IEmit
 
+    let canonical_form_cycle = atomic_step_cost cost_CANONICAL_FORM
+
     (* Continuations *)
     module Control = struct
       let nil = atomic_step_cost cost_N_KNil

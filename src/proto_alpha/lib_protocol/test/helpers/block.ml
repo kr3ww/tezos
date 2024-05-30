@@ -446,7 +446,7 @@ let initial_alpha_context ?(commitments = []) constants
         ctxt
         Optimized
         parsed_script.storage_type
-        parsed_script.storage
+        (Script_typed_ir.canonical_root parsed_script.storage)
         ~to_duplicate:Script_ir_translator.no_lazy_storage_id
         ~to_update:Script_ir_translator.no_lazy_storage_id
         ~temporary:false

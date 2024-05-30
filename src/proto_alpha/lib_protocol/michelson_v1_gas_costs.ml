@@ -78,6 +78,10 @@ let cost_N_IGet_ref = S.safe_int 10
 *)
 let cost_N_ISet_ref = S.safe_int 10
 
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/????
+   Modelling and benchmarking of [Script_ir_translator.canonical_form] is required. *)
+let cost_CANONICAL_FORM = S.safe_int 100
+
 (* ------------------------------------------------------------------------ *)
 
 (* N_ISapling_verify_update_with_blake2b

@@ -343,7 +343,7 @@ let origination_operation ctxt ~sender ~script:(code, storage) ~orig_contract =
             (Script
               {
                 storage_type;
-                storage;
+                storage = Canonical_form storage;
                 code = _;
                 arg_type = _;
                 views = _;

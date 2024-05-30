@@ -90,7 +90,7 @@ let ticket_balance_of_storage ctxt (contract : Alpha_context.Contract.t) =
       | None -> return ([], ctxt)
       | Some script ->
           let*@ ( Script_ir_translator.Ex_script
-                    (Script {storage; storage_type; _}),
+                    (Script {storage = Canonical_form storage; storage_type; _}),
                   ctxt ) =
             Script_ir_translator.parse_script
               ctxt
