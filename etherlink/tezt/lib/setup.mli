@@ -38,7 +38,7 @@ val uses : Protocol.t -> Uses.t list
 val setup_l1_contracts : ?dictator:Account.key -> Client.t -> l1_contracts Lwt.t
 
 (** [run_new_rpc_endpoint node] starts a new rpc node following the setup. *)
-val run_new_rpc_endpoint : Evm_node.t -> Evm_node.t Lwt.t
+val run_new_rpc_endpoint : ?rpc_port:int -> Evm_node.t -> Evm_node.t Lwt.t
 
 (**[run_new_rpc_endpoint ~sc_rollup_node node] starts a new observer following
    the setup. *)
