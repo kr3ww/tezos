@@ -246,18 +246,14 @@ mod tests {
             sharing_instances.push(instance);
             let (dealing, instance) = gen_dealing(&config, &cl, rng, &mut rng_cpp, &pks);
 
-            /*let deal = crate::Deal {
+            let deal = crate::Deal {
                 dealing: dealing.clone(),
                 sharing_instance: instance,
-            };*/
+            };
 
-            //let serialized = serde_json::to_string(&deal).unwrap();
-            //let deserialized: crate::Deal = serde_json::from_str(&serialized).unwrap();
-            //println!("deser={:?}, ser={:?}", deserialized, deal);
-            let serialized = serde_cbor::to_vec(&dealing.public_coefficients).unwrap();
-            println!("ser={:?}, orig={:?}", serialized, dealing.public_coefficients);
-            let deserialized: PublicCoefficients = serde_cbor::from_slice(&serialized).unwrap();
-            println!("deser={:?}, orig={:?}", deserialized, dealing.public_coefficients);
+            let serialized = serde_json::to_string(&deal).unwrap();
+            let deserialized: crate::Deal = serde_json::from_str(&serialized).unwrap();
+            println!("deser={:?}, ser={:?}", deserialized, deal);
         }
 
         // Verify t dealings
