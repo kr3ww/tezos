@@ -98,6 +98,12 @@ module Params = struct
         in
         Lwt.return_ok
         @@ Evm_node_lib_dev_encoding.Ethereum_types.(Address (Hex hex_addr)))
+
+  let rollup_node_data_dir_param =
+    Tezos_clic.param
+      ~name:"rollup-node-data-dir"
+      ~desc:(Format.sprintf "The path to the rollup node data directory.")
+      string
 end
 
 let wallet_dir_arg =
@@ -1179,18 +1185,12 @@ let make_sequencer_upgrade_command =
 
 let init_from_rollup_node_command =
   let open Tezos_clic in
-  let rollup_node_data_dir_param =
-    Tezos_clic.param
-      ~name:"rollup-node-data-dir"
-      ~desc:(Format.sprintf "The path to the rollup node data directory.")
-      Params.string
-  in
   command
     ~desc:
       "initialises the EVM node data-dir using the data-dir of a rollup node."
     (args4 data_dir_arg devmode_arg omit_delayed_tx_events_arg reconstruct_arg)
     (prefixes ["init"; "from"; "rollup"; "node"]
-    @@ rollup_node_data_dir_param @@ stop)
+    @@ Params.rollup_node_data_dir_param @@ stop)
     (fun ( data_dir,
            _devmode,
            omit_delayed_tx_events,
@@ -1314,13 +1314,68 @@ let replay_command =
         | Some preimages -> preimages
         | None -> Filename.Infix.(data_dir // "wasm_2_0_0")
       in
-      Evm_node_lib_dev.Replay.main
+      Evm_node_lib_dev.Replay.blueprint
         ~profile
         ?kernel_path
         ~data_dir
         ~preimages
         ~preimages_endpoint
         l2_level)
+
+let replay_inbox_command =
+  let open Tezos_clic in
+  command
+    ~desc:"Replay a specific inbox level from a rollup node data dir."
+    (args6
+       data_dir_arg
+       preimages_arg
+       preimages_endpoint_arg
+       verbose_arg
+       kernel_arg
+       profile_arg)
+    (prefixes ["replay"; "inbox"; "level"]
+    @@ Tezos_clic.param
+         ~name:"layer 1 level"
+         ~desc:(Format.sprintf "The inbox level we want to replay")
+         Params.int
+    @@ prefixes ["on"; "blueprint"]
+    @@ Tezos_clic.param
+         ~name:"level"
+         ~desc:"level to replay"
+         (Tezos_clic.parameter (fun () s ->
+              Lwt.return_ok
+              @@ Evm_node_lib_dev_encoding.Ethereum_types.Qty (Z.of_string s)))
+    @@ prefixes ["from"; "rollup"; "node"]
+    @@ Params.rollup_node_data_dir_param @@ stop)
+    (fun (data_dir, preimages, preimages_endpoint, verbose, kernel_path, profile)
+         l1_level
+         l2_level
+         rollup_node_data_dir
+         () ->
+      let open Lwt_result_syntax in
+      let*! () =
+        let open Tezos_base_unix.Internal_event_unix in
+        let config =
+          if verbose then Some (make_with_defaults ~verbosity:Debug ())
+          else None
+        in
+        init ?config ()
+      in
+      let preimages =
+        match preimages with
+        | Some preimages -> preimages
+        | None -> Filename.Infix.(data_dir // "wasm_2_0_0")
+      in
+      Evm_node_lib_dev.Replay.inbox_level
+        ~profile
+        ?kernel_path
+        ~data_dir
+        ~preimages
+        ~preimages_endpoint
+        ~l1_level
+        ~l2_level
+        ~rollup_node_data_dir
+        ())
 
 let init_config_command =
   let open Tezos_clic in
@@ -1831,6 +1886,7 @@ let commands =
     dump_to_rlp_command;
     reset_command;
     replay_command;
+    replay_inbox_command;
     init_config_command;
     make_kernel_config_command;
   ]

@@ -176,3 +176,25 @@ let load_messages ?(index_buffer_size = 10_000) ?(cache_size = 300_000)
     | None -> failwith "The history mode of the rollup node cannot be found."
   in
   Messages.load ~index_buffer_size ~cache_size Read_only ~path:(path "messages")
+
+let messages_of_level ~levels_to_hashes ~l2_blocks ~messages level =
+  let open Lwt_result_syntax in
+  let* hash = Levels_to_hashes.find levels_to_hashes level in
+  let*? hash =
+    Option.to_result
+      ~none:[error_of_fmt "Block hash is not found for level %ld" level]
+      hash
+  in
+  let* block = L2_blocks.read l2_blocks hash in
+  let*? _, header =
+    Option.to_result
+      ~none:[error_of_fmt "Block is not found for hash %a" Block_hash.pp hash]
+      block
+  in
+  let* messages = Messages.read messages header.inbox_witness in
+  let*? messages =
+    Option.to_result
+      ~none:[error_of_fmt "No messages found for block %a" Block_hash.pp hash]
+      messages
+  in
+  return (fst messages)

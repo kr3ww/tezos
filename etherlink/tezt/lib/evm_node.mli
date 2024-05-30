@@ -378,3 +378,13 @@ val make_kernel_installer_config :
   output:string ->
   unit ->
   (Process.t, unit) Runnable.t
+
+val replay_blueprint : ?devmode:bool -> t -> int -> string Lwt.t
+
+val replay_inbox_level :
+  ?devmode:bool ->
+  t ->
+  blueprint:int ->
+  inbox_level:int ->
+  Sc_rollup_node.t ->
+  string Lwt.t

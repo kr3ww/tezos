@@ -71,7 +71,7 @@ let trace_transaction ~block_number ~transaction_hash ~config =
     return state
   in
   let* apply_result =
-    Evm_context.replay
+    Evm_context.replay_blueprint
       ~log_file:"trace_transaction"
       ~alter_evm_state:set_input
       block_number

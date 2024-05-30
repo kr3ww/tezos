@@ -123,8 +123,8 @@ val shutdown : unit -> unit tzresult Lwt.t
 (** [delayed_inbox_hashes ctxt] returns the hashes in the delayed inbox. *)
 val delayed_inbox_hashes : unit -> Ethereum_types.hash list tzresult Lwt.t
 
-(** [replay ?alter_evm_state level] replays the [level]th blueprint on top of
-    the expected context.
+(** [replay_blueprint ?alter_evm_state level] replays the [level]th
+    blueprint on top of the expected context.
 
     The optional argument [alter_evm_state] allows to modify the EVM state
     before replaying the blueprint. This can be useful to test how the
@@ -133,12 +133,29 @@ val delayed_inbox_hashes : unit -> Ethereum_types.hash list tzresult Lwt.t
 
     Note: this function only goes through the worker to fetch the correct
     context. *)
-val replay :
+val replay_blueprint :
   ?log_file:string ->
   ?profile:bool ->
   ?alter_evm_state:(Evm_state.t -> Evm_state.t tzresult Lwt.t) ->
   Ethereum_types.quantity ->
   Evm_state.apply_result tzresult Lwt.t
+
+(** [replay_inbox_messages ?alter_evm_state level messages] replays
+    the inbox messages [messages] on top of the [level]th blueprint.
+
+    The optional argument [alter_evm_state] allows to modify the EVM state
+    before replaying the blueprint. This can be useful to test how the
+    blueprint would have paned out under different circumstances like with a
+    different kernel for instance.
+
+    Note: this function only goes through the worker to fetch the correct
+    context. *)
+val replay_inbox_messages :
+  ?profile:bool ->
+  ?alter_evm_state:(Evm_state.t -> Evm_state.t tzresult Lwt.t) ->
+  Ethereum_types.quantity ->
+  [`Input of string] list ->
+  Evm_state.t tzresult Lwt.t
 
 val block_param_to_block_number :
   Ethereum_types.Block_parameter.extended ->

@@ -857,29 +857,6 @@ module State = struct
         return_some
           Blueprint_types.{delayed_transactions; kernel_upgrade; blueprint}
 
-  let messages_of_level ~levels_to_hashes ~l2_blocks ~messages level =
-    let open Lwt_result_syntax in
-    let open Rollup_node_storage in
-    let* hash = Levels_to_hashes.find levels_to_hashes level in
-    let*? hash =
-      Option.to_result
-        ~none:[error_of_fmt "Block hash is not found for level %ld" level]
-        hash
-    in
-    let* block = L2_blocks.read l2_blocks hash in
-    let*? _, header =
-      Option.to_result
-        ~none:[error_of_fmt "Block is not found for hash %a" Block_hash.pp hash]
-        block
-    in
-    let* messages = Messages.read messages header.inbox_witness in
-    let*? messages =
-      Option.to_result
-        ~none:[error_of_fmt "No messages found for block %a" Block_hash.pp hash]
-        messages
-    in
-    return (fst messages)
-
   (** [reconstruct_commit_blocks ~current_block_number ctxt execute
       evm_state] loops on [execute evm_state] until no new block is
       produced.  We cannot (easily) know how many blocks an execution
@@ -922,7 +899,10 @@ module State = struct
     in
 
     let messages_of_level =
-      messages_of_level ~levels_to_hashes ~l2_blocks ~messages
+      Rollup_node_storage.messages_of_level
+        ~levels_to_hashes
+        ~l2_blocks
+        ~messages
     in
 
     let config = pvm_config ctxt in
@@ -1517,7 +1497,7 @@ let new_last_known_l1_level l =
 
 let delayed_inbox_hashes () = worker_wait_for_request Delayed_inbox_hashes
 
-let replay ?(log_file = "replay") ?profile
+let replay_blueprint ?(log_file = "replay") ?profile
     ?(alter_evm_state = Lwt_result_syntax.return) (Ethereum_types.Qty number) =
   let open Lwt_result_syntax in
   let* evm_state =
@@ -1538,6 +1518,29 @@ let replay ?(log_file = "replay") ?profile
   | None ->
       failwith
         "Cannot replay blueprint %a: missing context"
+        Ethereum_types.pp_quantity
+        (Qty number)
+
+let replay_inbox_messages ?profile ?(alter_evm_state = Lwt_result_syntax.return)
+    (Ethereum_types.Qty number) inbox_msgs =
+  let open Lwt_result_syntax in
+  let* evm_state =
+    worker_wait_for_request (Evm_state_after (Number (Qty Z.(pred number))))
+  in
+  match evm_state with
+  | Some evm_state ->
+      let* evm_state = alter_evm_state evm_state in
+      let*! data_dir, config = execution_config in
+      Evm_state.execute
+        ~log_file:"replay"
+        ?profile
+        ~data_dir
+        ~config
+        evm_state
+        inbox_msgs
+  | None ->
+      failwith
+        "Cannot replay on top of blueprint %a: missing context"
         Ethereum_types.pp_quantity
         (Qty number)
 

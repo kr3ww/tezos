@@ -3822,6 +3822,70 @@ let test_fa_bridge_feature_flag =
          Durable_storage_path.enable_fa_bridge) ;
   unit
 
+let test_replay_command =
+  register_both
+    ~tags:["evm"; "command"; "replay"]
+    ~title:"Sequencer can replay a block with command"
+  @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
+  let* () = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
+  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  (* Transfer funds to a random address. *)
+  let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
+  let* transaction_hash =
+    send_transaction
+      (Eth_cli.transaction_send
+         ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+         ~to_public_key:address
+         ~value:(Wei.of_eth_int 10)
+         ~endpoint:(Evm_node.endpoint sequencer))
+      sequencer
+  in
+  (* Block few levels to ensure we are replaying on an old block. *)
+  let* () =
+    repeat 2 (fun () ->
+        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+  in
+  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  (* Check tracing without options works *)
+  let* trace_result = Rpc.trace_transaction ~transaction_hash sequencer in
+  (match trace_result with
+  | Ok _ -> ()
+  | Error _ -> Test.fail "Trace transaction shouldn't have failed") ;
+  (* Check tracing with a tracer without config *)
+  let* trace_result =
+    Rpc.trace_transaction ~transaction_hash ~tracer:"structLogger" sequencer
+  in
+  (match trace_result with
+  | Ok _ -> ()
+  | Error _ -> Test.fail "Trace transaction shouldn't have failed") ;
+  (* Check tracing with a tracer and a config *)
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash
+      ~tracer:"structLogger"
+      ~tracer_config:[("enableMemory", `Bool true)]
+      sequencer
+  in
+  (match trace_result with
+  | Ok _ -> ()
+  | Error _ -> Test.fail "Trace transaction shouldn't have failed") ;
+  (* Check tracing without a tracer and a config *)
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash
+      ~tracer_config:
+        [
+          ("enableMemory", `Bool true);
+          ("enableReturnData", `Bool true);
+          ("disableStorage", `Bool true);
+          ("disableStack", `Bool true);
+        ]
+      sequencer
+  in
+  match trace_result with
+  | Ok _ -> unit
+  | Error _ -> Test.fail "Trace transaction shouldn't have failed"
+
 let protocols = Protocol.all
 
 let () =
@@ -3876,4 +3940,5 @@ let () =
   test_trace_transaction_on_invalid_transaction protocols ;
   test_trace_transaction_call protocols ;
   test_miner protocols ;
-  test_fa_bridge_feature_flag protocols
+  test_fa_bridge_feature_flag protocols ;
+  test_replay_command protocols

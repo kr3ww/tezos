@@ -35,7 +35,7 @@ let patch_kernel ~kernel_path evm_state =
   in
   return evm_state
 
-let main ?profile ?kernel_path ~data_dir ~preimages ~preimages_endpoint
+let blueprint ?profile ?kernel_path ~data_dir ~preimages ~preimages_endpoint
     ?smart_rollup_address number =
   let open Lwt_result_syntax in
   let* _init =
@@ -54,7 +54,9 @@ let main ?profile ?kernel_path ~data_dir ~preimages ~preimages_endpoint
     | None -> None
     | Some kernel_path -> Some (patch_kernel ~kernel_path)
   in
-  let* apply_result = Evm_context.replay ?profile ?alter_evm_state number in
+  let* apply_result =
+    Evm_context.replay_blueprint ?profile ?alter_evm_state number
+  in
   match apply_result with
   | Apply_success {block_hash = hash; _} ->
       Format.printf
@@ -67,9 +69,68 @@ let main ?profile ?kernel_path ~data_dir ~preimages ~preimages_endpoint
   | Apply_failure ->
       failwith "Could not replay blueprint %a" Ethereum_types.pp_quantity number
 
+let inbox_level ?profile ?kernel_path ~data_dir ~preimages ~preimages_endpoint
+    ?smart_rollup_address ~l1_level ~l2_level ~rollup_node_data_dir () =
+  let open Lwt_result_syntax in
+  let* _init =
+    Evm_context.start
+      ~data_dir
+      ~preimages
+      ~preimages_endpoint
+      ~fail_on_missing_blueprint:false
+      ?smart_rollup_address
+      ~sqlite_journal_mode:`Identity
+      ~store_perm:`Read_only
+      ()
+  in
+
+  let* _last_finalized_level, levels_to_hashes, l2_blocks =
+    Rollup_node_storage.load ~rollup_node_data_dir ()
+  in
+
+  let* messages = Rollup_node_storage.load_messages ~rollup_node_data_dir () in
+
+  let* messages =
+    Rollup_node_storage.messages_of_level
+      ~levels_to_hashes
+      ~l2_blocks
+      ~messages
+      (Int32.of_int l1_level)
+  in
+
+  (*   For now we use the mocked sol, ipl and eol of the debugger. *)
+  let messages =
+    match messages with
+    | _sol :: _ipl :: rst ->
+        List.rev (Option.value ~default:[] @@ List.tl (List.rev rst))
+    | _ -> assert false
+  in
+  let alter_evm_state =
+    match kernel_path with
+    | None -> None
+    | Some kernel_path -> Some (patch_kernel ~kernel_path)
+  in
+  let* evm_state =
+    Evm_context.replay_inbox_messages
+      ?profile
+      ?alter_evm_state
+      l2_level
+      (List.map (fun s -> `Input s) messages)
+  in
+  let*! (Qty height) = Evm_state.current_block_height evm_state in
+  let* hash = Evm_state.current_block_hash evm_state in
+  Format.printf
+    "Replaying inbox level %d led to block %a with %a\n%!"
+    l1_level
+    Z.pp_print
+    height
+    Ethereum_types.pp_block_hash
+    hash ;
+  return_unit
+
 let rpc block_number =
   let open Lwt_result_syntax in
-  let* apply_result = Evm_context.replay block_number in
+  let* apply_result = Evm_context.replay_blueprint block_number in
   match apply_result with
   | Apply_failure ->
       failwith

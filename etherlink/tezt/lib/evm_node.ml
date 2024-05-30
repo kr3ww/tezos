@@ -836,6 +836,40 @@ let init_from_rollup_node_data_dir ?reconstruct evm_node rollup_node =
   in
   Process.check process
 
+let replay_blueprint ?(devmode = false) evm_node blueprint_number =
+  let process =
+    spawn_command
+      evm_node
+      (["replay"; "blueprint"; string_of_int blueprint_number]
+      @ data_dir evm_node
+      @ Cli_arg.optional_switch "devmode" devmode)
+  in
+  Process.check_and_read_stdout process
+
+let replay_inbox_level ?(devmode = false) evm_node ~blueprint ~inbox_level
+    rollup_node =
+  let rollup_node_data_dir = Sc_rollup_node.data_dir rollup_node in
+  let process =
+    spawn_command
+      evm_node
+      ([
+         "replay";
+         "inbox";
+         "level";
+         string_of_int inbox_level;
+         "on";
+         "blueprint";
+         string_of_int blueprint;
+         "from";
+         "rollup";
+         "node";
+         rollup_node_data_dir;
+       ]
+      @ data_dir evm_node
+      @ Cli_arg.optional_switch "devmode" devmode)
+  in
+  Process.check_and_read_stdout process
+
 type request = {method_ : string; parameters : JSON.u}
 
 let request_to_JSON {method_; parameters} : JSON.u =
