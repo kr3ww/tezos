@@ -9,6 +9,8 @@ let point_of_port port = "127.0.0.1:" ^ Int.to_string port
 
 let make_endpoint port = Endpoint.{host = "127.0.0.1"; scheme = "http"; port}
 
+let debug_message = Format.printf "[GABRIEL] %s @."
+
 (* Testing
    -------
    Component: RPC
@@ -24,9 +26,8 @@ let request_blocks_during_fixed_duration ~executors =
     ~executors
     ~timeout:(Hours 2)
   @@ fun () ->
-  let snapshot_uri =
-    "/home/vivien/nomadic_labs/git/tezos/test/mainnet-4453399.rolling"
-  in
+  let snapshot_uri = "/Users/gabrielmoise/SNAPSHOTS/mainnet_rolling" in
+  (* Preliminary values *)
   let iterations = 4 in
   let concurrency = 16 in
   let content_type = "application/octet-stream" (* "application/json" *) in
@@ -45,6 +46,8 @@ let request_blocks_during_fixed_duration ~executors =
     (metadata_str metadata)
     Ptime.Span.pp
     burst_duration ;
+
+  (* [burst_blocks ]*)
   let burst_blocks ~rpc_local ~earliest_block ~oldest_block =
     let level = ref earliest_block in
     let next_level () =
@@ -103,7 +106,9 @@ let request_blocks_during_fixed_duration ~executors =
     let duration = Ptime.diff (Ptime_clock.now ()) start_time in
     return (n, duration)
   in
-  let rec loop n local_results process_results =
+
+  (* [get_results] *)
+  let rec get_results n local_results process_results =
     if n <= 0 then Lwt.return (local_results, process_results)
     else (
       Log.info "Iteration %d" n ;
@@ -112,13 +117,15 @@ let request_blocks_during_fixed_duration ~executors =
           (make_endpoint rpc_process_port)
           (RPC.get_chain_level_checkpoint ())
       in
-      let oldest_block = oldest_block.level in
+      let oldest_block = oldest_block.level - 100 in
+      debug_message @@ "Oldest block level " ^ string_of_int oldest_block ;
       let* earliest_block =
         RPC_core.call
           (make_endpoint rpc_process_port)
           (RPC.get_chain_block_helper_current_level ())
       in
       let earliest_block = earliest_block.level in
+      debug_message @@ "Earliest block level " ^ string_of_int earliest_block ;
       Log.debug "First block will be %d" earliest_block ;
       let burst rpc_local =
         let* nblocks, duration =
@@ -155,8 +162,10 @@ let request_blocks_during_fixed_duration ~executors =
           process_nblocks
           local_nblocks
           pt_margin_blocks
-      else loop (n - 1) local_results process_results)
+      else get_results (n - 1) local_results process_results)
   in
+
+  (* Node configuration *)
   let node = Node.create ~rpc_port:rpc_process_port [] in
   let* () = Node.snapshot_import ~no_check:true node snapshot_uri in
   let* () = Node.identity_generate node in
@@ -167,7 +176,11 @@ let request_blocks_during_fixed_duration ~executors =
       [RPC_additional_addr_external (sf "localhost:%d" rpc_local_port)]
   in
   let* () = Node.wait_for_ready node in
-  let* local_results, process_results = loop iterations [] [] in
+
+  (* Scenario call *)
+  let* local_results, process_results = get_results iterations [] [] in
+
+  (* Statistics gathering and manipulation *)
   let diffs =
     List.map2
       (fun (local_nblocks, _) (process_nblocks, _) ->
@@ -186,4 +199,99 @@ let request_blocks_during_fixed_duration ~executors =
     (Int.of_float (Float.of_int sum_diff /. Float.of_int nb_blocku_ref *. 100.)) ;
   unit
 
-let register ~executors () = request_blocks_during_fixed_duration ~executors
+let get_progress_after_bootstrapping ~executors =
+  Long_test.register
+    ~__FILE__
+    ~title:"Check progress made by node during bootstrapping"
+    ~tags:["get"; "node"; "progress"]
+    ~executors
+    ~timeout:(Hours 2)
+  @@ fun () ->
+  (* Snapshot where the node can start its bootstrap process from *)
+  let snapshot_uri = "/Users/gabrielmoise/SNAPSHOTS/mainnet_rolling" in
+
+  (* Create RPC port *)
+  (* let rpc_port = Port.fresh () in
+     Log.info "RPC_port: %d" rpc_port ;
+
+     let rpc_argument : Node.argument =
+       RPC_additional_addr (point_of_port rpc_port)
+     in *)
+
+  (* let rpc_argument : Node.argument =
+       RPC_additional_addr_external (sf "localhost:%d" rpc_port)
+     in *)
+
+  (* Create the node *)
+  let node = Node.create [Network "mainnet"] in
+  Log.info "Node created" ;
+
+  (* Configure node *)
+  let* () = Node.config_init node [] in
+  Log.info "Node configured" ;
+
+  (* Generate identity *)
+  let* () = Node.identity_generate node in
+  Log.info "Generated identity" ;
+
+  (* Do the snapshot import *)
+  let* () = Node.snapshot_import ~no_check:true node snapshot_uri in
+  Log.info "Snapshot imported" ;
+
+  (* Start the bootstrapping process *)
+  Log.info "Start bootstrapping..." ;
+  let timeout = 180. in
+  let* () =
+    Lwt.catch
+      (fun () ->
+        Lwt.pick
+          [
+            (Log.info "Start node..." ;
+             let* () =
+               Node.run ~event_level:`Debug ~event_sections_levels:[] node []
+             in
+             () ;
+             Lwt_unix.timeout timeout);
+          ])
+      (function
+        | Lwt_unix.Timeout ->
+            Log.info "Stopped after %f seconds" timeout ;
+            Log.info "Terminate node" ;
+            let* () = Node.terminate node in
+            return ()
+        | e -> raise e)
+  in
+
+  let timeout = 30. in
+  (* Getting progress made *)
+  Log.info "Obtaining progress..." ;
+  Lwt.catch
+    (fun () ->
+      Lwt.pick
+        [
+          (Log.info "Start node again with no connections..." ;
+           let* () =
+             Node.run
+               ~event_level:`Debug
+               node
+               [Connections 0; Synchronisation_threshold 0]
+           in
+           Log.info "Waiting for the node to get ready" ;
+           let* () = Node.wait_for_ready node in
+           Log.info "Getting head..." ;
+           let* (level : RPC.level) =
+             Log.info "Node port: %d" (Node.rpc_port node) ;
+             RPC_core.call
+               (make_endpoint @@ Node.rpc_port node)
+               (RPC.get_chain_block_helper_current_level ())
+           in
+           Log.info "Current level : %d" level.level ;
+           Lwt_unix.timeout timeout);
+        ])
+    (function
+      | Lwt_unix.Timeout ->
+          Log.info "Stopped again after %f seconds" timeout ;
+          return ()
+      | e -> raise e)
+
+let register ~executors () = get_progress_after_bootstrapping ~executors
