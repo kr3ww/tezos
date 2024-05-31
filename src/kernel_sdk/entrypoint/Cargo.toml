@@ -50,6 +50,12 @@ default-features = false
 optional = true
 features = ["proto-alpha"]
 
+[target.'cfg(not(any(target_arch = "riscv64", target_arch = "wasm32")))'.dependencies.tezos-smart-rollup-mock]
+path = "../mock"
+version = "0.2.2"
+default-features = false
+features = ["proto-alpha"]
+
 [features]
 default = [
     "std",

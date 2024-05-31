@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2022-2023 TriliTech <contact@trili.tech>
+// SPDX-FileCopyrightText: 2022-2024 TriliTech <contact@trili.tech>
 // SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
 //
 // SPDX-License-Identifier: MIT
@@ -68,6 +68,21 @@ macro_rules! kernel_entry {
                 $kernel_run(&mut host);
             }
         }
+
+        #[cfg(not(any(
+            target_arch = "wasm32",
+            target_arch = "riscv64",
+            target_os = "hermit"
+        )))]
+        pub fn main() -> ! {
+            $crate::set_panic_hook();
+            use $crate::MockHost;
+            let mut host = MockHost::default();
+            loop {
+                // TODO #6727: Capture and recover panics.
+                $kernel_run(&mut host);
+            }
+        }
     };
 }
 
@@ -80,3 +95,11 @@ pub(crate) mod host;
 #[doc(hidden)]
 #[cfg(feature = "experimental-host-in-memory-store")]
 pub use host::RollupHostWithInMemoryStorage as RollupHost;
+
+#[doc(hidden)]
+#[cfg(not(any(
+    target_arch = "wasm32",
+    target_arch = "riscv64",
+    target_os = "hermit"
+)))]
+pub use tezos_smart_rollup_mock::MockHost;
