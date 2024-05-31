@@ -185,7 +185,7 @@ struct Deal {
 
 #[cfg(test)]
 mod tests {
-    use crate::{combine_public_keys_ecp, combined_secret_key, gen_dealing, gen_keys, DkgConfig};
+    use crate::{combine_public_keys_ecp, combined_secret_key, gen_dealing, gen_keys, DkgConfig, Deal};
     use ark_serialize::CanonicalSerialize;
     use bicycl::b_i_c_y_c_l::{Mpz, RandGen};
     use bicycl::{cpp_core, rust_vec_to_cpp, SecretKeyBox};
@@ -253,7 +253,17 @@ mod tests {
 
             let serialized = serde_json::to_string(&deal).unwrap();
             let deserialized: crate::Deal = serde_json::from_str(&serialized).unwrap();
-            println!("deser={:?}, ser={:?}", deserialized, deal);
+            //println!("deser={:?}, ser={:?}", deserialized, deal);
+
+
+
+            let my_deal = bincode::serialize(&deal).unwrap();
+            let res = hex::encode(my_deal.clone());
+            println!("hex ={}", res);
+            let res = hex::decode(res.clone()).unwrap();
+
+            let deal: Deal = bincode::deserialize(&res).unwrap();
+            //println!("deser={:?}, ser={:?}", deal, my_deal)
         }
 
         // Verify t dealings

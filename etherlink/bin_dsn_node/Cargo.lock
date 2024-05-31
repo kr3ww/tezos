@@ -385,6 +385,16 @@ dependencies = [
 [[package]]
 name = "bicycl"
 version = "0.1.0"
+source = "git+https://github.com/jtcoolen/cgdkg_artifact?rev=0143792#01437925f6b45486e68881f187e2b698fe8254ef"
+dependencies = [
+ "cpp_core 0.5.0",
+ "cpp_std",
+ "ritual_build 0.3.0 (git+https://github.com/rust-qt/ritual.git?rev=e2b9b40f1ff57743ae0f3bf3cca43ef84545fc85)",
+]
+
+[[package]]
+name = "bicycl"
+version = "0.1.0"
 source = "git+https://github.com/jtcoolen/cgdkg_artifact?rev=ca6fdd7#ca6fdd7ed75bfe9ddfe53ec13e273583ad1b1ad7"
 dependencies = [
  "cpp_core 0.5.0",
@@ -715,11 +725,33 @@ checksum = "98cc8fbded0c607b7ba9dd60cd98df59af97e84d24e49c8557331cfc26d301ce"
 [[package]]
 name = "classgroup"
 version = "0.1.0"
+source = "git+https://github.com/jtcoolen/cgdkg_artifact?rev=0143792#01437925f6b45486e68881f187e2b698fe8254ef"
+dependencies = [
+ "anyhow",
+ "arrayvec",
+ "bicycl 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=0143792)",
+ "cpp_core 0.5.0",
+ "cpp_std",
+ "hex",
+ "lazy_static",
+ "miracl_core_bls12381",
+ "miracl_core_ed25519",
+ "rand",
+ "rand_chacha 0.2.2",
+ "ritual_build 0.3.0 (git+https://github.com/rust-qt/ritual.git?rev=e2b9b40f1ff57743ae0f3bf3cca43ef84545fc85)",
+ "serde",
+ "serde_nested_with",
+ "zeroize",
+]
+
+[[package]]
+name = "classgroup"
+version = "0.1.0"
 source = "git+https://github.com/jtcoolen/cgdkg_artifact?rev=ca6fdd7#ca6fdd7ed75bfe9ddfe53ec13e273583ad1b1ad7"
 dependencies = [
  "anyhow",
  "arrayvec",
- "bicycl",
+ "bicycl 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=ca6fdd7)",
  "cpp_core 0.5.0",
  "cpp_std",
  "hex",
@@ -2692,11 +2724,11 @@ dependencies = [
  "ark-ff",
  "ark-serialize",
  "arrayvec",
- "bicycl",
+ "bicycl 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=0143792)",
  "bincode",
  "blstrs",
  "bytemuck",
- "classgroup",
+ "classgroup 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=0143792)",
  "cpp_std",
  "getrandom",
  "hex",
@@ -2953,11 +2985,11 @@ dependencies = [
  "ark-ff",
  "ark-serialize",
  "arrayvec",
- "bicycl",
+ "bicycl 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=ca6fdd7)",
  "bincode",
  "blstrs",
  "bytemuck",
- "classgroup",
+ "classgroup 0.1.0 (git+https://github.com/jtcoolen/cgdkg_artifact?rev=ca6fdd7)",
  "cpp_std",
  "getrandom",
  "hex",

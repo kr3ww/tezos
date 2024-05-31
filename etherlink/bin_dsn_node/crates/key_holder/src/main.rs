@@ -30,9 +30,9 @@ use miracl_core_bls12381::bls12381::big::BIG;
 use miracl_core_bls12381::bls12381::ecp::ECP;
 use miracl_core_bls12381::rand::RAND;
 use rand::rngs::OsRng;
+use regex::Regex;
 use serde::__private::de::Content::U64;
 use serde::{Deserialize, Serialize};
-use regex::Regex;
 
 struct DkgConfig {
     total_nodes: usize,
@@ -108,7 +108,7 @@ fn get_random_seed() -> Result<[u8; 32], getrandom::Error> {
 fn main() {
     let args: Vec<String> = env::args().collect();
 
-    println!("{}, {}", args[0], args[1]);
+    //println!("{}, {}", args[0], args[1]);
     let index_: u8 = args[1].parse().unwrap();
 
     let seed = get_random_seed().unwrap();
@@ -152,7 +152,7 @@ fn main() {
     let command_string = format!("{} {}", command, args.join(" "));
 
     // Print the command string
-    println!("Executing command: {}", command_string);
+    //println!("Executing command: {}", command_string);
 
     let mut retry = true;
     while retry {
@@ -160,14 +160,14 @@ fn main() {
         let output = Command::new(command).args(&args).output().unwrap();
 
         if output.status.success() {
-            println!("Command executed successfully");
+            //println!("Command executed successfully");
             let stdout = String::from_utf8_lossy(&output.stdout);
-            println!("Output: {}", stdout);
+            //println!("Output: {}", stdout);
             retry = false;
         } else {
-            //eprintln!("Command failed to execute");
+            //e//println!("Command failed to execute");
             //let stderr = String::from_utf8_lossy(&output.stderr);
-            //eprintln!("Error: {}", stderr);
+            //e//println!("Error: {}", stderr);
         }
     }
 
@@ -204,21 +204,19 @@ fn main() {
 
         // Find all matches in the string
         for cap in re.captures_iter(&*res).take(1) {
-            //println!("Found hex: {}", &cap[0]);
+            ////println!("Found hex: {}", &cap[0]);
             // Print the command string
-            println!("Executing command: {}", command_string);
+            //println!("Executing command: {}", command_string);
 
-            println!("res={:?}", cap[0].to_string());
+            //println!("res={:?}", cap[0].to_string());
             let res = hex::decode(&cap[0]).unwrap();
 
             // store them in pks
             pks.push(unsafe { PublicKeyBox::from_bytes(res.as_slice(), &cl) }.unwrap());
             i += 1;
-            println!("Done {}!", i);
+            //println!("Done {}!", i);
         }
     }
-
-
 
     let dealing = gen_dealing(&config, &cl, &mut rng, &mut rng_cpp, &pks);
 
@@ -229,7 +227,7 @@ fn main() {
     };
 
     let my_deal = bincode::serialize(&deal).unwrap();
-    println!("dealing for {}={:?}", index_,  hex::encode(my_deal.clone()));
+    //println!("dealing for {}={:?}", index_, hex::encode(my_deal.clone()));
 
     let msgs = my_deal.chunks(4000);
 
@@ -261,29 +259,28 @@ fn main() {
 
             if output.status.success() {
                 // Print the command string
-                println!("Executing command: {}", command_string);
+                //println!("Executing command: {}", command_string);
 
-                println!("Command executed successfully");
+                //println!("Command executed successfully");
                 let stdout = String::from_utf8_lossy(&output.stdout);
-                println!("Output: {}", stdout);
+                //println!("Output: {}", stdout);
                 retry = false;
             } else {
-                //eprintln!("Command failed to execute");
+                //e//println!("Command failed to execute");
                 //let stderr = String::from_utf8_lossy(&output.stderr);
-                //eprintln!("Error: {}", stderr);
+                //e//println!("Error: {}", stderr);
             }
         }
     }
 
-
     let mut verified_dealings = vec![];
     let mut i = 0;
-    println!("Dealing SENT!");
+    println!("Dealing SENT! {}", index_);
     loop {
         // TODO actually wait for more than threshold of 4, with a timeout
         // or maybe keep refreshing keys in a separate process?
         if verified_dealings.len() == 4 {
-            println!("exiting loop");
+            //println!("exiting loop");
             break;
         }
         let command = "wget";
@@ -299,41 +296,51 @@ fn main() {
 
         // Construct the command string for printing
         let command_string = format!("{} {}", command, args.join(" "));
-        println!("executing command");
-        // Execute the command
-        let output = Command::new(command).args(&args).output().unwrap();
+        ////println!("executing command");
 
-        let res = output.stdout;
+        let mut retry = true;
 
-        let res = String::from_utf8_lossy(&*res);
-        println!(" command output {}", res);
-        // Regular expression to match hexadecimal sequences of varying lengths
-        let re = Regex::new(r"[0-9a-fA-F]+").unwrap();
+        while retry {
+            // Execute the command
+            let output = Command::new(command).args(&args).output().unwrap();
 
-        // Find all matches in the string
-        for cap in re.captures_iter(&*res).take(1) {
-            //println!("Found hex: {}", &cap[0]);
-            // Print the command string
-            println!("Executing command: {}", command_string);
+            let res = output.stdout;
 
-            println!("res={:?}", cap[0].to_string());
-            let res = hex::decode(&cap[0]).unwrap();
+            let res = String::from_utf8_lossy(&*res);
+            ////println!(" command output {}", res);
+            // Regular expression to match hexadecimal sequences of varying lengths
+            let re = Regex::new(r"[0-9a-fA-F]+").unwrap();
 
-            let deal: Deal = bincode::deserialize(&res).unwrap();
+            // Find all matches in the string
+            for cap in re.captures_iter(&*res).take(1) {
+                ////println!("Found hex: {}", &cap[0]);
+                // Print the command string
+                //println!("Executing command: {}", command_string);
 
-            if verify_sharing(
-                &deal.sharing_instance,
-                &deal.dealing.zk_proof_correct_sharing,
-                &cl,
-            ) == Ok(())
-            {
-                println!("COOL");
-                verified_dealings.push(deal.dealing);
-            } else {
-                println!("NOOP");
+                //println!("res={:?}", cap[0].to_string());
+                let res = hex::decode(&cap[0]).unwrap();
+
+                let res = bincode::deserialize(&res);
+                if let Err(e) = res {
+                    //println!("error {}", e);
+                } else {
+                    let deal: Deal = res.unwrap();
+                    if verify_sharing(
+                        &deal.sharing_instance,
+                        &deal.dealing.zk_proof_correct_sharing,
+                        &cl,
+                    ) == Ok(())
+                    {
+                        //println!("COOL");
+                        verified_dealings.push(deal.dealing);
+                    } else {
+                        //println!("NOOP");
+                    }
+                    i += 1;
+                    //println!("Done {}!", i);
+                    retry = false;
+                }
             }
-            i += 1;
-            println!("Done {}!", i);
         }
     }
 
