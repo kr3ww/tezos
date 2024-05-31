@@ -1297,13 +1297,13 @@ module Anonymous = struct
       (op1 : kind Kind.consensus Operation.t)
       (op2 : kind Kind.consensus Operation.t) =
     let open Lwt_result_syntax in
-    let e1, e2, kind =
+    let e1, e2, kind, dal_content1, dal_content2 =
       match (op1.protocol_data.contents, op2.protocol_data.contents) with
       | Single (Preattestation e1), Single (Preattestation e2) ->
-          (e1, e2, Misbehaviour.Double_preattesting)
-      | ( Single (Attestation {consensus_content = e1; dal_content = _}),
-          Single (Attestation {consensus_content = e2; dal_content = _}) ) ->
-          (e1, e2, Double_attesting)
+          (e1, e2, Misbehaviour.Double_preattesting, None, None)
+      | ( Single (Attestation {consensus_content = e1; dal_content = dc1}),
+          Single (Attestation {consensus_content = e2; dal_content = dc2}) ) ->
+          (e1, e2, Double_attesting, dc1, dc2)
     in
     let op1_hash = Operation.hash op1 in
     let op2_hash = Operation.hash op2 in
@@ -1313,24 +1313,33 @@ module Anonymous = struct
       Block_payload_hash.(e1.block_payload_hash = e2.block_payload_hash)
     in
     let same_branches = Block_hash.(op1.shell.branch = op2.shell.branch) in
+    let same_dal_content =
+      match (dal_content1, dal_content2) with
+      | None, None -> true
+      | None, Some _ -> false
+      | Some _, None -> false
+      | Some {attestation = a1}, Some {attestation = a2} ->
+          Dal.Attestation.(a1 = a2)
+    in
     let same_slots = Slot.(e1.slot = e2.slot) in
     let ordered_hashes = Operation_hash.(op1_hash < op2_hash) in
     let is_denunciation_consistent =
       same_levels && same_rounds
-      (* For the double (pre)attestations to be punishable, they
-         must point to the same block (same level and round), but
-         also have at least a difference that is the delegate's
-         fault: different payloads, different branches, or
-         different slots. Note that different payloads would
-         endanger the consensus process, while different branches
-         or slots could be used to spam mempools with a lot of
-         valid operations (since the minimality of the slot in not
-         checked in mempool mode, only in block-related modes). On
-         the other hand, if the operations have identical levels,
-         rounds, payloads, branches, and slots, then only their
-         signatures are different, which is not considered the
-         delegate's fault and therefore is not punished. *)
-      && ((not same_payload) || (not same_branches) || not same_slots)
+      (* For the double (pre)attestations to be punishable, they must
+         point to the same block (same level and round), but also have
+         at least a difference that is the delegate's fault: different
+         payloads, different branches, different dal payload, or
+         different slots. Note that different payloads would endanger
+         the consensus process, while different branches, dal payload
+         or slots could be used to spam mempools with a lot of valid
+         operations (since the minimality of the slot in not checked
+         in mempool mode, only in block-related modes). On the other
+         hand, if the operations have identical levels, rounds,
+         payloads, branches, and slots, then only their signatures are
+         different, which is not considered the delegate's fault and
+         therefore is not punished. *)
+      && ((not same_payload) || (not same_branches) || (not same_dal_content)
+        || not same_slots)
       && (* we require an order on hashes to avoid the existence of
                equivalent evidences *)
       ordered_hashes

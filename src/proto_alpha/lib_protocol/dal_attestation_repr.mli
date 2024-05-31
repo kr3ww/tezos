@@ -48,6 +48,8 @@ type t = private Bitset.t
     is a bound on the size of a generic operation. *)
 val encoding : t Data_encoding.t
 
+val ( = ) : t -> t -> bool
+
 (** [empty] returns an empty [slot_attestation] which commits that
    every slot are unavailable. *)
 val empty : t

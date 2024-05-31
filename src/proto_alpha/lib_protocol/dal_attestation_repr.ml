@@ -47,6 +47,8 @@ let encoding = Bitset.encoding
 
 let empty = Bitset.empty
 
+let ( = ) a b = Z.equal (Bitset.to_z a) (Bitset.to_z b)
+
 let is_attested t index =
   let open Dal_slot_index_repr in
   match Bitset.mem t (to_int index) with

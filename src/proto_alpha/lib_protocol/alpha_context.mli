@@ -2795,6 +2795,8 @@ module Dal : sig
     val expected_size_in_bits : max_index:Slot_index.t -> int
 
     val record_number_of_attested_shards : context -> t -> int -> context
+
+    val ( = ) : t -> t -> bool
   end
 
   type slot_id = {published_level : Raw_level.t; index : Slot_index.t}
