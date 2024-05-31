@@ -27,6 +27,8 @@ use crate::{
     tx_signature::{TxSigError, TxSignature},
 };
 
+pub const BUNDLED_TX_TYPE: u8 = 0x7e;
+
 #[derive(Error, Debug, PartialEq)]
 pub enum SigError {
     #[error("Error decoding RLP encoded byte array: {0}")]
@@ -108,6 +110,12 @@ pub struct EthereumTransactionCommon {
     /// which are going to be accessed during transaction execution.
     /// For more information see https://eips.ethereum.org/EIPS/eip-2930
     pub access_list: AccessList,
+    /// Bundle is not supposed to be consumed/used onchain and subsequently won't be part
+    /// of the transaction object.
+    /// Bundle does not contribute to the message constructed for signing / verifying.
+    pub bundle: Option<Vec<u8>>,
+    /// Bundle hash field is specific to the custom "Bundle" transaction type.
+    pub bundle_hash: H256,
     /// If transaction is unsigned then this field is None
     /// See encoding details in <https://github.com/ethereum/EIPs/blob/master/EIPS/eip-155.md>
     pub signature: Option<TxSignature>,
@@ -126,6 +134,8 @@ impl EthereumTransactionCommon {
         value: U256,
         data: Vec<u8>,
         access_list: AccessList,
+        bundle: Option<Vec<u8>>,
+        bundle_hash: H256,
         signature: Option<TxSignature>,
     ) -> Self {
         Self {
@@ -139,6 +149,8 @@ impl EthereumTransactionCommon {
             value,
             data,
             access_list,
+            bundle,
+            bundle_hash,
             signature,
         }
     }
@@ -236,6 +248,8 @@ impl EthereumTransactionCommon {
             data,
             // default value for access_list
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature,
         })
     }
@@ -278,6 +292,8 @@ impl EthereumTransactionCommon {
             value,
             data,
             access_list,
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature,
         })
     }
@@ -320,6 +336,55 @@ impl EthereumTransactionCommon {
             value,
             data,
             access_list,
+            bundle: None,
+            bundle_hash: H256::zero(),
+            signature,
+        })
+    }
+
+    // RLP decoding of bundled tx
+    fn rlp_decode_bundled_tx(decoder: &Rlp) -> Result<Self, DecoderError> {
+        // It's either:
+        // - 11 fields fields for an unsigned tx
+        // - 14 fields for a signed tx
+        if decoder.item_count() != Ok(11) && decoder.item_count() != Ok(14) {
+            return Err(DecoderError::RlpIncorrectListLen);
+        }
+
+        let mut it = decoder.iter();
+        let chain_id: U256 = decode_field(&next(&mut it)?, "chain_id")?;
+        let nonce: u64 = decode_field(&next(&mut it)?, "nonce")?;
+        let max_priority_fee_per_gas =
+            decode_field(&next(&mut it)?, "max_priority_fee_per_gas")?;
+        let max_fee_per_gas = decode_field(&next(&mut it)?, "max_fee_per_gas")?;
+        let gas_limit: u64 = decode_field(&next(&mut it)?, "gas_limit")?;
+        let to: Option<H160> = decode_option(&next(&mut it)?, "to")?;
+        let value: U256 = decode_field(&next(&mut it)?, "value")?;
+        let data: Vec<u8> = decode_field(&next(&mut it)?, "data")?;
+        let access_list: AccessList = decode_list(&next(&mut it)?, "access_list")?;
+        let bundle: Option<Vec<u8>> = decode_option(&next(&mut it)?, "bundle")?;
+        let bundle_hash: H256 = decode_field(&next(&mut it)?, "bundle_hash")?;
+
+        let vrs = Self::rlp_decode_vrs(&mut it)?;
+        let signature = match vrs {
+            Some((v, r, s)) => TxSignature::new(v, r, s)
+                .map(Option::Some)
+                .map_err(|_| DecoderError::Custom("Invalid signature")),
+            None => Ok(None),
+        }?;
+        Ok(EthereumTransactionCommon {
+            type_: TransactionType::Bundled,
+            chain_id: Some(chain_id),
+            nonce,
+            max_priority_fee_per_gas,
+            max_fee_per_gas,
+            gas_limit,
+            to,
+            value,
+            data,
+            access_list,
+            bundle,
+            bundle_hash,
             signature,
         })
     }
@@ -335,6 +400,7 @@ impl EthereumTransactionCommon {
             TransactionType::Legacy => Self::rlp_decode_legacy_tx(decoder),
             TransactionType::Eip2930 => Self::rlp_decode_eip2930_tx(decoder),
             TransactionType::Eip1559 => Self::rlp_decode_eip1559_tx(decoder),
+            TransactionType::Bundled => Self::rlp_decode_bundled_tx(decoder),
         }?;
         Ok(tx)
     }
@@ -380,6 +446,7 @@ impl EthereumTransactionCommon {
             Some(sig) => sig.rlp_append(stream),
         }
     }
+
     fn rlp_encode_legacy_tx(&self, stream: &mut RlpStream) {
         match self.chain_id {
             Some(chain_id) => self.rlp_encode_legacy_post_eip155(chain_id, stream),
@@ -440,11 +507,43 @@ impl EthereumTransactionCommon {
         }
     }
 
+    fn rlp_encode_bundled_tx(&self, stream: &mut RlpStream) {
+        if self.signature.is_some() {
+            // If there is a signature, there will be 14 fields
+            stream.begin_list(14);
+        } else {
+            // Otherwise, there won't be signature
+            stream.begin_list(11);
+        }
+
+        // In that case the chain id is mandatory, as such this unwrapping is safe
+        stream.append(&self.chain_id.unwrap());
+        stream.append(&self.nonce);
+        stream.append(&self.max_priority_fee_per_gas);
+        stream.append(&self.max_fee_per_gas);
+        stream.append(&self.gas_limit);
+        append_option(stream, &self.to);
+        stream.append(&self.value);
+        append_vec(stream, &self.data);
+        stream.append_list(&self.access_list);
+
+        // Bundle specific fields
+        append_option(stream, &self.bundle);
+        stream.append(&self.bundle_hash);
+
+        match &self.signature {
+            Some(sig) => sig.rlp_append(stream),
+            // If tx is NOT legacy and unsigned: DON'T append anything like (0, 0, 0)
+            None => (),
+        }
+    }
+
     fn to_rlp_any(self: &EthereumTransactionCommon, stream: &mut RlpStream) {
         match &self.type_ {
             TransactionType::Legacy => self.rlp_encode_legacy_tx(stream),
             TransactionType::Eip2930 => self.rlp_encode_eip2930_tx(stream),
             TransactionType::Eip1559 => self.rlp_encode_eip1559_tx(stream),
+            TransactionType::Bundled => self.rlp_encode_bundled_tx(stream),
         }
     }
 
@@ -453,6 +552,7 @@ impl EthereumTransactionCommon {
     fn message(&self) -> Message {
         let to_sign = EthereumTransactionCommon {
             signature: None,
+            bundle: None,
             ..self.clone()
         };
 
@@ -461,13 +561,18 @@ impl EthereumTransactionCommon {
     }
 
     /// Get the transaction hash
+    /// NOTE: bundle field is forcefully set to none
     pub fn hash(&self) -> TransactionHash {
-        Keccak256::digest(self.to_bytes()).into()
+        let to_hash = EthereumTransactionCommon {
+            bundle: None,
+            ..self.clone()
+        };
+        Keccak256::digest(to_hash.to_bytes()).into()
     }
 
     /// Get the total size of the calldata and bundle (if specified)
     pub fn data_size(&self) -> usize {
-        self.data.len()
+        self.data.len() + self.bundle.as_ref().map(|b| b.len()).unwrap_or_default()
     }
 
     /// Extracts the signature from an EthereumTransactionCommon
@@ -533,6 +638,9 @@ impl EthereumTransactionCommon {
         } else if first == 0x02 {
             let decoder = Rlp::new(&bytes[1..]);
             Self::from_rlp_any(&decoder, TransactionType::Eip1559)
+        } else if first == BUNDLED_TX_TYPE {
+            let decoder = Rlp::new(&bytes[1..]);
+            Self::from_rlp_any(&decoder, TransactionType::Bundled)
         } else {
             let decoder = Rlp::new(bytes);
             Self::from_rlp_any(&decoder, TransactionType::Legacy)
@@ -557,7 +665,9 @@ impl EthereumTransactionCommon {
         let mut rlp_enc = stream.out().to_vec();
         match self.type_ {
             TransactionType::Legacy => rlp_enc,
-            TransactionType::Eip2930 | TransactionType::Eip1559 => {
+            TransactionType::Eip2930
+            | TransactionType::Eip1559
+            | TransactionType::Bundled => {
                 let tag = From::from(self.type_);
                 rlp_enc.insert(0, tag);
                 rlp_enc
@@ -664,6 +774,8 @@ mod test {
             value: U256::from(1000000000000000000u64),
             data: vec![],
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: Some(TxSignature::new_unsafe(
                 37,
                 string_to_h256_unsafe(
@@ -702,6 +814,8 @@ mod test {
                 )
                 .unwrap()],
             }],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: Some(TxSignature::new_unsafe(
                 0,
                 string_to_h256_unsafe(
@@ -726,6 +840,8 @@ mod test {
             value: U256::from(0),
             data: hex::decode("a9059cbb000000000000000000000000a9d1e08c7793af67e9d92fe308d5697fb81d3e43000000000000000000000000000000000000000000000000f020482e89b73c14").unwrap(),
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: Some(TxSignature::new_unsafe(
                 0,
                 string_to_h256_unsafe(
@@ -890,6 +1006,8 @@ mod test {
             value,
             data,
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: Some(TxSignature::new_unsafe(38, r, s)),
         }
     }
@@ -962,6 +1080,8 @@ mod test {
             value,
             data,
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: Some(TxSignature::new_unsafe(37, r, s)),
         };
         let signed_data = "f90150808509502f900082520894423163e58aabec5daa3dd1130b759d24bef0f6ea8711c37937e08000b8e4deace8f5000000000000000000000000000000000000000000000000000000000000a4b100000000000000000000000041bca408a6b4029b42883aeb2c25087cab76cb58000000000000000000000000000000000000000000000000002386f26fc10000000000000000000000000000000000000000000000000000002357a49c7d75f600000000000000000000000000000000000000000000000000000000640b5549000000000000000000000000710bda329b2a6224e4b44833de30f38e7f81d564000000000000000000000000000000000000000000000000000000000000000025a025dd6c973368c45ddfc17f5148e3f468a2e3f2c51920cbe9556a64942b0ab2eba031da07ce40c24b0a01f46fb2abc028b5ccd70dbd1cb330725323edc49a2a9558";
@@ -1023,6 +1143,8 @@ mod test {
             value,
             data,
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: Some(TxSignature::new_unsafe(37, r, s)),
         };
 
@@ -1068,6 +1190,8 @@ mod test {
             value,
             data,
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: Some(TxSignature::new_unsafe(37, r, s)),
         };
         let signed_data = "f903732e8506c50218ba8304312294ef1c6e67703c7bd7107eed8303fbe6ec2554bf6b880a8db2d41b89b009b903043593564c000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000064023c1700000000000000000000000000000000000000000000000000000000000000030b090c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000000000001e0000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000a8db2d41b89b009000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000002ab0c205a56c1e000000000000000000000000000000000000000000000000000000a8db2d41b89b00900000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc20000000000000000000000009eb6299e4bb6669e42cb295a254c8492f67ae2c600000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000025a0c78be9ab81c622c08f7098eefc250935365fb794dfd94aec0fea16c32adec45aa05721614264d8490c6866f110c1594151bbcc4fac43758adae644db6bc3314d06";
@@ -1106,6 +1230,8 @@ mod test {
             value: U256::from(1000000000u64),
             data: vec![],
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: Some(TxSignature::new_unsafe(
                 38,
                 string_to_h256_unsafe(
@@ -1153,6 +1279,8 @@ mod test {
             value: U256::from(1000000000u64),
             data: vec![],
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: Some(TxSignature::new_unsafe(
                 38,
                 string_to_h256_unsafe(
@@ -1200,6 +1328,8 @@ mod test {
             value: U256::from(1000000000u64),
             data: vec![],
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: None,
         };
 
@@ -1319,6 +1449,8 @@ mod test {
             value: U256::from(760460536160301065u64),
             data,
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: Some(TxSignature::new_unsafe(
                 37,
                 string_to_h256_unsafe(
@@ -1356,6 +1488,8 @@ mod test {
             value: U256::from(760460536160301065u64),
             data,
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: None,
         };
 
@@ -1390,6 +1524,8 @@ mod test {
             value: U256::from(760460536160301065u64),
             data,
             access_list: vec![],
+            bundle: None,
+            bundle_hash: H256::zero(),
             signature: None,
         };
 
@@ -1659,5 +1795,19 @@ mod test {
             EthereumTransactionCommon::from_bytes(&hex::decode(tx_encoding).unwrap())
                 .unwrap()
         );
+    }
+
+    #[test]
+    fn test_bundled_tx_codec() {
+        let tx = EthereumTransactionCommon {
+            type_: TransactionType::Bundled,
+            signature: None,
+            bundle: Some(vec![1u8]),
+            bundle_hash: H256(Keccak256::digest([1u8]).into()),
+            ..eip1559_tx()
+        };
+        let tx_bytes = tx.to_bytes();
+        let res = EthereumTransactionCommon::from_bytes(&tx_bytes).unwrap();
+        assert_eq!(res, tx);
     }
 }

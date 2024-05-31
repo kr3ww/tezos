@@ -349,7 +349,7 @@ mod tests {
         upgrade::KernelUpgrade,
     };
     use evm_execution::account_storage::{self, EthereumAccountStorage};
-    use primitive_types::{H160, U256};
+    use primitive_types::{H160, H256, U256};
     use tezos_ethereum::block::BlockFees;
     use tezos_ethereum::{
         transaction::{TransactionHash, TransactionType},
@@ -453,6 +453,8 @@ mod tests {
             U256::zero(),
             data,
             vec![],
+            None,
+            H256::zero(),
             None,
         );
         unsigned_tx

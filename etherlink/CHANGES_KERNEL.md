@@ -4,6 +4,8 @@
 
 ### Features
 
+- Add bundled transaction type. (!13248)
+
 ### Bug fixes
 
 ### Breaking changes

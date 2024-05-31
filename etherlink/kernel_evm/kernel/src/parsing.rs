@@ -349,6 +349,7 @@ impl Parsable for SequencerInput {
         };
         let tx = parsable!(EthereumTransactionCommon::from_bytes(bytes).ok());
         let tx_hash: TransactionHash = Keccak256::digest(bytes).into();
+        // TODO: check that bundled tx is prohibited from being used in delayed inbox
 
         InputResult::Input(Input::ModeSpecific(Self::DelayedInput(Box::new(
             Transaction {

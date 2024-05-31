@@ -701,7 +701,7 @@ mod tests {
 
     use crate::{apply::Validity, configuration::Limits, fees::gas_for_fees};
     use evm_execution::account_storage::{account_path, EthereumAccountStorage};
-    use primitive_types::{H160, U256};
+    use primitive_types::{H160, H256, U256};
     use tezos_ethereum::{
         block::{BlockConstants, BlockFees},
         transaction::TransactionType,
@@ -775,6 +775,8 @@ mod tests {
             U256::zero(),
             vec![],
             vec![],
+            None,
+            H256::zero(),
             None,
         );
         // sign tx

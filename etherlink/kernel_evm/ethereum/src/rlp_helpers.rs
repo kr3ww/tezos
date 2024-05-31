@@ -377,6 +377,8 @@ mod tests {
     use primitive_types::H160;
     use rlp::{Rlp, RlpStream};
 
+    use super::{append_option, decode_option};
+
     #[test]
     fn roundtrip_h160() {
         let partial_bytes: [u8; 16] = [1, 1, 1, 1, 2, 2, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0];
@@ -393,5 +395,16 @@ mod tests {
 
         assert!(result_h160.eq(&h160));
         assert!(result_bytes.eq(&full_bytes));
+    }
+
+    #[test]
+    fn some_empty_vec_is_the_same_as_none() {
+        let opt_vec: Option<Vec<u8>> = Some(vec![]);
+        let mut stream = RlpStream::new();
+        append_option(&mut stream, &opt_vec);
+        let encoded_bytes = stream.out();
+        let decoder = Rlp::new(&encoded_bytes);
+        let result_vec: Option<Vec<u8>> = decode_option(&decoder, "option").unwrap();
+        assert_eq!(result_vec, None);
     }
 }

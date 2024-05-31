@@ -441,6 +441,8 @@ mod tests {
             U256::from(i),
             Vec::new(),
             vec![],
+            None,
+            H256::zero(),
             Some(new_sig_unsafe(
                 (36 + i * 2).into(), // need to be consistent with chain_id
                 H256::from([i; 32]),

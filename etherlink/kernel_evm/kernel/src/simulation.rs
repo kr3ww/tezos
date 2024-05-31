@@ -29,7 +29,7 @@ use tezos_ethereum::rlp_helpers::{
     append_option_u64_le, check_list, decode_field, decode_option, decode_option_u64_le,
     next, VersionedEncoding,
 };
-use tezos_ethereum::transaction::TransactionObject;
+use tezos_ethereum::transaction::{TransactionObject, TransactionType};
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_host::runtime::Runtime;
@@ -61,6 +61,8 @@ const OUT_OF_TICKS_MSG: &str = "The transaction would exhaust all the ticks it
     multiple steps, if possible.";
 const GAS_LIMIT_TOO_LOW: &str = "Gas limit too low.";
 const GAS_LIMIT_TOO_HIGH: &str = "Gas limit (for execution) is too high.";
+const BUNDLE_NOT_SET: &str = "Bundle field is not set.";
+const BUNDLE_HASH_INVALID: &str = "Bundle hash is not valid.";
 
 // Redefined Result as we cannot implement Decodable and Encodable traits on Result
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -392,6 +394,17 @@ impl TxValidation {
                 0,
                 tx_data_size,
             );
+
+        if transaction.type_ == TransactionType::Bundled {
+            // We need to have bundle specified to properly assess DA costs
+            let Some(bundle) = transaction.bundle.as_ref() else {
+                return Self::to_error(BUNDLE_NOT_SET);
+            };
+            // Check integrity
+            if Keccak256::digest(bundle).as_slice() != transaction.bundle_hash.0 {
+                return Self::to_error(BUNDLE_HASH_INVALID);
+            }
+        }
 
         let Ok(gas_limit) = tx_execution_gas_limit(transaction, &block_fees, false) else {
             return Self::to_error(GAS_LIMIT_TOO_LOW);
@@ -985,6 +998,8 @@ mod tests {
                 U256::default(),
                 vec![],
                 Vec::default(),
+                None,
+                H256::zero(),
                 Some(signature),
             )
         };
@@ -1029,7 +1044,7 @@ mod tests {
         let fee_gas = gas_for_fees(
             block_fees.da_fee_per_byte(),
             block_fees.minimum_base_fee_per_gas(),
-            0,
+            tx_data.len(),
             tx_access_list.as_slice(),
         )
         .expect("Should have been able to compute gas for fee");
@@ -1045,6 +1060,8 @@ mod tests {
             U256::zero(),
             tx_data,
             tx_access_list,
+            None,
+            H256::zero(),
             None,
         );
         let signed = transaction
@@ -1094,6 +1111,8 @@ mod tests {
             U256::zero(),
             vec![],
             vec![],
+            None,
+            H256::zero(),
             None,
         );
         let signed = transaction

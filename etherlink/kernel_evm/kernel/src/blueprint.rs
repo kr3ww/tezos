@@ -52,7 +52,7 @@ mod tests {
 
     use super::*;
     use crate::inbox::TransactionContent::Ethereum;
-    use primitive_types::{H160, U256};
+    use primitive_types::{H160, H256, U256};
     use rlp::Rlp;
     use tezos_ethereum::{
         transaction::TRANSACTION_HASH_SIZE, tx_common::EthereumTransactionCommon,
@@ -74,6 +74,8 @@ mod tests {
             U256::from(500000000u64),
             vec![],
             vec![],
+            None,
+            H256::zero(),
             None,
         )
     }
