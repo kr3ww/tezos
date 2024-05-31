@@ -785,7 +785,7 @@ mod tests {
         gas_for_fees(
             block_constants.block_fees.da_fee_per_byte(),
             block_constants.block_fees.minimum_base_fee_per_gas(),
-            vec![].as_slice(),
+            0,
             vec![].as_slice(),
         )
         .expect("should have been able to calculate fees")

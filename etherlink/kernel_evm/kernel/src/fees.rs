@@ -102,7 +102,11 @@ impl FeeUpdates {
         block_fees: &BlockFees,
         execution_gas_used: U256,
     ) -> Self {
-        let da_fee = da_fee(block_fees.da_fee_per_byte(), &tx.data, &tx.access_list);
+        let da_fee = da_fee(
+            block_fees.da_fee_per_byte(),
+            tx.data_size(),
+            &tx.access_list,
+        );
 
         Self::of_gas_and_da_fee(block_fees, execution_gas_used, da_fee)
     }
@@ -196,7 +200,7 @@ impl FeeUpdates {
 pub fn simulation_add_gas_for_fees(
     mut outcome: ExecutionOutcome,
     block_fees: &BlockFees,
-    tx_data: &[u8],
+    tx_data_size: usize,
 ) -> Result<ExecutionOutcome, EthereumError> {
     // Simulation does not have an access list
     let gas_for_fees = gas_for_fees(
@@ -204,7 +208,7 @@ pub fn simulation_add_gas_for_fees(
         // We select minimum base fee per gas, to ensure that the user has sufficient gas
         // even if the base_fee_per_gas falls by the time they submit their tx.
         block_fees.minimum_base_fee_per_gas(),
-        tx_data,
+        tx_data_size,
         &[],
     )?;
 
@@ -232,7 +236,7 @@ pub fn tx_execution_gas_limit(
     let gas_for_fees = gas_for_fees(
         fees.da_fee_per_byte(),
         fees.base_fee_per_gas(),
-        &tx.data,
+        tx.data_size(),
         &tx.access_list,
     )?;
 
@@ -245,10 +249,10 @@ pub fn tx_execution_gas_limit(
 pub(crate) fn gas_for_fees(
     da_fee_per_byte: U256,
     gas_price: U256,
-    tx_data: &[u8],
+    tx_data_size: usize,
     tx_access_list: &[AccessListItem],
 ) -> Result<u64, EthereumError> {
-    let fees = da_fee(da_fee_per_byte, tx_data, tx_access_list);
+    let fees = da_fee(da_fee_per_byte, tx_data_size, tx_access_list);
 
     let gas_for_fees = cdiv(fees, gas_price);
     gas_as_u64(gas_for_fees)
@@ -257,7 +261,7 @@ pub(crate) fn gas_for_fees(
 /// Data availability fee for a transaction with given data size.
 pub(crate) fn da_fee(
     da_fee_per_byte: U256,
-    tx_data: &[u8],
+    tx_data_size: usize,
     access_list: &[AccessListItem],
 ) -> U256 {
     let access_data_size: usize = access_list
@@ -265,7 +269,7 @@ pub(crate) fn da_fee(
         .map(|ali| size_of::<H160>() + size_of::<H256>() * ali.storage_keys.len())
         .sum();
 
-    U256::from(tx_data.len())
+    U256::from(tx_data_size)
         .saturating_add(ASSUMED_TX_ENCODED_SIZE.into())
         .saturating_add(access_data_size.into())
         .saturating_mul(da_fee_per_byte)
@@ -476,7 +480,7 @@ mod tests {
         let data = &[1, 2, 3];
 
         // Act
-        let fee = da_fee(super::DA_FEE_PER_BYTE.into(), data, al);
+        let fee = da_fee(super::DA_FEE_PER_BYTE.into(), data.len(), al);
 
         // Assert
         let expected_bytes = data.len() + 2 * (20 /* address */ + 2 * 32/* keys */);
@@ -553,7 +557,8 @@ mod tests {
         let simulated_outcome = mock_execution_outcome(initial_gas_used);
 
         // Act
-        let res = simulation_add_gas_for_fees(simulated_outcome, &block_fees, tx_data);
+        let res =
+            simulation_add_gas_for_fees(simulated_outcome, &block_fees, tx_data.len());
 
         // Assert
         let expected = mock_execution_outcome(initial_gas_used + extra);

@@ -23,7 +23,7 @@ use crate::{
         append_h256, append_option, append_vec, decode_field, decode_field_h256,
         decode_list, decode_option, next,
     },
-    transaction::TransactionType,
+    transaction::{TransactionHash, TransactionType},
     tx_signature::{TxSigError, TxSignature},
 };
 
@@ -458,6 +458,16 @@ impl EthereumTransactionCommon {
 
         let hash: [u8; 32] = Keccak256::digest(to_sign.to_bytes()).into();
         Message::parse(&hash)
+    }
+
+    /// Get the transaction hash
+    pub fn hash(&self) -> TransactionHash {
+        Keccak256::digest(self.to_bytes()).into()
+    }
+
+    /// Get the total size of the calldata and bundle (if specified)
+    pub fn data_size(&self) -> usize {
+        self.data.len()
     }
 
     /// Extracts the signature from an EthereumTransactionCommon

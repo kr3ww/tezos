@@ -291,9 +291,12 @@ impl Evaluation {
             false,
         ) {
             Ok(Some(outcome)) => {
-                let outcome =
-                    simulation_add_gas_for_fees(outcome, &block_fees, &self.data)
-                        .map_err(Error::Simulation)?;
+                let outcome = simulation_add_gas_for_fees(
+                    outcome,
+                    &block_fees,
+                    tx_data_size as usize,
+                )
+                .map_err(Error::Simulation)?;
 
                 let result: SimulationResult<CallResult, String> =
                     Result::Ok(Some(outcome)).into();
@@ -427,7 +430,7 @@ impl TxValidation {
                     to: transaction.to,
                     gas_used: transaction.gas_limit_with_fees().into(),
                     gas_price: transaction.max_fee_per_gas,
-                    hash: Keccak256::digest(transaction.to_bytes()).into(),
+                    hash: transaction.hash(),
                     input: transaction.data.clone(),
                     nonce: transaction.nonce,
                     index: 0,
@@ -1026,7 +1029,7 @@ mod tests {
         let fee_gas = gas_for_fees(
             block_fees.da_fee_per_byte(),
             block_fees.minimum_base_fee_per_gas(),
-            tx_data.as_slice(),
+            0,
             tx_access_list.as_slice(),
         )
         .expect("Should have been able to compute gas for fee");
