@@ -460,7 +460,7 @@ mod tests {
 
         let gas_price = U256::from(DUMMY_BASE_FEE_PER_GAS);
         let gas_for_fees =
-            crate::fees::gas_for_fees(DUMMY_DA_FEE.into(), gas_price, &data, &[])
+            crate::fees::gas_for_fees(DUMMY_DA_FEE.into(), gas_price, data.len(), &[])
                 .unwrap();
 
         let unsigned_tx = EthereumTransactionCommon::new(
