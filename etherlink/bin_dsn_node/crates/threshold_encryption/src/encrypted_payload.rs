@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn test_payload_encrypt() {
         let secret_key = Scalar::from(42u64);
-        let mpk = G1Affine::generator().mul(&secret_key).into();
+        let mpk = crate::helpers::generator_g1().mul(&secret_key).into();
 
         let transactions = vec![vec![1u8; 100], vec![2u8; 200], vec![3u8; 300]];
         let payload = EncryptedPayload::encrypt(&transactions, &mpk).unwrap();
