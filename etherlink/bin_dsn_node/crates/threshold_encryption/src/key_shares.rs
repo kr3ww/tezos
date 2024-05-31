@@ -56,7 +56,7 @@ impl SecretKeyShare {
     }
 
     pub fn public_key_share(&self) -> PublicKeyShare {
-        PublicKeyShare::new(self.authority, G1Affine::generator().mul(self.share).into())
+        PublicKeyShare::new(self.authority, crate::helpers::generator_g1().mul(self.share).into())
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -107,7 +107,7 @@ pub mod sss {
         let poly_coeff: Vec<Scalar> = (0..threshold).map(|_| Scalar::random(&mut rng)).collect();
 
         let secret_key = poly_coeff[0];
-        let master_public_key = G1Affine::generator().mul(secret_key).into();
+        let master_public_key = crate::helpers::generator_g1().mul(secret_key).into();
 
         let evaluate = |authority: usize| {
             let mut y = Scalar::ZERO;

@@ -4,6 +4,8 @@
 
 //! Threshold encryption primitives.
 
+extern crate core;
+
 pub mod ciphertext;
 pub mod decryption_share;
 pub mod encrypted_payload;

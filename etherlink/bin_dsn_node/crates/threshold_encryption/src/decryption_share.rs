@@ -202,7 +202,7 @@ mod tests {
         let public_key_share = secret_key_share.public_key_share();
 
         let secret_key = Scalar::from(42u64);
-        let mpk: G1Affine = G1Affine::generator().mul(&secret_key).into();
+        let mpk: G1Affine = crate::helpers::generator_g1().mul(&secret_key).into();
 
         let data = [1u8; 32];
         let ciphertext = encrypt_data(&data, &mpk, &mut OsRng);

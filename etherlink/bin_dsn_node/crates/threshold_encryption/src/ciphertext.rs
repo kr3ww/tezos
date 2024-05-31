@@ -141,7 +141,7 @@ impl Ciphertext {
         };
 
         let h = hash_to_g2(&[&self.u_nonce, &self.encrypted_key, &self.payload_hash]);
-        let g_inv = -G1Affine::generator(); // TODO: lazy once?
+        let g_inv = -crate::helpers::generator_g1(); // TODO: lazy once?
 
         let res = Bls12::multi_miller_loop(&[(&g_inv, &w.into()), (&u, &h.into())])
             .final_exponentiation();
@@ -211,7 +211,7 @@ pub(crate) mod tests {
     #[test]
     fn test_decrypt_key() {
         let key = [1u8; 32];
-        let y = G1Affine::generator().mul(Scalar::from(42u64)).into();
+        let y = crate::helpers::generator_g1().mul(Scalar::from(42u64)).into();
         let ct = Ciphertext {
             encrypted_key: elgamal_apply(&key, &y),
             key_hash: keccak_256(&key),
@@ -224,7 +224,7 @@ pub(crate) mod tests {
     #[test]
     fn test_verify_decode() {
         let secret_key = Scalar::from(42u64);
-        let mpk = G1Affine::generator().mul(&secret_key).into();
+        let mpk = crate::helpers::generator_g1().mul(&secret_key).into();
         let ct = Ciphertext::encrypt(&[0u8; 32], [1u8; 32], &mpk).unwrap();
         let _ = ct.verify_decode().unwrap();
     }
