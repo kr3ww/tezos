@@ -140,7 +140,7 @@ impl Transaction {
             TransactionContent::Deposit(_) => 0,
             TransactionContent::Ethereum(e) | TransactionContent::EthereumDelayed(e) => {
                 // FIXME: probably need to take into account the access list
-                e.data.len() as u64
+                e.data_size() as u64
             }
         }
     }

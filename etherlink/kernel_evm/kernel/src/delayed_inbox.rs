@@ -343,6 +343,7 @@ mod tests {
     use super::Hash;
     use crate::current_timestamp;
     use crate::inbox::Transaction;
+    use primitive_types::H256;
     use primitive_types::{H160, U256};
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
@@ -370,6 +371,8 @@ mod tests {
             U256::from(500000000u64),
             vec![],
             vec![],
+            None,
+            H256::zero(),
             None,
         )
     }

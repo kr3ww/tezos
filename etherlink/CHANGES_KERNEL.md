@@ -29,6 +29,7 @@
 - The block's miner and coinbase address are set to sequencer pool
   address if it exists. (!13414)
 - Update Sequencer Pool address on Ghostnet. (!13614)
+- Add bundled transaction type. (!13248)
 
 ### Bug fixes
 

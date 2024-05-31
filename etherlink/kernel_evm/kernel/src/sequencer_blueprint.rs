@@ -145,7 +145,7 @@ mod tests {
     use crate::blueprint::Blueprint;
     use crate::inbox::Transaction;
     use crate::inbox::TransactionContent::Ethereum;
-    use primitive_types::{H160, U256};
+    use primitive_types::{H160, H256, U256};
     use rlp::Encodable;
     use tezos_crypto_rs::hash::Signature;
     use tezos_ethereum::rlp_helpers::FromRlpBytes;
@@ -178,6 +178,8 @@ mod tests {
             U256::from(500000000u64),
             vec![],
             vec![],
+            None,
+            H256::zero(),
             None,
         )
     }

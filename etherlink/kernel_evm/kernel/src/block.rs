@@ -653,6 +653,8 @@ mod tests {
             data,
             vec![],
             None,
+            H256::zero(),
+            None,
         )
     }
 
@@ -719,6 +721,8 @@ mod tests {
             value,
             data,
             vec![],
+            None,
+            H256::zero(),
             None,
         );
 
@@ -1584,6 +1588,8 @@ mod tests {
             U256::zero(),
             data,
             vec![],
+            None,
+            H256::zero(),
             None,
         );
         unsigned_tx

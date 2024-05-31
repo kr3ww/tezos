@@ -232,6 +232,8 @@ fn fetch_delayed_txs<Host: Runtime>(
         .transactions
         .into_iter()
         .map(|tx_common| {
+            // Blueprint should not contain "full" bundled transactions (that's not in the block producer's interest)
+            // So the tx_hash will match the [EthereumTransactionCommon::hash] output in this case.
             let tx_hash = Keccak256::digest(&tx_common).into();
             let tx_common = EthereumTransactionCommon::from_bytes(&tx_common)?;
 

@@ -360,6 +360,7 @@ mod tests {
     use evm_execution::utilities::keccak256_hash;
     use evm_execution::NATIVE_TOKEN_TICKETER_PATH;
     use pretty_assertions::assert_eq;
+    use primitive_types::{H160, H256, U256};
     use primitive_types::{H160, U256};
     use tezos_data_encoding::nom::NomReader;
     use tezos_ethereum::block::BlockFees;
@@ -474,6 +475,8 @@ mod tests {
             U256::zero(),
             data,
             vec![],
+            None,
+            H256::zero(),
             None,
         );
         unsigned_tx

@@ -546,6 +546,8 @@ mod tests {
             data,
             vec![],
             None,
+            H256::zero(),
+            None,
         )
     }
 

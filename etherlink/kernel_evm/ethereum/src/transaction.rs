@@ -4,6 +4,7 @@
 
 use crate::{
     rlp_helpers::*,
+    tx_common::BUNDLED_TX_TYPE,
     tx_signature::{rlp_append_opt, rlp_decode_opt, TxSignature},
 };
 use ethbloom::{Bloom, Input};
@@ -19,6 +20,8 @@ pub enum TransactionType {
     Legacy,
     Eip2930,
     Eip1559,
+    /// Bundled transaction is an envelope for a set of threshold encrypted transactions
+    Bundled,
 }
 
 #[derive(PartialEq, Debug, Clone, Copy)]
@@ -65,6 +68,8 @@ impl TryFrom<&u8> for TransactionType {
             Ok(Self::Eip2930)
         } else if *v == 2 {
             Ok(Self::Eip1559)
+        } else if *v == BUNDLED_TX_TYPE {
+            Ok(Self::Bundled)
         } else {
             Err(TransactionDecodingError::InvalidEncoding)
         }
@@ -77,6 +82,7 @@ impl From<TransactionType> for u8 {
             TransactionType::Legacy => 0u8,
             TransactionType::Eip2930 => 1u8,
             TransactionType::Eip1559 => 2u8,
+            TransactionType::Bundled => BUNDLED_TX_TYPE,
         }
     }
 }
