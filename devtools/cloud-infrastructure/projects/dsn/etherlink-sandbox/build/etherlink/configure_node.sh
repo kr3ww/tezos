@@ -9,7 +9,7 @@
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ENV_DIR=${ENV_DIR:-"$(realpath $SCRIPT_DIR/../../envs)"}
-OCTEZ_DIR="$(realpath $SCRIPT_DIR/../../tezos)"
+OCTEZ_DIR="$(realpath $SCRIPT_DIR/../../../../../../../)"
 TMP_DIR="$(realpath $SCRIPT_DIR/../../tmp)"
 
 BIN_DIR=${BIN_DIR:-$(realpath "$SCRIPT_DIR/../../bin")}
@@ -22,7 +22,8 @@ NETWORK=${NETWORK:-ghostnet}
 NETWORK=$(echo "$NETWORK" | tr '[:upper:]' '[:lower:]')
 
 SNAPSHOT_ENDPOINT="https://snapshots.eu.tzinit.org/${NETWORK}/rolling"
-NETWORK_ENDPOINT="https://rpc.${NETWORK}.teztnets.com"
+NETWORK_ENDPOINT="https://${NETWORK}.ecadinfra.com"
+
 
 export TEZOS_CLIENT_DIR=${TEZOS_NODE_DIR:-$(realpath "$SCRIPT_DIR/../../.tezos-client")}
 export TEZOS_NODE_DIR=${TEZOS_NODE_DIR:-$(realpath "$SCRIPT_DIR/../../.tezos-node")}

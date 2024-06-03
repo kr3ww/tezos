@@ -7,7 +7,7 @@
 
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-OCTEZ_DIR="$(realpath $SCRIPT_DIR/../../tezos)"
+OCTEZ_DIR="$(realpath $SCRIPT_DIR/../../../../../../../)"
 export TEZOS_CLIENT_DIR=$(realpath ${TEZOS_CLIENT_DIR:-"$SCRIPT_DIR/../../.tezos-client"})
 
 export OCTEZ_CLIENT="$OCTEZ_DIR/octez-client"

@@ -4,52 +4,77 @@
 
 version: "3.8"
 services:
-  etherlink-operator:
-    image: etherlink:${TAG}
-    container_name: 'etherlink-operator'
-    command: run_node
-    restart: "no"
-    env_file:
-      - .env
-      # TAG e.g. v18 or master
-      # NETWORK e.g. nairobinet
-      # ROLLUP_ADDRESS e.g. sr1...
-      # OPERATOR_KEY e.g. unencrypted:edsk...
+  tezos-node:
+    image: etherlink:${TAG:-master}
+    container_name: 'tezos-node'
+    entrypoint: octez-node
+    command: run --rpc-addr=0.0.0.0:8732 --allow-all-rpc=0.0.0.0:8732
+    restart: "always"
+    dns: "8.8.8.8"
+    ports:
+      - 8732:8732
     volumes:
-      - .tezos-client:/root/.tezos-client/
-      - .tezos-smart-rollup-node:/root/.tezos-smart-rollup-node
+      - .tezos-client:/root/.tezos-client
+      - .tezos-node:/root/.tezos-node
+    networks:
+      - internal
+
+  rollup-node:
+    image: etherlink:${TAG:-master}
+    container_name: 'rollup-node'
+    entrypoint: octez-smart-rollup-node
+    command: --endpoint http://tezos-node:8732 run --log-kernel-debug --rpc-addr 0.0.0.0 --rpc-port 8932 --acl-override allow-all
+    restart: "always"
     ports:
       - 8932:8932
-    networks:
-      - internal
-
-  etherlink-observer:
-    image: etherlink:${TAG}
-    container_name: 'etherlink-observer'
-    entrypoint: /usr/bin/octez-evm-node
-    command: run observer with endpoint http://etherlink-sequencer:8547 and rollup node endpoint http://etherlink-operator:8932 --rpc-addr "0.0.0.0" --rpc-port 8545 --initial-kernel /root/kernel.wasm --preimages-dir /root/wasm_2_0_0
-    restart: always
+    # env_file:
+    #  - .env
+    # TAG e.g. v18 or master
+    # NETWORK e.g. nairobinet
+    # ROLLUP_ADDRESS e.g. sr1...
+    # OPERATOR_KEY e.g. unencrypted:edsk...
     volumes:
       - .tezos-client:/root/.tezos-client/
       - .tezos-smart-rollup-node:/root/.tezos-smart-rollup-node
-      - .tezos-evm-observer-node:/root/.octez-evm-node
-    ports:
-      - 8545:8545
     networks:
       - internal
 
+  #etherlink-observer:
+  #  image: etherlink:${TAG}
+  #  container_name: 'etherlink-observer'
+  #  entrypoint: /usr/bin/octez-evm-node
+  #  command: run observer with endpoint http://etherlink-sequencer:8547 and rollup node endpoint http://etherlink-operator:8932 --rpc-addr "0.0.0.0" --rpc-port 8545 --initial-kernel /root/kernel.wasm --preimages-dir /root/wasm_2_0_0
+  #  restart: always
+  #  volumes:
+  #    - .tezos-client:/root/.tezos-client/
+  #    - .tezos-smart-rollup-node:/root/.tezos-smart-rollup-node
+  #    - .tezos-evm-observer-node:/root/.octez-evm-node
+  #  ports:
+  #    - 8545:8545
+  #  networks:
+  #    - internal
+
   etherlink-sequencer:
-    image: etherlink:${TAG}
+    image: etherlink:${TAG:-master}
     container_name: 'etherlink-sequencer'
     volumes:
       - .tezos-client:/root/.tezos-client/
       - .tezos-smart-rollup-node:/root/.tezos-smart-rollup-node
       - .tezos-evm-sequencer-node:/root/.octez-evm-node
+      - .bin:/root/kernel
     entrypoint: /usr/bin/octez-evm-node
-    command: run sequencer with endpoint http://etherlink-operator:8932 signing with sequencer2 --rpc-addr "0.0.0.0" --rpc-port 8547 --initial-kernel /root/kernel.wasm --preimages-dir /root/wasm_2_0_0
+    command: run threshold encryption sequencer --rpc-addr "0.0.0.0" --rpc-port 8547 --initial-kernel /root/kernel.wasm --preimages-dir /root/wasm_2_0_0 --rollup-node-endpoint http://rollup-node:8932 --sequencer-sidecar-endpoint http://etherlink-sequencer-sidecar:5303
     restart: always
     ports:
       - 8547:8547
+    networks:
+      - internal
+
+  etherlink-sequencer-sidecar:
+    image: dsn-node:${TAG:-master}
+    container_name: 'etherlink-sequencer-sidecar'
+    entrypoint: cargo
+    command: run --release --bin dsn-node -- sequencer --rpc-address 0.0.0.0:5303
     networks:
       - internal
 
@@ -70,9 +95,9 @@ services:
     container_name: 'blockscout-db'
     command: postgres -c 'max_connections=200'
     environment:
-        POSTGRES_PASSWORD: ''
-        POSTGRES_USER: 'postgres'
-        POSTGRES_HOST_AUTH_METHOD: 'trust'
+      POSTGRES_PASSWORD: ''
+      POSTGRES_USER: 'postgres'
+      POSTGRES_HOST_AUTH_METHOD: 'trust'
     ports:
       - 7432:5432
     volumes:
@@ -94,10 +119,10 @@ services:
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     env_file:
-      -  ./envs/common-blockscout.env
+      - ./envs/common-blockscout.env
     environment:
       SUBNETWORK: Etherlink
-      CHAIN_ID: 128123
+      CHAIN_ID: 7331
       INDEXER_DISABLE_PENDING_TRANSACTIONS_FETCHER: true
       INDEXER_DISABLE_INTERNAL_TRANSACTIONS_FETCHER: true
       MICROSERVICE_SC_VERIFIER_ENABLED: false
@@ -114,3 +139,9 @@ services:
 
 networks:
   internal:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: "192.168.0.0/24"
+          gateway: "192.168.0.1"

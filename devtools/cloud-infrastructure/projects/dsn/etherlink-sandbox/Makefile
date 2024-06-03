@@ -13,6 +13,8 @@ CARGO_BIN_PATH:=$$HOME/.cargo/bin
 PACKAGE=evm_kernel
 CI_COMMIT_SHA=dev
 INSTALLER_CONF_PATH=$$PWD/config/dev.yaml
+TEZOS_DIR=$$PWD/../../../../..
+OCTEZ_DSN_NODE_DIR=$(TEZOS_DIR)/etherlink/bin_dsn_node/
 
 .PHONY: install
 install:
@@ -25,8 +27,13 @@ install:
 accounts:
 	NETWORK=$(NETWORK) $$PWD/build/etherlink/accounts_manager.sh generate_keys
 
+.PHONY: octez-suite
+octez-suite:
+	$(MAKE) -C "${TEZOS_DIR}" -f Makefile
+	$(MAKE) -C "${TEZOS_DIR}" -f Makefile octez-dsn-node
+
 .PHONY: build-kernel
-build-kernel: 
+build-kernel:
 	$(MAKE) evm_kernel.wasm
 	mkdir $(BIN_DIR) || true
 	mv evm_kernel.wasm $(BIN_DIR)/$(PACKAGE).wasm
@@ -37,10 +44,10 @@ installer-setup-file:
 	$$PWD/build/etherlink/generate_setup_file.sh $(INSTALLER_CONF_PATH)
 
 evm_kernel.wasm:
-	$(MAKE) -C tezos -f etherlink.mk build
-	cp tezos/evm_kernel.wasm $@
+	$(MAKE) -C "${TEZOS_DIR}" -f etherlink.mk build
+	cp "${TEZOS_DIR}/evm_kernel.wasm" $@
 
-.PHONY: build-installer	
+.PHONY: build-installer
 build-installer:
 	$(MAKE) installer-setup-file
 	smart-rollup-installer get-reveal-installer \
@@ -57,9 +64,23 @@ build-operator:
 
 .PHONY: image-etherlink
 image-etherlink:
+	mkdir -p build/etherlink/bin_dsn_node
+	cp -R ${TEZOS_DIR}/etherlink/bin_dsn_node build/etherlink
+	rm -rf build/etherlink/target
 	mkdir $(BIN_DIR) || true
 	$(MAKE) build-kernel PACKAGE=$(PACKAGE) CI_COMMIT_SHA=$(CI_COMMIT_SHA)
 	$(MAKE) build-installer PACKAGE=$(PACKAGE)
+	docker build --tag dsn-node:$(OCTEZ_TAG) --file ./build/etherlink/Dockerfile \
+		--build-arg OCTEZ_TAG=$(OCTEZ_TAG) \
+		--build-arg OCTEZ_PROTO=$(OCTEZ_PROTO) \
+		--build-arg PACKAGE=$(PACKAGE) \
+		--build-arg TEZOS_REPO=$(TEZOS_REPO) \
+		--build-arg TEZOS_REPO_BRANCH=$(TEZOS_REPO_BRANCH) \
+		--build-arg CI_COMMIT_SHA=$(CI_COMMIT_SHA) \
+		--build-arg BIN_DIR=$(BIN_DIR) \
+		--build-arg OCTEZ_DSN_NODE_DIR=./build/etherlink/bin_dsn_node \
+		--target dsn_node \
+		.
 	docker build --tag etherlink:$(OCTEZ_TAG) --file ./build/etherlink/Dockerfile \
 		--build-arg OCTEZ_TAG=$(OCTEZ_TAG) \
 		--build-arg OCTEZ_PROTO=$(OCTEZ_PROTO) \
@@ -68,7 +89,9 @@ image-etherlink:
 		--build-arg TEZOS_REPO_BRANCH=$(TEZOS_REPO_BRANCH) \
 		--build-arg CI_COMMIT_SHA=$(CI_COMMIT_SHA) \
 		--build-arg BIN_DIR=$(BIN_DIR) \
+		--build-arg OCTEZ_DSN_NODE_DIR=./build/etherlink/bin_dsn_node \
 		.
+	rm -rf build/etherlink/bin_dsn_node
 
 .PHONY: run-operator
 run-operator:
