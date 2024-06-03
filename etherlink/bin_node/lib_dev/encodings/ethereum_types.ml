@@ -193,6 +193,8 @@ let hash_encoding = Data_encoding.(conv hash_to_string hash_of_string string)
 
 let pp_hash fmt (Hash (Hex h)) = Format.pp_print_string fmt h
 
+let pp_address fmt (Address (Hex h)) = Format.pp_print_string fmt h
+
 let pp_block_hash fmt (Block_hash (Hex h)) = Format.pp_print_string fmt h
 
 let decode_hex bytes = Hex Hex.(of_bytes bytes |> show)
@@ -205,11 +207,20 @@ let decode_address bytes = Address (decode_hex bytes)
 
 let encode_address (Address address) = encode_hex address
 
+let z_of_big_endian_bytes bytes =
+  (* Convert the byte array to a string *)
+  let byte_string = Bytes.to_string bytes in
+  (* Reverse the string to little-endian because Z.of_bits assumes little-endian *)
+  let reversed_string =
+    String.init (String.length byte_string) (fun i ->
+        byte_string.[String.length byte_string - 1 - i])
+  in
+  (* Convert the little-endian string to Z.t *)
+  Z.of_bits reversed_string
+
 let decode_number bytes = Bytes.to_string bytes |> Z.of_bits |> quantity_of_z
 
-let decode_number_be bytes =
-  Bytes.fold_left (fun acc c -> (acc lsl 8) + Char.code c) 0 bytes
-  |> Z.of_int |> quantity_of_z
+let decode_number_be bytes = quantity_of_z (z_of_big_endian_bytes bytes)
 
 let decode_hash bytes = Hash (decode_hex bytes)
 
