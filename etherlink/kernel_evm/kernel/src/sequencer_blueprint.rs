@@ -16,7 +16,7 @@ use crate::delayed_inbox::Hash;
 
 /// Versioned blueprint type submitted by the EVM node to inbox.
 ///
-/// Versioning is implemented in a EIP-2718 fashion by exploiting the RLP list encoding specifics:
+/// Versioning is implemented in a [EIP-2718](https://eips.ethereum.org/EIPS/eip-2718) fashion by exploiting the RLP list encoding specifics:
 ///
 /// * If the total payload of a list is more than 55 bytes long, the RLP encoding consists of a single byte with value 0xf7
 /// plus the length in bytes of the length of the payload in binary form, followed by the length of the payload, followed by
