@@ -436,6 +436,8 @@ fn apply_deposit<Host: Runtime>(
 
     let is_success = do_deposit(()).is_some();
 
+    log!(host, Benchmarking, "Transaction status: OK_{}.", is_success);
+
     let reason = if is_success {
         ExitReason::Succeed(ExitSucceed::Returned)
     } else {
