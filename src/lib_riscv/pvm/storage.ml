@@ -29,7 +29,7 @@ module Id = struct
   let equal id1 id2 = Api.octez_riscv_storage_id_equal id1 id2
 end
 
-let load ~cache_size:_ ~readonly:_ path =
+let load ?cache_mem_size:_ ~cache_size:_ ~readonly:_ path =
   Lwt.return (Api.octez_riscv_storage_load path)
 
 let close repo =

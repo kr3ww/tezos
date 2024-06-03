@@ -73,7 +73,12 @@ val equality_witness : (repo, tree) Context_sigs.equality_witness
 (** [load cache_size path] initializes from disk a context from [path].
     [cache_size] allows to change the LRU cache size of Irmin
     (100_000 by default at irmin-pack/config.ml *)
-val load : cache_size:int -> 'a mode -> string -> 'a index tzresult Lwt.t
+val load :
+  ?cache_mem_size:int ->
+  cache_size:int ->
+  'a mode ->
+  string ->
+  'a index tzresult Lwt.t
 
 (** [index context] is the repository of the context [context]. *)
 val index : 'a t -> 'a index

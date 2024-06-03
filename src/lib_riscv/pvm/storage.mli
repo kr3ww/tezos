@@ -25,7 +25,12 @@ module Id : sig
   val equal : t -> t -> bool
 end
 
-val load : cache_size:int -> readonly:bool -> string -> Repo.t Lwt.t
+val load :
+  ?cache_mem_size:int ->
+  cache_size:int ->
+  readonly:bool ->
+  string ->
+  Repo.t Lwt.t
 
 val close : Repo.t -> unit Lwt.t
 
