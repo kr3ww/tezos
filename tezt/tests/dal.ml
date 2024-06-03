@@ -6951,7 +6951,7 @@ let register ~protocols =
     test_peers_reconnection
     protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["producer"; "profile"]
+    ~tags:["producer"; "profile"; Tag.memory_3k]
     "producer profile"
     test_producer_profile
     protocols ;
