@@ -1,0 +1,14 @@
+[
+  {
+    "type": "function",
+    "name": "deploy",
+    "constant": false,
+    "payable": true,
+    "inputs": [
+      { "type": "bytes", "name": "code_storage" }
+    ]
+    "outputs": [
+      { "type": "bytes", "name": "deployed_address" }
+    ]
+  }
+]

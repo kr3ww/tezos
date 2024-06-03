@@ -173,5 +173,3 @@ val default_bootstrap_account_balance : Wei.t
 val compile_contracts : string -> string Lwt.t
 
 val create_buffer : string -> string -> bytes
-
-val bytes_to_hex_string : bytes -> string

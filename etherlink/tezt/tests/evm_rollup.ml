@@ -1107,18 +1107,21 @@ let test_l2_deploy_native_adder =
       UNPAIR;
       ABS;
       ADD;
-      NIL operation ;
+      NIL operation;
       PAIR
   }
   |} in
-  let initial_storage = "0" in
+  let initial_storage = "7" in
   let code_storage = Helpers.create_buffer adder_code initial_storage in
+  (* log code storage for debug *)
   let deployer_address = "0xff00000000000000000000000000000000000003" in
+  let storage_retriever_address = "0xff00000000000000000000000000000000000004" in
   let deployer_eth_call = [ ("from", Ezjsonm.encode_string sender.address);
                             ("to", Ezjsonm.encode_string deployer_address);
-                            ("data", Ezjsonm.encode_string @@ Helpers.bytes_to_hex_string code_storage)] in
+                            ("data", Ezjsonm.encode_string @@ Base64.encode_exn ~pad:true @@ Bytes.to_string code_storage)] in
+  let _ = Log.info "OK OK OK" in
   
-  (* call the precompiled deployer contract and get the address of the new michelson contract *)
+  (* simulate call to the precompiled deployer contract and get the address of the new michelson contract *)
   let* deployer_result =
     Evm_node.(
       call_evm_rpc
@@ -1130,34 +1133,47 @@ let test_l2_deploy_native_adder =
   in
   let adder_address = JSON.(deployer_result |-> "result" |> as_string) in
 
-  (* call the deployed michelson contract *)
-  let adder_str_input = "5" in
-  let adder_input = Bytes.of_string adder_str_input in
-  let adder_eth_call = [  ("from", Ezjsonm.encode_string sender.address);
-                          ("to", Ezjsonm.encode_string adder_address);
-                          ("data", Ezjsonm.encode_string @@ Helpers.bytes_to_hex_string adder_input)] in
+  (* effectivelly execute the previous simulation *)
+  let call_deployer (sender : Eth_account.t) code_storage =
+    Eth_cli.contract_send
+      ~source_private_key:sender.private_key
+      ~endpoint:(Evm_node.endpoint evm_node)
+      ~abi_label:"deployer.abi"
+      ~address:deployer_address
+      ~method_call:(Printf.sprintf "%s" (Bytes.to_string code_storage))
+  in
   let* _ =
+    wait_for_application ~evm_node ~sc_rollup_node ~client (call_deployer sender code_storage)
+  in
+  (* call the deployed michelson contract *)
+  let call_adder (sender : Eth_account.t) n =
+    Eth_cli.contract_send
+      ~source_private_key:sender.private_key
+      ~endpoint:(Evm_node.endpoint evm_node)
+      ~abi_label:"michelson.abi"
+      ~address:adder_address
+      ~method_call:(Printf.sprintf "%s" (Bytes.to_string n))
+  in
+  let* _ =
+    wait_for_application ~evm_node ~sc_rollup_node ~client (call_adder sender (Bytes.of_string "5"))
+  in
+  let storage_retriever_eth_call = [
+    ("from", Ezjsonm.encode_string sender.address);
+    ("to", Ezjsonm.encode_string storage_retriever_address);
+    ("data", Ezjsonm.encode_string adder_address)] in
+  let* adder_result =
     Evm_node.(
       call_evm_rpc
         evm_node
         {
           method_ = "eth_call";
-          parameters = `A [`O adder_eth_call; `String "latest"];
+          parameters = `A [`O storage_retriever_eth_call; `String "latest"];
         })
   in
-  (* check the storage was correctly updated *)
-  (* TODO: for the moment, we print the storage, it should be changed to an assertion*)
-  let* storage_added = get_value_in_storage sc_rollup_node adder_address 0 in
-  let _ =
-    match storage_added with
-  | None -> 
-    Log.info "michelson storage: not available" ; 
-    Lwt.return_unit 
-  | Some storage ->
-    let* decoded_storage = Client.convert_data ~data:("0x" ^ storage) ~src_format:`Binary ~dst_format:`Michelson client in
-    Log.info "storage after addition: %s" decoded_storage ;
-    Lwt.return_unit 
-  in
+  (* print the current storage *)
+  let storage = JSON.(adder_result |-> "result" |> as_string) in
+  let* decoded_storage = Client.convert_data ~data:("0x" ^ storage) ~src_format:`Binary ~dst_format:`Michelson client in
+  Log.info "storage after increment: %s" decoded_storage ;
   unit
   
 let test_l2_deploy_erc20 =
