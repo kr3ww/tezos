@@ -19,13 +19,13 @@
 open Lwt.Infix
 open Sexplib.Conv
 
-let debug = ref false
+let debug = ref true
 let debug_print = ref Printf.eprintf
 
 let () =
   try
     ignore (Sys.getenv "CONDUIT_DEBUG");
-    debug := true
+    debug := true ;
   with Not_found -> ()
 
 type tls_lib = OpenSSL | Native | No_tls [@@deriving sexp]
@@ -189,11 +189,13 @@ module Sockaddr_io = struct
     let close_in () =
       match !fd_state with
       | `Open ->
+          Format.printf "error debug [pid: %d] CONDUIT close_in() Unix.SHUTDOWN_RECEIVE Open->In_closed -> fd=%d\n" (Unix.getpid()) (Obj.magic (Lwt_unix.unix_file_descr fd));
           fd_state := `In_closed;
           shutdown_no_exn fd Unix.SHUTDOWN_RECEIVE;
           Lwt.return_unit
       | `Out_closed ->
           fd_state := `Closed;
+          Format.printf "error debug [pid: %d] CONDUIT close_out() Unix.SHUTDOWN_SEND Out_closed->Closed calling Lwt_unix.close() -> fd=%d\n" (Unix.getpid()) (Obj.magic (Lwt_unix.unix_file_descr fd));
           Lwt_unix.close fd
       | `In_closed (* repeating on a closed channel is a noop in Lwt_io *)
       | `Closed ->
@@ -202,11 +204,13 @@ module Sockaddr_io = struct
     let close_out () =
       match !fd_state with
       | `Open ->
+          Format.printf "error debug [pid: %d] CONDUIT close_out() Unix.SHUTDOWN_SEND Open->Out_closed -> fd=%d\n" (Unix.getpid()) (Obj.magic (Lwt_unix.unix_file_descr fd));
           fd_state := `Out_closed;
           shutdown_no_exn fd Unix.SHUTDOWN_SEND;
           Lwt.return_unit
       | `In_closed ->
           fd_state := `Closed;
+          Format.printf "error debug [pid: %d] CONDUIT close_out() Unix.SHUTDOWN_SEND In_closed->Closed calling Lwt_unix.close() -> fd=%d\n" (Unix.getpid()) (Obj.magic (Lwt_unix.unix_file_descr fd));
           Lwt_unix.close fd
       | `Out_closed (* repeating on a closed channel is a noop in Lwt_io *)
       | `Closed ->
@@ -240,6 +244,7 @@ module Sockaddr_server = struct
 
   let process_accept ?timeout callback (client, peeraddr) =
     set_sockopts_no_exn client;
+    Format.printf "error debug [pid: %d] CONDUIT process_accept() -> fd=%d\n" (Unix.getpid()) (Obj.magic (Lwt_unix.unix_file_descr client));
     let ic, oc = Sockaddr_io.make client in
     let c = callback (flow_of_fd client peeraddr) ic oc in
     let events =
@@ -249,7 +254,9 @@ module Sockaddr_server = struct
     in
     Lwt.finalize
       (fun () -> Lwt.pick events)
-      (fun () -> Conduit_lwt_server.close (ic, oc))
+      (fun () -> 
+        Format.printf "error debug [pid: %d] CONDUIT process_accept() finalize() -> Conduit_lwt_server.close() -> fd=%d\n" (Unix.getpid()) (Obj.magic (Lwt_unix.unix_file_descr client));
+        Conduit_lwt_server.close (ic, oc))
 
   let init ~on ?stop ?backlog ?timeout callback =
     (match on with
@@ -320,10 +327,12 @@ let connect ~ctx (mode : client) =
   | `TCP (`IP ip, `Port port) ->
       let sa = Unix.ADDR_INET (Ipaddr_unix.to_inet_addr ip, port) in
       Sockaddr_client.connect ?src:ctx.src sa >>= fun (fd, ic, oc) ->
+      Format.printf "error debug [pid: %d] CONDUIT connect() -> TCP fd=%d\n" (Unix.getpid()) (Obj.magic (Lwt_unix.unix_file_descr fd));
       let flow = TCP { fd; ip; port } in
       Lwt.return (flow, ic, oc)
   | `Unix_domain_socket (`File path) ->
       Sockaddr_client.connect (Unix.ADDR_UNIX path) >>= fun (fd, ic, oc) ->
+      Format.printf "error debug [pid: %d] CONDUIT connect() -> UNIX_DOMAIN_SOCKET fd=%d\n" (Unix.getpid()) (Obj.magic (Lwt_unix.unix_file_descr fd));
       let flow = Domain_socket { fd; path } in
       Lwt.return (flow, ic, oc)
   | `TLS c -> connect_with_default_tls ~ctx c
