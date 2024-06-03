@@ -145,7 +145,7 @@ fn main() {
         "message",
         &format!("hex: [ \"00{}\" ]", hex::encode(pk_bytes)),
         "from",
-        "operator",
+        &format!("operator{}", index_),
     ];
 
     // Construct the command string for printing
@@ -246,7 +246,7 @@ fn main() {
                 hex::encode(m)
             ),
             "from",
-            "operator",
+            &format!("operator{}", index_),
         ];
 
         // Construct the command string for printing
