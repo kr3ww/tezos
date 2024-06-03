@@ -332,6 +332,7 @@ let changeset_octez =
         [
           "src/**/*";
           "etherlink/**/*";
+          "resto/**/*";
           "tezt/**/*";
           "michelson_test_scripts/**/*";
           "tzt_reference_test_suite/**/*";

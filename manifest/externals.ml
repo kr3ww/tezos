@@ -65,6 +65,10 @@ let checkseum_ocaml = external_sublib checkseum "checkseum.ocaml"
 
 let cmdliner = external_lib "cmdliner" V.(at_least "1.1.0")
 
+let conduit_lwt_unix = external_lib "conduit-lwt-unix" V.(at_least "2.0.0")
+
+let cohttp_lwt = external_lib "cohttp-lwt" V.(at_least "4.0.0")
+
 let cohttp_lwt_unix = external_lib "cohttp-lwt-unix" V.(at_least "5.2.0")
 
 let compiler_libs_common = external_lib "compiler-libs.common" V.True ~opam:""
@@ -238,24 +242,6 @@ let qcheck_core = external_lib "qcheck-core" V.True
 let re = external_lib ~js_compatible:true "re" V.(at_least "1.10.0")
 
 let repr = external_lib "repr" V.True
-
-let resto_version = V.(at_least "1.2")
-
-let resto = external_lib ~js_compatible:true "resto" resto_version
-
-let resto_acl = external_lib "resto-acl" resto_version
-
-let resto_cohttp = external_lib "resto-cohttp" resto_version
-
-let resto_cohttp_client = external_lib "resto-cohttp-client" resto_version
-
-let resto_cohttp_self_serving_client =
-  external_lib "resto-cohttp-self-serving-client" resto_version
-
-let resto_cohttp_server = external_lib "resto-cohttp-server" resto_version
-
-let resto_directory =
-  external_lib ~js_compatible:true "resto-directory" resto_version
 
 let ringo = external_lib ~js_compatible:true "ringo" V.(at_least "1.0.0")
 

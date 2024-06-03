@@ -1,58 +1,99 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
 (library
  (name resto)
  (public_name resto)
- (modules resto)
- (libraries uri)
- (wrapped false))
+ (libraries
+  uri)
+ (js_of_ocaml)
+ (wrapped false)
+ (modules resto))
 
 (library
- (name resto_cohttp)
+ (name resto-json)
+ (public_name resto-json)
+ (libraries
+  resto
+  json-data-encoding
+  json-data-encoding-bson)
+ (js_of_ocaml)
+ (wrapped false)
+ (modules resto_json))
+
+(library
+ (name resto-directory)
+ (public_name resto-directory)
+ (libraries
+  resto
+  lwt)
+ (js_of_ocaml)
+ (wrapped false)
+ (modules resto_directory))
+
+(library
+ (name resto-cohttp)
  (public_name resto-cohttp)
- (libraries resto resto-directory cohttp-lwt)
+ (libraries
+  resto-directory
+  cohttp-lwt)
  (modules media_type cors))
 
 (library
- (name resto_cohttp_server)
- (public_name resto-cohttp-server)
- (libraries resto resto-directory resto-acl resto-cohttp cohttp-lwt-unix
-   conduit-lwt-unix lwt)
- (modules server)
+ (name resto-cohttp-client)
+ (public_name resto-cohttp-client)
+ (libraries
+  uri
+  resto-cohttp
+  lwt)
  (flags
-  (:standard -open Resto_cohttp -open Resto_acl)))
+  (:standard)
+  -open Resto-cohttp)
+ (modules client))
 
 (library
- (name resto_acl)
+ (name resto-acl)
  (public_name resto-acl)
- (libraries resto uri)
+ (libraries
+  uri
+  resto)
+ (flags
+  (:standard)
+  -open Resto)
  (modules acl))
 
 (library
- (name resto_cohttp_client)
- (public_name resto-cohttp-client)
- (libraries resto resto-directory resto-cohttp uri lwt)
- (modules client)
+ (name resto-cohttp-server)
+ (public_name resto-cohttp-server)
+ (libraries
+  resto-directory
+  resto-cohttp
+  resto-acl
+  lwt
+  conduit-lwt-unix
+  cohttp-lwt-unix)
  (flags
-  (:standard -open Resto_cohttp)))
+  (:standard)
+  -open Resto-cohttp
+  -open Resto-acl)
+ (modules server))
 
 (library
- (name resto_cohttp_self_serving_client)
+ (name resto-cohttp-self-serving-client)
  (public_name resto-cohttp-self-serving-client)
- (libraries resto resto-directory resto-acl resto-cohttp resto-cohttp-client
-   resto-cohttp-server uri lwt)
- (modules self_serving_client)
+ (libraries
+  resto
+  resto-directory
+  resto-acl
+  resto-cohttp
+  resto-cohttp-client
+  resto-cohttp-server
+  lwt
+  uri
+  cohttp-lwt)
  (flags
-  (:standard -open Resto_cohttp -open Resto_cohttp_client -open Resto_acl)))
-
-(library
- (name resto_directory)
- (public_name resto-directory)
- (modules resto_directory)
- (libraries lwt resto)
- (wrapped false))
-
-(library
- (name resto_json)
- (public_name resto-json)
- (modules resto_json)
- (libraries json-data-encoding json-data-encoding-bson resto)
- (wrapped false))
+  (:standard)
+  -open Resto-acl
+  -open Resto-cohttp
+  -open Resto-cohttp-client)
+ (modules self_serving_client))
