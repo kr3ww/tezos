@@ -122,8 +122,11 @@ let close ctxt =
 let readonly (index : [> `Read] index) = (index :> [`Read] index)
 
 let raw_commit ?(message = "") index tree =
+  let open Lwt_syntax in
   let info = IStore.Info.v ~author:"Tezos" 0L ~message in
-  IStore.Commit.v index.repo ~info ~parents:[] tree
+  let+ c = IStore.Commit.v index.repo ~info ~parents:[] tree in
+  IStore.Tree.clear tree ;
+  c
 
 let commit ?message ctxt =
   let open Lwt_syntax in
