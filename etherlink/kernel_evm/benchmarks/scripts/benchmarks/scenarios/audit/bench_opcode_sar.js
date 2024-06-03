@@ -12,7 +12,7 @@ let create_data = contract.bytecode;
 
 
 const sar = function (runs) {
-    return contract.interface.encodeFunctionData("sar", [runs])
+    return contract.interface.encodeFunctionData("run", [runs])
 }
 
 // player1 get 10_000 from faucet

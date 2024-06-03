@@ -28,18 +28,18 @@ const CHUNKER = external.bin("./octez-evm-node")
 // fee is 4 mutez per byte, but has to be converted in wei
 // 1 tez = 1 eth = 10^18 wei
 // 1 mutez = 10^-6 tez = 10^12 wei
-const DA_FEE_PER_BYTE = 4 * Math.pow(10, 12);
+const DA_FEE_PER_BYTE = 0; // 4 * Math.pow(10, 12);
 
 const ASSUMED_TX_ENCODED_SIZE = 150;
 const add_fee = function (tx) {
-    let gas_price = tx.gasPrice;
-    let size = ASSUMED_TX_ENCODED_SIZE;
-    if (tx.data) {
-        size += tx.data.length / 2;
-    }
-    let da_fee = size * DA_FEE_PER_BYTE;
-    let fee_gas = Math.ceil(da_fee / gas_price);
-    tx.gasLimit += fee_gas;
+    // let gas_price = tx.gasPrice;
+    // let size = ASSUMED_TX_ENCODED_SIZE;
+    // if (tx.data) {
+    //     size += tx.data.length / 2;
+    // }
+    // let da_fee = size * DA_FEE_PER_BYTE;
+    // let fee_gas = Math.ceil(da_fee / gas_price);
+    // tx.gasLimit = 29_000_000;
 }
 const print_full = function (rawTx) {
 
