@@ -7072,7 +7072,7 @@ let register ~protocols =
     (Refutations.scenario_with_two_rollups_a_faulty_dal_node_and_a_correct_one
        ~refute_operations_priority:`Faulty_first)
     ~smart_rollup_timeout_period_in_blocks:20
-    ~tags:[Tag.slow]
+    ~tags:[Tag.slow; Tag.memory_3k]
     protocols ;
 
   scenario_with_all_nodes
@@ -7085,7 +7085,7 @@ let register ~protocols =
     (Refutations.scenario_with_two_rollups_a_faulty_dal_node_and_a_correct_one
        ~refute_operations_priority:`Honest_first)
     ~smart_rollup_timeout_period_in_blocks:20
-    ~tags:[Tag.slow]
+    ~tags:[Tag.slow; Tag.memory_3k]
     protocols ;
 
   (* Register end-to-end tests *)
