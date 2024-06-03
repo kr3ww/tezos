@@ -83,19 +83,22 @@ fn update_tick_backlog(
     ticks_in_block: u64,
     timestamp: Timestamp,
 ) -> anyhow::Result<()> {
-    let timestamp = timestamp.as_u64();
+    let timestamp_u64 = timestamp.as_u64();
 
     let last_timestamp_opt = crate::storage::read_tick_backlog_timestamp(host).ok();
-    let last_timestamp = last_timestamp_opt.unwrap_or(timestamp);
+    let last_timestamp = last_timestamp_opt.unwrap_or(timestamp_u64);
 
-    if last_timestamp_opt.is_none() || timestamp > last_timestamp {
-        crate::storage::store_tick_backlog_timestamp(host, timestamp)?;
+    if last_timestamp_opt.is_none() || timestamp_u64 > last_timestamp {
+        crate::storage::store_tick_backlog_timestamp(host, timestamp_u64)?;
     }
 
     let backlog =
-        backlog_with_time_elapsed(host, ticks_in_block, timestamp, last_timestamp);
+        backlog_with_time_elapsed(host, ticks_in_block, timestamp_u64, last_timestamp);
 
     crate::storage::store_tick_backlog(host, backlog)?;
+
+    let base_fee_per_gas = base_fee_per_gas(host, timestamp);
+    crate::storage::store_base_fee_per_gas(host, base_fee_per_gas)?;
 
     Ok(())
 }

@@ -295,6 +295,7 @@ impl BlockInProgress {
         let transactions_root =
             Self::safe_store_get_hash(host, Some(EVM_TRANSACTIONS_OBJECTS))?;
         let base_fee_per_gas = base_fee_per_gas(host, self.timestamp);
+        // crate::storage::store_base_fee_per_gas(host, base_fee_per_gas)?;
         let new_block = L2Block::new(
             self.number,
             self.valid_txs,
