@@ -49,7 +49,7 @@ let pp_transaction fmt
     fmt
     "TransactionType: %a@.Chain_id: %a@.Nonce: %a@. Max_priority_fee_per_gas: \
      %a@. Max_fee_per_gas: %a@.Gas_limit: %a@.To: %a@.Value: %a@.Data: %a@.V: \
-     %a@.R: %a@:S: %a"
+     %a@.R: %a@.S: %a"
     pp_transaction_type
     transaction_type
     (pp_option pp_qty)
@@ -98,8 +98,16 @@ let decode_legacy : bytes -> transaction =
       let value = decode_number_be value in
       let data = decode_hash data in
       let v = decode_number_be v in
-      let r = decode_hash r in
-      let s = decode_hash s in
+      let pad_bytes_to_32 (input : bytes) : bytes =
+        let input_len = Bytes.length input in
+        let padded = Bytes.make 32 '\x00' in
+        Bytes.blit input 0 padded (32 - input_len) input_len ;
+        padded
+      in
+      let r = pad_bytes_to_32 r in
+      let s = pad_bytes_to_32 s in
+      let r = Hash (Hex (Hex.of_bytes r |> Hex.show)) in
+      let s = Hash (Hex (Hex.of_bytes s |> Hex.show)) in
       let chain_id =
         let (Qty v) = v in
         let open Z in
@@ -197,15 +205,18 @@ let transaction_to_object : transaction -> Ethereum_types.transaction_object =
         s = Hash (Hex s_bytes) as s;
       } as transaction) ->
   let hash = transaction_message transaction in
+  let parity (Qty z) =
+    let buffer = Bytes.create 1 in
+    Bytes.set buffer 0 (if Z.(z == of_int 2709) then '\000' else '\001') ;
+    buffer
+  in
   let sig_ =
     Bytes.concat
       Bytes.empty
       [
         `Hex r_bytes |> Hex.to_bytes_exn;
         `Hex s_bytes |> Hex.to_bytes_exn;
-        (let buffer = Bytes.create 1 in
-         Bytes.set buffer 0 '\000' ;
-         buffer);
+        parity v;
       ]
   in
 
