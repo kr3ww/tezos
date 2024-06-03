@@ -62,6 +62,8 @@ val quantity_of_z : Z.t -> quantity
 
 val decode_number : bytes -> quantity
 
+val decode_number_be : bytes -> quantity
+
 val encode_u256_le : quantity -> bytes
 
 (** [u16_to_bytes n] Translate an int in a binary string of two bytes
@@ -100,6 +102,8 @@ type address = Address of hex [@@unboxed]
 val address_encoding : address Data_encoding.t
 
 val decode_address : bytes -> address
+
+val pp_address : Format.formatter -> address -> unit
 
 type transaction_object = {
   blockHash : block_hash option;
