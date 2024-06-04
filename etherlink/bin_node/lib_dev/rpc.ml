@@ -144,59 +144,6 @@ struct
       |> fun (l, r) -> (List.of_seq l, List.of_seq r) |> return
   end
 
-  module Publisher = struct
-    type messages = TxEncoder.messages
-
-    let check_response =
-      let open Rpc_encodings.JSONRPC in
-      let open Lwt_result_syntax in
-      function
-      | {value = Ok _; _} -> return_unit
-      | {value = Error {message; _}; _} ->
-          failwith "Send_raw_transaction failed with message \"%s\"" message
-
-    let check_batched_response =
-      let open Services in
-      function
-      | Batch l -> List.iter_es check_response l
-      | Singleton r -> check_response r
-
-    let send_raw_transaction_method txn =
-      let open Rpc_encodings in
-      let message =
-        Hex.of_string txn |> Hex.show |> Ethereum_types.hex_of_string
-      in
-      JSONRPC.
-        {
-          method_ = Send_raw_transaction.method_;
-          parameters =
-            Some
-              (Data_encoding.Json.construct
-                 Send_raw_transaction.input_encoding
-                 message);
-          id = None;
-        }
-
-    let publish_messages ~timestamp:_ ~smart_rollup_address:_ ~messages =
-      let open Rollup_services in
-      let open Lwt_result_syntax in
-      let methods = List.map send_raw_transaction_method messages in
-
-      let* response =
-        call_service
-          ~keep_alive:Ctxt.keep_alive
-          ~base:Ctxt.evm_node_endpoint
-          (Services.dispatch_service ~path:Resto.Path.root)
-          ()
-          ()
-          (Batch methods)
-      in
-
-      let* () = check_batched_response response in
-
-      return_unit
-  end
-
   module SimulatorBackend = struct
     type simulation_state = Evm_state.t
 
@@ -231,6 +178,68 @@ struct
       let open Lwt_result_syntax in
       let*! res = Evm_state.inspect simulation_state path in
       return res
+  end
+
+  module B = Simulator.Make (SimulatorBackend)
+
+  module Publisher = struct
+    type messages = TxEncoder.messages
+
+    let check_response =
+      let open Rpc_encodings.JSONRPC in
+      let open Lwt_result_syntax in
+      function
+      | {value = Ok _; _} -> return_unit
+      | {value = Error {message; _}; _} ->
+          failwith "Send_raw_transaction failed with message \"%s\"" message
+
+    let check_batched_response =
+      let open Services in
+      function
+      | Batch l -> List.iter_es check_response l
+      | Singleton r -> check_response r
+
+    let inject_transaction_method txn =
+      let open Rpc_encodings in
+      let open Lwt_result_syntax in
+      let tx_raw =
+        Hex.of_string txn |> Hex.show |> Ethereum_types.hex_of_string
+      in
+      let txn = Ethereum_types.hex_to_bytes tx_raw in
+      let* is_valid = B.is_tx_valid txn in
+      match is_valid with
+      | Ok (Left is_valid) ->
+          return_some
+            JSONRPC.
+              {
+                method_ = Inject_transaction.method_;
+                parameters =
+                  Some
+                    (Data_encoding.Json.construct
+                       Inject_transaction.input_encoding
+                       (is_valid, txn));
+                id = None;
+              }
+      | Ok (Right _) | Error _ -> return_none
+
+    let publish_messages ~timestamp:_ ~smart_rollup_address:_ ~messages =
+      let open Rollup_services in
+      let open Lwt_result_syntax in
+      let* methods = List.filter_map_es inject_transaction_method messages in
+
+      let* response =
+        call_service
+          ~keep_alive:Ctxt.keep_alive
+          ~base:Ctxt.evm_node_endpoint
+          (Services.dispatch_service ~path:Resto.Path.root)
+          ()
+          ()
+          (Batch methods)
+      in
+
+      let* () = check_batched_response response in
+
+      return_unit
   end
 
   module Tracer = Tracer

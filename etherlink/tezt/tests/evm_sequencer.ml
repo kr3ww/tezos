@@ -6219,7 +6219,7 @@ let test_rpc_mode_while_block_are_produced =
                     Eth_account.bootstrap_accounts.(0).private_key
                   ~to_public_key:Eth_account.bootstrap_accounts.(1).address
                   ~value:(Wei.of_eth_int 10)
-                  ~endpoint:(Evm_node.endpoint sequencer))
+                  ~endpoint:(Evm_node.endpoint rpc_node))
                sequencer
            in
            unit);
