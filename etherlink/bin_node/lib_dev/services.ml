@@ -618,6 +618,18 @@ let dispatch_private_request (module Sequencer_rpc : Sequencer_backend)
           rpc_ok (Ethereum_types.quantity_of_z @@ Z.of_int nb_transactions)
         in
         build ~f module_ parameters
+    | Method (Inject_transaction.Method, module_) ->
+        let open Lwt_result_syntax in
+        let f = function
+          | Some (is_valid, raw_txn) -> (
+              let* tx_hash = Tx_pool.add is_valid raw_txn in
+              match tx_hash with
+              | Ok _tx_hash -> rpc_ok ()
+              | Error reason ->
+                  rpc_error (Rpc_errors.transaction_rejected reason None))
+          | None -> rpc_error Rpc_errors.invalid_input
+        in
+        build ~f module_ parameters
     | Method (Durable_state_value.Method, module_) ->
         let f path =
           let open Lwt_result_syntax in

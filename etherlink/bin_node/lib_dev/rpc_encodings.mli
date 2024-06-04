@@ -269,6 +269,11 @@ module Produce_block :
     with type input = Time.Protocol.t
      and type output = Ethereum_types.quantity
 
+module Inject_transaction :
+  METHOD
+    with type input = Simulation.validation_result * string
+     and type output = unit
+
 module Durable_state_value :
   METHOD
     with type input = Durable_storage_path.path

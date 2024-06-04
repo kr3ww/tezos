@@ -676,6 +676,21 @@ module Produce_block = struct
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+module Inject_transaction = struct
+  type input = Simulation.validation_result * string
+
+  type output = unit
+
+  let input_encoding =
+    Data_encoding.(tup2 Simulation.validation_result_encoding string)
+
+  let output_encoding = Data_encoding.unit
+
+  let method_ = "injectTranscation"
+
+  type ('input, 'output) method_ += Method : (input, output) method_
+end
+
 module Durable_state_value = struct
   type input = Durable_storage_path.path
 
@@ -799,6 +814,7 @@ let supported_methods : (module METHOD) list =
     (module Web3_clientVersion);
     (module Web3_sha3);
     (module Produce_block);
+    (module Inject_transaction);
     (module Durable_state_value);
     (module Eth_max_priority_fee_per_gas);
     (module Replay_block);
