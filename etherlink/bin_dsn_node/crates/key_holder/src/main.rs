@@ -176,7 +176,7 @@ fn main() {
     let mut pks = vec![];
     let mut i = 0;
     loop {
-        if i == 10 {
+        if i == total_nodes {
             break;
         }
         let command = "wget";
@@ -204,17 +204,17 @@ fn main() {
 
         // Find all matches in the string
         for cap in re.captures_iter(&*res).take(1) {
-            ////println!("Found hex: {}", &cap[0]);
+            println!("Found hex: {}", &cap[0]);
             // Print the command string
-            //println!("Executing command: {}", command_string);
+            println!("Executing command: {}", command_string);
 
-            //println!("res={:?}", cap[0].to_string());
+            println!("res={:?}", cap[0].to_string());
             let res = hex::decode(&cap[0]).unwrap();
 
             // store them in pks
             pks.push(unsafe { PublicKeyBox::from_bytes(res.as_slice(), &cl) }.unwrap());
             i += 1;
-            //println!("Done {}!", i);
+            println!("Done {}!", i);
         }
     }
 
@@ -279,7 +279,7 @@ fn main() {
     loop {
         // TODO actually wait for more than threshold of 4, with a timeout
         // or maybe keep refreshing keys in a separate process?
-        if verified_dealings.len() == 4 {
+        if verified_dealings.len() == total_nodes {
             //println!("exiting loop");
             break;
         }
@@ -313,16 +313,16 @@ fn main() {
 
             // Find all matches in the string
             for cap in re.captures_iter(&*res).take(1) {
-                ////println!("Found hex: {}", &cap[0]);
+                println!("Found hex: {}", &cap[0]);
                 // Print the command string
-                //println!("Executing command: {}", command_string);
+                println!("Executing command: {}", command_string);
 
                 //println!("res={:?}", cap[0].to_string());
                 let res = hex::decode(&cap[0]).unwrap();
 
                 let res = bincode::deserialize(&res);
                 if let Err(e) = res {
-                    //println!("error {}", e);
+                    println!("error {}", e);
                 } else {
                     let deal: Deal = res.unwrap();
                     if verify_sharing(
@@ -331,18 +331,20 @@ fn main() {
                         &cl,
                     ) == Ok(())
                     {
-                        //println!("COOL");
-                        verified_dealings.push(deal.dealing);
+                        println!("COOL");
+                        verified_dealings.push(deal);
                     } else {
-                        //println!("NOOP");
+                        println!("NOOP");
                     }
                     i += 1;
-                    //println!("Done {}!", i);
+                    println!("Done {}!", i);
                     retry = false;
                 }
             }
         }
     }
+
+    println!("done verifying {} dealings", verified_dealings.len());
 
     // TODO equal for structs
     let node_idx = verified_dealings
@@ -351,6 +353,10 @@ fn main() {
         .unwrap();
     // TODO if node is past threshold then this will fail, should be "fixed" with the timeout
 
+    println!("node_idx {}", node_idx);
+    let verified_dealings = verified_dealings.into_iter().map(|e| e.dealing).collect();
     let (sk, committee_pk, pk_shares, public_poly) =
-        aggregate_dealings(&cl, &verified_dealings, &sk, i, config.total_nodes).unwrap();
+        aggregate_dealings(&cl, &verified_dealings, &sk, node_idx, config.total_nodes).unwrap();
+
+    println!("Generated PK {}, and sk share {}", committee_pk, sk);
 }
