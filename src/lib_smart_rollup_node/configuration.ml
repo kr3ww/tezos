@@ -80,7 +80,7 @@ type t = {
   index_buffer_size : int;
   irmin_cache_size : int;
   log_kernel_debug : bool;
-  log_kernel_debug_file : string option;
+  log_kernel_debug_file : [`File of string | `Stdout | `Stderr];
   no_degraded : bool;
   gc_parameters : gc_parameters;
   history_mode : history_mode option;
@@ -115,6 +115,8 @@ let default_storage_dir data_dir = Filename.concat data_dir storage_dir
 let default_context_dir data_dir = Filename.concat data_dir context_dir
 
 let default_kernel_logs_dir data_dir = Filename.concat data_dir "kernel_logs"
+
+let default_kernel_logs_file = `File "kernel.log"
 
 let config_filename ~data_dir = Filename.concat data_dir "config.json"
 
@@ -404,6 +406,31 @@ let gc_parameters_encoding : gc_parameters Data_encoding.t =
 let history_mode_encoding : history_mode Data_encoding.t =
   Data_encoding.string_enum [("archive", Archive); ("full", Full)]
 
+let kernel_log_file_encoding :
+    [`File of string | `Stdout | `Stderr] Data_encoding.t =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"stdout"
+        (Tag 1)
+        (constant "stdout")
+        (function `Stdout -> Some () | _ -> None)
+        (fun () -> `Stdout);
+      case
+        ~title:"stderr"
+        (Tag 2)
+        (constant "stderr")
+        (function `Stderr -> Some () | _ -> None)
+        (fun () -> `Stderr);
+      case
+        ~title:"file"
+        (Tag 3)
+        string
+        (function `File f -> Some f | _ -> None)
+        (fun f -> `File f);
+    ]
+
 let cors_encoding : Resto_cohttp.Cors.t Data_encoding.t =
   let open Resto_cohttp.Cors in
   let open Data_encoding in
@@ -633,7 +660,10 @@ let encoding default_display : t Data_encoding.t =
              (dft "index_buffer_size" int31 default_index_buffer_size)
              (dft "irmin_cache_size" int31 default_irmin_cache_size)
              (dft "log-kernel-debug" Data_encoding.bool false)
-             (opt "log-kernel-debug-file" Data_encoding.string)
+             (dft
+                "log-kernel-debug-file"
+                kernel_log_file_encoding
+                default_kernel_logs_file)
              (dft "no-degraded" Data_encoding.bool false)
              (dft "gc-parameters" gc_parameters_encoding default_gc_parameters)
              (opt "history-mode" history_mode_encoding)
@@ -802,7 +832,8 @@ module Cli = struct
       irmin_cache_size =
         Option.value ~default:default_irmin_cache_size irmin_cache_size;
       log_kernel_debug;
-      log_kernel_debug_file;
+      log_kernel_debug_file =
+        Option.value ~default:default_kernel_logs_file log_kernel_debug_file;
       no_degraded;
       gc_parameters =
         {
@@ -896,9 +927,9 @@ module Cli = struct
           Option.value irmin_cache_size ~default:configuration.irmin_cache_size;
         log_kernel_debug = log_kernel_debug || configuration.log_kernel_debug;
         log_kernel_debug_file =
-          Option.either
+          Option.value
             log_kernel_debug_file
-            configuration.log_kernel_debug_file;
+            ~default:configuration.log_kernel_debug_file;
         no_degraded = no_degraded || configuration.no_degraded;
         gc_parameters =
           {

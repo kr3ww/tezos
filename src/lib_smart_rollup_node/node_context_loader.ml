@@ -159,11 +159,7 @@ let init (cctxt : #Client_context.full) ~data_dir ?last_whitelist_update mode
     make_kernel_logger
       ~enable:configuration.log_kernel_debug
       ~event:Event.kernel_debug
-      ~log_kernel_debug_file:
-        (`File
-          (Option.value
-             configuration.log_kernel_debug_file
-             ~default:"kernel.log"))
+      ~log_kernel_debug_file:configuration.log_kernel_debug_file
       ~logs_dir:(Configuration.default_kernel_logs_dir data_dir)
   in
   let global_block_watcher = Lwt_watcher.create_input () in
@@ -277,7 +273,7 @@ module For_snapshots = struct
           irmin_cache_size;
           prefetch_blocks = None;
           log_kernel_debug = false;
-          log_kernel_debug_file = None;
+          log_kernel_debug_file = `Stderr;
           no_degraded = false;
           gc_parameters = Configuration.default_gc_parameters;
           history_mode = None;
@@ -389,7 +385,7 @@ module Internal_for_tests = struct
           l1_rpc_timeout;
           loop_retry_delay = 10.;
           log_kernel_debug = false;
-          log_kernel_debug_file = None;
+          log_kernel_debug_file = `Stderr;
           no_degraded = false;
           gc_parameters = Configuration.default_gc_parameters;
           history_mode = None;

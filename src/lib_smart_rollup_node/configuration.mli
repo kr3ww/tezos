@@ -115,7 +115,7 @@ type t = {
   index_buffer_size : int;
   irmin_cache_size : int;
   log_kernel_debug : bool;
-  log_kernel_debug_file : string option;
+  log_kernel_debug_file : [`File of string | `Stdout | `Stderr];
   no_degraded : bool;
   gc_parameters : gc_parameters;
   history_mode : history_mode option;
@@ -289,7 +289,7 @@ module Cli : sig
     index_buffer_size:int option ->
     irmin_cache_size:int option ->
     log_kernel_debug:bool ->
-    log_kernel_debug_file:string option ->
+    log_kernel_debug_file:[`File of string | `Stdout | `Stderr] option ->
     no_degraded:bool ->
     gc_frequency:int32 option ->
     history_mode:history_mode option ->
@@ -323,7 +323,7 @@ module Cli : sig
     index_buffer_size:int option ->
     irmin_cache_size:int option ->
     log_kernel_debug:bool ->
-    log_kernel_debug_file:string option ->
+    log_kernel_debug_file:[`File of string | `Stdout | `Stderr] option ->
     no_degraded:bool ->
     gc_frequency:int32 option ->
     history_mode:history_mode option ->

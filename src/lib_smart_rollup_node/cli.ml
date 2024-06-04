@@ -385,13 +385,20 @@ let log_kernel_debug_arg : (bool, Client_context.full) Tezos_clic.arg =
     ~doc:"Log the kernel debug output to kernel.log in the data directory"
     ()
 
-let log_kernel_debug_file_arg =
+let log_kernel_debug_file_arg :
+    ( [`File of string | `Stdout | `Stderr] option,
+      Client_context.full )
+    Tezos_clic.arg =
   Tezos_clic.arg
     ~long:"log-kernel-debug-file"
     ~placeholder:"file"
     ~doc:
-      "File where kernel logs are written, relative to <data-dir>/kernel_logs"
-    string_parameter
+      "File where kernel logs are written, relative to <data-dir>/kernel_logs. \
+       Can also be stderr or stdout for terminal output."
+  @@ Tezos_clic.parameter (fun (_cctxt : Client_context.full) -> function
+       | "stderr" -> Lwt_result.return `Stderr
+       | "stdout" -> Lwt_result.return `Stdout
+       | f -> Lwt_result.return (`File f))
 
 let no_degraded_arg : (bool, Client_context.full) Tezos_clic.arg =
   Tezos_clic.switch
