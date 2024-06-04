@@ -34,6 +34,8 @@ type mode =
       preimages_dir : string;
       rollup_node_endpoint : string;
       time_between_blocks : time_between_blocks option;
+      devmode : bool;
+      evm_private_endpoint : string option;
     }
   | Threshold_encryption_observer of {
       initial_kernel : string;
@@ -730,6 +732,8 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
           initial_kernel = _;
           rollup_node_endpoint;
           time_between_blocks;
+          devmode;
+          evm_private_endpoint;
         } ->
         [
           "--evm-node-endpoint";
@@ -743,6 +747,11 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
             "time-between-blocks"
             time_between_blocks_fmt
             time_between_blocks
+        @ Cli_arg.optional_switch "devmode" devmode
+        @ Cli_arg.optional_arg
+            "evm-private-endpoint"
+            Fun.id
+            evm_private_endpoint
     | Threshold_encryption_observer
         {
           preimages_dir;
@@ -764,12 +773,14 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
   spawn_command evm_node @@ ["init"; "config"] @ mode_args @ shared_args
   @ extra_arguments
 
-let endpoint ?(private_ = false) (evm_node : t) =
+let endpoint ?(private_ = false) ?(with_path = true) (evm_node : t) =
   let addr, port, path =
     if private_ then
       match evm_node.persistent_state.mode with
       | Sequencer {private_rpc_port = Some private_rpc_port; _} ->
-          (Constant.default_host, private_rpc_port, "/private")
+          ( Constant.default_host,
+            private_rpc_port,
+            if with_path then "/private" else "" )
       | Sequencer {private_rpc_port = None; _} ->
           Test.fail "Sequencer doesn't have a private RPC server"
       | Threshold_encryption_sequencer

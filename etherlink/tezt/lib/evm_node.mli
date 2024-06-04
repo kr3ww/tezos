@@ -42,6 +42,8 @@ type mode =
       preimages_dir : string;
       rollup_node_endpoint : string;
       time_between_blocks : time_between_blocks option;
+      devmode : bool;
+      evm_private_endpoint : string option;
     }
   | Threshold_encryption_observer of {
       initial_kernel : string;
@@ -274,7 +276,7 @@ val wait_for_shutdown_event : t -> int Lwt.t
 (** [endpoint ?private_ evm_node] returns the endpoint to communicate with the
     [evm_node]. If [private_] is true, the endpoint for the private
     RPC server is returned. *)
-val endpoint : ?private_:bool -> t -> string
+val endpoint : ?private_:bool -> ?with_path:bool -> t -> string
 
 (** JSON-RPC request. *)
 type request = {method_ : string; parameters : JSON.u}

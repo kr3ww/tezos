@@ -310,6 +310,13 @@ let evm_node_endpoint_arg =
     ~doc:"The address of an EVM node to connect to."
     Params.evm_node_endpoint
 
+let evm_private_endpoint_arg =
+  Tezos_clic.arg
+    ~long:"evm-private-endpoint"
+    ~placeholder:"url"
+    ~doc:"The address of the private RPC server an EVM node to connect to."
+    Params.evm_node_endpoint
+
 let rollup_node_endpoint_param =
   Tezos_clic.param
     ~name:"rollup-node-endpoint"
@@ -863,10 +870,10 @@ let sequencer_command =
 
 let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
     ?cors_headers ~verbose ?preimages ?rollup_node_endpoint ?preimages_endpoint
-    ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
-    ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
-    ?log_filter_chunk_size ?log_filter_max_nb_logs ?log_filter_max_nb_blocks
-    ?kernel () =
+    ?evm_node_endpoint ?evm_private_endpoint
+    ?threshold_encryption_bundler_endpoint ?tx_pool_timeout_limit
+    ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?log_filter_chunk_size
+    ?log_filter_max_nb_logs ?log_filter_max_nb_blocks ?kernel () =
   let open Lwt_result_syntax in
   let* config =
     Cli.create_or_read_config
@@ -881,6 +888,7 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
       ?preimages
       ?preimages_endpoint
       ?evm_node_endpoint
+      ?evm_private_endpoint
       ?threshold_encryption_bundler_endpoint
       ?tx_pool_timeout_limit
       ?tx_pool_addr_limit
@@ -1336,7 +1344,7 @@ If the <evm-node-endpoint> is set then adds the configuration for the observer
 mode.|}
     (merge_options
        common_config_args
-       (args15
+       (args16
           (* sequencer and observer config*)
           preimages_arg
           preimages_endpoint_arg
@@ -1349,6 +1357,7 @@ mode.|}
           maximum_blueprints_catchup_arg
           catchup_cooldown_arg
           evm_node_endpoint_arg
+          evm_private_endpoint_arg
           bundler_node_endpoint_arg
           sequencer_sidecar_endpoint_arg
           (* others option *)
@@ -1385,6 +1394,7 @@ mode.|}
              max_blueprints_catchup,
              catchup_cooldown,
              evm_node_endpoint,
+             evm_private_endpoint,
              threshold_encryption_bundler_endpoint,
              sequencer_sidecar_endpoint,
              wallet_dir,
@@ -1419,6 +1429,7 @@ mode.|}
           ?private_rpc_port
           ?sequencer_key
           ?evm_node_endpoint
+          ?evm_private_endpoint
           ?threshold_encryption_bundler_endpoint
           ?sequencer_sidecar_endpoint
           ?max_blueprints_lag
@@ -1758,8 +1769,9 @@ let threshold_encryption_sequencer_command =
         ())
 
 let observer_run_args =
-  Tezos_clic.args5
+  Tezos_clic.args6
     evm_node_endpoint_arg
+    evm_private_endpoint_arg
     bundler_node_endpoint_arg
     preimages_arg
     preimages_endpoint_arg
@@ -1787,6 +1799,7 @@ let observer_simple_command =
              tx_pool_tx_per_addr_limit,
              verbose ),
            ( evm_node_endpoint,
+             evm_private_endpoint,
              threshold_encryption_bundler_endpoint,
              preimages,
              preimages_endpoint,
@@ -1804,6 +1817,7 @@ let observer_simple_command =
         ?rollup_node_endpoint
         ?preimages_endpoint
         ?evm_node_endpoint
+        ?evm_private_endpoint
         ?threshold_encryption_bundler_endpoint
         ?tx_pool_timeout_limit
         ?tx_pool_addr_limit

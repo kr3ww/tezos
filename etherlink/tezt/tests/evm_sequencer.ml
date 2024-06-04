@@ -155,7 +155,7 @@ let setup_sequencer ~mainnet_compat ?genesis_timestamp ?time_between_blocks
     ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?enable_fa_bridge ?(threshold_encryption = false)
     ?(wal_sqlite_journal_mode = true) ?(drop_duplicate_when_injection = true)
-    ?history_mode protocol =
+    ?(use_private_endpoint = false) ?history_mode protocol =
   let* node, client = setup_l1 ?timestamp:genesis_timestamp protocol in
   let* l1_contracts = setup_l1_contracts client in
   let sc_rollup_node =
@@ -283,13 +283,20 @@ let setup_sequencer ~mainnet_compat ?genesis_timestamp ?time_between_blocks
              bundler_node_endpoint = Dsn_node.endpoint bundler;
            })
     else
+      let evm_private_endpoint =
+        if use_private_endpoint then
+          Some Evm_node.(endpoint ~with_path:false ~private_:true sequencer)
+        else None
+      in
       return
         (Evm_node.Observer
            {
              initial_kernel = output;
+             evm_private_endpoint;
              preimages_dir;
              rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
              time_between_blocks;
+             devmode = true;
            })
   in
   let* observer =
@@ -375,7 +382,7 @@ let register_test ~mainnet_compat ?genesis_timestamp ?time_between_blocks
     ~kernel ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
     ?maximum_allowed_ticks ?maximum_gas_per_transaction ?enable_fa_bridge
     ?(threshold_encryption = false) ?(uses = uses) ?(additional_uses = [])
-    ?history_mode body =
+    ?use_private_endpoint ?history_mode body =
   let additional_uses =
     if threshold_encryption then
       Constant.octez_dsn_node :: kernel :: additional_uses
@@ -395,6 +402,7 @@ let register_test ~mainnet_compat ?genesis_timestamp ?time_between_blocks
         ?delayed_inbox_min_levels
         ?max_number_of_chunks
         ?bootstrap_accounts
+        ?use_private_endpoint
         ?sequencer
         ?sequencer_pool_address
         ~kernel
@@ -1495,9 +1503,11 @@ let test_get_balance_block_param =
         (Observer
            {
              initial_kernel = "evm_kernel.wasm";
+             evm_private_endpoint = None;
              preimages_dir = "/tmp";
              rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
              time_between_blocks = Some Nothing;
+             devmode = true;
            })
       ~data_dir:(Temp.dir name)
       (Evm_node.endpoint sequencer)
@@ -1568,9 +1578,11 @@ let test_get_block_by_number_block_param =
         (Observer
            {
              initial_kernel = "evm_kernel.wasm";
+             evm_private_endpoint = None;
              preimages_dir = "/tmp";
              rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
              time_between_blocks = Some Nothing;
+             devmode = true;
            })
       ~data_dir:(Temp.dir name)
       (Evm_node.endpoint sequencer)

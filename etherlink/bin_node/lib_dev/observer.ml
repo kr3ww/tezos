@@ -11,6 +11,8 @@ open Ethereum_types
 module MakeBackend (Ctxt : sig
   val evm_node_endpoint : Uri.t
 
+  val evm_private_endpoint : Uri.t option
+
   val keep_alive : bool
 
   val smart_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t
@@ -35,6 +37,15 @@ end) : Services_backend_sig.Backend = struct
           transactions
       in
       return (hashes, transactions)
+  end
+
+  module SimulatorBackend = struct
+    let simulate_and_read ?block ~input () =
+      let open Lwt_result_syntax in
+      let* raw_insights = Evm_context.execute_and_inspect ?block input in
+      match raw_insights with
+      | [Some bytes] -> return bytes
+      | _ -> Error_monad.failwith "Invalid insights format"
   end
 
   module Publisher = struct
@@ -70,16 +81,47 @@ end) : Services_backend_sig.Backend = struct
           id = None;
         }
 
+    module S = Simulator.Make (SimulatorBackend)
+
+    let inject_transaction_method txn =
+      let open Lwt_result_syntax in
+      let* valid_res = S.is_tx_valid txn in
+      match valid_res with
+      | Ok is_valid ->
+          let open Rpc_encodings in
+          return
+            JSONRPC.
+              {
+                method_ = Inject_transaction.method_;
+                parameters =
+                  Some
+                    (Data_encoding.Json.construct
+                       Inject_transaction.input_encoding
+                       (is_valid, txn));
+                id = None;
+              }
+      | Error _ -> failwith "TODO"
+
     let publish_messages ~timestamp:_ ~smart_rollup_address:_ ~messages =
       let open Rollup_services in
       let open Lwt_result_syntax in
-      let methods = List.map send_raw_transaction_method messages in
+      let* base, methods, path =
+        match Ctxt.evm_private_endpoint with
+        | None ->
+            return
+              ( Ctxt.evm_node_endpoint,
+                List.map send_raw_transaction_method messages,
+                Resto.Path.root )
+        | Some private_endpoint ->
+            let* methods = List.map_ep inject_transaction_method messages in
+            return (private_endpoint, methods, Resto.Path.(root / "private"))
+      in
 
       let* response =
         call_service
           ~keep_alive:Ctxt.keep_alive
-          ~base:Ctxt.evm_node_endpoint
-          (Services.dispatch_service ~path:Resto.Path.root)
+          ~base
+          (Services.dispatch_service ~path)
           ()
           ()
           (Batch methods)
@@ -88,15 +130,6 @@ end) : Services_backend_sig.Backend = struct
       let* () = check_batched_response response in
 
       return_unit
-  end
-
-  module SimulatorBackend = struct
-    let simulate_and_read ?block ~input () =
-      let open Lwt_result_syntax in
-      let* raw_insights = Evm_context.execute_and_inspect ?block input in
-      match raw_insights with
-      | [Some bytes] -> return bytes
-      | _ -> Error_monad.failwith "Invalid insights format"
   end
 
   let block_param_to_block_number = Evm_context.block_param_to_block_number
@@ -139,6 +172,8 @@ let on_new_blueprint next_blueprint_number
 
 module Make (Ctxt : sig
   val evm_node_endpoint : Uri.t
+
+  val evm_private_endpoint : Uri.t option
 
   val keep_alive : bool
 
@@ -294,6 +329,7 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) () =
   let rollup_node_endpoint = config.rollup_node_endpoint in
   let*? {
           evm_node_endpoint;
+          evm_private_endpoint;
           threshold_encryption_bundler_endpoint;
           preimages;
           preimages_endpoint;
@@ -330,6 +366,8 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) () =
         match threshold_encryption_bundler_endpoint with
         | Some endpoint -> endpoint
         | None -> evm_node_endpoint
+
+      let evm_private_endpoint = evm_private_endpoint
     end) : Services_backend_sig.S)
   in
 

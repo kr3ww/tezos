@@ -88,6 +88,7 @@ type threshold_encryption_sequencer =
 
 type observer = {
   evm_node_endpoint : Uri.t;
+  evm_private_endpoint : Uri.t option;
   threshold_encryption_bundler_endpoint : Uri.t option;
   preimages : string;
   preimages_endpoint : Uri.t option;
@@ -191,6 +192,7 @@ val observer_config_dft :
   ?preimages:string ->
   ?preimages_endpoint:Uri.t ->
   evm_node_endpoint:Uri.t ->
+  ?evm_private_endpoint:Uri.t ->
   ?threshold_encryption_bundler_endpoint:Uri.t ->
   ?time_between_blocks:time_between_blocks ->
   unit ->
@@ -216,6 +218,7 @@ module Cli : sig
     ?private_rpc_port:int ->
     ?sequencer_key:Client_keys.sk_uri ->
     ?evm_node_endpoint:Uri.t ->
+    ?evm_private_endpoint:Uri.t ->
     ?threshold_encryption_bundler_endpoint:Uri.t ->
     ?log_filter_max_nb_blocks:int ->
     ?log_filter_max_nb_logs:int ->
@@ -247,6 +250,7 @@ module Cli : sig
     ?private_rpc_port:int ->
     ?sequencer_key:Client_keys.sk_uri ->
     ?evm_node_endpoint:Uri.t ->
+    ?evm_private_endpoint:Uri.t ->
     ?threshold_encryption_bundler_endpoint:Uri.t ->
     ?max_blueprints_lag:int ->
     ?max_blueprints_ahead:int ->
