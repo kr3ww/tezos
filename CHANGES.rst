@@ -100,6 +100,9 @@ Smart Rollup node
 
 - Allow to import archive snapshots in "full" rollup node. (MR :gl:`!13186`)
 
+- RPC ``/admin/reconfigure_kernel_logs`` to change kernel logging configuration
+  on the fly. (MR :gl:`!12594`)
+
 Smart Rollup WASM Debugger
 --------------------------
 
