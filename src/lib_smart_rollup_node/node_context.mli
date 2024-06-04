@@ -65,8 +65,6 @@ module Node_store : sig
   val of_store : 'a Store.t -> 'a store
 end
 
-type debug_logger = string -> unit Lwt.t
-
 type current_protocol = {
   hash : Protocol_hash.t;  (** Hash of the current protocol. *)
   proto_level : int;
@@ -91,6 +89,11 @@ type sync_info = {
   on_synchronized : unit Lwt_condition.t;
   mutable processed_level : int32;
   sync_level_input : int32 Lwt_watcher.input;
+}
+
+type kernel_debug = {
+  logger : string -> unit Lwt.t;
+  finalizer : unit -> unit Lwt.t;
 }
 
 type 'a t = {
@@ -127,10 +130,8 @@ type 'a t = {
           is staked on (even if the rollup node is not synchronized). *)
   private_info : ('a, private_info option) Reference.t;
       (** contains information for the rollup when it's private.*)
-  kernel_debug_logger : debug_logger;
+  mutable kernel_debug : kernel_debug;
       (** Logger used for writing [kernel_debug] messages *)
-  finaliser : unit -> unit Lwt.t;
-      (** Aggregation of finalisers to run when the node context closes *)
   mutable current_protocol : current_protocol;
       (** Information about the current protocol. This value is changed in place
           on protocol upgrades. *)
@@ -568,15 +569,17 @@ val save_context_split_level : rw -> int32 -> unit tzresult Lwt.t
 
 (** {2 Helpers} *)
 
-(** [make_kernel_logger event ?log_kernel_debug_file logs_dir] returns two
-    functions [kernel_debug_logger] and [finaliser], to be used in the node
-    context. [kernel_debug_logger] writes kernel logs to
-    [logs_dir/log_kernel_debug_file] and emits them with the [event]. *)
+(** [make_kernel_logger ~enable ~event ~log_kernel_debug_file ~logs_dir] returns
+    a kernel logger with two functions [logger] and [finaliser], to be used in
+    the node context. [logger] writes kernel logs to [log_kernel_debug_file] and
+    emits them with the [event]. If [enable] is false, then the kernel log file
+    is not written. *)
 val make_kernel_logger :
-  (string -> unit Lwt.t) ->
-  ?log_kernel_debug_file:string ->
-  string ->
-  ((string -> unit Lwt.t) * (unit -> unit Lwt.t)) Lwt.t
+  enable:bool ->
+  event:(string -> unit Lwt.t) ->
+  log_kernel_debug_file:[`File of string | `Stdout | `Stderr] ->
+  logs_dir:string ->
+  kernel_debug Lwt.t
 
 (** {2 Synchronization tracking} *)
 

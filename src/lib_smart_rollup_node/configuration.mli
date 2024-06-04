@@ -112,9 +112,10 @@ type t = {
   loop_retry_delay : float;
       (** Delay in seconds to retry the main loop and the refutation loop after
           an error. *)
-  index_buffer_size : int option;
-  irmin_cache_size : int option;
+  index_buffer_size : int;
+  irmin_cache_size : int;
   log_kernel_debug : bool;
+  log_kernel_debug_file : [`File of string | `Stdout | `Stderr];
   no_degraded : bool;
   gc_parameters : gc_parameters;
   history_mode : history_mode option;
@@ -141,6 +142,10 @@ val default_storage_dir : string -> string
 (** [default_context_dir] returns the default value of the directory
     for persisting the context given a [data_dir]. *)
 val default_context_dir : string -> string
+
+(** [default_kernel_logs_dir] returns the default value of the directory
+    where kernel debug log files are written. *)
+val default_kernel_logs_dir : string -> string
 
 (** [default_rpc_addr] is the default value for [rpc_addr]. *)
 val default_rpc_addr : string
@@ -284,6 +289,7 @@ module Cli : sig
     index_buffer_size:int option ->
     irmin_cache_size:int option ->
     log_kernel_debug:bool ->
+    log_kernel_debug_file:[`File of string | `Stdout | `Stderr] option ->
     no_degraded:bool ->
     gc_frequency:int32 option ->
     history_mode:history_mode option ->
@@ -317,6 +323,7 @@ module Cli : sig
     index_buffer_size:int option ->
     irmin_cache_size:int option ->
     log_kernel_debug:bool ->
+    log_kernel_debug_file:[`File of string | `Stdout | `Stderr] option ->
     no_degraded:bool ->
     gc_frequency:int32 option ->
     history_mode:history_mode option ->

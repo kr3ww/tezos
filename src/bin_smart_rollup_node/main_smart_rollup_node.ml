@@ -42,7 +42,7 @@ let config_init_command =
   command
     ~group
     ~desc:"Configure the smart rollup node."
-    (args24
+    (args25
        force_switch
        data_dir_arg
        rpc_addr_arg
@@ -61,6 +61,7 @@ let config_init_command =
        index_buffer_size_arg
        index_buffer_size_arg
        log_kernel_debug_arg
+       log_kernel_debug_file_arg
        boot_sector_file_arg
        no_degraded_arg
        gc_frequency_arg
@@ -90,6 +91,7 @@ let config_init_command =
            index_buffer_size,
            irmin_cache_size,
            log_kernel_debug,
+           log_kernel_debug_file,
            boot_sector_file,
            no_degraded,
            gc_frequency,
@@ -122,6 +124,7 @@ let config_init_command =
           ~index_buffer_size
           ~irmin_cache_size
           ~log_kernel_debug
+          ~log_kernel_debug_file
           ~no_degraded
           ~gc_frequency
           ~history_mode
@@ -226,6 +229,7 @@ let legacy_run_command =
           ~index_buffer_size
           ~irmin_cache_size
           ~log_kernel_debug
+          ~log_kernel_debug_file
           ~no_degraded
           ~gc_frequency
           ~history_mode
@@ -233,13 +237,7 @@ let legacy_run_command =
           ~allowed_headers
           ~apply_unsafe_patches
       in
-      Rollup_node_daemon.run
-        ~data_dir
-        ~irmin_cache_size:Configuration.default_irmin_cache_size
-        ~index_buffer_size:Configuration.default_index_buffer_size
-        ?log_kernel_debug_file
-        configuration
-        cctxt)
+      Rollup_node_daemon.run ~data_dir configuration cctxt)
 
 let run_command =
   let open Tezos_clic in
@@ -333,6 +331,7 @@ let run_command =
           ~index_buffer_size
           ~irmin_cache_size
           ~log_kernel_debug
+          ~log_kernel_debug_file
           ~boot_sector_file
           ~no_degraded
           ~gc_frequency
@@ -341,13 +340,7 @@ let run_command =
           ~allowed_headers
           ~apply_unsafe_patches
       in
-      Rollup_node_daemon.run
-        ~data_dir
-        ~irmin_cache_size:Configuration.default_irmin_cache_size
-        ~index_buffer_size:Configuration.default_index_buffer_size
-        ?log_kernel_debug_file
-        configuration
-        cctxt)
+      Rollup_node_daemon.run ~data_dir configuration cctxt)
 
 let protocols_command =
   let open Tezos_clic in

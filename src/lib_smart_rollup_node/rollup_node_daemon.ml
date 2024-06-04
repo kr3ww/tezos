@@ -705,8 +705,8 @@ let plugin_of_first_block cctxt (block : Layer1.header) =
   let*? plugin = Protocol_plugins.proto_plugin_for_protocol current_protocol in
   return (current_protocol, plugin)
 
-let run ~data_dir ~irmin_cache_size ~index_buffer_size ?log_kernel_debug_file
-    (configuration : Configuration.t) (cctxt : Client_context.full) =
+let run ~data_dir (configuration : Configuration.t)
+    (cctxt : Client_context.full) =
   let open Lwt_result_syntax in
   let* () =
     Tezos_base_unix.Internal_event_unix.enable_default_daily_logs_at
@@ -787,9 +787,6 @@ let run ~data_dir ~irmin_cache_size ~index_buffer_size ?log_kernel_debug_file
     Node_context_loader.init
       cctxt
       ~data_dir
-      ~irmin_cache_size
-      ~index_buffer_size
-      ?log_kernel_debug_file
       Read_write
       l1_ctxt
       genesis_info
