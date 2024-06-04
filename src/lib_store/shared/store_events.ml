@@ -258,7 +258,7 @@ let pp_int32 fmt i = Format.fprintf fmt "%ld" i
 let start_merging_stores =
   declare_1
     ~section
-    ~level:Notice
+    ~level:Warning
     ~name:"start_merging_stores"
     ~msg:"merging store up to block level {lpbl}"
     ~pp1:pp_int32
@@ -267,7 +267,7 @@ let start_merging_stores =
 let end_merging_stores =
   declare_1
     ~section
-    ~level:Notice
+    ~level:Warning
     ~name:"end_merging_stores"
     ~msg:"store was successfully merged in {time}"
     ~pp1:Time.System.Span.pp_hum
@@ -461,7 +461,7 @@ let restore_protocol_activation =
 let update_protocol_table =
   declare_4
     ~section
-    ~level:Notice
+    ~level:Error
     ~name:"update_protocol_table"
     ~msg:
       "the protocol table was updated: protocol {proto_hash} (level \
