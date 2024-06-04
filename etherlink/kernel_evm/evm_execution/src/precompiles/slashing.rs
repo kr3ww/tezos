@@ -2,26 +2,26 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! Slashing precompile is a simple contract that allows to "insure" a set of transactions.
+//! Slashing precompile is a simple contract that allows one to "insure" a set of transactions.
 //! In simple words, whoever calls this precompile agrees to cover for the essential fees
 //! of a specified set of transactions in the worst case (when they are not valid for some reason).
 //!
-//! This signed commitment can then be presented to block proposers/builders to convence them to
+//! This signed commitment can then be presented to block proposers/builders to convince them to
 //! include certain transactions even if they are not sure about their validity.
 //!
 //! The way it works is pretty straightforward:
-//! - Slashing precompile call has to go strictly AFTER all the assosiated transactions in the blueprint
-//! - First of all, the entire gas limit is fully spent as if we are hitting the worst case scenario
+//! - Slashing precompile call has to go strictly AFTER all the associated transactions in the blueprint
+//! - First of all, the entire gas limit is fully spent as if we are hitting the worst-case scenario
 //! - Slashing precompile expects that at the very least the validation costs (mostly signature check) are
 //!   covered for each "insured" transaction
 //! - Then the precompile goes through the list of transaction hashes (encoded in calldata) and tries to
-//!   find the according transaction object in the kernel store
+//! Find the according transaction object in the kernel store
 //! - If there is one (which means the transaction is at least valid) then the proportionate amount of gas
-//!   is repayed
+//!   is repaid
 //!
 //! NOTE that upon validation, the call to the slashing precompile would only account for validation and not
 //! DA fees (because it cannot know the size of the insured transactions).
-//! In order to address that, use **bundled** transaction type, which takes into consideration the bundled
+//! To address that, use **bundled** transaction type, which takes into consideration the bundled
 //! payload size in addition to the calldata.
 
 use std::borrow::Cow;
