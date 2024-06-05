@@ -17,12 +17,22 @@ type forwarder_resources = {
   mutable opened_conns : (unit -> unit) ForwarderConnMap.t;
 }
 
+let src = Logs.Src.create "rpc_middleware" ~doc:"RPC middleware"
+
+module Log = (val Logs.src_log src : Logs.LOG)
+
 let init_forwarder () = {opened_conns = ForwarderConnMap.empty}
 
 let forwarding_conn_closed forwarder_resources (_, con) : unit =
   try
     let callback = ForwarderConnMap.find con forwarder_resources.opened_conns in
-    match callback with Some f -> f () | None -> ()
+    match callback with
+    | Some f -> f ()
+    | None ->
+        Log.warn (fun m ->
+            m
+              "(%s) got conn closed, shutdown callback not found"
+              (Cohttp.Connection.to_string con))
   with Not_found -> ()
 
 let make_transform_callback ?ctx ?forwarder_events forwarder_resources
@@ -84,6 +94,12 @@ let make_transform_callback ?ctx ?forwarder_events forwarder_resources
       Header.remove h "connection" |> fun h ->
       Header.add h "accept-encoding" "identity"
     in
+    Log.debug (fun m ->
+        m
+          "(%s) got accepted conn, forwarding to %a"
+          (Cohttp.Connection.to_string con)
+          Uri.pp_hum
+          uri) ;
     let* t, closefn =
       Cohttp_lwt_unix.Client.call_with_closefn
         ?ctx
@@ -93,6 +109,11 @@ let make_transform_callback ?ctx ?forwarder_events forwarder_resources
         uri
     in
     let shutdown () =
+      Log.debug (fun m ->
+          m
+            "(%s) got conn closed, closing bound conn for %s"
+            (Cohttp.Connection.to_string con)
+            (Uri.path uri)) ;
       forwarder_resources.opened_conns <-
         ForwarderConnMap.remove con forwarder_resources.opened_conns ;
       closefn ()
@@ -109,6 +130,16 @@ let make_transform_callback ?ctx ?forwarder_events forwarder_resources
     let* answer = Cohttp_lwt_unix.Server.respond ~headers ~status ~body () in
     Lwt.return (`Response answer))
   else
+    let shutdown =
+      Log.debug (fun m ->
+          m
+            "(%s) conn closed for locally handled, do nothing: %s"
+            (Cohttp.Connection.to_string con)
+            (Uri.path (Request.uri req))) ;
+      fun () -> ()
+    in
+    forwarder_resources.opened_conns <-
+      ForwarderConnMap.add con shutdown forwarder_resources.opened_conns ;
     let* () =
       match forwarder_events with
       | Some {on_locally_handled; _} -> on_locally_handled req
@@ -145,12 +176,18 @@ let make_transform_callback_with_acl ~acl ?ctx ?forwarder_events
     Lwt.return (`Response response)
 
 let rpc_metrics_transform_callback ~update_metrics dir callback conn req body =
+  let _, con = conn in
   let open Lwt_result_syntax in
   let do_call () = callback conn req body in
   let cohttp_meth = Cohttp.Request.meth req in
   let uri = Cohttp.Request.uri req in
   let path = Uri.path uri in
   let decoded = Resto.Utils.decode_split_path path in
+  Log.debug (fun m ->
+      m
+        "(%s) rpc metrics callback for %s"
+        (Cohttp.Connection.to_string con)
+        path) ;
   let*! description =
     let* resto_meth =
       match cohttp_meth with

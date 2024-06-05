@@ -39,6 +39,29 @@ let () =
 let launch_rpc_server dir {address; port; tls_cert_and_key; forwarding_endpoint}
     =
   let open Lwt_result_syntax in
+  (* Create a reporter that adds the PID to logs *)
+  let reporter ppf =
+    let report src level ~over k msgf =
+      let k _ =
+        over () ;
+        k ()
+      in
+      let with_metadata header _tags k ppf fmt =
+        Format.kfprintf
+          k
+          ppf
+          ("%a[pid:%d][%s] : " ^^ fmt ^^ "\n%!")
+          Logs_fmt.pp_header
+          (level, header)
+          (Unix.getpid ())
+          (Logs.Src.name src)
+      in
+      msgf @@ fun ?header ?tags fmt -> with_metadata header tags k ppf fmt
+    in
+    {Logs.report}
+  in
+  Fmt_tty.setup_std_outputs ~style_renderer:`Ansi_tty ~utf_8:true () ;
+  Logs.set_reporter (reporter Fmt.stderr) ;
   let host = Ipaddr.V6.to_string address in
   let mode =
     match tls_cert_and_key with
