@@ -690,6 +690,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             // level. At the end of each step if the kernel takes more than the
             // allocated ticks the transaction is marked as failed.
             let opcode = runtime.machine().inspect().map(|p| p.0);
+            // TODO: this doesn't compile, the distant fork needs this function:
             let program_counter = runtime.machine().trace_position();
             let gas_remaining = self.gas_remaining();
             let return_value = runtime.machine().return_value();
