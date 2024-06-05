@@ -10,11 +10,18 @@ license: "Apache-2.0"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14.1" & < "4.15" }
-  "tezt" { >= "4.1.0" & < "5.0.0" }
   "uri" { >= "3.1.0" }
-  "fmt" { >= "0.8.7" }
-  "qcheck-alcotest" { >= "0.20" }
+  "json-data-encoding" { = "1.0.1" }
+  "json-data-encoding-bson"
   "lwt" { >= "5.7.0" }
+  "cohttp-lwt" { >= "4.0.0" }
+  "conduit-lwt-unix" { >= "2.0.0" }
+  "cohttp-lwt-unix" { >= "5.2.0" }
+  "alcotest" { >= "1.5.0" }
+  "fmt" { >= "0.8.7" }
+  "ezjsonm" { >= "1.3.0" }
+  "tezt" { >= "4.1.0" & < "5.0.0" }
+  "qcheck-alcotest" { >= "0.20" }
   "pure-splitmix" { = "0.3" }
   "data-encoding" { = "1.0.1" }
   "ppx_expect"
@@ -28,13 +35,9 @@ depends: [
   "hacl-star-raw"
   "ctypes_stubs_js"
   "ctypes" { >= "0.18.0" }
-  "ezjsonm" { >= "1.3.0" }
-  "resto"
-  "resto-directory"
   "bls12-381" { = version }
   "re" { >= "1.10.0" }
   "secp256k1-internal" { >= "0.4.0" }
-  "alcotest" { >= "1.5.0" }
   "bigarray-compat"
   "eqaf"
   "ppx_repr" { >= "0.6.0" }
@@ -75,11 +78,6 @@ depends: [
   "tezos-sapling-parameters" { >= "1.1.0" }
   "octez-rust-deps" { = version }
   "lwt-watcher" { = "0.2" }
-  "resto-cohttp"
-  "resto-cohttp-client"
-  "cohttp-lwt-unix" { >= "5.2.0" }
-  "resto-cohttp-server"
-  "resto-acl"
   "qcheck-core" {with-test}
   "bigstring" {with-test}
 ]
@@ -89,6 +87,14 @@ x-opam-monorepo-opam-provided: [
 conflicts: [
   "checkseum" { = "0.5.0" }
   "hacl_x25519"
+  "resto"
+  "resto-acl"
+  "resto-cohttp"
+  "resto-cohttp-client"
+  "resto-cohttp-self-serving-client"
+  "resto-cohttp-server"
+  "resto-directory"
+  "resto-json"
   "result" { < "1.5" }
 ]
 build: [

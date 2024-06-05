@@ -35,6 +35,7 @@ include Product (struct
       "brassaia/";
       "rust-toolchain";
     ]
+    @ Product_resto.product_source
 end)
 
 module String_set = Set.Make (String)
@@ -97,6 +98,14 @@ let alcotezt =
 
 (* Container of the registered sublibraries of [octez-libs] *)
 let registered_octez_libs = Sub_lib.make_container ()
+
+(* Back-register the resto library which is currently maintained as its
+   own product but still attached to octez-libs. *)
+let () =
+  Sub_lib.add_doc_link
+    registered_octez_libs
+    ~target:"!module-Resto"
+    ~text:"Resto"
 
 (* Container of the registered sublibraries of [octez-shell-libs] *)
 let registered_octez_shell_libs = Sub_lib.make_container ()

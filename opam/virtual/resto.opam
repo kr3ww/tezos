@@ -19,6 +19,16 @@ depends: [
   "lwt" { >= "5.7.0" }
   "uri" { >= "3.1.0" }
 ]
+conflicts: [
+  "resto"
+  "resto-acl"
+  "resto-cohttp"
+  "resto-cohttp-client"
+  "resto-cohttp-self-serving-client"
+  "resto-cohttp-server"
+  "resto-directory"
+  "resto-json"
+]
 build: []
 synopsis: "Virtual package depending on Octez dependencies (profile: resto)"
 description: "Install this package to install all dependencies needed to build the subset of Octez denoted by profile resto."

@@ -3,16 +3,16 @@
 
 (library
  (name fixtures)
- (package resto-test-fixtures)
+ (package octez-libs)
  (libraries
-  resto-directory
-  resto-json
+  octez-libs.resto-directory
+  octez-libs.resto-json
   lwt)
  (modules directory services))
 
 (library
  (name util)
- (package resto-test-utils)
+ (package octez-libs)
  (libraries
   alcotest
   lwt)
@@ -23,14 +23,12 @@
  (libraries
   fixtures
   util
-  json-data-encoding
-  json-data-encoding-bson
   lwt
   lwt.unix))
 
 (rule
  (alias runtest)
- (package resto-test)
+ (package octez-libs)
  (action (run %{dep:./resto_test.exe})))
 
 (executable
@@ -38,24 +36,24 @@
  (libraries
   fixtures
   util
-  resto-cohttp
+  octez-libs.resto-cohttp
   alcotest
   fmt))
 
 (rule
  (alias runtest)
- (package resto-directory-test)
+ (package octez-libs)
  (action (run %{dep:./directory_test.exe})))
 
 (executable
  (name self_serving_client_test)
  (libraries
-  resto-directory
-  resto-json
-  resto-cohttp-self-serving-client
-  resto-cohttp
-  resto-cohttp-client
-  resto-cohttp-server
+  octez-libs.resto-directory
+  octez-libs.resto-json
+  octez-libs.resto-cohttp-self-serving-client
+  octez-libs.resto-cohttp
+  octez-libs.resto-cohttp-client
+  octez-libs.resto-cohttp-server
   json-data-encoding
   ezjsonm
   lwt
@@ -63,7 +61,7 @@
 
 (rule
  (alias runtest)
- (package resto-cohttp-self-serving-client-test)
+ (package octez-libs)
  (action (run %{dep:./self_serving_client_test.exe})))
 
 (executable
@@ -75,24 +73,24 @@
   ezjsonm
   cohttp-lwt
   cohttp-lwt-unix
-  resto-json
-  resto-acl
-  resto-cohttp-server
-  resto-cohttp-client))
+  octez-libs.resto-json
+  octez-libs.resto-acl
+  octez-libs.resto-cohttp-server
+  octez-libs.resto-cohttp-client))
 
 (rule
  (alias runtest)
- (package resto-chunked-output-integration-test)
+ (package octez-libs)
  (action (run %{dep:./chunked_output_integration_test.exe})))
 
 (executable
  (name acl_unit_test)
  (libraries
-  resto-acl))
+  octez-libs.resto-acl))
 
 (rule
  (alias runtest)
- (package resto-acl-unit-test)
+ (package octez-libs)
  (action (run %{dep:./acl_unit_test.exe})))
 
 (executable
@@ -104,12 +102,12 @@
   ezjsonm
   cohttp-lwt
   cohttp-lwt-unix
-  resto-json
-  resto-acl
-  resto-cohttp-server
-  resto-cohttp-client))
+  octez-libs.resto-json
+  octez-libs.resto-acl
+  octez-libs.resto-cohttp-server
+  octez-libs.resto-cohttp-client))
 
 (rule
  (alias runtest)
- (package resto-acl-integration-test)
+ (package octez-libs)
  (action (run %{dep:./acl_integration_test.exe})))

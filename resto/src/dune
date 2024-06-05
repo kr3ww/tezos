@@ -3,7 +3,7 @@
 
 (library
  (name resto)
- (public_name resto)
+ (public_name octez-libs.resto)
  (libraries
   uri)
  (js_of_ocaml)
@@ -11,10 +11,10 @@
  (modules resto))
 
 (library
- (name resto-json)
- (public_name resto-json)
+ (name resto_json)
+ (public_name octez-libs.resto-json)
  (libraries
-  resto
+  octez-libs.resto
   json-data-encoding
   json-data-encoding-bson)
  (js_of_ocaml)
@@ -22,78 +22,78 @@
  (modules resto_json))
 
 (library
- (name resto-directory)
- (public_name resto-directory)
+ (name resto_directory)
+ (public_name octez-libs.resto-directory)
  (libraries
-  resto
+  octez-libs.resto
   lwt)
  (js_of_ocaml)
  (wrapped false)
  (modules resto_directory))
 
 (library
- (name resto-cohttp)
- (public_name resto-cohttp)
+ (name resto_cohttp)
+ (public_name octez-libs.resto-cohttp)
  (libraries
-  resto-directory
+  octez-libs.resto-directory
   cohttp-lwt)
  (modules media_type cors))
 
 (library
- (name resto-cohttp-client)
- (public_name resto-cohttp-client)
+ (name resto_cohttp_client)
+ (public_name octez-libs.resto-cohttp-client)
  (libraries
   uri
-  resto-cohttp
+  octez-libs.resto-cohttp
   lwt)
  (flags
   (:standard)
-  -open Resto-cohttp)
+  -open Resto_cohttp)
  (modules client))
 
 (library
- (name resto-acl)
- (public_name resto-acl)
+ (name resto_acl)
+ (public_name octez-libs.resto-acl)
  (libraries
   uri
-  resto)
+  octez-libs.resto)
  (flags
   (:standard)
   -open Resto)
  (modules acl))
 
 (library
- (name resto-cohttp-server)
- (public_name resto-cohttp-server)
+ (name resto_cohttp_server)
+ (public_name octez-libs.resto-cohttp-server)
  (libraries
-  resto-directory
-  resto-cohttp
-  resto-acl
+  octez-libs.resto-directory
+  octez-libs.resto-cohttp
+  octez-libs.resto-acl
   lwt
   conduit-lwt-unix
   cohttp-lwt-unix)
  (flags
   (:standard)
-  -open Resto-cohttp
-  -open Resto-acl)
+  -open Resto_cohttp
+  -open Resto_acl)
  (modules server))
 
 (library
- (name resto-cohttp-self-serving-client)
- (public_name resto-cohttp-self-serving-client)
+ (name resto_cohttp_self_serving_client)
+ (public_name octez-libs.resto-cohttp-self-serving-client)
  (libraries
-  resto
-  resto-directory
-  resto-acl
-  resto-cohttp
-  resto-cohttp-client
-  resto-cohttp-server
+  octez-libs.resto
+  octez-libs.resto-directory
+  octez-libs.resto-acl
+  octez-libs.resto-cohttp
+  octez-libs.resto-cohttp-client
+  octez-libs.resto-cohttp-server
   lwt
   uri
   cohttp-lwt)
  (flags
   (:standard)
-  -open Resto-acl
-  -open Resto-cohttp
-  -open Resto-cohttp-client)
+  -open Resto_acl
+  -open Resto_cohttp
+  -open Resto_cohttp_client)
  (modules self_serving_client))
