@@ -41,6 +41,11 @@ use tezos_ethereum::withdrawal::Withdrawal;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_storage::StorageError;
 
+use mir::ast::*;
+use mir::context::Ctx;
+use mir::parser::Parser;
+use typed_arena::Arena;
+
 /// Extends ExitReason with our own errors. It avoids using
 /// ExitError::Other(<string>) and matching on strings.
 #[derive(Debug, Eq, PartialEq)]
@@ -743,7 +748,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         }
     }
 
-    fn create_address(
+    pub fn create_address(
         &mut self,
         scheme: CreateScheme,
     ) -> Result<H160, AccountStorageError> {
@@ -1121,19 +1126,89 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 Err(err) => Err(err),
             }
         } else {
-            let code = self.code(address);
-
-            let mut runtime = evm::Runtime::new(
-                Rc::new(code),
-                Rc::new(input),
-                transaction_context.context,
-                self.config.stack_limit,
-                self.config.memory_limit,
+            let maybe_account = self.get_account(address)?;
+            log!(
+                self.host,
+                Debug,
+                "Checkin if contract {} is michelson",
+                address
             );
 
-            let result = self.execute(&mut runtime)?;
+            if maybe_account.as_ref().map_or(false, |acc| {
+                acc.is_michelson(self.host).map_or(false, |x| x)
+            }) {
+                log!(
+                    self.host,
+                    Debug,
+                    "Executing a Michelson contract in execute_call"
+                );
+                let mut account = maybe_account.unwrap();
+                let parser = Parser::new();
+                let contract_micheline =
+                    Micheline::decode_raw(&parser.arena, &account.code(self.host)?)
+                        .map_err(|e| EthereumError::WrappedError(e.to_string().into()))?;
+                let storage = Micheline::decode_raw(
+                    &parser.arena,
+                    &account.get_michelson_storage(self.host)?,
+                )
+                .map_err(|e| EthereumError::WrappedError(e.to_string().into()))?;
 
-            return Ok((result, None, runtime.machine().return_value()));
+                let mut ctx = Ctx::default();
+                let contract_typechecked = contract_micheline
+                    .typecheck_script(&mut ctx)
+                    .map_err(|e| EthereumError::WrappedError(e.to_string().into()))?;
+
+                let str_parameter = std::str::from_utf8(&input)
+                    .map_err(|e| EthereumError::WrappedError(e.to_string().into()))?;
+                let parsed_parameter = parser
+                    .parse(str_parameter)
+                    .map_err(|e| EthereumError::WrappedError(e.to_string().into()))?;
+
+                let res;
+                match contract_typechecked.interpret(
+                    &mut ctx,
+                    &parser.arena,
+                    parsed_parameter,
+                    storage,
+                ) {
+                    Ok((_, new_storage)) => {
+                        let encoded_storage = new_storage
+                            .into_micheline_optimized_legacy(&Arena::new())
+                            .encode();
+                        account.set_michelson_storage(self.host, &encoded_storage)?;
+                        res = Ok((
+                            ExitReason::Succeed(ExitSucceed::Returned),
+                            None,
+                            vec![],
+                        ));
+                    }
+                    Err(e) => {
+                        res = Ok((
+                            ExitReason::Error(
+                                ExitError::Other(e.to_string().into()).into(),
+                            ),
+                            None,
+                            vec![],
+                        ));
+                    }
+                };
+                res
+            } else {
+                log!(self.host, Debug, "Contract isn't Michelson");
+                let code = self.code(address);
+
+                let mut runtime = evm::Runtime::new(
+                    Rc::new(code),
+                    Rc::new(input),
+                    transaction_context.context,
+                    self.config.stack_limit,
+                    self.config.memory_limit,
+                );
+
+                let result = self.execute(&mut runtime)?;
+
+                return Ok((result, None, runtime.machine().return_value()));
+            }
         }
     }
 
@@ -1224,7 +1299,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         self.end_initial_transaction(result)
     }
 
-    fn get_or_create_account(
+    pub fn get_or_create_account(
         &self,
         address: H160,
     ) -> Result<EthereumAccount, EthereumError> {
@@ -1236,7 +1311,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             .map_err(EthereumError::from)
     }
 
-    fn get_account(
+    pub fn get_account(
         &self,
         address: H160,
     ) -> Result<Option<EthereumAccount>, StorageError> {
