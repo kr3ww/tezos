@@ -104,6 +104,7 @@ let tezos_job_to_config_elements (j : tezos_job) =
 let header =
   {|# This file was automatically generated, do not edit.
 # Edit file ci/bin/main.ml instead.
+# Phony change
 
 |}
 
