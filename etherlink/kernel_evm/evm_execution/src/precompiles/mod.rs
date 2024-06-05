@@ -20,6 +20,7 @@ mod identity;
 mod modexp;
 mod withdrawal;
 mod zero_knowledge;
+mod michelson;
 
 use crate::handler::{EvmHandler, Withdrawal};
 use crate::EthereumError;
@@ -34,6 +35,7 @@ use modexp::modexp_precompile;
 use primitive_types::H160;
 use withdrawal::withdrawal_precompile;
 use zero_knowledge::{ecadd_precompile, ecmul_precompile, ecpairing_precompile};
+use michelson::{deployer_precompile, michelson_storage_precompile};
 
 /// Outcome of executing a precompiled contract. Covers both successful
 /// return, stop and revert and additionally, it covers contract execution
@@ -188,6 +190,14 @@ pub fn precompile_set<Host: Runtime>() -> PrecompileBTreeMap<Host> {
             // NB: The `unwrap()` here is safe.
             H160::from_str("ff00000000000000000000000000000000000001").unwrap(),
             withdrawal_precompile as PrecompileFn<Host>,
+        ),
+        (
+            H160::from_str("ff00000000000000000000000000000000000002").unwrap(),
+            deployer_precompile as PrecompileFn<Host>,
+        ),
+        (
+            H160::from_str("ff00000000000000000000000000000000000003").unwrap(),
+            michelson_storage_precompile as PrecompileFn<Host>,
         ),
     ])
 }
