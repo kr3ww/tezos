@@ -36,6 +36,9 @@ evm.workspace = true
 aurora-engine-modexp.workspace = true
 bn.workspace = true
 
+mir.workspace = true
+typed-arena.workspace = true
+
 tezos_ethereum.workspace = true
 tezos-evm-logging.workspace = true
 tezos-indexable-storage.workspace = true
