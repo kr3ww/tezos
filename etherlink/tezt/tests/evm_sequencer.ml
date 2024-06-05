@@ -327,6 +327,17 @@ let send_transaction (transaction : unit -> 'a Lwt.t) sequencer : 'a Lwt.t =
   (* Resolve the transaction send to make sure it was included. *)
   transaction
 
+let send_transaction_with_block_length (transaction : unit -> 'a Lwt.t)
+    sequencer : ('a * int) Lwt.t =
+  let* transaction = transaction ()
+  and* n =
+    let* _ = Evm_node.wait_for_tx_pool_add_transaction sequencer in
+    Rpc.produce_block sequencer
+  in
+  match n with
+  | Error e -> Test.fail "Rpc.produce_block failed with %a" Rpc.pp_error e
+  | Ok n -> return (transaction, n)
+
 let send_raw_transaction_to_delayed_inbox ?(wait_for_next_level = true)
     ?(amount = Tez.one) ?expect_failure ~sc_rollup_node ~client ~l1_contracts
     ~sc_rollup_address ?(sender = Constant.bootstrap2) raw_tx =
@@ -1507,6 +1518,37 @@ let test_get_balance_block_param =
     ~error_msg:(sf "%s expected to have a balance of %%R but got %%L" address) ;
   Check.((balance_now = Wei.of_eth_int 20) Wei.typ)
     ~error_msg:(sf "%s expected to have a balance of %%R but got %%L" address) ;
+  unit
+
+let test_removal_of_applied_transactions_from_tx_pool =
+  register_both
+    ~tags:["evm"; "sequencer"; "tx_pool"; "removal"]
+    ~title:
+      "Check that applied transactions are effectively removed from the tx pool"
+    ~time_between_blocks:Nothing
+    ~uses
+  @@ fun {sequencer; observer; _} _protocol ->
+  (* Send transaction to sequencer *)
+  (* Transfer funds to a random address. *)
+  let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
+  let* _tx_hash, n =
+    send_transaction_with_block_length
+      (Eth_cli.transaction_send
+         ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+         ~to_public_key:address
+         ~value:(Wei.of_eth_int 10)
+         ~endpoint:(Evm_node.endpoint sequencer))
+      sequencer
+  in
+  Check.(
+    ((n = 1) int)
+      ~error_msg:
+        "Response should display that one transaction was inserted in blueprint") ;
+  let* _ = Evm_node.wait_for_blueprint_applied observer 1
+  and* n = Rpc.produce_block sequencer in
+  Check.(
+    ((Result.to_option n = Some 0) (option int))
+      ~error_msg:"The transaction should be removed from the tx pool") ;
   unit
 
 let test_get_block_by_number_block_param =
@@ -3827,4 +3869,5 @@ let () =
   test_trace_transaction protocols ;
   test_trace_transaction_on_invalid_transaction protocols ;
   test_trace_transaction_call protocols ;
-  test_miner protocols
+  test_miner protocols ;
+  test_removal_of_applied_transactions_from_tx_pool protocols
