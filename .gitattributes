@@ -10,3 +10,7 @@ docs/active export-ignore
 
 src/lib_version/exe/get_git_info.ml export-subst
 src/lib_version/current_git_info.ml export-subst
+
+# Mark files as generated in gitlab
+.gitlab/ci/pipelines/*.yml  gitlab-generated
+.gitlab-ci.yml gitlab-generated
