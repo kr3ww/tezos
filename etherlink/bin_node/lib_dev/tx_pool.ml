@@ -582,15 +582,7 @@ let pop_transactions state ~maximum_cumulative_size =
            ([], pool, 0)
     in
     (* Store popped tx. *)
-    let*? () =
-      if List.is_empty state.popped_txs then (
-        state.popped_txs <- txs ;
-        Ok ())
-      else
-        Error_monad.error_with
-          "The current popped transactions have not been fully processed and \
-           cleared yet."
-    in
+    state.popped_txs <- List.append txs state.popped_txs ;
     (* Sorting transactions by index.
        First tx in the pool is the first tx to be sent to the batcher. *)
     let txs =

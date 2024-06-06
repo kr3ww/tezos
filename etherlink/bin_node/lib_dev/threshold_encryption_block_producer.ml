@@ -80,6 +80,7 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
           timestamp;
           previous_block_hash;
           current_blueprint_number;
+          _;
         } =
     preblock
   in
