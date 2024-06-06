@@ -12,7 +12,7 @@ members = [
     "crates/rpc",
     "crates/sequencer",
     "crates/bundler",
-    "crates/types",
+    "crates/types", "crates/key_holder",
 ]
 
 [workspace.package]

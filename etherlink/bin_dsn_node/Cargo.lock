@@ -2290,6 +2290,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "key_holder"
+version = "0.1.0"
+dependencies = [
+ "dsn-core",
+]
+
+[[package]]
 name = "lalrpop"
 version = "0.20.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
