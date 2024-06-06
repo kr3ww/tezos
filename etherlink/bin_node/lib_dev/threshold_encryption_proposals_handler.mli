@@ -60,7 +60,7 @@ val shutdown : unit -> unit Lwt.t
     will be submitted only once it gets notified by the EVM node that it has
     finished processing the previous proposal, that is either it produced and applied
     a blueprint, or it determined that the proposal will not be turned into a blueprint
-    (for example if the [Tx_pool] is locked).  *)
+    (for example if the [Tx_pool] is locked). *)
 val add_proposal_request : Time.Protocol.t -> bool -> unit tzresult Lwt.t
 
 (** [notify_proposal_processed ()] Notifies the blueprint_producer that

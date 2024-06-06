@@ -575,22 +575,30 @@ let dispatch_request (config : Configuration.t)
   in
   Lwt.return JSONRPC.{value; id}
 
-module type Sequencer_backend = sig
-  val produce_block :
-    force:bool -> timestamp:Time.Protocol.t -> int tzresult Lwt.t
+type preblock_application_result = Rpc_encodings.preblock_application_result
 
-  val replay_block :
-    Ethereum_types.quantity -> Ethereum_types.block tzresult Lwt.t
-end
+type supports_threshold_encryption =
+  | Threshold_encryption of preblock_application_result Lwt_mvar.t
+  | No_threshold_encryption
 
-let dispatch_private_request (module Sequencer_rpc : Sequencer_backend)
-    (_config : Configuration.t)
+let dispatch_private_request (_config : Configuration.t)
     ((module Backend_rpc : Services_backend_sig.S), _)
-    ({method_; parameters; id} : JSONRPC.request) : JSONRPC.response Lwt.t =
+    ~supports_threshold_encryption ({method_; parameters; id} : JSONRPC.request)
+    : JSONRPC.response Lwt.t =
   let open Lwt_syntax in
+  let unsupported () =
+    return
+      (Error
+         JSONRPC.
+           {
+             code = -3200;
+             message = "Method not supported";
+             data = Some (`String method_);
+           })
+  in
   let* value =
-    match map_method_name method_ with
-    | Unknown ->
+    match (map_method_name method_, supports_threshold_encryption) with
+    | Unknown, _ ->
         return
           (Error
              JSONRPC.
@@ -599,26 +607,66 @@ let dispatch_private_request (module Sequencer_rpc : Sequencer_backend)
                  message = "Method not found";
                  data = Some (`String method_);
                })
-    | Unsupported ->
-        return
-          (Error
-             JSONRPC.
-               {
-                 code = -3200;
-                 message = "Method not supported";
-                 data = Some (`String method_);
-               })
-    | Method (Produce_block.Method, module_) ->
+    | Unsupported, _ -> unsupported ()
+    | Method (Produce_block.Method, _), Threshold_encryption _ -> unsupported ()
+    | Method (Produce_block.Method, module_), _ ->
         let f (timestamp : Time.Protocol.t option) =
           let open Lwt_result_syntax in
           let timestamp = Option.value timestamp ~default:(Misc.now ()) in
           let* nb_transactions =
-            Sequencer_rpc.produce_block ~force:true ~timestamp
+            Block_producer.produce_block ~force:true ~timestamp
           in
           rpc_ok (Ethereum_types.quantity_of_z @@ Z.of_int nb_transactions)
         in
         build ~f module_ parameters
-    | Method (Durable_state_value.Method, module_) ->
+    | Method (Produce_proposal.Method, _), No_threshold_encryption ->
+        unsupported ()
+    | Method (Produce_proposal.Method, module_), Threshold_encryption _ ->
+        let f (timestamp : Time.Protocol.t option) =
+          let open Lwt_result_syntax in
+          let timestamp = Option.value timestamp ~default:(Misc.now ()) in
+          let* () =
+            Threshold_encryption_proposals_handler.add_proposal_request
+              timestamp
+              true
+          in
+          rpc_ok ()
+        in
+        build ~f module_ parameters
+    | Method (Wait_for_and_apply_proposal.Method, _), No_threshold_encryption ->
+        unsupported ()
+    | ( Method (Wait_for_and_apply_proposal.Method, module_),
+        Threshold_encryption channel ) ->
+        let f (_ : unit option) =
+          let open Lwt_result_syntax in
+          let*! preblock_application_result = Lwt_mvar.take channel in
+          let* preblock_application_result =
+            match preblock_application_result with
+            | Preblock preblock ->
+                let*! _n_txs =
+                  Threshold_encryption_block_producer.produce_block preblock
+                in
+                let res = Preblock_result _n_txs in
+                let*? _n_txs in
+                let* _timestamp =
+                  Threshold_encryption_proposals_handler
+                  .notify_proposal_processed
+                    ()
+                in
+                return res
+            | No_preblock ->
+                let* _timestamp =
+                  Threshold_encryption_proposals_handler
+                  .notify_proposal_processed
+                    ()
+                in
+                return No_preblock
+            | res -> return res
+          in
+          rpc_ok preblock_application_result
+        in
+        build ~f module_ parameters
+    | Method (Durable_state_value.Method, module_), _ ->
         let f path =
           let open Lwt_result_syntax in
           let*? path =
@@ -630,7 +678,7 @@ let dispatch_private_request (module Sequencer_rpc : Sequencer_backend)
           rpc_ok value
         in
         build ~f module_ parameters
-    | Method (Replay_block.Method, module_) ->
+    | Method (Replay_block.Method, module_), _ ->
         let f block_number =
           let open Lwt_result_syntax in
           let*? block_number =
@@ -638,7 +686,7 @@ let dispatch_private_request (module Sequencer_rpc : Sequencer_backend)
               ~none:[error_of_fmt "missing block number"]
               block_number
           in
-          let* block = Sequencer_rpc.replay_block block_number in
+          let* block = Replay.rpc block_number in
           rpc_ok block
         in
         build ~f module_ parameters
@@ -660,13 +708,13 @@ let generic_dispatch config ctx dir path dispatch_request =
 let dispatch_public config ctx dir =
   generic_dispatch config ctx dir Path.root dispatch_request
 
-let dispatch_private config ctx sequencer_rpc dir =
+let dispatch_private ~supports_threshold_encryption config ctx dir =
   generic_dispatch
     config
     ctx
     dir
     Path.(add_suffix root "private")
-    (dispatch_private_request sequencer_rpc)
+    (dispatch_private_request ~supports_threshold_encryption)
 
 let directory config
     ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address) =
@@ -676,10 +724,8 @@ let directory config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
 
 let private_directory config
-    ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
-    sequencer_rpc =
+    ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address) =
   Directory.empty |> version
   |> dispatch_private
        config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
-       sequencer_rpc

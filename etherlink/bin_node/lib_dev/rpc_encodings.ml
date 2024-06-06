@@ -676,6 +676,70 @@ module Produce_block = struct
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+module Produce_proposal = struct
+  type input = Time.Protocol.t
+
+  type output = unit
+
+  let input_encoding = Time.Protocol.encoding
+
+  let output_encoding = Data_encoding.unit
+
+  let method_ = "produceProposal"
+
+  type ('input, 'output) method_ += Method : (input, output) method_
+end
+
+type preblock_application_result =
+  | No_preblock
+  | Preblock of Threshold_encryption_types.proposal
+  | Preblock_result of int tzresult
+
+let preblock_application_result_encoding :
+    preblock_application_result Data_encoding.t =
+  let open Data_encoding in
+  union
+    [
+      case
+        (Tag 0)
+        ~title:"no_preblock"
+        (obj1 (req "transactions" int31))
+        (function No_preblock -> Some 0 | _ -> None)
+        (fun _ -> No_preblock);
+      case
+        (Tag 1)
+        ~title:"preblock"
+        Threshold_encryption_types.proposal_encoding
+        (function Preblock preblock -> Some preblock | _ -> None)
+        (fun preblock -> Preblock preblock);
+      case
+        (Tag 2)
+        ~title:"preblock_success"
+        (obj1 (req "transactions" int31))
+        (function Preblock_result (Ok n_txs) -> Some n_txs | _ -> None)
+        (fun n_txs -> Preblock_result (Ok n_txs));
+      case
+        (Tag 3)
+        ~title:"preblock_failure"
+        (obj1 (req "error" Error_monad.trace_encoding))
+        (function Preblock_result (Error err) -> Some err | _ -> None)
+        (fun err -> Preblock_result (Error err));
+    ]
+
+module Wait_for_and_apply_proposal = struct
+  type input = unit
+
+  type output = preblock_application_result
+
+  let input_encoding = Data_encoding.unit
+
+  let output_encoding = preblock_application_result_encoding
+
+  let method_ = "waitForAndApplyProposal"
+
+  type ('input, 'output) method_ += Method : (input, output) method_
+end
+
 module Durable_state_value = struct
   type input = Durable_storage_path.path
 
@@ -799,6 +863,8 @@ let supported_methods : (module METHOD) list =
     (module Web3_clientVersion);
     (module Web3_sha3);
     (module Produce_block);
+    (module Produce_proposal);
+    (module Wait_for_and_apply_proposal);
     (module Durable_state_value);
     (module Eth_max_priority_fee_per_gas);
     (module Replay_block);

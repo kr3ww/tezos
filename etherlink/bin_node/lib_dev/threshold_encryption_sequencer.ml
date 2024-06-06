@@ -159,20 +159,28 @@ let start_server
 (* https://gitlab.com/tezos/tezos/-/issues/7244
    Refactor this in a separate module to react to multiple
    events simultaneously. *)
-let loop_sequencer
+let loop_sequencer ~(channel : Services.preblock_application_result Lwt_mvar.t)
     (Configuration.Threshold_encryption_sequencer sequencer_config)
     preblocks_monitor =
   let open Lwt_result_syntax in
   let time_between_blocks = sequencer_config.time_between_blocks in
-  let rec loop last_produced_block =
-    match time_between_blocks with
-    | Nothing ->
-        (* Bind on a never-resolved promise ensures this call never returns,
-           meaning no block will ever be produced. *)
-        let task, _resolver = Lwt.task () in
-        let*! () = task in
-        return_unit
-    | Time_between_blocks time_between_blocks ->
+  match time_between_blocks with
+  | Nothing ->
+      let rec loop () =
+        let* preblock_opt =
+          Threshold_encryption_preblocks_monitor.next preblocks_monitor
+        in
+        let value : Rpc_encodings.preblock_application_result =
+          match preblock_opt with
+          | No_preblock -> No_preblock
+          | Preblock preblock -> Preblock preblock
+        in
+        let*! () = Lwt_mvar.put channel value in
+        loop ()
+      in
+      loop ()
+  | Time_between_blocks time_between_blocks ->
+      let rec loop last_produced_block =
         let now = Misc.now () in
         (* We force if the last produced block is older than [time_between_blocks]. *)
         let force =
@@ -194,36 +202,21 @@ let loop_sequencer
               let*! () = Lwt_unix.sleep 0.5 in
               return 0
           | Preblock preblock ->
-              Threshold_encryption_block_producer.produce_block preblock
+              let*! n_txs =
+                Threshold_encryption_block_producer.produce_block preblock
+              in
+              let*! () = Lwt_mvar.put channel (Preblock_result n_txs) in
+              let*? n_txs in
+              return n_txs
         in
         let* timestamp =
           Threshold_encryption_proposals_handler.notify_proposal_processed ()
         in
         if nb_transactions > 0 || force then loop timestamp
         else loop last_produced_block
-  in
-  let now = Misc.now () in
-  loop now
-
-let produce_block ~force ~timestamp preblocks_monitor =
-  let open Lwt_result_syntax in
-  let* preblock_opt =
-    Threshold_encryption_preblocks_monitor.submit_and_fetch
-      ~force
-      ~timestamp
-      preblocks_monitor
-  in
-  let* n =
-    match preblock_opt with
-    | No_preblock -> return 0
-    | Preblock preblock ->
-        let* n = Threshold_encryption_block_producer.produce_block preblock in
-        return n
-  in
-  let* _timestamp =
-    Threshold_encryption_proposals_handler.notify_proposal_processed ()
-  in
-  return n
+      in
+      let now = Misc.now () in
+      loop now
 
 let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
     ~(configuration : Configuration.t) ?kernel () =
@@ -340,27 +333,22 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let () =
     Rollup_node_follower.start ~keep_alive ~proxy:false ~rollup_node_endpoint ()
   in
-  let module Sequencer_rpc : Services.Sequencer_backend = struct
-    (* https://gitlab.com/tezos/tezos/-/issues/7243.
-       Make the produceBlock RPC non-blocking. *)
-    let produce_block = produce_block preblocks_monitor
-
-    let replay_block = Replay.rpc
-  end in
   let directory =
     Services.directory configuration ((module Rollup_rpc), smart_rollup_address)
   in
   let directory =
     directory |> Evm_services.register smart_rollup_address_typed
   in
+  let channel = Lwt_mvar.create_empty () in
+  let supports_threshold_encryption = Services.Threshold_encryption channel in
   let private_info =
     Option.map
       (fun private_rpc_port ->
         let private_directory =
           Services.private_directory
+            ~supports_threshold_encryption
             configuration
             ((module Rollup_rpc), smart_rollup_address)
-            (module Sequencer_rpc)
         in
         (private_directory, private_rpc_port))
       threshold_encryption_sequencer_config.private_rpc_port
@@ -373,6 +361,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   in
   let* () =
     loop_sequencer
+      ~channel
       (Threshold_encryption_sequencer threshold_encryption_sequencer_config)
       preblocks_monitor
   in

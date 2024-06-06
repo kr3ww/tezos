@@ -269,6 +269,17 @@ module Produce_block :
     with type input = Time.Protocol.t
      and type output = Ethereum_types.quantity
 
+module Produce_proposal :
+  METHOD with type input = Time.Protocol.t and type output = unit
+
+type preblock_application_result =
+  | No_preblock
+  | Preblock of Threshold_encryption_types.proposal
+  | Preblock_result of int tzresult
+
+module Wait_for_and_apply_proposal :
+  METHOD with type input = unit and type output = preblock_application_result
+
 module Durable_state_value :
   METHOD
     with type input = Durable_storage_path.path
