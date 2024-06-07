@@ -17,3 +17,9 @@ val product_source : string list
 val data_encoding : Manifest.target
 
 val json_data_encoding : Manifest.target
+
+(* This is currently a dependency of resto and needs to be exposed. Eventually
+   we'll probably want to remove this and the ability for resto to reply with
+   the bson media-type. The media type is not really used and is unlikely to
+   ever become important. *)
+val json_data_encoding_bson : Manifest.target
