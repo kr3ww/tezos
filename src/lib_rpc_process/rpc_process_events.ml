@@ -39,19 +39,21 @@ let starting_rpc_server =
     ("acl_policy", Data_encoding.string)
 
 let forwarding_rpc =
-  declare_1
+  declare_2
     ~section
     ~name:"forwarding_rpc"
-    ~msg:"forwarding to the node: {uri}"
+    ~msg:"[pid:{pid}][forward_handler] forwarding: {uri}"
     ~level:Debug
+    ("pid", Data_encoding.uint16)
     ("uri", Data_encoding.string)
 
 let locally_handled_rpc =
-  declare_1
+  declare_2
     ~section
     ~name:"locally_handled_rpc"
-    ~msg:"locally handled: {uri}"
+    ~msg:"[pid:{pid}][forward_handler] handling locally: {uri}"
     ~level:Debug
+    ("pid", Data_encoding.uint16)
     ("uri", Data_encoding.string)
 
 let daemon_error =

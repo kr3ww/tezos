@@ -51,3 +51,22 @@ let shutting_down_rpc_server =
     ~msg:"shutting down the proxy RPC server"
     ~level:Notice
     ()
+
+let accepted_conn =
+  declare_2
+    ~section
+    ~name:"accepted_conn"
+    ~msg:"[pid:{pid}][proxy_server_run_events] ({con}) accepted conn"
+    ~level:Notice
+    ("pid", Data_encoding.uint16)
+    ("con", Data_encoding.string)
+
+let conn_closed =
+  declare_2
+    ~section
+    ~name:"conn_closed"
+    ~msg:"[pid:{pid}][proxy_server_run_events] ({con}) got conn closed"
+    ~level:Notice
+    ("pid", Data_encoding.uint16)
+    ("con", Data_encoding.string)  
+  

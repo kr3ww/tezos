@@ -82,13 +82,21 @@ let launch_rpc_server dir {address; port; tls_cert_and_key; forwarding_endpoint}
       forwarder_resources
       forwarding_endpoint
   in
-  let callback =
-    Tezos_rpc_http_server.RPC_server.resto_callback server |> middleware
+  let callback conn req body =
+    let*! () = Events.(emit accepted_conn) (Unix.getpid (), Cohttp.Connection.to_string (snd conn)) in
+    let callback_fn = Tezos_rpc_http_server.RPC_server.resto_callback server in
+    middleware callback_fn conn req body
   in
   Lwt.catch
     (fun () ->
       let*! () =
-        Tezos_rpc_http_server.RPC_server.launch ~host server ~callback mode
+        Tezos_rpc_http_server.RPC_server.launch
+          ~host
+          server
+          ~callback
+          ~conn_closed:(fun (_, con) ->
+            Lwt.async (fun () -> Events.(emit conn_closed) (Unix.getpid (), Cohttp.Connection.to_string con)))
+          mode
       in
       Lwt.return_ok server)
     (function

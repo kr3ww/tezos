@@ -24,10 +24,10 @@ let callback ~acl server forwarder_resources socket_path =
   in
   let forwarding_endpoint = Uri.of_string socket_forwarding_uri in
   let on_forwarding req =
-    Rpc_process_events.(emit forwarding_rpc (Cohttp.Request.resource req))
+    Rpc_process_events.(emit forwarding_rpc (Unix.getpid (), Cohttp.Request.resource req))
   in
   let on_locally_handled req =
-    Rpc_process_events.(emit locally_handled_rpc (Cohttp.Request.resource req))
+    Rpc_process_events.(emit locally_handled_rpc (Unix.getpid (), Cohttp.Request.resource req))
   in
   let ctx = build_socket_redirection_ctx socket_path in
   RPC_middleware.proxy_server_query_forwarder

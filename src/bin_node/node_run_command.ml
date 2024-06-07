@@ -206,6 +206,24 @@ module Event = struct
          should be use with care. Please report encountered issues if any."
       ~level:Warning
       ()
+
+  let accepted_conn =
+    declare_2
+      ~section
+      ~name:"accepted_conn"
+      ~msg:"[pid:{pid}][node_run_cmd] ({con}) accepted conn"
+      ~level:Debug
+      ("pid", Data_encoding.uint16)
+      ("con", Data_encoding.string)
+
+  let conn_closed =
+    declare_2
+      ~section
+      ~name:"conn_closed"
+      ~msg:"[pid:{pid}][node_run_cmd] ({con}) got conn closed"
+      ~level:Debug
+      ("pid", Data_encoding.uint16)
+      ("con", Data_encoding.string)  
 end
 
 open Filename.Infix
@@ -453,8 +471,9 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
   let update_metrics uri meth =
     Prometheus.Summary.(time (labels rpc_metrics [uri; meth]) Sys.time)
   in
-  let callback =
-    RPC_middleware.rpc_metrics_transform_callback ~update_metrics dir callback
+  let callback conn req body =
+    let*! () = Event.(emit accepted_conn) ((Unix.getpid ()), (Cohttp.Connection.to_string (snd conn))) in
+    RPC_middleware.rpc_metrics_transform_callback ~update_metrics dir callback conn req body
   in
   let mode = extract_mode rpc_server_kind in
   Lwt.catch
@@ -464,6 +483,8 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
           ~host
           server
           ~callback
+          ~conn_closed:(fun (_, con) ->
+            Lwt.async (fun () -> Event.(emit conn_closed) (Unix.getpid (), Cohttp.Connection.to_string con)))
           ~max_active_connections:config.rpc.max_active_rpc_connections
           mode
       in
