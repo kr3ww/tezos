@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 [package]
-name = "key_holder"
+name = "dsn-key-holder"
 publish = false
 version.workspace = true
 license.workspace = true
@@ -13,3 +13,7 @@ edition.workspace = true
 [dependencies]
 # Project
 dsn-core.workspace = true
+tokio.workspace = true
+serde.workspace = true
+itertools.workspace = true
+futures-util.workspace = true

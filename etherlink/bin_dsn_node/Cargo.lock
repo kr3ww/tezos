@@ -901,6 +901,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsn-key-holder"
+version = "0.1.0"
+dependencies = [
+ "dsn-core",
+ "futures-util",
+ "itertools 0.12.1",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "dsn-node"
 version = "0.1.0"
 dependencies = [
@@ -908,6 +919,7 @@ dependencies = [
  "clap",
  "dsn-bundler",
  "dsn-core",
+ "dsn-key-holder",
  "dsn-sequencer",
  "futures",
  "hex",
@@ -2287,13 +2299,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ecc2af9a1119c51f12a14607e783cb977bde58bc069ff0c3da1095e635d70654"
 dependencies = [
  "cpufeatures",
-]
-
-[[package]]
-name = "key_holder"
-version = "0.1.0"
-dependencies = [
- "dsn-core",
 ]
 
 [[package]]

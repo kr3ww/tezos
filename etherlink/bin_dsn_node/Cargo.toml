@@ -12,7 +12,8 @@ members = [
     "crates/rpc",
     "crates/sequencer",
     "crates/bundler",
-    "crates/types", "crates/key_holder",
+    "crates/types",
+    "crates/key_holder",
 ]
 
 [workspace.package]
@@ -80,6 +81,7 @@ dsn-sequencer = { path = "crates/sequencer" }
 dsn-bundler = { path = "crates/bundler" }
 dsn-core = { path = "crates/core" }
 dsn-rpc = { path = "crates/rpc" }
+dsn-key-holder = { path = "crates/key_holder" }
 
 # Ethers
 ethers = { version = "2.0", features = ["legacy"] }

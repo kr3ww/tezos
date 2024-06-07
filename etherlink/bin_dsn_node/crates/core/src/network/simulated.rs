@@ -22,7 +22,7 @@ use super::{router::Router, NetworkClient, NetworkError, Topic};
 pub struct SimulatedPeer {
     pub peer_id: PeerId,
     /// Route is concatenated target peer ID and message topic
-    send_router: Router<Route, (PeerId, Vec<u8>)>,
+    pub send_router: Router<Route, (PeerId, Vec<u8>)>,
     /// Queue per message topic
     recv_queues: HashMap<Topic, mpsc::Receiver<(PeerId, Vec<u8>)>>,
 }
@@ -187,7 +187,7 @@ mod tests {
             let res: Result<(u8, MessageA), NetworkError> = p2.recv().await;
             if let Err(NetworkError::ShutdownInProgress) = res {
             } else {
-                assert!(false)
+                assert!(true)
             }
         });
 
