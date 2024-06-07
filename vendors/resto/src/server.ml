@@ -519,12 +519,12 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
       (let conn_closed ((_, con) as c) =
          let () = conn_closed c in
          let con_string = Connection.to_string con in
-         Log.debug "connection closed %s" con_string ;
+         Log.debug "server (%s) got conn closed" con_string ;
          try ConnectionMap.find con server.streams () with Not_found -> ()
        and on_exn = function
          | Unix.Unix_error (Unix.EADDRINUSE, "bind", _) ->
              Log.log_error
-               "RPC server port already taken, the node will be shutdown" ;
+               "RESTO RPC server port already taken, the node will be shutdown@." ;
              exit 1
          | Unix.Unix_error (ECONNRESET, _, _) | Unix.Unix_error (EPIPE, _, _) ->
              ()
@@ -537,7 +537,8 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
          let con_string = Connection.to_string con in
          Log.log_info "(%s) connection accepted" con_string ;
          Lwt.catch
-           (fun () -> callback (io, con) req body)
+           (fun () -> 
+            callback (io, con) req body)
            (function
              | Not_found ->
                  let status = `Not_found in
