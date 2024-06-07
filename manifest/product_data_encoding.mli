@@ -17,3 +17,5 @@ val product_source : string list
 val data_encoding : Manifest.target
 
 val json_data_encoding : Manifest.target
+
+val json_data_encoding_bson : Manifest.target
