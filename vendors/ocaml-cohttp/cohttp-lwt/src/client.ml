@@ -12,7 +12,7 @@ module Make (IO : S.IO) (Net : S.Net with module IO = IO) = struct
 
   type ctx = Net.ctx
 
-  let read_body ~closefn ic res =
+  let read_body ~closefn ic res call_id =
     match Response.has_body res with
     | `Yes | `Unknown ->
         let reader = Response.make_body_reader res ic in
@@ -22,6 +22,7 @@ module Make (IO : S.IO) (Net : S.Net with module IO = IO) = struct
         (* Lwt.on_success registers a callback in the stream.
          * The GC will still be able to collect stream. *)
         Lwt.on_success (Lwt_stream.closed stream) (fun () ->
+            Log.debug (fun m -> m "(%d) closing conn on success" call_id);
             closed := true;
             closefn ());
         (* finalise could run in a thread different from the lwt main thread.
@@ -31,12 +32,14 @@ module Make (IO : S.IO) (Net : S.Net with module IO = IO) = struct
             if not !closed then
               Log.warn (fun m ->
                   m
-                    "Body not consumed, leaking stream! Refer to \
+                    "(%d) Body not consumed, leaking stream! Refer to \
                      https://github.com/mirage/ocaml-cohttp/issues/730 for \
-                     additional details"))
+                     additional details"
+                    call_id))
           stream;
         body
     | `No ->
+        Log.debug (fun m -> m "(%d) Has no body. Closing conn" call_id);
         closefn ();
         `Empty
 
@@ -48,9 +51,17 @@ module Make (IO : S.IO) (Net : S.Net with module IO = IO) = struct
 
   let call_with_closefn ?(ctx = Net.default_ctx) ?headers ?(body = `Empty)
       ?chunked meth uri =
+    let open Random in
+    (* this ID is used for debug only. Use Random as a lightweight id generator *)
+    let call_id = 1000 + Random.int (9000 + 1) in
+    Log.debug (fun m -> m "(%d) opening conn to %a" call_id Uri.pp_hum uri);
     let headers = match headers with None -> Header.init () | Some h -> h in
     Net.connect_uri ~ctx uri >>= fun (_conn, ic, oc) ->
-    let closefn () = Net.close ic oc in
+    let closefn () =
+      Log.debug (fun m ->
+          m "(%d) closing conn to %a" call_id Uri.pp_hum uri);
+      Net.close ic oc
+    in
     let chunked =
       match chunked with None -> is_meth_chunked meth | Some v -> v
     in
@@ -80,14 +91,23 @@ module Make (IO : S.IO) (Net : S.Net with module IO = IO) = struct
      | `Ok res -> (
          match meth with
          | `HEAD ->
+             Log.debug (fun m ->
+                 m "(%d) meth HEAD: closing conn to %a" call_id Uri.pp_hum
+                   uri);
              closefn ();
              Lwt.return (res, `Empty)
          | _ ->
-             let body = read_body ~closefn ic res in
+             let body = read_body ~closefn ic res call_id in
              Lwt.return (res, body)))
     |> fun t ->
-    Lwt.on_cancel t closefn;
-    Lwt.on_failure t (fun _exn -> closefn ());
+    Lwt.on_cancel t (fun () ->
+        Log.debug (fun m ->
+            m "(%d) on_cancel: closing conn to %a" call_id Uri.pp_hum uri);
+        closefn ());
+    Lwt.on_failure t (fun _exn ->
+        Log.debug (fun m ->
+            m "(%d) on_failure: closing conn to %a" call_id Uri.pp_hum uri);
+        closefn ());
     Lwt.return (t, closefn)
 
   let call ?(ctx = Net.default_ctx) ?headers ?(body = `Empty) ?chunked meth uri
@@ -119,6 +139,11 @@ module Make (IO : S.IO) (Net : S.Net with module IO = IO) = struct
     post ?ctx ~chunked:false ~headers ~body uri
 
   let callv ?(ctx = Net.default_ctx) uri reqs =
+    let open Random in
+    (* this ID is used for debug only. Use Random as a lightweight id generator *)
+    let call_id = 10000 + Random.int (90000 + 1) in
+    Log.debug (fun m ->
+        m "(%d) callv: opening conn to %a" call_id Uri.pp_hum uri);
     Net.connect_uri ~ctx uri >>= fun (_conn, ic, oc) ->
     (* Serialise the requests out to the wire *)
     let meth_stream =
@@ -134,7 +159,11 @@ module Make (IO : S.IO) (Net : S.Net with module IO = IO) = struct
        response has consumed the body before continuing to the next
        response because HTTP/1.1-pipelining cannot be interleaved. *)
     let read_m = Lwt_mutex.create () in
-    let closefn () = Lwt_mutex.unlock read_m in
+    let closefn () =
+      Log.debug (fun m ->
+          m "(%d) closefn: unlocking read for %a" call_id Uri.pp_hum uri);
+      Lwt_mutex.unlock read_m
+    in
     let resps =
       Lwt_stream.map_s
         (fun meth ->
@@ -143,18 +172,33 @@ module Make (IO : S.IO) (Net : S.Net with module IO = IO) = struct
                | `Invalid reason ->
                    Lwt.fail (Failure ("Failed to read response: " ^ reason))
                | `Eof ->
-                   Lwt.fail (Failure "Server closed connection prematurely.")
+                   Lwt.fail
+                     (Failure
+                        ("EOF: server closed connection prematurely: "
+                        ^ Uri.path uri))
                | `Ok res -> (
                    match meth with
                    | `HEAD ->
+                       Log.debug (fun m ->
+                           m "(%d) meth HEAD: closing conn to %a" call_id
+                             Uri.pp_hum uri);
                        closefn ();
                        Lwt.return (res, `Empty)
                    | _ ->
-                       let body = read_body ~closefn ic res in
+                       let body = read_body ~closefn ic res call_id in
                        Lwt.return (res, body)))
               |> fun t ->
-              Lwt.on_cancel t closefn;
-              Lwt.on_failure t (fun _exn -> closefn ());
+              Lwt.on_cancel t (fun () ->
+                  Log.debug (fun m ->
+                      m "(%d) on_cancel: closing conn to %a" call_id
+                        Uri.pp_hum uri);
+                  closefn ());
+
+              Lwt.on_failure t (fun _exn ->
+                  Log.debug (fun m ->
+                      m "(%d) on_cancel: closing conn to %a" call_id
+                        Uri.pp_hum uri);
+                  closefn ());
               t))
         meth_stream
     in

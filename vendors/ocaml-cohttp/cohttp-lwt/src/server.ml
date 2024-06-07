@@ -97,7 +97,10 @@ module Make (IO : S.IO) = struct
     | `No | `Unknown -> `Empty
 
   let handle_request callback conn req body =
-    Log.debug (fun m -> m "Handle request: %a." Request.pp_hum req);
+    Log.debug (fun m ->
+        m "(%s) Handling request: %a."
+          (Cohttp.Connection.to_string (snd conn))
+          Request.pp_hum req);
     Lwt.finalize
       (fun () ->
         Lwt.catch
@@ -106,8 +109,9 @@ module Make (IO : S.IO) = struct
             | Out_of_memory -> Lwt.fail Out_of_memory
             | exn ->
                 Log.err (fun f ->
-                    f "Error handling %a: %s" Request.pp_hum req
-                      (Printexc.to_string exn));
+                    f "(%s) Error handling %a: %s"
+                      (Cohttp.Connection.to_string (snd conn))
+                      Request.pp_hum req (Printexc.to_string exn));
                 respond_error ~body:"Internal Server Error" () >|= fun rsp ->
                 `Response rsp))
       (fun () -> Body.drain_body body)
@@ -131,7 +135,7 @@ module Make (IO : S.IO) = struct
     Request.read ic >>= function
     | `Eof ->
         Log.debug (fun m ->
-            m "Got EOF while handling client: %s"
+            m "(%s) Got EOF while handling client"
               (Cohttp.Connection.to_string (snd conn)));
         Lwt.return Call_conn_closed
     | `Invalid data ->
@@ -159,7 +163,7 @@ module Make (IO : S.IO) = struct
       | Some sleep_fn ->
           IO.wait_eof_or_closed io_id ic sleep_fn >>= fun () ->
           Log.debug (fun m ->
-              m "Client closed the connection, got EOF for %s"
+              m "(%s) Client closed the connection, got EOF"
                 (Cohttp.Connection.to_string conn_id));
           Lwt.return Call_conn_closed
     in
