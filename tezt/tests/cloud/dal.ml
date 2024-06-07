@@ -8,73 +8,6 @@
 module Cryptobox = Dal_common.Cryptobox
 module Helpers = Dal_common.Helpers
 
-module Disconnect = struct
-  module Map = Map.Make (struct
-    type t = int
-
-    let compare = Int.compare
-  end)
-
-  (* The [state] contains bakers indexes that have been disconnected associated
-     with the level at which they have been disconnected
-     Each [frequency] number of levels, a baker, chosen in a round-robin
-     fashion, is disconnected.
-     A disconnected baker reconnects after [reconnection_delay] levels.
-     The next baker to disconnect is stored in [next_to_disconnect];
-     it is 0 when no baker has been disconnected yet *)
-  type t = {
-    disconnected_bakers : int Map.t;
-    frequency : int;
-    reconnection_delay : int;
-    next_to_disconnect : int;
-  }
-
-  let init (frequency, reconnection_delay) =
-    {
-      disconnected_bakers = Map.empty;
-      frequency;
-      reconnection_delay;
-      next_to_disconnect = 0;
-    }
-
-  (* When a relevant level is reached, [disconnect t level f] put the baker of
-     index [t.next_to_disconnect] in [t.disconnected_bakers] and applies [f] to
-     this baker. If it is already disconnected, the function does nothing and
-     returns [t] unchanged *)
-  let disconnect t level f =
-    if level mod t.frequency <> 0 then Lwt.return t
-    else
-      match Map.find_opt t.next_to_disconnect t.disconnected_bakers with
-      | Some _ ->
-          Log.info
-            "disconnect: all bakers have been disconnected, waiting for next \
-             baker to reconnect." ;
-          Lwt.return t
-      | None ->
-          let* () = f t.next_to_disconnect in
-          Lwt.return
-            {
-              t with
-              disconnected_bakers =
-                Map.add t.next_to_disconnect level t.disconnected_bakers;
-              next_to_disconnect = t.next_to_disconnect + 1;
-            }
-
-  (* Applies [f] on the bakers that have been disconnected for long enough *)
-  let reconnect t level f =
-    let bakers_to_reconnect, bakers_to_keep_disconnected =
-      Map.partition
-        (fun _ disco_level -> level >= disco_level + t.reconnection_delay)
-        t.disconnected_bakers
-    in
-    let* () =
-      Map.to_seq bakers_to_reconnect
-      |> List.of_seq
-      |> Lwt_list.iter_p (fun (b, _) -> f b)
-    in
-    Lwt.return {t with disconnected_bakers = bakers_to_keep_disconnected}
-end
-
 module Cli = struct
   let section =
     Clap.section
@@ -204,469 +137,6 @@ module Cli = struct
       ()
 end
 
-type configuration = {
-  stake : int list;
-  stake_machine_type : string list option;
-  dal_node_producer : int;
-  observer_slot_indices : int list;
-  protocol : Protocol.t;
-  producer_machine_type : string option;
-  disconnect : (int * int) option;
-}
-
-type bootstrap = {node : Node.t; dal_node : Dal_node.t; client : Client.t}
-
-type baker = {
-  node : Node.t;
-  dal_node : Dal_node.t;
-  baker : Baker.t;
-  account : Account.key;
-  stake : int;
-}
-
-type producer = {
-  node : Node.t;
-  dal_node : Dal_node.t;
-  client : Client.t;
-  account : Account.key;
-  is_ready : unit Lwt.t;
-}
-
-type observer = {node : Node.t; dal_node : Dal_node.t; slot_index : int}
-
-type public_key_hash = string
-
-type commitment = string
-
-type per_level_info = {
-  level : int;
-  published_commitments : (int, commitment) Hashtbl.t;
-  attestations : (public_key_hash, Z.t option) Hashtbl.t;
-  attested_commitments : Z.t;
-}
-
-type metrics = {
-  level_first_commitment_published : int option;
-  level_first_commitment_attested : int option;
-  total_published_commitments : int;
-  expected_published_commitments : int;
-  total_attested_commitments : int;
-  ratio_published_commitments : float;
-  ratio_attested_commitments : float;
-  ratio_published_commitments_last_level : float;
-  ratio_attested_commitments_per_baker : (public_key_hash, float) Hashtbl.t;
-}
-
-let default_metrics =
-  {
-    level_first_commitment_published = None;
-    level_first_commitment_attested = None;
-    total_published_commitments = 0;
-    expected_published_commitments = 0;
-    total_attested_commitments = 0;
-    ratio_published_commitments = 0.;
-    ratio_attested_commitments = 0.;
-    ratio_published_commitments_last_level = 0.;
-    ratio_attested_commitments_per_baker = Hashtbl.create 0;
-  }
-
-type t = {
-  configuration : configuration;
-  cloud : Cloud.t;
-  bootstrap : bootstrap;
-  bakers : baker list;
-  producers : producer list;
-  observers : observer list;
-  parameters : Dal_common.Parameters.t;
-  infos : (int, per_level_info) Hashtbl.t;
-  metrics : (int, metrics) Hashtbl.t;
-  disconnection_state : Disconnect.t option;
-}
-
-let pp_metrics t
-    {
-      level_first_commitment_published;
-      level_first_commitment_attested;
-      total_published_commitments;
-      expected_published_commitments;
-      total_attested_commitments;
-      ratio_published_commitments;
-      ratio_attested_commitments;
-      ratio_published_commitments_last_level;
-      ratio_attested_commitments_per_baker;
-    } =
-  (match level_first_commitment_published with
-  | None -> ()
-  | Some level_first_commitment_published ->
-      Log.info
-        "First commitment published level: %d"
-        level_first_commitment_published) ;
-  (match level_first_commitment_attested with
-  | None -> ()
-  | Some level_first_commitment_attested ->
-      Log.info
-        "First commitment attested level: %d"
-        level_first_commitment_attested) ;
-  Log.info "Total published commitments: %d" total_published_commitments ;
-  Log.info "Expected published commitments: %d" expected_published_commitments ;
-  Log.info "Total attested commitments: %d" total_attested_commitments ;
-  Log.info "Ratio published commitments: %f" ratio_published_commitments ;
-  Log.info "Ratio attested commitments: %f" ratio_attested_commitments ;
-  Log.info
-    "Ratio published commitments last level: %f"
-    ratio_published_commitments_last_level ;
-  t.bakers |> List.to_seq
-  |> Seq.iter (fun {account; stake; _} ->
-         match
-           Hashtbl.find_opt
-             ratio_attested_commitments_per_baker
-             account.Account.public_key_hash
-         with
-         | None -> Log.info "No ratio for %s" account.Account.public_key_hash
-         | Some ratio ->
-             Log.info
-               "Ratio for %s (with stake %d): %f"
-               account.Account.public_key_hash
-               stake
-               ratio)
-
-let push_metrics t
-    {
-      level_first_commitment_published = _;
-      level_first_commitment_attested = _;
-      total_published_commitments;
-      expected_published_commitments;
-      total_attested_commitments;
-      ratio_published_commitments;
-      ratio_attested_commitments;
-      ratio_published_commitments_last_level;
-      ratio_attested_commitments_per_baker;
-    } =
-  (* There are three metrics grouped by labels. *)
-  t.bakers |> List.to_seq
-  |> Seq.iter (fun {account; stake; _} ->
-         let name =
-           Format.asprintf
-             "%s (stake: %d)"
-             account.Account.public_key_hash
-             stake
-         in
-         let value =
-           match
-             Hashtbl.find_opt
-               ratio_attested_commitments_per_baker
-               account.Account.public_key_hash
-           with
-           | None -> 0.
-           | Some d -> d
-         in
-         Cloud.push_metric
-           t.cloud
-           ~labels:[("attester", name)]
-           ~name:"tezt_attested_ratio_per_baker"
-           (int_of_float value)) ;
-  Cloud.push_metric
-    t.cloud
-    ~name:"tezt_commitments_ratio"
-    ~labels:[("kind", "published")]
-    (int_of_float ratio_published_commitments) ;
-  Cloud.push_metric
-    t.cloud
-    ~name:"tezt_commitments_ratio"
-    ~labels:[("kind", "attested")]
-    (int_of_float ratio_attested_commitments) ;
-  Cloud.push_metric
-    t.cloud
-    ~name:"tezt_commitments_ratio"
-    ~labels:[("kind", "published_last_level")]
-    (int_of_float ratio_published_commitments_last_level) ;
-  Cloud.push_metric
-    t.cloud
-    ~name:"tezt_commitments"
-    ~labels:[("kind", "expected")]
-    expected_published_commitments ;
-  Cloud.push_metric
-    t.cloud
-    ~name:"tezt_commitments"
-    ~labels:[("kind", "published")]
-    total_published_commitments ;
-  Cloud.push_metric
-    t.cloud
-    ~name:"tezt_commitments"
-    ~labels:[("kind", "attested")]
-    total_attested_commitments
-
-let published_level_of_attested_level t level =
-  level - t.parameters.attestation_lag
-
-let update_level_first_commitment_published _t per_level_info metrics =
-  match metrics.level_first_commitment_published with
-  | None ->
-      if Hashtbl.length per_level_info.published_commitments > 0 then
-        Some per_level_info.level
-      else None
-  | Some l -> Some l
-
-let update_level_first_commitment_attested _t per_level_info metrics =
-  match metrics.level_first_commitment_attested with
-  | None ->
-      if Z.popcount per_level_info.attested_commitments > 0 then
-        Some per_level_info.level
-      else None
-  | Some l -> Some l
-
-let update_total_published_commitments _t per_level_info metrics =
-  metrics.total_published_commitments
-  + Hashtbl.length per_level_info.published_commitments
-
-let update_expected_published_commitments t metrics =
-  match metrics.level_first_commitment_published with
-  | None -> 0
-  | Some _ ->
-      (* -1 since we are looking at level n operation submitted at the previous
-         level. *)
-      let producers =
-        min t.configuration.dal_node_producer t.parameters.number_of_slots
-      in
-      metrics.expected_published_commitments + producers
-
-let update_total_attested_commitments _t per_level_info metrics =
-  metrics.total_attested_commitments
-  + Z.popcount per_level_info.attested_commitments
-
-let update_ratio_published_commitments _t _per_level_info metrics =
-  if metrics.expected_published_commitments = 0 then 0.
-  else
-    float_of_int metrics.total_published_commitments
-    *. 100.
-    /. float_of_int metrics.expected_published_commitments
-
-let update_ratio_published_commitments_last_level t per_level_info metrics =
-  match metrics.level_first_commitment_published with
-  | None -> 0.
-  | Some _ ->
-      let producers =
-        min t.configuration.dal_node_producer t.parameters.number_of_slots
-      in
-      if producers = 0 then 100.
-      else
-        float_of_int (Hashtbl.length per_level_info.published_commitments)
-        *. 100. /. float_of_int producers
-
-let update_ratio_attested_commitments t per_level_info metrics =
-  match metrics.level_first_commitment_attested with
-  | None -> 0.
-  | Some level_first_commitment_attested -> (
-      let published_level =
-        published_level_of_attested_level t per_level_info.level
-      in
-      match Hashtbl.find_opt t.infos published_level with
-      | None ->
-          Log.warn
-            "Unexpected error: The level %d is missing in the infos table"
-            published_level ;
-          0.
-      | Some old_per_level_info ->
-          let n = Hashtbl.length old_per_level_info.published_commitments in
-          let weight =
-            per_level_info.level - level_first_commitment_attested
-            |> float_of_int
-          in
-          if n = 0 then metrics.ratio_attested_commitments
-          else
-            let bitset =
-              Z.popcount per_level_info.attested_commitments * 100 / n
-              |> float_of_int
-            in
-            let ratio =
-              ((metrics.ratio_attested_commitments *. weight) +. bitset)
-              /. (weight +. 1.)
-            in
-            ratio)
-
-let update_ratio_attested_commitments_per_baker t per_level_info metrics =
-  match metrics.level_first_commitment_attested with
-  | None -> Hashtbl.create 0
-  | Some level_first_commitment_attested -> (
-      let published_level =
-        published_level_of_attested_level t per_level_info.level
-      in
-      match Hashtbl.find_opt t.infos published_level with
-      | None ->
-          Log.warn
-            "Unexpected error: The level %d is missing in the infos table"
-            published_level ;
-          Hashtbl.create 0
-      | Some old_per_level_info ->
-          let n = Hashtbl.length old_per_level_info.published_commitments in
-          let weight =
-            per_level_info.level - level_first_commitment_attested
-            |> float_of_int
-          in
-          t.bakers |> List.to_seq
-          |> Seq.map (fun ({account; _} : baker) ->
-                 let bitset =
-                   float_of_int
-                   @@
-                   match
-                     Hashtbl.find_opt
-                       per_level_info.attestations
-                       account.Account.public_key_hash
-                   with
-                   | None -> (* No attestation in block *) 0
-                   | Some (Some z) when n = 0 ->
-                       if z = Z.zero then (* No slot were published. *) 100
-                       else
-                         Test.fail
-                           "Wow wow wait! It seems an invariant is broken. \
-                            Either on the test side, or on the DAL node side"
-                   | Some (Some z) ->
-                       (* Attestation with DAL payload *)
-                       if n = 0 then 100 else Z.popcount z * 100 / n
-                   | Some None ->
-                       (* Attestation without DAL payload: no DAL rights. *) 100
-                 in
-                 let old_ratio =
-                   match
-                     Hashtbl.find_opt
-                       metrics.ratio_attested_commitments_per_baker
-                       account.Account.public_key_hash
-                   with
-                   | None -> 0.
-                   | Some ratio -> ratio
-                 in
-                 if n = 0 then (account.Account.public_key_hash, old_ratio)
-                 else
-                   ( account.Account.public_key_hash,
-                     ((old_ratio *. weight) +. bitset) /. (weight +. 1.) ))
-          |> Hashtbl.of_seq)
-
-let get_metrics t infos_per_level metrics =
-  let level_first_commitment_published =
-    update_level_first_commitment_published t infos_per_level metrics
-  in
-  let level_first_commitment_attested =
-    update_level_first_commitment_attested t infos_per_level metrics
-  in
-  (* Metrics below depends on the new value for the metrics above. *)
-  let metrics =
-    {
-      metrics with
-      level_first_commitment_attested;
-      level_first_commitment_published;
-    }
-  in
-  let total_published_commitments =
-    update_total_published_commitments t infos_per_level metrics
-  in
-  let expected_published_commitments =
-    update_expected_published_commitments t metrics
-  in
-  let ratio_published_commitments_last_level =
-    update_ratio_published_commitments_last_level t infos_per_level metrics
-  in
-  let total_attested_commitments =
-    update_total_attested_commitments t infos_per_level metrics
-  in
-  (* Metrics below depends on the new value for the metrics above. *)
-  let metrics =
-    {
-      metrics with
-      level_first_commitment_attested;
-      level_first_commitment_published;
-      total_published_commitments;
-      expected_published_commitments;
-      total_attested_commitments;
-      ratio_published_commitments_last_level;
-    }
-  in
-  let ratio_published_commitments =
-    update_ratio_published_commitments t infos_per_level metrics
-  in
-  let ratio_attested_commitments =
-    update_ratio_attested_commitments t infos_per_level metrics
-  in
-  let ratio_attested_commitments_per_baker =
-    update_ratio_attested_commitments_per_baker t infos_per_level metrics
-  in
-  {
-    level_first_commitment_published;
-    level_first_commitment_attested;
-    total_published_commitments;
-    expected_published_commitments;
-    total_attested_commitments;
-    ratio_published_commitments;
-    ratio_attested_commitments;
-    ratio_published_commitments_last_level;
-    ratio_attested_commitments_per_baker;
-  }
-
-let get_infos_per_level client ~level =
-  let block = string_of_int level in
-  let* header =
-    Client.RPC.call client @@ RPC.get_chain_block_header ~block ()
-  in
-  let* metadata =
-    Client.RPC.call client @@ RPC.get_chain_block_metadata_raw ~block ()
-  in
-  let* operations =
-    Client.RPC.call client @@ RPC.get_chain_block_operations ~block ()
-  in
-  let level = JSON.(header |-> "level" |> as_int) in
-  let attested_commitments =
-    JSON.(metadata |-> "dal_attestation" |> as_string |> Z.of_string)
-  in
-  let manager_operations = JSON.(operations |=> 3 |> as_list) in
-  let is_published_commitment operation =
-    JSON.(
-      operation |-> "contents" |=> 0 |-> "kind" |> as_string
-      = "dal_publish_commitment")
-  in
-  let get_commitment operation =
-    JSON.(
-      operation |-> "contents" |=> 0 |-> "slot_header" |-> "commitment"
-      |> as_string)
-  in
-  let get_slot_index operation =
-    JSON.(
-      operation |-> "contents" |=> 0 |-> "slot_header" |-> "slot_index"
-      |> as_int)
-  in
-  let published_commitments =
-    manager_operations |> List.to_seq
-    |> Seq.filter is_published_commitment
-    |> Seq.map (fun operation ->
-           (get_slot_index operation, get_commitment operation))
-    |> Hashtbl.of_seq
-  in
-  let consensus_operations = JSON.(operations |=> 0 |> as_list) in
-  let is_dal_attestation operation =
-    JSON.(
-      operation |-> "contents" |=> 0 |-> "kind" |> as_string
-      = "attestation_with_dal")
-  in
-  let get_public_key_hash operation =
-    JSON.(
-      operation |-> "contents" |=> 0 |-> "metadata" |-> "delegate" |> as_string)
-  in
-  let get_dal_attestation operation =
-    JSON.(
-      operation |-> "contents" |=> 0 |-> "dal_attestation" |> as_string
-      |> Z.of_string |> Option.some)
-  in
-  let attestations =
-    consensus_operations |> List.to_seq
-    |> Seq.map (fun operation ->
-           let public_key_hash = get_public_key_hash operation in
-           let dal_attestation =
-             if is_dal_attestation operation then get_dal_attestation operation
-             else None
-           in
-           (public_key_hash, dal_attestation))
-    |> Hashtbl.of_seq
-  in
-  Lwt.return {level; published_commitments; attestations; attested_commitments}
-
 let add_source cloud agent ~job_name node dal_node =
   let agent_name = Agent.name agent in
   let node_metric_target =
@@ -690,7 +160,7 @@ let add_source cloud agent ~job_name node dal_node =
     ~job_name
     [node_metric_target; dal_node_metric_target]
 
-let init_bootstrap cloud (configuration : configuration) agent =
+let init_bootstrap cloud (configuration : Types.configuration) agent =
   let* bootstrap_node = Node.Agent.create ~name:"bootstrap-node" agent in
   let* dal_bootstrap_node =
     Dal_node.Agent.create ~name:"bootstrap-dal-node" agent ~node:bootstrap_node
@@ -763,12 +233,12 @@ let init_bootstrap cloud (configuration : configuration) agent =
       bootstrap_node
       dal_bootstrap_node
   in
-  let (bootstrap : bootstrap) =
+  let (bootstrap : Types.bootstrap) =
     {node = bootstrap_node; dal_node = dal_bootstrap_node; client}
   in
   Lwt.return (bootstrap, baker_accounts, producer_accounts)
 
-let init_baker cloud (configuration : configuration) ~bootstrap_node
+let init_baker cloud (configuration : Types.configuration) ~bootstrap_node
     ~dal_bootstrap_node account i agent =
   let stake = List.nth configuration.stake i in
   let* node =
@@ -820,7 +290,7 @@ let init_baker cloud (configuration : configuration) ~bootstrap_node
       node
       dal_node
   in
-  Lwt.return {node; dal_node; baker; account; stake}
+  Lwt.return Types.{node; dal_node; baker; account; stake}
 
 let init_producer cloud ~bootstrap_node ~dal_bootstrap_node ~number_of_slots
     account i agent =
@@ -866,7 +336,7 @@ let init_producer cloud ~bootstrap_node ~dal_bootstrap_node ~number_of_slots
   (* We do not wait on the promise because loading the SRS takes some time.
      Instead we will publish commitments only once this promise is fulfilled. *)
   let is_ready = Dal_node.run ~event_level:`Notice dal_node in
-  Lwt.return {client; node; dal_node; account; is_ready}
+  Lwt.return Types.{client; node; dal_node; account; is_ready}
 
 let init_observer cloud ~bootstrap_node ~dal_bootstrap_node ~slot_index i agent
     =
@@ -899,9 +369,9 @@ let init_observer cloud ~bootstrap_node ~dal_bootstrap_node ~slot_index i agent
       dal_node
   in
   let* () = Dal_node.run ~event_level:`Notice dal_node in
-  Lwt.return {node; dal_node; slot_index}
+  Lwt.return Types.{node; dal_node; slot_index}
 
-let init ~(configuration : configuration) cloud next_agent =
+let init ~(configuration : Types.configuration) cloud next_agent =
   let* bootstrap_agent = next_agent ~name:"bootstrap" in
   let* attesters_agents =
     List.init (List.length configuration.stake) (fun i ->
@@ -967,13 +437,13 @@ let init ~(configuration : configuration) cloud next_agent =
   in
   let infos = Hashtbl.create 101 in
   let metrics = Hashtbl.create 101 in
-  Hashtbl.replace metrics 1 default_metrics ;
+  Hashtbl.replace metrics 1 Metrics.default ;
   let disconnection_state =
     Option.map Disconnect.init configuration.disconnect
   in
   Lwt.return
     {
-      cloud;
+      Types.cloud;
       configuration;
       bootstrap;
       bakers;
@@ -985,7 +455,7 @@ let init ~(configuration : configuration) cloud next_agent =
       disconnection_state;
     }
 
-let on_new_level t level =
+let on_new_level (t : Types.t) level =
   let node = t.bootstrap.node in
   let client = t.bootstrap.client in
   let* () =
@@ -993,13 +463,13 @@ let on_new_level t level =
     Lwt.return_unit
   in
   Log.info "Start process level %d" level ;
-  let* infos_per_level = get_infos_per_level client ~level in
+  let* infos_per_level = Metrics.get_infos_per_level client ~level in
   Hashtbl.replace t.infos level infos_per_level ;
   let metrics =
-    get_metrics t infos_per_level (Hashtbl.find t.metrics (level - 1))
+    Metrics.get_metrics t infos_per_level (Hashtbl.find t.metrics (level - 1))
   in
-  pp_metrics t metrics ;
-  push_metrics t metrics ;
+  Metrics.pp_metrics t metrics ;
+  Metrics.push_metrics t metrics ;
   Hashtbl.replace t.metrics level metrics ;
   match t.disconnection_state with
   | None -> Lwt.return t
@@ -1024,7 +494,7 @@ let on_new_level t level =
       Lwt.return {t with disconnection_state = Some disconnection_state}
 
 let produce_slot t level i =
-  let producer = List.nth t.producers i in
+  let producer = List.nth t.Types.producers i in
   let index = i mod t.parameters.number_of_slots in
   let content =
     Format.asprintf "%d:%d" level index
@@ -1049,12 +519,12 @@ let producers_not_ready t =
   (* If not all the producer nodes are ready, we do not publish the commitment
        for the current level. Another attempt will be done at the next level. *)
   let producer_ready producer =
-    match Lwt.state producer.is_ready with
+    match Lwt.state producer.Types.is_ready with
     | Sleep -> true
     | Fail exn -> Lwt.reraise exn
     | Return () -> false
   in
-  List.for_all producer_ready t.producers
+  List.for_all producer_ready t.Types.producers
 
 let rec loop t level =
   let p = on_new_level t level in
@@ -1070,21 +540,14 @@ let rec loop t level =
   loop t (level + 1)
 
 let configuration =
-  let stake = Cli.stake in
-  let stake_machine_type = Cli.stake_machine_type in
-  let dal_node_producer = Cli.producers in
-  let observer_slot_indices = Cli.observer_slot_indices in
-  let protocol = Cli.protocol in
-  let producer_machine_type = Cli.producer_machine_type in
-  let disconnect = Cli.disconnect in
   {
-    stake;
-    stake_machine_type;
-    dal_node_producer;
-    observer_slot_indices;
-    protocol;
-    producer_machine_type;
-    disconnect;
+    Types.stake = Cli.stake;
+    stake_machine_type = Cli.stake_machine_type;
+    dal_node_producer = Cli.producers;
+    observer_slot_indices = Cli.observer_slot_indices;
+    protocol = Cli.protocol;
+    producer_machine_type = Cli.producer_machine_type;
+    disconnect = Cli.disconnect;
   }
 
 let benchmark () =
