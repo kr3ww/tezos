@@ -83,6 +83,7 @@ type sequencer_setup = {
   l1_contracts : l1_contracts;
   boot_sector : string;
   kernel : Uses.t;
+  dal_node : Dal_node.t option;
 }
 
 let setup_l1_contracts ?(dictator = Constant.bootstrap2) client =
@@ -186,6 +187,7 @@ let setup_sequencer ~mainnet_compat ?genesis_timestamp ?time_between_blocks
       ?timestamp:genesis_timestamp
       protocol
   in
+  let dal_node = None in
   let* l1_contracts = setup_l1_contracts client in
   let sc_rollup_node =
     Sc_rollup_node.create
@@ -346,6 +348,7 @@ let setup_sequencer ~mainnet_compat ?genesis_timestamp ?time_between_blocks
       sc_rollup_node;
       boot_sector = output;
       kernel;
+      dal_node;
     }
 
 let send_transaction (transaction : unit -> 'a Lwt.t) sequencer : 'a Lwt.t =
@@ -2582,6 +2585,7 @@ let test_delayed_transfer_timeout =
            observer = _;
            boot_sector = _;
            kernel = _;
+           dal_node = _;
          }
              _protocol ->
   (* Kill the sequencer *)
@@ -2741,6 +2745,7 @@ let test_delayed_transfer_timeout_fails_l1_levels =
            observer = _;
            boot_sector = _;
            kernel = _;
+           dal_node = _;
          }
              _protocol ->
   (* Kill the sequencer *)
@@ -2997,6 +3002,7 @@ let test_delayed_inbox_flushing =
            observer = _;
            boot_sector = _;
            kernel = _;
+           dal_node = _;
          }
              _protocol ->
   (* Kill the sequencer *)

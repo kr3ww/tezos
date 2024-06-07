@@ -60,6 +60,7 @@ type full_evm_setup = {
   l1_contracts : l1_contracts option;
   kernel : string;
   kernel_root_hash : string;
+  dal_node : Dal_node.t option;
 }
 
 let hex_256_of_address acc =
@@ -310,6 +311,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
   let* node, client =
     setup_l1 ?commitment_period ?challenge_window ?timestamp protocol
   in
+  let dal_node = None in
   let* l1_contracts =
     match admin with
     | Some admin ->
@@ -458,6 +460,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
       l1_contracts;
       kernel = output;
       kernel_root_hash = root_hash;
+      dal_node;
     }
 
 let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
