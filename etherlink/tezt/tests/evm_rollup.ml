@@ -203,7 +203,7 @@ let check_storage_size sc_rollup_node ~address size =
     ~error_msg:"Unexpected storage size, should be %R, but is %L" ;
   unit
 
-let setup_l1_contracts ~admin ?sequencer_admin client =
+let setup_l1_contracts ~admin ?sequencer_admin ~dal_node_endpoint client =
   (* Originates the exchanger. *)
   let* exchanger =
     Client.originate_contract
@@ -256,7 +256,7 @@ let setup_l1_contracts ~admin ?sequencer_admin client =
       ~burn_cap:Tez.one
       client
   in
-  let* () = Client.bake_for_and_wait ~keys:[] client in
+  let* () = Client.bake_for_and_wait ?dal_node_endpoint ~keys:[] client in
 
   (* Originates the sequencer administrator contract. *)
   let* sequencer_governance =
@@ -272,7 +272,7 @@ let setup_l1_contracts ~admin ?sequencer_admin client =
             ~burn_cap:Tez.one
             client
         in
-        let* () = Client.bake_for_and_wait ~keys:[] client in
+        let* () = Client.bake_for_and_wait ?dal_node_endpoint ~keys:[] client in
         return (Some sequencer_admin)
     | None -> return None
   in
@@ -319,10 +319,13 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
       some dal_node
     else none
   in
+  let dal_node_endpoint = Option.map Dal_node.rpc_endpoint dal_node in
   let* l1_contracts =
     match admin with
     | Some admin ->
-        let* res = setup_l1_contracts ~admin ?sequencer_admin client in
+        let* res =
+          setup_l1_contracts ~admin ?sequencer_admin ~dal_node_endpoint client
+        in
         return (Some res)
     | None -> return None
   in
@@ -390,6 +393,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
       node
       ~base_dir:(Client.base_dir client)
       ~default_operator:rollup_operator_key
+      ?dal_node
   in
   (* Start a rollup node *)
   let preimages_dir =
@@ -414,7 +418,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
   (* EVM Kernel installation level. *)
   let* () =
     if force_install_kernel then
-      let* () = Client.bake_for_and_wait ~keys:[] client in
+      let* () = Client.bake_for_and_wait ?dal_node_endpoint ~keys:[] client in
       let* level = Node.get_level node in
       let* _ =
         Sc_rollup_node.wait_for_level ~timeout:30. sc_rollup_node level
@@ -634,7 +638,7 @@ let register_both ~title ~tags ?kernels ?additional_uses ?additional_config
     protocols
 
 let deploy ~contract ~sender full_evm_setup =
-  let {client; sc_rollup_node; evm_node; _} = full_evm_setup in
+  let {client; sc_rollup_node; evm_node; dal_node; _} = full_evm_setup in
   let evm_node_endpoint = Evm_node.endpoint evm_node in
   (* if contract label is already among them, then update, otherwise add *)
   let* already_registered = Eth_cli.check_abi ~label:contract.label () in
@@ -650,7 +654,12 @@ let deploy ~contract ~sender full_evm_setup =
       ~abi:contract.label
       ~bin:contract.bin
   in
-  Helpers.wait_for_application ~evm_node ~sc_rollup_node ~client send_deploy
+  Helpers.wait_for_application
+    ~dal_node
+    ~evm_node
+    ~sc_rollup_node
+    ~client
+    send_deploy
 
 type deploy_checks = {
   contract : contract;
@@ -704,7 +713,7 @@ let deploy_with_base_checks {contract; expected_address; expected_code}
   unit
 
 let send ~sender ~receiver ~value ?data full_evm_setup =
-  let {client; sc_rollup_node; evm_node; _} = full_evm_setup in
+  let {client; sc_rollup_node; evm_node; dal_node; _} = full_evm_setup in
   let evm_node_endpoint = Evm_node.endpoint evm_node in
   let send =
     Eth_cli.transaction_send
@@ -714,11 +723,11 @@ let send ~sender ~receiver ~value ?data full_evm_setup =
       ~endpoint:evm_node_endpoint
       ?data
   in
-  wait_for_application ~evm_node ~sc_rollup_node ~client send
+  wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client send
 
-let check_block_progression ~evm_node ~sc_rollup_node ~client ~endpoint
-    ~expected_block_level =
-  let* _level = next_evm_level ~evm_node ~sc_rollup_node ~client in
+let check_block_progression ~dal_node ~evm_node ~sc_rollup_node ~client
+    ~endpoint ~expected_block_level =
+  let* _level = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   let* block_number = Eth_cli.block_number ~endpoint in
   return
   @@ Check.((block_number = expected_block_level) int)
@@ -760,10 +769,15 @@ let test_evm_node_connection =
 
 let test_originate_evm_kernel =
   register_both ~tags:["evm"] ~title:"Originate EVM kernel with installer"
-  @@ fun ~protocol:_ ~evm_setup:{client; node; sc_rollup_node; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{client; node; sc_rollup_node; dal_node; _} ->
   (* First run of the installed EVM kernel, it will initialize the directory
      "eth_accounts". *)
-  let* () = Client.bake_for_and_wait ~keys:[] client in
+  let* () =
+    Client.bake_for_and_wait
+      ?dal_node_endpoint:(Option.map Dal_node.rpc_endpoint dal_node)
+      ~keys:[]
+      client
+  in
   let* first_evm_run_level = Node.get_level node in
   let* level =
     Sc_rollup_node.wait_for_level
@@ -852,14 +866,15 @@ let test_rpc_getBlockReceipts =
     ~tags:["evm"; "rpc"; "get_block_receipts"]
     ~title:"RPC method eth_getBlockReceipts"
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; dal_node; _}
+    ->
   let txs =
     read_tx_from_file ()
     |> List.filteri (fun i _ -> i < 5)
     |> List.map (fun (tx, _hash) -> tx)
   in
   let* _requests, receipt, _hashes =
-    send_n_transactions ~sc_rollup_node ~client ~evm_node txs
+    send_n_transactions ~dal_node ~sc_rollup_node ~client ~evm_node txs
   in
   let* receipts =
     Evm_node.(
@@ -954,9 +969,11 @@ let test_rpc_blockNumber =
   register_both
     ~tags:["evm"; "rpc"; "block_number"]
     ~title:"RPC method eth_blockNumber"
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; dal_node; _}
+    ->
   let* () =
-    repeat 2 (fun () -> next_evm_level ~evm_node ~sc_rollup_node ~client)
+    repeat 2 (fun () ->
+        next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client)
   in
   let*@ block_number = Rpc.block_number evm_node in
   Check.((block_number = 2l) int32)
@@ -1043,10 +1060,12 @@ let test_l2_blocks_progression =
   register_proxy
     ~tags:["evm"; "l2_blocks_progression"]
     ~title:"Check L2 blocks progression"
-  @@ fun ~protocol:_ ~evm_setup:{client; sc_rollup_node; endpoint; evm_node; _}
-    ->
+  @@ fun ~protocol:_
+             ~evm_setup:
+               {client; sc_rollup_node; endpoint; evm_node; dal_node; _} ->
   let* () =
     check_block_progression
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -1055,6 +1074,7 @@ let test_l2_blocks_progression =
   in
   let* () =
     check_block_progression
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -1076,11 +1096,11 @@ let test_consistent_block_hashes =
       ])
     ~title:"Check L2 blocks consistency of hashes"
   @@ fun protocol ->
-  let* {client; sc_rollup_node; endpoint; evm_node; _} =
+  let* {client; sc_rollup_node; endpoint; evm_node; dal_node; _} =
     setup_evm_kernel ~admin:None protocol
   in
   let new_block () =
-    let* _level = next_evm_level ~evm_node ~sc_rollup_node ~client in
+    let* _level = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
     let* number = Eth_cli.block_number ~endpoint in
     Eth_cli.get_block ~block_id:(string_of_int number) ~endpoint
   in
@@ -1137,7 +1157,7 @@ let test_l2_deploy_simple_storage =
     evm_setup
 
 let send_call_set_storage_simple contract_address sender n
-    {sc_rollup_node; client; endpoint; evm_node; _} =
+    {sc_rollup_node; client; endpoint; evm_node; dal_node; _} =
   let call_set (sender : Eth_account.t) n =
     Eth_cli.contract_send
       ~source_private_key:sender.private_key
@@ -1146,7 +1166,12 @@ let send_call_set_storage_simple contract_address sender n
       ~address:contract_address
       ~method_call:(Printf.sprintf "set(%d)" n)
   in
-  wait_for_application ~evm_node ~sc_rollup_node ~client (call_set sender n)
+  wait_for_application
+    ~dal_node
+    ~evm_node
+    ~sc_rollup_node
+    ~client
+    (call_set sender n)
 
 (** Test that a contract can be called,
     and that the call can modify the storage.  *)
@@ -1207,7 +1232,7 @@ let test_l2_deploy_erc20 =
     ~title:"Check L2 erc20 contract deployment"
   @@ fun ~protocol:_ ~evm_setup ->
   (* setup *)
-  let {evm_node; client; sc_rollup_node; _} = evm_setup in
+  let {evm_node; client; sc_rollup_node; dal_node; _} = evm_setup in
   let endpoint = Evm_node.endpoint evm_node in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let player = Eth_account.bootstrap_accounts.(1) in
@@ -1282,7 +1307,12 @@ let test_l2_deploy_erc20 =
   in
   (* sender mints 42 *)
   let* tx =
-    wait_for_application ~evm_node ~sc_rollup_node ~client (call_mint sender 42)
+    wait_for_application
+      ~dal_node
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      (call_mint sender 42)
   in
   let* () =
     check_status_n_logs ~endpoint ~status:true ~logs:(mint_logs sender 42) ~tx
@@ -1294,6 +1324,7 @@ let test_l2_deploy_erc20 =
   (* player mints 100 *)
   let* tx =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -1308,6 +1339,7 @@ let test_l2_deploy_erc20 =
   (* sender tries to burn 100, should fail *)
   let* _tx =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -1317,7 +1349,12 @@ let test_l2_deploy_erc20 =
 
   (* sender tries to burn 42, should succeed *)
   let* tx =
-    wait_for_application ~evm_node ~sc_rollup_node ~client (call_burn sender 42)
+    wait_for_application
+      ~dal_node
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      (call_burn sender 42)
   in
   let* () =
     check_status_n_logs ~endpoint ~status:true ~logs:(burn_logs sender 42) ~tx
@@ -1369,7 +1406,7 @@ let test_log_index =
     ~title:"Check that log index is correctly computed"
   @@ fun ~protocol:_ ~evm_setup ->
   (* setup *)
-  let {evm_node; client; sc_rollup_node; _} = evm_setup in
+  let {evm_node; client; sc_rollup_node; dal_node; _} = evm_setup in
   let endpoint = Evm_node.endpoint evm_node in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let _player = Eth_account.bootstrap_accounts.(1) in
@@ -1386,6 +1423,7 @@ let test_log_index =
   in
   let* _requests, _receipt, hashes =
     send_n_transactions
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~evm_node
@@ -1610,7 +1648,8 @@ let test_rpc_txpool_content =
     ~title:"Check RPC txpool_content is available"
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~time_between_blocks:Nothing
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; dal_node; _}
+    ->
   let get_transaction_field transaction_content field_name =
     transaction_content |> JSON.get field_name |> JSON.as_string_opt
     |> Option.value ~default:"null"
@@ -1797,7 +1836,7 @@ let test_rpc_txpool_content =
       ~r:"0x30d35547c7d39738a85fd6e96d9c9308070b83f334d64f51a94404d20902f970"
       ~s:"0x45ccee6d401d77df59f6831b7d73d1e3df7a9584070f45c117f55a9b81fa997c"
   in
-  let* _level = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _level = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   let*@ txpool_pending, txpool_queued = Rpc.txpool_content evm_node in
 
   Check.((List.length txpool_pending = 1) int)
@@ -1886,14 +1925,15 @@ let test_full_blocks =
       "Check `eth_getBlockByNumber` with full blocks returns the correct \
        informations"
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; dal_node; _}
+    ->
   let txs =
     read_tx_from_file ()
     |> List.filteri (fun i _ -> i < 5)
     |> List.map (fun (tx, _hash) -> tx)
   in
   let* _requests, receipt, _hashes =
-    send_n_transactions ~sc_rollup_node ~client ~evm_node txs
+    send_n_transactions ~dal_node ~sc_rollup_node ~client ~evm_node txs
   in
   let* block =
     Evm_node.(
@@ -1933,8 +1973,9 @@ let test_latest_block =
     ~title:
       "Check `eth_getBlockByNumber` works correctly when asking for the \
        `latest`"
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
-  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; dal_node; _}
+    ->
+  let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   (* The first execution of the kernel actually builds two blocks: the genesis
      block and the block for the current inbox. As such, the latest block is
      always of level 1. *)
@@ -2012,11 +2053,12 @@ let test_inject_100_transactions =
     ~title:"Check blocks can contain more than 64 transactions"
     ~bootstrap_accounts:Eth_account.lots_of_address
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; dal_node; _}
+    ->
   (* Retrieves all the messages and prepare them for the current rollup. *)
   let txs = read_tx_from_file () |> List.map (fun (tx, _hash) -> tx) in
   let* requests, receipt, _hashes =
-    send_n_transactions ~sc_rollup_node ~client ~evm_node txs
+    send_n_transactions ~dal_node ~sc_rollup_node ~client ~evm_node txs
   in
   let* block_with_100tx =
     Evm_node.(
@@ -2040,7 +2082,7 @@ let test_inject_100_transactions =
       Check.((List.length hashes = List.length requests) int)
         ~error_msg:"Expected %R transactions in the latest block, got %L") ;
 
-  let* _level = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _level = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   let*@ latest_evm_level = Rpc.block_number evm_node in
   (* At each loop, the kernel reads the previous block. Until the patch, the
      kernel failed to read the previous block if there was more than 64 hash,
@@ -2208,7 +2250,8 @@ let test_eth_call_storage_contract =
 
 let test_eth_call_storage_contract_eth_cli =
   let test_f ~protocol:_
-      ~evm_setup:({evm_node; endpoint; sc_rollup_node; client; _} as evm_setup)
+      ~evm_setup:
+        ({evm_node; endpoint; sc_rollup_node; client; dal_node; _} as evm_setup)
       =
     (* sanity *)
     let* call_result =
@@ -2239,7 +2282,7 @@ let test_eth_call_storage_contract_eth_cli =
         ~method_call:"num()"
     in
     let* res =
-      wait_for_application ~evm_node ~sc_rollup_node ~client call_num
+      wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client call_num
     in
 
     Check.((String.trim res = "42") string)
@@ -2279,7 +2322,7 @@ let test_preinitialized_evm_kernel =
   unit
 
 let deposit ~amount_mutez ~bridge ~depositor ~receiver ~evm_node ~sc_rollup_node
-    ~sc_rollup_address client =
+    ~sc_rollup_address ~dal_node client =
   let* () =
     Client.transfer
       ~entrypoint:"deposit"
@@ -2290,12 +2333,17 @@ let deposit ~amount_mutez ~bridge ~depositor ~receiver ~evm_node ~sc_rollup_node
       ~burn_cap:Tez.one
       client
   in
-  let* () = Client.bake_for_and_wait ~keys:[] client in
+  let* () =
+    Client.bake_for_and_wait
+      ?dal_node_endpoint:(Option.map Dal_node.rpc_endpoint dal_node)
+      ~keys:[]
+      client
+  in
 
-  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   unit
 
-let call_withdraw ?expect_failure ~sender ~endpoint ~value ~evm_node
+let call_withdraw ?expect_failure ~dal_node ~sender ~endpoint ~value ~evm_node
     ~sc_rollup_node ~client ~receiver () =
   let* () =
     Eth_cli.add_abi ~label:"withdraw" ~abi:(withdrawal_abi_path ()) ()
@@ -2311,14 +2359,15 @@ let call_withdraw ?expect_failure ~sender ~endpoint ~value ~evm_node
       ~value
       ~gas:50_000
   in
-  wait_for_application ~evm_node ~sc_rollup_node ~client call_withdraw
+  wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client call_withdraw
 
-let withdraw ~commitment_period ~challenge_window ~amount_wei ~sender ~receiver
-    ~evm_node ~sc_rollup_node ~sc_rollup_address ~client ~endpoint =
+let withdraw ~dal_node ~commitment_period ~challenge_window ~amount_wei ~sender
+    ~receiver ~evm_node ~sc_rollup_node ~sc_rollup_address ~client ~endpoint =
   let* withdrawal_level = Client.level client in
   (* Call the withdrawal precompiled contract. *)
   let* _tx =
     call_withdraw
+      ~dal_node
       ~sender
       ~endpoint
       ~value:amount_wei
@@ -2330,6 +2379,7 @@ let withdraw ~commitment_period ~challenge_window ~amount_wei ~sender ~receiver
   in
   let* _ =
     find_and_execute_withdrawal
+      ~dal_node
       ~withdrawal_level
       ~commitment_period
       ~challenge_window
@@ -2365,6 +2415,7 @@ let test_deposit_and_withdraw =
                  sc_rollup_node;
                  endpoint;
                  evm_node;
+                 dal_node;
                  _;
                } ->
   let {
@@ -2401,6 +2452,7 @@ let test_deposit_and_withdraw =
       ~receiver:receiver.address
       ~evm_node
       ~sc_rollup_node
+      ~dal_node
       client
   in
   let* () = check_balance ~receiver:receiver.address ~endpoint amount_mutez in
@@ -2412,6 +2464,7 @@ let test_deposit_and_withdraw =
   let withdraw_receiver = "tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX" in
   let* _tx =
     withdraw
+      ~dal_node
       ~evm_node
       ~sc_rollup_address
       ~commitment_period
@@ -2439,12 +2492,14 @@ let test_withdraw_amount =
     ~tags:["evm"; "withdraw"; "wei"; "mutez"]
     ~title:"Minimum amout to withdraw"
     ~admin
-  @@ fun ~protocol:_ ~evm_setup:{client; sc_rollup_node; endpoint; evm_node; _}
-    ->
+  @@ fun ~protocol:_
+             ~evm_setup:
+               {client; sc_rollup_node; endpoint; evm_node; dal_node; _} ->
   let sender = Eth_account.bootstrap_accounts.(0) in
   (* Minimal amount of Wei fails with revert. *)
   let* _err =
     call_withdraw
+      ~dal_node
       ~expect_failure:true
       ~sender
       ~endpoint
@@ -2458,6 +2513,7 @@ let test_withdraw_amount =
   (* 1mutez is 10^12wei. The minimal accepted value is then 10^12 *)
   let* _ok =
     call_withdraw
+      ~dal_node
       ~sender
       ~endpoint
       ~evm_node
@@ -2469,6 +2525,7 @@ let test_withdraw_amount =
   in
   let* _err =
     call_withdraw
+      ~dal_node
       ~expect_failure:true
       ~sender
       ~endpoint
@@ -2483,6 +2540,7 @@ let test_withdraw_amount =
      to mutez. *)
   let* _err =
     call_withdraw
+      ~dal_node
       ~expect_failure:true
       ~sender
       ~endpoint
@@ -2504,7 +2562,8 @@ let test_withdraw_via_calls =
     ~admin
   @@ fun ~protocol:_
              ~evm_setup:
-               ({client; sc_rollup_node; endpoint; evm_node; _} as evm_setup) ->
+               ({client; sc_rollup_node; endpoint; evm_node; dal_node; _} as
+               evm_setup) ->
   let sender = Eth_account.bootstrap_accounts.(0) in
 
   let* contract, _tx = deploy ~contract:call_withdrawal ~sender evm_setup in
@@ -2521,7 +2580,9 @@ let test_withdraw_via_calls =
       ~gas:100_000
       ~value:(Wei.of_eth_int 1)
   in
-  let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
+  let* tx =
+    wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client call
+  in
   let* () = check_tx_succeeded ~endpoint ~tx in
 
   (* Delegate call does not produce a transfer, the precompiled contract
@@ -2538,7 +2599,12 @@ let test_withdraw_via_calls =
       ~value:(Wei.of_eth_int 1)
   in
   let* tx =
-    wait_for_application ~evm_node ~sc_rollup_node ~client delegate_call
+    wait_for_application
+      ~dal_node
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      delegate_call
   in
   let* () = check_tx_failed ~endpoint ~tx in
 
@@ -2556,7 +2622,7 @@ let test_withdraw_via_calls =
       ~value:(Wei.of_eth_int 1)
   in
   let* tx =
-    wait_for_application ~evm_node ~sc_rollup_node ~client static_call
+    wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client static_call
   in
   let* () = check_tx_failed ~endpoint ~tx in
 
@@ -2577,7 +2643,9 @@ let test_withdraw_via_calls =
       ~gas:100_000
       ~value:(Wei.of_eth_int 1)
   in
-  let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client callcode in
+  let* tx =
+    wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client callcode
+  in
   let* () = check_tx_failed ~endpoint ~tx in
   unit
 
@@ -2610,6 +2678,7 @@ let gen_test_kernel_upgrade ?setup_kernel_root_hash ?admin_contract ?timestamp
          sc_rollup_address;
          evm_node;
          l1_contracts;
+         dal_node;
          _;
        } =
     match evm_setup with
@@ -2653,7 +2722,7 @@ let gen_test_kernel_upgrade ?setup_kernel_root_hash ?admin_contract ?timestamp
         ~burn_cap:Tez.one
         client
     in
-    let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+    let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
     unit
   in
   let* kernel_boot_wasm_after_upgrade = get_kernel_boot_wasm ~sc_rollup_node in
@@ -2665,7 +2734,8 @@ let gen_test_kernel_upgrade ?setup_kernel_root_hash ?admin_contract ?timestamp
       client,
       evm_node,
       kernel_boot_wasm_before_upgrade,
-      root_hash )
+      root_hash,
+      dal_node )
 
 let test_kernel_upgrade_evm_to_evm =
   Protocol.register_test
@@ -2680,13 +2750,14 @@ let test_kernel_upgrade_evm_to_evm =
       ])
     ~title:"Ensures EVM kernel's upgrade integrity to itself"
   @@ fun protocol ->
-  let* sc_rollup_node, _node, client, evm_node, _, _root_hash =
+  let* sc_rollup_node, _node, client, evm_node, _, _root_hash, dal_node =
     gen_test_kernel_upgrade ~installee:Constant.WASM.evm_kernel protocol
   in
   (* We ensure the upgrade went well by checking if the kernel still produces
      blocks. *)
   let endpoint = Evm_node.endpoint evm_node in
   check_block_progression
+    ~dal_node
     ~evm_node
     ~sc_rollup_node
     ~client
@@ -2784,7 +2855,8 @@ let test_kernel_upgrade_failing_migration =
          client,
          evm_node,
          _original_kernel_boot_wasm,
-         root_hash ) =
+         root_hash,
+         dal_node ) =
     gen_test_kernel_upgrade
       ~setup_kernel_root_hash:false
       ~installee:Constant.WASM.failed_migration
@@ -2815,9 +2887,10 @@ let test_kernel_upgrade_failing_migration =
   (* We ensure that the fallback mechanism went well by checking if the
      kernel still produces blocks since it has booted back to the previous,
      original kernel. *)
-  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   let endpoint = Evm_node.endpoint evm_node in
   check_block_progression
+    ~dal_node
     ~evm_node
     ~sc_rollup_node
     ~client
@@ -2932,15 +3005,21 @@ let get_transaction_by_block_arg_and_index ~by evm_node block_hash index =
       transaction_object |-> "result" |> Transaction.transaction_object_of_json)
 
 let test_rpc_getTransactionByBlockArgAndIndex ~by ~evm_setup =
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let txs = read_tx_from_file () |> List.filteri (fun i _ -> i < 3) in
   let* _, _, hashes =
-    send_n_transactions ~sc_rollup_node ~client ~evm_node (List.map fst txs)
+    send_n_transactions
+      ~dal_node
+      ~sc_rollup_node
+      ~client
+      ~evm_node
+      (List.map fst txs)
   in
   Lwt_list.iter_s
     (fun transaction_hash ->
       let* receipt =
         wait_for_application
+          ~dal_node
           ~evm_node
           ~sc_rollup_node
           ~client
@@ -2984,7 +3063,7 @@ let test_rpc_getTransactionByHash =
     ~title:"RPC method eth_getTransactionByHash"
     ~da_fee_per_byte:(Wei.of_eth_string "0.000004")
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let receiver = Eth_account.bootstrap_accounts.(1) in
   let value = Wei.one_eth in
@@ -3011,7 +3090,7 @@ let test_rpc_getTransactionByHash =
       ~gas_limit:(Z.of_int64 submitted_gas)
   in
   let* transaction_hash =
-    wait_for_application ~evm_node ~sc_rollup_node ~client send
+    wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client send
   in
   let*@! transaction_object =
     Rpc.get_transaction_by_hash ~transaction_hash evm_node
@@ -3085,6 +3164,7 @@ let gen_kernel_migration_test ~from ~to_ ?bootstrap_accounts
   let* _ =
     (* wait for the migration to be processed *)
     next_evm_level
+      ~dal_node:evm_setup.dal_node
       ~evm_node
       ~sc_rollup_node:evm_setup.sc_rollup_node
       ~client:evm_setup.client
@@ -3292,8 +3372,9 @@ let test_cannot_prepayed_with_delay_leads_to_no_injection =
       "Not being able to prepay a transaction that was included leads to it \
        not being injected."
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; endpoint; _}
-    ->
+  @@ fun ~protocol:_
+             ~evm_setup:
+               {evm_node; sc_rollup_node; client; endpoint; dal_node; _} ->
   let sender, to_public_key =
     ( Eth_account.bootstrap_accounts.(0),
       "0xE7f682c226d7269C7247b878B3F94c7a8d31FEf5" )
@@ -3313,12 +3394,18 @@ let test_cannot_prepayed_with_delay_leads_to_no_injection =
   in
   let*@ transaction_hash = Rpc.send_raw_transaction ~raw_tx evm_node in
   let* _will_succeed =
-    wait_for_application ~evm_node ~sc_rollup_node ~client transaction_included
+    wait_for_application
+      ~dal_node
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      transaction_included
   in
-  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   let wait_for_failure () =
     let* _ =
       wait_for_application
+        ~dal_node
         ~evm_node
         ~sc_rollup_node
         ~client
@@ -3333,7 +3420,8 @@ let test_rpc_sendRawTransaction_nonce_too_low =
     ~tags:["evm"; "rpc"; "nonce"]
     ~title:"Returns an error if the nonce is too low"
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; dal_node; _}
+    ->
   (* Nonce: 0 *)
   let raw_tx =
     "0xf86c80825208831e8480940000000000000000000000000000000000000000888ac7230489e8000080820a96a038294f867266c767aee6c3b54a0c444368fb8d5e90353219bce1da78de16aea4a018a7d3c58ddb1f6b33bad5dde106843acfbd6467e5df181d22270229dcfdf601"
@@ -3341,6 +3429,7 @@ let test_rpc_sendRawTransaction_nonce_too_low =
   let*@ transaction_hash = Rpc.send_raw_transaction ~raw_tx evm_node in
   let* _ =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -3395,6 +3484,7 @@ let test_deposit_before_and_after_migration =
           client;
           endpoint;
           evm_node;
+          dal_node;
           _;
         } =
     let {bridge; _} =
@@ -3409,6 +3499,7 @@ let test_deposit_before_and_after_migration =
         ~evm_node
         ~sc_rollup_node
         ~sc_rollup_address
+        ~dal_node
         client
     in
     check_balance ~receiver ~endpoint amount_mutez
@@ -3422,6 +3513,7 @@ let test_deposit_before_and_after_migration =
           client;
           endpoint;
           evm_node;
+          dal_node;
           _;
         } ~sanity_check:_ =
     let {bridge; _} =
@@ -3436,6 +3528,7 @@ let test_deposit_before_and_after_migration =
         ~evm_node
         ~sc_rollup_node
         ~sc_rollup_address
+        ~dal_node
         client
     in
     check_balance ~receiver ~endpoint Tez.(amount_mutez + amount_mutez)
@@ -3463,9 +3556,9 @@ let test_block_storage_before_and_after_migration =
     ~title:"Block storage before and after migration"
   @@ fun protocol ->
   let block_id = "1" in
-  let scenario_prior ~evm_setup:{endpoint; evm_node; sc_rollup_node; client; _}
-      =
-    let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let scenario_prior
+      ~evm_setup:{endpoint; evm_node; sc_rollup_node; client; dal_node; _} =
+    let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
     let* (block : Block.t) = Eth_cli.get_block ~block_id ~endpoint in
     return block
   in
@@ -3586,7 +3679,7 @@ let test_kernel_upgrade_delay =
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   (* It shoulnd't be upgrade in a single block, which {!gen_test_kernel_upgrade}
      expect. *)
-  let* sc_rollup_node, _node, client, evm_node, _, _root_hash =
+  let* sc_rollup_node, _node, client, evm_node, _, _root_hash, dal_node =
     gen_test_kernel_upgrade
       ~timestamp
       ~activation_timestamp
@@ -3596,7 +3689,7 @@ let test_kernel_upgrade_delay =
   in
   let* _ =
     repeat 5 (fun _ ->
-        let* _ = next_evm_level ~sc_rollup_node ~client ~evm_node in
+        let* _ = next_evm_level ~dal_node ~sc_rollup_node ~client ~evm_node in
         unit)
   in
   let kernel_debug_content = read_file (Uses.path Constant.WASM.debug_kernel) in
@@ -3627,9 +3720,10 @@ let test_transaction_storage_before_and_after_migration =
     unit
   in
   let scenario_prior
-      ~evm_setup:({sc_rollup_node; client; evm_node; _} as evm_setup) =
+      ~evm_setup:({sc_rollup_node; client; evm_node; dal_node; _} as evm_setup)
+      =
     let* _requests, _receipt, _hashes =
-      send_n_transactions ~sc_rollup_node ~client ~evm_node raw_txs
+      send_n_transactions ~dal_node ~sc_rollup_node ~client ~evm_node raw_txs
     in
     Lwt_list.iter_p (check_one evm_setup) tx_hashes
   in
@@ -3700,7 +3794,7 @@ let test_kernel_root_hash_after_upgrade =
       ])
     ~title:"tez_kernelRootHash is set after upgrade"
   @@ fun protocol ->
-  let* _sc_rollup_node, _node, _client, evm_node, _, root_hash =
+  let* _sc_rollup_node, _node, _client, evm_node, _, root_hash, _dal_node =
     gen_test_kernel_upgrade
       ~activation_timestamp:"0"
       ~installee:Constant.WASM.evm_kernel
@@ -3737,10 +3831,15 @@ let test_rpc_getBlockTransactionCountBy =
     ~bootstrap_accounts:Eth_account.lots_of_address
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let txs = read_tx_from_file () |> List.filteri (fun i _ -> i < 5) in
   let* _, receipt, _ =
-    send_n_transactions ~sc_rollup_node ~client ~evm_node (List.map fst txs)
+    send_n_transactions
+      ~dal_node
+      ~sc_rollup_node
+      ~client
+      ~evm_node
+      (List.map fst txs)
   in
   let* block = get_block_by_hash evm_setup receipt.blockHash in
   let expected_count =
@@ -3851,7 +3950,7 @@ let test_simulation_eip2200 =
     ~tags:["evm"; "loop"; "simulation"; "eip2200"]
     ~title:"Simulation is EIP2200 resilient"
   @@ fun ~protocol:_ ~evm_setup ->
-  let {sc_rollup_node; client; endpoint; evm_node; _} = evm_setup in
+  let {sc_rollup_node; client; endpoint; evm_node; dal_node; _} = evm_setup in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* loop_address, _tx = deploy ~contract:loop ~sender evm_setup in
   (* If we support EIP-2200, the simulation gives an amount of gas
@@ -3865,7 +3964,9 @@ let test_simulation_eip2200 =
       ~address:loop_address
       ~method_call:"loop(5)"
   in
-  let* _tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
+  let* _tx =
+    wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client call
+  in
   unit
 
 let test_rpc_sendRawTransaction_with_consecutive_nonce =
@@ -3873,7 +3974,8 @@ let test_rpc_sendRawTransaction_with_consecutive_nonce =
     ~tags:["evm"; "rpc"; "tx_nonce"]
     ~title:"Can submit many transactions."
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; client; sc_rollup_node; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; client; sc_rollup_node; dal_node; _}
+    ->
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/6520 *)
   (* Nonce: 0*)
   let tx_1 =
@@ -3888,6 +3990,7 @@ let test_rpc_sendRawTransaction_with_consecutive_nonce =
   let*@ hash_2 = Rpc.send_raw_transaction ~raw_tx:tx_2 evm_node in
   let* _ =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -3895,6 +3998,7 @@ let test_rpc_sendRawTransaction_with_consecutive_nonce =
   in
   let* _ =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -3908,18 +4012,19 @@ let test_rpc_sendRawTransaction_not_included =
     ~title:
       "Tx with nonce too high are not included without previous transactions."
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; client; sc_rollup_node; endpoint; _}
-    ->
+  @@ fun ~protocol:_
+             ~evm_setup:
+               {evm_node; client; sc_rollup_node; endpoint; dal_node; _} ->
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/6520 *)
   (* Nonce: 1 *)
   let tx =
     "f86401825208831e8480946ce4d79d4e77402e1ef3417fdda433aa744c6e1c8080820a95a07298a47ad7fcbe70dc9d3705af6e47147364c5ac8ede95fb561ffaa3443dd776a07042e72941ffdef02c773b7289d7e4241a5c819e78c7bfb362c7f151b0ba3e9e"
   in
   let*@ tx_hash =
-    wait_for_application ~evm_node ~sc_rollup_node ~client (fun () ->
+    wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client (fun () ->
         Rpc.send_raw_transaction ~raw_tx:tx evm_node)
   in
-  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   (* Check if txs is not included *)
   let* receipt = Eth_cli.get_receipt ~endpoint ~tx:tx_hash in
   Check.((Option.is_none receipt = true) bool)
@@ -3945,7 +4050,7 @@ let test_rpc_gasPrice =
   unit
 
 let send_foo_mapping_storage contract_address sender
-    {sc_rollup_node; client; endpoint; evm_node; _} =
+    {sc_rollup_node; client; endpoint; evm_node; dal_node; _} =
   let* mapping_storage_resolved = mapping_storage () in
   let call_foo (sender : Eth_account.t) =
     Eth_cli.contract_send
@@ -3955,7 +4060,12 @@ let send_foo_mapping_storage contract_address sender
       ~address:contract_address
       ~method_call:"foo()"
   in
-  wait_for_application ~evm_node ~sc_rollup_node ~client (call_foo sender)
+  wait_for_application
+    ~dal_node
+    ~evm_node
+    ~sc_rollup_node
+    ~client
+    (call_foo sender)
 
 let test_rpc_getStorageAt =
   register_both
@@ -4027,10 +4137,11 @@ let test_originate_evm_kernel_and_dump_pvm_state =
   register_proxy
     ~tags:["evm"]
     ~title:"Originate EVM kernel with installer and dump PVM state"
-  @@ fun ~protocol:_ ~evm_setup:{client; sc_rollup_node; evm_node; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{client; sc_rollup_node; evm_node; dal_node; _}
+    ->
   (* First run of the installed EVM kernel, it will initialize the directory
      "eth_accounts". *)
-  let* _level = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _level = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   let dump = Temp.file "dump.json" in
   let* () = Sc_rollup_node.dump_durable_storage ~sc_rollup_node ~dump () in
   let installer = Installer_kernel_config.of_json dump in
@@ -4078,7 +4189,7 @@ let test_l2_call_inter_contract =
     ~title:"Check L2 inter contract call"
   @@ fun protocol ->
   (* setup *)
-  let* ({evm_node; sc_rollup_node; client; _} as evm_setup) =
+  let* ({evm_node; sc_rollup_node; client; dal_node; _} as evm_setup) =
     setup_evm_kernel ~admin:None protocol
   in
   let endpoint = Evm_node.endpoint evm_node in
@@ -4098,6 +4209,7 @@ let test_l2_call_inter_contract =
         ~method_call:(Printf.sprintf "setX(%d)" n)
     in
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4124,6 +4236,7 @@ let test_l2_call_inter_contract =
         ~method_call:(Printf.sprintf "setX(\"%s\", %d)" callee_address n)
     in
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4185,7 +4298,7 @@ let test_rpc_getLogs =
     ~tags:["evm"; "rpc"; "get_logs"; "erc20"]
     ~title:"Check getLogs RPC"
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; client; sc_rollup_node; _} = evm_setup in
+  let {evm_node; client; sc_rollup_node; dal_node; _} = evm_setup in
   let endpoint = Evm_node.endpoint evm_node in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let player = Eth_account.bootstrap_accounts.(1) in
@@ -4232,11 +4345,17 @@ let test_rpc_getLogs =
   in
   (* sender mints 42 *)
   let* tx1 =
-    wait_for_application ~evm_node ~sc_rollup_node ~client (call_mint sender 42)
+    wait_for_application
+      ~dal_node
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      (call_mint sender 42)
   in
   (* player mints 100 *)
   let* _tx =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4244,7 +4363,12 @@ let test_rpc_getLogs =
   in
   (* sender burns 42 *)
   let* _tx =
-    wait_for_application ~evm_node ~sc_rollup_node ~client (call_burn sender 42)
+    wait_for_application
+      ~dal_node
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      (call_burn sender 42)
   in
   (* Check that there have been 3 logs in total *)
   let* all_logs = get_logs ~from_block:"0" evm_node in
@@ -4310,7 +4434,7 @@ let test_rpc_getLogs =
   Check.((List.length tx1_block_logs = 1) int)
     ~error_msg:"Expected %R logs, got %L" ;
   (* Check no logs after transactions *)
-  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   let*@ no_logs_start = Rpc.block_number evm_node in
   let* new_logs =
     get_logs ~from_block:(Int32.to_string no_logs_start) evm_node
@@ -4323,7 +4447,8 @@ let test_tx_pool_replacing_transactions =
     ~tags:["evm"; "tx_pool"]
     ~title:"Transactions can be replaced"
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; dal_node; _}
+    ->
   let bob = Eth_account.bootstrap_accounts.(0) in
   let*@ bob_nonce = Rpc.get_transaction_count evm_node ~address:bob.address in
   (* nonce: 0, private_key: bootstrappe_account(0), amount: 10; max_fees: 21000*)
@@ -4339,6 +4464,7 @@ let test_tx_pool_replacing_transactions =
   let*@ tx_b_hash = Rpc.send_raw_transaction ~raw_tx:tx_b evm_node in
   let* receipt =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4357,7 +4483,7 @@ let test_l2_nested_create =
     ~tags:["evm"; "l2_deploy"; "l2_create"; "inter_contract"]
     ~title:"Check L2 nested create"
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let endpoint = Evm_node.endpoint evm_node in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* nested_create_resolved = nested_create () in
@@ -4374,6 +4500,7 @@ let test_l2_nested_create =
         ~method_call:(Printf.sprintf "create(%d)" n)
     in
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4389,6 +4516,7 @@ let test_l2_nested_create =
         ~method_call:(Printf.sprintf "create2(%d, \"%s\")" n salt)
     in
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4413,7 +4541,7 @@ let test_block_hash_regression =
   @@ fun protocol ->
   (* We use a timestamp equal to the next day after genesis.
      The genesis timestamp can be found in tezt/lib_tezos/client.ml *)
-  let* {evm_node; sc_rollup_node; client; _} =
+  let* {evm_node; sc_rollup_node; client; dal_node; _} =
     setup_evm_kernel
       ~bootstrap_accounts:
         (List.map
@@ -4428,7 +4556,7 @@ let test_block_hash_regression =
   let txs = read_tx_from_file () |> List.filteri (fun i _ -> i < 3) in
   let raw_txs, _tx_hashes = List.split txs in
   let* _requests, receipt, _hashes =
-    send_n_transactions ~sc_rollup_node ~client ~evm_node raw_txs
+    send_n_transactions ~dal_node ~sc_rollup_node ~client ~evm_node raw_txs
   in
   Regression.capture @@ sf "Block hash: %s" receipt.blockHash ;
   unit
@@ -4439,7 +4567,7 @@ let test_l2_revert_returns_unused_gas =
     ~title:"Check L2 revert returns unused gas"
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let endpoint = Evm_node.endpoint evm_node in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* revert_resolved = revert () in
@@ -4457,6 +4585,7 @@ let test_l2_revert_returns_unused_gas =
   let*@ transaction_hash = Rpc.send_raw_transaction ~raw_tx:tx evm_node in
   let* transaction_receipt =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4479,7 +4608,7 @@ let test_l2_create_collision =
     ~tags:["evm"; "l2_create"; "collision"]
     ~title:"Check L2 create collision"
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let endpoint = Evm_node.endpoint evm_node in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* create2_resolved = create2 () in
@@ -4499,6 +4628,7 @@ let test_l2_create_collision =
 
   let* tx1 =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4507,6 +4637,7 @@ let test_l2_create_collision =
 
   let* tx2 =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4523,7 +4654,7 @@ let test_l2_intermediate_OOG_call =
       "Check that an L2 call to a smart contract with an intermediate call \
        that runs out of gas still succeeds."
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let* oog_call_resolved = oog_call () in
   let endpoint = Evm_node.endpoint evm_node in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -4545,6 +4676,7 @@ let test_l2_intermediate_OOG_call =
   in
   let* tx =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4557,7 +4689,7 @@ let test_l2_ether_wallet =
     ~tags:["evm"; "l2_call"; "wallet"]
     ~title:"Check ether wallet functions correctly"
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let endpoint = Evm_node.endpoint evm_node in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* ether_wallet_resolved = ether_wallet () in
@@ -4572,7 +4704,7 @@ let test_l2_ether_wallet =
         ~value:(Wei.of_eth_int 100)
         ~endpoint
     in
-    wait_for_application ~evm_node ~sc_rollup_node ~client transaction
+    wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client transaction
   in
   let* tx2 =
     let call_withdraw (sender : Eth_account.t) n =
@@ -4584,6 +4716,7 @@ let test_l2_ether_wallet =
         ~method_call:(Printf.sprintf "withdraw(%d)" n)
     in
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -4663,10 +4796,10 @@ let test_regression_block_hash_gen =
      predictible. I am not sure about the fix. In the worst case it
      does not change the test semantics. *)
   let timestamp = Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z")) in
-  let* ({evm_node; sc_rollup_node; client; _} as evm_setup) =
+  let* ({evm_node; sc_rollup_node; client; dal_node; _} as evm_setup) =
     setup_evm_kernel ~admin:None ~timestamp protocol
   in
-  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* block_hash_gen_resolved = block_hash_gen () in
   let* _address, _tx =
@@ -4682,7 +4815,8 @@ let test_reboot_out_of_ticks =
        for a single run"
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~maximum_allowed_ticks:9_000_000_000L
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; node; client; _} ->
+  @@ fun ~protocol:_
+             ~evm_setup:{evm_node; sc_rollup_node; node; client; dal_node; _} ->
   (* Retrieves all the messages and prepare them for the current rollup. *)
   let txs =
     read_file (kernel_inputs_path ^ "/loops-out-of-ticks")
@@ -4702,6 +4836,7 @@ let test_reboot_out_of_ticks =
       (fun block ->
         let* _requests, _receipt, _hashes =
           send_n_transactions
+            ~dal_node
             ~sc_rollup_node
             ~client
             ~evm_node
@@ -4718,6 +4853,7 @@ let test_reboot_out_of_ticks =
   let* l1_level_before_out_of_ticks = Node.get_level node in
   let* requests, receipt, _hashes =
     send_n_transactions
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~evm_node
@@ -4771,7 +4907,7 @@ let test_reboot_out_of_ticks =
 
 let test_l2_timestamp_opcode =
   let test ~protocol:_ ~evm_setup =
-    let {evm_node; sc_rollup_node; client; _} = evm_setup in
+    let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
     let endpoint = Evm_node.endpoint evm_node in
     let sender = Eth_account.bootstrap_accounts.(0) in
     let* timestamp_address, _tx =
@@ -4787,7 +4923,12 @@ let test_l2_timestamp_opcode =
           ~address:timestamp_address
           ~method_call:(Printf.sprintf "setTimestamp()")
       in
-      wait_for_application ~evm_node ~sc_rollup_node ~client call_create
+      wait_for_application
+        ~dal_node
+        ~evm_node
+        ~sc_rollup_node
+        ~client
+        call_create
     in
 
     let* saved_timestamp =
@@ -4856,6 +4997,7 @@ let test_migrate_proxy_to_sequencer_future =
           kernel;
           sc_rollup_address;
           l1_contracts;
+          dal_node;
           _;
         } as full_evm_setup) =
     setup_evm_kernel
@@ -4917,7 +5059,7 @@ let test_migrate_proxy_to_sequencer_future =
   let* () = Process.check @@ Evm_node.spawn_init_config sequencer_node in
   let* () =
     repeat 10 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   (* Run the sequencer from the rollup node state. *)
@@ -4937,6 +5079,7 @@ let test_migrate_proxy_to_sequencer_future =
   let*@ _ = Rpc.produce_block sequencer_node in
   let* () =
     bake_until_sync
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~sequencer:sequencer_node
@@ -4962,6 +5105,7 @@ let test_migrate_proxy_to_sequencer_future =
   in
   let* () =
     bake_until_sync
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~sequencer:sequencer_node
@@ -5002,6 +5146,7 @@ let test_migrate_proxy_to_sequencer_past =
           kernel;
           sc_rollup_address;
           l1_contracts;
+          dal_node;
           _;
         } as full_evm_setup) =
     setup_evm_kernel ~sequencer_admin ~admin:(Some Constant.bootstrap3) protocol
@@ -5050,7 +5195,7 @@ let test_migrate_proxy_to_sequencer_past =
        applied in `apply_blueprint` is deleted, meaning nothing is executed
        in the stage-2. *)
     repeat 3 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let sequencer_node =
@@ -5096,6 +5241,7 @@ let test_migrate_proxy_to_sequencer_past =
   let*@ _ = Rpc.produce_block sequencer_node in
   let* () =
     bake_until_sync
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~sequencer:sequencer_node
@@ -5121,6 +5267,7 @@ let test_migrate_proxy_to_sequencer_past =
   in
   let* () =
     bake_until_sync
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~sequencer:sequencer_node
@@ -5197,10 +5344,10 @@ let test_l2_call_selfdetruct_contract_in_same_transaction =
       ])
     ~title:"Check destruct contract in same transaction can be called"
   @@ fun protocol ->
-  let* ({evm_node; sc_rollup_node; client; _} as evm_setup) =
+  let* ({evm_node; sc_rollup_node; client; dal_node; _} as evm_setup) =
     setup_evm_kernel ~admin:None protocol
   in
-  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* _address, _tx = deploy ~contract:call_selfdestruct ~sender evm_setup in
   unit
@@ -5218,7 +5365,8 @@ let test_call_recursive_contract_estimate_gas =
       ])
     ~title:"Check recursive contract gasLimit is high enough"
   @@ fun protocol ->
-  let* ({endpoint; sc_rollup_node; client; evm_node; _} as evm_setup) =
+  let* ({endpoint; sc_rollup_node; client; evm_node; dal_node; _} as evm_setup)
+      =
     setup_evm_kernel ~admin:None protocol
   in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -5235,7 +5383,9 @@ let test_call_recursive_contract_estimate_gas =
       ~method_call:"call(40)"
       ()
   in
-  let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
+  let* tx =
+    wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client call
+  in
   let* () = check_tx_succeeded ~endpoint ~tx in
   unit
 
@@ -5247,7 +5397,8 @@ let test_limited_stack_depth =
     ~maximum_allowed_ticks:1_000_000_000_000L
   @@ fun ~protocol:_
              ~evm_setup:
-               ({endpoint; sc_rollup_node; client; evm_node; _} as evm_setup) ->
+               ({endpoint; sc_rollup_node; client; evm_node; dal_node; _} as
+               evm_setup) ->
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* recursive_resolved = recursive () in
   let* recursive_address, _tx =
@@ -5264,7 +5415,9 @@ let test_limited_stack_depth =
       ~gas:30_000_000
       ()
   in
-  let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
+  let* tx =
+    wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client call
+  in
   let* () = check_tx_succeeded ~endpoint ~tx in
   (* 257 is not. *)
   let call () =
@@ -5280,7 +5433,9 @@ let test_limited_stack_depth =
       ~gas_price:2000000000
       ()
   in
-  let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
+  let* tx =
+    wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client call
+  in
   let* () = check_tx_failed ~endpoint ~tx in
   unit
 
@@ -5335,7 +5490,8 @@ let test_transaction_exhausting_ticks_is_rejected =
        kernel run."
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~maximum_allowed_ticks:9_000_000_000L
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{evm_node; sc_rollup_node; client; dal_node; _}
+    ->
   (* Retrieves all the messages and prepare them for the current rollup. *)
   let txs =
     read_file (kernel_inputs_path ^ "/loops-exhaust-ticks")
@@ -5353,6 +5509,7 @@ let test_transaction_exhausting_ticks_is_rejected =
       (fun block ->
         let* _requests, _receipt, _hashes =
           send_n_transactions
+            ~dal_node
             ~sc_rollup_node
             ~client
             ~evm_node
@@ -5382,11 +5539,12 @@ let test_reveal_storage =
       ])
   @@ fun protocol ->
   (* Start a regular rollup. *)
-  let* {evm_node; sc_rollup_node; client; _} =
+  let* {evm_node; sc_rollup_node; client; dal_node; _} =
     setup_evm_kernel ~admin:None protocol
   in
   let* () =
-    repeat 6 (fun _ -> next_evm_level ~evm_node ~sc_rollup_node ~client)
+    repeat 6 (fun _ ->
+        next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client)
   in
   let*@ first_rollup_head = Rpc.get_block_by_number ~block:"latest" evm_node in
 
@@ -5425,7 +5583,7 @@ let test_reveal_storage =
 
   (* Setup the new rollup, but do not force the installation of the kernel as
      we need to setup the preimage directory first. *)
-  let* {evm_node; sc_rollup_node; client; _} =
+  let* {evm_node; sc_rollup_node; client; dal_node; _} =
     setup_evm_kernel
       ~admin:None
       ~additional_config
@@ -5446,7 +5604,7 @@ let test_reveal_storage =
   in
 
   (* Force the installation of the kernel of the new chain *)
-  let* _ = next_evm_level ~evm_node ~client ~sc_rollup_node in
+  let* _ = next_evm_level ~dal_node ~evm_node ~client ~sc_rollup_node in
 
   (* Check the head. We produced one additional head with the bake above. *)
   let*@ copied_rollup_head =
@@ -5459,7 +5617,7 @@ let test_reveal_storage =
   unit
 
 let call_get_hash ~address ~block_number
-    {sc_rollup_node; client; endpoint; evm_node; _} =
+    {sc_rollup_node; client; endpoint; evm_node; dal_node; _} =
   let* blockhash_resolved = blockhash () in
   let call_get_hash block_number =
     Eth_cli.contract_call
@@ -5469,6 +5627,7 @@ let call_get_hash ~address ~block_number
       ~method_call:(Printf.sprintf "getHash(%d)" block_number)
   in
   wait_for_application
+    ~dal_node
     ~evm_node
     ~sc_rollup_node
     ~client
@@ -5487,11 +5646,13 @@ let test_blockhash_opcode =
       ])
     ~title:"Check if blockhash opcode returns the actual hash of the block"
   @@ fun protocol ->
-  let* ({evm_node; sc_rollup_node; client; endpoint; _} as evm_setup) =
+  let* ({evm_node; sc_rollup_node; client; endpoint; dal_node; _} as evm_setup)
+      =
     setup_evm_kernel ~admin:None protocol
   in
   let* () =
-    repeat 3 (fun () -> next_evm_level ~evm_node ~client ~sc_rollup_node)
+    repeat 3 (fun () ->
+        next_evm_level ~dal_node ~evm_node ~client ~sc_rollup_node)
   in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* blockhash_resolved = blockhash () in
@@ -5520,7 +5681,8 @@ let test_block_constants_opcode =
     ~title:"Check block constants in opcode"
   @@ fun ~protocol:_
              ~evm_setup:
-               ({evm_node; sc_rollup_node; client; endpoint; _} as evm_setup) ->
+               ({evm_node; sc_rollup_node; client; endpoint; dal_node; _} as
+               evm_setup) ->
   let sender = Eth_account.bootstrap_accounts.(0) in
   (* Deploy the contracts with the block constants. *)
   let contract = block_constants in
@@ -5536,7 +5698,12 @@ let test_block_constants_opcode =
       ~method_call:"set_block_number()"
   in
   let* set_block_number_tx =
-    wait_for_application ~evm_node ~sc_rollup_node ~client set_block_number
+    wait_for_application
+      ~dal_node
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      set_block_number
   in
   (* Check that `block.number` was the block number the transaction
      was included in. *)
@@ -5569,7 +5736,12 @@ let test_block_constants_opcode =
       ~method_call:"set_block_timestamp()"
   in
   let* set_block_timestamp_tx =
-    wait_for_application ~evm_node ~sc_rollup_node ~client set_block_timestamp
+    wait_for_application
+      ~dal_node
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      set_block_timestamp
   in
   (* Check that `block.timestamp` was the block timestamp the transaction
      was included in. *)
@@ -5672,6 +5844,7 @@ let test_outbox_size_limit_resilience ~slow =
     endpoint;
     sc_rollup_address;
     l1_contracts;
+    dal_node;
     _;
   } =
     evm_setup
@@ -5694,7 +5867,7 @@ let test_outbox_size_limit_resilience ~slow =
       ~burn_cap:Tez.one
       client
   in
-  let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+  let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
   let sender = Eth_account.bootstrap_accounts.(0) in
   (* Deploy the spam contract. *)
   let* contract, _tx = deploy ~contract:spam_withdrawal ~sender evm_setup in
@@ -5712,7 +5885,12 @@ let test_outbox_size_limit_resilience ~slow =
         ~method_call:"giveFunds()"
         ~value:(Wei.of_eth_int 200)
     in
-    wait_for_application ~evm_node ~sc_rollup_node ~client (give_funds ())
+    wait_for_application
+      ~dal_node
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      (give_funds ())
   in
 
   let* withdrawal_level = Client.level client in
@@ -5728,7 +5906,12 @@ let test_outbox_size_limit_resilience ~slow =
         ~method_call:"doWithdrawals(120)"
         ~value:(Wei.of_eth_int 200)
     in
-    wait_for_application ~evm_node ~sc_rollup_node ~client (do_withdrawals ())
+    wait_for_application
+      ~dal_node
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      (do_withdrawals ())
   in
   (* The transaction tries to do more than 100 outbox messages in a Tezos level.
      If the kernel is not smart about it, it will hard fail and revert its state.
@@ -5740,6 +5923,7 @@ let test_outbox_size_limit_resilience ~slow =
     (* Execute the first 100 withdrawals *)
     let* actual_withdrawal_level =
       find_and_execute_withdrawal
+        ~dal_node
         ~withdrawal_level
         ~commitment_period
         ~challenge_window
@@ -5758,6 +5942,7 @@ let test_outbox_size_limit_resilience ~slow =
     (* Execute the next 20 withdrawals *)
     let* _ =
       find_and_execute_withdrawal
+        ~dal_node
         ~withdrawal_level:(actual_withdrawal_level + 1)
         ~commitment_period
         ~challenge_window
@@ -6063,7 +6248,8 @@ let test_whitelist_is_executed =
       "Check that the kernel submit a whitelist update message when flag is \
        set."
   @@ fun ~protocol:_
-             ~evm_setup:{sc_rollup_node; client; node; sc_rollup_address; _} ->
+             ~evm_setup:
+               {sc_rollup_node; client; node; sc_rollup_address; dal_node; _} ->
   let get_whitelist () =
     Node.RPC.call node
     @@ RPC.get_chain_block_context_smart_rollups_smart_rollup_whitelist
@@ -6078,7 +6264,7 @@ let test_whitelist_is_executed =
     repeat
       ((commitment_period * challenge_window) + 3)
       (fun () ->
-        let* _lvl = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _lvl = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let* found_whitelist = get_whitelist () in
@@ -6168,9 +6354,10 @@ let test_rpc_feeHistory =
     ~tags:["evm"; "rpc"; "fee_history"]
     ~title:"RPC methods eth_feeHistory"
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let* _ =
-    repeat 2 (fun _ -> next_evm_level ~evm_node ~sc_rollup_node ~client)
+    repeat 2 (fun _ ->
+        next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client)
   in
   let* _ =
     send
@@ -6180,7 +6367,8 @@ let test_rpc_feeHistory =
       evm_setup
   in
   let* _ =
-    repeat 2 (fun _ -> next_evm_level ~evm_node ~sc_rollup_node ~client)
+    repeat 2 (fun _ ->
+        next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client)
   in
   let*@ history = Rpc.fee_history "0x03" "latest" evm_setup.evm_node in
   let*@ latest_block =
@@ -6218,9 +6406,10 @@ let test_rpc_feeHistory_past =
     ~tags:["evm"; "rpc"; "fee_history"; "past"]
     ~title:"RPC methods eth_feeHistory in the past"
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let* _ =
-    repeat 6 (fun () -> next_evm_level ~evm_node ~sc_rollup_node ~client)
+    repeat 6 (fun () ->
+        next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client)
   in
   let*@ latest_block =
     Rpc.get_block_by_number ~block:"latest" evm_setup.evm_node
@@ -6250,9 +6439,10 @@ let test_rpc_feeHistory_future =
     ~tags:["evm"; "rpc"; "fee_history"; "future"]
     ~title:"RPC methods eth_feeHistory in the future"
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let* _ =
-    repeat 3 (fun () -> next_evm_level ~evm_node ~sc_rollup_node ~client)
+    repeat 3 (fun () ->
+        next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client)
   in
   let*@? error = Rpc.fee_history "0x02" "0xFFFFFFFF" evm_setup.evm_node in
   Check.(
@@ -6271,9 +6461,10 @@ let test_rpc_feeHistory_long =
     ~tags:["evm"; "rpc"; "fee_history"; "block_count"]
     ~title:"RPC methods eth_feeHistory with high blockCount"
   @@ fun ~protocol:_ ~evm_setup ->
-  let {evm_node; sc_rollup_node; client; _} = evm_setup in
+  let {evm_node; sc_rollup_node; client; dal_node; _} = evm_setup in
   let* _ =
-    repeat 3 (fun () -> next_evm_level ~evm_node ~sc_rollup_node ~client)
+    repeat 3 (fun () ->
+        next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client)
   in
   let*@ history = Rpc.fee_history "0xffffffffff" "latest" evm_setup.evm_node in
   let*@ latest_block =

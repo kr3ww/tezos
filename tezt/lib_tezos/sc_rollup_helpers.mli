@@ -128,6 +128,7 @@ val setup_l1 :
     waits for the block to be included. *)
 val originate_sc_rollup :
   ?agent:Agent.t ->
+  ?dal_node_endpoint:string ->
   ?keys:string list ->
   ?hooks:Process_hooks.t ->
   ?burn_cap:Tez.t ->

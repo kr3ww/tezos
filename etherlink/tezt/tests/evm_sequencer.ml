@@ -86,7 +86,8 @@ type sequencer_setup = {
   dal_node : Dal_node.t option;
 }
 
-let setup_l1_contracts ?(dictator = Constant.bootstrap2) client =
+let setup_l1_contracts ?(dictator = Constant.bootstrap2) ~dal_node_endpoint
+    client =
   (* Originates the delayed transaction bridge. *)
   let* delayed_transaction_bridge =
     Client.originate_contract
@@ -97,7 +98,7 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) client =
       ~burn_cap:Tez.one
       client
   in
-  let* () = Client.bake_for_and_wait ~keys:[] client in
+  let* () = Client.bake_for_and_wait ~keys:[] ?dal_node_endpoint client in
   (* Originates the exchanger. *)
   let* exchanger =
     Client.originate_contract
@@ -140,7 +141,7 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) client =
       ~burn_cap:Tez.one
       client
   in
-  let* () = Client.bake_for_and_wait ~keys:[] client in
+  let* () = Client.bake_for_and_wait ~keys:[] ?dal_node_endpoint client in
   (* Originates the ticket router tester (FA bridge) contract. *)
   let* ticket_router_tester =
     Client.originate_contract
@@ -154,7 +155,7 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) client =
       ~burn_cap:Tez.one
       client
   in
-  let* () = Client.bake_for_and_wait ~keys:[] client in
+  let* () = Client.bake_for_and_wait ~keys:[] ?dal_node_endpoint client in
   return
     {
       delayed_transaction_bridge;
@@ -195,7 +196,8 @@ let setup_sequencer ~mainnet_compat ?genesis_timestamp ?time_between_blocks
       some dal_node
     else none
   in
-  let* l1_contracts = setup_l1_contracts client in
+  let dal_node_endpoint = Option.map Dal_node.rpc_endpoint dal_node in
+  let* l1_contracts = setup_l1_contracts ~dal_node_endpoint client in
   let sc_rollup_node =
     Sc_rollup_node.create
       ~default_operator:Constant.bootstrap1.public_key_hash
@@ -203,6 +205,7 @@ let setup_sequencer ~mainnet_compat ?genesis_timestamp ?time_between_blocks
       node
       ~base_dir:(Client.base_dir client)
       ?history_mode
+      ?dal_node
   in
   let preimages_dir =
     Option.value
@@ -242,6 +245,7 @@ let setup_sequencer ~mainnet_compat ?genesis_timestamp ?time_between_blocks
       ~kind:"wasm_2_0_0"
       ~boot_sector:("file:" ^ output)
       ~parameters_ty:Helpers.evm_type
+      ?dal_node_endpoint
       client
   in
   let* () =
@@ -370,7 +374,7 @@ let send_transaction (transaction : unit -> 'a Lwt.t) sequencer : 'a Lwt.t =
 
 let send_raw_transaction_to_delayed_inbox ?(wait_for_next_level = true)
     ?(amount = Tez.one) ?expect_failure ~sc_rollup_node ~client ~l1_contracts
-    ~sc_rollup_address ?(sender = Constant.bootstrap2) raw_tx =
+    ~sc_rollup_address ?(sender = Constant.bootstrap2) ~dal_node raw_tx =
   let expected_hash =
     `Hex raw_tx |> Hex.to_bytes |> Tezos_crypto.Hacl.Hash.Keccak_256.digest
     |> Hex.of_bytes |> Hex.show
@@ -387,14 +391,14 @@ let send_raw_transaction_to_delayed_inbox ?(wait_for_next_level = true)
   in
   let* () =
     if wait_for_next_level then
-      let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+      let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
       unit
     else unit
   in
   Lwt.return expected_hash
 
 let send_deposit_to_delayed_inbox ~amount ~l1_contracts ~depositor ~receiver
-    ~sc_rollup_node ~sc_rollup_address client =
+    ~sc_rollup_node ~sc_rollup_address ~dal_node client =
   let* () =
     Client.transfer
       ~entrypoint:"deposit"
@@ -405,11 +409,11 @@ let send_deposit_to_delayed_inbox ~amount ~l1_contracts ~depositor ~receiver
       ~burn_cap:Tez.one
       client
   in
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
   unit
 
-let send_fa_deposit_to_delayed_inbox ~amount ~l1_contracts ~depositor ~receiver
-    ~sc_rollup_node ~sc_rollup_address client =
+let send_fa_deposit_to_delayed_inbox ~dal_node ~amount ~l1_contracts ~depositor
+    ~receiver ~sc_rollup_node ~sc_rollup_address client =
   let* () =
     Client.transfer
       ~entrypoint:"set"
@@ -420,7 +424,8 @@ let send_fa_deposit_to_delayed_inbox ~amount ~l1_contracts ~depositor ~receiver
       ~burn_cap:Tez.one
       client
   in
-  let* () = Client.bake_for_and_wait ~keys:[] client in
+  let dal_node_endpoint = Option.map Dal_node.rpc_endpoint dal_node in
+  let* () = Client.bake_for_and_wait ~keys:[] ?dal_node_endpoint client in
   let* () =
     Client.transfer
       ~entrypoint:"mint"
@@ -431,7 +436,7 @@ let send_fa_deposit_to_delayed_inbox ~amount ~l1_contracts ~depositor ~receiver
       ~burn_cap:Tez.one
       client
   in
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
   unit
 
 let register_test ~mainnet_compat ?genesis_timestamp ?time_between_blocks
@@ -647,6 +652,7 @@ let test_remove_sequencer =
            sc_rollup_address;
            l1_contracts;
            observer;
+           dal_node;
            _;
          }
              _protocol ->
@@ -654,7 +660,7 @@ let test_remove_sequencer =
      progressing. *)
   let* _ =
     repeat 5 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   (* Both are at genesis *)
@@ -679,7 +685,7 @@ let test_remove_sequencer =
   and* () =
     (* Produce L1 blocks to show that only the proxy is progressing *)
     repeat 5 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   Check.((exit_code = 100) int) ~error_msg:"Expected exit code %R, got %L" ;
@@ -725,7 +731,7 @@ let test_publish_blueprints =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "data"]
     ~title:"Sequencer publishes the blueprints to L1"
-  @@ fun {sequencer; proxy; client; sc_rollup_node; _} _protocol ->
+  @@ fun {sequencer; proxy; client; sc_rollup_node; dal_node; _} _protocol ->
   let* _ =
     repeat 5 (fun () ->
         let*@ _ = produce_block sequencer in
@@ -736,7 +742,9 @@ let test_publish_blueprints =
 
   (* At this point, the evm node should called the batcher endpoint to publish
      all the blueprints. Stopping the node is then not a problem. *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   (* We have unfortunately noticed that the test can be flaky. Sometimes,
      the following RPC is done before the proxy being initialised, even though
@@ -752,9 +760,19 @@ let test_sequencer_too_ahead =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "max_blueprint_ahead"]
     ~title:"Sequencer locks production if it's too ahead"
-  @@ fun {sequencer; sc_rollup_node; proxy; client; sc_rollup_address; _}
+  @@ fun {
+           sequencer;
+           sc_rollup_node;
+           proxy;
+           client;
+           sc_rollup_address;
+           dal_node;
+           _;
+         }
              _protocol ->
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = Sc_rollup_node.terminate sc_rollup_node in
   let* () =
     repeat (max_blueprints_ahead + 1) (fun () ->
@@ -776,10 +794,12 @@ let test_sequencer_too_ahead =
   let* () = Sc_rollup_node.run sc_rollup_node sc_rollup_address []
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired sequencer
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired proxy in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* _ =
     repeat 2 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let new_blocks = 3l in
@@ -821,6 +841,7 @@ let test_resilient_to_rollup_node_disconnect =
            sc_rollup_address;
            client;
            observer;
+           dal_node;
            _;
          }
              _protocol ->
@@ -835,7 +856,9 @@ let test_resilient_to_rollup_node_disconnect =
   in
 
   (* Produce some L1 blocks so that the rollup node publishes the blueprints. *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   let*@ rollup_node_head = Rpc.get_block_by_number ~block:"latest" proxy in
   Check.(
@@ -852,7 +875,7 @@ let test_resilient_to_rollup_node_disconnect =
     (* bake 2 block so evm_node sees it as finalized in
        `rollup_node_follower` *)
     repeat 2 (fun () ->
-        let* _lvl = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _lvl = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
 
@@ -910,7 +933,7 @@ let test_resilient_to_rollup_node_disconnect =
     bake_until
       ~__LOC__
       ~bake:(fun () ->
-        let* _lvl = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _lvl = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
 
         unit)
       ~result_f:(fun () ->
@@ -926,6 +949,7 @@ let test_resilient_to_rollup_node_disconnect =
      the blueprints. *)
   let* () =
     bake_until_sync
+      ~dal_node
       ~timeout_in_blocks:(catchup_cooldown * 3)
       ~sc_rollup_node
       ~client
@@ -996,13 +1020,14 @@ let test_send_transaction_to_delayed_inbox =
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"]
     ~title:"Send a transaction to the delayed inbox"
-  @@ fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; _} _protocol
-    ->
+  @@ fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; dal_node; _}
+             _protocol ->
   let raw_transfer =
     "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
   in
   let send ~amount ?expect_failure () =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~l1_contracts
@@ -1040,8 +1065,8 @@ let test_send_deposit_to_delayed_inbox =
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "deposit"]
     ~title:"Send a deposit to the delayed inbox"
-  @@ fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; _} _protocol
-    ->
+  @@ fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; dal_node; _}
+             _protocol ->
   let amount = Tez.of_int 16 in
   let depositor = Constant.bootstrap5 in
   let receiver =
@@ -1056,6 +1081,7 @@ let test_send_deposit_to_delayed_inbox =
   in
   let* () =
     send_deposit_to_delayed_inbox
+      ~dal_node
       ~amount
       ~l1_contracts
       ~depositor
@@ -1093,8 +1119,8 @@ let test_rpc_produceBlock =
     ~error_msg:"Expected new block number to be %L, but got: %R" ;
   unit
 
-let wait_for_event ?(timeout = 30.) ?(levels = 10) event_watcher ~sequencer
-    ~sc_rollup_node ~client ~error_msg =
+let wait_for_event ?(timeout = 30.) ?(levels = 10) event_watcher ~dal_node
+    ~sequencer ~sc_rollup_node ~client ~error_msg =
   let event_value = ref None in
   let _ =
     let* return_value = event_watcher in
@@ -1104,7 +1130,7 @@ let wait_for_event ?(timeout = 30.) ?(levels = 10) event_watcher ~sequencer
   let rec rollup_node_loop n =
     if n = 0 then Test.fail error_msg
     else
-      let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+      let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
       let*@ _ = produce_block sequencer in
       if Option.is_some !event_value then unit else rollup_node_loop (n - 1)
   in
@@ -1161,6 +1187,7 @@ let test_delayed_transfer_is_included =
            sequencer;
            proxy;
            observer;
+           dal_node;
            _;
          }
              _protocol ->
@@ -1176,6 +1203,7 @@ let test_delayed_transfer_is_included =
   let* receiver_balance_prev = Eth_cli.balance ~account:receiver ~endpoint in
   let* tx_hash =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~l1_contracts
@@ -1184,11 +1212,14 @@ let test_delayed_transfer_is_included =
   in
   let* () =
     wait_for_delayed_inbox_add_tx_and_injected
+      ~dal_node
       ~sequencer
       ~sc_rollup_node
       ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
   let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
   let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint in
@@ -1213,6 +1244,7 @@ let test_largest_delayed_transfer_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
+           dal_node;
            _;
          }
              _protocol ->
@@ -1232,6 +1264,7 @@ let test_largest_delayed_transfer_is_included =
   assert (len_transfer_that_fits + 1 = len_transfer_too_big) ;
   let* _hash =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~l1_contracts
@@ -1242,6 +1275,7 @@ let test_largest_delayed_transfer_is_included =
   (* Now we check that the largest possible transaction is included by the sequencer. *)
   let* _hash =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~l1_contracts
@@ -1251,11 +1285,14 @@ let test_largest_delayed_transfer_is_included =
   in
   let* () =
     wait_for_delayed_inbox_add_tx_and_injected
+      ~dal_node
       ~sequencer
       ~sc_rollup_node
       ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
   unit
 
@@ -1272,6 +1309,7 @@ let test_delayed_deposit_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
+           dal_node;
            _;
          }
              _protocol ->
@@ -1294,6 +1332,7 @@ let test_delayed_deposit_is_included =
   in
   let* () =
     send_deposit_to_delayed_inbox
+      ~dal_node
       ~amount
       ~l1_contracts
       ~depositor
@@ -1304,11 +1343,14 @@ let test_delayed_deposit_is_included =
   in
   let* () =
     wait_for_delayed_inbox_add_tx_and_injected
+      ~dal_node
       ~sequencer
       ~sc_rollup_node
       ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
   let* receiver_balance_next =
     Eth_cli.balance ~account:receiver.address ~endpoint
@@ -1392,6 +1434,7 @@ let test_delayed_fa_deposit_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
+           dal_node;
            _;
          }
              _protocol ->
@@ -1402,6 +1445,7 @@ let test_delayed_fa_deposit_is_included =
 
   let* () =
     send_fa_deposit_to_delayed_inbox
+      ~dal_node
       ~amount
       ~l1_contracts
       ~depositor
@@ -1412,11 +1456,14 @@ let test_delayed_fa_deposit_is_included =
   in
   let* () =
     wait_for_delayed_inbox_add_tx_and_injected
+      ~dal_node
       ~sequencer
       ~sc_rollup_node
       ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
 
   let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
@@ -1464,6 +1511,7 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
            sc_rollup_node;
            sequencer;
            proxy;
+           dal_node;
            _;
          }
              _protocol ->
@@ -1474,6 +1522,7 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
 
   let* () =
     send_fa_deposit_to_delayed_inbox
+      ~dal_node
       ~amount
       ~l1_contracts
       ~depositor
@@ -1484,7 +1533,9 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
   in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
 
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
 
   let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
 
@@ -1555,6 +1606,7 @@ let test_fa_withdrawal_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
+           dal_node;
            _;
          }
              _protocol ->
@@ -1565,6 +1617,7 @@ let test_fa_withdrawal_is_included =
 
   let* () =
     send_fa_deposit_to_delayed_inbox
+      ~dal_node
       ~amount
       ~l1_contracts
       ~depositor
@@ -1576,11 +1629,14 @@ let test_fa_withdrawal_is_included =
 
   let* () =
     wait_for_delayed_inbox_add_tx_and_injected
+      ~dal_node
       ~sequencer
       ~sc_rollup_node
       ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
 
   (* Check that deposit is successful *)
@@ -1623,7 +1679,9 @@ let test_fa_withdrawal_is_included =
       ()
   in
 
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
 
   (* Check that tickets are gone *)
   let* ticket_balance_after_withdraw =
@@ -1652,6 +1710,7 @@ let test_fa_withdrawal_is_included =
   (* Wait till the cementation and execute outbox message *)
   let* _ =
     find_and_execute_withdrawal
+      ~dal_node
       ~withdrawal_level
       ~commitment_period:5
       ~challenge_window:5
@@ -1661,7 +1720,7 @@ let test_fa_withdrawal_is_included =
       ~client
   in
 
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
 
   (* Check ticket balance for the zero account on L1 *)
   let* l1_balance =
@@ -1692,6 +1751,7 @@ let test_delayed_deposit_from_init_rollup_node =
            sc_rollup_node;
            sequencer;
            proxy;
+           dal_node;
            _;
          }
              _protocol ->
@@ -1699,7 +1759,9 @@ let test_delayed_deposit_from_init_rollup_node =
   let* receiver_balance_prev =
     Eth_cli.balance ~account:receiver ~endpoint:(Evm_node.endpoint sequencer)
   in
-  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~proxy ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~sequencer ~proxy ~client ()
+  in
   (* We don't care about this sequencer. *)
   let* () = Evm_node.terminate sequencer in
   (* Send the deposit to delayed inbox, no sequencer will be listening to the
@@ -1708,6 +1770,7 @@ let test_delayed_deposit_from_init_rollup_node =
   let depositor = Constant.bootstrap5 in
   let* () =
     send_deposit_to_delayed_inbox
+      ~dal_node
       ~amount
       ~l1_contracts
       ~depositor
@@ -1717,8 +1780,8 @@ let test_delayed_deposit_from_init_rollup_node =
       client
   in
   (* Bake an extra block for a finalized deposit. *)
-  let* _lvl = next_rollup_node_level ~sc_rollup_node ~client in
-  let* _lvl = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _lvl = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
+  let* _lvl = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
 
   (* Run a new sequencer that is initialized from a rollup node that has the
      delayed deposit in its state. *)
@@ -1739,7 +1802,13 @@ let test_delayed_deposit_from_init_rollup_node =
     unit
   and* _hash = Evm_node.wait_for_block_producer_tx_injected new_sequencer in
   let* () =
-    bake_until_sync ~sc_rollup_node ~proxy ~sequencer:new_sequencer ~client ()
+    bake_until_sync
+      ~dal_node
+      ~sc_rollup_node
+      ~proxy
+      ~sequencer:new_sequencer
+      ~client
+      ()
   in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
   let* receiver_balance_next =
@@ -1761,7 +1830,16 @@ let test_init_from_rollup_node_data_dir =
     ~tags:["evm"; "rollup_node"; "init"; "reconstruct"]
     ~title:"Init evm node sequencer data dir from a rollup node data dir"
     ~history_mode:Archive
-  @@ fun {sc_rollup_node; sequencer; observer; proxy; client; boot_sector; _}
+  @@ fun {
+           sc_rollup_node;
+           sequencer;
+           observer;
+           proxy;
+           client;
+           boot_sector;
+           dal_node;
+           _;
+         }
              _protocol ->
   (* a sequencer is needed to produce an initial block *)
   let* () =
@@ -1769,7 +1847,9 @@ let test_init_from_rollup_node_data_dir =
         let*@ _ = produce_block sequencer in
         unit)
   in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let* () = Evm_node.terminate sequencer
   and* () = Evm_node.terminate observer in
   let evm_node' =
@@ -1782,7 +1862,7 @@ let test_init_from_rollup_node_data_dir =
     (* bake 2 blocks so rollup context is for the finalized l1 level
        and can't be reorged. *)
     repeat 2 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
 
@@ -1798,7 +1878,13 @@ let test_init_from_rollup_node_data_dir =
 
   let*@ _ = produce_block evm_node' in
   let* () =
-    bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node' ~proxy ()
+    bake_until_sync
+      ~dal_node
+      ~sc_rollup_node
+      ~client
+      ~sequencer:evm_node'
+      ~proxy
+      ()
   in
 
   let* () = check_head_consistency ~left:evm_node' ~right:proxy () in
@@ -1834,11 +1920,14 @@ let test_init_from_rollup_node_with_delayed_inbox =
            client;
            l1_contracts;
            sc_rollup_address;
+           dal_node;
            _;
          }
              _protocol ->
   (* a sequencer is needed to produce an initial block *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let* () = Evm_node.terminate sequencer in
 
   (* deposit *)
@@ -1847,6 +1936,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
   let receiver = Eth_account.bootstrap_accounts.(0) in
   let* () =
     send_deposit_to_delayed_inbox
+      ~dal_node
       ~amount
       ~l1_contracts
       ~depositor
@@ -1867,7 +1957,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
     (* bake 2 blocks so rollup context is for the finalized l1 level
        and can't be reorged. *)
     repeat 2 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
 
@@ -1879,7 +1969,13 @@ let test_init_from_rollup_node_with_delayed_inbox =
 
   let*@ _ = produce_block evm_node' in
   let* () =
-    bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node' ~proxy ()
+    bake_until_sync
+      ~dal_node
+      ~sc_rollup_node
+      ~client
+      ~sequencer:evm_node'
+      ~proxy
+      ()
   in
 
   let* () = check_head_consistency ~left:evm_node' ~right:proxy () in
@@ -1961,7 +2057,7 @@ let test_get_balance_block_param =
     ~tags:["evm"; "sequencer"; "rpc"; "get_balance"; "block_param"]
     ~title:"RPC method getBalance uses block parameter"
     ~time_between_blocks:Nothing
-  @@ fun {sequencer; sc_rollup_node; proxy; client; _} _protocol ->
+  @@ fun {sequencer; sc_rollup_node; proxy; client; dal_node; _} _protocol ->
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
   let* _tx_hash =
@@ -1985,10 +2081,12 @@ let test_get_balance_block_param =
   (* Now we will create another observer initialized from the rollup node, in
      order to test the block parameter "earliest". "Earliest" on the current
      sequencer will be block [0] which is not really robust to test. *)
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* _ =
     repeat 2 (fun _ ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let observer_partial_history =
@@ -2052,16 +2150,19 @@ let test_get_block_by_number_block_param =
     ~tags:["evm"; "sequencer"; "rpc"; "get_block_by_number"; "block_param"]
     ~title:"RPC method getBlockByNumber uses block parameter"
     ~time_between_blocks:Nothing
-  @@ fun {sequencer; observer; sc_rollup_node; proxy; client; _} _protocols ->
+  @@ fun {sequencer; observer; sc_rollup_node; proxy; client; dal_node; _}
+             _protocols ->
   let observer_offset = 3l in
   let* () =
     repeat Int32.(to_int observer_offset) @@ fun () ->
-    next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client
+    next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* _ =
     repeat 2 (fun _ ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let observer_partial_history =
@@ -2090,7 +2191,7 @@ let test_get_block_by_number_block_param =
   let* () = Evm_node.run observer_partial_history in
   let* () =
     repeat 2 @@ fun () ->
-    next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client
+    next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client
   in
 
   let*@ earliest_block_sequencer =
@@ -2405,12 +2506,14 @@ let test_self_upgrade_kernel =
            proxy;
            observer;
            kernel;
+           dal_node;
            _;
          }
              _protocol ->
   (* Sends the upgrade to L1, but not to the sequencer. *)
   let* () =
     upgrade
+      ~dal_node
       ~sc_rollup_node
       ~sc_rollup_address
       ~admin:Constant.bootstrap2.public_key_hash
@@ -2428,7 +2531,8 @@ let test_self_upgrade_kernel =
         unit)
   in
 
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy ()
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
   and* _upgrade_info = Evm_node.wait_for_pending_upgrade sequencer in
 
   let* () =
@@ -2447,7 +2551,9 @@ let test_self_upgrade_kernel =
         unit)
   and* _ = Evm_node.wait_for_successful_upgrade sequencer
   and* _ = Evm_node.wait_for_successful_upgrade observer in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   let* () =
     check_head_consistency
@@ -2483,6 +2589,7 @@ let test_upgrade_kernel_auto_sync =
                sequencer;
                proxy;
                observer;
+               dal_node;
                _;
              }
              _protocol ->
@@ -2504,6 +2611,7 @@ let test_upgrade_kernel_auto_sync =
   let _, to_use = Kernel.to_uses_and_tags to_ in
   let* () =
     upgrade
+      ~dal_node
       ~sc_rollup_node
       ~sc_rollup_address
       ~admin:Constant.bootstrap2.public_key_hash
@@ -2520,7 +2628,9 @@ let test_upgrade_kernel_auto_sync =
         let*@ _ = produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer in
         unit)
   in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   let* () =
     check_head_consistency
@@ -2539,7 +2649,9 @@ let test_upgrade_kernel_auto_sync =
         unit)
   and* _upgrade = Evm_node.wait_for_successful_upgrade sequencer in
 
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   let* () =
     check_head_consistency
@@ -2593,13 +2705,13 @@ let test_delayed_transfer_timeout =
            observer = _;
            boot_sector = _;
            kernel = _;
-           dal_node = _;
+           dal_node;
          }
              _protocol ->
   (* Kill the sequencer *)
   let* () = Evm_node.terminate sequencer in
   let endpoint = Evm_node.endpoint proxy in
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
   let sender = Eth_account.bootstrap_accounts.(0).address in
   let _ = Rpc.block_number proxy in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
@@ -2612,6 +2724,7 @@ let test_delayed_transfer_timeout =
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~l1_contracts
@@ -2622,7 +2735,7 @@ let test_delayed_transfer_timeout =
      forced *)
   let* _ =
     repeat 5 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
@@ -2653,26 +2766,30 @@ let test_forced_blueprint_takes_pred_timestamp =
            sc_rollup_node;
            sequencer;
            proxy;
+           dal_node;
            _;
          }
              _protocol ->
   (* The head timestamp will be high enough that we don't use the L1 timestamp
      for the forced blueprint and just take the same timestamp. *)
   let*@ (_ : int) = produce_block ~timestamp:"2020-01-01T00:04:00Z" sequencer in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~proxy ~sequencer () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~proxy ~sequencer ()
+  in
   (* Make a delayed transaction and force it by creating L1 blocks. *)
   let raw_transfer =
     "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~l1_contracts
       ~sc_rollup_address
       raw_transfer
   in
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
 
   let*@ proxy_head = Rpc.get_block_by_number ~block:"latest" proxy in
   Check.(
@@ -2705,17 +2822,21 @@ let test_forced_blueprint_takes_l1_timestamp =
            sc_rollup_node;
            sequencer;
            proxy;
+           dal_node;
            _;
          }
              _protocol ->
   let*@ (_ : int) = produce_block ~timestamp:"2020-01-01T00:00:00Z" sequencer in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~proxy ~sequencer () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~proxy ~sequencer ()
+  in
   (* Make a delayed transaction and force it by creating L1 blocks. *)
   let raw_transfer =
     "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~l1_contracts
@@ -2723,7 +2844,7 @@ let test_forced_blueprint_takes_l1_timestamp =
       raw_transfer
   in
   let* l1_timestamp = l1_timestamp client in
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
 
   let*@ proxy_head = Rpc.get_block_by_number ~block:"latest" proxy in
   (* The forced block will have a timestamp of l1_timestamp. *)
@@ -2753,13 +2874,13 @@ let test_delayed_transfer_timeout_fails_l1_levels =
            observer = _;
            boot_sector = _;
            kernel = _;
-           dal_node = _;
+           dal_node;
          }
              _protocol ->
   (* Kill the sequencer *)
   let* () = Evm_node.terminate sequencer in
   let endpoint = Evm_node.endpoint proxy in
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
   let sender = Eth_account.bootstrap_accounts.(0).address in
   let _ = Rpc.block_number proxy in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
@@ -2772,6 +2893,7 @@ let test_delayed_transfer_timeout_fails_l1_levels =
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~l1_contracts
@@ -2785,7 +2907,7 @@ let test_delayed_transfer_timeout_fails_l1_levels =
   *)
   let* _ =
     repeat 5 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
@@ -2797,7 +2919,7 @@ let test_delayed_transfer_timeout_fails_l1_levels =
   (* Wait until it's forced *)
   let* _ =
     repeat 15 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
@@ -2829,11 +2951,14 @@ let test_force_kernel_upgrade_too_early =
                client;
                sequencer;
                proxy;
+               dal_node;
                _;
              }
              _protocol ->
   (* Wait for the sequencer to publish its genesis block. *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let* proxy =
     Evm_node.init ~mode:Proxy (Sc_rollup_node.endpoint sc_rollup_node)
   in
@@ -2851,6 +2976,7 @@ let test_force_kernel_upgrade_too_early =
   let _, to_use = Kernel.to_uses_and_tags to_ in
   let* () =
     upgrade
+      ~dal_node
       ~sc_rollup_node
       ~sc_rollup_address
       ~admin:Constant.bootstrap2.public_key_hash
@@ -2861,7 +2987,9 @@ let test_force_kernel_upgrade_too_early =
   in
 
   (* Now we try force the kernel upgrade via an external message. *)
-  let* () = force_kernel_upgrade ~sc_rollup_address ~sc_rollup_node ~client in
+  let* () =
+    force_kernel_upgrade ~dal_node ~sc_rollup_address ~sc_rollup_node ~client
+  in
 
   (* Assert the kernel version are still the same. *)
   let*@ sequencer_kernelVersion = Rpc.tez_kernelVersion sequencer in
@@ -2891,11 +3019,14 @@ let test_force_kernel_upgrade =
                client;
                sequencer;
                proxy;
+               dal_node;
                _;
              }
              _protocol ->
   (* Wait for the sequencer to publish its genesis block. *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let* proxy =
     Evm_node.init ~mode:Proxy (Sc_rollup_node.endpoint sc_rollup_node)
   in
@@ -2913,6 +3044,7 @@ let test_force_kernel_upgrade =
   let _, to_use = Kernel.to_uses_and_tags to_ in
   let* () =
     upgrade
+      ~dal_node
       ~sc_rollup_node
       ~sc_rollup_address
       ~admin:Constant.bootstrap2.public_key_hash
@@ -2926,7 +3058,7 @@ let test_force_kernel_upgrade =
      kernel will not upgrade. *)
   let* () =
     repeat 5 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   (* Assert the kernel version is the same, it proves the upgrade did not
@@ -2938,7 +3070,9 @@ let test_force_kernel_upgrade =
 
   (* Now we force the kernel upgrade via an external message. They will
      become unsynchronised. *)
-  let* () = force_kernel_upgrade ~sc_rollup_address ~sc_rollup_node ~client in
+  let* () =
+    force_kernel_upgrade ~dal_node ~sc_rollup_address ~sc_rollup_node ~client
+  in
 
   (* Assert the kernel version are now different, it shows that only the rollup
      node upgraded. *)
@@ -2963,10 +3097,12 @@ let test_external_transaction_to_delayed_inbox_fails =
     ~bootstrap_accounts:Eth_account.lots_of_address
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "external"]
     ~title:"Sending an external transaction to the delayed inbox fails"
-  @@ fun {client; sequencer; proxy; sc_rollup_node; _} _protocol ->
+  @@ fun {client; sequencer; proxy; sc_rollup_node; dal_node; _} _protocol ->
   let* () = Evm_node.wait_for_blueprint_injected ~timeout:5. sequencer 0 in
   (* Bake a couple more levels for the blueprint to be final *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let raw_tx, _ = read_tx_from_file () |> List.hd in
   let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx proxy in
   (* Bake enough levels to make sure the transaction would be processed
@@ -2974,7 +3110,7 @@ let test_external_transaction_to_delayed_inbox_fails =
   let* () =
     repeat 10 (fun () ->
         let*@ _ = produce_block sequencer in
-        let* _ = next_rollup_node_level ~client ~sc_rollup_node in
+        let* _ = next_rollup_node_level ~dal_node ~client ~sc_rollup_node in
         unit)
   in
   (* Response should be none *)
@@ -3010,13 +3146,13 @@ let test_delayed_inbox_flushing =
            observer = _;
            boot_sector = _;
            kernel = _;
-           dal_node = _;
+           dal_node;
          }
              _protocol ->
   (* Kill the sequencer *)
   let* () = Evm_node.terminate sequencer in
   let endpoint = Evm_node.endpoint proxy in
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
   let sender = Eth_account.bootstrap_accounts.(0).address in
   let _ = Rpc.block_number proxy in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
@@ -3029,6 +3165,7 @@ let test_delayed_inbox_flushing =
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~l1_contracts
@@ -3038,7 +3175,7 @@ let test_delayed_inbox_flushing =
   (* Bake a few blocks but not enough for the first tx to be forced! *)
   let* _ =
     repeat 10 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   (* Send the second transaction, a transfer from
@@ -3049,6 +3186,7 @@ let test_delayed_inbox_flushing =
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~sc_rollup_node
       ~client
       ~l1_contracts
@@ -3059,7 +3197,7 @@ let test_delayed_inbox_flushing =
      the second one. However, the latter should also be included. *)
   let* _ =
     repeat 10 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
@@ -3147,7 +3285,7 @@ let test_timestamp_from_the_future =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "block"; "timestamp"]
     ~title:"Timestamp from the future are refused"
-  @@ fun {sequencer; proxy; sc_rollup_node; client; _} _protocol ->
+  @@ fun {sequencer; proxy; sc_rollup_node; client; dal_node; _} _protocol ->
   (* In this test the time between blocks is 1 second. *)
 
   (* Producing a block 4:50 minutes after the L1 timestamp will be accepted. We
@@ -3160,7 +3298,9 @@ let test_timestamp_from_the_future =
   (* The sequencer will accept it anyway, but we need to check that the rollup
      node accepts it. *)
   let*@ (_ : int) = produce_block ~timestamp:accepted_timestamp sequencer in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~proxy ~sequencer () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~proxy ~sequencer ()
+  in
 
   (* Producing a block 5:30 minutes after the L1 timetamp will be accepted by
      the sequencer and not the rollup node. *)
@@ -3171,7 +3311,9 @@ let test_timestamp_from_the_future =
   let*@ (_ : int) = produce_block ~timestamp:refused_timestamp sequencer in
   let* _ =
     repeat 5 (fun () ->
-        let* _l1_lvl = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _l1_lvl =
+          next_rollup_node_level ~dal_node ~sc_rollup_node ~client
+        in
         unit)
   in
 
@@ -3212,12 +3354,15 @@ let test_sequencer_upgrade =
            sequencer;
            proxy;
            observer;
+           dal_node;
            _;
          }
              _protocol ->
   (* produce an initial block *)
   let*@ _lvl = produce_block sequencer in
-  let* () = bake_until_sync ~proxy ~sequencer ~sc_rollup_node ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~proxy ~sequencer ~sc_rollup_node ~client ()
+  in
   let* () =
     check_head_consistency
       ~left:proxy
@@ -3246,7 +3391,7 @@ let test_sequencer_upgrade =
     (* 2 block so the sequencer sees the event from the rollup
        node. *)
     repeat 2 (fun () ->
-        let* _ = next_rollup_node_level ~client ~sc_rollup_node in
+        let* _ = next_rollup_node_level ~dal_node ~client ~sc_rollup_node in
         unit)
   in
   let* () =
@@ -3258,7 +3403,7 @@ let test_sequencer_upgrade =
   in
   let nb_block = 4l in
   (* apply the upgrade in the kernel  *)
-  let* _ = next_rollup_node_level ~client ~sc_rollup_node in
+  let* _ = next_rollup_node_level ~dal_node ~client ~sc_rollup_node in
   (* produce_block fails because sequencer changed *)
   let* () =
     match Evm_node.mode sequencer with
@@ -3273,7 +3418,7 @@ let test_sequencer_upgrade =
   in
   let* () =
     repeat 5 (fun () ->
-        let* _ = next_rollup_node_level ~client ~sc_rollup_node in
+        let* _ = next_rollup_node_level ~dal_node ~client ~sc_rollup_node in
         unit)
   in
   let*@ proxy_head = Rpc.get_block_by_number ~block:"latest" proxy in
@@ -3330,7 +3475,7 @@ let test_sequencer_upgrade =
     in
     let* () =
       repeat 5 (fun () ->
-          let* _ = next_rollup_node_level ~client ~sc_rollup_node in
+          let* _ = next_rollup_node_level ~dal_node ~client ~sc_rollup_node in
           unit)
     in
     let previous_proxy_head = proxy_head in
@@ -3362,7 +3507,7 @@ let test_sequencer_diverge =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "diverge"]
     ~title:"Runs two sequencers, one diverge and stop"
-  @@ fun {sc_rollup_node; client; sequencer; observer; _} _protocol ->
+  @@ fun {sc_rollup_node; client; sequencer; observer; dal_node; _} _protocol ->
   let* () =
     repeat 4 (fun () ->
         let*@ _l2_level =
@@ -3373,7 +3518,9 @@ let test_sequencer_diverge =
   let* () =
     (* 3 to make sure it is seen by the rollup node, 2 to finalize it *)
     repeat 5 (fun () ->
-        let* _l1_level = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _l1_level =
+          next_rollup_node_level ~dal_node ~sc_rollup_node ~client
+        in
         unit)
   in
   let* sequencer_bis =
@@ -3428,7 +3575,7 @@ let test_sequencer_diverge =
     let* _ = produce_block ~timestamp:"2020-01-01T00:13:00Z" sequencer
     and* _ = produce_block ~timestamp:"2020-01-01T00:12:00Z" sequencer_bis in
     repeat 5 (fun () ->
-        let* _ = next_rollup_node_level ~client ~sc_rollup_node in
+        let* _ = next_rollup_node_level ~dal_node ~client ~sc_rollup_node in
         unit)
   in
   unit
@@ -3441,13 +3588,16 @@ let test_sequencer_can_catch_up_on_event =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "event"]
     ~title:"Evm node can catchup event from the rollup node"
-  @@ fun {sc_rollup_node; client; sequencer; proxy; observer; _} _protocol ->
+  @@ fun {sc_rollup_node; client; sequencer; proxy; observer; dal_node; _}
+             _protocol ->
   let* () =
     repeat 2 (fun () ->
         let* _ = produce_block sequencer in
         unit)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   let* _ = produce_block sequencer in
   let*@ last_produced_block = Rpc.block_number sequencer in
   let* () =
@@ -3461,7 +3611,7 @@ let test_sequencer_can_catch_up_on_event =
   let* () =
     (* produces some blocks so the rollup node applies latest produced block. *)
     repeat 4 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let check json =
@@ -3500,12 +3650,14 @@ let test_sequencer_dont_read_level_twice =
            proxy;
            l1_contracts;
            sc_rollup_address;
+           dal_node;
            _;
          }
              _protocol ->
   (* We deposit some Tez to the rollup *)
   let* () =
     send_deposit_to_delayed_inbox
+      ~dal_node
       ~amount:Tez.(of_int 16)
       ~l1_contracts
       ~depositor:Constant.bootstrap5
@@ -3517,8 +3669,8 @@ let test_sequencer_dont_read_level_twice =
 
   (* We bake two blocks, so thet the EVM node can process the deposit and
      create a blueprint with it. *)
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
 
   (* We expect the deposit to be in this block. *)
   let* _ = produce_block sequencer in
@@ -3544,7 +3696,9 @@ let test_sequencer_dont_read_level_twice =
 
   (* If the logic of the sequencer is correct (i.e., it does not process the
      deposit twice), then it is possible for the rollup node to apply them. *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   unit
 
@@ -3557,7 +3711,7 @@ let test_stage_one_reboot =
     ~title:
       "Checks the stage one reboots when reading too much chunks in a single \
        L1 level"
-  @@ fun {sc_rollup_node; client; sc_rollup_address; _} _protocol ->
+  @@ fun {sc_rollup_node; client; sc_rollup_address; dal_node; _} _protocol ->
   let* chunks =
     Lwt_list.map_s (fun i ->
         Evm_node.chunk_data
@@ -3598,7 +3752,7 @@ let test_stage_one_reboot =
     Sc_rollup_node.RPC.call sc_rollup_node
     @@ Sc_rollup_rpc.get_global_block_total_ticks ()
   in
-  let* _ = next_rollup_node_level ~client ~sc_rollup_node in
+  let* _ = next_rollup_node_level ~dal_node ~client ~sc_rollup_node in
   let* total_tick_number_with_expected_reboots =
     Sc_rollup_node.RPC.call sc_rollup_node
     @@ Sc_rollup_rpc.get_global_block_total_ticks ()
@@ -3634,15 +3788,19 @@ let test_blueprint_is_limited_in_size =
     ~title:
       "Checks the sequencer doesn't produce blueprint bigger than the given \
        maximum number of chunks"
-  @@ fun {sc_rollup_node; client; sequencer; _} _protocol ->
+  @@ fun {sc_rollup_node; client; sequencer; dal_node; _} _protocol ->
   let txs = read_tx_from_file () |> List.map (fun (tx, _hash) -> tx) in
   let* requests, hashes =
     Helpers.batch_n_transactions ~evm_node:sequencer txs
   in
   (* Each transaction is about 114 bytes, hence 100 * 114 = 11400 bytes, which
      will fit in two blueprints of two chunks each. *)
-  let* () = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
-  let* () = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
+  let* () =
+    next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client
+  in
+  let* () =
+    next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client
+  in
   let first_hash = List.hd hashes in
   let* level_of_first_transaction =
     let*@ receipt = Rpc.get_transaction_receipt ~tx_hash:first_hash sequencer in
@@ -3668,7 +3826,9 @@ let test_blueprint_is_limited_in_size =
         List.length hashes
   in
 
-  let* () = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
+  let* () =
+    next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client
+  in
   (* It's not clear the first transaction of the batch is applied in the first
      blueprint or the second, as it depends how the tx_pool sorts the
      transactions (by caller address). We need to check that either the previous
@@ -3716,13 +3876,22 @@ let test_blueprint_limit_with_delayed_inbox =
       "Checks the sequencer doesn't produce blueprint bigger than the given \
        maximum number of chunks and count delayed transactions size in the \
        blueprint"
-  @@ fun {sc_rollup_node; client; sequencer; sc_rollup_address; l1_contracts; _}
+  @@ fun {
+           sc_rollup_node;
+           client;
+           sequencer;
+           sc_rollup_address;
+           l1_contracts;
+           dal_node;
+           _;
+         }
              _protocol ->
   let txs = read_tx_from_file () |> List.map (fun (tx, _hash) -> tx) in
   (* The first 3 transactions will be sent to the delayed inbox *)
   let delayed_txs, direct_txs = Tezos_base.TzPervasives.TzList.split_n 3 txs in
   let send_to_delayed_inbox (sender, raw_tx) =
     send_raw_transaction_to_delayed_inbox
+      ~dal_node
       ~wait_for_next_level:false
       ~sender
       ~sc_rollup_node
@@ -3741,7 +3910,9 @@ let test_blueprint_limit_with_delayed_inbox =
      by the sequencer *)
   let* () =
     repeat 4 (fun () ->
-        let* _l1_level = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _l1_level =
+          next_rollup_node_level ~dal_node ~sc_rollup_node ~client
+        in
         unit)
   in
   let* _requests, _hashes =
@@ -3749,9 +3920,15 @@ let test_blueprint_limit_with_delayed_inbox =
   in
   (* Due to the overapproximation of 4096 bytes per delayed transactions, there
      should be only a single delayed transaction per blueprints with 2 chunks. *)
-  let* _ = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
-  let* _ = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
-  let* _ = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
+  let* _ =
+    next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client
+  in
+  let* _ =
+    next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client
+  in
+  let* _ =
+    next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client
+  in
   (* Checks the delayed transactions and at least the first transaction from the
      batch have been applied *)
   let* block_numbers =
@@ -3797,6 +3974,7 @@ let test_reset =
            sc_rollup_node;
            client;
            sc_rollup_address;
+           dal_node;
            _;
          }
              _protocol ->
@@ -3805,16 +3983,18 @@ let test_reset =
   Log.info "Producing %d level then syncing" reset_level ;
   let* () =
     repeat reset_level (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+        next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   Log.info
     "Stopping the rollup node, then produce %d more blocks "
     (reset_level + after_reset_level) ;
   let* () = Sc_rollup_node.terminate sc_rollup_node in
   let* () =
     repeat after_reset_level (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+        next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client)
   in
   let*@ sequencer_level = Rpc.block_number sequencer in
   Check.(
@@ -3867,9 +4047,11 @@ let test_reset =
        %R) should be at the same level after both being reset." ;
   let* () =
     repeat after_reset_level (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+        next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   (* Check sequencer is at the expected level *)
   let*@ sequencer_level = Rpc.block_number sequencer in
   Check.(
@@ -3894,10 +4076,13 @@ let test_preimages_endpoint =
            client;
            sequencer;
            proxy;
+           dal_node;
            _;
          }
              _protocol ->
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let* () = Evm_node.terminate sequencer in
   (* Prepares the sequencer without [preimages-dir], to force the use of
      preimages endpoint. *)
@@ -3917,7 +4102,7 @@ let test_preimages_endpoint =
   let* () = Process.check @@ Evm_node.spawn_init_config new_sequencer in
   let* () =
     repeat 2 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
   let* () =
@@ -3926,6 +4111,7 @@ let test_preimages_endpoint =
   (* Sends an upgrade with new preimages. *)
   let* () =
     upgrade
+      ~dal_node
       ~sc_rollup_node
       ~sc_rollup_address
       ~admin:Constant.bootstrap2.public_key_hash
@@ -3936,7 +4122,7 @@ let test_preimages_endpoint =
   in
   let* _ =
     repeat 2 (fun () ->
-        let* _ = next_rollup_node_level ~client ~sc_rollup_node in
+        let* _ = next_rollup_node_level ~dal_node ~client ~sc_rollup_node in
         unit)
   in
   (* Create a file server that serves the preimages. *)
@@ -3957,7 +4143,7 @@ let test_preimages_endpoint =
       new_sequencer
   in
   (* Produce a block so the sequencer sees the event. *)
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
   let* _ = produce_block new_sequencer in
   Check.is_true
     !served
@@ -3969,13 +4155,18 @@ let test_store_smart_rollup_address =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "store"]
     ~title:"Sequencer checks the smart rollup address"
-  @@ fun {sequencer; client; node; _} _protocol ->
+  @@ fun {sequencer; client; node; dal_node; _} _protocol ->
   (* Starting the sequencer stores the smart rollup address in the store. *)
   (* Kill the sequencer. *)
   let* () = Evm_node.terminate sequencer in
   (* Originate another rollup. *)
   let* other_rollup_address =
-    originate_sc_rollup ~keys:[] ~kind:"wasm_2_0_0" ~alias:"vbot" client
+    originate_sc_rollup
+      ?dal_node_endpoint:(Option.map Dal_node.rpc_endpoint dal_node)
+      ~keys:[]
+      ~kind:"wasm_2_0_0"
+      ~alias:"vbot"
+      client
   in
   let other_rollup_node =
     Sc_rollup_node.create Observer node ~base_dir:(Client.base_dir client)
@@ -3999,7 +4190,7 @@ let test_replay_rpc =
   register_both
     ~tags:["evm"; "rpc"; "replay"]
     ~title:"Sequencer can replay a block"
-  @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
+  @@ fun {sc_rollup_node; sequencer; client; proxy; dal_node; _} _protocol ->
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
   let* transaction_hash =
@@ -4017,9 +4208,11 @@ let test_replay_rpc =
   (* Block few levels to ensure we are replaying on an old block. *)
   let* () =
     repeat 2 (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+        next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   let blockNumber =
     match blockNumber with
     | Some blockNumber -> blockNumber
@@ -4065,6 +4258,7 @@ let test_txpool_content_empty_with_legacy_encoding =
            sequencer;
            proxy;
            observer;
+           dal_node;
            _;
          }
              _protocol ->
@@ -4098,6 +4292,7 @@ let test_txpool_content_empty_with_legacy_encoding =
 
   let* () =
     upgrade
+      ~dal_node
       ~sc_rollup_node
       ~sc_rollup_address
       ~admin:Constant.bootstrap2.public_key_hash
@@ -4114,7 +4309,8 @@ let test_txpool_content_empty_with_legacy_encoding =
         unit)
   in
 
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy ()
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
   and* _upgrade_info = Evm_node.wait_for_pending_upgrade sequencer in
 
   (* Produce a block after activation timestamp, both the rollup
@@ -4125,7 +4321,9 @@ let test_txpool_content_empty_with_legacy_encoding =
         unit)
   and* _ = Evm_node.wait_for_successful_upgrade sequencer
   and* _ = Evm_node.wait_for_successful_upgrade observer in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~dal_node ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   let tx2 =
     (* {
@@ -4166,7 +4364,7 @@ let test_trace_transaction =
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"]
     ~title:"Sequencer can run debug_traceTransaction"
-  @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
+  @@ fun {sc_rollup_node; sequencer; client; proxy; dal_node; _} _protocol ->
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
   let* transaction_hash =
@@ -4181,9 +4379,11 @@ let test_trace_transaction =
   (* Block few levels to ensure we are replaying on an old block. *)
   let* () =
     repeat 2 (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+        next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   (* Check tracing without options works *)
   let* trace_result = Rpc.trace_transaction ~transaction_hash sequencer in
   (match trace_result with
@@ -4232,8 +4432,10 @@ let test_trace_transaction_on_invalid_transaction =
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "fail"]
     ~title:"debug_traceTransaction fails on invalid transactions"
-  @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  @@ fun {sc_rollup_node; sequencer; client; proxy; dal_node; _} _protocol ->
+  let* () =
+    bake_until_sync ~dal_node ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   (* Check tracing without options works *)
   let* trace_result =
     Rpc.trace_transaction
@@ -4321,7 +4523,7 @@ let test_trace_transaction_call =
     ~tags:["evm"; "rpc"; "trace"; "call"]
     ~title:"Sequencer can run debug_traceTransaction and return a valid log"
     ~da_fee:Wei.zero
-  @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
+  @@ fun {sc_rollup_node; sequencer; client; proxy; dal_node; _} _protocol ->
   (* Transfer funds to a random address. *)
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -4346,9 +4548,11 @@ let test_trace_transaction_call =
   (* Block few levels to ensure we are replaying on an old block. *)
   let* () =
     repeat 2 (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+        next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
 
   (* We will first trace with every options enabled, and check that we have the
      logs as complete as possible. We call the function `set` from the contract,
@@ -4366,9 +4570,11 @@ let test_trace_transaction_call =
   in
   let* () =
     repeat 2 (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+        next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   (* We will use the receipt to check that the results from the trace are
      consistent with the result from the transaction once applied in the
      block. *)
@@ -4404,9 +4610,11 @@ let test_trace_transaction_call =
   in
   let* () =
     repeat 2 (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+        next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~dal_node ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   let*@ transaction_receipt =
     Rpc.get_transaction_receipt ~tx_hash:transaction_hash sequencer
   in
@@ -4517,7 +4725,8 @@ let test_trace_call =
     ~tags:["evm"; "rpc"; "trace"; "call"]
     ~title:"Sequencer can run debug_traceCall and return a valid log"
     ~da_fee:Wei.zero
-  @@ fun {sc_rollup_node; sequencer; client; proxy = _; _} _protocol ->
+  @@ fun {sc_rollup_node; sequencer; client; proxy = _; dal_node; _} _protocol
+    ->
   (* Transfer funds to a random address. *)
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -4541,7 +4750,7 @@ let test_trace_call =
   in
   let* () =
     repeat 2 (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+        next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client)
   in
 
   let value_in_storage = 10 in
@@ -4557,7 +4766,7 @@ let test_trace_call =
   in
   let* () =
     repeat 2 (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+        next_evm_level ~dal_node ~evm_node:sequencer ~sc_rollup_node ~client)
   in
 
   let* abi_string =

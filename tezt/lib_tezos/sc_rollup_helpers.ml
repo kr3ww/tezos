@@ -285,10 +285,10 @@ let setup_l1 ?timestamp ?bootstrap_smart_rollups ?bootstrap_contracts
 (** This helper injects an SC rollup origination via octez-client. Then it
     bakes to include the origination in a block. It returns the address of the
     originated rollup *)
-let originate_sc_rollup ?agent ?keys ?hooks ?(burn_cap = Tez.(of_int 9999999))
-    ?whitelist ?(alias = "rollup") ?(src = Constant.bootstrap1.alias) ~kind
-    ?(parameters_ty = "string") ?(boot_sector = default_boot_sector_of ~kind)
-    client =
+let originate_sc_rollup ?agent ?dal_node_endpoint ?keys ?hooks
+    ?(burn_cap = Tez.(of_int 9999999)) ?whitelist ?(alias = "rollup")
+    ?(src = Constant.bootstrap1.alias) ~kind ?(parameters_ty = "string")
+    ?(boot_sector = default_boot_sector_of ~kind) client =
   let boot_sector =
     match agent with
     | None -> boot_sector
@@ -313,7 +313,7 @@ let originate_sc_rollup ?agent ?keys ?hooks ?(burn_cap = Tez.(of_int 9999999))
   in
   let* () =
     match agent with
-    | None -> Client.bake_for_and_wait ?keys client
+    | None -> Client.bake_for_and_wait ?dal_node_endpoint ?keys client
     | Some _ ->
         (* FIXME: We should probably wait on a level. *)
         Lwt_unix.sleep 0.

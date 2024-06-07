@@ -51,8 +51,13 @@ let hex_string_to_int x = `Hex x |> Hex.to_string |> Z.of_bits |> Z.to_int
 
 let hex_256_of_int n = Printf.sprintf "%064x" n
 
-let next_rollup_node_level ~sc_rollup_node ~client =
-  let* () = Client.bake_for_and_wait ~keys:[] client in
+let next_rollup_node_level ~dal_node ~sc_rollup_node ~client =
+  let* () =
+    Client.bake_for_and_wait
+      ?dal_node_endpoint:(Option.map Dal_node.rpc_endpoint dal_node)
+      ~keys:[]
+      client
+  in
   Sc_rollup_node.wait_sync ~timeout:30. sc_rollup_node
 
 let produce_block ?(wait_on_blueprint_applied = true) ?timestamp evm_node =
@@ -73,10 +78,12 @@ let produce_block ?(wait_on_blueprint_applied = true) ?timestamp evm_node =
       match res with Ok () -> return (Ok 0) | Error res -> return (Error res))
   | _ -> assert false
 
-let next_evm_level ~evm_node ~sc_rollup_node ~client =
+let next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client =
   match Evm_node.mode evm_node with
   | Proxy ->
-      let* _l1_level = next_rollup_node_level ~sc_rollup_node ~client in
+      let* _l1_level =
+        next_rollup_node_level ~dal_node ~sc_rollup_node ~client
+      in
       unit
   | Sequencer _ | Threshold_encryption_sequencer _ ->
       let open Rpc.Syntax in
@@ -97,7 +104,7 @@ let read_tx_from_file () =
          | [tx_raw; tx_hash] -> (tx_raw, tx_hash)
          | _ -> failwith "Unexpected tx_raw and tx_hash.")
 
-let force_kernel_upgrade ~sc_rollup_address ~sc_rollup_node ~client =
+let force_kernel_upgrade ~dal_node ~sc_rollup_address ~sc_rollup_node ~client =
   let force_kernel_upgrade_payload =
     (* Framed protocol tag. *)
     "\000"
@@ -114,11 +121,11 @@ let force_kernel_upgrade ~sc_rollup_address ~sc_rollup_node ~client =
       client
       (sf "hex:[%S]" force_kernel_upgrade_payload)
   in
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
   unit
 
-let upgrade ~sc_rollup_node ~sc_rollup_address ~admin ~admin_contract ~client
-    ~upgrade_to ~activation_timestamp =
+let upgrade ~dal_node ~sc_rollup_node ~sc_rollup_address ~admin ~admin_contract
+    ~client ~upgrade_to ~activation_timestamp =
   let preimages_dir =
     Filename.concat (Sc_rollup_node.data_dir sc_rollup_node) "wasm_2_0_0"
   in
@@ -136,7 +143,7 @@ let upgrade ~sc_rollup_node ~sc_rollup_address ~admin ~admin_contract ~client
       ~burn_cap:Tez.one
       client
   in
-  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
   unit
 
 let check_block_consistency ~left ~right ?error_msg ~block () =
@@ -211,10 +218,10 @@ let bake_until ?__LOC__ ?(timeout_in_blocks = 5) ?(timeout = 30.) ~bake
   | Some x -> return x
   | None -> Test.fail ?__LOC__ "Bake until failed with a timeout"
 
-let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node ~proxy
-    ~sequencer ~client () =
+let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~dal_node
+    ~sc_rollup_node ~proxy ~sequencer ~client () =
   let bake () =
-    let* _l1_lvl = next_rollup_node_level ~sc_rollup_node ~client in
+    let* _l1_lvl = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
     unit
   in
   let result_f () =
@@ -257,12 +264,12 @@ let wait_for_transaction_receipt ?(count = 3) ~evm_node ~transaction_hash () =
   in
   loop count
 
-let wait_for_application ~evm_node ~sc_rollup_node ~client apply =
+let wait_for_application ~dal_node ~evm_node ~sc_rollup_node ~client apply =
   let max_iteration = 10 in
   let application_result = apply () in
   let rec loop current_iteration =
     let* () = Lwt_unix.sleep 5. in
-    let* () = next_evm_level ~evm_node ~sc_rollup_node ~client in
+    let* () = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
     if max_iteration < current_iteration then
       Test.fail
         "Baked more than %d blocks and the operation's application is still \
@@ -291,13 +298,15 @@ let batch_n_transactions ~evm_node txs =
   return (requests, hashes)
 
 (* sending more than ~300 tx could fail, because or curl *)
-let send_n_transactions ~sc_rollup_node ~client ~evm_node ?wait_for_blocks txs =
+let send_n_transactions ~dal_node ~sc_rollup_node ~client ~evm_node
+    ?wait_for_blocks txs =
   let* requests, hashes = batch_n_transactions ~evm_node txs in
   let first_hash = List.hd hashes in
   (* Let's wait until one of the transactions is injected into a block, and
       test this block contains the `n` transactions as expected. *)
   let* receipt =
     wait_for_application
+      ~dal_node
       ~evm_node
       ~sc_rollup_node
       ~client
@@ -317,14 +326,14 @@ let l1_timestamp client =
       l1_header |-> "timestamp" |> as_string
       |> Tezos_base.Time.Protocol.of_notation_exn)
 
-let find_and_execute_withdrawal ~withdrawal_level ~commitment_period
+let find_and_execute_withdrawal ~dal_node ~withdrawal_level ~commitment_period
     ~challenge_window ~evm_node ~sc_rollup_node ~sc_rollup_address ~client =
   (* Bake enough levels to have a commitment and cement it. *)
   let* _ =
     repeat
       ((commitment_period * challenge_window) + 3)
       (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        let* _ = next_rollup_node_level ~dal_node ~sc_rollup_node ~client in
         unit)
   in
 
@@ -370,7 +379,7 @@ let find_and_execute_withdrawal ~withdrawal_level ~commitment_period
         ~proof
         client
     in
-    let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+    let* _ = next_evm_level ~dal_node ~evm_node ~sc_rollup_node ~client in
     unit
   in
   let* () =

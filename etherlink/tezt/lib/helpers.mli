@@ -51,7 +51,10 @@ val hex_256_of_int : int -> string
 (** [next_rollup_node_level ~sc_rollup_node ~client] moves
     [sc_rollup_node] to the next level l1. *)
 val next_rollup_node_level :
-  sc_rollup_node:Sc_rollup_node.t -> client:Client.t -> int Lwt.t
+  dal_node:Dal_node.t option ->
+  sc_rollup_node:Sc_rollup_node.t ->
+  client:Client.t ->
+  int Lwt.t
 
 (** [produce_block timestampt ~sc_rollup_node ~client] moves
     [evm_node] to the next L2 level. *)
@@ -64,6 +67,7 @@ val produce_block :
 (** [next_evm_level ~evm_node ~sc_rollup_node ~client] moves
     [evm_node] to the next L2 level. *)
 val next_evm_level :
+  dal_node:Dal_node.t option ->
   evm_node:Evm_node.t ->
   sc_rollup_node:Sc_rollup_node.t ->
   client:Client.t ->
@@ -81,15 +85,18 @@ val read_tx_from_file : unit -> (string * string) list
     ~client] produces the force kernel upgrade and sends it via the
     client. [sc_rollup_address] is expected to be the b58 address. *)
 val force_kernel_upgrade :
+  dal_node:Dal_node.t option ->
   sc_rollup_address:string ->
   sc_rollup_node:Sc_rollup_node.t ->
   client:Client.t ->
   unit Lwt.t
 
-(** [upgrade ~sc_rollup_node ~sc_rollup_address ~admin ~admin_contract
-    ~client ~upgrade_to ~activation_timestamp ] prepares the
-    kernel upgrade payload and sends it to the layer 1. *)
+(** [upgrade ~dal_node ~sc_rollup_node ~sc_rollup_address ~admin
+    ~admin_contract ~client ~upgrade_to ~activation_timestamp ]
+    prepares the kernel upgrade payload and sends it to the layer
+    1. *)
 val upgrade :
+  dal_node:Dal_node.t option ->
   sc_rollup_node:Sc_rollup_node.t ->
   sc_rollup_address:string ->
   admin:string ->
@@ -150,6 +157,7 @@ val bake_until_sync :
   ?__LOC__:string ->
   ?timeout_in_blocks:int ->
   ?timeout:float ->
+  dal_node:Dal_node.t option ->
   sc_rollup_node:Sc_rollup_node.t ->
   proxy:Evm_node.t ->
   sequencer:Evm_node.t ->
@@ -170,6 +178,7 @@ val wait_for_transaction_receipt :
 (** [wait_for_application ~evm_node ~sc_rollup_node ~client apply] returns only
     when the `apply` yields, or fails when 10 blocks have passed. *)
 val wait_for_application :
+  dal_node:Dal_node.t option ->
   evm_node:Evm_node.t ->
   sc_rollup_node:Sc_rollup_node.t ->
   client:Client.t ->
@@ -188,6 +197,7 @@ val batch_n_transactions :
     until the first one is applied in a block and returns, or fails if it isn't
     applied after [wait_for_blocks] blocks. *)
 val send_n_transactions :
+  dal_node:Dal_node.t option ->
   sc_rollup_node:Sc_rollup_node.t ->
   client:Client.t ->
   evm_node:Evm_node.t ->
@@ -200,11 +210,12 @@ val default_bootstrap_account_balance : Wei.t
 (** Returns the timestamp of the L1 head block. *)
 val l1_timestamp : Client.t -> Tezos_base.Time.Protocol.t Lwt.t
 
-(** [find_and_execute_withdrawal ~withdrawal_level ~commitment_period ~challenge_window
+(** [find_and_execute_withdrawal ~dal_node ~withdrawal_level ~commitment_period ~challenge_window
     ~evm_node ~sc_rollup_node ~sc_rollup_address ~client] bakes enough levels to have
     a commitment and cement it, then constructs outbox proof 
     and executes the outbox message *)
 val find_and_execute_withdrawal :
+  dal_node:Dal_node.t option ->
   withdrawal_level:int ->
   commitment_period:int ->
   challenge_window:int ->
