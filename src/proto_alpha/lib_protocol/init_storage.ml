@@ -183,6 +183,16 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         in
         let* ctxt = Sc_rollup_inbox_storage.init_inbox ~predecessor ctxt in
         let* ctxt = Adaptive_issuance_storage.init ctxt in
+
+        (* TODO: Remove this for Q, and fallback to use the previous constants
+           and [Tenderbake.First_level_of_protocol] *)
+        let*! ctxt =
+          Storage.Sc_rollup.Parisb2_activation_level.add
+            ctxt
+            Raw_level_repr.root
+        in
+        let*! ctxt = Sc_rollup_storage.set_previous_commitment_period ctxt 1 in
+
         return (ctxt, commitments_balance_updates @ bootstrap_balance_updates)
     | ParisB_019 ->
         let*? level = Raw_level_repr.of_int32 level in
@@ -193,6 +203,37 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         let* ctxt =
           Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
         in
+
+        (* TODO: Remove this for Q, and fallback to use the previous constants
+           and [Tenderbake.First_level_of_protocol].
+
+           We need to hard-code Oxford2 values, because they are the one of
+           interest, not ParisB2’s. *)
+        let parisb2_activation_level, previous_commitment_period =
+          if Chain_id.(chain_id = Constants_repr.mainnet_id) then
+            (Raw_level_repr.of_int32_exn 5726209l, 60)
+          else if Chain_id.(chain_id = Constants_repr.ghostnet_id) then
+            (Raw_level_repr.of_int32_exn 6422529l, 60)
+          else
+            (* Setting [paris2b_activation_level = Raw_level_repr.root] ensures
+               that we will never consider an uncemented commitment as posted
+               during the previous protocol. *)
+            (Raw_level_repr.root, 1)
+        in
+        (* Remember the previous commitment period value, in order to deal with
+           commitments posted during previous protocol but not yet cemented
+           when this protocol was activated. *)
+        let*! ctxt =
+          Sc_rollup_storage.set_previous_commitment_period
+            ctxt
+            previous_commitment_period
+        in
+        let*! ctxt =
+          Storage.Sc_rollup.Parisb2_activation_level.add
+            ctxt
+            parisb2_activation_level
+        in
+
         return (ctxt, [])
   in
   let* ctxt =
