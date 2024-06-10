@@ -41,7 +41,7 @@ RISCV_DIR=$(dirname "$0")/..
 cd "$RISCV_DIR"
 
 echo "[INFO]: building sandbox"
-make riscv-sandbox &> /dev/null
+make riscv-sandbox.prof &> /dev/null
 echo "[INFO]: building bench tool"
 make -C jstz inbox-bench &> /dev/null
 
@@ -63,7 +63,7 @@ fi
 
 echo "[INFO]: running $TX transfers"
 LOG="${DATA_DIR}/log.out"
-./riscv-sandbox rvemu \
+./riscv-sandbox.prof run \
   --input ../../tezt/tests/riscv-tests/hermit-loader \
   --initrd jstz/target/riscv64gc-unknown-hermit/release/jstz \
   --inbox-file "$RUN_INBOX" \
