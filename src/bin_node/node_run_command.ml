@@ -536,8 +536,8 @@ let rpc_socket_path ~socket_dir ~id ~pid =
 (* Initializes an RPC server handled by the node process. It will be
    used by an external RPC process, identified by [id], to forward
    RPCs to the node through a Unix socket. *)
-let init_local_rpc_server_for_external_process id (config : Config_file.t) dir
-    addr =
+let init_local_rpc_server_for_external_process ?middleware id
+    (config : Config_file.t) dir addr =
   let open Lwt_result_syntax in
   let socket_dir = Tezos_base_unix.Socket.get_temporary_socket_dir () in
   let pid = Unix.getpid () in
@@ -551,11 +551,12 @@ let init_local_rpc_server_for_external_process id (config : Config_file.t) dir
         Lwt_unix.unlink comm_socket_path)
   in
   let* rpc_server =
-    launch_rpc_server config dir (Process comm_socket_path) addr
+    launch_rpc_server ?middleware config dir (Process comm_socket_path) addr
   in
   return (rpc_server, comm_socket_path)
 
-let init_external_rpc_server config node_version dir internal_events =
+let init_external_rpc_server ?middleware config node_version dir internal_events
+    =
   let open Lwt_result_syntax in
   (* Start one rpc_process for each rpc endpoint. *)
   let id = ref 0 in
@@ -575,6 +576,7 @@ let init_external_rpc_server config node_version dir internal_events =
                 in
                 let* local_rpc_server, comm_socket_path =
                   init_local_rpc_server_for_external_process
+                    ?middleware
                     id
                     config
                     dir
@@ -689,7 +691,12 @@ let init_rpc (config : Config_file.t) (node : Node.t) internal_events =
       (* Starts the node's local RPC server that aims to handle the
          RPCs forwarded by the rpc_process, if they cannot be
          processed by the rpc_process itself. *)
-      init_external_rpc_server config node_version dir internal_events
+      init_external_rpc_server
+        ?middleware:(Some http_cache_headers_middleware)
+        config
+        node_version
+        dir
+        internal_events
   in
   return (local_rpc_server :: [rpc_server])
 
