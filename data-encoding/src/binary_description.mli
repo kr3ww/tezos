@@ -29,3 +29,9 @@
     for documentation. *)
 
 val describe : 'a Encoding.t -> Binary_schema.t
+
+val describe_as_kaitai :
+  id:string ->
+  ?extern:string AnyEncoding.Tbl.t ->
+  'a Encoding.t ->
+  Kaitai.Types.ClassSpec.t

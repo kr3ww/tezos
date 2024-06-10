@@ -271,6 +271,7 @@ module Encoding = struct
 end
 
 include Encoding
+module AnyEncoding = AnyEncoding
 module With_version = With_version
 module Registration = Registration
 
@@ -293,6 +294,8 @@ module Binary = struct
   module Slicer = Binary_slicer
 
   let describe = Binary_description.describe
+
+  let describe_as_kaitai = Binary_description.describe_as_kaitai
 end
 
 type json = Json.t

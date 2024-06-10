@@ -7,6 +7,7 @@
  (package octez-codec)
  (instrumentation (backend bisect_ppx))
  (libraries
+  kaitai
   octez-libs.data-encoding
   octez-libs.base
   octez-libs.base.unix

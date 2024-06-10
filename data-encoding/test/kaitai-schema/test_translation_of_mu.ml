@@ -8,7 +8,7 @@
 
 let%expect_test "test basic mu" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"intlist"
       Data_encoding.(
         mu
@@ -69,7 +69,7 @@ let%expect_test "test more mu" =
     type t = Empty | One of bool | Seq of bool * t | Branch of bool * t list
   end in
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"t"
       Data_encoding.(
         mu "mt" (fun mt ->

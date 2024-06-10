@@ -14,6 +14,8 @@
 (* List of paths in which the source is stored *)
 val product_source : string list
 
+val kaitai : Manifest.target
+
 val data_encoding : Manifest.target
 
 val json_data_encoding : Manifest.target

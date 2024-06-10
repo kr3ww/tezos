@@ -135,7 +135,8 @@ $(ALL_EXECUTABLES): check-slim-mode check-custom-flags
 
 .PHONY: kaitai-struct-files-update
 kaitai-struct-files-update:
-	@dune exe client-libs/bin_codec_kaitai/codec.exe dump kaitai specs in client-libs/kaitai-struct-files/files
+	scripts/slim-mode.sh off
+	@dune exe src/bin_codec/codec.exe dump kaitai specs in client-libs/kaitai-struct-files/files
 
 .PHONY: kaitai-struct-files
 kaitai-struct-files:
@@ -144,10 +145,11 @@ kaitai-struct-files:
 
 .PHONY: check-kaitai-struct-files
 check-kaitai-struct-files:
+	scripts/slim-mode.sh off
 	@git diff --exit-code HEAD -- client-libs/kaitai-struct-files/files || (echo "Cannot check kaitai struct files, some changes are uncommitted"; exit 1)
-	@dune build client-libs/bin_codec_kaitai/codec.exe
+	@dune build src/bin_codec/codec.exe
 	@rm client-libs/kaitai-struct-files/files/*.ksy
-	@_build/default/client-libs/bin_codec_kaitai/codec.exe dump kaitai specs in client-libs/kaitai-struct-files/files 2>/dev/null
+	@_build/default/src/bin_codec/codec.exe dump kaitai specs in client-libs/kaitai-struct-files/files 2>/dev/null
 	@git add client-libs/kaitai-struct-files/files/*.ksy
 	@git diff --exit-code HEAD -- client-libs/kaitai-struct-files/files/ || (echo "Kaitai struct files mismatch. Update the files with `make kaitai-struct-files-update`."; exit 1)
 

@@ -114,8 +114,8 @@ module Endianness : sig
 end
 
 (** [DocSpec] module defines primitives for attaching documentation to kaitai
-    specification files. 
-   
+    specification files.
+
     See the {{:https://github.com/kaitai-io/kaitai_struct_compiler/blob/master/shared/src/main/scala/io/kaitai/struct/format/DocSpec.scala}
     reference implementation}.*)
 module DocSpec : sig
@@ -128,7 +128,7 @@ module InstanceIdentifier : sig
   type t = string
 end
 
-(** [RepeatSpec] defines possible repetitions of Kaitai primitives. 
+(** [RepeatSpec] defines possible repetitions of Kaitai primitives.
 
     See the {{:https://github.com/kaitai-io/kaitai_struct_compiler/blob/master/shared/src/main/scala/io/kaitai/struct/format/RepeatSpec.scala}
     reference implementation}.*)
@@ -290,7 +290,7 @@ module InstanceSpec : sig
   (** For a reference implementation {{:https://github.com/kaitai-io/kaitai_struct_compiler/blob/master/shared/src/main/scala/io/kaitai/struct/format/InstanceSpec.scala} see}. *)
 
   (** [t] defines a Kaitai instance.
-  
+
       For more about it {{:https://doc.kaitai.io/user_guide.html#_instances_data_beyond_the_sequence} see}. *)
   type t = {doc : DocSpec.t; descr : descr}
 

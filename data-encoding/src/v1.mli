@@ -1866,6 +1866,18 @@ include module type of struct
   include Encoding
 end
 
+module AnyEncoding : sig
+  (** [AnyEncoding] allows to pack multiple encodings with incompatible types in the same data structure. *)
+
+  (* The [unboxed] annotation is used that physical equality is
+     preserved (e.g. [AnyEncoding e == AnyEncoding e]) *)
+  type t = AnyEncoding : _ Encoding.t -> t [@@ocaml.unboxed]
+
+  val pack : _ Encoding.t -> t
+
+  module Tbl : Hashtbl.S with type key = t
+end
+
 (** Create a {!Data_encoding.t} value which records knowledge of
       older versions of a given encoding as long as one can "upgrade"
       from an older version to the next (if upgrade is impossible one
@@ -2345,6 +2357,12 @@ let iter socket encoding f =
   val to_string_exn : ?buffer_size:int -> 'a Encoding.t -> 'a -> string
 
   val describe : 'a Encoding.t -> Binary_schema.t
+
+  val describe_as_kaitai :
+    id:string ->
+    ?extern:string AnyEncoding.Tbl.t ->
+    'a Encoding.t ->
+    Kaitai.Types.ClassSpec.t
 
   module Slicer : sig
     (** A [slice] is a part of a binary representation of some data. The

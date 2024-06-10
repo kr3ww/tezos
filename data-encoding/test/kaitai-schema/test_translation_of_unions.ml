@@ -8,7 +8,7 @@
 
 let%expect_test "test simple union" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"simple_union"
       Data_encoding.(
         union
@@ -50,7 +50,7 @@ let%expect_test "test medium union" =
     type t = A of int | B of int | C of bool | D
   end in
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"more_union"
       Data_encoding.(
         union
@@ -118,7 +118,7 @@ let%expect_test "test union with structures inside" =
     type t = A of int | B of (int * string) | C of (bool * bool) | D
   end in
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"more_union"
       Data_encoding.(
         union

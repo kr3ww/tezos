@@ -8,6 +8,7 @@
   ezjsonm
   zarith
   hex
+  kaitai
   octez-libs.json-data-encoding
   octez-libs.json-data-encoding-bson
   bigstringaf
