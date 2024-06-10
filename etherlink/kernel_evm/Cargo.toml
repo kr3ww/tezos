@@ -55,19 +55,20 @@ tezos-evm-logging = { path = "./logging" }
 tezos-indexable-storage = { path = "./indexable_storage" }
 
 # SDK
-tezos-smart-rollup = { path = "../../src/kernel_sdk/sdk" }
-tezos-smart-rollup-core = { path = "../../src/kernel_sdk/core" }
-tezos-smart-rollup-host = { path = "../../src/kernel_sdk/host" }
-tezos-smart-rollup-panic-hook = { path = "../../src/kernel_sdk/panic-hook" }
-tezos-smart-rollup-entrypoint = { path = "../../src/kernel_sdk/entrypoint" }
-tezos-smart-rollup-debug = { path = "../../src/kernel_sdk/debug" }
+tezos-smart-rollup = { path = "../../src/kernel_sdk/sdk", features = ["proto-alpha"] }
+tezos-smart-rollup-core = { path = "../../src/kernel_sdk/core", features = ["proto-alpha"] }
+tezos-smart-rollup-host = { path = "../../src/kernel_sdk/host", features = ["proto-alpha"] }
+tezos-smart-rollup-panic-hook = { path = "../../src/kernel_sdk/panic-hook", features = ["proto-alpha"] }
+tezos-smart-rollup-entrypoint = { path = "../../src/kernel_sdk/entrypoint", features = ["proto-alpha"] }
+tezos-smart-rollup-debug = { path = "../../src/kernel_sdk/debug", features = ["proto-alpha"] }
 tezos-smart-rollup-encoding = { path = "../../src/kernel_sdk/encoding", default-features = false, features = [
   "alloc",
   "tezos-encoding",
   "crypto",
+  "proto-alpha",
 ] }
 tezos-smart-rollup-installer-config = { path = "../../src/kernel_sdk/installer-config" }
-tezos-smart-rollup-mock = { path = "../../src/kernel_sdk/mock" }
+tezos-smart-rollup-mock = { path = "../../src/kernel_sdk/mock", features = ["proto-alpha"] }
 tezos-smart-rollup-storage = { path = "../../src/kernel_sdk/storage" }
 
 # property based testing
