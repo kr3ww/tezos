@@ -21,7 +21,7 @@ use evm::ExitReason;
 use evm_execution::handler::ExtendedExitReason;
 use evm_execution::{account_storage, handler::ExecutionOutcome, precompiles};
 use evm_execution::{run_transaction, EthereumError};
-use primitive_types::{H160, U256};
+use primitive_types::{H160, H256, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::block::BlockConstants;
@@ -63,6 +63,7 @@ const GAS_LIMIT_TOO_LOW: &str = "Gas limit too low.";
 const GAS_LIMIT_TOO_HIGH: &str = "Gas limit (for execution) is too high.";
 const BUNDLE_NOT_SET: &str = "Bundle field is not set.";
 const BUNDLE_HASH_INVALID: &str = "Bundle hash is not valid.";
+const BUNDLED_TX_PRECOMPILE_ADDRESS: u64 = 42; // Placeholder
 
 // Redefined Result as we cannot implement Decodable and Encodable traits on Result
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -397,12 +398,22 @@ impl TxValidation {
 
         if transaction.type_ == TransactionType::Bundled {
             // We need to have bundle specified to properly assess DA costs
-            let Some(bundle) = transaction.bundle.as_ref() else {
+            if let Some(bundle_content) = transaction.bundle.as_ref() {
+                if transaction.to
+                    != Some(H160::from_low_u64_be(BUNDLED_TX_PRECOMPILE_ADDRESS))
+                {
+                    return Self::to_error("Invalid callee for precompiled transaction");
+                }
+
+                let mut hasher = Keccak256::new();
+                hasher.update(bundle_content);
+                let hash_result = hasher.finalize();
+                let hash = H256::from_slice(&hash_result);
+                if hash != transaction.bundle_hash {
+                    return Self::to_error(BUNDLE_HASH_INVALID);
+                }
+            } else {
                 return Self::to_error(BUNDLE_NOT_SET);
-            };
-            // Check integrity
-            if Keccak256::digest(bundle).as_slice() != transaction.bundle_hash.0 {
-                return Self::to_error(BUNDLE_HASH_INVALID);
             }
         }
 
@@ -1196,5 +1207,278 @@ mod tests {
         check_roundtrip(call);
         check_roundtrip(revert);
         check_roundtrip(error)
+    }
+
+    #[test]
+    fn test_bundled_transactions_with_incorrect_callee_rejected() {
+        let mut host = MockHost::default();
+        let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
+
+        let transaction = EthereumTransactionCommon::new(
+            TransactionType::Bundled,
+            Some(U256::from(1)),
+            0,
+            U256::from(0),
+            block_fees.base_fee_per_gas(),
+            21000,
+            Some(H160::zero()),
+            U256::zero(),
+            vec![],
+            vec![],
+            Some(vec![1, 2, 3, 4]),
+            H256::zero(),
+            None,
+        );
+        let signed = transaction
+            .sign_transaction(
+                "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
+                    .to_string(),
+            )
+            .unwrap();
+        let simulation = TxValidation {
+            transaction: signed,
+        };
+        storage::store_chain_id(&mut host, U256::from(1))
+            .expect("should be able to store a chain id");
+        let evm_account_storage = account_storage::init_account_storage().unwrap();
+        let _account = evm_account_storage
+            .get_or_create(
+                &host,
+                &account_storage::account_path(
+                    &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
+                        .unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let result = simulation.run(&mut host);
+
+        assert!(result.is_ok());
+        assert_eq!(
+            SimulationResult::Err(String::from(
+                "Invalid callee for precompiled transaction"
+            )),
+            result.unwrap()
+        );
+    }
+
+    #[test]
+    fn test_bundled_transactions_without_bundle_content_rejected() {
+        let mut host = MockHost::default();
+        let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
+
+        let transaction = EthereumTransactionCommon::new(
+            TransactionType::Bundled,
+            Some(U256::from(1)),
+            0,
+            U256::from(0),
+            block_fees.base_fee_per_gas(),
+            21000,
+            Some(H160::from_low_u64_be(42_u64)),
+            U256::zero(),
+            vec![],
+            vec![],
+            None,
+            H256::zero(),
+            None,
+        );
+        let signed = transaction
+            .sign_transaction(
+                "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
+                    .to_string(),
+            )
+            .unwrap();
+        let simulation = TxValidation {
+            transaction: signed,
+        };
+        storage::store_chain_id(&mut host, U256::from(1))
+            .expect("should be able to store a chain id");
+        let evm_account_storage = account_storage::init_account_storage().unwrap();
+        let _account = evm_account_storage
+            .get_or_create(
+                &host,
+                &account_storage::account_path(
+                    &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
+                        .unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let result = simulation.run(&mut host);
+
+        assert!(result.is_ok());
+        assert_eq!(
+            SimulationResult::Err(String::from(BUNDLE_NOT_SET)),
+            result.unwrap()
+        );
+    }
+
+    #[test]
+    fn test_bundled_transactions_with_incorrect_bundle_hash_rejected() {
+        let mut host = MockHost::default();
+        let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
+
+        let transaction = EthereumTransactionCommon::new(
+            TransactionType::Bundled,
+            Some(U256::from(1)),
+            0,
+            U256::from(0),
+            block_fees.base_fee_per_gas(),
+            21000,
+            Some(H160::from_low_u64_be(42_u64)),
+            U256::zero(),
+            vec![],
+            vec![],
+            Some(vec![1, 2, 3]),
+            H256::zero(),
+            None,
+        );
+        let signed = transaction
+            .sign_transaction(
+                "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
+                    .to_string(),
+            )
+            .unwrap();
+        let simulation = TxValidation {
+            transaction: signed,
+        };
+        storage::store_chain_id(&mut host, U256::from(1))
+            .expect("should be able to store a chain id");
+        let evm_account_storage = account_storage::init_account_storage().unwrap();
+        let _account = evm_account_storage
+            .get_or_create(
+                &host,
+                &account_storage::account_path(
+                    &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
+                        .unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let result = simulation.run(&mut host);
+
+        assert!(result.is_ok());
+        assert_eq!(
+            SimulationResult::Err(String::from(BUNDLE_HASH_INVALID)),
+            result.unwrap()
+        );
+    }
+
+    #[test]
+    fn test_bundled_transactions_with_insufficient_gas_limit_rejected() {
+        let mut host = MockHost::default();
+        let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
+
+        let transaction = EthereumTransactionCommon::new(
+            TransactionType::Bundled,
+            Some(U256::from(1)),
+            0,
+            U256::from(0),
+            block_fees.base_fee_per_gas(),
+            1,
+            Some(H160::from_low_u64_be(42_u64)),
+            U256::zero(),
+            vec![],
+            vec![],
+            Some(vec![1, 2, 3]),
+            H256::from_slice(
+                &hex::decode(
+                    "f1885eda54b7a053318cd41e2093220dab15d65381b1157a3633a83bfd5c9239",
+                )
+                .expect("Decoding failed"),
+            ),
+            None,
+        );
+        let signed = transaction
+            .sign_transaction(
+                "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
+                    .to_string(),
+            )
+            .unwrap();
+        let simulation = TxValidation {
+            transaction: signed,
+        };
+        storage::store_chain_id(&mut host, U256::from(1))
+            .expect("should be able to store a chain id");
+        let evm_account_storage = account_storage::init_account_storage().unwrap();
+        let _account = evm_account_storage
+            .get_or_create(
+                &host,
+                &account_storage::account_path(
+                    &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
+                        .unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let result = simulation.run(&mut host);
+
+        assert!(result.is_ok());
+        assert_eq!(
+            SimulationResult::Err(String::from(GAS_LIMIT_TOO_LOW)),
+            result.unwrap()
+        );
+    }
+
+    #[test]
+    fn test_valid_bundled_transactions_accepted() {
+        let mut host = MockHost::default();
+
+        let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
+
+        let transaction = EthereumTransactionCommon::new(
+            TransactionType::Bundled,
+            Some(U256::from(1)),
+            0,
+            U256::from(0),
+            block_fees.base_fee_per_gas(),
+            1000000,
+            Some(H160::from_low_u64_be(42_u64)),
+            U256::zero(),
+            vec![],
+            vec![],
+            Some(vec![1, 2, 3]),
+            H256::from_slice(
+                &hex::decode(
+                    "f1885eda54b7a053318cd41e2093220dab15d65381b1157a3633a83bfd5c9239",
+                )
+                .expect("Decoding failed"),
+            ),
+            None,
+        );
+        let signed = transaction
+            .sign_transaction(
+                "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
+                    .to_string(),
+            )
+            .unwrap();
+        let simulation = TxValidation {
+            transaction: signed,
+        };
+        storage::store_chain_id(&mut host, U256::from(1))
+            .expect("should be able to store a chain id");
+        let evm_account_storage = account_storage::init_account_storage().unwrap();
+        let mut account = evm_account_storage
+            .get_or_create(
+                &host,
+                &account_storage::account_path(
+                    &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
+                        .unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        account
+            .balance_add(&mut host, U256::MAX)
+            .expect("Could not add to balance");
+        let result = simulation.run(&mut host);
+
+        assert!(result.is_ok());
+        match result.unwrap() {
+            SimulationResult::Ok(_) => {}
+            SimulationResult::Err(_) => {
+                panic!("Bundled transaction should be valid")
+            }
+        }
     }
 }
