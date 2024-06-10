@@ -209,7 +209,7 @@ pub struct CommonOptions {
     #[arg(short = 'm', long, value_enum, default_value_t = ExitMode::User)]
     pub posix_exit_mode: ExitMode,
 
-    #[arg(long, default_value_t = 1_000_000)]
+    #[arg(long, default_value_t = usize::MAX)]
     pub max_steps: usize,
 
     #[command(flatten)]

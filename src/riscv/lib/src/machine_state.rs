@@ -580,6 +580,13 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         let mip: CSRRepr = self.hart.csregisters.read(CSRegister::mip);
         let active_interrupts = mip & possible;
 
+        // note@ac: Most of the time, most bits are 0. 
+        // Bringing this check forward saves more than just inlining the exception codes 
+        // 25% reduction vs 12.5%
+        if active_interrupts == 0 {
+            return None;
+        }
+        //note@ac: inlining?
         if active_interrupts.bit(Interrupt::MachineExternal.exception_code() as usize) {
             return Some(Interrupt::MachineExternal);
         }
@@ -598,7 +605,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         if active_interrupts.bit(Interrupt::SupervisorTimer.exception_code() as usize) {
             return Some(Interrupt::SupervisorTimer);
         }
-
+        //note@ac: Should be unreachable, unless some other bit is != 0.
         None
     }
 

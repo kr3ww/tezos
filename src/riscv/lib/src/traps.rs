@@ -122,6 +122,7 @@ impl Interrupt {
     /// Exception code of interrupts
     pub const fn exception_code_const(&self) -> CSRRepr {
         match self {
+            //note@ac: inlining?
             Interrupt::SupervisorSoftware => 1,
             Interrupt::MachineSoftware => 3,
             Interrupt::SupervisorTimer => 5,

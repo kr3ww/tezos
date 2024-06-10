@@ -63,7 +63,8 @@ fi
 
 echo "[INFO]: running $TX transfers"
 LOG="${DATA_DIR}/log.out"
-./riscv-sandbox.prof run \
+samply record ./riscv-sandbox.prof run \
+  --pvm \
   --input ../../tezt/tests/riscv-tests/hermit-loader \
   --initrd jstz/target/riscv64gc-unknown-hermit/release/jstz \
   --inbox-file "$RUN_INBOX" \
