@@ -184,7 +184,7 @@ mod tests {
             }
 
             p2.send_router.clear().unwrap();
-            let res: Result<(u8, MessageA), NetworkError> = p2.recv().await;
+            let res: Result<(u8, MessageB), NetworkError> = p2.recv().await;
             if let Err(NetworkError::ShutdownInProgress) = res {
             } else {
                 assert!(false)
