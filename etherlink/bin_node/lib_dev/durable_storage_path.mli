@@ -28,6 +28,8 @@ val sequencer_upgrade : path
 
 val delayed_inbox : path
 
+val maximum_gas_per_transaction : path
+
 (** Paths related to accounts. *)
 module Accounts : sig
   (** Path to the account's balance. *)

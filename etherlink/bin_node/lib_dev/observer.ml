@@ -97,6 +97,8 @@ end) : Services_backend_sig.Backend = struct
       match raw_insights with
       | [Some bytes] -> return bytes
       | _ -> Error_monad.failwith "Invalid insights format"
+
+    let read path = Evm_context.inspect path
   end
 
   let block_param_to_block_number = Evm_context.block_param_to_block_number

@@ -11,10 +11,9 @@ module type SimulationBackend = sig
     input:Simulation.Encodings.simulate_input ->
     unit ->
     bytes tzresult Lwt.t
-end
 
-(* This value is a hard maximum used by estimateGas. Set at Int64.max_int / 2 *)
-let max_gas_limit = Z.of_int64 0x3FFFFFFFFFFFFFFFL
+  val read : Durable_storage_path.path -> bytes option tzresult Lwt.t
+end
 
 module Make (SimulationBackend : SimulationBackend) = struct
   let call_simulation ?block ~log_file ~input_encoder ~input () =
@@ -57,11 +56,13 @@ module Make (SimulationBackend : SimulationBackend) = struct
     in
     Lwt.return (Simulation.gas_estimation bytes)
 
-  let rec confirm_gas (call : Ethereum_types.call) gas =
+  let rec confirm_gas ~maximum_gas_per_transaction (call : Ethereum_types.call)
+      gas =
+    Format.printf "Confirming gas call\n%!" ;
     let open Ethereum_types in
     let open Lwt_result_syntax in
     let double (Qty z) = Qty Z.(mul (of_int 2) z) in
-    let reached_max (Qty z) = z >= max_gas_limit in
+    let reached_max (Qty z) = z >= maximum_gas_per_transaction in
     let new_call = {call with gas = Some gas} in
     let* result = call_estimate_gas new_call in
     match result with
@@ -71,17 +72,50 @@ module Make (SimulationBackend : SimulationBackend) = struct
         let new_gas = double gas in
         if reached_max new_gas then
           failwith "Gas estimate reached max gas limit."
-        else confirm_gas call new_gas
+        else confirm_gas ~maximum_gas_per_transaction call new_gas
     | Ok (Ok _) -> return gas
 
   let estimate_gas call =
+    Format.printf
+      "Estimate_gas.call: %s\n%!"
+      (Data_encoding.Json.construct Ethereum_types.call_encoding call
+      |> Data_encoding.Json.to_string) ;
+
     let open Lwt_result_syntax in
-    let* res = call_estimate_gas call in
-    match res with
-    | Ok (Ok {gas_used = Some gas; value}) ->
-        let+ gas_used = confirm_gas call gas in
-        Ok (Ok {Simulation.gas_used = Some gas_used; value})
-    | _ -> return res
+    (* Reads the maximum gas per transaction from the kernel, and default to
+       30M as the kernel does. *)
+    (* let* maximum_gas_per_transaction = *)
+    (*   let* bytes = *)
+    (*     SimulationBackend.read Durable_storage_path.maximum_gas_per_transaction *)
+    (*   in *)
+    (*   let maximum_gas_per_transaction = *)
+    (*     Option.map Ethereum_types.decode_number bytes *)
+    (*   in *)
+    (*   return *)
+    (*   @@ Option.value *)
+    (*        ~default:(Qty (Z.of_int 1_000_000)) *)
+    (*        maximum_gas_per_transaction *)
+    (* in *)
+    let maximum_gas_per_transaction = Ethereum_types.Qty (Z.of_int 100_000) in
+
+    let (Qty x) = maximum_gas_per_transaction in
+    Format.printf "Maximum gas per transaction: %s\n%!" (Z.to_string x) ;
+
+    (* Sanity check on the provided gas limit, if it's higher than maximum
+       gas per transaction, we refuse the estimation. *)
+    let call_gas = Option.value ~default:maximum_gas_per_transaction call.gas in
+    if call_gas > maximum_gas_per_transaction then
+      return (Error "Maximum gas allowed per transaction is 12")
+    else (
+      Format.printf "Calling estimate gas\n%!" ;
+      let* res = call_estimate_gas call in
+      Format.printf "Called  estimate gas\n%!" ;
+      match res with
+      | Ok (Ok {gas_used = Some gas; value}) ->
+          let (Qty maximum_gas_per_transaction) = maximum_gas_per_transaction in
+          let+ gas_used = confirm_gas ~maximum_gas_per_transaction call gas in
+          Ok (Ok {Simulation.gas_used = Some gas_used; value})
+      | _ -> return res)
 
   let is_tx_valid tx_raw =
     let open Lwt_result_syntax in

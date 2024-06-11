@@ -4966,6 +4966,8 @@ let test_call_recursive_contract_estimate_gas =
   in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* recursive_address, _tx = deploy ~contract:recursive ~sender evm_setup in
+
+  Log.info "Going to do call(40)" ;
   let call () =
     Eth_cli.contract_send
       ~source_private_key:sender.private_key
@@ -4977,6 +4979,44 @@ let test_call_recursive_contract_estimate_gas =
   in
   let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
   let* () = check_tx_succeeded ~endpoint ~tx in
+
+  (* Parameters for call(5000). *)
+  let call =
+    [
+      ("from", `String sender.address);
+      ("to", `String recursive_address);
+      ( "input",
+        `String
+          "0x2b096926000000000000000000000000000000000000000000000000000000000000c350"
+      );
+    ]
+  in
+
+  Log.info "Going to estimate call(5000) without gas limit" ;
+
+  (* Without specifying gas limit it will default to 30M, which will end up in
+     an ouf of ticks error as the call is huge. *)
+  let*@? estimated = Rpc.estimate_gas call evm_node in
+  Check.(
+    (estimated.message =~ rex "The transaction would exhaust all the ticks")
+      ~error_msg:"Expected an out of ticks error") ;
+
+  Log.info "Going to estimate call(5000) with gas limit = 100" ;
+  (* With a gas limit too small, it would just be an out of gas. *)
+  let*@? estimated =
+    Rpc.estimate_gas (("gas", `String "100") :: call) evm_node
+  in
+  Check.(
+    (estimated.message =~ rex "OutOfGas")
+      ~error_msg:"Expected an out of ticks error") ;
+
+  (* With a gas limit too high, the node will refuse the simulation. *)
+  let*@? estimated =
+    Rpc.estimate_gas (("gas", `String "100000000") :: call) evm_node
+  in
+  Check.(
+    (estimated.message =~ rex "OutOfGas")
+      ~error_msg:"Expected an out of ticks error") ;
   unit
 
 let test_transaction_exhausting_ticks_is_rejected =
