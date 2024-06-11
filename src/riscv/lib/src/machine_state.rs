@@ -40,10 +40,16 @@ use twiddle::Twiddle;
 /// Layout for the machine state
 pub type MachineStateLayout<ML> = (HartStateLayout, bus::BusLayout<ML>);
 
+pub struct TranslationCache {
+    page_raw: u64,
+    page_trans: u64,
+}
+
 /// Machine state
 pub struct MachineState<ML: main_memory::MainMemoryLayout, M: backend::Manager> {
     pub hart: HartState<M>,
     pub bus: Bus<ML, M>,
+    pub translation_cache: Option<TranslationCache>,
 }
 
 /// How to modify the program counter
@@ -243,6 +249,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         Self {
             hart: HartState::bind(space.0),
             bus: Bus::bind(space.1),
+            translation_cache: None,
         }
     }
 
@@ -255,18 +262,34 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     /// Fetch instruction from the address given by program counter
     /// The spec stipulates translation is performed for each byte respectively.
     /// However, we assume the `raw_pc` is 2-byte aligned.
-    fn fetch_instr(&self, raw_pc: Address) -> Result<Instr, Exception> {
+    fn fetch_instr(&mut self, raw_pc: Address) -> Result<Instr, Exception> {
         // procedure to obtain 2 bytes of an instruction, either the first or last 2 bytes
-        let get_half_instr = |raw_pc: Address, with_translation: bool| {
+        let mut get_half_instr = |raw_pc: Address, with_translation: bool| {
             // Chapter: P:S-ISA-1.9 & P:M-ISA-1.16
             // If mtval is written with a nonzero value when a
             // breakpoint, address-misaligned, access-fault, or page-fault exception
             // occurs on an instruction fetch, load, or store, then mtval will contain the
             // faulting virtual address.
-            let translated_pc = match with_translation {
-                false => raw_pc,
-                true => self.translate(raw_pc, AccessType::Instruction)?,
+
+            let page = raw_pc / PAGE_SIZE;
+            let translated_pc = if !with_translation {
+                raw_pc
+            } else if self.translation_cache.is_some()
+                && self.translation_cache.as_ref().unwrap().page_raw == page
+            {
+                let c = self.translation_cache.as_ref().unwrap();
+                c.page_trans + raw_pc % PAGE_SIZE
+            } else {
+                let translation = self.translate(raw_pc, AccessType::Instruction)?;
+
+                self.translation_cache = Some(TranslationCache {
+                    page_raw: page,
+                    page_trans: translation - (raw_pc % PAGE_SIZE),
+                });
+
+                translation
             };
+
             let half_instr = self
                 .bus
                 .read(translated_pc)

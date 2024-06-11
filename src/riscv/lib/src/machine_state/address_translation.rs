@@ -5,7 +5,10 @@
 use super::{
     bus::{main_memory, Address, Addressable, Bus, OutOfBounds},
     csregisters::{
-        satp::{Satp, SvLength, TranslationAlgorithm, SATP_MODE_OFFSET, MODE_BARE, MODE_SV39, MODE_SV48, MODE_SV57},
+        satp::{
+            Satp, SvLength, TranslationAlgorithm, MODE_BARE, MODE_SV39, MODE_SV48, MODE_SV57,
+            SATP_MODE_OFFSET,
+        },
         CSRegister,
     },
     mode::Mode,
@@ -233,7 +236,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             MODE_SV39 => Some(TranslationAlgorithm::Sv(SvLength::Sv39)),
             MODE_SV48 => Some(TranslationAlgorithm::Sv(SvLength::Sv48)),
             MODE_SV57 => Some(TranslationAlgorithm::Sv(SvLength::Sv57)),
-            _ => None
+            _ => None,
         }
     }
 

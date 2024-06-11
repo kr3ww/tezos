@@ -22,5 +22,6 @@ where
         // memory and therefore won't bother re-reading the cache from memory
         // until `fence.i` is called.
         // Because we have no instruction cache yet, this operation is a no-op.
+        self.translation_cache = None;
     }
 }
