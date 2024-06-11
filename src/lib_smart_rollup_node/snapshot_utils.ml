@@ -238,24 +238,28 @@ let rec create_dir ?(perm = 0o755) dir =
         ())
 
 let copy_file ~src ~dst =
-  let in_chan = open_in src in
-  let out_chan = open_out dst in
-  try
-    let buffer_size = 64 * 1024 in
-    let buf = Bytes.create buffer_size in
-    let rec copy () =
-      let read_bytes = input in_chan buf 0 buffer_size in
-      output out_chan buf 0 read_bytes ;
-      if read_bytes > 0 then copy ()
-    in
-    copy () ;
-    flush out_chan ;
-    close_in in_chan ;
-    close_out out_chan
-  with e ->
-    close_in in_chan ;
-    close_out out_chan ;
-    raise e
+  if Re.Str.string_match (Re.Str.regexp ".*lock$") src 0 then
+    (* Do not copy lock files otherwise we risk to unlock processes *)
+    ()
+  else
+    let in_chan = open_in src in
+    let out_chan = open_out dst in
+    try
+      let buffer_size = 64 * 1024 in
+      let buf = Bytes.create buffer_size in
+      let rec copy () =
+        let read_bytes = input in_chan buf 0 buffer_size in
+        output out_chan buf 0 read_bytes ;
+        if read_bytes > 0 then copy ()
+      in
+      copy () ;
+      flush out_chan ;
+      close_in in_chan ;
+      close_out out_chan
+    with e ->
+      close_in in_chan ;
+      close_out out_chan ;
+      raise e
 
 (* TODO: https://gitlab.com/tezos/tezos/-/issues/6857
    Use Lwt_utils_unix.copy_dir instead when file descriptors issue is fixed. *)

@@ -526,3 +526,10 @@ let apply_unsafe_patches_switch : (bool, Client_context.full) Tezos_clic.arg =
     ~doc:
       "Apply unsafe PVM patches in the configuration or hardcoded by the node."
     ()
+
+let level_arg =
+  Tezos_clic.arg
+    ~long:"level"
+    ~placeholder:"L"
+    ~doc:"The level for which to export the snapshot."
+    positive_int32_parameter

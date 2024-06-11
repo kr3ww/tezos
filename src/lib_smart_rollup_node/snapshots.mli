@@ -24,6 +24,7 @@ type compression =
     [no_checks] is [true], the integrity of the snapshot is not checked at the
     end. *)
 val export :
+  level:int32 option ->
   no_checks:bool ->
   compression:compression ->
   data_dir:string ->
