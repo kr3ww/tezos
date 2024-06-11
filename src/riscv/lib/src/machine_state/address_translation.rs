@@ -6,7 +6,6 @@ use super::{
     bus::{main_memory, Address, Addressable, Bus, OutOfBounds},
     csregisters::{
         satp::{Satp, SvLength, TranslationAlgorithm},
-        xstatus::MStatus,
         CSRegister,
     },
     mode::Mode,
@@ -196,10 +195,19 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     /// as though the current privilege mode were set to MPP.
     /// Instruction address-translation and protection are unaffected by the setting of MPRV
     pub fn effective_translation_hart_mode(&self, access_type: &AccessType) -> Mode {
-        let mstatus: MStatus = self.hart.csregisters.read(CSRegister::mstatus);
-        if mstatus.mprv() && (access_type == &AccessType::Store || access_type == &AccessType::Load)
-        {
-            mstatus.mpp().into()
+        let mstatus: u64 = self.hart.csregisters.read(CSRegister::mstatus);
+
+        const MPRV: u64 = 0b1 << 17;
+        let mprv = mstatus & MPRV == MPRV;
+
+        if mprv && (access_type == &AccessType::Store || access_type == &AccessType::Load) {
+            let mpp = (mstatus >> 11) & 0b11;
+            match mpp {
+                0b01 => Mode::Supervisor,
+                0b11 => Mode::Machine,
+                /* invalid value is considered user */
+                _ => Mode::User,
+            }
         } else {
             self.hart.mode.read_default()
         }
@@ -215,12 +223,10 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         // 1. Let a be satp.ppn × PAGESIZE, and let i = LEVELS − 1.
         //    The satp register must be active, i.e.,
         //    the effective privilege mode must be S-mode or U-mode.
-        let mode = self.effective_translation_hart_mode(access_type);
+        if let Mode::Machine = self.effective_translation_hart_mode(access_type) {
+            return None;
+        }
 
-        match mode {
-            Mode::User | Mode::Supervisor => (),
-            Mode::Machine => return None,
-        };
         let satp: Satp = self.hart.csregisters.read(CSRegister::satp);
         satp.mode().ok()
     }
