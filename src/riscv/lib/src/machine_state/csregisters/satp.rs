@@ -28,7 +28,7 @@ pub const DEFAULT_VALUE: CSRRepr = MODE_BARE << SATP_MODE_OFFSET;
 /// Which flavour of the address virtualization is used.
 ///
 /// `SvXY` represents a virtualization where the virtual address is `XY` bits wide.
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone, Copy)]
 pub enum SvLength {
     Sv39,
     Sv48,
@@ -36,7 +36,7 @@ pub enum SvLength {
 }
 
 /// `MODE` field of the `satp` register. See table 5.4
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone, Copy)]
 pub enum TranslationAlgorithm {
     Bare,
     Sv(SvLength),
@@ -85,20 +85,20 @@ impl Bits64 for Result<TranslationAlgorithm, u64> {
 }
 
 csr! {
-    pub struct Satp {
+    pub struct SatpS {
         PPN: FixedWidthBits<44>,
         ASID: FixedWidthBits<16>,
         MODE: Result<TranslationAlgorithm, u64>,
     }
 }
 
-impl Default for Satp {
+impl Default for SatpS {
     fn default() -> Self {
         Self::from_bits(DEFAULT_VALUE)
     }
 }
 
-impl Satp {
+impl SatpS {
     /// Normalise the SATP value.
     pub fn normalise(self) -> Option<Self> {
         match self.mode() {
@@ -114,6 +114,88 @@ impl Satp {
             Ok(TranslationAlgorithm::Sv(_)) => Some(self),
         }
     }
+}
+
+pub struct Satp {
+    value: SatpS,
+    bits: u64,
+    mode: Result<TranslationAlgorithm, u64>,
+}
+
+impl Default for Satp {
+    fn default() -> Self {
+        let value = SatpS::default();
+        let bits = value.to_bits();
+        let mode = value.mode();
+        Self { value, bits, mode }
+    }
+}
+
+impl Bits64 for Satp {
+    const WIDTH: usize = 64;
+
+    fn from_bits(bits: u64) -> Self {
+        let value = SatpS::from_bits(bits);
+        let mode = value.mode();
+        Self { value, bits, mode }
+    }
+    fn to_bits(&self) -> u64 {
+        self.bits
+    }
+}
+
+impl Satp {
+    /// Normalise the SATP value.
+    pub fn normalise(self) -> Option<Self> {
+        self.value.normalise().map(|value| Self {
+            value,
+            bits: value.to_bits(),
+            mode: value.mode(),
+        })
+    }
+
+    // #[inline(always)]
+    pub fn mode(&self) -> Result<TranslationAlgorithm, u64> {
+        self.mode
+    }
+
+    // #[inline(always)]
+    pub fn with_mode(self, mode: Result<TranslationAlgorithm, u64>) -> Self {
+        if self.mode == mode {
+            return self;
+        }
+        let value = self.value.with_mode(mode);
+        Self {
+            mode: mode.clone(),
+            bits: value.to_bits(),
+            value,
+        }
+    }
+
+    // #[inline(always)]
+    pub fn ppn(&self) -> FixedWidthBits<44> {
+        self.value.ppn()
+    }
+
+    // #[inline(always)]
+    pub fn asid(&self) -> FixedWidthBits<16> {
+        self.value.asid()
+    }
+
+    // #[inline(always)]
+    pub fn with_asid(self, value: FixedWidthBits<16>) -> Self {
+        let value = self.value.with_asid(value);
+        Self {
+            mode: self.mode,
+            bits: value.to_bits(),
+            value,
+        }
+    }
+
+    // #[inline(always)]
+    // pub fn set_asid(&mut self, value: FixedWidthBits<16>) -> &mut Self {
+
+    // }
 }
 
 #[cfg(test)]
