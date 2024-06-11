@@ -11,7 +11,7 @@ pub mod xstatus;
 
 use self::{
     fields::NormaliseFields,
-    satp::Satp,
+    satp::{Satp, SatpC},
     values::CSRValue,
     xstatus::{ExtensionValue, MNStatus, MStatus, SStatus},
 };
@@ -1069,6 +1069,7 @@ pub fn access_checks(csr: CSRegister, hart_state: &HartState<impl Manager>) -> R
 /// CSRs
 pub struct CSRegisters<M: backend::Manager> {
     registers: M::Region<CSRRepr, 4096>,
+    pub satp: SatpC,
 }
 
 impl<M: backend::Manager> CSRegisters<M> {
@@ -1162,9 +1163,23 @@ impl<M: backend::Manager> CSRegisters<M> {
         // TODO: https://gitlab.com/tezos/tezos/-/issues/6594
         // Respect field specifications (e.g. WPRI, WLRL, WARL)
         // extra function to read mstatus if needed
-        if let Some(value) = reg.make_value_writable(value.to_bits()) {
-            let (reg, value) = self.transform_write(reg, value);
-            self.registers.write(reg as usize, value);
+        match reg {
+            CSRegister::satp => {
+                let bits = value.to_bits();
+                if self.satp.bits != bits {
+                    if let Some(value) = reg.make_value_writable(bits) {
+                        let (reg, value) = self.transform_write(reg, value);
+                        self.registers.write(reg as usize, value);
+                        self.satp.from_bits(value)
+                    }
+                }
+            }
+            _ => {
+                if let Some(value) = reg.make_value_writable(value.to_bits()) {
+                    let (reg, value) = self.transform_write(reg, value);
+                    self.registers.write(reg as usize, value);
+                }
+            }
         }
     }
 
@@ -1177,7 +1192,10 @@ impl<M: backend::Manager> CSRegisters<M> {
         // sstatus is just a restricted view of mstatus.
         // to maintain consistency, when reading sstatus
         // just return mstatus with only the sstatus fields, making the other fields 0
-        V::from_bits(self.transform_read(reg, None))
+        match reg {
+            CSRegister::satp => V::from_bits(self.satp.bits),
+            _ => V::from_bits(self.transform_read(reg, None)),
+        }
     }
 
     /// Replace the CSR value, returning the previous value.
@@ -1322,7 +1340,10 @@ pub type CSRegistersLayout = backend::Array<CSRRepr, 4096>;
 impl<M: backend::Manager> CSRegisters<M> {
     /// Bind the CSR state to the allocated space.
     pub fn bind(space: backend::AllocatedOf<CSRegistersLayout, M>) -> Self {
-        Self { registers: space }
+        Self {
+            registers: space,
+            satp: SatpC::default(),
+        }
     }
 
     /// Reset the control and state registers.
@@ -1336,6 +1357,8 @@ impl<M: backend::Manager> CSRegisters<M> {
         for reg in CSRegister::iter() {
             self.write(reg, reg.default_value());
         }
+
+        self.satp = SatpC::default()
     }
 
     /// Check whether floating point extension is disabled.

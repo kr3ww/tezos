@@ -28,7 +28,7 @@ pub const DEFAULT_VALUE: CSRRepr = MODE_BARE << SATP_MODE_OFFSET;
 /// Which flavour of the address virtualization is used.
 ///
 /// `SvXY` represents a virtualization where the virtual address is `XY` bits wide.
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum SvLength {
     Sv39,
     Sv48,
@@ -89,6 +89,45 @@ csr! {
         PPN: FixedWidthBits<44>,
         ASID: FixedWidthBits<16>,
         MODE: Result<TranslationAlgorithm, u64>,
+    }
+}
+
+pub struct SatpC {
+    pub ppn: FixedWidthBits<44>,
+    pub asid: FixedWidthBits<16>,
+    pub mode: Option<TranslationAlgorithm>,
+    // pub bits: FixedWidthBits<64>,
+    pub bits: u64,
+}
+
+impl Default for SatpC {
+    fn default() -> Self {
+        Self {
+            ppn: FixedWidthBits::<44>::from_bits(0),
+            asid: FixedWidthBits::<16>::from_bits(0),
+            mode: Some(TranslationAlgorithm::Bare),
+            bits: 0,
+        }
+    }
+}
+
+impl SatpC {
+    pub fn from_bits(&mut self, value: u64) {
+        // let bits = FixedWidthBits::<64>::from_bits(value);
+        if self.bits == value {
+            return;
+        }
+        let satp = Satp::from_bits(value);
+        *self = Self {
+            bits: value,
+            ppn: satp.ppn(),
+            asid: satp.asid(),
+            mode: satp.mode().ok(),
+        }
+    }
+
+    pub fn to_bits(&self) -> u64 {
+        self.bits.to_bits()
     }
 }
 

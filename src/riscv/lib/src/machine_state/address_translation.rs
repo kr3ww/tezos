@@ -73,7 +73,7 @@ impl SvLength {
 fn sv_translate_impl<ML, M>(
     bus: &Bus<ML, M>,
     v_addr: Address,
-    satp: Satp,
+    ppn: u64,
     sv_length: SvLength,
     access_type: &AccessType,
 ) -> Result<Address, Exception>
@@ -88,7 +88,7 @@ where
 
     // 1. Let a be satp.ppn × PAGESIZE, and let i = LEVELS − 1.
     let mut i = levels.saturating_sub(1);
-    let mut a: Address = satp.ppn().to_bits() * PAGE_SIZE;
+    let mut a: Address = ppn * PAGE_SIZE;
     // For all translation algorithms the page table entry size is 8 bytes.
     let mut pte: PageTableEntry;
     loop {
@@ -231,17 +231,24 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
         v_addr: Address,
         access_type: AccessType,
     ) -> Result<Address, Exception> {
-        let mode = self.effective_translation_alg(&access_type);
+        let mode = self.effective_translation_hart_mode(&access_type);
 
         match mode {
+            Mode::User | Mode::Supervisor => (),
+            Mode::Machine => return Ok(v_addr),
+        };
+        match &self.hart.csregisters.satp.mode {
             // An invalid mode should not be writable, but it is treated as BARE
             None => Ok(v_addr),
             Some(TranslationAlgorithm::Bare) => Ok(v_addr),
-            Some(TranslationAlgorithm::Sv(length)) => {
-                let satp = self.hart.csregisters.read(CSRegister::satp);
-                sv_translate_impl(&self.bus, v_addr, satp, length, &access_type)
-                    .map_err(|_e| access_type.exception(v_addr))
-            }
+            Some(TranslationAlgorithm::Sv(length)) => sv_translate_impl(
+                &self.bus,
+                v_addr,
+                self.hart.csregisters.satp.ppn.to_bits(),
+                length.clone(),
+                &access_type,
+            )
+            .map_err(|_e| access_type.exception(v_addr)),
         }
     }
 }
