@@ -16,11 +16,11 @@ use crate::{
 // allowed `MODE` for `satp` register.
 // Section 4.1.11
 /// `satp.MODE = satp[63:60]`
-const SATP_MODE_OFFSET: u64 = 60;
-const MODE_BARE: CSRRepr = 0;
-const MODE_SV39: CSRRepr = 8;
-const MODE_SV48: CSRRepr = 9;
-const MODE_SV57: CSRRepr = 10;
+pub const SATP_MODE_OFFSET: u64 = 60;
+pub const MODE_BARE: CSRRepr = 0;
+pub const MODE_SV39: CSRRepr = 8;
+pub const MODE_SV48: CSRRepr = 9;
+pub const MODE_SV57: CSRRepr = 10;
 
 /// Default value is BARE mode, (all fields of SATP are zero.)
 pub const DEFAULT_VALUE: CSRRepr = MODE_BARE << SATP_MODE_OFFSET;

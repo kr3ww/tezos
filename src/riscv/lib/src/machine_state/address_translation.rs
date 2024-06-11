@@ -5,7 +5,7 @@
 use super::{
     bus::{main_memory, Address, Addressable, Bus, OutOfBounds},
     csregisters::{
-        satp::{Satp, SvLength, TranslationAlgorithm},
+        satp::{Satp, SvLength, TranslationAlgorithm, SATP_MODE_OFFSET, MODE_BARE, MODE_SV39, MODE_SV48, MODE_SV57},
         CSRegister,
     },
     mode::Mode,
@@ -227,8 +227,14 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
             return None;
         }
 
-        let satp: Satp = self.hart.csregisters.read(CSRegister::satp);
-        satp.mode().ok()
+        let satp: u64 = self.hart.csregisters.read(CSRegister::satp);
+        match satp >> SATP_MODE_OFFSET {
+            MODE_BARE => Some(TranslationAlgorithm::Bare),
+            MODE_SV39 => Some(TranslationAlgorithm::Sv(SvLength::Sv39)),
+            MODE_SV48 => Some(TranslationAlgorithm::Sv(SvLength::Sv48)),
+            MODE_SV57 => Some(TranslationAlgorithm::Sv(SvLength::Sv57)),
+            _ => None
+        }
     }
 
     /// Translate a virtual address to a physical address as described in section 5.3.2
