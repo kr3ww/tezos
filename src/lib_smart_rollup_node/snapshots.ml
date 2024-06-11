@@ -510,8 +510,16 @@ let with_modify_data_dir cctxt ~data_dir ~apply_unsafe_patches
   let* () = Store.close store in
   return_unit
 
+let with_locks ~data_dir f =
+  Format.eprintf "Acquiring GC lock@." ;
+  (* Take GC lock first in order to not prevent progression of rollup node. *)
+  Utils.with_lockfile (Node_context.gc_lockfile_path ~data_dir) @@ fun () ->
+  Format.eprintf "Acquiring process lock@." ;
+  Utils.with_lockfile (Node_context.processing_lockfile_path ~data_dir) f
+
 let trim_after_level ~data_dir level =
   let open Lwt_result_syntax in
+  with_locks ~data_dir @@ fun () ->
   let* metadata = Metadata.read_metadata_file ~dir:data_dir in
   let metadata = WithExceptions.Option.get ~loc:__LOC__ metadata in
   let storage_dir = Configuration.default_storage_dir data_dir in
@@ -577,6 +585,7 @@ let trim_after_level ~data_dir level =
   let*! () = mv "l2_head" in
   let*! () = mv "commitments" in
   let*! () = mv "l2_blocks" in
+  let*! () = Lwt_utils_unix.remove_dir tmp_dir in
   return_unit
 
 let reconstruct_context_from_first_available_level
@@ -714,37 +723,13 @@ let snapshotable_files_regexp =
   Re.Str.regexp
     "^\\(storage/.*\\|context/.*\\|wasm_2_0_0/.*\\|arith/.*\\|riscv/.*\\|context/.*\\|metadata$\\)"
 
-let with_locks ~data_dir f =
-  Format.eprintf "Acquiring GC lock@." ;
-  (* Take GC lock first in order to not prevent progression of rollup node. *)
-  Utils.with_lockfile (Node_context.gc_lockfile_path ~data_dir) @@ fun () ->
-  Format.eprintf "Acquiring process lock@." ;
-  Utils.with_lockfile (Node_context.processing_lockfile_path ~data_dir) f
-
-let export_dir ?level metadata ~take_locks ~compression ~data_dir ~dest
-    ~filename =
+let export_dir metadata ~take_locks ~compression ~data_dir ~dest ~filename =
   let open Lwt_result_syntax in
   let* snapshot_file =
     let with_locks =
       if take_locks then with_locks ~data_dir else fun f -> f ()
     in
     with_locks @@ fun () ->
-    let metadata =
-      match level with
-      | None -> metadata
-      | Some head_level -> {metadata with head_level}
-    in
-    let with_data_dir f =
-      match level with
-      | None -> f data_dir
-      | Some level ->
-          Lwt_utils_unix.with_tempdir "snapshot_data_dir_copy_"
-          @@ fun tmp_data_dir ->
-          copy_dir data_dir tmp_data_dir ;
-          let* () = trim_after_level ~data_dir:tmp_data_dir level in
-          f tmp_data_dir
-    in
-    with_data_dir @@ fun data_dir ->
     let dest_file_name =
       match filename with
       | Some f ->
@@ -805,16 +790,22 @@ let export_dir ?level metadata ~take_locks ~compression ~data_dir ~dest
 
 let export ~level ~no_checks ~compression ~data_dir ~dest ~filename =
   let open Lwt_result_syntax in
+  let take_locks, with_data_dir =
+    match level with
+    | None -> (true, fun f -> f data_dir)
+    | Some level ->
+        ( false,
+          fun f ->
+            Lwt_utils_unix.with_tempdir "snapshot_data_dir_copy_"
+            @@ fun tmp_data_dir ->
+            copy_dir data_dir tmp_data_dir ;
+            let* () = trim_after_level ~data_dir:tmp_data_dir level in
+            f tmp_data_dir )
+  in
+  with_data_dir @@ fun data_dir ->
   let* metadata = pre_export_checks_and_get_snapshot_metadata ~data_dir in
   let* snapshot_file =
-    export_dir
-      ?level
-      metadata
-      ~take_locks:true
-      ~compression
-      ~data_dir
-      ~dest
-      ~filename
+    export_dir metadata ~take_locks ~compression ~data_dir ~dest ~filename
   in
   let* () = unless no_checks @@ fun () -> post_export_checks ~snapshot_file in
   return snapshot_file
