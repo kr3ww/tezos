@@ -456,7 +456,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         let receiver = H160::from_slice(&receiver_bytes);
 
         let content = Deposit { amount, receiver };
-        log!(host, Info, "Deposit of {} to {}.", amount, receiver);
+        log!(host, Debug, "Deposit of {} to {}.", amount, receiver);
         Self::Input(Input::Deposit(content))
     }
 
