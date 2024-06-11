@@ -71,10 +71,11 @@ variables:
   GET_SOURCES_ATTEMPTS: "2"
   ARTIFACT_DOWNLOAD_ATTEMPTS: "2"
   OPAMRETRIES: "5"
-  FF_USE_FASTZIP: "true"
   RUNTEZTALIAS: "false"
   CARGO_HOME: $CI_PROJECT_DIR/.cargo
   CARGO_NET_OFFLINE: "true"
+  FF_USE_FASTZIP: "true"
+  FF_TIMESTAMPS: "true"
 
 dummy_job:
   stage: .pre

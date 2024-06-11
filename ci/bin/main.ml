@@ -48,11 +48,6 @@ let variables : variables =
     ("ARTIFACT_DOWNLOAD_ATTEMPTS", "2");
     (* Sets the number of tries before failing opam downloads. *)
     ("OPAMRETRIES", "5");
-    (* An addition to working around a bug in gitlab-runner's default
-       unzipping implementation
-       (https://gitlab.com/gitlab-org/gitlab-runner/-/issues/27496),
-       this setting cuts cache creation time. *)
-    ("FF_USE_FASTZIP", "true");
     (* If RUNTEZTALIAS is true, then Tezt tests are included in the
        @runtest alias. We set it to false to deactivate these tests in
        the unit test jobs, as they already run in the Tezt jobs. It is
@@ -63,6 +58,18 @@ let variables : variables =
     (* To avoid Cargo accessing the network in jobs without caching (see
        {!Common.enable_cargo_cache}), we turn of net access by default. *)
     ("CARGO_NET_OFFLINE", "true");
+    (* GitLab runner feature flags
+
+       See
+       {{:https://docs.gitlab.com/runner/configuration/feature-flags.html}GitLab
+       Runner feature flags} for more information. *)
+    (* An addition to working around a bug in gitlab-runner's default
+       unzipping implementation
+       (https://gitlab.com/gitlab-org/gitlab-runner/-/issues/27496),
+       this setting cuts cache creation time. *)
+    ("FF_USE_FASTZIP", "true");
+    (* Activate timestamps in the CI job log. *)
+    ("FF_TIMESTAMPS", "true");
   ]
 
 (* Register pipelines types. Pipelines types are used to generate
