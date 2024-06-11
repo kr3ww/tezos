@@ -395,6 +395,7 @@ let jobs pipeline_type =
             ~image:Images.alpine
             ~stage:Stages.start
             ~allow_failure:No
+            ~tag:Gcp_dev
             ~rules:
               [
                 job_rule

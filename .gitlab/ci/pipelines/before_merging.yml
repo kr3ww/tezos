@@ -90,7 +90,7 @@ trigger:
   image: alpine:3.19
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_ASSIGNEES !~ /nomadic-margebot/
     when: manual
