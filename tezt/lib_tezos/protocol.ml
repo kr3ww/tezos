@@ -31,7 +31,7 @@ let all = [ParisB; ParisC; Alpha]
 
 let encoding =
   Data_encoding.string_enum
-    [("parisB", ParisB); ("parisC", ParisC); ("alpha", Alpha)]
+    [("parisb", ParisB); ("parisc", ParisC); ("alpha", Alpha)]
 
 type constants =
   | Constants_sandbox
@@ -45,7 +45,7 @@ let constants_to_string = function
   | Constants_mainnet_with_chain_id -> "mainnet-with-chain-id"
   | Constants_test -> "test"
 
-let name = function Alpha -> "Alpha" | ParisB -> "ParisB" | ParisC -> "ParisC"
+let name = function Alpha -> "Alpha" | ParisB -> "Parisb" | ParisC -> "Parisc"
 
 let number = function ParisB -> 019 | ParisC -> 020 | Alpha -> 021
 
