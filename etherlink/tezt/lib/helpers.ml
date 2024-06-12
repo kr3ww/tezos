@@ -289,3 +289,20 @@ let send_n_transactions ~sc_rollup_node ~client ~evm_node ?wait_for_blocks txs =
   return (requests, receipt, hashes)
 
 let default_bootstrap_account_balance = Wei.of_eth_int 9999
+
+(* Function to create the buffer *)
+let create_buffer x y =
+  let x_bytes = Bytes.of_string x in
+  let y_bytes = Bytes.of_string y in
+  let x_length = Bytes.length x_bytes in
+  let y_length = Bytes.length y_bytes in
+
+  (* Create a buffer to hold the lengths and the UTF-8 bytes *)
+  let buffer = Bytes.create (4 + x_length + 4 + y_length) in
+
+  let _ = Bytes.set_int32_le buffer 0 (Int32.of_int x_length) in
+  let _ = Bytes.blit x_bytes 0 buffer 4 x_length in
+  let _ = Bytes.set_int32_le buffer (4 + x_length) (Int32.of_int y_length) in
+  let _ = Bytes.blit y_bytes 0 buffer (4 + x_length + 4) y_length in
+
+  buffer

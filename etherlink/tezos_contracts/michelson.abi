@@ -1,0 +1,11 @@
+[
+  {
+    "type": "function",
+    "name": "execute",
+    "constant": false,
+    "payable": true,
+    "inputs": [
+      { "type": "bytes", "name": "value" }
+    ]
+  }
+]

@@ -188,3 +188,5 @@ val send_n_transactions :
   (Evm_node.request list * Transaction.transaction_receipt * string list) Lwt.t
 
 val default_bootstrap_account_balance : Wei.t
+
+val create_buffer : string -> string -> bytes

@@ -1150,6 +1150,115 @@ let test_l2_call_simple_storage =
   in
   unit
 
+let test_l2_deploy_native_adder =
+  register_proxy
+    ~tags:["evm"; "l2_deploy"; "michelson"; "l2_call"; "native"]
+    ~title:"Check L2 native michelson contract deployment"
+  @@ fun ~protocol:_ ~evm_setup ->
+  (* setup *)
+  let {evm_node; client; sc_rollup_node; _} = evm_setup in
+  let _ = client in
+  let _ = sc_rollup_node in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let adder_code =
+    {| parameter int;
+       storage nat;
+       code {
+          UNPAIR;
+          ABS;
+          ADD;
+          NIL operation;
+          PAIR
+    }|}
+  in
+  let initial_storage = "7" in
+  let code_storage = Helpers.create_buffer adder_code initial_storage in
+  let code_storage_formated = "0x" ^ Hex.show @@ Hex.of_bytes code_storage in
+  let deployer_address = "0xff00000000000000000000000000000000000003" in
+  let _storage_retriever_address =
+    "0xff00000000000000000000000000000000000004"
+  in
+  let deployer_eth_call =
+    [
+      ("from", Ezjsonm.encode_string sender.address);
+      ("to", Ezjsonm.encode_string deployer_address);
+      ("data", Ezjsonm.encode_string code_storage_formated);
+    ]
+  in
+  (* simulate call to the precompiled deployer contract and get the address of the new michelson contract *)
+  let* deployer_result =
+    Evm_node.(
+      call_evm_rpc
+        evm_node
+        {
+          method_ = "eth_call";
+          parameters = `A [`O deployer_eth_call; `String "latest"];
+        })
+  in
+  let adder_address = JSON.(deployer_result |-> "result" |> as_string) in
+
+  let _ = Log.info "adder contract address: %s" adder_address in
+  (*
+  (* effectivelly execute the previous simulation *)
+  let call_deployer (sender : Eth_account.t) code_storage_formated =
+    Eth_cli.contract_send
+      ~source_private_key:sender.private_key
+      ~endpoint:(Evm_node.endpoint evm_node)
+      ~abi_label:"deployer.abi"
+      ~address:deployer_address
+      ~method_call:(Printf.sprintf "%s" code_storage_formated)
+  in
+  let* _ =
+    wait_for_application
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      (call_deployer sender code_storage_formated)
+  in
+  (* call the deployed michelson contract *)
+  let call_adder (sender : Eth_account.t) n =
+    Eth_cli.contract_send
+      ~source_private_key:sender.private_key
+      ~endpoint:(Evm_node.endpoint evm_node)
+      ~abi_label:"michelson.abi"
+      ~address:adder_address
+      ~method_call:(Printf.sprintf "%s" (Hex.show @@ Hex.of_string n))
+  in
+  let* _ =
+    wait_for_application
+      ~evm_node
+      ~sc_rollup_node
+      ~client
+      (call_adder sender "5")
+  in
+  let storage_retriever_eth_call =
+    [
+      ("from", Ezjsonm.encode_string sender.address);
+      ("to", Ezjsonm.encode_string storage_retriever_address);
+      ("data", Ezjsonm.encode_string adder_address);
+    ]
+  in
+  let* adder_result =
+    Evm_node.(
+      call_evm_rpc
+        evm_node
+        {
+          method_ = "eth_call";
+          parameters = `A [`O storage_retriever_eth_call; `String "latest"];
+        })
+  in
+  (* print the current storage *)
+  let storage = JSON.(adder_result |-> "result" |> as_string) in
+  let* decoded_storage =
+    Client.convert_data
+      ~data:("0x" ^ storage)
+      ~src_format:`Binary
+      ~dst_format:`Michelson
+      client
+  in
+  Log.info "storage after increment: %s" decoded_storage ; *)
+  unit
+
 let test_l2_deploy_erc20 =
   register_proxy
     ~tags:["evm"; "l2_deploy"; "erc20"; "l2_call"]
@@ -6063,6 +6172,7 @@ let register_evm_node ~protocols =
   test_eth_call_contract_create protocols ;
   test_l2_deploy_simple_storage protocols ;
   test_l2_call_simple_storage protocols ;
+  test_l2_deploy_native_adder protocols ;
   test_l2_deploy_erc20 protocols ;
   test_deploy_contract_for_shanghai protocols ;
   test_inject_100_transactions protocols ;
