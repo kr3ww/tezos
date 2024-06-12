@@ -1,0 +1,25 @@
+parameter (or (or (or (or (int %decrement) (int %increment)) (unit %reset)) (int %set)) (unit %double)) ;
+storage int;
+code {
+    DUP ;
+    CDR ;
+    SWAP ;
+    CAR ;
+    IF_LEFT {
+	IF_LEFT {
+	    IF_LEFT
+	    {
+		IF_LEFT
+		    { SWAP ; SUB }
+		    { ADD }
+	    }
+	    {
+		DROP 2; PUSH int 0
+	    }
+	}
+	{ SWAP ; DROP }
+    }
+    { DROP ; DUP ; ADD};
+    NIL operation ;
+    PAIR
+}

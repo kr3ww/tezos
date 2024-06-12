@@ -1,0 +1,9 @@
+parameter int;
+storage nat;
+code {
+	UNPAIR;
+	ABS;
+	ADD;
+	NIL operation ;
+	PAIR
+}
