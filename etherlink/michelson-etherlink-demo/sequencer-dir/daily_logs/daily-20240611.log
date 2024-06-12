@@ -1,0 +1,1152 @@
+2024-06-11T07:15:55.864-00:00 [evm_node.start] starting the EVM node (sequencer)
+2024-06-11T07:15:55.866-00:00 [evm_node.dev.evm_context.worker.started_evm_node-dev-evm_context-worker] worker started
+2024-06-11T07:15:55.868-00:00 [evm_node.dev.store_init] Evm_store is being initialized for the first time
+2024-06-11T07:15:55.868-00:00 [evm_node.dev.store_applied_migration] Applied migration initial_set_of_tables to the store
+2024-06-11T07:15:55.868-00:00 [evm_node.dev.store_applied_migration] Applied migration create_upgrade_events_table to the store
+2024-06-11T07:15:55.868-00:00 [evm_node.dev.store_applied_migration] Applied migration add_latest_tezos_level to the store
+2024-06-11T07:15:55.869-00:00 [evm_node.dev.store_applied_migration] Applied migration add_timestamp_to_blueprints to the store
+2024-06-11T07:15:55.870-00:00 [evm_node.dev.store_applied_migration] Applied migration upgrade_events_table_improvement to the store
+2024-06-11T07:15:55.870-00:00 [evm_node.dev.store_applied_migration] Applied migration create_blueprints_table to the store
+2024-06-11T07:15:55.870-00:00 [evm_node.dev.store_applied_migration] Applied migration alter_latest_tezos_level to the store
+2024-06-11T07:15:55.871-00:00 [evm_node.dev.store_applied_migration] Applied migration create_metadata_table to the store
+2024-06-11T07:15:55.897-00:00 [evm_node.dev.blueprint_publisher_is_ready] Blueprint publisher is ready
+2024-06-11T07:15:55.897-00:00 [evm_node.dev.evm_context.evm_context_is_ready] EVM Context worker is ready
+2024-06-11T07:15:55.897-00:00 [evm_node.dev.started_evm_node-dev] worker started
+2024-06-11T07:15:55.897-00:00 [evm_node.dev.blueprint_publisher_is_ready] Blueprint publisher is ready
+2024-06-11T07:15:56.873-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 0 at 2024-06-11T07:15:55Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:15:57.008-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 0 leading to creating block 0x470100f3ced664ff4d9655f684b8149498dfde200148d22f7f69abd6f[...]
+2024-06-11T07:15:57.008-00:00 [evm_node.tx-pool.dev.worker.started_evm_node-tx-pool-dev-worker] worker started
+2024-06-11T07:15:57.008-00:00 [evm_node.dev.block_producer_started] Block producer has been started
+2024-06-11T07:15:57.009-00:00 [evm_node.dev.block.producer.worker.started_evm_node-dev-block-producer-worker] worker started
+2024-06-11T07:15:57.009-00:00 [evm_node.dev.evm_events_follower_started] Evm events follower has been started
+2024-06-11T07:15:57.009-00:00 [evm_node.dev.events_follower.worker.started_evm_node-dev-events_follower-worker] worker started
+2024-06-11T07:15:57.009-00:00 [evm_node.dev.rollup_node_follower_started] Rollup node follower has been started
+2024-06-11T07:15:57.009-00:00 [evm_node.dev.is_ready] the EVM node is listening to 127.0.0.1:8545
+2024-06-11T07:15:57.009-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 0
+2024-06-11T07:15:57.010-00:00 [evm_node.dev.rollup_node_follower_connection_acquired] Rollup node follower connected to the rollup node
+2024-06-11T07:15:57.010-00:00 [evm_node.dev.no_l1_latest_level] The store is missing the l1 latest level row in its table. We assume no evm events catch up is needed.
+2024-06-11T07:16:02.024-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 1 at 2024-06-11T07:16:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:02.033-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 1 leading to creating block 0xea64f333cb3ec1750f7faf3ae8e314807dde366ced1badeb9ee723ee5[...]
+2024-06-11T07:16:02.033-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 1 in 15.270ms
+2024-06-11T07:16:02.033-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 1
+2024-06-11T07:16:07.032-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 2 at 2024-06-11T07:16:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:07.041-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 2 leading to creating block 0xb03d40e4cc681a99f625516bb3419bc20dd51e9204dc83df9c87b5c0f[...]
+2024-06-11T07:16:07.041-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 2 in 15.726ms
+2024-06-11T07:16:07.042-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 2
+2024-06-11T07:16:12.041-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 3 at 2024-06-11T07:16:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:12.050-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 3 leading to creating block 0xe078eb43cd24c8671a55f54a181bd99d037826936cc2adfb28bdf6892[...]
+2024-06-11T07:16:12.050-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 3 in 15.380ms
+2024-06-11T07:16:12.051-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 3
+2024-06-11T07:16:16.789-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 0 leading to creating block 0x470100f3ced664ff4d9655f684b8149498dfde200148d22f7f69abd6f[...].
+2024-06-11T07:16:17.050-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 4 at 2024-06-11T07:16:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:17.053-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 4 leading to creating block 0xdc52b4737de7b2c9365994f57bdc8cbc5966e4fd8288644a5499de302[...]
+2024-06-11T07:16:17.053-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 4 in 9.145ms
+2024-06-11T07:16:17.053-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 4
+2024-06-11T07:16:22.060-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 5 at 2024-06-11T07:16:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:22.069-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 5 leading to creating block 0xc5ca8280db4d9df5f33c1a596a920a8aa148c29aa2e4af10e39f24e74[...]
+2024-06-11T07:16:22.069-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 5 in 14.931ms
+2024-06-11T07:16:22.069-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 5
+2024-06-11T07:16:27.071-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 6 at 2024-06-11T07:16:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:27.080-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 6 leading to creating block 0x3f4eb0373a3acc14c16a27b06e98bb1d041613176fe501150f12a4d56[...]
+2024-06-11T07:16:27.080-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 6 in 15.546ms
+2024-06-11T07:16:27.081-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 6
+2024-06-11T07:16:27.571-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 1 leading to creating block 0xea64f333cb3ec1750f7faf3ae8e314807dde366ced1badeb9ee723ee5[...].
+2024-06-11T07:16:32.080-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 7 at 2024-06-11T07:16:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:32.089-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 7 leading to creating block 0xf9203e0cec00a6c68016eda83ce4f6ed1475ce045d2795882293f7bab[...]
+2024-06-11T07:16:32.089-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 7 in 15.73ms
+2024-06-11T07:16:32.090-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 7
+2024-06-11T07:16:37.091-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 8 at 2024-06-11T07:16:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:37.101-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 8 leading to creating block 0x517c1d6068b4be5aa909b00d25c6c45e27ecd3e571c2bd210e35affbc[...]
+2024-06-11T07:16:37.101-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 8 in 16.475ms
+2024-06-11T07:16:37.102-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 8
+2024-06-11T07:16:42.102-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 9 at 2024-06-11T07:16:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:42.111-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 9 leading to creating block 0x3e9791f4f56c3cbde27e5b3f8a93db1503bbf40c54a4a914e82651304[...]
+2024-06-11T07:16:42.111-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 9 in 16.253ms
+2024-06-11T07:16:42.112-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 9
+2024-06-11T07:16:42.941-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 2 leading to creating block 0xb03d40e4cc681a99f625516bb3419bc20dd51e9204dc83df9c87b5c0f[...].
+2024-06-11T07:16:47.112-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 10 at 2024-06-11T07:16:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:47.121-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 10 leading to creating block 0xdc37b34834117388d46bba96c219f4131b59ceda6d34c7779e9497686[...]
+2024-06-11T07:16:47.121-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 10 in 15.987ms
+2024-06-11T07:16:47.122-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 10
+2024-06-11T07:16:47.855-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 3 leading to creating block 0xe078eb43cd24c8671a55f54a181bd99d037826936cc2adfb28bdf6892[...].
+2024-06-11T07:16:52.122-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 11 at 2024-06-11T07:16:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:52.131-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 11 leading to creating block 0x830d12c870b36601017339472b8576f1e6b4fc224e3ac07207c7715cf[...]
+2024-06-11T07:16:52.131-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 11 in 15.569ms
+2024-06-11T07:16:52.132-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 11
+2024-06-11T07:16:52.775-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 4 leading to creating block 0xdc52b4737de7b2c9365994f57bdc8cbc5966e4fd8288644a5499de302[...].
+2024-06-11T07:16:52.776-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 5 leading to creating block 0xc5ca8280db4d9df5f33c1a596a920a8aa148c29aa2e4af10e39f24e74[...].
+2024-06-11T07:16:52.776-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 6 leading to creating block 0x3f4eb0373a3acc14c16a27b06e98bb1d041613176fe501150f12a4d56[...].
+2024-06-11T07:16:57.133-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 12 at 2024-06-11T07:16:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:16:57.142-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 12 leading to creating block 0x958e4ac7f6d7183e91dcc24b8d68dd9b1748754189789e6c010b1aab6[...]
+2024-06-11T07:16:57.142-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 12 in 15.616ms
+2024-06-11T07:16:57.143-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 12
+2024-06-11T07:16:57.898-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 7 leading to creating block 0xf9203e0cec00a6c68016eda83ce4f6ed1475ce045d2795882293f7bab[...].
+2024-06-11T07:16:57.898-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 8 leading to creating block 0x517c1d6068b4be5aa909b00d25c6c45e27ecd3e571c2bd210e35affbc[...].
+2024-06-11T07:16:57.898-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 9 leading to creating block 0x3e9791f4f56c3cbde27e5b3f8a93db1503bbf40c54a4a914e82651304[...].
+2024-06-11T07:17:02.144-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 13 at 2024-06-11T07:17:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:02.147-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 13 leading to creating block 0x698e2ae65b9472faaf33df9a6b65a5903daa00022265c34c5bdca3c7b[...]
+2024-06-11T07:17:02.147-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 13 in 10.16ms
+2024-06-11T07:17:02.148-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 13
+2024-06-11T07:17:02.997-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 10 leading to creating block 0xdc37b34834117388d46bba96c219f4131b59ceda6d34c7779e9497686[...].
+2024-06-11T07:17:07.154-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 14 at 2024-06-11T07:17:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:07.164-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 14 leading to creating block 0x1ba7340c7c6738884f66f2acc0747e8f185f262ccf604ce55a5cca522[...]
+2024-06-11T07:17:07.164-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 14 in 16.545ms
+2024-06-11T07:17:07.165-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 14
+2024-06-11T07:17:07.728-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 11 leading to creating block 0x830d12c870b36601017339472b8576f1e6b4fc224e3ac07207c7715cf[...].
+2024-06-11T07:17:12.165-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 15 at 2024-06-11T07:17:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:12.174-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 15 leading to creating block 0x4b215b2700dd423926ef4ef243934f4e87d3818e94c02cd551e8a39c4[...]
+2024-06-11T07:17:12.174-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 15 in 16.377ms
+2024-06-11T07:17:12.175-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 15
+2024-06-11T07:17:17.175-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 16 at 2024-06-11T07:17:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:17.183-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 16 leading to creating block 0x2e4c15c25cfe182253bfe2cbb65b9ee5d8b4c1e5f9f8cc603d5a17fa1[...]
+2024-06-11T07:17:17.184-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 16 in 16.138ms
+2024-06-11T07:17:17.184-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 16
+2024-06-11T07:17:17.802-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 12 leading to creating block 0x958e4ac7f6d7183e91dcc24b8d68dd9b1748754189789e6c010b1aab6[...].
+2024-06-11T07:17:22.185-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 17 at 2024-06-11T07:17:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:22.194-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 17 leading to creating block 0xcd56d2ba8dcaff8993f159794718ea7bd6360f9b59d496db1b6e8e60f[...]
+2024-06-11T07:17:22.194-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 17 in 15.841ms
+2024-06-11T07:17:22.195-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 17
+2024-06-11T07:17:27.195-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 18 at 2024-06-11T07:17:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:27.205-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 18 leading to creating block 0x8ae61b55d5c7198a1f1c47f6021cb1ae0b9321b9de3cabc4a0bfed042[...]
+2024-06-11T07:17:27.205-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 18 in 16.397ms
+2024-06-11T07:17:27.206-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 18
+2024-06-11T07:17:27.891-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 13 leading to creating block 0x698e2ae65b9472faaf33df9a6b65a5903daa00022265c34c5bdca3c7b[...].
+2024-06-11T07:17:27.891-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 14 leading to creating block 0x1ba7340c7c6738884f66f2acc0747e8f185f262ccf604ce55a5cca522[...].
+2024-06-11T07:17:32.204-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 19 at 2024-06-11T07:17:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:32.213-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 19 leading to creating block 0xe8d87ebadf6a5777d85f4e2aa0c1418bbdbf49af0e74f74896bc4c6b0[...]
+2024-06-11T07:17:32.213-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 19 in 15.244ms
+2024-06-11T07:17:32.214-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 19
+2024-06-11T07:17:33.010-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 15 leading to creating block 0x4b215b2700dd423926ef4ef243934f4e87d3818e94c02cd551e8a39c4[...].
+2024-06-11T07:17:33.010-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 16 leading to creating block 0x2e4c15c25cfe182253bfe2cbb65b9ee5d8b4c1e5f9f8cc603d5a17fa1[...].
+2024-06-11T07:17:37.214-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 20 at 2024-06-11T07:17:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:37.223-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 20 leading to creating block 0x23309806c5a397928839d9f4c11d5ef7b00e1b39580d36cbc5640c3de[...]
+2024-06-11T07:17:37.223-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 20 in 16.473ms
+2024-06-11T07:17:37.224-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 20
+2024-06-11T07:17:37.556-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 17 leading to creating block 0xcd56d2ba8dcaff8993f159794718ea7bd6360f9b59d496db1b6e8e60f[...].
+2024-06-11T07:17:42.223-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 21 at 2024-06-11T07:17:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:42.232-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 21 leading to creating block 0x0c41cdb7feb2e8c70cd322df12b3f830bdd6cc468d59634a6f7d857b3[...]
+2024-06-11T07:17:42.232-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 21 in 16.789ms
+2024-06-11T07:17:42.232-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 21
+2024-06-11T07:17:42.946-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 18 leading to creating block 0x8ae61b55d5c7198a1f1c47f6021cb1ae0b9321b9de3cabc4a0bfed042[...].
+2024-06-11T07:17:47.231-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 22 at 2024-06-11T07:17:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:47.241-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 22 leading to creating block 0x645cc0268202f8de989fa3c631e0e7fe03b8f18703e43925208f75649[...]
+2024-06-11T07:17:47.241-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 22 in 16.872ms
+2024-06-11T07:17:47.241-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 22
+2024-06-11T07:17:52.239-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 23 at 2024-06-11T07:17:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:52.248-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 23 leading to creating block 0x8b3bb8944db9150a281500629600f8bb14974a7185320418e4717a62e[...]
+2024-06-11T07:17:52.248-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 23 in 15.260ms
+2024-06-11T07:17:52.249-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 23
+2024-06-11T07:17:52.566-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 19 leading to creating block 0xe8d87ebadf6a5777d85f4e2aa0c1418bbdbf49af0e74f74896bc4c6b0[...].
+2024-06-11T07:17:57.250-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 24 at 2024-06-11T07:17:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:17:57.259-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 24 leading to creating block 0x9a5e04482ef2e21aceae424dcd3d76f5a318bb20b5df0db0eaed3033f[...]
+2024-06-11T07:17:57.259-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 24 in 15.782ms
+2024-06-11T07:17:57.260-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 24
+2024-06-11T07:18:02.260-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 25 at 2024-06-11T07:18:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:02.268-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 25 leading to creating block 0xce7d72c015b6cb4a235c42285c54b8b25b8cd2e93f22c9bd8cfbc4974[...]
+2024-06-11T07:18:02.268-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 25 in 15.53ms
+2024-06-11T07:18:02.269-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 25
+2024-06-11T07:18:03.822-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 20 leading to creating block 0x23309806c5a397928839d9f4c11d5ef7b00e1b39580d36cbc5640c3de[...].
+2024-06-11T07:18:03.822-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 21 leading to creating block 0x0c41cdb7feb2e8c70cd322df12b3f830bdd6cc468d59634a6f7d857b3[...].
+2024-06-11T07:18:07.271-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 26 at 2024-06-11T07:18:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:07.280-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 26 leading to creating block 0x5c1a316f5a96d32a3aaee1513c73a363604591fdf9814d2c9b3aafb30[...]
+2024-06-11T07:18:07.280-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 26 in 16.904ms
+2024-06-11T07:18:07.281-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 26
+2024-06-11T07:18:12.280-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 27 at 2024-06-11T07:18:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:12.289-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 27 leading to creating block 0x3d27ae5a2b46da406a9ed4c5ede0d1db3c867591fa66ec2a2ceea19da[...]
+2024-06-11T07:18:12.289-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 27 in 15.987ms
+2024-06-11T07:18:12.290-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 27
+2024-06-11T07:18:17.289-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 28 at 2024-06-11T07:18:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:17.298-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 28 leading to creating block 0x3d809acc5728522cd5f1f20e000bdcd159611ff64acb99feab98db259[...]
+2024-06-11T07:18:17.298-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 28 in 15.56ms
+2024-06-11T07:18:17.298-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 28
+2024-06-11T07:18:22.300-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 29 at 2024-06-11T07:18:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:22.309-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 29 leading to creating block 0x163904e32ed4601cce568a27d4b017df727c67422bd7e520bde99fc76[...]
+2024-06-11T07:18:22.309-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 29 in 16.29ms
+2024-06-11T07:18:22.310-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 29
+2024-06-11T07:18:24.833-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 22 leading to creating block 0x645cc0268202f8de989fa3c631e0e7fe03b8f18703e43925208f75649[...].
+2024-06-11T07:18:27.311-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 30 at 2024-06-11T07:18:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:27.320-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 30 leading to creating block 0xc79fa28b57221ed58e8e4103d61f8ebb5a27c49da0d992f8e3fa10451[...]
+2024-06-11T07:18:27.320-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 30 in 16ms
+2024-06-11T07:18:27.321-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 30
+2024-06-11T07:18:28.915-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 23 leading to creating block 0x8b3bb8944db9150a281500629600f8bb14974a7185320418e4717a62e[...].
+2024-06-11T07:18:28.915-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 24 leading to creating block 0x9a5e04482ef2e21aceae424dcd3d76f5a318bb20b5df0db0eaed3033f[...].
+2024-06-11T07:18:28.915-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 25 leading to creating block 0xce7d72c015b6cb4a235c42285c54b8b25b8cd2e93f22c9bd8cfbc4974[...].
+2024-06-11T07:18:32.321-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 31 at 2024-06-11T07:18:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:32.330-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 31 leading to creating block 0x72ff652f38cfbcecf90ce9b3605268ddeefd32dab8e4a42a21acc121c[...]
+2024-06-11T07:18:32.330-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 31 in 15.770ms
+2024-06-11T07:18:32.331-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 31
+2024-06-11T07:18:33.564-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 26 leading to creating block 0x5c1a316f5a96d32a3aaee1513c73a363604591fdf9814d2c9b3aafb30[...].
+2024-06-11T07:18:33.564-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 27 leading to creating block 0x3d27ae5a2b46da406a9ed4c5ede0d1db3c867591fa66ec2a2ceea19da[...].
+2024-06-11T07:18:33.564-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 28 leading to creating block 0x3d809acc5728522cd5f1f20e000bdcd159611ff64acb99feab98db259[...].
+2024-06-11T07:18:37.332-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 32 at 2024-06-11T07:18:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:37.341-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 32 leading to creating block 0x862b420e507491b782f42dc1cb746485d04ff6bb958e9d306cc47f23d[...]
+2024-06-11T07:18:37.341-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 32 in 15.81ms
+2024-06-11T07:18:37.342-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 32
+2024-06-11T07:18:42.343-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 33 at 2024-06-11T07:18:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:42.352-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 33 leading to creating block 0x7540cd7c9d1be31502da0b95c8af0fd987d4ef6ddfbe25d17282cbe1c[...]
+2024-06-11T07:18:42.352-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 33 in 15.246ms
+2024-06-11T07:18:42.353-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 33
+2024-06-11T07:18:43.875-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 29 leading to creating block 0x163904e32ed4601cce568a27d4b017df727c67422bd7e520bde99fc76[...].
+2024-06-11T07:18:47.356-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 34 at 2024-06-11T07:18:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:47.366-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 34 leading to creating block 0xffb61905565cf85af880d4436da9114714adaba4fd60b9ac71f95df78[...]
+2024-06-11T07:18:47.366-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 34 in 19.547ms
+2024-06-11T07:18:47.366-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 34
+2024-06-11T07:18:52.363-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 35 at 2024-06-11T07:18:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:52.373-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 35 leading to creating block 0x6a1b11aeee152d2739c735a72e61f8bfea4a34756c1fd285a47391bca[...]
+2024-06-11T07:18:52.373-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 35 in 16.197ms
+2024-06-11T07:18:52.373-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 35
+2024-06-11T07:18:53.901-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 30 leading to creating block 0xc79fa28b57221ed58e8e4103d61f8ebb5a27c49da0d992f8e3fa10451[...].
+2024-06-11T07:18:53.901-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 31 leading to creating block 0x72ff652f38cfbcecf90ce9b3605268ddeefd32dab8e4a42a21acc121c[...].
+2024-06-11T07:18:57.372-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 36 at 2024-06-11T07:18:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:18:57.382-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 36 leading to creating block 0xec6b58ea7dd57d1e40be793a67d7a05b1dd73a46b2b6f49a8881a8250[...]
+2024-06-11T07:18:57.382-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 36 in 15.680ms
+2024-06-11T07:18:57.382-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 36
+2024-06-11T07:19:02.381-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 37 at 2024-06-11T07:19:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:02.390-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 37 leading to creating block 0xbbc6ee616966e699798a05a2b908f4f80d50d265646aae48ef3785742[...]
+2024-06-11T07:19:02.390-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 37 in 15.200ms
+2024-06-11T07:19:02.391-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 37
+2024-06-11T07:19:03.832-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 32 leading to creating block 0x862b420e507491b782f42dc1cb746485d04ff6bb958e9d306cc47f23d[...].
+2024-06-11T07:19:03.832-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 33 leading to creating block 0x7540cd7c9d1be31502da0b95c8af0fd987d4ef6ddfbe25d17282cbe1c[...].
+2024-06-11T07:19:07.393-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 38 at 2024-06-11T07:19:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:07.402-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 38 leading to creating block 0xe679cd7ac57619f408efba0c350e58ea9517db1d63b2adf20bd9a6c61[...]
+2024-06-11T07:19:07.402-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 38 in 16.201ms
+2024-06-11T07:19:07.403-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 38
+2024-06-11T07:19:09.170-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 34 leading to creating block 0xffb61905565cf85af880d4436da9114714adaba4fd60b9ac71f95df78[...].
+2024-06-11T07:19:09.170-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 35 leading to creating block 0x6a1b11aeee152d2739c735a72e61f8bfea4a34756c1fd285a47391bca[...].
+2024-06-11T07:19:12.403-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 39 at 2024-06-11T07:19:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:12.412-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 39 leading to creating block 0x686a28456eeec84827589b3d01dde135eb7abbf936b8842e16aa7420f[...]
+2024-06-11T07:19:12.412-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 39 in 16.142ms
+2024-06-11T07:19:12.413-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 39
+2024-06-11T07:19:17.412-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 40 at 2024-06-11T07:19:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:17.421-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 40 leading to creating block 0x59d1c49e3cb96c933c6274faa5d897cc1771453c65e08656c0791d535[...]
+2024-06-11T07:19:17.421-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 40 in 15.322ms
+2024-06-11T07:19:17.421-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 40
+2024-06-11T07:19:18.815-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 36 leading to creating block 0xec6b58ea7dd57d1e40be793a67d7a05b1dd73a46b2b6f49a8881a8250[...].
+2024-06-11T07:19:22.422-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 41 at 2024-06-11T07:19:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:22.431-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 41 leading to creating block 0x2756e7fd844ad169af3d9ededdea95a2e95f584133d56d9880359787c[...]
+2024-06-11T07:19:22.431-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 41 in 15.795ms
+2024-06-11T07:19:22.432-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 41
+2024-06-11T07:19:27.432-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 42 at 2024-06-11T07:19:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:27.440-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 42 leading to creating block 0x4bbc87da96b37a65ad1989bba1b56d562b7f9965d3e7fdde3b0c1bd89[...]
+2024-06-11T07:19:27.440-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 42 in 15.188ms
+2024-06-11T07:19:27.441-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 42
+2024-06-11T07:19:32.445-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 43 at 2024-06-11T07:19:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:32.448-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 43 leading to creating block 0xdb15b5f12427d0e3d41d7808e2f7feae4910d232c80dc7658904ec27b[...]
+2024-06-11T07:19:32.448-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 43 in 10.425ms
+2024-06-11T07:19:32.449-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 43
+2024-06-11T07:19:37.455-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 44 at 2024-06-11T07:19:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:37.464-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 44 leading to creating block 0x266a488d35bc5eda2265bd98aab4199f39ae8ee863c7f6398fde5833a[...]
+2024-06-11T07:19:37.464-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 44 in 15.770ms
+2024-06-11T07:19:37.465-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 44
+2024-06-11T07:19:40.078-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 37 leading to creating block 0xbbc6ee616966e699798a05a2b908f4f80d50d265646aae48ef3785742[...].
+2024-06-11T07:19:42.465-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 45 at 2024-06-11T07:19:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:42.474-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 45 leading to creating block 0xa98199ff1a454d15c073a6801e44f70df925c1f75de680f2cede05972[...]
+2024-06-11T07:19:42.474-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 45 in 16.329ms
+2024-06-11T07:19:42.475-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 45
+2024-06-11T07:19:44.798-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 38 leading to creating block 0xe679cd7ac57619f408efba0c350e58ea9517db1d63b2adf20bd9a6c61[...].
+2024-06-11T07:19:44.799-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 39 leading to creating block 0x686a28456eeec84827589b3d01dde135eb7abbf936b8842e16aa7420f[...].
+2024-06-11T07:19:44.799-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 40 leading to creating block 0x59d1c49e3cb96c933c6274faa5d897cc1771453c65e08656c0791d535[...].
+2024-06-11T07:19:47.475-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 46 at 2024-06-11T07:19:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:47.484-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 46 leading to creating block 0x757b54c81ce92b8462bb9f9f5ed1f6ba9af2e88250b51134a966eb9dc[...]
+2024-06-11T07:19:47.484-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 46 in 16.34ms
+2024-06-11T07:19:47.485-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 46
+2024-06-11T07:19:52.485-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 47 at 2024-06-11T07:19:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:52.494-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 47 leading to creating block 0x75d59ebfc18d0c3e5affd0fc243165577c75b350f74f9572582f8012c[...]
+2024-06-11T07:19:52.494-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 47 in 16.6ms
+2024-06-11T07:19:52.495-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 47
+2024-06-11T07:19:54.729-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 41 leading to creating block 0x2756e7fd844ad169af3d9ededdea95a2e95f584133d56d9880359787c[...].
+2024-06-11T07:19:54.730-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 42 leading to creating block 0x4bbc87da96b37a65ad1989bba1b56d562b7f9965d3e7fdde3b0c1bd89[...].
+2024-06-11T07:19:54.730-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 43 leading to creating block 0xdb15b5f12427d0e3d41d7808e2f7feae4910d232c80dc7658904ec27b[...].
+2024-06-11T07:19:57.495-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 48 at 2024-06-11T07:19:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:19:57.504-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 48 leading to creating block 0x5cd8f52da3d37c154aedc1d21cc252b9163d85bdaf14485f9bd182781[...]
+2024-06-11T07:19:57.505-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 48 in 16.672ms
+2024-06-11T07:19:57.505-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 48
+2024-06-11T07:19:59.755-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 44 leading to creating block 0x266a488d35bc5eda2265bd98aab4199f39ae8ee863c7f6398fde5833a[...].
+2024-06-11T07:19:59.756-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 45 leading to creating block 0xa98199ff1a454d15c073a6801e44f70df925c1f75de680f2cede05972[...].
+2024-06-11T07:20:02.505-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 49 at 2024-06-11T07:20:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:02.514-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 49 leading to creating block 0x72aea065ff623d75fab3f5ab6a5593eb6612f0938835a8485c2c50ef8[...]
+2024-06-11T07:20:02.514-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 49 in 16.167ms
+2024-06-11T07:20:02.515-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 49
+2024-06-11T07:20:07.013-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 50 at 2024-06-11T07:20:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:07.023-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 50 leading to creating block 0x9219c1d8d8621471a3317552fcec017ecc3e5cbba07a741a6ddf7a5cf[...]
+2024-06-11T07:20:07.023-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 50 in 16.393ms
+2024-06-11T07:20:07.024-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 50
+2024-06-11T07:20:12.024-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 51 at 2024-06-11T07:20:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:12.034-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 51 leading to creating block 0x14324f9cd2d64739e2e814d5b774973069fa1065ac54fa2bace4306a1[...]
+2024-06-11T07:20:12.034-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 51 in 18.530ms
+2024-06-11T07:20:12.035-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 51
+2024-06-11T07:20:15.020-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 46 leading to creating block 0x757b54c81ce92b8462bb9f9f5ed1f6ba9af2e88250b51134a966eb9dc[...].
+2024-06-11T07:20:17.031-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 52 at 2024-06-11T07:20:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:17.040-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 52 leading to creating block 0x2050553b54125f4bb756392be397d893ddd84628242fa56dc71a3e1a0[...]
+2024-06-11T07:20:17.040-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 52 in 16.572ms
+2024-06-11T07:20:17.041-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 52
+2024-06-11T07:20:21.741-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 47 leading to creating block 0x75d59ebfc18d0c3e5affd0fc243165577c75b350f74f9572582f8012c[...].
+2024-06-11T07:20:21.741-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 48 leading to creating block 0x5cd8f52da3d37c154aedc1d21cc252b9163d85bdaf14485f9bd182781[...].
+2024-06-11T07:20:22.040-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 53 at 2024-06-11T07:20:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:22.049-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 53 leading to creating block 0x64558835e60363337e0ab86a6370eeeb5b971de3cbe52be55b469421c[...]
+2024-06-11T07:20:22.049-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 53 in 17.11ms
+2024-06-11T07:20:22.050-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 53
+2024-06-11T07:20:27.049-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 54 at 2024-06-11T07:20:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:27.057-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 54 leading to creating block 0xe610de5dfebf864ad13a62aa3da6749637e2c59c53613fc9aa4aa0c09[...]
+2024-06-11T07:20:27.057-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 54 in 15.217ms
+2024-06-11T07:20:27.058-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 54
+2024-06-11T07:20:32.001-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 49 leading to creating block 0x72aea065ff623d75fab3f5ab6a5593eb6612f0938835a8485c2c50ef8[...].
+2024-06-11T07:20:32.059-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 55 at 2024-06-11T07:20:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:32.062-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 55 leading to creating block 0x35c78d64cec7771142a67952aca6e6b790eb04be68d68377255f6a89a[...]
+2024-06-11T07:20:32.062-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 55 in 10.256ms
+2024-06-11T07:20:32.063-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 55
+2024-06-11T07:20:37.070-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 56 at 2024-06-11T07:20:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:37.079-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 56 leading to creating block 0xe037fc97d0b012a5ba634b9915f7e019d9c22dd5304c529394909ae87[...]
+2024-06-11T07:20:37.079-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 56 in 17.261ms
+2024-06-11T07:20:37.080-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 56
+2024-06-11T07:20:42.079-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 57 at 2024-06-11T07:20:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:42.087-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 57 leading to creating block 0xbffcf804dbfbd26330480fc34c8f554a90492ed94634f5aced79c0904[...]
+2024-06-11T07:20:42.087-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 57 in 17.283ms
+2024-06-11T07:20:42.088-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 57
+2024-06-11T07:20:47.088-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 58 at 2024-06-11T07:20:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:47.096-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 58 leading to creating block 0xe1dc9ea33d2aad342d9c785a16193cf8f6870d6bfb353e88b5f442013[...]
+2024-06-11T07:20:47.096-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 58 in 15.947ms
+2024-06-11T07:20:47.097-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 58
+2024-06-11T07:20:47.798-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 50 leading to creating block 0x9219c1d8d8621471a3317552fcec017ecc3e5cbba07a741a6ddf7a5cf[...].
+2024-06-11T07:20:47.798-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 51 leading to creating block 0x14324f9cd2d64739e2e814d5b774973069fa1065ac54fa2bace4306a1[...].
+2024-06-11T07:20:52.097-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 59 at 2024-06-11T07:20:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:52.106-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 59 leading to creating block 0x965dee625a56e0e891a6d78ffe7c7d5bdd4bd8e819056d427cfa186c4[...]
+2024-06-11T07:20:52.106-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 59 in 15.932ms
+2024-06-11T07:20:52.107-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 59
+2024-06-11T07:20:52.784-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 52 leading to creating block 0x2050553b54125f4bb756392be397d893ddd84628242fa56dc71a3e1a0[...].
+2024-06-11T07:20:57.108-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 60 at 2024-06-11T07:20:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:20:57.118-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 60 leading to creating block 0x3d23dbe65c104dbbe503214dcf7965b416475c55784a8ff6bc223f4b7[...]
+2024-06-11T07:20:57.118-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 60 in 16.500ms
+2024-06-11T07:20:57.119-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 60
+2024-06-11T07:20:57.724-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 53 leading to creating block 0x64558835e60363337e0ab86a6370eeeb5b971de3cbe52be55b469421c[...].
+2024-06-11T07:20:57.724-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 54 leading to creating block 0xe610de5dfebf864ad13a62aa3da6749637e2c59c53613fc9aa4aa0c09[...].
+2024-06-11T07:21:02.120-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 61 at 2024-06-11T07:21:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:02.129-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 61 leading to creating block 0x706489a7945496d6cc36f523f2042c84d4c130ef469f862087ad746ea[...]
+2024-06-11T07:21:02.129-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 61 in 16.87ms
+2024-06-11T07:21:02.130-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 61
+2024-06-11T07:21:07.131-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 62 at 2024-06-11T07:21:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:07.140-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 62 leading to creating block 0x9e2de30fb9ffdcd5239e816f2ac7c618baa7484dd7cf0b945f4be98f7[...]
+2024-06-11T07:21:07.140-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 62 in 17.267ms
+2024-06-11T07:21:07.141-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 62
+2024-06-11T07:21:07.845-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 55 leading to creating block 0x35c78d64cec7771142a67952aca6e6b790eb04be68d68377255f6a89a[...].
+2024-06-11T07:21:07.845-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 56 leading to creating block 0xe037fc97d0b012a5ba634b9915f7e019d9c22dd5304c529394909ae87[...].
+2024-06-11T07:21:07.845-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 57 leading to creating block 0xbffcf804dbfbd26330480fc34c8f554a90492ed94634f5aced79c0904[...].
+2024-06-11T07:21:07.845-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 58 leading to creating block 0xe1dc9ea33d2aad342d9c785a16193cf8f6870d6bfb353e88b5f442013[...].
+2024-06-11T07:21:12.142-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 63 at 2024-06-11T07:21:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:12.151-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 63 leading to creating block 0xef230ffaab3255f9f58c1da25739eb331b7d45563155a5f84d9318772[...]
+2024-06-11T07:21:12.151-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 63 in 17.386ms
+2024-06-11T07:21:12.152-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 63
+2024-06-11T07:21:12.713-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 59 leading to creating block 0x965dee625a56e0e891a6d78ffe7c7d5bdd4bd8e819056d427cfa186c4[...].
+2024-06-11T07:21:12.713-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 60 leading to creating block 0x3d23dbe65c104dbbe503214dcf7965b416475c55784a8ff6bc223f4b7[...].
+2024-06-11T07:21:17.149-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 64 at 2024-06-11T07:21:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:17.159-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 64 leading to creating block 0xaa46d396dd006e0ec472eee115fe484962d2d8749eba66888f0baac49[...]
+2024-06-11T07:21:17.159-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 64 in 15.786ms
+2024-06-11T07:21:17.159-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 64
+2024-06-11T07:21:22.160-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 65 at 2024-06-11T07:21:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:22.169-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 65 leading to creating block 0xa14fe05e9b215e4bae808f05755713b4a64e54105d72768458fe5a13f[...]
+2024-06-11T07:21:22.169-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 65 in 16.861ms
+2024-06-11T07:21:22.170-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 65
+2024-06-11T07:21:22.819-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 61 leading to creating block 0x706489a7945496d6cc36f523f2042c84d4c130ef469f862087ad746ea[...].
+2024-06-11T07:21:27.167-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 66 at 2024-06-11T07:21:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:27.177-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 66 leading to creating block 0x2b6439d50d35768aaef8e3d57ef294f51877c5ae0981da728449125a1[...]
+2024-06-11T07:21:27.177-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 66 in 16.720ms
+2024-06-11T07:21:27.177-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 66
+2024-06-11T07:21:32.175-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 67 at 2024-06-11T07:21:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:32.185-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 67 leading to creating block 0x1cfa924cf46cf3c1c1af16b917d4b9063ac8f4a671c8991b08d405aca[...]
+2024-06-11T07:21:32.185-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 67 in 15.727ms
+2024-06-11T07:21:32.186-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 67
+2024-06-11T07:21:33.028-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 62 leading to creating block 0x9e2de30fb9ffdcd5239e816f2ac7c618baa7484dd7cf0b945f4be98f7[...].
+2024-06-11T07:21:33.028-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 63 leading to creating block 0xef230ffaab3255f9f58c1da25739eb331b7d45563155a5f84d9318772[...].
+2024-06-11T07:21:37.187-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 68 at 2024-06-11T07:21:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:37.196-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 68 leading to creating block 0xcdfe5f2f4fc4d38fc9b05f1781c6056351fa75a2cb66ff2309ee0a4db[...]
+2024-06-11T07:21:37.196-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 68 in 16.671ms
+2024-06-11T07:21:37.196-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 68
+2024-06-11T07:21:37.762-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 64 leading to creating block 0xaa46d396dd006e0ec472eee115fe484962d2d8749eba66888f0baac49[...].
+2024-06-11T07:21:37.762-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 65 leading to creating block 0xa14fe05e9b215e4bae808f05755713b4a64e54105d72768458fe5a13f[...].
+2024-06-11T07:21:42.195-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 69 at 2024-06-11T07:21:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:42.205-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 69 leading to creating block 0x91c7bb5fa701821f276ce9131fa7232a2dc52646fd1dbfdebcd4483d0[...]
+2024-06-11T07:21:42.205-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 69 in 15.638ms
+2024-06-11T07:21:42.206-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 69
+2024-06-11T07:21:42.942-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 66 leading to creating block 0x2b6439d50d35768aaef8e3d57ef294f51877c5ae0981da728449125a1[...].
+2024-06-11T07:21:47.205-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 70 at 2024-06-11T07:21:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:47.214-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 70 leading to creating block 0xea25fb41ea948da3c912bd02c29bb36d2cb9610f7329f42cdc3849974[...]
+2024-06-11T07:21:47.214-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 70 in 15.788ms
+2024-06-11T07:21:47.215-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 70
+2024-06-11T07:21:47.890-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 67 leading to creating block 0x1cfa924cf46cf3c1c1af16b917d4b9063ac8f4a671c8991b08d405aca[...].
+2024-06-11T07:21:52.214-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 71 at 2024-06-11T07:21:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:52.224-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 71 leading to creating block 0x362c387d98ab3ccfbdd767e20e366bb8b79c0b56b3045b9b198930bbe[...]
+2024-06-11T07:21:52.224-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 71 in 17.553ms
+2024-06-11T07:21:52.225-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 71
+2024-06-11T07:21:57.222-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 72 at 2024-06-11T07:21:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:21:57.230-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 72 leading to creating block 0xd240186cf5fea12f260101723be6b96b67981c09899c36a55141d4abf[...]
+2024-06-11T07:21:57.230-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 72 in 15.527ms
+2024-06-11T07:21:57.231-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 72
+2024-06-11T07:22:02.229-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 73 at 2024-06-11T07:22:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:02.239-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 73 leading to creating block 0x60f1cb3098f0605f0dcdcd5bcf1d93248306bda71b34a111686394448[...]
+2024-06-11T07:22:02.239-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 73 in 16.999ms
+2024-06-11T07:22:02.240-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 73
+2024-06-11T07:22:07.237-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 74 at 2024-06-11T07:22:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:07.246-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 74 leading to creating block 0xdb1928439674c3908df1edea5861fe368c9296f39321bc1358b55aebf[...]
+2024-06-11T07:22:07.246-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 74 in 15.959ms
+2024-06-11T07:22:07.247-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 74
+2024-06-11T07:22:12.246-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 75 at 2024-06-11T07:22:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:12.254-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 75 leading to creating block 0xa998df94f3909630f27ddb416010ffc6213c7ce83112f950eb92fdde4[...]
+2024-06-11T07:22:12.254-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 75 in 14.471ms
+2024-06-11T07:22:12.254-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 75
+2024-06-11T07:22:13.806-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 68 leading to creating block 0xcdfe5f2f4fc4d38fc9b05f1781c6056351fa75a2cb66ff2309ee0a4db[...].
+2024-06-11T07:22:17.254-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 76 at 2024-06-11T07:22:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:17.263-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 76 leading to creating block 0x45778bf100fff6870d0e4bf578f81e6b2493d0970be270abb00359914[...]
+2024-06-11T07:22:17.263-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 76 in 17.18ms
+2024-06-11T07:22:17.264-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 76
+2024-06-11T07:22:18.906-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 69 leading to creating block 0x91c7bb5fa701821f276ce9131fa7232a2dc52646fd1dbfdebcd4483d0[...].
+2024-06-11T07:22:18.906-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 70 leading to creating block 0xea25fb41ea948da3c912bd02c29bb36d2cb9610f7329f42cdc3849974[...].
+2024-06-11T07:22:22.261-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 77 at 2024-06-11T07:22:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:22.270-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 77 leading to creating block 0x0f4d9edb5fb792d8342b84499259b4d064340b7a668fe8ef62256257e[...]
+2024-06-11T07:22:22.270-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 77 in 15.943ms
+2024-06-11T07:22:22.270-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 77
+2024-06-11T07:22:27.269-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 78 at 2024-06-11T07:22:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:27.278-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 78 leading to creating block 0xafeca6c6b0218a7011c24f9a5c6063184906b23c585fb4010e2b8c0e3[...]
+2024-06-11T07:22:27.278-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 78 in 14.678ms
+2024-06-11T07:22:27.278-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 78
+2024-06-11T07:22:29.455-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 71 leading to creating block 0x362c387d98ab3ccfbdd767e20e366bb8b79c0b56b3045b9b198930bbe[...].
+2024-06-11T07:22:29.455-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 72 leading to creating block 0xd240186cf5fea12f260101723be6b96b67981c09899c36a55141d4abf[...].
+2024-06-11T07:22:32.280-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 79 at 2024-06-11T07:22:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:32.289-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 79 leading to creating block 0x23cf48f5c65f9738d358f99a16428e238f7bcca0fa20cba21a98d4a42[...]
+2024-06-11T07:22:32.289-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 79 in 16.577ms
+2024-06-11T07:22:32.290-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 79
+2024-06-11T07:22:37.289-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 80 at 2024-06-11T07:22:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:37.298-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 80 leading to creating block 0x8ea15d8c14f36c7b51e4b94f239c8443877c856c8a344c6a22d8f48ed[...]
+2024-06-11T07:22:37.298-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 80 in 17.391ms
+2024-06-11T07:22:37.299-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 80
+2024-06-11T07:22:42.295-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 81 at 2024-06-11T07:22:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:42.304-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 81 leading to creating block 0x4aa6f8f1a3a92d6e7e266b5d772ea1137d41fc36de520197d00c27c08[...]
+2024-06-11T07:22:42.304-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 81 in 14.605ms
+2024-06-11T07:22:42.305-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 81
+2024-06-11T07:22:47.305-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 82 at 2024-06-11T07:22:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:47.315-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 82 leading to creating block 0x1ad209e5cbf6097ba8ef4bcc839e51d32d7e41380bc1ddf7464435ad5[...]
+2024-06-11T07:22:47.315-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 82 in 16.616ms
+2024-06-11T07:22:47.316-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 82
+2024-06-11T07:22:49.788-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 73 leading to creating block 0x60f1cb3098f0605f0dcdcd5bcf1d93248306bda71b34a111686394448[...].
+2024-06-11T07:22:49.788-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 74 leading to creating block 0xdb1928439674c3908df1edea5861fe368c9296f39321bc1358b55aebf[...].
+2024-06-11T07:22:49.788-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 75 leading to creating block 0xa998df94f3909630f27ddb416010ffc6213c7ce83112f950eb92fdde4[...].
+2024-06-11T07:22:52.313-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 83 at 2024-06-11T07:22:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:52.323-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 83 leading to creating block 0xbd379412fd6a22a9b112b3190167d987880b2c31cbf25e71d928b960c[...]
+2024-06-11T07:22:52.323-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 83 in 16.112ms
+2024-06-11T07:22:52.324-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 83
+2024-06-11T07:22:54.717-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 76 leading to creating block 0x45778bf100fff6870d0e4bf578f81e6b2493d0970be270abb00359914[...].
+2024-06-11T07:22:54.718-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 77 leading to creating block 0x0f4d9edb5fb792d8342b84499259b4d064340b7a668fe8ef62256257e[...].
+2024-06-11T07:22:54.718-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 78 leading to creating block 0xafeca6c6b0218a7011c24f9a5c6063184906b23c585fb4010e2b8c0e3[...].
+2024-06-11T07:22:57.323-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 84 at 2024-06-11T07:22:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:22:57.332-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 84 leading to creating block 0xf5dd3ddc5a926fe15a0106e7270c236281917fb73ab51c949e4b4b980[...]
+2024-06-11T07:22:57.332-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 84 in 16.71ms
+2024-06-11T07:22:57.333-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 84
+2024-06-11T07:23:02.331-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 85 at 2024-06-11T07:23:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:02.339-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 85 leading to creating block 0x5b2ae6dc20496bc9f3fbda38f4edb169d09a0ffd3bafec0f956d54016[...]
+2024-06-11T07:23:02.339-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 85 in 14.914ms
+2024-06-11T07:23:02.340-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 85
+2024-06-11T07:23:05.876-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 79 leading to creating block 0x23cf48f5c65f9738d358f99a16428e238f7bcca0fa20cba21a98d4a42[...].
+2024-06-11T07:23:05.876-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 80 leading to creating block 0x8ea15d8c14f36c7b51e4b94f239c8443877c856c8a344c6a22d8f48ed[...].
+2024-06-11T07:23:05.876-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 81 leading to creating block 0x4aa6f8f1a3a92d6e7e266b5d772ea1137d41fc36de520197d00c27c08[...].
+2024-06-11T07:23:07.339-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 86 at 2024-06-11T07:23:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:07.348-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 86 leading to creating block 0xcc3cc7f04bf35d1d1bbf214e99230e0ba728d59dbc971b8140abe878a[...]
+2024-06-11T07:23:07.348-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 86 in 15.89ms
+2024-06-11T07:23:07.349-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 86
+2024-06-11T07:23:12.348-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 87 at 2024-06-11T07:23:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:12.356-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 87 leading to creating block 0xb8bd51586dea3927cf95f08962ca42771a77890a4da7b972f6d64c087[...]
+2024-06-11T07:23:12.356-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 87 in 15.195ms
+2024-06-11T07:23:12.357-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 87
+2024-06-11T07:23:17.357-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 88 at 2024-06-11T07:23:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:17.361-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 88 leading to creating block 0xb5377bc249a75585c61dff3f7aba190a50ae2b4103139d10f593079bd[...]
+2024-06-11T07:23:17.361-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 88 in 11.784ms
+2024-06-11T07:23:17.362-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 88
+2024-06-11T07:23:20.736-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 82 leading to creating block 0x1ad209e5cbf6097ba8ef4bcc839e51d32d7e41380bc1ddf7464435ad5[...].
+2024-06-11T07:23:22.367-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 89 at 2024-06-11T07:23:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:22.371-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 89 leading to creating block 0x337bdc83b406e70055778d5e6b61acbfed05067e7e57507d12c3d3934[...]
+2024-06-11T07:23:22.371-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 89 in 11.851ms
+2024-06-11T07:23:22.371-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 89
+2024-06-11T07:23:25.779-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 83 leading to creating block 0xbd379412fd6a22a9b112b3190167d987880b2c31cbf25e71d928b960c[...].
+2024-06-11T07:23:27.376-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 90 at 2024-06-11T07:23:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:27.385-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 90 leading to creating block 0x92a2cbd4b3b6a950487807cec212fe204e3394fb2a4f607c0cfdae98f[...]
+2024-06-11T07:23:27.385-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 90 in 16.678ms
+2024-06-11T07:23:27.386-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 90
+2024-06-11T07:23:30.808-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 84 leading to creating block 0xf5dd3ddc5a926fe15a0106e7270c236281917fb73ab51c949e4b4b980[...].
+2024-06-11T07:23:30.808-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 85 leading to creating block 0x5b2ae6dc20496bc9f3fbda38f4edb169d09a0ffd3bafec0f956d54016[...].
+2024-06-11T07:23:32.384-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 91 at 2024-06-11T07:23:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:32.394-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 91 leading to creating block 0x2fe4a6c68ae9562ecdc2acd5dec9a44a8fe493803a504b92158f2ee43[...]
+2024-06-11T07:23:32.394-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 91 in 16.817ms
+2024-06-11T07:23:32.395-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 91
+2024-06-11T07:23:35.708-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 86 leading to creating block 0xcc3cc7f04bf35d1d1bbf214e99230e0ba728d59dbc971b8140abe878a[...].
+2024-06-11T07:23:35.708-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 87 leading to creating block 0xb8bd51586dea3927cf95f08962ca42771a77890a4da7b972f6d64c087[...].
+2024-06-11T07:23:35.708-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 88 leading to creating block 0xb5377bc249a75585c61dff3f7aba190a50ae2b4103139d10f593079bd[...].
+2024-06-11T07:23:37.392-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 92 at 2024-06-11T07:23:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:37.401-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 92 leading to creating block 0x70a20ae54f30144c7ac1b3aeca11ed9b6136b528c4b01622e06bedde6[...]
+2024-06-11T07:23:37.401-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 92 in 17.277ms
+2024-06-11T07:23:37.402-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 92
+2024-06-11T07:23:42.399-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 93 at 2024-06-11T07:23:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:42.408-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 93 leading to creating block 0xecb2c647e4d705a747609399d5fc782f26bc93f45519bf3b4bd8c1b90[...]
+2024-06-11T07:23:42.409-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 93 in 17.140ms
+2024-06-11T07:23:42.409-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 93
+2024-06-11T07:23:45.727-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 89 leading to creating block 0x337bdc83b406e70055778d5e6b61acbfed05067e7e57507d12c3d3934[...].
+2024-06-11T07:23:47.408-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 94 at 2024-06-11T07:23:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:47.417-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 94 leading to creating block 0xe88e3524677566953d079ae00fb9c26da7433f76e55bef3fabfe16984[...]
+2024-06-11T07:23:47.417-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 94 in 16.708ms
+2024-06-11T07:23:47.418-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 94
+2024-06-11T07:23:52.415-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 95 at 2024-06-11T07:23:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:52.425-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 95 leading to creating block 0x45e932c3e119c7d77272234fa0679ade431ad984de70f096751f30d9e[...]
+2024-06-11T07:23:52.425-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 95 in 16.757ms
+2024-06-11T07:23:52.426-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 95
+2024-06-11T07:23:57.424-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 96 at 2024-06-11T07:23:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:23:57.432-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 96 leading to creating block 0x0d347aa0a93aa6289ca8596e68a0b018308b7b7750b654df69c95058e[...]
+2024-06-11T07:23:57.432-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 96 in 16.367ms
+2024-06-11T07:23:57.433-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 96
+2024-06-11T07:24:02.039-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 90 leading to creating block 0x92a2cbd4b3b6a950487807cec212fe204e3394fb2a4f607c0cfdae98f[...].
+2024-06-11T07:24:02.432-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 97 at 2024-06-11T07:24:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:02.441-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 97 leading to creating block 0x3f23448e4a816cf25e146a43d6dbd63226a2b1285f493637169f19553[...]
+2024-06-11T07:24:02.441-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 97 in 16.240ms
+2024-06-11T07:24:02.442-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 97
+2024-06-11T07:24:06.942-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 91 leading to creating block 0x2fe4a6c68ae9562ecdc2acd5dec9a44a8fe493803a504b92158f2ee43[...].
+2024-06-11T07:24:07.440-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 98 at 2024-06-11T07:24:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:07.449-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 98 leading to creating block 0x46edd4bc7be6d6fa3e64fbca983920ceee4cef7bb178a92ed08df5b26[...]
+2024-06-11T07:24:07.449-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 98 in 16.189ms
+2024-06-11T07:24:07.450-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 98
+2024-06-11T07:24:11.872-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 92 leading to creating block 0x70a20ae54f30144c7ac1b3aeca11ed9b6136b528c4b01622e06bedde6[...].
+2024-06-11T07:24:11.872-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 93 leading to creating block 0xecb2c647e4d705a747609399d5fc782f26bc93f45519bf3b4bd8c1b90[...].
+2024-06-11T07:24:12.449-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 99 at 2024-06-11T07:24:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:12.459-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 99 leading to creating block 0x6a114daef16499f28f8c488efc05edb54a3101237a35ad99e9973b98b[...]
+2024-06-11T07:24:12.459-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 99 in 17.349ms
+2024-06-11T07:24:12.460-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 99
+2024-06-11T07:24:17.460-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 100 at 2024-06-11T07:24:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:17.469-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 100 leading to creating block 0xfce6cd49634bcc2c262aa9c01fd7dceeebae68e8d83ec21f631458eda[...]
+2024-06-11T07:24:17.469-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 100 in 16.986ms
+2024-06-11T07:24:17.470-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 100
+2024-06-11T07:24:21.725-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 94 leading to creating block 0xe88e3524677566953d079ae00fb9c26da7433f76e55bef3fabfe16984[...].
+2024-06-11T07:24:21.725-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 95 leading to creating block 0x45e932c3e119c7d77272234fa0679ade431ad984de70f096751f30d9e[...].
+2024-06-11T07:24:21.725-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 96 leading to creating block 0x0d347aa0a93aa6289ca8596e68a0b018308b7b7750b654df69c95058e[...].
+2024-06-11T07:24:22.467-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 101 at 2024-06-11T07:24:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:22.472-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 101 leading to creating block 0xec25abc44ab160aeb0ceedb83e65741ed9353991e85d3f34af10d7a4b[...]
+2024-06-11T07:24:22.472-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 101 in 11.608ms
+2024-06-11T07:24:22.472-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 101
+2024-06-11T07:24:26.830-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 97 leading to creating block 0x3f23448e4a816cf25e146a43d6dbd63226a2b1285f493637169f19553[...].
+2024-06-11T07:24:26.830-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 98 leading to creating block 0x46edd4bc7be6d6fa3e64fbca983920ceee4cef7bb178a92ed08df5b26[...].
+2024-06-11T07:24:27.478-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 102 at 2024-06-11T07:24:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:27.487-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 102 leading to creating block 0xd886dd7f82d2ba23e2e02fe877d9edcaf767277160a4ba6cb53146ea5[...]
+2024-06-11T07:24:27.487-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 102 in 15.950ms
+2024-06-11T07:24:27.488-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 102
+2024-06-11T07:24:31.723-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 99 leading to creating block 0x6a114daef16499f28f8c488efc05edb54a3101237a35ad99e9973b98b[...].
+2024-06-11T07:24:32.487-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 103 at 2024-06-11T07:24:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:32.497-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 103 leading to creating block 0xe555600ee9922ef090f3f7bb8e9e10364d2546ec771735ca9ec17e7dc[...]
+2024-06-11T07:24:32.497-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 103 in 16.930ms
+2024-06-11T07:24:32.497-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 103
+2024-06-11T07:24:36.546-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 100 leading to creating block 0xfce6cd49634bcc2c262aa9c01fd7dceeebae68e8d83ec21f631458eda[...].
+2024-06-11T07:24:37.498-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 104 at 2024-06-11T07:24:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:37.507-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 104 leading to creating block 0x99ad4c63b4e06290b78bc52929ec0964a669b3c679b15a235da170565[...]
+2024-06-11T07:24:37.507-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 104 in 16.539ms
+2024-06-11T07:24:37.508-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 104
+2024-06-11T07:24:42.506-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 105 at 2024-06-11T07:24:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:42.514-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 105 leading to creating block 0x62f9413d5b4f7009c6c894a142ab209e43c9be5c996ca7fa3fb6b5af4[...]
+2024-06-11T07:24:42.514-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 105 in 15.880ms
+2024-06-11T07:24:42.515-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 105
+2024-06-11T07:24:47.015-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 106 at 2024-06-11T07:24:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:47.024-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 106 leading to creating block 0x04fbf1c861c982441e5399b470724b34d4c25ce96d6b9cbfdf9e4d53e[...]
+2024-06-11T07:24:47.024-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 106 in 17.587ms
+2024-06-11T07:24:47.025-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 106
+2024-06-11T07:24:52.022-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 107 at 2024-06-11T07:24:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:52.030-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 107 leading to creating block 0x8ad3f73aba76ceaae3cdacd3e558e728b2b56895ba1fa481ff29d35c7[...]
+2024-06-11T07:24:52.030-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 107 in 14.902ms
+2024-06-11T07:24:52.031-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 107
+2024-06-11T07:24:54.470-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 101 leading to creating block 0xec25abc44ab160aeb0ceedb83e65741ed9353991e85d3f34af10d7a4b[...].
+2024-06-11T07:24:57.033-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 108 at 2024-06-11T07:24:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:24:57.043-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 108 leading to creating block 0x9947c515732890ef137a5e0c6fdf35e401fa3b2c1cbc4056baad0403a[...]
+2024-06-11T07:24:57.043-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 108 in 18.371ms
+2024-06-11T07:24:57.044-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 108
+2024-06-11T07:25:02.042-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 109 at 2024-06-11T07:25:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:02.051-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 109 leading to creating block 0x23d131892f51d6ac908d7269d86ccdaaa35261d34a1bb0cdc436e577a[...]
+2024-06-11T07:25:02.051-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 109 in 17.48ms
+2024-06-11T07:25:02.051-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 109
+2024-06-11T07:25:07.050-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 110 at 2024-06-11T07:25:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:07.058-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 110 leading to creating block 0x5e4a650ed6ed0404029872d4f98f0c12c67a54a513ee4826c69c349ac[...]
+2024-06-11T07:25:07.058-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 110 in 16.117ms
+2024-06-11T07:25:07.059-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 110
+2024-06-11T07:25:12.058-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 111 at 2024-06-11T07:25:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:12.066-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 111 leading to creating block 0xf1aca54e23c36a0432a2fa0c8546dfa25ea988db0fc0b3b6d4fd7adf1[...]
+2024-06-11T07:25:12.066-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 111 in 15.117ms
+2024-06-11T07:25:12.067-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 111
+2024-06-11T07:25:13.713-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 102 leading to creating block 0xd886dd7f82d2ba23e2e02fe877d9edcaf767277160a4ba6cb53146ea5[...].
+2024-06-11T07:25:17.067-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 112 at 2024-06-11T07:25:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:17.077-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 112 leading to creating block 0x65dfc66d9488f9d1510bdc4379ccefd69dde9ffc4a7b630c206790381[...]
+2024-06-11T07:25:17.077-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 112 in 16.740ms
+2024-06-11T07:25:17.078-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 112
+2024-06-11T07:25:18.831-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 103 leading to creating block 0xe555600ee9922ef090f3f7bb8e9e10364d2546ec771735ca9ec17e7dc[...].
+2024-06-11T07:25:22.077-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 113 at 2024-06-11T07:25:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:22.086-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 113 leading to creating block 0x958a645737a59342036c38a6f0c2e13017c70c8a778124c09749bd9a2[...]
+2024-06-11T07:25:22.086-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 113 in 15.693ms
+2024-06-11T07:25:22.087-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 113
+2024-06-11T07:25:24.053-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 104 leading to creating block 0x99ad4c63b4e06290b78bc52929ec0964a669b3c679b15a235da170565[...].
+2024-06-11T07:25:24.053-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 105 leading to creating block 0x62f9413d5b4f7009c6c894a142ab209e43c9be5c996ca7fa3fb6b5af4[...].
+2024-06-11T07:25:24.053-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 106 leading to creating block 0x04fbf1c861c982441e5399b470724b34d4c25ce96d6b9cbfdf9e4d53e[...].
+2024-06-11T07:25:24.053-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 107 leading to creating block 0x8ad3f73aba76ceaae3cdacd3e558e728b2b56895ba1fa481ff29d35c7[...].
+2024-06-11T07:25:27.085-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 114 at 2024-06-11T07:25:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:27.094-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 114 leading to creating block 0xf62e970077c9fbea56a11607f0f4e2def9a38017a2ffa21ca8672fa69[...]
+2024-06-11T07:25:27.094-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 114 in 15.550ms
+2024-06-11T07:25:27.095-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 114
+2024-06-11T07:25:32.099-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 115 at 2024-06-11T07:25:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:32.102-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 115 leading to creating block 0xee29506528e5b4efe89cb78452a49fcc8fff3b30dac3dc856d953389b[...]
+2024-06-11T07:25:32.102-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 115 in 14.701ms
+2024-06-11T07:25:32.103-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 115
+2024-06-11T07:25:33.885-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 108 leading to creating block 0x9947c515732890ef137a5e0c6fdf35e401fa3b2c1cbc4056baad0403a[...].
+2024-06-11T07:25:33.885-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 109 leading to creating block 0x23d131892f51d6ac908d7269d86ccdaaa35261d34a1bb0cdc436e577a[...].
+2024-06-11T07:25:33.886-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 110 leading to creating block 0x5e4a650ed6ed0404029872d4f98f0c12c67a54a513ee4826c69c349ac[...].
+2024-06-11T07:25:33.886-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 111 leading to creating block 0xf1aca54e23c36a0432a2fa0c8546dfa25ea988db0fc0b3b6d4fd7adf1[...].
+2024-06-11T07:25:37.103-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 116 at 2024-06-11T07:25:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:37.113-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 116 leading to creating block 0x8e4f533671e96951543824a6af9b42f540296f61158a993e33818e31e[...]
+2024-06-11T07:25:37.113-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 116 in 17.218ms
+2024-06-11T07:25:37.114-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 116
+2024-06-11T07:25:42.112-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 117 at 2024-06-11T07:25:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:42.122-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 117 leading to creating block 0x5c47b51d35da55ba7e42d6ffaeeb9bdbed8c2a89edb94e654762ec090[...]
+2024-06-11T07:25:42.122-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 117 in 16.242ms
+2024-06-11T07:25:42.123-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 117
+2024-06-11T07:25:45.897-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 112 leading to creating block 0x65dfc66d9488f9d1510bdc4379ccefd69dde9ffc4a7b630c206790381[...].
+2024-06-11T07:25:47.121-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 118 at 2024-06-11T07:25:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:47.129-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 118 leading to creating block 0x8c758f4b6ba8de2a8d4f841a09f19a367f906d192d22225f29b2ff752[...]
+2024-06-11T07:25:47.129-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 118 in 15.139ms
+2024-06-11T07:25:47.130-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 118
+2024-06-11T07:25:52.131-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 119 at 2024-06-11T07:25:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:52.135-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 119 leading to creating block 0x120fa3b1bd0ce60a1bb164b07528bb451618a5be45ec9f8182b601039[...]
+2024-06-11T07:25:52.135-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 119 in 11.83ms
+2024-06-11T07:25:52.135-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 119
+2024-06-11T07:25:55.768-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 113 leading to creating block 0x958a645737a59342036c38a6f0c2e13017c70c8a778124c09749bd9a2[...].
+2024-06-11T07:25:55.768-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 114 leading to creating block 0xf62e970077c9fbea56a11607f0f4e2def9a38017a2ffa21ca8672fa69[...].
+2024-06-11T07:25:55.768-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 115 leading to creating block 0xee29506528e5b4efe89cb78452a49fcc8fff3b30dac3dc856d953389b[...].
+2024-06-11T07:25:57.140-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 120 at 2024-06-11T07:25:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:25:57.149-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 120 leading to creating block 0x164886446f5098670395cb739becf5011cb8b2eec827ed24e1d0e6b49[...]
+2024-06-11T07:25:57.149-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 120 in 15.827ms
+2024-06-11T07:25:57.150-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 120
+2024-06-11T07:26:02.149-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 121 at 2024-06-11T07:26:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:02.152-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 121 leading to creating block 0x0f0499c4d83914bdeacce3ecaf5e3511475be280b758a1c0a8e61a051[...]
+2024-06-11T07:26:02.152-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 121 in 10.349ms
+2024-06-11T07:26:02.153-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 121
+2024-06-11T07:26:07.157-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 122 at 2024-06-11T07:26:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:07.168-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 122 leading to creating block 0x64e7881866bb179113adfb7a1d5c0b3d962be14ebe78906c4fdbe8de4[...]
+2024-06-11T07:26:07.168-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 122 in 16.965ms
+2024-06-11T07:26:07.169-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 122
+2024-06-11T07:26:07.758-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 116 leading to creating block 0x8e4f533671e96951543824a6af9b42f540296f61158a993e33818e31e[...].
+2024-06-11T07:26:12.167-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 123 at 2024-06-11T07:26:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:12.177-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 123 leading to creating block 0xcc169aea07fb0aadabdc55c3fd84eb9d5ee154a355d1020db654530b3[...]
+2024-06-11T07:26:12.177-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 123 in 17.247ms
+2024-06-11T07:26:12.178-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 123
+2024-06-11T07:26:12.510-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 117 leading to creating block 0x5c47b51d35da55ba7e42d6ffaeeb9bdbed8c2a89edb94e654762ec090[...].
+2024-06-11T07:26:12.510-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 118 leading to creating block 0x8c758f4b6ba8de2a8d4f841a09f19a367f906d192d22225f29b2ff752[...].
+2024-06-11T07:26:12.510-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 119 leading to creating block 0x120fa3b1bd0ce60a1bb164b07528bb451618a5be45ec9f8182b601039[...].
+2024-06-11T07:26:17.175-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 124 at 2024-06-11T07:26:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:17.190-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 124 leading to creating block 0xa284d67470f1f2d92b948a4abcccec0b7a532740959b696bbaf0a06a5[...]
+2024-06-11T07:26:17.190-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 124 in 21.634ms
+2024-06-11T07:26:17.191-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 124
+2024-06-11T07:26:18.080-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 120 leading to creating block 0x164886446f5098670395cb739becf5011cb8b2eec827ed24e1d0e6b49[...].
+2024-06-11T07:26:18.080-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 121 leading to creating block 0x0f0499c4d83914bdeacce3ecaf5e3511475be280b758a1c0a8e61a051[...].
+2024-06-11T07:26:22.184-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 125 at 2024-06-11T07:26:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:22.193-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 125 leading to creating block 0x2cbf8632e36756ec0af7ee4a6748af26dbe48b899f0d2db7c9d364df8[...]
+2024-06-11T07:26:22.193-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 125 in 15.703ms
+2024-06-11T07:26:22.194-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 125
+2024-06-11T07:26:23.035-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 122 leading to creating block 0x64e7881866bb179113adfb7a1d5c0b3d962be14ebe78906c4fdbe8de4[...].
+2024-06-11T07:26:27.193-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 126 at 2024-06-11T07:26:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:27.202-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 126 leading to creating block 0xf4272788ddac8b78afa30f363827ef6174ae51d53a6fd9daa5a4fb8d5[...]
+2024-06-11T07:26:27.202-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 126 in 15.888ms
+2024-06-11T07:26:27.203-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 126
+2024-06-11T07:26:27.749-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 123 leading to creating block 0xcc169aea07fb0aadabdc55c3fd84eb9d5ee154a355d1020db654530b3[...].
+2024-06-11T07:26:32.202-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 127 at 2024-06-11T07:26:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:32.212-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 127 leading to creating block 0x89efbbb2c7dd277ae84345c0ecdaad8fe6a7e31ece22b1610591c672e[...]
+2024-06-11T07:26:32.212-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 127 in 16.67ms
+2024-06-11T07:26:32.213-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 127
+2024-06-11T07:26:37.212-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 128 at 2024-06-11T07:26:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:37.221-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 128 leading to creating block 0x2171b4defc202edb82894c350bf1d2ca20b86fa89a4e68ccd834d905e[...]
+2024-06-11T07:26:37.221-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 128 in 15.212ms
+2024-06-11T07:26:37.222-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 128
+2024-06-11T07:26:37.789-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 124 leading to creating block 0xa284d67470f1f2d92b948a4abcccec0b7a532740959b696bbaf0a06a5[...].
+2024-06-11T07:26:42.222-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 129 at 2024-06-11T07:26:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:42.231-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 129 leading to creating block 0x29b8f988b1dc2c16ad7e8691fe0cc93cbdfd9af406c55a12a6dece4fa[...]
+2024-06-11T07:26:42.232-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 129 in 15.606ms
+2024-06-11T07:26:42.232-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 129
+2024-06-11T07:26:42.744-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 125 leading to creating block 0x2cbf8632e36756ec0af7ee4a6748af26dbe48b899f0d2db7c9d364df8[...].
+2024-06-11T07:26:42.744-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 126 leading to creating block 0xf4272788ddac8b78afa30f363827ef6174ae51d53a6fd9daa5a4fb8d5[...].
+2024-06-11T07:26:47.231-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 130 at 2024-06-11T07:26:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:47.240-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 130 leading to creating block 0x5adbb7fedc9a515ea5a374e1f37f7de1893a52a525b7ab3d221e91b9e[...]
+2024-06-11T07:26:47.241-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 130 in 15.482ms
+2024-06-11T07:26:47.241-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 130
+2024-06-11T07:26:47.701-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 127 leading to creating block 0x89efbbb2c7dd277ae84345c0ecdaad8fe6a7e31ece22b1610591c672e[...].
+2024-06-11T07:26:52.243-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 131 at 2024-06-11T07:26:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:52.255-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 131 leading to creating block 0x8bb47b8dd2cba5ef1da4dba37f64a1dc333037cdd4cac9c15c33a2f96[...]
+2024-06-11T07:26:52.255-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 131 in 20.105ms
+2024-06-11T07:26:52.256-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 131
+2024-06-11T07:26:52.838-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 128 leading to creating block 0x2171b4defc202edb82894c350bf1d2ca20b86fa89a4e68ccd834d905e[...].
+2024-06-11T07:26:57.250-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 132 at 2024-06-11T07:26:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:26:57.259-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 132 leading to creating block 0x2a7002fb191e27ac8bb326b3b5c7ec2169971569cc80f16baab825244[...]
+2024-06-11T07:26:57.259-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 132 in 15.928ms
+2024-06-11T07:26:57.260-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 132
+2024-06-11T07:26:57.754-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 129 leading to creating block 0x29b8f988b1dc2c16ad7e8691fe0cc93cbdfd9af406c55a12a6dece4fa[...].
+2024-06-11T07:27:02.259-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 133 at 2024-06-11T07:27:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:02.268-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 133 leading to creating block 0xa52e22a47d6ec829b9abfa8f1336ab67706be8482a31bbceb12df1cdb[...]
+2024-06-11T07:27:02.268-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 133 in 16.39ms
+2024-06-11T07:27:02.269-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 133
+2024-06-11T07:27:02.764-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 130 leading to creating block 0x5adbb7fedc9a515ea5a374e1f37f7de1893a52a525b7ab3d221e91b9e[...].
+2024-06-11T07:27:07.269-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 134 at 2024-06-11T07:27:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:07.279-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 134 leading to creating block 0x0b9566a4b045959fb8217774e34642b4048799742ae534d203b44b3ed[...]
+2024-06-11T07:27:07.279-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 134 in 19.197ms
+2024-06-11T07:27:07.280-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 134
+2024-06-11T07:27:12.277-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 135 at 2024-06-11T07:27:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:12.281-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 135 leading to creating block 0x27818382c3774a89ea4312eabff9c51bf75c2801592c3f24b0b073942[...]
+2024-06-11T07:27:12.281-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 135 in 10.561ms
+2024-06-11T07:27:12.282-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 135
+2024-06-11T07:27:13.104-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 131 leading to creating block 0x8bb47b8dd2cba5ef1da4dba37f64a1dc333037cdd4cac9c15c33a2f96[...].
+2024-06-11T07:27:17.290-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 136 at 2024-06-11T07:27:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:17.299-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 136 leading to creating block 0xd4df3bc481007ddee4ac16d774ce414faee9872ea719a2387b1cdf362[...]
+2024-06-11T07:27:17.299-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 136 in 17.232ms
+2024-06-11T07:27:17.299-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 136
+2024-06-11T07:27:22.299-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 137 at 2024-06-11T07:27:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:22.308-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 137 leading to creating block 0x35280fcab126cf4a4a88c2e11dc30d12bddf3a4750ea870c637c9c5f6[...]
+2024-06-11T07:27:22.308-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 137 in 17.773ms
+2024-06-11T07:27:22.309-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 137
+2024-06-11T07:27:27.307-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 138 at 2024-06-11T07:27:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:27.315-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 138 leading to creating block 0xc989f0e6efcc2fdb85b77a10d724c7d38a03cbf25e357eb4d25e53ed8[...]
+2024-06-11T07:27:27.315-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 138 in 15.486ms
+2024-06-11T07:27:27.316-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 138
+2024-06-11T07:27:32.316-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 139 at 2024-06-11T07:27:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:32.325-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 139 leading to creating block 0x9849d2d9ee83ac661937b822689ebc79ba2382edecd8e3e87d514b683[...]
+2024-06-11T07:27:32.325-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 139 in 16.541ms
+2024-06-11T07:27:32.326-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 139
+2024-06-11T07:27:33.887-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 132 leading to creating block 0x2a7002fb191e27ac8bb326b3b5c7ec2169971569cc80f16baab825244[...].
+2024-06-11T07:27:37.325-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 140 at 2024-06-11T07:27:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:37.335-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 140 leading to creating block 0x1a3bfa0d2e8ec09825d81e318ac4aeabbc57080096124dcede37d6b61[...]
+2024-06-11T07:27:37.335-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 140 in 15.979ms
+2024-06-11T07:27:37.336-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 140
+2024-06-11T07:27:39.409-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 133 leading to creating block 0xa52e22a47d6ec829b9abfa8f1336ab67706be8482a31bbceb12df1cdb[...].
+2024-06-11T07:27:39.409-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 134 leading to creating block 0x0b9566a4b045959fb8217774e34642b4048799742ae534d203b44b3ed[...].
+2024-06-11T07:27:39.409-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 135 leading to creating block 0x27818382c3774a89ea4312eabff9c51bf75c2801592c3f24b0b073942[...].
+2024-06-11T07:27:42.335-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 141 at 2024-06-11T07:27:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:42.344-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 141 leading to creating block 0xd0edbf7190036b39f99def7a166a121e53cf362c45527fe6c7a70a032[...]
+2024-06-11T07:27:42.344-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 141 in 15.838ms
+2024-06-11T07:27:42.345-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 141
+2024-06-11T07:27:47.344-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 142 at 2024-06-11T07:27:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:47.353-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 142 leading to creating block 0xc3ab9c9b97bc73e0745cfee1b0216f8faca9aa0e5a588ae146bed2cb2[...]
+2024-06-11T07:27:47.353-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 142 in 15.843ms
+2024-06-11T07:27:47.354-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 142
+2024-06-11T07:27:52.354-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 143 at 2024-06-11T07:27:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:52.362-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 143 leading to creating block 0xc8c60799e6a4907e48d06dbb3752d4cf84ca42414f8dbbac80cd263be[...]
+2024-06-11T07:27:52.362-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 143 in 14.844ms
+2024-06-11T07:27:52.363-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 143
+2024-06-11T07:27:54.077-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 136 leading to creating block 0xd4df3bc481007ddee4ac16d774ce414faee9872ea719a2387b1cdf362[...].
+2024-06-11T07:27:54.077-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 137 leading to creating block 0x35280fcab126cf4a4a88c2e11dc30d12bddf3a4750ea870c637c9c5f6[...].
+2024-06-11T07:27:54.077-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 138 leading to creating block 0xc989f0e6efcc2fdb85b77a10d724c7d38a03cbf25e357eb4d25e53ed8[...].
+2024-06-11T07:27:57.363-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 144 at 2024-06-11T07:27:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:27:57.372-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 144 leading to creating block 0x660c04636caa9b29d5f267ef988ae3a055abd07a0a62fa6faebef8012[...]
+2024-06-11T07:27:57.372-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 144 in 16.58ms
+2024-06-11T07:27:57.373-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 144
+2024-06-11T07:28:02.373-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 145 at 2024-06-11T07:28:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:02.382-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 145 leading to creating block 0x61a9adb9e019b98fb981b81d1b34adee2022e19390f09e099b3bdb413[...]
+2024-06-11T07:28:02.382-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 145 in 15.868ms
+2024-06-11T07:28:02.383-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 145
+2024-06-11T07:28:05.764-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 139 leading to creating block 0x9849d2d9ee83ac661937b822689ebc79ba2382edecd8e3e87d514b683[...].
+2024-06-11T07:28:05.764-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 140 leading to creating block 0x1a3bfa0d2e8ec09825d81e318ac4aeabbc57080096124dcede37d6b61[...].
+2024-06-11T07:28:07.383-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 146 at 2024-06-11T07:28:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:07.392-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 146 leading to creating block 0x2cfbdf11d4e57cb3765e234773007ca853b1dc574280ac79defcbdef8[...]
+2024-06-11T07:28:07.392-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 146 in 15.629ms
+2024-06-11T07:28:07.393-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 146
+2024-06-11T07:28:10.731-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 141 leading to creating block 0xd0edbf7190036b39f99def7a166a121e53cf362c45527fe6c7a70a032[...].
+2024-06-11T07:28:10.731-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 142 leading to creating block 0xc3ab9c9b97bc73e0745cfee1b0216f8faca9aa0e5a588ae146bed2cb2[...].
+2024-06-11T07:28:10.731-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 143 leading to creating block 0xc8c60799e6a4907e48d06dbb3752d4cf84ca42414f8dbbac80cd263be[...].
+2024-06-11T07:28:12.393-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 147 at 2024-06-11T07:28:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:12.402-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 147 leading to creating block 0x2a7686cafde5db2bf18fcf291de5009058473229215700ba8957c2f6a[...]
+2024-06-11T07:28:12.402-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 147 in 16.164ms
+2024-06-11T07:28:12.403-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 147
+2024-06-11T07:28:15.882-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 144 leading to creating block 0x660c04636caa9b29d5f267ef988ae3a055abd07a0a62fa6faebef8012[...].
+2024-06-11T07:28:17.402-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 148 at 2024-06-11T07:28:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:17.411-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 148 leading to creating block 0x3334181d6b9424a04ccd23270713c40672bb82bf973e8a43130a6dd8f[...]
+2024-06-11T07:28:17.411-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 148 in 15.923ms
+2024-06-11T07:28:17.412-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 148
+2024-06-11T07:28:22.412-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 149 at 2024-06-11T07:28:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:22.421-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 149 leading to creating block 0x057c034ab8b8f045090d8af7fc9229fc177154cbcd6d9b7f7300f88bb[...]
+2024-06-11T07:28:22.421-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 149 in 16.45ms
+2024-06-11T07:28:22.422-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 149
+2024-06-11T07:28:25.824-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 145 leading to creating block 0x61a9adb9e019b98fb981b81d1b34adee2022e19390f09e099b3bdb413[...].
+2024-06-11T07:28:27.421-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 150 at 2024-06-11T07:28:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:27.430-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 150 leading to creating block 0x61f3affe6a1be14bdc094e86e483724f3ee60a02014fea9ecccb19dfa[...]
+2024-06-11T07:28:27.430-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 150 in 16.348ms
+2024-06-11T07:28:27.431-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 150
+2024-06-11T07:28:32.432-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 151 at 2024-06-11T07:28:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:32.441-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 151 leading to creating block 0x2de498040e06579095f915ad078bc847a575936aff2ae03da4ac7ed7f[...]
+2024-06-11T07:28:32.441-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 151 in 16.363ms
+2024-06-11T07:28:32.442-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 151
+2024-06-11T07:28:37.442-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 152 at 2024-06-11T07:28:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:37.452-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 152 leading to creating block 0xe95f8fbdff541614d4d0b7e843007784712c75e499882854f6cb97eb7[...]
+2024-06-11T07:28:37.452-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 152 in 16.380ms
+2024-06-11T07:28:37.452-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 152
+2024-06-11T07:28:42.452-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 153 at 2024-06-11T07:28:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:42.460-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 153 leading to creating block 0xfad5a01a4151522a2003b6f6b6bb121b44fbe6cde686e96f89b8d155d[...]
+2024-06-11T07:28:42.460-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 153 in 15.248ms
+2024-06-11T07:28:42.460-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 153
+2024-06-11T07:28:47.461-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 154 at 2024-06-11T07:28:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:47.470-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 154 leading to creating block 0x706e51d6feb584e3b836bf8cb4d45dab0e6677c6196bb04acd5eafa73[...]
+2024-06-11T07:28:47.470-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 154 in 17.152ms
+2024-06-11T07:28:47.471-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 154
+2024-06-11T07:28:52.470-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 155 at 2024-06-11T07:28:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:52.485-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 155 leading to creating block 0x10212d39f1d808b34b5da66bddc37d1d2c292cd3cfa775181d432651b[...]
+2024-06-11T07:28:52.485-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 155 in 22.506ms
+2024-06-11T07:28:52.486-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 155
+2024-06-11T07:28:56.857-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 146 leading to creating block 0x2cfbdf11d4e57cb3765e234773007ca853b1dc574280ac79defcbdef8[...].
+2024-06-11T07:28:56.857-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 147 leading to creating block 0x2a7686cafde5db2bf18fcf291de5009058473229215700ba8957c2f6a[...].
+2024-06-11T07:28:57.478-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 156 at 2024-06-11T07:28:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:28:57.482-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 156 leading to creating block 0x9de503fabfb091767f24c38885defc6aaafac7cb1bde91a711d03d718[...]
+2024-06-11T07:28:57.482-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 156 in 10.939ms
+2024-06-11T07:28:57.483-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 156
+2024-06-11T07:29:02.487-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 157 at 2024-06-11T07:29:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:02.497-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 157 leading to creating block 0x48975b82ea6d9172c84f544c437ec21e4dfe9937566971bef96fffbd5[...]
+2024-06-11T07:29:02.497-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 157 in 16.904ms
+2024-06-11T07:29:02.498-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 157
+2024-06-11T07:29:07.496-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 158 at 2024-06-11T07:29:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:07.504-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 158 leading to creating block 0xc1609535481ab82db7ec5ff91fb06331e2f57bbbc1a07186f6c0684af[...]
+2024-06-11T07:29:07.504-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 158 in 14.366ms
+2024-06-11T07:29:07.505-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 158
+2024-06-11T07:29:12.507-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 159 at 2024-06-11T07:29:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:12.515-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 159 leading to creating block 0x36abc81ce1e04edb3a67fee9f5abb5fdeacd46db6d5dc526a56bff76e[...]
+2024-06-11T07:29:12.515-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 159 in 15.288ms
+2024-06-11T07:29:12.516-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 159
+2024-06-11T07:29:13.044-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 148 leading to creating block 0x3334181d6b9424a04ccd23270713c40672bb82bf973e8a43130a6dd8f[...].
+2024-06-11T07:29:13.044-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 149 leading to creating block 0x057c034ab8b8f045090d8af7fc9229fc177154cbcd6d9b7f7300f88bb[...].
+2024-06-11T07:29:15.487-00:00 [evm_node.dev.kernel.simulation.kernel_log_info] Going to run an Ethereum transaction
+  - from address: 0xd071…59a8
+  - to address: None
+2024-06-11T07:29:15.491-00:00 [evm_node.dev.kernel.simulation.kernel_log_info] Going to run an Ethereum transaction
+  - from address: 0xd071…59a8
+  - to address: None
+2024-06-11T07:29:15.498-00:00 [evm_node.dev.kernel.simulation.kernel_log_info] Going to run an Ethereum transaction
+  - from address: 0xd071…59a8
+  - to address: None
+2024-06-11T07:29:15.509-00:00 [evm_node.dev.kernel.simulation.kernel_log_info] Going to run an Ethereum transaction
+  - from address: 0xd071…59a8
+  - to address: None
+2024-06-11T07:29:17.015-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 160 at 2024-06-11T07:29:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:17.025-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 160 leading to creating block 0x430e843cf6fdb9ce509a4773014449c8d9b4a4000343d7338f1d0900e[...]
+2024-06-11T07:29:17.025-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 160 in 17.561ms
+2024-06-11T07:29:17.026-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 160
+2024-06-11T07:29:22.025-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 161 at 2024-06-11T07:29:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:22.033-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 161 leading to creating block 0x56278eae7e9f59203d17d340041b0211d788d182f80e424aa4ca2fa2b[...]
+2024-06-11T07:29:22.033-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 161 in 15.263ms
+2024-06-11T07:29:22.034-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 161
+2024-06-11T07:29:27.035-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 162 at 2024-06-11T07:29:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:27.040-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 162 leading to creating block 0xe5efcc7c806b205da70bffe79b95d196b8702ac15426214b0cfa999cb[...]
+2024-06-11T07:29:27.040-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 162 in 11.208ms
+2024-06-11T07:29:27.041-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 162
+2024-06-11T07:29:29.971-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 150 leading to creating block 0x61f3affe6a1be14bdc094e86e483724f3ee60a02014fea9ecccb19dfa[...].
+2024-06-11T07:29:29.971-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 151 leading to creating block 0x2de498040e06579095f915ad078bc847a575936aff2ae03da4ac7ed7f[...].
+2024-06-11T07:29:32.045-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 163 at 2024-06-11T07:29:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:32.054-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 163 leading to creating block 0xe630f063a198b62f025ec36ef0bbb0c460f8f31d9be2bcb4cf43af39f[...]
+2024-06-11T07:29:32.054-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 163 in 15.199ms
+2024-06-11T07:29:32.055-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 163
+2024-06-11T07:29:37.056-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 164 at 2024-06-11T07:29:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:37.064-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 164 leading to creating block 0x2c5e8400fff4825ffcec1cd853f917f5056cdf524b92cccd14ebfc11b[...]
+2024-06-11T07:29:37.064-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 164 in 15.673ms
+2024-06-11T07:29:37.065-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 164
+2024-06-11T07:29:42.065-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 165 at 2024-06-11T07:29:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:42.074-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 165 leading to creating block 0xcba196d1c8d5598df40f2234240daec82bc0fd6cfef3cdb2b109c1178[...]
+2024-06-11T07:29:42.074-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 165 in 15.687ms
+2024-06-11T07:29:42.075-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 165
+2024-06-11T07:29:47.076-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 166 at 2024-06-11T07:29:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:47.084-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 166 leading to creating block 0x1d479442f95292d67d6616e0b1264474f41caaf3eda9572b27fe2b808[...]
+2024-06-11T07:29:47.084-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 166 in 15.611ms
+2024-06-11T07:29:47.087-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 166
+2024-06-11T07:29:50.033-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 152 leading to creating block 0xe95f8fbdff541614d4d0b7e843007784712c75e499882854f6cb97eb7[...].
+2024-06-11T07:29:50.033-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 153 leading to creating block 0xfad5a01a4151522a2003b6f6b6bb121b44fbe6cde686e96f89b8d155d[...].
+2024-06-11T07:29:50.033-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 154 leading to creating block 0x706e51d6feb584e3b836bf8cb4d45dab0e6677c6196bb04acd5eafa73[...].
+2024-06-11T07:29:50.033-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 155 leading to creating block 0x10212d39f1d808b34b5da66bddc37d1d2c292cd3cfa775181d432651b[...].
+2024-06-11T07:29:52.085-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 167 at 2024-06-11T07:29:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:52.094-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 167 leading to creating block 0x6356d3f927cf95f99a913766a6855f1f6e51eb4d285cb7789f6af775c[...]
+2024-06-11T07:29:52.094-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 167 in 16.394ms
+2024-06-11T07:29:52.095-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 167
+2024-06-11T07:29:54.811-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 156 leading to creating block 0x9de503fabfb091767f24c38885defc6aaafac7cb1bde91a711d03d718[...].
+2024-06-11T07:29:54.811-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 157 leading to creating block 0x48975b82ea6d9172c84f544c437ec21e4dfe9937566971bef96fffbd5[...].
+2024-06-11T07:29:54.812-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 158 leading to creating block 0xc1609535481ab82db7ec5ff91fb06331e2f57bbbc1a07186f6c0684af[...].
+2024-06-11T07:29:54.812-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 159 leading to creating block 0x36abc81ce1e04edb3a67fee9f5abb5fdeacd46db6d5dc526a56bff76e[...].
+2024-06-11T07:29:57.096-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 168 at 2024-06-11T07:29:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:29:57.105-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 168 leading to creating block 0xd8cea8a66b307540cd41f01d9cf5d93b8d7c7047126f650047f026757[...]
+2024-06-11T07:29:57.106-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 168 in 17.628ms
+2024-06-11T07:29:57.107-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 168
+2024-06-11T07:29:59.754-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 160 leading to creating block 0x430e843cf6fdb9ce509a4773014449c8d9b4a4000343d7338f1d0900e[...].
+2024-06-11T07:29:59.754-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 161 leading to creating block 0x56278eae7e9f59203d17d340041b0211d788d182f80e424aa4ca2fa2b[...].
+2024-06-11T07:29:59.754-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 162 leading to creating block 0xe5efcc7c806b205da70bffe79b95d196b8702ac15426214b0cfa999cb[...].
+2024-06-11T07:30:02.106-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 169 at 2024-06-11T07:30:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:02.115-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 169 leading to creating block 0x7497e310cb50b23000f91decabd15f340fb6002a7e7d0a6a6432b964d[...]
+2024-06-11T07:30:02.115-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 169 in 15.795ms
+2024-06-11T07:30:02.116-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 169
+2024-06-11T07:30:07.116-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 170 at 2024-06-11T07:30:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:07.125-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 170 leading to creating block 0xc18ed1eb6822a08e69f406e89b37d0e58fa16c3126816805425c27133[...]
+2024-06-11T07:30:07.125-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 170 in 16.230ms
+2024-06-11T07:30:07.126-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 170
+2024-06-11T07:30:09.749-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 163 leading to creating block 0xe630f063a198b62f025ec36ef0bbb0c460f8f31d9be2bcb4cf43af39f[...].
+2024-06-11T07:30:09.749-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 164 leading to creating block 0x2c5e8400fff4825ffcec1cd853f917f5056cdf524b92cccd14ebfc11b[...].
+2024-06-11T07:30:09.749-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 165 leading to creating block 0xcba196d1c8d5598df40f2234240daec82bc0fd6cfef3cdb2b109c1178[...].
+2024-06-11T07:30:09.749-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 166 leading to creating block 0x1d479442f95292d67d6616e0b1264474f41caaf3eda9572b27fe2b808[...].
+2024-06-11T07:30:12.126-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 171 at 2024-06-11T07:30:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:12.135-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 171 leading to creating block 0x4a642f0a6ca5b6d4bb7dd157ae9e6e69c8eefe916438d3149276f650c[...]
+2024-06-11T07:30:12.135-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 171 in 17.37ms
+2024-06-11T07:30:12.136-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 171
+2024-06-11T07:30:14.599-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 167 leading to creating block 0x6356d3f927cf95f99a913766a6855f1f6e51eb4d285cb7789f6af775c[...].
+2024-06-11T07:30:14.599-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 168 leading to creating block 0xd8cea8a66b307540cd41f01d9cf5d93b8d7c7047126f650047f026757[...].
+2024-06-11T07:30:17.135-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 172 at 2024-06-11T07:30:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:17.144-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 172 leading to creating block 0x8fe98b57f36fcd3a7035d7560ff96f92a6162c2580240bc078599f283[...]
+2024-06-11T07:30:17.144-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 172 in 16.654ms
+2024-06-11T07:30:17.145-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 172
+2024-06-11T07:30:19.786-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 169 leading to creating block 0x7497e310cb50b23000f91decabd15f340fb6002a7e7d0a6a6432b964d[...].
+2024-06-11T07:30:22.144-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 173 at 2024-06-11T07:30:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:22.154-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 173 leading to creating block 0x34427ef0d40b1cd1b9568a020dfe9806b52bdac96ef06f2519ae35441[...]
+2024-06-11T07:30:22.154-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 173 in 17.382ms
+2024-06-11T07:30:22.155-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 173
+2024-06-11T07:30:24.909-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 170 leading to creating block 0xc18ed1eb6822a08e69f406e89b37d0e58fa16c3126816805425c27133[...].
+2024-06-11T07:30:27.153-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 174 at 2024-06-11T07:30:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:27.162-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 174 leading to creating block 0xb7db79913bd73409f7a00425602afa68fcdd7dc6a76e6e91fb5c372a6[...]
+2024-06-11T07:30:27.162-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 174 in 16.896ms
+2024-06-11T07:30:27.163-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 174
+2024-06-11T07:30:29.952-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 171 leading to creating block 0x4a642f0a6ca5b6d4bb7dd157ae9e6e69c8eefe916438d3149276f650c[...].
+2024-06-11T07:30:32.163-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 175 at 2024-06-11T07:30:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:32.172-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 175 leading to creating block 0x46fbc49afdd3a25b18735bdf1a729e672e9452d43ee5270045eb016d9[...]
+2024-06-11T07:30:32.173-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 175 in 17.206ms
+2024-06-11T07:30:32.173-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 175
+2024-06-11T07:30:37.173-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 176 at 2024-06-11T07:30:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:37.182-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 176 leading to creating block 0xef9ed5b1a87ccf02ea815d864680775c13e0285f68797393ff4f88ea3[...]
+2024-06-11T07:30:37.182-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 176 in 16.341ms
+2024-06-11T07:30:37.183-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 176
+2024-06-11T07:30:39.865-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 172 leading to creating block 0x8fe98b57f36fcd3a7035d7560ff96f92a6162c2580240bc078599f283[...].
+2024-06-11T07:30:42.183-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 177 at 2024-06-11T07:30:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:42.187-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 177 leading to creating block 0xad974bc7525ce1c3cc695842528097f61c3e0f26b8daed2415cfc5811[...]
+2024-06-11T07:30:42.187-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 177 in 11.25ms
+2024-06-11T07:30:42.187-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 177
+2024-06-11T07:30:47.193-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 178 at 2024-06-11T07:30:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:47.204-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 178 leading to creating block 0x68b127e0e978264951ee8d7a6cb50bf86ddd4d69ce606596e9fb4bf5f[...]
+2024-06-11T07:30:47.204-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 178 in 18.784ms
+2024-06-11T07:30:47.205-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 178
+2024-06-11T07:30:49.904-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 173 leading to creating block 0x34427ef0d40b1cd1b9568a020dfe9806b52bdac96ef06f2519ae35441[...].
+2024-06-11T07:30:49.904-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 174 leading to creating block 0xb7db79913bd73409f7a00425602afa68fcdd7dc6a76e6e91fb5c372a6[...].
+2024-06-11T07:30:52.201-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 179 at 2024-06-11T07:30:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:52.210-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 179 leading to creating block 0x42c80a85685f84097a6e8aff69cf0dbfd53ecedc11b04c34c48b52c53[...]
+2024-06-11T07:30:52.210-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 179 in 15.713ms
+2024-06-11T07:30:52.211-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 179
+2024-06-11T07:30:54.814-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 175 leading to creating block 0x46fbc49afdd3a25b18735bdf1a729e672e9452d43ee5270045eb016d9[...].
+2024-06-11T07:30:54.815-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 176 leading to creating block 0xef9ed5b1a87ccf02ea815d864680775c13e0285f68797393ff4f88ea3[...].
+2024-06-11T07:30:57.212-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 180 at 2024-06-11T07:30:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:30:57.222-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 180 leading to creating block 0x6b6395efca05e71e83d7f398a1314fe8e67ba3109d2226a9a1c3e47d1[...]
+2024-06-11T07:30:57.222-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 180 in 16.736ms
+2024-06-11T07:30:57.223-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 180
+2024-06-11T07:30:59.822-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 177 leading to creating block 0xad974bc7525ce1c3cc695842528097f61c3e0f26b8daed2415cfc5811[...].
+2024-06-11T07:31:02.223-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 181 at 2024-06-11T07:31:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:02.232-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 181 leading to creating block 0xbf4c9d5f83f377d2e0f5f1fcb983556c1465927b27a657e9d7284db02[...]
+2024-06-11T07:31:02.232-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 181 in 16.997ms
+2024-06-11T07:31:02.233-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 181
+2024-06-11T07:31:05.066-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 178 leading to creating block 0x68b127e0e978264951ee8d7a6cb50bf86ddd4d69ce606596e9fb4bf5f[...].
+2024-06-11T07:31:07.233-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 182 at 2024-06-11T07:31:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:07.242-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 182 leading to creating block 0x1f46091d48f377647b0eb7634fd39c0d869a8706150e64942addf67a6[...]
+2024-06-11T07:31:07.242-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 182 in 16.421ms
+2024-06-11T07:31:07.243-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 182
+2024-06-11T07:31:09.754-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 179 leading to creating block 0x42c80a85685f84097a6e8aff69cf0dbfd53ecedc11b04c34c48b52c53[...].
+2024-06-11T07:31:12.242-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 183 at 2024-06-11T07:31:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:12.251-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 183 leading to creating block 0xad71a9cd5a437ce80694d6bf18f6c0f86357087722c0fa24c9d5e79d5[...]
+2024-06-11T07:31:12.251-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 183 in 16.225ms
+2024-06-11T07:31:12.252-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 183
+2024-06-11T07:31:17.251-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 184 at 2024-06-11T07:31:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:17.261-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 184 leading to creating block 0x952e8610b14f4e258e18c03fd4185dcaf310e27998978daf2e18d9640[...]
+2024-06-11T07:31:17.261-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 184 in 15.704ms
+2024-06-11T07:31:17.262-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 184
+2024-06-11T07:31:19.999-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 180 leading to creating block 0x6b6395efca05e71e83d7f398a1314fe8e67ba3109d2226a9a1c3e47d1[...].
+2024-06-11T07:31:22.261-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 185 at 2024-06-11T07:31:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:22.270-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 185 leading to creating block 0x813d27db2ad2f20636ff12db521c919ee42ebdbff53dac57f3b11daf7[...]
+2024-06-11T07:31:22.270-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 185 in 15.98ms
+2024-06-11T07:31:22.271-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 185
+2024-06-11T07:31:25.017-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 181 leading to creating block 0xbf4c9d5f83f377d2e0f5f1fcb983556c1465927b27a657e9d7284db02[...].
+2024-06-11T07:31:25.017-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 182 leading to creating block 0x1f46091d48f377647b0eb7634fd39c0d869a8706150e64942addf67a6[...].
+2024-06-11T07:31:27.272-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 186 at 2024-06-11T07:31:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:27.281-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 186 leading to creating block 0xef974f3a379b540e2a133283b3df382fcbd1c54eb7f6c7050b93b3df3[...]
+2024-06-11T07:31:27.281-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 186 in 16.586ms
+2024-06-11T07:31:27.282-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 186
+2024-06-11T07:31:32.284-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 187 at 2024-06-11T07:31:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:32.293-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 187 leading to creating block 0x4588e01e4cf94d776c14350ddc3297d862d28d9d5527ebc0b45d9dc23[...]
+2024-06-11T07:31:32.293-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 187 in 17.69ms
+2024-06-11T07:31:32.294-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 187
+2024-06-11T07:31:35.064-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 183 leading to creating block 0xad71a9cd5a437ce80694d6bf18f6c0f86357087722c0fa24c9d5e79d5[...].
+2024-06-11T07:31:37.294-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 188 at 2024-06-11T07:31:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:37.303-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 188 leading to creating block 0xb380e4b60b4ad91a90c7fd77dd87d8b8f254210f58f8fb3c3c3a387ad[...]
+2024-06-11T07:31:37.303-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 188 in 16.389ms
+2024-06-11T07:31:37.305-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 188
+2024-06-11T07:31:39.963-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 184 leading to creating block 0x952e8610b14f4e258e18c03fd4185dcaf310e27998978daf2e18d9640[...].
+2024-06-11T07:31:39.963-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 185 leading to creating block 0x813d27db2ad2f20636ff12db521c919ee42ebdbff53dac57f3b11daf7[...].
+2024-06-11T07:31:42.305-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 189 at 2024-06-11T07:31:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:42.315-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 189 leading to creating block 0xe229a303cb90e0ed876535f845aa2c51dc121b77d9b525740b5e97f31[...]
+2024-06-11T07:31:42.315-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 189 in 17.412ms
+2024-06-11T07:31:42.315-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 189
+2024-06-11T07:31:44.892-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 186 leading to creating block 0xef974f3a379b540e2a133283b3df382fcbd1c54eb7f6c7050b93b3df3[...].
+2024-06-11T07:31:47.311-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 190 at 2024-06-11T07:31:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:47.321-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 190 leading to creating block 0x65d83d19af0b8817f009dcbea14a3785213ec6409f5f52aecc0d9e790[...]
+2024-06-11T07:31:47.321-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 190 in 17.296ms
+2024-06-11T07:31:47.322-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 190
+2024-06-11T07:31:52.317-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 191 at 2024-06-11T07:31:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:52.327-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 191 leading to creating block 0x18f4ec83b596dfada82d704ba628907973e8b342c08a29e5400f9b0ab[...]
+2024-06-11T07:31:52.327-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 191 in 16.163ms
+2024-06-11T07:31:52.327-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 191
+2024-06-11T07:31:55.409-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 187 leading to creating block 0x4588e01e4cf94d776c14350ddc3297d862d28d9d5527ebc0b45d9dc23[...].
+2024-06-11T07:31:57.325-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 192 at 2024-06-11T07:31:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:31:57.334-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 192 leading to creating block 0xd15dcfe0033d5f3b8bd56469bb3d8995369489bed5841d2d0bdb3e520[...]
+2024-06-11T07:31:57.334-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 192 in 16.154ms
+2024-06-11T07:31:57.335-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 192
+2024-06-11T07:32:02.333-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 193 at 2024-06-11T07:32:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:02.342-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 193 leading to creating block 0xa8012267b34a02e430bc00e9a0354d6ed6d08e7161485c441f274390a[...]
+2024-06-11T07:32:02.342-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 193 in 15.854ms
+2024-06-11T07:32:02.343-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 193
+2024-06-11T07:32:07.342-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 194 at 2024-06-11T07:32:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:07.351-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 194 leading to creating block 0xc8b708b87ffb7822e9dc7ead1b7ccefaeb2a576215cddcdafb52c58f5[...]
+2024-06-11T07:32:07.351-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 194 in 15.871ms
+2024-06-11T07:32:07.352-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 194
+2024-06-11T07:32:12.352-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 195 at 2024-06-11T07:32:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:12.361-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 195 leading to creating block 0xc2c78c2b9dd7936903040348550d07780789a845ff0d22d121516f900[...]
+2024-06-11T07:32:12.361-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 195 in 16.816ms
+2024-06-11T07:32:12.362-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 195
+2024-06-11T07:32:17.141-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 188 leading to creating block 0xb380e4b60b4ad91a90c7fd77dd87d8b8f254210f58f8fb3c3c3a387ad[...].
+2024-06-11T07:32:17.141-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 189 leading to creating block 0xe229a303cb90e0ed876535f845aa2c51dc121b77d9b525740b5e97f31[...].
+2024-06-11T07:32:17.360-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 196 at 2024-06-11T07:32:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:17.369-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 196 leading to creating block 0xeeb3e3ecf1e072a076284de825a10dac135e86bc1962cd9c87acdb880[...]
+2024-06-11T07:32:17.369-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 196 in 16.82ms
+2024-06-11T07:32:17.370-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 196
+2024-06-11T07:32:22.368-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 197 at 2024-06-11T07:32:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:22.377-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 197 leading to creating block 0x47b7d1db5b18dad1da40847a144d6b863cb738fe9073570c522ee0fdd[...]
+2024-06-11T07:32:22.377-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 197 in 15.835ms
+2024-06-11T07:32:22.378-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 197
+2024-06-11T07:32:27.375-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 198 at 2024-06-11T07:32:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:27.383-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 198 leading to creating block 0xc18272ebb513582b4b545e735eb1c6f9db1a324baa4a74d76e9b51889[...]
+2024-06-11T07:32:27.383-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 198 in 14.406ms
+2024-06-11T07:32:27.384-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 198
+2024-06-11T07:32:32.384-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 199 at 2024-06-11T07:32:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:32.393-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 199 leading to creating block 0x9b58ef63182976cf48abe9a9da9c51837fd0a5142e4f173c1cba71b69[...]
+2024-06-11T07:32:32.393-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 199 in 16.174ms
+2024-06-11T07:32:32.394-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 199
+2024-06-11T07:32:32.854-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 190 leading to creating block 0x65d83d19af0b8817f009dcbea14a3785213ec6409f5f52aecc0d9e790[...].
+2024-06-11T07:32:32.854-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 191 leading to creating block 0x18f4ec83b596dfada82d704ba628907973e8b342c08a29e5400f9b0ab[...].
+2024-06-11T07:32:37.391-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 200 at 2024-06-11T07:32:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:37.401-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 200 leading to creating block 0x4395daf3699e836402f7a7f2cdfe54e8356b6b20d4fedbfc6462e2a87[...]
+2024-06-11T07:32:37.401-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 200 in 16.129ms
+2024-06-11T07:32:37.401-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 200
+2024-06-11T07:32:37.827-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 192 leading to creating block 0xd15dcfe0033d5f3b8bd56469bb3d8995369489bed5841d2d0bdb3e520[...].
+2024-06-11T07:32:37.827-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 193 leading to creating block 0xa8012267b34a02e430bc00e9a0354d6ed6d08e7161485c441f274390a[...].
+2024-06-11T07:32:42.401-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 201 at 2024-06-11T07:32:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:42.410-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 201 leading to creating block 0xccb4ef609adf7719cd79782aec5ef45e8878714dd0fd17340930214cc[...]
+2024-06-11T07:32:42.410-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 201 in 15.937ms
+2024-06-11T07:32:42.411-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 201
+2024-06-11T07:32:47.412-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 202 at 2024-06-11T07:32:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:47.421-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 202 leading to creating block 0xf87c6bd475812dcce351df71f22b5c4c3ce0989597265d65cfd76a8e9[...]
+2024-06-11T07:32:47.421-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 202 in 16.433ms
+2024-06-11T07:32:47.422-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 202
+2024-06-11T07:32:48.066-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 194 leading to creating block 0xc8b708b87ffb7822e9dc7ead1b7ccefaeb2a576215cddcdafb52c58f5[...].
+2024-06-11T07:32:48.066-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 195 leading to creating block 0xc2c78c2b9dd7936903040348550d07780789a845ff0d22d121516f900[...].
+2024-06-11T07:32:52.420-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 203 at 2024-06-11T07:32:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:52.429-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 203 leading to creating block 0x26f9c6a7752fda8285492b8a9f3c79ce98bed4f542097d271f1302abf[...]
+2024-06-11T07:32:52.429-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 203 in 15.576ms
+2024-06-11T07:32:52.430-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 203
+2024-06-11T07:32:57.431-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 204 at 2024-06-11T07:32:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:32:57.439-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 204 leading to creating block 0x8bdb6a749e458401dfecaaa622e27f8e3d4846e6f8fd19b2e7fd3f071[...]
+2024-06-11T07:32:57.439-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 204 in 17.116ms
+2024-06-11T07:32:57.440-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 204
+2024-06-11T07:33:02.438-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 205 at 2024-06-11T07:33:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:02.446-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 205 leading to creating block 0x6e12175140886b96771c3249562b894bde2e59f865e5c31e13f87cdca[...]
+2024-06-11T07:33:02.447-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 205 in 15.610ms
+2024-06-11T07:33:02.447-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 205
+2024-06-11T07:33:03.946-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 196 leading to creating block 0xeeb3e3ecf1e072a076284de825a10dac135e86bc1962cd9c87acdb880[...].
+2024-06-11T07:33:03.946-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 197 leading to creating block 0x47b7d1db5b18dad1da40847a144d6b863cb738fe9073570c522ee0fdd[...].
+2024-06-11T07:33:03.946-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 198 leading to creating block 0xc18272ebb513582b4b545e735eb1c6f9db1a324baa4a74d76e9b51889[...].
+2024-06-11T07:33:03.946-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 199 leading to creating block 0x9b58ef63182976cf48abe9a9da9c51837fd0a5142e4f173c1cba71b69[...].
+2024-06-11T07:33:07.446-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 206 at 2024-06-11T07:33:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:07.456-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 206 leading to creating block 0xba53fb6aa58da3b66a46c546c9c10d47f9b7e8b9dd3dfec1e64a1c0fe[...]
+2024-06-11T07:33:07.456-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 206 in 16.390ms
+2024-06-11T07:33:07.457-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 206
+2024-06-11T07:33:08.968-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 200 leading to creating block 0x4395daf3699e836402f7a7f2cdfe54e8356b6b20d4fedbfc6462e2a87[...].
+2024-06-11T07:33:12.457-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 207 at 2024-06-11T07:33:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:12.466-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 207 leading to creating block 0x49798f9dfeb5d73812b1788f8cb751e1e45503c928ed54dc1db63ea46[...]
+2024-06-11T07:33:12.466-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 207 in 15.854ms
+2024-06-11T07:33:12.466-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 207
+2024-06-11T07:33:17.466-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 208 at 2024-06-11T07:33:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:17.474-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 208 leading to creating block 0xef2109603f5311c54f2ae4f3ba2bba4da535c3fb394c4fde241dd0680[...]
+2024-06-11T07:33:17.474-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 208 in 14.990ms
+2024-06-11T07:33:17.475-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 208
+2024-06-11T07:33:22.476-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 209 at 2024-06-11T07:33:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:22.485-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 209 leading to creating block 0x55a74356f023de6736b5e8ede7b3cd67bd1bd98975c2801795c26ee44[...]
+2024-06-11T07:33:22.485-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 209 in 16.283ms
+2024-06-11T07:33:22.486-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 209
+2024-06-11T07:33:27.483-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 210 at 2024-06-11T07:33:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:27.492-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 210 leading to creating block 0x9536ffe24afc1eb8458b813370b7d19d355272e242178c97fab5a1658[...]
+2024-06-11T07:33:27.492-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 210 in 15.602ms
+2024-06-11T07:33:27.493-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 210
+2024-06-11T07:33:32.490-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 211 at 2024-06-11T07:33:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:32.498-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 211 leading to creating block 0x2b970f404c8a95d1fb5ed17f004453f853b5899fea261b7a589e6406d[...]
+2024-06-11T07:33:32.498-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 211 in 15.236ms
+2024-06-11T07:33:32.499-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 211
+2024-06-11T07:33:35.595-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 201 leading to creating block 0xccb4ef609adf7719cd79782aec5ef45e8878714dd0fd17340930214cc[...].
+2024-06-11T07:33:35.595-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 202 leading to creating block 0xf87c6bd475812dcce351df71f22b5c4c3ce0989597265d65cfd76a8e9[...].
+2024-06-11T07:33:37.499-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 212 at 2024-06-11T07:33:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:37.508-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 212 leading to creating block 0x42fc78c0c707188089c9785d777435cd9bd99150ae15d753edcf43484[...]
+2024-06-11T07:33:37.509-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 212 in 18.328ms
+2024-06-11T07:33:37.509-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 212
+2024-06-11T07:33:42.505-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 213 at 2024-06-11T07:33:42Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:42.514-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 213 leading to creating block 0x6c3973835c5bef00c5f2ac2d8c4429bcad47ffcc8ac27494fc42972c6[...]
+2024-06-11T07:33:42.514-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 213 in 14.442ms
+2024-06-11T07:33:42.514-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 213
+2024-06-11T07:33:47.016-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 214 at 2024-06-11T07:33:47Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:47.025-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 214 leading to creating block 0x6478db1bf72f595e0023362886b1ec497d8ab6778d576377f377d6ff0[...]
+2024-06-11T07:33:47.025-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 214 in 17.140ms
+2024-06-11T07:33:47.026-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 214
+2024-06-11T07:33:52.023-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 215 at 2024-06-11T07:33:52Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:52.026-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 215 leading to creating block 0xd79dbd7c00cd54ed1ce2c01b8f6c19e33b5a4003c17d1240d50604bb3[...]
+2024-06-11T07:33:52.026-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 215 in 9.679ms
+2024-06-11T07:33:52.027-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 215
+2024-06-11T07:33:57.032-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 216 at 2024-06-11T07:33:57Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:33:57.041-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 216 leading to creating block 0xb506dcdc6f50ee2ccc6de13c40ff3d109dbf783a0ac948d31b0c41999[...]
+2024-06-11T07:33:57.041-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 216 in 15.751ms
+2024-06-11T07:33:57.042-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 216
+2024-06-11T07:33:58.772-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 203 leading to creating block 0x26f9c6a7752fda8285492b8a9f3c79ce98bed4f542097d271f1302abf[...].
+2024-06-11T07:33:58.772-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 204 leading to creating block 0x8bdb6a749e458401dfecaaa622e27f8e3d4846e6f8fd19b2e7fd3f071[...].
+2024-06-11T07:33:58.772-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 205 leading to creating block 0x6e12175140886b96771c3249562b894bde2e59f865e5c31e13f87cdca[...].
+2024-06-11T07:34:02.042-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 217 at 2024-06-11T07:34:02Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:34:02.051-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 217 leading to creating block 0x0cd44413cb27b182359e258df01922aa5d8460617f3bdd480e15ca482[...]
+2024-06-11T07:34:02.051-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 217 in 16.862ms
+2024-06-11T07:34:02.052-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 217
+2024-06-11T07:34:03.758-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 206 leading to creating block 0xba53fb6aa58da3b66a46c546c9c10d47f9b7e8b9dd3dfec1e64a1c0fe[...].
+2024-06-11T07:34:07.051-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 218 at 2024-06-11T07:34:07Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:34:07.061-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 218 leading to creating block 0x045daab9b31ee0c322a6f0657e6d1057a6f8c0cd588fddd56b210c7f1[...]
+2024-06-11T07:34:07.061-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 218 in 16.646ms
+2024-06-11T07:34:07.062-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 218
+2024-06-11T07:34:08.980-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 207 leading to creating block 0x49798f9dfeb5d73812b1788f8cb751e1e45503c928ed54dc1db63ea46[...].
+2024-06-11T07:34:08.980-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 208 leading to creating block 0xef2109603f5311c54f2ae4f3ba2bba4da535c3fb394c4fde241dd0680[...].
+2024-06-11T07:34:08.980-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 209 leading to creating block 0x55a74356f023de6736b5e8ede7b3cd67bd1bd98975c2801795c26ee44[...].
+2024-06-11T07:34:08.980-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 210 leading to creating block 0x9536ffe24afc1eb8458b813370b7d19d355272e242178c97fab5a1658[...].
+2024-06-11T07:34:08.980-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 211 leading to creating block 0x2b970f404c8a95d1fb5ed17f004453f853b5899fea261b7a589e6406d[...].
+2024-06-11T07:34:12.061-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 219 at 2024-06-11T07:34:12Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:34:12.070-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 219 leading to creating block 0x90b74ce7a364af33bb4719b1f8c451d82e55261da1019eb0c54b64c44[...]
+2024-06-11T07:34:12.070-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 219 in 15.514ms
+2024-06-11T07:34:12.071-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 219
+2024-06-11T07:34:17.069-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 220 at 2024-06-11T07:34:17Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:34:17.078-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 220 leading to creating block 0xe4da4f06c0ec4d50c78cd19a6105ea96112fa895c2b1f8a3ea1ddd11a[...]
+2024-06-11T07:34:17.079-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 220 in 15.658ms
+2024-06-11T07:34:17.080-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 220
+2024-06-11T07:34:18.752-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 212 leading to creating block 0x42fc78c0c707188089c9785d777435cd9bd99150ae15d753edcf43484[...].
+2024-06-11T07:34:18.752-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 213 leading to creating block 0x6c3973835c5bef00c5f2ac2d8c4429bcad47ffcc8ac27494fc42972c6[...].
+2024-06-11T07:34:18.752-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 214 leading to creating block 0x6478db1bf72f595e0023362886b1ec497d8ab6778d576377f377d6ff0[...].
+2024-06-11T07:34:18.752-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 215 leading to creating block 0xd79dbd7c00cd54ed1ce2c01b8f6c19e33b5a4003c17d1240d50604bb3[...].
+2024-06-11T07:34:18.752-00:00 [evm_node.dev.evm_events_follower_upstream_blueprint_applied] The rollup node kernel applied blueprint 216 leading to creating block 0xb506dcdc6f50ee2ccc6de13c40ff3d109dbf783a0ac948d31b0c41999[...].
+2024-06-11T07:34:22.079-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 221 at 2024-06-11T07:34:22Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:34:22.088-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 221 leading to creating block 0xbfdffa90c86ac5cbede4c75d1eab8abdbd1632a32080a6b01399dec98[...]
+2024-06-11T07:34:22.088-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 221 in 15.953ms
+2024-06-11T07:34:22.089-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 221
+2024-06-11T07:34:27.087-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 222 at 2024-06-11T07:34:27Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:34:27.095-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 222 leading to creating block 0xce62fb3f7ccbccda1db270a6c0919f85ba74d9350aa267c88b66276de[...]
+2024-06-11T07:34:27.095-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 222 in 14.130ms
+2024-06-11T07:34:27.096-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 222
+2024-06-11T07:34:32.096-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 223 at 2024-06-11T07:34:32Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:34:32.105-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 223 leading to creating block 0x7fb22f045d4e7b3a5d177639bcac78c8148329c93c95ba7b6b556d24a[...]
+2024-06-11T07:34:32.105-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 223 in 15.940ms
+2024-06-11T07:34:32.106-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 223
+2024-06-11T07:34:37.104-00:00 [evm_node.dev.kernel.application.kernel_log_notice] Storing block 224 at 2024-06-11T07:34:37Z containing 0 transaction(s) for 0 gas used.
+2024-06-11T07:34:37.114-00:00 [evm_node.dev.blueprint_application] Applied a blueprint for level 224 leading to creating block 0x344c9e8c220296808bf9be5dcec15a79471a27b13d7827911992bbd1e[...]
+2024-06-11T07:34:37.114-00:00 [evm_node.dev.blueprint_production] Produced a blueprint for level 224 in 16.73ms
+2024-06-11T07:34:37.115-00:00 [evm_node.dev.blueprint_injection] Injecting a blueprint for level 224
