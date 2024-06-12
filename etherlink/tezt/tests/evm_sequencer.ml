@@ -281,6 +281,7 @@ let setup_sequencer ~mainnet_compat ?genesis_timestamp ?time_between_blocks
              preimages_dir;
              rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
              bundler_node_endpoint = Dsn_node.endpoint bundler;
+             time_between_blocks;
            })
     else
       return
@@ -471,7 +472,7 @@ let register_both ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
         ~threshold_encryption:true
         ~title:(sf "%s (te_sequencer, %s)" title kernel_tag)
         ~tags:(Tag.ci_disabled :: "threshold_encryption" :: tags))
-    [Latest]
+    kernels
 
 let register_upgrade_both ~title ~tags ~genesis_timestamp
     ?(time_between_blocks = Evm_node.Nothing) ?(kernels = Kernel.all)
@@ -1791,6 +1792,9 @@ let test_observer_timeout_when_necessary =
     match Evm_node.mode observer with
     | Observer conf ->
         Evm_node.Observer
+          {conf with time_between_blocks = Some (Time_between_blocks 3.)}
+    | Threshold_encryption_observer conf ->
+        Evm_node.Threshold_encryption_observer
           {conf with time_between_blocks = Some (Time_between_blocks 3.)}
     | _ -> Test.fail "Should be an observer"
   in
