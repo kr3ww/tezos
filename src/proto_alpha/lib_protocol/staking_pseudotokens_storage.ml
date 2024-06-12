@@ -512,10 +512,7 @@ module For_RPC = struct
            ~rounding:`Down
            delegate_balances
            delegator_balances.pseudotoken_balance
-    else (
-      assert (
-        Staking_pseudotoken_repr.(delegator_balances.pseudotoken_balance = zero)) ;
-      return Tez_repr.zero)
+    else return Tez_repr.zero
 
   let staked_balance ctxt ~contract ~delegate =
     if Contract_repr.(contract = Implicit delegate) then
