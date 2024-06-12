@@ -26,6 +26,10 @@
 
 (** This module supports advancing the ledger state by applying [operation]s.
 
+    The functions in this module must not fail when called on a block
+    or an operation that has been successfully validated by
+    {!Validate}.
+
     Each operation application takes and returns an [application_state], representing
     the old and new state, respectively.
 
