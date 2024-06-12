@@ -378,6 +378,14 @@ let rpc_metrics =
     ~subsystem:"rpc"
     "calls"
 
+let rpc_output_sizes =
+  Prometheus.Gauge.v_labels
+    ~label_names:["endpoint"; "method"]
+    ~help:"RPC endpoint response body output sizes in bytes."
+    ~namespace:Tezos_version.Octez_node_version.namespace
+    ~subsystem:"rpc"
+    "calls_output_size"
+
 module Metrics_server = Prometheus_app.Cohttp (Cohttp_lwt_unix.Server)
 
 type port = int
@@ -451,8 +459,23 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
       Lwt.return (`Response response)
     else Tezos_rpc_http_server.RPC_server.resto_callback server conn req body
   in
-  let update_metrics uri meth =
-    Prometheus.Summary.(time (labels rpc_metrics [uri; meth]) Sys.time)
+  (* Update total output size *)
+  let update_output_size uri meth output_size =
+    Prometheus.Gauge.(
+      inc (labels rpc_output_sizes [uri; meth]) (Int64.to_float output_size))
+  in
+  let update_metrics uri meth callback =
+    let*! (response : Cohttp_lwt_unix.Server.response_action) =
+      (* Update number of operations and total time *)
+      Prometheus.Summary.(time (labels rpc_metrics [uri; meth]) Sys.time)
+        callback
+    in
+    match response with
+    | `Response (response, body) ->
+        let*! output_size, body = Cohttp_lwt.Body.length body in
+        update_output_size uri meth output_size ;
+        Lwt.return (`Response (response, body))
+    | response -> Lwt.return response
   in
   let callback =
     RPC_middleware.rpc_metrics_transform_callback ~update_metrics dir callback
