@@ -386,6 +386,13 @@ let rpc_output_sizes =
     ~subsystem:"rpc"
     "calls_output_size"
 
+let rpc_ok_responses_counter =
+  Prometheus.Counter.v
+    ~help:"Total number of 200 response codes from RPC calls"
+    ~namespace:Tezos_version.Octez_node_version.namespace
+    ~subsystem:"rpc"
+    "200_status_codes"
+
 module Metrics_server = Prometheus_app.Cohttp (Cohttp_lwt_unix.Server)
 
 type port = int
@@ -464,6 +471,12 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
     Prometheus.Gauge.(
       inc (labels rpc_output_sizes [uri; meth]) (Int64.to_float output_size))
   in
+  (* Update status code metric *)
+  let update_status_code (response : Cohttp_lwt.Response.t) =
+    match response.status with
+    | `OK -> Prometheus.Counter.inc_one rpc_ok_responses_counter
+    | _ -> ()
+  in
   let update_metrics uri meth callback =
     let*! (response : Cohttp_lwt_unix.Server.response_action) =
       (* Update number of operations and total time *)
@@ -474,8 +487,11 @@ let launch_rpc_server (config : Config_file.t) dir rpc_server_kind addr =
     | `Response (response, body) ->
         let*! output_size, body = Cohttp_lwt.Body.length body in
         update_output_size uri meth output_size ;
+        update_status_code response ;
         Lwt.return (`Response (response, body))
-    | response -> Lwt.return response
+    | `Expert (response, _fn) as expert_response ->
+        update_status_code response ;
+        Lwt.return expert_response
   in
   let callback =
     RPC_middleware.rpc_metrics_transform_callback ~update_metrics dir callback
