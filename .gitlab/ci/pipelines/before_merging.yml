@@ -679,10 +679,10 @@ opam:octez-accuser-Proxford:
   rules:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
     when: delayed
-    start_in: 1 minute
+    start_in: 2 minutes
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
-    start_in: 1 minute
+    start_in: 2 minutes
   - changes:
     - '**/*.dune.inc'
     - '**/*.opam'
@@ -697,7 +697,7 @@ opam:octez-accuser-Proxford:
     - scripts/version.sh
     if: $CI_PIPELINE_SOURCE == "merge_request_event"
     when: delayed
-    start_in: 1 minute
+    start_in: 2 minutes
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
@@ -885,10 +885,10 @@ opam:octez-baker-Proxford:
   rules:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
     when: delayed
-    start_in: 1 minute
+    start_in: 2 minutes
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
-    start_in: 1 minute
+    start_in: 2 minutes
   - changes:
     - '**/*.dune.inc'
     - '**/*.opam'
@@ -903,7 +903,7 @@ opam:octez-baker-Proxford:
     - scripts/version.sh
     if: $CI_PIPELINE_SOURCE == "merge_request_event"
     when: delayed
-    start_in: 1 minute
+    start_in: 2 minutes
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
@@ -4499,10 +4499,10 @@ opam:octez-smart-rollup-node-alpha:
   rules:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
     when: delayed
-    start_in: 2 minutes
+    start_in: 1 minute
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
-    start_in: 2 minutes
+    start_in: 1 minute
   - changes:
     - '**/*.dune.inc'
     - '**/*.opam'
@@ -4519,7 +4519,7 @@ opam:octez-smart-rollup-node-alpha:
       || $CI_MERGE_REQUEST_ASSIGNEES =~ /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE
       == "merge_train")
     when: delayed
-    start_in: 2 minutes
+    start_in: 1 minute
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
@@ -4707,10 +4707,10 @@ opam:octez-smart-rollup-wasm-debugger-lib:
   rules:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
     when: delayed
-    start_in: 2 minutes
+    start_in: 1 minute
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
-    start_in: 2 minutes
+    start_in: 1 minute
   - changes:
     - '**/*.dune.inc'
     - '**/*.opam'
@@ -4727,7 +4727,7 @@ opam:octez-smart-rollup-wasm-debugger-lib:
       || $CI_MERGE_REQUEST_ASSIGNEES =~ /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE
       == "merge_train")
     when: delayed
-    start_in: 2 minutes
+    start_in: 1 minute
   needs:
   - oc.docker:ci:amd64
   - opam:prepare

@@ -6,6 +6,8 @@
  (public_name octez-protocol-019-PtParisB-libs.test-helpers)
  (instrumentation (backend bisect_ppx))
  (libraries
+  tezos-protocol-018-Proxford.protocol
+  octez-protocol-018-Proxford-libs.test-helpers
   tezt.core
   tezt-tezos
   tezt
