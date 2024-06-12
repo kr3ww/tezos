@@ -7,6 +7,7 @@
  (libraries
   tezt.core
   tezt
+  octez-alcotezt
   octez-libs.base
   octez-protocol-020-PsParisC-libs.client
   tezos-protocol-020-PsParisC.protocol
@@ -18,6 +19,7 @@
   (:standard)
   -open Tezt_core
   -open Tezt_core.Base
+  -open Octez_alcotezt
   -open Tezos_base.TzPervasives
   -open Tezos_client_020_PsParisC
   -open Tezos_protocol_020_PsParisC
@@ -28,13 +30,6 @@
   test_constants
   test_frozen_bonds
   test_adaptive_issuance_launch
-  test_scenario_base
-  test_scenario_stake
-  test_scenario_rewards
-  test_scenario_autostaking
-  test_scenario_slashing
-  test_scenario_slashing_stakers
-  test_scenario_deactivation
   test_liquidity_baking
   test_storage_functions
   test_storage
