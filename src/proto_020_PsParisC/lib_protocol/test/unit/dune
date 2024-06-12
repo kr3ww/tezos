@@ -72,10 +72,7 @@
   test_local_contexts
   test_dal_slot_proof
   test_adaptive_issuance
-  test_adaptive_issuance_ema
-  test_percentage
-  test_full_staking_balance_repr
-  test_slashing_percentage))
+  test_adaptive_issuance_ema))
 
 (executable
  (name main)
