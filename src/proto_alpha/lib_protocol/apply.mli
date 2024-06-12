@@ -157,11 +157,6 @@ val finalize_block :
   Block_header.shell_header option ->
   (Updater.validation_result * Apply_results.block_metadata) tzresult Lwt.t
 
-(** [value_of_key ctxt k] builds a value identified by key [k]
-    so that it can be put into the cache. *)
-val value_of_key :
-  context -> Context.Cache.key -> Context.Cache.value tzresult Lwt.t
-
 module Internal_for_benchmark : sig
   val take_fees : context -> 'a Kind.manager contents_list -> unit
 end
