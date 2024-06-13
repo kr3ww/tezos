@@ -8,8 +8,7 @@ use mir::context::Ctx;
 use mir::parser::Parser;
 use primitive_types::H160;
 use std::borrow::Cow;
-use tezos_evm_logging::log;
-use tezos_evm_logging::Level::Debug;
+use tezos_evm_logging::{log, Level::*};
 
 pub fn deployer_precompile<Host: Runtime>(
     handler: &mut EvmHandler<Host>,
@@ -76,6 +75,13 @@ pub fn deployer_precompile<Host: Runtime>(
     )
     .map(|outcome| outcome.output == encoded_storage)
     .unwrap_or(false));
+
+    log!(
+        handler.borrow_host(),
+        Info,
+        "New Michelson contract deployed in address {:?}",
+        deployed_address.clone()
+    );
 
     Ok(PrecompileOutcome {
         exit_status: ExitReason::Succeed(ExitSucceed::Returned),

@@ -349,13 +349,6 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         }
     };
 
-    log!(
-        host,
-        Info,
-        "trying to execute transaction with data: {:?}",
-        transaction.data.clone()
-    );
-
     let to = transaction.to;
     let call_data = transaction.data.clone();
     log_transaction_type(host, to, &call_data);
