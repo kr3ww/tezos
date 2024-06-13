@@ -13,14 +13,6 @@ module.exports = {
   },
 };
 
-task("accounts", "Prints the list of accounts", async (taskArgs, hre) => {
-  const accounts = await hre.ethers.getSigners();
-
-  for (const account of accounts) {
-    console.log(account.getAddress());
-  }
-});
-
 task("call-deployer", "Calls the deployer precompiled contract")
   .addParam("file", "The path to the file containing the contract to be deployed source code")
   .addParam("storage", "The initial storage of the deployed contract")
@@ -37,8 +29,6 @@ task("call-deployer", "Calls the deployer precompiled contract")
   const storage_length = hre.ethers.utils.zeroPad(hre.ethers.utils.arrayify(storage_bytes.length), 4);
 
   const data = hre.ethers.utils.concat([code_length, code_bytes, storage_length, storage_bytes]);
-
-  const provider = new hre.ethers.providers.JsonRpcProvider("http://127.0.0.1:8545");
 
   const deployerAddress = "0xff00000000000000000000000000000000000002";
 
@@ -87,7 +77,7 @@ task("get-michelson-storage", "Gets the storage of a michelson contract")
     } catch (error) {
       console.error("Error getting storage:", error);
     }
-  });
+});
 
 task("call-michelson-contract", "Calls a michelson contract")
   .addParam("address", "The contract address")
@@ -99,8 +89,6 @@ task("call-michelson-contract", "Calls a michelson contract")
       to: address,
       data: hre.ethers.utils.toUtf8Bytes(parameter)
     };
-
-    const provider = new hre.ethers.providers.JsonRpcProvider("http://127.0.0.1:8545");
 
     // Get signer
     const signers = await hre.ethers.getSigners();
@@ -114,4 +102,23 @@ task("call-michelson-contract", "Calls a michelson contract")
     } catch (error) {
       console.error("Error sending transaction to deployer:", error);
     }
-  });
+});
+
+task("public-vars", "Prints the names of public variables in the contract ABI")
+  .addParam("contract", "The name of the contract")
+  .setAction(async (taskArgs, hre) => {
+    // Compile the contracts
+    await hre.run('compile');
+
+    const contractName = taskArgs.contract;
+    const contractArtifacts = await hre.artifacts.readArtifact(contractName);
+
+    // Get the ABI
+    const abi = contractArtifacts.abi;
+
+    // Filter for public variable getters
+    const publicVariables = abi.filter(item => item.type === 'function' && item.stateMutability === 'view' && item.inputs.length === 0)
+                               .map(item => item.name);
+
+    console.log('Public Variables:', publicVariables);
+});

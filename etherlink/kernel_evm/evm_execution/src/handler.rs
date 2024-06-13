@@ -34,9 +34,11 @@ use evm::{
 };
 use host::runtime::Runtime;
 use primitive_types::{H160, H256, U256};
+use sha2::Sha256;
 use sha3::{Digest, Keccak256};
 use std::cmp::min;
 use std::fmt::Debug;
+use std::str::FromStr;
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_encoding::michelson::ticket::FA2_1Ticket;
@@ -1164,27 +1166,29 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 Ok(mut outcome) => {
                     self.add_withdrawals(&mut outcome.withdrawals)?;
                     self.estimated_ticks_used += outcome.estimated_ticks;
+                    // If the precompile in question is the michelson deployer, we log the output as the address of the created contract
+                    // The topic is the hash of the input
+                    if address
+                        == H160::from_str("ff00000000000000000000000000000000000002")
+                            .unwrap()
+                    {
+                        let mut hasher = Sha256::new();
+                        hasher.update(&input);
+                        let hash = hasher.finalize();
+                        let topic = H256::from_slice(&hash);
+                        self.log(address, vec![topic], outcome.output.clone())
+                            .unwrap();
+                    }
                     Ok((outcome.exit_status, None, outcome.output))
                 }
                 Err(err) => Err(err),
             }
         } else {
             let maybe_account = self.get_account(address)?;
-            log!(
-                self.host,
-                Debug,
-                "Checkin if contract {} is michelson",
-                address
-            );
 
             if maybe_account.as_ref().map_or(false, |acc| {
                 acc.is_michelson(self.host).map_or(false, |x| x)
             }) {
-                log!(
-                    self.host,
-                    Debug,
-                    "Executing a Michelson contract in execute_call"
-                );
                 let mut account = maybe_account.unwrap();
                 let parser = Parser::new();
                 let contract_micheline =
@@ -1228,7 +1232,6 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 };
                 res
             } else {
-                log!(self.host, Debug, "Contract isn't Michelson");
                 let code = self.code(address);
 
                 let mut runtime = evm::Runtime::new(

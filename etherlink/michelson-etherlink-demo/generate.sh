@@ -1,5 +1,5 @@
 # Load the endpoint from the argument
-# known endpoints: https://rpc.tzkt.io/ghostnet http://nexus.thrim.me:8732/ https://rpc.ghostnet.tz.soap.coffee/
+# known endpoints: https://rpc.tzkt.io/ghostnet http://nexus.thrim.me:8732/ https://rpc.ghostnet.tz.soap.coffee/ https://node.ghostnet.etherlink.com
 if [ -z "$1" ]; then
   echo "Usage: $0 <endpoint>"
   exit 1
