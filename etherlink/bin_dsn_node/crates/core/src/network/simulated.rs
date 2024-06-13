@@ -70,7 +70,7 @@ impl Clone for SimulatedPeer {
 impl NetworkClient for SimulatedPeer {
     type PeerId = PeerId;
 
-    fn subscribe(self, topic: &Topic, queue_size: usize) -> Result<Self, NetworkError> {
+    async fn subscribe(self, topic: &Topic, queue_size: usize) -> Result<Self, NetworkError> {
         let mut client = self;
         let route = Route(client.peer_id, *topic);
         let rx = client
@@ -81,13 +81,13 @@ impl NetworkClient for SimulatedPeer {
         Ok(client)
     }
 
-    fn broadcast_bytes(&mut self, topic: &Topic, message: Vec<u8>) -> Result<usize, NetworkError> {
+    async fn broadcast_bytes(&mut self, topic: &Topic, message: Vec<u8>) -> Result<usize, NetworkError> {
         self.send_router
             .multicast(|route| &route.1 == topic, (self.peer_id, message))
             .map_err(|err| NetworkError::Internal(Box::new(err)))
     }
 
-    fn send_bytes(
+    async fn send_bytes(
         &mut self,
         topic: &Topic,
         peer: &Self::PeerId,
