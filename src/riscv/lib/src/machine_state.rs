@@ -552,8 +552,10 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
 
     /// Fetch & run the instruction located at address `instr_pc`
     fn run_instr_at(&mut self, instr_pc: u64) -> Result<ProgramCounterUpdate, Exception> {
-        let instr = self.fetch_instr(instr_pc)?;
-        self.run_instr(instr)
+        match self.fetch_instr(instr_pc) {
+            Ok(instr) => self.run_instr(instr),
+            Err(e) => Err(e)
+        }
     }
 
     /// Return the current [`Interrupt`] with highest priority to be handled
