@@ -35,7 +35,8 @@
     This function must be called on "stake" **before** transferring tez to
     [delegate]'s frozen deposits.
 
-    [delegate] must be [contract]'s delegate. *)
+    [delegate] must be [contract]'s delegate. [contract] must not be
+    self-delegating. *)
 val stake :
   Raw_context.t ->
   contract:Contract_repr.t ->

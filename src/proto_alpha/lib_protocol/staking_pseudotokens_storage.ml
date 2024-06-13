@@ -31,21 +31,21 @@
 
     {1} Terminology
 
-    Even so a registered delegate is always technically in a delegation
+    Even though a registered delegate is always technically in a delegation
     relation with itself, in this module, when we use the word
     "delegator", we always mean a delegator different from the
-    delegate itself. The word "staker" means for a delegator who
+    delegate itself. The word "staker" means a delegator who
     participates in staking. The word "staker" means any participant
     in staking, either a delegate or a staker. In this module, we
     use the word "contract" to mean either a delegate or a delegator.
 
     {1} Full staking balance of a delegate
 
-    For each delegate, the {!Stake_storage} module is responsible to
-    track three tez quantities which can be requested with the
+    For each delegate, the {!Stake_storage} module is responsible for
+    tracking three tez quantities which can be requested with the
     {!Stake_storage.get_full_staking_balance} function: [own_frozen]
     is the frozen deposits of the delegate, [staked_frozen] is the
-    sum of all frozen deposits of its stakers, and [delegate] is the
+    sum of all frozen deposits of its stakers, and [delegated] is the
     sum of all tez delegated to the delegate (some of which may belong
     to the delegate itself). This module is in charge of tracking the
     frozen deposits of each staker. Since we already have access to
