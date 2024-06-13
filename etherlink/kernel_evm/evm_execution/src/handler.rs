@@ -67,6 +67,7 @@ pub type Withdrawal = OutboxMessage<RouterInterface>;
 #[derive(Debug, Eq, PartialEq)]
 pub enum ExecutionSuccess {
     Dummy,
+    ContractDeployed(H160),
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -1633,7 +1634,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     new_address,
                     result,
                     ExitReason::Succeed(r),
-                    ExecutionSuccess::Dummy,
+                    new_address.map_or(
+                        ExecutionSuccess::Dummy,
+                        ExecutionSuccess::ContractDeployed,
+                    ),
                 )
             }
             Ok((ExitReason::Revert(ExitRevert::Reverted), _, result)) => self
