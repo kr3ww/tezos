@@ -3331,6 +3331,7 @@ documentation:odoc:
     - .gitlab/**/*
     - brassaia/**/*
     - client-libs/**/*
+    - data-encoding/**/*
     - docs/**/*
     - dune
     - dune-project
@@ -3387,6 +3388,7 @@ documentation:manuals:
     - .gitlab/**/*
     - brassaia/**/*
     - client-libs/**/*
+    - data-encoding/**/*
     - docs/**/*
     - dune
     - dune-project
@@ -3444,6 +3446,7 @@ documentation:docgen:
     - .gitlab/**/*
     - brassaia/**/*
     - client-libs/**/*
+    - data-encoding/**/*
     - docs/**/*
     - dune
     - dune-project
@@ -3502,6 +3505,7 @@ documentation:build_all:
     - .gitlab/**/*
     - brassaia/**/*
     - client-libs/**/*
+    - data-encoding/**/*
     - docs/**/*
     - dune
     - dune-project
@@ -3548,6 +3552,7 @@ documentation:linkcheck:
     - .gitlab/**/*
     - brassaia/**/*
     - client-libs/**/*
+    - data-encoding/**/*
     - docs/**/*
     - dune
     - dune-project

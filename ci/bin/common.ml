@@ -379,6 +379,7 @@ let changeset_octez_docs =
           "irmin/**/*";
           "client-libs/**/*";
           "etherlink/**/*";
+          "data-encoding/**/*";
           "vendors/**/*";
           "dune";
           "dune-project";

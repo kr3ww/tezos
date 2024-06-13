@@ -317,6 +317,7 @@ publish:documentation:
     - .gitlab/**/*
     - brassaia/**/*
     - client-libs/**/*
+    - data-encoding/**/*
     - docs/**/*
     - dune
     - dune-project
