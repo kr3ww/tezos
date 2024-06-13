@@ -338,5 +338,7 @@ pub fn fa_bridge_precompile_call_withdraw(
         Err(err) => Err(err),
     };
 
-    handler.end_initial_transaction(execution_result).unwrap()
+    handler
+        .end_initial_transaction(None, execution_result)
+        .unwrap()
 }

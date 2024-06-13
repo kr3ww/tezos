@@ -154,7 +154,7 @@ pub fn execute_fa_deposit<'a, Host: Runtime>(
     // so we need to rollback the entire transaction in that case.
     let deposit_res = inner_execute_deposit(&mut handler, ticket_owner, deposit);
 
-    let mut outcome = handler.end_initial_transaction(deposit_res)?;
+    let mut outcome = handler.end_initial_transaction(deposit.proxy, deposit_res)?;
 
     // Adjust resource consumption to account for the outer transaction
     outcome.gas_used += config.gas_transaction_call;

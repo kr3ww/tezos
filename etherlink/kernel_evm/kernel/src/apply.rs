@@ -11,9 +11,12 @@ use evm::{ExitError, ExitReason, ExitSucceed};
 use evm_execution::account_storage::{
     account_path, EthereumAccount, EthereumAccountStorage,
 };
+
 use evm_execution::fa_bridge::deposit::FaDeposit;
 use evm_execution::fa_bridge::execute_fa_deposit;
-use evm_execution::handler::{ExecutionOutcome, ExtendedExitReason, RouterInterface};
+use evm_execution::handler::{
+    ExecutionOutcome, ExecutionSuccess, ExtendedExitReason, RouterInterface,
+};
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::run_transaction;
 use evm_execution::trace::{get_tracer_config, TracerConfig, TracerInput};
@@ -435,6 +438,11 @@ fn apply_deposit<Host: Runtime>(
     } else {
         ExitReason::Error(ExitError::Other(Cow::from("Deposit failed")))
     };
+    let ending_reason = if is_success {
+        ExecutionSuccess::TransferSucceeded.into()
+    } else {
+        ExitError::Other(Cow::from("Deposit failed")).into()
+    };
 
     let gas_used = CONFIG.gas_transaction_call;
 
@@ -449,6 +457,7 @@ fn apply_deposit<Host: Runtime>(
         result: None,
         withdrawals: vec![],
         estimated_ticks_used,
+        ending_reason,
     };
 
     let caller = H160::zero();
