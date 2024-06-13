@@ -68,6 +68,7 @@ pub type Withdrawal = OutboxMessage<RouterInterface>;
 pub enum ExecutionSuccess {
     Dummy,
     ContractDeployed(H160),
+    CallSucceeded(Vec<u8>),
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -1629,13 +1630,12 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     "The initial transaction ended with success: {:?}",
                     r
                 );
-
                 self.commit_initial_transaction(
                     new_address,
-                    result,
+                    result.clone(),
                     ExitReason::Succeed(r),
                     new_address.map_or(
-                        ExecutionSuccess::Dummy,
+                        ExecutionSuccess::CallSucceeded(result),
                         ExecutionSuccess::ContractDeployed,
                     ),
                 )
