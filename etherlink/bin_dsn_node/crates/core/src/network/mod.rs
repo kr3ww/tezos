@@ -56,13 +56,13 @@ pub trait NetworkClient: Clone + Send + Sync + 'static {
     ///
     /// Note that the specified queue size is the maximum capacity of the channel.
     /// If it is overwhelmed, the messages will be lost.
-    fn subscribe(self, topic: &Topic, queue_size: usize) -> Result<Self, NetworkError>;
+    async fn subscribe(self, topic: &Topic, queue_size: usize) -> Result<Self, NetworkError>;
 
     /// Send a raw message with a given topic to the specified peer.
     ///
     /// Note that if the receiver has not subscribed to this topic,
     /// the message will be dropped on his end.
-    fn send_bytes(
+    async fn send_bytes(
         &mut self,
         topic: &Topic,
         peer: &Self::PeerId,
@@ -70,7 +70,7 @@ pub trait NetworkClient: Clone + Send + Sync + 'static {
     ) -> Result<(), NetworkError>;
 
     /// Send a raw message to all peers that have subscribed to the specified topic.
-    fn broadcast_bytes(&mut self, topic: &Topic, message: Vec<u8>) -> Result<usize, NetworkError>;
+    async fn broadcast_bytes(&mut self, topic: &Topic, message: Vec<u8>) -> Result<usize, NetworkError>;
 
     /// Receive a raw message with a specified topic from any peer.
     ///
@@ -81,22 +81,22 @@ pub trait NetworkClient: Clone + Send + Sync + 'static {
     ///
     /// Note that if the receiver has not subscribed to the topic assosiated with the type,
     /// the message will be dropped on his end.
-    fn send<T: HasTopic + Serialize + Send + Sync>(
+    async fn send<T: HasTopic + Serialize + Send + Sync>(
         &mut self,
         peer: &Self::PeerId,
         message: &T,
     ) -> Result<(), NetworkError> {
         let bytes = bcs::to_bytes(message)?;
-        self.send_bytes(&T::topic(), peer, bytes)
+        self.send_bytes(&T::topic(), peer, bytes).await
     }
 
     /// Send a raw message to all peers that have subscribed to the topic assosiated with the type.
-    fn broadcast<T: HasTopic + Serialize + Send + Sync>(
+    async fn broadcast<T: HasTopic + Serialize + Send + Sync>(
         &mut self,
         message: &T,
     ) -> Result<usize, NetworkError> {
         let bytes = bcs::to_bytes(message)?;
-        self.broadcast_bytes(&T::topic(), bytes)
+        self.broadcast_bytes(&T::topic(), bytes).await
     }
 
     /// Receive a typed message from any peer.
