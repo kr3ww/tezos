@@ -257,7 +257,7 @@ fn event_log(
 #[cfg(test)]
 mod tests {
     use crate::{
-        handler::{ExecutionOutcome, Withdrawal},
+        handler::{ExecutionFailure, ExecutionOutcome, ExecutionSuccess, Withdrawal},
         precompiles::{
             test_helpers::{execute_precompiled, DUMMY_TICKETER},
             withdrawal::{WITHDRAWAL_COST, WITHDRAWAL_EVENT_TOPIC},
@@ -429,9 +429,10 @@ mod tests {
             reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
             new_address: None,
             logs: vec![expected_log],
-            result: Some(expected_output),
+            result: Some(expected_output.clone()),
             withdrawals: vec![message],
             estimated_ticks_used: 880_000,
+            ending_reason: ExecutionSuccess::CallSucceeded(expected_output).into(),
         };
 
         assert_eq!(Ok(expected), result);
@@ -504,10 +505,11 @@ mod tests {
             reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
             new_address: None,
             logs: vec![expected_log],
-            result: Some(expected_output),
+            result: Some(expected_output.clone()),
             withdrawals: vec![message],
             // TODO (#6426): estimate the ticks consumption of precompiled contracts
             estimated_ticks_used: 880_000,
+            ending_reason: ExecutionSuccess::CallSucceeded(expected_output).into(),
         };
 
         assert_eq!(Ok(expected), result);
@@ -543,6 +545,7 @@ mod tests {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 880_000,
+            ending_reason: ExecutionFailure::Revert.into(),
         };
 
         assert_eq!(Ok(expected), result);
@@ -565,6 +568,7 @@ mod tests {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 880_000,
+            ending_reason: ExecutionFailure::Revert.into(),
         };
 
         let result = execute_precompiled(target, input, transfer, Some(25000), false);

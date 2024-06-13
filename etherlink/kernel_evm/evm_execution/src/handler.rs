@@ -4393,7 +4393,8 @@ mod test {
                 logs: vec![],
                 result: Some(vec![]),
                 withdrawals: vec![],
-                estimated_ticks_used: 40549308
+                estimated_ticks_used: 40549308,
+                ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into()
             }),
             result,
         )

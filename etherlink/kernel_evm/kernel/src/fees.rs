@@ -301,7 +301,7 @@ mod tests {
     use evm::{ExitReason, ExitSucceed};
     use evm_execution::{
         account_storage::{account_path, EthereumAccountStorage},
-        handler::ExtendedExitReason,
+        handler::{ExecutionSuccess, ExtendedExitReason},
     };
     use primitive_types::{H160, U256};
     use tezos_smart_rollup_mock::MockHost;
@@ -536,6 +536,7 @@ mod tests {
             result: None,
             withdrawals: Vec::new(),
             estimated_ticks_used: 1,
+            ending_reason: ExecutionSuccess::TransferSucceeded.into(),
         }
     }
 
