@@ -88,3 +88,30 @@ task("get-michelson-storage", "Gets the storage of a michelson contract")
       console.error("Error getting storage:", error);
     }
   });
+
+task("call-michelson-contract", "Calls a michelson contract")
+  .addParam("address", "The contract address")
+  .addParam("parameter", "The parameters to pass to the entrypoint")
+  .setAction(async (taskArgs, hre) => {
+    const { address, parameter } = taskArgs;
+
+    const tx = {
+      to: address,
+      data: hre.ethers.utils.toUtf8Bytes(parameter)
+    };
+
+    const provider = new hre.ethers.providers.JsonRpcProvider("http://127.0.0.1:8545");
+
+    // Get signer
+    const signers = await hre.ethers.getSigners();
+    const signer = signers[0];
+
+    // Send the transaction
+    try {
+      const txResponse = await signer.sendTransaction(tx);
+      const txReceipt = await txResponse.wait();
+      console.log("Transaction receipt:", txReceipt);
+    } catch (error) {
+      console.error("Error sending transaction to deployer:", error);
+    }
+  });
