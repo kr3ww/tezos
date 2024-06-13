@@ -64,6 +64,50 @@ pub type RouterInterface = MichelsonPair<MichelsonContract, FA2_1Ticket>;
 /// Outbox message that implements RouterInterface, ready to be encoded and posted
 pub type Withdrawal = OutboxMessage<RouterInterface>;
 
+#[derive(Debug, Eq, PartialEq)]
+pub enum ExecutionSuccess {
+    Dummy,
+    Foo,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub enum ExecutionFailure {
+    Error(ExitError),
+    Fatal(ExitFatal),
+    Revert,
+    OutOfTicks,
+}
+
+impl From<ExitError> for ExecutionFailure {
+    fn from(error: ExitError) -> Self {
+        Self::Error(error)
+    }
+}
+
+impl From<ExitFatal> for ExecutionFailure {
+    fn from(fatal: ExitFatal) -> Self {
+        Self::Fatal(fatal)
+    }
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub enum ExecutionEndingReason {
+    Success(ExecutionSuccess),
+    Failure(ExecutionFailure),
+}
+
+impl From<ExecutionSuccess> for ExecutionEndingReason {
+    fn from(success: ExecutionSuccess) -> Self {
+        Self::Success(success)
+    }
+}
+
+impl<T: Into<ExecutionFailure>> From<T> for ExecutionEndingReason {
+    fn from(failure: T) -> Self {
+        Self::Failure(failure.into())
+    }
+}
+
 /// Outcome of making the [EvmHandler] run an Ethereum transaction
 ///
 /// Be it contract -call, -create or simple transfer, the handler will update the world
@@ -87,6 +131,9 @@ pub struct ExecutionOutcome {
     pub withdrawals: Vec<Withdrawal>,
     /// Number of estimated ticks used at the end of the contract call
     pub estimated_ticks_used: u64,
+    /// Indicates the reason for the termination of the execution,
+    /// specifying whether it was successful or resulted in failure.
+    pub ending_reason: ExecutionEndingReason,
 }
 
 impl ExecutionOutcome {
@@ -134,6 +181,17 @@ fn ethereum_error_to_exit_reason(exit_reason: &EthereumError) -> ExitReason {
             ExitReason::Error(ExitError::MaxNonce)
         }
         _ => ExitReason::Fatal(ExitFatal::Other(Cow::from(format!("{:?}", exit_reason)))),
+    }
+}
+
+impl From<&EthereumError> for ExecutionFailure {
+    fn from(exit_reason: &EthereumError) -> Self {
+        match exit_reason {
+            EthereumError::EthereumAccountError(AccountStorageError::NonceOverflow) => {
+                Self::Error(ExitError::MaxNonce)
+            }
+            _ => Self::Fatal(ExitFatal::Other(Cow::from(format!("{:?}", exit_reason)))),
+        }
     }
 }
 
@@ -1434,11 +1492,12 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     /// This requires that only one transaction is in progress. Since we should
     /// never end in a state with a transaction in progress after we are done
     /// executing, such state is the sort of thing that may cause panic.
-    fn commit_initial_transaction(
+    fn commit_initial_transaction<T: Into<ExecutionEndingReason>>(
         &mut self,
         new_address: Option<H160>,
         result: Vec<u8>,
         reason: ExitReason,
+        ending_reason: T,
     ) -> Result<ExecutionOutcome, EthereumError> {
         let number_of_tx_layer = self.evm_account_storage.stack_depth();
         log!(self.host, Debug, "Committing initial transaction");
@@ -1491,6 +1550,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 result: Some(result),
                 withdrawals: last_layer.withdrawals,
                 estimated_ticks_used: self.estimated_ticks_used,
+                ending_reason: ending_reason.into(),
             })
         } else {
             Err(EthereumError::InconsistentState(Cow::from(
@@ -1504,10 +1564,11 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     /// This requires that only one transaction is in progress. Since we should
     /// never end in a state with a transaction in progress after we are done
     /// executing, such state is the sort of thing that may cause panic.
-    fn rollback_initial_transaction(
+    fn rollback_initial_transaction<T: Into<ExecutionEndingReason>>(
         &mut self,
         result: Option<Vec<u8>>,
         reason: ExtendedExitReason,
+        ending_reason: T,
     ) -> Result<ExecutionOutcome, EthereumError> {
         let number_of_tx_layer = self.evm_account_storage.stack_depth();
         log!(self.host, Debug, "Rolling back the initial transaction");
@@ -1550,6 +1611,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             result,
             withdrawals: vec![],
             estimated_ticks_used: self.estimated_ticks_used,
+            ending_reason: ending_reason.into(),
         })
     }
 
@@ -1572,12 +1634,14 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     new_address,
                     result,
                     ExitReason::Succeed(r),
+                    ExecutionSuccess::Dummy,
                 )
             }
             Ok((ExitReason::Revert(ExitRevert::Reverted), _, result)) => self
                 .rollback_initial_transaction(
                     Some(result),
                     ExitReason::Revert(ExitRevert::Reverted).into(),
+                    ExecutionFailure::Revert,
                 ),
             Ok((ExitReason::Error(error), _, _)) => {
                 log!(
@@ -1587,12 +1651,17 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     error
                 );
 
-                self.rollback_initial_transaction(None, ExitReason::Error(error).into())
+                self.rollback_initial_transaction(
+                    None,
+                    ExitReason::Error(error.clone()).into(),
+                    error,
+                )
             }
             Ok((ExitReason::Fatal(ExitFatal::Other(cow_str)), _, _)) => {
                 self.rollback_initial_transaction(
                     None,
                     ExitReason::Fatal(ExitFatal::Other(cow_str.clone())).into(),
+                    ExitFatal::Other(cow_str.clone()),
                 )?;
                 Err(EthereumError::WrappedError(cow_str))
             }
@@ -1606,7 +1675,8 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
                 self.rollback_initial_transaction(
                     None,
-                    ExitReason::Fatal(fatal_error).into(),
+                    ExitReason::Fatal(fatal_error.clone()).into(),
+                    fatal_error,
                 )
             }
             Err(EthereumError::OutOfTicks) => {
@@ -1616,7 +1686,11 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     "The initial transaction exhausted the allocated ticks."
                 );
 
-                self.rollback_initial_transaction(None, ExtendedExitReason::OutOfTicks)
+                self.rollback_initial_transaction(
+                    None,
+                    ExtendedExitReason::OutOfTicks,
+                    ExecutionFailure::OutOfTicks,
+                )
             }
             Err(err) => {
                 log!(
@@ -1629,6 +1703,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 self.rollback_initial_transaction(
                     None,
                     ethereum_error_to_exit_reason(&err).into(),
+                    &err,
                 )?;
                 Err(err)
             }
