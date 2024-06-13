@@ -7,13 +7,13 @@
 
 pub mod instruction;
 
+use crate::bits::Bits;
 use crate::machine_state::{
     csregisters::{try_parse_csregister, CSRegister},
     registers::{parse_fregister, parse_xregister, x0, x2, FRegister, XRegister},
 };
 use core::ops::Range;
 use instruction::*;
-use twiddle::Twiddle;
 
 /// Given an instruction encoded as a little-endian `u32`, extract `n` bits
 /// starting at `pos`.
@@ -944,103 +944,109 @@ fn sign_extend_u16(value: u16, size: usize) -> i64 {
 
 fn clw_imm(instr: u16) -> i64 {
     // instr[5] | instr[12:10] | instr[6] | 00
-    let res = instr.bits(5..=5) << 6 | instr.bits(12..=10) << 3 | instr.bits(6..=6) << 2;
+    let res = instr.bits_subset(5..=5) << 6
+        | instr.bits_subset(12..=10) << 3
+        | instr.bits_subset(6..=6) << 2;
     res as i64
 }
 
 fn cld_imm(instr: u16) -> i64 {
     // instr[6:5] | instr[12:10] | 000
-    let res = instr.bits(6..=5) << 6 | instr.bits(12..=10) << 3;
+    let res = instr.bits_subset(6..=5) << 6 | instr.bits_subset(12..=10) << 3;
     res as i64
 }
 
 fn ci_imm(instr: u16) -> i64 {
     // instr[12] | instr[6:2]
-    let res = instr.bits(12..=12) << 5 | instr.bits(6..=2);
+    let res = instr.bits_subset(12..=12) << 5 | instr.bits_subset(6..=2);
     sign_extend_u16(res, 6)
 }
 
 fn cslli_imm(instr: u16) -> i64 {
     // instr[12] | instr[6:2]
-    let res = instr.bits(12..=12) << 5 | instr.bits(6..=2);
+    let res = instr.bits_subset(12..=12) << 5 | instr.bits_subset(6..=2);
     res as i64
 }
 
 fn ci_addi16sp_imm(instr: u16) -> i64 {
     // instr[12] | instr[4:3] | instr[5] | instr[2] | instr[6] | 0000
-    let res = instr.bits(12..=12) << 9
-        | instr.bits(4..=3) << 7
-        | instr.bits(5..=5) << 6
-        | instr.bits(2..=2) << 5
-        | instr.bits(6..=6) << 4;
+    let res = instr.bits_subset(12..=12) << 9
+        | instr.bits_subset(4..=3) << 7
+        | instr.bits_subset(5..=5) << 6
+        | instr.bits_subset(2..=2) << 5
+        | instr.bits_subset(6..=6) << 4;
     sign_extend_u16(res, 10)
 }
 
 fn ci_lwsp_imm(instr: u16) -> i64 {
     // instr[3:2] | instr[12] | instr[6:4] | 00
-    let res = instr.bits(3..=2) << 6 | instr.bits(12..=12) << 5 | instr.bits(6..=4) << 2;
+    let res = instr.bits_subset(3..=2) << 6
+        | instr.bits_subset(12..=12) << 5
+        | instr.bits_subset(6..=4) << 2;
     res as i64
 }
 
 fn ci_ldsp_imm(instr: u16) -> i64 {
     // instr[4:2] | instr[12] | instr[6:5] | 000
-    let res = instr.bits(4..=2) << 6 | instr.bits(12..=12) << 5 | instr.bits(6..=5) << 3;
+    let res = instr.bits_subset(4..=2) << 6
+        | instr.bits_subset(12..=12) << 5
+        | instr.bits_subset(6..=5) << 3;
     res as i64
 }
 
 fn css_swsp_imm(instr: u16) -> i64 {
     // instr[8:7] | instr[12:9] | 00
-    let res = instr.bits(8..=7) << 6 | instr.bits(12..=9) << 2;
+    let res = instr.bits_subset(8..=7) << 6 | instr.bits_subset(12..=9) << 2;
     res as i64
 }
 
 fn css_sdsp_imm(instr: u16) -> i64 {
     // instr[9:7] | instr[12:10] | 000
-    let res = instr.bits(9..=7) << 6 | instr.bits(12..=10) << 3;
+    let res = instr.bits_subset(9..=7) << 6 | instr.bits_subset(12..=10) << 3;
     res as i64
 }
 
 fn ciw_imm(instr: u16) -> i64 {
     // instr[10:7] | instr[12:11] | instr[5] | instr[6] | 00
-    let res = instr.bits(10..=7) << 6
-        | instr.bits(12..=11) << 4
-        | instr.bits(5..=5) << 3
-        | instr.bits(6..=6) << 2;
+    let res = instr.bits_subset(10..=7) << 6
+        | instr.bits_subset(12..=11) << 4
+        | instr.bits_subset(5..=5) << 3
+        | instr.bits_subset(6..=6) << 2;
     res as i64
 }
 
 fn cb_imm(instr: u16) -> i64 {
     // instr[12] | instr[6:5] | instr[2] | instr[11:10] | instr[4:3] | 0
-    let res = instr.bits(12..=12) << 8
-        | instr.bits(6..=5) << 6
-        | instr.bits(2..=2) << 5
-        | instr.bits(11..=10) << 3
-        | instr.bits(4..=3) << 1;
+    let res = instr.bits_subset(12..=12) << 8
+        | instr.bits_subset(6..=5) << 6
+        | instr.bits_subset(2..=2) << 5
+        | instr.bits_subset(11..=10) << 3
+        | instr.bits_subset(4..=3) << 1;
     sign_extend_u16(res, 9)
 }
 
 fn cb_shamt_imm(instr: u16) -> i64 {
     // instr[12] | instr[6:2]
-    let res = instr.bits(12..=12) << 5 | instr.bits(6..=2);
+    let res = instr.bits_subset(12..=12) << 5 | instr.bits_subset(6..=2);
     res as i64
 }
 
 fn cb_andi_imm(instr: u16) -> i64 {
     // instr[12] | instr[6:2]
-    let res = instr.bits(12..=12) << 5 | instr.bits(6..=2);
+    let res = instr.bits_subset(12..=12) << 5 | instr.bits_subset(6..=2);
     sign_extend_u16(res, 6)
 }
 
 fn cj_imm(instr: u16) -> i64 {
     // instr[12] | instr[8] | instr[10:9] | instr[6] | instr[7] | instr[2] | instr[11] | instr[5:3] | 0
-    let res = instr.bits(12..=12) << 11
-        | instr.bits(8..=8) << 10
-        | instr.bits(10..=9) << 8
-        | instr.bits(6..=6) << 7
-        | instr.bits(7..=7) << 6
-        | instr.bits(2..=2) << 5
-        | instr.bits(11..=11) << 4
-        | instr.bits(5..=3) << 1;
+    let res = instr.bits_subset(12..=12) << 11
+        | instr.bits_subset(8..=8) << 10
+        | instr.bits_subset(10..=9) << 8
+        | instr.bits_subset(6..=6) << 7
+        | instr.bits_subset(7..=7) << 6
+        | instr.bits_subset(2..=2) << 5
+        | instr.bits_subset(11..=11) << 4
+        | instr.bits_subset(5..=3) << 1;
     sign_extend_u16(res, 12)
 }
 
@@ -1126,7 +1132,7 @@ fn parse_compressed_instruction(instr: u16) -> Instr {
                 }),
             },
             C_F3_3 => {
-                if instr.bits(6..=2) == 0 && !instr.bit(12) {
+                if instr.bits_subset(6..=2) == 0 && !instr.bit(12) {
                     return UnknownCompressed { instr };
                 };
                 match c_rd_rs1(instr) {

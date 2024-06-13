@@ -12,12 +12,12 @@
 #![allow(non_snake_case)]
 
 use super::PAGE_OFFSET_WIDTH;
+use crate::bits::Bits;
 use crate::machine_state::{
     bus::Address,
     csregisters::{ones, satp::SvLength},
 };
 use std::ops::RangeInclusive;
-use twiddle::Twiddle;
 
 /// Obtain `PPN[index]` from a PPN field specified by `sv_length` Standard.
 ///
@@ -63,7 +63,7 @@ pub fn get_ppn_idx(p_addr: Address, sv_length: &SvLength, index: usize) -> Optio
         bit_range.end() + PAGE_OFFSET_WIDTH,
     );
 
-    Some(p_addr.bits(start..=end))
+    Some(p_addr.bits_subset(start..=end))
 }
 
 /// Set `p_addr.PPN[index] = ppn_value` specified by `sv_length` Standard.
@@ -79,7 +79,7 @@ pub fn set_ppn_idx(
         bit_range.end() + PAGE_OFFSET_WIDTH,
     );
 
-    Some(p_addr.replace(start..=end, ppn_value))
+    Some(p_addr.replace_subset(start..=end, ppn_value))
 }
 
 #[cfg(test)]

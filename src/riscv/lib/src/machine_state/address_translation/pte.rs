@@ -12,12 +12,12 @@
 #![allow(non_snake_case)]
 
 use super::physical_address;
+use crate::bits::Bits;
 use crate::{
     bits::{Bits64, ConstantBits},
     csr,
     machine_state::csregisters::{ones, satp::SvLength, CSRRepr},
 };
-use twiddle::Twiddle;
 
 /// Structure representing the raw bits of a PPN field.
 ///
@@ -31,7 +31,7 @@ impl PPNField {
     /// Obtain `PPN[index]` from a PPN field of a page table entry.
     pub fn ppn_i(&self, sv_length: &SvLength, index: usize) -> Option<CSRRepr> {
         let bit_range = physical_address::get_raw_ppn_i_range(sv_length, index)?;
-        Some(self.raw_bits.bits(bit_range))
+        Some(self.raw_bits.bits_subset(bit_range))
     }
 }
 

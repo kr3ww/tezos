@@ -20,6 +20,7 @@ use self::{
     address_translation::PAGE_SIZE,
     csregisters::{values::CSRValue, CSRRepr},
 };
+use crate::bits::Bits;
 use crate::{
     devicetree,
     machine_state::{
@@ -35,7 +36,6 @@ use crate::{
 };
 pub use address_translation::AccessType;
 use std::{cmp, ops::RangeBounds};
-use twiddle::Twiddle;
 
 /// Layout for the machine state
 pub type MachineStateLayout<ML> = (HartStateLayout, bus::BusLayout<ML>);
@@ -840,6 +840,7 @@ mod tests {
         bus::main_memory::tests::T1K,
         MachineState, MachineStateLayout,
     };
+    use crate::bits::Bits;
     use crate::{
         backend_test, create_backend, create_state,
         machine_state::{
@@ -853,7 +854,6 @@ mod tests {
         traps::{EnvironException, Exception, Interrupt, TrapContext},
     };
     use proptest::{prop_assert_eq, proptest};
-    use twiddle::Twiddle;
 
     backend_test!(test_machine_state_reset, F, {
         test_determinism::<F, MachineStateLayout<T1K>, _>(|space| {

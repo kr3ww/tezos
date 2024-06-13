@@ -12,12 +12,12 @@
 //! See sections 5.4, 5.5, 5.6
 
 use super::PAGE_OFFSET_WIDTH;
+use crate::bits::Bits;
 use crate::machine_state::{
     bus::Address,
     csregisters::{ones, satp::SvLength, CSRRepr},
 };
 use std::ops::RangeInclusive;
-use twiddle::Twiddle;
 
 /// Obtain `VPN[index]` from a VPN field specified by `sv_length` Standard.
 ///
@@ -49,8 +49,7 @@ pub fn get_vpn_idx(v_addr: Address, sv_length: &SvLength, index: usize) -> Optio
         bit_range.start() + PAGE_OFFSET_WIDTH,
         bit_range.end() + PAGE_OFFSET_WIDTH,
     );
-
-    Some(v_addr.bits(start..=end))
+    Some(v_addr.bits_subset(start..=end))
 }
 
 #[cfg(test)]

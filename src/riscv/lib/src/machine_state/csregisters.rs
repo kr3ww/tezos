@@ -16,6 +16,7 @@ use self::{
     xstatus::{ExtensionValue, MNStatus, MStatus, SStatus},
 };
 use super::{bus::Address, hart_state::HartState, mode::TrapMode};
+use crate::bits::Bits;
 use crate::{
     bits::Bits64,
     machine_state::mode::Mode,
@@ -24,7 +25,6 @@ use crate::{
 };
 use num_enum::TryFromPrimitive;
 use strum::IntoEnumIterator;
-use twiddle::Twiddle;
 
 /// Privilege required to access a CSR
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
