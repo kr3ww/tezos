@@ -469,7 +469,7 @@ impl EthereumAccount {
     ) -> Result<(), AccountStorageError> {
         let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
 
-        host.store_write_all(&storage_path, &value)
+        host.store_write_all(&storage_path, value)
             .map_err(AccountStorageError::from)
     }
 

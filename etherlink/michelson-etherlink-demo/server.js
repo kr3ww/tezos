@@ -29,7 +29,7 @@ function startBackgroundProcesses() {
             }
             console.log(`Sequencer started: ${stdout}`);
         });
-    }, 10000);
+    }, 5000);
 }
 
 function stopBackgroundProcesses() {

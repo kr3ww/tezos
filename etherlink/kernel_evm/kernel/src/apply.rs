@@ -279,10 +279,11 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     }
 
     // check that enough gas is provided to cover fees
-    let Ok(gas_limit) =  tx_execution_gas_limit(transaction, &block_constant.block_fees, is_delayed)
+    let Ok(gas_limit) =
+        tx_execution_gas_limit(transaction, &block_constant.block_fees, is_delayed)
     else {
         log!(host, Benchmarking, "Transaction status: ERROR_GAS_FEE.");
-         return Ok(Validity::InvalidNotEnoughGasForFees)
+        return Ok(Validity::InvalidNotEnoughGasForFees);
     };
 
     // Gas limit max
@@ -347,6 +348,13 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
             return Ok(ExecutionResult::Invalid);
         }
     };
+
+    log!(
+        host,
+        Info,
+        "trying to execute transaction with data: {:?}",
+        transaction.data.clone()
+    );
 
     let to = transaction.to;
     let call_data = transaction.data.clone();

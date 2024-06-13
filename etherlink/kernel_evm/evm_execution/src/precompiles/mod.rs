@@ -17,10 +17,10 @@ mod blake2;
 mod ecdsa;
 mod hash;
 mod identity;
+mod michelson;
 mod modexp;
 mod withdrawal;
 mod zero_knowledge;
-mod michelson;
 
 use crate::handler::{EvmHandler, Withdrawal};
 use crate::EthereumError;
@@ -31,11 +31,11 @@ use evm::{Context, ExitReason, Handler, Transfer};
 use hash::{ripemd160_precompile, sha256_precompile};
 use host::runtime::Runtime;
 use identity::identity_precompile;
+use michelson::{deployer_precompile, michelson_storage_precompile};
 use modexp::modexp_precompile;
 use primitive_types::H160;
 use withdrawal::withdrawal_precompile;
 use zero_knowledge::{ecadd_precompile, ecmul_precompile, ecpairing_precompile};
-use michelson::{deployer_precompile, michelson_storage_precompile};
 
 /// Outcome of executing a precompiled contract. Covers both successful
 /// return, stop and revert and additionally, it covers contract execution

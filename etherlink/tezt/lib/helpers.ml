@@ -300,9 +300,9 @@ let create_buffer x y =
   (* Create a buffer to hold the lengths and the UTF-8 bytes *)
   let buffer = Bytes.create (4 + x_length + 4 + y_length) in
 
-  let _ = Bytes.set_int32_le buffer 0 (Int32.of_int x_length) in
+  let _ = Bytes.set_int32_be buffer 0 (Int32.of_int x_length) in
   let _ = Bytes.blit x_bytes 0 buffer 4 x_length in
-  let _ = Bytes.set_int32_le buffer (4 + x_length) (Int32.of_int y_length) in
+  let _ = Bytes.set_int32_be buffer (4 + x_length) (Int32.of_int y_length) in
   let _ = Bytes.blit y_bytes 0 buffer (4 + x_length + 4) y_length in
 
   buffer

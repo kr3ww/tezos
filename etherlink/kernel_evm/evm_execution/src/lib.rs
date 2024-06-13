@@ -988,7 +988,7 @@ mod test {
 
     #[test]
     fn test_signature_to_address() {
-        let test_list = vec![
+        let test_list = [
             (
                 "4f3edf983ac636a65a842ce7c78d9aa706d3b113bce9c46f30d7d21715b23b1d",
                 "90F8bf6A479f320ead074411a4B0e7944Ea8c9C1",
@@ -2060,8 +2060,7 @@ mod test {
             None
         );
 
-        let funds_total =
-            1_000_000 + all_the_gas - expected_result.unwrap().unwrap().gas_used;
+        let funds_total = 1_000_000 + all_the_gas - expected_gas;
 
         assert_eq!(
             get_balance(&mut mock_runtime, &mut evm_account_storage, &caller),
@@ -4033,11 +4032,10 @@ mod test {
 
         let storage = storage_result.unwrap().unwrap().result.unwrap();
         let parser = Parser::new();
-        let expected_storage = TypedValue::Nat(BigUint::from(22 as u32))
+        let expected_storage = TypedValue::Nat(BigUint::from(22_u32))
             .into_micheline_optimized_legacy(&parser.arena)
             .encode();
 
         assert_eq!(storage, expected_storage);
     }
-
 }

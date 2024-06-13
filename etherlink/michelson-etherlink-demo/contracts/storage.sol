@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-pragma solidity ^0.8.17;
+pragma solidity ^0.8.26;
 
 contract SimpleStorage {
     // State variable to store a number

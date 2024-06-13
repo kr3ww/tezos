@@ -1,4 +1,15 @@
 ------------------ Kernel Invocation ------------------
-[Info] Going to run an Ethereum transaction
-  - from address: 0xd071…59a8
-  - to address: None
+------------------ Kernel Invocation ------------------
+------------------ Kernel Invocation ------------------
+------------------ Kernel Invocation ------------------
+------------------ Kernel Invocation ------------------
+------------------ Kernel Invocation ------------------
+Kernel panic "assertion `left == right` failed\n  left: 8\n right: 20" at Some(Location { file: "/home/tezos/.cargo/registry/src/index.crates.io-6f17d22bba15001f/primitive-types-0.12.1/src/lib.rs", line: 55, col: 1 })------------------ Kernel Invocation ------------------
+Kernel panic "assertion `left == right` failed\n  left: 8\n right: 20" at Some(Location { file: "/home/tezos/.cargo/registry/src/index.crates.io-6f17d22bba15001f/primitive-types-0.12.1/src/lib.rs", line: 55, col: 1 })------------------ Kernel Invocation ------------------
+Kernel panic "assertion `left == right` failed\n  left: 0\n right: 20" at Some(Location { file: "/home/tezos/.cargo/registry/src/index.crates.io-6f17d22bba15001f/primitive-types-0.12.1/src/lib.rs", line: 55, col: 1 })------------------ Kernel Invocation ------------------
+Kernel panic "assertion `left == right` failed\n  left: 0\n right: 20" at Some(Location { file: "/home/tezos/.cargo/registry/src/index.crates.io-6f17d22bba15001f/primitive-types-0.12.1/src/lib.rs", line: 55, col: 1 })------------------ Kernel Invocation ------------------
+Kernel panic "assertion `left == right` failed\n  left: 0\n right: 20" at Some(Location { file: "/home/tezos/.cargo/registry/src/index.crates.io-6f17d22bba15001f/primitive-types-0.12.1/src/lib.rs", line: 55, col: 1 })------------------ Kernel Invocation ------------------
+Kernel panic "assertion `left == right` failed\n  left: 0\n right: 20" at Some(Location { file: "/home/tezos/.cargo/registry/src/index.crates.io-6f17d22bba15001f/primitive-types-0.12.1/src/lib.rs", line: 55, col: 1 })------------------ Kernel Invocation ------------------
+Kernel panic "assertion `left == right` failed\n  left: 0\n right: 20" at Some(Location { file: "/home/tezos/.cargo/registry/src/index.crates.io-6f17d22bba15001f/primitive-types-0.12.1/src/lib.rs", line: 55, col: 1 })------------------ Kernel Invocation ------------------
+Kernel panic "assertion `left == right` failed\n  left: 0\n right: 20" at Some(Location { file: "/home/tezos/.cargo/registry/src/index.crates.io-6f17d22bba15001f/primitive-types-0.12.1/src/lib.rs", line: 55, col: 1 })------------------ Kernel Invocation ------------------
+------------------ Kernel Invocation ------------------

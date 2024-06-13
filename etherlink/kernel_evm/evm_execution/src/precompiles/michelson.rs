@@ -44,7 +44,7 @@ pub fn deployer_precompile<Host: Runtime>(
 
     let code = std::str::from_utf8(&serial_code)
         .map_err(|e| EthereumError::WrappedError(e.to_string().into()))?;
-    let initial_storage = std::str::from_utf8(&serial_storage)
+    let initial_storage = std::str::from_utf8(serial_storage)
         .map_err(|e| EthereumError::WrappedError(e.to_string().into()))?;
 
     let parser = Parser::new();
@@ -69,7 +69,7 @@ pub fn deployer_precompile<Host: Runtime>(
     assert!(deployed_account.is_michelson(handler.borrow_host())?);
     assert!(michelson_storage_precompile(
         handler,
-        &deployed_address.as_bytes(),
+        deployed_address.as_bytes(),
         context,
         false,
         None
@@ -92,10 +92,13 @@ pub fn michelson_storage_precompile<Host: Runtime>(
     _is_static: bool,
     _transfer: Option<Transfer>,
 ) -> Result<PrecompileOutcome, EthereumError> {
-    let address = H160::from_slice(&input);
+    let address = H160::from_slice(input);
     let account = handler
         .get_account(address)?
-        .ok_or(EthereumError::WrappedError(Cow::from("Account not found")))?;
+        .ok_or(EthereumError::WrappedError(Cow::from(format!(
+            "Account {:?} not found",
+            address
+        ))))?;
     if account.is_michelson(handler.borrow_host())? {
         let storage = account
             .get_michelson_storage(handler.borrow_host())

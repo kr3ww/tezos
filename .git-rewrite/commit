@@ -1,0 +1,6 @@
+tree 773b8ce0a9648e619cd4bc779f3f75cf19d57477
+parent 6bd7a502b911c5b4391169e56cd974ef8f21def9
+author Gabriel Alfour <gabriel.alfour@gmail.com> 1598966690 +0200
+committer Pierre Boutillier <pierre.boutillier@nomadic-labs.com> 1605650211 +0000
+
+Proto/Test: test stackoverflows

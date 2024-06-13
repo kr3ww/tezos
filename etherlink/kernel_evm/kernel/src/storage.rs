@@ -690,7 +690,8 @@ pub fn read_burned_fees(host: &mut impl Runtime) -> U256 {
 
 pub fn read_sequencer_pool_address(host: &impl Runtime) -> Option<H160> {
     let mut bytes = [0; std::mem::size_of::<H160>()];
-    let Ok(20) = host.store_read_slice(&SEQUENCER_POOL_PATH, 0, bytes.as_mut_slice()) else {
+    let Ok(20) = host.store_read_slice(&SEQUENCER_POOL_PATH, 0, bytes.as_mut_slice())
+    else {
         log!(host, Debug, "No sequencer pool address set");
         return None;
     };
@@ -988,8 +989,12 @@ pub fn delete_block_in_progress<Host: Runtime>(host: &mut Host) -> anyhow::Resul
 pub fn sequencer<Host: Runtime>(host: &Host) -> anyhow::Result<Option<PublicKey>> {
     if host.store_has(&SEQUENCER)?.is_some() {
         let bytes = host.store_read_all(&SEQUENCER)?;
-        let Ok(tz1_b58) = String::from_utf8(bytes) else { return Ok(None) };
-        let Ok(tz1) = PublicKey::from_b58check(&tz1_b58) else { return Ok(None)};
+        let Ok(tz1_b58) = String::from_utf8(bytes) else {
+            return Ok(None);
+        };
+        let Ok(tz1) = PublicKey::from_b58check(&tz1_b58) else {
+            return Ok(None);
+        };
         Ok(Some(tz1))
     } else {
         Ok(None)
