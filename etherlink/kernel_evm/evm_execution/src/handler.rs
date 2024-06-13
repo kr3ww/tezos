@@ -67,7 +67,6 @@ pub type Withdrawal = OutboxMessage<RouterInterface>;
 #[derive(Debug, Eq, PartialEq)]
 pub enum ExecutionSuccess {
     Dummy,
-    Foo,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -4382,7 +4381,8 @@ mod test {
                 logs: vec![],
                 result: Some(vec![]),
                 withdrawals: vec![],
-                estimated_ticks_used: 40549308
+                estimated_ticks_used: 40549308,
+                ending_reason: ExecutionSuccess::Dummy.into()
             }),
             result,
         )

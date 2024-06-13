@@ -182,7 +182,7 @@ pub fn withdrawal_precompile<Host: Runtime>(
 #[cfg(test)]
 mod tests {
     use crate::{
-        handler::{ExecutionOutcome, Withdrawal},
+        handler::{ExecutionFailure, ExecutionOutcome, ExecutionSuccess, Withdrawal},
         precompiles::{
             test_helpers::{execute_precompiled, DUMMY_TICKETER},
             withdrawal::WITHDRAWAL_COST,
@@ -270,6 +270,7 @@ mod tests {
             result: Some(expected_output),
             withdrawals: vec![message],
             estimated_ticks_used: 880_000,
+            ending_reason: ExecutionSuccess::Dummy.into(),
         };
 
         assert_eq!(Ok(expected), result);
@@ -325,6 +326,7 @@ mod tests {
             withdrawals: vec![message],
             // TODO (#6426): estimate the ticks consumption of precompiled contracts
             estimated_ticks_used: 880_000,
+            ending_reason: ExecutionSuccess::Dummy.into(),
         };
 
         assert_eq!(Ok(expected), result);
@@ -360,6 +362,7 @@ mod tests {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 880_000,
+            ending_reason: ExecutionFailure::Revert.into(),
         };
 
         assert_eq!(Ok(expected), result);
@@ -382,6 +385,7 @@ mod tests {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 880_000,
+            ending_reason: ExecutionFailure::Revert.into(),
         };
 
         let result = execute_precompiled(target, input, transfer, Some(25000));

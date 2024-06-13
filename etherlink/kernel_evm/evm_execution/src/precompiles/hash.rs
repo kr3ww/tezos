@@ -96,7 +96,8 @@ mod tests {
     use primitive_types::H160;
 
     use crate::{
-        handler::ExecutionOutcome, precompiles::test_helpers::execute_precompiled,
+        handler::{ExecutionOutcome, ExecutionSuccess},
+        precompiles::test_helpers::execute_precompiled,
     };
 
     #[test]
@@ -124,6 +125,7 @@ mod tests {
             result: Some(expected_hash),
             withdrawals: vec![],
             estimated_ticks_used: 75_000,
+            ending_reason: ExecutionSuccess::Dummy.into(),
         };
 
         assert_eq!(Ok(expected), result);
@@ -154,6 +156,7 @@ mod tests {
             result: Some(expected_hash),
             withdrawals: vec![],
             estimated_ticks_used: 70_000,
+            ending_reason: ExecutionSuccess::Dummy.into(),
         };
 
         assert_eq!(Ok(expected), result);
