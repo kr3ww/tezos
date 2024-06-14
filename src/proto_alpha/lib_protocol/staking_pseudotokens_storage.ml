@@ -31,13 +31,12 @@
 
     {1} Terminology
 
-    Even though a registered delegate is always technically in a delegation
-    relation with itself, in this module, when we use the word
-    "delegator", we always mean a delegator different from the
+    Even though a registered delegate is always technically in a
+    delegation relation with itself, in this module, when we use the
+    word "delegator", we always mean a delegator different from the
     delegate itself. The word "staker" means a delegator who
-    participates in staking. The word "staker" means any participant
-    in staking, either a delegate or a staker. In this module, we
-    use the word "contract" to mean either a delegate or a delegator.
+    participates in staking. In this module, we use the word
+    "contract" to mean either a delegate or a delegator.
 
     {1} Full staking balance of a delegate
 
@@ -349,8 +348,8 @@ let burn_pseudotokens ctxt (delegator_balances_before : delegator_balances)
       tez_amount <> 0 /\
       delegate_balances.frozen_deposits_pseudotokens <> 0 /\
       delegate_balances.frozen_deposits_staked_tez <> 0.
-    Postcondition:
-      result <> 0.
+
+    When [rounding = `Up]: Postcondition: result <> 0.
 *)
 let pseudotokens_of ~rounding (delegate_balances : delegate_balances) tez_amount
     =
@@ -401,7 +400,7 @@ let compute_pseudotoken_credit_for_tez_amount delegate_balances tez_amount =
       delegate_balances.frozen_deposits_pseudotokens = zero)
   then
     (* Pseudotokens are not yet initialized, the conversion rate is
-       1. *)
+       1 pseudotoken <-> 1 mutez. *)
     return @@ Staking_pseudotoken_repr.init_of_tez tez_amount
   else if Tez_repr.(delegate_balances.frozen_deposits_staked_tez = zero) then
     (* Can only happen in an attempt to stake after a full
@@ -410,7 +409,11 @@ let compute_pseudotoken_credit_for_tez_amount delegate_balances tez_amount =
     tzfail Cannot_stake_on_fully_slashed_delegate
   else pseudotokens_of ~rounding:`Down delegate_balances tez_amount
 
-let stake ctxt ~delegator ~delegate tez_amount =
+(* Precondition: [delegator <> delegate] (unchecked)
+
+   This precondition is guaranteed by [stake], which is the only
+   caller. *)
+let stake_aux ctxt ~delegator ~delegate tez_amount =
   let open Lwt_result_syntax in
   let* delegate_balances = get_delegate_balances ctxt ~delegate in
   let*? pseudotokens_to_credit =
@@ -422,15 +425,24 @@ let stake ctxt ~delegator ~delegate tez_amount =
   mint_pseudotokens ctxt delegator_balances pseudotokens_to_credit
 
 (** {0} Exported functions, see the mli file. *)
+
 let stake ctxt ~contract ~delegate tez_amount =
   if Contract_repr.(contract = Implicit delegate) then
     (* No pseudotokens for delegates. *)
     Lwt_result_syntax.return (ctxt, [])
-  else stake ctxt ~delegator:contract ~delegate tez_amount
+  else stake_aux ctxt ~delegator:contract ~delegate tez_amount
 
-(*
-   Rounding disadvantages unstaker. *)
-let request_unstake ctxt ~delegator ~delegate requested_amount =
+(* Preconditions:
+   - delegator <> delegate   (unchecked)
+   - requested_amount <> 0   (fails if broken)
+
+   Both preconditions are guaranteed by [request_unstake], which is
+   the only caller.
+
+   Rounding disadvantages unstaker (ie. round down whenever converting
+   pseudotokens -> tez)
+*)
+let request_unstake_aux ctxt ~delegator ~delegate requested_amount =
   let open Lwt_result_syntax in
   let* delegate_balances = get_delegate_balances ctxt ~delegate in
   if Tez_repr.(delegate_balances.frozen_deposits_staked_tez = zero) then
@@ -441,20 +453,32 @@ let request_unstake ctxt ~delegator ~delegate requested_amount =
     in
     if Staking_pseudotoken_repr.(delegator_balances.pseudotoken_balance = zero)
     then return (ctxt, Tez_repr.zero, [])
-    else (
-      assert (
-        Staking_pseudotoken_repr.(
-          delegate_balances.frozen_deposits_pseudotokens <> zero)) ;
-
+    else
+      (* Case: delegate_balances.frozen_deposits_staked_tez <> 0
+               /\ delegator_balances.pseudotoken_balance <> 0 *)
       let*? max_to_request =
+        (* Precondition of [tez_of]:
+             delegate_balances.frozen_deposits_pseudotokens <> 0
+           is guaranteed by invariant 3, since we know that:
+             delegator_balances.pseudotoken_balance <> 0 *)
         tez_of
           ~rounding:`Down
           delegate_balances
           delegator_balances.pseudotoken_balance
       in
-      let requested_amount = Tez_repr.min max_to_request requested_amount in
+      let max_amount = Tez_repr.min max_to_request requested_amount in
       let*? requested_pseudotokens =
-        pseudotokens_of ~rounding:`Up delegate_balances requested_amount
+        (* Preconditions:
+           - max_amount <> 0
+               max_amount = min (max_to_request, requested_amount)
+               requested_amount <> 0 from this function's precondition
+               /!\ max_to_request can be zero if
+                   delegate_balances.frozen_deposits_staked_tez * delegator_balances.pseudotoken_balance < delegate_balances.frozen_deposits_pseudotokens
+                   This only seems possible if frozen_deposits_staked_tez has been lowered a lot without frozen_deposits_pseudotokens being updated, that is, if the delegate has been slashed by a large cumulated percentage (possibly accrued through multiple slashings)
+           - delegate_balances.frozen_deposits_pseudotokens <> 0 OK
+           - delegate_balances.frozen_deposits_staked_tez <> 0 OK
+        *)
+        pseudotokens_of ~rounding:`Up delegate_balances max_amount
       in
       let pseudotokens_to_unstake =
         Staking_pseudotoken_repr.min
@@ -462,11 +486,12 @@ let request_unstake ctxt ~delegator ~delegate requested_amount =
           delegator_balances.pseudotoken_balance
       in
       let*? tez_to_unstake =
+        (* Precondition: same as above *)
         tez_of ~rounding:`Down delegate_balances pseudotokens_to_unstake
       in
       let*? pseudotokens_to_unstake, tez_to_unstake =
         let open Result_syntax in
-        if Tez_repr.(tez_to_unstake > requested_amount) then (
+        if Tez_repr.(tez_to_unstake > max_amount) then (
           (* this may happen because of the rounding up of pseudotokens, in
              this case we resort to unstaking a bit less *)
           let pseudotokens_to_unstake =
@@ -477,14 +502,14 @@ let request_unstake ctxt ~delegator ~delegate requested_amount =
           let* tez_to_unstake =
             tez_of ~rounding:`Down delegate_balances pseudotokens_to_unstake
           in
-          assert (Tez_repr.(tez_to_unstake <= requested_amount)) ;
+          assert (Tez_repr.(tez_to_unstake <= max_amount)) ;
           return (pseudotokens_to_unstake, tez_to_unstake))
         else return (pseudotokens_to_unstake, tez_to_unstake)
       in
       let+ ctxt, balance_updates =
         burn_pseudotokens ctxt delegator_balances pseudotokens_to_unstake
       in
-      (ctxt, tez_to_unstake, balance_updates))
+      (ctxt, tez_to_unstake, balance_updates)
 
 let request_unstake ctxt ~contract ~delegate requested_amount =
   let open Lwt_result_syntax in
@@ -494,7 +519,7 @@ let request_unstake ctxt ~contract ~delegate requested_amount =
       get_own_frozen_deposits ctxt ~delegate
     in
     (ctxt, Tez_repr.min delegate_own_frozen_deposits requested_amount, [])
-  else request_unstake ctxt ~delegator:contract ~delegate requested_amount
+  else request_unstake_aux ctxt ~delegator:contract ~delegate requested_amount
 
 module For_RPC = struct
   let staked_balance ctxt ~delegator ~delegate =
