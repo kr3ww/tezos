@@ -5,6 +5,7 @@
 use super::{
     bus::{main_memory, Address, Addressable, Bus, OutOfBounds},
     csregisters::{
+        ones,
         satp::{Satp, SvLength, TranslationAlgorithm},
         xstatus::MStatus,
         CSRegister,
@@ -24,6 +25,7 @@ mod virtual_address;
 /// Offset of the `page offset` field in virtual and physical addresses.
 const PAGE_OFFSET_WIDTH: usize = 12;
 pub const PAGE_SIZE: u64 = 1 << PAGE_OFFSET_WIDTH;
+pub const PAGE_OFFSET_MASK: u64 = ones(PAGE_OFFSET_WIDTH as u64);
 
 /// Access type that is used in the virtual address translation process.
 /// Section 5.3.2

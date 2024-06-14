@@ -28,6 +28,9 @@ pub struct PPNField {
 }
 
 impl PPNField {
+    const WIDTH: usize = 44;
+    const WIDTH_MASK: u64 = ones(Self::WIDTH as u64);
+
     /// Obtain `PPN[index]` from a PPN field of a page table entry.
     pub fn ppn_i(&self, sv_length: &SvLength, index: usize) -> Option<CSRRepr> {
         let bit_range = physical_address::get_raw_ppn_i_range(sv_length, index)?;
@@ -36,16 +39,16 @@ impl PPNField {
 }
 
 impl Bits64 for PPNField {
-    const WIDTH: usize = 44;
+    const WIDTH: usize = Self::WIDTH;
 
     fn from_bits(value: u64) -> Self {
         PPNField {
-            raw_bits: value & ones(Self::WIDTH as u64),
+            raw_bits: value & Self::WIDTH_MASK,
         }
     }
 
     fn to_bits(&self) -> u64 {
-        self.raw_bits & ones(Self::WIDTH as u64)
+        self.raw_bits & Self::WIDTH_MASK
     }
 }
 

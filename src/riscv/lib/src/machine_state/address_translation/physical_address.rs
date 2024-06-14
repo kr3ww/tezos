@@ -10,13 +10,11 @@
 #![allow(dead_code)]
 // Allow non snake case for setters & getters & constants
 #![allow(non_snake_case)]
+#![allow(clippy::reversed_empty_ranges)]
 
-use super::PAGE_OFFSET_WIDTH;
+use super::{PAGE_OFFSET_MASK, PAGE_OFFSET_WIDTH};
 use crate::bits::Bits;
-use crate::machine_state::{
-    bus::Address,
-    csregisters::{ones, satp::SvLength},
-};
+use crate::machine_state::{bus::Address, csregisters::satp::SvLength};
 use std::ops::RangeInclusive;
 
 /// Obtain `PPN[index]` from a PPN field specified by `sv_length` Standard.
@@ -31,27 +29,27 @@ pub(super) fn get_raw_ppn_i_range(
 ) -> Option<RangeInclusive<usize>> {
     use SvLength::*;
     let bit_range = match (index, sv_length) {
-        (0, Sv39 | Sv48 | Sv57) => 0..=8,
-        (1, Sv39 | Sv48 | Sv57) => 9..=17,
-        (2, Sv39) => 18..=43,
-        (2, Sv48 | Sv57) => 18..=26,
-        (3, Sv48) => 27..=43,
-        (3, Sv57) => 27..=35,
-        (4, Sv57) => 36..=43,
+        (0, Sv39 | Sv48 | Sv57) => 8..=0,
+        (1, Sv39 | Sv48 | Sv57) => 17..=9,
+        (2, Sv39) => 43..=18,
+        (2, Sv48 | Sv57) => 26..=18,
+        (3, Sv48) => 43..=27,
+        (3, Sv57) => 35..=27,
+        (4, Sv57) => 43..=36,
         _ => return None,
     };
 
-    Some(*bit_range.end()..=*bit_range.start())
+    Some(bit_range)
 }
 
 // Get the page offset of a physical address.
 pub const fn get_page_offset(addr: u64) -> u64 {
-    addr & ones(PAGE_OFFSET_WIDTH as u64)
+    addr & PAGE_OFFSET_MASK
 }
 
 // Get the page offset of a physical address.
 pub fn set_page_offset(addr: u64, page_offset: u64) -> u64 {
-    let mask = ones(PAGE_OFFSET_WIDTH as u64);
+    let mask = PAGE_OFFSET_MASK;
     addr & !mask | page_offset & mask
 }
 
