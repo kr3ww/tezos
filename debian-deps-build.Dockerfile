@@ -25,7 +25,7 @@ RUN apt-get update && \
       libhidapi-dev pkg-config \
       zlib1g-dev debhelper debconf \
       libprotobuf-dev protobuf-compiler \
-      libsqlite3-dev sccache && \
+      libsqlite3-dev && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
@@ -35,6 +35,8 @@ RUN curl -s https://sh.rustup.rs > rustup-init.sh && \
     chmod +x rustup-init.sh && \
     ./rustup-init.sh --profile minimal \
       --default-toolchain "$RECOMMENDED_RUST_VERSION" -y
+
+RUN cargo install sccache
 
 RUN opam init --bare --disable-sandboxing
 
