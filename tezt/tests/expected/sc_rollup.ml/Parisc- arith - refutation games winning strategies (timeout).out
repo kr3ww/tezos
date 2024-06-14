@@ -2,61 +2,150 @@
 
 {
   "opponent": "tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN",
-  "start_tick": "108",
-  "end_tick": "126",
+  "start_tick": "0",
+  "end_tick": "582",
   "dissection": [
+    {
+      "state": "srs136U2KJweAXf7Excw61Zeu5R5L7mi2TCb1WKkowQJ6UdHJ2VZWS",
+      "tick": "0"
+    },
+    {
+      "state": "srs12fH3qaJPnV1ffBy6CmCeWNbnrRTYnBAJmpKmSijG4qAr1nF5qq",
+      "tick": "18"
+    },
+    {
+      "state": "srs12U5Qo3eYMXF21V2WSqECogLqvuQFzFj46V8gCV44jTt9JbfPAt",
+      "tick": "36"
+    },
+    {
+      "state": "srs11ojK4N7Jd3Yp71thpTaria7vxTqLVvJ78bq7AzBUK1Lfq19iXx",
+      "tick": "54"
+    },
+    {
+      "state": "srs12mBVd34mTSQtHaJhCS5xBAzP4adN9RCPM6QnMnFqKCCK8AWCKB",
+      "tick": "72"
+    },
+    {
+      "state": "srs122h7n2D1zgiE4rHLmzeoDQV1RLRJ73ha32DDbU3d54U7zaZPXc",
+      "tick": "90"
+    },
     {
       "state": "srs129Wp6b9eXF9gZweXmNWeBKYTbXUDkMZY2szYgmrNzEgqk2YpDV",
       "tick": "108"
     },
     {
-      "state": "srs13MGiYjP7zqKHwnXfu37aqu8QVYAqxcgar2hvBTKM81hrpnfpFu",
-      "tick": "109"
+      "state": "srs125AF7aoft7puAeoxtUmP1aajfLJeUKJA57LNJusncWd6zKRJjK",
+      "tick": "126"
     },
     {
-      "state": "srs12sx1xs9PPi9U5oWYtpCyi1jLLkCgiQJS9wk4dNAVqk9hFaYu23",
-      "tick": "110"
+      "state": "srs12kzv8cSYFt4DMUacbK32CTdReQqPRBYwMRsrKK6btByT3hbTLY",
+      "tick": "144"
     },
     {
-      "state": "srs12ZSSQ9evBJd2H639ZA6h5GZYzsFpGJiy1MFEP1qtZsr1qtEm4E",
-      "tick": "111"
+      "state": "srs12QvEgKbjbZZ3ANqPMrqiMi3mw3tTEcsWixXgAY7X2gHABBNQNZ",
+      "tick": "162"
     },
     {
-      "state": "srs137LALzH83W5yMtjKe39sUtFq2fgiedngCyFcVAbLtx25htUppX",
-      "tick": "112"
+      "state": "srs11g395YpbNK3ZJopvv6cc7Gcc8H4Lv2MNhaQsCqfV7LztCUBvV1",
+      "tick": "180"
     },
     {
-      "state": "srs13GSSQKMMkCVJonkScQERWnQR4vDjWMVDWHSG2xaY2cjaRT4aH4",
-      "tick": "113"
+      "state": "srs11xVcimxB4Gb8LuzVyVXqjaB9S6YVbw2uR7rqoZr1VStr4b7QZS",
+      "tick": "198"
     },
     {
-      "state": "srs13Cy8eZRTBm5QM6BXKRJ1NPQzNibT8UBUDLKedW5RG9ojyygEja",
-      "tick": "114"
+      "state": "srs11x2S5HDRwueA6tCKhipwohi2pWntjTpruhF1gmUWw3bRYW6szf",
+      "tick": "216"
     },
     {
-      "state": "srs136hVPiCKmATBDBS7b1jWUqa45L1f3WDVWhTotBjL74dEPbMDns",
-      "tick": "115"
+      "state": "srs11tG4LUtdPmQocurJWscsZqWGELkynfDYq9hYfP9Z3yv4KQ1B2w",
+      "tick": "234"
     },
     {
-      "state": "srs129g4zq2yfCYwU1DswTQrZrrzcNG8RMQbcgBL1df1BaBmpwH9Ca",
-      "tick": "116"
+      "state": "srs12kh4XcDdzKZ8Pc4T7QsXm36XUqVe4cxtWJ2BxHrHwENrqEL9Ay",
+      "tick": "252"
     },
     {
-      "state": "srs121MBsHEQZF8ytUDwsP6bj4vVdhMgvD1ELph9vCQsCAj7umHK7m",
-      "tick": "117"
+      "state": "srs11hjoicX5kycSCkvbxZ7LDWwdbsV2qWEXBDurY3Sf5zwS8tUL3a",
+      "tick": "270"
     },
     {
-      "state": "srs13C1SQJWwLbx5NEAwWhXZK4R3rkYSQDu23PE2BD6GogwPAJTvN6",
-      "tick": "118"
+      "state": "srs11n9qrtzJPgMSFze3erzSzvB5EAm48kTnEC9oJJYqxV6vRApyK5",
+      "tick": "288"
     },
     {
-      "state": "srs12tb3f8f32fybaGsYXZRwsGz3zr3N97n9VyDpDkkbEGzEn12W4J",
-      "tick": "119"
+      "state": "srs1336xiQkLT9knTk1fco58u9hxKNqdHS1YPUwxGKLT2MhPzEMC7N",
+      "tick": "306"
     },
     {
-      "state": "srs13B9S5Ur2ekLTXseMgkYpu11YuZCQmx6xbu5aYk7XZk2wTLyFaG",
-      "tick": "120"
+      "state": "srs12CfNGraungvWxhYVdXr26w2aS1Ei6Eo5XgzDLdqn4LRDdduqom",
+      "tick": "324"
     },
+    {
+      "state": "srs12BwLvVrWQv531zELu8TrCymUS1Gm9Naafz3PX6miVBYcZycJjr",
+      "tick": "342"
+    },
+    {
+      "state": "srs12ekcYu6yArjgAGuJAg5cwq6zPvKxdk6KCmnBtGYy7JP6kEBFqb",
+      "tick": "360"
+    },
+    {
+      "state": "srs12a3AthkZ1i6H2x4RrPXN49iUmCVBSBkteWQTgEyWzQhpCzpoZD",
+      "tick": "378"
+    },
+    {
+      "state": "srs12EXB6ARrgEz3pi71R6nzxtQ4PMY8Azwy2DYmmTJRkne8d6rW42",
+      "tick": "396"
+    },
+    {
+      "state": "srs11fDjhakCGzwrmM7bHy4RJp8aGUgSFRN57tDDL2LzhXvDukwEJ1",
+      "tick": "414"
+    },
+    {
+      "state": "srs1397ahAZp3GHxcSuvgvSk3MrdNaosN2nhkx8kDwuh3GF2ruEWzB",
+      "tick": "432"
+    },
+    {
+      "state": "srs12sZ9L8e4CVC86wfn8o5KwroqUxMdGyzkjdkaVC4BM3PCeu1foW",
+      "tick": "450"
+    },
+    {
+      "state": "srs13Jw5EzkDA1kK1ysWBT7QoQdoBWPtWLxbcg7tzhqmoQpMAzPDyr",
+      "tick": "468"
+    },
+    {
+      "state": "srs12TjQfFTgrKzckqg65A3FUJfErZ2Eu6SXj2tWDAsi8iRf5hTcR6",
+      "tick": "486"
+    },
+    {
+      "state": "srs12qYpCJiJoTiro1gs1y1HJNVLYv9Dp72bKDqwick9speqAPonWg",
+      "tick": "504"
+    },
+    {
+      "state": "srs12JqZ2LaeC5RSw5xiaKDnUyW3uoH1L7qLB29fTR6tX7UH5VeXjk",
+      "tick": "522"
+    },
+    {
+      "state": "srs13JbbzvBhzL8gjxyUGBQfZ67i4gFbab3qVQYSJoMg9xgQuovNMB",
+      "tick": "540"
+    },
+    {
+      "state": "srs12ZGKGftAktgHZThDcahUSdoRjn214kafcq5eNqcUjb3SesLeWd",
+      "tick": "558"
+    },
+    {
+      "state": "srs11Z7LSVYF6rBXAsR8Y5LjiQNgjPNs2eLAyUp2jWCf5QDMcSHqa6",
+      "tick": "582"
+    }
+  ]
+}
+
+
+{
+  "opponent": "tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN",
+  "start_tick": "121",
+  "end_tick": "122",
+  "dissection": [
     {
       "state": "srs12gTMVH2Jm8MTRtBmtjCuVtQxsRdPKd6fmLgqUeizfdTCHpzb8V",
       "tick": "121"
@@ -64,22 +153,6 @@
     {
       "state": "srs12ziRy1mzsTCGdXRuzHERaB5gWs4nTByjVdGQ5chVQPucjfx7MA",
       "tick": "122"
-    },
-    {
-      "state": "srs11rMNAi6KGfonaLNwoLgKqWQMHnTAtbJXYtVbeE6Wc8dwiiUYiB",
-      "tick": "123"
-    },
-    {
-      "state": "srs11rQ4oTGg4EMkYPVsurpjdLyeQXmhba9QmK5UmaAJwKfneTN8GS",
-      "tick": "124"
-    },
-    {
-      "state": "srs12CzdTmSMLJLqjhATfxcMpdrr1bj54C91xBth1QQX15wdYcjLwb",
-      "tick": "125"
-    },
-    {
-      "state": "srs125AF7aoft7puAeoxtUmP1aajfLJeUKJA57LNJusncWd6zKRJjK",
-      "tick": "126"
     }
   ]
 }
