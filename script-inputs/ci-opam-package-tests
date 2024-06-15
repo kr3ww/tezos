@@ -1,8 +1,8 @@
 bls12-381	all	7
-octez-accuser-Proxford	exec	1
+octez-accuser-Proxford	exec	2
 octez-accuser-PtParisB	exec	1
 octez-alcotezt	all	7
-octez-baker-Proxford	exec	1
+octez-baker-Proxford	exec	2
 octez-baker-PtParisB	exec	1
 octez-client	exec	1
 octez-codec	exec	1
@@ -54,10 +54,10 @@ octez-smart-rollup-node	exec	1
 octez-smart-rollup-node-Proxford	all	2
 octez-smart-rollup-node-PtNairob	all	2
 octez-smart-rollup-node-PtParisB	all	2
-octez-smart-rollup-node-alpha	all	2
+octez-smart-rollup-node-alpha	all	1
 octez-smart-rollup-node-lib	all	2
 octez-smart-rollup-wasm-debugger	exec	1
-octez-smart-rollup-wasm-debugger-lib	all	2
+octez-smart-rollup-wasm-debugger-lib	all	1
 octez-smart-rollup-wasm-debugger-plugin	all	7
 octez-version	exec	6
 tezos-benchmark	all	6

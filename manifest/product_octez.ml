@@ -6231,6 +6231,12 @@ let hash = Protocol.hash
     register @@ make ~name ~status:Not_mainnet ~main ~embedded ~client ()
 
   let register_alpha_family status name =
+    let all_previous_active =
+      List.filter (fun p -> p.baking_commands_registration <> None) !all_rev
+    in
+    let last_previous_active =
+      match all_previous_active with [] -> None | proto :: _ -> Some proto
+    in
     let short_hash = Name.short_hash name in
     let name_dash = Name.name_dash name in
     let name_underscore = Name.name_underscore name in
@@ -6429,26 +6435,30 @@ let hash = Protocol.hash
         ~synopsis:"Protocol testing framework"
         ~opam_only_deps:[octez_protocol_environment; parameters |> if_some]
         ~deps:
-          [
-            tezt_core_lib |> if_ N.(number >= 019) |> open_ |> open_ ~m:"Base";
-            tezt_tezos |> if_ N.(number >= 019);
-            tezt_lib |> if_ N.(number >= 019);
-            qcheck_alcotest;
-            octez_test_helpers;
-            octez_base |> open_ ~m:"TzPervasives"
-            |> error_monad_module N.(number <= 018);
-            octez_micheline |> open_;
-            octez_stdlib_unix |> open_;
-            main |> open_;
-            client |> if_some |> open_;
-            parameters |> if_some |> open_;
-            octez_protocol_environment;
-            plugin |> if_some |> open_;
-            octez_shell_services |> open_;
-            octez_plompiler |> if_ N.(number >= 015);
-            octez_crypto_dal |> if_ N.(number >= 016) |> open_;
-            octez_sc_rollup |> if_some |> if_ N.(number >= 018) |> open_;
-          ]
+          ((Option.map
+              (fun x -> [x.main; x.test_helpers |> if_some])
+              last_previous_active
+           |> Option.value ~default:[])
+          @ [
+              tezt_core_lib |> if_ N.(number >= 019) |> open_ |> open_ ~m:"Base";
+              tezt_tezos |> if_ N.(number >= 019);
+              tezt_lib |> if_ N.(number >= 019);
+              qcheck_alcotest;
+              octez_test_helpers;
+              octez_base |> open_ ~m:"TzPervasives"
+              |> error_monad_module N.(number <= 018);
+              octez_micheline |> open_;
+              octez_stdlib_unix |> open_;
+              main |> open_;
+              client |> if_some |> open_;
+              parameters |> if_some |> open_;
+              octez_protocol_environment;
+              plugin |> if_some |> open_;
+              octez_shell_services |> open_;
+              octez_plompiler |> if_ N.(number >= 015);
+              octez_crypto_dal |> if_ N.(number >= 016) |> open_;
+              octez_sc_rollup |> if_some |> if_ N.(number >= 018) |> open_;
+            ])
     in
     let _plugin_tests =
       opt_map (both plugin test_helpers) @@ fun (plugin, test_helpers) ->
