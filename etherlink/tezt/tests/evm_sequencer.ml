@@ -328,6 +328,29 @@ let send_transaction (transaction : unit -> 'a Lwt.t) sequencer : 'a Lwt.t =
   (* Resolve the transaction send to make sure it was included. *)
   transaction
 
+let send_transaction_with_block_length (transaction : unit -> string Lwt.t)
+    sequencer : (string * int) Lwt.t =
+  let* transaction_hash = transaction ()
+  and* n, txpool_pending =
+    let* _ = Evm_node.wait_for_tx_pool_add_transaction sequencer in
+    let*@ txpool_pending, _txpool_queued = Rpc.txpool_content sequencer in
+    let* n = Rpc.produce_block sequencer in
+    Lwt.return (n, txpool_pending)
+  in
+
+  Check.is_true
+    ~__LOC__
+    (Helpers.is_in_txpool_pending ~transaction_hash txpool_pending)
+    ~error_msg:"Transaction should be included in the pending transactions pool" ;
+  let*@ txpool_pending, _txpool_queued = Rpc.txpool_content sequencer in
+  Check.is_false
+    (Helpers.is_in_txpool_pending ~transaction_hash txpool_pending)
+    ~error_msg:"The transaction should be removed from the popped tx cache" ;
+
+  match n with
+  | Error e -> Test.fail "Rpc.produce_block failed with %a" Rpc.pp_error e
+  | Ok n -> return (transaction_hash, n)
+
 let send_raw_transaction_to_delayed_inbox ?(wait_for_next_level = true)
     ?(amount = Tez.one) ?expect_failure ~sc_rollup_node ~client ~l1_contracts
     ~sc_rollup_address ?(sender = Constant.bootstrap2) raw_tx =
@@ -1541,6 +1564,50 @@ let test_get_balance_block_param =
     ~error_msg:(sf "%s expected to have a balance of %%R but got %%L" address) ;
   Check.((balance_now = Wei.of_eth_int 20) Wei.typ)
     ~error_msg:(sf "%s expected to have a balance of %%R but got %%L" address) ;
+  unit
+
+let test_removal_of_applied_transactions_from_tx_pool =
+  register_both
+    ~tags:["evm"; "sequencer"; "tx_pool"; "removal"]
+    ~kernels:[Latest]
+    ~title:
+      "Check that applied transactions are effectively removed from the tx pool"
+    ~time_between_blocks:Nothing
+  @@ fun {sequencer; observer; _} _protocol ->
+  (* Send transaction to sequencer *)
+  (* Transfer funds to a random address. *)
+  let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
+  let* transaction_hash, n =
+    send_transaction_with_block_length
+      (Eth_cli.transaction_send
+         ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+         ~to_public_key:address
+         ~value:(Wei.of_eth_int 10)
+         ~endpoint:(Evm_node.endpoint sequencer))
+      sequencer
+  in
+  Check.(
+    ((n = 1) int)
+      ~error_msg:
+        "Response should display that one transaction was inserted in a \
+         blueprint") ;
+
+  let*@ tx_obj = Rpc.get_transaction_by_hash ~transaction_hash sequencer in
+  Check.is_true
+    ~__LOC__
+    (Option.is_some tx_obj)
+    ~error_msg:"The transaction should be included in a block" ;
+
+  let* n = Rpc.produce_block sequencer
+  and* _ = Evm_node.wait_for_blueprint_applied observer 1 in
+  Check.(
+    ((Result.to_option n = Some 0) (option int))
+      ~error_msg:"The transaction should be removed from the tx pool") ;
+
+  let*@ txpool_pending, _txpool_queued = Rpc.txpool_content sequencer in
+  Check.(
+    ((List.length txpool_pending = 0) int)
+      ~error_msg:"The popped transaction cache should be empty") ;
   unit
 
 let test_get_block_by_number_block_param =
@@ -3850,4 +3917,5 @@ let () =
   test_trace_transaction_on_invalid_transaction protocols ;
   test_trace_transaction_call protocols ;
   test_miner protocols ;
-  test_fa_bridge_feature_flag protocols
+  test_fa_bridge_feature_flag protocols ;
+  test_removal_of_applied_transactions_from_tx_pool protocols

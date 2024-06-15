@@ -281,3 +281,11 @@ let send_n_transactions ~sc_rollup_node ~client ~evm_node ?wait_for_blocks txs =
   return (requests, receipt, hashes)
 
 let default_bootstrap_account_balance = Wei.of_eth_int 9999
+
+let is_in_txpool_pending ~transaction_hash txpool_pending =
+  let hashes =
+    List.map (fun Rpc.{transactions; _} -> transactions) txpool_pending
+    |> List.flatten
+    |> List.map (fun (_, tx) -> JSON.(tx |-> "hash" |> as_string))
+  in
+  List.mem transaction_hash hashes

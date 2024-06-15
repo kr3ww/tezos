@@ -9,6 +9,8 @@
 
 type error = {code : int; message : string; data : string option}
 
+val pp_error : Format.formatter -> error -> unit
+
 type block_param =
   | Earliest
   | Latest
