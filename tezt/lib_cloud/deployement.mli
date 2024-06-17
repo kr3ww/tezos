@@ -39,3 +39,13 @@ val run_vm_command :
       that this call may or may not destroy the machine depending on
       what the user has chosen (see [Cli.destroy].*)
 val terminate : ?exn:exn -> t -> unit Lwt.t
+
+val encode : filepath:string -> t -> unit
+
+val decode : filepath:string -> t
+
+val deploy_proxy : unit -> Agent.t Lwt.t
+
+val destroy_proxy : unit -> unit Lwt.t
+
+val proxy_run_command : t -> string -> string list -> Process.t

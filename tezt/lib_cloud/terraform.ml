@@ -99,6 +99,17 @@ module VM = struct
              String.starts_with ~prefix:tezt_cloud workspace)
       |> Lwt.return
 
+    let create workspace =
+      let process =
+        Process.spawn
+          ~name
+          ~color
+          "terraform"
+          (chdir Path.terraform_vm @ ["workspace"; "new"; workspace])
+      in
+      let* _ = Process.wait process in
+      Lwt.return_unit
+
     (* Create workspaces that will be used for the experiment. Delete the ones
        that won't be used. *)
     let init workspaces =

@@ -32,11 +32,12 @@ val name : t -> string
 (** [set_name agent name] sets the name of the agent to [name]. *)
 val set_name : t -> string -> unit
 
-(** [copy agent ~source] copy the file into the [agent] directory and
-    returned the directory where the file can be found. It is assumed
-    the [source] file does not exist on the agent machine. If the
-    parent directory does not exist, it will be created. *)
-val copy : t -> source:string -> string Lwt.t
+(** [copy agent ~source] copy the file into the [agent] directory and returned
+      the directory where the file can be found. It is assumed the [source] file
+      does not exist on the agent machine. If the parent directory does not
+      exist, it will be created. If the destination is not specified, then
+      [binaries_path] will be used as a base path. *)
+val copy : ?destination:string -> t -> source:string -> string Lwt.t
 
 (** [next_available_port agent] returns the next available port for
     this agent. Raises [Not_found] if no port is available. *)

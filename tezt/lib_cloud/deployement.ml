@@ -23,6 +23,97 @@ module Remote = struct
     zone : string;
   }
 
+  let configuration_encoding =
+    let open Data_encoding in
+    conv
+      (fun {machine_type} -> machine_type)
+      (fun machine_type -> {machine_type})
+      (obj1 (req "machine_type" Data_encoding.string))
+
+  let workspace_info_encoding =
+    let open Data_encoding in
+    conv
+      (fun {configuration; number_of_vms} -> (configuration, number_of_vms))
+      (fun (configuration, number_of_vms) -> {configuration; number_of_vms})
+      (obj2
+         (req "configuration" configuration_encoding)
+         (req "number_of_vms" Data_encoding.uint16))
+
+  let point_info_encoding =
+    let open Data_encoding in
+    conv
+      (fun {workspace_name; gcp_name} -> (workspace_name, gcp_name))
+      (fun (workspace_name, gcp_name) -> {workspace_name; gcp_name})
+      (obj2
+         (req "workspace_name" Data_encoding.string)
+         (req "gcp_name" Data_encoding.string))
+
+  let agents_info_encoding =
+    let open Data_encoding in
+    conv
+      (fun table -> table |> Hashtbl.to_seq |> List.of_seq)
+      (fun list -> list |> List.to_seq |> Hashtbl.of_seq)
+      (list (tup2 Data_encoding.string point_info_encoding))
+
+  let workspaces_info_encoding =
+    let open Data_encoding in
+    conv
+      (fun table -> table |> Hashtbl.to_seq |> List.of_seq)
+      (fun list -> list |> List.to_seq |> Hashtbl.of_seq)
+      (list (tup2 Data_encoding.string workspace_info_encoding))
+
+  let agent_encoding =
+    let open Data_encoding in
+    conv
+      (fun agent ->
+        (* Hackish to avoid passing base port as parameter. See comment below. *)
+        let base_port = Agent.next_available_port agent - 1 in
+        ( Agent.name agent,
+          Agent.runner agent |> Option.some |> Runner.address,
+          base_port ))
+      (fun (name, address, base_port) ->
+        let ssh_id = Lazy.force Env.ssh_private_key in
+        (* We make the assumption that this encoding is used when no port
+           where asked yet. This is ok since it aims to be used by the proxy mode
+           which will used this encoding just after agents are deployed. *)
+        let next_available_port =
+          let port = ref base_port in
+          fun () ->
+            incr port ;
+            !port
+        in
+        let point = (address, base_port) in
+        Agent.make ~ssh_id ~point ~next_available_port ~name ())
+      (obj3
+         (req "name" Data_encoding.string)
+         (req "address" Data_encoding.string)
+         (req "base_port" Data_encoding.uint16))
+
+  let encoding =
+    let open Data_encoding in
+    conv
+      (fun {base_port; ports_per_vm; agents_info; agents; workspaces_info; zone} ->
+        (base_port, ports_per_vm, agents_info, agents, workspaces_info, zone))
+      (fun (base_port, ports_per_vm, agents_info, agents, workspaces_info, zone) ->
+        {base_port; ports_per_vm; agents_info; agents; workspaces_info; zone})
+      (obj6
+         (req "base_port" Data_encoding.uint16)
+         (req "ports_per_vm" Data_encoding.uint16)
+         (req "agents_info" agents_info_encoding)
+         (req "agents" (list agent_encoding))
+         (req "workspaces_info" workspaces_info_encoding)
+         (req "zone" Data_encoding.string))
+
+  let decode ~filepath =
+    let contents = Base.read_file filepath in
+    let json = Data_encoding.Json.from_string contents |> Result.get_ok in
+    Data_encoding.Json.destruct encoding json
+
+  let encode ~filepath deployement =
+    let json = Data_encoding.Json.construct encoding deployement in
+    let contents = Data_encoding.Json.to_string json in
+    Base.write_file filepath ~contents
+
   let rec wait_docker_running ~zone ~vm_name =
     let*? process =
       Gcloud.compute_ssh
@@ -71,7 +162,7 @@ module Remote = struct
         let* () = Lwt_unix.sleep 2. in
         wait_docker_running ~zone ~vm_name
 
-  let workspace_deploy ?(base_port = 30_000) ?(ports_per_vm = 50)
+  let workspace_deploy ?binaries_path ?(ports_per_vm = 50) ~base_port
       ~workspace_name ~machine_type ~number_of_vms ~docker_registry () =
     let* () = Terraform.VM.Workspace.select workspace_name in
     let* () =
@@ -112,7 +203,8 @@ module Remote = struct
           incr port ;
           !port
       in
-      Agent.make ~ssh_id ~point ~next_available_port ~name () |> Lwt.return
+      Agent.make ?binaries_path ~ssh_id ~point ~next_available_port ~name ()
+      |> Lwt.return
     in
     let* agents = names |> Lwt_list.map_p agent_of_name in
     Lwt.return agents
@@ -142,7 +234,37 @@ module Remote = struct
     in
     order configurations bindings
 
-  let deploy ?(base_port = 30_000) ?(ports_per_vm = 50) ~configurations () =
+  let deploy_proxy () =
+    let tezt_cloud = Lazy.force Env.tezt_cloud in
+    let docker_registry = Format.asprintf "%s-docker-registry" tezt_cloud in
+    let workspace_name = Format.asprintf "%s-proxy" tezt_cloud in
+    let* () = Terraform.VM.Workspace.init [workspace_name] in
+    let* agents =
+      workspace_deploy
+        ~base_port:30000
+        ~workspace_name
+        ~machine_type:Cli.machine_type
+        ~number_of_vms:1
+        ~docker_registry
+        ()
+    in
+    match agents with [agent] -> Lwt.return agent | _ -> assert false
+
+  let proxy_run_command deployement cmd args =
+    let tezt_cloud = Lazy.force Env.tezt_cloud in
+    let vm_name = Format.asprintf "%s-proxy-001" tezt_cloud in
+    let*? process =
+      Gcloud.compute_ssh ~zone:deployement.zone ~vm_name cmd args
+    in
+    process
+
+  let destroy_proxy () =
+    let tezt_cloud = Lazy.force Env.tezt_cloud in
+    let workspace_name = Format.asprintf "%s-proxy" tezt_cloud in
+    let* () = Terraform.VM.destroy [workspace_name] in
+    Terraform.VM.Workspace.destroy ()
+
+  let deploy ?(base_port = 30000) ?(ports_per_vm = 50) ~configurations () =
     let tezt_cloud = Lazy.force Env.tezt_cloud in
     let docker_registry = Format.asprintf "%s-docker-registry" tezt_cloud in
     let workspaces_info = Hashtbl.create 11 in
@@ -385,3 +507,19 @@ let terminate ?exn t =
   match t with
   | Remote remote -> Remote.terminate ?exn remote
   | Localhost localhost -> Localhost.terminate ?exn localhost
+
+let encode ~filepath t =
+  match t with
+  | Remote remote -> Remote.encode ~filepath remote
+  | Localhost _ -> assert false
+
+let decode ~filepath = Remote (Remote.decode ~filepath)
+
+let deploy_proxy () = Remote.deploy_proxy ()
+
+let destroy_proxy () = Remote.destroy_proxy ()
+
+let proxy_run_command deployement cmd args =
+  match deployement with
+  | Localhost _ -> assert false
+  | Remote remote -> Remote.proxy_run_command remote cmd args

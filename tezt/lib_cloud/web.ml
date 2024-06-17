@@ -5,7 +5,12 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = {process : Process.t; dir : string; deployement : Deployement.t}
+type t = {
+  process : Process.t;
+  dir : string;
+  deployement : Deployement.t;
+  spawn : string -> string list -> Process.t;
+}
 
 let configuration ~deployement ~agents =
   let str =
@@ -57,7 +62,9 @@ let write t ~agents =
   let content = markdown_content ~deployement:t.deployement ~agents in
   let dir = t.dir in
   let index = index dir in
+  Log.info "%s" content ;
   Base.with_open_out index (fun oc -> output_string oc content) ;
+  Log.info "%s" index ;
   Process.run
     "docker"
     [
@@ -72,24 +79,19 @@ let write t ~agents =
       "-s";
     ]
 
-let run ~port ~deployement =
-  let dir = Temp.dir "website" in
-  let index = index dir in
+let run ~spawn ~port ~deployement =
+  (* We do not use the Temp.dir so that the base directory is predictable and
+     can be mounted by the proxy VM if [--proxy] is used. *)
+  let dir = Filename.get_temp_dir_name () // "website" in
   let process =
-    Process.spawn
+    spawn
       "python3"
-      [
-        "-m";
-        "http.server";
-        string_of_int port;
-        "--directory";
-        Filename.dirname index;
-      ]
+      ["-m"; "http.server"; string_of_int port; "--directory"; dir]
   in
-  Lwt.return {process; dir; deployement}
+  Lwt.return {process; dir; deployement; spawn}
 
-let start ~port ~deployement ~agents =
-  let* t = run ~port ~deployement in
+let start ~spawn ~port ~deployement ~agents =
+  let* t = run ~spawn ~port ~deployement in
   let* () = write t ~agents in
   Lwt.return t
 

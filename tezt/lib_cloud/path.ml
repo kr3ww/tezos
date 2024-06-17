@@ -24,3 +24,5 @@ let docker = project // "dockerfiles"
 let zcash_params = "_opam" // "share" // "zcash-params"
 
 let dal_trusted_setup = "_opam" // "share" // "dal-trusted-setup"
+
+let self = Sys.argv.(0)

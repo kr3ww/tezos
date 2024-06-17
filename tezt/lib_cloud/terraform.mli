@@ -17,6 +17,8 @@ end
 
 module VM : sig
   module Workspace : sig
+    val create : string -> unit Lwt.t
+
     val init : string list -> unit Lwt.t
 
     val get : unit -> string list Lwt.t

@@ -41,7 +41,24 @@ let copy agent ~source ~destination =
   let* exists =
     let process = Process.spawn ~runner "ls" [destination] in
     let* status = process |> Process.wait in
-    match status with WEXITED 0 -> Lwt.return_true | _ -> Lwt.return_false
+    match status with
+    | WEXITED 0 ->
+        (* TODO: hackish.*)
+        Lwt.catch
+          (fun () ->
+            let* destination_hash =
+              Process.spawn ~runner "md5sum" [destination]
+              |> Process.check_and_read_stdout
+            in
+            let process = Process.spawn "md5sum" [source] in
+            let* status = process |> Process.wait in
+            match status with
+            | WEXITED 0 ->
+                let* source_hash = Process.check_and_read_stdout process in
+                Lwt.return (destination_hash = source_hash)
+            | _ -> Lwt.return_true)
+          (fun _ -> Lwt.return_false)
+    | _ -> Lwt.return_false
   in
   if exists then Lwt.return_unit
   else
@@ -56,7 +73,9 @@ let copy agent ~source ~destination =
         destination
     in
     let* () =
-      Process.run "scp" (["-O"] @ identity @ port @ [source] @ [destination])
+      Process.run
+        "scp"
+        (["-r"; "-O"] @ identity @ port @ [source] @ [destination])
     in
     Lwt.return_unit
 
@@ -65,8 +84,10 @@ let copy =
      scenario. This optimisation ease the writing of scenario so that copy can
      always be called before using the file copied. *)
   let already_copied = Hashtbl.create 11 in
-  fun agent ~source ->
-    let destination = path_of agent source in
+  fun ?destination agent ~source ->
+    let destination =
+      Option.value destination ~default:(path_of agent source)
+    in
     match Hashtbl.find_opt already_copied (agent, destination) with
     | Some promise -> promise
     | None ->

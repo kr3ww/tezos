@@ -98,7 +98,46 @@ module "gce-container" {
   source  = "terraform-google-modules/container-vm/google"
   version = "~> 3.0"
 
-  container = { image = "${local.artifact_registry}/${var.project_id}/${var.docker_registry_name}/${var.docker_image_name}" }
+  container = { image = "${local.artifact_registry}/${var.project_id}/${var.docker_registry_name}/${var.docker_image_name}"
+    volumeMounts = [
+      {
+        mountPath = "/var/run/docker.sock"
+        name      = "docker-socket"
+        readOnly  = false
+      },
+      {
+        mountPath = "/tmp/website"
+        name      = "website"
+        readOnly  = false
+      },
+      {
+        mountPath = "/tmp/prometheus"
+        name      = "prometheus"
+        readOnly  = false
+      }
+    ]
+  }
+
+  volumes = [
+    {
+      name = "docker-socket"
+      hostPath = {
+        path = "/var/run/docker.sock"
+      }
+    },
+    {
+      name = "website"
+      hostPath = {
+        path = "/tmp/website"
+      }
+    },
+    {
+      name = "prometheus"
+      hostPath = {
+        path = "/tmp/prometheus"
+      }
+    }
+  ]
 }
 
 # When running a VM, it must be associated with a Virtual Private

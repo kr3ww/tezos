@@ -94,7 +94,11 @@ let start ?(scrape_interval = 5) agents =
     if Cli.monitoring then [tezt_source; netdata_source_of_agents agents]
     else [tezt_source]
   in
-  let configuration_file = Temp.file "prometheus.yml" in
+  (* We do not use the Temp.dir so that the base directory is predictable and
+     can be mounted by the proxy VM if [--proxy] is used. *)
+  let configuration_file =
+    Filename.get_temp_dir_name () // "prometheus" // "prometheus.yml"
+  in
   let t = {configuration_file; sources; scrape_interval} in
   write_configuration_file t ;
   let* () =
