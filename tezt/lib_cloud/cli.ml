@@ -29,6 +29,16 @@ let monitoring =
        dashboard is accessible on port 13999 of the monitored VM."
     false
 
+let timeout =
+  Clap.default_int
+    ~section
+    ~long:"timeout"
+    ~description:
+      "Provide a timeout for the VMs run for your experiment. Format must be a \
+       positive number of hours. Put a very high number if you don't want it \
+       to be destroyed but use it at your own risks."
+    2
+
 let destroy =
   Clap.flag
     ~section

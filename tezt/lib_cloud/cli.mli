@@ -62,3 +62,6 @@ val machine_type : string
 (** Specify the dockerfile image to use. If not specified, the image
     name will be given by the value of the variable `TEZT_CLOUD`. *)
 val dockerfile : string option
+
+(** Provide a timeout that can be use for the VMs. *)
+val timeout : int

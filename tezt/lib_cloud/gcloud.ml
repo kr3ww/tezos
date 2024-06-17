@@ -79,3 +79,6 @@ let list_vms ~prefix =
       ["compute"; "instances"; "list"; "--filter"; filter]
   in
   Lwt.return (String.trim output)
+
+let list_organizations = 
+  

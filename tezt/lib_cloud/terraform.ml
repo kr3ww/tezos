@@ -124,8 +124,14 @@ module VM = struct
       let* () = select "default" in
       unit
 
-    let destroy () =
-      let* workspaces = get () in
+    let destroy ?workspace () =
+      let* workspaces =
+        match workspace with
+        | None -> get ()
+        | Some workspace ->
+            let* () = select "default" in
+            Lwt.return [workspace]
+      in
       workspaces
       |> List.map (fun workspace ->
              Process.run

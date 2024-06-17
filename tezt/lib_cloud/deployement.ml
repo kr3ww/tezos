@@ -151,7 +151,7 @@ module Remote = struct
       List.to_seq configurations |> Seq.group ( = )
       |> Seq.iteri (fun i seq ->
              let configuration = Seq.uncons seq |> Option.get |> fst in
-             let name = Format.asprintf "%s-%d" tezt_cloud i in
+             let name = Format.asprintf "%s-%d-%d" tezt_cloud i Cli.timeout in
              Hashtbl.add
                workspaces_info
                name

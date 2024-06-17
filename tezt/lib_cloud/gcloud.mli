@@ -30,4 +30,14 @@ val compute_ssh :
     address of a VM from its name [name]. *)
 val get_ip_address_from_name : zone:string -> string -> string Lwt.t
 
-val list_vms : prefix:string -> string Lwt.t
+val list_vms :
+  ?format:[`Compact] ->
+  ?project_id:string ->
+  ?prefix:string ->
+  unit ->
+  string Lwt.t
+
+val list_projects : unit -> string list Lwt.t
+
+val get_creation_time :
+  zone:string -> instance_name:string -> unit -> Ptime.t Lwt.t

@@ -1,4 +1,5 @@
 (*****************************************************************************)
+
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>      *)
@@ -211,8 +212,66 @@ let list_vms ~tags =
   @@ fun () ->
   let tezt_cloud = Lazy.force Env.tezt_cloud in
   Log.info "TEZT_CLOUD environment variable found with value: %s" tezt_cloud ;
-  let* _ = Gcloud.list_vms ~prefix:tezt_cloud in
+  let* _ = Gcloud.list_vms ~prefix:tezt_cloud () in
   Lwt.return_unit
+
+let monitoring_vms ~tags =
+  Test.register
+    ~__FILE__
+    ~title:"Monitoring VMs and kill them if timeout"
+    ~tags:("monitoring" :: "vms" :: tags)
+  @@ fun () ->
+  let get_workspace_and_timeout name =
+    Log.info "%s %d" name (String.split_on_char '-' name |> List.length) ;
+    match String.split_on_char '-' name with
+    | [workspace_name; workspace_number; timeout; instance_number] -> (
+        try
+          (* Safety check to not erase instances that where not originated by tezt-cloud. *)
+          int_of_string workspace_number |> ignore ;
+          int_of_string instance_number |> ignore ;
+          let timeout = int_of_string timeout in
+          Some
+            ( timeout,
+              Format.asprintf "%s-%s-%d" workspace_name workspace_number timeout
+            )
+        with _ -> None)
+    | _ -> None
+  in
+  let rec loop () =
+    let* project_ids = Gcloud.list_projects () in
+    let* instances =
+      project_ids
+      |> List.map (fun project_id ->
+             Gcloud.list_vms ~format:`Compact ~project_id ())
+      |> Lwt.all
+    in
+    let now = Unix.gettimeofday () |> Ptime.of_float_s |> Option.get in
+    instances
+    |> List.map (String.split_on_char '\n')
+    |> List.concat
+    |> List.filter_map get_workspace_and_timeout
+    |> List.sort_uniq compare
+    |> List.map (fun (timeout, workspace) ->
+           (* Hackish: get one instance name to be destroyed. *)
+           let instance_name = Format.asprintf "%s-001" workspace in
+           let* zone = Terraform.VM.zone () in
+           let* creation_time =
+             Gcloud.get_creation_time ~zone ~instance_name ()
+           in
+           let ttl =
+             Ptime.add_span creation_time (Ptime.Span.of_int_s (timeout * 3600))
+             |> Option.get
+           in
+           if Ptime.compare ttl now < 0 then
+             let* () = Terraform.VM.destroy [workspace] in
+             Terraform.VM.Workspace.destroy ~workspace ()
+           else Lwt.return_unit)
+    |> Lwt.join
+    |> Fun.flip Lwt.bind (fun () ->
+           let* () = Lwt_unix.sleep 30. in
+           loop ())
+  in
+  loop ()
 
 let register ~tags =
   register_docker_push ~tags ;
@@ -221,4 +280,5 @@ let register ~tags =
   destroy_vms ~tags ;
   prometheus_import ~tags ;
   clean_up_vms ~tags ;
-  list_vms ~tags
+  list_vms ~tags ;
+  monitoring_vms ~tags

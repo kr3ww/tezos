@@ -23,7 +23,7 @@ module VM : sig
 
     val select : string -> unit Lwt.t
 
-    val destroy : unit -> unit Lwt.t
+    val destroy : ?workspace:string -> unit -> unit Lwt.t
   end
 
   val init : unit -> unit Lwt.t
