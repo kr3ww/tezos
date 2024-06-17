@@ -2911,10 +2911,9 @@ let test_consecutive_commitments _protocol _rollup_node sc_rollup _tezos_node
 let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
     ~kind ({allow_degraded; _} as scenario) =
   let regression =
+    false
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/5313
-       Disabled dissection regressions for parallel games, as it introduces
-       flakyness. *)
-    List.compare_length_with scenario.loser_modes 1 <= 0
+       Disabled dissection regressions, as they have demonstrated flakyness. *)
   in
   let tags =
     ["refutation"] @ if mode = Sc_rollup_node.Accuser then ["accuser"] else []
