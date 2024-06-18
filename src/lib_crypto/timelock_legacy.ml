@@ -23,8 +23,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Tezos_hacl
-
 type rsa_secret = {p : Z.t; q : Z.t}
 
 type rsa_public = Z.t (* RSA modulus = p * q*)

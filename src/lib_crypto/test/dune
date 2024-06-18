@@ -9,8 +9,8 @@
   octez-libs.stdlib
   octez-libs.crypto
   octez-libs.error-monad
+  octez-libs.lwt-result-stdlib
   zarith
-  octez-libs.hacl
   octez-libs.data-encoding
   octez-alcotezt
   qcheck-alcotest
@@ -23,6 +23,7 @@
   -open Tezos_stdlib
   -open Tezos_crypto
   -open Tezos_error_monad.TzLwtreslib
+  -open Tezos_lwt_result_stdlib
   -open Data_encoding
   -open Octez_alcotezt
   -open Tezos_test_helpers)
@@ -41,6 +42,12 @@
   test_timelock_legacy
   test_timelock
   test_context_hash
+  test_prop_signature_pk
+  test_hacl
+  test_prop_hacl_hash
+  test_more_hacl
+  vectors_p256
+  vectors_ed25519
   vectors_secp256k1_keccak256))
 
 (executable
