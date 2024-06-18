@@ -443,7 +443,7 @@ fn apply_deposit<Host: Runtime>(
         ExitReason::Error(ExitError::Other(Cow::from("Deposit failed")))
     };
     let ending_reason = if is_success {
-        ExecutionSuccess::Dummy.into()
+        ExecutionSuccess::TransferSucceeded.into()
     } else {
         ExitError::Other(Cow::from("Deposit failed")).into()
     };

@@ -66,7 +66,7 @@ pub type Withdrawal = OutboxMessage<RouterInterface>;
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum ExecutionSuccess {
-    Dummy,
+    TransferSucceeded,
     ContractDeployed(H160),
     CallSucceeded(Vec<u8>),
 }
@@ -1149,7 +1149,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     /// Call a contract
     ///
     /// Perform the actual contract execution - works both for executing an
-    /// Ethereum transaction as initiated by an external account or as aresult
+    /// Ethereum transaction as initiated by an external account or as a result
     /// of any of the -CALL instructions.
     ///
     /// The outcome is encoded as a SputnikVM _Create_ outcome for easy transaction
@@ -1250,11 +1250,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         }
 
         if let Err(err) = self.record_base_gas_cost(false, &input) {
-            return self.end_initial_transaction(Ok((
-                ExitReason::Error(err),
-                None,
-                vec![],
-            )));
+            return self.end_initial_transaction(
+                Some(callee),
+                Ok((ExitReason::Error(err), None, vec![])),
+            );
         }
 
         let result = self.execute_call(
@@ -1268,7 +1267,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             TransactionContext::new(caller, callee, value.unwrap_or_default()),
         );
 
-        self.end_initial_transaction(result)
+        self.end_initial_transaction(Some(callee), result)
     }
 
     /// Perform a create-contract transaction
@@ -1292,11 +1291,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         }
 
         if let Err(err) = self.record_base_gas_cost(true, &input) {
-            return self.end_initial_transaction(Ok((
-                ExitReason::Error(err),
+            return self.end_initial_transaction(
                 None,
-                vec![],
-            )));
+                Ok((ExitReason::Error(err), None, vec![])),
+            );
         }
 
         if self.mark_address_as_hot(address).is_err() {
@@ -1308,7 +1306,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         let result =
             self.execute_create(caller, value.unwrap_or_default(), input, address, false);
 
-        self.end_initial_transaction(result)
+        self.end_initial_transaction(None, result)
     }
 
     pub(crate) fn get_or_create_account(
@@ -1616,10 +1614,15 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         })
     }
 
+    fn is_contract(&self, address: H160) -> bool {
+        self.precompiles.is_precompile(address) || !self.code_size(address).is_zero()
+    }
+
     /// End the initial transaction with either a commit or a rollback. The
     /// outcome depends on the execution result given.
     pub(crate) fn end_initial_transaction(
         &mut self,
+        callee: Option<H160>,
         execution_result: Result<CreateOutcome, EthereumError>,
     ) -> Result<ExecutionOutcome, EthereumError> {
         match execution_result {
@@ -1630,14 +1633,23 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     "The initial transaction ended with success: {:?}",
                     r
                 );
+                let output = result.clone();
+                let ending_reason = match (callee, new_address) {
+                    (_, Some(new_address)) => {
+                        ExecutionSuccess::ContractDeployed(new_address)
+                    }
+                    // Do we really need to make the distinction between a call and a transfer?
+                    (Some(callee), _) if self.is_contract(callee) => {
+                        ExecutionSuccess::CallSucceeded(result)
+                    }
+                    (Some(_), _) => ExecutionSuccess::TransferSucceeded,
+                    _ => ExecutionSuccess::CallSucceeded(vec![]),
+                };
                 self.commit_initial_transaction(
                     new_address,
-                    result.clone(),
+                    output,
                     ExitReason::Succeed(r),
-                    new_address.map_or(
-                        ExecutionSuccess::CallSucceeded(result),
-                        ExecutionSuccess::ContractDeployed,
-                    ),
+                    ending_reason,
                 )
             }
             Ok((ExitReason::Revert(ExitRevert::Reverted), _, result)) => self
