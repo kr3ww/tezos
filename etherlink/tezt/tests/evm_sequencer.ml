@@ -544,10 +544,8 @@ let register_all ?sequencer_rpc_port ?sequencer_private_rpc_port
     ?(use_threshold_encryption =
       Register_both
         {extra_tags_with = [Tag.ci_disabled]; extra_tags_without = []})
-    ?(use_dal =
-      Register_both
-        {extra_tags_with = [Tag.ci_disabled]; extra_tags_without = []}) ~title
-    ~tags body protocols =
+    ?(use_dal = Register_both {extra_tags_with = []; extra_tags_without = []})
+    ~title ~tags body protocols =
   let dal_cases =
     match use_dal with
     | Register_both {extra_tags_with; extra_tags_without} ->
