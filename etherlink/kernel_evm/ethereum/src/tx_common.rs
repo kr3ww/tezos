@@ -680,6 +680,47 @@ impl EthereumTransactionCommon {
     pub const fn gas_limit_with_fees(&self) -> u64 {
         self.gas_limit
     }
+
+    /// Constructs an unsigned bundled transaction from a raw bundle.
+    /// We do not make any validation at this stage, as the relationship
+    /// among some of the fields (e.g. calldata and bundle) requires decoding the
+    /// bundle field.
+    pub fn make_bundled_transaction(
+        chain_id: Option<U256>,
+        nonce: u64,
+        max_priority_fee_per_gas: U256,
+        max_fee_per_gas: U256,
+        gas_limit: u64,
+        to: H160,
+        value: U256,
+        data: Vec<u8>,
+        bundle: Option<Vec<u8>>,
+        bundle_hash: H256,
+        access_list: AccessList,
+    ) -> Self {
+        let type_ = TransactionType::Bundled;
+        let to = Some(to);
+
+        let bundle_hash = bundle_hash;
+        let signature = None;
+        //It should be enough to concatenate the Tx hashes together, as we know each
+        //item is 32 bytes long.
+        EthereumTransactionCommon {
+            type_,
+            chain_id,
+            nonce,
+            max_priority_fee_per_gas,
+            max_fee_per_gas,
+            gas_limit,
+            to,
+            value,
+            data,
+            access_list,
+            bundle,
+            bundle_hash,
+            signature,
+        }
+    }
 }
 
 impl From<String> for EthereumTransactionCommon {
