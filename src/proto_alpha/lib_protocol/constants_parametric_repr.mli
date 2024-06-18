@@ -53,6 +53,7 @@ type sc_rollup = {
   origination_size : int;
   challenge_window_in_blocks : int;
   stake_amount : Tez_repr.t;
+  previous_commitment_period_in_blocks : int;
   (* The period with which commitments are made. *)
   commitment_period_in_blocks : int;
   (* The maximum depth of a staker's position - chosen alongside

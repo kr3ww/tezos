@@ -1053,6 +1053,8 @@ let prepare_first_block ~level ~timestamp _chain_id ctxt =
               challenge_window_in_blocks =
                 c.sc_rollup.challenge_window_in_blocks;
               stake_amount = c.sc_rollup.stake_amount;
+              previous_commitment_period_in_blocks =
+                c.sc_rollup.commitment_period_in_blocks;
               commitment_period_in_blocks =
                 c.sc_rollup.commitment_period_in_blocks;
               max_lookahead_in_blocks = c.sc_rollup.max_lookahead_in_blocks;

@@ -150,6 +150,7 @@ type sc_rollup = {
   origination_size : int;
   challenge_window_in_blocks : int;
   stake_amount : Tez_repr.t;
+  previous_commitment_period_in_blocks : int;
   commitment_period_in_blocks : int;
   max_lookahead_in_blocks : int32;
   max_active_outbox_levels : int32;
@@ -260,6 +261,7 @@ let sc_rollup_encoding =
           c.origination_size,
           c.challenge_window_in_blocks,
           c.stake_amount,
+          c.previous_commitment_period_in_blocks,
           c.commitment_period_in_blocks,
           c.max_lookahead_in_blocks,
           c.max_active_outbox_levels,
@@ -275,6 +277,7 @@ let sc_rollup_encoding =
              sc_rollup_origination_size,
              sc_rollup_challenge_window_in_blocks,
              sc_rollup_stake_amount,
+             sc_rollup_previous_commitment_period_in_blocks,
              sc_rollup_commitment_period_in_blocks,
              sc_rollup_max_lookahead_in_blocks,
              sc_rollup_max_active_outbox_levels,
@@ -291,6 +294,8 @@ let sc_rollup_encoding =
         origination_size = sc_rollup_origination_size;
         challenge_window_in_blocks = sc_rollup_challenge_window_in_blocks;
         stake_amount = sc_rollup_stake_amount;
+        previous_commitment_period_in_blocks =
+          sc_rollup_previous_commitment_period_in_blocks;
         commitment_period_in_blocks = sc_rollup_commitment_period_in_blocks;
         max_lookahead_in_blocks = sc_rollup_max_lookahead_in_blocks;
         max_active_outbox_levels = sc_rollup_max_active_outbox_levels;
@@ -306,11 +311,12 @@ let sc_rollup_encoding =
         riscv_pvm_enable = sc_rollup_riscv_pvm_enable;
       })
     (merge_objs
-       (obj8
+       (obj9
           (req "smart_rollup_arith_pvm_enable" bool)
           (req "smart_rollup_origination_size" int31)
           (req "smart_rollup_challenge_window_in_blocks" int31)
           (req "smart_rollup_stake_amount" Tez_repr.encoding)
+          (req "smart_rollup_previous_commitment_period_in_blocks" int31)
           (req "smart_rollup_commitment_period_in_blocks" int31)
           (req "smart_rollup_max_lookahead_in_blocks" int32)
           (req "smart_rollup_max_active_outbox_levels" int32)
@@ -760,6 +766,8 @@ let update_sc_rollup_parameter ratio_i32 c =
     max_lookahead_in_blocks = ratio_i32 c.max_lookahead_in_blocks;
     timeout_period_in_blocks = ratio_int c.timeout_period_in_blocks;
     (* Other constants *)
+    previous_commitment_period_in_blocks =
+      c.previous_commitment_period_in_blocks;
     max_outbox_messages_per_level = c.max_outbox_messages_per_level;
     arith_pvm_enable = c.arith_pvm_enable;
     origination_size = c.origination_size;

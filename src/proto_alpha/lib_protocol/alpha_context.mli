@@ -848,6 +848,7 @@ module Constants : sig
       origination_size : int;
       challenge_window_in_blocks : int;
       stake_amount : Tez.t;
+      previous_commitment_period_in_blocks : int;
       commitment_period_in_blocks : int;
       max_lookahead_in_blocks : int32;
       max_active_outbox_levels : int32;

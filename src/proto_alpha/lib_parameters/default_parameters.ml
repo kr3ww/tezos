@@ -33,7 +33,7 @@ let seconds_in_a_day = 60 * 60 * 24
 let seconds_in_a_week = seconds_in_a_day * 7
 
 let make_sc_rollup_parameter ~dal_activation_level
-    ~dal_attested_slots_validity_lag block_time =
+    ~dal_attested_slots_validity_lag ~previous_block_time ~block_time =
   (* Maximum number of outbox messages per level.
 
       WARNING: changing this value impacts the storage size a rollup has to
@@ -42,6 +42,7 @@ let make_sc_rollup_parameter ~dal_activation_level
 
   (* The commitment period in blocks is about 15 minutes. *)
   let commitment_period_in_blocks = 60 * 15 / block_time in
+  let previous_commitment_period_in_blocks = 60 * 15 / previous_block_time in
 
   (* The challenge window is about two weeks.  WARNING: changing this
      value also impacts [sc_rollup_max_active_outbox_levels].  See
@@ -89,6 +90,7 @@ let make_sc_rollup_parameter ~dal_activation_level
       (* The following value is chosen to prevent spam. *)
       origination_size = 6_314;
       challenge_window_in_blocks;
+      previous_commitment_period_in_blocks;
       commitment_period_in_blocks;
       stake_amount = Tez.of_mutez_exn 10_000_000_000L;
       max_lookahead_in_blocks;
@@ -148,6 +150,7 @@ let default_dal =
     }
 
 let constants_mainnet : Constants.Parametric.t =
+  let previous_block_time = 10 in
   let block_time = 8 in
   let consensus_committee_size = 7000 in
   let Constants.Generated.
@@ -189,7 +192,8 @@ let constants_mainnet : Constants.Parametric.t =
     make_sc_rollup_parameter
       ~dal_activation_level
       ~dal_attested_slots_validity_lag
-      block_time
+      ~previous_block_time
+      ~block_time
   in
   {
     consensus_rights_delay = 2;

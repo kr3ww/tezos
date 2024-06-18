@@ -49,14 +49,16 @@ let () =
   (* We do not necessarily need to update this value when the block time
      changes. The goal is to witness the consistency of the “symbolic”
      computations in [Default_parameters] and [Raw_context].. *)
-  let block_time = 10 in
+  let previous_block_time = 10 in
+  let block_time = 8 in
   let quarter_more x = Int32.(div (mul 5l x) 4l) in
   let sc_rollup =
     Default_parameters.Internal_for_tests.make_sc_rollup_parameter
       ~dal_attested_slots_validity_lag:241_920
         (* 4 weeks with a 10 secs block time. *)
       ~dal_activation_level:Raw_level.root
-      block_time
+      ~previous_block_time
+      ~block_time:previous_block_time
   in
   (* Check no update *)
   let sc_rollup' =
@@ -79,7 +81,8 @@ let () =
       ~dal_attested_slots_validity_lag:241_920
         (* 4 weeks with a 10 secs block time. *)
       ~dal_activation_level:Raw_level.root
-      8
+      ~previous_block_time
+      ~block_time
   in
   let sc_rollup_updated_constants =
     Constants.Parametric.Internal_for_tests.update_sc_rollup_parameter

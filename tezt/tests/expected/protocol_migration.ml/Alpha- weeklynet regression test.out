@@ -35,6 +35,7 @@
   "smart_rollup_origination_size": 6314,
   "smart_rollup_challenge_window_in_blocks": 50,
   "smart_rollup_stake_amount": "32000000",
+  "smart_rollup_previous_commitment_period_in_blocks": 20,
   "smart_rollup_commitment_period_in_blocks": 25,
   "smart_rollup_max_lookahead_in_blocks": 37500,
   "smart_rollup_max_active_outbox_levels": 25200,
