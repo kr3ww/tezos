@@ -122,10 +122,10 @@ mod tests {
             reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
             new_address: None,
             logs: vec![],
-            result: Some(expected_hash),
+            result: Some(expected_hash.clone()),
             withdrawals: vec![],
             estimated_ticks_used: 75_000,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(expected_hash).into(),
         };
 
         assert_eq!(Ok(expected), result);
@@ -153,10 +153,10 @@ mod tests {
             reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
             new_address: None,
             logs: vec![],
-            result: Some(expected_hash),
+            result: Some(expected_hash.clone()),
             withdrawals: vec![],
             estimated_ticks_used: 70_000,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(expected_hash).into(),
         };
 
         assert_eq!(Ok(expected), result);

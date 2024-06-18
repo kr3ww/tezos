@@ -562,7 +562,7 @@ mod test {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 0,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::TransferSucceeded.into(),
         }));
 
         assert_eq!(expected_result, result);
@@ -950,7 +950,7 @@ mod test {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 0,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::TransferSucceeded.into(),
         }));
 
         assert_eq!(expected_result, result);
@@ -1100,7 +1100,7 @@ mod test {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 64163,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
         }));
 
         assert_eq!(expected_result, result);
@@ -1353,7 +1353,7 @@ mod test {
             result: Some(vec![1u8; 32]),
             withdrawals: vec![],
             estimated_ticks_used: 42_000 + 35 * 32,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(vec![1u8; 32]).into(),
         }));
 
         assert_eq!(expected_result, result);
@@ -1415,7 +1415,10 @@ mod test {
             result: Some(hex::decode(expected_address).unwrap()),
             withdrawals: vec![],
             estimated_ticks_used: 30_000_000,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(
+                hex::decode(expected_address).unwrap(),
+            )
+            .into(),
         }));
 
         assert_eq!(expected_result, result);
@@ -1614,7 +1617,7 @@ mod test {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 532678536,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
         }));
 
         // assert that call succeeds
@@ -1711,7 +1714,7 @@ mod test {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 532095791,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
         }));
 
         // assert that call succeeds
@@ -1836,7 +1839,7 @@ mod test {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 48062519,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
         }));
 
         assert_eq!(result, expected_result);
@@ -1945,7 +1948,7 @@ mod test {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 47793126,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
         }));
 
         assert_eq!(result, expected_result);
@@ -2041,7 +2044,7 @@ mod test {
             result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 50578554,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
         }));
 
         assert_eq!(result, expected_result);
@@ -2266,7 +2269,7 @@ mod test {
             result: Some(chain_id_bytes.into()),
             withdrawals: vec![],
             estimated_ticks_used: 166052,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(chain_id_bytes.into()).into(),
         }));
         assert_eq!(result, expected_result);
     }
@@ -2351,7 +2354,8 @@ mod test {
             result: Some(base_fee_per_gas_bytes.into()),
             withdrawals: vec![],
             estimated_ticks_used: 166070,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(base_fee_per_gas_bytes.into())
+                .into(),
         }));
         assert_eq!(result, expected_result);
     }

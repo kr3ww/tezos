@@ -267,10 +267,10 @@ mod tests {
             reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
             new_address: None,
             logs: vec![],
-            result: Some(expected_output),
+            result: Some(expected_output.clone()),
             withdrawals: vec![message],
             estimated_ticks_used: 880_000,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(expected_output).into(),
         };
 
         assert_eq!(Ok(expected), result);
@@ -322,11 +322,11 @@ mod tests {
             reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
             new_address: None,
             logs: vec![],
-            result: Some(expected_output),
+            result: Some(expected_output.clone()),
             withdrawals: vec![message],
             // TODO (#6426): estimate the ticks consumption of precompiled contracts
             estimated_ticks_used: 880_000,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::CallSucceeded(expected_output).into(),
         };
 
         assert_eq!(Ok(expected), result);

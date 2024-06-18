@@ -536,7 +536,7 @@ mod tests {
             result: None,
             withdrawals: Vec::new(),
             estimated_ticks_used: 1,
-            ending_reason: ExecutionSuccess::Dummy.into(),
+            ending_reason: ExecutionSuccess::TransferSucceeded.into(),
         }
     }
 

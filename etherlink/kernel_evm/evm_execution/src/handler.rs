@@ -4398,7 +4398,7 @@ mod test {
                 result: Some(vec![]),
                 withdrawals: vec![],
                 estimated_ticks_used: 40549308,
-                ending_reason: ExecutionSuccess::Dummy.into()
+                ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into()
             }),
             result,
         )
