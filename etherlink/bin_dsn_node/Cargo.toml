@@ -81,5 +81,8 @@ dsn-bundler = { path = "crates/bundler" }
 dsn-core = { path = "crates/core" }
 dsn-rpc = { path = "crates/rpc" }
 
+# EVM Kernel
+tezos_ethereum = { path = "../kernel_evm/ethereum" }
+
 # Ethers
 ethers = { version = "2.0", features = ["legacy"] }
