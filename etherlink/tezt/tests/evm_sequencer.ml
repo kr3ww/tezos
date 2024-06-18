@@ -498,7 +498,7 @@ let register_test ?sequencer_rpc_port ?sequencer_private_rpc_port
     body
     ~title:
       (sf "%s (%s)" title (if enable_dal then "with dal" else "without dal"))
-    ~tags:((if enable_dal then ["dal"; Tag.ci_disabled] else []) @ tags)
+    ~tags:((if enable_dal then ["dal"] else []) @ tags)
     protocols
 
 let register_both ?sequencer_rpc_port ?sequencer_private_rpc_port
