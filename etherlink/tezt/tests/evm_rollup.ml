@@ -501,7 +501,7 @@ let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
       Protocol.register_test
         ~__FILE__
         ~tags:
-          ((if enable_dal then ["dal"; Tag.ci_disabled] else [])
+          ((if enable_dal then ["dal"] else [])
           @ (kernel_tag :: extra_tag :: tags))
         ~uses
         ~title:

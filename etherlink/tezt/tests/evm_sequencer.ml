@@ -497,7 +497,7 @@ let register_test ~mainnet_compat ?genesis_timestamp ?time_between_blocks
     body
     ~title:
       (sf "%s (%s)" title (if enable_dal then "with dal" else "without dal"))
-    ~tags:((if enable_dal then ["dal"; Tag.ci_disabled] else []) @ tags)
+    ~tags:((if enable_dal then ["dal"] else []) @ tags)
     protocols
 
 let register_both ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
