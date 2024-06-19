@@ -61,6 +61,7 @@ val operation :
   #simple ->
   ?async:bool ->
   ?chain:Chain_services.chain ->
+  ?force_node_sync:bool ->
   Bytes.t ->
   Operation_hash.t tzresult Lwt.t
 
@@ -68,6 +69,7 @@ val private_operation :
   #simple ->
   ?async:bool ->
   ?chain:Chain_services.chain ->
+  ?force_node_sync:bool ->
   Bytes.t ->
   Operation_hash.t tzresult Lwt.t
 
@@ -80,6 +82,7 @@ val private_operations :
   ?async:bool ->
   ?force:bool ->
   ?chain:Chain_services.chain ->
+  ?force_node_sync:bool ->
   Bytes.t list ->
   Operation_hash.t list tzresult Lwt.t
 
@@ -100,7 +103,9 @@ module S : sig
     ( [`POST],
       unit,
       unit,
-      < async : bool ; chain : Chain_services.chain option >,
+      < async : bool
+      ; chain : Chain_services.chain option
+      ; force_node_sync : bool >,
       Bytes.t,
       Operation_hash.t )
     Tezos_rpc.Service.t
@@ -109,7 +114,9 @@ module S : sig
     ( [`POST],
       unit,
       unit,
-      < async : bool ; chain : Chain_services.chain option >,
+      < async : bool
+      ; chain : Chain_services.chain option
+      ; force_node_sync : bool >,
       Bytes.t,
       Operation_hash.t )
     Tezos_rpc.Service.t
@@ -118,7 +125,10 @@ module S : sig
     ( [`POST],
       unit,
       unit,
-      < async : bool ; force : bool ; chain : Chain_services.chain option >,
+      < async : bool
+      ; force : bool
+      ; chain : Chain_services.chain option
+      ; force_node_sync : bool >,
       Bytes.t list,
       Operation_hash.t list )
     Tezos_rpc.Service.t

@@ -122,29 +122,35 @@ module S = struct
 
   let operation_query =
     let open Tezos_rpc.Query in
-    query (fun async chain ->
+    query (fun async chain force_node_sync ->
         object
           method async = async
 
           method chain = chain
+
+          method force_node_sync = force_node_sync
         end)
     |+ flag "async" (fun t -> t#async)
     |+ opt_field "chain" Chain_services.chain_arg (fun t -> t#chain)
+    |+ flag "force_node_sync" (fun t -> t#force_node_sync)
     |> seal
 
   let operations_query =
     let open Tezos_rpc.Query in
-    query (fun async force chain ->
+    query (fun async force chain force_node_sync ->
         object
           method async = async
 
           method force = force
 
           method chain = chain
+
+          method force_node_sync = force_node_sync
         end)
     |+ flag "async" (fun t -> t#async)
     |+ flag "force" (fun t -> t#force)
     |+ opt_field "chain" Chain_services.chain_arg (fun t -> t#chain)
+    |+ flag "force_node_sync" (fun t -> t#force_node_sync)
     |> seal
 
   (* If [private_] is set, the [private/injection/operation] path is used,
@@ -164,7 +170,8 @@ module S = struct
          operation to be (pre-)validated before returning. However, if ?async \
          is true, the function returns immediately. The optional ?chain \
          parameter can be used to specify whether to inject on the test chain \
-         or the main chain."
+         or the main chain. If [force_node_sync] is [true], this endpoint will \
+         return an error if the node is out of sync from the network."
       ~query:operation_query
       ~input:bytes
       ~output:Operation_hash.encoding
@@ -189,7 +196,9 @@ module S = struct
          error is followed by markers for each operation: \
          \"injection_operation_succeed\" for success and \
          \"injection_operation_error\" for failure (followed by the errors \
-         specific to this injection)."
+         specific to this injection). If [force_node_sync] is [true], this \
+         endpoint will return an error if the node is out of sync from the \
+         network."
       ~query:operations_query
       ~input:(list (dynamic_size bytes))
       ~output:(list Operation_hash.encoding)
@@ -236,7 +245,8 @@ let block ctxt ?(async = false) ?(force = false) ?chain raw operations =
     end)
     (raw, operations)
 
-let operation_rpc ctxt ~private_rpc ?(async = false) ?chain operation =
+let operation_rpc ctxt ~private_rpc ?(async = false) ?(force_node_sync = false)
+    ?chain operation =
   make_call
     (if private_rpc then S.private_operation else S.operation)
     ctxt
@@ -245,14 +255,16 @@ let operation_rpc ctxt ~private_rpc ?(async = false) ?chain operation =
        method async = async
 
        method chain = chain
+
+       method force_node_sync = force_node_sync
     end)
     operation
 
-let private_operation ctxt ?async ?chain operation =
-  operation_rpc ctxt ~private_rpc:true ?async ?chain operation
+let private_operation ctxt ?async ?chain ?force_node_sync operation =
+  operation_rpc ctxt ~private_rpc:true ?async ?chain ?force_node_sync operation
 
-let private_operations ctxt ?(async = false) ?(force = false) ?chain operations
-    =
+let private_operations ctxt ?(async = false) ?(force = false) ?chain
+    ?(force_node_sync = false) operations =
   make_call
     S.private_operations
     ctxt
@@ -263,11 +275,13 @@ let private_operations ctxt ?(async = false) ?(force = false) ?chain operations
        method chain = chain
 
        method force = force
+
+       method force_node_sync = force_node_sync
     end)
     operations
 
-let operation ctxt ?async ?chain operation =
-  operation_rpc ctxt ~private_rpc:false ?async ?chain operation
+let operation ctxt ?async ?chain ?force_node_sync operation =
+  operation_rpc ctxt ~private_rpc:false ?async ?chain ?force_node_sync operation
 
 let protocol ctxt ?(async = false) protocol =
   make_call

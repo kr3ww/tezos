@@ -45,22 +45,31 @@ let inject_block validator ?force ?chain bytes operations =
       let* _ = block in
       return_unit )
 
-let inject_operation validator ~force ?chain bytes =
+let inject_operation validator ~force ?chain ?force_node_sync bytes =
   let open Lwt_result_syntax in
   let*! chain_id = read_chain_id validator chain in
   match Data_encoding.Binary.of_bytes_opt Operation.encoding bytes with
   | None -> failwith "Can't parse the operation"
   | Some op ->
-      let t = Validator.inject_operation validator ~force ?chain_id op in
+      let t =
+        Validator.inject_operation
+          validator
+          ~force
+          ?chain_id
+          ?force_node_sync
+          op
+      in
       let hash = Operation.hash op in
       return (hash, t)
 
-let inject_operations validator ~force ?chain bytes_list =
+let inject_operations validator ~force ?force_node_sync ?chain bytes_list =
   let open Lwt_result_syntax in
   let* rev_hashes, rev_promises =
     List.fold_left_es
       (fun (hashes, promises) bytes ->
-        let* hash, promise = inject_operation validator ~force ?chain bytes in
+        let* hash, promise =
+          inject_operation validator ~force ?force_node_sync ?chain bytes
+        in
         return (hash :: hashes, promise :: promises))
       ([], [])
       bytes_list
