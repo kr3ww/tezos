@@ -175,6 +175,7 @@ module Parameters = struct
     mutable pending_ready : unit option Lwt.u list;
     mutable pending_level : (int * int option Lwt.u) list;
     mutable pending_identity : string option Lwt.u list;
+    env : string String_map.t option;
     runner : Runner.t option;
   }
 
@@ -759,7 +760,7 @@ let wait_for_disconnections node disconnections =
   let* () = wait_for_ready node in
   waiter
 
-let create ?runner ?(path = Uses.path Constant.octez_node) ?name ?color
+let create ?env ?runner ?(path = Uses.path Constant.octez_node) ?name ?color
     ?data_dir ?event_pipe ?net_addr ?net_port ?advertised_net_port ?metrics_addr
     ?metrics_port ?(rpc_external = false) ?(rpc_host = Constant.default_host)
     ?rpc_port ?rpc_tls ?(allow_all_rpc = true)
@@ -790,6 +791,7 @@ let create ?runner ?(path = Uses.path Constant.octez_node) ?name ?color
       ?color
       ?event_pipe
       {
+        env;
         data_dir;
         net_addr;
         net_port;
@@ -914,7 +916,7 @@ let runlike_command_arguments node command arguments =
   :: string_of_int node.persistent_state.max_active_rpc_connections
   :: command_args
 
-let do_runlike_command ?(on_terminate = fun _ -> ()) ?event_level
+let do_runlike_command ?env ?(on_terminate = fun _ -> ()) ?event_level
     ?event_sections_levels node arguments =
   (match node.status with
   | Not_running -> ()
@@ -934,6 +936,7 @@ let do_runlike_command ?(on_terminate = fun _ -> ()) ?event_level
     unit
   in
   run
+    ?env
     ?runner:node.persistent_state.runner
     ?event_level
     ?event_sections_levels
@@ -942,15 +945,24 @@ let do_runlike_command ?(on_terminate = fun _ -> ()) ?event_level
     arguments
     ~on_terminate
 
-let run ?patch_config ?on_terminate ?event_level ?event_sections_levels node
-    arguments =
+let run ?env ?patch_config ?on_terminate ?event_level ?event_sections_levels
+    node arguments =
   let* () =
     match patch_config with
     | None -> Lwt.return_unit
     | Some patch -> Config_file.update node patch
   in
+  (* env in command-line override env set at creation *)
+  let env =
+    match (env, node.persistent_state.env) with
+    | None, Some env | Some env, None -> Some env
+    | None, None -> None
+    | Some env1, Some env2 ->
+        Some (String_map.union (fun _ v1 _v2 -> Some v1) env1 env2)
+  in
   let arguments = runlike_command_arguments node "run" arguments in
   do_runlike_command
+    ?env
     ?on_terminate
     ?event_level
     ?event_sections_levels
@@ -971,7 +983,7 @@ let replay ?on_terminate ?event_level ?event_sections_levels ?(strict = false)
     node
     arguments
 
-let init ?runner ?path ?name ?color ?data_dir ?event_pipe ?net_port
+let init ?env ?runner ?path ?name ?color ?data_dir ?event_pipe ?net_port
     ?advertised_net_port ?metrics_addr ?metrics_port ?rpc_external ?rpc_host
     ?rpc_port ?rpc_tls ?event_level ?event_sections_levels ?patch_config
     ?snapshot arguments =
@@ -980,6 +992,7 @@ let init ?runner ?path ?name ?color ?data_dir ?event_pipe ?net_port
   in
   let node =
     create
+      ?env
       ?runner
       ?path
       ?name

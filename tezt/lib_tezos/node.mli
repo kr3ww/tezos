@@ -154,6 +154,7 @@ type t
     If [runner] is specified, the node will be spawned on this
     runner using SSH. *)
 val create :
+  ?env:string String_map.t ->
   ?runner:Runner.t ->
   ?path:string ->
   ?name:string ->
@@ -449,6 +450,7 @@ val data_dir_import : t -> string -> unit Lwt.t
     for a more precise semantic.
  *)
 val run :
+  ?env:string String_map.t ->
   ?patch_config:(JSON.t -> JSON.t) ->
   ?on_terminate:(Unix.process_status -> unit) ->
   ?event_level:Daemon.Level.default_level ->
@@ -597,6 +599,7 @@ val memory_consumption : t -> observe_memory_consumption Lwt.t
     command.
  *)
 val init :
+  ?env:string String_map.t ->
   ?runner:Runner.t ->
   ?path:string ->
   ?name:string ->
