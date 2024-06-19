@@ -544,6 +544,18 @@ let spawn_snapshot_import ?(no_check = false) ?(reconstruct = false) node file =
 let snapshot_import ?no_check ?reconstruct node file =
   spawn_snapshot_import ?no_check ?reconstruct node file |> Process.check
 
+let spawn_data_dir_import node path =
+  Process.spawn
+    ?runner:node.persistent_state.runner
+    ~name:node.name
+    ~color:node.color
+    "cp"
+    (["-r"]
+    @ List.map (Filename.concat path) ["context"; "store"; "version.json"]
+    @ [data_dir node])
+
+let data_dir_import node path = spawn_data_dir_import node path |> Process.check
+
 let spawn_reconstruct node =
   spawn_command
     node

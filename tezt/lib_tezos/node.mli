@@ -424,6 +424,10 @@ val reconstruct : t -> unit Lwt.t
 (** Same as [reconstruct], but do not wait for the process to exit. *)
 val spawn_reconstruct : t -> Process.t
 
+val spawn_data_dir_import : t -> string -> Process.t
+
+val data_dir_import : t -> string -> unit Lwt.t
+
 (** Spawn [octez-node run].
 
     The resulting promise is fulfilled as soon as the node has been spawned.
