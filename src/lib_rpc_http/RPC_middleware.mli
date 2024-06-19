@@ -66,6 +66,7 @@ val rpc_metrics_transform_callback :
 module Http_cache_headers : sig
   val make :
     get_estimated_time_to_next_level:(unit -> Ptime.span option Lwt.t) ->
+    get_block_hash:(string -> Block_hash.t option Lwt.t) ->
     RPC_server.callback ->
     RPC_server.callback
 end
