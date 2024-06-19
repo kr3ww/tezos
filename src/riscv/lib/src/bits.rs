@@ -3,7 +3,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use core::ops::RangeInclusive;
 use std::fmt;
 
 /// A trait for bit-twiddling utility functions, based on
@@ -11,17 +10,17 @@ use std::fmt;
 pub trait Bits {
     /// Creates a bitmask from a range of bits for a strict subset of a value.
     /// Panics if [range] covers the whole value.
-    fn mask_subset(range: RangeInclusive<usize>) -> Self;
+    fn mask_subset(start: usize, end: usize) -> Self;
 
     /// Creates a bitmask from a range of bits.
-    fn mask(range: RangeInclusive<usize>) -> Self;
+    fn mask(start: usize, end: usize) -> Self;
 
     /// Returns a given bit as a boolean.
     fn bit(self, bit: usize) -> bool;
 
     /// Returns a strict subset of bits.
     /// Panics if [range] covers the whole value.
-    fn bits_subset(self, range: RangeInclusive<usize>) -> Self;
+    fn bits_subset(self, start: usize, end: usize) -> Self;
 
     /// Sets one bit.
     fn set_bit(self, bit: usize, value: bool) -> Self;
@@ -29,15 +28,14 @@ pub trait Bits {
     /// Replaces a strict subset of bits with another.
     /// If [bits] is larger than [range], the highest bits will be truncated.
     /// Panics if [range] covers the whole value.
-    fn replace_subset(self, range: RangeInclusive<usize>, bits: Self) -> Self;
+    fn replace_subset(self, start: usize, end: usize, bits: Self) -> Self;
 }
 
 macro_rules! bits_builtin {
     ($t:ty, $size:expr) => {
         impl Bits for $t {
             #[inline(always)]
-            fn mask_subset(range: RangeInclusive<usize>) -> $t {
-                let (start, end) = (*range.start(), *range.end());
+            fn mask_subset(start: usize, end: usize) -> $t {
                 debug_assert!(start < $size);
                 debug_assert!(end <= start);
                 debug_assert!(!(start == $size - 1 && end == 0));
@@ -46,11 +44,11 @@ macro_rules! bits_builtin {
             }
 
             #[inline(always)]
-            fn mask(range: RangeInclusive<usize>) -> $t {
-                if *range.start() == $size - 1 && *range.end() == 0 {
+            fn mask(start: usize, end: usize) -> $t {
+                if start == $size - 1 && end == 0 {
                     <$t>::MAX
                 } else {
-                    Self::mask_subset(range)
+                    Self::mask_subset(start, end)
                 }
             }
 
@@ -60,8 +58,8 @@ macro_rules! bits_builtin {
             }
 
             #[inline(always)]
-            fn bits_subset(self, range: RangeInclusive<usize>) -> $t {
-                (self & <$t>::mask_subset(range.clone())) >> *range.end()
+            fn bits_subset(self, start: usize, end: usize) -> $t {
+                (self & <$t>::mask_subset(start, end)) >> end
             }
 
             #[inline(always)]
@@ -71,9 +69,9 @@ macro_rules! bits_builtin {
             }
 
             #[inline(always)]
-            fn replace_subset(self, range: RangeInclusive<usize>, bits: $t) -> $t {
-                let mask = <$t>::mask_subset(range.clone());
-                (self & !mask) | ((bits << *range.end()) & mask)
+            fn replace_subset(self, start: usize, end: usize, bits: $t) -> $t {
+                let mask = <$t>::mask_subset(start, end);
+                (self & !mask) | ((bits << end) & mask)
             }
         }
     };
@@ -169,11 +167,11 @@ impl<const WIDTH: usize> Bits64 for FixedWidthBits<WIDTH> {
     const WIDTH: usize = WIDTH;
 
     fn from_bits(value: u64) -> Self {
-        Self(value.bits_subset((WIDTH - 1)..=0))
+        Self(value.bits_subset(WIDTH - 1, 0))
     }
 
     fn to_bits(&self) -> u64 {
-        self.0.bits_subset((WIDTH - 1)..=0)
+        self.0.bits_subset(WIDTH - 1, 0)
     }
 }
 
@@ -183,36 +181,36 @@ mod tests {
 
     #[test]
     fn mask_middle() {
-        assert_eq!(u16::mask_subset(4..=2), 0b0000_0000_0001_1100);
+        assert_eq!(u16::mask_subset(4, 2), 0b0000_0000_0001_1100);
     }
 
     #[test]
     fn mask_top() {
-        assert_eq!(u16::mask_subset(15..=11), 0b1111_1000_0000_0000);
+        assert_eq!(u16::mask_subset(15, 11), 0b1111_1000_0000_0000);
     }
 
     #[test]
     fn mask_bottom() {
-        assert_eq!(u16::mask_subset(2..=0), 0b0000_0000_0000_0111);
+        assert_eq!(u16::mask_subset(2, 0), 0b0000_0000_0000_0111);
     }
 
     #[test]
     fn mask_full() {
-        assert_eq!(u16::mask(15..=0), 0b1111_1111_1111_1111);
+        assert_eq!(u16::mask(15, 0), 0b1111_1111_1111_1111);
     }
 
     #[test]
     #[cfg(debug_assertions)]
     #[should_panic(expected = "assertion failed")]
     fn mask_reversed() {
-        u16::mask_subset(2..=4);
+        u16::mask_subset(2, 4);
     }
 
     #[test]
     #[cfg(debug_assertions)]
     #[should_panic(expected = "assertion failed")]
     fn mask_overflow() {
-        u16::mask_subset(99..=2);
+        u16::mask_subset(99, 2);
     }
 
     #[test]
@@ -236,7 +234,7 @@ mod tests {
     #[test]
     fn bits_middle() {
         assert_eq!(
-            0b0010_1110_1001_0011u16.bits_subset(10..=3),
+            0b0010_1110_1001_0011u16.bits_subset(10, 3),
             0b0000_0000_1101_0010
         );
     }
@@ -244,7 +242,7 @@ mod tests {
     #[test]
     fn bits_top() {
         assert_eq!(
-            0b1110_0011_0011_1111u16.bits_subset(15..=12),
+            0b1110_0011_0011_1111u16.bits_subset(15, 12),
             0b0000_0000_0000_1110
         );
     }
@@ -252,7 +250,7 @@ mod tests {
     #[test]
     fn bits_bottom() {
         assert_eq!(
-            0b0111_1011_1000_0110u16.bits_subset(6..=0),
+            0b0111_1011_1000_0110u16.bits_subset(6, 0),
             0b0000_0000_0000_0110
         );
     }
@@ -292,7 +290,7 @@ mod tests {
     #[test]
     fn replace_middle() {
         assert_eq!(
-            0b0111_0010_1100_1101u16.replace_subset(11..=5, 0b011_0011),
+            0b0111_0010_1100_1101u16.replace_subset(11, 5, 0b011_0011),
             0b0111_0110_0110_1101
         );
     }
@@ -300,7 +298,7 @@ mod tests {
     #[test]
     fn replace_top() {
         assert_eq!(
-            0b0011_1100_0101_0110u16.replace_subset(15..=10, 0b11_0101),
+            0b0011_1100_0101_0110u16.replace_subset(15, 10, 0b11_0101),
             0b1101_0100_0101_0110
         );
     }
@@ -308,7 +306,7 @@ mod tests {
     #[test]
     fn replace_bottom() {
         assert_eq!(
-            0b1111_1001_0100_1100u16.replace_subset(7..=0, 0b1110_1110),
+            0b1111_1001_0100_1100u16.replace_subset(7, 0, 0b1110_1110),
             0b1111_1001_1110_1110
         );
     }
@@ -316,7 +314,7 @@ mod tests {
     #[test]
     fn replace_overlong() {
         assert_eq!(
-            0b0000_0000_0000_0000u16.replace_subset(7..=4, 0b1111_1111_1111),
+            0b0000_0000_0000_0000u16.replace_subset(7, 4, 0b1111_1111_1111),
             0b0000_0000_1111_0000
         );
     }
