@@ -55,15 +55,15 @@ module Ast : sig
     | UnaryOp of {op : unaryop; operand : t}
         (** [UnaryOp] represents an unary operation. *)
     | IfExp of {condition : t; ifTrue : t; ifFalse : t}
-        (** | Dict of {keys : t list; values : t list} *)
+      (* | Dict of {keys : t list; values : t list} *)
     | Compare of {left : t; ops : cmpop; right : t}
         (** Represents [X < Y], [X > Y] and so on. *)
     | Call of {func : t; args : t list}
         (** [Call] represents a function call. *)
     | IntNum of int
-        (** [IntNum] is originally represented by {@scala[scala.math.BigInt]}. *)
+        (** [IntNum] is originally represented by [scala.math.BigInt]. *)
     | FloatNum of float
-        (** [FloatNum] is originally represented by {@scala[scala.math.BigDecimal]}. *)
+        (** [FloatNum] is originally represented by [scala.math.BigDecimal]. *)
     | Str of string  (** [Str] is a string expression. *)
     | Bool of bool  (** [Bool] is a bool expression. *)
     | EnumByLabel of {
@@ -183,7 +183,7 @@ end
 
 (** [DataType] module defines AST for describing underlying data types.
 
-    For a reference implementation {{:https://github.com/kaitai-io/kaitai_struct_compiler/blob/master/shared/src/main/scala/io/kaitai/struct/datatype/DataType.scala} see. *)
+    See also {{:https://github.com/kaitai-io/kaitai_struct_compiler/blob/master/shared/src/main/scala/io/kaitai/struct/datatype/DataType.scala}a reference implementation.} *)
 module DataType : sig
   type data_type =
     | NumericType of numeric_type
