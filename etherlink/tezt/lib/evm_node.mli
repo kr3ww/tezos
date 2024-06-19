@@ -109,6 +109,8 @@ type mode =
 (** Returns the mode of the EVM node. *)
 val mode : t -> mode
 
+val supports_threshold_encryption : t -> bool
+
 (** Returns the name of the EVM node. *)
 val name : t -> string
 
@@ -152,9 +154,17 @@ val wait_for_ready : ?timeout:float -> t -> unit Lwt.t
     [evm_node] has applied a blueprint locally for level [level]. *)
 val wait_for_blueprint_applied : ?timeout:float -> t -> int -> unit Lwt.t
 
+val wait_for_blueprint_applied_no_level : ?timeout:float -> t -> unit Lwt.t
+
+val wait_for_blueprint_application_failure : ?timeout:float -> t -> unit Lwt.t
+
 (** [wait_for_blueprint_injected ~timeout evm_node level] waits until
     [evm_node] has injected a blueprint for level [level] to its rollup node. *)
 val wait_for_blueprint_injected : ?timeout:float -> t -> int -> unit Lwt.t
+
+val wait_for_blueprint_injection_failure : ?timeout:float -> t -> unit Lwt.t
+
+val wait_for_notify_proposal_processed : ?timeout:float -> t -> unit Lwt.t
 
 val wait_for_pending_upgrade : ?timeout:float -> t -> (string * string) Lwt.t
 

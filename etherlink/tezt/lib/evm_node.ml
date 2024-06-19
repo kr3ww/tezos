@@ -108,6 +108,11 @@ include Daemon.Make (Parameters)
 
 let mode t = t.persistent_state.mode
 
+let supports_threshold_encryption t =
+  match t.persistent_state.mode with
+  | Threshold_encryption_sequencer _ | Threshold_encryption_observer _ -> true
+  | _ -> false
+
 let is_sequencer t =
   match t.persistent_state.mode with
   | Sequencer _ | Threshold_encryption_sequencer _ -> true
@@ -251,6 +256,10 @@ let wait_for_blueprint_injected ?timeout evm_node level =
   | Not_running | Running {session_state = {ready = false; _}; _} ->
       failwith "EVM node is not ready"
 
+let wait_for_blueprint_injection_failure ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"blueprint_injection_failure.v0"
+  @@ fun _ -> Some ()
+
 let wait_for_blueprint_applied ?timeout evm_node level =
   match evm_node.status with
   | Running {session_state = {ready = true; _}; _}
@@ -273,6 +282,18 @@ let wait_for_blueprint_applied ?timeout evm_node level =
       failwith "EVM node cannot produce blueprints"
   | Not_running | Running {session_state = {ready = false; _}; _} ->
       failwith "EVM node is not ready"
+
+let wait_for_notify_proposal_processed ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"proposal_processed.v0" @@ fun _ ->
+  Some ()
+
+let wait_for_blueprint_applied_no_level ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"blueprint_application.v0" @@ fun _ ->
+  Some ()
+
+let wait_for_blueprint_application_failure ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"blueprint_invalid.v0" @@ fun _ ->
+  Some ()
 
 let wait_for_pending_upgrade ?timeout evm_node =
   wait_for_event ?timeout evm_node ~event:"pending_upgrade.v0"

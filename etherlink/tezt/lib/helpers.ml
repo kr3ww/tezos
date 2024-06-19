@@ -53,6 +53,32 @@ let next_rollup_node_level ~sc_rollup_node ~client =
   let* () = Client.bake_for_and_wait ~keys:[] client in
   Sc_rollup_node.wait_sync ~timeout:30. sc_rollup_node
 
+let wait_proposal evm_node ~fails =
+  if not fails then
+    Lwt.join
+      [
+        Evm_node.wait_for_notify_proposal_processed evm_node;
+        Evm_node.wait_for_blueprint_applied_no_level evm_node;
+      ]
+  else
+    Lwt.pick
+      [
+        Evm_node.wait_for_notify_proposal_processed evm_node;
+        Evm_node.wait_for_blueprint_application_failure evm_node;
+        Evm_node.wait_for_blueprint_injection_failure evm_node;
+      ]
+
+let produce_block ?timestamp ?(fails = false) evm_node =
+  match Evm_node.mode evm_node with
+  | Sequencer _ -> Rpc.produce_block ?timestamp evm_node
+  | Threshold_encryption_sequencer _ ->
+      let* _ = Rpc.produce_proposal ?timestamp evm_node
+      and* _ = wait_proposal evm_node ~fails in
+      Lwt_result.return 0
+  | _ ->
+      Test.fail
+        "produce_block expects a sequencer or threshold encryption sequencer"
+
 let next_evm_level ~evm_node ~sc_rollup_node ~client =
   match Evm_node.mode evm_node with
   | Proxy ->
@@ -60,7 +86,7 @@ let next_evm_level ~evm_node ~sc_rollup_node ~client =
       unit
   | Sequencer _ | Threshold_encryption_sequencer _ ->
       let open Rpc.Syntax in
-      let*@ _l2_level = Rpc.produce_block evm_node in
+      let*@ _l2_level = produce_block evm_node in
       unit
   | Observer _ -> Test.fail "Cannot create a new level with an Observer node"
   | Threshold_encryption_observer _ ->

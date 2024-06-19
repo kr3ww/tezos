@@ -184,3 +184,9 @@ val send_n_transactions :
   (Evm_node.request list * Transaction.transaction_receipt * string list) Lwt.t
 
 val default_bootstrap_account_balance : Wei.t
+
+val produce_block :
+  ?timestamp:string ->
+  ?fails:bool ->
+  Evm_node.t ->
+  (int, Rpc.error) result Lwt.t

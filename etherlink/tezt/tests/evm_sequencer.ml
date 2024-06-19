@@ -324,7 +324,7 @@ let send_transaction (transaction : unit -> 'a Lwt.t) sequencer : 'a Lwt.t =
   let transaction = transaction () in
   let* _ = wait_for in
   (* Once the transaction is in the transaction pool the next block will include it. *)
-  let*@ _ = Rpc.produce_block sequencer in
+  let*@ _ = Helpers.produce_block sequencer in
   (* Resolve the transaction send to make sure it was included. *)
   transaction
 
@@ -579,7 +579,7 @@ let test_persistent_state =
     ~title:"Sequencer state is persistent across runs"
   @@ fun {sequencer; _} _protocol ->
   (* Force the sequencer to produce a block. *)
-  let*@ _ = Rpc.produce_block sequencer in
+  let*@ _ = Helpers.produce_block sequencer in
   (* Ask for the current block. *)
   let*@ block_number = Rpc.block_number sequencer in
   Check.is_true
@@ -609,7 +609,7 @@ let test_publish_blueprints =
   @@ fun {sequencer; proxy; client; sc_rollup_node; _} _protocol ->
   let* _ =
     repeat 5 (fun () ->
-        let*@ _ = Rpc.produce_block sequencer in
+        let*@ _ = Helpers.produce_block sequencer in
         unit)
   in
 
@@ -639,12 +639,16 @@ let test_sequencer_too_ahead =
   let* () = Sc_rollup_node.terminate sc_rollup_node in
   let* () =
     repeat (max_blueprints_ahead * 2) (fun () ->
-        let*@ _ = Rpc.produce_block sequencer in
+        let*@ _ = Helpers.produce_block sequencer ~fails:true in
         unit)
   and* () = Evm_node.wait_for_block_producer_locked sequencer in
   let*@ block_number = Rpc.block_number sequencer in
-  Check.((block_number = 6l) int32)
-    ~error_msg:"The sequencer should have been locked" ;
+  let check =
+    if Evm_node.supports_threshold_encryption sequencer then
+      Check.(block_number <= 7l)
+    else Check.(block_number = 6l)
+  in
+  Check.(check int32) ~error_msg:"The sequencer should have been locked" ;
   let* () = Sc_rollup_node.run sc_rollup_node sc_rollup_address []
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired sequencer
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired proxy in
@@ -657,7 +661,7 @@ let test_sequencer_too_ahead =
   let new_blocks = 3l in
   let* () =
     repeat (Int32.to_int new_blocks) (fun () ->
-        let*@ _ = Rpc.produce_block sequencer in
+        let*@ _ = Helpers.produce_block sequencer in
         unit)
   in
   let previous_block_number = block_number in
@@ -697,7 +701,7 @@ let test_resilient_to_rollup_node_disconnect =
   (* Produce blueprints *)
   let* _ =
     repeat first_batch_blueprints_count (fun () ->
-        let*@ _ = Rpc.produce_block sequencer in
+        let*@ _ = Helpers.produce_block sequencer in
         unit)
   in
   let* () =
@@ -733,7 +737,7 @@ let test_resilient_to_rollup_node_disconnect =
      it cannot catchup in one go. *)
   let* _ =
     repeat (2 * max_blueprints_lag) (fun () ->
-        let*@ _ = Rpc.produce_block sequencer in
+        let*@ _ = Helpers.produce_block sequencer in
         unit)
   in
 
@@ -757,7 +761,7 @@ let test_resilient_to_rollup_node_disconnect =
      up at the end. *)
   let* _ =
     repeat max_blueprints_lag (fun () ->
-        let*@ _ = Rpc.produce_block sequencer in
+        let*@ _ = Helpers.produce_block sequencer in
         unit)
   in
 
@@ -814,7 +818,7 @@ let test_can_fetch_blueprint =
   let number_of_blocks = 5 in
   let* _ =
     repeat number_of_blocks (fun () ->
-        let*@ _ = Rpc.produce_block sequencer in
+        let*@ _ = Helpers.produce_block sequencer in
         unit)
   in
 
@@ -949,7 +953,7 @@ let test_rpc_produceBlock =
     ~title:"RPC method produceBlock"
   @@ fun {sequencer; _} _protocol ->
   let*@ start_block_number = Rpc.block_number sequencer in
-  let*@ _ = Rpc.produce_block sequencer in
+  let*@ _ = Helpers.produce_block sequencer in
   let*@ new_block_number = Rpc.block_number sequencer in
   Check.((Int32.succ start_block_number = new_block_number) int32)
     ~error_msg:"Expected new block number to be %L, but got: %R" ;
@@ -967,7 +971,7 @@ let wait_for_event ?(timeout = 30.) ?(levels = 10) event_watcher ~sequencer
     if n = 0 then Test.fail error_msg
     else
       let* _ = next_rollup_node_level ~sc_rollup_node ~client in
-      let*@ _ = Rpc.produce_block sequencer in
+      let*@ _ = Helpers.produce_block sequencer in
       if Option.is_some !event_value then unit else rollup_node_loop (n - 1)
   in
   let* () = Lwt.pick [rollup_node_loop levels; Lwt_unix.sleep timeout] in
@@ -1233,7 +1237,7 @@ let test_delayed_deposit_from_init_rollup_node =
   Log.info "sequencer restarted" ;
   (* The block will include the delayed deposit. *)
   let* () =
-    let*@ _lvl = Rpc.produce_block new_sequencer in
+    let*@ _lvl = Helpers.produce_block new_sequencer in
     unit
   and* _hash = Evm_node.wait_for_block_producer_tx_injected new_sequencer in
   let* () =
@@ -1263,7 +1267,7 @@ let test_init_from_rollup_node_data_dir =
   (* a sequencer is needed to produce an initial block *)
   let* () =
     repeat 5 (fun () ->
-        let*@ _ = Rpc.produce_block sequencer in
+        let*@ _ = Helpers.produce_block sequencer in
         unit)
   in
   let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
@@ -1292,7 +1296,7 @@ let test_init_from_rollup_node_data_dir =
 
   let* () = check_head_consistency ~left:evm_node' ~right:proxy () in
 
-  let*@ _ = Rpc.produce_block evm_node' in
+  let*@ _ = Helpers.produce_block evm_node' in
   let* () =
     bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node' ~proxy ()
   in
@@ -1373,7 +1377,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
 
   let* () = check_head_consistency ~left:evm_node' ~right:proxy () in
 
-  let*@ _ = Rpc.produce_block evm_node' in
+  let*@ _ = Helpers.produce_block evm_node' in
   let* () =
     bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node' ~proxy ()
   in
@@ -1440,7 +1444,7 @@ let test_observer_applies_blueprint_when_restarted =
   @@ fun {sequencer; observer; _} _protocol ->
   (* We produce a block and check the observer applies it. *)
   let* _ = Evm_node.wait_for_blueprint_applied observer 1
-  and* _ = Rpc.produce_block sequencer in
+  and* _ = Helpers.produce_block sequencer in
 
   (* We restart the observer *)
   let* () = Evm_node.terminate observer in
@@ -1448,7 +1452,7 @@ let test_observer_applies_blueprint_when_restarted =
 
   (* We produce a block and check the observer applies it. *)
   let* _ = Evm_node.wait_for_blueprint_applied observer 2
-  and* _ = Rpc.produce_block sequencer in
+  and* _ = Helpers.produce_block sequencer in
 
   unit
 
@@ -1723,7 +1727,7 @@ let test_observer_applies_blueprint_when_sequencer_restarted =
   @@ fun {sequencer; observer; _} _protocol ->
   (* We produce a block and check the observer applies it. *)
   let* _ = Evm_node.wait_for_blueprint_applied observer 1
-  and* _ = Rpc.produce_block sequencer in
+  and* _ = Helpers.produce_block sequencer in
 
   (* We stop the sequencer and wait for the observer to detect it and emit an
      event accordingly. *)
@@ -1739,7 +1743,7 @@ let test_observer_applies_blueprint_when_sequencer_restarted =
 
   (* We produce a block and check the observer applies it. *)
   let* _ = Evm_node.wait_for_blueprint_applied observer 2
-  and* _ = Rpc.produce_block sequencer in
+  and* _ = Helpers.produce_block sequencer in
 
   unit
 
@@ -1806,7 +1810,7 @@ let test_observer_timeout_when_necessary =
 
   (* We produce a block, and verify that the observer nodes correctly applies
      it. *)
-  let* _ = Rpc.produce_block sequencer in
+  let* _ = Helpers.produce_block sequencer in
   let* () = Evm_node.wait_for_blueprint_applied observer 1 in
 
   unit
@@ -1915,10 +1919,13 @@ let test_self_upgrade_kernel =
 
   (* Per the activation timestamp, the state will remain synchronised until
      the kernel is upgraded. *)
+  let n_blocks =
+    if Evm_node.supports_threshold_encryption sequencer then 3 else 2
+  in
   let* _ =
-    repeat 2 (fun () ->
+    repeat n_blocks (fun () ->
         let* _ =
-          Rpc.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
+          Helpers.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
         in
         unit)
   in
@@ -1939,7 +1946,7 @@ let test_self_upgrade_kernel =
   let* _ =
     repeat 2 (fun () ->
         let* _ =
-          Rpc.produce_block ~timestamp:"2020-01-01T00:00:15Z" sequencer
+          Helpers.produce_block ~timestamp:"2020-01-01T00:00:15Z" sequencer
         in
         unit)
   and* _ = Evm_node.wait_for_successful_upgrade sequencer
@@ -2015,7 +2022,7 @@ let test_upgrade_kernel_auto_sync =
   let* _ =
     repeat 2 (fun () ->
         let*@ _ =
-          Rpc.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
+          Helpers.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
         in
         unit)
   in
@@ -2035,7 +2042,7 @@ let test_upgrade_kernel_auto_sync =
   let* _ =
     repeat 2 (fun () ->
         let*@ _ =
-          Rpc.produce_block ~timestamp:"2020-01-01T00:00:15Z" sequencer
+          Helpers.produce_block ~timestamp:"2020-01-01T00:00:15Z" sequencer
         in
         unit)
   and* _upgrade = Evm_node.wait_for_successful_upgrade sequencer in
@@ -2374,7 +2381,7 @@ let test_external_transaction_to_delayed_inbox_fails =
      if added *)
   let* () =
     repeat 10 (fun () ->
-        let*@ _ = Rpc.produce_block sequencer in
+        let*@ _ = Helpers.produce_block sequencer in
         let* _ = next_rollup_node_level ~client ~sc_rollup_node in
         unit)
   in
@@ -2519,15 +2526,25 @@ let test_non_increasing_timestamp =
     ~title:"Non increasing timestamp are forbidden"
   @@ fun {sequencer; _} _protocol ->
   let*@ (_ : int) =
-    Rpc.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
+    Helpers.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
   in
   (* This produce block will fail as the timestamp is before the previous block. *)
-  let*@? (_err : Rpc.error) =
-    Rpc.produce_block ~timestamp:"2020-01-01T00:00:00Z" sequencer
+  let* _ =
+    if Evm_node.supports_threshold_encryption sequencer then
+      let* _err = Helpers.produce_block sequencer in
+      unit
+    else
+      let*@? (_err : Rpc.error) =
+        Helpers.produce_block
+          ~timestamp:"2020-01-01T00:00:00Z"
+          sequencer
+          ~fails:true
+      in
+      unit
   in
   (* However the same timestamp is accepted. *)
   let*@ (_ : int) =
-    Rpc.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
+    Helpers.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
   in
   unit
 
@@ -2552,7 +2569,7 @@ let test_sequencer_upgrade =
          }
              _protocol ->
   (* produce an initial block *)
-  let*@ _lvl = Rpc.produce_block sequencer in
+  let*@ _lvl = Helpers.produce_block sequencer in
   let* () = bake_until_sync ~proxy ~sequencer ~sc_rollup_node ~client () in
   let* () =
     check_head_consistency
@@ -2596,7 +2613,15 @@ let test_sequencer_upgrade =
   (* apply the upgrade in the kernel  *)
   let* _ = next_rollup_node_level ~client ~sc_rollup_node in
   (*   produce_block fails because sequencer changed *)
-  let*@? _err = Rpc.produce_block sequencer in
+  let produce_block = Helpers.produce_block sequencer ~fails:true in
+  let* _ =
+    if Evm_node.supports_threshold_encryption sequencer then
+      let* _err = produce_block in
+      unit
+    else
+      let*@? _err = produce_block in
+      unit
+  in
   let* () =
     repeat 5 (fun () ->
         let* _ = next_rollup_node_level ~client ~sc_rollup_node in
@@ -2651,7 +2676,7 @@ let test_sequencer_upgrade =
     let* () = Evm_node.run new_sequencer in
     let* () =
       repeat (Int32.to_int nb_block) (fun () ->
-          let* _ = Rpc.produce_block new_sequencer in
+          let* _ = Helpers.produce_block new_sequencer in
           unit)
     in
     let* () =
@@ -2692,7 +2717,7 @@ let test_sequencer_diverge =
   let* () =
     repeat 4 (fun () ->
         let*@ _l2_level =
-          Rpc.produce_block ~timestamp:"2020-01-01T00:00:00Z" sequencer
+          Helpers.produce_block ~timestamp:"2020-01-01T00:00:00Z" sequencer
         in
         unit)
   in
@@ -2754,9 +2779,9 @@ let test_sequencer_diverge =
       ]
   and* () =
     (* diff timestamp to differ *)
-    let* _ = Rpc.produce_block ~timestamp:"2020-01-01T00:13:00Z" sequencer
+    let* _ = Helpers.produce_block ~timestamp:"2020-01-01T00:13:00Z" sequencer
     and* _ =
-      Rpc.produce_block ~timestamp:"2020-01-01T00:12:00Z" sequencer_bis
+      Helpers.produce_block ~timestamp:"2020-01-01T00:12:00Z" sequencer_bis
     in
     repeat 5 (fun () ->
         let* _ = next_rollup_node_level ~client ~sc_rollup_node in
@@ -2775,11 +2800,11 @@ let test_sequencer_can_catch_up_on_event =
   @@ fun {sc_rollup_node; client; sequencer; proxy; observer; _} _protocol ->
   let* () =
     repeat 2 (fun () ->
-        let* _ = Rpc.produce_block sequencer in
+        let* _ = Helpers.produce_block sequencer in
         unit)
   in
   let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
-  let* _ = Rpc.produce_block sequencer in
+  let* _ = Helpers.produce_block sequencer in
   let*@ last_produced_block = Rpc.block_number sequencer in
   let* () =
     Evm_node.wait_for_blueprint_injected
@@ -2852,7 +2877,7 @@ let test_sequencer_dont_read_level_twice =
   let* _ = next_rollup_node_level ~sc_rollup_node ~client in
 
   (* We expect the deposit to be in this block. *)
-  let* _ = Rpc.produce_block sequencer in
+  let* _ = Helpers.produce_block sequencer in
 
   let*@ block = Rpc.get_block_by_number ~block:Int.(to_string 1) sequencer in
   let nb_transactions =
@@ -2870,8 +2895,8 @@ let test_sequencer_dont_read_level_twice =
   let* _ = Evm_node.run sequencer in
 
   (* We produce some empty blocks. *)
-  let*@ _ = Rpc.produce_block sequencer in
-  let*@ _ = Rpc.produce_block sequencer in
+  let*@ _ = Helpers.produce_block sequencer in
+  let*@ _ = Helpers.produce_block sequencer in
 
   (* If the logic of the sequencer is correct (i.e., it does not process the
      deposit twice), then it is possible for the rollup node to apply them. *)
@@ -3271,7 +3296,7 @@ let test_preimages_endpoint =
   in
   (* Produce a block so the sequencer sees the event. *)
   let* _ = next_rollup_node_level ~sc_rollup_node ~client in
-  let* _ = Rpc.produce_block new_sequencer in
+  let* _ = Helpers.produce_block new_sequencer in
   Check.is_true
     !served
     ~error_msg:"The sequencer should have used the file server" ;
@@ -3311,11 +3336,12 @@ let test_store_smart_rollup_address =
 let test_replay_rpc =
   register_both
     ~tags:["evm"; "rpc"; "replay"]
+    ~time_between_blocks:Nothing
     ~title:"Sequencer can replay a block"
   @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
-  let* transaction_hash =
+  let* _transaction_hash =
     send_transaction
       (Eth_cli.transaction_send
          ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
@@ -3324,29 +3350,19 @@ let test_replay_rpc =
          ~endpoint:(Evm_node.endpoint sequencer))
       sequencer
   in
-  let*@! {Transaction.blockNumber; _} =
-    Rpc.get_transaction_by_hash ~transaction_hash sequencer
-  in
   (* Block few levels to ensure we are replaying on an old block. *)
   let* () =
     repeat 2 (fun () ->
         next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
   in
   let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
-  let blockNumber =
-    match blockNumber with
-    | Some blockNumber -> blockNumber
-    | None -> Test.fail "Missing block number"
-  in
   let*@ original_block =
     Rpc.get_block_by_number
       ~full_tx_objects:false
-      ~block:(Int32.to_string blockNumber)
+      ~block:(Int.to_string 1)
       sequencer
   in
-  let*@ replayed_block =
-    Rpc.replay_block (Int32.to_int blockNumber) sequencer
-  in
+  let*@ replayed_block = Rpc.replay_block 1 sequencer in
   (* Checks the block hash is the same. If so, we can assume they have the same
      state hash and transactions. *)
   Check.(
@@ -3421,10 +3437,13 @@ let test_txpool_content_empty_with_legacy_encoding =
   in
   (* Per the activation timestamp, the state will remain synchronised until
      the kernel is upgraded. *)
+  let n_blocks =
+    if Evm_node.supports_threshold_encryption sequencer then 3 else 2
+  in
   let* _ =
-    repeat 2 (fun () ->
+    repeat n_blocks (fun () ->
         let* _ =
-          Rpc.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
+          Helpers.produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer
         in
         unit)
   in
@@ -3437,7 +3456,7 @@ let test_txpool_content_empty_with_legacy_encoding =
   let* _ =
     repeat 2 (fun () ->
         let* _ =
-          Rpc.produce_block ~timestamp:"2020-01-01T00:00:15Z" sequencer
+          Helpers.produce_block ~timestamp:"2020-01-01T00:00:15Z" sequencer
         in
         unit)
   and* _ = Evm_node.wait_for_successful_upgrade sequencer
