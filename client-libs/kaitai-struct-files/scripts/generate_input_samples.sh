@@ -38,11 +38,11 @@ fi
 # then codec executable is fetched from the 'kaitai_checks'
 # preceding job.
 if [ -z "${CI:-}" ]; then
-  dune build client-libs/bin_codec_kaitai/codec.exe
+  dune build src/bin_codec/codec.exe
 fi
 
 # Make an alias to the executable.
-alias octez-codec='_build/default/client-libs/bin_codec_kaitai/codec.exe'
+alias octez-codec='_build/default/src/bin_codec/codec.exe'
 
 store_inputs() {
   index=0
