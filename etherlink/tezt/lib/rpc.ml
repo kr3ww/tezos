@@ -78,6 +78,15 @@ module Request = struct
 
   let stateValue path = {method_ = "stateValue"; parameters = `String path}
 
+  let produceProposal ?timestamp () =
+    let parameters =
+      match timestamp with None -> `Null | Some timestamp -> `String timestamp
+    in
+    {method_ = "produceProposal"; parameters}
+
+  let waitProposal () =
+    {method_ = "waitForAndApplyProposal"; parameters = `Null}
+
   let eth_sendRawTransaction ~raw_tx =
     {method_ = "eth_sendRawTransaction"; parameters = `A [`String raw_tx]}
 
@@ -263,6 +272,27 @@ let produce_block ?timestamp evm_node =
   return
   @@ decode_or_error
        (fun json -> Evm_node.extract_result json |> JSON.as_int)
+       json
+
+let produce_proposal ?timestamp evm_node =
+  let* json =
+    Evm_node.call_evm_rpc
+      ~private_:true
+      evm_node
+      (Request.produceProposal ?timestamp ())
+  in
+  return
+  @@ decode_or_error
+       (fun json -> Evm_node.extract_result json |> JSON.is_null)
+       json
+
+let wait_proposal evm_node =
+  let* json =
+    Evm_node.call_evm_rpc ~private_:true evm_node (Request.waitProposal ())
+  in
+  return
+  @@ decode_or_error
+       JSON.(fun json -> json |-> "result" |-> "transactions" |> JSON.as_int)
        json
 
 let state_value evm_node path =
