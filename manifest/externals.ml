@@ -149,7 +149,7 @@ let lwt_unix = external_sublib lwt "lwt.unix"
 
 let lwt_watcher = external_lib "lwt-watcher" V.(exactly "0.2")
 
-let menhir = external_lib "menhir" V.(at_least "20231231")
+let menhir = opam_only "menhir" V.(at_least "20231231")
 
 let mtime = external_lib "mtime" V.(at_least "2.0.0")
 
