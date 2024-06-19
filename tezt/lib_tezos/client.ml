@@ -62,6 +62,7 @@ type t = {
   base_dir : string;
   mutable additional_bootstraps : Account.key list;
   mutable mode : mode;
+  env : string String_map.t option;
   runner : Runner.t option;
 }
 
@@ -139,7 +140,7 @@ let address ?(hostname = false) ?from peer =
   | Some endpoint ->
       Runner.address ~hostname ?from:(runner endpoint) (runner peer)
 
-let create_with_mode ?runner ?(path = Uses.path Constant.octez_client)
+let create_with_mode ?env ?runner ?(path = Uses.path Constant.octez_client)
     ?(admin_path = Uses.path Constant.octez_admin_client) ?name
     ?(color = Log.Color.FG.blue) ?base_dir mode =
   let name = match name with None -> fresh_name () | Some name -> name in
@@ -147,11 +148,22 @@ let create_with_mode ?runner ?(path = Uses.path Constant.octez_client)
     match base_dir with None -> Temp.dir ?runner name | Some dir -> dir
   in
   let additional_bootstraps = [] in
-  {path; admin_path; name; color; base_dir; additional_bootstraps; mode; runner}
+  {
+    env;
+    path;
+    admin_path;
+    name;
+    color;
+    base_dir;
+    additional_bootstraps;
+    mode;
+    runner;
+  }
 
-let create ?runner ?path ?admin_path ?name ?color ?base_dir ?endpoint
+let create ?env ?runner ?path ?admin_path ?name ?color ?base_dir ?endpoint
     ?media_type () =
   create_with_mode
+    ?env
     ?runner
     ?path
     ?admin_path
@@ -215,9 +227,16 @@ let mode_arg client =
   | Light _ -> ["--mode"; "light"; "--sources"; sources_file client]
   | Proxy _ -> ["--mode"; "proxy"]
 
-let spawn_command ?log_command ?log_status_on_exit ?log_output
-    ?(env = String_map.empty) ?endpoint ?hooks ?(admin = false) ?protocol_hash
-    ?config_file ?(no_base_dir_warnings = false) ?block client command =
+let spawn_command ?log_command ?log_status_on_exit ?log_output ?env ?endpoint
+    ?hooks ?(admin = false) ?protocol_hash ?config_file
+    ?(no_base_dir_warnings = false) ?block client command =
+  let env =
+    match (env, client.env) with
+    | None, Some env | Some env, None -> env
+    | None, None -> String_map.empty
+    | Some env1, Some env2 ->
+        String_map.union (fun _ v1 _v2 -> Some v1) env1 env2
+  in
   let env =
     (* Set disclaimer to "Y" if unspecified, otherwise use given value *)
     String_map.update
@@ -225,6 +244,7 @@ let spawn_command ?log_command ?log_status_on_exit ?log_output
       (fun o -> Option.value ~default:"Y" o |> Option.some)
       env
   in
+
   let protocol_arg = optional_arg "protocol" Fun.id protocol_hash in
   let config_file_arg = optional_arg "config-file" Fun.id config_file in
   let no_base_dir_warnings_arg =
@@ -246,9 +266,15 @@ let spawn_command ?log_command ?log_status_on_exit ?log_output
   @ base_dir_arg client @ config_file_arg @ no_base_dir_warnings_arg @ block_arg
   @ command
 
-let spawn_command_with_stdin ?log_command ?log_status_on_exit ?log_output
-    ?(env = String_map.empty) ?endpoint ?hooks ?(admin = false) ?protocol_hash
-    client command =
+let spawn_command_with_stdin ?log_command ?log_status_on_exit ?log_output ?env
+    ?endpoint ?hooks ?(admin = false) ?protocol_hash client command =
+  let env =
+    match (env, client.env) with
+    | None, Some env | Some env, None -> env
+    | None, None -> String_map.empty
+    | Some env1, Some env2 ->
+        String_map.union (fun _ v1 _v2 -> Some v1) env1 env2
+  in
   let env =
     (* Set disclaimer to "Y" if unspecified, otherwise use given value *)
     String_map.update
@@ -2818,20 +2844,31 @@ module Zk_rollup = struct
     Lwt.return_unit
 end
 
-let init ?path ?admin_path ?name ?color ?base_dir ?endpoint ?media_type () =
+let init ?env ?path ?admin_path ?name ?color ?base_dir ?endpoint ?media_type ()
+    =
   let client =
-    create ?path ?admin_path ?name ?color ?base_dir ?endpoint ?media_type ()
+    create
+      ?env
+      ?path
+      ?admin_path
+      ?name
+      ?color
+      ?base_dir
+      ?endpoint
+      ?media_type
+      ()
   in
   Account.write Constant.all_secret_keys ~base_dir:client.base_dir ;
   return client
 
-let init_mockup ?path ?admin_path ?name ?color ?base_dir ?sync_mode
+let init_mockup ?env ?path ?admin_path ?name ?color ?base_dir ?sync_mode
     ?parameter_file ?constants ~protocol () =
   (* The mockup's public documentation doesn't use `--mode mockup`
      for `create mockup` (as it is not required). We wanna do the same here.
      Hence `Client None` here: *)
   let client =
     create_with_mode
+      ?env
       ?path
       ?admin_path
       ?name
@@ -2862,8 +2899,9 @@ let write_sources_file ~min_agreement ~uris client =
       in
       Lwt_io.fprintf oc "%s" @@ Ezjsonm.value_to_string obj)
 
-let init_light ?path ?admin_path ?name ?color ?base_dir ?(min_agreement = 0.66)
-    ?event_level ?event_sections_levels ?(nodes_args = []) () =
+let init_light ?env ?path ?admin_path ?name ?color ?base_dir
+    ?(min_agreement = 0.66) ?event_level ?event_sections_levels
+    ?(nodes_args = []) () =
   let filter_node_arg = function
     | Node.Connections _ | Synchronisation_threshold _ -> None
     | x -> Some x
@@ -2880,6 +2918,7 @@ let init_light ?path ?admin_path ?name ?color ?base_dir ?(min_agreement = 0.66)
   let nodes = [node1; node2] in
   let client =
     create_with_mode
+      ?env
       ?path
       ?admin_path
       ?name
@@ -2970,14 +3009,19 @@ let get_parameter_file ?additional_bootstrap_accounts ?default_accounts_balance
     in
     return (Some parameter_file)
 
-let init_with_node ?path ?admin_path ?name ?color ?base_dir ?event_level
+let init_with_node ?env ?path ?admin_path ?name ?color ?base_dir ?event_level
     ?event_sections_levels
     ?(nodes_args = Node.[Connections 0; Synchronisation_threshold 0])
     ?(keys = Constant.all_secret_keys) ?rpc_external tag () =
   match tag with
   | (`Client | `Proxy) as mode ->
       let* node =
-        Node.init ?event_level ?event_sections_levels ?rpc_external nodes_args
+        Node.init
+          ?env
+          ?event_level
+          ?event_sections_levels
+          ?rpc_external
+          nodes_args
       in
       let endpoint = Node node in
       let mode =
@@ -2986,22 +3030,24 @@ let init_with_node ?path ?admin_path ?name ?color ?base_dir ?event_level
         | `Proxy -> Proxy endpoint
       in
       let client =
-        create_with_mode ?path ?admin_path ?name ?color ?base_dir mode
+        create_with_mode ?env ?path ?admin_path ?name ?color ?base_dir mode
       in
       Account.write keys ~base_dir:client.base_dir ;
       return (node, client)
   | `Light ->
       let* client, node1, _ =
-        init_light ?path ?admin_path ?name ?color ?base_dir ~nodes_args ()
+        init_light ?env ?path ?admin_path ?name ?color ?base_dir ~nodes_args ()
       in
       return (node1, client)
 
-let init_with_protocol ?path ?admin_path ?name ?color ?base_dir ?event_level
-    ?event_sections_levels ?nodes_args ?additional_bootstrap_account_count
+let init_with_protocol ?env ?path ?admin_path ?name ?color ?base_dir
+    ?event_level ?event_sections_levels ?nodes_args
+    ?additional_bootstrap_account_count
     ?additional_revealed_bootstrap_account_count ?default_accounts_balance
     ?parameter_file ?timestamp ?keys ?rpc_external tag ~protocol () =
   let* node, client =
     init_with_node
+      ?env
       ?path
       ?admin_path
       ?name

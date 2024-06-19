@@ -125,6 +125,7 @@ val endpoint_wait_for :
     to an endpoint. Most commands require an endpoint to be specified (either with [create]
     or with the command itself). *)
 val create :
+  ?env:string String_map.t ->
   ?runner:Runner.t ->
   ?path:string ->
   ?admin_path:string ->
@@ -138,6 +139,7 @@ val create :
 
 (** Create a client like [create] but do not assume [Client] as the mode. *)
 val create_with_mode :
+  ?env:string String_map.t ->
   ?runner:Runner.t ->
   ?path:string ->
   ?admin_path:string ->
@@ -2459,6 +2461,7 @@ val spawn_sapling_submit :
 (** Create a client with mode [Client] and import all secret keys
     listed in {!Constant.all_secret_keys}. *)
 val init :
+  ?env:string String_map.t ->
   ?path:string ->
   ?admin_path:string ->
   ?name:string ->
@@ -2478,6 +2481,7 @@ val init :
     (if [`Light] is passed, a second node has been created, but it is
     not exposed). *)
 val init_with_node :
+  ?env:string String_map.t ->
   ?path:string ->
   ?admin_path:string ->
   ?name:string ->
@@ -2507,6 +2511,7 @@ val init_with_node :
     (if [`Light] is passed, a second node has been created, but it is
     not exposed). *)
 val init_with_protocol :
+  ?env:string String_map.t ->
   ?path:string ->
   ?admin_path:string ->
   ?name:string ->
@@ -2534,6 +2539,7 @@ val init_with_protocol :
    keys.
 *)
 val init_mockup :
+  ?env:string String_map.t ->
   ?path:string ->
   ?admin_path:string ->
   ?name:string ->
@@ -2553,6 +2559,7 @@ val init_mockup :
     that arguments [Node.Connections] and [Node.Synchronisation_threshold]
     are ignored. *)
 val init_light :
+  ?env:string String_map.t ->
   ?path:string ->
   ?admin_path:string ->
   ?name:string ->
