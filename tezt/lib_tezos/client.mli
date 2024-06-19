@@ -160,6 +160,9 @@ val set_mode : mode -> t -> unit
 val write_sources_file :
   min_agreement:float -> uris:string list -> t -> unit Lwt.t
 
+(** overwrite wallet of the client with files contained in the given directory  *)
+val overwrite_wallet : path:string -> t -> unit Lwt.t
+
 (** {2 RPC calls} *)
 
 (** Paths for RPCs.

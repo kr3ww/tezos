@@ -170,6 +170,15 @@ let sources_file client =
   | Mockup | Client _ | Proxy _ -> assert false
   | Light _ -> client.base_dir // "sources.json"
 
+let overwrite_wallet ~(path : string) client : unit Lwt.t =
+  let files =
+    List.map
+      (Filename.concat path)
+      ["public_key_hashs"; "public_keys"; "secret_keys"]
+  in
+  Process.spawn ~color:client.color "cp" (files @ [client.base_dir])
+  |> Process.check
+
 let mode_to_endpoint = function
   | Client (None, _) | Mockup | Light (_, []) -> None
   | Client (Some endpoint, _) | Light (_, endpoint :: _) | Proxy endpoint ->
