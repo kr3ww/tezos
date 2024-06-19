@@ -73,8 +73,15 @@ val chains_watcher : t -> (Chain_id.t * bool) Lwt_stream.t * Lwt_watcher.stopper
     prevalidator is associated with the [chain_id].
     If no [chain_id] is provided, try to recover a chain_id from the branch
     in the operation data. Fails if no chain_id can be recovered unless [force] is set.
-    If force is set, notify all the known prevalidator workers. *)
+    If force is set, notify all the known prevalidator workers.
+    If [force_node_sync] is set, fails to inject if the node is not synchronised.
+    *)
 val inject_operation :
-  t -> ?chain_id:Chain_id.t -> force:bool -> Operation.t -> unit tzresult Lwt.t
+  t ->
+  ?chain_id:Chain_id.t ->
+  ?force_node_sync:bool ->
+  force:bool ->
+  Operation.t ->
+  unit tzresult Lwt.t
 
 val distributed_db : t -> Distributed_db.t

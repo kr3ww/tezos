@@ -24,6 +24,34 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type error += Missing_validator of Chain_id.t | Node_not_synchronised
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"Missing_validator_error"
+    ~title:"Missing validator error"
+    ~description:"Missing validator for the given chain id"
+    ~pp:(fun ppf chain_id ->
+      Format.fprintf
+        ppf
+        "Could not get validator for the given chain id %a"
+        Chain_id.pp_short
+        chain_id)
+    (obj1 (req "chain_id" Chain_id.encoding))
+    (function Missing_validator chain_id -> Some chain_id | _ -> None)
+    (function chain_id -> Missing_validator chain_id) ;
+  register_error_kind
+    `Permanent
+    ~id:"Node_not_synchronised"
+    ~title:"Node not synchronised"
+    ~description:"Node is not synchronised"
+    ~pp:(fun ppf () -> Format.fprintf ppf "Node is not synchronised")
+    unit
+    (function Node_not_synchronised -> Some () | _ -> None)
+    (function () -> Node_not_synchronised)
+
 type t = {
   state : Store.t;
   db : Distributed_db.t;
@@ -175,7 +203,22 @@ let watcher {valid_block_input; _} = Lwt_watcher.create_stream valid_block_input
 
 let chains_watcher {chains_input; _} = Lwt_watcher.create_stream chains_input
 
-let inject_operation v ?chain_id ~force op =
+let get_sync_status validator chain_id =
+  let open Lwt_result_syntax in
+  match get validator chain_id with
+  | Error _ -> tzfail (Missing_validator chain_id)
+  | Ok chain_validator -> return (Chain_validator.sync_status chain_validator)
+
+let may_check_sync_status ~force_node_sync validator chain_id =
+  let open Lwt_result_syntax in
+  if not force_node_sync then return_unit
+  else
+    let* sync_status = get_sync_status validator chain_id in
+    match sync_status with
+    | Synchronised _ -> return_unit
+    | Not_synchronised -> tzfail Node_not_synchronised
+
+let inject_operation v ?chain_id ?(force_node_sync = false) ~force op =
   let open Lwt_result_syntax in
   let inject_operation_on nv ~handle_missing_prevalidator =
     match Chain_validator.prevalidator nv with
@@ -192,7 +235,8 @@ let inject_operation v ?chain_id ~force op =
       | None ->
           if force then
             Chain_id.Table.iter_es
-              (fun _chain_id chain ->
+              (fun chain_id chain ->
+                let* () = may_check_sync_status ~force_node_sync v chain_id in
                 inject_operation_on
                   chain
                   ~handle_missing_prevalidator:return_unit)
@@ -203,9 +247,11 @@ let inject_operation v ?chain_id ~force op =
               Block_hash.pp_short
               op.shell.branch
       | Some (chain_id, _bh) ->
+          let* () = may_check_sync_status ~force_node_sync v chain_id in
           let*? nv = get v chain_id in
           inject_operation_on nv ~handle_missing_prevalidator)
   | Some chain_id ->
+      let* () = may_check_sync_status ~force_node_sync v chain_id in
       let*? nv = get v chain_id in
       inject_operation_on nv ~handle_missing_prevalidator
 
