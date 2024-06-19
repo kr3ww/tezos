@@ -39,7 +39,7 @@ let kaitai =
     "kaitai"
     ~path:"data-encoding/kaitai-ocaml/src"
     ~preprocess:[pps ppx_sexp_conv]
-    ~deps:[yaml; sexplib]
+    ~deps:[yaml; sexplib; menhir]
     ~dune:Dune.[ocamllex "lexer"; menhir "parser"]
     ~synopsis:"OCaml library for reading Kaitai spec files"
 

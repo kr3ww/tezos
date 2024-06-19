@@ -61,6 +61,7 @@ depends: [
   "lwt-canceler" { >= "0.3" & < "0.4" }
   "lwt-exit"
   "lwt-watcher" { = "0.2" }
+  "menhir" { >= "20231231" }
   "mtime" { >= "2.0.0" }
   "num"
   "ocaml-migrate-parsetree"

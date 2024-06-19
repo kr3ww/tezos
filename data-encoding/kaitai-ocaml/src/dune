@@ -7,7 +7,8 @@
  (instrumentation (backend bisect_ppx))
  (libraries
   yaml
-  sexplib)
+  sexplib
+  menhir)
  (preprocess (pps ppx_sexp_conv)))
 
 (ocamllex lexer)
