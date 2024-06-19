@@ -12,7 +12,7 @@
 #![allow(non_snake_case)]
 
 use super::PAGE_OFFSET_WIDTH;
-use crate::bits::Bits;
+use crate::bits::u64;
 use crate::machine_state::{
     bus::Address,
     csregisters::{ones, satp::SvLength},
@@ -53,7 +53,8 @@ pub fn set_page_offset(addr: u64, page_offset: u64) -> u64 {
 /// Get `p_addr.PPN[index]` from a physical address specified by `sv_length` Standard.
 pub fn get_ppn_idx(p_addr: Address, sv_length: &SvLength, index: usize) -> Option<Address> {
     let bit_range = get_raw_ppn_i_range(sv_length, index)?;
-    Some(p_addr.bits_subset(
+    Some(u64::bits_subset(
+        p_addr,
         bit_range.0 + PAGE_OFFSET_WIDTH,
         bit_range.1 + PAGE_OFFSET_WIDTH,
     ))
@@ -67,7 +68,8 @@ pub fn set_ppn_idx(
     ppn_value: Address,
 ) -> Option<Address> {
     let bit_range = get_raw_ppn_i_range(sv_length, index)?;
-    Some(p_addr.replace_subset(
+    Some(u64::replace_subset(
+        p_addr,
         bit_range.0 + PAGE_OFFSET_WIDTH,
         bit_range.1 + PAGE_OFFSET_WIDTH,
         ppn_value,

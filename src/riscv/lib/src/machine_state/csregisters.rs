@@ -16,9 +16,8 @@ use self::{
     xstatus::{ExtensionValue, MNStatus, MStatus, SStatus},
 };
 use super::{bus::Address, hart_state::HartState, mode::TrapMode};
-use crate::bits::Bits;
 use crate::{
-    bits::Bits64,
+    bits::{u64, Bits64},
     machine_state::mode::Mode,
     state_backend::{self as backend, Manager, Region},
     traps::{Exception, Interrupt, TrapContext, TrapKind},
@@ -1297,7 +1296,7 @@ impl<M: backend::Manager> CSRegisters<M> {
             };
             let deleg_val: CSRRepr = self.read(deleg);
 
-            match deleg_val.bit(trap_source.exception_code() as usize) {
+            match u64::bit(deleg_val, trap_source.exception_code() as usize) {
                 true => TrapMode::Supervisor,
                 false => TrapMode::Machine,
             }

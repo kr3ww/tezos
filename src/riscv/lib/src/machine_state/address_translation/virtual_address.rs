@@ -12,7 +12,7 @@
 //! See sections 5.4, 5.5, 5.6
 
 use super::PAGE_OFFSET_WIDTH;
-use crate::bits::Bits;
+use crate::bits::u64;
 use crate::machine_state::{
     bus::Address,
     csregisters::{ones, satp::SvLength, CSRRepr},
@@ -43,7 +43,8 @@ pub const fn get_page_offset(addr: u64) -> u64 {
 /// Obtain VPN[index] from a virtual address specified by `sv_length` Standard.
 pub fn get_vpn_idx(v_addr: Address, sv_length: &SvLength, index: usize) -> Option<CSRRepr> {
     let bit_range = get_raw_vpn_i_range(sv_length, index)?;
-    Some(v_addr.bits_subset(
+    Some(u64::bits_subset(
+        v_addr,
         bit_range.0 + PAGE_OFFSET_WIDTH,
         bit_range.1 + PAGE_OFFSET_WIDTH,
     ))
