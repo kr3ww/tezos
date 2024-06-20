@@ -19,9 +19,9 @@ use crate::{
     tick_model, CONFIG,
 };
 
-use evm::ExitReason;
-use evm_execution::account_storage::account_path;
-use evm_execution::handler::ExtendedExitReason;
+use evm_execution::handler::{
+    account_storage::account_path, ExecutionEndingReason, ExecutionFailure,
+};
 use evm_execution::trace::{get_tracer_config, TracerConfig};
 use evm_execution::{account_storage, handler::ExecutionOutcome, precompiles};
 use evm_execution::{run_transaction, EthereumError};
@@ -206,26 +206,30 @@ impl From<Result<Option<ExecutionOutcome>, EthereumError>>
 {
     fn from(result: Result<Option<ExecutionOutcome>, EthereumError>) -> Self {
         match result {
-            Ok(Some(ExecutionOutcome {
-                gas_used,
-                reason: ExtendedExitReason::Exit(ExitReason::Succeed(_)),
-                result,
-                ..
-            })) => Self::Ok(SimulationResult::Ok(ExecutionResult {
-                value: result,
+            Ok(Some(
+                outcome @ ExecutionOutcome {
+                    gas_used,
+                    ending_reason: ExecutionEndingReason::Success(_),
+                    ..
+                },
+            )) => Self::Ok(SimulationResult::Ok(ExecutionResult {
+                value: outcome.result(),
                 gas_used: Some(gas_used),
             })),
+            Ok(Some(
+                outcome @ ExecutionOutcome {
+                    ending_reason:
+                        ExecutionEndingReason::Failure(ExecutionFailure::Revert),
+                    ..
+                },
+            )) => Self::Ok(SimulationResult::Err(outcome.result().unwrap_or_default())),
             Ok(Some(ExecutionOutcome {
-                reason: ExtendedExitReason::Exit(ExitReason::Revert(_)),
-                result,
-                ..
-            })) => Self::Ok(SimulationResult::Err(result.unwrap_or_default())),
-            Ok(Some(ExecutionOutcome {
-                reason: ExtendedExitReason::OutOfTicks,
+                ending_reason:
+                    ExecutionEndingReason::Failure(ExecutionFailure::OutOfTicks),
                 ..
             })) => Self::Err(String::from(OUT_OF_TICKS_MSG)),
-            Ok(Some(ExecutionOutcome { reason, .. })) => {
-                let msg = format!("The transaction failed: {:?}.", reason);
+            Ok(Some(ExecutionOutcome { ending_reason, .. })) => {
+                let msg = format!("The transaction failed: {:?}.", ending_reason);
                 Self::Err(msg)
             }
             Ok(None) => Self::Err(String::from(
@@ -570,7 +574,8 @@ impl TxValidation {
             None,
         ) {
             Ok(Some(ExecutionOutcome {
-                reason: ExtendedExitReason::OutOfTicks,
+                ending_reason:
+                    ExecutionEndingReason::Failure(ExecutionFailure::OutOfTicks),
                 ..
             })) => Self::to_error(OUT_OF_TICKS_MSG),
             Ok(None) => Self::to_error(CANNOT_PREPAY),

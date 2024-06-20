@@ -12,8 +12,7 @@ use alloc::borrow::Cow;
 use alloc::collections::TryReserveError;
 use crypto::hash::{ContractKt1Hash, HashTrait};
 use evm::executor::stack::PrecompileFailure;
-use evm::ExitReason;
-use handler::EvmHandler;
+use handler::{EvmHandler, ExecutionEndingReason, ExecutionFailure};
 use host::{path::RefPath, runtime::Runtime};
 use primitive_types::{H160, U256};
 use tezos_ethereum::block::BlockConstants;
@@ -45,7 +44,7 @@ extern crate tezos_smart_rollup_host as host;
 use precompiles::PrecompileSet;
 use trace::TracerConfig;
 
-use crate::{handler::ExtendedExitReason, storage::tracer};
+use crate::storage::tracer;
 
 #[derive(Error, Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DurableStorageError {
@@ -184,9 +183,9 @@ where
     Host: Runtime,
 {
     fn do_refund(outcome: &handler::ExecutionOutcome, pay_for_gas: bool) -> bool {
-        match outcome.reason {
-            ExtendedExitReason::Exit(ExitReason::Revert(_))
-            | ExtendedExitReason::OutOfTicks => pay_for_gas,
+        match outcome.ending_reason {
+            ExecutionEndingReason::Failure(ExecutionFailure::Revert)
+            | ExecutionEndingReason::Failure(ExecutionFailure::OutOfTicks) => pay_for_gas,
             _ => pay_for_gas && outcome.is_success(),
         }
     }
@@ -220,7 +219,10 @@ where
 
         match result {
             Ok(result) => {
-                if result.reason == ExtendedExitReason::OutOfTicks && retriable {
+                if result.ending_reason == ExecutionFailure::OutOfTicks.into()
+                    && retriable
+                {
+                    //if result.reason == ExtendedExitReason::OutOfTicks && retriable {
                     // The nonce must be incremented before the execution. Details here: https://gitlab.com/tezos/tezos/-/merge_requests/11998.
                     // In the EVM logic, the nonce is never decremented
                     // But with the ticks model, if the execution raises an 'out of ticks' error and if the transaction is 'retriable', the nonce must not be incremented
@@ -232,7 +234,9 @@ where
                     // In case of `OutOfTicks` and the transaction can be
                     // retried, the gas is entirely refunded as it will be
                     // repaid in the next attempt
-                    if result.reason == ExtendedExitReason::OutOfTicks && retriable {
+                    if result.ending_reason == ExecutionFailure::OutOfTicks.into()
+                        && retriable
+                    {
                         log!(
                             handler.borrow_host(),
                             Debug,
@@ -250,7 +254,7 @@ where
                     handler,
                     tracing,
                     result.is_success(),
-                    &result.result,
+                    &result.result(),
                     result.gas_used,
                 )?;
 
@@ -944,10 +948,7 @@ mod test {
         // Assert
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Stopped).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 0,
             ending_reason: ExecutionSuccess::TransferSucceeded.into(),
