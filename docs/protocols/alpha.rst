@@ -38,6 +38,9 @@ Smart Rollups
   commitment periods when computing what should be the level of a commitment
   successor. (MR :gl:`!13841`)
 
+- Reworked constants migration to reflect timeout period changes to ongoing
+  refutation games. (MR :gl:`!13864`)
+
 Zero Knowledge Rollups (ongoing)
 --------------------------------
 

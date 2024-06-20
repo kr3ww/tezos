@@ -639,8 +639,29 @@ let conflicting_stakers_uncarbonated ctxt rollup staker =
     []
     stakers
 
-let migrate_clean_refutation_games ctxt =
+let credit_timeout ctxt rollup ~current_timeout_period_in_blocks
+    ~previous_timeout_period_in_blocks game =
   let open Lwt_result_syntax in
+  let* ctxt, timeout = Store.Game_timeout.get (ctxt, rollup) game in
+  (* We use the rule of three to update the remaining blocks for each player *)
+  let alice =
+    current_timeout_period_in_blocks * timeout.alice
+    / previous_timeout_period_in_blocks
+  in
+  let bob =
+    current_timeout_period_in_blocks * timeout.bob
+    / previous_timeout_period_in_blocks
+  in
+  let* ctxt, _ =
+    Store.Game_timeout.update (ctxt, rollup) game {timeout with alice; bob}
+  in
+  return ctxt
+
+let migrate_refutation_games ctxt ~previous_timeout_period_in_blocks =
+  let open Lwt_result_syntax in
+  let current_timeout_period_in_blocks =
+    (Raw_context.sc_rollup ctxt).timeout_period_in_blocks
+  in
   let remove_unstaked_games rollup =
     List.fold_left_es
       (fun ctxt (Sc_rollup_game_repr.Index.{alice; bob} as stakers) ->
@@ -652,6 +673,19 @@ let migrate_clean_refutation_games ctxt =
         in
         if (not alice_active) && not bob_active then
           remove_game ctxt rollup stakers
+        else if
+          Compare.Int.(
+            current_timeout_period_in_blocks
+            <> previous_timeout_period_in_blocks)
+        then
+          (* The timeout period has been updated, we need to update the current
+             game in consequence. *)
+          credit_timeout
+            ctxt
+            rollup
+            ~current_timeout_period_in_blocks
+            ~previous_timeout_period_in_blocks
+            stakers
         else return ctxt)
   in
   let* rollups = Sc_rollup_storage.list_unaccounted ctxt in

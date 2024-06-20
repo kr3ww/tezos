@@ -190,10 +190,13 @@ val apply_game_result :
   tzresult
   Lwt.t
 
-(** Removes pending refutation games in the context where the players
-    are no longer staked. *)
-val migrate_clean_refutation_games :
-  Raw_context.t -> Raw_context.t tzresult Lwt.t
+(** Removes pending refutation games in the context where the players are no
+    longer staked, and update the timeout information for active games to
+    reflect changes in the timeout period. *)
+val migrate_refutation_games :
+  Raw_context.t ->
+  previous_timeout_period_in_blocks:int ->
+  Raw_context.t tzresult Lwt.t
 
 (**/**)
 

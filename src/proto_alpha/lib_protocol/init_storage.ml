@@ -118,14 +118,21 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
   let*? level = Raw_level_repr.of_int32 level in
   (* To gracefully handle time block change, we keep a record of all commitment
      periods used in the past. *)
-  let* ctxt =
+  let* ctxt, previous_timeout_period_in_blocks =
     match previous_proto_constants with
     | Some previous_proto_constants ->
-        Sc_rollup_storage.save_commitment_period
-          ctxt
-          previous_proto_constants.sc_rollup.commitment_period_in_blocks
-          level
-    | None -> return ctxt
+        let* ctxt =
+          Sc_rollup_storage.save_commitment_period
+            ctxt
+            previous_proto_constants.sc_rollup.commitment_period_in_blocks
+            level
+        in
+        return
+          (ctxt, previous_proto_constants.sc_rollup.timeout_period_in_blocks)
+    | None ->
+        return (ctxt, Raw_context.(sc_rollup ctxt).timeout_period_in_blocks)
+    (* We default to the current timeout period if the previous constants are missing.
+       This will be interpreted as no change in the timeout period. *)
   in
   let parametric = Raw_context.constants ctxt in
   let*! ctxt =
@@ -207,7 +214,9 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         in
         (* Migration of refutation games needs to be kept for each protocol. *)
         let* ctxt =
-          Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
+          Sc_rollup_refutation_storage.migrate_refutation_games
+            ctxt
+            ~previous_timeout_period_in_blocks
         in
         (* Adaptive Issuance-related migrations from Oxford to P. *)
         (* We usually clear the table at the end of the cycle but the migration
