@@ -107,7 +107,7 @@ module Connection = struct
                 preblock.current_blueprint_number
                 head_info.next_blueprint_number
             in
-            go ()
+            (go [@tailcall]) ()
           else return @@ t.push_preblock (Some preblock)
     in
     (go [@tailcall]) ()
