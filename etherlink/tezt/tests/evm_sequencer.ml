@@ -3340,12 +3340,11 @@ let test_store_smart_rollup_address =
 let test_replay_rpc =
   register_both
     ~tags:["evm"; "rpc"; "replay"]
-    ~time_between_blocks:Nothing
     ~title:"Sequencer can replay a block"
   @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
-  let* _transaction_hash =
+  let* transaction_hash =
     send_transaction
       (Eth_cli.transaction_send
          ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
@@ -3354,19 +3353,29 @@ let test_replay_rpc =
          ~endpoint:(Evm_node.endpoint sequencer))
       sequencer
   in
+  let*@! {Transaction.blockNumber; _} =
+    Rpc.get_transaction_by_hash ~transaction_hash sequencer
+  in
   (* Block few levels to ensure we are replaying on an old block. *)
   let* () =
     repeat 2 (fun () ->
         next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
   in
   let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let blockNumber =
+    match blockNumber with
+    | Some blockNumber -> blockNumber
+    | None -> Test.fail "Missing block number"
+  in
   let*@ original_block =
     Rpc.get_block_by_number
       ~full_tx_objects:false
-      ~block:(Int.to_string 1)
+      ~block:(Int32.to_string blockNumber)
       sequencer
   in
-  let*@ replayed_block = Rpc.replay_block 1 sequencer in
+  let*@ replayed_block =
+    Rpc.replay_block (Int32.to_int blockNumber) sequencer
+  in
   (* Checks the block hash is the same. If so, we can assume they have the same
      state hash and transactions. *)
   Check.(
