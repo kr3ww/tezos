@@ -188,7 +188,8 @@ mod tests {
             withdrawal::WITHDRAWAL_COST,
         },
     };
-    use evm::{ExitReason, ExitRevert, ExitSucceed, Transfer};
+
+    use evm::Transfer;
     use pretty_assertions::assert_eq;
     use primitive_types::{H160, U256};
     use std::str::FromStr;
@@ -264,10 +265,7 @@ mod tests {
 
         let expected = ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(expected_output.clone()),
             withdrawals: vec![message],
             estimated_ticks_used: 880_000,
             ending_reason: ExecutionSuccess::CallSucceeded(expected_output).into(),
@@ -319,10 +317,7 @@ mod tests {
 
         let expected = ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(expected_output.clone()),
             withdrawals: vec![message],
             // TODO (#6426): estimate the ticks consumption of precompiled contracts
             estimated_ticks_used: 880_000,
@@ -356,10 +351,7 @@ mod tests {
 
         let expected = ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Revert(ExitRevert::Reverted).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 880_000,
             ending_reason: ExecutionFailure::Revert.into(),
@@ -379,10 +371,7 @@ mod tests {
 
         let expected = ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Revert(ExitRevert::Reverted).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 880_000,
             ending_reason: ExecutionFailure::Revert.into(),

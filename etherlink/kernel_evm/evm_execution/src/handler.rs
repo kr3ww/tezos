@@ -3889,12 +3889,15 @@ mod test {
             .create_contract(caller, Some(U256::one()), code, None)
             .unwrap();
 
-        let suicided_contract = result.new_address.unwrap();
+        let suicided_contract = result.new_address().unwrap();
 
-        assert_eq!(
-            result.reason,
-            ExitReason::Succeed(ExitSucceed::Suicided).into()
-        );
+        match result.ending_reason {
+            ExecutionEndingReason::Success(ExecutionSuccess::ContractDeployed(_)) => (),
+            _ => panic!(
+                "The exit should be a successful contract deployment got {:?}.",
+                result.ending_reason
+            ),
+        }
         assert_eq!(get_balance(&mut handler, &withdrawal_contract), U256::one());
         assert_eq!(get_balance(&mut handler, &caller), U256::from(999999999));
         assert!(!handler.exists(suicided_contract));
@@ -4356,12 +4359,7 @@ mod test {
         assert_eq!(
             Ok(ExecutionOutcome {
                 gas_used: 53839, // costs 53841 on ethereum
-                reason: ExtendedExitReason::Exit(ExitReason::Succeed(
-                    ExitSucceed::Stopped
-                )),
-                new_address: None,
                 logs: vec![],
-                result: Some(vec![]),
                 withdrawals: vec![],
                 estimated_ticks_used: 40549308,
                 ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into()
@@ -4524,8 +4522,8 @@ mod test {
         assert_eq!(result.gas_used, 27836);
 
         assert_eq!(
-            result.reason,
-            ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Returned))
+            result.ending_reason,
+            ExecutionSuccess::CallSucceeded(vec![0]).into()
         );
     }
 
@@ -4592,8 +4590,8 @@ mod test {
             assert_eq!(result.gas_used, expected_gas);
 
             assert_eq!(
-                result.reason,
-                ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Suicided))
+                result.ending_reason,
+                ExecutionSuccess::CallSucceeded(vec![]).into()
             );
 
             // At the end of the transaction, any account touched by the execution of that transaction
@@ -4681,8 +4679,8 @@ mod test {
             assert_eq!(result.gas_used, expected_gas);
 
             assert_eq!(
-                result.reason,
-                ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Stopped))
+                result.ending_reason,
+                ExecutionSuccess::CallSucceeded(vec![]).into()
             );
         }
     }

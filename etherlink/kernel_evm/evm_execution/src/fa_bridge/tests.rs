@@ -30,7 +30,7 @@ fn fa_deposit_reached_wrapper_contract() {
         &caller,
         0,
     )
-    .new_address
+    .new_address()
     .unwrap();
 
     let deposit = dummy_fa_deposit(ticket, Some(proxy));
@@ -231,7 +231,7 @@ fn fa_deposit_proxy_state_reverted_if_ticket_balance_overflows() {
         &caller,
         100500,
     )
-    .new_address
+    .new_address()
     .unwrap();
 
     let deposit = dummy_fa_deposit(ticket, Some(proxy));
