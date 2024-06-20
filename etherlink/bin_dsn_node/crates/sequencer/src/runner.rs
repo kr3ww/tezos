@@ -36,11 +36,12 @@ impl SequencerRunner {
             tokio::select! {
                 Some(proposal) = self.rx_proposal.recv() => {
                     debug!("Received proposal {proposal:?}");
+                    tokio::time::sleep(self.config.min_block_time).await;
+                    debug!("Ready to submit preblock for {proposal:?}");
                     //TODO: Persist preblock once processed. Needed in the case of disconnections and catchup from EVM node is needed.
                     if let Err(e) = self.tx_preblocks.send(Preblock(proposal)) {
                         warn!("Cannot broadcast preblock: is the sequencer shutting down? {e:?}")
                     };
-                    tokio::time::sleep(self.config.min_block_time).await;
                 },
                 _ = self.rx_shutdown.recv() => {
                     return Ok(())
