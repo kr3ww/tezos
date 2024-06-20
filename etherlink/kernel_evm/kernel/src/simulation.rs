@@ -18,12 +18,13 @@ use crate::{
     current_timestamp, parsable, parsing, retrieve_block_fees, retrieve_chain_id,
     tick_model, CONFIG,
 };
-
-use evm_execution::handler::{
-    account_storage::account_path, ExecutionEndingReason, ExecutionFailure,
-};
 use evm_execution::trace::{get_tracer_config, TracerConfig};
-use evm_execution::{account_storage, handler::ExecutionOutcome, precompiles};
+use evm_execution::{
+    account_storage,
+    account_storage::account_path,
+    handler::{ExecutionEndingReason, ExecutionFailure, ExecutionOutcome},
+    precompiles,
+};
 use evm_execution::{run_transaction, EthereumError};
 use primitive_types::{H160, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
@@ -935,7 +936,7 @@ mod tests {
             outcome.is_some(),
             "execution should have produced some outcome"
         );
-        outcome.unwrap().new_address.unwrap()
+        outcome.unwrap().new_address().unwrap()
     }
 
     #[test]

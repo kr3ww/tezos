@@ -92,7 +92,6 @@ pub fn ripemd160_precompile<Host: Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use evm::{ExitReason, ExitSucceed};
     use primitive_types::H160;
 
     use crate::{
@@ -119,10 +118,7 @@ mod tests {
 
         let expected = ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(expected_hash.clone()),
             withdrawals: vec![],
             estimated_ticks_used: 75_000,
             ending_reason: ExecutionSuccess::CallSucceeded(expected_hash).into(),
@@ -150,10 +146,7 @@ mod tests {
 
         let expected = ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(expected_hash.clone()),
             withdrawals: vec![],
             estimated_ticks_used: 70_000,
             ending_reason: ExecutionSuccess::CallSucceeded(expected_hash).into(),

@@ -295,7 +295,7 @@ mod test {
         EthereumAccountStorage,
     };
     use evm::executor::stack::Log;
-    use evm::{ExitError, ExitReason, ExitRevert, ExitSucceed, Opcode};
+    use evm::{ExitError, Opcode};
     use handler::{ExecutionFailure, ExecutionOutcome, ExecutionSuccess};
     use host::runtime::Runtime;
     use primitive_types::{H160, H256};
@@ -492,10 +492,7 @@ mod test {
 
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: config.gas_transaction_call,
-            reason: ExitReason::Error(ExitError::OutOfFund).into(),
-            new_address: None,
             logs: vec![],
-            result: None,
             withdrawals: vec![],
             estimated_ticks_used: 0,
             ending_reason: ExitError::OutOfFund.into(),
@@ -560,10 +557,7 @@ mod test {
 
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: config.gas_transaction_call,
-            reason: ExitReason::Succeed(ExitSucceed::Stopped).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 0,
             ending_reason: ExecutionSuccess::TransferSucceeded.into(),
@@ -622,10 +616,7 @@ mod test {
 
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: 0,
-            reason: ExitReason::Error(ExitError::OutOfFund).into(),
-            new_address: None,
             logs: vec![],
-            result: None,
             withdrawals: vec![],
             estimated_ticks_used: 0,
             ending_reason: ExitError::OutOfFund.into(),
@@ -691,7 +682,8 @@ mod test {
         let result = result.unwrap();
         assert!(result.is_success(), "transaction should have succeeded");
         assert_eq!(
-            new_address, result.new_address,
+            new_address,
+            result.new_address(),
             "Contract addess not its expected value"
         );
 
@@ -723,8 +715,11 @@ mod test {
         );
         let result = result.unwrap();
         assert!(result.is_success(), "transaction should have succeeded");
-        assert!(result.result.is_some(), "Call should have returned a value");
-        let value = U256::from_little_endian(result.result.unwrap().as_slice());
+        assert!(
+            result.result().is_some(),
+            "Call should have returned a value"
+        );
+        let value = U256::from_little_endian(result.result().unwrap().as_slice());
         assert_eq!(U256::zero(), value, "unexpected result value");
 
         let call_data_set = hex::decode(STORAGE_CONTRACT_CALL_SET42).unwrap();
@@ -754,8 +749,11 @@ mod test {
         );
         let result = result.unwrap();
         assert!(result.is_success(), "transaction should have succeeded");
-        assert!(result.result.is_some(), "Call should have returned a value");
-        let value = U256::from_big_endian(result.result.unwrap().as_slice());
+        assert!(
+            result.result().is_some(),
+            "Call should have returned a value"
+        );
+        let value = U256::from_big_endian(result.result().unwrap().as_slice());
         assert_eq!(U256::zero(), value, "unexpected result value");
 
         let result2 = run_transaction(
@@ -784,8 +782,11 @@ mod test {
         );
         let result = result.unwrap();
         assert!(result.is_success(), "transaction should have succeeded");
-        assert!(result.result.is_some(), "Call should have returned a value");
-        let value = U256::from_big_endian(result.result.unwrap().as_slice());
+        assert!(
+            result.result().is_some(),
+            "Call should have returned a value"
+        );
+        let value = U256::from_big_endian(result.result().unwrap().as_slice());
         assert_eq!(U256::from(42), value, "unexpected result value");
     }
 
@@ -841,7 +842,7 @@ mod test {
         assert!(result.is_success());
         assert_eq!(
             Some(H160::from_str("907823e0a92f94355968feb2cbf0fbb594fe3214").unwrap()),
-            result.new_address
+            result.new_address()
         );
     }
 
@@ -889,10 +890,7 @@ mod test {
 
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: 0,
-            reason: ExitReason::Error(ExitError::DesignatedInvalid).into(),
-            new_address: None,
             logs: vec![],
-            result: None,
             withdrawals: vec![],
             estimated_ticks_used: 1187236,
             ending_reason: ExitError::DesignatedInvalid.into(),
@@ -1095,10 +1093,7 @@ mod test {
         // Assert
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 64163,
             ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
@@ -1161,10 +1156,7 @@ mod test {
         // Assert
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Revert(ExitRevert::Reverted).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 63539,
             ending_reason: ExecutionFailure::Revert.into(),
@@ -1223,10 +1215,7 @@ mod test {
         // Assert
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: 0,
-            reason: ExitReason::Error(ExitError::DesignatedInvalid).into(),
-            new_address: None,
             logs: vec![],
-            result: None,
             withdrawals: vec![],
             estimated_ticks_used: 52333,
             ending_reason: ExitError::DesignatedInvalid.into(),
@@ -1282,10 +1271,7 @@ mod test {
 
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: 0,
-            reason: ExitReason::Error(ExitError::DesignatedInvalid).into(),
-            new_address: None,
             logs: vec![],
-            result: None,
             withdrawals: vec![],
             estimated_ticks_used: 63539,
             ending_reason: ExitError::DesignatedInvalid.into(),
@@ -1348,10 +1334,7 @@ mod test {
         // Assert
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(vec![1u8; 32]),
             withdrawals: vec![],
             estimated_ticks_used: 42_000 + 35 * 32,
             ending_reason: ExecutionSuccess::CallSucceeded(vec![1u8; 32]).into(),
@@ -1410,10 +1393,7 @@ mod test {
             "0000000000000000000000007156526fbd7a3c72969b54f64e42c10fbb768c8a";
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: 25676,
-            reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(hex::decode(expected_address).unwrap()),
             withdrawals: vec![],
             estimated_ticks_used: 30_000_000,
             ending_reason: ExecutionSuccess::CallSucceeded(
@@ -1612,10 +1592,7 @@ mod test {
         // _all_ the gas allocated to the call (so 0xFFFF or 65535)
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Stopped).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 532678536,
             ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
@@ -1708,11 +1685,8 @@ mod test {
         // expect to spend _all_ the gas.
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Stopped).into(),
-            new_address: None,
             // No logs were produced
             logs: vec![],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 532095791,
             ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
@@ -1834,10 +1808,7 @@ mod test {
 
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Stopped).into(),
-            new_address: None,
             logs: vec![log_record1, log_record2],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 48062519,
             ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
@@ -1943,10 +1914,7 @@ mod test {
 
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Stopped).into(),
-            new_address: None,
             logs: vec![log_record1],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 47793126,
             ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
@@ -2039,10 +2007,7 @@ mod test {
         + 5124; // execution gas cost (taken at face value from tests)
         let expected_result = ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Stopped).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(vec![]),
             withdrawals: vec![],
             estimated_ticks_used: 50578554,
             ending_reason: ExecutionSuccess::CallSucceeded(vec![]).into(),
@@ -2158,10 +2123,7 @@ mod test {
 
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: all_the_gas,
-            reason: ExitReason::Error(ExitError::InvalidCode(Opcode::INVALID)).into(),
-            new_address: None,
             logs: vec![],
-            result: None,
             withdrawals: vec![],
             estimated_ticks_used: 50630887,
             ending_reason: ExitError::InvalidCode(Opcode::INVALID).into(),
@@ -2263,10 +2225,7 @@ mod test {
         // Assert
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(chain_id_bytes.into()),
             withdrawals: vec![],
             estimated_ticks_used: 166052,
             ending_reason: ExecutionSuccess::CallSucceeded(chain_id_bytes.into()).into(),
@@ -2348,10 +2307,7 @@ mod test {
         // Assert
         let expected_result = Ok(Some(ExecutionOutcome {
             gas_used: expected_gas,
-            reason: ExitReason::Succeed(ExitSucceed::Returned).into(),
-            new_address: None,
             logs: vec![],
-            result: Some(base_fee_per_gas_bytes.into()),
             withdrawals: vec![],
             estimated_ticks_used: 166070,
             ending_reason: ExecutionSuccess::CallSucceeded(base_fee_per_gas_bytes.into())
@@ -2753,10 +2709,8 @@ mod test {
         // Assert
         let result = unwrap_outcome!(&result, false);
         assert_eq!(
-            ExtendedExitReason::Exit(ExitReason::Error(ExitError::InvalidCode(Opcode(
-                0xef
-            )))),
-            result.reason
+            result.ending_reason,
+            ExitError::InvalidCode(Opcode(0xef)).into()
         );
     }
 
@@ -2780,10 +2734,13 @@ mod test {
 
         // Assert
         let result = unwrap_outcome!(&result);
-        assert_eq!(
-            ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Returned)),
-            result.reason
-        );
+        match result.ending_reason {
+            ExecutionEndingReason::Success(ExecutionSuccess::ContractDeployed(_)) => (),
+            _ => panic!(
+                "The exit should be a successful contract deployment got {:?}.",
+                result.ending_reason
+            ),
+        }
     }
 
     // Test case from https://eips.ethereum.org/EIPS/eip-684
@@ -2850,11 +2807,13 @@ mod test {
         );
 
         let result = unwrap_outcome!(&result, false);
-        match &result.reason {
-            ExtendedExitReason::Exit(ExitReason::Error(ExitError::CreateCollision)) => (),
-            exit_error => panic!(
-                "ExitReason: {:?}. Expect ExitReason::Error(ExitError::CreateCollision)",
-                exit_error
+        match &result.ending_reason {
+            ExecutionEndingReason::Failure(ExecutionFailure::Error(
+                ExitError::CreateCollision,
+            )) => (),
+            ending_reason => panic!(
+                "ExecutionEndingReason: {:?}. Expect ExecutionEndingReason::Failure(ExecutionFailure::Error(ExitError::CreateCollision))",
+                ending_reason
             ),
         }
     }
@@ -2934,8 +2893,8 @@ mod test {
 
         let result_init = unwrap_outcome!(&result_init, true);
 
-        match &result_init.reason {
-            ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Stopped)) => {
+        match &result_init.ending_reason {
+            ExecutionEndingReason::Success(ExecutionSuccess::ContractDeployed(_)) => {
                 let contract = EthereumAccount::from_address(&contract_address).unwrap();
                 let caller_nonce = contract.nonce(&mock_runtime).unwrap_or_default();
                 // Check that even if the contract fails to create another contract (due to a collision),
@@ -2951,9 +2910,9 @@ mod test {
                     .unwrap_or_default();
                 assert_eq!(sub_contract_nonce, 1);
             }
-            exit_error => panic!(
-                "ExitReason: {:?}. Expect ExitReason::Succeed(ExitSucceed::Stopped)",
-                exit_error
+            ending_reason => panic!(
+                "ExecutionEndingReason: {:?}. Expect ExecutionEndingReason::Succeed(ExecutionSuccess::ContractDeployed(_))",
+                ending_reason
             ),
         }
     }
@@ -3044,8 +3003,8 @@ mod test {
 
         let result_init = unwrap_outcome!(&result_init, true);
 
-        match &result_init.reason {
-            ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Stopped)) => {
+        match &result_init.ending_reason {
+            ExecutionEndingReason::Success(ExecutionSuccess::ContractDeployed(_)) => {
                 // Check that even if the contract fails to create another contract (due to a collision),
                 // the nonce of contract_address is still bumped
                 let contract = EthereumAccount::from_address(&contract_address).unwrap();
@@ -3060,9 +3019,9 @@ mod test {
                     .unwrap_or_default();
                 assert_eq!(sub_contract_nonce, original_sub_nonce);
             }
-            exit_error => panic!(
-                "ExitReason: {:?}. Expect ExitReason::Succeed(ExitSucceed::Stopped)",
-                exit_error
+            ending_reason => panic!(
+                "ExecutionEndingReason: {:?}. Expect ExecutionEndingReason::Success(ExecutionSuccess::ContractDeployed(_))",
+                ending_reason
             ),
         }
     }
@@ -3124,11 +3083,13 @@ mod test {
         );
 
         let result = unwrap_outcome!(&result, false);
-        match &result.reason {
-            ExtendedExitReason::Exit(ExitReason::Error(ExitError::CreateCollision)) => (),
-            exit_error => panic!(
-                "ExitReason: {:?}. Expect ExitReason::Error(ExitError::CreateCollision)",
-                exit_error
+        match &result.ending_reason {
+            ExecutionEndingReason::Failure(ExecutionFailure::Error(
+                ExitError::CreateCollision,
+            )) => (),
+            ending_reason => panic!(
+                "ExecutionEndingReason: {:?}. Expect ExecutionEndingReason::Failure(ExecutionFailure::Error(ExitError::CreateCollision))",
+                ending_reason
             ),
         }
     }
@@ -3172,8 +3133,7 @@ mod test {
         );
 
         let result = unwrap_outcome!(result);
-        let ExecutionOutcome { new_address, .. } = result;
-        let address = new_address.unwrap();
+        let address = result.new_address().unwrap();
         let smart_contract = EthereumAccount::from_address(&address).unwrap();
 
         assert_eq!(smart_contract.nonce(&host).unwrap(), 1)
@@ -3237,8 +3197,8 @@ mod test {
         let callee_nonce = account.nonce(&host).unwrap();
 
         assert_eq!(
-            ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Stopped)),
-            result.unwrap().unwrap().reason,
+            result.unwrap().unwrap().ending_reason,
+            ExecutionSuccess::CallSucceeded(vec![]).into()
         );
         assert_eq!(callee_nonce, 0);
         assert_eq!(caller_nonce, 1);
@@ -3335,10 +3295,13 @@ mod test {
             .unwrap_or_default();
 
         let exec_result = unwrap_outcome!(result, true);
-        assert_eq!(
-            ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Stopped)),
-            exec_result.reason,
-        );
+        match exec_result.ending_reason {
+            ExecutionEndingReason::Success(ExecutionSuccess::ContractDeployed(_)) => (),
+            _ => panic!(
+                "The exit should be a successful contract deployment got {:?}.",
+                exec_result.ending_reason
+            ),
+        }
         assert_eq!(
             nonce_of_should_not_create, 0,
             "Nonce of the contract that should not be created is not 0"
@@ -3428,8 +3391,8 @@ mod test {
         let caller_nonce = caller.nonce(&host).unwrap();
 
         assert_eq!(
-            ExtendedExitReason::OutOfTicks,
-            result.unwrap().unwrap().reason,
+            result.unwrap().unwrap().ending_reason,
+            ExecutionFailure::OutOfTicks.into(),
             "Contract creation was expected to fail and run out of ticks: \n"
         );
         assert_eq!(
@@ -3450,8 +3413,8 @@ mod test {
         let caller_nonce = caller.nonce(&host).unwrap();
 
         assert_eq!(
-            ExtendedExitReason::OutOfTicks,
-            result.unwrap().unwrap().reason,
+            result.unwrap().unwrap().ending_reason,
+            ExecutionFailure::OutOfTicks.into(),
             "Contract creation was expected to fail and run out of ticks: \n"
         );
         assert_ne!(
@@ -3679,10 +3642,13 @@ mod test {
             get_nonce(&mut host, &mut evm_account_storage, &internal_address);
         let caller_nonce = get_nonce(&mut host, &mut evm_account_storage, &caller);
 
-        assert_eq!(
-            ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Stopped)),
-            result.unwrap().unwrap().reason,
-        );
+        match result.unwrap().unwrap().ending_reason {
+            ExecutionEndingReason::Success(ExecutionSuccess::ContractDeployed(_)) => (),
+            ending_reason => panic!(
+                "The exit should be a successful contract deployment got {:?}.",
+                ending_reason
+            ),
+        }
 
         assert_eq!(caller_nonce, 1);
         assert_eq!(internal_address_nonce, 2);
@@ -3789,8 +3755,8 @@ mod test {
 
         // The initial call succeeds
         assert_eq!(
-            ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Stopped)),
-            result.reason
+            result.ending_reason,
+            ExecutionSuccess::CallSucceeded(vec![]).into()
         )
     }
 
@@ -3869,10 +3835,13 @@ mod test {
         assert_eq!(storage_2, one);
 
         // The initial call succeeds
-        assert_eq!(
-            ExtendedExitReason::Exit(ExitReason::Succeed(ExitSucceed::Stopped)),
-            result.reason
-        )
+        match result.ending_reason {
+            ExecutionEndingReason::Success(ExecutionSuccess::ContractDeployed(_)) => (),
+            _ => panic!(
+                "The exit should be a successful contract deployment got {:?}.",
+                result.ending_reason
+            ),
+        }
     }
 
     #[test]
@@ -3917,6 +3886,6 @@ mod test {
         )
         .unwrap();
 
-        assert_eq!(result.unwrap().unwrap().result.unwrap(), return_expected);
+        assert_eq!(result.unwrap().unwrap().result().unwrap(), return_expected);
     }
 }

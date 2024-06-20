@@ -118,7 +118,7 @@ mod tests {
     use std::str::FromStr;
 
     use alloy_sol_types::SolCall;
-    use evm::{Config, ExitError, ExitReason};
+    use evm::{Config, ExitError};
     use primitive_types::{H160, U256};
     use tezos_smart_rollup_mock::MockHost;
 
@@ -131,7 +131,9 @@ mod tests {
                 kernel_wrapper, set_balance, ticket_balance_add, ticket_id,
             },
         },
-        handler::{EvmHandler, ExecutionOutcome, ExtendedExitReason},
+        handler::{
+            EvmHandler, ExecutionEndingReason, ExecutionFailure, ExecutionOutcome,
+        },
         precompiles::{self, FA_BRIDGE_PRECOMPILE_ADDRESS},
         transaction::TransactionContext,
         utilities::{bigint_to_u256, keccak256_hash},
@@ -185,9 +187,9 @@ mod tests {
             false,
         );
         assert!(!outcome.is_success());
-        assert!(
-            matches!(outcome.reason, ExtendedExitReason::Exit(ExitReason::Error(ExitError::Other(err))) if err.contains("unexpected selector"))
-        );
+        assert!(matches!(
+            outcome.ending_reason, ExecutionEndingReason::Failure(ExecutionFailure::Error(ExitError::Other(err))) if err.contains("unexpected selector")
+        ));
     }
 
     #[test]
@@ -206,9 +208,9 @@ mod tests {
             false,
         );
         assert!(!outcome.is_success());
-        assert!(
-            matches!(outcome.reason, ExtendedExitReason::Exit(ExitReason::Error(ExitError::Other(err))) if err.contains("gas limit too low"))
-        );
+        assert!(matches!(
+            outcome.ending_reason, ExecutionEndingReason::Failure(ExecutionFailure::Error(ExitError::Other(err))) if err.contains("gas limit too low")
+        ));
     }
 
     #[test]
@@ -234,9 +236,9 @@ mod tests {
             false,
         );
         assert!(!outcome.is_success());
-        assert!(
-            matches!(outcome.reason, ExtendedExitReason::Exit(ExitReason::Error(ExitError::Other(err))) if err.contains("unexpected value transfer"))
-        );
+        assert!(matches!(
+            outcome.ending_reason, ExecutionEndingReason::Failure(ExecutionFailure::Error(ExitError::Other(err))) if err.contains("unexpected value transfer")
+        ));
     }
 
     #[test]
@@ -255,9 +257,9 @@ mod tests {
             true,
         );
         assert!(!outcome.is_success());
-        assert!(
-            matches!(outcome.reason, ExtendedExitReason::Exit(ExitReason::Error(ExitError::Other(err))) if err.contains("static call not allowed"))
-        );
+        assert!(matches!(
+            outcome.ending_reason, ExecutionEndingReason::Failure(ExecutionFailure::Error(ExitError::Other(err))) if err.contains("static call not allowed")
+        ));
     }
 
     #[test]
@@ -294,12 +296,14 @@ mod tests {
             TransactionContext::new(caller, callee, U256::zero()),
         );
 
-        let outcome = handler.end_initial_transaction(result).unwrap();
+        let outcome = handler
+            .end_initial_transaction(Some(FA_BRIDGE_PRECOMPILE_ADDRESS), result)
+            .unwrap();
 
         assert!(!outcome.is_success());
-        assert!(
-            matches!(outcome.reason, ExtendedExitReason::Exit(ExitReason::Error(ExitError::Other(err))) if err.contains("delegate call not allowed"))
-        );
+        assert!(matches!(
+            outcome.ending_reason, ExecutionEndingReason::Failure(ExecutionFailure::Error(ExitError::Other(err))) if err.contains("delegate call not allowed")
+        ));
     }
 
     #[test]
@@ -317,9 +321,9 @@ mod tests {
             false,
         );
         assert!(!outcome.is_success());
-        assert!(
-            matches!(outcome.reason, ExtendedExitReason::Exit(ExitReason::Error(ExitError::Other(err))) if err.contains("parsing failed"))
-        );
+        assert!(matches!(
+            outcome.ending_reason, ExecutionEndingReason::Failure(ExecutionFailure::Error(ExitError::Other(err))) if err.contains("parsing failed")
+        ));
     }
 
     #[test]
