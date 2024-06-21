@@ -196,19 +196,16 @@ let loop_sequencer ~(channel : Services.preblock_application_result Lwt_mvar.t)
         let* preblock_opt =
           Threshold_encryption_preblocks_monitor.next preblocks_monitor
         in
-        let* nb_transactions =
+        let*! nb_transactions =
           match preblock_opt with
           | No_preblock ->
               let*! () = Lwt_unix.sleep 0.5 in
               return 0
           | Preblock preblock ->
-              let*! n_txs =
-                Threshold_encryption_block_producer.produce_block preblock
-              in
-              let*! () = Lwt_mvar.put channel (Preblock_result n_txs) in
-              let*? n_txs in
-              return n_txs
+              Threshold_encryption_block_producer.produce_block preblock
         in
+        let*! () = Lwt_mvar.put channel (Preblock_result nb_transactions) in
+        let*? nb_transactions in
         let* timestamp =
           Threshold_encryption_proposals_handler.notify_proposal_processed ()
         in
