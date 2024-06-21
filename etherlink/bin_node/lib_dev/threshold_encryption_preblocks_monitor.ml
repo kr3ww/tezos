@@ -59,6 +59,14 @@ module Connection = struct
             Threshold_encryption_preblocks_monitor_events.connection_acquired ()
           in
           Lwt.return (close, dsn_node_stream)
+      | Error err_trace when List.mem ~equal:( = ) Connection_timeout err_trace
+        ->
+          let*! () =
+            Threshold_encryption_preblocks_monitor_events
+            .no_preblock_notification
+              ()
+          in
+          (go [@tailcall]) ~first_attempt:false ()
       | Error _e -> (go [@tailcall]) ~first_attempt:false ()
     in
     go ~first_attempt ()

@@ -4643,23 +4643,27 @@ let test_te_sequencer_dsn_node_disconnects =
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
   (* We stop the Dsn node. Proposal submissions to the Dsn node will fail. *)
   let* () = Dsn_node.terminate sequencer_sidecar in
-  (* The RPC call will succeed, but no blueprint has been produced.
+  (* The RPC call succeeds, but no blueprint has been produced.
      Internally, the EVM node will submit a `no_preblock`
-     notification to the preblock monitor, and no blueprint will be produced.*)
-  (* TODO: Add and wait for event that no preblock was delivered. *)
-  let*@ _ = Rpc.produce_block sequencer in
+     notification to the preblock monitor, and no blueprint is produced.*)
+  let*@ _ =
+    let* (), res =
+      Lwt.both
+        (Evm_node.wait_for_no_preblock_notification sequencer)
+        (Rpc.produce_block sequencer)
+    in
+    Lwt.return res
+  in
   (* We restart the sequencer sidecar node. Proposals can now be submitted again. *)
-  let* () = Dsn_node.start sequencer_sidecar in
+  let* () = Dsn_node.start sequencer_sidecar
+  and* () = Evm_node.wait_for_connection_to_dsn_node_acquired sequencer in
   (* We keep requesting producing blocks. It might take a bit for the preblocks
      monitor to resubscribe to the Dsn node, hence some proposal submissions
      might result in a timeout and no preblock will be produced. Eventually the
      EVM node will resubscribe to the preblock monitor and will detect that a proposal
      was met with a preblock by the dsn node. Then, the EVM node will create and
      publish a blueprint. *)
-  let* () =
-    repeat 10 (fun () ->
-        let* _ = Rpc.produce_block sequencer in
-        unit)
+  let* _ = Rpc.produce_block sequencer
   and* () = Evm_node.wait_for_blueprint_injected sequencer 1 in
   let*@ block_number = Rpc.block_number sequencer in
   Check.((block_number >= 1l) int32)
@@ -4779,6 +4783,5 @@ let () =
   test_miner protocols ;
   test_fa_bridge_feature_flag protocols ;
   test_trace_call protocols ;
-  test_te_sequencer_dsn_node_disconnects protocols ;
   test_te_sequencer_dsn_node_disconnects protocols ;
   test_te_sequencer_handles_reproposals protocols
