@@ -479,6 +479,25 @@ let restricted_rpcs_arg =
     ~placeholder:"debug_trace*"
     Params.string
 
+let enable_dal_arg =
+  Tezos_clic.switch
+    ~doc:
+      "If the flag is set, the sequencer is allowed to send blueprints on the \
+       DAL"
+    ~long:"enable-dal"
+    ()
+
+let dal_slots_arg =
+  Tezos_clic.arg
+    ~long:"dal-slots"
+    ~doc:
+      "The DAL slots indices on which the sequencer is allowed to send \
+       blueprints when --enable-dal is set."
+    ~placeholder:"slot indices"
+    (Tezos_clic.parameter (fun _ctxt s ->
+         s |> String.split ',' |> List.map int_of_string
+         |> Lwt_result_syntax.return))
+
 let common_config_args =
   Tezos_clic.args16
     data_dir_arg
@@ -533,6 +552,7 @@ let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
       ?tx_pool_tx_per_addr_limit
       ?restricted_rpcs
       ~verbose
+      ~enable_dal:false
       ()
   in
   (* We patch [config] to take into account the proxy-specific argument
@@ -640,7 +660,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
     ?private_rpc_port ?sequencer_str ?max_blueprints_lag ?max_blueprints_ahead
     ?max_blueprints_catchup ?catchup_cooldown ?log_filter_max_nb_blocks
     ?log_filter_max_nb_logs ?log_filter_chunk_size ?genesis_timestamp
-    ?restricted_rpcs ?kernel () =
+    ?restricted_rpcs ?kernel ?enable_dal ?dal_slots () =
   let open Lwt_result_syntax in
   let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
   let* sequencer_key =
@@ -675,6 +695,8 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
       ?log_filter_max_nb_logs
       ?log_filter_chunk_size
       ?restricted_rpcs
+      ?enable_dal
+      ?dal_slots
       ()
   in
   let*! () =
@@ -716,7 +738,7 @@ let start_threshold_encryption_sequencer ?password_filename ~wallet_dir
     ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
     ?catchup_cooldown ?log_filter_max_nb_blocks ?log_filter_max_nb_logs
     ?log_filter_chunk_size ?genesis_timestamp ?restricted_rpcs ?kernel
-    ?sequencer_sidecar_endpoint () =
+    ?sequencer_sidecar_endpoint ?enable_dal ?dal_slots () =
   let open Lwt_result_syntax in
   let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
   let* sequencer_key =
@@ -752,6 +774,8 @@ let start_threshold_encryption_sequencer ?password_filename ~wallet_dir
       ?log_filter_chunk_size
       ?sequencer_sidecar_endpoint
       ?restricted_rpcs
+      ?enable_dal
+      ?dal_slots
       ()
   in
   let*! () =
@@ -793,7 +817,7 @@ let sequencer_command =
        sequencer` command."
     (merge_options
        common_config_args
-       (args13
+       (args15
           initial_kernel_arg
           private_rpc_port_arg
           preimages_arg
@@ -806,7 +830,9 @@ let sequencer_command =
           catchup_cooldown_arg
           max_number_of_chunks_arg
           wallet_dir_arg
-          (Client_config.password_filename_arg ())))
+          (Client_config.password_filename_arg ())
+          enable_dal_arg
+          dal_slots_arg))
     (prefixes ["run"; "sequencer"; "with"; "endpoint"]
     @@ param
          ~name:"rollup-node-endpoint"
@@ -844,7 +870,9 @@ let sequencer_command =
              catchup_cooldown,
              max_number_of_chunks,
              wallet_dir,
-             password_filename ) )
+             password_filename,
+             enable_dal,
+             dal_slots ) )
          rollup_node_endpoint
          sequencer_str
          () ->
@@ -886,6 +914,8 @@ let sequencer_command =
         ?genesis_timestamp
         ?restricted_rpcs
         ?kernel
+        ~enable_dal
+        ?dal_slots
         ())
 
 let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
@@ -916,6 +946,8 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
       ?log_filter_max_nb_logs
       ?log_filter_max_nb_blocks
       ?restricted_rpcs
+      ~enable_dal:false
+      ?dal_slots:None
       ()
   in
   let*! () =
@@ -1403,7 +1435,7 @@ If the <evm-node-endpoint> is set then adds the configuration for the observer
 mode.|}
     (merge_options
        common_config_args
-       (args15
+       (args17
           (* sequencer and observer config*)
           preimages_arg
           preimages_endpoint_arg
@@ -1424,7 +1456,9 @@ mode.|}
              ~long:"force"
              ~short:'f'
              ~doc:"Overwrites the configuration file when it exists."
-             ())))
+             ())
+          enable_dal_arg
+          dal_slots_arg))
     (prefixes ["init"; "config"] @@ stop)
     (fun ( ( data_dir,
              rpc_addr,
@@ -1456,7 +1490,9 @@ mode.|}
              threshold_encryption_bundler_endpoint,
              sequencer_sidecar_endpoint,
              wallet_dir,
-             force ) )
+             force,
+             enable_dal,
+             dal_slots ) )
          () ->
       let* sequencer_key =
         Option.map_es
@@ -1495,6 +1531,8 @@ mode.|}
           ?catchup_cooldown
           ?restricted_rpcs
           ~verbose
+          ~enable_dal
+          ?dal_slots
           ()
       in
       Configuration.save ~force ~data_dir config)
@@ -1664,7 +1702,7 @@ let proxy_simple_command =
         ())
 
 let sequencer_config_args =
-  Tezos_clic.args14
+  Tezos_clic.args16
     preimages_arg
     preimages_endpoint_arg
     time_between_blocks_arg
@@ -1679,6 +1717,8 @@ let sequencer_config_args =
     initial_kernel_arg
     wallet_dir_arg
     (Client_config.password_filename_arg ())
+    enable_dal_arg
+    dal_slots_arg
 
 let sequencer_simple_command =
   let open Tezos_clic in
@@ -1715,7 +1755,9 @@ let sequencer_simple_command =
              genesis_timestamp,
              kernel,
              wallet_dir,
-             password_filename ) )
+             password_filename,
+             enable_dal,
+             dal_slots ) )
          () ->
       start_sequencer
         ?password_filename
@@ -1747,10 +1789,12 @@ let sequencer_simple_command =
         ?genesis_timestamp
         ?restricted_rpcs
         ?kernel
+        ~enable_dal
+        ?dal_slots
         ())
 
 let threshold_encryption_sequencer_config_args =
-  Tezos_clic.args15
+  Tezos_clic.args17
     preimages_arg
     preimages_endpoint_arg
     time_between_blocks_arg
@@ -1766,6 +1810,8 @@ let threshold_encryption_sequencer_config_args =
     wallet_dir_arg
     sequencer_sidecar_endpoint_arg
     (Client_config.password_filename_arg ())
+    enable_dal_arg
+    dal_slots_arg
 
 let threshold_encryption_sequencer_command =
   let open Tezos_clic in
@@ -1805,7 +1851,9 @@ let threshold_encryption_sequencer_command =
              kernel,
              wallet_dir,
              sequencer_sidecar_endpoint,
-             password_filename ) )
+             password_filename,
+             enable_dal,
+             dal_slots ) )
          () ->
       start_threshold_encryption_sequencer
         ?password_filename
@@ -1838,6 +1886,8 @@ let threshold_encryption_sequencer_command =
         ?sequencer_sidecar_endpoint
         ?restricted_rpcs
         ?kernel
+        ~enable_dal
+        ?dal_slots
         ())
 
 let observer_run_args =

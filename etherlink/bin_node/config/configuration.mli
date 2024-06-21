@@ -37,6 +37,12 @@ type blueprints_publisher_config = {
       (** The maximum number of Layer 1 blocks the Sequencer waits
           after resending its blueprints before trying to catch-up
           again. *)
+  enable_dal : bool;
+      (** When set to true, the sequencer is allowed to use the DAL to
+          publish blueprints. *)
+  dal_slots : int list option;
+      (** The DAL slot index to use to publish blueprints when
+          [enable_dal] is true. *)
 }
 
 type sqlite_journal_mode =
@@ -166,6 +172,8 @@ val sequencer_config_dft :
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
+  ?enable_dal:bool ->
+  ?dal_slots:int list ->
   unit ->
   sequencer
 
@@ -184,6 +192,8 @@ val threshold_encryption_sequencer_config_dft :
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
+  ?enable_dal:bool ->
+  ?dal_slots:int list ->
   unit ->
   threshold_encryption_sequencer
 
@@ -229,6 +239,8 @@ module Cli : sig
     ?catchup_cooldown:int ->
     ?sequencer_sidecar_endpoint:Uri.t ->
     ?restricted_rpcs:string ->
+    ?enable_dal:bool ->
+    ?dal_slots:int list ->
     unit ->
     t
 
@@ -261,6 +273,8 @@ module Cli : sig
     ?log_filter_chunk_size:int ->
     ?sequencer_sidecar_endpoint:Uri.t ->
     ?restricted_rpcs:string ->
+    ?enable_dal:bool ->
+    ?dal_slots:int list ->
     unit ->
     t tzresult Lwt.t
 end
