@@ -59,6 +59,13 @@ Node
 
 - Removed Oxford mempool plugin. (MR :gl:`!13798`)
 
+- **Breaking change** Decommissioned deprecated
+  ``/chains/<chain_id>/checkpoint`` RPC endpoint. Use
+  ``/levels/checkpoint``, ``/levels/caboose``, ``/levels/savepoint``,
+  or ``/config/history_mode`` instead to obtain the current checkpoint
+  for this chain. (MR :gl:`!TODO`)
+
+
 Client
 ------
 
