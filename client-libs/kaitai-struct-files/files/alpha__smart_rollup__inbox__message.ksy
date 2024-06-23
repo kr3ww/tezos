@@ -603,6 +603,13 @@ enums:
     157:
       id: ticket_1
       doc: Ticket
+    158:
+      id: pack_dyn
+      doc: PACK_DYN
+    159:
+      id: unpack_dyn
+      doc: UNPACK_DYN
+    160: dyn
   alpha__smart_rollup__inbox__message_tag:
     0: internal
     1: external

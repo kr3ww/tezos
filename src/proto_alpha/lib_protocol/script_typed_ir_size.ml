@@ -94,6 +94,7 @@ let ty_traverse_f =
            +! word_size
     | Ticket_t (_cty, a) ->
         ret_succ_adding accu @@ (base_compound a +! word_size)
+    | Dyn_t -> ret_succ_adding accu base_basic
   in
   ({apply} : nodes_and_size ty_traverse)
 
@@ -314,6 +315,11 @@ let rec value_size :
     | Ticket_t (_, _) -> ret_succ_adding accu (ticket_size x)
     | Chest_key_t -> ret_succ_adding accu (chest_key_size x)
     | Chest_t -> ret_succ_adding accu (chest_size x)
+    | Dyn_t ->
+        (dyn_size [@ocaml.tailcall])
+          (ret_succ accu)
+          ~count_lambda_nodes
+          (x : dyn)
   in
   value_traverse ty x accu {apply}
 
@@ -685,12 +691,25 @@ and kinstr_size :
           (accu ++ ty_size ty ++ expr_size unparsed_ty)
           (base1 loc k +! Entrypoint.in_memory_size tag +! (word_size *? 3))
     | IHalt loc -> ret_succ_adding accu (base0 loc)
+    | IPack_dyn (loc, ty, k) ->
+        ret_succ_adding (accu ++ ty_size ty) (base1 loc k +! word_size)
+    | IUnpack_dyn (loc, ty, k) ->
+        ret_succ_adding (accu ++ ty_size ty) (base1 loc k +! word_size)
     | ILog _ ->
         (* This instruction is ignored because it is only used for testing.
            Keep this case at the end. *)
         accu
   in
   kinstr_traverse t accu {apply}
+
+and dyn_size ~count_lambda_nodes accu x =
+  let (Dyn (ty, x)) = x in
+  (* type dyn = Dyn : ('a, _) ty * 'a -> dyn
+
+     This type cannot be unboxed and has 2 arguments, thus requires as
+     [h2w] base cost.
+  *)
+  value_size ~count_lambda_nodes (ret_adding (accu ++ ty_size ty) h2w) ty x
 
 let lambda_size lam = lambda_size ~count_lambda_nodes:true zero lam
 

@@ -879,6 +879,7 @@ module Scripts = struct
           return (T_sapling_state, [unparse_memo_size ~loc memo_size], [])
       | Chest_t -> return (T_chest, [], [])
       | Chest_key_t -> return (T_chest_key, [], [])
+      | Dyn_t -> return (T_dyn, [], [])
   end
 
   module Normalize_stack = struct
@@ -903,6 +904,7 @@ module Scripts = struct
                 ~allow_operation:true
                 ~allow_contract:true
                 ~allow_ticket:true
+                ~allow_dyn:true
                 ty_node
             in
             let elab_conf = elab_conf ~legacy () in
@@ -1108,6 +1110,8 @@ module Scripts = struct
       | IJoin_tickets _ -> pp_print_string fmt "JOIN_TICKETS"
       | IOpen_chest _ -> pp_print_string fmt "OPEN_CHEST"
       | IEmit _ -> pp_print_string fmt "EMIT"
+      | IPack_dyn _ -> pp_print_string fmt "PACK_DYN"
+      | IUnpack_dyn _ -> pp_print_string fmt "UNPACK_DYN"
       | IHalt _ -> pp_print_string fmt "[halt]"
       | ILog (_, _, _, _, instr) ->
           Format.fprintf fmt "log/%a" pp_instr_name instr
@@ -1915,6 +1919,7 @@ module Scripts = struct
             ~allow_operation:true
             ~allow_contract:true
             ~allow_ticket:true
+            ~allow_dyn:true
             (Micheline.root typ)
         in
         let normalized = Unparse_types.unparse_ty ~loc:() typ in

@@ -1743,6 +1743,25 @@ module Stack_utils = struct
                  reconstruct = (fun k -> IEmit {loc; ty; unparsed_ty; tag; k});
                }
       | IEmit _, Bot_t -> .
+      | IPack_dyn (loc, ty, k), Item_t (_, s) ->
+          let s = Item_t (dyn_t, s) in
+          return
+          @@ Ex_split_kinstr
+               {
+                 cont_init_stack = s;
+                 continuation = k;
+                 reconstruct = (fun k -> IPack_dyn (loc, ty, k));
+               }
+      | IPack_dyn _, Bot_t -> .
+      | IUnpack_dyn (loc, ty, k), Item_t (_, s) ->
+          let+ oty = option_t dummy ty in
+          let s = Item_t (oty, s) in
+          Ex_split_kinstr
+            {
+              cont_init_stack = s;
+              continuation = k;
+              reconstruct = (fun k -> IUnpack_dyn (loc, ty, k));
+            }
       | IHalt loc, _s -> return @@ Ex_split_halt loc
       | ILog (loc, _stack_ty, event, logger, continuation), stack ->
           return

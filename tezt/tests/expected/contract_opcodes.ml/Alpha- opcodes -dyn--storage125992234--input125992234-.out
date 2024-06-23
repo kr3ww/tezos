@@ -1,0 +1,86 @@
+
+./octez-client --protocol ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK --mode mockup --no-base-dir-warnings run script michelson_test_scripts/opcodes/dyn_020.tz on storage Unit and input Unit --level 1 --trace-stack
+storage
+  Unit
+emitted operations
+  
+big_map diff
+  
+trace
+  - location: 7 (just consumed gas: 27.685)
+    [ (Pair Unit Unit) ]
+  - location: 7 (just consumed gas: 0.010)
+    [ 42
+      (Pair Unit Unit) ]
+  - location: 10 (just consumed gas: 0.010)
+    [ 0x002a
+      (Pair Unit Unit) ]
+  - location: 11 (just consumed gas: 0.067)
+    [ (Some 42)
+      (Pair Unit Unit) ]
+  - location: 14 (just consumed gas: 0.010)
+    [ 42
+      (Pair Unit Unit) ]
+  - location: 14 (just consumed gas: 0.025)
+    [ 42
+      (Pair Unit Unit) ]
+  - location: 20 (just consumed gas: 0.010)
+    [ 42
+      42
+      (Pair Unit Unit) ]
+  - location: 25 (just consumed gas: 0.035)
+    [ 0
+      (Pair Unit Unit) ]
+  - location: 26 (just consumed gas: 0.010)
+    [ True
+      (Pair Unit Unit) ]
+  - location: 27 (just consumed gas: 0.010)
+    [ (Pair Unit Unit) ]
+  - location: 27 (just consumed gas: 0.025)
+    [ (Pair Unit Unit) ]
+  - location: 33 (just consumed gas: 0.010)
+    [ 1337
+      (Pair Unit Unit) ]
+  - location: 36 (just consumed gas: 0.010)
+    [ 0x00b914
+      (Pair Unit Unit) ]
+  - location: 37 (just consumed gas: 0.067)
+    [ None
+      (Pair Unit Unit) ]
+  - location: 40 (just consumed gas: 0.010)
+    [ (Pair Unit Unit) ]
+  - location: 40 (just consumed gas: 0.025)
+    [ (Pair Unit Unit) ]
+  - location: 46 (just consumed gas: 0.010)
+    [ 3145
+      (Pair Unit Unit) ]
+  - location: 49 (just consumed gas: 0.010)
+    [ 0x008931
+      (Pair Unit Unit) ]
+  - location: 50 (just consumed gas: 0.067)
+    [ None
+      (Pair Unit Unit) ]
+  - location: 53 (just consumed gas: 0.010)
+    [ (Pair Unit Unit) ]
+  - location: 53 (just consumed gas: 0.025)
+    [ (Pair Unit Unit) ]
+  - location: 59 (just consumed gas: 0.010)
+    [ 42
+      (Pair Unit Unit) ]
+  - location: 62 (just consumed gas: 0.010)
+    [ 0x002a
+      (Pair Unit Unit) ]
+  - location: 63 (just consumed gas: 0.010)
+    [ 0x002a
+      0x002a
+      (Pair Unit Unit) ]
+  - location: 64 (just consumed gas: 0.035)
+    [ (Pair Unit Unit) ]
+  - location: 66 (just consumed gas: 0.010)
+    [ Unit ]
+  - location: 67 (just consumed gas: 0.010)
+    [ {}
+      Unit ]
+  - location: 69 (just consumed gas: 0.010)
+    [ (Pair {} Unit) ]
+

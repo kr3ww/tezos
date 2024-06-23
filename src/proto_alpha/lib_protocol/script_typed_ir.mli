@@ -1148,6 +1148,16 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
     }
       -> ('a, 'S, 'r, 'F) kinstr
   (*
+       Dynamic types
+       -------------
+  *)
+  | IPack_dyn :
+      Script.location * ('a, _) ty * (dyn, 'S, 'r, 'F) kinstr
+      -> ('a, 'S, 'r, 'F) kinstr
+  | IUnpack_dyn :
+      Script.location * ('a, _) ty * ('a option, 'S, 'r, 'F) kinstr
+      -> (dyn, 'S, 'r, 'F) kinstr
+  (*
 
      Internal control instructions
      =============================
@@ -1476,8 +1486,11 @@ and ('ty, 'comparable) ty =
   | Ticket_t : 'a comparable_ty * 'a ticket ty_metadata -> ('a ticket, no) ty
   | Chest_key_t : (Script_timelock.chest_key, no) ty
   | Chest_t : (Script_timelock.chest, no) ty
+  | Dyn_t : (dyn, no) ty
 
 and 'ty comparable_ty = ('ty, yes) ty
+
+and dyn = Dyn : ('a, _) ty * 'a -> dyn
 
 and ('top_ty, 'resty) stack_ty =
   | Item_t :
@@ -1829,6 +1842,8 @@ val ticket_t :
 val chest_key_t : (Script_timelock.chest_key, no) ty
 
 val chest_t : (Script_timelock.chest, no) ty
+
+val dyn_t : (dyn, no) ty
 
 (**
 

@@ -29,6 +29,7 @@ open Alpha_context
 type error +=
   | (* Permanent *) Unsupported_non_empty_overlay
   | (* Permanent *) Unsupported_type_operation
+  | (* Permanent *) Unsupported_type_dyn
 
 let () =
   register_error_kind
@@ -50,7 +51,17 @@ let () =
       Format.fprintf ppf "Types embedding operations are not supported")
     Data_encoding.empty
     (function Unsupported_type_operation -> Some () | _ -> None)
-    (fun () -> Unsupported_type_operation)
+    (fun () -> Unsupported_type_operation) ;
+  register_error_kind
+    `Branch
+    ~id:"Unsupported_type_dyn"
+    ~title:"Unsupported type dyn"
+    ~description:"Types embedding dyn are not supported"
+    ~pp:(fun ppf () ->
+      Format.fprintf ppf "Types embedding dyn are not supported")
+    Data_encoding.empty
+    (function Unsupported_type_dyn -> Some () | _ -> None)
+    (fun () -> Unsupported_type_dyn)
 
 type ex_ticket =
   | Ex_ticket :
@@ -218,6 +229,10 @@ module Ticket_inspection = struct
     | Bls12_381_fr_t -> (k [@ocaml.tailcall]) False_ht
     | Chest_t -> (k [@ocaml.tailcall]) False_ht
     | Chest_key_t -> (k [@ocaml.tailcall]) False_ht
+    | Dyn_t ->
+        (* Dyn values may contain tickets (or operations) but they should
+           never be passed which is why we fail in this case. *)
+        Result_syntax.tzfail Unsupported_type_operation
 
   and has_tickets_of_pair :
       type a ac b bc c ret.

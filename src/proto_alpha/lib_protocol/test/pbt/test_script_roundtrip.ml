@@ -89,6 +89,7 @@ let ex_data_sampler : ex_data Tezos_benchmark.Base_samplers.sampler =
         false
     | `TOperation (* Forbidden in storage *)
     | `TContract (* Forbidden in storage *)
+    | `TDyn (* Forbidden in storage *)
     | `TSapling_transaction (* Not yet supported *)
     | `TSapling_transaction_deprecated (* Not yet supported *)
     | `TSapling_state (* Not yet supported *) | `TLambda (* Not yet supported *)

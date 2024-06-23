@@ -292,6 +292,17 @@ let () =
     (obj1 (req "loc" location_encoding))
     (function Unexpected_contract loc -> Some loc | _ -> None)
     (fun loc -> Unexpected_contract loc) ;
+  (* Unexpected dyn *)
+  register_error_kind
+    `Permanent
+    ~id:"michelson_v1.unexpected_dyn"
+    ~title:"Dyn in unauthorized position (type error)"
+    ~description:
+      "When parsing script, a dynamic type was found in the storage or \
+       parameter field."
+    (obj1 (req "loc" location_encoding))
+    (function Unexpected_dyn loc -> Some loc | _ -> None)
+    (fun loc -> Unexpected_dyn loc) ;
   (* -- Value typing errors ---------------------- *)
   (* Unordered map keys *)
   register_error_kind

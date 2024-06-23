@@ -1893,6 +1893,13 @@ enums:
     157:
       id: ticket_1
       doc: Ticket
+    158:
+      id: pack_dyn
+      doc: PACK_DYN
+    159:
+      id: unpack_dyn
+      doc: UNPACK_DYN
+    160: dyn
   alpha__operation__alpha__contents_tag:
     1: seed_nonce_revelation
     2: double_attestation_evidence

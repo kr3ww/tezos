@@ -41,6 +41,7 @@ let michelson_type_to_ex_ty (typ : Alpha_context.Script.expr)
     ~allow_operation:false
     ~allow_contract:false
     ~allow_ticket:false
+    ~allow_dyn:false
     (Micheline.root typ)
   |> Environment.wrap_tzresult
   |> function

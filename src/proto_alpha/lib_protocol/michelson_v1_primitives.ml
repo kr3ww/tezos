@@ -160,6 +160,8 @@ type prim =
   | I_EMIT
   | I_BYTES
   | I_NAT
+  | I_PACK_DYN
+  | I_UNPACK_DYN
   | T_bool
   | T_contract
   | T_int
@@ -194,6 +196,7 @@ type prim =
   | T_ticket
   | T_chest_key
   | T_chest
+  | T_dyn
   | H_constant
 
 (* Auxiliary types for error documentation.
@@ -227,14 +230,15 @@ let namespace = function
   | I_SOURCE | I_SPLIT_TICKET | I_STEPS_TO_QUOTA | I_SUB | I_SUB_MUTEZ | I_SWAP
   | I_TICKET | I_TICKET_DEPRECATED | I_TOTAL_VOTING_POWER | I_TRANSFER_TOKENS
   | I_UNIT | I_UNPACK | I_UNPAIR | I_UPDATE | I_VOTING_POWER | I_XOR
-  | I_OPEN_CHEST | I_EMIT | I_BYTES | I_NAT ->
+  | I_OPEN_CHEST | I_EMIT | I_BYTES | I_NAT | I_PACK_DYN | I_UNPACK_DYN ->
       Instr_namespace
   | T_address | T_tx_rollup_l2_address | T_big_map | T_bool | T_bytes
   | T_chain_id | T_contract | T_int | T_key | T_key_hash | T_lambda | T_list
   | T_map | T_mutez | T_nat | T_never | T_operation | T_option | T_or | T_pair
   | T_sapling_state | T_sapling_transaction | T_sapling_transaction_deprecated
   | T_set | T_signature | T_string | T_timestamp | T_unit | T_bls12_381_fr
-  | T_bls12_381_g1 | T_bls12_381_g2 | T_ticket | T_chest_key | T_chest ->
+  | T_bls12_381_g1 | T_bls12_381_g2 | T_ticket | T_chest_key | T_chest | T_dyn
+    ->
       Type_namespace
   | H_constant -> Constant_hash_namespace
 
@@ -374,6 +378,8 @@ let string_of_prim = function
   | I_VIEW -> "VIEW"
   | I_BYTES -> "BYTES"
   | I_NAT -> "NAT"
+  | I_PACK_DYN -> "PACK_DYN"
+  | I_UNPACK_DYN -> "UNPACK_DYN"
   | T_bool -> "bool"
   | T_contract -> "contract"
   | T_int -> "int"
@@ -408,6 +414,7 @@ let string_of_prim = function
   | T_ticket -> "ticket"
   | T_chest_key -> "chest_key"
   | T_chest -> "chest"
+  | T_dyn -> "dyn"
   | H_constant -> "constant"
 
 let prim_of_string =
@@ -536,6 +543,8 @@ let prim_of_string =
   | "EMIT" -> return I_EMIT
   | "BYTES" -> return I_BYTES
   | "NAT" -> return I_NAT
+  | "PACK_DYN" -> return I_PACK_DYN
+  | "UNPACK_DYN" -> return I_UNPACK_DYN
   | "bool" -> return T_bool
   | "contract" -> return T_contract
   | "int" -> return T_int
@@ -570,6 +579,7 @@ let prim_of_string =
   | "ticket" -> return T_ticket
   | "chest_key" -> return T_chest_key
   | "chest" -> return T_chest
+  | "dyn" -> return T_dyn
   | "constant" -> return H_constant
   | n ->
       if valid_case n then tzfail (Unknown_primitive_name n)
@@ -799,6 +809,10 @@ let prim_encoding =
          ("NAT", I_NAT);
          (* Alpha_019 addition *)
          ("Ticket", D_Ticket);
+         (* Alpha_020 addition *)
+         ("PACK_DYN", I_PACK_DYN);
+         ("UNPACK_DYN", I_UNPACK_DYN);
+         ("dyn", T_dyn);
          (* New instructions must be added here, for backward compatibility of the encoding. *)
          (* Keep the comment above at the end of the list *)
        ]

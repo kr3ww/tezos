@@ -472,6 +472,10 @@ module Cost_of = struct
       let log_time = Z.log2 Z.(add one time) in
       atomic_step_cost (cost_N_IOpen_chest log_time plaintext)
 
+    let pack_dyn = atomic_step_cost cost_N_IPack_dyn
+
+    let unpack_dyn = atomic_step_cost cost_N_IUnpack_dyn
+
     (* --------------------------------------------------------------------- *)
     (* Semi-hand-crafted models *)
 
