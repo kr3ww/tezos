@@ -205,24 +205,17 @@ pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
 
     // We always start by doing the migration if needed.
     match stage_zero(host) {
-        Ok(MigrationStatus::None) => {
-            // No migration in progress. However as we want to have the kernel
-            // version written in the storage, we check for its existence
-            // at every kernel run.
-            // The alternative is to enforce every new kernels use the
-            // installer configuration to initialize this value.
-            set_kernel_version(host)?;
-        }
+        // No migration to run, we can safely move forward and execute the stage 1.
+        Ok(MigrationStatus::None) => {}
         // If the migration is still in progress or was finished, we abort the
         // current kernel run.
         Ok(MigrationStatus::InProgress) => {
             host.mark_for_reboot()?;
             return Ok(());
         }
+        // If at least one migration was applied, we request a reboot, in order
+        // to ensure the stage 1 is executed with as much tick as possible.
         Ok(MigrationStatus::Done) => {
-            // If a migrtion was finished, we update the kernel version
-            // in the storage.
-            set_kernel_version(host)?;
             host.mark_for_reboot()?;
             let configuration = fetch_configuration(host);
             log!(
