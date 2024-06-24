@@ -13,7 +13,7 @@ module.exports = {
   },
 };
 
-task("call-deployer", "Calls the deployer precompiled contract")
+task("deploy-michelson", "Calls the deployer precompiled contract")
   .addParam("file", "The path to the file containing the contract to be deployed source code")
   .addParam("storage", "The initial storage of the deployed contract")
   .setAction(async (taskArgs, hre) => {
@@ -79,7 +79,7 @@ task("get-michelson-storage", "Gets the storage of a michelson contract")
     }
 });
 
-task("call-michelson-contract", "Calls a michelson contract")
+task("call-michelson", "Calls a michelson contract")
   .addParam("address", "The contract address")
   .addParam("parameter", "The parameters to pass to the entrypoint")
   .setAction(async (taskArgs, hre) => {
@@ -104,21 +104,52 @@ task("call-michelson-contract", "Calls a michelson contract")
     }
 });
 
-task("public-vars", "Prints the names of public variables in the contract ABI")
-  .addParam("contract", "The name of the contract")
+task("deploy-solidity", "Deploys a smart contract")
+  .addParam("source", "The name of the file inside the contracts directory containing the contract")
+  .addParam("name", "The name of the contract")
+  .addOptionalParam("args", "The arguments to pass to the contract constructor", "[]", types.json)
   .setAction(async (taskArgs, hre) => {
-    // Compile the contracts
-    await hre.run('compile');
+    const { source, name, args } = taskArgs;
 
-    const contractName = taskArgs.contract;
-    const contractArtifacts = await hre.artifacts.readArtifact(contractName);
+    await hre.run("compile");
 
-    // Get the ABI
-    const abi = contractArtifacts.abi;
+    const artifacts = await hre.artifacts.readArtifact("contracts/" + source + ":" + name);
+    const signers = await hre.ethers.getSigners();
+    const signer = signers[0];
 
-    // Filter for public variable getters
-    const publicVariables = abi.filter(item => item.type === 'function' && item.stateMutability === 'view' && item.inputs.length === 0)
-                               .map(item => item.name);
+    const factory = await hre.ethers.getContractFactory(artifacts.abi, artifacts.bytecode, signer);
 
-    console.log('Public Variables:', publicVariables);
-});
+    // Parse args to ensure it's an array
+    const constructorArgs = JSON.parse(args);
+
+    const contract = await factory.deploy(...constructorArgs);
+
+    let receipt = await contract.deployTransaction.wait();
+
+    console.log(`Contract deployed to: ${contract.address}`);
+    console.log("Transaction receipt:", receipt);
+  });
+  
+task("call-solidity", "Gets the values of a solidity contract")
+  .addParam("address", "The contract address")
+  .addParam("source", "The name of the file inside the contracts directory containing the contract")
+  .addParam("name", "The name of the contract")
+  .addParam("method", "The name of the function to call")
+  .addOptionalParam("args", "The arguments to pass to the function")
+  .setAction(async (taskArgs, hre) => {
+    const { address, source, name, method, args } = taskArgs;
+
+    const artifacts = await hre.artifacts.readArtifact("contracts/" + source + ":" + name);
+    const signers = await hre.ethers.getSigners();
+    const signer = signers[0];
+
+    const contract = new hre.ethers.Contract(address, artifacts.abi, signer);
+
+    console.log("contract:", contract);
+
+    const functionArgs = args ? JSON.parse(args) : [];
+
+    const result = await contract[method](...functionArgs);
+
+    console.log("Result:", result);
+  });
