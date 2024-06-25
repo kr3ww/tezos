@@ -245,3 +245,10 @@ let coinbase =
     abi = kernel_inputs_path ^ "/coinbase.abi";
     bin = kernel_inputs_path ^ "/coinbase.bin";
   }
+
+let batcher =
+  {
+    label = "batcher";
+    abi = kernel_inputs_path ^ "/batcher.abi";
+    bin = kernel_inputs_path ^ "/batcher.bin";
+  }

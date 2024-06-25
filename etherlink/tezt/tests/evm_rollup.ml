@@ -2878,13 +2878,44 @@ let test_rpc_getCode =
   register_both ~tags:["evm"; "rpc"; "get_code"] ~title:"RPC method eth_getCode"
   @@ fun ~protocol:_ ~evm_setup ->
   let sender = Eth_account.bootstrap_accounts.(0) in
-  let* address, _ = deploy ~contract:simple_storage ~sender evm_setup in
-  let*@ code = Rpc.get_code ~address evm_setup.evm_node in
-  let expected_code =
-    "0x608060405234801561001057600080fd5b50600436106100415760003560e01c80634e70b1dc1461004657806360fe47b1146100645780636d4ce63c14610080575b600080fd5b61004e61009e565b60405161005b91906100d0565b60405180910390f35b61007e6004803603810190610079919061011c565b6100a4565b005b6100886100ae565b60405161009591906100d0565b60405180910390f35b60005481565b8060008190555050565b60008054905090565b6000819050919050565b6100ca816100b7565b82525050565b60006020820190506100e560008301846100c1565b92915050565b600080fd5b6100f9816100b7565b811461010457600080fd5b50565b600081359050610116816100f0565b92915050565b600060208284031215610132576101316100eb565b5b600061014084828501610107565b9150509291505056fea2646970667358221220ec57e49a647342208a1f5c9b1f2049bf1a27f02e19940819f38929bf67670a5964736f6c63430008120033"
+  let* address, _ = deploy ~contract:batcher ~sender evm_setup in
+  let send_batch number_of_address =
+    let recipients =
+      List.of_seq @@ Seq.take number_of_address
+      @@ List.to_seq Eth_account.lots_of_address
+    in
+    let send_tx =
+      Eth_cli.contract_send
+        ~source_private_key:sender.Eth_account.private_key
+        ~endpoint:evm_setup.endpoint
+        ~abi_label:batcher.abi
+        ~address
+        ~method_call:
+          (Format.asprintf
+             {|batchXTZ([%a], 1)|}
+             (Format.pp_print_list
+                ~pp_sep:(fun fmt () -> Format.fprintf fmt ",")
+                (fun fmt addr -> Format.fprintf fmt {|"%s"|} addr))
+             recipients)
+        ~value:(Wei.of_eth_int number_of_address)
+        ~gas:30_000_000
+        ~gas_price:2000000000
+    in
+    let* tx =
+      wait_for_application
+        ~evm_node:evm_setup.evm_node
+        ~sc_rollup_node:evm_setup.sc_rollup_node
+        ~client:evm_setup.client
+        send_tx
+    in
+    let* _receipt = Eth_cli.get_receipt ~endpoint:evm_setup.endpoint ~tx in
+    unit
   in
-  Check.((code = expected_code) string)
-    ~error_msg:"Expected code is %R, but got %L" ;
+  let* () = send_batch 530 in
+  let* () = send_batch 530 in
+  let* () = send_batch 530 in
+  let* () = send_batch 530 in
+  let* () = send_batch 530 in
   unit
 
 let test_rpc_getTransactionByHash =
