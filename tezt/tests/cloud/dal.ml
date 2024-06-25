@@ -234,6 +234,7 @@ type baker = {
   baker : Baker.t;
   account : Account.key;
   stake : int;
+  client : Client.t;
 }
 
 type producer = {
@@ -761,7 +762,10 @@ let init_bootstrap cloud (configuration : configuration) agent =
       ~bootstrap_accounts
       ~additional_bootstrap_accounts
       ~base
-      []
+      [
+        (* Force activation of adaptive issuance *)
+        (["adaptive_issuance_force_activation"], `Bool true);
+      ]
   in
   let* () =
     Client.activate_protocol_and_wait
@@ -821,7 +825,7 @@ let init_baker cloud (configuration : configuration) ~bootstrap_node
     let* () = Dal_node.run ~event_level:`Notice dal_node in
     Lwt.return dal_node
   in
-  let* client = Client.Agent.create agent in
+  let* client = Client.Agent.create ~node agent in
   let* () =
     Client.import_secret_key
       client
@@ -846,7 +850,7 @@ let init_baker cloud (configuration : configuration) ~bootstrap_node
       node
       dal_node
   in
-  Lwt.return {node; dal_node; baker; account; stake}
+  Lwt.return {node; dal_node; baker; account; stake; client}
 
 let init_producer cloud ~bootstrap_node ~dal_bootstrap_node ~number_of_slots
     account i agent =
@@ -1133,6 +1137,46 @@ let init ~(configuration : configuration) cloud next_agent =
     }
 
 let on_new_level t level =
+  let* () =
+    if level = 6 then (
+      let ({account; client; _} : baker) = List.hd t.bakers in
+      let* deposit =
+        Client.RPC.call client
+        @@ RPC.get_chain_block_context_delegate_frozen_deposits
+             account.public_key_hash
+      in
+      Log.info "%s ꜩ staked for first baker." (Tez.to_string deposit) ;
+      let* () =
+        Client.unstake
+          (Tez.of_int 100000)
+          ~staker:account.public_key_hash
+          client
+      in
+      let* deposit =
+        Client.RPC.call client
+        @@ RPC.get_chain_block_context_delegate_frozen_deposits
+             account.public_key_hash
+      in
+      Log.info
+        "%s ꜩ staked for first baker after unstake."
+        (Tez.to_string deposit) ;
+      Lwt.return_unit)
+    else Lwt.return_unit
+  in
+  let* () =
+    if level = 100 then (
+      let ({account; client; _} : baker) = List.hd t.bakers in
+      let* deposit =
+        Client.RPC.call client
+        @@ RPC.get_chain_block_context_delegate_frozen_deposits
+             account.public_key_hash
+      in
+      Log.info
+        "%s ꜩ staked for first baker after unstake."
+        (Tez.to_string deposit) ;
+      Lwt.return_unit)
+    else Lwt.return_unit
+  in
   let node = t.bootstrap.node in
   let client = t.bootstrap.client in
   let* () =
@@ -1260,6 +1304,42 @@ let configuration =
     disconnect;
   }
 
+let bake_cycles_for_ai protocol ?(keys=[]) node client =
+  let* current_level =
+    Client.RPC.call client @@ RPC.get_chain_block_helper_current_level ()
+  in
+  let current_level = current_level.level in
+  let* blocks_per_cycle =
+    (* Calculate how many cycles to wait for my_baker to be a baker *)
+    let* proto_params =
+      Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+    in
+    Lwt.return JSON.(proto_params |-> "blocks_per_cycle" |> as_int)
+  in
+  (* clean it *)
+  let* delegate_parameters_activation_delay =
+    (* Calculate how many cycles to wait for my_baker to be a baker *)
+    let* proto_params =
+      Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+    in
+    Lwt.return
+      JSON.(proto_params |-> "delegate_parameters_activation_delay" |> as_int)
+  in
+  let nb_baked_blocks_in_cycle = current_level mod blocks_per_cycle in
+  let nb_blocks_to_bake =
+    (delegate_parameters_activation_delay * blocks_per_cycle)
+    - nb_baked_blocks_in_cycle
+  in
+  Log.info
+    "Bake %d cycle(s) (from level %d to %d)"
+    delegate_parameters_activation_delay
+    current_level
+    (current_level + nb_blocks_to_bake) ;
+  let bake ?keys client =
+    Client.bake_for_and_wait ~endpoint:(Client.Node node) ~protocol ?keys client
+  in
+  repeat nb_blocks_to_bake (fun () -> bake ~keys client)
+
 let benchmark () =
   let vms =
     [
@@ -1289,6 +1369,7 @@ let benchmark () =
   in
   Cloud.register
   (* docker images are pushed before executing the test in case binaries are modified locally. This way we always use the latest ones. *)
+  ~docker_push:false
     ~vms
     ~__FILE__
     ~title:"DAL node benchmark"
@@ -1316,6 +1397,41 @@ let benchmark () =
           in
           let* t = init ~configuration cloud next_agent in
           let first_protocol_level = 2 in
+
+          (* Adaptive insuance initialisation for stake & unstake *)
+          let* () =
+            let first_baker = List.hd t.bakers in
+            (* activate for baker with client unstake *)
+            let set_delegate_parameters =
+              Client.spawn_set_delegate_parameters
+                ~delegate:first_baker.account.alias
+                  (* maximal amount for external stake *)
+                ~limit:
+                  "5" (* edge = fees taken from rewards that go to stakers *)
+                ~edge:"0.5"
+                first_baker.client
+            in
+            let* () = set_delegate_parameters |> Process.check in
+            
+            let* () =
+              bake_cycles_for_ai
+                configuration.protocol
+                first_baker.node
+                first_baker.client
+            in
+            Log.info "Bakeed" ;
+            let*! () =
+              Client.set_delegate
+                ~src:first_baker.account.alias
+                ~delegate:first_baker.account.alias
+                first_baker.client
+            in
+            Client.stake
+              (Tez.of_int 1000)
+              ~staker:first_baker.account.alias
+              first_baker.client
+          in
+
           let main_loop = loop t first_protocol_level in
           let etherlink_loop = etherlink_loop t.etherlink in
           Lwt.join [main_loop; etherlink_loop])
