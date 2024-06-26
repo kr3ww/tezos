@@ -100,7 +100,30 @@ module Events = struct
       ~pp2:Worker_types.pp_status
 end
 
-type state = {node_ctxt : Node_context.ro}
+module Injected_slot = struct
+  type t = {
+    slot_content : string;
+    slot_index : int;
+    l1_id : Injector.Inj_operation.id;
+  }
+end
+
+module Known_slots =
+  Hash_queue.Make
+    (struct
+      include Tezos_crypto_dal.Cryptobox.Commitment
+
+      let hash v = to_b58check v |> Hashtbl.hash
+    end)
+    (Injected_slot)
+
+type state = {
+  node_ctxt : Node_context.ro;
+  known_slots : Known_slots.t;
+      (** This bounded Hash_queue contains the last DAL slots injected via
+          "local / dal / injection" RPC. They might be injected to the the L1
+          injector but not to L1 mempool yet.  *)
+}
 
 let inject_slot state ~slot_content ~slot_index =
   let open Lwt_result_syntax in
@@ -147,7 +170,17 @@ let on_register state ~slot_content ~slot_index : unit tzresult Lwt.t =
   in
   inject_slot state ~slot_content ~slot_index
 
-let init_dal_worker_state node_ctxt = {node_ctxt}
+let init_dal_worker_state node_ctxt =
+  let dal_constants =
+    let open Node_context in
+    (Reference.get node_ctxt.current_protocol).constants.dal
+  in
+  (* We initialize a bounded cache for [known_slots] large enough to contain
+     [number_of_slots] entries during [attestation_lag] * 4 (sliding) levels. *)
+  let max_retained_slots_info =
+    dal_constants.number_of_slots * dal_constants.attestation_lag * 4
+  in
+  {node_ctxt; known_slots = Known_slots.create max_retained_slots_info}
 
 module Types = struct
   type nonrec state = state
