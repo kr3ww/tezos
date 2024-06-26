@@ -143,19 +143,19 @@ let inject_slot state ~slot_content ~slot_index =
            at startup before launching the worker. *)
         assert false
   in
-  let* l1_hash =
+  let* l1_id =
     Injector.check_and_add_pending_operation
       state.node_ctxt.config.mode
       operation
   in
-  let* l1_hash =
-    match l1_hash with
-    | Some l1_hash -> return l1_hash
+  let* l1_id =
+    match l1_id with
+    | Some l1_id -> return l1_id
     | None ->
         let op = Injector.Inj_operation.make operation in
         return op.id
   in
-  let*! () = Events.(emit injected) (commitment, slot_index, l1_hash) in
+  let*! () = Events.(emit injected) (commitment, slot_index, l1_id) in
   return_unit
 
 let on_register state ~slot_content ~slot_index : unit tzresult Lwt.t =
