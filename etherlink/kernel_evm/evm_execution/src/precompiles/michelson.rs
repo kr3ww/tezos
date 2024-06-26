@@ -40,6 +40,8 @@ pub fn deployer_precompile<Host: Runtime>(
     })?;
 
     let mut deployed_account = handler.get_or_create_account(deployed_address)?;
+    // let mut caller_account = handler.get_or_create_account(context.caller)?;
+    // caller_account.increment_nonce(handler.borrow_host())?;
 
     let code = std::str::from_utf8(&serial_code)
         .map_err(|e| EthereumError::WrappedError(e.to_string().into()))?;

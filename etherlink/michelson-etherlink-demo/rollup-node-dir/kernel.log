@@ -1,1008 +1,557 @@
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
+[Info] Storing block 0 at 2024-06-26T05:27:04Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 1 at 2024-06-26T05:27:10Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 0
-[Debug] Storing chunk 0 of sequencer blueprint number 1
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 0, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:21:43Z }
-[Debug] Queue length 0.
-[Info] Storing block 0 at 2024-06-13T14:21:43Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 1, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xd49a2878ed58a4b0c494e5102a10aac8e181673858c173c5753edf89d6736815, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:21:49Z }
-[Debug] Queue length 0.
-[Info] Storing block 1 at 2024-06-13T14:21:49Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 2 at 2024-06-26T05:27:15Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 3 at 2024-06-26T05:27:20Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 2
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 2, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x3e73fed58039c61ca0fed29611357d8bf9e9f57b9501f71867849602597fd1b7, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:21:54Z }
-[Debug] Queue length 0.
-[Info] Storing block 2 at 2024-06-13T14:21:54Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 2 at 2024-06-26T05:27:15Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 3 at 2024-06-26T05:27:20Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 2
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 2, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x3e73fed58039c61ca0fed29611357d8bf9e9f57b9501f71867849602597fd1b7, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:21:54Z }
-[Debug] Queue length 0.
-[Info] Storing block 2 at 2024-06-13T14:21:54Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 4 at 2024-06-26T05:27:23Z containing 1 transaction(s) for 2395823 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 2
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 2, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x3e73fed58039c61ca0fed29611357d8bf9e9f57b9501f71867849602597fd1b7, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:21:54Z }
-[Debug] Queue length 0.
-[Info] Storing block 2 at 2024-06-13T14:21:54Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 5 at 2024-06-26T05:27:28Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 6 at 2024-06-26T05:27:33Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 7 at 2024-06-26T05:27:38Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 8 at 2024-06-26T05:27:39Z containing 1 transaction(s) for 785624 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 3
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 3, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xd34c28a93c48de0c9b64b40c1681a813c187ab1d913a329e7744d3f034b03ee7, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:21:59Z }
-[Debug] Queue length 0.
-[Info] Storing block 3 at 2024-06-13T14:21:59Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 9 at 2024-06-26T05:27:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 3
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 3, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xd34c28a93c48de0c9b64b40c1681a813c187ab1d913a329e7744d3f034b03ee7, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:21:59Z }
-[Debug] Queue length 0.
-[Info] Storing block 3 at 2024-06-13T14:21:59Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 2
-[Debug] Storing chunk 0 of sequencer blueprint number 4
-[Debug] Storing chunk 0 of sequencer blueprint number 5
-[Debug] Storing chunk 0 of sequencer blueprint number 6
-[Debug] Storing chunk 0 of sequencer blueprint number 7
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 4, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x2fe9882c155d77addde670a0ec080679f3d0fc0b491521434eb334be6bb5e289, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:04Z }
-[Debug] Queue length 0.
-[Info] Storing block 4 at 2024-06-13T14:22:04Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 5, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x7827f7fb6144e1158c810ccd209f903848902e11780b787735d7879312735611, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:09Z }
-[Debug] Queue length 0.
-[Info] Storing block 5 at 2024-06-13T14:22:09Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 6, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xd9949d6d4259b3d05721f5d4773563d0ef37791a54997ebf3ccb5f8d6b431cc1, estimated_ticks_in_run: 300000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:14Z }
-[Debug] Queue length 0.
-[Info] Storing block 6 at 2024-06-13T14:22:14Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 7, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x918774b47f103a98c671d74e372c7eb963dca48e91e070ddc9a58ee95253fefd, estimated_ticks_in_run: 450000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:19Z }
-[Debug] Queue length 0.
-[Info] Storing block 7 at 2024-06-13T14:22:19Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 10 at 2024-06-26T05:27:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 3
-[Debug] Storing chunk 0 of sequencer blueprint number 8
-[Debug] Storing chunk 0 of sequencer blueprint number 9
-[Debug] Storing chunk 0 of sequencer blueprint number 10
-[Debug] Storing chunk 0 of sequencer blueprint number 11
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 8, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xd6293af7894b0b4233bbae6f223f5f210e623ac3be13433d1d560ffbc220b8e0, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:24Z }
-[Debug] Queue length 0.
-[Info] Storing block 8 at 2024-06-13T14:22:24Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 9, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x3226311936e456e98b2552136cb5d9d5cc1310c81b1aec13477608b37774f67c, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:29Z }
-[Debug] Queue length 0.
-[Info] Storing block 9 at 2024-06-13T14:22:29Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 10, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x07487b5f46f7d52e9d7edc266cf32807bd1de66c9ed21f31fad3d90d3832e925, estimated_ticks_in_run: 300000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:34Z }
-[Debug] Queue length 0.
-[Info] Storing block 10 at 2024-06-13T14:22:34Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 11, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xfa659e43ae9419d35932b4dcd20d20ad35b4680b4f520c04a2dbf0f25a10d66b, estimated_ticks_in_run: 450000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:39Z }
-[Debug] Queue length 0.
-[Info] Storing block 11 at 2024-06-13T14:22:39Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 11 at 2024-06-26T05:27:54Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 12 at 2024-06-26T05:27:59Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 3
-[Debug] Storing chunk 0 of sequencer blueprint number 8
-[Debug] Storing chunk 0 of sequencer blueprint number 9
-[Debug] Storing chunk 0 of sequencer blueprint number 10
-[Debug] Storing chunk 0 of sequencer blueprint number 11
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 8, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xd6293af7894b0b4233bbae6f223f5f210e623ac3be13433d1d560ffbc220b8e0, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:24Z }
-[Debug] Queue length 0.
-[Info] Storing block 8 at 2024-06-13T14:22:24Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 9, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x3226311936e456e98b2552136cb5d9d5cc1310c81b1aec13477608b37774f67c, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:29Z }
-[Debug] Queue length 0.
-[Info] Storing block 9 at 2024-06-13T14:22:29Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 10, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x07487b5f46f7d52e9d7edc266cf32807bd1de66c9ed21f31fad3d90d3832e925, estimated_ticks_in_run: 300000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:34Z }
-[Debug] Queue length 0.
-[Info] Storing block 10 at 2024-06-13T14:22:34Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 11, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xfa659e43ae9419d35932b4dcd20d20ad35b4680b4f520c04a2dbf0f25a10d66b, estimated_ticks_in_run: 450000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:39Z }
-[Debug] Queue length 0.
-[Info] Storing block 11 at 2024-06-13T14:22:39Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 12
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 12, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x07b2be20d7091c2feef2294d9b39aaa5b077254dc035a6754c21446da78f0e88, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:44Z }
-[Debug] Queue length 0.
-[Info] Storing block 12 at 2024-06-13T14:22:44Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 13 at 2024-06-26T05:28:04Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 14 at 2024-06-26T05:28:09Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 12
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 12, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x07b2be20d7091c2feef2294d9b39aaa5b077254dc035a6754c21446da78f0e88, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:44Z }
-[Debug] Queue length 0.
-[Info] Storing block 12 at 2024-06-13T14:22:44Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 10
-[Debug] Storing chunk 0 of sequencer blueprint number 11
-[Debug] Storing chunk 0 of sequencer blueprint number 8
-[Debug] Storing chunk 0 of sequencer blueprint number 9
-[Debug] Storing chunk 0 of sequencer blueprint number 3
-[Debug] Storing chunk 0 of sequencer blueprint number 13
-[Debug] Storing chunk 0 of sequencer blueprint number 14
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 13, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xb6dcd4f1542fd90eb007cb698dd5dd4ed8b70c9950b88b605a50592786eaf591, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:49Z }
-[Debug] Queue length 0.
-[Info] Storing block 13 at 2024-06-13T14:22:49Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 14, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x1b67b89796ef3188e44a3a2f306651f4709a755e1a529d208c97df7eb1676fcf, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:54Z }
-[Debug] Queue length 0.
-[Info] Storing block 14 at 2024-06-13T14:22:54Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 15 at 2024-06-26T05:28:14Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 12
-[Debug] Storing chunk 0 of sequencer blueprint number 15
-[Debug] Storing chunk 0 of sequencer blueprint number 16
-[Debug] Storing chunk 0 of sequencer blueprint number 17
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 15, tx_queue: [Transaction { tx_hash: [52, 95, 14, 60, 156, 128, 191, 4, 148, 164, 239, 141, 186, 233, 105, 146, 78, 147, 12, 243, 94, 125, 56, 65, 156, 115, 115, 106, 161, 220, 185, 157], content: Ethereum(EthereumTransactionCommon { type_: Legacy, chain_id: Some(1337), nonce: 0, max_priority_fee_per_gas: 1000000000, max_fee_per_gas: 1000000000, gas_limit: 1000000, to: Some(0xff00000000000000000000000000000000000002), value: 0, data: [0, 0, 0, 81, 112, 97, 114, 97, 109, 101, 116, 101, 114, 32, 105, 110, 116, 59, 10, 115, 116, 111, 114, 97, 103, 101, 32, 110, 97, 116, 59, 10, 99, 111, 100, 101, 32, 123, 10, 9, 85, 78, 80, 65, 73, 82, 59, 10, 9, 65, 66, 83, 59, 10, 9, 65, 68, 68, 59, 10, 9, 78, 73, 76, 32, 111, 112, 101, 114, 97, 116, 105, 111, 110, 32, 59, 10, 9, 80, 65, 73, 82, 10, 125, 10, 0, 0, 0, 1, 51], access_list: [], signature: Some(TxSignature { v: 2709, r: 0x84fe85fb7dd0bc5a831d97987d5017a41bb54f9a0e93aedbc793a0a74065b404, s: 0x3e6806876a3052b41c0c5d9e7fc4e7e9d5cec8e65ad2975399ce66db2dd69e5c }) }) }], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x51d69a85eb99d7f58558f779749e6374fd331c52211324d8cd72c070faed6e60, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:22:57Z }
-[Debug] Queue length 1.
-[Debug] Going to run an Ethereum transaction
-  - from address: 0xd071…59a8
-  - to address: Some(0xff00000000000000000000000000000000000002)
-[Debug] 0xd0710b63c3dd1cd3b87bc2b78605d3378b0659a8 pays 40000000000000 for transaction
-[Debug] Begin initial transaction
-[Debug] Executing contract call on contract 0xff00…0002 at depth: 0
-[Debug] Executing a transfer from 0xd071…59a8 to 0xff00…0002 of 0
-[Debug] Michelson storage value: [0, 3]
-[Info] New Michelson contract deployed in address 0xebd2be8ff88eae55401a8ab2467b587f1b011962
-[Debug] The initial transaction ended with success: Returned
-[Debug] Committing initial transaction
-[Debug] 0xd0710b63c3dd1cd3b87bc2b78605d3378b0659a8 refunded 17632000000000 for transaction
-[Debug] Transaction executed, outcome: ExecutionOutcome { gas_used: 22368, is_success: true, reason: Exit(Succeed(Returned)), new_address: None, logs: [Log { address: 0xff00000000000000000000000000000000000002, topics: [0xa7f7e6db58371f7b5bed8335c9d1a0041f22c2620a63d83fd14d5a65eb7735fb], data: [235, 210, 190, 143, 248, 142, 174, 85, 64, 26, 138, 178, 70, 123, 88, 127, 27, 1, 25, 98] }], result: Some([235, 210, 190, 143, 248, 142, 174, 85, 64, 26, 138, 178, 70, 123, 88, 127, 27, 1, 25, 98]), withdrawals: [], estimated_ticks_used: 0 }
-[Debug] Applying FeeUpdates { overall_gas_price: 1000000000, overall_gas_used: 982368, burn_amount: 22368000000000, charge_user_amount: 960000000000000, compensate_sequencer_amount: 960000000000000 } for 0xd071…59a8
-[Info] Storing block 15 at 2024-06-13T14:22:57Z containing 1 transaction(s) for 982368 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 16, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xbbcb4dd6c9cf24a0c9d4d10016588a6f81efc6ecefd6a1c81914e4df0d4be68f, estimated_ticks_in_run: 179055632, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:02Z }
-[Debug] Queue length 0.
-[Info] Storing block 16 at 2024-06-13T14:23:02Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 17, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xa27fdc02b05198519c5c11754a1dd532072c95e7837c78ade686db0f9db34fac, estimated_ticks_in_run: 329055632, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:07Z }
-[Debug] Queue length 0.
-[Info] Storing block 17 at 2024-06-13T14:23:07Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 16 at 2024-06-26T05:28:19Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 17 at 2024-06-26T05:28:24Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 18
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 18, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xe533d1e4302f05bbefa6194474f972fe5459b0a9335268ce8cf55c15c82a19ca, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:12Z }
-[Debug] Queue length 0.
-[Info] Storing block 18 at 2024-06-13T14:23:12Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 18 at 2024-06-26T05:28:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 19
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 19, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x34ab8a62dc8d165d51d48650af4ed668dad1f30d7113218cccc1ae916229afef, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:17Z }
-[Debug] Queue length 0.
-[Info] Storing block 19 at 2024-06-13T14:23:17Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 19 at 2024-06-26T05:28:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 19
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 19, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x34ab8a62dc8d165d51d48650af4ed668dad1f30d7113218cccc1ae916229afef, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:17Z }
-[Debug] Queue length 0.
-[Info] Storing block 19 at 2024-06-13T14:23:17Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 20 at 2024-06-26T05:28:39Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 20
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 20, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xe2ba6ca341eeb9e4833536f66bd6a924989cbede21197bbeebfd154b767ea0ab, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:22Z }
-[Debug] Queue length 0.
-[Info] Storing block 20 at 2024-06-13T14:23:22Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 21 at 2024-06-26T05:28:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 19
-[Debug] Storing chunk 0 of sequencer blueprint number 21
-[Debug] Storing chunk 0 of sequencer blueprint number 22
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 21, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x9bf786e218772c9cb04b95cc2db64486168a5ea43671a051401afa015df69312, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:27Z }
-[Debug] Queue length 0.
-[Info] Storing block 21 at 2024-06-13T14:23:27Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 22, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x06727ae69fe72effdcd668699d0be2b327f317abadf7ae16ebe7fb2f2064ff54, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:32Z }
-[Debug] Queue length 0.
-[Info] Storing block 22 at 2024-06-13T14:23:32Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 22 at 2024-06-26T05:28:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 23
-[Debug] Storing chunk 0 of sequencer blueprint number 24
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 23, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x590eaaa2915d64ae83293ca09aa2c6a15b65d28ee329a9cea0cf5de319cea1e3, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:37Z }
-[Debug] Queue length 0.
-[Info] Storing block 23 at 2024-06-13T14:23:37Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 24, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x27ef510ce64841b594033dccaacb278dc21022a53b7d826cbdd3c8c2a36a4857, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:42Z }
-[Debug] Queue length 0.
-[Info] Storing block 24 at 2024-06-13T14:23:42Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 23 at 2024-06-26T05:28:54Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 25
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 25, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xb597f865a2efba63d9b69e20c7f21cca1ae914a9d420a8595bfc0742d7a8e4ae, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:47Z }
-[Debug] Queue length 0.
-[Info] Storing block 25 at 2024-06-13T14:23:47Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 24 at 2024-06-26T05:28:59Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 26
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 26, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xcce32213db0927bcec4097fc5383d8ddf0316c21de7a481e0d634b42dd947cdd, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:52Z }
-[Debug] Queue length 0.
-[Info] Storing block 26 at 2024-06-13T14:23:52Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 25 at 2024-06-26T05:29:04Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 27
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 27, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x4c4e03ea04a498c2cd340b0d9dc5eed101cf15bdfb796f7a03e0f5ffd397a5f5, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:23:57Z }
-[Debug] Queue length 0.
-[Info] Storing block 27 at 2024-06-13T14:23:57Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 26 at 2024-06-26T05:29:09Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 28
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 28, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xc145748b879be56dce6eb032f5b292526754380e45fdd3fc36e2c2176fd12ebb, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:02Z }
-[Debug] Queue length 0.
-[Info] Storing block 28 at 2024-06-13T14:24:02Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 27 at 2024-06-26T05:29:14Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 29
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 29, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xf29338dbf01603f6a244f98ecd2af1db104d482f6c101a35c534e3207f59471f, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:07Z }
-[Debug] Queue length 0.
-[Info] Storing block 29 at 2024-06-13T14:24:07Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 28 at 2024-06-26T05:29:19Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 29
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 29, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xf29338dbf01603f6a244f98ecd2af1db104d482f6c101a35c534e3207f59471f, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:07Z }
-[Debug] Queue length 0.
-[Info] Storing block 29 at 2024-06-13T14:24:07Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 29 at 2024-06-26T05:29:24Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 30
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 30, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xf9cafc4a3e8dbc2f94438d83a60a19e8b85109c211ce26cdadb8ed1744e51d46, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:12Z }
-[Debug] Queue length 0.
-[Info] Storing block 30 at 2024-06-13T14:24:12Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 30 at 2024-06-26T05:29:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 30
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 30, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xf9cafc4a3e8dbc2f94438d83a60a19e8b85109c211ce26cdadb8ed1744e51d46, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:12Z }
-[Debug] Queue length 0.
-[Info] Storing block 30 at 2024-06-13T14:24:12Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 31 at 2024-06-26T05:29:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 29
-[Debug] Storing chunk 0 of sequencer blueprint number 31
-[Debug] Storing chunk 0 of sequencer blueprint number 32
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 31, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xb2ac5523b61f02816a9e53d281cedc8c5f7b0597c4b30fc43fcebdccf5dc1183, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:17Z }
-[Debug] Queue length 0.
-[Info] Storing block 31 at 2024-06-13T14:24:17Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 32, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x17b3293764876a114dd6c0859360153e3e946803fb94d48c1c5101b9624d2884, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:22Z }
-[Debug] Queue length 0.
-[Info] Storing block 32 at 2024-06-13T14:24:22Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 32 at 2024-06-26T05:29:39Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 30
-[Debug] Storing chunk 0 of sequencer blueprint number 33
-[Debug] Storing chunk 0 of sequencer blueprint number 34
-[Debug] Storing chunk 0 of sequencer blueprint number 35
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 33, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x6571677226ad8a2f06904d6e62c9046b006989dc1a322337528da2c220a75711, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:27Z }
-[Debug] Queue length 0.
-[Info] Storing block 33 at 2024-06-13T14:24:27Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 34, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x8199a8a9c7386e84880ecd6a8faa52d574af433d8d71699ce7b9d6179aa24f47, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:32Z }
-[Debug] Queue length 0.
-[Info] Storing block 34 at 2024-06-13T14:24:32Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 35, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x90c782f0fc4401c59221f2154ec7cdd65fcf09e0871c2c8250354a267020abee, estimated_ticks_in_run: 300000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:37Z }
-[Debug] Queue length 0.
-[Info] Storing block 35 at 2024-06-13T14:24:37Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 33 at 2024-06-26T05:29:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 36
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 36, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x2e0f3862d6f86fe57943556089b5fc8e20a5808adb1f7f65124d9e998b9cb37a, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:42Z }
-[Debug] Queue length 0.
-[Info] Storing block 36 at 2024-06-13T14:24:42Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 34 at 2024-06-26T05:29:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 37
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 37, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x58df5c61dc055a3beddff3da9ae42ae5d8b383aa0c21e2448165de86f38fd19a, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:47Z }
-[Debug] Queue length 0.
-[Info] Storing block 37 at 2024-06-13T14:24:47Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 35 at 2024-06-26T05:29:54Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 38
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 38, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x90173e7ce50b18842e77777a08ef950227921e9eee9722ab03e6d9d0e3256c48, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:52Z }
-[Debug] Queue length 0.
-[Info] Storing block 38 at 2024-06-13T14:24:52Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 36 at 2024-06-26T05:29:59Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
+[Info] Storing block 37 at 2024-06-26T05:30:04Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
+[Info] Storing block 38 at 2024-06-26T05:30:09Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 39
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 39, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x1f767ea81263d549a36136dc4095e166da2336aa12ce93c8295319863c03c570, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:24:57Z }
-[Debug] Queue length 0.
-[Info] Storing block 39 at 2024-06-13T14:24:57Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 39 at 2024-06-26T05:30:14Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 40
-[Debug] Storing chunk 0 of sequencer blueprint number 41
-[Debug] Storing chunk 0 of sequencer blueprint number 42
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 40, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x216fe2a1312cec1972ddb4b0a9c8997a2a0cdc967ba13fc944ecacbece369230, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:02Z }
-[Debug] Queue length 0.
-[Info] Storing block 40 at 2024-06-13T14:25:02Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 41, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x7a13678e3a30bd1d2d74c5d715a01374b3445f56086e5f9ca3761b09cde406ec, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:07Z }
-[Debug] Queue length 0.
-[Info] Storing block 41 at 2024-06-13T14:25:07Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 42, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x6460496a382d52a6fec42526bb39bff6dc8cefd14012d0034d6b08d1c597db73, estimated_ticks_in_run: 300000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:12Z }
-[Debug] Queue length 0.
-[Info] Storing block 42 at 2024-06-13T14:25:12Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 40 at 2024-06-26T05:30:19Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 43
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 43, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x0995b68de2d78777cc86aa0c4cd5d122cc91db3689c16909d594fcdbd5b3e34c, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:17Z }
-[Debug] Queue length 0.
-[Info] Storing block 43 at 2024-06-13T14:25:17Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 41 at 2024-06-26T05:30:24Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 44
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 44, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xf25451d8387104d4b6ff0519ef40ea51194b213acc1d077baa090da1e1ce00c7, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:22Z }
-[Debug] Queue length 0.
-[Info] Storing block 44 at 2024-06-13T14:25:22Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 42 at 2024-06-26T05:30:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
+[Info] Storing block 43 at 2024-06-26T05:30:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 45
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 45, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xfddb5e4f7fd4917751660dd36eef10f7d297e60d72b84692723c79920f3bb6ce, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:27Z }
-[Debug] Queue length 0.
-[Info] Storing block 45 at 2024-06-13T14:25:27Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 44 at 2024-06-26T05:30:39Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 46
-[Debug] Storing chunk 0 of sequencer blueprint number 47
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 46, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xe2426d16cc7e638828ebfce56559e1c9a41dbe22f9b67b2a116af3724dbea346, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:32Z }
-[Debug] Queue length 0.
-[Info] Storing block 46 at 2024-06-13T14:25:32Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 47, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x5b50ee0bde7f1bb8cdf8e9534722824c2594f8575d92ddad2aa6dfded6ef44bd, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:37Z }
-[Debug] Queue length 0.
-[Info] Storing block 47 at 2024-06-13T14:25:37Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 45 at 2024-06-26T05:30:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 48
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 48, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x089cf605be916f5cf01287ac18c1c2a9617073dbd7986d3882c30d33f632ba94, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:42Z }
-[Debug] Queue length 0.
-[Info] Storing block 48 at 2024-06-13T14:25:42Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 46 at 2024-06-26T05:30:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 49
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 49, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xff7b717fa4aa1db7da980bd8c845df4ee8bf5413351f09eca0f9304708b45287, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:47Z }
-[Debug] Queue length 0.
-[Info] Storing block 49 at 2024-06-13T14:25:47Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 47 at 2024-06-26T05:30:54Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 50
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 50, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x4c4dbd3a0c994884e07c62570036d780af989e9d3c6318ee1b208c44a112501d, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:52Z }
-[Debug] Queue length 0.
-[Info] Storing block 50 at 2024-06-13T14:25:52Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 48 at 2024-06-26T05:30:57Z containing 1 transaction(s) for 2395823 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 51
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 51, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x4a6bc004337f1eb5687bd14584e7f1817cd8e77786a48c1408f3481f45b3c3c9, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:25:57Z }
-[Debug] Queue length 0.
-[Info] Storing block 51 at 2024-06-13T14:25:57Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 49 at 2024-06-26T05:31:02Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
+[Info] Storing block 50 at 2024-06-26T05:31:06Z containing 1 transaction(s) for 785624 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 52
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 52, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xe57044b47c3b9667422d007277ad82abb4b9df7564225ebde40e0147d241ad5e, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:26:02Z }
-[Debug] Queue length 0.
-[Info] Storing block 52 at 2024-06-13T14:26:02Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 51 at 2024-06-26T05:31:11Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 52
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 52, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xe57044b47c3b9667422d007277ad82abb4b9df7564225ebde40e0147d241ad5e, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:26:02Z }
-[Debug] Queue length 0.
-[Info] Storing block 52 at 2024-06-13T14:26:02Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 52 at 2024-06-26T05:31:16Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Storing chunk 0 of sequencer blueprint number 53
-[Debug] Storing chunk 0 of sequencer blueprint number 54
-[Debug] Using default delayed inbox timeout of 43200 seconds (12 hours)
-[Debug] Using default delayed inbox minimum levels: 720
-[Debug] Entering stage zero.
-[Debug] No sequencer pool address set
-[Debug] Entering stage one.
-[Debug] Configuration: Tezos Contracts: Ticketer is Some(ContractKt1Hash("KT1Bp9YUvUBJgXxf5UrYTM2CGRUPixURqx4m")). Administrator is Some(ContractKt1Hash("KT1UUc6Jt7k2uuCP2NPX3WfB9BSrwp3mjgk2")). Sequencer governance is None. Kernel governance is None. Kernel security governance is None., Mode: Sequencer { delayed_bridge: ContractKt1Hash("KT1J9H3fCg4WxRAR2ELZkWoZZYV9pHJhSWUB"), sequencer: Ed25519(PublicKeyEd25519("edpkur4ije86Utvd3yuxp2vtVVTFBr7EVstmxbKWdFt5vH76Pa1MdW")) }, Enable FA Bridge: false
-[Debug] Entering stage two.
-[Debug] bip: BlockInProgress { number: 53, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0xc807e7f19b29bac9365f977e22be59d824c26e34af763a8a76709cc295292025, estimated_ticks_in_run: 0, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:26:07Z }
-[Debug] Queue length 0.
-[Info] Storing block 53 at 2024-06-13T14:26:07Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
-[Debug] bip: BlockInProgress { number: 54, tx_queue: [], valid_txs: [], cumulative_gas: 0, index: 0, parent_hash: 0x0dec437f04a985358533db7968db8f179b07cbdcc528ffcdb11e96fd17a89cf6, estimated_ticks_in_run: 150000000, estimated_ticks_in_block: 0, logs_bloom: 0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, logs_offset: 0, timestamp: 2024-06-13T14:26:12Z }
-[Debug] Queue length 0.
-[Info] Storing block 54 at 2024-06-13T14:26:12Z containing 0 transaction(s) for 0 gas used.
-[Debug] Flushed outbox queue messages (0 flushed)
+[Info] Storing block 53 at 2024-06-26T05:31:21Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 54 at 2024-06-26T05:31:26Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 55 at 2024-06-26T05:31:31Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 56 at 2024-06-26T05:31:36Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 57 at 2024-06-26T05:31:41Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 58 at 2024-06-26T05:31:46Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 59 at 2024-06-26T05:31:51Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 59 at 2024-06-26T05:31:51Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 60 at 2024-06-26T05:31:56Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 60 at 2024-06-26T05:31:56Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 61 at 2024-06-26T05:32:01Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 62 at 2024-06-26T05:32:06Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 63 at 2024-06-26T05:32:11Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 64 at 2024-06-26T05:32:16Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 65 at 2024-06-26T05:32:21Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 66 at 2024-06-26T05:32:26Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 67 at 2024-06-26T05:32:31Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 68 at 2024-06-26T05:32:36Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 69 at 2024-06-26T05:32:41Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 70 at 2024-06-26T05:32:46Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 71 at 2024-06-26T05:32:51Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 72 at 2024-06-26T05:32:56Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 73 at 2024-06-26T05:33:01Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 74 at 2024-06-26T05:33:06Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 75 at 2024-06-26T05:33:11Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 76 at 2024-06-26T05:33:16Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 77 at 2024-06-26T05:33:21Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 77 at 2024-06-26T05:33:21Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 78 at 2024-06-26T05:33:26Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 79 at 2024-06-26T05:33:31Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 80 at 2024-06-26T05:33:36Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 81 at 2024-06-26T05:33:41Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 82 at 2024-06-26T05:33:46Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 83 at 2024-06-26T05:33:51Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 84 at 2024-06-26T05:33:56Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 85 at 2024-06-26T05:34:01Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 86 at 2024-06-26T05:34:06Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 87 at 2024-06-26T05:34:11Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 88 at 2024-06-26T05:34:16Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 89 at 2024-06-26T05:34:21Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 90 at 2024-06-26T05:34:26Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 91 at 2024-06-26T05:34:31Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 92 at 2024-06-26T05:34:32Z containing 1 transaction(s) for 2395823 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 93 at 2024-06-26T05:34:37Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 94 at 2024-06-26T05:34:40Z containing 1 transaction(s) for 785624 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 95 at 2024-06-26T05:34:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 96 at 2024-06-26T05:34:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 97 at 2024-06-26T05:34:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 98 at 2024-06-26T05:35:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 99 at 2024-06-26T05:35:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 100 at 2024-06-26T05:35:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 101 at 2024-06-26T05:35:15Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 102 at 2024-06-26T05:35:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 103 at 2024-06-26T05:35:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 104 at 2024-06-26T05:35:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 105 at 2024-06-26T05:35:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 106 at 2024-06-26T05:35:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 107 at 2024-06-26T05:35:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 108 at 2024-06-26T05:35:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 109 at 2024-06-26T05:35:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 110 at 2024-06-26T05:36:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 110 at 2024-06-26T05:36:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+------------------ Kernel Invocation ------------------
+[Info] Storing block 111 at 2024-06-26T05:36:05Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 112 at 2024-06-26T05:36:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 111 at 2024-06-26T05:36:05Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 112 at 2024-06-26T05:36:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 113 at 2024-06-26T05:36:15Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 114 at 2024-06-26T05:36:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 115 at 2024-06-26T05:36:25Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 116 at 2024-06-26T05:36:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 117 at 2024-06-26T05:36:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 118 at 2024-06-26T05:36:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 119 at 2024-06-26T05:36:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 120 at 2024-06-26T05:36:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 121 at 2024-06-26T05:36:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 121 at 2024-06-26T05:36:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 122 at 2024-06-26T05:37:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 123 at 2024-06-26T05:37:05Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 124 at 2024-06-26T05:37:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+------------------ Kernel Invocation ------------------
+------------------ Kernel Invocation ------------------
+[Info] Storing block 125 at 2024-06-26T05:37:15Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 126 at 2024-06-26T05:37:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 127 at 2024-06-26T05:37:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 128 at 2024-06-26T05:37:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 129 at 2024-06-26T05:37:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 130 at 2024-06-26T05:37:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 131 at 2024-06-26T05:37:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 132 at 2024-06-26T05:37:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 133 at 2024-06-26T05:37:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 134 at 2024-06-26T05:38:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 135 at 2024-06-26T05:38:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 136 at 2024-06-26T05:38:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 137 at 2024-06-26T05:38:15Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 138 at 2024-06-26T05:38:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 139 at 2024-06-26T05:38:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 140 at 2024-06-26T05:38:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 141 at 2024-06-26T05:38:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 142 at 2024-06-26T05:38:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 143 at 2024-06-26T05:38:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 144 at 2024-06-26T05:38:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 145 at 2024-06-26T05:38:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 146 at 2024-06-26T05:39:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 147 at 2024-06-26T05:39:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 147 at 2024-06-26T05:39:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 148 at 2024-06-26T05:39:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+------------------ Kernel Invocation ------------------
+[Info] Storing block 149 at 2024-06-26T05:39:15Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 150 at 2024-06-26T05:39:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 151 at 2024-06-26T05:39:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 152 at 2024-06-26T05:39:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 153 at 2024-06-26T05:39:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 154 at 2024-06-26T05:39:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 155 at 2024-06-26T05:39:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 156 at 2024-06-26T05:39:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 157 at 2024-06-26T05:39:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 158 at 2024-06-26T05:40:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 159 at 2024-06-26T05:40:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 160 at 2024-06-26T05:40:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 161 at 2024-06-26T05:40:15Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 162 at 2024-06-26T05:40:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 163 at 2024-06-26T05:40:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 164 at 2024-06-26T05:40:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 165 at 2024-06-26T05:40:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 165 at 2024-06-26T05:40:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 166 at 2024-06-26T05:40:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 167 at 2024-06-26T05:40:45Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 168 at 2024-06-26T05:40:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 169 at 2024-06-26T05:40:55Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 170 at 2024-06-26T05:41:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 171 at 2024-06-26T05:41:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 172 at 2024-06-26T05:41:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 173 at 2024-06-26T05:41:15Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 174 at 2024-06-26T05:41:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 175 at 2024-06-26T05:41:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 176 at 2024-06-26T05:41:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 177 at 2024-06-26T05:41:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 178 at 2024-06-26T05:41:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 179 at 2024-06-26T05:41:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 180 at 2024-06-26T05:41:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 181 at 2024-06-26T05:41:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 182 at 2024-06-26T05:42:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 183 at 2024-06-26T05:42:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 184 at 2024-06-26T05:42:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 185 at 2024-06-26T05:42:15Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 186 at 2024-06-26T05:42:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 187 at 2024-06-26T05:42:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 188 at 2024-06-26T05:42:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 189 at 2024-06-26T05:42:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 190 at 2024-06-26T05:42:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 191 at 2024-06-26T05:42:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 192 at 2024-06-26T05:42:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 193 at 2024-06-26T05:42:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 194 at 2024-06-26T05:43:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 195 at 2024-06-26T05:43:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 196 at 2024-06-26T05:43:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 197 at 2024-06-26T05:43:15Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 198 at 2024-06-26T05:43:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 199 at 2024-06-26T05:43:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 200 at 2024-06-26T05:43:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 201 at 2024-06-26T05:43:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 202 at 2024-06-26T05:43:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 203 at 2024-06-26T05:43:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 204 at 2024-06-26T05:43:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 204 at 2024-06-26T05:43:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 205 at 2024-06-26T05:43:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 206 at 2024-06-26T05:44:00Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 207 at 2024-06-26T05:44:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 208 at 2024-06-26T05:44:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 209 at 2024-06-26T05:44:15Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 210 at 2024-06-26T05:44:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 211 at 2024-06-26T05:44:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 212 at 2024-06-26T05:44:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 213 at 2024-06-26T05:44:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 214 at 2024-06-26T05:44:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 215 at 2024-06-26T05:44:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 216 at 2024-06-26T05:44:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 217 at 2024-06-26T05:44:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 218 at 2024-06-26T05:45:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 219 at 2024-06-26T05:45:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 220 at 2024-06-26T05:45:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 221 at 2024-06-26T05:45:15Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 222 at 2024-06-26T05:45:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 223 at 2024-06-26T05:45:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 224 at 2024-06-26T05:45:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 225 at 2024-06-26T05:45:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 226 at 2024-06-26T05:45:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 227 at 2024-06-26T05:45:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 228 at 2024-06-26T05:45:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 229 at 2024-06-26T05:45:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 230 at 2024-06-26T05:46:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 231 at 2024-06-26T05:46:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 232 at 2024-06-26T05:46:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 233 at 2024-06-26T05:46:15Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 234 at 2024-06-26T05:46:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 235 at 2024-06-26T05:46:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 236 at 2024-06-26T05:46:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 237 at 2024-06-26T05:46:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 238 at 2024-06-26T05:46:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 239 at 2024-06-26T05:46:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 240 at 2024-06-26T05:46:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 241 at 2024-06-26T05:46:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 242 at 2024-06-26T05:47:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 243 at 2024-06-26T05:47:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 244 at 2024-06-26T05:47:10Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 245 at 2024-06-26T05:47:15Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 246 at 2024-06-26T05:47:20Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 247 at 2024-06-26T05:47:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 248 at 2024-06-26T05:47:30Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 249 at 2024-06-26T05:47:35Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 250 at 2024-06-26T05:47:40Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 251 at 2024-06-26T05:47:45Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 252 at 2024-06-26T05:47:50Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 253 at 2024-06-26T05:47:55Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 254 at 2024-06-26T05:48:00Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 255 at 2024-06-26T05:48:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 255 at 2024-06-26T05:48:05Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 256 at 2024-06-26T05:48:10Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 257 at 2024-06-26T05:48:15Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 258 at 2024-06-26T05:48:20Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 259 at 2024-06-26T05:48:25Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 260 at 2024-06-26T05:48:30Z containing 0 transaction(s) for 0 gas used.
+[Info] New Michelson contract deployed in address 0xe3fa43ab2003573159c94df7d0d2e6434d652e8d
+[Info] Storing block 261 at 2024-06-26T05:48:31Z containing 1 transaction(s) for 986384 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 262 at 2024-06-26T05:48:36Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 263 at 2024-06-26T05:48:41Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 264 at 2024-06-26T05:48:46Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 265 at 2024-06-26T05:48:51Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 266 at 2024-06-26T05:48:56Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 266 at 2024-06-26T05:48:56Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 267 at 2024-06-26T05:49:01Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 268 at 2024-06-26T05:49:06Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 269 at 2024-06-26T05:49:11Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 270 at 2024-06-26T05:49:16Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 271 at 2024-06-26T05:49:21Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 272 at 2024-06-26T05:49:26Z containing 0 transaction(s) for 0 gas used.
+------------------ Kernel Invocation ------------------
+[Info] Storing block 273 at 2024-06-26T05:49:31Z containing 0 transaction(s) for 0 gas used.

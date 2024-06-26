@@ -1,45 +1,15 @@
 const express = require('express');
-const { exec, execFile } = require('child_process');
+const { exec } = require('child_process');
+const util = require('util');
+const execPromise = util.promisify(exec);
 const bodyParser = require('body-parser');
 const fs = require('fs');
 const path = require('path');
-const kill = require('tree-kill');
 
 const app = express();
 const port = 3000;
 
-let instanceCounter = {};
 let deployedContracts = {};
-let sequencerProcess, executorProcess;
-
-function startBackgroundProcesses() {
-    executorProcess = exec('./rollup-node-command.sh http://nexus.thrim.me:8732/', (error, stdout, stderr) => {
-        if (error) {
-            console.error(`Error starting rollup node: ${stderr}`);
-            return;
-        }
-        console.log(`Rollup node started: ${stdout}`);
-    });
-
-    setTimeout(function(){
-        sequencerProcess = exec('./sequencer-command.sh', (error, stdout, stderr) => {
-            if (error) {
-                console.error(`Error starting sequencer: ${stderr}`);
-                return;
-            }
-            console.log(`Sequencer started: ${stdout}`);
-        });
-    }, 5000);
-}
-
-function stopBackgroundProcesses() {
-    if (sequencerProcess) {
-        kill(sequencerProcess.pid);
-    }
-    if (executorProcess) {
-        kill(executorProcess.pid);
-    }
-}
 
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
@@ -65,49 +35,132 @@ app.get('/contracts/:name', (req, res) => {
     });
 });
 
-app.post('/deploy', (req, res) => {
-    const { contract, initialStorage, deployName } = req.body;
-    execFile('./deploy.sh', [contract, initialStorage], (error, stdout, stderr) => {
-        if (error) {
-            return res.status(500).send(`Deploy error: ${stderr}`);
+app.post('/deploy_solidity', async (req, res) => {
+    try {
+        const { source, contractName, args, deployName } = req.body;
+
+        let cmd;
+        if (args) {
+            cmd = `npx hardhat deploy-solidity --source ${source} --name ${contractName} --args [${args}] --network michelsonEtherlink`;
+        } else {
+            cmd = `npx hardhat deploy-solidity --source ${source} --name ${contractName} --network michelsonEtherlink`;
         }
-        const address = stdout.trim();
-        const instanceName = deployName || `${contract}-${(instanceCounter[contract] = (instanceCounter[contract] || 0) + 1)}`;
-        deployedContracts[instanceName] = { contract, address, storage: initialStorage };
-        res.json({ instanceName, address });
-    });
+
+        const { stdout, stderr } = await execPromise(cmd);
+
+        if (stderr) {
+            console.error(`Error deploying solidity contract: ${stderr}`);
+            res.status(500).send(`Solidity deploy error: ${stderr}`);
+            return;
+        }
+
+        const address = stdout.split('Solidity contract deployed to:')[1].trim();
+
+        deployedContracts[deployName] = { source, address, contractName, storage: 0 };
+        res.json({ address });
+    } catch (error) {
+        res.status(500).send(`Solidity deploy error: ${error.message}`);
+    }
 });
 
-app.post('/execute', (req, res) => {
-    const { instanceName, parameter } = req.body;
-    const { address } = deployedContracts[instanceName];
-    execFile('./execute.sh', [address, parameter], (error, stdout, stderr) => {
-        if (error) {
-            return res.status(500).send(`Execute error: ${stderr}`);
+app.post('/deploy_michelson', async (req, res) => {
+    try {
+        const { source, initialStorage, deployName } = req.body;
+        const contractName = source.split('.')[0];
+
+        const { stdout, stderr } = await execPromise(`npx hardhat deploy-michelson --source contracts/${source} --storage ${initialStorage} --network michelsonEtherlink`);
+
+        if (stderr) {
+            console.error(`Error deploying michelson contract: ${stderr}`);
+            res.status(500).send(`Michelson deploy error: ${stderr}`);
+            return;
         }
-        const newStorage = stdout.trim();
-        deployedContracts[instanceName].storage = newStorage;
+
+        const address = stdout.split('Michelson contract deployed to:')[1].trim();
+
+        deployedContracts[deployName] = { source, address, contractName, storage: initialStorage };
+        res.json({ address });
+    } catch (error) {
+        res.status(500).send(`Michelson deploy error: ${error.message}`);
+    }
+});
+
+app.post('/execute_solidity', async (req, res) => {
+    const { deployName, method, args } = req.body;
+    const contract = deployedContracts[deployName];
+
+    if (!contract) {
+        return res.status(404).send(`Contract with deployName ${deployName} not found`);
+    }
+
+    const { source, address, contractName, _storage } = contract;
+
+    try {
+        let cmd;
+        if (args) {
+            cmd = `npx hardhat call-solidity --address ${address} --source ${source} --name ${contractName} --method ${method} --args [${args}] --network michelsonEtherlink`;
+        } else {
+            cmd = `npx hardhat call-solidity --address ${address} --source ${source} --name ${contractName} --method ${method} --network michelsonEtherlink`;
+        }
+
+        const { stdout, stderr } = await execPromise(cmd);
+
+        if (stderr) {
+            console.error(`Error executing solidity contract: ${stderr}`);
+            res.status(500).send(`Solidity execute error: ${stderr}`);
+            return;
+        }
+
+        console.log(`Solidity contract returned: ${stdout}`);
+        res.json({ result: stdout });
+    } catch (error) {
+        res.status(500).send(`Execute error: ${error.message}`);
+    }
+});
+
+app.post('/execute_michelson', async (req, res) => {
+    const { deployName, parameter } = req.body;
+    const contract = deployedContracts[deployName];
+
+    if (!contract) {
+        return res.status(404).send(`Contract with deployName ${deployName} not found`);
+    }
+
+    const { _source, address, _contractName, _previousStorage } = contract;
+
+    try {
+        const { stdout: executeStdout, stderr: executeStderr } = await execPromise(`npx hardhat call-michelson --address ${address} --parameter ${parameter}`);
+
+        if (executeStderr) {
+            console.error(`Error executing michelson contract: ${executeStderr}`);
+            res.status(500).send(`Michelson execute error: ${executeStderr}`);
+            return;
+        }
+
+        const { stdout: fetchStdout, stderr: fetchStderr } = await execPromise(`npx hardhat get-michelson-storage --address ${address}`);
+
+        if (fetchStderr) {
+            console.error(`Error fetching michelson storage: ${fetchStderr}`);
+            res.status(500).send(`Michelson fetch storage error: ${fetchStderr}`);
+            return;
+        }
+
+        const newStorage = fetchStdout.split('Storage:')[1].trim();
+        deployedContracts[deployName].storage = newStorage;
         res.json({ newStorage });
-    });
+    } catch (error) {
+        res.status(500).send(`Execute error: ${error.message}`);
+    }
 });
 
-app.get('/deployed/:instanceName', (req, res) => {
-    const contractDetails = deployedContracts[req.params.instanceName];
+app.get('/deployed/:deployName', (req, res) => {
+    const contractDetails = deployedContracts[req.params.deployName];
     if (!contractDetails) {
         return res.status(404).send('Instance not found');
     }
     res.json(contractDetails);
 });
 
-app.post('/shutdown', (req, res) => {
-    stopBackgroundProcesses();
-    instanceCounter = {};
-    deployedContracts = {};
-    startBackgroundProcesses();
-    res.send('Server has been restarted and all contracts have been cleared.');
-});
-
 const server = app.listen(port, () => {
     console.log(`Server is running on http://localhost:${port}`);
-    startBackgroundProcesses();
 });

@@ -4,7 +4,7 @@ const path = require("path");
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
-  solidity: "0.8.26",
+  solidity: "0.8.19",
   networks: {
     michelsonEtherlink: {
       url: "http://127.0.0.1:8545",
@@ -14,13 +14,13 @@ module.exports = {
 };
 
 task("deploy-michelson", "Calls the deployer precompiled contract")
-  .addParam("file", "The path to the file containing the contract to be deployed source code")
+  .addParam("source", "The path to the file containing the contract to be deployed source code")
   .addParam("storage", "The initial storage of the deployed contract")
   .setAction(async (taskArgs, hre) => {
-    const { file, storage } = taskArgs;
+    const { source, storage } = taskArgs;
 
   // Read the file contents
-  const code = fs.readFileSync(path.resolve(file), "utf8");
+  const code = fs.readFileSync(path.resolve(source), "utf8");
 
   const code_bytes = hre.ethers.utils.toUtf8Bytes(code);
   const storage_bytes = hre.ethers.utils.toUtf8Bytes(storage);
@@ -47,7 +47,9 @@ task("deploy-michelson", "Calls the deployer precompiled contract")
   try {
     const txResponse = await signer.sendTransaction(tx);
     const txReceipt = await txResponse.wait();
-    console.log("Transaction receipt:", txReceipt);
+    // Extract the contract address from the logs, treating errors if needed
+    const contractAddress = txReceipt.logs[0].data;
+    console.log("Michelson contract deployed to: ", contractAddress);
   } catch (error) {
     console.error("Error sending transaction to deployer:", error);
   }
@@ -61,8 +63,6 @@ task("get-michelson-storage", "Gets the storage of a michelson contract")
     const storage_retriever_address = "0xff00000000000000000000000000000000000003";
 
     const array_address = hre.ethers.utils.arrayify(address);
-
-    console.log("Byte representation of the address:", array_address);
 
     const tx = {
       to: storage_retriever_address,
@@ -119,15 +119,28 @@ task("deploy-solidity", "Deploys a smart contract")
 
     const factory = await hre.ethers.getContractFactory(artifacts.abi, artifacts.bytecode, signer);
 
-    // Parse args to ensure it's an array
-    const constructorArgs = JSON.parse(args);
+    // Ensure that args is parsed correctly into an array
+    let constructorArgs;
+    if (typeof args === 'string') {
+      try {
+        constructorArgs = JSON.parse(args);
+      } catch (error) {
+        console.error("Error parsing args: ", error);
+        constructorArgs = [];
+      }
+    } else {
+      constructorArgs = args;
+    }
+
+    if (!Array.isArray(constructorArgs)) {
+      constructorArgs = [];
+    }
 
     const contract = await factory.deploy(...constructorArgs);
 
-    let receipt = await contract.deployTransaction.wait();
+    let _receipt = await contract.deployTransaction.wait();
 
-    console.log(`Contract deployed to: ${contract.address}`);
-    console.log("Transaction receipt:", receipt);
+    console.log(`Solidity contract deployed to: ${contract.address}`);
   });
   
 task("call-solidity", "Gets the values of a solidity contract")
@@ -145,9 +158,22 @@ task("call-solidity", "Gets the values of a solidity contract")
 
     const contract = new hre.ethers.Contract(address, artifacts.abi, signer);
 
-    console.log("contract:", contract);
+    // Ensure that args is parsed correctly into an array
+    let functionArgs;
+    if (typeof args === 'string') {
+      try {
+        functionArgs = JSON.parse(args);
+      } catch (error) {
+        console.error("Error parsing args: ", error);
+        functionArgsArgs = [];
+      }
+    } else {
+      functionArgs= args;
+    }
 
-    const functionArgs = args ? JSON.parse(args) : [];
+    if (!Array.isArray(functionArgs)) {
+      functionArgs = [];
+    }
 
     const result = await contract[method](...functionArgs);
 

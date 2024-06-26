@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Micheslon In Etherlink Demo</title>
+    <title>Michelson In Etherlink Demo</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -21,7 +21,7 @@
             display: flex;
             justify-content: space-between;
             width: 100%;
-            max-width: 1200px;
+            max-width: 1400px;
             margin-bottom: 20px;
         }
         .box {
@@ -31,6 +31,7 @@
             background-color: #fff;
             box-shadow: 0 0 15px rgba(0, 0, 0, 0.1);
             border-radius: 12px;
+            overflow-x: auto; /* Prevents overflow */
         }
         .contract-list, .deployed-contracts {
             width: 100%;
@@ -39,21 +40,32 @@
             margin: 5px 0;
             padding: 15px;
             cursor: pointer;
-            border: 1px solid #007bff;
-            background-color: #e9ecef;
             border-radius: 8px;
             display: flex;
             justify-content: space-between;
             transition: background-color 0.3s, box-shadow 0.3s;
         }
         .contract-item:hover, .deployed-contract:hover {
-            background-color: #d9e2ef;
             box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        .contract-item.michelson, .deployed-contract.michelson {
+            border: 1px solid #007bff;
+            background-color: #e9ecef;
+        }
+        .contract-item.michelson:hover, .deployed-contract.michelson:hover {
+            background-color: #d9e2ef;
+        }
+        .contract-item.solidity, .deployed-contract.solidity {
+            border: 1px solid #28a745;
+            background-color: #e9f7ef;
+        }
+        .contract-item.solidity:hover, .deployed-contract.solidity:hover {
+            background-color: #d2f3e3;
         }
         .shared-window {
             margin-top: 20px;
             width: 100%;
-            max-width: 1200px;
+            max-width: 1400px;
             padding: 20px;
             background-color: #fff;
             box-shadow: 0 0 15px rgba(0, 0, 0, 0.1);
@@ -71,6 +83,8 @@
             background: #f9f9f9;
             border-radius: 8px;
             margin-bottom: 20px;
+            white-space: pre-wrap; /* Preserve whitespace */
+            font-family: monospace; /* Use monospace font for contract preview */
         }
         .button-box {
             display: inline-block;
@@ -109,10 +123,32 @@
             margin-top: 10px;
             display: none; /* Initially hidden */
         }
+        .log-container {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        .log-box {
+            width: 91%;
+            height: 200px;
+            padding: 15px;
+            border: 1px solid #007bff;
+            background: #f9f9f9;
+            border-radius: 8px;
+            overflow-y: auto;
+            overflow-x: hidden; /* Prevent horizontal overflow */
+        }
+        code {
+            display: block;
+            white-space: pre-wrap;
+            background-color: #f1f1f1;
+            padding: 10px;
+            border-radius: 5px;
+        }
     </style>
 </head>
 <body>
-    <h1>Micheslon In Etherlink Demo</h1>
+    <h1>Michelson In Etherlink Demo</h1>
     <div class="container">
         <div class="box">
             <h2>Contracts</h2>
@@ -122,19 +158,29 @@
             <h2>Deployed Contracts</h2>
             <div class="deployed-contracts" id="deployedContracts"></div>
         </div>
+        <div class="box">
+            <h2>Logs</h2>
+            <div class="log-container">
+                <div id="deployLog" class="log-box"></div>
+            </div>
+        </div>
     </div>
     <div class="shared-window" id="sharedWindow">
         <div class="contract-name" id="contractName"></div>
         <div class="contract-preview" id="contractPreview"></div>
         <div class="contract-details" id="contractDetails"></div>
         <div class="deploy-box" id="deployBox" style="display: none;">
-            <input type="text" id="deployName" placeholder="Deployed contract name" class="input-box">
+            <input type="text" id="contractNameInput" placeholder="Contract name" class="input-box">
+            <input type="text" id="deployArgs" placeholder="Arguments to deploy (optional)" class="input-box">
             <input type="text" id="initialStorage" placeholder="Initial storage" class="input-box">
+            <input type="text" id="deployName" placeholder="Deployed contract name" class="input-box">
             <div class="button-box" onclick="deployContract()">Deploy</div>
             <div class="error-message" id="deployError"></div>
         </div>
         <div class="interaction-box" id="interactionBox" style="display: none;">
-            <input type="text" id="interactionParameter" placeholder="Parameter" class="input-box">
+            <input type="text" id="interactionMethod" placeholder="Method to be called" class="input-box">
+            <input type="text" id="interactionArgs" placeholder="Arguments to be used" class="input-box">
+            <input type="text" id="interactionParameter" placeholder="Parameter to be used" class="input-box">
             <div class="button-box" onclick="executeContract()">Execute</div>
             <div class="error-message" id="executeError"></div>
         </div>
@@ -142,148 +188,317 @@
     <div class="button-box restart-button-box" onclick="restartServer()">Restart</div>
 
     <script>
-        async function loadContracts() {
-            const response = await fetch('/contracts');
-            const contracts = await response.json();
-            const contractList = document.getElementById('contractList');
-            contractList.innerHTML = contracts.map(contract => `<div class="contract-item" onclick="previewContract('${contract}')">${contract}</div>`).join('');
-        }
+    async function loadContracts() {
+        const response = await fetch('/contracts');
+        const contracts = await response.json();
+        const contractList = document.getElementById('contractList');
+        contractList.innerHTML = contracts.map(contract => {
+            const extension = contract.split('.').pop();
+            const contractClass = extension === 'tz' ? 'michelson' : 'solidity';
+            return `<div class="contract-item ${contractClass}" onclick="previewContract('${contract}')">${contract}</div>`;
+        }).join('');
+    }
 
-        async function previewContract(contract) {
-            const response = await fetch(`/contracts/${contract}`);
-            const content = await response.text();
-            const sharedWindow = document.getElementById('sharedWindow');
-            const contractName = document.getElementById('contractName');
-            const contractPreview = document.getElementById('contractPreview');
-            const contractDetails = document.getElementById('contractDetails');
-            const deployBox = document.getElementById('deployBox');
-            const interactionBox = document.getElementById('interactionBox');
-            contractName.innerText = contract;
-            contractDetails.style.display = 'none';
-            deployBox.style.display = 'block';
-            interactionBox.style.display = 'none';
-            contractPreview.innerText = content;
-            contractPreview.style.display = 'block';
-            contractPreview.setAttribute('data-selected-contract', contract);
-            sharedWindow.style.display = 'block';
-            document.getElementById('deployName').value = '';
+    async function previewContract(contract) {
+        const response = await fetch(`/contracts/${contract}`);
+        const content = await response.text();
+        const sharedWindow = document.getElementById('sharedWindow');
+        const contractName = document.getElementById('contractName');
+        const contractPreview = document.getElementById('contractPreview');
+        const contractDetails = document.getElementById('contractDetails');
+        const deployBox = document.getElementById('deployBox');
+        const interactionBox = document.getElementById('interactionBox');
+        const extension = contract.split('.').pop();
+
+        contractName.innerText = contract;
+        contractDetails.style.display = 'none';
+        deployBox.style.display = 'block';
+        interactionBox.style.display = 'none';
+        contractPreview.innerHTML = `<code>${content}</code>`;
+        contractPreview.style.display = 'block';
+        contractPreview.setAttribute('data-selected-contract', contract);
+        sharedWindow.style.display = 'block';
+        document.getElementById('deployName').value = '';
+        document.getElementById('contractNameInput').focus();
+
+        if (extension === 'sol') {
+            document.getElementById('deployArgs').style.display = 'block';
+            document.getElementById('contractNameInput').style.display = 'block';
+            document.getElementById('initialStorage').style.display = 'none';
             document.getElementById('initialStorage').value = '';
-            document.getElementById('deployName').focus();
+        } else {
+            document.getElementById('deployArgs').style.display = 'none';
+            document.getElementById('deployArgs').value = '';
+            document.getElementById('contractNameInput').style.display = 'none';
+            document.getElementById('contractNameInput').value = '';
+            document.getElementById('initialStorage').style.display = 'block';
+        }
+    }
+
+    async function deployContract() {
+        const contract = document.getElementById('contractPreview').getAttribute('data-selected-contract');
+        const contractName = document.getElementById('contractNameInput').value.trim();
+        const deployArgs = document.getElementById('deployArgs').value.trim();
+        const initialStorage = document.getElementById('initialStorage').value.trim();
+        const deployName = document.getElementById('deployName').value.trim();
+        const deployError = document.getElementById('deployError');
+        const deployLog = document.getElementById('deployLog');
+        const extension = contract.split('.').pop();
+
+        if (extension === 'sol') {
+            if (!contractName || !deployName) {
+                deployError.textContent = 'Contract name and deployed name are mandatory.';
+                deployError.style.display = 'block';
+                return;
+            }
+        } else if (extension === 'tz') {
+            if (!initialStorage || !deployName) {
+                deployError.textContent = 'Initial storage and deployed name are mandatory.';
+                deployError.style.display = 'block';
+                return;
+            }
+        } else {
+            deployError.textContent = 'Invalid contract extension.';
+            deployError.style.display = 'block';
+            return;
         }
 
-        async function deployContract() {
-            const contract = document.getElementById('contractPreview').getAttribute('data-selected-contract');
-            const deployName = document.getElementById('deployName').value.trim();
-            const initialStorage = document.getElementById('initialStorage').value.trim();
-            const deployError = document.getElementById('deployError');
-            if (!deployName || !initialStorage) {
-                deployError.textContent = 'Both name and initial storage are required.';
-                deployError.style.display = 'block';
-                return;
-            }
-            const existingContractNames = Array.from(document.querySelectorAll('.deployed-contract')).map(contract => contract.innerText);
-            if (existingContractNames.includes(deployName)) {
-                deployError.textContent = 'A contract with this name already exists.';
-                deployError.style.display = 'block';
-                return;
-            }
-            deployError.style.display = 'none';
-            const response = await fetch('/deploy', {
+        const existingContractNames = Array.from(document.querySelectorAll('.deployed-contract')).map(contract => contract.innerText);
+        if (existingContractNames.includes(deployName)) {
+            deployError.textContent = 'A contract with this name already exists.';
+            deployError.style.display = 'block';
+            return;
+        }
+
+        deployError.style.display = 'none';
+
+        let response;
+        if (extension === 'sol') {
+            const requestBody = {
+                source: contract,
+                contractName,
+                args: deployArgs,
+                deployName
+            };
+            response = await fetch ('/deploy_solidity', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({ contract, initialStorage, deployName })
+                body: JSON.stringify(requestBody)
             });
-            const result = await response.json();
-            const deployedContracts = document.getElementById('deployedContracts');
-            deployedContracts.innerHTML += `<div class="deployed-contract" onclick="showContractDetails('${result.instanceName}')">${result.instanceName}</div>`;
-            document.getElementById('deployName').value = '';
-            document.getElementById('initialStorage').value = '';
+        } else {
+            const requestBody = {
+                source: contract,
+                initialStorage,
+                deployName
+            };
+            response = await fetch ('/deploy_michelson', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(requestBody)
+            });
         }
 
-        async function showContractDetails(instanceName) {
-            const response = await fetch(`/deployed/${instanceName}`);
-            const details = await response.json();
-            const sharedWindow = document.getElementById('sharedWindow');
-            const contractName = document.getElementById('contractName');
-            const contractPreview = document.getElementById('contractPreview');
-            const contractDetails = document.getElementById('contractDetails');
-            const deployBox = document.getElementById('deployBox');
-            const interactionBox = document.getElementById('interactionBox');
-            contractName.innerText = instanceName;
-            contractPreview.style.display = 'none';
-            deployBox.style.display = 'none';
-            contractDetails.style.display = 'block';
-            interactionBox.style.display = 'block';
+        if (response.ok) {
+            const result = await response.json();
+            const deployedContracts = document.getElementById('deployedContracts');
+            deployedContracts.innerHTML += `<div class="deployed-contract ${extension === 'tz' ? 'michelson' : 'solidity'}" onclick="showContractDetails('${deployName}')">${deployName} <span style="font-size:0.8em; color:#888;">(${contract})</span></div>`;
+            deployLog.innerHTML += `<p>Deployed ${deployName} at ${result.address}</p>`;
+            document.getElementById('contractNameInput').value = '';
+            document.getElementById('deployArgs').value = '';
+            document.getElementById('initialStorage').value = '';
+            document.getElementById('deployName').value = '';
+        } else {
+            const errorText = await response.text();
+            deployLog.innerHTML += `<p style="color: red;">Error deploying contract: ${errorText}</p>`;
+        }
+    }
+
+    async function showContractDetails(deployName) {
+        const response = await fetch(`/deployed/${deployName}`);
+        const details = await response.json();
+
+        const sharedWindow = document.getElementById('sharedWindow');
+        const contractName = document.getElementById('contractName');
+        const contractPreview = document.getElementById('contractPreview');
+        const contractDetails = document.getElementById('contractDetails');
+        const deployBox = document.getElementById('deployBox');
+        const interactionBox = document.getElementById('interactionBox');
+        const extension = details.source.split('.').pop();
+
+        contractName.innerText = deployName;
+        contractPreview.style.display = 'none';
+        deployBox.style.display = 'none';
+        contractDetails.style.display = 'block';
+        interactionBox.style.display = 'block';
+
+        if (extension === 'sol') {
             contractDetails.innerHTML = `
                 <div>
                     <p>Address: ${details.address}</p>
-                    <p>Storage: <span id="storage-${instanceName}">${details.storage}</span></p>
-                    <pre>${details.contract}</pre>
+                    <p>Source File: ${details.source}</p>
+                    <p>Contract Name: ${details.contractName}</p>
                 </div>
             `;
-            document.getElementById('interactionParameter').setAttribute('data-instance-name', instanceName);
+            document.getElementById('interactionMethod').style.display = 'block';
+            document.getElementById('interactionArgs').style.display = 'block';
+            document.getElementById('interactionParameter').style.display = 'none';
+            document.getElementById('interactionMethod').setAttribute('data-instance-name', deployName);
+            document.getElementById('interactionArgs').setAttribute('data-instance-name', deployName);
+            document.getElementById('interactionMethod').value = '';
+            document.getElementById('interactionArgs').value = '';
+            document.getElementById('interactionMethod').focus();
+        } else {
+            contractDetails.innerHTML = `
+                <div>
+                    <p>Address: ${details.address}</p>
+                    <p>Source File: ${details.source}</p>
+                    <p>Storage: ${details.storage}</p>
+                </div>
+            `;
+            document.getElementById('interactionMethod').style.display = 'none';
+            document.getElementById('interactionArgs').style.display = 'none';
+            document.getElementById('interactionParameter').style.display = 'block';
+            document.getElementById('interactionParameter').setAttribute('data-instance-name', deployName);
             document.getElementById('interactionParameter').value = '';
             document.getElementById('interactionParameter').focus();
-            sharedWindow.style.display = 'block';
         }
+        sharedWindow.style.display = 'block';
+    }
 
-        async function executeContract() {
-            const instanceName = document.getElementById('interactionParameter').getAttribute('data-instance-name');
-            const parameter = document.getElementById('interactionParameter').value.trim();
-            const executeError = document.getElementById('executeError');
+    async function executeContract() {
+        const deployName = document.getElementById('interactionMethod').getAttribute('data-instance-name');
+        const method = document.getElementById('interactionMethod').value.trim();
+        const args = document.getElementById('interactionArgs').value.trim();
+        const parameter = document.getElementById('interactionParameter').value.trim(); // Added this line to get the parameter input value
+        const executeError = document.getElementById('executeError');
+        const deployLog = document.getElementById('deployLog');
+
+        const contractResponse = await fetch(`/deployed/${deployName}`);
+        const details = await contractResponse.json();
+        const extension = details.source.split('.').pop();
+
+        if (extension === 'sol') {
+            if (!method) {
+                executeError.textContent = 'Method name is required.';
+                executeError.style.display = 'block';
+                return;
+            }
+        } else if (extension === 'tz') {
             if (!parameter) {
                 executeError.textContent = 'Parameter is required.';
                 executeError.style.display = 'block';
                 return;
             }
-            executeError.style.display = 'none';
-            const response = await fetch('/execute', {
+        } else {
+            executeError.textContent = 'Invalid contract extension.';
+            executeError.style.display = 'block';
+            return;
+        }
+
+        executeError.style.display = 'none';
+
+        if (extension === 'sol') {
+            const requestBody = {
+                deployName,
+                method,
+                args
+            };
+            const response = await fetch('/execute_solidity', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({ instanceName, parameter })
+                body: JSON.stringify(requestBody)
             });
-            const result = await response.json();
-            document.getElementById(`storage-${instanceName}`).innerText = result.newStorage;
-            document.getElementById('interactionParameter').value = '';
-        }
-
-        async function restartServer() {
-            if (confirm('Are you sure you want to restart? This will clear all contracts.')) {
-                await fetch('/shutdown', {
-                    method: 'POST'
-                });
-                alert('Server has been restarted. All contracts have been cleared.');
-                document.getElementById('contractList').innerHTML = '';
-                document.getElementById('deployedContracts').innerHTML = '';
-                const sharedWindow = document.getElementById('sharedWindow');
-                sharedWindow.style.display = 'none';
-                loadContracts();
+            if (response.ok) {
+                const result = await response.json();
+                document.getElementById('interactionArgs').value = '';
+                deployLog.innerHTML += `<p>Executed ${deployName} with method ${method} and arguments ${args}</p>`;
+                // Write response in green color
+                deployLog.innerHTML += `<p style="color: green;">${result.result}</p>`;
+            } else {
+                const errorText = await response.text();
+                deployLog.innerHTML += `<p style="color: red;">Error executing contract: ${errorText}</p>`;
+            }
+        } else {
+            const requestBody = {
+                deployName,
+                parameter
+            };
+            const response = await fetch('/execute_michelson', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(requestBody)
+            });
+            if (response.ok) {
+                const result = await response.json();
+                document.getElementById(`storage-${deployName}`).innerText = result.newStorage;
+                document.getElementById('interactionParameter').value = '';
+                deployLog.innerHTML += `<p>Executed ${deployName} with parameter ${parameter}</p>`;
+            } else {
+                const errorText = await response.text();
+                deployLog.innerHTML += `<p style="color: red;">Error executing contract: ${errorText}</p>`;
             }
         }
+    }
 
-        document.getElementById('deployName').addEventListener('keypress', function(event) {
-            if (event.key === 'Enter') {
-                document.getElementById('initialStorage').focus();
-            }
-        });
+    async function restartServer() {
+        if (confirm('Are you sure you want to restart? This will clear all contracts.')) {
+            await fetch('/shutdown', {
+                method: 'POST'
+            });
+            alert('Server has been restarted. All contracts have been cleared.');
+            document.getElementById('contractList').innerHTML = '';
+            document.getElementById('deployedContracts').innerHTML = '';
+            const sharedWindow = document.getElementById('sharedWindow');
+            sharedWindow.style.display = 'none';
+            loadContracts();
+        }
+    }
 
-        document.getElementById('initialStorage').addEventListener('keypress', function(event) {
-            if (event.key === 'Enter') {
-                deployContract();
-            }
-        });
+    document.getElementById('contractNameInput').addEventListener('keypress', function(event) {
+        if (event.key === 'Enter') {
+            document.getElementById('deployArgs').focus();
+        }
+    });
 
-        document.getElementById('interactionParameter').addEventListener('keypress', function(event) {
-            if (event.key === 'Enter') {
-                executeContract();
-            }
-        });
+    document.getElementById('deployArgs').addEventListener('keypress', function(event) {
+        if (event.key === 'Enter') {
+            document.getElementById('deployName').focus();
+        }
+    });
 
-        loadContracts();
+    document.getElementById('initialStorage').addEventListener('keypress', function(event) {
+        if (event.key === 'Enter') {
+            document.getElementById('deployName').focus();
+        }
+    });
+
+    document.getElementById('deployName').addEventListener('keypress', function(event) {
+        if (event.key === 'Enter') {
+            deployContract();
+        }
+    });
+
+    document.getElementById('interactionMethod').addEventListener('keypress', function(event) {
+        if (event.key === 'Enter') {
+            document.getElementById('interactionArgs').focus();
+        }
+    });
+
+    document.getElementById('interactionArgs').addEventListener('keypress', function(event) {
+        if (event.key === 'Enter') {
+            executeContract();
+        }
+    });
+
+    loadContracts();
     </script>
 </body>
 </html>
