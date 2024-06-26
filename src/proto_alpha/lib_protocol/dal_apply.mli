@@ -72,4 +72,5 @@ val apply_publish_commitment :
 
    [lag] is a parametric constant specific to the data-availability
    layer.  *)
-val finalisation : t -> (t * Dal.Attestation.t) tzresult Lwt.t
+val finalisation :
+  t -> (t * Dal.Attestation.t * Dal.Slot.Header.extended list) tzresult Lwt.t

@@ -108,7 +108,7 @@ let finalisation ctxt =
   let open Lwt_result_syntax in
   only_if_dal_feature_enabled
     ctxt
-    ~default:(fun ctxt -> return (ctxt, Dal.Attestation.empty))
+    ~default:(fun ctxt -> return (ctxt, Dal.Attestation.empty, []))
     (fun ctxt ->
       let*! ctxt = Dal.Slot.finalize_current_slot_headers ctxt in
       (* The fact that slots confirmation is done at finalization is very
@@ -127,7 +127,7 @@ let finalisation ctxt =
            level where the game started.
       *)
       let number_of_slots = (Constants.parametric ctxt).dal.number_of_slots in
-      let+ ctxt, attestation =
+      let+ ctxt, attestation, attested_slot_headers =
         Dal.Slot.finalize_pending_slot_headers ctxt ~number_of_slots
       in
-      (ctxt, attestation))
+      (ctxt, attestation, attested_slot_headers))

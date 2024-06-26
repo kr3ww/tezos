@@ -78,11 +78,11 @@ let finalize_pending_slot_headers ctxt ~number_of_slots =
   let {Level_repr.level = raw_level; _} = Raw_context.current_level ctxt in
   let Constants_parametric_repr.{dal; _} = Raw_context.constants ctxt in
   match Raw_level_repr.(sub raw_level dal.attestation_lag) with
-  | None -> return (ctxt, Dal_attestation_repr.empty)
+  | None -> return (ctxt, Dal_attestation_repr.empty, [])
   | Some level_attested ->
       let* seen_slots = find_slot_headers ctxt level_attested in
       let*! ctxt = Storage.Dal.Slot.Headers.remove ctxt level_attested in
-      let* ctxt, attestation, confirmed_slot_headers =
+      let* ctxt, attestation, attested_slot_headers =
         match seen_slots with
         | None -> return (ctxt, Dal_attestation_repr.empty, [])
         | Some seen_slots ->
@@ -99,8 +99,8 @@ let finalize_pending_slot_headers ctxt ~number_of_slots =
       let* ctxt =
         update_skip_list
           ctxt
-          ~confirmed_slot_headers
+          ~confirmed_slot_headers:attested_slot_headers
           ~level_attested
           ~number_of_slots
       in
-      return (ctxt, attestation)
+      return (ctxt, attestation, attested_slot_headers)

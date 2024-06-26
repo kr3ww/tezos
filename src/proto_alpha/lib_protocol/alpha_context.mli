@@ -2882,7 +2882,9 @@ module Dal : sig
     val finalize_current_slot_headers : context -> context Lwt.t
 
     val finalize_pending_slot_headers :
-      context -> number_of_slots:int -> (context * Attestation.t) tzresult Lwt.t
+      context ->
+      number_of_slots:int ->
+      (context * Attestation.t * Header.extended list) tzresult Lwt.t
 
     val compute_attested_slot_headers :
       is_slot_attested:(Header.t -> bool) ->
