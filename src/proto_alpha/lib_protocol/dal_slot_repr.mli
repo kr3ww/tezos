@@ -93,11 +93,16 @@ module Header : sig
      slot's commitment. *)
   type t = {id : id; commitment : Commitment.t}
 
+  type extended = {header : t; source : Signature.public_key_hash}
+
   (** encoding for values of type {!type-id}. *)
   val id_encoding : id Data_encoding.t
 
   (** encoding for values of type {!t}. *)
   val encoding : t Data_encoding.t
+
+  (** encoding for values of type {!extended}. *)
+  val extended_encoding : extended Data_encoding.t
 
   (** pretty-printer for values of type {!type-id}. *)
   val pp_id : Format.formatter -> id -> unit
@@ -192,10 +197,10 @@ module Slot_market : sig
      registered. Returns [Some (_, false)] otherwise. Returns [None]
      if the [index] is not in the interval [0;length] where [length]
      is the value provided to the [init] function. *)
-  val register : t -> Header.t -> (t * bool) option
+  val register : t -> Header.extended -> (t * bool) option
 
   (** [candidates t] returns a list of slot header candidates. *)
-  val candidates : t -> Header.t list
+  val candidates : t -> Header.extended list
 end
 
 (** This module provides an abstract data structure (type {!History.t}) that

@@ -2165,9 +2165,10 @@ module Dal = struct
           let name = ["slot_headers"]
         end)
         (struct
-          type t = Dal_slot_repr.Header.t list
+          type t = Dal_slot_repr.Header.extended list
 
-          let encoding = Data_encoding.(list Dal_slot_repr.Header.encoding)
+          let encoding =
+            Data_encoding.(list Dal_slot_repr.Header.extended_encoding)
         end)
 
     module History =

@@ -33,9 +33,11 @@ let finalize_current_slot_headers ctxt =
 
 let compute_attested_slot_headers ~is_slot_attested seen_slot_headers =
   let open Dal_slot_repr in
-  let fold_attested_slots (rev_attested_slot_headers, attestation) slot =
+  let fold_attested_slots (rev_attested_slot_headers, attestation) extended_slot
+      =
+    let slot = extended_slot.Header.header in
     if is_slot_attested slot then
-      ( slot :: rev_attested_slot_headers,
+      ( extended_slot :: rev_attested_slot_headers,
         Dal_attestation_repr.commit attestation slot.Header.id.index )
     else (rev_attested_slot_headers, attestation)
   in
@@ -58,6 +60,9 @@ let update_skip_list ctxt ~confirmed_slot_headers ~level_attested
     ~number_of_slots =
   let open Lwt_result_syntax in
   let* slots_history = get_slot_headers_history ctxt in
+  let confirmed_slot_headers =
+    List.map (fun ext -> ext.Dal_slot_repr.Header.header) confirmed_slot_headers
+  in
   let*? slots_history =
     Dal_slot_repr.History.add_confirmed_slot_headers_no_cache
       ~number_of_slots

@@ -444,11 +444,11 @@ module Dal : sig
      the candidate is registered. [Some (ctxt,false)] if another
      candidate was already registered previously. Returns an error if
      the slot is invalid. *)
-  val register_slot_header : t -> Dal_slot_repr.Header.t -> t tzresult
+  val register_slot_header : t -> Dal_slot_repr.Header.extended -> t tzresult
 
   (** [candidates ctxt] returns the current list of slot for which
      there is at least one candidate. *)
-  val candidates : t -> Dal_slot_repr.Header.t list
+  val candidates : t -> Dal_slot_repr.Header.extended list
 
   (** [is_slot_index_attested ctxt slot_index] returns [true] if the
      [slot_index] is declared available by the protocol. [false]

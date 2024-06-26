@@ -51,7 +51,7 @@
 val find_slot_headers :
   Raw_context.t ->
   Raw_level_repr.t ->
-  Dal_slot_repr.Header.t list option tzresult Lwt.t
+  Dal_slot_repr.Header.extended list option tzresult Lwt.t
 
 (** [finalize_current_slot_headers ctxt] finalizes the current slot
    headers posted on this block and marks them as pending into the
@@ -78,5 +78,5 @@ val get_slot_headers_history :
     slot headers and the corresponding bitset. *)
 val compute_attested_slot_headers :
   is_slot_attested:(Dal_slot_repr.Header.t -> bool) ->
-  Dal_slot_repr.Header.t list ->
-  Dal_slot_repr.Header.t list * Dal_attestation_repr.t
+  Dal_slot_repr.Header.extended list ->
+  Dal_slot_repr.Header.extended list * Dal_attestation_repr.t

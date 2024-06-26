@@ -3210,7 +3210,7 @@ module Dal = struct
         RPC_path.(path / "shards")
 
     let published_slot_headers =
-      let output = Data_encoding.(list Dal.Slot.Header.encoding) in
+      let output = Data_encoding.(list Dal.Slot.Header.extended_encoding) in
       RPC_service.get_service
         ~description:"Get the published slots headers for the given level"
         ~query:level_query

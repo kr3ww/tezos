@@ -275,7 +275,9 @@ module Plugin = struct
 
                Not resilient to DAL parameters change. *)
             ~number_of_slots:dal_constants.number_of_slots
-            attested_slot_headers
+            (List.map
+               (fun ext -> ext.Dal.Slot.Header.header)
+               attested_slot_headers)
           |> Environment.wrap_tzresult
         in
         (* 7. We finally export and return the cells alongside their hashes as a

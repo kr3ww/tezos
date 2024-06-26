@@ -1782,12 +1782,13 @@ module Dal = struct
     in
     {ctxt with back = {ctxt.back with dal_attestation_slot_accountability}}
 
-  let register_slot_header ctxt slot_header =
+  let register_slot_header ctxt extended_slot_header =
     let open Result_syntax in
+    let slot_header = extended_slot_header.Dal_slot_repr.Header.header in
     match
       Dal_slot_repr.Slot_market.register
         ctxt.back.dal_slot_fee_market
-        slot_header
+        extended_slot_header
     with
     | None ->
         let length =

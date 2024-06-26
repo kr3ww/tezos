@@ -63,6 +63,8 @@ module Header = struct
 
   type t = {id : id; commitment : Commitment.t}
 
+  type extended = {header : t; source : Signature.public_key_hash}
+
   let slot_id_equal {published_level; index} s2 =
     Raw_level_repr.equal published_level s2.published_level
     && Dal_slot_index_repr.equal index s2.index
@@ -99,6 +101,15 @@ module Header = struct
              (fun x -> Some ((), x))
              (fun ((), x) -> x);
          ])
+
+  let extended_encoding =
+    let open Data_encoding in
+    conv
+      (fun {header; source} -> (header, source))
+      (fun (header, source) -> {header; source})
+      (obj2
+         (req "header" encoding)
+         (req "source" Signature.Public_key_hash.encoding))
 
   let pp_id fmt {published_level; index} =
     Format.fprintf
@@ -218,7 +229,7 @@ module Slot_market = struct
 
   module Slot_index_map = Map.Make (Dal_slot_index_repr)
 
-  type t = {length : int; slot_headers : Header.t Slot_index_map.t}
+  type t = {length : int; slot_headers : Header.extended Slot_index_map.t}
 
   let init ~length =
     if Compare.Int.(length < 0) then
@@ -228,8 +239,9 @@ module Slot_market = struct
 
   let length {length; _} = length
 
-  let register t new_slot_header =
+  let register t new_extended_slot_header =
     let open Header in
+    let new_slot_header = new_extended_slot_header.header in
     if
       not
         Compare.Int.(
@@ -241,7 +253,7 @@ module Slot_market = struct
       let update = function
         | None ->
             has_changed := true ;
-            Some new_slot_header
+            Some new_extended_slot_header
         | Some x -> Some x
       in
       let slot_headers =

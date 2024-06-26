@@ -207,6 +207,8 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
            that are not slashed whereas unstake_requests are slashed. *)
         let*! ctxt = Pending_denunciations_storage.clear ctxt in
         let*! ctxt = Raw_context.remove ctxt ["last_snapshot"] in
+        (* FIXME/DAL: reset "slot_headers" when migrating from P to Q, as the
+           type changed. *)
         return (ctxt, [])
   in
   let* ctxt =

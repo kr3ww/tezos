@@ -2859,9 +2859,13 @@ module Dal : sig
 
       type t = {id : id; commitment : Commitment.t}
 
+      type extended = {header : t; source : Signature.public_key_hash}
+
       val id_encoding : id Data_encoding.t
 
       val encoding : t Data_encoding.t
+
+      val extended_encoding : extended Data_encoding.t
 
       val pp_id : Format.formatter -> id -> unit
 
@@ -2870,10 +2874,10 @@ module Dal : sig
       val equal : t -> t -> bool
     end
 
-    val register_slot_header : context -> Header.t -> context tzresult
+    val register_slot_header : context -> Header.extended -> context tzresult
 
     val find_slot_headers :
-      context -> Raw_level.t -> Header.t list option tzresult Lwt.t
+      context -> Raw_level.t -> Header.extended list option tzresult Lwt.t
 
     val finalize_current_slot_headers : context -> context Lwt.t
 
@@ -2882,8 +2886,8 @@ module Dal : sig
 
     val compute_attested_slot_headers :
       is_slot_attested:(Header.t -> bool) ->
-      Header.t list ->
-      Header.t list * Attestation.t
+      Header.extended list ->
+      Header.extended list * Attestation.t
   end
 
   module Operations : sig
