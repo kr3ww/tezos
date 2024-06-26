@@ -1150,7 +1150,7 @@ let prepare_first_block ~level ~timestamp _chain_id ctxt =
           else c.consensus_rights_delay
         in
 
-        let direct_ticket_spending_enable = false in
+        let direct_ticket_spending_enable = true in
         let sponsored_operations_enable = false in
         let Constants_repr.Generated.{max_slashing_threshold; _} =
           Constants_repr.Generated.generate

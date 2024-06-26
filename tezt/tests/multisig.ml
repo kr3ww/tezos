@@ -350,9 +350,15 @@ let test_multisig ~sig_algs ~supports protocols =
       let* () =
         match msig.version with
         | Legacy ->
-            spawn_transfer ()
-            |> Process.check_error
-                 ~msg:(rex "Invalid argument passed to contract")
+            if Protocol.number protocol > 19 then
+              spawn_transfer ()
+              |> Process.check_error
+                   ~msg:
+                     (rex "invalid primitive Unit, only Pair can be used here")
+            else
+              spawn_transfer ()
+              |> Process.check_error
+                   ~msg:(rex "Invalid argument passed to contract")
         | Generic ->
             check_state_change ~__LOC__ Msig_state.(incr_balance amount)
             @@ fun () -> spawn_transfer () |> Process.check

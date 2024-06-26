@@ -443,6 +443,10 @@ module Tickets = struct
   let ticket_forgery_attempt_error =
     Process.check_error ~msg:(rex "Unexpected forged value")
 
+  let ticket_unexpected_int_error =
+    Process.check_error
+      ~msg:(rex "unexpected int, only a primitive can be used here")
+
   let make_runnable process = {value = process; run = Process.check}
 
   let runnable_script_failwith {value = process; run = _} =
@@ -453,9 +457,11 @@ module Tickets = struct
       originate client protocol ["opcodes"; "ticket_store-2"] ~storage:"None"
     in
     let* () = transfer client ~contract ~arg:"None" in
+    let spawn_transfer = spawn_transfer client ~contract ~arg:"Some 1" in
     let* () =
-      spawn_transfer client ~contract ~arg:"Some 1"
-      |> ticket_forgery_attempt_error
+      if Protocol.number protocol > 19 then
+        ticket_unexpected_int_error spawn_transfer
+      else ticket_forgery_attempt_error spawn_transfer
     in
     let* () =
       spawn_originate
@@ -527,8 +533,10 @@ module Tickets = struct
         ["opcodes"; "ticket_read"]
         ~storage:(quote ticketer_bad)
     in
-    spawn_transfer client ~contract:reader_bad ~arg:"1"
-    |> ticket_forgery_attempt_error
+    let spawn_transfer = spawn_transfer client ~contract:reader_bad ~arg:"1" in
+    if Protocol.number protocol > 19 then
+      ticket_unexpected_int_error spawn_transfer
+    else ticket_forgery_attempt_error spawn_transfer
 
   let test_utxo protocol client =
     (* The utxor contract mints a 5-ticket, splits it into a 2-ticket and a 3-ticket

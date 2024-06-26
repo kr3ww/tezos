@@ -312,7 +312,7 @@ let constants_mainnet : Constants.Parametric.t =
        Enable once at least the following is done:
        - Split [allow_forged] into [allow_tickets] and [allow_lazy_storage_id]: #2964
        - Introduce a new Ticket constructor in Michelson: #6643 *)
-    direct_ticket_spending_enable = false;
+    direct_ticket_spending_enable = true;
     sponsored_operations_enable = false;
   }
 
