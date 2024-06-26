@@ -790,7 +790,7 @@ module Local = struct
       ~input:
         Data_encoding.(
           def "dal_slot" ~description:"Slot to inject" input_encoding)
-      ~output:Data_encoding.unit
+      ~output:Tezos_crypto_dal.Cryptobox.Commitment.encoding
       (path / "dal" / "injection")
 
   let synchronized =

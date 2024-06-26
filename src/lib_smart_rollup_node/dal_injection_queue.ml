@@ -25,7 +25,7 @@ module Dal_worker_types = struct
           slot_content : string;
           slot_index : int;
         }
-          -> (unit, error trace) t
+          -> (Tezos_crypto_dal.Cryptobox.commitment, error trace) t
 
     type view = View : _ t -> view
 
@@ -161,9 +161,10 @@ let inject_slot state ~slot_content ~slot_index =
     Injected_slot.{slot_content; slot_index; l1_id} ;
 
   let*! () = Events.(emit injected) (commitment, slot_index, l1_id) in
-  return_unit
+  return commitment
 
-let on_register state ~slot_content ~slot_index : unit tzresult Lwt.t =
+let on_register state ~slot_content ~slot_index :
+    Tezos_crypto_dal.Cryptobox.commitment tzresult Lwt.t =
   let open Lwt_result_syntax in
   let number_of_slots =
     (Reference.get state.node_ctxt.current_protocol).constants.dal

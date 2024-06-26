@@ -12,6 +12,8 @@ val init : _ Node_context.t -> unit tzresult Lwt.t
 
 (** [register_dal_slot ~slot_content ~slot_index] registers a new DAL slot
     [slot_content] in the queue for future injection on L1 and DAL with index
-    [slot_index]. *)
+    [slot_index]. The DAL crypto commitment of the injected slot is returned. *)
 val register_dal_slot :
-  slot_content:string -> slot_index:int -> unit tzresult Lwt.t
+  slot_content:string ->
+  slot_index:int ->
+  Tezos_crypto_dal.Cryptobox.commitment tzresult Lwt.t
