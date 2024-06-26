@@ -73,7 +73,7 @@ task("get-michelson-storage", "Gets the storage of a michelson contract")
 
     try {
       const result = await provider.call(tx);
-      console.log("Storage result:", hre.ethers.utils.hexlify(result));
+      console.log("Storage:", hre.ethers.utils.hexlify(result));
     } catch (error) {
       console.error("Error getting storage:", error);
     }
@@ -142,13 +142,13 @@ task("deploy-solidity", "Deploys a smart contract")
 
     console.log(`Solidity contract deployed to: ${contract.address}`);
   });
-  
+
 task("call-solidity", "Gets the values of a solidity contract")
   .addParam("address", "The contract address")
   .addParam("source", "The name of the file inside the contracts directory containing the contract")
   .addParam("name", "The name of the contract")
   .addParam("method", "The name of the function to call")
-  .addOptionalParam("args", "The arguments to pass to the function")
+  .addOptionalParam("args", "The arguments to pass to the function", undefined, types.json)
   .setAction(async (taskArgs, hre) => {
     const { address, source, name, method, args } = taskArgs;
 
@@ -158,24 +158,18 @@ task("call-solidity", "Gets the values of a solidity contract")
 
     const contract = new hre.ethers.Contract(address, artifacts.abi, signer);
 
-    // Ensure that args is parsed correctly into an array
-    let functionArgs;
-    if (typeof args === 'string') {
-      try {
-        functionArgs = JSON.parse(args);
-      } catch (error) {
-        console.error("Error parsing args: ", error);
-        functionArgsArgs = [];
-      }
-    } else {
-      functionArgs= args;
+    // Print available methods
+    const availableMethods = Object.keys(contract.functions);
+    console.log("Available methods in contract:", availableMethods);
+
+    if (!availableMethods.includes(method)) {
+      throw new Error(`Method ${method} does not exist in the contract`);
     }
 
-    if (!Array.isArray(functionArgs)) {
-      functionArgs = [];
-    }
+    // Ensure args is an array if undefined
+    const methodArgs = args ? args : [];
 
-    const result = await contract[method](...functionArgs);
+    const result = await contract[method](...methodArgs);
 
     console.log("Result:", result);
   });

@@ -6,7 +6,9 @@ use evm::{Context, CreateScheme, ExitReason, ExitSucceed, Transfer};
 use host::runtime::Runtime;
 use mir::context::Ctx;
 use mir::parser::Parser;
-use primitive_types::H160;
+use primitive_types::{H160, H256};
+use sha2::Digest;
+use sha3::Keccak256;
 use std::borrow::Cow;
 use tezos_evm_logging::{log, Level::*};
 
@@ -33,10 +35,17 @@ pub fn deployer_precompile<Host: Runtime>(
     let serial_storage =
         &input[8 + serial_code_size..8 + serial_code_size + storage_size];
 
-    // The following is the code corresponding to an empty solidity contract that does nothing
-    // let nop_code = hex::decode("6080604052348015600f57600080fd5b50603f80601d6000396000f3fe6080604052600080fdfea26469706673582212203cf4dcdac87b1d2e59493c1567c08d63e23133d635dd546d4ac68bb8a9c12f0d64736f6c63430008190033").unwrap();
-    let deployed_address = handler.create_address(CreateScheme::Legacy {
+    let code_hash = H256::from_slice(Keccak256::digest(&serial_code).as_slice());
+
+    // Get caller's nonce and use it as salt
+    let nonce = handler.get_nonce(context.caller)?;
+    // Pad nonce and take hash
+    let salt = H256::from_slice(Keccak256::digest(nonce.to_be_bytes()).as_slice());
+
+    let deployed_address = handler.create_address(CreateScheme::Create2 {
         caller: context.caller,
+        code_hash,
+        salt,
     })?;
 
     let mut deployed_account = handler.get_or_create_account(deployed_address)?;

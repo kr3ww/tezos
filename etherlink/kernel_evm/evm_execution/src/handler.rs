@@ -1439,7 +1439,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             .map_err(EthereumError::from)
     }
 
-    fn get_nonce(&self, address: H160) -> Result<u64, AccountStorageError> {
+    pub fn get_nonce(&self, address: H160) -> Result<u64, AccountStorageError> {
         self.get_account(address)?
             .map(|account| account.nonce(self.host))
             .unwrap_or(Ok(0))

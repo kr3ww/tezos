@@ -1,6 +1,6 @@
-{ "rollup_address": "sr16ATXrxepuBWg1dAPqiGZJEyAZa49mMafK",
+{ "rollup_address": "sr1GDxaS5eqbDRihjKnj5RnPW84ny9uviMPi",
   "context_version": 0, "kind": "wasm_2_0_0",
   "genesis_info":
-    { "level": 6807382,
+    { "level": 6809858,
       "commitment_hash":
-        "src13N43uFzng7iR9unJSe9aCwiVob4HR5yU8AY4iVW1XZueu2h7s4" } }
+        "src148BCQzXvFFq9Ke7d5xhjJTjhWREsZG5nADSjs8pUXEy4foB228" } }

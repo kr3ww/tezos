@@ -41,7 +41,7 @@ app.post('/deploy_solidity', async (req, res) => {
 
         let cmd;
         if (args) {
-            cmd = `npx hardhat deploy-solidity --source ${source} --name ${contractName} --args [${args}] --network michelsonEtherlink`;
+            cmd = `npx hardhat deploy-solidity --source ${source} --name ${contractName} --args '[${args}]' --network michelsonEtherlink`;
         } else {
             cmd = `npx hardhat deploy-solidity --source ${source} --name ${contractName} --network michelsonEtherlink`;
         }
@@ -98,7 +98,7 @@ app.post('/execute_solidity', async (req, res) => {
     try {
         let cmd;
         if (args) {
-            cmd = `npx hardhat call-solidity --address ${address} --source ${source} --name ${contractName} --method ${method} --args [${args}] --network michelsonEtherlink`;
+            cmd = `npx hardhat call-solidity --address ${address} --source ${source} --name ${contractName} --method ${method} --args '[${args}]' --network michelsonEtherlink`;
         } else {
             cmd = `npx hardhat call-solidity --address ${address} --source ${source} --name ${contractName} --method ${method} --network michelsonEtherlink`;
         }
@@ -111,7 +111,6 @@ app.post('/execute_solidity', async (req, res) => {
             return;
         }
 
-        console.log(`Solidity contract returned: ${stdout}`);
         res.json({ result: stdout });
     } catch (error) {
         res.status(500).send(`Execute error: ${error.message}`);
@@ -129,7 +128,7 @@ app.post('/execute_michelson', async (req, res) => {
     const { _source, address, _contractName, _previousStorage } = contract;
 
     try {
-        const { stdout: executeStdout, stderr: executeStderr } = await execPromise(`npx hardhat call-michelson --address ${address} --parameter ${parameter}`);
+        const { stdout: executeStdout, stderr: executeStderr } = await execPromise(`npx hardhat call-michelson --address ${address} --parameter ${parameter} --network michelsonEtherlink`);
 
         if (executeStderr) {
             console.error(`Error executing michelson contract: ${executeStderr}`);
@@ -137,7 +136,7 @@ app.post('/execute_michelson', async (req, res) => {
             return;
         }
 
-        const { stdout: fetchStdout, stderr: fetchStderr } = await execPromise(`npx hardhat get-michelson-storage --address ${address}`);
+        const { stdout: fetchStdout, stderr: fetchStderr } = await execPromise(`npx hardhat get-michelson-storage --address ${address} --network michelsonEtherlink`);
 
         if (fetchStderr) {
             console.error(`Error fetching michelson storage: ${fetchStderr}`);

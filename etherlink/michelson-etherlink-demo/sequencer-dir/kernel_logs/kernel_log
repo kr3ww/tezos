@@ -1,550 +1,182 @@
-[Info] Storing block 0 at 2024-06-26T05:27:04Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 0 at 2024-06-26T09:14:22Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 1 at 2024-06-26T05:27:10Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 1 at 2024-06-26T09:14:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 2 at 2024-06-26T05:27:15Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 2 at 2024-06-26T09:14:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 3 at 2024-06-26T05:27:20Z containing 0 transaction(s) for 0 gas used.
+[Info] New Michelson contract deployed in address 0x807915b4f21e75c217bb10bcf9da28f55e263622
+[Info] Storing block 3 at 2024-06-26T09:14:39Z containing 1 transaction(s) for 982368 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 4 at 2024-06-26T05:27:23Z containing 1 transaction(s) for 2395823 gas used.
+[Info] Storing block 4 at 2024-06-26T09:14:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 5 at 2024-06-26T05:27:28Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 5 at 2024-06-26T09:14:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 6 at 2024-06-26T05:27:33Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 6 at 2024-06-26T09:14:49Z containing 1 transaction(s) for 2914471 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 7 at 2024-06-26T05:27:38Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 7 at 2024-06-26T09:14:54Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 8 at 2024-06-26T05:27:39Z containing 1 transaction(s) for 785624 gas used.
+[Info] Storing block 8 at 2024-06-26T09:14:59Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 9 at 2024-06-26T05:27:44Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 9 at 2024-06-26T09:14:59Z containing 1 transaction(s) for 893572 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 10 at 2024-06-26T05:27:49Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 10 at 2024-06-26T09:15:04Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 11 at 2024-06-26T05:27:54Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 11 at 2024-06-26T09:15:09Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 12 at 2024-06-26T05:27:59Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 12 at 2024-06-26T09:15:14Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 13 at 2024-06-26T05:28:04Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 13 at 2024-06-26T09:15:19Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 14 at 2024-06-26T05:28:09Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 14 at 2024-06-26T09:15:24Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 15 at 2024-06-26T05:28:14Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 15 at 2024-06-26T09:15:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 16 at 2024-06-26T05:28:19Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 16 at 2024-06-26T09:15:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 17 at 2024-06-26T05:28:24Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 17 at 2024-06-26T09:15:39Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 18 at 2024-06-26T05:28:29Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 18 at 2024-06-26T09:15:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 19 at 2024-06-26T05:28:34Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 19 at 2024-06-26T09:15:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 20 at 2024-06-26T05:28:39Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 20 at 2024-06-26T09:15:54Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 21 at 2024-06-26T05:28:44Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 21 at 2024-06-26T09:15:59Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 22 at 2024-06-26T05:28:49Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 22 at 2024-06-26T09:16:04Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 23 at 2024-06-26T05:28:54Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 23 at 2024-06-26T09:16:09Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 24 at 2024-06-26T05:28:59Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 24 at 2024-06-26T09:16:14Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 25 at 2024-06-26T05:29:04Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 25 at 2024-06-26T09:16:19Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 26 at 2024-06-26T05:29:09Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 26 at 2024-06-26T09:16:24Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 27 at 2024-06-26T05:29:14Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 27 at 2024-06-26T09:16:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 28 at 2024-06-26T05:29:19Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 28 at 2024-06-26T09:16:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 29 at 2024-06-26T05:29:24Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 29 at 2024-06-26T09:16:39Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 30 at 2024-06-26T05:29:29Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 30 at 2024-06-26T09:16:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 31 at 2024-06-26T05:29:34Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 31 at 2024-06-26T09:16:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 32 at 2024-06-26T05:29:39Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 32 at 2024-06-26T09:16:54Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 33 at 2024-06-26T05:29:44Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 33 at 2024-06-26T09:16:59Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 34 at 2024-06-26T05:29:49Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 34 at 2024-06-26T09:17:04Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 35 at 2024-06-26T05:29:54Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 35 at 2024-06-26T09:17:09Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 36 at 2024-06-26T05:29:59Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 36 at 2024-06-26T09:17:14Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 37 at 2024-06-26T05:30:04Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 37 at 2024-06-26T09:17:19Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 38 at 2024-06-26T05:30:09Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 38 at 2024-06-26T09:17:24Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 39 at 2024-06-26T05:30:14Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 39 at 2024-06-26T09:17:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 40 at 2024-06-26T05:30:19Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 40 at 2024-06-26T09:17:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 41 at 2024-06-26T05:30:24Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 41 at 2024-06-26T09:17:39Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 42 at 2024-06-26T05:30:29Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 42 at 2024-06-26T09:17:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 43 at 2024-06-26T05:30:34Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 43 at 2024-06-26T09:17:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 44 at 2024-06-26T05:30:39Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 44 at 2024-06-26T09:17:54Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 45 at 2024-06-26T05:30:44Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 45 at 2024-06-26T09:17:59Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 46 at 2024-06-26T05:30:49Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 46 at 2024-06-26T09:18:04Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 47 at 2024-06-26T05:30:54Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 47 at 2024-06-26T09:18:09Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 48 at 2024-06-26T05:30:57Z containing 1 transaction(s) for 2395823 gas used.
+[Info] Storing block 48 at 2024-06-26T09:18:14Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 49 at 2024-06-26T05:31:02Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 49 at 2024-06-26T09:18:19Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 50 at 2024-06-26T05:31:06Z containing 1 transaction(s) for 785624 gas used.
+[Info] Storing block 50 at 2024-06-26T09:18:24Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 51 at 2024-06-26T05:31:11Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 51 at 2024-06-26T09:18:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 52 at 2024-06-26T05:31:16Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 52 at 2024-06-26T09:18:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 53 at 2024-06-26T05:31:21Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 53 at 2024-06-26T09:18:39Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 54 at 2024-06-26T05:31:26Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 54 at 2024-06-26T09:18:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 55 at 2024-06-26T05:31:31Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 55 at 2024-06-26T09:18:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 56 at 2024-06-26T05:31:36Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 56 at 2024-06-26T09:18:54Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 57 at 2024-06-26T05:31:41Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 57 at 2024-06-26T09:18:59Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 58 at 2024-06-26T05:31:46Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 58 at 2024-06-26T09:19:04Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 59 at 2024-06-26T05:31:51Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 59 at 2024-06-26T09:19:09Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 60 at 2024-06-26T05:31:56Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 60 at 2024-06-26T09:19:14Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 61 at 2024-06-26T05:32:01Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 61 at 2024-06-26T09:19:19Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 62 at 2024-06-26T05:32:06Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 62 at 2024-06-26T09:19:24Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 63 at 2024-06-26T05:32:11Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 63 at 2024-06-26T09:19:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 64 at 2024-06-26T05:32:16Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 64 at 2024-06-26T09:19:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 65 at 2024-06-26T05:32:21Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 65 at 2024-06-26T09:19:39Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 66 at 2024-06-26T05:32:26Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 66 at 2024-06-26T09:19:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 67 at 2024-06-26T05:32:31Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 67 at 2024-06-26T09:19:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 68 at 2024-06-26T05:32:36Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 68 at 2024-06-26T09:19:54Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 69 at 2024-06-26T05:32:41Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 69 at 2024-06-26T09:19:59Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 70 at 2024-06-26T05:32:46Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 70 at 2024-06-26T09:20:04Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 71 at 2024-06-26T05:32:51Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 71 at 2024-06-26T09:20:09Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 72 at 2024-06-26T05:32:56Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 72 at 2024-06-26T09:20:14Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 73 at 2024-06-26T05:33:01Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 73 at 2024-06-26T09:20:19Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 74 at 2024-06-26T05:33:06Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 74 at 2024-06-26T09:20:24Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 75 at 2024-06-26T05:33:11Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 75 at 2024-06-26T09:20:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 76 at 2024-06-26T05:33:16Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 76 at 2024-06-26T09:20:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 77 at 2024-06-26T05:33:21Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 77 at 2024-06-26T09:20:39Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 78 at 2024-06-26T05:33:26Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 78 at 2024-06-26T09:20:44Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 79 at 2024-06-26T05:33:31Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 79 at 2024-06-26T09:20:49Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 80 at 2024-06-26T05:33:36Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 80 at 2024-06-26T09:20:54Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 81 at 2024-06-26T05:33:41Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 81 at 2024-06-26T09:20:59Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 82 at 2024-06-26T05:33:46Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 82 at 2024-06-26T09:21:04Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 83 at 2024-06-26T05:33:51Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 83 at 2024-06-26T09:21:09Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 84 at 2024-06-26T05:33:56Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 84 at 2024-06-26T09:21:14Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 85 at 2024-06-26T05:34:01Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 85 at 2024-06-26T09:21:19Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 86 at 2024-06-26T05:34:06Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 86 at 2024-06-26T09:21:24Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 87 at 2024-06-26T05:34:11Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 87 at 2024-06-26T09:21:29Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 88 at 2024-06-26T05:34:16Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 88 at 2024-06-26T09:21:34Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 89 at 2024-06-26T05:34:21Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 89 at 2024-06-26T09:21:39Z containing 0 transaction(s) for 0 gas used.
 ------------------ Kernel Invocation ------------------
-[Info] Storing block 90 at 2024-06-26T05:34:26Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 91 at 2024-06-26T05:34:31Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 92 at 2024-06-26T05:34:32Z containing 1 transaction(s) for 2395823 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 93 at 2024-06-26T05:34:37Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 94 at 2024-06-26T05:34:40Z containing 1 transaction(s) for 785624 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 95 at 2024-06-26T05:34:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 96 at 2024-06-26T05:34:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 97 at 2024-06-26T05:34:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 98 at 2024-06-26T05:35:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 99 at 2024-06-26T05:35:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 100 at 2024-06-26T05:35:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 101 at 2024-06-26T05:35:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 102 at 2024-06-26T05:35:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 103 at 2024-06-26T05:35:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 104 at 2024-06-26T05:35:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 105 at 2024-06-26T05:35:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 106 at 2024-06-26T05:35:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 107 at 2024-06-26T05:35:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 108 at 2024-06-26T05:35:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 109 at 2024-06-26T05:35:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 110 at 2024-06-26T05:36:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 111 at 2024-06-26T05:36:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 112 at 2024-06-26T05:36:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 113 at 2024-06-26T05:36:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 114 at 2024-06-26T05:36:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 115 at 2024-06-26T05:36:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 116 at 2024-06-26T05:36:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 117 at 2024-06-26T05:36:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 118 at 2024-06-26T05:36:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 119 at 2024-06-26T05:36:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 120 at 2024-06-26T05:36:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 121 at 2024-06-26T05:36:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 122 at 2024-06-26T05:37:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 123 at 2024-06-26T05:37:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 124 at 2024-06-26T05:37:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 125 at 2024-06-26T05:37:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 126 at 2024-06-26T05:37:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 127 at 2024-06-26T05:37:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 128 at 2024-06-26T05:37:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 129 at 2024-06-26T05:37:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 130 at 2024-06-26T05:37:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 131 at 2024-06-26T05:37:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 132 at 2024-06-26T05:37:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 133 at 2024-06-26T05:37:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 134 at 2024-06-26T05:38:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 135 at 2024-06-26T05:38:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 136 at 2024-06-26T05:38:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 137 at 2024-06-26T05:38:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 138 at 2024-06-26T05:38:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 139 at 2024-06-26T05:38:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 140 at 2024-06-26T05:38:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 141 at 2024-06-26T05:38:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 142 at 2024-06-26T05:38:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 143 at 2024-06-26T05:38:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 144 at 2024-06-26T05:38:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 145 at 2024-06-26T05:38:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 146 at 2024-06-26T05:39:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 147 at 2024-06-26T05:39:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 148 at 2024-06-26T05:39:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 149 at 2024-06-26T05:39:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 150 at 2024-06-26T05:39:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 151 at 2024-06-26T05:39:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 152 at 2024-06-26T05:39:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 153 at 2024-06-26T05:39:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 154 at 2024-06-26T05:39:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 155 at 2024-06-26T05:39:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 156 at 2024-06-26T05:39:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 157 at 2024-06-26T05:39:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 158 at 2024-06-26T05:40:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 159 at 2024-06-26T05:40:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 160 at 2024-06-26T05:40:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 161 at 2024-06-26T05:40:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 162 at 2024-06-26T05:40:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 163 at 2024-06-26T05:40:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 164 at 2024-06-26T05:40:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 165 at 2024-06-26T05:40:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 166 at 2024-06-26T05:40:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 167 at 2024-06-26T05:40:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 168 at 2024-06-26T05:40:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 169 at 2024-06-26T05:40:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 170 at 2024-06-26T05:41:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 171 at 2024-06-26T05:41:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 172 at 2024-06-26T05:41:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 173 at 2024-06-26T05:41:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 174 at 2024-06-26T05:41:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 175 at 2024-06-26T05:41:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 176 at 2024-06-26T05:41:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 177 at 2024-06-26T05:41:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 178 at 2024-06-26T05:41:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 179 at 2024-06-26T05:41:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 180 at 2024-06-26T05:41:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 181 at 2024-06-26T05:41:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 182 at 2024-06-26T05:42:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 183 at 2024-06-26T05:42:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 184 at 2024-06-26T05:42:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 185 at 2024-06-26T05:42:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 186 at 2024-06-26T05:42:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 187 at 2024-06-26T05:42:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 188 at 2024-06-26T05:42:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 189 at 2024-06-26T05:42:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 190 at 2024-06-26T05:42:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 191 at 2024-06-26T05:42:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 192 at 2024-06-26T05:42:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 193 at 2024-06-26T05:42:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 194 at 2024-06-26T05:43:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 195 at 2024-06-26T05:43:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 196 at 2024-06-26T05:43:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 197 at 2024-06-26T05:43:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 198 at 2024-06-26T05:43:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 199 at 2024-06-26T05:43:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 200 at 2024-06-26T05:43:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 201 at 2024-06-26T05:43:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 202 at 2024-06-26T05:43:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 203 at 2024-06-26T05:43:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 204 at 2024-06-26T05:43:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 205 at 2024-06-26T05:43:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 206 at 2024-06-26T05:44:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 207 at 2024-06-26T05:44:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 208 at 2024-06-26T05:44:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 209 at 2024-06-26T05:44:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 210 at 2024-06-26T05:44:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 211 at 2024-06-26T05:44:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 212 at 2024-06-26T05:44:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 213 at 2024-06-26T05:44:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 214 at 2024-06-26T05:44:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 215 at 2024-06-26T05:44:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 216 at 2024-06-26T05:44:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 217 at 2024-06-26T05:44:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 218 at 2024-06-26T05:45:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 219 at 2024-06-26T05:45:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 220 at 2024-06-26T05:45:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 221 at 2024-06-26T05:45:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 222 at 2024-06-26T05:45:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 223 at 2024-06-26T05:45:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 224 at 2024-06-26T05:45:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 225 at 2024-06-26T05:45:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 226 at 2024-06-26T05:45:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 227 at 2024-06-26T05:45:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 228 at 2024-06-26T05:45:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 229 at 2024-06-26T05:45:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 230 at 2024-06-26T05:46:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 231 at 2024-06-26T05:46:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 232 at 2024-06-26T05:46:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 233 at 2024-06-26T05:46:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 234 at 2024-06-26T05:46:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 235 at 2024-06-26T05:46:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 236 at 2024-06-26T05:46:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 237 at 2024-06-26T05:46:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 238 at 2024-06-26T05:46:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 239 at 2024-06-26T05:46:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 240 at 2024-06-26T05:46:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 241 at 2024-06-26T05:46:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 242 at 2024-06-26T05:47:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 243 at 2024-06-26T05:47:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 244 at 2024-06-26T05:47:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 245 at 2024-06-26T05:47:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 246 at 2024-06-26T05:47:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 247 at 2024-06-26T05:47:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 248 at 2024-06-26T05:47:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 249 at 2024-06-26T05:47:35Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 250 at 2024-06-26T05:47:40Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 251 at 2024-06-26T05:47:45Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 252 at 2024-06-26T05:47:50Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 253 at 2024-06-26T05:47:55Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 254 at 2024-06-26T05:48:00Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 255 at 2024-06-26T05:48:05Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 256 at 2024-06-26T05:48:10Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 257 at 2024-06-26T05:48:15Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 258 at 2024-06-26T05:48:20Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 259 at 2024-06-26T05:48:25Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 260 at 2024-06-26T05:48:30Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] New Michelson contract deployed in address 0xe3fa43ab2003573159c94df7d0d2e6434d652e8d
-[Info] Storing block 261 at 2024-06-26T05:48:31Z containing 1 transaction(s) for 986384 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 262 at 2024-06-26T05:48:36Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 263 at 2024-06-26T05:48:41Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 264 at 2024-06-26T05:48:46Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 265 at 2024-06-26T05:48:51Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 266 at 2024-06-26T05:48:56Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 267 at 2024-06-26T05:49:01Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 268 at 2024-06-26T05:49:06Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 269 at 2024-06-26T05:49:11Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 270 at 2024-06-26T05:49:16Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 271 at 2024-06-26T05:49:21Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 272 at 2024-06-26T05:49:26Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 273 at 2024-06-26T05:49:31Z containing 0 transaction(s) for 0 gas used.
------------------- Kernel Invocation ------------------
-[Info] Storing block 274 at 2024-06-26T05:49:36Z containing 0 transaction(s) for 0 gas used.
+[Info] Storing block 90 at 2024-06-26T09:21:44Z containing 0 transaction(s) for 0 gas used.

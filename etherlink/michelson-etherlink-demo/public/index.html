@@ -145,6 +145,16 @@
             padding: 10px;
             border-radius: 5px;
         }
+        /* New styles for logs */
+        .log-request {
+            color: blue;
+        }
+        .log-reply {
+            color: green;
+        }
+        .log-error {
+            color: red;
+        }
     </style>
 </head>
 <body>
@@ -189,6 +199,7 @@
 
     <script>
     async function loadContracts() {
+        logMessage('Requesting contract list...', 'request');
         const response = await fetch('/contracts');
         const contracts = await response.json();
         const contractList = document.getElementById('contractList');
@@ -197,9 +208,11 @@
             const contractClass = extension === 'tz' ? 'michelson' : 'solidity';
             return `<div class="contract-item ${contractClass}" onclick="previewContract('${contract}')">${contract}</div>`;
         }).join('');
+        logMessage('Contract list loaded.', 'reply');
     }
 
     async function previewContract(contract) {
+        logMessage(`Requesting preview for contract: ${contract}`, 'request');
         const response = await fetch(`/contracts/${contract}`);
         const content = await response.text();
         const sharedWindow = document.getElementById('sharedWindow');
@@ -233,6 +246,7 @@
             document.getElementById('contractNameInput').value = '';
             document.getElementById('initialStorage').style.display = 'block';
         }
+        logMessage(`Preview loaded for contract: ${contract}`, 'reply');
     }
 
     async function deployContract() {
@@ -271,6 +285,7 @@
         }
 
         deployError.style.display = 'none';
+        logMessage(`Deploying contract: ${contract}`, 'request');
 
         let response;
         if (extension === 'sol') {
@@ -306,18 +321,19 @@
             const result = await response.json();
             const deployedContracts = document.getElementById('deployedContracts');
             deployedContracts.innerHTML += `<div class="deployed-contract ${extension === 'tz' ? 'michelson' : 'solidity'}" onclick="showContractDetails('${deployName}')">${deployName} <span style="font-size:0.8em; color:#888;">(${contract})</span></div>`;
-            deployLog.innerHTML += `<p>Deployed ${deployName} at ${result.address}</p>`;
+            logMessage(`Deployed ${deployName} at ${result.address}`, 'reply');
             document.getElementById('contractNameInput').value = '';
             document.getElementById('deployArgs').value = '';
             document.getElementById('initialStorage').value = '';
             document.getElementById('deployName').value = '';
         } else {
             const errorText = await response.text();
-            deployLog.innerHTML += `<p style="color: red;">Error deploying contract: ${errorText}</p>`;
+            logMessage(`Error deploying contract: ${errorText}`, 'error');
         }
     }
 
     async function showContractDetails(deployName) {
+        logMessage(`Requesting details for deployed contract: ${deployName}`, 'request');
         const response = await fetch(`/deployed/${deployName}`);
         const details = await response.json();
 
@@ -348,6 +364,8 @@
             document.getElementById('interactionParameter').style.display = 'none';
             document.getElementById('interactionMethod').setAttribute('data-instance-name', deployName);
             document.getElementById('interactionArgs').setAttribute('data-instance-name', deployName);
+            document.getElementById('interactionMethod').setAttribute('data-extension', extension);
+            document.getElementById('interactionArgs').setAttribute('data-extension', extension);
             document.getElementById('interactionMethod').value = '';
             document.getElementById('interactionArgs').value = '';
             document.getElementById('interactionMethod').focus();
@@ -363,31 +381,32 @@
             document.getElementById('interactionArgs').style.display = 'none';
             document.getElementById('interactionParameter').style.display = 'block';
             document.getElementById('interactionParameter').setAttribute('data-instance-name', deployName);
+            document.getElementById('interactionParameter').setAttribute('data-extension', extension);
             document.getElementById('interactionParameter').value = '';
             document.getElementById('interactionParameter').focus();
         }
         sharedWindow.style.display = 'block';
+        logMessage(`Details loaded for deployed contract: ${deployName}`, 'reply');
     }
 
     async function executeContract() {
-        const deployName = document.getElementById('interactionMethod').getAttribute('data-instance-name');
-        const method = document.getElementById('interactionMethod').value.trim();
-        const args = document.getElementById('interactionArgs').value.trim();
-        const parameter = document.getElementById('interactionParameter').value.trim(); // Added this line to get the parameter input value
+        
+        const deployName = document.getElementById('interactionMethod').getAttribute('data-instance-name') || document.getElementById('interactionParameter').getAttribute('data-instance-name');
+        const extension = document.getElementById('interactionMethod').getAttribute('data-extension') || document.getElementById('interactionParameter').getAttribute('data-extension');
         const executeError = document.getElementById('executeError');
         const deployLog = document.getElementById('deployLog');
-
-        const contractResponse = await fetch(`/deployed/${deployName}`);
-        const details = await contractResponse.json();
-        const extension = details.source.split('.').pop();
+        let method, args, parameter;
 
         if (extension === 'sol') {
+            method = document.getElementById('interactionMethod').value.trim();
+            args = document.getElementById('interactionArgs').value.trim();
             if (!method) {
                 executeError.textContent = 'Method name is required.';
                 executeError.style.display = 'block';
                 return;
             }
         } else if (extension === 'tz') {
+            parameter = document.getElementById('interactionParameter').value.trim();
             if (!parameter) {
                 executeError.textContent = 'Parameter is required.';
                 executeError.style.display = 'block';
@@ -400,6 +419,7 @@
         }
 
         executeError.style.display = 'none';
+        logMessage(`Executing contract: ${deployName}`, 'request');
 
         if (extension === 'sol') {
             const requestBody = {
@@ -417,12 +437,11 @@
             if (response.ok) {
                 const result = await response.json();
                 document.getElementById('interactionArgs').value = '';
-                deployLog.innerHTML += `<p>Executed ${deployName} with method ${method} and arguments ${args}</p>`;
-                // Write response in green color
-                deployLog.innerHTML += `<p style="color: green;">${result.result}</p>`;
+                logMessage(`Executed ${deployName} with method ${method} and arguments ${args}`, 'reply');
+                logMessage(result.result, 'reply');
             } else {
                 const errorText = await response.text();
-                deployLog.innerHTML += `<p style="color: red;">Error executing contract: ${errorText}</p>`;
+                logMessage(`Error executing contract: ${errorText}`, 'error');
             }
         } else {
             const requestBody = {
@@ -438,18 +457,28 @@
             });
             if (response.ok) {
                 const result = await response.json();
-                document.getElementById(`storage-${deployName}`).innerText = result.newStorage;
                 document.getElementById('interactionParameter').value = '';
-                deployLog.innerHTML += `<p>Executed ${deployName} with parameter ${parameter}</p>`;
+                logMessage(`Executed ${deployName} with parameter ${parameter}`, 'reply');
+                logMessage(`New storage value: ${result.newStorage}`, 'reply');
+
+                const contractDetails = document.getElementById('contractDetails');
+                contractDetails.innerHTML = `
+                    <div>
+                        <p>Address: ${result.address}</p>
+                        <p>Source File: ${result.source}</p>
+                        <p>Storage: ${result.newStorage}</p>
+                    </div>
+                `;
             } else {
                 const errorText = await response.text();
-                deployLog.innerHTML += `<p style="color: red;">Error executing contract: ${errorText}</p>`;
+                logMessage(`Error executing contract: ${errorText}`, 'error');
             }
         }
     }
 
     async function restartServer() {
         if (confirm('Are you sure you want to restart? This will clear all contracts.')) {
+            logMessage('Restarting server...', 'request');
             await fetch('/shutdown', {
                 method: 'POST'
             });
@@ -458,6 +487,7 @@
             document.getElementById('deployedContracts').innerHTML = '';
             const sharedWindow = document.getElementById('sharedWindow');
             sharedWindow.style.display = 'none';
+            logMessage('Server restarted.', 'reply');
             loadContracts();
         }
     }
@@ -497,6 +527,21 @@
             executeContract();
         }
     });
+
+    document.getElementById('interactionParameter').addEventListener('keypress', function(event) {
+        if (event.key === 'Enter') {
+            executeContract();
+        }
+    });
+
+    function logMessage(message, type) {
+        const deployLog = document.getElementById('deployLog');
+        const logEntry = document.createElement('p');
+        logEntry.textContent = message;
+        logEntry.className = `log-${type}`;
+        deployLog.appendChild(logEntry);
+        deployLog.scrollTop = deployLog.scrollHeight;
+    }
 
     loadContracts();
     </script>
