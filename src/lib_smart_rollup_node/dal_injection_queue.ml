@@ -155,6 +155,11 @@ let inject_slot state ~slot_content ~slot_index =
         let op = Injector.Inj_operation.make operation in
         return op.id
   in
+  Known_slots.replace
+    state.known_slots
+    commitment
+    Injected_slot.{slot_content; slot_index; l1_id} ;
+
   let*! () = Events.(emit injected) (commitment, slot_index, l1_id) in
   return_unit
 
