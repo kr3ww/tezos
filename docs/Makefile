@@ -74,36 +74,33 @@ manuals: \
 	@../octez-dal-node config init --help | grep -v '^Octez-dal-node' | grep -v 'OCTEZ-DAL-NODE(1)' | \
 		./scripts/man2txt.py > api/octez-dal-node-config-init.txt
 
-.PHONY: odoc
-odoc: pre-odoc
-	ODOC_WARN_ERROR=false dune build @doc --build-dir=$(TOPBUILDDIR_ABS) --root=$(TMPDOCDIR) >$(CURDIR)/odoc.log 2>&1; \
-		RESULT=$$?; \
-		(grep -B1 '^Error:' $(CURDIR)/odoc.log || true) ; \
-		exit $$RESULT
-	${MAKE} post-odoc
-
-.PHONY: odoc-lite
-odoc-lite: pre-odoc
-	cd $(TMPDOCDIR)/ && ./scripts/slim-mode.sh on
-	ODOC_WARN_ERROR=true dune build @doc --build-dir=$(TOPBUILDDIR_ABS) --root=$(TMPDOCDIR) >$(CURDIR)/odoc.log 2>&1; \
-		RESULT=$$?; \
-		(grep -B1 '^Error:' $(CURDIR)/odoc.log || true) ; \
-		exit $$RESULT
-	${MAKE} post-odoc
-
-.PHONY: pre-odoc
-pre-odoc:
+odoc-raw:
+	# pre-odoc
 	rm -rf $(TMPDOCDIR)/
 	mkdir -p $(TMPDOCDIR)/
-	rsync --recursive --links --perms --exclude=target \
-		../scripts ../script-inputs ../src ../tezt ../irmin ../brassaia ../client-libs ../etherlink ../vendors ../dune ../dune-project ../dune-workspace ../data-encoding ../resto ../rust-toolchain $(TMPDOCDIR)/
-
-.PHONY: post-odoc
-post-odoc:
+	cd ../; rsync --recursive --links --perms --exclude=target \
+        $$(cat script-inputs/octez-source-content) \
+		client-libs etherlink \
+        $(TMPDOCDIR)/
+	# odoc/odoc-lite
+	dune build @doc --build-dir=$(TOPBUILDDIR_ABS) --root=$(TMPDOCDIR) >$(CURDIR)/odoc.log 2>&1; \
+		RESULT=$$?; \
+		(grep -B1 '^Error:' $(CURDIR)/odoc.log || true) ; \
+		exit $$RESULT
+	${MAKE} post-odoc
+	# post-odoc
 	rm -rf $(CURDIR)/_build/api/odoc
 	mkdir -p $(CURDIR)/_build/api
 	cp -r $(TOPBUILDDIR_ABS)/default/_doc $(CURDIR)/_build/api/odoc
 	rm -rf $(CURDIR)/_build/api/odoc/_odocls
+
+.PHONY: odoc
+odoc:
+	$(MAKE) odoc-raw ODOC_WARN_ERROR=true
+
+.PHONY: odoc
+odoc-lite:
+	$(MAKE) odoc-raw ODOC_WARN_ERROR=false
 
 .PHONY: linkcheck
 # Run this after make html
