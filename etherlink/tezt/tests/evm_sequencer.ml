@@ -757,7 +757,9 @@ let test_publish_blueprints =
 
   (* At this point, the evm node should called the batcher endpoint to publish
      all the blueprints. Stopping the node is then not a problem. *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   (* We have unfortunately noticed that the test can be flaky. Sometimes,
      the following RPC is done before the proxy being initialised, even though
@@ -775,7 +777,9 @@ let test_sequencer_too_ahead =
     ~title:"Sequencer locks production if it's too ahead"
   @@ fun {sequencer; sc_rollup_node; proxy; client; sc_rollup_address; _}
              _protocol ->
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = Sc_rollup_node.terminate sc_rollup_node in
   let* () =
     repeat (max_blueprints_ahead + 1) (fun () ->
@@ -797,7 +801,9 @@ let test_sequencer_too_ahead =
   let* () = Sc_rollup_node.run sc_rollup_node sc_rollup_address []
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired sequencer
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired proxy in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* _ =
     repeat 2 (fun () ->
         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
@@ -856,7 +862,9 @@ let test_resilient_to_rollup_node_disconnect =
   in
 
   (* Produce some L1 blocks so that the rollup node publishes the blueprints. *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   let*@ rollup_node_head = Rpc.get_block_by_number ~block:"latest" proxy in
   Check.(
@@ -947,6 +955,7 @@ let test_resilient_to_rollup_node_disconnect =
      the blueprints. *)
   let* () =
     bake_until_sync
+      ~__LOC__
       ~timeout_in_blocks:(catchup_cooldown * 3)
       ~sc_rollup_node
       ~client
@@ -1209,7 +1218,9 @@ let test_delayed_transfer_is_included =
       ~sc_rollup_node
       ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
   let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
   let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint in
@@ -1276,7 +1287,9 @@ let test_largest_delayed_transfer_is_included =
       ~sc_rollup_node
       ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
   unit
 
@@ -1329,7 +1342,9 @@ let test_delayed_deposit_is_included =
       ~sc_rollup_node
       ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
   let* receiver_balance_next =
     Eth_cli.balance ~account:receiver.address ~endpoint
@@ -1437,7 +1452,9 @@ let test_delayed_fa_deposit_is_included =
       ~sc_rollup_node
       ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
 
   let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
@@ -1505,7 +1522,9 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
   in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
 
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
 
   let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
 
@@ -1601,7 +1620,9 @@ let test_fa_withdrawal_is_included =
       ~sc_rollup_node
       ~client
   in
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
 
   (* Check that deposit is successful *)
@@ -1644,7 +1665,9 @@ let test_fa_withdrawal_is_included =
       ()
   in
 
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
 
   (* Check that tickets are gone *)
   let* ticket_balance_after_withdraw =
@@ -1721,7 +1744,9 @@ let test_delayed_deposit_from_init_rollup_node =
   let* receiver_balance_prev =
     Eth_cli.balance ~account:receiver ~endpoint:(Evm_node.endpoint sequencer)
   in
-  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~proxy ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~sequencer ~proxy ~client ()
+  in
   (* We don't care about this sequencer. *)
   let* () = Evm_node.terminate sequencer in
   (* Send the deposit to delayed inbox, no sequencer will be listening to the
@@ -1761,7 +1786,13 @@ let test_delayed_deposit_from_init_rollup_node =
     unit
   and* _hash = Evm_node.wait_for_block_producer_tx_injected new_sequencer in
   let* () =
-    bake_until_sync ~sc_rollup_node ~proxy ~sequencer:new_sequencer ~client ()
+    bake_until_sync
+      ~__LOC__
+      ~sc_rollup_node
+      ~proxy
+      ~sequencer:new_sequencer
+      ~client
+      ()
   in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
   let* receiver_balance_next =
@@ -1791,7 +1822,9 @@ let test_init_from_rollup_node_data_dir =
         let*@ _ = produce_block sequencer in
         unit)
   in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let* () = Evm_node.terminate sequencer
   and* () = Evm_node.terminate observer in
   let evm_node' =
@@ -1820,7 +1853,13 @@ let test_init_from_rollup_node_data_dir =
 
   let*@ _ = produce_block evm_node' in
   let* () =
-    bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node' ~proxy ()
+    bake_until_sync
+      ~__LOC__
+      ~sc_rollup_node
+      ~client
+      ~sequencer:evm_node'
+      ~proxy
+      ()
   in
 
   let* () = check_head_consistency ~left:evm_node' ~right:proxy () in
@@ -1860,7 +1899,9 @@ let test_init_from_rollup_node_with_delayed_inbox =
          }
              _protocol ->
   (* a sequencer is needed to produce an initial block *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let* () = Evm_node.terminate sequencer in
 
   (* deposit *)
@@ -1901,7 +1942,13 @@ let test_init_from_rollup_node_with_delayed_inbox =
 
   let*@ _ = produce_block evm_node' in
   let* () =
-    bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node' ~proxy ()
+    bake_until_sync
+      ~__LOC__
+      ~sc_rollup_node
+      ~client
+      ~sequencer:evm_node'
+      ~proxy
+      ()
   in
 
   let* () = check_head_consistency ~left:evm_node' ~right:proxy () in
@@ -2007,7 +2054,9 @@ let test_get_balance_block_param =
   (* Now we will create another observer initialized from the rollup node, in
      order to test the block parameter "earliest". "Earliest" on the current
      sequencer will be block [0] which is not really robust to test. *)
-  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
   let* _ =
     repeat 2 (fun _ ->
         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
@@ -2448,7 +2497,8 @@ let test_self_upgrade_kernel =
         unit)
   in
 
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy ()
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
   and* _upgrade_info = Evm_node.wait_for_pending_upgrade sequencer in
 
   let* () =
@@ -2467,7 +2517,9 @@ let test_self_upgrade_kernel =
         unit)
   and* _ = Evm_node.wait_for_successful_upgrade sequencer
   and* _ = Evm_node.wait_for_successful_upgrade observer in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   let* () =
     check_head_consistency
@@ -2609,7 +2661,9 @@ let test_upgrade_kernel_auto_sync =
         let*@ _ = produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer in
         unit)
   in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   let* () =
     check_head_consistency
@@ -2628,7 +2682,9 @@ let test_upgrade_kernel_auto_sync =
         unit)
   and* _upgrade = Evm_node.wait_for_successful_upgrade sequencer in
 
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   let* () =
     check_head_consistency
@@ -2747,7 +2803,9 @@ let test_forced_blueprint_takes_pred_timestamp =
   (* The head timestamp will be high enough that we don't use the L1 timestamp
      for the forced blueprint and just take the same timestamp. *)
   let*@ (_ : int) = produce_block ~timestamp:"2020-01-01T00:04:00Z" sequencer in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~proxy ~sequencer () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~proxy ~sequencer ()
+  in
   (* Make a delayed transaction and force it by creating L1 blocks. *)
   let raw_transfer =
     "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
@@ -2797,7 +2855,9 @@ let test_forced_blueprint_takes_l1_timestamp =
          }
              _protocol ->
   let*@ (_ : int) = produce_block ~timestamp:"2020-01-01T00:00:00Z" sequencer in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~proxy ~sequencer () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~proxy ~sequencer ()
+  in
   (* Make a delayed transaction and force it by creating L1 blocks. *)
   let raw_transfer =
     "f86d80843b9aca00825b0494b53dc01974176e5dff2298c5a94343c2585e3c54880de0b6b3a764000080820a96a07a3109107c6bd1d555ce70d6253056bc18996d4aff4d4ea43ff175353f49b2e3a05f9ec9764dc4a3c3ab444debe2c3384070de9014d44732162bb33ee04da187ef"
@@ -2920,7 +2980,9 @@ let test_force_kernel_upgrade_too_early =
              }
              _protocol ->
   (* Wait for the sequencer to publish its genesis block. *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let* proxy =
     Evm_node.init
       ~mode:(Proxy {finalized_view = false})
@@ -2984,7 +3046,9 @@ let test_force_kernel_upgrade =
              }
              _protocol ->
   (* Wait for the sequencer to publish its genesis block. *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let* proxy =
     Evm_node.init
       ~mode:(Proxy {finalized_view = false})
@@ -3057,7 +3121,9 @@ let test_external_transaction_to_delayed_inbox_fails =
   @@ fun {client; sequencer; proxy; sc_rollup_node; _} _protocol ->
   let* () = Evm_node.wait_for_blueprint_injected ~timeout:5. sequencer 0 in
   (* Bake a couple more levels for the blueprint to be final *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let raw_tx, _ = read_tx_from_file () |> List.hd in
   let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx proxy in
   (* Bake enough levels to make sure the transaction would be processed
@@ -3250,7 +3316,9 @@ let test_timestamp_from_the_future =
   (* The sequencer will accept it anyway, but we need to check that the rollup
      node accepts it. *)
   let*@ (_ : int) = produce_block ~timestamp:accepted_timestamp sequencer in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~proxy ~sequencer () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~proxy ~sequencer ()
+  in
 
   (* Producing a block 5:30 minutes after the L1 timetamp will be accepted by
      the sequencer and not the rollup node. *)
@@ -3307,7 +3375,9 @@ let test_sequencer_upgrade =
              _protocol ->
   (* produce an initial block *)
   let*@ _lvl = produce_block sequencer in
-  let* () = bake_until_sync ~proxy ~sequencer ~sc_rollup_node ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~proxy ~sequencer ~sc_rollup_node ~client ()
+  in
   let* () =
     check_head_consistency
       ~left:proxy
@@ -3537,7 +3607,9 @@ let test_sequencer_can_catch_up_on_event =
         let* _ = produce_block sequencer in
         unit)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   let* _ = produce_block sequencer in
   let*@ last_produced_block = Rpc.block_number sequencer in
   let* () =
@@ -3634,7 +3706,9 @@ let test_sequencer_dont_read_level_twice =
 
   (* If the logic of the sequencer is correct (i.e., it does not process the
      deposit twice), then it is possible for the rollup node to apply them. *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   unit
 
@@ -3987,7 +4061,9 @@ let test_preimages_endpoint =
            _;
          }
              _protocol ->
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
   let* () = Evm_node.terminate sequencer in
   (* Prepares the sequencer without [preimages-dir], to force the use of
      preimages endpoint. *)
@@ -4204,7 +4280,8 @@ let test_txpool_content_empty_with_legacy_encoding =
         unit)
   in
 
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy ()
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
   and* _upgrade_info = Evm_node.wait_for_pending_upgrade sequencer in
 
   (* Produce a block after activation timestamp, both the rollup
@@ -4215,7 +4292,9 @@ let test_txpool_content_empty_with_legacy_encoding =
         unit)
   and* _ = Evm_node.wait_for_successful_upgrade sequencer
   and* _ = Evm_node.wait_for_successful_upgrade observer in
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  in
 
   let tx2 =
     (* {
@@ -4323,7 +4402,9 @@ let test_trace_transaction_on_invalid_transaction =
     ~tags:["evm"; "rpc"; "trace"; "fail"]
     ~title:"debug_traceTransaction fails on invalid transactions"
   @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   (* Check tracing without options works *)
   let* trace_result =
     Rpc.trace_transaction
@@ -4439,7 +4520,9 @@ let test_trace_transaction_call =
     repeat 2 (fun () ->
         next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
 
   (* We will first trace with every options enabled, and check that we have the
      logs as complete as possible. We call the function `set` from the contract,
@@ -4459,7 +4542,9 @@ let test_trace_transaction_call =
     repeat 2 (fun () ->
         next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
   in
-  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+  let* () =
+    bake_until_sync ~__LOC__ ~sequencer ~sc_rollup_node ~proxy ~client ()
+  in
   (* We will use the receipt to check that the results from the trace are
      consistent with the result from the transaction once applied in the
      block. *)
