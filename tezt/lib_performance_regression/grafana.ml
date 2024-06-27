@@ -74,6 +74,29 @@ type graph = {
 
 type panel = Row of string | Graph of graph
 
+module Template = struct
+  type t = {
+    data_source : string;
+    name : string;
+    typ : string;
+    query : string;
+    refresh : int;
+  }
+
+  let make ?(refresh = 10) ~data_source ~name ~query () =
+    {data_source; name; typ = "query"; query; refresh}
+
+  let encode {data_source; name; typ; query; refresh} =
+    `O
+      [
+        ("data_source", `String data_source);
+        ("name", `String name);
+        ("type", `String typ);
+        ("query", `String query);
+        ("refresh", `Float (float_of_int refresh));
+      ]
+end
+
 (* We use the [uid] and not the [id] because the [uid] can be stable
    between Grafana installs. *)
 type dashboard = {
@@ -81,6 +104,8 @@ type dashboard = {
   title : string;
   description : string;
   panels : panel list;
+  templates : Template.t list;
+  file : string option;
 }
 
 let encode_target ((query : InfluxDB.select), alias) : JSON.u =
@@ -178,13 +203,15 @@ let encode_panel config y panel : JSON.u =
                 ] );
           ])
 
-let encode_dashboard config {uid; title; description; panels} : JSON.u =
+let encode_dashboard config
+    {uid; title; description; panels; templates; file = _} : JSON.u =
   `O
     [
       ("uid", `String uid);
       ("title", `String title);
       ("description", `String description);
       ("panels", `A (List.map (encode_panel config (ref 0)) panels));
+      ("templating", `O [("list", `A (List.map Template.encode templates))]);
     ]
 
 let make_url {url; _} path =
@@ -261,7 +288,7 @@ let update_dashboard config dashboard =
   let* () =
     let delete_request =
       {
-        uri = make_url config ("dashboards/uid/" ^ dashboard.uid);
+        uri = make_url config ("api/dashboards/uid/" ^ dashboard.uid);
         meth = `DELETE;
         headers = Cohttp.Header.of_list authorization;
         body = None;
@@ -275,11 +302,16 @@ let update_dashboard config dashboard =
   in
   (* (Re-)create dashboard. *)
   let body =
-    `O [("dashboard", encode_dashboard config dashboard)] |> JSON.encode_u
+    match dashboard.file with
+    | None ->
+        `O [("dashboard", encode_dashboard config dashboard)] |> JSON.encode_u
+    | Some file ->
+        let json = JSON.parse_file file in
+        `O [("dashboard", JSON.unannotate json)] |> JSON.encode_u
   in
   let create_request =
     {
-      uri = make_url config "dashboards/db";
+      uri = make_url config "api/dashboards/db";
       meth = `POST;
       headers =
         Cohttp.Header.of_list

@@ -99,6 +99,18 @@ type graph = {
     Rows are horizontal separators between graphs, with a title. *)
 type panel = Row of string | Graph of graph
 
+module Template : sig
+  type t
+
+  val make :
+    ?refresh:int ->
+    data_source:string ->
+    name:string ->
+    query:string ->
+    unit ->
+    t
+end
+
 (** Grafana dashboards.
 
     [uid] is a unique identifier of your choosing.
@@ -110,6 +122,8 @@ type dashboard = {
   title : string;
   description : string;
   panels : panel list;
+  templates : Template.t list;
+  file : string option;
 }
 
 (** Create or update a dashboard.
