@@ -135,8 +135,8 @@ val sequencer_upgrade :
 (** [bake_until ?__LOC__ ?timeout_in_blocks ?timeout ~bake ~result_f ()] bakes
     using function [bake] until the function [result_f] returns a
     value or fails if:
-    - it takes more than [timeout] sec, 30. by default.
-    - it takes more than [timeout_in_blocks] blocks to bake, 5 by default.
+    - it takes more than [timeout] sec, 600. by default.
+    - it takes more than [timeout_in_blocks] blocks to bake, 200 by default.
 *)
 val bake_until :
   ?__LOC__:string ->
@@ -207,7 +207,7 @@ val l1_timestamp : Client.t -> Tezos_base.Time.Protocol.t Lwt.t
     commitment and cement it, then constructs outbox proof and
     executes the outbox message.
 
-    Only the [outbox_lookup_depth] (defaults to 10) last levels are
+    Only the [outbox_lookup_depth] (defaults to 100) last levels are
     scanned for an outbox message. *)
 val find_and_execute_withdrawal :
   withdrawal_level:int ->
