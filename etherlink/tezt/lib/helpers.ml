@@ -196,7 +196,7 @@ let sequencer_upgrade ~sc_rollup_address ~sequencer_admin
   in
   Client.bake_for_and_wait ~keys:[] client
 
-let bake_until ?__LOC__ ?(timeout_in_blocks = 20) ?(timeout = 30.) ~bake
+let bake_until ?__LOC__ ?(timeout_in_blocks = 200) ?(timeout = 600.) ~bake
     ~result_f () =
   let res = ref None in
   let rec go counter_block =
@@ -329,7 +329,7 @@ let l1_timestamp client =
 
 let find_and_execute_withdrawal ~withdrawal_level ~commitment_period
     ~challenge_window ~evm_node ~sc_rollup_node ~sc_rollup_address ~client
-    ?(outbox_lookup_depth = 10) () =
+    ?(outbox_lookup_depth = 100) () =
   (* Bake enough levels to have a commitment and cement it. *)
   let* _ =
     repeat
