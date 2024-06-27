@@ -230,6 +230,7 @@
         contractPreview.innerHTML = `<code>${content}</code>`;
         contractPreview.style.display = 'block';
         contractPreview.setAttribute('data-selected-contract', contract);
+        contractPreview.setAttribute('data-extension', extension);
         sharedWindow.style.display = 'block';
         document.getElementById('deployName').value = '';
         document.getElementById('contractNameInput').focus();
@@ -257,7 +258,7 @@
         const deployName = document.getElementById('deployName').value.trim();
         const deployError = document.getElementById('deployError');
         const deployLog = document.getElementById('deployLog');
-        const extension = contract.split('.').pop();
+        const extension = document.getElementById('contractPreview').getAttribute('data-extension');
 
         if (extension === 'sol') {
             if (!contractName || !deployName) {
@@ -320,7 +321,7 @@
         if (response.ok) {
             const result = await response.json();
             const deployedContracts = document.getElementById('deployedContracts');
-            deployedContracts.innerHTML += `<div class="deployed-contract ${extension === 'tz' ? 'michelson' : 'solidity'}" onclick="showContractDetails('${deployName}')">${deployName} <span style="font-size:0.8em; color:#888;">(${contract})</span></div>`;
+            deployedContracts.innerHTML += `<div class="deployed-contract ${extension === 'tz' ? 'michelson' : 'solidity'}" onclick="showContractDetails('${deployName}', '${extension}')">${deployName} <span style="font-size:0.8em; color:#888;">(${contract})</span></div>`;
             logMessage(`Deployed ${deployName} at ${result.address}`, 'reply');
             document.getElementById('contractNameInput').value = '';
             document.getElementById('deployArgs').value = '';
@@ -332,7 +333,7 @@
         }
     }
 
-    async function showContractDetails(deployName) {
+    async function showContractDetails(deployName, extension) {
         logMessage(`Requesting details for deployed contract: ${deployName}`, 'request');
         const response = await fetch(`/deployed/${deployName}`);
         const details = await response.json();
@@ -343,7 +344,6 @@
         const contractDetails = document.getElementById('contractDetails');
         const deployBox = document.getElementById('deployBox');
         const interactionBox = document.getElementById('interactionBox');
-        const extension = details.source.split('.').pop();
 
         contractName.innerText = deployName;
         contractPreview.style.display = 'none';
@@ -390,9 +390,12 @@
     }
 
     async function executeContract() {
-        
-        const deployName = document.getElementById('interactionMethod').getAttribute('data-instance-name') || document.getElementById('interactionParameter').getAttribute('data-instance-name');
-        const extension = document.getElementById('interactionMethod').getAttribute('data-extension') || document.getElementById('interactionParameter').getAttribute('data-extension');
+        const deployName = document.getElementById('contractName').innerText;
+        const contractDetails = document.getElementById('contractDetails');
+        const sourceFileParagraph = contractDetails.querySelector('p:nth-child(2)');
+        const sourceFile = sourceFileParagraph.textContent.replace('Source File: ', '');
+        const extension = sourceFile.split('.').pop();
+
         const executeError = document.getElementById('executeError');
         const deployLog = document.getElementById('deployLog');
         let method, args, parameter;

@@ -111,7 +111,7 @@ app.post('/execute_solidity', async (req, res) => {
             return;
         }
 
-        res.json({ result: stdout });
+        res.json({ address, source, result: stdout });
     } catch (error) {
         res.status(500).send(`Execute error: ${error.message}`);
     }
@@ -125,7 +125,7 @@ app.post('/execute_michelson', async (req, res) => {
         return res.status(404).send(`Contract with deployName ${deployName} not found`);
     }
 
-    const { _source, address, _contractName, _previousStorage } = contract;
+    const { source, address, _contractName, _previousStorage } = contract;
 
     try {
         const { stdout: executeStdout, stderr: executeStderr } = await execPromise(`npx hardhat call-michelson --address ${address} --parameter ${parameter} --network michelsonEtherlink`);
@@ -146,7 +146,7 @@ app.post('/execute_michelson', async (req, res) => {
 
         const newStorage = fetchStdout.split('Storage:')[1].trim();
         deployedContracts[deployName].storage = newStorage;
-        res.json({ newStorage });
+        res.json({ address, source, newStorage });
     } catch (error) {
         res.status(500).send(`Execute error: ${error.message}`);
     }
