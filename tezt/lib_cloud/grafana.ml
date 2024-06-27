@@ -100,4 +100,36 @@ let run () =
         let* () = shutdown () in
         Process.run cmd args
   in
+  let rec wait_for_ready () =
+    let process =
+      Process.spawn
+        "curl"
+        [
+          "-s";
+          "-o";
+          "/dev/null";
+          "-w";
+          "%{http_code}";
+          "http://localhost:3000/api/health";
+        ]
+    in
+    let* status = Process.wait process in
+    match status with
+    | Unix.WEXITED 0 ->
+        let* status = Process.check_and_read_stdout process in
+        if String.trim status = "200" then Lwt.return_unit
+        else (
+          Log.info
+            "Grafana container is not ready, let's wait 2 seconds and check \
+             again..." ;
+          let* () = Lwt_unix.sleep 2. in
+          wait_for_ready ())
+    | _ ->
+        Log.info
+          "Grafana container is not ready, let's wait 2 seconds and check \
+           again..." ;
+        let* () = Lwt_unix.sleep 2. in
+        wait_for_ready ()
+  in
+  let* () = wait_for_ready () in
   Lwt.return {provisioning_file; dashboard_directory; password}
