@@ -37,6 +37,11 @@ let check_max_age_in_headers ?(expects_missing_header = false) ~__LOC__ headers
       | Some _ -> Lwt.return_unit
       | None -> Test.fail ~__LOC__ "max-age not found in cache-control header")
 
+let get_etag ~__LOC__ headers =
+  match RPC_core.HeaderMap.find_opt "etag" headers with
+  | None -> Test.fail ~__LOC__ "etag not found"
+  | Some etag -> etag
+
 (* [test_max_age] tests the presence of max-age header field
     when the round duration has not yet elapsed and the absence
     of the header field when the round duration has elapsed and
@@ -71,7 +76,7 @@ let test_max_age ~rpc_external =
     @@ Array.map (fun key -> Account.(key.alias)) Account.Bootstrap.keys
   in
   Log.info "Activate protocol" ;
-  let block_time = 4 in
+  let block_time = 2 in
   let* parameter_file =
     Protocol.write_parameter_file
       ~base:(Right (protocol, None))
@@ -96,6 +101,80 @@ let test_max_age ~rpc_external =
   let* () = Node.terminate node in
   unit
 
+let test_if_none_match ~rpc_external =
+  let title =
+    "if-none-match header for "
+    ^ if rpc_external then "external rpc" else "local rpc"
+  in
+  Protocol.register_test
+    ~__FILE__
+    ~title
+    ~tags:["rpc"; "middleware"; "http_cache_headers"]
+    ~supports:(From_protocol 19)
+    ~uses:(fun protocol -> [Protocol.baker protocol])
+  @@ fun protocol ->
+  Log.info "Initialize client, node and baker" ;
+  let* node, client =
+    Client.init_with_node
+      ~nodes_args:
+        [Connections 0; Synchronisation_threshold 0; Enable_http_cache_headers]
+      ~rpc_external
+      `Client
+      ()
+  in
+  let check_not_modified =
+    let* _ = Node.wait_for_level node 3 in
+    let* {headers; _} = Node.RPC.call_raw node (RPC.get_chain_block_hash ()) in
+    let etag = get_etag ~__LOC__ headers in
+    let* {code; _} =
+      Node.RPC.call_raw
+        node
+        ~extra_headers:[("if-none-match", etag)]
+        (RPC.get_chain_block_hash ())
+    in
+    return
+      Check.(
+        (code = 304)
+          int
+          ~__LOC__
+          ~error_msg:
+            (Format.sprintf
+               "Expected error code to be 304 Not Modified, got %d"
+               code))
+  in
+  let delegates =
+    Array.to_list
+    @@ Array.map (fun key -> Account.(key.alias)) Account.Bootstrap.keys
+  in
+  Log.info "Activate protocol" ;
+  let block_time = 2 in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      [(["minimal_block_delay"], `String (string_of_int block_time))]
+  in
+  let* () =
+    Client.activate_protocol ~timestamp:Now ~parameter_file ~protocol client
+  in
+  Log.info "Bake and wait for block" ;
+  let* baker = Baker.init ~protocol ~delegates node client in
+  let* {headers; body; _} =
+    Node.RPC.call_raw node (RPC.get_chain_block_hash ())
+  in
+  let etag = get_etag ~__LOC__ headers in
+  Check.(
+    (etag = JSON.(parse ~origin:body body |> as_string))
+      string
+      ~__LOC__
+      ~error_msg:
+        (Format.sprintf "Expected etag to equal block hash: %s <> %s" etag body)) ;
+  let* _ = check_not_modified in
+  let* () = Baker.terminate baker in
+  let* () = Node.terminate node in
+  unit
+
 let register ~protocols =
   test_max_age ~rpc_external:true protocols ;
-  test_max_age ~rpc_external:false protocols
+  test_max_age ~rpc_external:false protocols ;
+  test_if_none_match ~rpc_external:true protocols ;
+  test_if_none_match ~rpc_external:false protocols
