@@ -4928,6 +4928,7 @@ let test_migrate_proxy_to_sequencer_future =
   let*@ _ = Rpc.produce_block sequencer_node in
   let* () =
     bake_until_sync
+      ~__LOC__
       ~sc_rollup_node
       ~client
       ~sequencer:sequencer_node
@@ -4959,6 +4960,7 @@ let test_migrate_proxy_to_sequencer_future =
   in
   let* () =
     bake_until_sync
+      ~__LOC__
       ~sc_rollup_node
       ~client
       ~sequencer:sequencer_node
@@ -5094,6 +5096,7 @@ let test_migrate_proxy_to_sequencer_past =
   let*@ _ = Rpc.produce_block sequencer_node in
   let* () =
     bake_until_sync
+      ~__LOC__
       ~sc_rollup_node
       ~client
       ~sequencer:sequencer_node
@@ -5125,6 +5128,7 @@ let test_migrate_proxy_to_sequencer_past =
   in
   let* () =
     bake_until_sync
+      ~__LOC__
       ~sc_rollup_node
       ~client
       ~sequencer:sequencer_node
