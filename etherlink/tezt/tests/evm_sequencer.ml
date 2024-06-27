@@ -2893,7 +2893,14 @@ let test_upgrade_kernel_auto_sync =
         unit)
   in
   let* () =
-    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+    bake_until_sync
+      ~__LOC__
+      ~sc_rollup_node
+      ~client
+      ~sequencer
+      ~proxy
+      ~timeout_in_blocks:2000
+      ()
   in
 
   let* () =
