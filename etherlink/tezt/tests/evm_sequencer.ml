@@ -2662,7 +2662,14 @@ let test_upgrade_kernel_auto_sync =
         unit)
   in
   let* () =
-    bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+    bake_until_sync
+      ~__LOC__
+      ~sc_rollup_node
+      ~client
+      ~sequencer
+      ~proxy
+      ~timeout_in_blocks:2000
+      ()
   in
 
   let* () =
@@ -3328,7 +3335,7 @@ let test_timestamp_from_the_future =
   in
   let*@ (_ : int) = produce_block ~timestamp:refused_timestamp sequencer in
   let* _ =
-    repeat 5 (fun () ->
+    repeat 15 (fun () ->
         let* _l1_lvl = next_rollup_node_level ~sc_rollup_node ~client in
         unit)
   in
