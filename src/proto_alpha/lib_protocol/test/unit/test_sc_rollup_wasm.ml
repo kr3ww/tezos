@@ -112,8 +112,13 @@ let test_l1_input_kind () =
     assert (msg = expected) ;
     return_unit
   in
+  let attested_slot_headers = [] in
   let* () = check_msg (Internal Start_of_level) (Internal Start_of_level) in
-  let* () = check_msg (Internal End_of_level) (Internal End_of_level) in
+  let* () =
+    check_msg
+      (Internal (End_of_level attested_slot_headers))
+      (Internal End_of_level)
+  in
   let* () = check_msg (External "payload") External in
 
   return_unit

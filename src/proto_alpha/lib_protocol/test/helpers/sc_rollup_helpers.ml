@@ -155,8 +155,10 @@ let make_sol ~inbox_level =
   let payload = make_internal_inbox_message Start_of_level in
   make_input ~inbox_level ~message_counter:Z.zero payload
 
-let make_eol ~inbox_level ~message_counter =
-  let payload = make_internal_inbox_message End_of_level in
+let make_eol ~inbox_level ~message_counter attested_slot_headers =
+  let payload =
+    make_internal_inbox_message @@ End_of_level attested_slot_headers
+  in
   make_input ~inbox_level ~message_counter payload
 
 let make_info_per_level ~inbox_level ~predecessor_timestamp ~predecessor =
@@ -202,6 +204,7 @@ type message = {
  *)
 type payloads_per_level = {
   messages : string list;  (** List of external messages. *)
+  attested_slot_headers : Dal.Slot.Header.extended list;
   payloads : Sc_rollup.Inbox_message.serialized list;
       (** List of external serialized messages. *)
   predecessor_timestamp : Time.Protocol.t;
@@ -251,7 +254,7 @@ let strs_to_inputs inbox_level messages =
 
 (** Transform the list of all inputs the PVM should read. *)
 let make_inputs ~first_block predecessor_timestamp predecessor messages
-    inbox_level =
+    attested_slot_headers inbox_level =
   (* SOL is at index 0. *)
   let sol = make_sol ~inbox_level in
   (* Info_per_level is at index 1. *)
@@ -277,7 +280,7 @@ let make_inputs ~first_block predecessor_timestamp predecessor messages
     let message_counter =
       Z.of_int (2 + List.length mig + List.length messages)
     in
-    make_eol ~inbox_level ~message_counter
+    make_eol ~inbox_level ~message_counter attested_slot_headers
   in
   [sol; info_per_level] @ mig @ external_inputs @ [eol]
 
@@ -290,8 +293,8 @@ let predecessor_timestamp_and_hash_from_level level =
 (** Wrap messages, predecessor_timestamp and predecessor of a level into a
     [payloads_per_level] .*)
 let wrap_messages level
-    ?(pred_info = predecessor_timestamp_and_hash_from_level level) messages :
-    payloads_per_level =
+    ?(pred_info = predecessor_timestamp_and_hash_from_level level) messages
+    attested_slot_headers : payloads_per_level =
   let predecessor_timestamp, predecessor = pred_info in
   let payloads = List.map make_external_inbox_message messages in
   let inputs =
@@ -300,21 +303,37 @@ let wrap_messages level
       predecessor_timestamp
       predecessor
       messages
+      attested_slot_headers
       level
   in
-  {payloads; predecessor_timestamp; predecessor; messages; level; inputs}
+  {
+    payloads;
+    predecessor_timestamp;
+    predecessor;
+    messages;
+    level;
+    inputs;
+    attested_slot_headers;
+  }
 
 (** An empty inbox level is a SOL,IPL and EOL. *)
 let make_empty_level ?pred_info inbox_level =
-  wrap_messages ?pred_info inbox_level []
+  wrap_messages ?pred_info inbox_level [] []
 
-let gen_messages ?pred_info inbox_level gen_message =
+let gen_messages ?pred_info inbox_level gen_message gen_attested_slot_headers =
   let open QCheck2.Gen in
   let* input = gen_message in
   let* inputs = small_list gen_message in
-  return (wrap_messages ?pred_info inbox_level (input :: inputs))
+  let* attested_slot_headers = gen_attested_slot_headers in
+  return
+    (wrap_messages
+       ?pred_info
+       inbox_level
+       (input :: inputs)
+       attested_slot_headers)
 
-let gen_payloads_for_levels ~start_level ~max_level gen_message =
+let gen_payloads_for_levels ~start_level ~max_level gen_message
+    gen_attested_slot_headers =
   let open QCheck2.Gen in
   let rec aux acc n =
     match n with
@@ -329,7 +348,7 @@ let gen_payloads_for_levels ~start_level ~max_level gen_message =
         let* empty_level = bool in
         let* level_messages =
           if empty_level then return (make_empty_level inbox_level)
-          else gen_messages inbox_level gen_message
+          else gen_messages inbox_level gen_message gen_attested_slot_headers
         in
         aux (level_messages :: acc) (n - 1)
   in
@@ -359,8 +378,10 @@ let make_sol_repr ~inbox_level =
   let payload = make_internal_inbox_message_repr Start_of_level in
   make_input_repr ~inbox_level ~message_counter:Z.zero payload
 
-let make_eol_repr ~inbox_level ~message_counter =
-  let payload = make_internal_inbox_message_repr End_of_level in
+let make_eol_repr ~inbox_level ~message_counter attested_slot_headers =
+  let payload =
+    make_internal_inbox_message_repr @@ End_of_level attested_slot_headers
+  in
   make_input_repr ~inbox_level ~message_counter payload
 
 (** Message is the combination of a [message] and its associated [input].
@@ -403,9 +424,11 @@ let pp_message_repr fmt {input_repr; message_repr} =
 (** An empty inbox level is a SOL,IPL and EOL. *)
 let make_empty_level_repr inbox_level =
   let sol = {input_repr = make_sol_repr ~inbox_level; message_repr = `SOL} in
+  let attested_slot_headers = [] in
   let eol =
     {
-      input_repr = make_eol_repr ~inbox_level ~message_counter:Z.one;
+      input_repr =
+        make_eol_repr ~inbox_level ~message_counter:Z.one attested_slot_headers;
       message_repr = `EOL;
     }
   in
@@ -424,7 +447,7 @@ let strs_to_input_reprs_repr inbox_level message_reprs =
     message_reprs
 
 (** Transform message_reprs into input_reprs and wrap them between SOL and EOL. *)
-let wrap_message_reprs_repr inbox_level strs =
+let wrap_message_reprs_repr inbox_level strs attested_slot_headers =
   let sol = {input_repr = make_sol_repr ~inbox_level; message_repr = `SOL} in
   let rev_input_reprs, message_counter =
     strs_to_input_reprs_repr inbox_level strs
@@ -432,13 +455,15 @@ let wrap_message_reprs_repr inbox_level strs =
   let input_reprs = List.rev rev_input_reprs in
   let eol =
     {
-      input_repr = make_eol_repr ~inbox_level ~message_counter;
+      input_repr =
+        make_eol_repr ~inbox_level ~message_counter attested_slot_headers;
       message_repr = `EOL;
     }
   in
   (sol :: input_reprs) @ [eol]
 
-let gen_message_reprs_for_levels_repr ~start_level ~max_level gen_message_repr =
+let gen_message_reprs_for_levels_repr ~start_level ~max_level gen_message_repr
+    gen_attested_slot_headers =
   let open QCheck2.Gen in
   let rec aux acc n =
     match n with
@@ -451,13 +476,18 @@ let gen_message_reprs_for_levels_repr ~start_level ~max_level gen_message_repr =
         let* level_message_reprs =
           if empty_level then return (make_empty_level_repr inbox_level)
           else
+            let* attested_slot_headers = gen_attested_slot_headers in
             let* message_reprs =
               let* input_repr = gen_message_repr in
               let* input_reprs = small_list gen_message_repr in
               return (input_repr :: input_reprs)
             in
             return
-              (inbox_level, wrap_message_reprs_repr inbox_level message_reprs)
+              ( inbox_level,
+                wrap_message_reprs_repr
+                  inbox_level
+                  message_reprs
+                  attested_slot_headers )
         in
         aux (level_message_reprs :: acc) (n - 1)
     | _ ->
@@ -581,6 +611,7 @@ module Node_inbox = struct
            predecessor_timestamp;
            predecessor;
            messages;
+           attested_slot_headers;
            level;
            inputs = _;
          } :
@@ -599,6 +630,7 @@ module Node_inbox = struct
               history
               inbox
               messages
+              attested_slot_headers
           in
           (* Store in the history this archived level. *)
           let witness_hash =
@@ -685,6 +717,7 @@ module Protocol_inbox = struct
            predecessor_timestamp;
            predecessor;
            messages;
+           attested_slot_headers;
            level;
            inputs = _;
          } :
@@ -703,14 +736,17 @@ module Protocol_inbox = struct
               (Sc_rollup.Inbox.History.empty ~capacity:1000L)
               inbox
               payloads
+              attested_slot_headers
           in
           aux inbox rst
     in
     aux inbox payloads_per_levels
 
-  let add_new_level ?pred_info inbox messages =
+  let add_new_level ?pred_info inbox messages attested_slot_headers =
     let next_level = Raw_level.succ @@ Sc_rollup.Inbox.inbox_level inbox in
-    let messages_per_level = wrap_messages ?pred_info next_level messages in
+    let messages_per_level =
+      wrap_messages ?pred_info next_level messages attested_slot_headers
+    in
     fill_inbox inbox [messages_per_level]
 
   let add_new_empty_level ?pred_info inbox =

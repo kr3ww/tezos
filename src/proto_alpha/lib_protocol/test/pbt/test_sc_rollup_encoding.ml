@@ -83,12 +83,18 @@ let gen_versioned_commitment =
 
 let gen_player = Gen.oneofl Sc_rollup_game_repr.[Alice; Bob]
 
+(* TODO *)
+let gen_attested_slot_headers =
+  let open Gen in
+  return []
+
 let gen_inbox level =
   let open Gen in
   let gen_msg = small_string ~gen:printable in
   let* hd = gen_msg in
   let* tail = small_list gen_msg in
   let payloads = hd :: tail in
+  let* attested_slot_headers = gen_attested_slot_headers in
   let witness_and_inbox =
     let open Result_wrap_syntax in
     let inbox = Sc_rollup_helpers.dumb_init_repr level in
@@ -109,7 +115,11 @@ let gen_inbox level =
     let* witness =
       Sc_rollup_inbox_repr.add_messages_no_history input_messages witness
     in
-    return (Sc_rollup_inbox_repr.finalize_inbox_level_no_history inbox witness)
+    return
+      (Sc_rollup_inbox_repr.finalize_inbox_level_no_history
+         inbox
+         attested_slot_headers
+         witness)
   in
   return
   @@ (witness_and_inbox |> function
@@ -277,8 +287,9 @@ let gen_inbox_message =
     let+ s = small_string ~gen:printable in
     External s
   in
+  let attested_slot_headers = [] in
   let gen_sol = return (Internal Start_of_level) in
-  let gen_eol = return (Internal End_of_level) in
+  let gen_eol = return (Internal (End_of_level attested_slot_headers)) in
   let gen_deposit =
     (* We won't test the encoding of these values. It's out of scope. *)
     let payload = Script_repr.unit in

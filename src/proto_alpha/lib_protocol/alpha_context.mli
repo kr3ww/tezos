@@ -3135,7 +3135,7 @@ module Sc_rollup : sig
           destination : t;
         }
       | Start_of_level
-      | End_of_level
+      | End_of_level of Dal.Slot.Header.extended list
       | Info_per_level of {
           predecessor_timestamp : Time.t;
           predecessor : Block_hash.t;
@@ -3328,6 +3328,7 @@ module Sc_rollup : sig
       History.t ->
       t ->
       Inbox_message.t list ->
+      Dal.Slot.Header.extended list ->
       (Inbox_merkelized_payload_hashes.History.t
       * History.t
       * t
@@ -3366,7 +3367,10 @@ module Sc_rollup : sig
       (proof * inbox_message option) tzresult Lwt.t
 
     val finalize_inbox_level_no_history :
-      t -> Inbox_merkelized_payload_hashes.t -> t
+      t ->
+      Dal.Slot.Header.extended list ->
+      Inbox_merkelized_payload_hashes.t ->
+      t
 
     val init_witness_no_history : Inbox_merkelized_payload_hashes.t
 
@@ -3440,7 +3444,8 @@ module Sc_rollup : sig
       destination:rollup ->
       context tzresult Lwt.t
 
-    val finalize_inbox_level : context -> context tzresult Lwt.t
+    val finalize_inbox_level :
+      context -> Dal.Slot.Header.extended list -> context tzresult Lwt.t
 
     val add_level_info :
       predecessor:Block_hash.t -> context -> context tzresult Lwt.t

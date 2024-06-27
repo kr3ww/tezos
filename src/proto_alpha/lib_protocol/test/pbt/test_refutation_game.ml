@@ -313,6 +313,10 @@ let gen_wasm_pvm_dissection_boundaries kind =
   in
   (start_chunk, stop_chunk)
 
+let gen_attested_slot_headers =
+  let open QCheck2.Gen in
+  return []
+
 (** [gen_arith_pvm_messages ~gen_size] is a `correct list` generator.
     It generates a list of strings that are either integers or `+` to be
     consumed by the arithmetic PVM.
@@ -365,6 +369,7 @@ let gen_arith_pvm_payloads_for_levels ~start_level ~max_level =
     ~start_level
     ~max_level
     (gen_arith_pvm_messages ~gen_size:(QCheck2.Gen.pure 0))
+    gen_attested_slot_headers
 
 (** Dissection helpers and tests *)
 module Dissection = struct
@@ -1063,8 +1068,12 @@ module Player_client = struct
         let* messages =
           small_list (gen_arith_pvm_messages ~gen_size:(pure 0))
         in
+        let* attested_slot_headers = gen_attested_slot_headers in
         let payloads_at_origination =
-          Sc_rollup_helpers.wrap_messages metadata.origination_level messages
+          Sc_rollup_helpers.wrap_messages
+            metadata.origination_level
+            messages
+            attested_slot_headers
         in
         let new_payloads_per_levels =
           payloads_at_origination :: payloads_per_levels

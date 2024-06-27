@@ -166,7 +166,26 @@ let test_encode_decode_internal_inbox_message_sol () =
   check_encode_decode_inbox_message sol
 
 let test_encode_decode_internal_inbox_message_eol () =
-  let eol = Sc_rollup.Inbox_message.(Internal End_of_level) in
+  let eol =
+    Sc_rollup.Inbox_message.(
+      Internal
+        (End_of_level
+           [
+             Dal.Slot.Header.
+               {
+                 source = Signature.Public_key_hash.zero;
+                 header =
+                   {
+                     id =
+                       {
+                         published_level = Raw_level.root;
+                         index = Dal.Slot_index.zero;
+                       };
+                     commitment = Dal.Slot.Commitment.zero;
+                   };
+               };
+           ]))
+  in
   check_encode_decode_inbox_message eol
 
 let test_encode_decode_external_inbox_message () =

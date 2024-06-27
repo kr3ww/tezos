@@ -74,6 +74,7 @@ let populate_inboxes level history inbox inboxes list_of_messages =
   let rec aux level history payloads_histories inbox inboxes witness = function
     | [] -> return (payloads_histories, witness, history, inbox, inboxes)
     | messages :: ps ->
+        let attested_slot_headers = [] in
         let*@ payloads_history, history, inbox, witness, _messages =
           add_all_messages
             ~protocol_migration_message:None
@@ -82,6 +83,7 @@ let populate_inboxes level history inbox inboxes list_of_messages =
             history
             inbox
             messages
+            attested_slot_headers
         in
         let witness_hash =
           Sc_rollup_inbox_merkelized_payload_hashes_repr.hash witness
@@ -149,6 +151,7 @@ let setup_node_inbox_with_messages list_of_messages f =
   let rec aux level history payloads_histories inbox inboxes witness = function
     | [] -> return (payloads_histories, witness, history, inbox, inboxes)
     | messages :: ps ->
+        let attested_slot_headers = [] in
         let*?@ payloads_history, history, inbox, witness, _messages =
           add_all_messages
             ~protocol_migration_message:None
@@ -157,6 +160,7 @@ let setup_node_inbox_with_messages list_of_messages f =
             history
             inbox
             messages
+            attested_slot_headers
         in
         let witness_hash =
           Sc_rollup_inbox_merkelized_payload_hashes_repr.hash witness

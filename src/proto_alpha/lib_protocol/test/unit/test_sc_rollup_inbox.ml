@@ -148,6 +148,11 @@ let gen_payload_string =
   let open QCheck2.Gen in
   string_size gen_payload_size
 
+(* TODO *)
+let gen_attested_slot_headers =
+  let open QCheck2.Gen in
+  return []
+
 let gen_payload =
   let open QCheck2.Gen in
   let+ payload = gen_payload_string in
@@ -170,7 +175,7 @@ let gen_payloads_and_index ?min_size ?max_size ?max_index_offset () =
   return (payloads, index)
 
 let gen_payloads_for_level ?(inbox_level = Raw_level.(succ root)) () =
-  gen_messages inbox_level gen_payload_string
+  gen_messages inbox_level gen_payload_string gen_attested_slot_headers
 
 let gen_level ?(inbox_creation_level = 0) ~max_level () =
   let open QCheck2.Gen in
@@ -195,6 +200,7 @@ let gen_payloads_for_levels ?(inbox_creation_level = 0) ?(max_level = 15) () =
     ~start_level:(inbox_creation_level + 1)
     ~max_level
     gen_payload_string
+    gen_attested_slot_headers
 
 let gen_payloads_for_levels_and_level ?inbox_creation_level ?max_level
     ?(level_offset = 1) () =
@@ -463,8 +469,14 @@ let test_inclusion_proof_verification (payloads_for_levels, level) =
   let* proof, _node_old_level_messages =
     Node_inbox.produce_inclusion_proof node_inbox node_inbox_snapshot level
   in
+  let attested_slot_headers = [] in
+  let messages = [] in
   let*? proto_inbox =
-    Protocol_inbox.add_new_level ~inbox_creation_level proto_inbox []
+    Protocol_inbox.add_new_level
+      ~inbox_creation_level
+      proto_inbox
+      messages
+      attested_slot_headers
   in
   (* This snapshot is not the same one as node_inbox_snapshot because we
      added an empty level. *)
@@ -539,8 +551,14 @@ let test_payloads_proof_invalid_inbox_snapshot (payloads, message_counter) =
       node_head_cell_hash
       message_counter
   in
+  let mesages = [] in
+  let attested_slot_headers = [] in
   let*? proto_inbox =
-    Protocol_inbox.add_new_level ~inbox_creation_level proto_inbox []
+    Protocol_inbox.add_new_level
+      ~inbox_creation_level
+      proto_inbox
+      mesages
+      attested_slot_headers
   in
   (* As we added one level in the [proto_inbox], it is one level further than
      the [node_inbox]. The proof will not match the history. *)
@@ -644,7 +662,10 @@ let test_payloads_proof_incorrect_payload payloads =
       message_counter
   in
   let invalid_proof =
-    let payload = Some (make_internal_inbox_message End_of_level) in
+    let attested_slot_headers = [] in
+    let payload =
+      Some (make_internal_inbox_message (End_of_level attested_slot_headers))
+    in
     Inbox.Internal_for_tests.{proof with payload}
   in
   let head_cell_hash = latest_level_proof_hash proto_inbox in
@@ -792,6 +813,7 @@ let test_messages_are_correctly_added_in_history
   let open Lwt_result_wrap_syntax in
   let inbox = dumb_init Raw_level.root in
   let messages = List.map (fun message -> Message.External message) messages in
+  let attested_slot_headers = [] in
   let*?@ payloads_history, _history, _inbox, witness, messages =
     Inbox.add_all_messages
       ~first_block:false
@@ -800,6 +822,7 @@ let test_messages_are_correctly_added_in_history
       (Inbox.History.empty ~capacity:0L)
       inbox
       messages
+      attested_slot_headers
   in
   List.iteri_es
     (fun i message ->

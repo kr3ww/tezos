@@ -711,24 +711,29 @@ let add_info_per_level_no_history ~predecessor_timestamp ~predecessor witness =
   in
   add_protocol_internal_message_no_history info_per_level witness
 
-let finalize_inbox_level payloads_history history inbox witness =
+let finalize_inbox_level payloads_history history inbox attested_slot_headers
+    witness =
   let open Result_syntax in
   let inbox = {inbox with level = Raw_level_repr.succ inbox.level} in
-  let eol = Sc_rollup_inbox_message_repr.end_of_level_serialized in
+  let eol =
+    Sc_rollup_inbox_message_repr.end_of_level_serialized attested_slot_headers
+  in
   let* payloads_history, witness =
     add_protocol_internal_message eol payloads_history witness
   in
   let* history, inbox = archive history inbox witness in
   return (payloads_history, history, witness, inbox)
 
-let finalize_inbox_level_no_history inbox witness =
+let finalize_inbox_level_no_history inbox attested_slot_headers witness =
   let inbox = {inbox with level = Raw_level_repr.succ inbox.level} in
-  let eol = Sc_rollup_inbox_message_repr.end_of_level_serialized in
+  let eol =
+    Sc_rollup_inbox_message_repr.end_of_level_serialized attested_slot_headers
+  in
   let witness = add_protocol_internal_message_no_history eol witness in
   archive_no_history inbox witness
 
 let add_all_messages ~protocol_migration_message ~predecessor_timestamp
-    ~predecessor history inbox messages =
+    ~predecessor history inbox messages attested_slot_headers =
   let open Result_syntax in
   let* payloads = List.map_e Sc_rollup_inbox_message_repr.serialize messages in
   let is_first_block = Option.is_some protocol_migration_message in
@@ -769,7 +774,12 @@ let add_all_messages ~protocol_migration_message ~predecessor_timestamp
     | payloads -> add_messages payloads_history payloads witness
   in
   let* payloads_history, history, witness, inbox =
-    finalize_inbox_level payloads_history history inbox witness
+    finalize_inbox_level
+      payloads_history
+      history
+      inbox
+      attested_slot_headers
+      witness
   in
 
   (* Wrap the messages so the caller can execute every actual messages
@@ -786,7 +796,7 @@ let add_all_messages ~protocol_migration_message ~predecessor_timestamp
         ~some:(fun x -> [Internal x])
         protocol_migration_message
     in
-    let eol = Internal End_of_level in
+    let eol = Internal (End_of_level attested_slot_headers) in
     [sol] @ [info_per_level] @ migration @ messages @ [eol]
   in
 
@@ -804,7 +814,10 @@ let genesis ~protocol_migration_message ~predecessor_timestamp ~predecessor
   in
 
   (* 2. Add [EOL]. *)
-  let eol = Sc_rollup_inbox_message_repr.end_of_level_serialized in
+  let attested_slot_headers = [] in
+  let eol =
+    Sc_rollup_inbox_message_repr.end_of_level_serialized attested_slot_headers
+  in
   let witness = add_protocol_internal_message_no_history eol witness in
 
   let level_proof =

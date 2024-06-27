@@ -60,7 +60,8 @@ type internal_inbox_message =
     }
   | Start_of_level
       (** Internal message put at the beginning of each inbox's level. *)
-  | End_of_level  (** Internal message put at the end of each inbox's level. *)
+  | End_of_level of Dal_slot_repr.Header.extended list
+      (** Internal message put at the end of each inbox's level. *)
   | Info_per_level of {
       predecessor_timestamp : Time.t;
           (** Timestamp of the predecessor block where this message is
@@ -100,7 +101,7 @@ val hash_serialized_message : serialized -> Hash.t
 val start_of_level_serialized : serialized
 
 (** {!serialized} representation of [Internal [End_of_level]]. *)
-val end_of_level_serialized : serialized
+val end_of_level_serialized : Dal_slot_repr.Header.extended list -> serialized
 
 (** {!info_per_level_serialized ~predecessor_timestamp ~predecessor} is the serialized representation of the internal message for {!Info_per_level}. *)
 val info_per_level_serialized :

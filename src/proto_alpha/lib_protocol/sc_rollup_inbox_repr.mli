@@ -246,6 +246,7 @@ val add_all_messages :
   History.t ->
   t ->
   Sc_rollup_inbox_message_repr.t list ->
+  Dal_slot_repr.Header.extended list ->
   (Sc_rollup_inbox_merkelized_payload_hashes_repr.History.t
   * History.t
   * t
@@ -336,7 +337,10 @@ val add_info_per_level_no_history :
     the current inbox's level witness by adding [EOL], and archives the current
     level. *)
 val finalize_inbox_level_no_history :
-  t -> Sc_rollup_inbox_merkelized_payload_hashes_repr.t -> t
+  t ->
+  Dal_slot_repr.Header.extended list ->
+  Sc_rollup_inbox_merkelized_payload_hashes_repr.t ->
+  t
 
 (** [genesis ~protocol_migration_message ~timestamp ~predecessor
     level] initializes the inbox at some given [level] with: [SOL],

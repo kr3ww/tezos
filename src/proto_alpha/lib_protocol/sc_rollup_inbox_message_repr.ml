@@ -62,7 +62,7 @@ type internal_inbox_message =
       destination : Sc_rollup_repr.Address.t;
     }
   | Start_of_level
-  | End_of_level
+  | End_of_level of Dal_slot_repr.Header.extended list
   | Info_per_level of {
       predecessor_timestamp : Time.t;
       predecessor : Block_hash.t;
@@ -98,9 +98,16 @@ let internal_inbox_message_encoding =
       case
         (Tag 2)
         ~title:"End_of_level"
-        (obj1 (kind "end_of_level"))
-        (function End_of_level -> Some () | _ -> None)
-        (fun () -> End_of_level);
+        (obj2
+           (kind "end_of_level")
+           (req
+              "attested_dal_slots"
+              (list Dal_slot_repr.Header.extended_encoding)))
+        (function
+          | End_of_level attested_slot_headers ->
+              Some ((), attested_slot_headers)
+          | _ -> None)
+        (fun ((), attested_slot_headers) -> End_of_level attested_slot_headers);
       case
         (Tag 3)
         ~title:"Info_per_level"
@@ -200,10 +207,12 @@ let start_of_level_serialized =
      startup time as we are defining a top-level value. *)
   Data_encoding.Binary.to_string_exn encoding (Internal Start_of_level)
 
-let end_of_level_serialized =
+let end_of_level_serialized attested_slot_headers =
   (* If [End_of_level] cannot be serialized, this will be detected at
      startup time as we are defining a top-level value. *)
-  Data_encoding.Binary.to_string_exn encoding (Internal End_of_level)
+  Data_encoding.Binary.to_string_exn
+    encoding
+    (Internal (End_of_level attested_slot_headers))
 
 let info_per_level_serialized ~predecessor_timestamp ~predecessor =
   match

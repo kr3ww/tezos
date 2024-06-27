@@ -2653,12 +2653,12 @@ let test_refute_invalid_reveal () =
   test_refute_set_input p1_info p2_info make_state_before
 
 let full_history_inbox (genesis_predecessor_timestamp, genesis_predecessor)
-    all_external_messages =
+    all_external_messages attested_slot_headers =
   let open Sc_rollup_helpers in
   let payloads_per_levels =
     List.map
       (fun (pred_info, level, external_messages) ->
-        wrap_messages ~pred_info level external_messages)
+        wrap_messages ~pred_info level external_messages attested_slot_headers)
       all_external_messages
   in
   Sc_rollup_helpers.Node_inbox.construct_inbox
@@ -2708,6 +2708,9 @@ let test_automatically_added_internal_messages () =
       input
   in
 
+  (* TODO: should we inject and attest some DAL slots? *)
+  let attested_slot_headers = [] in
+
   let assert_sol ~snapshot ~full_history_inbox ~inbox_level =
     let sol = Sc_rollup_helpers.make_sol ~inbox_level in
     assert_input_included
@@ -2744,7 +2747,12 @@ let test_automatically_added_internal_messages () =
   in
 
   let assert_eol ~snapshot ~full_history_inbox ~inbox_level ~message_counter =
-    let eol = Sc_rollup_helpers.make_eol ~inbox_level ~message_counter in
+    let eol =
+      Sc_rollup_helpers.make_eol
+        ~inbox_level
+        ~message_counter
+        attested_slot_headers
+    in
     assert_input_included
       ~snapshot
       ~full_history_inbox
@@ -2793,6 +2801,7 @@ let test_automatically_added_internal_messages () =
     full_history_inbox
       level_zero_info
       [(level_one_info, level_one, []); (level_two_info, level_two, ["foo"])]
+      attested_slot_headers
   in
 
   (* Assertions about level 0. *)

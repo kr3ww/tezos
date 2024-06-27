@@ -113,12 +113,15 @@ let add_deposit ctxt ~payload ~sender ~source ~destination =
   in
   add_internal_message ctxt internal_message
 
-let finalize_inbox_level ctxt =
+let finalize_inbox_level ctxt attested_slot_headers =
   let open Lwt_result_syntax in
   let* inbox, ctxt = get_inbox ctxt in
   let witness = Raw_context.Sc_rollup_in_memory_inbox.current_messages ctxt in
   let inbox =
-    Sc_rollup_inbox_repr.finalize_inbox_level_no_history inbox witness
+    Sc_rollup_inbox_repr.finalize_inbox_level_no_history
+      inbox
+      attested_slot_headers
+      witness
   in
   Store.Inbox.update ctxt inbox
 

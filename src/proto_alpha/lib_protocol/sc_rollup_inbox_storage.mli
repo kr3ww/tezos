@@ -60,4 +60,7 @@ val add_level_info :
 
 (** [finalize_inbox_level ctxt] ends the internal representation for the block.
 *)
-val finalize_inbox_level : Raw_context.t -> Raw_context.t tzresult Lwt.t
+val finalize_inbox_level :
+  Raw_context.t ->
+  Dal_slot_repr.Header.extended list ->
+  Raw_context.t tzresult Lwt.t

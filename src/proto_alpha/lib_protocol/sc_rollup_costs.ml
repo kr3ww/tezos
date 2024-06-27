@@ -82,7 +82,7 @@ let cost_serialize_internal_inbox_message
         expr_cost + Constants.cost_decoding_contract_optimized
         + Constants.cost_decoding_key_hash_optimized)
   | Start_of_level -> Saturation_repr.zero
-  | End_of_level -> Saturation_repr.zero
+  | End_of_level _ -> Saturation_repr.zero
   | Protocol_migration _ -> Saturation_repr.zero
   | Info_per_level _ -> Saturation_repr.zero
 

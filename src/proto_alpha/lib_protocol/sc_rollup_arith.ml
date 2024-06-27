@@ -1169,7 +1169,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
       | Ok (Internal Start_of_level) ->
           let* () = incr_internal_message_counter in
           return None
-      | Ok (Internal End_of_level) ->
+      | Ok (Internal (End_of_level _)) ->
           let* () = incr_internal_message_counter in
           return None
       | Ok (Internal (Info_per_level _)) ->
