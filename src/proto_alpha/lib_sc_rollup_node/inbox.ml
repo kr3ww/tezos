@@ -103,7 +103,7 @@ let same_as_layer_1 node_ctxt head_hash inbox =
     (Sc_rollup_node_errors.Inconsistent_inbox {layer1_inbox; inbox})
 
 let add_messages ~is_first_block ~predecessor_timestamp ~predecessor inbox
-    messages =
+    messages attested_slot_headers =
   let open Lwt_result_syntax in
   let no_history = Sc_rollup.Inbox.History.empty ~capacity:0L in
   lift
@@ -119,6 +119,7 @@ let add_messages ~is_first_block ~predecessor_timestamp ~predecessor inbox
          no_history
          inbox
          messages
+         attested_slot_headers
      in
      let witness_hash =
        Sc_rollup.Inbox_merkelized_payload_hashes.hash witness
@@ -130,7 +131,8 @@ let add_messages ~is_first_block ~predecessor_timestamp ~predecessor inbox
          messages_with_protocol_internal_messages )
 
 let process_messages (node_ctxt : _ Node_context.t) ~is_first_block
-    ~(predecessor : Layer1.header) (head : Layer1.header) messages =
+    ~(predecessor : Layer1.header) (head : Layer1.header) messages
+    attested_slot_headers =
   let open Lwt_result_syntax in
   let level = head.level in
   let* inbox =
@@ -157,6 +159,7 @@ let process_messages (node_ctxt : _ Node_context.t) ~is_first_block
       ~predecessor:predecessor.hash
       inbox
       messages
+      attested_slot_headers
   in
   Metrics.Inbox.Stats.set
     messages_with_protocol_internal_messages
@@ -187,8 +190,10 @@ let process_messages (node_ctxt : _ Node_context.t) ~is_first_block
   return
     (inbox_hash, inbox, witness_hash, messages_with_protocol_internal_messages)
 
+(*attested_slot_headers could be provided by Plugin.Dal_slots_tracker.process_head in
+  rollup_node_daemon.ml *)
 let process_head (node_ctxt : _ Node_context.t) ~(predecessor : Layer1.header)
-    (head : Layer1.header) =
+    (head : Layer1.header) attested_slot_headers =
   let open Lwt_result_syntax in
   let first_inbox_level = node_ctxt.genesis_info.level |> Int32.succ in
   if head.level >= first_inbox_level then
@@ -210,6 +215,7 @@ let process_head (node_ctxt : _ Node_context.t) ~(predecessor : Layer1.header)
       ~predecessor
       head
       collected_messages
+      attested_slot_headers
   else
     let* inbox =
       Layer1_helpers.genesis_inbox
@@ -230,7 +236,7 @@ let process_head (node_ctxt : _ Node_context.t) ~(predecessor : Layer1.header)
     return (inbox_hash, inbox, witness, [])
 
 let payloads_history_of_messages ~is_first_block ~predecessor
-    ~predecessor_timestamp messages =
+    ~predecessor_timestamp messages attested_slot_headers =
   let open Result_syntax in
   let dummy_inbox =
     (* The inbox is not necessary to compute the payloads *)
@@ -259,6 +265,7 @@ let payloads_history_of_messages ~is_first_block ~predecessor
          (Sc_rollup.Inbox.History.empty ~capacity:0L)
          dummy_inbox
          messages
+         attested_slot_headers
   in
   payloads_history
 

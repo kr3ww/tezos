@@ -95,9 +95,12 @@ let start_of_level_serialized =
   let open Sc_rollup_inbox_message_repr in
   unsafe_to_string start_of_level_serialized
 
-let end_of_level_serialized =
+let end_of_level_serialized attested_slot_headers =
+  ignore attested_slot_headers ;
+  (* TODO: Should have a non-proto dependant type for attested_slot_headers ...*)
+  let attested_slot_headers = assert false in
   let open Sc_rollup_inbox_message_repr in
-  unsafe_to_string end_of_level_serialized
+  unsafe_to_string @@ end_of_level_serialized attested_slot_headers
 
 let protocol_migration_serialized =
   let open Sc_rollup_inbox_message_repr in

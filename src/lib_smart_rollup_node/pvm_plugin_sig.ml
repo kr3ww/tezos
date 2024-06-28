@@ -118,7 +118,7 @@ module type S = sig
 
   val start_of_level_serialized : string
 
-  val end_of_level_serialized : string
+  val end_of_level_serialized : unit list -> string
 
   val protocol_migration_serialized : string option
 

@@ -89,6 +89,48 @@ module Slot_header = struct
   let to_versioned header = V1 header [@@inline]
 end
 
+module _Extended_sSlot_header = struct
+  module V1 = struct
+    type id = {published_level : int32; index : Slot_index.t}
+
+    type t = {id : id; commitment : Commitment.t}
+
+    let id_encoding =
+      let open Data_encoding in
+      conv
+        (fun {published_level; index} -> (published_level, index))
+        (fun (published_level, index) -> {published_level; index})
+        (obj2 (req "level" int32) (req "index" Slot_index.encoding))
+
+    let encoding =
+      let open Data_encoding in
+      conv
+        (fun {id; commitment} -> (id, commitment))
+        (fun (id, commitment) -> {id; commitment})
+        (merge_objs id_encoding (obj1 (req "commitment" Commitment.encoding)))
+  end
+
+  type versioned = V1 of V1.t
+
+  let versioned_encoding =
+    let open Data_encoding.V1 in
+    union
+      [
+        case
+          ~title:"smart_rollup_dal_slot_header.v1"
+          (Tag 0)
+          V1.encoding
+          (function V1 header -> Some header)
+          (fun header -> V1 header);
+      ]
+
+  include V1
+
+  let of_versioned = function V1 header -> header [@@inline]
+
+  let to_versioned header = V1 header [@@inline]
+end
+
 module Slot_history = struct
   module V1 = struct
     (* Serialized representation for protocol agnostic slot history *)

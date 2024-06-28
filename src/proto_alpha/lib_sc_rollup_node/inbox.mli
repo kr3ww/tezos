@@ -44,6 +44,7 @@ val process_head :
   Node_context.rw ->
   predecessor:Layer1.header ->
   Layer1.header ->
+  Dal.Slot.Header.extended list ->
   (Octez_smart_rollup.Inbox.Hash.t
   * Octez_smart_rollup.Inbox.t
   * Merkelized_payload_hashes_hash.t
@@ -60,6 +61,7 @@ val add_messages :
   predecessor:Block_hash.t ->
   Inbox.t ->
   Inbox_message.t list ->
+  Dal.Slot.Header.extended list ->
   (Inbox_merkelized_payload_hashes.History.t
   * Inbox_merkelized_payload_hashes.Hash.t
   * Inbox.t
@@ -77,6 +79,7 @@ val payloads_history_of_messages :
   predecessor:Block_hash.t ->
   predecessor_timestamp:Timestamp.time ->
   string list ->
+  Dal.Slot.Header.extended list ->
   Sc_rollup.Inbox_merkelized_payload_hashes.History.t tzresult
 
 (** [payloads_history_of_all_messages messages] builds the merkelized payloads

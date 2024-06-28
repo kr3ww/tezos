@@ -146,6 +146,11 @@ let gen_refutation =
       let+ step = gen_step in
       Octez_smart_rollup.Game.Move {choice; step}
 
+(* TODO *)
+let gen_attested_slot_headers =
+  let open QCheck2.Gen in
+  return []
+
 let gen_inbox =
   let open Protocol in
   let open Alpha_context in
@@ -156,6 +161,7 @@ let gen_inbox =
   let payloads = hd :: tail in
   let* level = gen_level in
   let level = Raw_level.of_int32_exn level in
+  let* attested_slot_headers = gen_attested_slot_headers in
   let witness_and_inbox =
     let open Result_syntax in
     let inbox =
@@ -181,7 +187,11 @@ let gen_inbox =
     let* witness =
       Sc_rollup.Inbox.add_messages_no_history input_messages witness
     in
-    return (Sc_rollup.Inbox.finalize_inbox_level_no_history inbox witness)
+    return
+      (Sc_rollup.Inbox.finalize_inbox_level_no_history
+         inbox
+         attested_slot_headers
+         witness)
   in
   return
   @@ (witness_and_inbox |> function
