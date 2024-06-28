@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::pvm::dummy_pvm::{self, DummyPvm, PvmStorage, PvmStorageError};
+use crate::pvm::dummy_pvm::{self, DummyPvm, Pvm, PvmStorage, PvmStorageError};
 use crate::storage::{self, StorageError};
 use ocaml::{Pointer, ToValue};
 
@@ -11,7 +11,7 @@ use ocaml::{Pointer, ToValue};
 pub struct Repo(PvmStorage);
 
 #[ocaml::sig]
-pub struct State(DummyPvm);
+pub struct State(Pvm);
 
 #[ocaml::sig]
 pub struct Id(storage::Hash);
@@ -47,13 +47,14 @@ pub fn octez_riscv_storage_id_equal(id1: Pointer<Id>, id2: Pointer<Id>) -> bool 
 #[ocaml::func]
 #[ocaml::sig("state -> state -> bool")]
 pub fn octez_riscv_storage_state_equal(state1: Pointer<State>, state2: Pointer<State>) -> bool {
-    state1.as_ref().0.to_bytes() == state2.as_ref().0.to_bytes()
+    // get() consumes state, but the pointer is owned by the OCaml heap now, so that's not allowed
+    state1.as_ref().0.get().to_bytes() == state2.as_ref().0.get().to_bytes;
 }
 
 #[ocaml::func]
 #[ocaml::sig("unit -> state")]
 pub fn octez_riscv_storage_state_empty() -> Pointer<State> {
-    State(DummyPvm::empty()).into()
+    State(Pvm::Pvm(DummyPvm::empty())).into()
 }
 
 #[ocaml::func]
@@ -75,7 +76,7 @@ pub fn octez_riscv_storage_commit(
     mut repo: Pointer<Repo>,
     state: Pointer<State>,
 ) -> Result<Pointer<Id>, ocaml::Error> {
-    let state = &state.as_ref().0;
+    let state = &state.as_ref().0.get();
     match repo.as_mut().0.commit(state) {
         Ok(hash) => Ok(Id(hash).into()),
         Err(e) => Err(ocaml::Error::Error(Box::new(e))),
@@ -89,7 +90,7 @@ pub fn octez_riscv_storage_checkout(
     id: Pointer<Id>,
 ) -> Result<Option<Pointer<State>>, ocaml::Error> {
     let id = &id.as_ref().0;
-    match repo.as_ref().0.checkout(id) {
+    match repo.as_ref().0.checkout_lazy(id) {
         Ok(state) => Ok(Some(State(state).into())),
         Err(PvmStorageError::StorageError(StorageError::NotFound(_))) => Ok(None),
         Err(e) => Err(ocaml::Error::Error(Box::new(e))),
@@ -99,7 +100,7 @@ pub fn octez_riscv_storage_checkout(
 #[ocaml::func]
 #[ocaml::sig("state -> status")]
 pub fn octez_riscv_get_status(state: Pointer<State>) -> Pointer<Status> {
-    Status(state.as_ref().0.get_status()).into()
+    Status(state.as_ref().0.get().get_status()).into()
 }
 
 #[ocaml::func]
@@ -111,79 +112,87 @@ pub fn octez_riscv_string_of_status(status: Pointer<Status>) -> String {
 #[ocaml::func]
 #[ocaml::sig("state -> state")]
 pub fn octez_riscv_compute_step(state: Pointer<State>) -> Pointer<State> {
-    State(state.as_ref().0.compute_step()).into()
+    State(Pvm::Pvm(state.as_ref().0.get().compute_step())).into()
 }
 
-#[ocaml::func]
-#[ocaml::sig("int64 -> state -> (state * int64)")]
-pub fn octez_riscv_compute_step_many(
-    max_steps: usize,
-    state: Pointer<State>,
-) -> (Pointer<State>, i64) {
-    let (s, steps) = state.as_ref().0.compute_step_many(max_steps);
-    (State(s).into(), steps)
-}
+// #[ocaml::func]
+// #[ocaml::sig("int64 -> state -> (state * int64)")]
+// pub fn octez_riscv_compute_step_many(
+//     max_steps: usize,
+//     state: Pointer<State>,
+// ) -> (Pointer<State>, i64) {
+//     let (s, steps) = state.as_ref().0.get().compute_step_many(max_steps);
+//     (State(s).into(), steps)
+// }
 
-#[ocaml::func]
-#[ocaml::sig("state -> int64")]
-pub fn octez_riscv_get_tick(state: Pointer<State>) -> u64 {
-    state.as_ref().0.get_tick()
-}
+// #[ocaml::func]
+// #[ocaml::sig("state -> int64")]
+// pub fn octez_riscv_get_tick(state: Pointer<State>) -> u64 {
+//     state.as_ref().0.get().get_tick()
+// }
 
-#[ocaml::func]
-#[ocaml::sig("state -> int32 option")]
-pub fn octez_riscv_get_level(state: Pointer<State>) -> Option<u32> {
-    state.as_ref().0.get_current_level()
-}
+// #[ocaml::func]
+// #[ocaml::sig("state -> int32 option")]
+// pub fn octez_riscv_get_level(state: Pointer<State>) -> Option<u32> {
+//     state.as_ref().0.get().get_current_level()
+// }
 
-#[ocaml::func]
-#[ocaml::sig("state -> bytes -> state")]
-pub fn octez_riscv_install_boot_sector(
-    state: Pointer<State>,
-    boot_sector: &[u8],
-) -> Pointer<State> {
-    State(state.as_ref().0.install_boot_sector(boot_sector.to_vec())).into()
-}
+// #[ocaml::func]
+// #[ocaml::sig("state -> bytes -> state")]
+// pub fn octez_riscv_install_boot_sector(
+//     state: Pointer<State>,
+//     boot_sector: &[u8],
+// ) -> Pointer<State> {
+//     State(
+//         state
+//             .as_ref()
+//             .0
+//             .get()
+//             .install_boot_sector(boot_sector.to_vec()),
+//     )
+//     .into()
+// }
 
-#[ocaml::func]
-#[ocaml::sig("state -> bytes")]
-pub fn octez_riscv_state_hash(state: Pointer<State>) -> [u8; 32] {
-    state.as_ref().0.hash()
-}
+// #[ocaml::func]
+// #[ocaml::sig("state -> bytes")]
+// pub fn octez_riscv_state_hash(state: Pointer<State>) -> [u8; 32] {
+//     state.as_ref().0.get().hash()
+// }
 
-#[ocaml::func]
-#[ocaml::sig("state -> int32 -> int64 -> bytes -> state")]
-pub fn octez_riscv_set_input(
-    state: Pointer<State>,
-    level: u32,
-    message_counter: u64,
-    input: &[u8],
-) -> Pointer<State> {
-    State(
-        state
-            .as_ref()
-            .0
-            .set_input(level, message_counter, input.to_vec()),
-    )
-    .into()
-}
+// #[ocaml::func]
+// #[ocaml::sig("state -> int32 -> int64 -> bytes -> state")]
+// pub fn octez_riscv_set_input(
+//     state: Pointer<State>,
+//     level: u32,
+//     message_counter: u64,
+//     input: &[u8],
+// ) -> Pointer<State> {
+//     State(
+//         state
+//             .as_ref()
+//             .0
+//             .get()
+//             .set_input(level, message_counter, input.to_vec()),
+//     )
+//     .into()
+// }
 
-#[ocaml::func]
-#[ocaml::sig("state -> int64")]
-pub fn octez_riscv_get_message_counter(state: Pointer<State>) -> u64 {
-    state.as_ref().0.get_message_counter()
-}
+// #[ocaml::func]
+// #[ocaml::sig("state -> int64")]
+// pub fn octez_riscv_get_message_counter(state: Pointer<State>) -> u64 {
+//     state.as_ref().0.get().get_message_counter()
+// }
 
-#[ocaml::func]
-#[ocaml::sig("repo -> id -> string -> (unit, [`Msg of string]) result")]
-pub unsafe fn octez_riscv_storage_export_snapshot(
-    repo: Pointer<Repo>,
-    id: Pointer<Id>,
-    path: &str,
-) -> Result<(), ocaml::Value> {
-    let id = &id.as_ref().0;
-    repo.as_ref().0.export_snapshot(id, path).map_err(|e| {
-        let s = format!("{e:?}");
-        ocaml::Value::hash_variant(gc, "Msg", Some(s.to_value(gc)))
-    })
-}
+// #[ocaml::func]
+// #[ocaml::sig("repo -> id -> string -> (unit, [`Msg of string]) result")]
+// pub unsafe fn octez_riscv_storage_export_snapshot(
+//     repo: Pointer<Repo>,
+//     id: Pointer<Id>,
+//     path: &str,
+// ) -> Result<(), ocaml::Value> {
+//     let id = &id.as_ref().0;
+//     repo.as_ref().0.export_snapshot(id, path).map_err(|e| {
+//         let s = format!("{e:?}");
+//         ocaml::Value::hash_variant(gc, "Msg", Some(s.to_value(gc)))
+//     })
+// }

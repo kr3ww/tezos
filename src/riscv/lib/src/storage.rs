@@ -35,7 +35,7 @@ pub enum StorageError {
 
 pub type Hash = [u8; DIGEST_SIZE];
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Store {
     path: Box<Path>,
 }
@@ -111,7 +111,22 @@ impl Store {
     }
 }
 
-#[derive(Debug, PartialEq)]
+pub struct LazyCheckout {
+    repo: Repo,
+    id: Hash,
+}
+
+impl LazyCheckout {
+    pub fn new(repo: Repo, id: Hash) -> Self {
+        Self { repo, id }
+    }
+
+    pub fn get(&self) -> Result<Vec<u8>, StorageError> {
+        self.repo.checkout(&self.id)
+    }
+}
+
+#[derive(Debug, PartialEq, Clone)]
 pub struct Repo {
     backend: Store,
 }
@@ -156,6 +171,12 @@ impl Repo {
             bytes.append(&mut chunk);
         }
         Ok(bytes)
+    }
+
+    pub fn checkout_lazy(&self, id: &Hash) -> Result<LazyCheckout, StorageError> {
+        let bytes = self.backend.load(id)?;
+        let _commit: Vec<Hash> = deserialize(&bytes)?;
+        Ok(LazyCheckout::new(self.clone(), *id))
     }
 
     /// A snapshot is a new repo to which only `id` has been committed.

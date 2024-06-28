@@ -8,7 +8,7 @@ use crate::{
         memory_backend::{InMemoryBackend, SliceManager, SliceManagerRO},
         Backend, CellRead, CellWrite, Layout, Region,
     },
-    storage::{self, Hash, Repo},
+    storage::{self, Hash, LazyCheckout, Repo},
 };
 use std::{fmt, path::Path};
 use thiserror::Error;
@@ -180,6 +180,24 @@ impl fmt::Display for Status {
     }
 }
 
+pub enum Pvm {
+    Lazy(LazyCheckout),
+    Pvm(DummyPvm),
+}
+
+impl Pvm {
+    // TODO replace return type with Result<DummyPvm, PvmStorageError>
+    pub fn get(self) -> DummyPvm {
+        match self {
+            Self::Lazy(lazy_checkout) => {
+                let checkout = lazy_checkout.get().unwrap();
+                DummyPvm::from_bytes(&checkout).unwrap()
+            }
+            Self::Pvm(pvm) => pvm,
+        }
+    }
+}
+
 #[derive(Error, Debug)]
 pub enum PvmStorageError {
     #[error("Storage error: {0}")]
@@ -210,10 +228,15 @@ impl PvmStorage {
     }
 
     /// Checkout the PVM state committed under `id`, if the commit exists.
-    pub fn checkout(&self, id: &Hash) -> Result<DummyPvm, PvmStorageError> {
+    pub fn checkout(&self, id: &Hash) -> Result<Pvm, PvmStorageError> {
         let bytes = self.repo.checkout(id)?;
         let state = DummyPvm::from_bytes(&bytes)?;
-        Ok(state)
+        Ok(Pvm::Pvm(state))
+    }
+
+    pub fn checkout_lazy(&self, id: &Hash) -> Result<Pvm, PvmStorageError> {
+        let checkout = self.repo.checkout_lazy(id)?;
+        Ok(Pvm::Lazy(checkout))
     }
 
     /// A snapshot is a new repo to which only `id` has been committed.
