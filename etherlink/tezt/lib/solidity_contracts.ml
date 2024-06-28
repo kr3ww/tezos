@@ -254,3 +254,10 @@ let block_constants =
     abi = kernel_inputs_path ^ "/block_constants.abi";
     bin = kernel_inputs_path ^ "/block_constants.bin";
   }
+
+let long_loop =
+  {
+    label = "long_loop";
+    abi = kernel_inputs_path ^ "/long_loop.abi";
+    bin = kernel_inputs_path ^ "/long_loop.bin";
+  }

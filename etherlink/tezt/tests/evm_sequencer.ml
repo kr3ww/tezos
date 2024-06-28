@@ -4261,6 +4261,39 @@ let test_fa_bridge_feature_flag =
          Durable_storage_path.enable_fa_bridge) ;
   unit
 
+let test_dos =
+  register_both
+    ~kernels:[Latest]
+    ~tags:["evm"; "dos"; "trace"]
+    ~title:"Dos with debug_tracetransaction"
+  @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
+  let endpoint = Evm_node.endpoint sequencer in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* _contract_address, tx_hash =
+    send_transaction
+      (fun () ->
+        Eth_cli.deploy
+          ~source_private_key:sender.Eth_account.private_key
+          ~endpoint
+          ~abi:Solidity_contracts.long_loop.abi
+          ~bin:Solidity_contracts.long_loop.bin)
+      sequencer
+  in
+  let* () =
+    repeat 2 (fun () ->
+        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+  in
+  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~proxy ~client () in
+
+  let* _trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash:tx_hash
+      ~tracer_config:
+        [("disableStack", `Bool true); ("disableStorage", `Bool true)]
+      sequencer
+  in
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -4320,4 +4353,5 @@ let () =
   test_trace_transaction_on_invalid_transaction protocols ;
   test_trace_transaction_call protocols ;
   test_miner protocols ;
-  test_fa_bridge_feature_flag protocols
+  test_fa_bridge_feature_flag protocols ;
+  test_dos protocols
