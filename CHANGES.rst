@@ -83,6 +83,10 @@ Node
   ``/monitor/commit_hash`` RPC endpoint. Use ``/version`` instead. (MR
   :gl:`!13879`)
 
+- Adds a new optional query parameter ``force_node_sync`` to ``POST /injection/operation``
+  to only inject the operation if the node is synchronized or fail otherwise. 
+  (MR :gl:`!13853`)
+
 Client
 ------
 
