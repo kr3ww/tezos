@@ -20,8 +20,8 @@ use thiserror::Error;
 use crate::{
     access_list::AccessList,
     rlp_helpers::{
-        append_h256, append_option, append_vec, decode_field, decode_field_h256,
-        decode_list, decode_option, next,
+        append_compressed_h256, append_option, append_vec, decode_field,
+        decode_field_h256, decode_list, decode_option, next,
     },
     transaction::TransactionType,
     tx_signature::{TxSigError, TxSignature},
@@ -374,8 +374,8 @@ impl EthereumTransactionCommon {
             None => {
                 // In case of unsigned legacy tx we have to append chain_id as v component of (v, r, s)
                 stream.append(&chain_id);
-                append_h256(stream, H256::zero());
-                append_h256(stream, H256::zero());
+                append_compressed_h256(stream, H256::zero());
+                append_compressed_h256(stream, H256::zero());
             }
             Some(sig) => sig.rlp_append(stream),
         }

@@ -155,6 +155,10 @@ pub fn append_vec<'a>(stream: &'a mut RlpStream, data: &Vec<u8>) -> &'a mut RlpS
     }
 }
 
+pub fn append_compressed_h256(s: &mut rlp::RlpStream, h256: H256) -> &mut RlpStream {
+    s.append(&U256::from_big_endian(h256.as_bytes()))
+}
+
 pub fn append_h256(s: &mut rlp::RlpStream, h256: H256) -> &mut RlpStream {
     if H256::zero() != h256 {
         let mut bytes = H256::as_bytes(&h256);
