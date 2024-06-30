@@ -105,8 +105,8 @@ let rec wait_ssh_server_running runner =
   | Unix.WEXITED 0 -> Lwt.return_unit
   | _ ->
       Log.info
-        "SSH server is not running, let's wait 2 seconds and check again..." ;
-      let* () = Lwt_unix.sleep 2. in
+        "SSH server is not running, let's wait 4 seconds and check again..." ;
+      let* () = Lwt_unix.sleep 4. in
       wait_ssh_server_running runner
 
 let register ?(docker_push = true) ?vms ~__FILE__ ~title ~tags ?seed f =
