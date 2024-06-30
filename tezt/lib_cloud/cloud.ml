@@ -46,15 +46,38 @@ let shutdown ?exn t =
     else Lwt.return_unit
   in
   Log.info "Shutting down processes..." ;
-  let* () = Process.clean_up () in
   let* () =
-    Option.fold
-      ~none:Lwt.return_unit
-      ~some:Prometheus.export_snapshot
-      t.prometheus
+    Lwt.catch
+      (fun () -> Process.clean_up ())
+      (fun exn ->
+        Log.warn
+          "Tezt failed to clean up processes: %s"
+          (Printexc.to_string exn) ;
+        Log.warn
+          "in case you did not destroy VMs, you should execute the 'clean up' \
+           job" ;
+        Lwt.return_unit)
   in
   let* () =
-    Option.fold ~none:Lwt.return_unit ~some:Prometheus.shutdown t.prometheus
+    Lwt.catch
+      (fun () ->
+        Option.fold
+          ~none:Lwt.return_unit
+          ~some:Prometheus.export_snapshot
+          t.prometheus)
+      (fun exn ->
+        Log.warn "Prometheus snapshot export fails: %s" (Printexc.to_string exn) ;
+        Lwt.return_unit)
+  in
+  let* () =
+    Lwt.catch
+      (fun () ->
+        Option.fold ~none:Lwt.return_unit ~some:Prometheus.shutdown t.prometheus)
+      (fun exn ->
+        Log.warn
+          "unable to shutdown Prometheus properly: %s"
+          (Printexc.to_string exn) ;
+        Lwt.return_unit)
   in
   let* () =
     Option.fold
