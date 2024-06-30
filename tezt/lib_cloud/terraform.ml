@@ -196,23 +196,8 @@ module VM = struct
     let zone = JSON.(json |-> "zone" |-> "value" |> as_string) in
     Lwt.return zone
 
-  let machine_type () =
-    let* output =
-      Process.run_and_read_stdout
-        ~name
-        ~color
-        "terraform"
-        (chdir Path.terraform_vm @ ["output"; "-json"])
-    in
-    let json = JSON.parse ~origin:"VM.machine_type" output in
-    let machine_type =
-      JSON.(json |-> "machine_type" |-> "value" |> as_string)
-    in
-    Lwt.return machine_type
-
   let destroy workspaces =
     let* project_id = Gcloud.project_id () in
-    let* machine_type = machine_type () in
     (* let docker_image = Env.custom_docker_image ~project_id in *)
     workspaces
     |> Lwt_list.iter_s (fun workspace ->
@@ -227,8 +212,6 @@ module VM = struct
                  "--auto-approve";
                  "--var";
                  Format.asprintf "project_id=%s" project_id;
-                 "--var";
-                 Format.asprintf "machine_type=%s" machine_type;
                ]))
 end
 

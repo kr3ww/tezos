@@ -14,6 +14,7 @@ variable "zone" {
 variable "machine_type" {
   type        = string
   description = "Machine type of the VM instance."
+  default     = null
 }
 
 variable "number_of_vms" {
