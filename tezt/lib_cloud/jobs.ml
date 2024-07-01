@@ -66,6 +66,13 @@ let docker_build ~push () =
   in
   unit
 
+let register_docker_build ~tags =
+  Test.register
+    ~__FILE__
+    ~title:"Build the dockerfile to the registry"
+    ~tags:("docker" :: "build" :: tags)
+  @@ fun () -> docker_build ~push:false ()
+
 let register_docker_push ~tags =
   Test.register
     ~__FILE__
@@ -220,6 +227,7 @@ let list_vms ~tags =
   Lwt.return_unit
 
 let register ~tags =
+  register_docker_build ~tags ;
   register_docker_push ~tags ;
   register_deploy_docker_registry ~tags ;
   deploy_terraform_state_bucket ~tags ;
