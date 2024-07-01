@@ -141,6 +141,13 @@ let test_simple_slash =
        --> exec_unit (check_pending_slashings ~loc:__LOC__)
        --> next_cycle
        --> assert_failure
+             ~expected_error:(fun (_, state) errs ->
+               let str =
+                 if State_ai_flags.Delayed_slashing.enabled state then
+                   Str.regexp_string "ns_enable = true: slash not applied yet"
+                 else Str.regexp ".*\n.*is not equal to.*"
+               in
+               Error_helpers.expect_failwith ~loc:__LOC__ ~str errs)
              (exec_unit (fun (_block, state) ->
                   if State_ai_flags.Delayed_slashing.enabled state then
                     failwith "ns_enable = true: slash not applied yet"
