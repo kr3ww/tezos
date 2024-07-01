@@ -296,7 +296,8 @@ type metrics = {
   ratio_published_commitments : float;
   ratio_attested_commitments : float;
   ratio_published_commitments_last_level : float;
-  ratio_attested_commitments_per_baker : (public_key_hash, float) Hashtbl.t;
+  (* total attested commitments and ratio *)
+  attested_commitments_per_baker : (public_key_hash, int * float) Hashtbl.t;
 }
 
 let default_metrics =
@@ -309,7 +310,7 @@ let default_metrics =
     ratio_published_commitments = 0.;
     ratio_attested_commitments = 0.;
     ratio_published_commitments_last_level = 0.;
-    ratio_attested_commitments_per_baker = Hashtbl.create 0;
+    attested_commitments_per_baker = Hashtbl.create 0;
   }
 
 type t = {
@@ -336,7 +337,7 @@ let pp_metrics t
       ratio_published_commitments;
       ratio_attested_commitments;
       ratio_published_commitments_last_level;
-      ratio_attested_commitments_per_baker;
+      attested_commitments_per_baker;
     } =
   (match level_first_commitment_published with
   | None -> ()
@@ -362,11 +363,19 @@ let pp_metrics t
   |> Seq.iter (fun {account; stake; _} ->
          match
            Hashtbl.find_opt
-             ratio_attested_commitments_per_baker
+             attested_commitments_per_baker
              account.Account.public_key_hash
          with
-         | None -> Log.info "No ratio for %s" account.Account.public_key_hash
-         | Some ratio ->
+         | None ->
+             Log.info
+               "No ratio or attested commitment for %s"
+               account.Account.public_key_hash
+         | Some (number, ratio) ->
+             Log.info
+               "Number of attested commitments for %s (with stake %d): %d"
+               account.Account.public_key_hash
+               stake
+               number ;
              Log.info
                "Ratio for %s (with stake %d): %f"
                account.Account.public_key_hash
@@ -383,7 +392,7 @@ let push_metrics t
       ratio_published_commitments;
       ratio_attested_commitments;
       ratio_published_commitments_last_level;
-      ratio_attested_commitments_per_baker;
+      attested_commitments_per_baker;
     } =
   (* There are three metrics grouped by labels. *)
   t.bakers |> List.to_seq
@@ -394,20 +403,25 @@ let push_metrics t
              account.Account.public_key_hash
              stake
          in
-         let value =
+         let value, ratio =
            match
              Hashtbl.find_opt
-               ratio_attested_commitments_per_baker
+               attested_commitments_per_baker
                account.Account.public_key_hash
            with
-           | None -> 0.
+           | None -> (0, 0.)
            | Some d -> d
          in
          Cloud.push_metric
            t.cloud
            ~labels:[("attester", name)]
            ~name:"tezt_attested_ratio_per_baker"
-           value) ;
+           ratio ;
+         Cloud.push_metric
+           t.cloud
+           ~labels:[("attester", name)]
+           ~name:"tezt_attested_commitments_per_baker"
+           (float_of_int value)) ;
   Cloud.push_metric
     t.cloud
     ~name:"tezt_commitments_ratio"
@@ -527,7 +541,7 @@ let update_ratio_attested_commitments t per_level_info metrics =
             in
             ratio)
 
-let update_ratio_attested_commitments_per_baker t per_level_info metrics =
+let update_attested_commitments_per_baker t per_level_info metrics =
   match metrics.level_first_commitment_attested with
   | None -> Hashtbl.create 0
   | Some level_first_commitment_attested -> (
@@ -549,8 +563,6 @@ let update_ratio_attested_commitments_per_baker t per_level_info metrics =
           t.bakers |> List.to_seq
           |> Seq.map (fun ({account; _} : baker) ->
                  let bitset =
-                   float_of_int
-                   @@
                    match
                      Hashtbl.find_opt
                        per_level_info.attestations
@@ -569,19 +581,22 @@ let update_ratio_attested_commitments_per_baker t per_level_info metrics =
                    | Some None ->
                        (* Attestation without DAL payload: no DAL rights. *) 100
                  in
-                 let old_ratio =
+                 let old_value, old_ratio =
                    match
                      Hashtbl.find_opt
-                       metrics.ratio_attested_commitments_per_baker
+                       metrics.attested_commitments_per_baker
                        account.Account.public_key_hash
                    with
-                   | None -> 0.
+                   | None -> (0, 0.)
                    | Some ratio -> ratio
                  in
-                 if n = 0 then (account.Account.public_key_hash, old_ratio)
+                 if n = 0 then
+                   (account.Account.public_key_hash, (old_value, old_ratio))
                  else
                    ( account.Account.public_key_hash,
-                     ((old_ratio *. weight) +. bitset) /. (weight +. 1.) ))
+                     ( old_value + bitset,
+                       ((old_ratio *. weight) +. float_of_int bitset)
+                       /. (weight +. 1.) ) ))
           |> Hashtbl.of_seq)
 
 let get_metrics t infos_per_level metrics =
@@ -629,8 +644,8 @@ let get_metrics t infos_per_level metrics =
   let ratio_attested_commitments =
     update_ratio_attested_commitments t infos_per_level metrics
   in
-  let ratio_attested_commitments_per_baker =
-    update_ratio_attested_commitments_per_baker t infos_per_level metrics
+  let attested_commitments_per_baker =
+    update_attested_commitments_per_baker t infos_per_level metrics
   in
   {
     level_first_commitment_published;
@@ -641,7 +656,7 @@ let get_metrics t infos_per_level metrics =
     ratio_published_commitments;
     ratio_attested_commitments;
     ratio_published_commitments_last_level;
-    ratio_attested_commitments_per_baker;
+    attested_commitments_per_baker;
   }
 
 let get_infos_per_level client ~level =
