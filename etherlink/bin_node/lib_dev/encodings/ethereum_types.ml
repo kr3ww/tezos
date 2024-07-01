@@ -494,8 +494,8 @@ type transaction_object = {
       (* It can be null if it's in a pending block. *)
   value : quantity;
   v : quantity;
-  r : hash;
-  s : hash;
+  r : quantity;
+  s : quantity;
 }
 
 let transaction_object_from_rlp_item block_hash rlp_item =
@@ -533,8 +533,8 @@ let transaction_object_from_rlp_item block_hash rlp_item =
       (* The signature is taken from the raw transaction, that is encoded in big
          endian. *)
       let v = decode_number_be v in
-      let r = decode_hash r in
-      let s = decode_hash s in
+      let r = decode_number_be r in
+      let s = decode_number_be s in
       {
         blockHash = block_hash;
         blockNumber = block_number;
@@ -630,8 +630,8 @@ let transaction_object_encoding =
        (obj4
           (req "value" quantity_encoding)
           (req "v" quantity_encoding)
-          (req "r" hash_encoding)
-          (req "s" hash_encoding)))
+          (req "r" quantity_encoding)
+          (req "s" quantity_encoding)))
 
 type block_transactions =
   | TxHash of hash list

@@ -124,8 +124,8 @@ type transaction_object = {
   transactionIndex : quantity option;
   value : quantity;
   v : quantity;
-  r : hash;
-  s : hash;
+  r : quantity;
+  s : quantity;
 }
 
 val transaction_object_encoding : transaction_object Data_encoding.t
