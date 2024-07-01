@@ -228,13 +228,22 @@ type configuration = {
 
 type bootstrap = {node : Node.t; dal_node : Dal_node.t; client : Client.t}
 
-type baker = {
+type active_baker = {
   node : Node.t;
   dal_node : Dal_node.t;
   baker : Baker.t;
   account : Account.key;
   stake : int;
 }
+
+type inactive_baker = {
+  account : Account.key;
+  agent : Agent.t;
+  stake : int;
+  index : int;
+}
+
+type baker = Active of active_baker | Inactive of inactive_baker
 
 type producer = {
   node : Node.t;
@@ -811,59 +820,67 @@ let init_bootstrap cloud (configuration : configuration) agent =
       producer_accounts,
       List.hd etherlink_rollup_operator_key )
 
-let init_baker cloud (configuration : configuration) ~bootstrap_node
-    ~dal_bootstrap_node account i agent =
+let activate_baker cloud configuration (bootstrap : bootstrap) = function
+  | Inactive {account; agent; stake; index} ->
+      let* node =
+        Node.Agent.init
+          ~name:(Format.asprintf "baker-node-%d" index)
+          ~arguments:
+            [Peer (Node.point_str bootstrap.node); Synchronisation_threshold 0]
+          agent
+      in
+      let* dal_node =
+        let* dal_node =
+          Dal_node.Agent.create
+            ~name:(Format.asprintf "baker-dal-node-%d" index)
+            ~node
+            agent
+        in
+        let* () =
+          Dal_node.init_config
+            ~expected_pow:0.
+            ~attester_profiles:[account.Account.public_key_hash]
+            ~peers:[Dal_node.point_str bootstrap.dal_node]
+              (* no need for peer *)
+            dal_node
+        in
+        let* () = Dal_node.run ~event_level:`Notice dal_node in
+        Lwt.return dal_node
+      in
+      let* client = Client.Agent.create agent in
+      let* () =
+        Client.import_secret_key
+          client
+          account.Account.secret_key
+          ~alias:account.alias
+      in
+      let* baker =
+        Baker.Agent.init
+          ~name:(Format.asprintf "baker-%d" index)
+          ~delegate:account.Account.alias
+          ~protocol:configuration.protocol
+          ~client
+          dal_node
+          node
+          agent
+      in
+      let* () =
+        add_source
+          cloud
+          agent
+          ~job_name:(Format.asprintf "baker-%d" index)
+          node
+          dal_node
+      in
+      Lwt.return @@ Active {node; dal_node; baker; account; stake}
+  | b -> Lwt.return b
+
+let init_baker cloud (configuration : configuration) ~bootstrap account i agent
+    =
   let stake = List.nth configuration.stake i in
-  let* node =
-    Node.Agent.init
-      ~name:(Format.asprintf "baker-node-%d" i)
-      ~arguments:
-        [Peer (Node.point_str bootstrap_node); Synchronisation_threshold 0]
-      agent
-  in
-  let* dal_node =
-    let* dal_node =
-      Dal_node.Agent.create
-        ~name:(Format.asprintf "baker-dal-node-%d" i)
-        ~node
-        agent
-    in
-    let* () =
-      Dal_node.init_config
-        ~expected_pow:0.
-        ~attester_profiles:[account.Account.public_key_hash]
-        ~peers:[Dal_node.point_str dal_bootstrap_node] (* no need for peer *)
-        dal_node
-    in
-    let* () = Dal_node.run ~event_level:`Notice dal_node in
-    Lwt.return dal_node
-  in
-  let* client = Client.Agent.create agent in
-  let* () =
-    Client.import_secret_key
-      client
-      account.Account.secret_key
-      ~alias:account.alias
-  in
-  let* baker =
-    Baker.Agent.init
-      ~name:(Format.asprintf "baker-%d" i)
-      ~delegate:account.Account.alias
-      ~protocol:configuration.protocol
-      ~client
-      dal_node
-      node
-      agent
-  in
-  let* () =
-    add_source
-      cloud
-      agent
-      ~job_name:(Format.asprintf "baker-%d" i)
-      node
-      dal_node
-  in
-  Lwt.return {node; dal_node; baker; account; stake}
+  let baker = Inactive {account; agent; stake; index = i} in
+  if i = 0 then Lwt.return baker
+  else activate_baker cloud configuration bootstrap baker
 
 let init_producer cloud ~bootstrap_node ~dal_bootstrap_node ~number_of_slots
     account i agent =
@@ -1084,14 +1101,7 @@ let init ~(configuration : configuration) cloud next_agent =
   let* bakers =
     Lwt_list.mapi_p
       (fun i (agent, account) ->
-        init_baker
-          cloud
-          configuration
-          ~bootstrap_node:bootstrap.node
-          ~dal_bootstrap_node:bootstrap.dal_node
-          account
-          i
-          agent)
+        init_baker cloud configuration ~bootstrap account i agent)
       (List.combine attesters_agents baker_accounts)
   in
   let client = Client.create ~endpoint:(Node bootstrap.node) () in
@@ -1171,19 +1181,18 @@ let on_new_level t level =
       let nb_bakers = List.length t.bakers in
       let* disconnection_state =
         Disconnect.disconnect disconnection_state level (fun b ->
-            let baker_to_disconnect =
-              (List.nth t.bakers (b mod nb_bakers)).dal_node
-            in
-            Dal_node.terminate baker_to_disconnect)
+            match List.nth t.bakers (b mod nb_bakers) with
+            | Inactive _ -> Lwt.return_unit
+            | Active {dal_node; _} -> Dal_node.terminate dal_node)
       in
       let* disconnection_state =
         Disconnect.reconnect disconnection_state level (fun b ->
-            let baker_to_reconnect =
-              (List.nth t.bakers (b mod nb_bakers)).dal_node
-            in
-            Dal_common.Helpers.connect_nodes_via_p2p
-              t.bootstrap.dal_node
-              baker_to_reconnect)
+            match List.nth t.bakers (b mod nb_bakers) with
+            | Inactive _ -> Lwt.return_unit
+            | Active {dal_node; _} ->
+                Dal_common.Helpers.connect_nodes_via_p2p
+                  t.bootstrap.dal_node
+                  dal_node)
       in
       Lwt.return {t with disconnection_state = Some disconnection_state}
 
@@ -1219,19 +1228,6 @@ let producers_not_ready t =
     | Return () -> false
   in
   List.for_all producer_ready t.producers
-
-let rec loop t level =
-  let p = on_new_level t level in
-  let _p2 =
-    if producers_not_ready t then Lwt.return_unit
-    else
-      Seq.ints 0
-      |> Seq.take t.configuration.dal_node_producer
-      |> Seq.map (fun i -> produce_slot t level i)
-      |> List.of_seq |> Lwt.join
-  in
-  let* t = p in
-  loop t (level + 1)
 
 let etherlink_loop etherlink =
   let open Tezt_etherlink in
@@ -1277,6 +1273,27 @@ let configuration =
     disconnect;
   }
 
+let rec loop cloud t level =
+  let* t =
+    if level = 30 then
+      let* bakers =
+        Lwt_list.map_p (activate_baker cloud configuration t.bootstrap) t.bakers
+      in
+      Lwt.return {t with bakers}
+    else Lwt.return t
+  in
+  let p = on_new_level t level in
+  let _p2 =
+    if producers_not_ready t then Lwt.return_unit
+    else
+      Seq.ints 0
+      |> Seq.take t.configuration.dal_node_producer
+      |> Seq.map (fun i -> produce_slot t level i)
+      |> List.of_seq |> Lwt.join
+  in
+  let* t = p in
+  loop cloud t (level + 1)
+
 let benchmark () =
   let vms =
     [
@@ -1306,6 +1323,7 @@ let benchmark () =
   in
   Cloud.register
   (* docker images are pushed before executing the test in case binaries are modified locally. This way we always use the latest ones. *)
+    ~docker_push:false
     ~vms
     ~__FILE__
     ~title:"DAL node benchmark"
@@ -1333,7 +1351,7 @@ let benchmark () =
           in
           let* t = init ~configuration cloud next_agent in
           let first_protocol_level = 2 in
-          let main_loop = loop t first_protocol_level in
+          let main_loop = loop cloud t first_protocol_level in
           let etherlink_loop = etherlink_loop t.etherlink in
           Lwt.join [main_loop; etherlink_loop])
 
