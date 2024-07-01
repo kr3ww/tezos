@@ -32,6 +32,8 @@ let dockerfile =
       let basename = Option.value ~default:tezt_cloud Cli.dockerfile in
       Path.docker // Format.asprintf "%s.Dockerfile" basename)
 
+let octez_dockerfile = Path.docker // "octez.Dockerfile"
+
 let docker_registry =
   Lazy.from_fun (fun () ->
       let tezt_cloud = Lazy.force tezt_cloud in

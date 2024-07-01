@@ -24,6 +24,8 @@ val ssh_public_key : string Lazy.t
     VMs. Depends on [workspace]. *)
 val dockerfile : string Lazy.t
 
+val octez_dockerfile : string
+
 (** URI where to find the custom docker image based on the [tezt_cloud] value. *)
 val custom_docker_image :
   ?docker_image_name:string -> project_id:string -> unit -> string
