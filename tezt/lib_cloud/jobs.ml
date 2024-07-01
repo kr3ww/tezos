@@ -69,7 +69,7 @@ let docker_build ~push () =
 let register_docker_build ~tags =
   Test.register
     ~__FILE__
-    ~title:"Build the dockerfile to the registry"
+    ~title:"Build the canonical dockerfile"
     ~tags:("docker" :: "build" :: tags)
   @@ fun () -> docker_build ~push:false ()
 
@@ -78,6 +78,63 @@ let register_docker_push ~tags =
     ~__FILE__
     ~title:"Push the dockerfile to the registry"
     ~tags:("docker" :: "push" :: tags)
+  @@ fun () -> docker_build ~push:true ()
+
+let docker_build_octez ~push () =
+  let tezt_cloud = Lazy.force Env.tezt_cloud in
+  Log.info "TEZT_CLOUD environment variable found with value: %s" tezt_cloud ;
+  let ssh_public_key = Lazy.force Env.ssh_public_key in
+  Log.info "Checking the existence of ssh public key '%s'..." ssh_public_key ;
+  let* ssh_public_key =
+    let ssh_public_key_file = Lazy.force Env.ssh_public_key in
+    let* () =
+      if not (Sys.file_exists ssh_public_key_file) then Ssh.generate_key ()
+      else Lwt.return_unit
+    in
+    Process.run_and_read_stdout ~name:"cat" "cat" [ssh_public_key_file]
+  in
+  let dockerfile = Lazy.force Env.octez_dockerfile in
+  Log.info
+    "Checking the existence of the docker file %s.Dockerfile..."
+    dockerfile ;
+  if not (Sys.file_exists dockerfile) then
+    Test.fail
+      "Could not find the dockerfile %s. See README for more information why \
+       this dockerfile is necessary."
+      dockerfile ;
+  Log.info "Initializing terraform docker state..." ;
+  let* () = Terraform.Docker_registry.init () in
+  Log.info "Fetching or creating the remote docker registry..." ;
+  let* hostname = Terraform.Docker_registry.get_hostname () in
+  let* docker_registry = Terraform.Docker_registry.get_docker_registry () in
+  Log.info "Authenticate docker hostname..." ;
+  let* () = Gcloud.auth_configure_docker ~hostname in
+  let args = [("SSH_PUBLIC_KEY", ssh_public_key)] in
+  Log.info "Building image from octez.Dockerfile..." ;
+  let*! () = Docker.build ~dockerfile ~args () in
+  Log.info "Tagging the image..." ;
+  let*! () = Docker.tag docker_registry in
+  Log.info "Push the image..." ;
+  let* () =
+    if push then
+      let*! () = Docker.push docker_registry in
+      Lwt.return_unit
+    else Lwt.return_unit
+  in
+  unit
+
+let register_docker_build_octez ~tags =
+  Test.register
+    ~__FILE__
+    ~title:"Build the octez dockerfile"
+    ~tags:("docker" :: "build" :: "octez" :: tags)
+  @@ fun () -> docker_build ~push:false ()
+
+let register_docker_push_octez ~tags =
+  Test.register
+    ~__FILE__
+    ~title:"Push the octez dockerfile to the registry"
+    ~tags:("docker" :: "push" :: "octez" :: tags)
   @@ fun () -> docker_build ~push:true ()
 
 let deploy_docker_registry () =
@@ -229,6 +286,8 @@ let list_vms ~tags =
 let register ~tags =
   register_docker_build ~tags ;
   register_docker_push ~tags ;
+  register_docker_build_octez ~tags ;
+  register_docker_push_octez ~tags ;
   register_deploy_docker_registry ~tags ;
   deploy_terraform_state_bucket ~tags ;
   destroy_vms ~tags ;
