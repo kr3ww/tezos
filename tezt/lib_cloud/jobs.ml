@@ -11,19 +11,17 @@ open Tezt
 module Cli = C
 
 let docker_build ~push () =
-  let tezt_cloud = Lazy.force Env.tezt_cloud in
-  Log.info "TEZT_CLOUD environment variable found with value: %s" tezt_cloud ;
-  let ssh_public_key = Lazy.force Env.ssh_public_key in
+  Log.info "TEZT_CLOUD environment variable found with value: %s" Env.tezt_cloud ;
+  let ssh_public_key = Env.ssh_public_key in
   Log.info "Checking the existence of ssh public key '%s'..." ssh_public_key ;
   let* ssh_public_key =
-    let ssh_public_key_file = Lazy.force Env.ssh_public_key in
     let* () =
-      if not (Sys.file_exists ssh_public_key_file) then Ssh.generate_key ()
+      if not (Sys.file_exists Env.ssh_public_key) then Ssh.generate_key ()
       else Lwt.return_unit
     in
-    Process.run_and_read_stdout ~name:"cat" "cat" [ssh_public_key_file]
+    Process.run_and_read_stdout ~name:"cat" "cat" [Env.ssh_public_key]
   in
-  let dockerfile = Lazy.force Env.dockerfile in
+  let dockerfile = Env.dockerfile in
   Log.info
     "Checking the existence of the docker file %s.Dockerfile..."
     dockerfile ;
@@ -31,7 +29,7 @@ let docker_build ~push () =
     Test.fail
       "Could not find the dockerfile %s. See README for more information why \
        this dockerfile is necessary."
-      dockerfile ;
+      Env.dockerfile ;
   Log.info "Checking the existence of the zcash parameters..." ;
   if not (Sys.file_exists Path.zcash_params) then
     Test.fail
@@ -53,8 +51,8 @@ let docker_build ~push () =
       ("BINARIES_DESTINATION_PATH", Path.default_binaries_path ());
     ]
   in
-  Log.info "Building image from %s.Dockerfile..." tezt_cloud ;
-  let*! () = Docker.build ~dockerfile ~args () in
+  Log.info "Building image from %s.Dockerfile..." Env.tezt_cloud ;
+  let*! () = Docker.build ~dockerfile:Env.dockerfile ~args () in
   Log.info "Tagging the image..." ;
   let*! () = Docker.tag docker_registry in
   Log.info "Push the image..." ;
@@ -74,8 +72,7 @@ let register_docker_push ~tags =
   @@ fun () -> docker_build ~push:true ()
 
 let deploy_docker_registry () =
-  let tezt_cloud = Lazy.force Env.tezt_cloud in
-  Log.info "Tezt_Cloud found with value: %s" tezt_cloud ;
+  Log.info "Tezt_Cloud found with value: %s" Env.tezt_cloud ;
   let* () = Terraform.Docker_registry.init () in
   Terraform.Docker_registry.deploy ()
 
@@ -92,8 +89,7 @@ let deploy_terraform_state_bucket ~tags =
     ~title:"Deploy terraform state bucket"
     ~tags:("terraform" :: "state" :: "bucket" :: "deploy" :: tags)
   @@ fun () ->
-  let tezt_cloud = Lazy.force Env.tezt_cloud in
-  Log.info "Tezt_Cloud found with value: %s" tezt_cloud ;
+  Log.info "Tezt_Cloud found with value: %s" Env.tezt_cloud ;
   let* () = Terraform.State_bucket.init () in
   Terraform.State_bucket.deploy ()
 
@@ -103,8 +99,7 @@ let destroy_vms ~tags =
     ~title:"Destroy terraform VMs"
     ~tags:("terraform" :: "destroy" :: "vms" :: tags)
   @@ fun () ->
-  let tezt_cloud = Lazy.force Env.tezt_cloud in
-  Log.info "Tezt_Cloud found with value: %s" tezt_cloud ;
+  Log.info "Tezt_Cloud found with value: %s" Env.tezt_cloud ;
   let* () = Terraform.VM.Workspace.select "default" in
   let* workspaces = Terraform.VM.Workspace.get () in
   let* () = Terraform.VM.destroy workspaces in
@@ -214,9 +209,8 @@ let clean_up_vms ~tags =
 let list_vms ~tags =
   Test.register ~__FILE__ ~title:"List VMs" ~tags:("list" :: "vms" :: tags)
   @@ fun () ->
-  let tezt_cloud = Lazy.force Env.tezt_cloud in
-  Log.info "TEZT_CLOUD environment variable found with value: %s" tezt_cloud ;
-  let* _ = Gcloud.list_vms ~prefix:tezt_cloud in
+  Log.info "TEZT_CLOUD environment variable found with value: %s" Env.tezt_cloud ;
+  let* _ = Gcloud.list_vms ~prefix:Env.tezt_cloud in
   Lwt.return_unit
 
 let register ~tags =

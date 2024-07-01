@@ -104,7 +104,7 @@ module Remote = struct
         |> Lwt.join
       else Lwt.return_unit
     in
-    let ssh_id = Lazy.force Env.ssh_private_key in
+    let ssh_id = Env.ssh_private_key in
     let binaries_path = Path.default_binaries_path () in
     let agent_of_name name =
       let* ip = Gcloud.get_ip_address_from_name ~zone name in
@@ -147,14 +147,13 @@ module Remote = struct
     order configurations bindings
 
   let deploy ?(base_port = 30_000) ?(ports_per_vm = 50) ~configurations () =
-    let tezt_cloud = Lazy.force Env.tezt_cloud in
     let workspaces_info = Hashtbl.create 11 in
     let agents_info = Hashtbl.create 11 in
     let () =
       List.to_seq configurations |> Seq.group ( = )
       |> Seq.iteri (fun i seq ->
              let configuration = Seq.uncons seq |> Option.get |> fst in
-             let name = Format.asprintf "%s-%d" tezt_cloud i in
+             let name = Format.asprintf "%s-%d" Env.tezt_cloud i in
              Hashtbl.add
                workspaces_info
                name
@@ -255,14 +254,13 @@ module Localhost = struct
     let* () = Terraform.Docker_registry.init () in
     let* project_id = Gcloud.project_id () in
     let number_of_vms = List.length configurations in
-    let tezt_cloud = Lazy.force Env.tezt_cloud in
     let names = Hashtbl.create 11 in
     (* The current configuration is actually unused in localhost. Only the
        number of VMs matters. *)
     let processes =
       List.to_seq configurations
       |> Seq.mapi (fun i configuration ->
-             let name = Format.asprintf "%s-%03d" tezt_cloud (i + 1) in
+             let name = Format.asprintf "%s-%03d" Env.tezt_cloud (i + 1) in
              let start = base_port + (i * ports_per_vm) |> string_of_int in
              let stop =
                base_port + ((i + 1) * ports_per_vm) - 1 |> string_of_int
@@ -301,7 +299,7 @@ module Localhost = struct
       in
       if Cli.monitoring then Monitoring.run ~run_command else Lwt.return_unit
     in
-    let ssh_id = Lazy.force Env.ssh_private_key in
+    let ssh_id = Env.ssh_private_key in
     let get_point i =
       let port = base_port + (i * ports_per_vm) in
       ("localhost", port)

@@ -23,9 +23,8 @@ module Docker_registry = struct
 
   let deploy () =
     let* project_id = Gcloud.project_id () in
-    let tezt_cloud = Lazy.force Env.tezt_cloud in
     Process.run
-      ~env:(String_map.singleton "TF_WORKSPACE" tezt_cloud)
+      ~env:(String_map.singleton "TF_WORKSPACE" Env.tezt_cloud)
       ~name
       ~color
       "terraform"
@@ -38,10 +37,9 @@ module Docker_registry = struct
         ])
 
   let get_docker_registry () =
-    let tezt_cloud = Lazy.force Env.tezt_cloud in
     let* output =
       Process.run_and_read_stdout
-        ~env:(String_map.singleton "TF_WORKSPACE" tezt_cloud)
+        ~env:(String_map.singleton "TF_WORKSPACE" Env.tezt_cloud)
         ~name
         ~color
         "terraform"
@@ -54,10 +52,9 @@ module Docker_registry = struct
     Lwt.return registry_name
 
   let get_hostname () =
-    let tezt_cloud = Lazy.force Env.tezt_cloud in
     let* output =
       Process.run_and_read_stdout
-        ~env:(String_map.singleton "TF_WORKSPACE" tezt_cloud)
+        ~env:(String_map.singleton "TF_WORKSPACE" Env.tezt_cloud)
         ~name
         ~color
         "terraform"
@@ -82,7 +79,6 @@ module VM = struct
     (* Return all the workspaces associated with the current tezt cloud
        environment. *)
     let get () =
-      let tezt_cloud = Lazy.force Env.tezt_cloud in
       (* We select the default workspace to be sure we can parse correctly the
          output. *)
       let* () = select "default" in
@@ -96,7 +92,7 @@ module VM = struct
       String.split_on_char '\n' output
       |> List.map String.trim
       |> List.filter (fun workspace ->
-             String.starts_with ~prefix:tezt_cloud workspace)
+             String.starts_with ~prefix:Env.tezt_cloud workspace)
       |> Lwt.return
 
     (* Create workspaces that will be used for the experiment. Delete the ones
@@ -207,7 +203,6 @@ module VM = struct
   let destroy workspaces =
     let* project_id = Gcloud.project_id () in
     let* machine_type = machine_type () in
-    (* let docker_image = Env.custom_docker_image ~project_id in *)
     workspaces
     |> Lwt_list.iter_s (fun workspace ->
            let* () = Workspace.select workspace in
@@ -236,10 +231,9 @@ module State_bucket = struct
       (chdir Path.terraform_state_bucket @ ["init"])
 
   let deploy () =
-    let tezt_cloud = Lazy.force Env.tezt_cloud in
     let* project_id = Gcloud.project_id () in
     Process.run
-      ~env:(String_map.singleton "TF_WORKSPACE" tezt_cloud)
+      ~env:(String_map.singleton "TF_WORKSPACE" Env.tezt_cloud)
       ~name
       ~color
       "terraform"

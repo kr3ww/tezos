@@ -15,22 +15,19 @@ let build ?(tag = "latest") ?dockerfile ~args () =
            ["--build-arg"; Format.asprintf "%s=%s" key value])
     |> List.concat
   in
-  let tezt_cloud = Lazy.force Env.tezt_cloud in
-  let dockerfile_path = Lazy.force Env.dockerfile in
-  let dockerfile = Option.value ~default:dockerfile_path dockerfile in
-  let tag = ["-t"; Format.asprintf "%s:%s" tezt_cloud tag] in
+  let dockerfile = Option.value ~default:Env.dockerfile dockerfile in
+  let tag = ["-t"; Format.asprintf "%s:%s" Env.tezt_cloud tag] in
   let args = ["build"; "-f"; dockerfile] @ build_args @ tag @ ["."] in
   let value = Process.spawn ~name ~color "docker" args in
   let run = Process.check in
   {value; run}
 
 let tag ?(tag = "latest") docker_registry =
-  let tezt_cloud = Lazy.force Env.tezt_cloud in
   let args =
     [
       "tag";
-      Format.asprintf "%s:%s" tezt_cloud tag;
-      Format.asprintf "%s/%s:%s" docker_registry tezt_cloud tag;
+      Format.asprintf "%s:%s" Env.tezt_cloud tag;
+      Format.asprintf "%s/%s:%s" docker_registry Env.tezt_cloud tag;
     ]
   in
   let value = Process.spawn ~name ~color "docker" args in
@@ -38,18 +35,16 @@ let tag ?(tag = "latest") docker_registry =
   {value; run}
 
 let push ?(tag = "latest") docker_registry =
-  let tezt_cloud = Lazy.force Env.tezt_cloud in
   let args =
-    ["push"; Format.asprintf "%s/%s:%s" docker_registry tezt_cloud tag]
+    ["push"; Format.asprintf "%s/%s:%s" docker_registry Env.tezt_cloud tag]
   in
   let value = Process.spawn ~name ~color "docker" args in
   let run = Process.check in
   {value; run}
 
 let pull ?(tag = "latest") docker_registry =
-  let tezt_cloud = Lazy.force Env.tezt_cloud in
   let args =
-    ["pull"; Format.asprintf "%s/%s:%s" docker_registry tezt_cloud tag]
+    ["pull"; Format.asprintf "%s/%s:%s" docker_registry Env.tezt_cloud tag]
   in
   let value = Process.spawn ~name ~color "docker" args in
   let run = Process.check in

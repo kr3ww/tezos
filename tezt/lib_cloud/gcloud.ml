@@ -33,7 +33,6 @@ let project_id =
     else Lwt.return !project_id
 
 let compute_ssh ~zone ~vm_name cmd args =
-  let ssh_private_key = Lazy.force Env.ssh_private_key in
   let value =
     Process.spawn
       ~name
@@ -43,7 +42,7 @@ let compute_ssh ~zone ~vm_name cmd args =
          "compute";
          "ssh";
          "--ssh-key-file";
-         ssh_private_key;
+         Env.ssh_private_key;
          vm_name;
          "--zone";
          zone;
