@@ -68,7 +68,7 @@ let register_docker_push ~tags =
   Test.register
     ~__FILE__
     ~title:"Push the dockerfile to the registry"
-    ~tags:("docker" :: "push" :: tags)
+    ~tags:("docker" :: "push" :: Env.tezt_cloud :: tags)
   @@ fun () -> docker_build ~push:true ()
 
 let deploy_docker_registry () =
