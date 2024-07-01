@@ -56,16 +56,6 @@ let address_to_string (Address a) = hex_to_string a
 let address_encoding =
   Data_encoding.(conv address_to_string address_of_string string)
 
-let timestamp_to_bytes timestamp =
-  let seconds = Time.Protocol.to_seconds timestamp in
-  let buffer = Bytes.make 8 '\000' in
-  Bytes.set_int64_le buffer 0 seconds ;
-  buffer
-
-let timestamp_of_bytes timestamp_bytes =
-  let timestamp_64 = Bytes.get_int64_le timestamp_bytes 0 in
-  Time.Protocol.of_seconds timestamp_64
-
 type quantity = Qty of Z.t [@@ocaml.unboxed]
 
 module Qty = struct
@@ -1521,12 +1511,12 @@ module Upgrade = struct
   type t = {hash : hash; timestamp : Time.Protocol.t}
 
   let of_rlp = function
-    | Rlp.List [Value hash_bytes; Value timestamp] ->
+    | Rlp.List [Value hash_bytes; timestamp] ->
         let hash =
           hash_bytes |> Bytes.to_string |> Hex.of_string |> Hex.show
           |> hash_of_string
         in
-        let timestamp = timestamp_of_bytes timestamp in
+        let timestamp = Timestamp.of_rlp timestamp in
         Some {hash; timestamp}
     | _ -> None
 
@@ -1535,8 +1525,8 @@ module Upgrade = struct
 
   let to_bytes {hash; timestamp} =
     let hash = hash_to_bytes hash |> String.to_bytes in
-    let timestamp = timestamp_to_bytes timestamp in
-    Rlp.(encode (List [Value hash; Value timestamp]))
+    let timestamp = Timestamp.to_rlp timestamp in
+    Rlp.(encode (List [Value hash; timestamp]))
 
   let encoding =
     let open Data_encoding in
@@ -1554,11 +1544,11 @@ module Sequencer_upgrade = struct
   }
 
   let of_rlp = function
-    | Rlp.List [Value sequencer; Value pool_address; Value timestamp] ->
+    | Rlp.List [Value sequencer; Value pool_address; timestamp] ->
         let sequencer =
           Signature.Public_key.of_b58check_exn (String.of_bytes sequencer)
         in
-        let timestamp = timestamp_of_bytes timestamp in
+        let timestamp = Timestamp.of_rlp timestamp in
         let pool_address = decode_address pool_address in
         Some {sequencer; pool_address; timestamp}
     | _ -> None
@@ -1567,9 +1557,9 @@ module Sequencer_upgrade = struct
     let sequencer =
       Signature.Public_key.to_b58check sequencer |> String.to_bytes
     in
-    let timestamp = timestamp_to_bytes timestamp in
+    let timestamp = Timestamp.to_rlp timestamp in
     let pool_address = encode_address pool_address in
-    Rlp.List [Value sequencer; Value pool_address; Value timestamp]
+    Rlp.List [Value sequencer; Value pool_address; timestamp]
 
   let of_bytes bytes =
     match bytes |> Rlp.decode with Ok rlp -> of_rlp rlp | _ -> None
