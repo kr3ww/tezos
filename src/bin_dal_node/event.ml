@@ -487,3 +487,37 @@ let store_upgraded =
     ~level:Notice
     ("old_version", Data_encoding.int31)
     ("new_version", Data_encoding.int31)
+
+let crypto_process_started =
+  declare_1
+    ~section:("crypto" :: section)
+    ~name:"crypto_process_started"
+    ~msg:"cryptographic child process started (pid: {pid})"
+    ~level:Notice
+    ("pid", Data_encoding.int31)
+
+let crypto_process_received_query =
+  declare_1
+    ~section:("crypto" :: section)
+    ~name:"crypto_process_received_query"
+    ~msg:
+      "cryptographic child process: received query #{query_id}. Amplifying..."
+    ~level:Notice
+    ("query_id", Data_encoding.int31)
+
+let main_process_sending_query =
+  declare_1
+    ~section:("crypto" :: section)
+    ~name:"main_process_sending_query"
+    ~msg:
+      "main process: sending query #{query_id} to cryptographic child process."
+    ~level:Notice
+    ("query_id", Data_encoding.int31)
+
+let main_process_enqueue_query =
+  declare_1
+    ~section:("crypto" :: section)
+    ~name:"main_process_enqueue_query"
+    ~msg:"main process: enqueue query #{query_id}."
+    ~level:Notice
+    ("query_id", Data_encoding.int31)

@@ -119,7 +119,7 @@ let polynomial_from_shards cryptobox shards =
       | `Invalid_shard_length msg ) ->
       Error (Errors.other [Merging_failed msg])
 
-let polynomial_from_shards_lwt cryptobox shards ~number_of_needed_shards =
+let polynomial_from_shards_s cryptobox shards ~number_of_needed_shards =
   let open Lwt_result_syntax in
   let*? shards =
     Seq_s.take

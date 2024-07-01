@@ -14,12 +14,18 @@
     shards are stored.
 *)
 
+(* Error while initializing the cryptobox *)
+type error += Cryptobox_initialisation_failed of string
+
+(** An amplificator process.  *)
+type t
+
 (** [try_amplification node_store commitment
-    ~published_level ~slot_index gs_worker node_ctxt] is called each
+    ~slot_index node_ctxt amplificator] is called each
     time a new shard is received by an observer node, after being
     added to the shard store [node_store.shard_store]. The argument [commitment]
-    is the commitment of the received shard. This function performs an
-    amplification in the following case:
+    is the commitment of the received shard. This function enqueues an
+    amplification task for the crypto process worker in the following case:
     - the prover SRS is available,
     - enough shards have been received to reconstruct the slot,
     - not all shards for the given commitment are stored (in
@@ -28,11 +34,21 @@
 
     The amplification is cancelled if all the shards are received in a
     short time.
-*)
+
+    To avoid freezing the DAL node, the reconstruction is not handled by the
+    main process of the DAL node but by the process provided in the
+    [amplificator] argument. *)
 val try_amplification :
   Store.t ->
   Cryptobox.Commitment.t ->
   Types.slot_id ->
-  Gossipsub.Worker.t ->
   Node_context.t ->
+  t option ->
   unit tzresult Lwt.t
+
+(** Creates a new amplificator process *)
+val make : unit -> t tzresult Lwt.t
+
+(** [init amplificator Initializes the amplificator with a current context and proto parameters *)
+val init :
+  t -> Node_context.t -> Dal_plugin.proto_parameters -> unit tzresult Lwt.t
