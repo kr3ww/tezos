@@ -445,6 +445,8 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
                tx_pool_timeout_limit;
                tx_pool_addr_limit;
                tx_pool_tx_per_addr_limit;
+               enable_dal;
+               dal_slots;
              })
   in
   let* evm_node =
@@ -4907,6 +4909,8 @@ let test_migrate_proxy_to_sequencer_future =
           tx_pool_timeout_limit = None;
           tx_pool_addr_limit = None;
           tx_pool_tx_per_addr_limit = None;
+          enable_dal = false;
+          dal_slots = None;
         }
     in
     Evm_node.create ~mode (Sc_rollup_node.endpoint sc_rollup_node)
@@ -5070,6 +5074,8 @@ let test_migrate_proxy_to_sequencer_past =
           tx_pool_timeout_limit = None;
           tx_pool_addr_limit = None;
           tx_pool_tx_per_addr_limit = None;
+          enable_dal = false;
+          dal_slots = None;
         }
     in
     Evm_node.create ~mode (Sc_rollup_node.endpoint sc_rollup_node)

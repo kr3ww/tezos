@@ -214,6 +214,9 @@ module Cli = struct
          of <levels_disconnected> levels."
       disconnect_typ
       ()
+
+  let etherlink_dal_slots =
+    Clap.list_int ~section ~long:"etherlink-dal-slots" ()
 end
 
 type configuration = {
@@ -229,6 +232,8 @@ type configuration = {
   (* The first argument is the deconnection frequency, the second is the
      reconnection delay *)
   disconnect : (int * int) option;
+  (* Empty list means DAL FF is set to false. *)
+  etherlink_dal_slots : int list;
 }
 
 type bootstrap = {node : Node.t; dal_node : Dal_node.t; client : Client.t}
@@ -1005,7 +1010,7 @@ let init_observer cloud ~bootstrap_node ~dal_bootstrap_node ~slot_index i agent
   Lwt.return {node; dal_node; slot_index}
 
 let init_etherlink_operator_setup cloud is_sequencer name ~bootstrap_node
-    account agent =
+    ~enable_dal ~dal_slots account agent =
   let open Sc_rollup_helpers in
   let open Tezt_etherlink in
   let* node =
@@ -1099,6 +1104,8 @@ let init_etherlink_operator_setup cloud is_sequencer name ~bootstrap_node
         tx_pool_timeout_limit = None;
         tx_pool_addr_limit = None;
         tx_pool_tx_per_addr_limit = None;
+        enable_dal;
+        dal_slots;
       }
   in
   let endpoint = Sc_rollup_node.endpoint sc_rollup_node in
@@ -1225,12 +1232,14 @@ let init_etherlink_producer_setup cloud operator name account ~bootstrap_node
   in
   return operator
 
-let init_etherlink cloud ~bootstrap_node etherlink_rollup_operator_key
-    next_agent =
+let init_etherlink cloud ~enable_dal ~dal_slots ~bootstrap_node
+    etherlink_rollup_operator_key next_agent =
   let* operator_agent = next_agent ~name:"etherlink-operator-agent" in
   let* operator =
     init_etherlink_operator_setup
       cloud
+      ~enable_dal
+      ~dal_slots
       Cli.etherlink_sequencer
       "operator"
       ~bootstrap_node
@@ -1328,12 +1337,19 @@ let init ~(configuration : configuration) cloud next_agent =
   in
   let* etherlink =
     if Cli.etherlink then
+      let enable_dal, dal_slots =
+        match configuration.etherlink_dal_slots with
+        | [] -> (false, None)
+        | slots -> (true, Some slots)
+      in
       let* etherlink =
         init_etherlink
           cloud
           ~bootstrap_node:bootstrap.node
           etherlink_rollup_operator_key
           next_agent
+          ~enable_dal
+          ~dal_slots
       in
       some etherlink
     else none
@@ -1487,6 +1503,7 @@ let configuration =
   let etherlink_sequencer = Cli.etherlink_sequencer in
   let etherlink_producers = Cli.etherlink_producers in
   let disconnect = Cli.disconnect in
+  let etherlink_dal_slots = Cli.etherlink_dal_slots in
   {
     stake;
     stake_machine_type;
@@ -1498,6 +1515,7 @@ let configuration =
     etherlink_sequencer;
     etherlink_producers;
     disconnect;
+    etherlink_dal_slots;
   }
 
 let benchmark () =
