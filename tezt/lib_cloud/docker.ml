@@ -55,7 +55,7 @@ let pull ?(tag = "latest") docker_registry =
   let run = Process.check in
   {value; run}
 
-let run ?(rm = false) ?name ?network ?publish_ports image args =
+let run ?(rm = false) ?(init = false) ?name ?network ?publish_ports image args =
   let publish_ports =
     match publish_ports with
     | None -> []
@@ -67,11 +67,14 @@ let run ?(rm = false) ?name ?network ?publish_ports image args =
   in
   let name = match name with None -> [] | Some name -> ["--name"; name] in
   let rm = if rm then ["--rm"] else [] in
+  (* [init] can be used to ensure signals are forwarded properly to
+     the entrypoint run by the container. *)
+  let init = if init then ["--init"] else [] in
   let value =
     Process.spawn
       ~color
       "docker"
-      (["run"] @ rm @ name @ network @ publish_ports
+      (["run"] @ init @ rm @ name @ network @ publish_ports
       @ [Format.asprintf "%s" image]
       @ args)
   in

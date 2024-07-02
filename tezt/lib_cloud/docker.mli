@@ -27,6 +27,7 @@ val pull : ?tag:string -> string -> (Process.t, unit) runnable
 (** [run] is an alias for [docker run]. *)
 val run :
   ?rm:bool ->
+  ?init:bool ->
   ?name:string ->
   ?network:string ->
   ?publish_ports:string * string * string * string ->

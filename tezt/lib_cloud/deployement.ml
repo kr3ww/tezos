@@ -269,6 +269,7 @@ module Localhost = struct
              let*? process =
                Docker.run
                  ~rm:true
+                 ~init:true
                  ~name
                  ~network:"host"
                  ~publish_ports
