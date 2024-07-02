@@ -340,36 +340,6 @@ pub fn check_skip(test_file_path: &Path) -> bool {
         // Reason: chainId is tested for ethereum mainnet (1) not for etherlink (1337)
         | "chainId.json"
 
-        // Reason: we temporarily reduce stack limit to 256.
-        | "Call1024PreCalls.json"
-        | "gasPriceDiffPlaces.json"
-        | "Create2Recursive.json"
-        | "LoopCallsDepthThenRevert2.json"
-        | "Call1024BalanceTooLow.json"
-        | "CallRecursiveBomb1.json"
-        | "Delegatecall1024.json"
-        | "Call1024OOG.json"
-        | "LoopDelegateCallsDepthThenRevert.json"
-        | "static_Call1024PreCalls2.json"
-        | "CallRecursiveBombLog.json"
-        | "performanceTester.json"
-        | "LoopCallsDepthThenRevert3.json"
-        | "Callcode1024BalanceTooLow.json"
-        | "LoopCallsDepthThenRevert.json"
-        | "Callcode1024OOG.json"
-        | "CallRecursiveBomb0_OOG_atMaxCallDepth.json"
-        | "stackOverflowSWAP.json"
-        | "CallRecursiveBombPreCall.json"
-        | "Create2OnDepth1023.json"
-        | "CallRecursiveBomb2.json"
-        | "ABAcalls2.json"
-        | "diffPlaces.json"
-        | "Delegatecall1024OOG.json"
-        | "CallRecursiveBomb0.json"
-        | "baseFeeDiffPlaces.json"
-        | "Create2OnDepth1024.json"
-        | "CallRecursiveBombLog2.json"
-
         // Reason: EIP-2930 (https://eips.ethereum.org/EIPS/eip-2930) concerns optional
         // access lists and we don't intend to implement them for now
         | "addressOpcodes.json"
