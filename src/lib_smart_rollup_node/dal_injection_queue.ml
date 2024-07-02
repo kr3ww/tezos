@@ -225,6 +225,7 @@ let init (node_ctxt : _ Node_context.t) =
       return_unit
   | Lwt.Fail exn ->
       (* Worker crashed, not recoverable. *)
+      Format.eprintf "############## AAAA@." ;
       fail [Rollup_node_errors.No_dal_injector; Exn exn]
   | Lwt.Sleep ->
       (* Never started, start it. *)
@@ -240,7 +241,9 @@ let worker =
     (match Lwt.state worker_promise with
     | Lwt.Return worker -> Ok worker
     | Lwt.Fail exn -> Error (Error_monad.error_of_exn exn)
-    | Lwt.Sleep -> Error Rollup_node_errors.No_dal_injector)
+    | Lwt.Sleep ->
+        Format.eprintf "############## BBBB@." ;
+        Error Rollup_node_errors.No_dal_injector)
 
 let handle_request_error rq =
   let open Lwt_syntax in

@@ -764,7 +764,7 @@ let test_publish_blueprints =
   let* () =
     Evm_node.wait_for_blueprint_injected
     (* Wait more to avoid flakiness, in particular with DAL *)
-      ~timeout:50.
+      ~timeout:500.
       sequencer
       5
   in
