@@ -162,7 +162,7 @@ let evm_node_lib_dev =
 
 let _octez_evm_node_tests =
   tezt
-    ["test_rlp"; "test_ethbloom"]
+    ["test_rlp"; "test_ethbloom"; "test_timeout_parser"]
     ~path:"etherlink/bin_node/test"
     ~opam:"octez-evm-node-tests"
     ~synopsis:"Tests for the EVM Node"

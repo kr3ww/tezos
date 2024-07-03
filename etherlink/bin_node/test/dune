@@ -22,7 +22,7 @@
   -open Tezos_base_test_helpers
   -open Tezos_test_helpers
   -open Octez_alcotezt)
- (modules test_rlp test_ethbloom))
+ (modules test_rlp test_ethbloom test_timeout_parser))
 
 (executable
  (name main)

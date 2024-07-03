@@ -748,3 +748,7 @@ let output_binary_decoder ~gas ~failed ~return_value ~struct_logs =
   in
   let* struct_logs = List.map_e opcode_rlp_decoder struct_logs in
   return {gas; failed; return_value; struct_logs}
+
+module Internal_for_tests = struct
+  let timeout_parser = timeout_parser
+end

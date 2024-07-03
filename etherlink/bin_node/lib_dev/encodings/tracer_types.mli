@@ -92,3 +92,9 @@ val output_binary_decoder :
   return_value:bytes ->
   struct_logs:bytes list ->
   output tzresult
+
+module Internal_for_tests : sig
+  (* [timeout_parser s] parses value of the form "1h23m45s678ms", where each of
+     the unit can be optional, and returns the corresponding duration in seconds. *)
+  val timeout_parser : string -> float
+end
