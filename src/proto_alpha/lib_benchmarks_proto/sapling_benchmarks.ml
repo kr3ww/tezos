@@ -96,7 +96,7 @@ module Apply_diff_bench : Benchmark.S = struct
            seed
     in
     Lwt_main.run
-      (let* ctxt, step_constants =
+      (let* ctxt, _cctxt, step_constants =
          Execution_context.make ~rng_state:sapling_forge_rng_state ()
        in
        let* _, _, _, _, ctxt, state_id =

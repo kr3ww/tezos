@@ -236,6 +236,7 @@
   Script_ir_annot
   Dependent_bool
   Script_list
+  Script_ref
   Script_typed_ir
   Script_comparable
   Gas_comparable_input_size
@@ -256,6 +257,7 @@
   Script_ir_translator_config
   Script_ir_unparser
   Script_ir_translator
+  Big_map_cache
   Script_big_map
   Script_cache
   Script_tc_errors_registration
@@ -536,6 +538,7 @@
   script_ir_annot.ml script_ir_annot.mli
   dependent_bool.ml dependent_bool.mli
   script_list.ml script_list.mli
+  script_ref.ml script_ref.mli
   script_typed_ir.ml script_typed_ir.mli
   script_comparable.ml script_comparable.mli
   gas_comparable_input_size.ml gas_comparable_input_size.mli
@@ -556,6 +559,7 @@
   script_ir_translator_config.ml
   script_ir_unparser.ml script_ir_unparser.mli
   script_ir_translator.ml script_ir_translator.mli
+  big_map_cache.ml big_map_cache.mli
   script_big_map.ml script_big_map.mli
   script_cache.ml script_cache.mli
   script_tc_errors_registration.ml script_tc_errors_registration.mli
@@ -837,6 +841,7 @@
   script_ir_annot.ml script_ir_annot.mli
   dependent_bool.ml dependent_bool.mli
   script_list.ml script_list.mli
+  script_ref.ml script_ref.mli
   script_typed_ir.ml script_typed_ir.mli
   script_comparable.ml script_comparable.mli
   gas_comparable_input_size.ml gas_comparable_input_size.mli
@@ -857,6 +862,7 @@
   script_ir_translator_config.ml
   script_ir_unparser.ml script_ir_unparser.mli
   script_ir_translator.ml script_ir_translator.mli
+  big_map_cache.ml big_map_cache.mli
   script_big_map.ml script_big_map.mli
   script_cache.ml script_cache.mli
   script_tc_errors_registration.ml script_tc_errors_registration.mli
@@ -1122,6 +1128,7 @@
   script_ir_annot.ml script_ir_annot.mli
   dependent_bool.ml dependent_bool.mli
   script_list.ml script_list.mli
+  script_ref.ml script_ref.mli
   script_typed_ir.ml script_typed_ir.mli
   script_comparable.ml script_comparable.mli
   gas_comparable_input_size.ml gas_comparable_input_size.mli
@@ -1142,6 +1149,7 @@
   script_ir_translator_config.ml
   script_ir_unparser.ml script_ir_unparser.mli
   script_ir_translator.ml script_ir_translator.mli
+  big_map_cache.ml big_map_cache.mli
   script_big_map.ml script_big_map.mli
   script_cache.ml script_cache.mli
   script_tc_errors_registration.ml script_tc_errors_registration.mli

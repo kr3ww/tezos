@@ -134,34 +134,46 @@ module type GAS = sig
     context tzresult
 end
 
-(** Standard [Compare.COMPARE] extended with a [compare_cost] function
-    specifying the cost for comparing values. *)
-module type COMPARABLE = sig
-  include Compare.COMPARABLE
+module type COMPARABLE = Compare.COMPARABLE
+
+module type COMPARE_COST = sig
+  type t
 
   (** [compare_cost k] returns the cost of comparing the given key [k] with
       another value of the same type. *)
   val compare_cost : t -> Saturation_repr.may_saturate Saturation_repr.t
 end
 
+(** Standard [Compare.COMPARABLE] extended with a [compare_cost] function
+    specifying the cost for comparing values. *)
+module type COMPARABLE_WITH_COST = sig
+  include COMPARABLE
+
+  include COMPARE_COST with type t := t
+end
+
+module type S_BUILDER = sig
+  type key
+
+  type 'a t
+
+  module Make (CC : COMPARE_COST with type t = key) (G : GAS) :
+    S with type key = key and type context = G.context and type 'a t = 'a t
+end
+
 (** A functor for exposing the type of a carbonated map before 
     the carbonated make is created. This is useful in scenarios where 
     the map that will need to be carbonated is defined before the 
     gas consuming functions for the carbonation are available. 
-    See for example [Raw_context].
+    See for example [Script_typed_ir].
 *)
-module Make_builder (C : COMPARABLE) : sig
-  type 'a t
-
-  module Make (G : GAS) :
-    S with type key = C.t and type context = G.context and type 'a t := 'a t
-end
+module Make_builder (C : COMPARABLE) : S_BUILDER with type key = C.t
 
 (** A functor for building gas metered maps. When building a gas metered map via
-    [Make(G)(C)], [C] is a [COMPARABLE] required to construct a the map while
-    [G] is a module providing the gas consuming functions. The type of the
+    [Make(G)(C)], [C] is a [COMPARABLE_WITH_COST] required to construct a the map 
+    while [G] is a module providing the gas consuming functions. The type of the
     context on which the gas consuming function operates is
     determined by [G.context].
 *)
-module Make (G : GAS) (C : COMPARABLE) :
+module Make (G : GAS) (C : COMPARABLE_WITH_COST) :
   S with type key = C.t and type context = G.context

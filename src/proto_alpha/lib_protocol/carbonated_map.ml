@@ -90,23 +90,44 @@ module type GAS = sig
     context tzresult
 end
 
-module type COMPARABLE = sig
-  include Compare.COMPARABLE
+module type COMPARABLE = Compare.COMPARABLE
+
+module type COMPARE_COST = sig
+  type t
 
   (** [compare_cost k] returns the cost of comparing the given key [k] with
       another value of the same type. *)
   val compare_cost : t -> Saturation_repr.may_saturate Saturation_repr.t
 end
 
-module Make_builder (C : COMPARABLE) = struct
+module type COMPARABLE_WITH_COST = sig
+  include COMPARABLE
+
+  include COMPARE_COST with type t := t
+end
+
+module type S_BUILDER = sig
+  type key
+
+  type 'a t
+
+  module Make (CC : COMPARE_COST with type t = key) (G : GAS) :
+    S with type key = key and type context = G.context and type 'a t = 'a t
+end
+
+module Make_builder (C : COMPARABLE) : S_BUILDER with type key = C.t = struct
   module M = Map.Make (C)
+
+  type key = C.t
 
   type 'a t = {map : 'a M.t; size : int}
 
-  module Make (G : GAS) :
-    S with type key = C.t and type context = G.context and type 'a t := 'a t =
+  module Make (CC : COMPARE_COST with type t = C.t) (G : GAS) :
+    S with type key = C.t and type context = G.context and type 'a t = 'a t =
   struct
     type key = C.t
+
+    type nonrec 'a t = 'a t
 
     type context = G.context
 
@@ -118,12 +139,12 @@ module Make_builder (C : COMPARABLE) = struct
 
     let find_cost ~key ~size =
       Carbonated_map_costs.find_cost
-        ~compare_key_cost:(C.compare_cost key)
+        ~compare_key_cost:(CC.compare_cost key)
         ~size
 
     let update_cost ~key ~size =
       Carbonated_map_costs.update_cost
-        ~compare_key_cost:(C.compare_cost key)
+        ~compare_key_cost:(CC.compare_cost key)
         ~size
 
     let find ctxt key {map; size} =
@@ -234,11 +255,8 @@ module Make_builder (C : COMPARABLE) = struct
   end
 end
 
-module Make (G : GAS) (C : COMPARABLE) :
+module Make (G : GAS) (C : COMPARABLE_WITH_COST) :
   S with type key = C.t and type context = G.context = struct
   module M = Make_builder (C)
-
-  type 'a t = 'a M.t
-
-  include M.Make (G)
+  include M.Make (C) (G)
 end

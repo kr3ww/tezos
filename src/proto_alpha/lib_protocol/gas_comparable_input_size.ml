@@ -135,3 +135,6 @@ let rec size_of_comparable_value :
    | Signature_t -> signature v
    | Key_t -> public_key v
    | Chain_id_t -> chain_id v
+   | Ref_t (contents_ty, _, Yes) ->
+       let contents = Script_ref.get v in
+       size_of_comparable_value contents_ty contents + 1

@@ -211,6 +211,17 @@ let () =
     (obj1 (req "loc" location_encoding))
     (function Unexpected_operation loc -> Some loc | _ -> None)
     (fun loc -> Unexpected_operation loc) ;
+  (* Unexpected ref *)
+  register_error_kind
+    `Permanent
+    ~id:"michelson_v1.unexpected_ref"
+    ~title:"Ref in unauthorized position (type error)"
+    ~description:
+      "When parsing script, a ref type was found in a position where it could \
+       end up stored inside a big_map, which is forbidden (for now)."
+    (obj1 (req "loc" location_encoding))
+    (function Unexpected_ref loc -> Some loc | _ -> None)
+    (fun loc -> Unexpected_ref loc) ;
   (* No such entrypoint *)
   register_error_kind
     `Permanent

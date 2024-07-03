@@ -1743,6 +1743,32 @@ module Stack_utils = struct
                  reconstruct = (fun k -> IEmit {loc; ty; unparsed_ty; tag; k});
                }
       | IEmit _, Bot_t -> .
+      | IRef (loc, k), Item_t (contents_ty, s) ->
+          let+ ref_ty = ref_t dummy contents_ty in
+          let s = Item_t (ref_ty, s) in
+          Ex_split_kinstr
+            {
+              cont_init_stack = s;
+              continuation = k;
+              reconstruct = (fun k -> IRef (loc, k));
+            }
+      | IGet_ref (loc, k), Item_t (Ref_t (contents_ty, _meta, _cmp), s) ->
+          let s = Item_t (contents_ty, s) in
+          return
+          @@ Ex_split_kinstr
+               {
+                 cont_init_stack = s;
+                 continuation = k;
+                 reconstruct = (fun k -> IGet_ref (loc, k));
+               }
+      | ISet_ref (loc, k), Item_t (_, Item_t (Ref_t _, s)) ->
+          return
+          @@ Ex_split_kinstr
+               {
+                 cont_init_stack = s;
+                 continuation = k;
+                 reconstruct = (fun k -> ISet_ref (loc, k));
+               }
       | IHalt loc, _s -> return @@ Ex_split_halt loc
       | ILog (loc, _stack_ty, event, logger, continuation), stack ->
           return
@@ -2060,7 +2086,7 @@ module Logger (Base : Logger_base) = struct
       logger -> logging_event -> (a, s) stack_ty -> (a, s, b, t, r, f) step_type
       =
     let open Lwt_result_syntax in
-    fun logger event sty ((ctxt, _) as g) old_gas k ks accu stack ->
+    fun logger event sty ((ctxt, _, _) as g) old_gas k ks accu stack ->
       (match (k, event) with
       | ILog _, LogEntry -> ()
       | _, LogEntry -> log_entry ctxt old_gas k sty accu stack
@@ -2328,16 +2354,17 @@ module Logger (Base : Logger_base) = struct
   let klog :
       type a s r f.
       logger ->
-      outdated_context * step_constants ->
+      outdated_context * cache_context * step_constants ->
       local_gas_counter ->
       (a, s) stack_ty ->
       (a, s, r, f) continuation ->
       (a, s, r, f) continuation ->
       a ->
       s ->
-      (r * f * outdated_context * local_gas_counter) tzresult Lwt.t =
+      (r * f * cache_context * outdated_context * local_gas_counter) tzresult
+      Lwt.t =
     let open Lwt_result_syntax in
-    fun logger g old_gas stack_ty k0 ks accu stack ->
+    fun logger ((ctxt, cctxt, _sc) as g) old_gas stack_ty k0 ks accu stack ->
       let ty_for_logging_unsafe = function
         (* This function is only called when logging is enabled.  If
            that's the case, the elaborator must have been called with
@@ -2445,7 +2472,7 @@ module Logger (Base : Logger_base) = struct
                 stack
           | KMap_head (f, k) -> (next [@ocaml.tailcall]) g gas k (f accu) stack
           | KView_exit (scs, k) ->
-              (next [@ocaml.tailcall]) (fst g, scs) gas k accu stack
+              (next [@ocaml.tailcall]) (ctxt, cctxt, scs) gas k accu stack
           | KLog _ as k ->
               (* This case should never happen. *)
               (next [@ocaml.tailcall]) g old_gas k accu stack

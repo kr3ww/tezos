@@ -184,6 +184,7 @@ module Make (P : Sigs.PROTOCOL) : Sigs.MAIN = struct
              ~allow_operation:true
              ~allow_contract:true
              ~allow_ticket:true
+             ~allow_ref:true
              (Micheline.root type_expr)
       in
       (hashed_ty, ex_ty, parse_ty_cost)

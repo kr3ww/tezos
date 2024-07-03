@@ -405,6 +405,9 @@ type ('key, 'value) big_map_overlay = {
   size : int;
 }
 
+module Big_map_cache_map = Carbonated_map.Make_builder (Script_expr_hash)
+module Big_map_cache_context_map = Map.Make (Big_map.Id)
+
 type view = {
   input_ty : Script.node;
   output_ty : Script.node;
@@ -1121,6 +1124,19 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
     }
       -> ('a, 'S, 'r, 'F) kinstr
   (*
+     References
+     ----------
+  *)
+  | IRef :
+      Script.location * ('a Script_ref.t, 'b * 'S, 'r, 'F) kinstr
+      -> ('a, 'b * 'S, 'r, 'F) kinstr
+  | IGet_ref :
+      Script.location * ('a, 'S, 'r, 'F) kinstr
+      -> ('a Script_ref.t, 'S, 'r, 'F) kinstr
+  | ISet_ref :
+      Script.location * ('b, 'S, 'r, 'F) kinstr
+      -> ('a, 'a Script_ref.t * ('b * 'S), 'r, 'F) kinstr
+  (*
      Internal control instructions
      -----------------------------
   *)
@@ -1249,9 +1265,11 @@ and logger = {
   log_kinstr : 'a 'b 'c 'd. ('a, 'b, 'c, 'd) log_kinstr;
 }
 
+and cache_context = big_map_cache_context
+
 and ('a, 'S, 'r, 'F) klog =
   logger ->
-  Local_gas_counter.outdated_context * step_constants ->
+  Local_gas_counter.outdated_context * cache_context * step_constants ->
   Local_gas_counter.local_gas_counter ->
   ('a, 'S) stack_ty ->
   ('a, 'S, 'r, 'F) continuation ->
@@ -1260,6 +1278,7 @@ and ('a, 'S, 'r, 'F) klog =
   'S ->
   ('r
   * 'F
+  * cache_context
   * Local_gas_counter.outdated_context
   * Local_gas_counter.local_gas_counter)
   tzresult
@@ -1272,7 +1291,7 @@ and ('a, 'S, 'b, 'T, 'r, 'F) ilog =
   ('a, 'S, 'b, 'T, 'r, 'F) step_type
 
 and ('a, 'S, 'b, 'T, 'r, 'F) step_type =
-  Local_gas_counter.outdated_context * step_constants ->
+  Local_gas_counter.outdated_context * cache_context * step_constants ->
   Local_gas_counter.local_gas_counter ->
   ('a, 'S, 'b, 'T) kinstr ->
   ('b, 'T, 'r, 'F) continuation ->
@@ -1280,6 +1299,7 @@ and ('a, 'S, 'b, 'T, 'r, 'F) step_type =
   'S ->
   ('r
   * 'F
+  * cache_context
   * Local_gas_counter.outdated_context
   * Local_gas_counter.local_gas_counter)
   tzresult
@@ -1350,6 +1370,9 @@ and ('ty, 'comparable) ty =
   | Ticket_t : 'a comparable_ty * 'a ticket ty_metadata -> ('a ticket, no) ty
   | Chest_key_t : (Script_timelock.chest_key, no) ty
   | Chest_t : (Script_timelock.chest, no) ty
+  | Ref_t :
+      ('a, 'ac) ty * 'a Script_ref.t ty_metadata * 'ac dbool
+      -> ('a Script_ref.t, 'ac) ty
 
 and 'ty comparable_ty = ('ty, yes) ty
 
@@ -1367,6 +1390,20 @@ and ('key, 'value) big_map =
       value_type : ('value, _) ty;
     }
       -> ('key, 'value) big_map
+
+and ('key, 'value) big_map_cache =
+  | Big_map_cache : {
+      id : Big_map.Id.t;
+      key_type : 'key comparable_ty;
+      value_type : ('value, _) ty;
+      map : 'value option Big_map_cache_map.t;
+    }
+      -> ('key, 'value) big_map_cache
+
+and ex_big_map_cache =
+  | Ex_big_map_cache : ('key, 'value) big_map_cache -> ex_big_map_cache
+
+and big_map_cache_context = ex_big_map_cache Big_map_cache_context_map.t
 
 and ('a, 'S, 'r, 'F) kdescr = {
   kloc : Script.location;
@@ -1707,6 +1744,9 @@ let kinstr_location : type a s b f. (a, s, b, f) kinstr -> Script.location =
   | IJoin_tickets (loc, _, _) -> loc
   | IOpen_chest (loc, _) -> loc
   | IEmit {loc; _} -> loc
+  | IRef (loc, _) -> loc
+  | IGet_ref (loc, _) -> loc
+  | ISet_ref (loc, _) -> loc
   | IHalt loc -> loc
   | ILog (loc, _, _, _, _) -> loc
 
@@ -1827,6 +1867,10 @@ let ticket_metadata :
     Script.location -> 'a ty_metadata -> 'a ticket ty_metadata tzresult =
   meta_compound1
 
+let ref_metadata :
+    Script.location -> 'a ty_metadata -> 'a Script_ref.t ty_metadata tzresult =
+  meta_compound1
+
 let ty_metadata : type a ac. (a, ac) ty -> a ty_metadata = function
   | Unit_t -> unit_metadata
   | Never_t -> never_metadata
@@ -1862,6 +1906,7 @@ let ty_metadata : type a ac. (a, ac) ty -> a ty_metadata = function
   | Bls12_381_fr_t -> bls12_381_fr_metadata
   | Chest_t -> chest_metadata
   | Chest_key_t -> chest_key_metadata
+  | Ref_t (_, meta, _) -> meta
 
 let ty_size t = (ty_metadata t).size
 
@@ -1899,6 +1944,7 @@ let is_comparable : type v c. (v, c) ty -> c dbool = function
   | Bls12_381_fr_t -> No
   | Chest_t -> No
   | Chest_key_t -> No
+  | Ref_t (_, _, cmp) -> cmp
 
 type 'v ty_ex_c = Ty_ex_c : ('v, _) ty -> 'v ty_ex_c [@@ocaml.unboxed]
 
@@ -2088,6 +2134,12 @@ let ticket_t loc t =
 let chest_key_t = Chest_key_t
 
 let chest_t = Chest_t
+
+let ref_t loc t =
+  let open Result_syntax in
+  let+ metadata = ref_metadata loc (ty_metadata t) in
+  let cmp = is_comparable t in
+  Ref_t (t, metadata, cmp)
 
 type 'a kinstr_traverse = {
   apply : 'b 'S 'r 'F. 'a -> ('b, 'S, 'r, 'F) kinstr -> 'a;
@@ -2286,6 +2338,9 @@ let kinstr_traverse i init f =
     | IJoin_tickets (_, _, k) -> (next [@ocaml.tailcall]) k
     | IOpen_chest (_, k) -> (next [@ocaml.tailcall]) k
     | IEmit {k; _} -> (next [@ocaml.tailcall]) k
+    | IRef (_, k) -> (next [@ocaml.tailcall]) k
+    | IGet_ref (_, k) -> (next [@ocaml.tailcall]) k
+    | ISet_ref (_, k) -> (next [@ocaml.tailcall]) k
     | IHalt _ -> (return [@ocaml.tailcall]) ()
     | ILog (_, _, _, _, k) -> (next [@ocaml.tailcall]) k
   in
@@ -2320,6 +2375,8 @@ let ty_traverse =
     | Big_map_t (cty, ty1, _) ->
         (next2 [@ocaml.tailcall]) f accu cty ty1 continue
     | Contract_t (ty1, _) -> (aux [@ocaml.tailcall]) f accu ty1 continue
+    | Ref_t (contents_ty, _, _) ->
+        (aux [@ocaml.tailcall]) f accu contents_ty continue
   and next2 :
       type a ac b bc ret accu.
       accu ty_traverse ->
@@ -2350,25 +2407,53 @@ let stack_ty_traverse (type a t) (sty : (a, t) stack_ty) init f =
 type 'a value_traverse = {apply : 't 'tc. 'a -> ('t, 'tc) ty -> 't -> 'a}
 
 let value_traverse (type t tc) (ty : (t, tc) ty) (x : t) init f =
-  let rec aux : type ret t tc. 'accu -> (t, tc) ty -> t -> ('accu -> ret) -> ret
-      =
-   fun accu ty x continue ->
+  let rec aux :
+      type ret t tc.
+      visited_refs:Script_ref.Set.t ->
+      'accu ->
+      (t, tc) ty ->
+      t ->
+      (visited_refs:Script_ref.Set.t -> 'accu -> ret) ->
+      ret =
+   fun ~visited_refs accu ty x continue ->
     let accu = f.apply accu ty x in
     let next2 ty1 ty2 x1 x2 =
-      (aux [@ocaml.tailcall]) accu ty1 x1 (fun accu ->
-          (aux [@ocaml.tailcall]) accu ty2 x2 (fun accu ->
-              (continue [@ocaml.tailcall]) accu))
+      (aux [@ocaml.tailcall])
+        ~visited_refs
+        accu
+        ty1
+        x1
+        (fun ~visited_refs accu ->
+          (aux [@ocaml.tailcall])
+            ~visited_refs
+            accu
+            ty2
+            x2
+            (fun ~visited_refs accu ->
+              (continue [@ocaml.tailcall]) ~visited_refs accu))
     in
     let next ty1 x1 =
-      (aux [@ocaml.tailcall]) accu ty1 x1 (fun accu ->
-          (continue [@ocaml.tailcall]) accu)
+      (aux [@ocaml.tailcall])
+        ~visited_refs
+        accu
+        ty1
+        x1
+        (fun ~visited_refs accu ->
+          (continue [@ocaml.tailcall]) ~visited_refs accu)
     in
-    let return () = (continue [@ocaml.tailcall]) accu in
-    let rec on_list ty' accu = function
-      | [] -> (continue [@ocaml.tailcall]) accu
+    let return ?(visited_refs = visited_refs) () =
+      (continue [@ocaml.tailcall]) ~visited_refs accu
+    in
+    let rec on_list ~visited_refs ty' accu = function
+      | [] -> (continue [@ocaml.tailcall]) ~visited_refs accu
       | x :: xs ->
-          (aux [@ocaml.tailcall]) accu ty' x (fun accu ->
-              (on_list [@ocaml.tailcall]) ty' accu xs)
+          (aux [@ocaml.tailcall])
+            ~visited_refs
+            accu
+            ty'
+            x
+            (fun ~visited_refs accu ->
+              (on_list [@ocaml.tailcall]) ~visited_refs ty' accu xs)
     in
     match ty with
     | Unit_t | Int_t | Nat_t | Signature_t | String_t | Bytes_t | Mutez_t
@@ -2388,38 +2473,76 @@ let value_traverse (type t tc) (ty : (t, tc) ty) (x : t) init f =
         match x with
         | None -> return ()
         | Some v -> (next [@ocaml.tailcall]) ty v)
-    | Ticket_t (cty, _) -> (aux [@ocaml.tailcall]) accu cty x.contents continue
-    | List_t (ty', _) -> on_list ty' accu x.elements
+    | Ticket_t (cty, _) ->
+        (aux [@ocaml.tailcall]) ~visited_refs accu cty x.contents continue
+    | List_t (ty', _) -> on_list ~visited_refs ty' accu x.elements
     | Map_t (kty, ty', _) ->
         let (Map_tag (module M)) = x in
         let bindings = M.OPS.fold (fun k v bs -> (k, v) :: bs) M.boxed [] in
-        on_bindings accu kty ty' continue bindings
+        on_bindings ~visited_refs accu kty ty' continue bindings
     | Set_t (ty', _) ->
         let (Set_tag (module M)) = x in
         let elements = M.OPS.fold (fun x s -> x :: s) M.boxed [] in
-        on_list ty' accu elements
+        on_list ~visited_refs ty' accu elements
     | Big_map_t (_, _, _) ->
         (* For big maps, there is no obvious recursion scheme so we
            delegate this case to the client. *)
         (return [@ocaml.tailcall]) ()
     | Contract_t (_, _) -> (return [@ocaml.tailcall]) ()
+    | Ref_t (contents_ty, _meta, _cmp) ->
+        (* For references, we must ensure we do not fold on the reference's
+           contents more than once. This is done by maintaining a set of
+           previously visited references. *)
+        let ref = x in
+        if Script_ref.Set.mem ref visited_refs then
+          (* Reference has previously been visited -- do not recurse. *)
+          return ()
+        else
+          let contents = Script_ref.get ref in
+          (* Mark the references as visited. *)
+          let visited_refs = Script_ref.Set.add ref visited_refs in
+          (* Perform the recursive traversal. *)
+          (aux [@ocaml.tailcall])
+            ~visited_refs
+            accu
+            contents_ty
+            contents
+            continue
   and on_bindings :
       type ret k v vc.
+      visited_refs:Script_ref.Set.t ->
       'accu ->
       k comparable_ty ->
       (v, vc) ty ->
-      ('accu -> ret) ->
+      (visited_refs:Script_ref.Set.t -> 'accu -> ret) ->
       (k * v) list ->
       ret =
-   fun accu kty ty' continue xs ->
+   fun ~visited_refs accu kty ty' continue xs ->
     match xs with
-    | [] -> (continue [@ocaml.tailcall]) accu
+    | [] -> (continue [@ocaml.tailcall]) ~visited_refs accu
     | (k, v) :: xs ->
-        (aux [@ocaml.tailcall]) accu kty k (fun accu ->
-            (aux [@ocaml.tailcall]) accu ty' v (fun accu ->
-                (on_bindings [@ocaml.tailcall]) accu kty ty' continue xs))
+        (aux [@ocaml.tailcall])
+          ~visited_refs
+          accu
+          kty
+          k
+          (fun ~visited_refs accu ->
+            (aux [@ocaml.tailcall])
+              ~visited_refs
+              accu
+              ty'
+              v
+              (fun ~visited_refs accu ->
+                (on_bindings [@ocaml.tailcall])
+                  ~visited_refs
+                  accu
+                  kty
+                  ty'
+                  continue
+                  xs))
   in
-  aux init ty x (fun accu -> accu)
+  aux ~visited_refs:Script_ref.Set.empty init ty x (fun ~visited_refs:_ accu ->
+      accu)
 
 let stack_top_ty : type a b s. (a, b * s) stack_ty -> a ty_ex_c = function
   | Item_t (ty, _) -> Ty_ex_c ty

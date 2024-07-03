@@ -280,10 +280,10 @@ enums:
       id: elt
       doc: Elt
     5:
-      id: left
+      id: left_0
       doc: Left
     6:
-      id: none
+      id: none_0
       doc: None
     7:
       id: pair_1
@@ -418,7 +418,7 @@ enums:
       id: le
       doc: LE
     51:
-      id: left_0
+      id: left
       doc: LEFT
     52:
       id: loop
@@ -451,7 +451,7 @@ enums:
       id: nil
       doc: NIL
     62:
-      id: none_0
+      id: none
       doc: NONE
     63:
       id: not
@@ -666,6 +666,19 @@ enums:
     157:
       id: ticket_1
       doc: Ticket
+    158:
+      id: ref_1
+      doc: Ref
+    159:
+      id: ref_0
+      doc: REF
+    160:
+      id: get_ref
+      doc: GET_REF
+    161:
+      id: set_ref
+      doc: SET_REF
+    162: ref
   alpha__smart_rollup__outbox__message_tag:
     0: atomic_transaction_batch
     1: atomic_transaction_batch_typed

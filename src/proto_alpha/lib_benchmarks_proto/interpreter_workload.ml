@@ -242,6 +242,10 @@ type instruction_name =
   | N_IOpen_chest
   (* Event *)
   | N_IEmit
+  (* References *)
+  | N_IRef
+  | N_IGet_ref
+  | N_ISet_ref
 
 type continuation_name =
   | N_KNil
@@ -445,6 +449,9 @@ let string_of_instruction_name : instruction_name -> string =
   | N_ILog -> "N_ILog"
   | N_IOpen_chest -> "N_IOpen_chest"
   | N_IEmit -> "N_IEmit"
+  | N_IRef -> "N_IRef"
+  | N_IGet_ref -> "N_IGet_ref"
+  | N_ISet_ref -> "N_ISet_ref"
 
 let string_of_continuation_name : continuation_name -> string =
  fun c ->
@@ -684,6 +691,9 @@ let all_instructions =
     N_IXor_bytes;
     N_INot_bytes;
     N_IUnit;
+    N_IRef;
+    N_IGet_ref;
+    N_ISet_ref;
   ]
 
 (* Changing the ordering breaks the workload file compatibility *)
@@ -1192,6 +1202,12 @@ module Instructions = struct
 
   (** cost model for the EMIT instruction *)
   let emit = ir_sized_step N_IEmit nullary
+
+  let ref = ir_sized_step N_IRef nullary
+
+  let get_ref = ir_sized_step N_IGet_ref nullary
+
+  let set_ref = ir_sized_step N_ISet_ref nullary
 end
 
 module Control = struct
@@ -1568,6 +1584,9 @@ let extract_ir_sized_step :
   | IXor_bytes (_, _), (x, (y, _)) ->
       Instructions.xor_bytes (Size.bytes x) (Size.bytes y)
   | INot_bytes (_, _), (x, _) -> Instructions.not_bytes (Size.bytes x)
+  | IRef _, _ -> Instructions.ref
+  | IGet_ref _, _ -> Instructions.get_ref
+  | ISet_ref _, _ -> Instructions.set_ref
 
 let extract_control_trace (type bef_top bef aft_top aft)
     (cont : (bef_top, bef, aft_top, aft) Script_typed_ir.continuation) =
@@ -1605,7 +1624,7 @@ let extract_control_trace (type bef_top bef aft_top aft)
     benchmark, [IFailwith] must be benched. *)
 exception Stop_bench
 
-let extract_deps (type bef_top bef aft_top aft) ctxt step_constants
+let extract_deps (type bef_top bef aft_top aft) ctxt cctxt step_constants
     (sty : (bef_top, bef) Script_typed_ir.stack_ty)
     (kinstr : (bef_top, bef, aft_top, aft) Script_typed_ir.kinstr)
     (stack : bef_top * bef) =
@@ -1635,6 +1654,7 @@ let extract_deps (type bef_top bef aft_top aft) ctxt step_constants
         (Script_interpreter.Internals.kstep
            (Some logger)
            ctxt
+           cctxt
            step_constants
            sty
            kinstr
@@ -1645,13 +1665,13 @@ let extract_deps (type bef_top bef aft_top aft) ctxt step_constants
     | Error errs ->
         Format.eprintf "%a@." Error_monad.pp_print_trace errs ;
         raise (Failure "Interpreter_workload.extract_deps: error in step")
-    | Ok (_aft_top, _aft, _ctxt) ->
+    | Ok (_aft_top, _aft, _cctxt, _ctxt) ->
         (* ((aft_top, aft), List.rev !trace, ctxt) *)
         List.rev !trace
   with Stop_bench -> List.rev !trace
 
-let extract_deps_continuation (type bef_top bef aft_top aft) ctxt step_constants
-    (stack_type : (bef_top, bef) stack_ty)
+let extract_deps_continuation (type bef_top bef aft_top aft) ctxt cctxt
+    step_constants (stack_type : (bef_top, bef) stack_ty)
     (cont : (bef_top, bef, aft_top, aft) Script_typed_ir.continuation)
     (stack : bef_top * bef) =
   let trace = ref [] in
@@ -1682,7 +1702,7 @@ let extract_deps_continuation (type bef_top bef aft_top aft) ctxt step_constants
       Lwt_main.run
         (Script_interpreter.Internals.next
            (Some logger)
-           (outdated_ctxt, step_constants)
+           (outdated_ctxt, cctxt, step_constants)
            (Local_gas_counter 0xFF_FF_FF_FF)
            stack_type
            cont
@@ -1693,7 +1713,7 @@ let extract_deps_continuation (type bef_top bef aft_top aft) ctxt step_constants
     | Error errs ->
         Format.eprintf "%a@." Error_monad.pp_print_trace errs ;
         raise (Failure "Interpreter_workload.extract_deps: error in step")
-    | Ok (_aft_top, _aft, _outdated_ctxt, _gas) ->
+    | Ok (_aft_top, _aft, _cctxt, _outdated_ctxt, _gas) ->
         (* ((aft_top, aft), List.rev !trace, outdated_ctxt, gas) *)
         List.rev !trace
   with Stop_bench -> List.rev !trace

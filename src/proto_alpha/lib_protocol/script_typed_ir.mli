@@ -288,6 +288,11 @@ type ('key, 'value) big_map_overlay = {
   size : int;
 }
 
+module Big_map_cache_map :
+  Carbonated_map.S_BUILDER with type key = Script_expr_hash.t
+
+module Big_map_cache_context_map : Map.S with type key = Big_map.Id.t
+
 type view = {
   input_ty : Script.node;
   output_ty : Script.node;
@@ -1148,6 +1153,19 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
     }
       -> ('a, 'S, 'r, 'F) kinstr
   (*
+     References
+     ----------
+  *)
+  | IRef :
+      Script.location * ('a Script_ref.t, 'b * 'S, 'r, 'F) kinstr
+      -> ('a, 'b * 'S, 'r, 'F) kinstr
+  | IGet_ref :
+      Script.location * ('a, 'S, 'r, 'F) kinstr
+      -> ('a Script_ref.t, 'S, 'r, 'F) kinstr
+  | ISet_ref :
+      Script.location * ('b, 'S, 'r, 'F) kinstr
+      -> ('a, 'a Script_ref.t * ('b * 'S), 'r, 'F) kinstr
+  (*
 
      Internal control instructions
      =============================
@@ -1375,9 +1393,11 @@ and logger = {
       (** [log_kinstr] instruments an instruction with [ILog]. *)
 }
 
+and cache_context = big_map_cache_context
+
 and ('a, 'S, 'r, 'F) klog =
   logger ->
-  Local_gas_counter.outdated_context * step_constants ->
+  Local_gas_counter.outdated_context * cache_context * step_constants ->
   Local_gas_counter.local_gas_counter ->
   ('a, 'S) stack_ty ->
   ('a, 'S, 'r, 'F) continuation ->
@@ -1386,6 +1406,7 @@ and ('a, 'S, 'r, 'F) klog =
   'S ->
   ('r
   * 'F
+  * cache_context
   * Local_gas_counter.outdated_context
   * Local_gas_counter.local_gas_counter)
   tzresult
@@ -1398,7 +1419,7 @@ and ('a, 'S, 'b, 'T, 'r, 'F) ilog =
   ('a, 'S, 'b, 'T, 'r, 'F) step_type
 
 and ('a, 'S, 'b, 'T, 'r, 'F) step_type =
-  Local_gas_counter.outdated_context * step_constants ->
+  Local_gas_counter.outdated_context * cache_context * step_constants ->
   Local_gas_counter.local_gas_counter ->
   ('a, 'S, 'b, 'T) kinstr ->
   ('b, 'T, 'r, 'F) continuation ->
@@ -1406,6 +1427,7 @@ and ('a, 'S, 'b, 'T, 'r, 'F) step_type =
   'S ->
   ('r
   * 'F
+  * cache_context
   * Local_gas_counter.outdated_context
   * Local_gas_counter.local_gas_counter)
   tzresult
@@ -1476,6 +1498,9 @@ and ('ty, 'comparable) ty =
   | Ticket_t : 'a comparable_ty * 'a ticket ty_metadata -> ('a ticket, no) ty
   | Chest_key_t : (Script_timelock.chest_key, no) ty
   | Chest_t : (Script_timelock.chest, no) ty
+  | Ref_t :
+      ('a, 'ac) ty * 'a Script_ref.t ty_metadata * 'ac dbool
+      -> ('a Script_ref.t, 'ac) ty
 
 and 'ty comparable_ty = ('ty, yes) ty
 
@@ -1493,6 +1518,20 @@ and ('key, 'value) big_map =
       value_type : ('value, _) ty;
     }
       -> ('key, 'value) big_map
+
+and ('key, 'value) big_map_cache =
+  | Big_map_cache : {
+      id : Big_map.Id.t;
+      key_type : 'key comparable_ty;
+      value_type : ('value, _) ty;
+      map : 'value option Big_map_cache_map.t;
+    }
+      -> ('key, 'value) big_map_cache
+
+and ex_big_map_cache =
+  | Ex_big_map_cache : ('key, 'value) big_map_cache -> ex_big_map_cache
+
+and big_map_cache_context = ex_big_map_cache Big_map_cache_context_map.t
 
 and ('a, 'S, 'r, 'F) kdescr = {
   kloc : Script.location;
@@ -1829,6 +1868,9 @@ val ticket_t :
 val chest_key_t : (Script_timelock.chest_key, no) ty
 
 val chest_t : (Script_timelock.chest, no) ty
+
+val ref_t :
+  Script.location -> ('a, 'ac) ty -> ('a Script_ref.t, 'ac) ty tzresult
 
 (**
 

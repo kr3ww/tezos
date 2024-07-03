@@ -254,7 +254,8 @@ let rec validate_ty :
         | Operation_t -> tzfail Sc_rollup_invalid_parameters_type
         | Chest_t -> tzfail Sc_rollup_invalid_parameters_type
         | Chest_key_t -> tzfail Sc_rollup_invalid_parameters_type
-        | Lambda_t (_, _, _) -> tzfail Sc_rollup_invalid_parameters_type)
+        | Lambda_t (_, _, _) -> tzfail Sc_rollup_invalid_parameters_type
+        | Ref_t _ -> tzfail Sc_rollup_invalid_parameters_type)
 
 and validate_two_tys :
     type a ac b bc ret.

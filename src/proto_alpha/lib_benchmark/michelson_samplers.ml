@@ -83,7 +83,8 @@ type type_name =
   | `TBls12_381_g1
   | `TBls12_381_g2
   | `TBls12_381_fr
-  | `TTicket ]
+  | `TTicket
+  | `TRef ]
 
 type atomic_type_name =
   [ `TUnit
@@ -116,7 +117,8 @@ type non_atomic_type_name =
   | `TMap
   | `TBig_map
   | `TContract
-  | `TTicket ]
+  | `TTicket
+  | `TRef ]
 
 (* Ensure inclusion of atomic_type_name in type_name *)
 let (_ : atomic_type_name -> type_name) = fun x -> (x :> type_name)
@@ -159,6 +161,7 @@ let all_non_atomic_type_names : non_atomic_type_name array =
     `TBig_map;
     `TContract;
     `TTicket;
+    `TRef;
   |]
 
 type comparable_type_name =
@@ -177,7 +180,8 @@ type comparable_type_name =
   | `TAddress
   | `TPair
   | `TOr
-  | `TOption ]
+  | `TOption
+  | `TRef ]
 
 (* Ensure inclusion of comparable_type_name in type_name *)
 let (_ : comparable_type_name -> type_name) = fun x -> (x :> type_name)
@@ -207,7 +211,7 @@ type 'a comparable_and_non_atomic = 'a
   constraint 'a = [< non_atomic_type_name]
 
 let all_comparable_non_atomic_type_names : 'a comparable_and_non_atomic array =
-  [|`TPair; `TOr; `TOption|]
+  [|`TPair; `TOr; `TOption; `TRef|]
 
 (* Ensure inclusion of comparable_and_atomic in type_name *)
 let (_ : 'a comparable_and_atomic -> type_name) = fun x -> (x :> type_name)
@@ -442,6 +446,11 @@ end)
         | `TBig_map ->
             (* Don't know what to do with theses. Redraw. *)
             m_type ~size ?blacklist ()
+        | `TRef -> (
+            let* (Ex_ty t) = m_type ~size:(size - 1) ?blacklist () in
+            match ref_t (-1) t with
+            | Error _ -> assert false
+            | Ok res_ty -> return @@ Ex_ty res_ty)
 
     and m_comparable_type ~size : Script_ir_translator.ex_comparable_ty sampler
         =
@@ -482,6 +491,13 @@ end)
         | Error _ -> assert false
         | Ok res_ty -> return @@ Ex_comparable_ty res_ty
       in
+      let ref_case size =
+        let size = size - 1 in
+        let* (Ex_comparable_ty t) = m_comparable_type ~size in
+        match ref_t (-1) t with
+        | Error _ -> assert false
+        | Ok res_ty -> return @@ Ex_comparable_ty res_ty
+      in
 
       if size <= 1 then atomic_case ()
       else if size = 2 then option_case size
@@ -491,6 +507,7 @@ end)
         | `TPair -> pair_case size
         | `TOr -> or_case size
         | `TOption -> option_case size
+        | `TRef -> ref_case size
   end
 
   (* Type-directed generation of random values. *)
@@ -605,6 +622,10 @@ end)
     let signature rng_state =
       Script_signature.make (Michelson_base.signature rng_state)
 
+    let generate_ref generate_v rng_state =
+      let v = generate_v rng_state in
+      Script_ref.make v
+
     let rec value : type a ac. (a, ac) Script_typed_ir.ty -> a sampler =
       let open Script_typed_ir in
       fun typ ->
@@ -659,6 +680,7 @@ end)
         | Chest_key_t ->
             fail_sampling "Michelson_samplers: chest key not handled yet"
         | Chest_t -> fail_sampling "Michelson_samplers: chest not handled yet"
+        | Ref_t (contents_ty, _meta, _cmp) -> generate_ref (value contents_ty)
 
     and generate_lambda :
         type arg argc ret retc.
@@ -726,7 +748,7 @@ end)
         let open TzPervasives in
         let result =
           Lwt_main.run
-            (let* ctxt, _ = Execution_context.make ~rng_state () in
+            (let* ctxt, _cctxt, _ = Execution_context.make ~rng_state () in
              let big_map = Script_big_map.empty key_ty elt_ty in
              (* Cannot have big maps under big maps *)
              let*? opt_elt_ty =

@@ -101,4 +101,5 @@ let make ?dal ~rng_state () =
       ctxt
       Tezos_crypto.Hashed.Operation_hash.zero
   in
-  return (ctxt, step_constants)
+  let cctxt = Big_map_cache.Context.init in
+  return (ctxt, cctxt, step_constants)

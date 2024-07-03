@@ -35,7 +35,7 @@ let group = Benchmark.Group "carbonated_map"
 
 let make_context ~rng_state =
   match Lwt_main.run @@ Execution_context.make ~rng_state () with
-  | Ok (ctxt, _) -> ctxt
+  | Ok (ctxt, _cctxt, _) -> ctxt
   | Error _ -> assert false
 
 module Config_and_workload = struct

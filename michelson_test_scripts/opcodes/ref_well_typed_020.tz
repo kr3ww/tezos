@@ -1,0 +1,23 @@
+parameter unit ;
+storage (ref int) ; # references are storage
+code 
+  { PUSH int 1
+  ; REF 
+  ; PUSH int 1
+  ; REF 
+  ; COMPARE
+  ; ASSERT_EQ # references are compareable
+  ; PUSH int 1
+  ; REF
+  ; PACK
+  ; DROP # references are packable
+  ; PUSH (ref int) (Ref 1) # references are pushable
+  ; DROP 
+  ; PUSH int 1
+  ; REF
+  ; DUP
+  ; DROP 2 # references are duplicable 
+  ; CDR
+  ; NIL operation
+  ; PAIR
+  }

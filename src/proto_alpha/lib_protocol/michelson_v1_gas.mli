@@ -402,6 +402,12 @@ module Cost_of : sig
     (** cost to generate one event emission internal operation *)
     val emit : Gas.cost
 
+    val ref : Gas.cost
+
+    val get_ref : Gas.cost
+
+    val set_ref : Gas.cost
+
     module Control : sig
       val nil : Gas.cost
 

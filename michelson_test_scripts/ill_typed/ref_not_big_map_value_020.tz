@@ -1,0 +1,9 @@
+parameter unit ;
+storage unit ;
+code 
+  { EMPTY_BIG_MAP string (ref int)
+  ; DROP
+  ; CDR
+  ; NIL operation
+  ; PAIR
+  }

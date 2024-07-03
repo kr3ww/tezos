@@ -61,6 +61,8 @@ type execution_result = {
   ticket_receipt : Ticket_receipt.t;
 }
 
+type cache_context = Script_typed_ir.cache_context
+
 type step_constants = Script_typed_ir.step_constants = {
   sender : Destination.t;
   payer : Signature.public_key_hash;
@@ -141,12 +143,12 @@ val execute_with_typed_parameter :
 module Internals : sig
   (** Internally, the interpretation loop uses a local gas counter. *)
 
-  (** [next logger (ctxt, step_constants) local_gas_counter ks accu
+  (** [next logger (ctxt, cctxt, step_constants) local_gas_counter ks accu
       stack] is an internal function which interprets the continuation
       [ks] to execute the interpreter on the current A-stack. *)
   val next :
     logger option ->
-    Local_gas_counter.outdated_context * step_constants ->
+    Local_gas_counter.outdated_context * cache_context * step_constants ->
     Local_gas_counter.local_gas_counter ->
     ('a, 's) stack_ty ->
     ('a, 's, 'r, 'f) continuation ->
@@ -154,19 +156,21 @@ module Internals : sig
     's ->
     ('r
     * 'f
+    * cache_context
     * Local_gas_counter.outdated_context
     * Local_gas_counter.local_gas_counter)
     tzresult
     Lwt.t
 
   val step :
-    Local_gas_counter.outdated_context * step_constants ->
+    Local_gas_counter.outdated_context * cache_context * step_constants ->
     Local_gas_counter.local_gas_counter ->
     ('a, 's, 'r, 'f) Script_typed_ir.kinstr ->
     'a ->
     's ->
     ('r
     * 'f
+    * cache_context
     * Local_gas_counter.outdated_context
     * Local_gas_counter.local_gas_counter)
     tzresult
@@ -175,28 +179,30 @@ module Internals : sig
   val step_descr :
     logger option ->
     context ->
+    cache_context ->
     Script_typed_ir.step_constants ->
     ('a, 's, 'r, 'f) Script_typed_ir.kdescr ->
     'a ->
     's ->
-    ('r * 'f * context) tzresult Lwt.t
+    ('r * 'f * cache_context * context) tzresult Lwt.t
 
-  (** [kstep logger ctxt step_constants kinstr accu stack] interprets the
-      script represented by [kinstr] under the context [ctxt]. This will
-      turn a stack whose topmost element is [accu] and remaining elements
-      [stack] into a new accumulator and a new stack. This function also
-      returns an updated context. If [logger] is given, [kstep] calls back
-      its functions at specific points of the execution. The execution is
-      parameterized by some [step_constants]. *)
+  (** [kstep logger ctxt cctxt step_constants kinstr accu stack] interprets the
+      script represented by [kinstr] under the context [ctxt] and cache context
+      [cctxt]. This will turn a stack whose topmost element is [accu] and 
+      remaining elements [stack] into a new accumulator and a new stack. This 
+      function also returns an updated context. If [logger] is given, [kstep] 
+      calls back its functions at specific points of the execution. The 
+      execution is parameterized by some [step_constants]. *)
   val kstep :
     logger option ->
     context ->
+    cache_context ->
     step_constants ->
     ('a, 's) stack_ty ->
     ('a, 's, 'r, 'f) Script_typed_ir.kinstr ->
     'a ->
     's ->
-    ('r * 'f * context) tzresult Lwt.t
+    ('r * 'f * cache_context * context) tzresult Lwt.t
 
   module Raw : sig
     open Local_gas_counter
@@ -217,12 +223,13 @@ module Internals : sig
     val kiter : ('a, 'b, 's, 'r, 'f, 'c) kiter_type
 
     val next :
-      outdated_context * step_constants ->
+      outdated_context * cache_context * step_constants ->
       local_gas_counter ->
       ('a, 's, 'r, 'f) continuation ->
       'a ->
       's ->
-      ('r * 'f * outdated_context * local_gas_counter) tzresult Lwt.t
+      ('r * 'f * cache_context * outdated_context * local_gas_counter) tzresult
+      Lwt.t
 
     val ilist_map : ('a, 'b, 'c, 'd, 'e, 'f, 'g, 'h, 'i) ilist_map_type
 

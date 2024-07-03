@@ -432,6 +432,8 @@ module Big_map = struct
   module Id = struct
     type t = Big_map.Id.t
 
+    let compare = Big_map.Id.compare
+
     let encoding = Big_map.Id.encoding
 
     let rpc_arg = Big_map.Id.rpc_arg

@@ -139,7 +139,13 @@ let rec unparse_ty_and_entrypoints_uncarbonated :
         (T_sapling_state, [unparse_memo_size ~loc memo_size])
     | Chest_key_t -> (T_chest_key, [])
     | Chest_t -> (T_chest, [])
+    | Ref_t (ut, _meta, _cmp) ->
+        let t =
+          unparse_ty_and_entrypoints_uncarbonated ~loc ut no_entrypoints
+        in
+        (T_ref, [t])
   in
+
   let annot =
     match at_node with
     | None -> []
@@ -391,6 +397,11 @@ let unparse_option ~loc unparse_v ctxt =
       (Prim (loc, D_Some, [v], []), ctxt)
   | None -> return (Prim (loc, D_None, [], []), ctxt)
 
+let unparse_ref ~loc unparse_v ctxt ref =
+  let open Lwt_result_syntax in
+  let+ v, ctxt = unparse_v ctxt (Script_ref.get ref) in
+  (Prim (loc, D_Ref, [v], []), ctxt)
+
 (* -- Unparsing data of comparable types -- *)
 
 let comb_witness2 :
@@ -454,6 +465,11 @@ let rec unparse_comparable_data_rec :
         let unparse_v ctxt v = unparse_comparable_data_rec ~loc ctxt mode t v in
         unparse_option ~loc unparse_v ctxt v
     | Never_t, _ -> .
+    | Ref_t (contents_ty, _meta, Yes), v ->
+        let unparse_v ctxt v =
+          unparse_comparable_data_rec ~loc ctxt mode contents_ty v
+        in
+        unparse_ref ~loc unparse_v ctxt v
 
 let account_for_future_serialization_cost unparsed_data ctxt =
   let open Result_syntax in
@@ -744,6 +760,11 @@ module Data_unparser (P : MICHELSON_PARSER) = struct
             (Unparse_costs.chest
                ~plaintext_size:(Script_timelock.get_plaintext_size s))
             Script_timelock.chest_encoding
+      | Ref_t (contents_ty, _meta, _cmp), ref ->
+          let unparse_v ctxt v =
+            non_terminal_recursion ctxt mode contents_ty v
+          in
+          unparse_ref ~loc unparse_v ctxt ref
 
   and unparse_items_rec :
       type k v vc.

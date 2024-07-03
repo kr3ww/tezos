@@ -212,11 +212,12 @@ let register_time_alloc_codegen_model instr_or_cont_name =
   in
   register_model_for_code_generation codegen_model
 
-let prepare_workload ?amplification ctxt step_constants stack_type kinstr stack
-    =
+let prepare_workload ?amplification ctxt cctxt step_constants stack_type kinstr
+    stack =
   let workload =
     Interpreter_workload.extract_deps
       ctxt
+      cctxt
       step_constants
       stack_type
       kinstr
@@ -229,10 +230,11 @@ let prepare_workload ?amplification ctxt step_constants stack_type kinstr stack
 let time_benchmark_from_kinstr_and_stack :
     ?amplification:int ->
     Alpha_context.context ->
+    Protocol.Script_interpreter.cache_context ->
     Protocol.Script_interpreter.step_constants ->
     ex_stack_and_kinstr ->
     Interpreter_workload.ir_sized_step list Generator.benchmark =
- fun ?amplification ctxt step_constants stack_kinstr ->
+ fun ?amplification ctxt cctxt step_constants stack_kinstr ->
   let ctxt = Gas_helpers.set_limit ctxt in
   let (Ex_stack_and_kinstr {stack = bef_top, bef; stack_type; kinstr}) =
     stack_kinstr
@@ -241,6 +243,7 @@ let time_benchmark_from_kinstr_and_stack :
     prepare_workload
       ?amplification
       ctxt
+      cctxt
       step_constants
       stack_type
       kinstr
@@ -257,7 +260,7 @@ let time_benchmark_from_kinstr_and_stack :
           (* Lwt_main.run *)
           ignore
             (Script_interpreter.Internals.step
-               (outdated_ctxt, step_constants)
+               (outdated_ctxt, cctxt, step_constants)
                (Local_gas_counter 9_999_999_999)
                kinstr
                bef_top
@@ -271,7 +274,7 @@ let time_benchmark_from_kinstr_and_stack :
             ignore
               (* Lwt_main.run *)
               (Script_interpreter.Internals.step
-                 (outdated_ctxt, step_constants)
+                 (outdated_ctxt, cctxt, step_constants)
                  (Local_gas_counter 9_999_999_999)
                  kinstr
                  bef_top
@@ -284,16 +287,17 @@ let time_benchmark_from_kinstr_and_stack :
 
 let alloc_benchmark_from_kinstr_and_stack :
     Alpha_context.context ->
+    Protocol.Script_interpreter.cache_context ->
     Protocol.Script_interpreter.step_constants ->
     ex_stack_and_kinstr ->
     Interpreter_workload.ir_sized_step list Generator.benchmark =
- fun ctxt step_constants stack_kinstr ->
+ fun ctxt cctxt step_constants stack_kinstr ->
   let ctxt = Gas_helpers.set_limit ctxt in
   let (Ex_stack_and_kinstr {stack = bef_top, bef; stack_type; kinstr}) =
     stack_kinstr
   in
   let workload =
-    prepare_workload ctxt step_constants stack_type kinstr (bef_top, bef)
+    prepare_workload ctxt cctxt step_constants stack_type kinstr (bef_top, bef)
   in
   let _gas_counter, outdated_ctxt =
     Local_gas_counter.local_gas_counter_and_outdated_context ctxt
@@ -303,7 +307,7 @@ let alloc_benchmark_from_kinstr_and_stack :
     let result =
       Lwt_main.run
       @@ Script_interpreter.Internals.step
-           (outdated_ctxt, step_constants)
+           (outdated_ctxt, cctxt, step_constants)
            (Local_gas_counter 9_999_999_999)
            kinstr
            bef_top
@@ -311,7 +315,7 @@ let alloc_benchmark_from_kinstr_and_stack :
     in
     Result.fold
       ~error:(fun _ -> 0.0)
-      ~ok:(fun (stack_top, stack, _, _) ->
+      ~ok:(fun (stack_top, stack, _, _, _) ->
         let size_after =
           Obj.reachable_words (Obj.repr (stack_top, stack, bef_top, bef))
         in
@@ -329,6 +333,7 @@ let benchmark_from_kinstr_and_stack :
     ?amplification:int ->
     benchmark_type ->
     Alpha_context.context ->
+    Protocol.Script_interpreter.cache_context ->
     Protocol.Script_interpreter.step_constants ->
     ex_stack_and_kinstr ->
     Interpreter_workload.ir_sized_step list Generator.benchmark =
@@ -391,12 +396,13 @@ let make_benchmark :
 
     let purpose = Benchmark.Generate_code "michelson_v1_gas"
 
-    let benchmark kinstr_and_stack_sampler ctxt step_constants () =
+    let benchmark kinstr_and_stack_sampler ctxt cctxt step_constants () =
       let stack_instr = kinstr_and_stack_sampler () in
       benchmark_from_kinstr_and_stack
         ?amplification
         benchmark_type
         ctxt
+        cctxt
         step_constants
         stack_instr
 
@@ -404,13 +410,13 @@ let make_benchmark :
       check () ;
       match Lwt_main.run (Execution_context.make ~rng_state ()) with
       | Error _errs -> assert false
-      | Ok (ctxt, step_constants) ->
+      | Ok (ctxt, cctxt, step_constants) ->
           let kinstr_and_stack_sampler =
             kinstr_and_stack_sampler config rng_state
           in
           List.repeat
             bench_num
-            (benchmark kinstr_and_stack_sampler ctxt step_constants)
+            (benchmark kinstr_and_stack_sampler ctxt cctxt step_constants)
   end in
   (module B : Benchmark.S)
 
@@ -684,10 +690,11 @@ let simple_time_alloc_benchmark ?amplification ?intercept_stack ?more_tags ?salt
 let time_benchmark_from_continuation :
     ?amplification:int ->
     Alpha_context.context ->
+    Protocol.Script_interpreter.cache_context ->
     Protocol.Script_interpreter.step_constants ->
     ex_stack_and_continuation ->
     Interpreter_workload.ir_sized_step list Generator.benchmark =
- fun ?amplification ctxt step_constants stack_cont ->
+ fun ?amplification ctxt cctxt step_constants stack_cont ->
   let ctxt = Gas_helpers.set_limit ctxt in
   match stack_cont with
   | Ex_stack_and_cont {stack = bef_top, bef; cont; stack_type} ->
@@ -697,6 +704,7 @@ let time_benchmark_from_continuation :
             let workload =
               Interpreter_workload.extract_deps_continuation
                 ctxt
+                cctxt
                 step_constants
                 stack_type
                 cont
@@ -710,7 +718,7 @@ let time_benchmark_from_continuation :
                 (* Lwt_main.run *)
                 (Script_interpreter.Internals.next
                    None
-                   (outdated_ctxt, step_constants)
+                   (outdated_ctxt, cctxt, step_constants)
                    (Local_gas_counter 9_999_999_999)
                    stack_type
                    cont
@@ -723,6 +731,7 @@ let time_benchmark_from_continuation :
             let workload =
               Interpreter_workload.extract_deps_continuation
                 ctxt
+                cctxt
                 step_constants
                 stack_type
                 cont
@@ -740,7 +749,7 @@ let time_benchmark_from_continuation :
                   (* Lwt_main.run *)
                   (Script_interpreter.Internals.next
                      None
-                     (outdated_ctxt, step_constants)
+                     (outdated_ctxt, cctxt, step_constants)
                      (Local_gas_counter 9_999_999_999)
                      stack_type
                      cont
@@ -754,10 +763,11 @@ let time_benchmark_from_continuation :
 
 let alloc_benchmark_from_continuation :
     Alpha_context.context ->
+    Protocol.Script_interpreter.cache_context ->
     Protocol.Script_interpreter.step_constants ->
     ex_stack_and_continuation ->
     Interpreter_workload.ir_sized_step list Generator.benchmark =
- fun ctxt step_constants stack_cont ->
+ fun ctxt cctxt step_constants stack_cont ->
   let ctxt = Gas_helpers.set_limit ctxt in
   let (Ex_stack_and_cont {stack = bef_top, bef; cont; stack_type}) =
     stack_cont
@@ -765,6 +775,7 @@ let alloc_benchmark_from_continuation :
   let workload =
     Interpreter_workload.extract_deps_continuation
       ctxt
+      cctxt
       step_constants
       stack_type
       cont
@@ -778,7 +789,7 @@ let alloc_benchmark_from_continuation :
       Lwt_main.run
       @@ Script_interpreter.Internals.next
            None
-           (outdated_ctxt, step_constants)
+           (outdated_ctxt, cctxt, step_constants)
            (Local_gas_counter 9_999_999_999)
            stack_type
            cont
@@ -787,7 +798,7 @@ let alloc_benchmark_from_continuation :
     in
     Result.fold
       ~error:(fun _ -> 0.0)
-      ~ok:(fun (stack_top, stack, _, _) ->
+      ~ok:(fun (stack_top, stack, _, _, _) ->
         let size_after =
           Obj.reachable_words (Obj.repr (stack_top, stack, bef_top, bef, cont))
         in
@@ -804,6 +815,7 @@ let benchmark_from_continuation :
     ?amplification:int ->
     benchmark_type ->
     Alpha_context.context ->
+    Protocol.Script_interpreter.cache_context ->
     Protocol.Script_interpreter.step_constants ->
     ex_stack_and_continuation ->
     Interpreter_workload.ir_sized_step list Generator.benchmark =
@@ -863,12 +875,13 @@ let make_continuation_benchmark :
 
     let purpose = Benchmark.Generate_code "michelson_v1_gas"
 
-    let benchmark cont_and_stack_sampler ctxt step_constants () =
+    let benchmark cont_and_stack_sampler ctxt cctxt step_constants () =
       let stack_instr = cont_and_stack_sampler () in
       benchmark_from_continuation
         ?amplification
         benchmark_type
         ctxt
+        cctxt
         step_constants
         stack_instr
 
@@ -876,13 +889,13 @@ let make_continuation_benchmark :
       check () ;
       match Lwt_main.run (Execution_context.make ~rng_state ()) with
       | Error _errs -> assert false
-      | Ok (ctxt, step_constants) ->
+      | Ok (ctxt, cctxt, step_constants) ->
           let cont_and_stack_sampler =
             cont_and_stack_sampler config rng_state
           in
           List.repeat
             bench_num
-            (benchmark cont_and_stack_sampler ctxt step_constants)
+            (benchmark cont_and_stack_sampler ctxt cctxt step_constants)
   end in
   (module B : Benchmark.S)
 
@@ -1096,7 +1109,7 @@ module Registration_section = struct
       | Ex_stack (stack_ty, stack) ->
           raise_if_error
             (Lwt_main.run
-               (let* ctxt, _step_constants =
+               (let* ctxt, _cctxt, _step_constants =
                   Execution_context.make ~rng_state ()
                 in
                 let* judgement, _ =
@@ -1897,7 +1910,7 @@ module Registration_section = struct
       let big_map =
         raise_if_error
           (Lwt_main.run
-             (let* ctxt, _ = Execution_context.make ~rng_state () in
+             (let* ctxt, _cctxt, _ = Execution_context.make ~rng_state () in
               let big_map = Script_big_map.empty int unit_t in
               let* big_map, _ =
                 let*! result =
@@ -3147,7 +3160,7 @@ module Registration_section = struct
           let b =
             raise_if_error
               (Lwt_main.run
-                 (let* ctxt, _ = Execution_context.make ~rng_state () in
+                 (let* ctxt, _cctxt, _ = Execution_context.make ~rng_state () in
                   let* bytes, _ =
                     let*! result =
                       Script_ir_translator.pack_data ctxt unit ()
@@ -3378,7 +3391,7 @@ module Registration_section = struct
                bootstrap account match and that the transactions can be replayed. *)
           let result =
             Lwt_main.run
-              (let* ctxt, step_constants =
+              (let* ctxt, cctxt, step_constants =
                  Execution_context.make ~rng_state:sapling_forge_rng_state ()
                in
                (* Prepare a sapling state able to replay the transition. *)
@@ -3392,7 +3405,7 @@ module Registration_section = struct
                  in
                  Lwt.return (Environment.wrap_tzresult result)
                in
-               return (ctxt, state, step_constants))
+               return (ctxt, cctxt, state, step_constants))
           in
           match result with
           | Ok r -> r
@@ -3422,7 +3435,7 @@ module Registration_section = struct
               in
               List.map
                 (fun (_, transition) () ->
-                  let ctxt, state, step_constants =
+                  let ctxt, cctxt, state, step_constants =
                     prepare_sapling_execution_environment seed transition
                   in
                   let address =
@@ -3459,6 +3472,7 @@ module Registration_section = struct
                   benchmark_from_kinstr_and_stack
                     BenchmarkType.value
                     ctxt
+                    cctxt
                     step_constants
                     stack_instr)
                 transitions

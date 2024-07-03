@@ -45,17 +45,18 @@ val mem :
   ('key, 'value) Script_typed_ir.big_map ->
   (bool * context) tzresult Lwt.t
 
-(** [get ctxt key big_map] returns the value bound by [key] in the
+(** [get ctxt cctxt key big_map] returns the value bound by [key] in the
     given [big_map]. If the [key] is not bound, [None] is returned instead.
     Consumes cost of hashing the given key.
     Consumes cost as [Storage.Big_map.Contents.find] in case of the given key
-    is absent in the current overlay.
+    is absent in the current overlay and not in the cache context [cctxt].
     Consumes cost of parsing data if the value is readed from storage. *)
 val get :
   context ->
+  Big_map_cache.Context.t ->
   'key ->
   ('key, 'value) Script_typed_ir.big_map ->
-  ('value option * context) tzresult Lwt.t
+  ('value option * Big_map_cache.Context.t * context) tzresult Lwt.t
 
 (** [update ctxt key new_value big_map] updates the value bound by [key]
     with [v] if the [new_value] is [Some v]. When the [new_value] is [None],
@@ -69,15 +70,19 @@ val update :
   ('key, 'value) Script_typed_ir.big_map ->
   (('key, 'value) Script_typed_ir.big_map * context) tzresult Lwt.t
 
-(** [get_and_update ctxt key new_value big_map] works just like
+(** [get_and_update ctxt cctxt key new_value big_map] works just like
     [update ctxt key new_value big_map] except it also returns
     the old value bound by [key].
     Consumes cost for hashing the given key.
     This does {i not} modify the underlying storage, only the diff table. *)
 val get_and_update :
   context ->
+  Big_map_cache.Context.t ->
   'key ->
   'value option ->
   ('key, 'value) Script_typed_ir.big_map ->
-  (('value option * ('key, 'value) Script_typed_ir.big_map) * context) tzresult
+  (('value option * ('key, 'value) Script_typed_ir.big_map)
+  * Big_map_cache.Context.t
+  * context)
+  tzresult
   Lwt.t
