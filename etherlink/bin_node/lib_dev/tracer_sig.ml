@@ -26,9 +26,23 @@ module Make (Storage : sig
 end)
 (Tracer : Backend) =
 struct
+  let propagate_timeout trace =
+    let open Lwt_result_syntax in
+    let timeout =
+      TzTrace.fold
+        (fun acc err -> if err = Error_monad.Timeout then true else acc)
+        false
+        trace
+    in
+    if timeout then tzfail Tracer_types.Timeout else fail trace
+
   let apply_timeout config f =
+    let open Lwt_result_syntax in
     let timeout = Ptime.Span.to_float_s config.Tracer_types.timeout in
-    with_timeout (Lwt_unix.sleep timeout) (fun _canceler -> f ())
+    let*! res = with_timeout (Lwt_unix.sleep timeout) (fun _canceler -> f ()) in
+    match res with
+    | Ok res -> return res
+    | Error trace -> propagate_timeout trace
 
   let trace_transaction transaction_hash config =
     let open Lwt_result_syntax in

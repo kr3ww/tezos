@@ -235,19 +235,30 @@ let get_fee_history block_count block_parameter config
   get_fee_history_aux block_count block_parameter init_acc
 
 let process_trace_result trace =
+  let parse_error_trace error_trace =
+    TzTrace.fold
+      (fun found_error error ->
+        match (found_error, error) with
+        | Some _, _ -> found_error
+        | _, Tracer_types.Not_supported ->
+            Some (Rpc_errors.method_not_supported Trace_transaction.method_)
+        | _, Tracer_types.Transaction_not_found hash ->
+            Some (Rpc_errors.trace_transaction_not_found hash)
+        | _, Tracer_types.Block_not_found number ->
+            Some (Rpc_errors.trace_block_not_found number)
+        | _, Tracer_types.Trace_not_found -> Some Rpc_errors.trace_not_found
+        | _, Tracer_types.Timeout -> Some Rpc_errors.trace_timeout
+        | _ -> found_error)
+      None
+      error_trace
+    |> Option.value_f ~default:(fun () ->
+           let msg = Format.asprintf "%a" pp_print_trace error_trace in
+           Rpc_errors.internal_error msg)
+  in
+
   match trace with
   | Ok trace -> rpc_ok trace
-  | Error (Tracer_types.Not_supported :: _) ->
-      rpc_error (Rpc_errors.method_not_supported Trace_transaction.method_)
-  | Error (Tracer_types.Transaction_not_found hash :: _) ->
-      rpc_error (Rpc_errors.trace_transaction_not_found hash)
-  | Error (Tracer_types.Block_not_found number :: _) ->
-      rpc_error (Rpc_errors.trace_block_not_found number)
-  | Error (Tracer_types.Trace_not_found :: _) ->
-      rpc_error Rpc_errors.trace_not_found
-  | Error e ->
-      let msg = Format.asprintf "%a" pp_print_trace e in
-      rpc_error (Rpc_errors.internal_error msg)
+  | Error e -> parse_error_trace e |> rpc_error
 
 let dispatch_request (config : Configuration.t)
     ((module Backend_rpc : Services_backend_sig.S), _)
