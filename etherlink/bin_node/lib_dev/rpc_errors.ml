@@ -102,3 +102,5 @@ let trace_block_not_found block_number =
        block_number)
 
 let trace_not_found = internal_error "Trace not available"
+
+let trace_timeout = internal_error "Trace has timed out"

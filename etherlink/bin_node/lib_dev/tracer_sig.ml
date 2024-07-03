@@ -26,16 +26,22 @@ module Make (Storage : sig
 end)
 (Tracer : Backend) =
 struct
+  let apply_timeout config f =
+    let timeout = Ptime.Span.to_float_s config.Tracer_types.timeout in
+    with_timeout (Lwt_unix.sleep timeout) (fun _canceler -> f ())
+
   let trace_transaction transaction_hash config =
     let open Lwt_result_syntax in
     let* receipt = Storage.transaction_receipt transaction_hash in
     match receipt with
     | None -> tzfail (Tracer_types.Transaction_not_found transaction_hash)
     | Some Ethereum_types.{blockNumber; _} ->
-        Tracer.trace_transaction
-          ~block_number:blockNumber
-          ~transaction_hash
-          ~config
+        apply_timeout config (fun () ->
+            Tracer.trace_transaction
+              ~block_number:blockNumber
+              ~transaction_hash
+              ~config)
 
-  let trace_call call block config = Tracer.trace_call ~call ~block ~config
+  let trace_call call block config =
+    apply_timeout config (fun () -> Tracer.trace_call ~call ~block ~config)
 end
