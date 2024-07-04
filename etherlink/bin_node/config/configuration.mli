@@ -115,6 +115,7 @@ type t = {
   experimental_features : experimental_features;
   fee_history : fee_history;
   restricted_rpcs : restricted_rpcs option;
+  max_trace_timeout : float;
 }
 
 (** [default_data_dir] is the default value for [data_dir]. *)
@@ -223,6 +224,7 @@ module Cli : sig
     ?sequencer_sidecar_endpoint:Uri.t ->
     ?restricted_rpcs:string ->
     ?proxy_finalized_view:bool ->
+    ?max_trace_timeout:float ->
     unit ->
     t
 
@@ -256,6 +258,7 @@ module Cli : sig
     ?sequencer_sidecar_endpoint:Uri.t ->
     ?restricted_rpcs:string ->
     ?proxy_finalized_view:bool ->
+    ?max_trace_timeout:float ->
     unit ->
     t tzresult Lwt.t
 end

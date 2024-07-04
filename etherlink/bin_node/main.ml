@@ -47,6 +47,9 @@ module Params = struct
   let int64 =
     Tezos_clic.parameter (fun _ s -> Lwt.return_ok (Int64.of_string s))
 
+  let float =
+    Tezos_clic.parameter (fun _ s -> Lwt.return_ok (Float.of_string s))
+
   let endpoint =
     Tezos_clic.parameter (fun _ uri -> Lwt.return_ok (Uri.of_string uri))
 
@@ -487,8 +490,15 @@ let restricted_rpcs_arg =
     ~placeholder:"debug_trace*"
     Params.string
 
+let max_trace_timeout_arg =
+  Tezos_clic.arg
+    ~doc:"Maximum time allowed by trace RPCs before timeout, in seconds"
+    ~long:"max-trace-timeout"
+    ~placeholder:"5"
+    Params.float
+
 let common_config_args =
-  Tezos_clic.args16
+  Tezos_clic.args17
     data_dir_arg
     rpc_addr_arg
     rpc_port_arg
@@ -505,6 +515,7 @@ let common_config_args =
     tx_pool_tx_per_addr_limit_arg
     verbose_arg
     restricted_rpcs_arg
+    max_trace_timeout_arg
 
 let assert_rollup_node_endpoint_equal ~arg ~param =
   if arg <> param then
@@ -522,7 +533,7 @@ let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
     ?cors_headers ?log_filter_max_nb_blocks ?log_filter_max_nb_logs
     ?log_filter_chunk_size ?rollup_node_endpoint ?tx_pool_timeout_limit
     ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?restricted_rpcs ~verbose
-    ~read_only ~finalized_view () =
+    ~read_only ~finalized_view ?max_trace_timeout () =
   let open Lwt_result_syntax in
   let* config =
     Cli.create_or_read_config
@@ -541,6 +552,7 @@ let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
       ?tx_pool_tx_per_addr_limit
       ?restricted_rpcs
       ~proxy_finalized_view:finalized_view
+      ?max_trace_timeout
       ~verbose
       ()
   in
@@ -599,7 +611,8 @@ let proxy_command =
              tx_pool_addr_limit,
              tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs ),
+             restricted_rpcs,
+             max_trace_timeout ),
            read_only )
          rollup_node_endpoint
          () ->
@@ -626,6 +639,7 @@ let proxy_command =
         ?tx_pool_addr_limit
         ?tx_pool_tx_per_addr_limit
         ?restricted_rpcs
+        ?max_trace_timeout
         ~verbose
         ~read_only
         ~finalized_view:false
@@ -650,7 +664,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
     ?private_rpc_port ?sequencer_str ?max_blueprints_lag ?max_blueprints_ahead
     ?max_blueprints_catchup ?catchup_cooldown ?log_filter_max_nb_blocks
     ?log_filter_max_nb_logs ?log_filter_chunk_size ?genesis_timestamp
-    ?restricted_rpcs ?kernel () =
+    ?restricted_rpcs ?max_trace_timeout ?kernel () =
   let open Lwt_result_syntax in
   let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
   let* sequencer_key =
@@ -685,6 +699,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
       ?log_filter_max_nb_logs
       ?log_filter_chunk_size
       ?restricted_rpcs
+      ?max_trace_timeout
       ()
   in
   let*! () =
@@ -725,8 +740,8 @@ let start_threshold_encryption_sequencer ?password_filename ~wallet_dir
     ?time_between_blocks ?max_number_of_chunks ?private_rpc_port ?sequencer_str
     ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
     ?catchup_cooldown ?log_filter_max_nb_blocks ?log_filter_max_nb_logs
-    ?log_filter_chunk_size ?genesis_timestamp ?restricted_rpcs ?kernel
-    ?sequencer_sidecar_endpoint () =
+    ?log_filter_chunk_size ?genesis_timestamp ?restricted_rpcs
+    ?max_trace_timeout ?kernel ?sequencer_sidecar_endpoint () =
   let open Lwt_result_syntax in
   let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
   let* sequencer_key =
@@ -762,6 +777,7 @@ let start_threshold_encryption_sequencer ?password_filename ~wallet_dir
       ?log_filter_chunk_size
       ?sequencer_sidecar_endpoint
       ?restricted_rpcs
+      ?max_trace_timeout
       ()
   in
   let*! () =
@@ -841,7 +857,8 @@ let sequencer_command =
              tx_pool_addr_limit,
              tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs ),
+             restricted_rpcs,
+             max_trace_timeout ),
            ( kernel,
              private_rpc_port,
              preimages,
@@ -895,6 +912,7 @@ let sequencer_command =
         ?log_filter_chunk_size
         ?genesis_timestamp
         ?restricted_rpcs
+        ?max_trace_timeout
         ?kernel
         ())
 
@@ -903,7 +921,7 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
     ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
     ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
     ?log_filter_chunk_size ?log_filter_max_nb_logs ?log_filter_max_nb_blocks
-    ?restricted_rpcs ?kernel () =
+    ?restricted_rpcs ?max_trace_timeout ?kernel () =
   let open Lwt_result_syntax in
   let* config =
     Cli.create_or_read_config
@@ -926,6 +944,7 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
       ?log_filter_max_nb_logs
       ?log_filter_max_nb_blocks
       ?restricted_rpcs
+      ?max_trace_timeout
       ()
   in
   let*! () =
@@ -990,7 +1009,8 @@ let observer_command =
              tx_pool_addr_limit,
              tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs ),
+             restricted_rpcs,
+             max_trace_timeout ),
            ( kernel,
              preimages,
              preimages_endpoint,
@@ -1026,6 +1046,7 @@ let observer_command =
     ?log_filter_max_nb_logs
     ?log_filter_max_nb_blocks
     ?restricted_rpcs
+    ?max_trace_timeout
     ?kernel
     ()
 
@@ -1450,7 +1471,8 @@ mode.|}
              tx_pool_addr_limit,
              tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs ),
+             restricted_rpcs,
+             max_trace_timeout ),
            ( preimages,
              preimages_endpoint,
              time_between_blocks,
@@ -1503,6 +1525,7 @@ mode.|}
           ?max_blueprints_catchup
           ?catchup_cooldown
           ?restricted_rpcs
+          ?max_trace_timeout
           ~verbose
           ()
       in
@@ -1650,7 +1673,8 @@ let proxy_simple_command =
              tx_pool_addr_limit,
              tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs ),
+             restricted_rpcs,
+             max_trace_timeout ),
            (read_only, finalized_view) )
          () ->
       start_proxy
@@ -1668,6 +1692,7 @@ let proxy_simple_command =
         ?tx_pool_addr_limit
         ?tx_pool_tx_per_addr_limit
         ?restricted_rpcs
+        ?max_trace_timeout
         ~verbose
         ~read_only
         ~finalized_view
@@ -1711,7 +1736,8 @@ let sequencer_simple_command =
              tx_pool_addr_limit,
              tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs ),
+             restricted_rpcs,
+             max_trace_timeout ),
            ( preimages,
              preimages_endpoint,
              time_between_blocks,
@@ -1756,6 +1782,7 @@ let sequencer_simple_command =
         ?log_filter_chunk_size
         ?genesis_timestamp
         ?restricted_rpcs
+        ?max_trace_timeout
         ?kernel
         ())
 
@@ -1800,7 +1827,8 @@ let threshold_encryption_sequencer_command =
              tx_pool_addr_limit,
              tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs ),
+             restricted_rpcs,
+             max_trace_timeout ),
            ( preimages,
              preimages_endpoint,
              time_between_blocks,
@@ -1847,6 +1875,7 @@ let threshold_encryption_sequencer_command =
         ?genesis_timestamp
         ?sequencer_sidecar_endpoint
         ?restricted_rpcs
+        ?max_trace_timeout
         ?kernel
         ())
 
@@ -1879,7 +1908,8 @@ let observer_simple_command =
              tx_pool_addr_limit,
              tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs ),
+             restricted_rpcs,
+             max_trace_timeout ),
            ( evm_node_endpoint,
              threshold_encryption_bundler_endpoint,
              preimages,
@@ -1906,6 +1936,7 @@ let observer_simple_command =
         ?log_filter_max_nb_logs
         ?log_filter_max_nb_blocks
         ?restricted_rpcs
+        ?max_trace_timeout
         ?kernel
         ())
 

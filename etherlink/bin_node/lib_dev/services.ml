@@ -567,9 +567,19 @@ let dispatch_request (config : Configuration.t)
             let f (_ : unit option) = rpc_ok Qty.zero in
             build ~f module_ parameters
         | Trace_transaction.Method ->
-            let f ((hash, config) : Tracer_types.input) =
-              let*! trace = Backend_rpc.trace_transaction hash config in
-              process_trace_result trace
+            let f ((hash, trace_config) : Tracer_types.input) =
+              if
+                trace_config.timeout |> Ptime.Span.to_float_s
+                > config.max_trace_timeout
+              then
+                rpc_error
+                  (Rpc_errors.invalid_params
+                     (Format.asprintf
+                        "Tracer timeout cannot be higher than %.3f seconds"
+                        config.max_trace_timeout))
+              else
+                let*! trace = Backend_rpc.trace_transaction hash trace_config in
+                process_trace_result trace
             in
             build_with_input ~f module_ parameters
         | Eth_fee_history.Method ->
@@ -597,9 +607,19 @@ let dispatch_request (config : Configuration.t)
             in
             build ~f module_ parameters
         | Trace_call.Method ->
-            let f (((call, block), config) : Tracer_types.call_input) =
-              let*! trace = Backend_rpc.trace_call call block config in
-              process_trace_result trace
+            let f (((call, block), tracer_config) : Tracer_types.call_input) =
+              if
+                tracer_config.timeout |> Ptime.Span.to_float_s
+                > config.max_trace_timeout
+              then
+                rpc_error
+                  (Rpc_errors.invalid_params
+                     (Format.asprintf
+                        "Tracer timeout cannot be higher than %.3f seconds"
+                        config.max_trace_timeout))
+              else
+                let*! trace = Backend_rpc.trace_call call block tracer_config in
+                process_trace_result trace
             in
             build_with_input ~f module_ parameters
         | _ ->

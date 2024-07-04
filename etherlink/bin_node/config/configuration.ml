@@ -86,6 +86,7 @@ type t = {
   experimental_features : experimental_features;
   fee_history : fee_history;
   restricted_rpcs : restricted_rpcs option;
+  max_trace_timeout : float;
 }
 
 let default_filter_config ?max_nb_blocks ?max_nb_logs ?chunk_size () =
@@ -124,7 +125,10 @@ let default_max_active_connections =
 
 let default_preimages data_dir = Filename.Infix.(data_dir // "wasm_2_0_0")
 
-let default_time_between_blocks = Time_between_blocks 5.
+let default_seconds_between_blocks = 5.
+
+let default_time_between_blocks =
+  Time_between_blocks default_seconds_between_blocks
 
 let hard_maximum_number_of_chunks =
   (* The kernel doesn't accept blueprints whose cumulated chunk size is higher
@@ -151,6 +155,10 @@ let default_blueprints_publisher_config =
   }
 
 let default_fee_history = {max_count = None; max_past = None}
+
+(* By default let's assume the trace doesn't spend more than the default time
+   between blocks times a constant factor to handle the cost of tracing. *)
+let default_max_trace_timeout = default_seconds_between_blocks *. 1.2
 
 let make_restricted_rpcs raw = {raw; regex = Re.Perl.compile_pat raw}
 
@@ -512,6 +520,7 @@ let encoding data_dir : t Data_encoding.t =
            experimental_features;
            fee_history;
            restricted_rpcs;
+           max_trace_timeout;
          } ->
       ( ( rpc_addr,
           rpc_port,
@@ -524,16 +533,17 @@ let encoding data_dir : t Data_encoding.t =
           threshold_encryption_sequencer,
           observer,
           max_active_connections ),
-        ( tx_pool_timeout_limit,
-          tx_pool_addr_limit,
-          tx_pool_tx_per_addr_limit,
-          keep_alive,
-          Uri.to_string rollup_node_endpoint,
-          verbose,
-          experimental_features,
-          proxy,
-          fee_history,
-          Option.map (fun {raw; _} -> raw) restricted_rpcs ) ))
+        ( ( tx_pool_timeout_limit,
+            tx_pool_addr_limit,
+            tx_pool_tx_per_addr_limit,
+            keep_alive,
+            Uri.to_string rollup_node_endpoint,
+            verbose,
+            experimental_features,
+            proxy,
+            fee_history,
+            Option.map (fun {raw; _} -> raw) restricted_rpcs ),
+          max_trace_timeout ) ))
     (fun ( ( rpc_addr,
              rpc_port,
              _devmode,
@@ -544,16 +554,17 @@ let encoding data_dir : t Data_encoding.t =
              threshold_encryption_sequencer,
              observer,
              max_active_connections ),
-           ( tx_pool_timeout_limit,
-             tx_pool_addr_limit,
-             tx_pool_tx_per_addr_limit,
-             keep_alive,
-             rollup_node_endpoint,
-             verbose,
-             experimental_features,
-             proxy,
-             fee_history,
-             restricted_rpcs ) ) ->
+           ( ( tx_pool_timeout_limit,
+               tx_pool_addr_limit,
+               tx_pool_tx_per_addr_limit,
+               keep_alive,
+               rollup_node_endpoint,
+               verbose,
+               experimental_features,
+               proxy,
+               fee_history,
+               restricted_rpcs ),
+             max_trace_timeout ) ) ->
       {
         rpc_addr;
         rpc_port;
@@ -574,6 +585,7 @@ let encoding data_dir : t Data_encoding.t =
         experimental_features;
         fee_history;
         restricted_rpcs = Option.map make_restricted_rpcs restricted_rpcs;
+        max_trace_timeout;
       })
     (merge_objs
        (obj10
@@ -596,36 +608,38 @@ let encoding data_dir : t Data_encoding.t =
              Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections
              .encoding
              default_max_active_connections))
-       (obj10
-          (dft
-             "tx-pool-timeout-limit"
-             ~description:
-               "Transaction timeout limit inside the transaction pool"
-             int64
-             default_tx_pool_timeout_limit)
-          (dft
-             "tx-pool-addr-limit"
-             ~description:
-               "Maximum allowed addresses inside the transaction pool."
-             int64
-             default_tx_pool_addr_limit)
-          (dft
-             "tx-pool-tx-per-addr-limit"
-             ~description:
-               "Maximum allowed transactions per user address inside the \
-                transaction pool."
-             int64
-             default_tx_pool_tx_per_addr_limit)
-          (dft "keep_alive" bool default_keep_alive)
-          (req "rollup_node_endpoint" string)
-          (dft "verbose" Internal_event.Level.encoding Internal_event.Notice)
-          (dft
-             "experimental_features"
-             experimental_features_encoding
-             default_experimental_features)
-          (dft "proxy" proxy_encoding (default_proxy ()))
-          (dft "fee_history" fee_history_encoding default_fee_history)
-          (opt "restricted_rpcs" string)))
+       (merge_objs
+          (obj10
+             (dft
+                "tx-pool-timeout-limit"
+                ~description:
+                  "Transaction timeout limit inside the transaction pool"
+                int64
+                default_tx_pool_timeout_limit)
+             (dft
+                "tx-pool-addr-limit"
+                ~description:
+                  "Maximum allowed addresses inside the transaction pool."
+                int64
+                default_tx_pool_addr_limit)
+             (dft
+                "tx-pool-tx-per-addr-limit"
+                ~description:
+                  "Maximum allowed transactions per user address inside the \
+                   transaction pool."
+                int64
+                default_tx_pool_tx_per_addr_limit)
+             (dft "keep_alive" bool default_keep_alive)
+             (req "rollup_node_endpoint" string)
+             (dft "verbose" Internal_event.Level.encoding Internal_event.Notice)
+             (dft
+                "experimental_features"
+                experimental_features_encoding
+                default_experimental_features)
+             (dft "proxy" proxy_encoding (default_proxy ()))
+             (dft "fee_history" fee_history_encoding default_fee_history)
+             (opt "restricted_rpcs" string))
+          (obj1 (dft "max-trace-timeout" float default_max_trace_timeout))))
 
 let save ~force ~data_dir config =
   let open Lwt_result_syntax in
@@ -669,7 +683,7 @@ module Cli = struct
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
       ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
       ?catchup_cooldown ?sequencer_sidecar_endpoint ?restricted_rpcs
-      ?proxy_finalized_view () =
+      ?proxy_finalized_view ?max_trace_timeout () =
     let sequencer =
       Option.map
         (fun sequencer ->
@@ -729,6 +743,9 @@ module Cli = struct
         ()
     in
     let restricted_rpcs = Option.map make_restricted_rpcs restricted_rpcs in
+    let max_trace_timeout =
+      Option.value ~default:default_max_trace_timeout max_trace_timeout
+    in
     {
       rpc_addr = Option.value ~default:default_rpc_addr rpc_addr;
       rpc_port = Option.value ~default:default_rpc_port rpc_port;
@@ -756,6 +773,7 @@ module Cli = struct
       experimental_features = default_experimental_features;
       fee_history = default_fee_history;
       restricted_rpcs;
+      max_trace_timeout;
     }
 
   let patch_configuration_from_args ~data_dir ?rpc_addr ?rpc_port ?cors_origins
@@ -767,7 +785,7 @@ module Cli = struct
       ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?sequencer_sidecar_endpoint ?restricted_rpcs ?proxy_finalized_view
-      configuration =
+      ?max_trace_timeout configuration =
     let sequencer =
       let sequencer_config = configuration.sequencer in
       match sequencer_config with
@@ -980,6 +998,9 @@ module Cli = struct
         (Option.map make_restricted_rpcs restricted_rpcs)
         configuration.restricted_rpcs
     in
+    let max_trace_timeout =
+      Option.value ~default:configuration.max_trace_timeout max_trace_timeout
+    in
     {
       rpc_addr = Option.value ~default:configuration.rpc_addr rpc_addr;
       rpc_port = Option.value ~default:configuration.rpc_port rpc_port;
@@ -1014,6 +1035,7 @@ module Cli = struct
       experimental_features = configuration.experimental_features;
       fee_history = configuration.fee_history;
       restricted_rpcs;
+      max_trace_timeout;
     }
 
   let create_or_read_config ~data_dir ?rpc_addr ?rpc_port ?cors_origins
@@ -1024,7 +1046,8 @@ module Cli = struct
       ?threshold_encryption_bundler_endpoint ?max_blueprints_lag
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
-      ?sequencer_sidecar_endpoint ?restricted_rpcs ?proxy_finalized_view () =
+      ?sequencer_sidecar_endpoint ?restricted_rpcs ?proxy_finalized_view
+      ?max_trace_timeout () =
     let open Lwt_result_syntax in
     let open Filename.Infix in
     (* Check if the data directory of the evm node is not the one of Octez
@@ -1076,6 +1099,7 @@ module Cli = struct
           ?sequencer_sidecar_endpoint
           ?restricted_rpcs
           ?proxy_finalized_view
+          ?max_trace_timeout
           configuration
       in
       return configuration
@@ -1116,6 +1140,7 @@ module Cli = struct
           ?sequencer_sidecar_endpoint
           ?restricted_rpcs
           ?proxy_finalized_view
+          ?max_trace_timeout
           ()
       in
       return config
