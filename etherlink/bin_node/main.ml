@@ -517,7 +517,7 @@ let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
     ~read_only () =
   let open Lwt_result_syntax in
   let* config =
-    Cli.create_or_read_config
+    create_or_read_config
       ~data_dir
       ~keep_alive
       ?rpc_addr
@@ -649,7 +649,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
       sequencer_str
   in
   let* configuration =
-    Cli.create_or_read_config
+    create_or_read_config
       ~data_dir
       ?rpc_addr
       ?rpc_port
@@ -725,7 +725,7 @@ let start_threshold_encryption_sequencer ?password_filename ~wallet_dir
       sequencer_str
   in
   let* configuration =
-    Cli.create_or_read_config
+    create_or_read_config
       ~data_dir
       ?rpc_addr
       ?rpc_port
@@ -896,7 +896,7 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
     ?restricted_rpcs ?kernel () =
   let open Lwt_result_syntax in
   let* config =
-    Cli.create_or_read_config
+    create_or_read_config
       ~data_dir
       ~keep_alive
       ?rpc_addr
@@ -1466,7 +1466,7 @@ mode.|}
           sequencer_str
       in
       let* config =
-        Cli.create_or_read_config
+        create_or_read_config
           ~data_dir
           ?rpc_addr
           ?rpc_port
