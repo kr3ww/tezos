@@ -17,14 +17,21 @@ use evm_execution::handler::{ExecutionOutcome, ExtendedExitReason, RouterInterfa
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::run_transaction;
 use evm_execution::trace::{get_tracer_config, TracerConfig, TracerInput};
+use num_traits::ToBytes;
 use primitive_types::{H160, U256};
+use tezos_crypto_rs::hash::SmartRollupHash;
+use tezos_data_encoding::enc::BinWriter;
+use tezos_data_encoding::encoding::HasEncoding;
+use tezos_data_encoding::nom::NomReader;
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::{TransactionHash, TransactionType};
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_ethereum::tx_signature::TxSignature;
 use tezos_evm_logging::{log, Level::*};
 use tezos_indexable_storage::IndexableStorage;
-use tezos_smart_rollup::outbox::{OutboxMessage, OutboxQueue};
+use tezos_smart_rollup::michelson::{MichelsonBytes, MichelsonOr};
+use tezos_smart_rollup::outbox::{AtomicBatch, AtomicBatch2, OutboxMessage, OutboxMessageFull, OutboxMessageTransaction, OutboxQueue};
+use tezos_smart_rollup::types::{Contract, Entrypoint, SmartRollupAddress};
 use tezos_smart_rollup_host::path::{Path, RefPath};
 use tezos_smart_rollup_host::runtime::Runtime;
 
@@ -32,6 +39,7 @@ use crate::configuration::Limits;
 use crate::error::Error;
 use crate::fees::{tx_execution_gas_limit, FeeUpdates};
 use crate::inbox::{Deposit, Transaction, TransactionContent};
+use crate::parsing::RollupType;
 use crate::storage::index_account;
 use crate::{tick_model, CONFIG};
 
@@ -514,6 +522,45 @@ impl<T> From<Option<T>> for ExecutionResult<T> {
     }
 }
 
+struct TypedBatch {
+    pub id: U256,
+    pub smart_rollup_address: [u8; 20],
+}
+
+impl AtomicBatch for TypedBatch {}
+
+impl HasEncoding for TypedBatch {
+    fn encoding() -> tezos_data_encoding::encoding::Encoding {
+        tezos_data_encoding::encoding::Encoding::Custom
+    }
+}
+
+impl BinWriter for TypedBatch {
+    fn bin_write(&self, payload: &mut Vec<u8>) -> tezos_data_encoding::enc::BinResult {
+        payload.extend_from_slice(&[0, 0, 0, 1]);
+
+        let mut bytes = Vec::new();
+        self.id.to_big_endian(&mut bytes);
+
+        let data = MichelsonBytes(bytes);
+        data.bin_write(payload)?;
+
+        payload.push(0x03);
+        payload.extend_from_slice(&self.smart_rollup_address);
+        payload.push(0x00);
+
+        let entry = Entrypoint::default();
+        entry.bin_write(payload)?;
+        Ok(())
+    }
+}
+
+impl NomReader for TypedBatch {
+    fn nom_read(input: &[u8]) -> tezos_data_encoding::nom::NomResult<Self> {
+        todo!()
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn handle_transaction_result<Host: Runtime>(
     host: &mut Host,
@@ -546,8 +593,19 @@ pub fn handle_transaction_result<Host: Runtime>(
         log!(host, Benchmarking, "reason: {:?}", outcome.reason);
         fee_updates.modify_outcome(outcome);
         for message in outcome.withdrawals.drain(..) {
-            let outbox_message: OutboxMessage<RouterInterface> = message;
-            let len = outbox_queue.queue_message(host, outbox_message)?;
+            //let outbox_message: OutboxMessage<RouterInterface> = message;
+            //let len = outbox_queue.queue_message(host, outbox_message)?;
+
+            let meta = host.reveal_metadata();
+
+            let tracking_tx = OutboxMessageTransaction {
+                parameters: RollupType::Right(MichelsonBytes(vec![1u8; 32])),
+                destination: Contract::Rollup(SmartRollupHash(meta.raw_rollup_address.to_vec())),
+                entrypoint: Entrypoint::default()
+            };
+
+            let len = outbox_queue.queue_message(host, tracking_tx)?;
+
             log!(host, Debug, "Length of the outbox queue: {}", len);
         }
     }

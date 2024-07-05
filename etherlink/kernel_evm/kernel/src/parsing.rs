@@ -563,6 +563,7 @@ impl<Mode: Parsable> InputResult<Mode> {
                 } else if tezos_contracts.is_sequencer_governance(&source) {
                     Self::parse_sequencer_update(&bytes)
                 } else {
+                    log!(host, Info, "UNPARSABLE BYTES: {:?}", bytes);
                     Self::Unparsable
                 }
             }
@@ -644,7 +645,10 @@ impl<Mode: Parsable> InputResult<Mode> {
                     enable_fa_deposits,
                 ),
             },
-            Err(_) => InputResult::Unparsable,
+            Err(err) => {
+                log!(host, Info, "UNPARSABLE MESSAGE: {:?}", err);
+                InputResult::Unparsable
+            },
         }
     }
 }

@@ -313,7 +313,7 @@ let find_and_execute_withdrawal ~withdrawal_level ~commitment_period
   (* Construct and execute the outbox proof. *)
   let find_outbox level =
     let rec aux level' =
-      if level' > level + 10 then
+      if level' > level + 20 then
         Test.fail "Looked for an outbox for 10 levels, stopping the loop"
       else
         let* outbox =

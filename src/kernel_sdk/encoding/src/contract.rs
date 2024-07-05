@@ -5,7 +5,7 @@
 //! Definitions relating to Layer-1 accounts, which the kernel may interact with.
 
 use crypto::base58::{FromBase58Check, FromBase58CheckError};
-use crypto::hash::{ContractKt1Hash, Hash, HashTrait, HashType};
+use crypto::hash::{ContractKt1Hash, Hash, HashTrait, HashType, SmartRollupHash};
 use nom::branch::alt;
 use nom::bytes::complete::tag;
 use nom::combinator::map;
@@ -28,6 +28,8 @@ pub enum Contract {
     Implicit(PublicKeyHash),
     /// Smart contract account
     Originated(ContractKt1Hash),
+    /// Smart rollup
+    Rollup(SmartRollupHash),
 }
 
 impl Contract {
@@ -47,6 +49,7 @@ impl Contract {
         match self {
             Self::Implicit(pkh) => pkh.to_b58check(),
             Self::Originated(kt1) => kt1.to_b58check(),
+            Self::Rollup(sr1) => sr1.to_base58_check(),
         }
     }
 }
@@ -56,6 +59,7 @@ impl From<Contract> for Hash {
         match c {
             Contract::Implicit(pkh) => pkh.into(),
             Contract::Originated(ckt1) => ckt1.into(),
+            Contract::Rollup(sr1) => sr1.into(),
         }
     }
 }
@@ -102,6 +106,14 @@ impl BinWriter for Contract {
             Self::Originated(originated) => {
                 enc::put_byte(&1, output);
                 let mut bytes: Hash = originated.as_ref().to_vec();
+                // Originated is padded
+                bytes.push(0);
+                enc::bytes(&mut bytes, output)?;
+                Ok(())
+            }
+            Self::Rollup(rollup) => {
+                enc::put_byte(&3, output);
+                let mut bytes: Hash = rollup.as_ref().to_vec();
                 // Originated is padded
                 bytes.push(0);
                 enc::bytes(&mut bytes, output)?;
