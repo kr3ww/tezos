@@ -239,6 +239,7 @@ type baker = {
   baker : Baker.t;
   account : Account.key;
   stake : int;
+  client : Client.t;
 }
 
 type producer = {
@@ -318,6 +319,7 @@ type t = {
   cloud : Cloud.t;
   bootstrap : bootstrap;
   bakers : baker list;
+  additional_baker_account : Account.key;
   producers : producer list;
   observers : observer list;
   etherlink : etherlink option;
@@ -818,6 +820,9 @@ let init_bootstrap cloud (configuration : configuration) agent =
       (List.length configuration.stake)
       client
   in
+  let* additional_baker_account =
+    Client.stresstest_gen_keys ~alias_prefix:"additional_baker_account" 1 client
+  in
   let* producer_accounts =
     Client.stresstest_gen_keys
       ~alias_prefix:"dal_producer"
@@ -847,13 +852,22 @@ let init_bootstrap cloud (configuration : configuration) agent =
       List.map
         (fun key -> (key, Some 1_000_000_000_000, false))
         (producer_accounts @ etherlink_rollup_operator_key
-       @ etherlink_rollup_producers_key)
+       @ etherlink_rollup_producers_key @ additional_baker_account)
     in
     Protocol.write_parameter_file
       ~bootstrap_accounts
       ~additional_bootstrap_accounts
       ~base
-      []
+      [
+        (* Force activation of adaptive issuance *)
+        (["adaptive_issuance_force_activation"], `Bool true);
+        (["adaptive_issuance_activation_vote_enable"], `Bool false);
+        (["blocks_per_cycle"], `Int 4);
+        (["nonce_revelation_threshold"], `Int 2);
+        (["consensus_rights_delay"], `Int 1);
+        (["blocks_preservation_cycles"], `Int 1);
+        (["delegate_parameters_activation_delay"], `Int 1);
+      ]
   in
   let* () =
     Client.activate_protocol_and_wait
@@ -883,12 +897,12 @@ let init_bootstrap cloud (configuration : configuration) agent =
   Lwt.return
     ( bootstrap,
       baker_accounts,
+      List.hd additional_baker_account,
       producer_accounts,
       List.hd etherlink_rollup_operator_key )
 
 let init_baker cloud (configuration : configuration) ~bootstrap_node
-    ~dal_bootstrap_node account i agent =
-  let stake = List.nth configuration.stake i in
+    ~dal_bootstrap_node ~stake account i agent =
   let* node =
     Node.Agent.init
       ~name:(Format.asprintf "baker-node-%d" i)
@@ -913,7 +927,7 @@ let init_baker cloud (configuration : configuration) ~bootstrap_node
     let* () = Dal_node.run ~event_level:`Notice dal_node in
     Lwt.return dal_node
   in
-  let* client = Client.Agent.create agent in
+  let* client = Client.Agent.create ~node agent in
   let* () =
     Client.import_secret_key
       client
@@ -938,7 +952,7 @@ let init_baker cloud (configuration : configuration) ~bootstrap_node
       node
       dal_node
   in
-  Lwt.return {node; dal_node; baker; account; stake}
+  Lwt.return {node; dal_node; baker; account; stake; client}
 
 let init_producer cloud ~bootstrap_node ~dal_bootstrap_node ~number_of_slots
     account i agent =
@@ -1295,6 +1309,7 @@ let init ~(configuration : configuration) cloud next_agent =
   in
   let* ( bootstrap,
          baker_accounts,
+         additional_baker_account,
          producer_accounts,
          etherlink_rollup_operator_key ) =
     init_bootstrap cloud configuration bootstrap_agent
@@ -1307,6 +1322,7 @@ let init ~(configuration : configuration) cloud next_agent =
           configuration
           ~bootstrap_node:bootstrap.node
           ~dal_bootstrap_node:bootstrap.dal_node
+          ~stake:(List.nth configuration.stake i)
           account
           i
           agent)
@@ -1362,6 +1378,7 @@ let init ~(configuration : configuration) cloud next_agent =
       configuration;
       bootstrap;
       bakers;
+      additional_baker_account;
       producers;
       observers;
       etherlink;
@@ -1442,7 +1459,90 @@ let producers_not_ready t =
   in
   List.for_all producer_ready t.producers
 
-let rec loop t level =
+let rec loop cloud new_baker_agent t level =
+  Log.info "C le level %d" level ;
+  let* t =
+    if level = 16 then (
+      Log.info "Reveal" ;
+      let*! () =
+        Client.reveal ~src:t.additional_baker_account.alias t.bootstrap.client
+      in
+      Log.info "Revealed" ;
+      Log.info "Waiting…" ;
+      let* () = Lwt_unix.sleep 10. in
+      Log.info "Waiting over." ;
+      Log.info "Register" ;
+      let* () =
+        Client.register_key t.additional_baker_account.alias t.bootstrap.client
+      in
+      Log.info "New baker's key registered" ;
+      Log.info "Init the new baker" ;
+      let* new_baker =
+        init_baker
+          cloud
+          t.configuration
+          ~bootstrap_node:t.bootstrap.node
+          ~dal_bootstrap_node:t.bootstrap.dal_node
+          ~stake:1
+          t.additional_baker_account
+          (List.length t.bakers)
+          new_baker_agent
+      in
+      Log.info "New baker initialized" ;
+      Lwt.return {t with bakers = t.bakers @ [new_baker]})
+    else if level = 12 then
+      (* let new_baker = List.(nth t.bakers (length t.bakers - 1)) in *)
+      (* let stake = Tez.of_int 500_000 in
+      let* () =
+        Client.transfer
+          ~giver:(List.hd t.bakers).account.alias
+          ~receiver:new_baker.account.alias
+          ~amount:stake
+          ~burn_cap:Tez.one
+          new_baker.client
+      in *)
+      (* let new_baker = List.(nth t.bakers (length t.bakers - 1)) in
+      let set_delegate_parameters =
+        Client.spawn_set_delegate_parameters
+          ~delegate:new_baker.account.alias
+            (* maximal amount for external stake *)
+          ~limit:"5" (* edge = fees taken from rewards that go to stakers *)
+          ~edge:"0.5"
+          new_baker.client
+      in
+      let* () = set_delegate_parameters |> Process.check in *)
+      Lwt.return t
+    else if level = 35 then
+      let new_baker = List.(nth t.bakers (length t.bakers - 1)) in
+      let*! () =
+        Client.set_delegate
+          ~src:new_baker.account.alias
+          ~delegate:new_baker.account.alias
+          new_baker.client
+      in
+      Lwt.return t
+    else if level = 50 then(
+      Log.info "Stake for new baker" ;
+      let new_baker = List.(nth t.bakers (length t.bakers - 1)) in
+      let* () =
+        Client.stake
+          ~staker:new_baker.account.alias
+          (Tez.of_int 7000)
+          new_baker.client
+      in
+      Log.info "Staked." ;
+      Lwt.return t)
+    else if level = 80 then (
+      let new_baker = List.(nth t.bakers (length t.bakers - 1)) in
+      let* deposit =
+        Client.RPC.call new_baker.client
+        @@ RPC.get_chain_block_context_delegate_frozen_deposits
+             new_baker.account.public_key_hash
+      in
+      Log.info "%s ꜩ staked for additional baker." (Tez.to_string deposit) ;
+      Lwt.return t)
+    else Lwt.return t
+  in
   let p = on_new_level t level in
   let _p2 =
     if producers_not_ready t then Lwt.return_unit
@@ -1453,7 +1553,7 @@ let rec loop t level =
       |> List.of_seq |> Lwt.join
   in
   let* t = p in
-  loop t (level + 1)
+  loop cloud new_baker_agent t (level + 1)
 
 let etherlink_loop (etherlink : etherlink) =
   let open Tezt_etherlink in
@@ -1545,6 +1645,7 @@ let benchmark () =
   in
   Cloud.register
   (* docker images are pushed before executing the test in case binaries are modified locally. This way we always use the latest ones. *)
+    ~docker_push:false
     ~vms
     ~__FILE__
     ~title:"DAL node benchmark"
@@ -1572,7 +1673,10 @@ let benchmark () =
           in
           let* t = init ~configuration cloud next_agent in
           let first_protocol_level = 2 in
-          let main_loop = loop t first_protocol_level in
+          let main_loop =
+            let* new_baker_agent = next_agent ~name:"new-baker" in
+            loop cloud new_baker_agent t first_protocol_level
+          in
           let etherlink_loop =
             match t.etherlink with
             | None -> unit
