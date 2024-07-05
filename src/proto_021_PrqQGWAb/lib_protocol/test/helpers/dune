@@ -3,7 +3,7 @@
 
 (library
  (name tezos_beta_test_helpers)
- (public_name octez-protocol-beta-libs.test-helpers)
+ (public_name octez-protocol-021-PrqQGWAb-libs.test-helpers)
  (instrumentation (backend bisect_ppx))
  (libraries
   tezt.core
@@ -14,15 +14,15 @@
   octez-libs.base
   octez-libs.micheline
   octez-libs.stdlib-unix
-  tezos-protocol-beta.protocol
-  octez-protocol-beta-libs.client
-  tezos-protocol-beta.parameters
+  tezos-protocol-021-PrqQGWAb.protocol
+  octez-protocol-021-PrqQGWAb-libs.client
+  tezos-protocol-021-PrqQGWAb.parameters
   octez-proto-libs.protocol-environment
-  octez-protocol-beta-libs.plugin
+  octez-protocol-021-PrqQGWAb-libs.plugin
   octez-shell-libs.shell-services
   octez-libs.plompiler
   octez-libs.crypto-dal
-  octez-protocol-beta-libs.smart-rollup)
+  octez-protocol-021-PrqQGWAb-libs.smart-rollup)
  (flags
   (:standard)
   -open Tezt_core
@@ -30,9 +30,9 @@
   -open Tezos_base.TzPervasives
   -open Tezos_micheline
   -open Tezos_stdlib_unix
-  -open Tezos_protocol_beta
+  -open Tezos_protocol_021_PrqQGWAb
   -open Tezos_client_beta
-  -open Tezos_protocol_beta_parameters
+  -open Tezos_protocol_021_PrqQGWAb_parameters
   -open Tezos_protocol_plugin_beta
   -open Tezos_shell_services
   -open Tezos_crypto_dal

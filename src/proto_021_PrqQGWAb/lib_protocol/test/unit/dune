@@ -9,14 +9,14 @@
   octez-libs.base
   octez-libs.base-test-helpers
   octez-libs.micheline
-  octez-protocol-beta-libs.client
+  octez-protocol-021-PrqQGWAb-libs.client
   octez-shell-libs.client-base
-  tezos-protocol-beta.parameters
+  tezos-protocol-021-PrqQGWAb.parameters
   octez-proto-libs.protocol-environment
   octez-libs.stdlib-unix
-  tezos-protocol-beta.protocol
+  tezos-protocol-021-PrqQGWAb.protocol
   octez-libs.test-helpers
-  octez-protocol-beta-libs.test-helpers
+  octez-protocol-021-PrqQGWAb-libs.test-helpers
   octez-alcotezt
   octez-l2-libs.scoru-wasm-helpers
   octez-libs.stdlib
@@ -32,8 +32,8 @@
   -open Tezos_base_test_helpers
   -open Tezos_micheline
   -open Tezos_client_beta
-  -open Tezos_protocol_beta_parameters
-  -open Tezos_protocol_beta
+  -open Tezos_protocol_021_PrqQGWAb_parameters
+  -open Tezos_protocol_021_PrqQGWAb
   -open Tezos_test_helpers
   -open Tezos_beta_test_helpers
   -open Octez_alcotezt
@@ -90,7 +90,7 @@
 
 (rule
  (alias runtest)
- (package tezos-protocol-beta-tests)
+ (package tezos-protocol-021-PrqQGWAb-tests)
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))
 

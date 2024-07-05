@@ -8,10 +8,10 @@
   tezt.core
   tezt
   octez-libs.base
-  octez-protocol-beta-libs.client
-  tezos-protocol-beta.protocol
-  tezos-protocol-beta.parameters
-  octez-protocol-beta-libs.test-helpers
+  octez-protocol-021-PrqQGWAb-libs.client
+  tezos-protocol-021-PrqQGWAb.protocol
+  tezos-protocol-021-PrqQGWAb.parameters
+  octez-protocol-021-PrqQGWAb-libs.test-helpers
   octez-libs.base-test-helpers)
  (library_flags (:standard -linkall))
  (flags
@@ -20,8 +20,8 @@
   -open Tezt_core.Base
   -open Tezos_base.TzPervasives
   -open Tezos_client_beta
-  -open Tezos_protocol_beta
-  -open Tezos_protocol_beta_parameters
+  -open Tezos_protocol_021_PrqQGWAb
+  -open Tezos_protocol_021_PrqQGWAb_parameters
   -open Tezos_beta_test_helpers
   -open Tezos_base_test_helpers)
  (modules
@@ -53,7 +53,7 @@
 
 (rule
  (alias runtest)
- (package tezos-protocol-beta-tests)
+ (package tezos-protocol-021-PrqQGWAb-tests)
  (deps (glob_files wasm_kernel/*.wasm))
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))
