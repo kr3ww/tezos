@@ -7018,6 +7018,8 @@ let hash = Protocol.hash
 
   let _020_PsParisC = active (Name.v "PsParisC" 020)
 
+  let _beta = active Name.beta
+
   let alpha = active Name.alpha
 
   let all = List.rev !all_rev
