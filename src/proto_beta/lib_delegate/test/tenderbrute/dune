@@ -6,9 +6,9 @@
  (libraries
   octez-libs.base
   octez-shell-libs.client-base
-  octez-protocol-alpha-libs.client
-  tezos-protocol-alpha.protocol
-  octez-protocol-alpha-libs.baking.tenderbrute)
+  octez-protocol-beta-libs.client
+  tezos-protocol-beta.protocol
+  octez-protocol-beta-libs.baking.tenderbrute)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp)
@@ -18,6 +18,6 @@
   -open Tezos_base.TzPervasives
   -open Tezos_base
   -open Tezos_client_base
-  -open Tezos_client_alpha
-  -open Tezos_protocol_alpha
-  -open Tenderbrute_alpha))
+  -open Tezos_client_beta
+  -open Tezos_protocol_beta
+  -open Tenderbrute_beta))

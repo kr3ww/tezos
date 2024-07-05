@@ -2,7 +2,7 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_alpha_test_helpers)
+ (name tezos_beta_test_helpers)
  (public_name octez-protocol-beta-libs.test-helpers)
  (instrumentation (backend bisect_ppx))
  (libraries
@@ -31,9 +31,9 @@
   -open Tezos_micheline
   -open Tezos_stdlib_unix
   -open Tezos_protocol_beta
-  -open Tezos_client_alpha
+  -open Tezos_client_beta
   -open Tezos_protocol_beta_parameters
-  -open Tezos_protocol_plugin_alpha
+  -open Tezos_protocol_plugin_beta
   -open Tezos_shell_services
   -open Tezos_crypto_dal
-  -open Tezos_smart_rollup_alpha))
+  -open Tezos_smart_rollup_beta))

@@ -63,6 +63,8 @@ depopts: [
   "octez-protocol-017-PtNairob-libs"
   "tezos-protocol-018-Proxford"
   "octez-protocol-018-Proxford-libs"
+  "tezos-protocol-beta"
+  "octez-protocol-beta-libs"
   "tezos-protocol-alpha"
   "octez-protocol-alpha-libs"
 ]
@@ -102,6 +104,8 @@ conflicts: [
   "octez-protocol-017-PtNairob-libs" { != version }
   "tezos-protocol-018-Proxford" { != version }
   "octez-protocol-018-Proxford-libs" { != version }
+  "tezos-protocol-beta" { != version }
+  "octez-protocol-beta-libs" { != version }
   "tezos-protocol-alpha" { != version }
   "octez-protocol-alpha-libs" { != version }
 ]
