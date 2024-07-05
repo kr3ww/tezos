@@ -514,6 +514,18 @@ let amplify node_store _cryptobox commitment _precomputation
            | _ -> None)
   in
 
+  let redundancy_factor =
+    proto_parameters.Dal_plugin.cryptobox_parameters.redundancy_factor
+  in
+
+  let number_of_needed_shards = number_of_shards / redundancy_factor in
+  let*? shards =
+    Seq_s.take
+      ~when_negative_length:[error_of_exn (Invalid_argument "Seq_s.take")]
+      number_of_needed_shards
+      shards
+  in
+
   (* Enqueue this reconstruction in a query_pipe to be sent to a reconstruction process *)
   let* () =
     enqueue_job_shards_proof
