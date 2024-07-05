@@ -3,7 +3,7 @@
 
 (library
  (name tezos_protocol_environment_alpha)
- (public_name tezos-protocol-alpha.protocol.environment)
+ (public_name tezos-protocol-beta.protocol.environment)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-proto-libs.protocol-environment)
@@ -18,11 +18,11 @@
    "module Name = struct let name = \"alpha\" end\ninclude Tezos_protocol_environment.V13.Make(Name)()\n")))
 
 (library
- (name tezos_raw_protocol_alpha)
- (public_name tezos-protocol-alpha.protocol.raw)
+ (name tezos_raw_protocol_beta)
+ (public_name tezos-protocol-beta.protocol.raw)
  (instrumentation (backend bisect_ppx))
  (libraries
-  tezos-protocol-alpha.protocol.environment)
+  tezos-protocol-beta.protocol.environment)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -294,20 +294,20 @@
   Main))
 
 (library
- (name tezos_protocol_alpha)
- (public_name tezos-protocol-alpha.protocol)
+ (name tezos_protocol_beta)
+ (public_name tezos-protocol-beta.protocol)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-proto-libs.protocol-environment
   octez-proto-libs.protocol-environment.sigs
-  tezos-protocol-alpha.protocol.raw)
+  tezos-protocol-beta.protocol.raw)
  (flags
   (:standard)
   -nopervasives)
- (modules Protocol Tezos_protocol_alpha))
+ (modules Protocol Tezos_protocol_beta))
 
 (install
- (package tezos-protocol-alpha)
+ (package tezos-protocol-beta)
  (section lib)
  (files (TEZOS_PROTOCOL as protocol/raw/TEZOS_PROTOCOL)))
 
@@ -316,10 +316,10 @@
  (action
   (write-file
    %{targets}
-   "\nlet hash = Tezos_crypto.Hashed.Protocol_hash.of_b58check_exn \"ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK\"\nlet name = Tezos_protocol_environment_alpha.Name.name\ninclude Tezos_raw_protocol_alpha\ninclude Tezos_raw_protocol_alpha.Main\n")))
+   "\nlet hash = Tezos_crypto.Hashed.Protocol_hash.of_b58check_exn \"ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK\"\nlet name = Tezos_protocol_environment_alpha.Name.name\ninclude Tezos_raw_protocol_beta\ninclude Tezos_raw_protocol_alpha.Main\n")))
 
 (rule
- (targets tezos_protocol_alpha.ml)
+ (targets tezos_protocol_beta.ml)
  (action
   (write-file
    %{targets}
@@ -596,17 +596,17 @@
  (action (run %{bin:octez-protocol-compiler} -no-hash-check -warn-error +a .)))
 
 (library
- (name tezos_protocol_alpha_lifted)
- (public_name tezos-protocol-alpha.protocol.lifted)
+ (name tezos_protocol_beta_lifted)
+ (public_name tezos-protocol-beta.protocol.lifted)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-proto-libs.protocol-environment
   octez-proto-libs.protocol-environment.sigs
-  tezos-protocol-alpha.protocol)
+  tezos-protocol-beta.protocol)
  (flags
   (:standard)
   -nopervasives
-  -open Tezos_protocol_alpha)
+  -open Tezos_protocol_beta)
  (modules Lifted_protocol))
 
 (rule
@@ -617,7 +617,7 @@
    "\ninclude Environment.Lift (Protocol)\nlet hash = Protocol.hash\n")))
 
 (library
- (name tezos_protocol_alpha_functor)
+ (name tezos_protocol_beta_functor)
  (libraries
   octez-proto-libs.protocol-environment
   octez-proto-libs.protocol-environment.sigs)
@@ -901,11 +901,11 @@
     (run %{bin:octez-protocol-compiler.octez-protocol-packer} %{src_dir})))))
 
 (library
- (name tezos_embedded_protocol_alpha)
- (public_name tezos-protocol-alpha.embedded-protocol)
+ (name tezos_embedded_protocol_beta)
+ (public_name tezos-protocol-beta.embedded-protocol)
  (instrumentation (backend bisect_ppx))
  (libraries
-  tezos-protocol-alpha.protocol
+  tezos-protocol-beta.protocol
   octez-shell-libs.protocol-updater
   octez-proto-libs.protocol-environment)
  (library_flags (:standard -linkall))

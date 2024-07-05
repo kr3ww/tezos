@@ -8,20 +8,20 @@
   tezt.core
   octez-libs.base
   octez-libs.micheline
-  octez-protocol-alpha-libs.client
-  tezos-protocol-alpha.protocol
+  octez-protocol-beta-libs.client
+  tezos-protocol-beta.protocol
   octez-libs.tezos-context.merkle_proof_encoding
   octez-libs.test-helpers
-  octez-protocol-alpha-libs.test-helpers
+  octez-protocol-beta-libs.test-helpers
   octez-alcotezt
   qcheck-alcotest
   tezos-benchmark
   tezos-benchmark-alpha
   tezos-benchmark-type-inference-alpha
-  octez-protocol-alpha-libs.smart-rollup
+  octez-protocol-beta-libs.smart-rollup
   octez-libs.crypto-dal
   octez-libs.base-test-helpers
-  tezos-protocol-alpha.parameters)
+  tezos-protocol-beta.parameters)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -30,7 +30,7 @@
   -open Tezos_base.TzPervasives
   -open Tezos_micheline
   -open Tezos_client_alpha
-  -open Tezos_protocol_alpha
+  -open Tezos_protocol_beta
   -open Tezos_test_helpers
   -open Tezos_alpha_test_helpers
   -open Octez_alcotezt
@@ -39,7 +39,7 @@
   -open Tezos_smart_rollup_alpha
   -open Tezos_crypto_dal
   -open Tezos_base_test_helpers
-  -open Tezos_protocol_alpha_parameters)
+  -open Tezos_protocol_beta_parameters)
  (modules
   liquidity_baking_pbt
   saturation_fuzzing
@@ -75,7 +75,7 @@
 
 (rule
  (alias runtest)
- (package tezos-protocol-alpha-tests)
+ (package tezos-protocol-beta-tests)
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))
 
