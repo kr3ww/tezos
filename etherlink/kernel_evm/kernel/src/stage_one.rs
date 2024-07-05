@@ -4,19 +4,15 @@
 
 use crate::blueprint::Blueprint;
 use crate::blueprint_storage::{store_immediate_blueprint, store_inbox_blueprint};
-use crate::configuration::{
-    Configuration, ConfigurationMode, DalConfiguration, TezosContracts,
-};
+use crate::configuration::{Configuration, ConfigurationMode, Sequencer, TezosContracts};
 use crate::current_timestamp;
 use crate::delayed_inbox::DelayedInbox;
 use crate::inbox::{read_proxy_inbox, read_sequencer_inbox};
 use crate::inbox::{ProxyInboxContent, StageOneStatus};
 use anyhow::Ok;
 use std::ops::Add;
-use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::L2Block;
 use tezos_evm_logging::{log, Level::*};
-use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::metadata::RAW_ROLLUP_ADDRESS_SIZE;
 
 use tezos_smart_rollup_host::runtime::Runtime;
@@ -94,31 +90,27 @@ fn fetch_delayed_transactions<Host: Runtime>(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn fetch_sequencer_blueprints<Host: Runtime>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
-    delayed_bridge: ContractKt1Hash,
-    delayed_inbox: &mut DelayedInbox,
-    sequencer: PublicKey,
-    _dal: Option<DalConfiguration>,
-    enable_fa_bridge: bool,
+    enable_fa_deposits: bool,
+    s: &mut Sequencer,
 ) -> Result<StageOneStatus, anyhow::Error> {
     match read_sequencer_inbox(
         host,
         smart_rollup_address,
         tezos_contracts,
-        delayed_bridge,
-        sequencer,
-        delayed_inbox,
-        enable_fa_bridge,
+        s.delayed_bridge.clone(),
+        s.sequencer.clone(),
+        &mut s.delayed_inbox,
+        enable_fa_deposits,
     )? {
         StageOneStatus::Done => {
             // Check if there are timed-out transactions in the delayed inbox
-            let timed_out = delayed_inbox.first_has_timed_out(host)?;
+            let timed_out = s.delayed_inbox.first_has_timed_out(host)?;
             if timed_out {
-                fetch_delayed_transactions(host, delayed_inbox)?
+                fetch_delayed_transactions(host, &mut s.delayed_inbox)?
             };
             // Force the kernel to reboot, so that the first blueprint will have
             // the maximum tick capacity
@@ -138,22 +130,12 @@ pub fn fetch_blueprints<Host: Runtime>(
     config: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error> {
     match &mut config.mode {
-        ConfigurationMode::Sequencer {
-            delayed_bridge,
-            delayed_inbox,
-            sequencer,
-            dal,
-            evm_node_flag: _,
-            max_blueprint_lookahead_in_seconds: _,
-        } => fetch_sequencer_blueprints(
+        ConfigurationMode::Sequencer(s) => fetch_sequencer_blueprints(
             host,
             smart_rollup_address,
             &config.tezos_contracts,
-            delayed_bridge.clone(),
-            delayed_inbox,
-            sequencer.clone(),
-            dal.clone(),
             config.enable_fa_bridge,
+            s,
         ),
         ConfigurationMode::Proxy => fetch_proxy_blueprints(
             host,
@@ -166,16 +148,16 @@ pub fn fetch_blueprints<Host: Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use crate::configuration::Limits;
+    use crate::configuration::{DalConfiguration, Limits};
     use primitive_types::U256;
-    use tezos_crypto_rs::hash::HashTrait;
+    use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
     use tezos_data_encoding::types::Bytes;
     use tezos_smart_rollup::{
         michelson::{
             ticket::FA2_1Ticket, MichelsonBytes, MichelsonOption, MichelsonOr,
             MichelsonPair,
         },
-        types::PublicKeyHash,
+        types::{PublicKey, PublicKeyHash},
     };
     use tezos_smart_rollup_encoding::contract::Contract;
     use tezos_smart_rollup_mock::{MockHost, TransferMetadata};
@@ -213,14 +195,14 @@ mod tests {
                 ticketer: Some(ContractKt1Hash::from_b58check(DUMMY_TICKETER).unwrap()),
                 ..contracts
             },
-            mode: ConfigurationMode::Sequencer {
+            mode: ConfigurationMode::Sequencer(Sequencer {
                 delayed_bridge,
                 delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
                 dal,
                 evm_node_flag: false,
                 max_blueprint_lookahead_in_seconds: 100_000i64,
-            },
+            }),
             limits: Limits::default(),
             enable_fa_bridge: false,
         }
@@ -281,7 +263,7 @@ mod tests {
     fn delayed_bridge(conf: &Configuration) -> ContractKt1Hash {
         match &conf.mode {
             ConfigurationMode::Proxy => panic!("No delayed bridge in proxy mode"),
-            ConfigurationMode::Sequencer { delayed_bridge, .. } => delayed_bridge.clone(),
+            ConfigurationMode::Sequencer(s) => s.delayed_bridge.clone(),
         }
     }
 
@@ -291,9 +273,7 @@ mod tests {
     ) -> bool {
         match &conf.mode {
             ConfigurationMode::Proxy => panic!("No delayed inbox in proxy mode"),
-            ConfigurationMode::Sequencer { delayed_inbox, .. } => {
-                delayed_inbox.is_empty(host).unwrap()
-            }
+            ConfigurationMode::Sequencer(s) => s.delayed_inbox.is_empty(host).unwrap(),
         }
     }
 

@@ -21,33 +21,28 @@ pub struct DalConfiguration {
     pub slot_indices: Vec<u8>,
 }
 
+pub struct Sequencer {
+    pub delayed_bridge: ContractKt1Hash,
+    pub delayed_inbox: Box<DelayedInbox>,
+    pub sequencer: PublicKey,
+    pub dal: Option<DalConfiguration>,
+    pub evm_node_flag: bool,
+    pub max_blueprint_lookahead_in_seconds: i64,
+}
+
 pub enum ConfigurationMode {
     Proxy,
-    Sequencer {
-        delayed_bridge: ContractKt1Hash,
-        delayed_inbox: Box<DelayedInbox>,
-        sequencer: PublicKey,
-        dal: Option<DalConfiguration>,
-        evm_node_flag: bool,
-        max_blueprint_lookahead_in_seconds: i64,
-    },
+    Sequencer(Sequencer),
 }
 
 impl std::fmt::Display for ConfigurationMode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ConfigurationMode::Proxy => write!(f, "Proxy"),
-            ConfigurationMode::Sequencer {
-                delayed_bridge,
-                delayed_inbox: _, // Ignoring delayed_inbox
-                sequencer,
-                dal,
-                evm_node_flag,
-                max_blueprint_lookahead_in_seconds,
-            } => write!(
+            ConfigurationMode::Sequencer(s) => write!(
                 f,
                 "Sequencer {{ delayed_bridge: {:?}, sequencer: {:?}, dal: {:?}, evm_node_flag: {}, max_blueprints_lookahead_in_seconds: {} }}",
-                delayed_bridge, sequencer, dal, evm_node_flag, max_blueprint_lookahead_in_seconds
+                s.delayed_bridge, s.sequencer, s.dal, s.evm_node_flag, s.max_blueprint_lookahead_in_seconds
             ),
         }
     }
@@ -217,14 +212,14 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
             match DelayedInbox::new(host) {
                 Ok(delayed_inbox) => Configuration {
                     tezos_contracts,
-                    mode: ConfigurationMode::Sequencer {
+                    mode: ConfigurationMode::Sequencer(Sequencer {
                         delayed_bridge,
                         delayed_inbox: Box::new(delayed_inbox),
                         sequencer,
                         dal,
                         evm_node_flag,
                         max_blueprint_lookahead_in_seconds,
-                    },
+                    }),
                     limits,
                     enable_fa_bridge,
                 },

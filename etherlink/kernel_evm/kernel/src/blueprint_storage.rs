@@ -385,19 +385,14 @@ fn read_all_chunks_and_validate<Host: Runtime>(
     }
     match &mut config.mode {
         ConfigurationMode::Proxy => Ok((None, size)),
-        ConfigurationMode::Sequencer {
-            delayed_inbox,
-            evm_node_flag,
-            max_blueprint_lookahead_in_seconds,
-            ..
-        } => {
+        ConfigurationMode::Sequencer(s) => {
             let validity = parse_and_validate_blueprint(
                 host,
                 chunks.concat().as_slice(),
-                delayed_inbox,
+                &mut s.delayed_inbox,
                 size,
-                *evm_node_flag,
-                *max_blueprint_lookahead_in_seconds,
+                s.evm_node_flag,
+                s.max_blueprint_lookahead_in_seconds,
             )?;
             if let (BlueprintValidity::Valid(blueprint), size_with_delayed_transactions) =
                 validity
@@ -479,7 +474,7 @@ pub fn clear_all_blueprint<Host: Runtime>(host: &mut Host) -> Result<(), Error> 
 mod tests {
 
     use super::*;
-    use crate::configuration::{DalConfiguration, Limits, TezosContracts};
+    use crate::configuration::{DalConfiguration, Limits, Sequencer, TezosContracts};
     use crate::delayed_inbox::Hash;
     use crate::sequencer_blueprint::UnsignedSequencerBlueprint;
     use crate::storage::store_last_info_per_level_timestamp;
@@ -511,14 +506,14 @@ mod tests {
         };
         let mut config = Configuration {
             tezos_contracts: TezosContracts::default(),
-            mode: ConfigurationMode::Sequencer {
+            mode: ConfigurationMode::Sequencer(Sequencer {
                 delayed_bridge,
                 delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
                 dal,
                 evm_node_flag: false,
                 max_blueprint_lookahead_in_seconds: 100_000i64,
-            },
+            }),
             limits: Limits::default(),
             enable_fa_bridge: false,
         };
