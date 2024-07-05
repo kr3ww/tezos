@@ -21,6 +21,7 @@ depends: [
   "octez-crawler" { = version }
   "octez-protocol-019-PtParisB-libs" { = version }
   "octez-protocol-020-PsParisC-libs" { = version }
+  "octez-protocol-021-PrqQGWAb-libs" { = version }
 ]
 depopts: [
   "octez-protocol-beta-libs"

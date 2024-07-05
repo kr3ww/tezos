@@ -2,17 +2,17 @@
 ; Edit file manifest/main.ml instead.
 
 (executable
- (name main_baker_beta)
- (public_name octez-baker-beta)
- (package octez-baker-beta)
+ (name main_baker_021_PrqQGWAb)
+ (public_name octez-baker-PrqQGWAb)
+ (package octez-baker-PrqQGWAb)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
   octez-libs.clic
-  tezos-protocol-beta.protocol
-  octez-protocol-beta-libs.client
+  tezos-protocol-021-PrqQGWAb.protocol
+  octez-protocol-021-PrqQGWAb-libs.client
   octez-shell-libs.client-commands
-  octez-protocol-beta-libs.baking-commands
+  octez-protocol-021-PrqQGWAb-libs.baking-commands
   octez-libs.stdlib-unix
   octez-shell-libs.client-base-unix)
  (link_flags
@@ -22,9 +22,9 @@
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
-  -open Tezos_protocol_beta
-  -open Tezos_client_beta
+  -open Tezos_protocol_021_PrqQGWAb
+  -open Tezos_client_021_PrqQGWAb
   -open Tezos_client_commands
-  -open Tezos_baking_beta_commands
+  -open Tezos_baking_021_PrqQGWAb_commands
   -open Tezos_stdlib_unix
   -open Tezos_client_base_unix))

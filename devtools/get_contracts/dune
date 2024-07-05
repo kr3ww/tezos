@@ -11,6 +11,8 @@
   octez-protocol-019-PtParisB-libs.client
   tezos-protocol-020-PsParisC.protocol
   octez-protocol-020-PsParisC-libs.client
+  tezos-protocol-021-PrqQGWAb.protocol
+  octez-protocol-021-PrqQGWAb-libs.client
   tezos-protocol-beta.protocol
   octez-protocol-beta-libs.client
   tezos-protocol-alpha.protocol

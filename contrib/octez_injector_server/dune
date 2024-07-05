@@ -21,6 +21,9 @@
   (select void_for_linking-octez_injector_PsParisC from
    (octez_injector_PsParisC -> void_for_linking-octez_injector_PsParisC.empty)
    (-> void_for_linking-octez_injector_PsParisC.empty))
+  (select void_for_linking-octez_injector_PrqQGWAb from
+   (octez_injector_PrqQGWAb -> void_for_linking-octez_injector_PrqQGWAb.empty)
+   (-> void_for_linking-octez_injector_PrqQGWAb.empty))
   (select void_for_linking-octez_injector_beta from
    (octez_injector_beta -> void_for_linking-octez_injector_beta.empty)
    (-> void_for_linking-octez_injector_beta.empty))
@@ -47,5 +50,6 @@
   (progn
    (write-file void_for_linking-octez_injector_PtParisB.empty "")
    (write-file void_for_linking-octez_injector_PsParisC.empty "")
+   (write-file void_for_linking-octez_injector_PrqQGWAb.empty "")
    (write-file void_for_linking-octez_injector_beta.empty "")
    (write-file void_for_linking-octez_injector_alpha.empty ""))))

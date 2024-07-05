@@ -6,24 +6,24 @@
  (libraries
   octez-libs.micheline
   tezos-micheline-rewriting
-  tezos-benchmark-type-inference-beta
-  tezos-protocol-beta.protocol
+  tezos-benchmark-type-inference-021-PrqQGWAb
+  tezos-protocol-021-PrqQGWAb.protocol
   octez-libs.error-monad
-  octez-protocol-beta-libs.client)
+  octez-protocol-021-PrqQGWAb-libs.client)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))
  (flags
   (:standard)
   -open Tezos_micheline
-  -open Tezos_benchmark_type_inference_beta))
+  -open Tezos_benchmark_type_inference_021_PrqQGWAb))
 
 (rule
  (alias runtest)
- (package tezos-benchmark-type-inference-beta)
+ (package tezos-benchmark-type-inference-021-PrqQGWAb)
  (action (run %{dep:./test_uf.exe})))
 
 (rule
  (alias runtest)
- (package tezos-benchmark-type-inference-beta)
+ (package tezos-benchmark-type-inference-021-PrqQGWAb)
  (action (run %{dep:./test_inference.exe})))

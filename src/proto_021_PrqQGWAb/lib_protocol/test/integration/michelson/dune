@@ -2,7 +2,8 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name src_proto_beta_lib_protocol_test_integration_michelson_tezt_lib)
+ (name
+  src_proto_021_PrqQGWAb_lib_protocol_test_integration_michelson_tezt_lib)
  (instrumentation (backend bisect_ppx))
  (libraries
   tezt.core
@@ -14,8 +15,8 @@
   octez-protocol-021-PrqQGWAb-libs.client
   tezos-benchmark
   octez-libs.micheline
-  tezos-benchmark-beta
-  tezos-benchmark-type-inference-beta
+  tezos-benchmark-021-PrqQGWAb
+  tezos-benchmark-type-inference-021-PrqQGWAb
   octez-protocol-021-PrqQGWAb-libs.plugin
   tezos-protocol-021-PrqQGWAb.parameters)
  (library_flags (:standard -linkall))
@@ -26,13 +27,13 @@
   -open Octez_alcotezt
   -open Tezos_base.TzPervasives
   -open Tezos_protocol_021_PrqQGWAb
-  -open Tezos_beta_test_helpers
+  -open Tezos_021_PrqQGWAb_test_helpers
   -open Tezos_base_test_helpers
-  -open Tezos_client_beta
+  -open Tezos_client_021_PrqQGWAb
   -open Tezos_micheline
-  -open Tezos_benchmark_beta
-  -open Tezos_benchmark_type_inference_beta
-  -open Tezos_protocol_plugin_beta)
+  -open Tezos_benchmark_021_PrqQGWAb
+  -open Tezos_benchmark_type_inference_021_PrqQGWAb
+  -open Tezos_protocol_plugin_021_PrqQGWAb)
  (modules
   test_annotations
   test_block_time_instructions
@@ -61,7 +62,7 @@
  (name main)
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
-  src_proto_beta_lib_protocol_test_integration_michelson_tezt_lib
+  src_proto_021_PrqQGWAb_lib_protocol_test_integration_michelson_tezt_lib
   tezt)
  (link_flags
   (:standard)

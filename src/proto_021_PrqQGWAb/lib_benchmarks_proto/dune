@@ -2,27 +2,27 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_benchmarks_proto_beta)
- (public_name tezos-benchmarks-proto-beta)
+ (name tezos_benchmarks_proto_021_PrqQGWAb)
+ (public_name tezos-benchmarks-proto-021-PrqQGWAb)
  (instrumentation (backend bisect_ppx))
  (libraries
   str
   octez-libs.stdlib
   octez-libs.base
   octez-libs.error-monad
-  tezos-protocol-beta.parameters
+  tezos-protocol-021-PrqQGWAb.parameters
   octez-libs.lazy-containers
   tezos-benchmark
-  tezos-benchmark-beta
-  tezos-benchmark-type-inference-beta
-  tezos-protocol-beta.protocol
+  tezos-benchmark-021-PrqQGWAb
+  tezos-benchmark-type-inference-021-PrqQGWAb
+  tezos-protocol-021-PrqQGWAb.protocol
   octez-libs.crypto
   octez-shell-libs.shell-benchmarks
   octez-libs.micheline
-  octez-protocol-beta-libs.test-helpers
+  octez-protocol-021-PrqQGWAb-libs.test-helpers
   octez-libs.tezos-sapling
-  octez-protocol-beta-libs.client
-  octez-protocol-beta-libs.plugin
+  octez-protocol-021-PrqQGWAb-libs.client
+  octez-protocol-021-PrqQGWAb-libs.plugin
   octez-proto-libs.protocol-environment)
  (library_flags (:standard -linkall))
  (flags
@@ -31,14 +31,14 @@
   -open Tezos_base
   -open Tezos_base.TzPervasives
   -open Tezos_error_monad
-  -open Tezos_protocol_beta_parameters
+  -open Tezos_protocol_021_PrqQGWAb_parameters
   -open Tezos_lazy_containers
   -open Tezos_benchmark
-  -open Tezos_benchmark_beta
-  -open Tezos_benchmark_type_inference_beta
-  -open Tezos_protocol_beta
-  -open Tezos_protocol_beta.Protocol
+  -open Tezos_benchmark_021_PrqQGWAb
+  -open Tezos_benchmark_type_inference_021_PrqQGWAb
+  -open Tezos_protocol_021_PrqQGWAb
+  -open Tezos_protocol_021_PrqQGWAb.Protocol
   -open Tezos_micheline
-  -open Tezos_beta_test_helpers
-  -open Tezos_client_beta
-  -open Tezos_protocol_plugin_beta))
+  -open Tezos_021_PrqQGWAb_test_helpers
+  -open Tezos_client_021_PrqQGWAb
+  -open Tezos_protocol_plugin_021_PrqQGWAb))

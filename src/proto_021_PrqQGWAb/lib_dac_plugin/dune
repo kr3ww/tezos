@@ -2,8 +2,8 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_dac_beta)
- (public_name octez-protocol-beta-libs.dac)
+ (name tezos_dac_021_PrqQGWAb)
+ (public_name octez-protocol-021-PrqQGWAb-libs.dac)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
@@ -11,9 +11,9 @@
   octez-libs.stdlib-unix
   tezos-dac-lib
   tezos-dac-client-lib
-  octez-protocol-beta-libs.client
-  tezos-protocol-beta.embedded-protocol
-  tezos-protocol-beta.protocol)
+  octez-protocol-021-PrqQGWAb-libs.client
+  tezos-protocol-021-PrqQGWAb.embedded-protocol
+  tezos-protocol-021-PrqQGWAb.protocol)
  (inline_tests (flags -verbose) (modes native))
  (preprocess (pps ppx_expect))
  (library_flags (:standard -linkall))
@@ -24,6 +24,6 @@
   -open Tezos_stdlib_unix
   -open Tezos_dac_lib
   -open Tezos_dac_client_lib
-  -open Tezos_client_beta
-  -open Tezos_embedded_protocol_beta
-  -open Tezos_protocol_beta))
+  -open Tezos_client_021_PrqQGWAb
+  -open Tezos_embedded_protocol_021_PrqQGWAb
+  -open Tezos_protocol_021_PrqQGWAb))

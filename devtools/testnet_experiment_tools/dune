@@ -43,6 +43,10 @@
   octez-protocol-020-PsParisC-libs.client
   octez-protocol-020-PsParisC-libs.client.commands
   tezos-protocol-020-PsParisC.protocol
+  octez-protocol-021-PrqQGWAb-libs.baking
+  octez-protocol-021-PrqQGWAb-libs.client
+  octez-protocol-021-PrqQGWAb-libs.client.commands
+  tezos-protocol-021-PrqQGWAb.protocol
   octez-protocol-beta-libs.baking
   octez-protocol-beta-libs.client
   octez-protocol-beta-libs.client.commands
@@ -62,7 +66,13 @@
   -open Tezos_store
   -open Tezos_store_shared
   -open Tezos_context)
- (modules sigs tool_019_PtParisB tool_020_PsParisC tool_beta tool_alpha))
+ (modules
+  sigs
+  tool_019_PtParisB
+  tool_020_PsParisC
+  tool_021_PrqQGWAb
+  tool_beta
+  tool_alpha))
 
 (executable
  (name simulation_scenario)
