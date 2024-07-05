@@ -229,14 +229,16 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
     ~(configuration : Configuration.t) ?kernel () =
   let open Lwt_result_syntax in
   let open Configuration in
-  let {rollup_node_endpoint; keep_alive; _} = configuration in
+  let {keep_alive; _} = configuration in
+  let*? (Threshold_encryption_sequencer
+          ({rollup_node_endpoint; _} as threshold_encryption_sequencer_config))
+      =
+    Configuration.threshold_encryption_sequencer_config_exn configuration
+  in
   let* smart_rollup_address =
     Rollup_services.smart_rollup_address
       ~keep_alive:configuration.keep_alive
       rollup_node_endpoint
-  in
-  let*? (Threshold_encryption_sequencer threshold_encryption_sequencer_config) =
-    Configuration.threshold_encryption_sequencer_config_exn configuration
   in
   let* status =
     Evm_context.start

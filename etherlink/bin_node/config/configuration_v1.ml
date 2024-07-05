@@ -37,6 +37,7 @@ type sequencer = {
   private_rpc_port : int option;
   sequencer : Client_keys.sk_uri;
   blueprints_publisher_config : blueprints_publisher_config;
+  rollup_node_endpoint : Uri.t;
 }
 
 (* Variant is needed to avoid type-checking errors. *)
@@ -50,6 +51,7 @@ type threshold_encryption_sequencer =
       sequencer : Client_keys.sk_uri;
       blueprints_publisher_config : blueprints_publisher_config;
       sidecar_endpoint : Uri.t;
+      rollup_node_endpoint : Uri.t;
     }
 
 type observer = {
@@ -58,9 +60,10 @@ type observer = {
   preimages : string;
   preimages_endpoint : Uri.t option;
   time_between_blocks : time_between_blocks option;
+  rollup_node_endpoint : Uri.t option;
 }
 
-type proxy = unit
+type proxy = {rollup_node_endpoint : Uri.t}
 
 type fee_history = {max_count : int option; max_past : int option}
 
@@ -77,14 +80,13 @@ type t = {
   sequencer : sequencer option;
   threshold_encryption_sequencer : threshold_encryption_sequencer option;
   observer : observer option;
-  proxy : proxy;
+  proxy : proxy option;
   max_active_connections :
     Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.t;
   tx_pool_timeout_limit : int64;
   tx_pool_addr_limit : int64;
   tx_pool_tx_per_addr_limit : int64;
   keep_alive : bool;
-  rollup_node_endpoint : Uri.t;
   verbose : Internal_event.level;
   experimental_features : experimental_features;
   fee_history : fee_history;
@@ -161,7 +163,7 @@ let make_restricted_rpcs raw = {raw; regex = Re.Perl.compile_pat raw}
 let sequencer_config_dft ~data_dir ?preimages ?preimages_endpoint
     ?time_between_blocks ?max_number_of_chunks ?private_rpc_port ~sequencer
     ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-    ?catchup_cooldown () =
+    ?catchup_cooldown ~rollup_node_endpoint () =
   let blueprints_publisher_config =
     {
       max_blueprints_lag =
@@ -192,12 +194,14 @@ let sequencer_config_dft ~data_dir ?preimages ?preimages_endpoint
     private_rpc_port;
     sequencer;
     blueprints_publisher_config;
+    rollup_node_endpoint;
   }
 
 let threshold_encryption_sequencer_config_dft ~data_dir ?preimages
     ?preimages_endpoint ?time_between_blocks ?max_number_of_chunks
     ?private_rpc_port ~sequencer ?sidecar_endpoint ?max_blueprints_lag
-    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown () =
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+    ~rollup_node_endpoint () =
   let blueprints_publisher_config =
     {
       max_blueprints_lag =
@@ -233,17 +237,19 @@ let threshold_encryption_sequencer_config_dft ~data_dir ?preimages
         Option.value
           ~default:default_sequencer_sidecar_endpoint
           sidecar_endpoint;
+      rollup_node_endpoint;
     }
 
 let observer_config_dft ~data_dir ?preimages ?preimages_endpoint
     ~evm_node_endpoint ?threshold_encryption_bundler_endpoint
-    ?time_between_blocks () =
+    ?time_between_blocks ?rollup_node_endpoint () =
   {
     evm_node_endpoint;
     threshold_encryption_bundler_endpoint;
     preimages = Option.value ~default:(default_preimages data_dir) preimages;
     preimages_endpoint;
     time_between_blocks;
+    rollup_node_endpoint;
   }
 
 let log_filter_config_encoding : log_filter_config Data_encoding.t =
@@ -319,6 +325,7 @@ let sequencer_encoding data_dir =
            private_rpc_port;
            sequencer;
            blueprints_publisher_config;
+           rollup_node_endpoint;
          } ->
       ( preimages,
         preimages_endpoint,
@@ -326,14 +333,16 @@ let sequencer_encoding data_dir =
         max_number_of_chunks,
         private_rpc_port,
         Client_keys.string_of_sk_uri sequencer,
-        blueprints_publisher_config ))
+        blueprints_publisher_config,
+        Uri.to_string rollup_node_endpoint ))
     (fun ( preimages,
            preimages_endpoint,
            time_between_blocks,
            max_number_of_chunks,
            private_rpc_port,
            sequencer,
-           blueprints_publisher_config ) ->
+           blueprints_publisher_config,
+           rollup_node_endpoint ) ->
       {
         preimages;
         preimages_endpoint;
@@ -342,8 +351,9 @@ let sequencer_encoding data_dir =
         private_rpc_port;
         sequencer = Client_keys.sk_uri_of_string sequencer;
         blueprints_publisher_config;
+        rollup_node_endpoint = Uri.of_string rollup_node_endpoint;
       })
-    (obj7
+    (obj8
        (dft "preimages" string (default_preimages data_dir))
        (opt "preimages_endpoint" Tezos_rpc.Encoding.uri_encoding)
        (dft
@@ -359,7 +369,8 @@ let sequencer_encoding data_dir =
        (dft
           "blueprints_publisher_config"
           blueprints_publisher_config_encoding
-          default_blueprints_publisher_config))
+          default_blueprints_publisher_config)
+       (req "rollup_node_endpoint" string))
 
 let threshold_encryption_sequencer_encoding data_dir =
   let open Data_encoding in
@@ -375,6 +386,7 @@ let threshold_encryption_sequencer_encoding data_dir =
             sequencer;
             blueprints_publisher_config;
             sidecar_endpoint;
+            rollup_node_endpoint;
           } ->
           ( preimages,
             preimages_endpoint,
@@ -383,7 +395,8 @@ let threshold_encryption_sequencer_encoding data_dir =
             private_rpc_port,
             Client_keys.string_of_sk_uri sequencer,
             blueprints_publisher_config,
-            sidecar_endpoint ))
+            sidecar_endpoint,
+            Uri.to_string rollup_node_endpoint ))
     (fun ( preimages,
            preimages_endpoint,
            time_between_blocks,
@@ -391,7 +404,8 @@ let threshold_encryption_sequencer_encoding data_dir =
            private_rpc_port,
            sequencer,
            blueprints_publisher_config,
-           sidecar_endpoint ) ->
+           sidecar_endpoint,
+           rollup_node_endpoint ) ->
       Threshold_encryption_sequencer
         {
           preimages;
@@ -402,8 +416,9 @@ let threshold_encryption_sequencer_encoding data_dir =
           sequencer = Client_keys.sk_uri_of_string sequencer;
           blueprints_publisher_config;
           sidecar_endpoint;
+          rollup_node_endpoint = Uri.of_string rollup_node_endpoint;
         })
-    (obj8
+    (obj9
        (dft "preimages" string (default_preimages data_dir))
        (opt "preimages_endpoint" Tezos_rpc.Encoding.uri_encoding)
        (dft
@@ -423,7 +438,8 @@ let threshold_encryption_sequencer_encoding data_dir =
        (dft
           "sidecar_endpoint"
           Tezos_rpc.Encoding.uri_encoding
-          default_sequencer_sidecar_endpoint))
+          default_sequencer_sidecar_endpoint)
+       (req "rollup_node_endpoint" string))
 
 let observer_encoding data_dir =
   let open Data_encoding in
@@ -434,32 +450,37 @@ let observer_encoding data_dir =
            evm_node_endpoint;
            threshold_encryption_bundler_endpoint;
            time_between_blocks;
+           rollup_node_endpoint;
          } ->
       ( preimages,
         preimages_endpoint,
         Uri.to_string evm_node_endpoint,
         threshold_encryption_bundler_endpoint,
-        time_between_blocks ))
+        time_between_blocks,
+        Option.map Uri.to_string rollup_node_endpoint ))
     (fun ( preimages,
            preimages_endpoint,
            evm_node_endpoint,
            threshold_encryption_bundler_endpoint,
-           time_between_blocks ) ->
+           time_between_blocks,
+           rollup_node_endpoint ) ->
       {
         preimages;
         preimages_endpoint;
         evm_node_endpoint = Uri.of_string evm_node_endpoint;
         threshold_encryption_bundler_endpoint;
         time_between_blocks;
+        rollup_node_endpoint = Option.map Uri.of_string rollup_node_endpoint;
       })
-    (obj5
+    (obj6
        (dft "preimages" string (default_preimages data_dir))
        (opt "preimages_endpoint" Tezos_rpc.Encoding.uri_encoding)
        (req "evm_node_endpoint" string)
        (opt
           "threshold_encryption_bundler_endpoint"
           Tezos_rpc.Encoding.uri_encoding)
-       (opt "time_between_blocks" encoding_time_between_blocks))
+       (opt "time_between_blocks" encoding_time_between_blocks)
+       (opt "rollup_node_endpoint" string))
 
 let sqlite_journal_mode_encoding =
   let open Data_encoding in
@@ -492,9 +513,13 @@ let experimental_features_encoding =
           bool
           default_enable_send_raw_transaction))
 
-let proxy_encoding = Data_encoding.unit
-
-let default_proxy = ()
+let proxy_encoding =
+  let open Data_encoding in
+  conv
+    (fun {rollup_node_endpoint} -> Uri.to_string rollup_node_endpoint)
+    (fun rollup_node_endpoint ->
+      {rollup_node_endpoint = Uri.of_string rollup_node_endpoint})
+    (obj1 (req "rollup_node_endpoint" string))
 
 let fee_history_encoding =
   let open Data_encoding in
@@ -521,7 +546,6 @@ let encoding data_dir : t Data_encoding.t =
            tx_pool_addr_limit;
            tx_pool_tx_per_addr_limit;
            keep_alive;
-           rollup_node_endpoint;
            verbose;
            experimental_features;
            fee_history;
@@ -542,7 +566,6 @@ let encoding data_dir : t Data_encoding.t =
           tx_pool_addr_limit,
           tx_pool_tx_per_addr_limit,
           keep_alive,
-          Uri.to_string rollup_node_endpoint,
           verbose,
           experimental_features,
           proxy,
@@ -562,7 +585,6 @@ let encoding data_dir : t Data_encoding.t =
              tx_pool_addr_limit,
              tx_pool_tx_per_addr_limit,
              keep_alive,
-             rollup_node_endpoint,
              verbose,
              experimental_features,
              proxy,
@@ -583,7 +605,6 @@ let encoding data_dir : t Data_encoding.t =
         tx_pool_addr_limit;
         tx_pool_tx_per_addr_limit;
         keep_alive;
-        rollup_node_endpoint = Uri.of_string rollup_node_endpoint;
         verbose;
         experimental_features;
         fee_history;
@@ -610,7 +631,7 @@ let encoding data_dir : t Data_encoding.t =
              Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections
              .encoding
              default_max_active_connections))
-       (obj10
+       (obj9
           (dft
              "tx-pool-timeout-limit"
              ~description:
@@ -631,13 +652,12 @@ let encoding data_dir : t Data_encoding.t =
              int64
              default_tx_pool_tx_per_addr_limit)
           (dft "keep_alive" bool default_keep_alive)
-          (req "rollup_node_endpoint" string)
           (dft "verbose" Internal_event.Level.encoding Internal_event.Notice)
           (dft
              "experimental_features"
              experimental_features_encoding
              default_experimental_features)
-          (dft "proxy" proxy_encoding default_proxy)
+          (opt "proxy" proxy_encoding)
           (dft "fee_history" fee_history_encoding default_fee_history)
           (opt "restricted_rpcs" string)))
 
@@ -655,51 +675,58 @@ let threshold_encryption_sequencer_config_exn
 let observer_config_exn {observer; _} =
   Option.to_result ~none:(error_missing_config ~name:"observer") observer
 
+let proxy_config_exn {proxy; _} =
+  Option.to_result ~none:(error_missing_config ~name:"proxy") proxy
+
 module Cli = struct
   let create ~data_dir ?rpc_addr ?rpc_port ?cors_origins ?cors_headers
       ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
-      ~keep_alive ~rollup_node_endpoint ~verbose ?preimages ?preimages_endpoint
+      ~keep_alive ?rollup_node_endpoint ~verbose ?preimages ?preimages_endpoint
       ?time_between_blocks ?max_number_of_chunks ?private_rpc_port
       ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
       ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
       ?catchup_cooldown ?sequencer_sidecar_endpoint ?restricted_rpcs () =
     let sequencer =
-      Option.map
-        (fun sequencer ->
-          sequencer_config_dft
-            ~data_dir
-            ?preimages
-            ?preimages_endpoint
-            ?time_between_blocks
-            ?max_number_of_chunks
-            ?private_rpc_port
-            ?max_blueprints_lag
-            ?max_blueprints_ahead
-            ?max_blueprints_catchup
-            ?catchup_cooldown
-            ~sequencer
-            ())
-        sequencer_key
+      match (sequencer_key, rollup_node_endpoint) with
+      | Some sequencer, Some rollup_node_endpoint ->
+          Some
+            (sequencer_config_dft
+               ~data_dir
+               ?preimages
+               ?preimages_endpoint
+               ?time_between_blocks
+               ?max_number_of_chunks
+               ?private_rpc_port
+               ?max_blueprints_lag
+               ?max_blueprints_ahead
+               ?max_blueprints_catchup
+               ?catchup_cooldown
+               ~sequencer
+               ~rollup_node_endpoint
+               ())
+      | _ -> None
     in
     let threshold_encryption_sequencer =
-      Option.map
-        (fun sequencer ->
-          threshold_encryption_sequencer_config_dft
-            ~data_dir
-            ?preimages
-            ?preimages_endpoint
-            ?time_between_blocks
-            ?max_number_of_chunks
-            ?private_rpc_port
-            ?max_blueprints_lag
-            ?max_blueprints_ahead
-            ?max_blueprints_catchup
-            ?catchup_cooldown
-            ~sequencer
-            ?sidecar_endpoint:sequencer_sidecar_endpoint
-            ())
-        sequencer_key
+      match (sequencer_key, rollup_node_endpoint) with
+      | Some sequencer, Some rollup_node_endpoint ->
+          Some
+            (threshold_encryption_sequencer_config_dft
+               ~data_dir
+               ?preimages
+               ?preimages_endpoint
+               ?time_between_blocks
+               ?max_number_of_chunks
+               ?private_rpc_port
+               ?max_blueprints_lag
+               ?max_blueprints_ahead
+               ?max_blueprints_catchup
+               ?catchup_cooldown
+               ~sequencer
+               ?sidecar_endpoint:sequencer_sidecar_endpoint
+               ~rollup_node_endpoint
+               ())
+      | _ -> None
     in
     let observer =
       Option.map
@@ -711,10 +738,15 @@ module Cli = struct
             ?time_between_blocks
             ~evm_node_endpoint
             ?threshold_encryption_bundler_endpoint
+            ?rollup_node_endpoint
             ())
         evm_node_endpoint
     in
-    let proxy = () in
+    let proxy =
+      Option.map
+        (fun rollup_node_endpoint -> {rollup_node_endpoint})
+        rollup_node_endpoint
+    in
     let log_filter =
       default_filter_config
         ?max_nb_blocks:log_filter_max_nb_blocks
@@ -745,7 +777,6 @@ module Cli = struct
           ~default:default_tx_pool_tx_per_addr_limit
           tx_pool_tx_per_addr_limit;
       keep_alive;
-      rollup_node_endpoint;
       verbose = (if verbose then Debug else Internal_event.Notice);
       experimental_features = default_experimental_features;
       fee_history = default_fee_history;
@@ -788,6 +819,11 @@ module Cli = struct
                   catchup_cooldown;
             }
           in
+          let rollup_node_endpoint =
+            Option.value
+              ~default:sequencer_config.rollup_node_endpoint
+              rollup_node_endpoint
+          in
           Some
             {
               preimages =
@@ -809,25 +845,29 @@ module Cli = struct
               sequencer =
                 Option.value ~default:sequencer_config.sequencer sequencer_key;
               blueprints_publisher_config;
+              rollup_node_endpoint;
             }
-      | None ->
-          Option.map
-            (fun sequencer ->
-              sequencer_config_dft
-                ~data_dir
-                ?preimages
-                ?preimages_endpoint
-                ?time_between_blocks
-                ?max_number_of_chunks
-                ?private_rpc_port
-                ?max_blueprints_lag
-                ?max_blueprints_ahead
-                ?max_blueprints_catchup
-                ?catchup_cooldown
-                ~sequencer
-                ())
-            sequencer_key
+      | None -> (
+          match (rollup_node_endpoint, sequencer_key) with
+          | Some rollup_node_endpoint, Some sequencer ->
+              Some
+                (sequencer_config_dft
+                   ~data_dir
+                   ?preimages
+                   ?preimages_endpoint
+                   ?time_between_blocks
+                   ?max_number_of_chunks
+                   ?private_rpc_port
+                   ?max_blueprints_lag
+                   ?max_blueprints_ahead
+                   ?max_blueprints_catchup
+                   ?catchup_cooldown
+                   ~sequencer
+                   ~rollup_node_endpoint
+                   ())
+          | _ -> None)
     in
+
     let threshold_encryption_sequencer =
       let threshold_encryption_sequencer_config =
         configuration.threshold_encryption_sequencer
@@ -858,6 +898,12 @@ module Cli = struct
                   ~default:blueprints_publisher_config.catchup_cooldown
                   catchup_cooldown;
             }
+          in
+          let rollup_node_endpoint =
+            Option.value
+              ~default:
+                threshold_encryption_sequencer_config.rollup_node_endpoint
+              rollup_node_endpoint
           in
           Some
             (Threshold_encryption_sequencer
@@ -895,25 +941,28 @@ module Cli = struct
                      ~default:
                        threshold_encryption_sequencer_config.sidecar_endpoint
                      sequencer_sidecar_endpoint;
+                 rollup_node_endpoint;
                })
-      | None ->
-          Option.map
-            (fun sequencer ->
-              threshold_encryption_sequencer_config_dft
-                ~data_dir
-                ?preimages
-                ?preimages_endpoint
-                ?time_between_blocks
-                ?max_number_of_chunks
-                ?private_rpc_port
-                ?max_blueprints_lag
-                ?max_blueprints_ahead
-                ?max_blueprints_catchup
-                ?catchup_cooldown
-                ~sequencer
-                ?sidecar_endpoint:sequencer_sidecar_endpoint
-                ())
-            sequencer_key
+      | None -> (
+          match (sequencer_key, rollup_node_endpoint) with
+          | Some sequencer, Some rollup_node_endpoint ->
+              Some
+                (threshold_encryption_sequencer_config_dft
+                   ~data_dir
+                   ?preimages
+                   ?preimages_endpoint
+                   ?time_between_blocks
+                   ?max_number_of_chunks
+                   ?private_rpc_port
+                   ?max_blueprints_lag
+                   ?max_blueprints_ahead
+                   ?max_blueprints_catchup
+                   ?catchup_cooldown
+                   ~sequencer
+                   ?sidecar_endpoint:sequencer_sidecar_endpoint
+                   ~rollup_node_endpoint
+                   ())
+          | _ -> None)
     in
     let observer =
       match configuration.observer with
@@ -938,6 +987,10 @@ module Cli = struct
                 Option.either
                   time_between_blocks
                   observer_config.time_between_blocks;
+              rollup_node_endpoint =
+                Option.either
+                  rollup_node_endpoint
+                  observer_config.rollup_node_endpoint;
             }
       | None ->
           Option.map
@@ -948,10 +1001,15 @@ module Cli = struct
                 ?preimages_endpoint
                 ~evm_node_endpoint
                 ?threshold_encryption_bundler_endpoint
+                ?rollup_node_endpoint
                 ())
             evm_node_endpoint
     in
-    let proxy = () in
+    let proxy =
+      match rollup_node_endpoint with
+      | Some rollup_node_endpoint -> Some {rollup_node_endpoint}
+      | None -> configuration.proxy
+    in
     let log_filter =
       {
         max_nb_blocks =
@@ -999,10 +1057,6 @@ module Cli = struct
           ~default:configuration.tx_pool_tx_per_addr_limit
           tx_pool_tx_per_addr_limit;
       keep_alive = configuration.keep_alive || keep_alive;
-      rollup_node_endpoint =
-        Option.value
-          ~default:configuration.rollup_node_endpoint
-          rollup_node_endpoint;
       verbose = (if verbose then Debug else configuration.verbose);
       experimental_features = configuration.experimental_features;
       fee_history = configuration.fee_history;

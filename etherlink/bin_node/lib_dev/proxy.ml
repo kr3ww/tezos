@@ -66,14 +66,11 @@ let install_finalizer server =
   Evm_context.shutdown ()
 
 let main
-    ({
-       keep_alive;
-       rollup_node_endpoint;
-       experimental_features = {drop_duplicate_on_injection; _};
-       _;
-     } as config :
+    ({keep_alive; experimental_features = {drop_duplicate_on_injection; _}; _}
+     as config :
       Configuration.t) =
   let open Lwt_result_syntax in
+  let*? {rollup_node_endpoint} = Configuration.proxy_config_exn config in
   let* smart_rollup_address =
     Rollup_services.smart_rollup_address
       ~keep_alive:config.keep_alive

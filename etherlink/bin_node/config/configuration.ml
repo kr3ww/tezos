@@ -73,7 +73,7 @@ let migrate = function
               sequencer;
               threshold_encryption_sequencer;
               observer;
-              proxy;
+              proxy = _;
               max_active_connections;
               tx_pool_timeout_limit;
               tx_pool_addr_limit;
@@ -145,6 +145,7 @@ let migrate = function
                   max_blueprints_catchup;
                   catchup_cooldown;
                 };
+              rollup_node_endpoint;
             })
           sequencer
       in
@@ -187,6 +188,7 @@ let migrate = function
                         catchup_cooldown;
                       };
                     sidecar_endpoint;
+                    rollup_node_endpoint;
                   })
           threshold_encryption_sequencer
       in
@@ -208,9 +210,12 @@ let migrate = function
               preimages_endpoint;
               time_between_blocks =
                 Option.map migrate_time_between_blocks time_between_blocks;
+              rollup_node_endpoint = Some rollup_node_endpoint;
             })
           observer
       in
+
+      let proxy : Configuration_v1.proxy option = Some {rollup_node_endpoint} in
 
       {
         rpc_addr;
@@ -227,7 +232,6 @@ let migrate = function
         tx_pool_addr_limit;
         tx_pool_tx_per_addr_limit;
         keep_alive;
-        rollup_node_endpoint;
         verbose;
         experimental_features =
           {
@@ -269,11 +273,6 @@ let create_or_read_config ~data_dir ?rpc_addr ?rpc_port ?cors_origins
     let+ versioned_configuration = load ~data_dir in
     migrate versioned_configuration
   else
-    let*? rollup_node_endpoint =
-      Option.to_result
-        ~none:(error_missing_config ~name:"rollup_node_endpoint")
-        rollup_node_endpoint
-    in
     let config =
       (* If the configuration does not exist, we take the latest configuration
          version in scope. *)
@@ -299,7 +298,7 @@ let create_or_read_config ~data_dir ?rpc_addr ?rpc_port ?cors_origins
         ?tx_pool_timeout_limit
         ?tx_pool_addr_limit
         ?tx_pool_tx_per_addr_limit
-        ~rollup_node_endpoint
+        ?rollup_node_endpoint
         ~verbose
         ?log_filter_max_nb_blocks
         ?log_filter_max_nb_logs

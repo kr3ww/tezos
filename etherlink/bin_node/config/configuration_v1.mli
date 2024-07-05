@@ -67,6 +67,7 @@ type sequencer = {
   private_rpc_port : int option;  (** Port for internal RPC services *)
   sequencer : Client_keys.sk_uri;  (** The key used to sign the blueprints. *)
   blueprints_publisher_config : blueprints_publisher_config;
+  rollup_node_endpoint : Uri.t;
 }
 
 type threshold_encryption_sequencer =
@@ -84,6 +85,7 @@ type threshold_encryption_sequencer =
       blueprints_publisher_config : blueprints_publisher_config;
       sidecar_endpoint : Uri.t;
           (** Endpoint of the sequencer sidecar this sequencer connects to. *)
+      rollup_node_endpoint : Uri.t;
     }
 
 type observer = {
@@ -93,9 +95,10 @@ type observer = {
   preimages_endpoint : Uri.t option;
   time_between_blocks : time_between_blocks option;
       (** See {!time_between_blocks}. *)
+  rollup_node_endpoint : Uri.t option;
 }
 
-type proxy = unit
+type proxy = {rollup_node_endpoint : Uri.t}
 
 type fee_history = {max_count : int option; max_past : int option}
 
@@ -110,14 +113,13 @@ type t = {
   sequencer : sequencer option;
   threshold_encryption_sequencer : threshold_encryption_sequencer option;
   observer : observer option;
-  proxy : proxy;
+  proxy : proxy option;
   max_active_connections :
     Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.t;
   tx_pool_timeout_limit : int64;
   tx_pool_addr_limit : int64;
   tx_pool_tx_per_addr_limit : int64;
   keep_alive : bool;
-  rollup_node_endpoint : Uri.t;
   verbose : Internal_event.level;
   experimental_features : experimental_features;
   fee_history : fee_history;
@@ -140,6 +142,9 @@ val sequencer_config_exn : t -> sequencer tzresult
 val threshold_encryption_sequencer_config_exn :
   t -> threshold_encryption_sequencer tzresult
 
+(** [proxy_config_exn config] returns the {!proxy} config of [config] or fails. *)
+val proxy_config_exn : t -> proxy tzresult
+
 (** [observer_config_exn config] returns the observer config of
     [config] or fails *)
 val observer_config_exn : t -> observer tzresult
@@ -158,6 +163,7 @@ val sequencer_config_dft :
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
+  rollup_node_endpoint:Uri.t ->
   unit ->
   sequencer
 
@@ -176,6 +182,7 @@ val threshold_encryption_sequencer_config_dft :
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
+  rollup_node_endpoint:Uri.t ->
   unit ->
   threshold_encryption_sequencer
 
@@ -188,6 +195,7 @@ val observer_config_dft :
   evm_node_endpoint:Uri.t ->
   ?threshold_encryption_bundler_endpoint:Uri.t ->
   ?time_between_blocks:time_between_blocks ->
+  ?rollup_node_endpoint:Uri.t ->
   unit ->
   observer
 
@@ -202,7 +210,7 @@ module Cli : sig
     ?tx_pool_addr_limit:int64 ->
     ?tx_pool_tx_per_addr_limit:int64 ->
     keep_alive:bool ->
-    rollup_node_endpoint:Uri.t ->
+    ?rollup_node_endpoint:Uri.t ->
     verbose:bool ->
     ?preimages:string ->
     ?preimages_endpoint:Uri.t ->

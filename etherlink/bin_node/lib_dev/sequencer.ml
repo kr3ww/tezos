@@ -200,13 +200,15 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let open Lwt_result_syntax in
   let open Configuration in
   Metrics.Info.init ~mode:"sequencer" ;
-  let {rollup_node_endpoint; keep_alive; _} = configuration in
+  let {keep_alive; _} = configuration in
+  let*? ({rollup_node_endpoint; _} as sequencer_config) =
+    Configuration.sequencer_config_exn configuration
+  in
   let* smart_rollup_address =
     Rollup_services.smart_rollup_address
       ~keep_alive:configuration.keep_alive
       rollup_node_endpoint
   in
-  let*? sequencer_config = Configuration.sequencer_config_exn configuration in
   let* status =
     Evm_context.start
       ?kernel_path:kernel

@@ -331,13 +331,13 @@ and[@tailrec] stream_loop ~time_between_blocks ~evm_node_endpoint
 let main ?kernel_path ~data_dir ~(config : Configuration.t) () =
   let open Lwt_result_syntax in
   Metrics.Info.init ~mode:"observer" ;
-  let rollup_node_endpoint = config.rollup_node_endpoint in
   let*? {
           evm_node_endpoint;
           threshold_encryption_bundler_endpoint;
           preimages;
           preimages_endpoint;
           time_between_blocks;
+          rollup_node_endpoint;
         } =
     Configuration.observer_config_exn config
   in
@@ -398,21 +398,27 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) () =
 
   let (_ : Lwt_exit.clean_up_callback_id) = install_finalizer_observer server in
   let* () =
-    Evm_events_follower.start
-      {
-        rollup_node_endpoint;
-        keep_alive = config.keep_alive;
-        filter_event =
-          (function
-          | New_delayed_transaction _ | Upgrade_event _ -> false | _ -> true);
-      }
+    match rollup_node_endpoint with
+    | Some rollup_node_endpoint ->
+        let* () =
+          Evm_events_follower.start
+            {
+              rollup_node_endpoint;
+              keep_alive = config.keep_alive;
+              filter_event =
+                (function
+                | New_delayed_transaction _ | Upgrade_event _ -> false
+                | _ -> true);
+            }
+        in
+        let () =
+          Rollup_node_follower.start
+            ~keep_alive:config.keep_alive
+            ~proxy:false
+            ~rollup_node_endpoint
+            ()
+        in
+        return_unit
+    | None -> return_unit
   in
-  let () =
-    Rollup_node_follower.start
-      ~keep_alive:config.keep_alive
-      ~proxy:false
-      ~rollup_node_endpoint
-      ()
-  in
-
   main_loop ~first_connection:true ~evm_node_endpoint ?time_between_blocks ()
