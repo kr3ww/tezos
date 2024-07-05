@@ -124,20 +124,12 @@ type t = {
   restricted_rpcs : restricted_rpcs option;
 }
 
+val encoding : string -> t Data_encoding.t
+
+val error_missing_config : name:string -> error trace
+
 (** [default_data_dir] is the default value for [data_dir]. *)
 val default_data_dir : string
-
-(** [config_filename data_dir] returns
-    the configuration filename from the [data_dir] *)
-val config_filename : data_dir:string -> string
-
-(** [save ~force ~data_dir configuration] writes the [configuration]
-    file in [data_dir]. If [force] is [true], existing configurations
-    are overwritten. *)
-val save : force:bool -> data_dir:string -> t -> unit tzresult Lwt.t
-
-(** [load ~data_dir] loads a proxy configuration stored in [data_dir]. *)
-val load : data_dir:string -> t tzresult Lwt.t
 
 (** [sequencer_config_exn config] returns the sequencer config of
     [config] or fails *)
@@ -232,12 +224,12 @@ module Cli : sig
     unit ->
     t
 
-  val create_or_read_config :
+  val patch_configuration_from_args :
     data_dir:string ->
     ?rpc_addr:string ->
     ?rpc_port:int ->
-    ?cors_origins:string list ->
-    ?cors_headers:string list ->
+    ?cors_origins:string trace ->
+    ?cors_headers:string trace ->
     ?tx_pool_timeout_limit:int64 ->
     ?tx_pool_addr_limit:int64 ->
     ?tx_pool_tx_per_addr_limit:int64 ->
@@ -252,15 +244,15 @@ module Cli : sig
     ?sequencer_key:Client_keys.sk_uri ->
     ?evm_node_endpoint:Uri.t ->
     ?threshold_encryption_bundler_endpoint:Uri.t ->
+    ?log_filter_max_nb_blocks:int ->
+    ?log_filter_max_nb_logs:int ->
+    ?log_filter_chunk_size:int ->
     ?max_blueprints_lag:int ->
     ?max_blueprints_ahead:int ->
     ?max_blueprints_catchup:int ->
     ?catchup_cooldown:int ->
-    ?log_filter_max_nb_blocks:int ->
-    ?log_filter_max_nb_logs:int ->
-    ?log_filter_chunk_size:int ->
     ?sequencer_sidecar_endpoint:Uri.t ->
     ?restricted_rpcs:string ->
-    unit ->
-    t tzresult Lwt.t
+    t ->
+    t
 end
