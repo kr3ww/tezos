@@ -33,7 +33,7 @@ This document describes Adaptive Issuance and Staking, two new features (referre
 
   For operational details about the new staking mechanism and its configuration, see `a new staking mechanism tutorial <https://docs.google.com/document/d/1-1WTG2Vuez9D8fROTJrs42twbIErR16xyknRRBrjr-A/edit?usp=sharing>`__.
 
-.. _adaptive_issuance_beta:
+.. _adaptive_issuance_quimper:
 
 Adaptive Issuance
 =================
@@ -63,7 +63,7 @@ ratio of staked tez to the total supply. This lets issuance roughly
 match the *actual* security budget the chain requires, the amount needed
 to encourage participants to stake and produce blocks, but *no more*.
 
-At the end of each blockchain :ref:`cycle <def_cycle_beta>`, the
+At the end of each blockchain :ref:`cycle <def_cycle_quimper>`, the
 regular issuance is adjusted, to nudge the staked funds ratio towards a
 protocol-defined target (set at 50% in the Adaptive-Issuance/Staking proposal). Participation rewards
 are recomputed to match that budget. When the staked
@@ -72,18 +72,18 @@ increase, incentivizing participants to stake funds to re-approach the
 target. Conversely, incentives decrease as the ratio increases beyond
 the target.
 
-.. _adaptive_issuance_rate_beta:
+.. _adaptive_issuance_rate_quimper:
 
 Adaptive issuance rate
 ----------------------
 
 The adaptive issuance rate determines, at the end
 of cycle :math:`\IL{c}`, the issuance for cycle :math:`\IL{c + 3}`. The
-adaptive issuance rate is the sum of a :ref:`static rate <static_rate_beta>`
-and a :ref:`dynamic rate <dynamic_rate_beta>`. The final result is clipped to
+adaptive issuance rate is the sum of a :ref:`static rate <static_rate_quimper>`
+and a :ref:`dynamic rate <dynamic_rate_quimper>`. The final result is clipped to
 ensure nominal emissions remain within the minimal and the maximum ratios.
 
-.. _minimum_and_maximum_ratios_beta:
+.. _minimum_and_maximum_ratios_quimper:
 
 Minimum and maximum ratios
 ..........................
@@ -134,7 +134,7 @@ Where:
 
 - ``ai_activation_cycle`` is the first cycle with Adaptive Issuance
   active, that is, :ref:`5 cycles after the activation of the Paris
-  protocol<feature_activation_beta>`.
+  protocol<feature_activation_quimper>`.
 - ``initial_period`` is a predefined period of time, set to 1 month in Paris.
 - ``transition_period`` is a predefined period of time, set to 5 months in Paris.
 
@@ -149,7 +149,7 @@ Where:
 
 - ``issuance_ratio_initial_min`` (4.5%) is the initial minimum
   value. At the time of :ref:`Adaptive Issuance
-  activation<feature_activation_beta>`, the issuance rate is kept
+  activation<feature_activation_quimper>`, the issuance rate is kept
   above this bound for the initial period.
 - ``issuance_ratio_global_min`` (0.25%) is the final value for the lower bound, reached at the end of the transition period.
 
@@ -165,11 +165,11 @@ Where:
 
 - ``issuance_ratio_initial_max`` (5.5%) controls the initial maximum
   value. At the time of :ref:`Adaptive Issuance
-  activation<feature_activation_beta>`, the issuance rate is kept
+  activation<feature_activation_quimper>`, the issuance rate is kept
   below this bound for the initial period.
 - ``issuance_ratio_global_max`` (10%) is the final value for the upper bound, reached at the end of the transition period.
 
-.. _staked_ratio_beta:
+.. _staked_ratio_quimper:
 
 Staked ratio
 ............
@@ -187,7 +187,7 @@ Where:
 - ``total_supply(cycle)`` returns the total supply of tez at the end of the given ``cycle``.
 - ``total_frozen_stake(cycle)`` returns the total frozen stake at the given ``cycle``.
 
-.. _static_rate_beta:
+.. _static_rate_quimper:
 
 Static rate
 ...........
@@ -214,7 +214,7 @@ Where the function ``clip`` is defined as follows.
 
 The choice of a scaling factor ensures that the curve takes reasonable values for plausible staking ratios. Moreover, assuming Adaptive Issuance is activated with a dynamic ratio of 0, and at current staked funds ratio (that is, ~7.5% of the total supply), this factor allows for a smooth transition from current issuance rate (~4.6%).
 
-.. _dynamic_rate_beta:
+.. _dynamic_rate_quimper:
 
 Dynamic rate
 ............
@@ -256,7 +256,7 @@ Where:
 
 In a nutshell, ``dyn(c)`` increases and decreases by an amount proportional to the distance between the target rate and the interval ``[ratio_target - ratio_radius; ratio_target + ratio_radius]``, while ensuring that the adaptive issuance rate is kept within the minimum and maximum bounds.
 
-.. _issuance_rate_beta:
+.. _issuance_rate_quimper:
 
 Issuance rate
 ......................
@@ -275,20 +275,20 @@ Finally, as mentioned before, the nominal adaptive issuance rate [1]_ for a cycl
     return clip(total_rate, ratio_min, ratio_max)
 
 
-.. _adaptive_rewards_beta:
+.. _adaptive_rewards_quimper:
 
 Adaptive rewards
 ----------------
 
-Before :ref:`Adaptive Issuance activation<feature_activation_beta>`,
+Before :ref:`Adaptive Issuance activation<feature_activation_quimper>`,
 participation rewards are fixed values defined by protocol
 constants. With the new mechanism, the adaptive issuance rate provides
 instead a budget for the whole cycle, which gets allocated equally to
 each block of the cycle and distributed between the various rewards,
 in proportion to their relative :ref:`weights
-<rewards_weights_beta>`.
+<rewards_weights_quimper>`.
 
-.. _rewards_weights_beta:
+.. _rewards_weights_quimper:
 
 Reward weights
 ..............
@@ -381,7 +381,7 @@ Where:
 
 
 **Nonce and VDF revelation tips.** The rewards allocated to delegates
-for contributing to :ref:`random seed generation <randomness_generation_beta>`
+for contributing to :ref:`random seed generation <randomness_generation_quimper>`
 (that is, for revealing nonce seeds and posting VDF proofs) are not paid
 each block, but rather every 192 blocks.
 
@@ -404,7 +404,7 @@ endpoint <https://tezos.gitlab.io/paris/rpc.html#get-block-id-context-issuance-e
 all participation rewards, for the provided block and the next
 ``consensus_rights_delay`` cycles.
 
-.. _new_staking_beta:
+.. _new_staking_quimper:
 
 New Staking mechanism
 =====================
@@ -412,7 +412,7 @@ New Staking mechanism
 Staking is an evolution of the existing Tezos :doc:`Liquid Proof-of-Stake
 mechanism <proof_of_stake>`. It
 introduces a new role for network participants, called **staker**,
-complementary to the existing :ref:`delegate <def_delegate_beta>`
+complementary to the existing :ref:`delegate <def_delegate_quimper>`
 (also known as *baker*) and *delegator* roles. A staker must also be a
 *delegator* – that is, they must first choose a delegate.
 
@@ -428,8 +428,8 @@ delegated funds.
 
 Unlike delegated funds, staked funds are considered to contribute to the
 security deposit associated with their chosen delegate. Thus, they are
-subject to :ref:`slashing <slashing_beta>` if
-the delegate misbehaves by :ref:`double-signing <def_double_signing_beta>`
+subject to :ref:`slashing <slashing_quimper>` if
+the delegate misbehaves by :ref:`double-signing <def_double_signing_quimper>`
 block proposals or consensus operations, and are subject to the same
 withdrawal delays – colloquially, they are "frozen".
 
@@ -444,41 +444,41 @@ abusing the slashing mechanism for profit at the expense of their
 stakers.
 
 *Delegates* :ref:`configure their staking
-policy <staking_policy_configuration_beta>` by setting staking parameters
+policy <staking_policy_configuration_quimper>` by setting staking parameters
 which regulate whether they accept stakers (the default being to reject
 them), and if so, up to which fraction of their total staking balance.
 They can also configure which proportion of the staking rewards from other stakers is set
 to accrue to their own staked balance instead.
-As :ref:`participation rewards <adaptive_rewards_beta>` are
+As :ref:`participation rewards <adaptive_rewards_quimper>` are
 automatically shared between delegates and their
 stakers, delegates can use this parameter to collect an *edge* from the
 rewards attributable to their stakers.
 
 After :ref:`the activation of Adaptive Issuance and
-Staking<feature_activation_beta>`, freezing and unfreezing of staked
+Staking<feature_activation_quimper>`, freezing and unfreezing of staked
 funds
 will be controlled directly by delegates and stakers, and will no longer
 be automatic. This entails that staked funds are frozen until manually
 unfrozen by stakers. This is a two step process which spans for at least
-4 cycles (cf. :ref:`Staked funds management <staked_funds_management_beta>`).
+4 cycles (cf. :ref:`Staked funds management <staked_funds_management_quimper>`).
 
 A new user interface is provided for delegates and stakers to interact
 with the mechanism. It is based on four *pseudo-operations*: ``stake``,
 ``unstake``, ``finalize_unstake``, and ``set_delegate_parameters``.
 Pseudo-operations are self-transfers: a transfer operation where the
 destination matches the source – each involving a special entry-point of
-the same name introduced for :ref:`user accounts <def_user_account_beta>`.
+the same name introduced for :ref:`user accounts <def_user_account_quimper>`.
 This approach was chosen to minimize the work required by wallets,
 custodians, exchanges, and other parties to support the functionality.
 
 **NB** Until :ref:`the activation of Adaptive Issuance and Staking
-<feature_activation_beta>`, only
+<feature_activation_quimper>`, only
 *delegates* can stake funds and the relative weight of staked and
 delegated funds remains unchanged. In the current implementation, only
 *user accounts* can become stakers. In other words, smart contracts
 cannot stake funds (they can of course still delegate them).
 
-.. _staking_policy_configuration_beta:
+.. _staking_policy_configuration_quimper:
 
 Staking policy configuration
 ----------------------------
@@ -521,7 +521,7 @@ stake) nor its consequence on voting and baking powers. That is,
 overdelegated funds are not counted towards a delegate baking power, but
 they do increase their voting power.
 
-.. _staked_funds_management_beta:
+.. _staked_funds_management_quimper:
 
 Staked funds management
 -----------------------
@@ -594,7 +594,7 @@ balance of the account is accounted in the new delegate's stake.
 It will not be possible to stake with the new delegate as long as there are
 unfinalizable unstake request for token staked with the old delegate.
 
-.. _feature_activation_beta:
+.. _feature_activation_quimper:
 
 Activation of Adaptive Issuance and Staking
 ===========================================
@@ -627,7 +627,7 @@ active 5 cycles into the Paris protocol:
 -  Changes to protocol constants. Note that this entails calculating
    participation rewards using the weight-based
    formulas, but these are defined so that they match the previous
-   values when :ref:`Adaptive Issuance <adaptive_issuance_beta>` is not active.
+   values when :ref:`Adaptive Issuance <adaptive_issuance_quimper>` is not active.
 
 .. [1]
    Note that if the nominal annual issuance rate is :math:`r`, the
