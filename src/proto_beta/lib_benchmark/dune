@@ -2,8 +2,8 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_benchmark_alpha)
- (public_name tezos-benchmark-alpha)
+ (name tezos_benchmark_beta)
+ (public_name tezos-benchmark-beta)
  (libraries
   octez-libs.stdlib
   octez-libs.base
@@ -11,12 +11,12 @@
   octez-libs.micheline
   tezos-micheline-rewriting
   tezos-benchmark
-  tezos-benchmark-type-inference-alpha
-  tezos-protocol-alpha.protocol
+  tezos-benchmark-type-inference-beta
+  tezos-protocol-beta.protocol
   octez-libs.crypto
-  tezos-protocol-alpha.parameters
+  tezos-protocol-beta.parameters
   hashcons
-  octez-protocol-alpha-libs.test-helpers
+  octez-protocol-beta-libs.test-helpers
   prbnmcn-stats)
  (library_flags (:standard -linkall))
  (flags
@@ -27,7 +27,7 @@
   -open Tezos_micheline
   -open Tezos_micheline_rewriting
   -open Tezos_benchmark
-  -open Tezos_benchmark_type_inference_alpha
-  -open Tezos_protocol_alpha
-  -open Tezos_alpha_test_helpers)
+  -open Tezos_benchmark_type_inference_beta
+  -open Tezos_protocol_beta
+  -open Tezos_beta_test_helpers)
  (private_modules kernel rules state_space))
