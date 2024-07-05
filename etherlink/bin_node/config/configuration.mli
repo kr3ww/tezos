@@ -7,7 +7,7 @@
 (*****************************************************************************)
 
 (* This is meant for type {!t} mainly. *)
-include module type of Configuration_v0
+include module type of Configuration_v1
 
 (** [save ~force ~data_dir config] saves the configuration if it does not
     exist (or if [force] is set). The saved configuration is always the

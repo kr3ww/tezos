@@ -6,9 +6,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-include Configuration_v0
+include Configuration_v1
 
-type versioned = Latest of t
+type versioned = V0 of Configuration_v0.t | Latest of t
 
 let config_filename ~data_dir = Filename.concat data_dir "config.json"
 
@@ -41,6 +41,13 @@ let load ~data_dir =
                   (Configuration_v0.encoding data_dir)
                   json
               in
+              return (V0 config)
+          | `Float 1. ->
+              let config =
+                Data_encoding.Json.destruct
+                  (Configuration_v1.encoding data_dir)
+                  json
+              in
               return (Latest config)
           | _ -> failwith "Invalid version field")
       | None ->
@@ -54,7 +61,184 @@ let load ~data_dir =
       return (Latest config)
 
 (** [migrate configuration] migrates the versioned configuration to {!t}. *)
-let migrate = function Latest t -> t
+let migrate = function
+  | V0 config ->
+      let Configuration_v0.
+            {
+              rpc_addr;
+              rpc_port;
+              cors_origins;
+              cors_headers;
+              log_filter = {max_nb_blocks; max_nb_logs; chunk_size};
+              sequencer;
+              threshold_encryption_sequencer;
+              observer;
+              proxy;
+              max_active_connections;
+              tx_pool_timeout_limit;
+              tx_pool_addr_limit;
+              tx_pool_tx_per_addr_limit;
+              keep_alive;
+              rollup_node_endpoint;
+              verbose;
+              experimental_features =
+                {
+                  sqlite_journal_mode;
+                  drop_duplicate_on_injection;
+                  enable_send_raw_transaction;
+                };
+              fee_history = {max_count; max_past};
+              restricted_rpcs;
+            } =
+        config
+      in
+      let migrate_time_between_blocks :
+          Configuration_v0.time_between_blocks ->
+          Configuration_v1.time_between_blocks = function
+        | Nothing -> Nothing
+        | Time_between_blocks f -> Time_between_blocks f
+      in
+
+      let migrate_sqlite_journal_mode :
+          Configuration_v0.sqlite_journal_mode ->
+          Configuration_v1.sqlite_journal_mode = function
+        | Delete -> Delete
+        | Wal -> Wal
+      in
+
+      let restricted_rpcs =
+        Option.map
+          (fun Configuration_v0.{raw; regex} -> {raw; regex})
+          restricted_rpcs
+      in
+
+      let sequencer : Configuration_v1.sequencer option =
+        Option.map
+          (fun Configuration_v0.
+                 {
+                   preimages;
+                   preimages_endpoint;
+                   time_between_blocks;
+                   max_number_of_chunks;
+                   private_rpc_port;
+                   sequencer;
+                   blueprints_publisher_config =
+                     {
+                       max_blueprints_lag;
+                       max_blueprints_ahead;
+                       max_blueprints_catchup;
+                       catchup_cooldown;
+                     };
+                 } ->
+            {
+              preimages;
+              preimages_endpoint;
+              time_between_blocks =
+                migrate_time_between_blocks time_between_blocks;
+              max_number_of_chunks;
+              private_rpc_port;
+              sequencer;
+              blueprints_publisher_config =
+                {
+                  max_blueprints_lag;
+                  max_blueprints_ahead;
+                  max_blueprints_catchup;
+                  catchup_cooldown;
+                };
+            })
+          sequencer
+      in
+
+      let threshold_encryption_sequencer :
+          Configuration_v1.threshold_encryption_sequencer option =
+        Option.map
+          (function
+            | Configuration_v0.Threshold_encryption_sequencer
+                {
+                  preimages;
+                  preimages_endpoint;
+                  time_between_blocks;
+                  max_number_of_chunks;
+                  private_rpc_port;
+                  sequencer;
+                  blueprints_publisher_config =
+                    {
+                      max_blueprints_lag;
+                      max_blueprints_ahead;
+                      max_blueprints_catchup;
+                      catchup_cooldown;
+                    };
+                  sidecar_endpoint;
+                } ->
+                Configuration_v1.Threshold_encryption_sequencer
+                  {
+                    preimages;
+                    preimages_endpoint;
+                    time_between_blocks =
+                      migrate_time_between_blocks time_between_blocks;
+                    max_number_of_chunks;
+                    private_rpc_port;
+                    sequencer;
+                    blueprints_publisher_config =
+                      {
+                        max_blueprints_lag;
+                        max_blueprints_ahead;
+                        max_blueprints_catchup;
+                        catchup_cooldown;
+                      };
+                    sidecar_endpoint;
+                  })
+          threshold_encryption_sequencer
+      in
+
+      let observer : Configuration_v1.observer option =
+        Option.map
+          (fun Configuration_v0.
+                 {
+                   evm_node_endpoint;
+                   threshold_encryption_bundler_endpoint;
+                   preimages;
+                   preimages_endpoint;
+                   time_between_blocks;
+                 } ->
+            {
+              evm_node_endpoint;
+              threshold_encryption_bundler_endpoint;
+              preimages;
+              preimages_endpoint;
+              time_between_blocks =
+                Option.map migrate_time_between_blocks time_between_blocks;
+            })
+          observer
+      in
+
+      {
+        rpc_addr;
+        rpc_port;
+        cors_origins;
+        cors_headers;
+        log_filter = {max_nb_blocks; max_nb_logs; chunk_size};
+        sequencer;
+        threshold_encryption_sequencer;
+        observer;
+        proxy;
+        max_active_connections;
+        tx_pool_timeout_limit;
+        tx_pool_addr_limit;
+        tx_pool_tx_per_addr_limit;
+        keep_alive;
+        rollup_node_endpoint;
+        verbose;
+        experimental_features =
+          {
+            sqlite_journal_mode = migrate_sqlite_journal_mode sqlite_journal_mode;
+            drop_duplicate_on_injection;
+            enable_send_raw_transaction;
+          };
+        fee_history = {max_count; max_past};
+        restricted_rpcs;
+      }
+  | Latest t -> t
 
 let create_or_read_config ~data_dir ?rpc_addr ?rpc_port ?cors_origins
     ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
