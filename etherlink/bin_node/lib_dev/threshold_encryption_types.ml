@@ -106,3 +106,26 @@ let proposal_submission_outcome_encoding =
           (function Proposal_submitted -> Some () | _ -> None)
           (fun () -> Proposal_submitted);
       ])
+
+type dsn_node_timeout = {timeout : float; endpoint : Uri.t}
+
+let endpoint_encoding : Uri.t Data_encoding.t =
+  let open Data_encoding in
+  conv_with_guard
+    (fun uri -> Uri.to_string uri)
+    (fun str ->
+      try Uri.of_string str |> Result.ok
+      with exn ->
+        Format.asprintf
+          "endpoint decoding failed:@.%a@."
+          Error_monad.pp_print_trace
+          [Exn exn]
+        |> Result.error)
+    string
+
+let dsn_node_timeout_encoding =
+  let open Data_encoding in
+  conv
+    (fun {timeout; endpoint} -> (timeout, endpoint))
+    (fun (timeout, endpoint) -> {timeout; endpoint})
+    (obj2 (req "timeout" float) (req "endpoint" endpoint_encoding))

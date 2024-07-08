@@ -134,12 +134,13 @@ module Connection = struct
         undelivered_preblocks ;
       t.push_preblock None
     in
-    return (preblocks_stream, shutdown)
+    return (t.endpoint, preblocks_stream, shutdown)
 end
 
 type event =
   | Proposal_request
   | Received_preblock of Threshold_encryption_types.preblock
+  | Dsn_node_timeout of Threshold_encryption_types.dsn_node_timeout
 
 type state = {
   (* TODO: Should the last_proposal_timestamp be stored to disk? *)
@@ -149,6 +150,8 @@ type state = {
   preblocks_stream : Threshold_encryption_types.proposal Lwt_stream.t;
   mutable next_preblock_p : event Lwt.t;
   shutdown : unit -> unit;
+  timeout : float;
+  endpoint : Uri.t;
 }
 
 let should_submit_proposal state =
@@ -178,13 +181,21 @@ let loop_on_preblocks_stream preblocks_stream state : unit tzresult Lwt.t =
   let submit_proposal_request () = submit_proposal_request @@ Some () in
   (* When time_between_blocks <> Nothing We need to have at least one event, otherwise the
      preblock_monitor will hang waiting for a preblock. *)
+  let timeout () =
+    let*! () = Lwt_unix.sleep state.timeout in
+    Lwt.return
+    @@ Dsn_node_timeout {timeout = state.timeout; endpoint = state.endpoint}
+  in
   (match state.time_between_blocks with
   | Nothing -> ()
   | Time_between_blocks _ -> submit_proposal_request ()) ;
   let rec go state =
     let next_proposal_request_p = next_proposal_request () in
+    let next_preblock_or_timeout =
+      Lwt.pick [state.next_preblock_p; timeout ()]
+    in
     let*! next_event =
-      Lwt.choose [state.next_preblock_p; next_proposal_request_p]
+      Lwt.choose [next_preblock_or_timeout; next_proposal_request_p]
     in
     match next_event with
     | Received_preblock preblock ->
@@ -243,12 +254,22 @@ let loop_on_preblocks_stream preblocks_stream state : unit tzresult Lwt.t =
               Lwt.return_unit
         in
         go state
+    | Dsn_node_timeout _ ->
+        (* Notify no_preblock. If the preblock arrives late, it will be kept in
+           the preblocks_stream and will be fetched immediately the next time
+           the EVM node will request a preblock after a proposal is submitted to the dns node.
+           That proposal might lead to another preblock with the same blueprint
+           number to be streamed by the dsn node, but this will be discarded by
+           the Connection module middleware.
+        *)
+        let* () = Tx_pool.clear_popped_transactions () in
+        Lwt_result.return @@ submit_proposal_request ()
   in
   go @@ state
 
-let init ~sidecar_endpoint ~time_between_blocks =
+let init ~timeout ~sidecar_endpoint ~time_between_blocks =
   let open Lwt_result_syntax in
-  let*! preblocks_from_sidecar_stream, shutdown_sidecar_connection =
+  let*! endpoint, preblocks_from_sidecar_stream, shutdown_sidecar_connection =
     Connection.start ~endpoint:sidecar_endpoint ()
   in
   let shutdown () =
@@ -262,6 +283,8 @@ let init ~sidecar_endpoint ~time_between_blocks =
       next_preblock_p = next_preblock preblocks_from_sidecar_stream;
       preblocks_stream = preblocks_from_sidecar_stream;
       shutdown;
+      timeout;
+      endpoint;
     }
 
 let start state = loop_on_preblocks_stream state.preblocks_stream state

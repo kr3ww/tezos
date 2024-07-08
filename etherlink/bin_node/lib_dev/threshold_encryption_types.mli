@@ -71,3 +71,7 @@ type proposal_submission_outcome =
 (** Encoding for [proposal_submission_outcome] values. *)
 val proposal_submission_outcome_encoding :
   proposal_submission_outcome Data_encoding.t
+
+type dsn_node_timeout = {timeout : float; endpoint : Uri.t}
+
+val dsn_node_timeout_encoding : dsn_node_timeout Data_encoding.t
