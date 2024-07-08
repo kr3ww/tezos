@@ -1,0 +1,443 @@
+#!/usr/bin/env bash
+
+##############################################################################
+#                                                                            #
+# SPDX-License-Identifier: MIT                                               #
+# SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>       #
+#                                                                            #
+##############################################################################
+#!/usr/bin/env bash
+
+set -e
+
+## The script may create commits. Keep track of the number of commits to clean up in case of an error
+commits=0
+
+## Log colors:
+if [ -t 1 ]; then
+    yellow="\e[33m"
+    red="\e[31m"
+    blue="\e[34m"
+    green="\e[32m"
+    cyan="\e[36m"
+    reset="\e[0m"
+else
+    yellow=""
+    red=""
+    blue=""
+    green=""
+    cyan=""
+    reset=""
+fi
+
+function error() {
+    echo -e "${red}Error: $*${reset}" 1>&2
+}
+
+function warning() {
+    echo -e "${yellow}Warning: $*${reset}" 1>&2
+}
+
+function log_blue() {
+    echo -e "${blue}$*${reset}"
+}
+
+function log_green() {
+    echo -e "${green}$*${reset}"
+}
+
+function log_cyan() {
+    echo -e "${cyan}$*${reset}"
+}
+
+function print_and_exit() {
+    if [ $# -ne 2 ]; then
+        error "Exiting because of an error at $0"
+    else
+        error "Exiting because of an error at $0:$1"
+    fi
+    if [ "$commits" -gt 0 ]; then
+        log_green "To clean up git commits run:"
+        echo "git reset --hard HEAD~$commits"
+    fi
+
+    log_green "To cleanup other created files"
+    echo "rm -rf src/proto_${protocol_target}"
+    echo "rm -rf docs/${label}"
+    echo "rm -rf src/proto_${version}_${short_hash}"
+    echo "rm -rf src/proto_${version}"
+    echo "exiting..."
+    exit 1
+}
+
+function commit() {
+
+    if [ "${git}" ]; then
+        git add "${script_dir}/../"
+        git commit -m "${capitalized_label}: $1"
+        echo -e "${blue}Created commit:${cyan} ${capitalized_label}: $1${reset}"
+        commits=$((commits + 1))
+    fi
+}
+
+## Automatically clean and exit on error
+trap print_and_exit ERR
+
+function usage() {
+    # colored option strings
+    f="${green}-f${reset}"
+    t="${green}-t${reset}"
+    l="${green}-l${reset}"
+    g="${green}-g${reset}"
+    h="${green}-h${reset}"
+    s="${green}-s${reset}"
+    from="${green}--from${reset}"
+    to="${green}--to${reset}"
+    link="${green}--link${reset}"
+    git="${green}--git${reset}"
+    help="${green}--help${reset}"
+    stabilise="${green}--stabilise${reset}"
+    ## colored vars
+    alpha="${red}alpha${reset}"
+    beta="${red}beta${reset}"
+    _023_stockholm="${red}023_stockholm${reset}"
+    script=${blue}$0${reset}
+
+    echo -e "
+${yellow}Usage: $blue$0$reset ${red}[options]$reset
+${red}Options:$reset
+  $h , $help
+    Print this help message.
+  $s, $stabilise
+    Stabilise a protocol.
+  $f, $from ${red}<protocol_source>${reset}
+    The source protocol to stabilise or snapshot.
+  $t, $to ${red}<protocol_target>${reset}
+    The target protocol to stabilise or snapshot.
+  $l, $link
+    Link the protocol in the node, client and codec.
+  $g, $git
+    Create git commits for the changes.
+
+
+${yellow}tl;dr:$reset
+- To stabilise protocol alpha into beta and link it in the node, client and codec:
+  $script $stabilise $from $alpha $to $beta $link $git
+  or
+  $script $s $f $alpha $t $beta $l $g
+"
+}
+
+# Read command line arguments
+while true; do
+    case "$1" in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    -s | --stabilise)
+        command="stabilise"
+        shift
+        ;;
+    -f | --from)
+        protocol_source="$2"
+        shift 2
+        ;;
+    -t | --to)
+        protocol_target="$2"
+        shift 2
+        ;;
+    -l | --link)
+        link=true
+        shift
+        ;;
+    -g | --git)
+        git=true
+        shift
+        ;;
+    --)
+        shift
+        break
+        ;;
+    *)
+        break
+        ;;
+    esac
+done
+
+# Check if commands are valid
+# if command =  stabilise then protocol_source and protocol_target are required
+
+if [ -z "$command" ]; then
+    echo "No command specified" 1>&2
+    usage 1>&2
+    print_and_exit 1 $LINENO
+fi
+if [ "$command" = "stabilise" ]; then
+    if [ -z "$protocol_target" ]; then
+        error "No protocol target specified" 1>&2
+        usage 1>&2
+        print_and_exit 1 $LINENO
+    fi
+    if [ -z "$protocol_source" ]; then
+        error "No protocol source specified" 1>&2
+        usage 1>&2
+        print_and_exit 1 $LINENO
+    fi
+    if [ "$protocol_source" = "$protocol_target" ]; then
+        error "Protocol source and target should be different" 1>&2
+        usage 1>&2
+        print_and_exit 1 $LINENO
+    fi
+    #
+    msg="Will $command protocol from 'src/proto_$protocol_source' into  'src/proto_$protocol_target'"
+
+fi
+
+if [ -z "$link" ]; then
+    link=false
+else
+    msg="$msg and link protocol $protocol_target in the node, client and codec"
+fi
+
+log_blue "${msg}."
+
+# Check if the protocol source exists
+if [ ! -d "src/proto_${protocol_source}" ]; then
+    error "the directory 'src/proto_${protocol_source}' does not exist" 1>&2
+    print_and_exit 1 $LINENO
+fi
+
+# if stabilise command is used, protocol_target should be of the form [a-z]+[0-9]*
+if [ "$command" = "stabilise" ]; then
+    if ! [[ "$protocol_target" =~ ^[a-z]+[0-9]*$ ]]; then
+        error "protocol_target should be of the form [a-z]+[0-9]+" 1>&2
+        print_and_exit 1 $LINENO
+    fi
+fi
+
+# check if ./octez-protocol-compiler is present
+if [ ! -f "./octez-protocol-compiler" ]; then
+    error "octez-protocol-compiler not found, compile it before running this script" 1>&2
+    print_and_exit 1 $LINENO
+fi
+
+script_dir="$(cd "$(dirname "$0")" && pwd -P)"
+cd "$script_dir"/..
+
+function snapshot_protocol() {
+    capitalized_label=$(tr '[:lower:]' '[:upper:]' <<<"${label:0:1}")${label:1}
+
+    capitalized_source=$(tr '[:lower:]' '[:upper:]' <<<"${protocol_source:0:1}")${protocol_source:1}
+
+    #replace _ with - inn protocol_source
+    tezos_protocol_source=$(echo "$protocol_source" | tr '_' '-')
+
+    # e.g. Pt8PY9P47nYw7WgPqpr49JZX5iU511ZJ9UPrBKu1CuYtBsLy7q7 (set below)
+    long_hash=
+    # e.g. Pt8PY9P4 (set below)
+    short_hash=
+
+    if ! [ -d "src/proto_${protocol_source}" ]; then
+        error "'src/proto_${protocol_source}' does not exist" 1>&2
+        print_and_exit 1 $LINENO
+    fi
+
+    if ! [ -d "docs/${protocol_source}" ]; then
+        error "'docs/${protocol_source}' does not exist" 1>&2
+        print_and_exit 1 $LINENO
+    fi
+
+    if [ -d "src/proto_${version}" ]; then
+        error "'src/proto_${version}' already exists, you should remove it."
+        print_and_exit 1 $LINENO
+    fi
+
+    if [ -d "docs/${label}" ]; then
+        error "'docs/${label}' already exists, you should remove it."
+        print_and_exit 1 $LINENO
+    fi
+
+    # create a temporary directory until the hash is known
+    # this is equivalent to `cp src/proto_${protocol_source}/ src/proto_${version}` but only for versioned files
+    echo "Copying src/proto_${protocol_source} to src/proto_${version}"
+    mkdir /tmp/tezos_proto_snapshot
+    git archive HEAD "src/proto_${protocol_source}/" | tar -x -C /tmp/tezos_proto_snapshot
+    mv "/tmp/tezos_proto_snapshot/src/proto_${protocol_source}" "src/proto_${version}"
+    rm -rf /tmp/tezos_proto_snapshot
+    #delete all dune files in src/proto_${version} containing the line "; This file was automatically generated, do not edit."
+    find "src/proto_${version}" -name dune -exec grep -q "; This file was automatically generated, do not edit." {} \; -exec rm {} \;
+    commit "copy from $protocol_source"
+
+    echo "Copying docs/$protocol_source to docs/${label}"
+    mkdir /tmp/tezos_proto_doc_snapshot
+    git archive HEAD "docs/${protocol_source}/" | tar -x -C /tmp/tezos_proto_doc_snapshot
+    mv "/tmp/tezos_proto_doc_snapshot/docs/${protocol_source}" "docs/${label}"
+    rm -rf /tmp/tezos_proto_doc_snapshot commit "copy from docs/$protocol_source"
+    commit "copy from docs/$protocol_source"
+
+    # set current version
+    # Starting from 018 the version value moved to `constants_repr`. To be
+    # able to snapshot older protocol the `raw_context` file is kept even
+    # if it is not strictly needed anymore.
+    echo "Setting current version in raw_context and proxy"
+
+    sed -i.old.old -e "s/let version_value = \"${protocol_source}_current\"/let version_value = \"${protocol_target}\"/" \
+        "src/proto_${version}/lib_protocol/constants_repr.ml" \
+        "src/proto_${version}/lib_protocol/raw_context.ml" \
+        "src/proto_${version}/lib_client/proxy.ml"
+    commit "set current version"
+
+    log_cyan "Computing hash"
+    long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${version}/lib_protocol")
+    short_hash=$(echo "$long_hash" | head -c 8)
+    log_cyan "Hash computed: $long_hash"
+
+    new_protocol_name="${version}"
+    new_tezos_protocol="${version}"
+    new_versioned_name="${label}"
+
+    # fix versioned links (in labels, references, and paths) in docs
+    echo "Fixing versioned links in docs"
+    cd "docs/${label}"
+    find . -name \*.rst -exec \
+        sed -i.old \
+        -e "s,src/proto_${protocol_source},src/proto_${new_protocol_name},g" \
+        -e "s,tezos-protocol-${tezos_protocol_source}/,tezos-protocol-${new_tezos_protocol}/,g" \
+        -e "s,raw_protocol_${protocol_source}/,raw_protocol_${new_protocol_name}/,g" \
+        -e "s/_${protocol_source}:/_${label}:/g" \
+        -e "s/_${protocol_source}>/_${label}>/g" \
+        -e "s/_${protocol_source}\`/_${label}\`/g" \
+        -e "s/-${protocol_source}.html/-${label}.html/g" \
+        \{\} \;
+    commit "fix versioned links in docs"
+
+    cd ../..
+
+    # generate docs/protocols/${new_versioned_name}.rst from docs/protocols/${protocol_source}.rst
+    echo "Copying+fixing docs/protocols/${protocol_source}.rst to docs/protocols/${new_versioned_name}.rst"
+    sed -e "s/^Protocol ${capitalized_source}/Protocol ${capitalized_label}/" \
+        -e "s/protocol ${capitalized_source}/protocol ${capitalized_label}/" \
+        -e "s,src/proto_${protocol_source},src/proto_${new_protocol_name},g" \
+        "docs/protocols/${protocol_source}.rst" >"docs/protocols/${new_protocol_name}.rst"
+    commit "copy and fix docs/protocols/${new_protocol_name}.rst"
+
+    # add entries in the doc index for the snaptshotted protocol by
+    # pattern-matching some existing lines and inserting variations thereof
+    echo "Add entries in the doc index"
+    doc_index="docs/index.rst"
+
+    awk -v PATTERN1="${capitalized_source} Dev Protocol Reference <${protocol_source}/index>" \
+        -v REPLACEMENT1="${capitalized_label} Protocol Reference <${label}/index>" \
+        -v PATTERN2='protocols/${protocol_source}' \
+        -v REPLACEMENT2="protocols/${new_versioned_name}" '{
+        if ($0 ~ PATTERN1) {
+            x=$0
+            sub(PATTERN1,REPLACEMENT1)
+            print
+            print x
+        } else if ($0 ~ PATTERN2) {
+            x=$0
+            sub(PATTERN2,REPLACEMENT2)
+            print
+            print x
+        } else {
+          print
+        }
+     }' <"${doc_index}" >"${doc_index}.tmp"
+    mv "${doc_index}.tmp" "$doc_index"
+    commit "add entries in the doc index"
+
+    # Replace test invocation headers that mention protocol_source
+    find "src/proto_${new_protocol_name}" -type f -path \*/test/\*.ml \
+        -exec sed -i "s@Invocation:\(.*\)/proto_${protocol_source}/\(.*\)@Invocation:\1/proto_${new_protocol_name}/\2@" \{\} \;
+    commit "fix test invocation headers"
+
+    cd "src/proto_${new_protocol_name}"
+    # rename main_*.ml{,i} files of the binaries
+    find . -name main_\*_"${protocol_source}".ml -or -name main_\*_"${protocol_source}".mli | while read -r file; do
+        new_file=${file//_"${protocol_source}"/_"${new_protocol_name}"}
+        if [ "${git}" ]; then
+            git mv "$file" "$new_file"
+        else
+            mv "$file" "$new_file"
+        fi
+    done
+    commit "rename binaries main_*.ml{,i} files"
+
+    cd lib_protocol
+
+    # replace fake hash with real hash, this file doesn't influence the hash
+    sed -i.old -e 's/"hash": "[^"]*",/"hash": "'"$long_hash"'",/' \
+        TEZOS_PROTOCOL
+    commit "replace fake hash with real hash"
+
+    # We use `--print0` and `xargs -0` instead of just passing the result
+    # of find to sed in order to support spaces in filenames.
+    find . -type f -print0 | xargs -0 \
+        sed -i.old -e "s/protocol_${protocol_source}/protocol_${new_protocol_name}/" \
+        -e "s/protocol-${tezos_protocol_source}/protocol-${new_tezos_protocol}/" \
+        -e "s/protocol-functor-${tezos-protocol-source}/protocol-functor-${new_tezos_protocol}/"
+    # add this protocol to the immutable list
+    printf %s "$long_hash" >>../../lib_protocol_compiler/final_protocol_versions
+    commit "replace protocol_${protocol_source} with protocol_${new_protocol_name}"
+
+    cd ../../..
+
+    # remove files generated by sed
+    find . -name '*.old' -exec rm {} \;
+
+    # automatically add the new protocol tag to alcotezt
+
+    temp_file=$(mktemp)
+    tac tezt/lib_alcotezt/alcotezt_utils.ml | tail +2 | tac >"$temp_file" ## The script may create commits. Keep track of the number of commits to clean up in case of an error
+    echo "  | Some \"${new_protocol_name}\" -> [\"${label}\"]" >>"$temp_file"
+    echo "  | Some _ -> assert false" >>"$temp_file"
+    mv "$temp_file" tezt/lib_alcotezt/alcotezt_utils.ml
+    commit "add new protocol tag to alcotezt"
+
+    cd "$script_dir"/..
+
+    log_blue "add octez-activate-${label} command to client sandbox"
+
+    sed "/parameters_file=\"\$bin_dir.*/i \    ${label}_parameters_file=\"\$bin_dir/../../_build/default/src/proto_${label}/lib_parameters/sandbox-parameters.json\"" -i src/bin_client/octez-init-sandboxed-client.sh
+    sed "/alias octez-activate-${protocol_source}=.*/i \alias octez-activate-${label}=\"\$client -block genesis activate protocol $long_hash with fitness 1 and key activator and parameters \$${label}_parameters_file\";" -i src/bin_client/octez-init-sandboxed-client.sh
+    commit "add octez-activate-${label} command to client sandbox"
+
+}
+
+#run command
+case $command in
+stabilise)
+    label=$protocol_target
+    version=$protocol_target
+    snapshot_protocol "$protocol_source" "$protocol_target"
+    sed -i "s/${protocol_source}/${label}/g" "src/proto_${label}/README.md"
+
+    commit "rename protocol in the README and docs"
+
+    if [ "$link" = true ]; then
+        echo -e "\e[33mLinking protocol in the node, client and codec\e[0m"
+        sed "/let *${protocol_source} = active (Name.dev \"${protocol_source}\")/i \  let _${label} = active (Name.dev \"${label}\")\n" -i manifest/product_octez.ml
+        ocamlformat -i manifest/product_octez.ml
+        commit "link protocol in the node, client and codec"
+
+        # make manifest
+        log_blue "Make manifest"
+        make -C manifest
+        commit "make manifest"
+
+    fi
+
+    log_blue "To create default configuration files for the new protocol run:"
+    echo -e "${blue}dune exec ${cyan}src/proto_alpha/lib_parameters/gen.exe -- ${red}--sandbox --test --mainnet${reset}"
+
+    if [ "${git}" ]; then
+        echo "$commits commits created"
+        echo "You can review them and squash them if needed"
+        echo you want to remove them you can run
+        echo "git reset --hard HEAD~$commits"
+    fi
+    ;;
+
+esac
