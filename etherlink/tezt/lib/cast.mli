@@ -20,3 +20,7 @@ val balance : account:string -> endpoint:string -> Wei.t Lwt.t
     mined transaction if it exists. *)
 val get_receipt :
   endpoint:string -> tx:string -> Transaction.transaction_receipt option Lwt.t
+
+(** [block_number ~endpoint] asks the current block number to the
+    JSON-RPC API server listening at [endpoint]. *)
+val block_number : endpoint:string -> int Lwt.t

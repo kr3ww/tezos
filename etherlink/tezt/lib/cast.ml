@@ -28,6 +28,12 @@ let get_receipt ~endpoint ~tx =
     ["rpc"; "eth_getTransactionReceipt"; "--rpc-url"; endpoint; tx]
     (fun json -> Some (Transaction.transaction_receipt_of_json json))
 
+let block_number ~endpoint =
+  let* block_number =
+    spawn_command_and_read_string ["block-number"; "--rpc-url"; endpoint]
+  in
+  return @@ int_of_string (String.trim block_number)
+
 let balance ~account ~endpoint =
   let* balance =
     spawn_command_and_read_string ["balance"; "--rpc-url"; endpoint; account]

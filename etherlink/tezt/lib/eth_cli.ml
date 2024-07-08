@@ -75,11 +75,6 @@ let get_block ~block_id ~endpoint =
     ["block:get"; block_id; "--network"; endpoint]
     (fun json -> Some (Block.of_json json))
 
-let block_number ~endpoint =
-  spawn_command_and_read_json
-    ["block:number"; "--network"; endpoint]
-    JSON.as_int_opt
-
 let add_abi ~label ~abi () = spawn_command ["abi:add"; label; abi]
 
 let update_abi ~label ~abi () = spawn_command ["abi:update"; label; abi]

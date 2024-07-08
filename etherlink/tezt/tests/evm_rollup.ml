@@ -719,7 +719,7 @@ let send ~sender ~receiver ~value ?data full_evm_setup =
 let check_block_progression ~evm_node ~sc_rollup_node ~client ~endpoint
     ~expected_block_level =
   let* _level = next_evm_level ~evm_node ~sc_rollup_node ~client in
-  let* block_number = Eth_cli.block_number ~endpoint in
+  let* block_number = Cast.block_number ~endpoint in
   return
   @@ Check.((block_number = expected_block_level) int)
        ~error_msg:"Unexpected block number, should be %%R, but got %%L"
@@ -1081,7 +1081,7 @@ let test_consistent_block_hashes =
   in
   let new_block () =
     let* _level = next_evm_level ~evm_node ~sc_rollup_node ~client in
-    let* number = Eth_cli.block_number ~endpoint in
+    let* number = Cast.block_number ~endpoint in
     Eth_cli.get_block ~block_id:(string_of_int number) ~endpoint
   in
 
