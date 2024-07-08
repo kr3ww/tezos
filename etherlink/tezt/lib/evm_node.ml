@@ -32,7 +32,7 @@ type mode =
   | Observer of {
       initial_kernel : string;
       preimages_dir : string;
-      rollup_node_endpoint : string;
+      rollup_node_endpoint : string option;
       time_between_blocks : time_between_blocks option;
     }
   | Threshold_encryption_observer of {
@@ -755,11 +755,13 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
         [
           "--evm-node-endpoint";
           evm_node.persistent_state.endpoint;
-          "--rollup-node-endpoint";
-          rollup_node_endpoint;
           "--preimages-dir";
           preimages_dir;
         ]
+        @ Cli_arg.optional_arg
+            "rollup-node-endpoint"
+            Fun.id
+            rollup_node_endpoint
         @ Cli_arg.optional_arg
             "time-between-blocks"
             time_between_blocks_fmt

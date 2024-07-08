@@ -40,7 +40,7 @@ type mode =
   | Observer of {
       initial_kernel : string;
       preimages_dir : string;
-      rollup_node_endpoint : string;
+      rollup_node_endpoint : string option;
       time_between_blocks : time_between_blocks option;
     }
   | Threshold_encryption_observer of {
