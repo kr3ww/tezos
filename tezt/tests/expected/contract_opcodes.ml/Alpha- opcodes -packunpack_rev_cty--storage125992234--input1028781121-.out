@@ -985,7 +985,7 @@ trace
       (Pair (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
             { Elt 0 "foo" ; Elt 1 "bar" }
             { PACK }) ]
-  - location: 211 (just consumed gas: 0.698)
+  - location: 211 (just consumed gas: 0.648)
     [ 0x0507070013000a
       (Pair 19 10)
       (Pair (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
@@ -996,7 +996,7 @@ trace
       (Pair (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
             { Elt 0 "foo" ; Elt 1 "bar" }
             { PACK }) ]
-  - location: 214 (just consumed gas: 0.698)
+  - location: 214 (just consumed gas: 0.648)
     [ 0x0507070013000a
       (Pair (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
             { Elt 0 "foo" ; Elt 1 "bar" }
@@ -1016,7 +1016,7 @@ trace
       (Pair (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
             { Elt 0 "foo" ; Elt 1 "bar" }
             { PACK }) ]
-  - location: 226 (just consumed gas: 0.698)
+  - location: 226 (just consumed gas: 0.648)
     [ 0x0507070013000a
       (Pair (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
             { Elt 0 "foo" ; Elt 1 "bar" }
@@ -1068,14 +1068,14 @@ trace
     [ (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
       (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
       (Pair { Elt 0 "foo" ; Elt 1 "bar" } { PACK }) ]
-  - location: 242 (just consumed gas: 0.722)
+  - location: 242 (just consumed gas: 0.747)
     [ 0x0505050a0000001500bdfe3885e846fdea23c9acbe3bb1cfcca9c03e4a
       (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
       (Pair { Elt 0 "foo" ; Elt 1 "bar" } { PACK }) ]
   - location: 243 (just consumed gas: 0.010)
     [ (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
       (Pair { Elt 0 "foo" ; Elt 1 "bar" } { PACK }) ]
-  - location: 245 (just consumed gas: 0.722)
+  - location: 245 (just consumed gas: 0.747)
     [ 0x0505050a0000001500bdfe3885e846fdea23c9acbe3bb1cfcca9c03e4a
       (Pair { Elt 0 "foo" ; Elt 1 "bar" } { PACK }) ]
   - location: 246 (just consumed gas: 1.114)
@@ -1087,7 +1087,7 @@ trace
   - location: 251 (just consumed gas: 0.025)
     [ (Left "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5")
       (Pair { Elt 0 "foo" ; Elt 1 "bar" } { PACK }) ]
-  - location: 257 (just consumed gas: 0.722)
+  - location: 257 (just consumed gas: 0.747)
     [ 0x0505050a0000001500bdfe3885e846fdea23c9acbe3bb1cfcca9c03e4a
       (Pair { Elt 0 "foo" ; Elt 1 "bar" } { PACK }) ]
   - location: 243 (just consumed gas: 0.035)
@@ -1119,14 +1119,14 @@ trace
     [ { Elt 0 "foo" ; Elt 1 "bar" }
       { Elt 0 "foo" ; Elt 1 "bar" }
       { PACK } ]
-  - location: 273 (just consumed gas: 1.467)
+  - location: 273 (just consumed gas: 1.442)
     [ 0x050200000018070400000100000003666f6f070400010100000003626172
       { Elt 0 "foo" ; Elt 1 "bar" }
       { PACK } ]
   - location: 274 (just consumed gas: 0.010)
     [ { Elt 0 "foo" ; Elt 1 "bar" }
       { PACK } ]
-  - location: 276 (just consumed gas: 1.467)
+  - location: 276 (just consumed gas: 1.442)
     [ 0x050200000018070400000100000003666f6f070400010100000003626172
       { PACK } ]
   - location: 277 (just consumed gas: 1.610)
@@ -1138,7 +1138,7 @@ trace
   - location: 282 (just consumed gas: 0.025)
     [ { Elt 0 "foo" ; Elt 1 "bar" }
       { PACK } ]
-  - location: 288 (just consumed gas: 1.467)
+  - location: 288 (just consumed gas: 1.442)
     [ 0x050200000018070400000100000003666f6f070400010100000003626172
       { PACK } ]
   - location: 274 (just consumed gas: 0.035)

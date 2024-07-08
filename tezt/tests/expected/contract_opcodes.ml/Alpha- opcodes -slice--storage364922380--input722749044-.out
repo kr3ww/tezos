@@ -25,7 +25,7 @@ trace
     [ 0
       10
       "Foo" ]
-  - location: 21 (just consumed gas: 0.026)
+  - location: 21 (just consumed gas: 0.031)
     [ None ]
   - location: 13 (just consumed gas: 0.025)
     [ None ]

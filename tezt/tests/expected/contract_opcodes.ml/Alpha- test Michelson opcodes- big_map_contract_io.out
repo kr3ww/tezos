@@ -819,7 +819,7 @@ trace
       { Pair "gaz" "baz" } ]
   - location: 78 (just consumed gas: 0.010)
     [ { Pair "gaz" "baz" } ]
-  - location: 80 (just consumed gas: 0.300)
+  - location: 80 (just consumed gas: 0.010)
     [ {}
       { Pair "gaz" "baz" } ]
   - location: 78 (just consumed gas: 0.035)
@@ -859,7 +859,7 @@ trace
       { Elt "foo" "bar" } ]
   - location: 91 (just consumed gas: 0.010)
     [ { Elt "foo" "bar" } ]
-  - location: 93 (just consumed gas: 0.300)
+  - location: 93 (just consumed gas: 0.010)
     [ {}
       { Elt "foo" "bar" } ]
   - location: 91 (just consumed gas: 0.035)

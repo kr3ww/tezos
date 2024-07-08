@@ -28,7 +28,7 @@ trace
   - location: 12 (just consumed gas: 0.010)
     [ (Left 10)
       Unit ]
-  - location: 14 (just consumed gas: 0.487)
+  - location: 14 (just consumed gas: 0.462)
     [ 0x011d23c1d3d2f8a4ea5e8784b8f7ecf2ad304c0fe600000004076403620368ffff056576656e74ff0505000a
       Unit ]
   - location: 15 (just consumed gas: 0.010)

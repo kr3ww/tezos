@@ -1,7 +1,7 @@
 
 ./octez-client --wait none transfer 0 from bootstrap1 to '[CONTRACT_HASH]' --burn-cap 1 --entrypoint mint
 Node is bootstrapped.
-Estimated gas: 2221.617 units (will add 100 for safety)
+Estimated gas: 2221.767 units (will add 100 for safety)
 Estimated storage: 237 bytes added (will add 20 for safety)
 Operation successfully injected in the node.
 Operation hash is '[OPERATION_HASH]'
@@ -26,11 +26,11 @@ This sequence of operations was run:
       Entrypoint: mint
       This transaction was successfully applied
       Updated storage:
-        { Ticket 0x017a22a4e42f88383dbb327d548e263b53f4f3b91100 string "Ticket2" 1 ;
-          Ticket 0x017a22a4e42f88383dbb327d548e263b53f4f3b91100 string "Ticket" 1 }
+        { Ticket 0x018ea5a80e42cfd6d14f9ec47a37412ebdf140b4d200 string "Ticket2" 1 ;
+          Ticket 0x018ea5a80e42cfd6d14f9ec47a37412ebdf140b4d200 string "Ticket" 1 }
       Storage size: 325 bytes
       Paid storage size diff: 237 bytes
-      Consumed gas: 2221.584
+      Consumed gas: 2221.734
       Balance updates:
         [PUBLIC_KEY_HASH] ... -ꜩ0.05925
         storage fees ........................... +ꜩ0.05925
@@ -49,7 +49,7 @@ This sequence of operations was run:
 
 ./octez-client --wait none transfer 0 from bootstrap1 to '[CONTRACT_HASH]' --burn-cap 1 --entrypoint send --arg '"[SMART_ROLLUP_HASH]"'
 Node is bootstrapped.
-Estimated gas: 3141.491 units (will add 100 for safety)
+Estimated gas: 3141.941 units (will add 100 for safety)
 Estimated storage: no bytes added
 Operation successfully injected in the node.
 Operation hash is '[OPERATION_HASH]'
@@ -76,7 +76,7 @@ This sequence of operations was run:
       This transaction was successfully applied
       Updated storage: {}
       Storage size: 220 bytes
-      Consumed gas: 3031.474
+      Consumed gas: 3031.874
       Ticket updates:
         Ticketer: [CONTRACT_HASH]
         Content type: string
@@ -93,10 +93,10 @@ This sequence of operations was run:
           Amount: ꜩ0
           From: [CONTRACT_HASH]
           To: [SMART_ROLLUP_HASH]
-          Parameter: { Ticket 0x017a22a4e42f88383dbb327d548e263b53f4f3b91100 string "Ticket2" 1 ;
-                       Ticket 0x017a22a4e42f88383dbb327d548e263b53f4f3b91100 string "Ticket" 1 }
+          Parameter: { Ticket 0x018ea5a80e42cfd6d14f9ec47a37412ebdf140b4d200 string "Ticket2" 1 ;
+                       Ticket 0x018ea5a80e42cfd6d14f9ec47a37412ebdf140b4d200 string "Ticket" 1 }
           This transaction was successfully applied
-          Consumed gas: 109.950
+          Consumed gas: 110
           Ticket updates:
             Ticketer: [CONTRACT_HASH]
             Content type: string

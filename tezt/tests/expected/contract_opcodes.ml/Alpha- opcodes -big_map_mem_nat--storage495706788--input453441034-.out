@@ -23,7 +23,7 @@ trace
     [ 1
       {}
       {} ]
-  - location: 17 (just consumed gas: 0.722)
+  - location: 17 (just consumed gas: 0.697)
     [ False
       {} ]
   - location: 18 (just consumed gas: 0.010)

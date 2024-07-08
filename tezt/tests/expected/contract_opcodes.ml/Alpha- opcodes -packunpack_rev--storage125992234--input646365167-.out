@@ -89,7 +89,7 @@ trace
             "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5"
             "2019-09-09T08:35:33Z"
             "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5") ]
-  - location: 22 (just consumed gas: 0.241)
+  - location: 22 (just consumed gas: 0.216)
     [ 0x050041
       -1
       (Pair 1
@@ -226,7 +226,7 @@ trace
             "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5"
             "2019-09-09T08:35:33Z"
             "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5") ]
-  - location: 47 (just consumed gas: 0.241)
+  - location: 47 (just consumed gas: 0.216)
     [ 0x050001
       1
       (Pair "foobar"
@@ -553,7 +553,7 @@ trace
             "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5"
             "2019-09-09T08:35:33Z"
             "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5") ]
-  - location: 122 (just consumed gas: 0.266)
+  - location: 122 (just consumed gas: 0.216)
     [ 0x0500a80f
       1000
       (Pair False
@@ -699,7 +699,7 @@ trace
     [ "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5"
       "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5"
       (Pair "2019-09-09T08:35:33Z" "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5") ]
-  - location: 172 (just consumed gas: 0.506)
+  - location: 172 (just consumed gas: 0.531)
     [ 0x050a0000001500bdfe3885e846fdea23c9acbe3bb1cfcca9c03e4a
       "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5"
       (Pair "2019-09-09T08:35:33Z" "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5") ]
@@ -740,7 +740,7 @@ trace
     [ "2019-09-09T08:35:33Z"
       "2019-09-09T08:35:33Z"
       "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5" ]
-  - location: 197 (just consumed gas: 0.316)
+  - location: 197 (just consumed gas: 0.216)
     [ 0x050095bbb0d70b
       "2019-09-09T08:35:33Z"
       "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5" ]
@@ -769,7 +769,7 @@ trace
   - location: 217 (just consumed gas: 0.010)
     [ "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5"
       "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5" ]
-  - location: 218 (just consumed gas: 0.516)
+  - location: 218 (just consumed gas: 0.541)
     [ 0x050a000000160000bdfe3885e846fdea23c9acbe3bb1cfcca9c03e4a
       "tz1cxcwwnzENRdhe2Kb8ZdTrdNy4bFNyScx5" ]
   - location: 219 (just consumed gas: 0.994)
@@ -803,7 +803,7 @@ trace
     [  ]
   - location: 252 (just consumed gas: 0.010)
     [ -1 ]
-  - location: 255 (just consumed gas: 0.241)
+  - location: 255 (just consumed gas: 0.216)
     [ 0x050041 ]
   - location: 256 (just consumed gas: 96.321)
     [ None ]

@@ -855,14 +855,14 @@ trace
     [ (Pair 40 -10)
       (Pair 40 -10)
       (Pair (Right "2019-09-09T08:35:33Z") {} { DUP ; DROP ; PACK }) ]
-  - location: 211 (just consumed gas: 0.698)
+  - location: 211 (just consumed gas: 0.648)
     [ 0x0507070028004a
       (Pair 40 -10)
       (Pair (Right "2019-09-09T08:35:33Z") {} { DUP ; DROP ; PACK }) ]
   - location: 212 (just consumed gas: 0.010)
     [ (Pair 40 -10)
       (Pair (Right "2019-09-09T08:35:33Z") {} { DUP ; DROP ; PACK }) ]
-  - location: 214 (just consumed gas: 0.698)
+  - location: 214 (just consumed gas: 0.648)
     [ 0x0507070028004a
       (Pair (Right "2019-09-09T08:35:33Z") {} { DUP ; DROP ; PACK }) ]
   - location: 215 (just consumed gas: 0.703)
@@ -874,7 +874,7 @@ trace
   - location: 220 (just consumed gas: 0.025)
     [ (Pair 40 -10)
       (Pair (Right "2019-09-09T08:35:33Z") {} { DUP ; DROP ; PACK }) ]
-  - location: 226 (just consumed gas: 0.698)
+  - location: 226 (just consumed gas: 0.648)
     [ 0x0507070028004a
       (Pair (Right "2019-09-09T08:35:33Z") {} { DUP ; DROP ; PACK }) ]
   - location: 212 (just consumed gas: 0.035)
@@ -906,14 +906,14 @@ trace
     [ (Right "2019-09-09T08:35:33Z")
       (Right "2019-09-09T08:35:33Z")
       (Pair {} { DUP ; DROP ; PACK }) ]
-  - location: 242 (just consumed gas: 0.532)
+  - location: 242 (just consumed gas: 0.432)
     [ 0x0505080095bbb0d70b
       (Right "2019-09-09T08:35:33Z")
       (Pair {} { DUP ; DROP ; PACK }) ]
   - location: 243 (just consumed gas: 0.010)
     [ (Right "2019-09-09T08:35:33Z")
       (Pair {} { DUP ; DROP ; PACK }) ]
-  - location: 245 (just consumed gas: 0.532)
+  - location: 245 (just consumed gas: 0.432)
     [ 0x0505080095bbb0d70b
       (Pair {} { DUP ; DROP ; PACK }) ]
   - location: 246 (just consumed gas: 0.644)
@@ -925,7 +925,7 @@ trace
   - location: 251 (just consumed gas: 0.025)
     [ (Right "2019-09-09T08:35:33Z")
       (Pair {} { DUP ; DROP ; PACK }) ]
-  - location: 257 (just consumed gas: 0.532)
+  - location: 257 (just consumed gas: 0.432)
     [ 0x0505080095bbb0d70b
       (Pair {} { DUP ; DROP ; PACK }) ]
   - location: 243 (just consumed gas: 0.035)
