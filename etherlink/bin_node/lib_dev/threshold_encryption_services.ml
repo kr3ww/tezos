@@ -50,7 +50,7 @@ let monitor_preblocks ~sidecar_endpoint () =
   let open Lwt_result_syntax in
   let stream, push = Lwt_stream.create () in
   let on_chunk v = push (Some v) and on_close () = push None in
-  let* _spill_all =
+  let* spill_all =
     Tezos_rpc_http_client_unix.RPC_client_unix.call_streamed_service
       [Media_type.json]
       ~base:sidecar_endpoint
@@ -61,4 +61,8 @@ let monitor_preblocks ~sidecar_endpoint () =
       ()
       ()
   in
-  return stream
+  let close () =
+    spill_all () ;
+    if Lwt_stream.is_closed stream then () else on_close ()
+  in
+  return (stream, close)

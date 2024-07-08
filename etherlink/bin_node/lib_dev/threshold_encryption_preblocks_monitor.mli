@@ -5,9 +5,15 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [start ~sidecar_endpoint ~time_between_blocks] starts the
+type state
+
+(** [init ~sidecar_endpoint ~time_between_blocks] initializes the
     threshold encryption preblocks monitor. *)
-val start :
+val init :
   sidecar_endpoint:Uri.t ->
   time_between_blocks:Configuration.time_between_blocks ->
-  unit
+  state tzresult Lwt.t
+
+val start : state -> unit tzresult Lwt.t
+
+val shutdown : state -> unit
