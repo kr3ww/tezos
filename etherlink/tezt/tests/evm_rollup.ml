@@ -82,7 +82,7 @@ let evm_node_version evm_node =
   Curl.get get_version_url
 
 let get_transaction_status ~endpoint ~tx =
-  let* receipt = Eth_cli.get_receipt ~endpoint ~tx in
+  let* receipt = Cast.get_receipt ~endpoint ~tx in
   match receipt with
   | None ->
       failwith "no transaction receipt, probably it hasn't been mined yet."
@@ -139,7 +139,7 @@ let check_tx_gas_for_fee ~da_fee_per_byte ~expected_execution_gas ~gas_price
     ~error_msg:"total fee in receipt %L did not cover expected fees of %R"
 
 let check_status_n_logs ~endpoint ~status ~logs ~tx =
-  let* receipt = Eth_cli.get_receipt ~endpoint ~tx in
+  let* receipt = Cast.get_receipt ~endpoint ~tx in
   match receipt with
   | None ->
       failwith "no transaction receipt, probably it hasn't been mined yet."
@@ -1347,7 +1347,7 @@ let test_deploy_contract_for_shanghai =
     evm_setup
 
 let check_log_indices ~endpoint ~status ~tx indices =
-  let* receipt = Eth_cli.get_receipt ~endpoint ~tx in
+  let* receipt = Cast.get_receipt ~endpoint ~tx in
   match receipt with
   | None ->
       failwith "no transaction receipt, probably it hasn't been mined yet."
@@ -1544,7 +1544,7 @@ let transfer ?data ~da_fee_per_byte ~expected_execution_gas ~evm_setup () =
       evm_setup
   in
   let* receipt =
-    Eth_cli.get_receipt ~endpoint:evm_setup.endpoint ~tx:tx_object.hash
+    Cast.get_receipt ~endpoint:evm_setup.endpoint ~tx:tx_object.hash
   in
   let gas_used, gas_price =
     match receipt with
@@ -3897,7 +3897,7 @@ let test_rpc_sendRawTransaction_not_included =
   in
   let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
   (* Check if txs is not included *)
-  let* receipt = Eth_cli.get_receipt ~endpoint ~tx:tx_hash in
+  let* receipt = Cast.get_receipt ~endpoint ~tx:tx_hash in
   Check.((Option.is_none receipt = true) bool)
     ~error_msg:"Receipt should not be present" ;
 

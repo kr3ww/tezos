@@ -11,3 +11,8 @@
 
 (** [version ()] returns the version of cast. *)
 val version : unit -> string Lwt.t
+
+(** [get_receipt ~endpoint ~tx] returns the [transaction_receipt] objects of a
+    mined transaction if it exists. *)
+val get_receipt :
+  endpoint:string -> tx:string -> Transaction.transaction_receipt option Lwt.t

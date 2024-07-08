@@ -153,15 +153,6 @@ let contract_call ?(expect_failure = false) ~endpoint ~abi_label ~address
   in
   spawn_command_and_read_string ~expect_failure command
 
-let get_receipt ~endpoint ~tx =
-  spawn_command_and_read_json_opt
-    ["transaction:get"; tx; "--network"; endpoint]
-    JSON.(
-      fun j ->
-        j |-> "receipt" |> fun json ->
-        if JSON.is_null json then None
-        else Some (Transaction.transaction_receipt_of_json json))
-
 let encode_method ~abi_label ~method_ =
   let* data =
     spawn_command_and_read_string ["method:encode"; abi_label; method_]

@@ -16,4 +16,14 @@ let spawn_command_and_read_string ?expect_failure arguments =
   let* data = Process.check_and_read_stdout ?expect_failure process in
   return (String.trim data)
 
+let spawn_command_and_read_json_opt arguments decode =
+  let* output = spawn_command_and_read_string arguments in
+  let json = JSON.parse ~origin:"cast rpc" output in
+  if JSON.is_null json then return None else json |> decode |> Lwt.return
+
 let version () = spawn_command_and_read_string ["--version"]
+
+let get_receipt ~endpoint ~tx =
+  spawn_command_and_read_json_opt
+    ["rpc"; "eth_getTransactionReceipt"; "--rpc-url"; endpoint; tx]
+    (fun json -> Some (Transaction.transaction_receipt_of_json json))

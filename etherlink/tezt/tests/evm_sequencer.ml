@@ -2294,7 +2294,7 @@ let test_observer_forwards_transaction =
   in
 
   let* receipt =
-    Eth_cli.get_receipt ~endpoint:(Evm_node.endpoint sequencer_node) ~tx:txn
+    Cast.get_receipt ~endpoint:(Evm_node.endpoint sequencer_node) ~tx:txn
   in
 
   match receipt with
@@ -2378,7 +2378,7 @@ let test_sequencer_is_reimbursed =
   in
 
   let* receipt =
-    Eth_cli.get_receipt ~endpoint:(Evm_node.endpoint sequencer_node) ~tx:txn
+    Cast.get_receipt ~endpoint:(Evm_node.endpoint sequencer_node) ~tx:txn
   in
 
   match receipt with
