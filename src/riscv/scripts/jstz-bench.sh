@@ -8,7 +8,7 @@
 
 set -e
 
-USAGE="Usage: -t <num_transfers> [ -s: static inbox ] [ -p: profile with samply ]"
+USAGE="Usage: -t <num_transfers> [ -s: static inbox ] [ -p: profile with samply ] [ -n: run natively ]"
 DEFAULT_ROLLUP_ADDRESS="sr163Lv22CdE8QagCwf48PWDTquk6isQwv57"
 
 TX=""
@@ -16,8 +16,10 @@ STATIC_INBOX=""
 SANDBOX_BIN="riscv-sandbox"
 PROFILING_WRAPPER=""
 SAMPLY_OUT="riscv-sandbox-profile.json"
+TARGET="riscv"
+NATIVE_TARGET=""
 
-while getopts "st:p" OPTION; do
+while getopts "st:pn" OPTION; do
   case "$OPTION" in
   t)
     TX="$OPTARG"
@@ -29,6 +31,10 @@ while getopts "st:p" OPTION; do
     SANDBOX_BIN="riscv-sandbox.prof"
     PROFILING_WRAPPER="samply record -s -o $SAMPLY_OUT"
     ;;
+  n)
+    TARGET="native"
+    NATIVE_TARGET=$(make -C jstz native-target | grep -wv 'make:')
+    ;;
   *)
     echo "$USAGE"
     exit 1
@@ -37,6 +43,12 @@ while getopts "st:p" OPTION; do
 done
 
 if [ -z "$TX" ]; then
+  echo "$USAGE"
+  exit 1
+fi
+
+if [ "$TARGET" == "native" ] && [ -z "$STATIC_INBOX" ]; then
+  echo "Native compilation without static inbox unsupported"
   echo "$USAGE"
   exit 1
 fi
@@ -57,26 +69,64 @@ DATA_DIR=${DATA_DIR:=$(mktemp -d)}
 echo "[INFO]: generating $TX transfers"
 INBOX_FILE="${DATA_DIR}/inbox.json"
 RUN_INBOX="$INBOX_FILE"
+LOG="${DATA_DIR}/log.out"
 ./jstz/inbox-bench generate --inbox-file "$INBOX_FILE" --transfers "$TX"
 
-echo "[INFO]: building jstz"
-if [ "$STATIC_INBOX" = "y" ]; then
-  INBOX_FILE="$INBOX_FILE" make -C jstz build-kernel-static &> /dev/null
-  RUN_INBOX="$DATA_DIR"/empty.json
-  echo "[]" > "$RUN_INBOX"
-else
-  make -C jstz build-kernel &> /dev/null
-fi
+##########
+# RISC-V #
+##########
+build_jstz_riscv() {
+  if [ "$STATIC_INBOX" = "y" ]; then
+    INBOX_FILE="$INBOX_FILE" make -C jstz build-kernel-static &> /dev/null
+    RUN_INBOX="$DATA_DIR"/empty.json
+    echo "[]" > "$RUN_INBOX"
+  else
+    make -C jstz build-kernel &> /dev/null
+  fi
+}
 
-echo "[INFO]: running $TX transfers"
-LOG="${DATA_DIR}/log.out"
-$PROFILING_WRAPPER "./$SANDBOX_BIN" run \
-  --pvm \
-  --input ../../tezt/tests/riscv-tests/hermit-loader \
-  --initrd jstz/target/riscv64gc-unknown-hermit/release/jstz \
-  --inbox-file "$RUN_INBOX" \
-  --address "$DEFAULT_ROLLUP_ADDRESS" \
-  --timings > "$LOG" 2> /dev/null
+run_jstz_riscv() {
+  $PROFILING_WRAPPER "./$SANDBOX_BIN" run \
+    --pvm \
+    --input ../../tezt/tests/riscv-tests/hermit-loader \
+    --initrd jstz/target/riscv64gc-unknown-hermit/release/jstz \
+    --inbox-file "$RUN_INBOX" \
+    --address "$DEFAULT_ROLLUP_ADDRESS" \
+    --timings > "$LOG" 2> /dev/null
+}
+
+##########
+# native #
+##########
+build_jstz_native() {
+  INBOX_FILE=$INBOX_FILE make -C jstz build-kernel-native 2> /dev/null
+}
+
+run_jstz_native() {
+  echo "$NATIVE_TARGET"
+  $PROFILING_WRAPPER ./jstz/target/"$NATIVE_TARGET"/release/jstz \
+    --timings > "$LOG" 2> /dev/null
+}
+
+#################
+# Build and run #
+#################
+echo "[INFO]: building jstz"
+case "$TARGET" in
+riscv)
+  build_jstz_riscv
+  echo "[INFO]: running $TX transfers"
+  run_jstz_riscv
+  ;;
+native)
+  build_jstz_native
+  echo "[INFO]: running $TX transfers"
+  run_jstz_native
+  ;;
+*)
+  exit 1
+  ;;
+esac
 
 if [ -n "$PROFILING_WRAPPER" ]; then
   echo "[INFO]: Samply data saved to: $SAMPLY_OUT"

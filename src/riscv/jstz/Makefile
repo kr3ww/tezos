@@ -12,6 +12,10 @@ INBOX_FILE ?= $(shell mktemp)
 .PHONY: all
 all: build test check inbox-bench
 
+.PHONY: native-target
+native-target:
+	$(info $(NATIVE_TARGET))
+
 .PHONY: build-deps
 build-deps:
 	@exec ../scripts/install-rust-std-hermit.sh
