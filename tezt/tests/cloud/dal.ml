@@ -862,7 +862,7 @@ let init_bootstrap cloud (configuration : configuration) agent =
         (* Force activation of adaptive issuance *)
         (["adaptive_issuance_force_activation"], `Bool true);
         (["adaptive_issuance_activation_vote_enable"], `Bool false);
-        (["blocks_per_cycle"], `Int 4);
+        (["blocks_per_cycle"], `Int 8);
         (["nonce_revelation_threshold"], `Int 2);
         (["consensus_rights_delay"], `Int 1);
         (["blocks_preservation_cycles"], `Int 1);
@@ -1512,7 +1512,7 @@ let rec loop cloud new_baker_agent t level =
       in
       let* () = set_delegate_parameters |> Process.check in *)
       Lwt.return t
-    else if level = 35 then
+    (* else if level = 70 then
       let new_baker = List.(nth t.bakers (length t.bakers - 1)) in
       let*! () =
         Client.set_delegate
@@ -1520,8 +1520,8 @@ let rec loop cloud new_baker_agent t level =
           ~delegate:new_baker.account.alias
           new_baker.client
       in
-      Lwt.return t
-    else if level = 50 then(
+      Lwt.return t *)
+    else if level = 40 then(
       Log.info "Stake for new baker" ;
       let new_baker = List.(nth t.bakers (length t.bakers - 1)) in
       let* () =
