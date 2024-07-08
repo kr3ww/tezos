@@ -9,7 +9,6 @@ type parameters = {
   sidecar_endpoint : Uri.t;
   maximum_number_of_chunks : int;
   keep_alive : bool;
-  time_between_blocks : Configuration.time_between_blocks;
 }
 
 module Types = struct
@@ -19,9 +18,7 @@ module Types = struct
     sidecar_endpoint : Uri.t;
     maximum_number_of_chunks : int;
     keep_alive : bool;
-    time_between_blocks : Configuration.time_between_blocks;
     mutable locked : bool;
-    mutable last_proposed_timestamp : Time.Protocol.t option;
   }
 end
 
@@ -48,7 +45,9 @@ end
 
 module Request = struct
   type ('a, 'b) t =
-    | Submit_next_proposal : Time.Protocol.t -> (unit, tztrace) t
+    | Submit_next_proposal :
+        Time.Protocol.t * bool
+        -> (Threshold_encryption_types.proposal_submission_outcome, tztrace) t
     | Unlock_next_proposal : (unit, tztrace) t
 
   type view = View : _ t -> view
@@ -62,13 +61,16 @@ module Request = struct
         case
           (Tag 0)
           ~title:"Submit_next_proposal"
-          (obj2
+          (obj3
              (req "request" (constant "submit_next_proposal"))
-             (req "timestamp" Time.Protocol.encoding))
+             (req "timestamp" Time.Protocol.encoding)
+             (req "force" bool))
           (function
-            | View (Submit_next_proposal timestamp) -> Some ((), timestamp)
+            | View (Submit_next_proposal (timestamp, force)) ->
+                Some ((), timestamp, force)
             | View _ -> None)
-          (fun ((), timestamp) -> View (Submit_next_proposal timestamp));
+          (fun ((), timestamp, force) ->
+            View (Submit_next_proposal (timestamp, force)));
         case
           (Tag 1)
           ~title:"unlock_next_proposal"
@@ -158,16 +160,6 @@ let take_delayed_transactions maximum_number_of_chunks =
   in
   return (delayed_transactions, remaining_cumulative_size)
 
-let force_new_proposal (state : Types.state) timestamp =
-  match state.time_between_blocks with
-  | Time_between_blocks time_between_blocks -> (
-      match state.last_proposed_timestamp with
-      | Some last_proposed_timestamp ->
-          let diff = Time.Protocol.(diff timestamp last_proposed_timestamp) in
-          diff >= Int64.of_float time_between_blocks
-      | None -> true)
-  | Nothing -> true
-
 (* This function should be called only when pending_proposals is not empty,
    otherwise it raises an exception.
    It peeks the least recent pending_proposals, builds a proposal out of it,
@@ -175,21 +167,23 @@ let force_new_proposal (state : Types.state) timestamp =
    the queue until the corresponding preblock has been received from the
    sequencer sidecar, and the blueprint originated from it is not applied on
    top of the EVM state. *)
-let submit_proposal (state : Types.state) timestamp =
+let submit_proposal (state : Types.state) timestamp force =
   let open Lwt_result_syntax in
   let* tx_pool_is_locked = Tx_pool.is_locked () in
   if tx_pool_is_locked then
     (* In this case the proposal will not make it into a preblock. We can
        notify the preblock monitor that no proposal will be produced. *)
     let*! () = Block_producer_events.production_locked () in
-    return_unit
+    return Threshold_encryption_types.Tx_pool_is_locked
   else if state.locked then
     (* In this case the proposal will not make it into a preblock. We can
        notify the preblock monitor that no proposal will be produced. *)
     let*! () =
       Threshold_encryption_proposals_handler_events.proposal_is_locked ()
     in
-    return_unit
+    (* Hack: we return true because we do not want to submit another proposal. *)
+    (* TODO: Replace this boolean with a `proposal_outcome` enum. *)
+    return Threshold_encryption_types.Proposal_handler_is_locked
   else
     let* delayed_transactions, remaining_cumulative_size =
       take_delayed_transactions state.maximum_number_of_chunks
@@ -204,7 +198,7 @@ let submit_proposal (state : Types.state) timestamp =
           ~maximum_cumulative_size:remaining_cumulative_size
     in
     let n = List.length transactions + List.length delayed_transactions in
-    if force_new_proposal state timestamp || n > 0 then (
+    if force || n > 0 then (
       let*! head_info = Evm_context.head_info () in
       let transactions =
         List.map
@@ -230,10 +224,9 @@ let submit_proposal (state : Types.state) timestamp =
           ~sidecar_endpoint:state.sidecar_endpoint
           proposal
       in
-      state.last_proposed_timestamp <- Some timestamp ;
       state.Types.locked <- true ;
-      return_unit)
-    else return_unit
+      return Threshold_encryption_types.Proposal_submitted)
+    else return Threshold_encryption_types.Proposal_is_early
 
 let unlock_next_proposal state = state.Types.locked <- false
 
@@ -252,30 +245,18 @@ module Handlers = struct
         protect @@ fun () ->
         let () = unlock_next_proposal state in
         return_unit
-    | Request.Submit_next_proposal proposal ->
-        protect @@ fun () -> submit_proposal state proposal
+    | Request.Submit_next_proposal (proposal, force) ->
+        protect @@ fun () -> submit_proposal state proposal force
 
   type launch_error = error trace
 
   let on_launch _w ()
-      ({
-         sidecar_endpoint;
-         keep_alive;
-         maximum_number_of_chunks;
-         time_between_blocks;
-       } :
+      ({sidecar_endpoint; keep_alive; maximum_number_of_chunks} :
         Types.parameters) =
     let open Lwt_result_syntax in
     let state =
       Types.
-        {
-          sidecar_endpoint;
-          maximum_number_of_chunks;
-          keep_alive;
-          locked = false;
-          time_between_blocks;
-          last_proposed_timestamp = None;
-        }
+        {sidecar_endpoint; maximum_number_of_chunks; keep_alive; locked = false}
     in
     return state
 
@@ -306,7 +287,7 @@ let worker =
 
 let start parameters =
   let open Lwt_result_syntax in
-  let*! () = Block_producer_events.started () in
+  let*! () = Threshold_encryption_proposals_handler_events.started () in
   let+ worker = Worker.launch table () parameters (module Handlers) in
   Lwt.wakeup worker_waker worker
 
@@ -316,15 +297,15 @@ let shutdown () =
   match w with
   | Error _ -> Lwt.return_unit
   | Ok w ->
-      let* () = Block_producer_events.shutdown () in
+      let* () = Threshold_encryption_proposals_handler_events.shutdown () in
       Worker.shutdown w
 
-let submit_next_proposal proposal =
+let submit_next_proposal ~force proposal =
   let open Lwt_result_syntax in
   let*? worker = Lazy.force worker in
   Worker.Queue.push_request_and_wait
     worker
-    (Request.Submit_next_proposal proposal)
+    (Request.Submit_next_proposal (proposal, force))
   |> handle_request_error
 
 let unlock_next_proposal () =

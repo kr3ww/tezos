@@ -45,11 +45,14 @@ fn stream_until_first_error<T: Send + Sync + Debug + 'static, E: Send + Sync + D
 /// Construct a streamed response body from a stream. The items are serialized
 /// in json format before being sent as part of a response.
 /// This handler returns a [RpcError] in case of connection errors.
-pub fn handle_monitor_request_with_stream<T: Serialize>(
+pub fn handle_monitor_request_with_stream<T: Serialize + Debug>(
     stream: impl Stream<Item = T> + Send + Sync + 'static,
 ) -> Result<Resp, RpcError> {
     let json_stream = stream_until_first_error(
-        stream.map(|v| serde_json::to_vec(&v)),
+        stream.map(|v| {
+            debug!("Received value {:?}", v);
+            serde_json::to_vec(&v)
+        }),
         "Failed to serialize value to json",
     );
     let frame_stream = json_stream.map(|v| Ok(Frame::data(v.into())));

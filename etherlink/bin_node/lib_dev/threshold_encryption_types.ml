@@ -70,3 +70,39 @@ let proposal_encoding =
 type preblock = proposal
 
 let preblock_encoding = proposal_encoding
+
+type proposal_submission_outcome =
+  | Tx_pool_is_locked
+  | Proposal_handler_is_locked
+  | Proposal_is_early
+  | Proposal_submitted
+
+let proposal_submission_outcome_encoding =
+  Data_encoding.(
+    union
+      [
+        case
+          ~title:"Tx_pool_is_locked"
+          (Tag 0)
+          (constant "tx_pool_is_locked")
+          (function Tx_pool_is_locked -> Some () | _ -> None)
+          (fun () -> Tx_pool_is_locked);
+        case
+          ~title:"Proposal_handler_is_locked"
+          (Tag 1)
+          (constant "proposal_handler_is_locked")
+          (function Proposal_handler_is_locked -> Some () | _ -> None)
+          (fun () -> Proposal_handler_is_locked);
+        case
+          ~title:"Proposal_is_early"
+          (Tag 2)
+          (constant "proposal_is_early")
+          (function Proposal_is_early -> Some () | _ -> None)
+          (fun () -> Proposal_is_early);
+        case
+          ~title:"Proposal_submitted"
+          (Tag 3)
+          (constant "proposal_submitted")
+          (function Proposal_submitted -> Some () | _ -> None)
+          (fun () -> Proposal_submitted);
+      ])

@@ -39,6 +39,8 @@ impl SequencerRunner {
                     //TODO: Persist preblock once processed. Needed in the case of disconnections and catchup from EVM node is needed.
                     if let Err(e) = self.tx_preblocks.send(Preblock(proposal)) {
                         warn!("Cannot broadcast preblock: is the sequencer shutting down? {e:?}")
+                    } else {
+                        debug!( "Preblock has been broadcast");
                     };
                     tokio::time::sleep(self.config.min_block_time).await;
                 },

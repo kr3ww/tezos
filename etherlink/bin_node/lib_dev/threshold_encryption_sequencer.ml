@@ -159,30 +159,11 @@ let start_server
 (* https://gitlab.com/tezos/tezos/-/issues/7244
    Refactor this in a separate module to react to multiple
    events simultaneously. *)
-let loop_sequencer
-    (Configuration.Threshold_encryption_sequencer sequencer_config) =
+let loop_sequencer _sequencer_config =
   let open Lwt_result_syntax in
-  let time_between_blocks = sequencer_config.time_between_blocks in
-  match time_between_blocks with
-  | Nothing ->
-      (* Bind on a never-resolved promise ensures this call never returns,
-         meaning no block will ever be produced. *)
-      let task, _resolver = Lwt.task () in
-      let*! () = task in
-      return_unit
-  | Time_between_blocks _time_between_blocks ->
-      let rec loop () =
-        let now = Misc.now () in
-        let* () =
-          (* Try to Submit a new proposal. *)
-          let* () =
-            Threshold_encryption_proposals_handler.submit_next_proposal now
-          in
-          return_unit
-        and* () = Lwt.map Result.ok @@ Lwt_unix.sleep 0.5 in
-        loop ()
-      in
-      loop ()
+  let task, _resolver = Lwt.task () in
+  let*! () = task in
+  return_unit
 
 let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
     ~(configuration : Configuration.t) ?kernel () =
@@ -268,8 +249,6 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
         keep_alive = configuration.keep_alive;
         maximum_number_of_chunks =
           threshold_encryption_sequencer_config.max_number_of_chunks;
-        time_between_blocks =
-          threshold_encryption_sequencer_config.time_between_blocks;
       }
   in
   let () =
