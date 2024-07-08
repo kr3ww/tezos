@@ -46,13 +46,6 @@ let spawn_command_and_read_json command decode =
   let* opt = spawn_command_and_read_json_opt command decode in
   match opt with Some v -> return v | None -> failwith "No value to decode"
 
-let balance ~account ~endpoint =
-  let* balance =
-    spawn_command_and_read_string
-      ["address:balance"; account; "--network"; endpoint]
-  in
-  return @@ Wei.of_eth_string balance
-
 let transaction_send ~source_private_key ~to_public_key ~value ~endpoint ?data
     ?gas_limit ?gas_price () =
   spawn_command_and_read_json

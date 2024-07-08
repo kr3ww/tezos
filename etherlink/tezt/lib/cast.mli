@@ -12,6 +12,10 @@
 (** [version ()] returns the version of cast. *)
 val version : unit -> string Lwt.t
 
+(** [balance ~account ~endpoint] asks the balance of [account] to the
+    JSON-RPC API server listening at [endpoint]. *)
+val balance : account:string -> endpoint:string -> Wei.t Lwt.t
+
 (** [get_receipt ~endpoint ~tx] returns the [transaction_receipt] objects of a
     mined transaction if it exists. *)
 val get_receipt :

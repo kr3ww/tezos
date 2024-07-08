@@ -27,3 +27,9 @@ let get_receipt ~endpoint ~tx =
   spawn_command_and_read_json_opt
     ["rpc"; "eth_getTransactionReceipt"; "--rpc-url"; endpoint; tx]
     (fun json -> Some (Transaction.transaction_receipt_of_json json))
+
+let balance ~account ~endpoint =
+  let* balance =
+    spawn_command_and_read_string ["balance"; "--rpc-url"; endpoint; account]
+  in
+  return @@ Wei.of_string balance

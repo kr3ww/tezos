@@ -798,7 +798,7 @@ let test_rpc_getBalance =
   @@ fun ~protocol:_ ~evm_setup:{evm_node; _} ->
   let evm_node_endpoint = Evm_node.endpoint evm_node in
   let* balance =
-    Eth_cli.balance
+    Cast.balance
       ~account:Eth_account.bootstrap_accounts.(0).address
       ~endpoint:evm_node_endpoint
   in
@@ -1465,7 +1465,7 @@ let get_tx_object ~endpoint ~tx_hash =
 let ensure_transfer_result_integrity ~transfer_result ~sender ~receiver
     full_evm_setup =
   let endpoint = Evm_node.endpoint full_evm_setup.evm_node in
-  let balance account = Eth_cli.balance ~account ~endpoint in
+  let balance account = Cast.balance ~account ~endpoint in
   let* sender_balance = balance sender.Eth_account.address in
   assert (sender_balance = transfer_result.sender_balance_after) ;
   let* receiver_balance = balance receiver.Eth_account.address in
@@ -1489,7 +1489,7 @@ let ensure_transfer_result_integrity ~transfer_result ~sender ~receiver
 
 let make_transfer ?data ~value ~sender ~receiver full_evm_setup =
   let endpoint = Evm_node.endpoint full_evm_setup.evm_node in
-  let balance account = Eth_cli.balance ~account ~endpoint in
+  let balance account = Cast.balance ~account ~endpoint in
   let* sender_balance_before = balance sender.Eth_account.address in
   let* receiver_balance_before = balance receiver.Eth_account.address in
   let*@ sender_nonce_before =
@@ -2357,7 +2357,7 @@ let withdraw ~commitment_period ~challenge_window ~amount_wei ~sender ~receiver
   unit
 
 let check_balance ~receiver ~endpoint expected_balance =
-  let* balance = Eth_cli.balance ~account:receiver ~endpoint in
+  let* balance = Cast.balance ~account:receiver ~endpoint in
   let balance = Wei.truncate_to_mutez balance in
   Check.((balance = Tez.to_mutez expected_balance) int)
     ~error_msg:(sf "Expected balance of %s should be %%R, but got %%L" receiver) ;
@@ -4435,7 +4435,7 @@ let test_l2_revert_returns_unused_gas =
   let tx =
     "0xf8690183010000830186a094d77420f73b4612a7a99dba8c2afd30a1886b03448084c0406226820a96a0869b3a97d2c87d41c22eaeafba2644c276e74267998dff3504d1d2b35fae0e2ba058f0661adcff7d2abd3c6eb4d663e4731c838f6ef15ebb797b88db87c4fee39b"
   in
-  let* balance_before = Eth_cli.balance ~account:sender.address ~endpoint in
+  let* balance_before = Cast.balance ~account:sender.address ~endpoint in
   let*@ transaction_hash = Rpc.send_raw_transaction ~raw_tx:tx evm_node in
   let* transaction_receipt =
     wait_for_application
@@ -4448,7 +4448,7 @@ let test_l2_revert_returns_unused_gas =
   let* () = check_tx_failed ~endpoint ~tx:transaction_hash in
   Check.((gas_used < 100000L) int64)
     ~error_msg:"Expected gas usage less than %R logs, got %L" ;
-  let* balance_after = Eth_cli.balance ~account:sender.address ~endpoint in
+  let* balance_after = Cast.balance ~account:sender.address ~endpoint in
   let gas_fee_paid = Wei.(balance_before - balance_after) in
   let gas_price = transaction_receipt.effectiveGasPrice in
   let expected_gas_fee_paid = expected_gas_fees ~gas_price ~gas_used in

@@ -1197,8 +1197,8 @@ let test_delayed_transfer_is_included =
   in
   let sender = Eth_account.bootstrap_accounts.(0).address in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
-  let* sender_balance_prev = Eth_cli.balance ~account:sender ~endpoint in
-  let* receiver_balance_prev = Eth_cli.balance ~account:receiver ~endpoint in
+  let* sender_balance_prev = Cast.balance ~account:sender ~endpoint in
+  let* receiver_balance_prev = Cast.balance ~account:receiver ~endpoint in
   let* tx_hash =
     send_raw_transaction_to_delayed_inbox
       ~sc_rollup_node
@@ -1215,8 +1215,8 @@ let test_delayed_transfer_is_included =
   in
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
-  let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
-  let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint in
+  let* sender_balance_next = Cast.balance ~account:sender ~endpoint in
+  let* receiver_balance_next = Cast.balance ~account:receiver ~endpoint in
   Check.((sender_balance_prev > sender_balance_next) Wei.typ)
     ~error_msg:"Expected a smaller sender balance (before: %L < after: %R)" ;
   Check.((receiver_balance_next > receiver_balance_prev) Wei.typ)
@@ -1316,7 +1316,7 @@ let test_delayed_deposit_is_included =
       }
   in
   let* receiver_balance_prev =
-    Eth_cli.balance ~account:receiver.address ~endpoint
+    Cast.balance ~account:receiver.address ~endpoint
   in
   let* () =
     send_deposit_to_delayed_inbox
@@ -1337,7 +1337,7 @@ let test_delayed_deposit_is_included =
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
   let* receiver_balance_next =
-    Eth_cli.balance ~account:receiver.address ~endpoint
+    Cast.balance ~account:receiver.address ~endpoint
   in
   Check.((receiver_balance_next > receiver_balance_prev) Wei.typ)
     ~error_msg:"Expected a bigger balance" ;
@@ -1723,7 +1723,7 @@ let test_delayed_deposit_from_init_rollup_node =
              _protocol ->
   let receiver = "0x1074Fd1EC02cbeaa5A90450505cF3B48D834f3EB" in
   let* receiver_balance_prev =
-    Eth_cli.balance ~account:receiver ~endpoint:(Evm_node.endpoint sequencer)
+    Cast.balance ~account:receiver ~endpoint:(Evm_node.endpoint sequencer)
   in
   let* () = bake_until_sync ~sc_rollup_node ~sequencer ~proxy ~client () in
   (* We don't care about this sequencer. *)
@@ -1769,9 +1769,7 @@ let test_delayed_deposit_from_init_rollup_node =
   in
   let* () = check_delayed_inbox_is_empty ~sc_rollup_node in
   let* receiver_balance_next =
-    Eth_cli.balance
-      ~account:receiver
-      ~endpoint:(Evm_node.endpoint new_sequencer)
+    Cast.balance ~account:receiver ~endpoint:(Evm_node.endpoint new_sequencer)
   in
   Check.((receiver_balance_next > receiver_balance_prev) Wei.typ)
     ~error_msg:"Expected a bigger balance" ;
@@ -2355,7 +2353,7 @@ let test_sequencer_is_reimbursed =
     ~title:"Sequencer is reimbursed for DA fees"
   @@ fun {sequencer = sequencer_node; _} _protocol ->
   let* balance =
-    Eth_cli.balance
+    Cast.balance
       ~account:sequencer_pool_address
       ~endpoint:Evm_node.(endpoint sequencer_node)
   in
@@ -2384,7 +2382,7 @@ let test_sequencer_is_reimbursed =
   match receipt with
   | Some receipt when receipt.status ->
       let* balance =
-        Eth_cli.balance
+        Cast.balance
           ~account:sequencer_pool_address
           ~endpoint:Evm_node.(endpoint sequencer_node)
       in
@@ -2696,8 +2694,8 @@ let test_delayed_transfer_timeout =
   let sender = Eth_account.bootstrap_accounts.(0).address in
   let _ = Rpc.block_number proxy in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
-  let* sender_balance_prev = Eth_cli.balance ~account:sender ~endpoint in
-  let* receiver_balance_prev = Eth_cli.balance ~account:receiver ~endpoint in
+  let* sender_balance_prev = Cast.balance ~account:sender ~endpoint in
+  let* receiver_balance_prev = Cast.balance ~account:receiver ~endpoint in
   (* This is a transfer from Eth_account.bootstrap_accounts.(0) to
      Eth_account.bootstrap_accounts.(1). *)
   let raw_transfer =
@@ -2718,8 +2716,8 @@ let test_delayed_transfer_timeout =
         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
         unit)
   in
-  let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
-  let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint in
+  let* sender_balance_next = Cast.balance ~account:sender ~endpoint in
+  let* receiver_balance_next = Cast.balance ~account:receiver ~endpoint in
   Check.((sender_balance_prev <> sender_balance_next) Wei.typ)
     ~error_msg:"Balance should be updated" ;
   Check.((receiver_balance_prev <> receiver_balance_next) Wei.typ)
@@ -2856,8 +2854,8 @@ let test_delayed_transfer_timeout_fails_l1_levels =
   let sender = Eth_account.bootstrap_accounts.(0).address in
   let _ = Rpc.block_number proxy in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
-  let* sender_balance_prev = Eth_cli.balance ~account:sender ~endpoint in
-  let* receiver_balance_prev = Eth_cli.balance ~account:receiver ~endpoint in
+  let* sender_balance_prev = Cast.balance ~account:sender ~endpoint in
+  let* receiver_balance_prev = Cast.balance ~account:receiver ~endpoint in
   (* This is a transfer from Eth_account.bootstrap_accounts.(0) to
      Eth_account.bootstrap_accounts.(1). *)
   let raw_transfer =
@@ -2881,8 +2879,8 @@ let test_delayed_transfer_timeout_fails_l1_levels =
         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
         unit)
   in
-  let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
-  let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint in
+  let* sender_balance_next = Cast.balance ~account:sender ~endpoint in
+  let* receiver_balance_next = Cast.balance ~account:receiver ~endpoint in
   Check.((sender_balance_prev = sender_balance_next) Wei.typ)
     ~error_msg:"Sender balance should be the same (prev %L = next %R)" ;
   Check.((receiver_balance_prev = receiver_balance_next) Wei.typ)
@@ -2893,8 +2891,8 @@ let test_delayed_transfer_timeout_fails_l1_levels =
         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
         unit)
   in
-  let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
-  let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint in
+  let* sender_balance_next = Cast.balance ~account:sender ~endpoint in
+  let* receiver_balance_next = Cast.balance ~account:receiver ~endpoint in
   Check.((sender_balance_prev > sender_balance_next) Wei.typ)
     ~error_msg:"Expected a smaller sender balance (prev %L > next %R)" ;
   Check.((receiver_balance_next > receiver_balance_prev) Wei.typ)
@@ -3116,8 +3114,8 @@ let test_delayed_inbox_flushing =
   let sender = Eth_account.bootstrap_accounts.(0).address in
   let _ = Rpc.block_number proxy in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
-  let* sender_balance_prev = Eth_cli.balance ~account:sender ~endpoint in
-  let* receiver_balance_prev = Eth_cli.balance ~account:receiver ~endpoint in
+  let* sender_balance_prev = Cast.balance ~account:sender ~endpoint in
+  let* receiver_balance_prev = Cast.balance ~account:receiver ~endpoint in
   (* Send the first transaction, this one is dummy (from [100-inputs-for-proxy])
      as we only use it for the timeout. *)
   let tx1 =
@@ -3158,8 +3156,8 @@ let test_delayed_inbox_flushing =
         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
         unit)
   in
-  let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint in
-  let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint in
+  let* sender_balance_next = Cast.balance ~account:sender ~endpoint in
+  let* receiver_balance_next = Cast.balance ~account:receiver ~endpoint in
   Check.((sender_balance_prev <> sender_balance_next) Wei.typ)
     ~error_msg:"Balance should be updated" ;
   Check.((receiver_balance_prev <> receiver_balance_next) Wei.typ)

@@ -25,10 +25,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [balance ~account ~endpoint] asks the balance of [account] to the
-    JSON-RPC API server listening at [endpoint]. *)
-val balance : account:string -> endpoint:string -> Wei.t Lwt.t
-
 (** [transaction_send ~source_private_key ~to_public_key ~value
     ~endpoint] crafts and signs a transaction transferring [value] (as
     Wei) from [source_private_key] to [to_public_key], sends the raw
