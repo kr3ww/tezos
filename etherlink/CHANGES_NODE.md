@@ -36,6 +36,9 @@
 - The simulation can be called by not taking into account DA fees in the gas
   computation. (!13729)
 - Simulation supports mainnet after the security upgrade. (!14006)
+- Configuration becomes versioned, allowing to introduce breaking changes
+  and migration when the node is ran. If the field `version` is not present
+  from the configuration, we consider the version to be 0. (!14054)
 
 ## Version for ec7c3b349624896b269e179384d0a45cf39e1145
 
