@@ -178,7 +178,7 @@ let setup_sequencer ~mainnet_compat ?genesis_timestamp ?time_between_blocks
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?(threshold_encryption = false) ?(wal_sqlite_journal_mode = true)
     ?(drop_duplicate_when_injection = true) ?history_mode ~enable_dal ?dal_slots
-    protocol =
+    ?(observer_with_rollup_node = true) protocol =
   let* node, client =
     setup_l1
       ?commitment_period
@@ -313,13 +313,17 @@ let setup_sequencer ~mainnet_compat ?genesis_timestamp ?time_between_blocks
              time_between_blocks;
            })
     else
+      let rollup_node_endpoint =
+        if observer_with_rollup_node then
+          Some (Sc_rollup_node.endpoint sc_rollup_node)
+        else None
+      in
       return
         (Evm_node.Observer
            {
              initial_kernel = output;
              preimages_dir;
-             rollup_node_endpoint =
-               Some (Sc_rollup_node.endpoint sc_rollup_node);
+             rollup_node_endpoint;
              time_between_blocks;
            })
   in
@@ -434,8 +438,8 @@ let register_test ~mainnet_compat ?genesis_timestamp ?time_between_blocks
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?commitment_period
     ?challenge_window ?(threshold_encryption = false) ?(uses = uses)
     ?(additional_uses = []) ?history_mode ~enable_dal
-    ?(dal_slots = if enable_dal then Some [4] else None) body ~title ~tags
-    protocols =
+    ?(dal_slots = if enable_dal then Some [4] else None)
+    ?observer_with_rollup_node body ~title ~tags protocols =
   let additional_uses =
     if threshold_encryption then
       Constant.octez_dsn_node :: kernel :: additional_uses
@@ -470,6 +474,7 @@ let register_test ~mainnet_compat ?genesis_timestamp ?time_between_blocks
         ~threshold_encryption
         ?history_mode
         ~enable_dal
+        ?observer_with_rollup_node
         ?dal_slots
         protocol
     in
@@ -492,8 +497,8 @@ let register_both ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
     ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?history_mode
-    ?commitment_period ?challenge_window ?additional_uses ~title ~tags body
-    protocols =
+    ?commitment_period ?challenge_window ?observer_with_rollup_node
+    ?additional_uses ~title ~tags body protocols =
   let register ~kernel ~threshold_encryption ~title ~tags =
     let _, kernel_use = Kernel.to_uses_and_tags kernel in
     register_test
@@ -523,6 +528,7 @@ let register_both ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
       ?additional_uses
       ~threshold_encryption
       ?history_mode
+      ?observer_with_rollup_node
       ~enable_dal:false
       ~title
       ~tags
@@ -555,6 +561,7 @@ let register_both ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
       ~threshold_encryption
       ?history_mode
       ~enable_dal:true
+      ?observer_with_rollup_node
       ~title
       ~tags
       body
@@ -583,8 +590,8 @@ let register_both ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
 
 let register_upgrade_both ~title ~tags ~genesis_timestamp
     ?(time_between_blocks = Evm_node.Nothing) ?(kernels = Kernel.all)
-    ?(upgrade_to = Kernel.upgrade_to) ?(additional_uses = []) scenario protocols
-    =
+    ?(upgrade_to = Kernel.upgrade_to) ?(additional_uses = [])
+    ?observer_with_rollup_node scenario protocols =
   List.iter
     (fun from ->
       let from_tag, _ = Kernel.to_uses_and_tags from in
@@ -594,6 +601,7 @@ let register_upgrade_both ~title ~tags ~genesis_timestamp
         ~kernels:[from]
         ~genesis_timestamp
         ~time_between_blocks
+        ?observer_with_rollup_node
         ~tags:("upgrade_scenario" :: to_tag :: tags)
         ~title:Format.(sprintf "%s (%s -> %s)" title from_tag to_tag)
         ~additional_uses:(to_use :: additional_uses)
@@ -2453,6 +2461,7 @@ let test_upgrade_kernel_auto_sync =
   in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   register_upgrade_both
+    ~observer_with_rollup_node:false
     ~kernels:[Mainnet; Ghostnet]
     ~genesis_timestamp
     ~time_between_blocks:Nothing
