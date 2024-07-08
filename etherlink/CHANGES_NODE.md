@@ -13,9 +13,11 @@
 - Add support for `max_blueprint_lookahead_in_seconds` in the kernel config helper
   command. (!13827)
 - Support the RPC `eth_coinbase`. It returns the sequencer pool address if it
-  exists, otherwise returns the zero address. (!todo)
+  exists, otherwise returns the zero address. (!13950)
 - Add `--restricted-rpcs` to disable RPCs, following the given regular
   expression. (!13993)
+- `--rollup-node-endpoint` is now optional for observers. If the argument is
+  missing, the observer relies completely on the `evm-node-endpoint`. (!14064)
 
 ### Bug fixes
 
