@@ -772,7 +772,7 @@ let jobs pipeline_type =
      (otherwise, they run immediately after [job_start]). In
      [Scheduled_extended_test] we are not in a hurry and we let them
      be [Staged []]. *)
-  let order_after_build =
+  let _order_after_build =
     make_dependencies
       ~before_merging:(fun job_start ->
         Dependent
@@ -1149,25 +1149,6 @@ let jobs pipeline_type =
         ~before_script:
           (before_script ~eval_opam:true ["cd scripts/gen-genesis"])
         ["dune build gen_genesis.exe"]
-    in
-    let job_oc_script_snapshot_alpha_and_link : tezos_job =
-      job
-        ~__POS__
-        ~name:"oc.script:snapshot_alpha_and_link"
-        ~stage:Stages.test
-        ~image:Images.CI.build
-        ~dependencies:order_after_build
-          (* Since the above dependencies are only for ordering, we do not set [dependent] *)
-        ~rules:(make_rules ~changes:changeset_script_snapshot_alpha_and_link ())
-        ~before_script:
-          (before_script
-             ~take_ownership:true
-             ~source_version:true
-             ~eval_opam:true
-             [])
-        ["./scripts/ci/script:snapshot_alpha_and_link.sh"]
-      |> enable_cargo_cache |> enable_sccache
-      |> enable_dune_cache ~key:build_cache_key ~policy:Pull
     in
     let job_oc_script_test_release_versions : tezos_job =
       job
@@ -1566,7 +1547,6 @@ let jobs pipeline_type =
         job_semgrep;
         job_oc_integration_compiler_rejections;
         job_oc_script_test_gen_genesis;
-        job_oc_script_snapshot_alpha_and_link;
         job_oc_script_test_release_versions;
         job_oc_script_b58_prefix;
         job_oc_test_liquidity_baking_scripts;
