@@ -5249,9 +5249,7 @@ let test_check_estimateGas_enforces_limits =
     deploy ~contract:gas_left_contract ~sender evm_setup
   in
   (* Let's call it without a gas limit. *)
-  let* call_input =
-    Eth_cli.encode_method ~abi_label:gas_left_contract.label ~method_:"check()"
-  in
+  let* call_input = Cast.encode_method ~signature:"check()" () in
   let call_params =
     [
       ("from", `String sender.address);
@@ -5562,9 +5560,7 @@ let test_revert_is_correctly_propagated =
   let* error_resolved = error () in
   let* error_address, _tx = deploy ~contract:error_resolved ~sender evm_setup in
   let* data =
-    Eth_cli.encode_method
-      ~abi_label:error_resolved.label
-      ~method_:"testRevert(0)"
+    Cast.encode_method ~signature:"testRevert(uint256)" ~arguments:["0"] ()
   in
   let* call = Rpc.call ~to_:error_address ~data evm_node in
   match call with

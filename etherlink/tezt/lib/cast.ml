@@ -54,3 +54,9 @@ let transaction_get ~endpoint ~tx_hash =
   spawn_command_and_read_json_opt
     ["tx"; tx_hash; "--json"; "--rpc-url"; endpoint]
     (fun json -> Some (Transaction.transaction_object_of_json json))
+
+let encode_method ~signature ?(arguments = []) () =
+  let* data =
+    spawn_command_and_read_string (["calldata"; signature] @ arguments)
+  in
+  return (String.trim data)

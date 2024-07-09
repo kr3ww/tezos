@@ -130,9 +130,3 @@ let contract_call ?(expect_failure = false) ~endpoint ~abi_label ~address
     ]
   in
   spawn_command_and_read_string ~expect_failure command
-
-let encode_method ~abi_label ~method_ =
-  let* data =
-    spawn_command_and_read_string ["method:encode"; abi_label; method_]
-  in
-  return (String.trim data)

@@ -4539,13 +4539,7 @@ let test_trace_call =
     repeat 2 (fun () ->
         next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
   in
-
-  let* abi_string =
-    Eth_cli.encode_method
-      ~abi_label:simple_storage_resolved.label
-      ~method_:"get()"
-  in
-
+  let* abi_string = Cast.encode_method ~signature:"get()" () in
   let*@ trace =
     Rpc.trace_call
       ~block:Latest

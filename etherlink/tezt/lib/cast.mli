@@ -35,3 +35,7 @@ val transaction_get :
   endpoint:string ->
   tx_hash:string ->
   Transaction.transaction_object option Lwt.t
+
+(** [encode_method ~signature ~arguments] returns the data corresponding to
+    a call with the [arguments] considering the method [signature]. *)
+val encode_method : signature:string -> ?arguments:string list -> unit -> string Lwt.t
