@@ -41,6 +41,13 @@ where
         self.cell.write(value.into());
     }
 
+    // XXX: Function is not public since it returns the raw representation.
+    // Needs to be used through the [`CellWrite`] trait.
+    /// Replace a value in the enum cell, returning the old value.
+    fn replace(&mut self, value: T) -> R {
+        self.cell.replace(value.into())
+    }
+
     /// Read the value from the enum cell.
     pub fn read(&self) -> T
     where
@@ -80,5 +87,9 @@ where
 {
     fn write(&mut self, value: Self::Value) {
         EnumCell::write(self, value)
+    }
+
+    fn replace(&mut self, value: Self::Value) -> Self::Value {
+        T::try_from(EnumCell::replace(self, value)).unwrap_or(T::default())
     }
 }
