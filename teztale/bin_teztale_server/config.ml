@@ -20,7 +20,7 @@ type t = {
   max_batch_size : int32;
   with_transaction : opt_with_transactions;
   with_metrics : bool;
-  verbosity : Lib_teztale_base.Log.level;
+  verbosity : Log.level;
 }
 
 let tls_conf_encoding =
