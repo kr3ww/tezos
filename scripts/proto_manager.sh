@@ -91,12 +91,14 @@ function usage() {
     g="${green}-g${reset}"
     h="${green}-h${reset}"
     s="${green}-s${reset}"
+    p="${green}-p${reset}"
     from="${green}--from${reset}"
     to="${green}--to${reset}"
     link="${green}--link${reset}"
     git="${green}--git${reset}"
     help="${green}--help${reset}"
     stabilise="${green}--stabilise${reset}"
+    snapshot="${green}--snapshot${reset}"
     ## colored vars
     alpha="${red}alpha${reset}"
     beta="${red}beta${reset}"
@@ -110,6 +112,8 @@ ${red}Options:$reset
     Print this help message.
   $s, $stabilise
     Stabilise a protocol.
+  $p, $snapshot
+    Snapshot a protocol.
   $f, $from ${red}<protocol_source>${reset}
     The source protocol to stabilise or snapshot.
   $t, $to ${red}<protocol_target>${reset}
@@ -125,6 +129,11 @@ ${yellow}tl;dr:$reset
   $script $stabilise $from $alpha $to $beta $link $git
   or
   $script $s $f $alpha $t $beta $l $g
+
+- To snapshot protocol alpha into 023_stockholm and link it in the node, client and codec:
+  $script $snapshot $from $beta $to $_023_stockholm $link $git
+  or
+  $script $p $f $beta $t $_023_stockholm $l $g
 "
 }
 
@@ -137,6 +146,10 @@ while true; do
         ;;
     -s | --stabilise)
         command="stabilise"
+        shift
+        ;;
+    -p | --snapshot)
+        command="snapshot"
         shift
         ;;
     -f | --from)
@@ -173,7 +186,7 @@ if [ -z "$command" ]; then
     usage 1>&2
     print_and_exit 1 $LINENO
 fi
-if [ "$command" = "stabilise" ]; then
+if [ "$command" = "stabilise" ] || [ "$command" = "snapshot" ]; then
     if [ -z "$protocol_target" ]; then
         error "No protocol target specified" 1>&2
         usage 1>&2
@@ -210,9 +223,25 @@ fi
 
 # if stabilise command is used, protocol_target should be of the form [a-z]+[0-9]*
 if [ "$command" = "stabilise" ]; then
-    if ! [[ "$protocol_target" =~ ^[a-z]+[0-9]*$ ]]; then
-        error "protocol_target should be of the form [a-z]+[0-9]+" 1>&2
+    if ! [[ "$protocol_source" =~ ^[a-z]+[0-9]*$ ]]; then
+        error "To ${red}stabilise$reset, protocol_source should be of the form [a-z]+[0-9]+" 1>&2
         print_and_exit 1 $LINENO
+    fi
+    if ! [[ "$protocol_target" =~ ^[a-z]+[0-9]*$ ]]; then
+        error "To ${red}stabilise$reset protocol_target should be of the form [a-z]+[0-9]+" 1>&2
+        print_and_exit 1 $LINENO
+    fi
+fi
+
+# if snapshot_command is used, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]
+if [ "$command" = "snapshot" ]; then
+    if ! [[ "$protocol_source" =~ ^[a-z]+[0-9]*$ ]]; then
+        error "To ${red}snapshot$reset, protocol_source should be of the form [a-z]+[0-9]+" 1>&2
+        print_and_exit 1 $LINENO
+    fi
+    if ! [[ "$protocol_target" =~ ^[a-z]+_[0-9][0-9][0-9]$ ]]; then
+        error "To ${red}snapshot$reset, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]" 1>&2
+        clean_and_exit 1 $LINENO
     fi
 fi
 
@@ -238,9 +267,15 @@ function snapshot_protocol() {
     # e.g. Pt8PY9P4 (set below)
     short_hash=
 
+    if [ "${version}" != "${label}" ]; then
+        is_snapshot=true
+    else
+        is_snapshot=false
+    fi
+
     if ! [ -d "src/proto_${protocol_source}" ]; then
         error "'src/proto_${protocol_source}' does not exist" 1>&2
-        print_and_exit 1 $LINENO
+        print_and_exgxit 1 $LINENO
     fi
 
     if ! [ -d "docs/${protocol_source}" ]; then
@@ -282,10 +317,17 @@ function snapshot_protocol() {
     # if it is not strictly needed anymore.
     echo "Setting current version in raw_context and proxy"
 
-    sed -i.old.old -e "s/let version_value = \"${protocol_source}_current\"/let version_value = \"${protocol_target}\"/" \
-        "src/proto_${version}/lib_protocol/constants_repr.ml" \
-        "src/proto_${version}/lib_protocol/raw_context.ml" \
-        "src/proto_${version}/lib_client/proxy.ml"
+    if [ "${is_snapshot}" = true ]; then
+        sed -i.old.old -e "s/let version_value = \"${protocol_source}\"/let version_value = \"${protocol_target}\"/" \
+            "src/proto_${version}/lib_protocol/constants_repr.ml" \
+            "src/proto_${version}/lib_protocol/raw_context.ml" \
+            "src/proto_${version}/lib_client/proxy.ml"
+    else
+        sed -i.old.old -e "s/let version_value = \"${protocol_source}_current\"/let version_value = \"${protocol_target}\"/" \
+            "src/proto_${version}/lib_protocol/constants_repr.ml" \
+            "src/proto_${version}/lib_protocol/raw_context.ml" \
+            "src/proto_${version}/lib_client/proxy.ml"
+    fi
     commit "set current version"
 
     log_cyan "Computing hash"
@@ -293,9 +335,24 @@ function snapshot_protocol() {
     short_hash=$(echo "$long_hash" | head -c 8)
     log_cyan "Hash computed: $long_hash"
 
-    new_protocol_name="${version}"
-    new_tezos_protocol="${version}"
-    new_versioned_name="${label}"
+    if [ "${is_snapshot}" = true ]; then
+        echo "Renaming src/proto_${version} to src/proto_${version}_${short_hash}"
+        new_protocol_name="${version}_${short_hash}"
+        new_tezos_protocol="${version}-${short_hash}"
+        new_versioned_name="${version}_${label}"
+
+        if [ -d "src/proto_${new_protocol_name}" ]; then
+            error "'src/proto_${new_protocol_name}' already exists, you should remove it"
+            print_and_exit 1 $LINENO
+        fi
+
+        git mv "src/proto_${version}" "src/proto_${new_protocol_name}"
+        commit "rename proto_${version} to proto_${new_protocol_name}"
+    else
+        new_protocol_name="${version}"
+        new_tezos_protocol="${version}"
+        new_versioned_name="${label}"
+    fi
 
     # fix versioned links (in labels, references, and paths) in docs
     echo "Fixing versioned links in docs"
@@ -327,10 +384,14 @@ function snapshot_protocol() {
     echo "Add entries in the doc index"
     doc_index="docs/index.rst"
 
-    awk -v PATTERN1="${capitalized_source} Dev Protocol Reference <${protocol_source}/index>" \
-        -v REPLACEMENT1="${capitalized_label} Protocol Reference <${label}/index>" \
-        -v PATTERN2='protocols/${protocol_source}' \
-        -v REPLACEMENT2="protocols/${new_versioned_name}" '{
+    if [ "${is_snapshot}" = true ]; then
+        # we are snapshotting, simply replace all occurences of ${protocol_source} with ${label} in the index
+        sed -i.old -e "s/${protocol_source}/${label}/g" "$doc_index"
+    else
+        awk -v PATTERN1="${capitalized_source} Dev Protocol Reference <${protocol_source}/index>" \
+            -v REPLACEMENT1="${capitalized_label} Protocol Reference <${label}/index>" \
+            -v PATTERN2='protocols/${protocol_source}' \
+            -v REPLACEMENT2="protocols/${new_versioned_name}" '{
         if ($0 ~ PATTERN1) {
             x=$0
             sub(PATTERN1,REPLACEMENT1)
@@ -345,7 +406,8 @@ function snapshot_protocol() {
           print
         }
      }' <"${doc_index}" >"${doc_index}.tmp"
-    mv "${doc_index}.tmp" "$doc_index"
+        mv "${doc_index}.tmp" "$doc_index"
+    fi
     commit "add entries in the doc index"
 
     # Replace test invocation headers that mention protocol_source
@@ -400,10 +462,15 @@ function snapshot_protocol() {
 
     log_blue "add octez-activate-${label} command to client sandbox"
 
-    sed "/parameters_file=\"\$bin_dir.*/i \    ${label}_parameters_file=\"\$bin_dir/../../_build/default/src/proto_${label}/lib_parameters/sandbox-parameters.json\"" -i src/bin_client/octez-init-sandboxed-client.sh
-    sed "/alias octez-activate-${protocol_source}=.*/i \alias octez-activate-${label}=\"\$client -block genesis activate protocol $long_hash with fitness 1 and key activator and parameters \$${label}_parameters_file\";" -i src/bin_client/octez-init-sandboxed-client.sh
-    commit "add octez-activate-${label} command to client sandbox"
-
+    if [ "${is_snapshot}" = true ]; then
+        sed -i.old -e "s@${protocol_source}_parameters_file=\"\$bin_dir.*@${label}_parameters_file=\"\$bin_dir/../../_build/default/src/proto_${new_protocol_name}/lib_parameters/sandbox-parameters.json\"@" \
+            -e "s/alias octez-activate-${protocol_source}=.*/alias octez-activate-${label}=\"\$client -block genesis activate protocol ${long_hash} with fitness 1 and key activator and parameters \$${label}_parameters_file\";/" \
+            src/bin_client/octez-init-sandboxed-client.sh
+    else
+        sed "/parameters_file=\"\$bin_dir.*/i \    ${label}_parameters_file=\"\$bin_dir/../../_build/default/src/proto_${label}/lib_parameters/sandbox-parameters.json\"" -i src/bin_client/octez-init-sandboxed-client.sh
+        sed "/alias octez-activate-${protocol_source}=.*/i \alias octez-activate-${label}=\"\$client -block genesis activate protocol $long_hash with fitness 1 and key activator and parameters \$${label}_parameters_file\";" -i src/bin_client/octez-init-sandboxed-client.sh
+        commit "add octez-activate-${label} command to client sandbox"
+    fi
 }
 
 #run command
@@ -421,23 +488,53 @@ stabilise)
         sed "/let *${protocol_source} = active (Name.dev \"${protocol_source}\")/i \  let _${label} = active (Name.dev \"${label}\")\n" -i manifest/product_octez.ml
         ocamlformat -i manifest/product_octez.ml
         commit "link protocol in the node, client and codec"
-
-        # make manifest
-        log_blue "Make manifest"
-        make -C manifest
-        commit "make manifest"
-
     fi
 
-    log_blue "To create default configuration files for the new protocol run:"
-    echo -e "${blue}dune exec ${cyan}src/proto_alpha/lib_parameters/gen.exe -- ${red}--sandbox --test --mainnet${reset}"
-
-    if [ "${git}" ]; then
-        echo "$commits commits created"
-        echo "You can review them and squash them if needed"
-        echo you want to remove them you can run
-        echo "git reset --hard HEAD~$commits"
-    fi
     ;;
 
+snapshot)
+    # e.g. stockholm
+    label=$(echo "$protocol_target" | cut -d'_' -f1)
+    # e.g. 022
+    version=$(echo "$protocol_target" | cut -d'_' -f2)
+    if ! { [[ "$label" =~ ^[a-z]+$ ]] && [[ "$version" =~ ^[0-9][0-9][0-9]$ ]]; }; then
+        error "Wrong protocol version."
+        error "Name should be a lowercase alphabetic word."
+        error "Number should be a 3-digit number."
+        echo
+        usage
+        print_and_exit 1 $LINENO
+    fi
+    snapshot_protocol "$protocol_source" "$protocol_target"
+    # remove the README because it is specific to Experimental/Stabilised protocols
+    rm "src/proto_${version}_${short_hash}/README.md"
+    commit "remove README"
+
+    if [ "$link" = true ]; then
+
+        log_blue "Linking protocol in the node, client and codec"
+        sed "s/let _${protocol_source} = active .*/  let _${version}_${short_hash} = active (Name.v \"${short_hash}\" ${version})\n/" -i manifest/product_octez.ml
+        ocamlformat -i manifest/product_octez.ml
+        log_blue "Removing dune files from src/proto_${protocol_source}"
+        # find all dune files in src/proto_${protocol_source} and remove them
+        find "src/proto_${protocol_source}" -name dune -exec grep -q "; This file was automatically generated, do not edit." {} \; -exec rm {} \;
+        # remove all proto_${protocol_source} related opam files
+        find . -name "*-${protocol_source}*.opam" -exec rm {} \;
+        commit "link protocol in the node, client and codec"
+
+    fi
+    ;;
 esac
+
+if [ "$link" = true ]; then
+    log_blue "Make manifest"
+    make -C manifest
+    commit "make manifest"
+    warning "${protocol_source} has been unlinked in the manifest,  you can safely remove it from the source code"
+fi
+if [ "${git}" ]; then
+    echo "$commits commits created"
+    echo "You can review them and squash them if needed"
+    echo you want to remove them you can run
+    echo "git reset --hard HEAD~$commits"
+fi
