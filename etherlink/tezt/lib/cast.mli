@@ -66,3 +66,34 @@ val call :
   ?arguments:string list ->
   unit ->
   string Lwt.t
+
+(** [send ?expect_failure ~source_private_key ~endpoint ?chain_id ?value ?gas ?gas_price
+    ~address ?signature ?arguments ()]
+    makes a call to a contract found at [address] on the method with this [signature],
+    signed with a user's [source_private_key]. [arguments] are the arguments of the call,
+    as a string list. If [gas] is specified, it will not try to estimate it.
+
+    This is a transaction to be included in a block.
+
+    example:
+    [send
+      ~source_private_key
+      ~endpoint
+      ~address:"0xaaaa....aaaa"
+      ~signature:"set(uint256)"
+      ~arguments:["42"]
+      ()]*)
+val send :
+  ?expect_failure:bool ->
+  source_private_key:string ->
+  endpoint:string ->
+  ?chain_id:int ->
+  ?nonce:int ->
+  ?value:Wei.t ->
+  ?gas:int ->
+  ?gas_price:int ->
+  address:string ->
+  ?signature:string ->
+  ?arguments:string list ->
+  unit ->
+  string Lwt.t

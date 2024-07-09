@@ -1540,20 +1540,20 @@ let call_fa_withdraw ?expect_failure ~sender ~endpoint ~evm_node ~ticket_owner
     Eth_cli.add_abi ~label:"fa_withdrawal" ~abi:(fa_withdrawal_abi_path ()) ()
   in
   send_transaction
-    (Eth_cli.contract_send
+    (Cast.send
        ?expect_failure
        ~source_private_key:sender.Eth_account.private_key
        ~endpoint
-       ~abi_label:"fa_withdrawal"
        ~address:"0xff00000000000000000000000000000000000002"
-       ~method_call:
-         (sf
-            {|withdraw("%s", "0x%s", %d, "0x%s", "0x%s")|}
-            ticket_owner
-            routing_info
-            amount
-            ticketer
-            content))
+       ~signature:"withdraw(address,bytes,uint256,bytes22,bytes)"
+       ~arguments:
+         [
+           sf "%s" ticket_owner;
+           sf "0x%s" routing_info;
+           sf "%d" amount;
+           sf "0x%s" ticketer;
+           sf "0x%s" content;
+         ])
     evm_node
 
 let test_fa_withdrawal_is_included =
@@ -2178,13 +2178,12 @@ let test_extended_block_param =
     repeat 2 (fun _ ->
         let* _ =
           send_transaction
-            (Eth_cli.contract_send
+            (Cast.send
                ~source_private_key:
                  Eth_account.bootstrap_accounts.(0).private_key
                ~endpoint:(Evm_node.endpoint sequencer)
-               ~abi_label:counter_resolved.label
                ~address:contract
-               ~method_call:"incrementCounter()")
+               ~signature:"incrementCounter()")
             sequencer
         in
         unit)
@@ -4337,12 +4336,12 @@ let test_trace_transaction_call =
   let value_in_storage = 10 in
   let* transaction_hash =
     send_transaction
-      (Eth_cli.contract_send
+      (Cast.send
          ~source_private_key:sender.private_key
          ~endpoint
-         ~abi_label:simple_storage_resolved.label
          ~address:contract_address
-         ~method_call:(Format.sprintf "set(%d)" value_in_storage))
+         ~signature:"set(uint256)"
+         ~arguments:[Format.sprintf "%d" value_in_storage])
       sequencer
   in
   let* () =
@@ -4375,12 +4374,11 @@ let test_trace_transaction_call =
      the end. *)
   let* transaction_hash =
     send_transaction
-      (Eth_cli.contract_send
+      (Cast.send
          ~source_private_key:sender.private_key
          ~endpoint
-         ~abi_label:simple_storage_resolved.label
          ~address:contract_address
-         ~method_call:"get()")
+         ~signature:"get()")
       sequencer
   in
   let* () =
@@ -4527,12 +4525,12 @@ let test_trace_call =
   let value_in_storage = 10 in
   let* _ =
     send_transaction
-      (Eth_cli.contract_send
+      (Cast.send
          ~source_private_key:sender.private_key
          ~endpoint
-         ~abi_label:simple_storage_resolved.label
          ~address:contract_address
-         ~method_call:(Format.sprintf "set(%d)" value_in_storage))
+         ~signature:"set(uint256)"
+         ~arguments:[Format.sprintf "%d" value_in_storage])
       sequencer
   in
   let* () =

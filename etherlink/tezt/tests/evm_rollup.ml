@@ -1139,14 +1139,13 @@ let test_l2_deploy_simple_storage =
 
 let send_call_set_storage_simple contract_address sender n
     {sc_rollup_node; client; endpoint; evm_node; _} =
-  let* simple_storage_resolved = simple_storage () in
   let call_set (sender : Eth_account.t) n =
-    Eth_cli.contract_send
+    Cast.send
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:simple_storage_resolved.label
       ~address:contract_address
-      ~method_call:(Printf.sprintf "set(%d)" n)
+      ~signature:"set(uint256)"
+      ~arguments:[Format.sprintf "%d" n]
   in
   wait_for_application ~evm_node ~sc_rollup_node ~client (call_set sender n)
 
@@ -1247,21 +1246,21 @@ let test_l2_deploy_erc20 =
 
   (* minting / burning *)
   let call_mint (sender : Eth_account.t) n =
-    Eth_cli.contract_send
+    Cast.send
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:erc20_resolved.label
       ~address
-      ~method_call:(Printf.sprintf "mint(%d)" n)
+      ~signature:"mint(uint256)"
+      ~arguments:[Format.sprintf "%d" n]
   in
   let call_burn ?(expect_failure = false) (sender : Eth_account.t) n =
-    Eth_cli.contract_send
+    Cast.send
       ~expect_failure
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:erc20_resolved.label
       ~address
-      ~method_call:(Printf.sprintf "burn(%d)" n)
+      ~signature:"burn(uint256)"
+      ~arguments:[Format.sprintf "%d" n]
   in
   let transfer_event_topic =
     let h =
@@ -2311,15 +2310,15 @@ let call_withdraw ?expect_failure ~sender ~endpoint ~value ~evm_node
     Eth_cli.add_abi ~label:"withdraw" ~abi:(withdrawal_abi_path ()) ()
   in
   let call_withdraw =
-    Eth_cli.contract_send
+    Cast.send
       ?expect_failure
       ~source_private_key:sender.Eth_account.private_key
       ~endpoint
-      ~abi_label:"withdraw"
-      ~address:"0xff00000000000000000000000000000000000001"
-      ~method_call:(sf {|withdraw_base58("%s")|} receiver)
       ~value
       ~gas:50_000
+      ~address:"0xff00000000000000000000000000000000000001"
+      ~signature:"withdraw_base58(string)"
+      ~arguments:[receiver]
   in
   wait_for_application ~evm_node ~sc_rollup_node ~client call_withdraw
 
@@ -2522,14 +2521,13 @@ let test_withdraw_via_calls =
   (* Call works, it transfers funds to the precompiled contract and produce
      a withdrawal. *)
   let call =
-    Eth_cli.contract_send
+    Cast.send
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:call_withdrawal.label
-      ~address:contract
-      ~method_call:"testCall()"
       ~gas:100_000
       ~value:(Wei.of_eth_int 1)
+      ~address:contract
+      ~signature:"testCall()"
   in
   let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
   let* () = check_tx_succeeded ~endpoint ~tx in
@@ -2537,15 +2535,14 @@ let test_withdraw_via_calls =
   (* Delegate call does not produce a transfer, the precompiled contract
      reverts. *)
   let delegate_call =
-    Eth_cli.contract_send
+    Cast.send
       ~expect_failure:true
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:call_withdrawal.label
-      ~address:contract
-      ~method_call:"testDelegatecall()"
       ~gas:100_000
       ~value:(Wei.of_eth_int 1)
+      ~address:contract
+      ~signature:"testDelegatecall()"
   in
   let* tx =
     wait_for_application ~evm_node ~sc_rollup_node ~client delegate_call
@@ -2555,15 +2552,14 @@ let test_withdraw_via_calls =
   (* Static call does not produce a transfer, the precompiled contract
      reverts. *)
   let static_call =
-    Eth_cli.contract_send
+    Cast.send
       ~expect_failure:true
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:call_withdrawal.label
-      ~address:contract
-      ~method_call:"testStaticcall()"
       ~gas:100_000
       ~value:(Wei.of_eth_int 1)
+      ~address:contract
+      ~signature:"testStaticcall()"
   in
   let* tx =
     wait_for_application ~evm_node ~sc_rollup_node ~client static_call
@@ -2577,15 +2573,14 @@ let test_withdraw_via_calls =
   (* Static call does not produce a transfer, the precompiled contract
      reverts. *)
   let callcode =
-    Eth_cli.contract_send
+    Cast.send
       ~expect_failure:true
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:callcode_withdrawal.label
-      ~address:contract
-      ~method_call:"testCallcode()"
       ~gas:100_000
       ~value:(Wei.of_eth_int 1)
+      ~address:contract
+      ~signature:"testCallcode()"
   in
   let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client callcode in
   let* () = check_tx_failed ~endpoint ~tx in
@@ -3828,12 +3823,12 @@ let test_simulation_eip2200 =
      insufficient for the execution. As we do the simulation with an
      enormous gas limit, we never trigger EIP-2200. *)
   let call =
-    Eth_cli.contract_send
+    Cast.send
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:loop_resolved.label
       ~address:loop_address
-      ~method_call:"loop(5)"
+      ~signature:"loop(uint256)"
+      ~arguments:["5"]
   in
   let* _tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
   unit
@@ -3916,14 +3911,12 @@ let test_rpc_gasPrice =
 
 let send_foo_mapping_storage contract_address sender
     {sc_rollup_node; client; endpoint; evm_node; _} =
-  let* mapping_storage_resolved = mapping_storage () in
   let call_foo (sender : Eth_account.t) =
-    Eth_cli.contract_send
+    Cast.send
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:mapping_storage_resolved.label
       ~address:contract_address
-      ~method_call:"foo()"
+      ~signature:"foo()"
   in
   wait_for_application ~evm_node ~sc_rollup_node ~client (call_foo sender)
 
@@ -4064,12 +4057,12 @@ let test_l2_call_inter_contract =
   (* set 20 directly in the Callee *)
   let* tx =
     let call_set_directly (sender : Eth_account.t) n =
-      Eth_cli.contract_send
+      Cast.send
         ~source_private_key:sender.private_key
         ~endpoint
-        ~abi_label:callee_resolved.label
         ~address:callee_address
-        ~method_call:(Printf.sprintf "setX(%d)" n)
+        ~signature:"setX(uint256)"
+        ~arguments:[Format.sprintf "%d" n]
     in
     wait_for_application
       ~evm_node
@@ -4092,12 +4085,12 @@ let test_l2_call_inter_contract =
   (* set 10 through the caller *)
   let* tx =
     let call_set_from_caller (sender : Eth_account.t) n =
-      Eth_cli.contract_send
+      Cast.send
         ~source_private_key:sender.private_key
         ~endpoint
-        ~abi_label:caller_resolved.label
         ~address:caller_address
-        ~method_call:(Printf.sprintf "setX(\"%s\", %d)" callee_address n)
+        ~signature:"setX(address,uint256)"
+        ~arguments:[Format.sprintf "%s" callee_address; Format.sprintf "%d" n]
     in
     wait_for_application
       ~evm_node
@@ -4175,21 +4168,21 @@ let test_rpc_getLogs =
       ~error_msg:"Expected address to be %R but was %L.") ;
   (* minting / burning *)
   let call_mint (sender : Eth_account.t) n =
-    Eth_cli.contract_send
+    Cast.send
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:erc20_resolved.label
       ~address
-      ~method_call:(Printf.sprintf "mint(%d)" n)
+      ~signature:"mint(uint256)"
+      ~arguments:[Format.sprintf "%d" n]
   in
   let call_burn ?(expect_failure = false) (sender : Eth_account.t) n =
-    Eth_cli.contract_send
+    Cast.send
       ~expect_failure
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:erc20_resolved.label
       ~address
-      ~method_call:(Printf.sprintf "burn(%d)" n)
+      ~signature:"burn(uint256)"
+      ~arguments:[Format.sprintf "%d" n]
   in
   let transfer_event_topic =
     let h =
@@ -4342,12 +4335,12 @@ let test_l2_nested_create =
   in
   let* tx1 =
     let call_create (sender : Eth_account.t) n =
-      Eth_cli.contract_send
+      Cast.send
         ~source_private_key:sender.private_key
         ~endpoint
-        ~abi_label:nested_create_resolved.label
         ~address:nested_create_address
-        ~method_call:(Printf.sprintf "create(%d)" n)
+        ~signature:"create(int256)"
+        ~arguments:[Format.sprintf "%d" n]
     in
     wait_for_application
       ~evm_node
@@ -4357,18 +4350,18 @@ let test_l2_nested_create =
   in
   let* tx2 =
     let call_create (sender : Eth_account.t) n salt =
-      Eth_cli.contract_send
+      Cast.send
         ~source_private_key:sender.private_key
         ~endpoint
-        ~abi_label:nested_create_resolved.label
         ~address:nested_create_address
-        ~method_call:(Printf.sprintf "create2(%d, \"%s\")" n salt)
+        ~signature:"create2(int256,bytes32)"
+        ~arguments:[Format.sprintf "%d" n; Format.sprintf "%s" salt]
     in
     wait_for_application
       ~evm_node
       ~sc_rollup_node
       ~client
-      (call_create sender 1 "0x")
+      (call_create sender 1 (Helpers.hex_256_of_int 0))
   in
   let* () = check_tx_succeeded ~endpoint ~tx:tx1 in
   let* () = check_tx_succeeded ~endpoint ~tx:tx2 in
@@ -4464,13 +4457,12 @@ let test_l2_create_collision =
   in
 
   let call_create2 (sender : Eth_account.t) ~expect_failure =
-    Eth_cli.contract_send
+    Cast.send
       ~expect_failure
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:create2_resolved.label
       ~address:create2_address
-      ~method_call:(Printf.sprintf "create2()")
+      ~signature:(Printf.sprintf "create2()")
   in
 
   let* tx1 =
@@ -4511,14 +4503,13 @@ let test_l2_intermediate_OOG_call =
     deploy ~contract:oog_call_resolved ~sender evm_setup
   in
   let call_oog (sender : Eth_account.t) ~expect_failure =
-    Eth_cli.contract_send
+    Cast.send
       ~expect_failure
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:oog_call_resolved.label
       ~address:oog_call_address
-      ~method_call:
-        (Printf.sprintf "sendViaCall(\"%s\")" random_contract_address)
+      ~signature:"sendViaCall(address)"
+      ~arguments:[Format.sprintf "%s" random_contract_address]
   in
   let* tx =
     wait_for_application
@@ -4553,12 +4544,12 @@ let test_l2_ether_wallet =
   in
   let* tx2 =
     let call_withdraw (sender : Eth_account.t) n =
-      Eth_cli.contract_send
+      Cast.send
         ~source_private_key:sender.private_key
         ~endpoint
-        ~abi_label:ether_wallet_resolved.label
         ~address:ether_wallet_address
-        ~method_call:(Printf.sprintf "withdraw(%d)" n)
+        ~signature:"withdraw(uint256)"
+        ~arguments:[Format.sprintf "%d" n]
     in
     wait_for_application
       ~evm_node
@@ -4722,12 +4713,11 @@ let test_l2_timestamp_opcode =
 
     let* set_timestamp_tx =
       let call_create =
-        Eth_cli.contract_send
+        Cast.send
           ~source_private_key:sender.private_key
           ~endpoint
-          ~abi_label:timestamp_resolved.label
           ~address:timestamp_address
-          ~method_call:(Printf.sprintf "setTimestamp()")
+          ~signature:"setTimestamp()"
       in
       wait_for_application ~evm_node ~sc_rollup_node ~client call_create
     in
@@ -5172,12 +5162,12 @@ let test_call_recursive_contract_estimate_gas =
     deploy ~contract:recursive_resolved ~sender evm_setup
   in
   let call () =
-    Eth_cli.contract_send
+    Cast.send
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:recursive_resolved.label
       ~address:recursive_address
-      ~method_call:"call(40)"
+      ~signature:"call(uint256)"
+      ~arguments:["40"]
       ()
   in
   let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
@@ -5200,29 +5190,29 @@ let test_limited_stack_depth =
   in
   (* 256 is ok. *)
   let call () =
-    Eth_cli.contract_send
+    Cast.send
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:recursive_resolved.label
-      ~address:recursive_address
-      ~method_call:"call(256)"
       ~gas:30_000_000
+      ~address:recursive_address
+      ~signature:"call(uint256)"
+      ~arguments:["256"]
       ()
   in
   let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
   let* () = check_tx_succeeded ~endpoint ~tx in
   (* 257 is not. *)
   let call () =
-    Eth_cli.contract_send
+    Cast.send
       ~expect_failure:true
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:recursive_resolved.label
-      ~address:recursive_address
-      ~method_call:"call(257)"
       ~gas:30_000_000
         (* The fee model kicks in because we spend too much ticks in the previous call. *)
       ~gas_price:2000000000
+      ~address:recursive_address
+      ~signature:"call(uint256)"
+      ~arguments:["257"]
       ()
   in
   let* tx = wait_for_application ~evm_node ~sc_rollup_node ~client call in
@@ -5465,12 +5455,11 @@ let test_block_constants_opcode =
   let* () = check_tx_succeeded ~endpoint ~tx in
   (* Set the block number in the contract's storage. *)
   let set_block_number =
-    Eth_cli.contract_send
+    Cast.send
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:contract.label
       ~address
-      ~method_call:"set_block_number()"
+      ~signature:"set_block_number()"
   in
   let* set_block_number_tx =
     wait_for_application ~evm_node ~sc_rollup_node ~client set_block_number
@@ -5493,12 +5482,11 @@ let test_block_constants_opcode =
         "Expected same block number, receipt is %L and block.number is %R") ;
   (* Set the block timestamp in the contract's storage. *)
   let set_block_timestamp =
-    Eth_cli.contract_send
+    Cast.send
       ~source_private_key:sender.private_key
       ~endpoint
-      ~abi_label:contract.label
       ~address
-      ~method_call:"set_block_timestamp()"
+      ~signature:"set_block_timestamp()"
   in
   let* set_block_timestamp_tx =
     wait_for_application ~evm_node ~sc_rollup_node ~client set_block_timestamp
@@ -5632,13 +5620,12 @@ let test_outbox_size_limit_resilience ~slow =
      estimation, which makes the next call fail. *)
   let* _tx_give_fund =
     let give_funds () =
-      Eth_cli.contract_send
+      Cast.send
         ~source_private_key:sender.private_key
         ~endpoint
-        ~abi_label:spam_withdrawal_resolved.label
-        ~address:contract
-        ~method_call:"giveFunds()"
         ~value:(Wei.of_eth_int 200)
+        ~address:contract
+        ~signature:"giveFunds()"
     in
     wait_for_application ~evm_node ~sc_rollup_node ~client (give_funds ())
   in
@@ -5648,13 +5635,13 @@ let test_outbox_size_limit_resilience ~slow =
   (* Produce 120 withdrawals by calling the spam entrypoint. *)
   let* do_withdrawals =
     let do_withdrawals () =
-      Eth_cli.contract_send
+      Cast.send
         ~source_private_key:sender.private_key
         ~endpoint
-        ~abi_label:spam_withdrawal_resolved.label
-        ~address:contract
-        ~method_call:"doWithdrawals(120)"
         ~value:(Wei.of_eth_int 200)
+        ~address:contract
+        ~signature:"doWithdrawals(uint256)"
+        ~arguments:["120"]
     in
     wait_for_application ~evm_node ~sc_rollup_node ~client (do_withdrawals ())
   in

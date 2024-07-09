@@ -76,33 +76,3 @@ val deploy :
   abi:string ->
   bin:string ->
   (string * string) Lwt.t
-
-(** [contract_send ~source_private_key ~endpoint ~abi_label ~address
-    ~method_call ?value ?gas ()] makes a call to a contract found at
-    [address], with interface registered as [abi_labbel] in the
-    client, signed with a user's [source_private_key].  [method_call]
-    is the call data, as a solidity expression. If [gas] is specified,
-    it will not try to estimate it.
-
-    This is a transaction to be included in a block.
-
-    example:
-    [contract_send
-      ~source_private_key
-      ~endpoint
-      ~abi_label:"storage"
-      ~address:"0xaaaa....aaaa"
-      ~method_call:"set(42)"
-      ()]*)
-val contract_send :
-  ?expect_failure:bool ->
-  source_private_key:string ->
-  endpoint:string ->
-  abi_label:string ->
-  address:string ->
-  method_call:string ->
-  ?value:Wei.t ->
-  ?gas:int ->
-  ?gas_price:int ->
-  unit ->
-  string Lwt.t

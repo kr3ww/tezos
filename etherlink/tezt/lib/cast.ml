@@ -68,3 +68,29 @@ let call ?(expect_failure = false) ~endpoint ~address ?signature
     @ Option.to_list signature @ arguments
   in
   spawn_command_and_read_string ~expect_failure command
+
+let send ?(expect_failure = false) ~source_private_key ~endpoint ?chain_id
+    ?nonce ?value ?gas ?gas_price ~address ?signature ?(arguments = []) () =
+  let command =
+    [
+      "send";
+      "--json";
+      "--legacy";
+      "--private-key";
+      source_private_key;
+      "--rpc-url";
+      endpoint;
+    ]
+    @ Cli_arg.optional_arg "chain" Int.to_string chain_id
+    @ Cli_arg.optional_arg "nonce" Int.to_string nonce
+    @ Cli_arg.optional_arg "value" Wei.to_string value
+    @ Cli_arg.optional_arg "gas-limit" Int.to_string gas
+    @ Cli_arg.optional_arg "gas-price" Int.to_string gas_price
+    @ [address] @ Option.to_list signature @ arguments
+  in
+  let* result = spawn_command_and_read_string ~expect_failure command in
+  if expect_failure then return result
+  else
+    let open JSON in
+    let receipt = JSON.parse ~origin:"cast send" result in
+    return (receipt |-> "transactionHash" |> as_string)
