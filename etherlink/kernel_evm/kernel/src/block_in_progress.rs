@@ -18,8 +18,11 @@ use anyhow::Context;
 use evm_execution::account_storage::EVM_ACCOUNTS_PATH;
 use primitive_types::{H160, H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
+use sha3::{Digest, Keccak256};
 use std::collections::VecDeque;
 use tezos_ethereum::block::{BlockConstants, BlockFees, L2Block};
+use tezos_ethereum::eth_gen::OwnedHash;
+use tezos_ethereum::helpers::{bytes_of_u256, hex_of_option};
 use tezos_ethereum::rlp_helpers::*;
 use tezos_ethereum::transaction::{
     IndexedLog, TransactionObject, TransactionReceipt, TransactionStatus,
@@ -312,6 +315,49 @@ impl BlockInProgress {
         }
     }
 
+    fn to_l2_block(
+        bip: BlockInProgress,
+        transactions_root: Vec<u8>,
+        state_root: Vec<u8>,
+        receipts_root: Vec<u8>,
+        block_constants: &BlockConstants,
+        base_fee_per_gas: U256,
+    ) -> L2Block {
+        let header = [
+            hex::encode(bip.parent_hash),
+            hex::encode(&state_root),
+            hex::encode(&transactions_root),
+            hex::encode(&receipts_root),
+            hex::encode(bip.logs_bloom),
+            hex::encode(block_constants.coinbase),
+            hex::encode(bytes_of_u256(bip.number)),
+            hex::encode(block_constants.gas_limit.to_le_bytes()),
+            hex::encode(bip.cumulative_gas.to_string()),
+            hex::encode(bip.timestamp.to_string()),
+            hex_of_option::<OwnedHash>(&None),
+        ];
+        let bytes: Vec<u8> = rlp::encode_list::<String, String>(&header).into();
+        let hash = H256(Keccak256::digest(bytes).into());
+
+        L2Block {
+            number: bip.number,
+            hash,
+            parent_hash: bip.parent_hash,
+            timestamp: bip.timestamp,
+            transactions: bip.valid_txs,
+            logs_bloom: bip.logs_bloom,
+            transactions_root,
+            state_root,
+            receipts_root,
+            gas_used: bip.cumulative_gas,
+            gas_limit: block_constants.gas_limit,
+            extra_data: None,
+            miner: Some(block_constants.coinbase),
+            base_fee_per_gas,
+            mix_hash: H256::zero(),
+        }
+    }
+
     pub fn finalize_and_store<Host: KernelRuntime>(
         self,
         host: &mut Host,
@@ -323,16 +369,11 @@ impl BlockInProgress {
         let transactions_root =
             Self::safe_store_get_hash(host, Some(EVM_TRANSACTIONS_OBJECTS))?;
         let base_fee_per_gas = base_fee_per_gas(host, self.timestamp);
-        let new_block = L2Block::new(
-            self.number,
-            self.valid_txs,
-            self.timestamp,
-            self.parent_hash,
-            self.logs_bloom,
+        let new_block = Self::to_l2_block(
+            self,
             transactions_root,
             state_root,
             receipts_root,
-            self.cumulative_gas,
             block_constants,
             base_fee_per_gas,
         );

@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: MIT
 
 use crate::eth_gen::OwnedHash;
-use crate::helpers::{bytes_of_u256, hex_of_option};
 use crate::rlp_helpers::{
     append_option_explicit, append_timestamp, append_u256_le, append_u64_le,
     decode_field, decode_field_u256_le, decode_field_u64_le, decode_option_explicit,
@@ -14,7 +13,6 @@ use crate::transaction::TransactionHash;
 use ethbloom::Bloom;
 use primitive_types::{H160, H256, U256};
 use rlp::{DecoderError, Rlp, RlpStream};
-use sha3::{Digest, Keccak256};
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
 /// Container for fee calculation.
@@ -143,55 +141,6 @@ pub struct L2Block {
 }
 
 impl L2Block {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        number: U256,
-        transactions: Vec<TransactionHash>,
-        timestamp: Timestamp,
-        parent_hash: H256,
-        logs_bloom: Bloom,
-        transactions_root: OwnedHash,
-        state_root: OwnedHash,
-        receipts_root: OwnedHash,
-        gas_used: U256,
-        block_constants: &BlockConstants,
-        base_fee_per_gas: U256,
-    ) -> Self {
-        let header = [
-            hex::encode(parent_hash),
-            hex::encode(&state_root),
-            hex::encode(&transactions_root),
-            hex::encode(&receipts_root),
-            hex::encode(logs_bloom),
-            hex::encode(block_constants.coinbase),
-            hex::encode(bytes_of_u256(number)),
-            hex::encode(block_constants.gas_limit.to_le_bytes()),
-            hex::encode(gas_used.to_string()),
-            hex::encode(timestamp.to_string()),
-            hex_of_option::<OwnedHash>(&None),
-        ];
-        let bytes: Vec<u8> = rlp::encode_list::<String, String>(&header).into();
-        let hash = H256(Keccak256::digest(bytes).into());
-
-        L2Block {
-            number,
-            hash,
-            parent_hash,
-            timestamp,
-            transactions,
-            logs_bloom,
-            transactions_root,
-            state_root,
-            receipts_root,
-            gas_used,
-            gas_limit: block_constants.gas_limit,
-            extra_data: None,
-            miner: Some(block_constants.coinbase),
-            base_fee_per_gas,
-            mix_hash: H256::zero(),
-        }
-    }
-
     pub fn from_bytes(bytes: &[u8]) -> Result<L2Block, DecoderError> {
         let first = *bytes.first().ok_or(DecoderError::Custom("Empty bytes"))?;
         if first == 0x01 {
