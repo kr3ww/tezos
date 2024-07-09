@@ -1145,19 +1145,14 @@ mod tests {
 
             let signature = TxSignature::new(v, r, s).unwrap();
 
-            EthereumTransactionCommon::new(
-                TransactionType::Legacy,
-                Some(1337.into()),
-                0,
-                U256::default(),
-                U256::default(),
-                2000000,
-                Some(H160::default()),
-                U256::default(),
-                vec![],
-                Vec::default(),
-                Some(signature),
-            )
+            EthereumTransactionCommon {
+                type_: TransactionType::Legacy,
+                chain_id: Some(1337.into()),
+                gas_limit: 2000000,
+                to: Some(H160::default()),
+                signature: Some(signature),
+                ..Default::default()
+            }
         };
 
         let hex = "f8628080831e84809400000000000000000000000000000000000000008080820a96a00c4604516693aafd2e74a993c280455fcad144a414f5aa580d96f3c51d4428e5a0630fb7fc1af4c1c1a82cabb4ef9d12f8fc2e54a047eb3e3bdffc9d23cd07a94e";
@@ -1205,19 +1200,17 @@ mod tests {
         )
         .expect("Should have been able to compute gas for fee");
 
-        let transaction = EthereumTransactionCommon::new(
-            TransactionType::Eip1559,
-            Some(U256::from(1)),
-            0,
-            U256::zero(),
-            gas_price,
-            21000 + fee_gas,
-            Some(H160::zero()),
-            U256::zero(),
-            tx_data,
-            tx_access_list,
-            None,
-        );
+        let transaction = EthereumTransactionCommon {
+            type_: TransactionType::Eip1559,
+            chain_id: Some(U256::from(1)),
+            max_priority_fee_per_gas: U256::zero(),
+            max_fee_per_gas: gas_price,
+            gas_limit: 21000 + fee_gas,
+            to: Some(H160::zero()),
+            data: tx_data,
+            access_list: tx_access_list,
+            ..Default::default()
+        };
         let signed = transaction
             .sign_transaction(
                 "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
@@ -1254,19 +1247,16 @@ mod tests {
         let mut host = MockHost::default();
         let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
 
-        let transaction = EthereumTransactionCommon::new(
-            TransactionType::Eip1559,
-            Some(U256::from(1)),
-            0,
-            U256::from(0),
-            block_fees.base_fee_per_gas(),
-            21000, // not covering da_fee
-            Some(H160::zero()),
-            U256::zero(),
-            vec![],
-            vec![],
-            None,
-        );
+        let transaction = EthereumTransactionCommon {
+            type_: TransactionType::Eip1559,
+            chain_id: Some(U256::from(1)),
+            nonce: 0,
+            max_priority_fee_per_gas: U256::from(0),
+            max_fee_per_gas: block_fees.base_fee_per_gas(),
+            gas_limit: 21000, // not covering da_fee
+            to: Some(H160::zero()),
+            ..Default::default()
+        };
         let signed = transaction
             .sign_transaction(
                 "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"

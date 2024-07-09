@@ -149,6 +149,7 @@ mod tests {
     use rlp::Encodable;
     use tezos_crypto_rs::hash::UnknownSignature;
     use tezos_ethereum::rlp_helpers::FromRlpBytes;
+    use tezos_ethereum::transaction::TransactionType;
     use tezos_ethereum::{
         transaction::TRANSACTION_HASH_SIZE, tx_common::EthereumTransactionCommon,
     };
@@ -167,19 +168,17 @@ mod tests {
     }
 
     fn tx_(i: u64) -> EthereumTransactionCommon {
-        EthereumTransactionCommon::new(
-            tezos_ethereum::transaction::TransactionType::Legacy,
-            Some(U256::one()),
-            i,
-            U256::from(40000000u64),
-            U256::from(40000000u64),
-            21000u64,
-            address_from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea"),
-            U256::from(500000000u64),
-            vec![],
-            vec![],
-            None,
-        )
+        EthereumTransactionCommon {
+            type_: TransactionType::Legacy,
+            chain_id: Some(U256::one()),
+            nonce: i,
+            max_priority_fee_per_gas: U256::from(40000000u64),
+            max_fee_per_gas: U256::from(40000000u64),
+            gas_limit: 21000u64,
+            to: address_from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea"),
+            value: U256::from(500000000u64),
+            ..Default::default()
+        }
     }
 
     fn dummy_transaction(i: u8) -> Transaction {

@@ -157,19 +157,22 @@ impl L2Block {
         block_constants: &BlockConstants,
         base_fee_per_gas: U256,
     ) -> Self {
-        let hash = Self::hash(
-            parent_hash,
-            &state_root,
-            &transactions_root,
-            &receipts_root,
-            &logs_bloom,
-            &Some(block_constants.coinbase),
-            number,
-            block_constants.gas_limit,
-            gas_used,
-            timestamp,
-            &None,
-        );
+        let header = [
+            hex::encode(parent_hash),
+            hex::encode(&state_root),
+            hex::encode(&transactions_root),
+            hex::encode(&receipts_root),
+            hex::encode(logs_bloom),
+            hex::encode(block_constants.coinbase),
+            hex::encode(bytes_of_u256(number)),
+            hex::encode(block_constants.gas_limit.to_le_bytes()),
+            hex::encode(gas_used.to_string()),
+            hex::encode(timestamp.to_string()),
+            hex_of_option::<OwnedHash>(&None),
+        ];
+        let bytes: Vec<u8> = rlp::encode_list::<String, String>(&header).into();
+        let hash = H256(Keccak256::digest(bytes).into());
+
         L2Block {
             number,
             hash,
@@ -187,37 +190,6 @@ impl L2Block {
             base_fee_per_gas,
             mix_hash: H256::zero(),
         }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn hash(
-        parent_hash: H256,
-        state_root: &OwnedHash,
-        transactions_root: &OwnedHash,
-        receipts_root: &OwnedHash,
-        logs_bloom: &Bloom,
-        miner: &Option<H160>,
-        number: U256,
-        gas_limit: u64,
-        gas_used: U256,
-        timestamp: Timestamp,
-        extra_data: &Option<OwnedHash>,
-    ) -> H256 {
-        let header = [
-            hex::encode(parent_hash),
-            hex::encode(state_root),
-            hex::encode(transactions_root),
-            hex::encode(receipts_root),
-            hex::encode(logs_bloom),
-            hex_of_option(miner),
-            hex::encode(bytes_of_u256(number)),
-            hex::encode(gas_limit.to_le_bytes()),
-            hex::encode(gas_used.to_string()),
-            hex::encode(timestamp.to_string()),
-            hex_of_option(extra_data),
-        ];
-        let bytes: Vec<u8> = rlp::encode_list::<String, String>(&header).into();
-        H256(Keccak256::digest(bytes).into())
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<L2Block, DecoderError> {

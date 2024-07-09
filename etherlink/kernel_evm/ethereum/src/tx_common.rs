@@ -77,7 +77,7 @@ pub struct EthereumTransactionCommon {
     /// mechanism exactly. The sequencer is compensated via the data availability fee.
     ///
     /// We keep this field purely for compatibility with existing ethereum tooling.
-    max_priority_fee_per_gas: U256,
+    pub max_priority_fee_per_gas: U256,
     /// Maximum amount of fee to be paid per gas.
     /// Thus, as a transaction might be included in the block
     /// with higher base_fee_per_gas then one
@@ -93,7 +93,7 @@ pub struct EthereumTransactionCommon {
     ///
     /// *NB* this is inclusive of any additional fees that are paid, prior to execution:
     /// - data availability fee
-    gas_limit: u64,
+    pub gas_limit: u64,
     /// The 160-bit address of the message call’s recipient
     /// or, for a contract creation transaction
     pub to: Option<H160>,
@@ -113,36 +113,25 @@ pub struct EthereumTransactionCommon {
     pub signature: Option<TxSignature>,
 }
 
-impl EthereumTransactionCommon {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        type_: TransactionType,
-        chain_id: Option<U256>,
-        nonce: u64,
-        max_priority_fee_per_gas: U256,
-        max_fee_per_gas: U256,
-        gas_limit: u64,
-        to: Option<H160>,
-        value: U256,
-        data: Vec<u8>,
-        access_list: AccessList,
-        signature: Option<TxSignature>,
-    ) -> Self {
-        Self {
-            type_,
-            chain_id,
-            nonce,
-            max_priority_fee_per_gas,
-            max_fee_per_gas,
-            gas_limit,
-            to,
-            value,
-            data,
-            access_list,
-            signature,
+impl Default for EthereumTransactionCommon {
+    fn default() -> EthereumTransactionCommon {
+        EthereumTransactionCommon {
+            type_: TransactionType::default(), // Legacy
+            chain_id: None,
+            nonce: 0,
+            max_priority_fee_per_gas: U256::zero(),
+            max_fee_per_gas: U256::zero(),
+            gas_limit: 0,
+            to: None,
+            value: U256::zero(),
+            data: vec![],
+            access_list: vec![],
+            signature: None,
         }
     }
+}
 
+impl EthereumTransactionCommon {
     // This decoding function encapsulates logic of decoding (v, r, s).
     // There might be 3 possible cases:
     // - unsigned NON-legacy: (0, 0, 0)
@@ -652,8 +641,6 @@ mod test {
             gas_limit: 21000u64,
             to: address_from_str("3535353535353535353535353535353535353535"),
             value: U256::from(1000000000000000000u64),
-            data: vec![],
-            access_list: vec![],
             signature: Some(TxSignature::new_unsafe(
                 37,
                 string_to_h256_unsafe(
@@ -663,6 +650,7 @@ mod test {
                     "67CBE9D8997F761AECB703304B3800CCF555C9F3DC64214B297FB1966A3B6D83",
                 ),
             )),
+            ..Default::default()
         }
     }
 

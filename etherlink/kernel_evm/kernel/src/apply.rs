@@ -743,19 +743,14 @@ mod tests {
     }
 
     fn valid_tx(gas_limit: u64) -> EthereumTransactionCommon {
-        let transaction = EthereumTransactionCommon::new(
-            TransactionType::Eip1559,
-            Some(CHAIN_ID.into()),
-            0,
-            U256::zero(),
-            U256::from(21000),
+        let transaction = EthereumTransactionCommon {
+            type_: TransactionType::Eip1559,
+            chain_id: Some(CHAIN_ID.into()),
+            max_fee_per_gas: U256::from(21000),
             gas_limit,
-            Some(H160::zero()),
-            U256::zero(),
-            vec![],
-            vec![],
-            None,
-        );
+            to: Some(H160::zero()),
+            ..Default::default()
+        };
         // sign tx
         resign(transaction)
     }

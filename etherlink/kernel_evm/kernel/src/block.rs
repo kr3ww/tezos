@@ -627,19 +627,18 @@ mod tests {
         let to = address_from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea");
         let value = U256::from(500000000u64);
         let data: Vec<u8> = vec![];
-        EthereumTransactionCommon::new(
+        EthereumTransactionCommon {
             type_,
             chain_id,
             nonce,
-            gas_price,
-            gas_price,
+            max_priority_fee_per_gas: gas_price,
+            max_fee_per_gas: gas_price,
             gas_limit,
             to,
             value,
             data,
-            vec![],
-            None,
-        )
+            ..Default::default()
+        }
     }
 
     // When updating the dummy txs, you can use the `resign` function to get the updated
@@ -694,19 +693,17 @@ mod tests {
                 .unwrap();
         let gas_limit = gas_limit + gas_for_fees;
 
-        let tx = EthereumTransactionCommon::new(
-            tezos_ethereum::transaction::TransactionType::Legacy,
-            Some(DUMMY_CHAIN_ID),
+        let tx = EthereumTransactionCommon {
+            type_: TransactionType::Legacy,
+            chain_id: Some(DUMMY_CHAIN_ID),
             nonce,
-            gas_price,
-            gas_price,
+            max_priority_fee_per_gas: gas_price,
+            max_fee_per_gas: gas_price,
             gas_limit,
-            None,
             value,
             data,
-            vec![],
-            None,
-        );
+            ..Default::default()
+        };
 
         tx.sign_transaction(private_key.to_string()).unwrap()
     }
@@ -1559,19 +1556,17 @@ mod tests {
         )
         .unwrap();
 
-        let unsigned_tx = EthereumTransactionCommon::new(
-            TransactionType::Eip1559,
-            Some(DUMMY_CHAIN_ID),
+        let unsigned_tx = EthereumTransactionCommon {
+            type_: TransactionType::Eip1559,
+            chain_id: Some(DUMMY_CHAIN_ID),
             nonce,
-            U256::from(DUMMY_BASE_FEE_PER_GAS),
-            U256::from(DUMMY_BASE_FEE_PER_GAS),
-            gas_limit + gas_for_fees,
+            max_priority_fee_per_gas: U256::from(DUMMY_BASE_FEE_PER_GAS),
+            max_fee_per_gas: U256::from(DUMMY_BASE_FEE_PER_GAS),
+            gas_limit: gas_limit + gas_for_fees,
             to,
-            U256::zero(),
             data,
-            vec![],
-            None,
-        );
+            ..Default::default()
+        };
         unsigned_tx
             .sign_transaction(String::from(secret_key))
             .unwrap()

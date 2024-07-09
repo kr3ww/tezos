@@ -304,6 +304,7 @@ mod tests {
         handler::ExtendedExitReason,
     };
     use primitive_types::{H160, U256};
+    use tezos_ethereum::transaction::TransactionType;
     use tezos_smart_rollup_mock::MockHost;
 
     use proptest::prelude::*;
@@ -540,19 +541,14 @@ mod tests {
     }
 
     fn mock_tx(max_fee_per_gas: U256, data: Vec<u8>) -> EthereumTransactionCommon {
-        EthereumTransactionCommon::new(
-            tezos_ethereum::transaction::TransactionType::Eip1559,
-            None,
-            0,
-            U256::zero(),
+        EthereumTransactionCommon {
+            type_: TransactionType::Eip1559,
+            max_priority_fee_per_gas: U256::zero(),
             max_fee_per_gas,
-            0,
-            Some(H160::zero()),
-            U256::zero(),
+            to: Some(H160::zero()),
             data,
-            vec![],
-            None,
-        )
+            ..Default::default()
+        }
     }
 
     fn expect_extra_gas(extra: u64, min_gas_price: u64, da_fee: u64, tx_data: &[u8]) {

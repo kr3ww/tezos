@@ -14,8 +14,9 @@ use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
 pub const TRANSACTION_HASH_SIZE: usize = 32;
 pub type TransactionHash = [u8; TRANSACTION_HASH_SIZE];
 
-#[derive(Debug, PartialEq, Clone, Copy, Eq)]
+#[derive(Debug, PartialEq, Clone, Copy, Eq, Default)]
 pub enum TransactionType {
+    #[default]
     Legacy,
     Eip2930,
     Eip1559,

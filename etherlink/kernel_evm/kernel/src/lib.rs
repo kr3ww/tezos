@@ -483,19 +483,17 @@ mod tests {
             crate::fees::gas_for_fees(DUMMY_DA_FEE.into(), gas_price, &data, &[])
                 .unwrap();
 
-        let unsigned_tx = EthereumTransactionCommon::new(
-            TransactionType::Eip1559,
-            Some(DUMMY_CHAIN_ID),
+        let unsigned_tx = EthereumTransactionCommon {
+            type_: TransactionType::Eip1559,
+            chain_id: Some(DUMMY_CHAIN_ID),
             nonce,
-            gas_price,
-            gas_price,
-            gas_limit + gas_for_fees,
+            max_priority_fee_per_gas: gas_price,
+            max_fee_per_gas: gas_price,
+            gas_limit: gas_limit + gas_for_fees,
             to,
-            U256::zero(),
             data,
-            vec![],
-            None,
-        );
+            ..Default::default()
+        };
         unsigned_tx
             .sign_transaction(String::from(secret_key))
             .unwrap()
@@ -698,19 +696,17 @@ mod tests {
         // create and sign precompile call
         let gas_price = U256::from(40000000000u64);
         let to = H160::from_str("ff00000000000000000000000000000000000001").unwrap();
-        let tx = EthereumTransactionCommon::new(
-            TransactionType::Legacy,
-            Some(DUMMY_CHAIN_ID),
-            0,
-            gas_price,
-            gas_price,
-            2000000,
-            Some(to),
-            U256::from(1000000000000000000u64),
+        let tx = EthereumTransactionCommon {
+            type_: TransactionType::Legacy,
+            chain_id: Some(DUMMY_CHAIN_ID),
+            max_priority_fee_per_gas: gas_price,
+            max_fee_per_gas: gas_price,
+            gas_limit: 2000000,
+            to: Some(to),
+            value: U256::from(1000000000000000000u64),
             data,
-            vec![],
-            None,
-        );
+            ..Default::default()
+        };
 
         // corresponding caller's address is 0xaf1276cbb260bb13deddb4209ae99ae6e497f446
         let tx_payload = tx
@@ -937,19 +933,16 @@ mod tests {
         // create and sign precompile call
         let gas_price = U256::from(40000000000u64);
         let to = FA_BRIDGE_PRECOMPILE_ADDRESS;
-        let tx = EthereumTransactionCommon::new(
-            TransactionType::Legacy,
-            Some(U256::from(1337)),
-            0,
-            gas_price,
-            gas_price,
-            2000000,
-            Some(to),
-            U256::zero(),
+        let tx = EthereumTransactionCommon {
+            type_: TransactionType::Legacy,
+            chain_id: Some(U256::from(1337)),
+            max_priority_fee_per_gas: gas_price,
+            max_fee_per_gas: gas_price,
+            gas_limit: 2000000,
+            to: Some(to),
             data,
-            vec![],
-            None,
-        );
+            ..Default::default()
+        };
 
         // corresponding caller's address is 0xaf1276cbb260bb13deddb4209ae99ae6e497f446
         let tx_payload = tx
