@@ -45,13 +45,6 @@ val transaction_send :
   unit ->
   string Lwt.t
 
-(** [transaction_get ~endpoint ~tx_hash] returns the transaction object
-    of [tx_hash] if it exists. *)
-val transaction_get :
-  endpoint:string ->
-  tx_hash:string ->
-  Transaction.transaction_object option Lwt.t
-
 (** [add_abi ~label ~abi ()] register an ABI (Application Binary Interface) in
     the client. [abi] should be a path to the json file. [label] is a string
     used by the client to register the ABI in memory so it can be refered to

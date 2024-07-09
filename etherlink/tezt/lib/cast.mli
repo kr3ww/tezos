@@ -28,3 +28,10 @@ val block_number : endpoint:string -> int Lwt.t
 (** [get_block ~block_id ~endpoint] asks the block [block_id] (it can be a
     hash or a number) to the JSON-RPC API server listening at [endpoint]. *)
 val get_block : block_id:string -> endpoint:string -> Block.t Lwt.t
+
+(** [transaction_get ~endpoint ~tx_hash] returns the transaction object
+    of [tx_hash] if it exists. *)
+val transaction_get :
+  endpoint:string ->
+  tx_hash:string ->
+  Transaction.transaction_object option Lwt.t

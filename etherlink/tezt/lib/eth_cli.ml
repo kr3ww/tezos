@@ -65,11 +65,6 @@ let transaction_send ~source_private_key ~to_public_key ~value ~endpoint ?data
     @ Cli_arg.optional_arg "gasPrice" Wei.to_string gas_price)
     JSON.as_string_opt
 
-let transaction_get ~endpoint ~tx_hash =
-  spawn_command_and_read_json_opt
-    ["transaction:get"; tx_hash; "--network"; endpoint]
-    (fun json -> Some (Transaction.transaction_object_of_json json))
-
 let add_abi ~label ~abi () = spawn_command ["abi:add"; label; abi]
 
 let update_abi ~label ~abi () = spawn_command ["abi:update"; label; abi]

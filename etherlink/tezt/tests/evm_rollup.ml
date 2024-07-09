@@ -676,7 +676,7 @@ let deploy_with_base_checks {contract; expected_address; expected_code}
     ~error_msg:"Unexpected code %L, it should be %R" ;
   (* The transaction was a contract creation, the transaction object
      must not contain the [to] field. *)
-  let* tx_object = Eth_cli.transaction_get ~endpoint ~tx_hash:tx in
+  let* tx_object = Cast.transaction_get ~endpoint ~tx_hash:tx in
   (match tx_object with
   | Some tx_object ->
       Check.((tx_object.to_ = None) (option string))
@@ -1457,7 +1457,7 @@ type transfer_result = {
 }
 
 let get_tx_object ~endpoint ~tx_hash =
-  let* tx_object = Eth_cli.transaction_get ~endpoint ~tx_hash in
+  let* tx_object = Cast.transaction_get ~endpoint ~tx_hash in
   match tx_object with
   | Some tx_object -> return tx_object
   | None -> Test.fail "The transaction object of %s should be available" tx_hash

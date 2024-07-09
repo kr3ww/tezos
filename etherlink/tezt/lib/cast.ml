@@ -49,3 +49,8 @@ let get_block ~block_id ~endpoint =
     ~err_msg:"Failed to decode getBlock answer"
     ["block"; block_id; "--rpc-url"; endpoint; "--json"]
     (fun json -> Some (Block.of_json json))
+
+let transaction_get ~endpoint ~tx_hash =
+  spawn_command_and_read_json_opt
+    ["tx"; tx_hash; "--json"; "--rpc-url"; endpoint]
+    (fun json -> Some (Transaction.transaction_object_of_json json))
