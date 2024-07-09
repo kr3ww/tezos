@@ -70,11 +70,6 @@ let transaction_get ~endpoint ~tx_hash =
     ["transaction:get"; tx_hash; "--network"; endpoint]
     (fun json -> Some (Transaction.transaction_object_of_json json))
 
-let get_block ~block_id ~endpoint =
-  spawn_command_and_read_json
-    ["block:get"; block_id; "--network"; endpoint]
-    (fun json -> Some (Block.of_json json))
-
 let add_abi ~label ~abi () = spawn_command ["abi:add"; label; abi]
 
 let update_abi ~label ~abi () = spawn_command ["abi:update"; label; abi]

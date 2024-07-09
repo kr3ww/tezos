@@ -21,6 +21,10 @@ let spawn_command_and_read_json_opt arguments decode =
   let json = JSON.parse ~origin:"cast rpc" output in
   if JSON.is_null json then return None else json |> decode |> Lwt.return
 
+let spawn_command_and_read_json ~err_msg command decode =
+  let* opt = spawn_command_and_read_json_opt command decode in
+  match opt with Some v -> return v | None -> failwith err_msg
+
 let version () = spawn_command_and_read_string ["--version"]
 
 let get_receipt ~endpoint ~tx =
@@ -39,3 +43,9 @@ let balance ~account ~endpoint =
     spawn_command_and_read_string ["balance"; "--rpc-url"; endpoint; account]
   in
   return @@ Wei.of_string balance
+
+let get_block ~block_id ~endpoint =
+  spawn_command_and_read_json
+    ~err_msg:"Failed to decode getBlock answer"
+    ["block"; block_id; "--rpc-url"; endpoint; "--json"]
+    (fun json -> Some (Block.of_json json))

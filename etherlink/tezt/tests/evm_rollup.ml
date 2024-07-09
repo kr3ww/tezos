@@ -815,7 +815,7 @@ let test_rpc_getBlockByNumber =
     ~title:"RPC method eth_getBlockByNumber"
   @@ fun ~protocol:_ ~evm_setup:{evm_node; _} ->
   let evm_node_endpoint = Evm_node.endpoint evm_node in
-  let* block = Eth_cli.get_block ~block_id:"0" ~endpoint:evm_node_endpoint in
+  let* block = Cast.get_block ~block_id:"0" ~endpoint:evm_node_endpoint in
   Check.((block.number = 0l) int32)
     ~error_msg:"Unexpected block number, should be %%R, but got %%L" ;
   unit
@@ -839,7 +839,7 @@ let test_rpc_getBlockByHash =
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
   @@ fun ~protocol:_ ~evm_setup ->
   let evm_node_endpoint = Evm_node.endpoint evm_setup.evm_node in
-  let* block = Eth_cli.get_block ~block_id:"0" ~endpoint:evm_node_endpoint in
+  let* block = Cast.get_block ~block_id:"0" ~endpoint:evm_node_endpoint in
   Check.((block.number = 0l) int32)
     ~error_msg:"Unexpected block number, should be %%R, but got %%L" ;
   let* block' = get_block_by_hash evm_setup block.hash in
@@ -905,7 +905,7 @@ let test_rpc_getBlockBy_return_base_fee_per_gas_and_mix_hash =
       evm_setup
   in
   let* block_by_number =
-    Eth_cli.get_block ~block_id:"1" ~endpoint:evm_node_endpoint
+    Cast.get_block ~block_id:"1" ~endpoint:evm_node_endpoint
   in
   Check.((block_by_number.baseFeePerGas = 100L) int64)
     ~error_msg:"Unexpected block number, should be %%R, but got %%L" ;
@@ -931,7 +931,7 @@ let test_l2_block_size_non_zero =
     ~title:"Block size is greater than zero"
   @@ fun ~protocol:_ ~evm_setup:{evm_node; _} ->
   let evm_node_endpoint = Evm_node.endpoint evm_node in
-  let* block = Eth_cli.get_block ~block_id:"0" ~endpoint:evm_node_endpoint in
+  let* block = Cast.get_block ~block_id:"0" ~endpoint:evm_node_endpoint in
   Check.((block.size > 0l) int32)
     ~error_msg:"Unexpected block size, should be > 0, but got %%L" ;
   unit
@@ -1082,10 +1082,10 @@ let test_consistent_block_hashes =
   let new_block () =
     let* _level = next_evm_level ~evm_node ~sc_rollup_node ~client in
     let* number = Cast.block_number ~endpoint in
-    Eth_cli.get_block ~block_id:(string_of_int number) ~endpoint
+    Cast.get_block ~block_id:(string_of_int number) ~endpoint
   in
 
-  let* block0 = Eth_cli.get_block ~block_id:(string_of_int 0) ~endpoint in
+  let* block0 = Cast.get_block ~block_id:(string_of_int 0) ~endpoint in
   let* block1 = new_block () in
   let* block2 = new_block () in
   let* block3 = new_block () in
@@ -1429,7 +1429,7 @@ let ensure_config_setup_integrity ~config_result evm_setup =
 
 let ensure_block_integrity ~block_result evm_setup =
   let* block =
-    Eth_cli.get_block
+    Cast.get_block
       ~block_id:(Int32.to_string block_result.Block.number)
       ~endpoint:evm_setup.endpoint
   in
@@ -3441,11 +3441,11 @@ let test_block_storage_before_and_after_migration =
   let scenario_prior ~evm_setup:{endpoint; evm_node; sc_rollup_node; client; _}
       =
     let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
-    let* (block : Block.t) = Eth_cli.get_block ~block_id ~endpoint in
+    let* (block : Block.t) = Cast.get_block ~block_id ~endpoint in
     return block
   in
   let scenario_after ~evm_setup:{endpoint; _} ~(sanity_check : Block.t) =
-    let* (block : Block.t) = Eth_cli.get_block ~block_id ~endpoint in
+    let* (block : Block.t) = Cast.get_block ~block_id ~endpoint in
     (* Compare fields stored before migration *)
     assert (block.number = sanity_check.number) ;
     assert (block.hash = sanity_check.hash) ;
@@ -3761,7 +3761,7 @@ let test_rpc_getUncleCountByBlock =
        eth_getUncleCountByBlockNumber"
   @@ fun ~protocol:_ ~evm_setup:{evm_node; _} ->
   let evm_node_endpoint = Evm_node.endpoint evm_node in
-  let* block = Eth_cli.get_block ~block_id:"0" ~endpoint:evm_node_endpoint in
+  let* block = Cast.get_block ~block_id:"0" ~endpoint:evm_node_endpoint in
   let* uncle_count =
     get_uncle_count_by_block_arg evm_node ~by:`Hash block.hash
   in
@@ -3806,7 +3806,7 @@ let test_rpc_getUncleByBlockArgAndIndex =
   @@ fun ~protocol:_ ~evm_setup:{evm_node; _} ->
   let evm_node_endpoint = Evm_node.endpoint evm_node in
   let block_id = "0" in
-  let* block = Eth_cli.get_block ~block_id ~endpoint:evm_node_endpoint in
+  let* block = Cast.get_block ~block_id ~endpoint:evm_node_endpoint in
   let* uncle =
     get_uncle_by_block_arg_and_index ~by:`Hash evm_node block.hash block_id
   in
@@ -5451,7 +5451,7 @@ let test_blockhash_opcode =
   let* address, tx = deploy ~contract:blockhash_resolved ~sender evm_setup in
   let* () = check_tx_succeeded ~endpoint ~tx in
   let* expected_block_hash =
-    let* block = Eth_cli.get_block ~block_id:"2" ~endpoint in
+    let* block = Cast.get_block ~block_id:"2" ~endpoint in
     return block.hash
   in
   (* The client's response is read from stdout, we have to remove the new line

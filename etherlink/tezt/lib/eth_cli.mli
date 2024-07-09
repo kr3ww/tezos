@@ -141,10 +141,6 @@ val contract_call :
   unit ->
   string Lwt.t
 
-(** [get_block ~block_id ~endpoint] asks the block [block_id] (it can be a
-    hash or a number) to the JSON-RPC API server listening at [endpoint]. *)
-val get_block : block_id:string -> endpoint:string -> Block.t Lwt.t
-
 (** [encode_method ~abi_label ~method_] returns the data corresponding to
     [method_] call considering the given [abi]. *)
 val encode_method : abi_label:string -> method_:string -> string Lwt.t

@@ -24,3 +24,7 @@ val get_receipt :
 (** [block_number ~endpoint] asks the current block number to the
     JSON-RPC API server listening at [endpoint]. *)
 val block_number : endpoint:string -> int Lwt.t
+
+(** [get_block ~block_id ~endpoint] asks the block [block_id] (it can be a
+    hash or a number) to the JSON-RPC API server listening at [endpoint]. *)
+val get_block : block_id:string -> endpoint:string -> Block.t Lwt.t
