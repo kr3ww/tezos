@@ -38,4 +38,31 @@ val transaction_get :
 
 (** [encode_method ~signature ~arguments] returns the data corresponding to
     a call with the [arguments] considering the method [signature]. *)
-val encode_method : signature:string -> ?arguments:string list -> unit -> string Lwt.t
+val encode_method :
+  signature:string -> ?arguments:string list -> unit -> string Lwt.t
+
+(** [call ~endpoint ~address ~signature ~arguments ()]
+    makes a call to a contract found at [address] on the method with this [signature].
+    [arguments] are the arguments of the call, as a string list.
+
+    This is a NOT transaction to be included in a block, but a simulation. It
+    can be a state modifying transaction, in which case the modification are not
+    included in a block. It can still be useful to test the result of a
+    transaction before executing it "for real", however the result might be
+    different as the state could change between testing and execution.
+
+    example:
+    [call
+      ~endpoint
+      ~address:"0xaaaa....aaaa"
+      ~signature:"mint(uint256)"
+      ~arguments:["42"]
+      ()]*)
+val call :
+  ?expect_failure:bool ->
+  endpoint:string ->
+  address:string ->
+  ?signature:string ->
+  ?arguments:string list ->
+  unit ->
+  string Lwt.t

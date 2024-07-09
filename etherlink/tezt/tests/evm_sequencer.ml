@@ -4437,11 +4437,11 @@ let test_miner =
       sequencer
   in
   let* storage_coinbase =
-    Eth_cli.contract_call
+    Cast.call
       ~endpoint:(Evm_node.endpoint sequencer)
-      ~abi_label:coinbase_resolved.label
       ~address:contract
-      ~method_call:"getStorageCoinbase()"
+      ~signature:"getStorageCoinbase()(address)"
+      ~arguments:[]
       ()
   in
   Check.(
@@ -4451,11 +4451,11 @@ let test_miner =
     ~error_msg:
       "Stored coinbase should be the sequencer pool address, expected %R got %L" ;
   let* view_coinbase =
-    Eth_cli.contract_call
+    Cast.call
       ~endpoint:(Evm_node.endpoint sequencer)
-      ~abi_label:coinbase_resolved.label
       ~address:contract
-      ~method_call:"getStorageCoinbase()"
+      ~signature:"getStorageCoinbase()(address)"
+      ~arguments:[]
       ()
   in
   Check.(

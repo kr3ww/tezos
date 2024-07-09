@@ -2247,18 +2247,12 @@ let test_eth_call_storage_contract_eth_cli =
     let* () = check_tx_succeeded ~endpoint ~tx in
 
     (* make a call to proxy through eth-cli *)
-    let call_num =
-      Eth_cli.contract_call
-        ~endpoint
-        ~abi_label:simple_storage_resolved.label
-        ~address
-        ~method_call:"num()"
-    in
+    let call_num = Cast.call ~endpoint ~address ~signature:"num()" in
     let* res =
       wait_for_application ~evm_node ~sc_rollup_node ~client call_num
     in
 
-    Check.((String.trim res = "42") string)
+    Check.((Int64.of_string (String.trim res) = 42L) int64)
       ~error_msg:"Expected result %R, but got %L" ;
     unit
   in
@@ -4739,22 +4733,20 @@ let test_l2_timestamp_opcode =
     in
 
     let* saved_timestamp =
-      Eth_cli.contract_call
+      Cast.call
         ~endpoint
-        ~abi_label:timestamp_resolved.label
         ~address:timestamp_address
-        ~method_call:(Printf.sprintf "getSavedTimestamp()")
+        ~signature:"getSavedTimestamp()"
         ()
     in
     let saved_timestamp = Int64.of_string (String.trim saved_timestamp) in
 
     (* This call being done after saving the timestamp, it should be higher. *)
     let* simulated_timestamp =
-      Eth_cli.contract_call
+      Cast.call
         ~endpoint
-        ~abi_label:timestamp_resolved.label
         ~address:timestamp_address
-        ~method_call:(Printf.sprintf "getTimestamp()")
+        ~signature:"getTimestamp()"
         ()
     in
     let simulated_timestamp =
@@ -5411,13 +5403,12 @@ let test_reveal_storage =
 
 let call_get_hash ~address ~block_number
     {sc_rollup_node; client; endpoint; evm_node; _} =
-  let* blockhash_resolved = blockhash () in
   let call_get_hash block_number =
-    Eth_cli.contract_call
+    Cast.call
       ~endpoint
-      ~abi_label:blockhash_resolved.label
       ~address
-      ~method_call:(Printf.sprintf "getHash(%d)" block_number)
+      ~signature:"getHash(uint256)(bytes32)"
+      ~arguments:[Format.sprintf "%d" block_number]
   in
   wait_for_application
     ~evm_node
@@ -5452,12 +5443,7 @@ let test_blockhash_opcode =
     let* block = Cast.get_block ~block_id:"2" ~endpoint in
     return block.hash
   in
-  (* The client's response is read from stdout, we have to remove the new line
-     symbol. *)
-  let* block_hash =
-    call_get_hash ~address ~block_number:2 evm_setup
-    |> Lwt.map (fun s -> String.sub s 0 (String.length s - 1))
-  in
+  let* block_hash = call_get_hash ~address ~block_number:2 evm_setup in
   Check.((block_hash = expected_block_hash) string)
     ~error_msg:
       "The block hash should be the same when called from an RPC and return by \
@@ -5496,12 +5482,7 @@ let test_block_constants_opcode =
   in
   let* storage_block_number =
     let* storage_block_number =
-      Eth_cli.contract_call
-        ~endpoint
-        ~abi_label:contract.label
-        ~address
-        ~method_call:"view_stored_block_number()"
-        ()
+      Cast.call ~endpoint ~address ~signature:"view_stored_block_number()" ()
     in
     return (Int32.of_string @@ String.trim storage_block_number)
   in
@@ -5534,12 +5515,7 @@ let test_block_constants_opcode =
   in
   let* storage_block_timestamp =
     let* storage_block_timestamp =
-      Eth_cli.contract_call
-        ~endpoint
-        ~abi_label:contract.label
-        ~address
-        ~method_call:"view_stored_block_timestamp()"
-        ()
+      Cast.call ~endpoint ~address ~signature:"view_stored_block_timestamp()" ()
     in
     return (Int64.of_string @@ String.trim storage_block_timestamp)
   in
@@ -5586,12 +5562,7 @@ let test_block_gas_limit =
   in
   let* opcode_gas_limit =
     let* gas_limit =
-      Eth_cli.contract_call
-        ~endpoint
-        ~abi_label:gas_limit_contract_resolved.label
-        ~address:contract
-        ~method_call:"retrieve()"
-        ()
+      Cast.call ~endpoint ~address:contract ~signature:"retrieve()" ()
     in
     return (Int64.of_string (String.trim gas_limit))
   in

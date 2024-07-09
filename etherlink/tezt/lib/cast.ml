@@ -60,3 +60,11 @@ let encode_method ~signature ?(arguments = []) () =
     spawn_command_and_read_string (["calldata"; signature] @ arguments)
   in
   return (String.trim data)
+
+let call ?(expect_failure = false) ~endpoint ~address ?signature
+    ?(arguments = []) () =
+  let command =
+    ["call"; "--rpc-url"; endpoint; address]
+    @ Option.to_list signature @ arguments
+  in
+  spawn_command_and_read_string ~expect_failure command
