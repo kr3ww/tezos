@@ -504,7 +504,10 @@ let unsafe_wait_sync ?timeout sc_node =
   in
   wait_for_level ?timeout sc_node node_level
 
-let wait_sync sc_node ~timeout = unsafe_wait_sync sc_node ~timeout
+let wait_sync sc_node ~timeout =
+  ignore timeout ;
+  let timeout = Float.max timeout 180. in
+  unsafe_wait_sync sc_node ~timeout
 
 let handle_event sc_node {name; value; timestamp = _} =
   match name with

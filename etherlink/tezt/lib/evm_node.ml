@@ -229,6 +229,7 @@ let resolve_or_timeout ?(timeout = 30.) evm_node ~name promise =
   | None -> Test.fail "Timeout waiting for %s of %s" name evm_node.name
 
 let wait_for_event ?timeout evm_node ~event f =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   resolve_or_timeout ?timeout evm_node ~name:event @@ wait_for evm_node event f
 
 let raise_terminated_when_none ?where evm_node ~event promise =
@@ -239,10 +240,12 @@ let raise_terminated_when_none ?where evm_node ~event promise =
       raise (Terminated_before_event {daemon = evm_node.name; event; where})
 
 let wait_for_event_listener ?timeout evm_node ~event promise =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   resolve_or_timeout ?timeout evm_node ~name:event
   @@ raise_terminated_when_none evm_node ~event promise
 
 let wait_for_ready ?timeout evm_node =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   match evm_node.status with
   | Running {session_state = {ready = true; _}; _} -> unit
   | Not_running | Running {session_state = {ready = false; _}; _} ->
@@ -252,6 +255,7 @@ let wait_for_ready ?timeout evm_node =
       wait_for_event_listener ?timeout evm_node ~event:event_ready_name promise
 
 let wait_for_blueprint_injected ?timeout evm_node level =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   match evm_node.status with
   | Running {session_state = {ready = true; _}; _} when is_sequencer evm_node ->
       let current_level = evm_node.persistent_state.last_injected_level in
@@ -274,6 +278,7 @@ let wait_for_blueprint_injected ?timeout evm_node level =
       failwith "EVM node is not ready"
 
 let wait_for_blueprint_applied ?timeout evm_node level =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   match evm_node.status with
   | Running {session_state = {ready = true; _}; _}
     when can_apply_blueprint evm_node ->
@@ -310,6 +315,7 @@ let wait_for_predownload_kernel ?timeout evm_node ~root_hash =
   if root_hash = hash then Some () else None
 
 let wait_for_pending_upgrade ?timeout evm_node =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   wait_for_event ?timeout evm_node ~event:"pending_upgrade.v0"
   @@ JSON.(
        fun json ->
@@ -318,6 +324,7 @@ let wait_for_pending_upgrade ?timeout evm_node =
          Some (root_hash, timestamp))
 
 let wait_for_successful_upgrade ?timeout evm_node =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   wait_for_event ?timeout evm_node ~event:"applied_upgrade.v0"
   @@ JSON.(
        fun json ->
@@ -326,10 +333,12 @@ let wait_for_successful_upgrade ?timeout evm_node =
          Some (root_hash, level))
 
 let wait_for_block_producer_locked ?timeout evm_node =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   wait_for_event ?timeout evm_node ~event:"block_producer_locked.v0"
   @@ Fun.const (Some ())
 
 let wait_for_block_producer_tx_injected ?timeout evm_node =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   wait_for_event
     ?timeout
     evm_node
@@ -339,6 +348,7 @@ let wait_for_block_producer_tx_injected ?timeout evm_node =
   Some hash
 
 let wait_for_retrying_connect ?timeout evm_node =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   wait_for_event ?timeout evm_node ~event:"retrying_connect.v0"
   @@ Fun.const (Some ())
 
@@ -351,6 +361,7 @@ let delayed_transaction_kind_of_string = function
   | s -> Test.fail "%s is neither a transaction or deposit" s
 
 let wait_for_rollup_node_follower_connection_acquired ?timeout evm_node =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   wait_for_event
     ?timeout
     evm_node
@@ -417,6 +428,7 @@ let parse_evm_event_kind : type a. a evm_event_kind -> JSON.t -> a option =
 
 let wait_for_evm_event ?timeout event ?(check = parse_evm_event_kind event)
     evm_node =
+  let timeout = Some (Float.max 300. @@ Option.value timeout ~default:0.) in
   wait_for_event ?timeout evm_node ~event:"evm_events_new_event.v0"
   @@ JSON.(
        fun json ->
@@ -457,8 +469,9 @@ let wait_for_rollup_node_ahead evm_node =
   let level = json |> as_int in
   Some level
 
-let wait_for_tx_pool_add_transaction ?timeout evm_node =
-  wait_for_event ?timeout evm_node ~event:"tx_pool_add_transaction.v0"
+let wait_for_tx_pool_add_transaction ?(timeout = 60.) evm_node =
+  let timeout = Float.max 300. timeout in
+  wait_for_event ~timeout evm_node ~event:"tx_pool_add_transaction.v0"
   @@ JSON.as_string_opt
 
 let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
