@@ -19,8 +19,8 @@
 - Add `extra` feature flag, for functionalility not-expected to be used by kernels directly.
 - Remove the `proto-alpha` flag restriction on DAL host functions.
 - Refactor `OutboxMessage` to `OutboxMessageFull` enabling different atomic batch backends that implement `AtomicBatch` trait.
-- Add `AtomicBatch2` ... `AtomicBatch5` structs implementing `AtomicBatch` and constructed from tuples 
-  of `OutboxMessageTransaction` with potentially different parameter types.
+- Add `AtomicBatch2` ... `AtomicBatch5` structs implementing `AtomicBatch` and constructed from tuples of `OutboxMessageTransaction` with potentially different parameter types.
+- Implement the generic `reveal` host function in the `MockHost`, this allows in particular to use the DAL host functions in the mockup.
 
 ### Installer client/kernel
 
