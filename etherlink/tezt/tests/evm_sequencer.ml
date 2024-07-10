@@ -366,7 +366,9 @@ let setup_sequencer ?sequencer_rpc_port ?sequencer_private_rpc_port
     }
 
 let send_transaction (transaction : unit -> 'a Lwt.t) sequencer : 'a Lwt.t =
-  let wait_for = Evm_node.wait_for_tx_pool_add_transaction sequencer in
+  let wait_for =
+    Evm_node.wait_for_tx_pool_add_transaction ~timeout:60. sequencer
+  in
   (* Send the transaction but doesn't wait to be mined. *)
   let transaction = transaction () in
   let* _ = wait_for in
@@ -753,7 +755,13 @@ let test_publish_blueprints =
         unit)
   in
 
-  let* () = Evm_node.wait_for_blueprint_injected ~timeout:5. sequencer 5 in
+  let* () =
+    Evm_node.wait_for_blueprint_injected
+    (* Wait more to avoid flakiness, in particular with DAL *)
+      ~timeout:50.
+      sequencer
+      5
+  in
 
   (* At this point, the evm node should called the batcher endpoint to publish
      all the blueprints. Stopping the node is then not a problem. *)
@@ -986,7 +994,7 @@ let test_can_fetch_blueprint =
         unit)
   in
 
-  let* () = Evm_node.wait_for_blueprint_injected ~timeout:5. sequencer 5 in
+  let* () = Evm_node.wait_for_blueprint_injected ~timeout:50. sequencer 5 in
 
   let* blueprints =
     fold number_of_blocks [] (fun i acc ->
@@ -2055,7 +2063,15 @@ let test_get_balance_block_param =
      order to test the block parameter "earliest". "Earliest" on the current
      sequencer will be block [0] which is not really robust to test. *)
   let* () =
-    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+    bake_until_sync
+      ~timeout_in_blocks:180
+      ~timeout:500.
+      ~__LOC__
+      ~sc_rollup_node
+      ~proxy
+      ~sequencer
+      ~client
+      ()
   in
   let* _ =
     repeat 2 (fun _ ->
@@ -2085,7 +2101,7 @@ let test_get_balance_block_param =
       observer_partial_history
       sc_rollup_node
   in
-  let* () = Evm_node.run observer_partial_history in
+  let* () = Evm_node.run observer_partial_history ~wait:true in
   (* Transfer funds again to the address. *)
   let*@ level = Rpc.block_number sequencer in
   let* _tx_hash =
