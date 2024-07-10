@@ -41,7 +41,7 @@ let blueprint_injection =
     ~section
     ~name:"blueprint_injection"
     ~msg:"Injecting a blueprint for level {level}"
-    ~level:Info
+    ~level:Notice
     ("level", Data_encoding.n)
 
 let blueprint_injection_failure =
