@@ -4818,6 +4818,165 @@ let test_invalid_kernel =
   let* _ = Evm_node.wait_for_invalid_kernel sequencer in
   unit
 
+let test_trace_timeout_zero =
+  register_all
+    ~kernels:[Latest]
+    ~tags:["evm"; "rpc"; "trace"; "timeout"; "zero"]
+    ~title:"Test trace RPCs always timeout when set to 0"
+    ~da_fee:Wei.zero
+  @@ fun {sequencer; sc_rollup_node; client; _} _protocol ->
+  let endpoint = Evm_node.endpoint sequencer in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  (* deploy contract *)
+  let* loop_contract = Solidity_contracts.loop () in
+  let* () =
+    Eth_cli.add_abi ~label:loop_contract.label ~abi:loop_contract.abi ()
+  in
+  let* contract_address, _tx_deployment =
+    send_transaction
+      (fun () ->
+        Eth_cli.deploy
+          ~source_private_key:sender.Eth_account.private_key
+          ~endpoint
+          ~abi:loop_contract.label
+          ~bin:loop_contract.bin)
+      sequencer
+  in
+  let* () = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
+
+  let* loop_20000 =
+    Eth_cli.encode_method ~abi_label:loop_contract.label ~method_:"loop(20000)"
+  in
+
+  let* result =
+    Rpc.trace_call
+      ~block:Latest
+      ~to_:contract_address
+      ~data:loop_20000
+      ~tracer_config:
+        [
+          ("enableMemory", `Bool true);
+          ("enableReturnData", `Bool true);
+          (* Testing a proper timeout is difficult and will produce a flaky test
+             as it is highly dependent on the machine running it. Our only
+             solution is ensuring that a timeout of 0 will always fail. *)
+          ("timeout", `String "0ms");
+        ]
+      sequencer
+  in
+  (match result with
+  | Ok _ -> Test.fail "Trace should have timeout"
+  | Error {message; _} ->
+      Check.(
+        (message =~ rex "timed out")
+          ~error_msg:"traceCall failed with the wrong error")) ;
+  let* () = Evm_node.terminate sequencer
+  and* () = Evm_node.wait_termination sequencer in
+  (* Restart the sequencer but enforce a max timeout for tracing. *)
+  let* () = Evm_node.run ~extra_arguments:["--max-trace-timeout"; "0"] sequencer
+  and* () = Evm_node.wait_for_ready sequencer in
+
+  (* Then, check the trace timeout cannot be higher than the one set by the sequencer *)
+  let* result =
+    Rpc.trace_call
+      ~block:Latest
+      ~to_:contract_address
+      ~data:loop_20000
+      ~tracer_config:
+        [
+          ("enableMemory", `Bool true);
+          ("enableReturnData", `Bool true);
+          ("timeout", `String "500ms");
+        ]
+      sequencer
+  in
+  (match result with
+  | Ok _ -> Test.fail "Trace should have failed"
+  | Error {message; _} ->
+      Check.(
+        (message =~ rex "Tracer timeout cannot be higher than")
+          ~error_msg:"traceCamm failed with the wrong error")) ;
+  unit
+
+let time f =
+  let time_before = Unix.gettimeofday () in
+  let* res = f () in
+  let time_after = Unix.gettimeofday () in
+  return (res, time_after -. time_before)
+
+let time_to_timeout seconds =
+  let ms = seconds *. 1000. |> Float.to_int (* `to_int` truncates *) in
+  Format.sprintf "%dms" ms
+
+let test_trace_timeout =
+  register_all
+    ~kernels:[Latest]
+    ~tags:["evm"; "rpc"; "trace"; "timeout"; Tag.flaky; Tag.slow]
+    ~title:"Test trace RPCs applies the maximum timeout"
+    ~da_fee:Wei.zero
+  @@ fun {sequencer; sc_rollup_node; client; _} _protocol ->
+  let endpoint = Evm_node.endpoint sequencer in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  (* deploy contract *)
+  let* loop_contract = Solidity_contracts.loop () in
+  let* () =
+    Eth_cli.add_abi ~label:loop_contract.label ~abi:loop_contract.abi ()
+  in
+  let* contract_address, _tx_deployment =
+    send_transaction
+      (fun () ->
+        Eth_cli.deploy
+          ~source_private_key:sender.Eth_account.private_key
+          ~endpoint
+          ~abi:loop_contract.label
+          ~bin:loop_contract.bin)
+      sequencer
+  in
+  let* () = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
+
+  let* loop_10000 =
+    Eth_cli.encode_method ~abi_label:loop_contract.label ~method_:"loop(10000)"
+  in
+
+  (* web3_clientVersion does nothing expect returning a constant from the node,
+     it is perfect to test the overhead of calling an RPC that needs to access
+     the storage and run the kernel. *)
+  let* _, time_noop_rpc =
+    time (fun () ->
+        Evm_node.(
+          call_evm_rpc
+            sequencer
+            {method_ = "web3_clientVersion"; parameters = `A []}))
+  in
+
+  let* _, time_call_rpc =
+    time (fun () ->
+        Rpc.call ~block:Latest ~to_:contract_address ~data:loop_10000 sequencer)
+  in
+
+  let effective_time_for_trace = time_call_rpc -. time_noop_rpc in
+
+  let* result =
+    Rpc.trace_call
+      ~block:Latest
+      ~to_:contract_address
+      ~data:loop_10000
+      ~tracer_config:
+        [
+          ("enableMemory", `Bool true);
+          ("enableReturnData", `Bool true);
+          ("timeout", `String (time_to_timeout (effective_time_for_trace /. 2.)));
+        ]
+      sequencer
+  in
+  (match result with
+  | Ok _ -> Test.fail "Trace should have timeout"
+  | Error {message; _} ->
+      Check.(
+        (message =~ rex "timed out")
+          ~error_msg:"traceCall failed with the wrong error")) ;
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -4884,4 +5043,6 @@ let () =
   test_proxy_finalized_view protocols ;
   test_finalized_block_param protocols ;
   test_regression_block_hash_gen protocols ;
-  test_invalid_kernel protocols
+  test_invalid_kernel protocols ;
+  test_trace_timeout_zero protocols ;
+  test_trace_timeout protocols
