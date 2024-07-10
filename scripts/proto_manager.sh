@@ -415,6 +415,10 @@ function snapshot_protocol() {
         -exec sed -i "s@Invocation:\(.*\)/proto_${protocol_source}/\(.*\)@Invocation:\1/proto_${new_protocol_name}/\2@" \{\} \;
     commit "fix test invocation headers"
 
+    #Replace all occurences of \[capitalized_protocol_source\] with \[capitalized_label\] in src_proto_${new_protocol_name}
+    find "src/proto_${new_protocol_name}" -type f -exec sed -i "s/\\[${capitalized_source}\\]/\\[${capitalized_label}\\]/g" {} \;
+    commit "Fix tests registrations"
+
     cd "src/proto_${new_protocol_name}"
     # rename main_*.ml{,i} files of the binaries
     find . -name main_\*_"${protocol_source}".ml -or -name main_\*_"${protocol_source}".mli | while read -r file; do
@@ -459,6 +463,91 @@ function snapshot_protocol() {
     commit "add new protocol tag to alcotezt"
 
     cd "$script_dir"/..
+
+    # Adapt tezt/lib_tezos/protocol.ml
+    if [ "${is_snapshot}" = true ]; then
+        echo "Unimplemented yet for snapshots"
+    else
+
+        log_blue "Adapt tezt/lib_tezos/protocol.ml"
+
+        #replace "| capitalized_source$" with "| capitalized_source | capitalized_label$"
+        # replace  capitalized_source -> "capitalized_source" with capitalized_source -> "capitalized_source" | capitalized_label -> "capitalized_label"
+        # replace  capitalized_source -> "protocol_source" with "capitalized_source -> "protocol_source" | capitalized_label -> "label"
+
+        sed -i.old -e "s/| $capitalized_source$/| $capitalized_source | $capitalized_label/g" \
+            -e "s/$capitalized_source -> \"$capitalized_source\"/$capitalized_source -> \"$capitalized_source\" | $capitalized_label -> \"$capitalized_label\"/g" \
+            -e "s/$capitalized_source -> \"${protocol_source}\"/$capitalized_source -> \"${protocol_source}\" | $capitalized_label -> \"${label}\"/g" \
+            tezt/lib_tezos/protocol.ml
+
+        sed -i.old -e "s/${capitalized_source};/ ${capitalized_label}; ${capitalized_source};/" tezt/lib_tezos/protocol.ml
+        sed -i.old -e "s/${capitalized_source}\]/ ${capitalized_label}; ${capitalized_source}\]/" tezt/lib_tezos/protocol.ml
+        sed -i.old -e "s/${capitalized_source}$/ ${capitalized_label}; ${capitalized_source}/" tezt/lib_tezos/protocol.ml
+
+        #source=Alpha; echo "let number = function ParisC -> 020 | Alpha -> 021" |sed -r 's/(.*) '$source' -> ([0-9][0-9][0-9])/printf "\1 Beta -> \2 | '$source' -> %03i" "$(echo \2+1 | bc)"/ge'
+        # shellcheck disable=SC2086
+        # shellcheck disable=SC2016
+        sed -r 's/(.*) '$capitalized_source' -> ([0-9][0-9][0-9])/printf "\1 '$capitalized_label' -> \2 | '$capitalized_source' -> %03i" "$(echo \2+1 | bc)"/ge' -i.old tezt/lib_tezos/protocol.ml
+
+        sed "/${capitalized_source} -> \"proto_${protocol_source}\"/i ${capitalized_label} -> \"proto_${label}\"\n" -i.old tezt/lib_tezos/protocol.ml
+
+        # add $(capitalized_label) -> "$long_hash" before "(* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE *)"
+        sed "/\(\* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE \*\)/i \ | $capitalized_label -> \"$long_hash\"" -i.old tezt/lib_tezos/protocol.ml
+
+        sed -r "s/(.*) ${capitalized_source} -> Some (.*)/\1 ${capitalized_source} -> Some ${capitalized_label} | ${capitalized_label} -> Some \2/g" -i.old tezt/lib_tezos/protocol.ml
+        sed -i.old -e "s/| $capitalized_source$/| $capitalized_source | $capitalized_label/g" tezt/lib_tezos/protocol.mli
+        ocamlformat -i tezt/lib_tezos/protocol.ml
+        ocamlformat -i tezt/lib_tezos/protocol.mli
+        commit "adapt tezt/lib_tezos/protocol.ml"
+
+        log_blue "generate regression test"
+        echo "
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* Copyright (c) $(date +%Y) Nomadic Labs <contact@nomadic-labs.com>            *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(* Testing
+   -------
+   Component:    Protocol
+   Invocation:   dune exec tezt/tests/main.exe -- --file check_proto_${label}_changes.ml
+   Subject:      Ensure protocol_${label} has not changed
+*)
+
+let register () =
+  Regression.register
+    ~__FILE__
+    ~title:\"Check that the beta protocol has not changed\"
+    ~tags:[Tag.layer1; \"protocol\"; \"${label}\"]
+    ~uses_node:false
+    ~uses_client:false
+    ~uses_admin_client:false
+  @@ fun _protocol ->
+  (* Check that md5sum of all files in src/proto_${new_protocol_name} is consistent *)
+  let ic, _ =
+    Unix.open_process
+      \"find src/proto_${new_protocol_name} -type f -exec md5sum {} \\\\;| sort -k 2| md5sum\"
+  in
+
+  let output = input_line ic in
+  Regression.capture output ;
+  return ()" >"tezt/tests/check_proto_${label}_changes.ml"
+        ocamlformat -i "tezt/tests/check_proto_${label}_changes.ml"
+        if [ "${git}" ]; then
+            git add "tezt/tests/check_proto_${label}_changes.ml"
+        fi
+
+        sed -i.old -e "s/let register_protocol_independent_tests () =/let register_protocol_independent_tests () =\n  Check_proto_${label}_changes.register ();/" tezt/tests/main.ml
+        ocamlformat -i tezt/tests/main.ml
+        commit "generate regression test"
+
+        #fix other tests:
+        sed -r "s/(.*) Protocol.$capitalized_source -> (.*)/ \1 Protocol.$capitalized_source -> \2 | Protocol.$capitalized_label -> \2/g" -i tezt/tests/*.ml
+        ocamlformat -i tezt/tests/*.ml
+        commit "fix other tests"
+    fi
 
     log_blue "add octez-activate-${label} command to client sandbox"
 
@@ -530,8 +619,20 @@ if [ "$link" = true ]; then
     log_blue "Make manifest"
     make -C manifest
     commit "make manifest"
-    warning "${protocol_source} has been unlinked in the manifest,  you can safely remove it from the source code"
+    if [ "$command" = "snapshot" ]; then
+        warning "${protocol_source} has been unlinked in the manifest,  you can safely remove it from the source code"
+    fi
 fi
+
+if [ "$command" = "stabilise" ]; then
+    mkdir -p "tezt/tests/expected/check_proto_${label}_changes.ml"
+    find src/proto_beta -type f -exec md5sum {} \; | sort -k 2 | md5sum >"tezt/tests/expected/check_proto_${label}_changes.ml/Check that the ${label} protocol has not changed.out"
+    if [ "${git}" ]; then
+        git add "tezt/tests/expected/check_proto_${label}_changes.ml"
+    fi
+    commit "add expected output for regression test"
+fi
+
 if [ "${git}" ]; then
     echo "$commits commits created"
     echo "You can review them and squash them if needed"
