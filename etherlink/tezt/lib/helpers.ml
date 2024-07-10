@@ -217,6 +217,9 @@ let bake_until ?__LOC__ ?(timeout_in_blocks = 200) ?(timeout = 600.) ~bake
              still false."
             timeout_in_blocks
         else
+          let () =
+            Format.eprintf "## bake (counter_block: %d)@." counter_block
+          in
           let* _ = bake () in
           go (counter_block + 1)
   in
@@ -236,8 +239,17 @@ let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node ~proxy
     let* proxy_level_opt = Rpc.block_number_opt proxy in
     let*@ sequencer_level = Rpc.block_number sequencer in
     match proxy_level_opt with
-    | Error _ | Ok None -> Lwt.return_none
+    | Error _ | Ok None ->
+        Format.eprintf
+          "#### sequencer_level: %ld, NO proxy_level@."
+          sequencer_level ;
+
+        Lwt.return_none
     | Ok (Some proxy_level) ->
+        Format.eprintf
+          "#### sequencer_level: %ld, proxy_level: %ld@."
+          sequencer_level
+          proxy_level ;
         if sequencer_level < proxy_level then
           Test.fail
             ~loc:__LOC__

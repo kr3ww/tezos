@@ -101,6 +101,7 @@ module Worker = struct
 
   let publish self chunks level ~use_dal_if_enabled =
     let open Lwt_result_syntax in
+    Format.eprintf "#### call publish with level %a@." Z.pp_print level ;
     let rollup_node_endpoint = rollup_node_endpoint self in
     (* We do not check if we succeed or not: this will be done when new L2
        heads come from the rollup node. *)
@@ -139,16 +140,24 @@ module Worker = struct
     in
     let*! () =
       match res with
-      | Ok _ -> Blueprint_events.blueprint_injected level
+      | Ok _ ->
+          Format.eprintf "#### call publish -> ok@." ;
+          Blueprint_events.blueprint_injected level
       | Error trace ->
+          Format.eprintf "#### call publish -> error@." ;
           (* We have failed to inject the blueprint. This is probably
              the sign that the rollup node is down. It will be injected again
              once the rollup node lag increases to [max_blueprints_lag]. *)
           Blueprint_events.blueprint_injection_failed level trace
     in
     match rollup_is_lagging_behind self with
-    | No_lag | Needs_republish -> return_unit
-    | Needs_lock -> Tx_pool.lock_transactions ()
+    | No_lag | Needs_republish ->
+        Format.eprintf "#### call publish => No_lag | Needs_republish @." ;
+
+        return_unit
+    | Needs_lock ->
+        Format.eprintf "#### call publish => Needs_lock @." ;
+        Tx_pool.lock_transactions ()
 
   let catch_up worker =
     let open Lwt_result_syntax in
