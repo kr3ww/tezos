@@ -201,9 +201,12 @@ val default_bootstrap_account_balance : Wei.t
 val l1_timestamp : Client.t -> Tezos_base.Time.Protocol.t Lwt.t
 
 (** [find_and_execute_withdrawal ~withdrawal_level ~commitment_period ~challenge_window
-    ~evm_node ~sc_rollup_node ~sc_rollup_address ~client] bakes enough levels to have
-    a commitment and cement it, then constructs outbox proof 
-    and executes the outbox message *)
+    ~evm_node ~sc_rollup_node ~sc_rollup_address ~client ?outbox_lookup_depth ()] bakes
+    enough levels to have a commitment and cement it, then constructs outbox proof and
+    executes the outbox message.
+
+    Only the [outbox_lookup_depth] (defaults to 10) last levels are
+    scanned for an outbox message. *)
 val find_and_execute_withdrawal :
   withdrawal_level:int ->
   commitment_period:int ->
@@ -212,6 +215,8 @@ val find_and_execute_withdrawal :
   sc_rollup_node:Sc_rollup_node.t ->
   sc_rollup_address:string ->
   client:Client.t ->
+  ?outbox_lookup_depth:int ->
+  unit ->
   int Lwt.t
 
 (** Runs a sequencer in mode sandbox, with no connection needed to a

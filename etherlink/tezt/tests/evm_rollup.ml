@@ -2359,6 +2359,7 @@ let withdraw ~commitment_period ~challenge_window ~amount_wei ~sender ~receiver
       ~sc_rollup_node
       ~sc_rollup_address
       ~client
+      ()
   in
   unit
 
@@ -5884,6 +5885,7 @@ let test_outbox_size_limit_resilience ~slow =
         ~sc_rollup_node
         ~sc_rollup_address
         ~client
+        ()
     in
     let* balance =
       Client.get_balance_for
@@ -5902,6 +5904,7 @@ let test_outbox_size_limit_resilience ~slow =
         ~sc_rollup_node
         ~sc_rollup_address
         ~client
+        ()
     in
     let* balance =
       Client.get_balance_for

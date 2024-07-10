@@ -1861,6 +1861,7 @@ let test_fa_withdrawal_is_included =
       ~sc_rollup_node
       ~sc_rollup_address
       ~client
+      ()
   in
 
   let* _ = next_rollup_node_level ~sc_rollup_node ~client in
