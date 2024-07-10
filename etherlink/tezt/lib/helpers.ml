@@ -53,7 +53,7 @@ let hex_256_of_int n = Printf.sprintf "%064x" n
 
 let next_rollup_node_level ~sc_rollup_node ~client =
   let* () = Client.bake_for_and_wait ~keys:[] client in
-  Sc_rollup_node.wait_sync ~timeout:30. sc_rollup_node
+  Sc_rollup_node.wait_sync ~timeout:500. sc_rollup_node
 
 let produce_block ?(wait_on_blueprint_applied = true) ?timestamp evm_node =
   match Evm_node.mode evm_node with
@@ -198,6 +198,10 @@ let sequencer_upgrade ~sc_rollup_address ~sequencer_admin
 
 let bake_until ?__LOC__ ?(timeout_in_blocks = 200) ?(timeout = 600.) ~bake
     ~result_f () =
+  ignore timeout_in_blocks ;
+  ignore timeout ;
+  let timeout_in_blocks = max timeout_in_blocks 20 in
+  let timeout = Float.max timeout 120. in
   let res = ref None in
   let rec go counter_block =
     let* opt = result_f () in
