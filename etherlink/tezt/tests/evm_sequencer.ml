@@ -388,13 +388,19 @@ let send_transaction (transaction : unit -> 'a Lwt.t) sequencer : 'a Lwt.t =
   let wait_for =
     Evm_node.wait_for_tx_pool_add_transaction ~timeout:60. sequencer
   in
+  Format.eprintf "### AAA@." ;
   (* Send the transaction but doesn't wait to be mined. *)
   let transaction = transaction () in
+  Format.eprintf "### BBB@." ;
   let* _ = wait_for in
+  Format.eprintf "### CCC@." ;
   (* Once the transaction is in the transaction pool the next block will include it. *)
   let*@ _ = produce_block sequencer in
+  Format.eprintf "### DDD@." ;
   (* Resolve the transaction send to make sure it was included. *)
-  transaction
+  let* s = transaction in
+  Format.eprintf "### EEE@." ;
+  return s
 
 let send_raw_transaction_to_delayed_inbox ?(wait_for_next_level = true)
     ?(amount = Tez.one) ?expect_failure ~sc_rollup_node ~client ~l1_contracts
@@ -2272,6 +2278,7 @@ let test_get_balance_block_param =
   @@ fun {sequencer; sc_rollup_node; proxy; client; _} _protocol ->
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
+  Format.eprintf "## X1@." ;
   let* _tx_hash =
     send_transaction
       (Eth_cli.transaction_send
@@ -2281,11 +2288,14 @@ let test_get_balance_block_param =
          ~endpoint:(Evm_node.endpoint sequencer))
       sequencer
   in
+  Format.eprintf "## X2@." ;
   (* Check the balance on genesis block and latest block. *)
   let*@ balance_genesis =
     Rpc.get_balance ~address ~block:(Number 0) sequencer
   in
+  Format.eprintf "## X3@." ;
   let*@ balance_now = Rpc.get_balance ~address ~block:Latest sequencer in
+  Format.eprintf "## X4@." ;
   Check.((balance_genesis = Wei.of_eth_int 0) Wei.typ)
     ~error_msg:(sf "%s should have no funds at genesis, but got %%L" address) ;
   Check.((balance_now = Wei.of_eth_int 10) Wei.typ)
@@ -2293,6 +2303,7 @@ let test_get_balance_block_param =
   (* Now we will create another observer initialized from the rollup node, in
      order to test the block parameter "earliest". "Earliest" on the current
      sequencer will be block [0] which is not really robust to test. *)
+  Format.eprintf "## X5@." ;
   let* () =
     bake_until_sync
       ~timeout_in_blocks:180
@@ -2304,11 +2315,13 @@ let test_get_balance_block_param =
       ~client
       ()
   in
+  Format.eprintf "## X6@." ;
   let* _ =
     repeat 2 (fun _ ->
         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
         unit)
   in
+  Format.eprintf "## X7@." ;
   let observer_partial_history =
     let name = "observer_partial_history" in
     Evm_node.create
@@ -2323,6 +2336,7 @@ let test_get_balance_block_param =
       ~data_dir:(Temp.dir name)
       (Evm_node.endpoint sequencer)
   in
+  Format.eprintf "## X8@." ;
   let* () =
     Process.check @@ Evm_node.spawn_init_config observer_partial_history
   in
@@ -2331,9 +2345,11 @@ let test_get_balance_block_param =
       observer_partial_history
       sc_rollup_node
   in
+  Format.eprintf "## X9@." ;
   let* () = Evm_node.run observer_partial_history ~wait:true in
   (* Transfer funds again to the address. *)
   let*@ level = Rpc.block_number sequencer in
+  Format.eprintf "## X10@." ;
   let* _tx_hash =
     send_transaction
       (Eth_cli.transaction_send
@@ -2343,11 +2359,13 @@ let test_get_balance_block_param =
          ~endpoint:(Evm_node.endpoint sequencer))
       sequencer
   in
+  Format.eprintf "## X11@." ;
   let* () =
     Evm_node.wait_for_blueprint_applied
       observer_partial_history
       (Int32.to_int level + 1)
   in
+  Format.eprintf "## X12@." ;
   (* Observer does not know block 0. *)
   let*@? (_error : Rpc.error) =
     Rpc.get_balance ~address ~block:(Number 0) observer_partial_history
