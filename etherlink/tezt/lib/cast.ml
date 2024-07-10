@@ -69,8 +69,22 @@ let call ?(expect_failure = false) ~endpoint ~address ?signature
   in
   spawn_command_and_read_string ~expect_failure command
 
-let send ?(expect_failure = false) ~source_private_key ~endpoint ?chain_id
-    ?nonce ?value ?gas ?gas_price ~address ?signature ?(arguments = []) () =
+type tx =
+  | Deploy of string
+  | CallTo of {
+      signature : string option;
+      arguments : string list;
+      address : string;
+    }
+
+let cast_send ?expect_failure ~source_private_key ~endpoint ?chain_id ?nonce
+    ?value ?gas ?gas_price tx =
+  let arguments =
+    match tx with
+    | Deploy bin -> ["--create"; bin]
+    | CallTo {signature; arguments; address} ->
+        address :: (Option.to_list signature @ arguments)
+  in
   let command =
     [
       "send";
@@ -86,9 +100,25 @@ let send ?(expect_failure = false) ~source_private_key ~endpoint ?chain_id
     @ Cli_arg.optional_arg "value" Wei.to_string value
     @ Cli_arg.optional_arg "gas-limit" Int.to_string gas
     @ Cli_arg.optional_arg "gas-price" Int.to_string gas_price
-    @ [address] @ Option.to_list signature @ arguments
+    @ arguments
   in
-  let* result = spawn_command_and_read_string ~expect_failure command in
+  spawn_command_and_read_string ?expect_failure command
+
+let send ?(expect_failure = false) ~source_private_key ~endpoint ?chain_id
+    ?nonce ?value ?gas ?gas_price ~address ?signature ?(arguments = []) () =
+  let tx = CallTo {signature; arguments; address} in
+  let* result =
+    cast_send
+      ~expect_failure
+      ~source_private_key
+      ~endpoint
+      ?chain_id
+      ?nonce
+      ?value
+      ?gas
+      ?gas_price
+      tx
+  in
   if expect_failure then return result
   else
     let open JSON in
