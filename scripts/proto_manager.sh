@@ -645,6 +645,10 @@ log_blue "Update ci"
 make -C ci
 commit "make ci"
 
+log_blue "Update kaitai structs"
+make kaitai-struct-files-update
+commit "update kaitai structs"
+
 if [[ -n "${git}" ]]; then
 	echo "${commits} commits created"
 	echo "You can review them and squash them if needed"
