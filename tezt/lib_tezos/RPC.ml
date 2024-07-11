@@ -229,19 +229,23 @@ let delete_network_greylist = make DELETE ["network"; "greylist"] Fun.id
 
 let get_version = make GET ["version"] Fun.id
 
-let post_injection_operation ?(async = false) data =
+let post_injection_operation ?(async = false) ?force_node_sync data =
   make
     POST
     ["injection"; "operation"]
-    ~query_string:(Query_arg.switch "async" async)
+    ~query_string:
+      Query_arg.(
+        switch "async" async @ opt_bool "force_node_sync" force_node_sync)
     ~data
     Fun.id
 
-let post_private_injection_operation ?(async = false) data =
+let post_private_injection_operation ?(async = false) ?force_node_sync data =
   make
     POST
     ["private"; "injection"; "operation"]
-    ~query_string:(Query_arg.switch "async" async)
+    ~query_string:
+      Query_arg.(
+        switch "async" async @ opt_bool "force_node_sync" force_node_sync)
     ~data
     Fun.id
 

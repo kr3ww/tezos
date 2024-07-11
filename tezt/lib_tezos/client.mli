@@ -650,7 +650,12 @@ val spawn_bake_for :
 
     @param node See {!bake_for_and_wait}. *)
 val bake_until_level :
-  target_level:int -> ?keys:string list -> ?node:Node.t -> t -> unit Lwt.t
+  ?minimal_timestamp:bool ->
+  target_level:int ->
+  ?keys:string list ->
+  ?node:Node.t ->
+  t ->
+  unit Lwt.t
 
 (** Bake until the node is at [target_cycle], using {!bake_for_and_wait}. This
   function calls an RPC to know the exact "blocks_per_cycle" value to compute

@@ -881,7 +881,7 @@ let bake_for_and_wait ?endpoint ?protocol ?keys ?minimal_fees
   in
   unit
 
-let bake_until_level ~target_level ?keys ?node client =
+let bake_until_level ?minimal_timestamp ~target_level ?keys ?node client =
   Log.info "Bake until level %d." target_level ;
   let node =
     match node with
@@ -896,7 +896,7 @@ let bake_until_level ~target_level ?keys ?node client =
     Test.fail "bake_until_level(%d): already at level %d" target_level current ;
   let* () =
     repeat (target_level - current) (fun () ->
-        bake_for_and_wait ?keys ~node client)
+        bake_for_and_wait ?minimal_timestamp ?keys ~node client)
   in
   let* final_level = Node.get_level node in
   Check.((final_level = target_level) ~__LOC__ int)

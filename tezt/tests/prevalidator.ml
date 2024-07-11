@@ -4066,6 +4066,64 @@ let test_request_operations_peer =
   let* () = wait_mempool in
   unit
 
+let test_force_sync_node =
+  let n = 1 in
+  let blocks_to_bake = 5 in
+  Protocol.register_test
+    ~__FILE__
+    ~title:"force sync node"
+    ~tags:[team; "mempool"; "injection"]
+  @@ fun protocol ->
+  Log.info "Initialize %d nodes." (n + 1) ;
+  let main_node = Node.create [Synchronisation_threshold 0; Connections 1] in
+  let other_node = Node.create [Synchronisation_threshold 1; Connections 1] in
+  let nodes = [main_node; other_node] in
+  let synchronisation_events =
+    List.map
+      (fun node -> Node.wait_for_synchronisation ~statuses:["synced"] node)
+      nodes
+  in
+  Cluster.clique nodes ;
+  let* () = Cluster.start nodes in
+  let* client = Client.init ~endpoint:(Node main_node) () in
+
+  Log.info "Activate protocol." ;
+  let* () = Client.activate_protocol ~protocol client in
+
+  Log.info "Bake %d blocks." blocks_to_bake ;
+  let* () =
+    repeat blocks_to_bake (fun () ->
+        Client.bake_for_and_wait ~minimal_timestamp:true client)
+  in
+
+  Log.info "Wait for nodes to be synced" ;
+  let* () = Lwt.join synchronisation_events in
+
+  Log.info "Inject operation" ;
+  let* _response =
+    Operation.inject_transfer
+      ~amount:1
+      ~source:Constant.bootstrap1
+      ~dest:Constant.bootstrap2
+      client
+  in
+  let* () = Lwt_list.iter_s Node.terminate nodes in
+  unit
+
+(* Log.info "Setup a node that is far into the future" ;
+   let* leader_node, leader_client = Client.init_with_node `Client () in
+   let target_cycle = 3 in
+   let* () = Client.activate_protocol_and_wait ~protocol leader_client in
+   let* () =
+     Client.bake_until_cycle ~target_cycle ~node:leader_node leader_client
+   in
+
+   Log.info "Setup unsynchronized node" ;
+   let node = Node.create [] in
+
+   let* () = Node.terminate leader_node in
+   unit *)
+
 let register ~protocols =
   Revamped.flush_mempool protocols ;
   Revamped.recycling_branch_refused protocols ;
@@ -4101,4 +4159,5 @@ let register ~protocols =
   test_do_not_reclassify protocols ;
   force_operation_injection protocols ;
   injecting_old_operation_fails protocols ;
-  test_request_operations_peer protocols
+  test_request_operations_peer protocols ;
+  test_force_sync_node protocols

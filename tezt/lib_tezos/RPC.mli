@@ -233,10 +233,12 @@ val post_private_injection_operations :
   [`OpHash of string] list t
 
 (** RPC: [POST /injection/operation] *)
-val post_injection_operation : ?async:bool -> data -> JSON.t t
+val post_injection_operation :
+  ?async:bool -> ?force_node_sync:bool -> data -> JSON.t t
 
 (** RPC: [POST /private/injection/operation] *)
-val post_private_injection_operation : ?async:bool -> data -> JSON.t t
+val post_private_injection_operation :
+  ?async:bool -> ?force_node_sync:bool -> data -> JSON.t t
 
 (** RPC: [POST /chains/<chain>/blocks/<block>/helpers/scripts/run_operation]
 
