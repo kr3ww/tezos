@@ -624,6 +624,31 @@ let register () =
   ocamlformat -i "src/proto_${protocol_source}/lib_protocol/init_storage.ml"
   commit "add ${label} to proto_${protocol_source} previous_protocol"
 
+  #update scoru_wasm protocol_migratiton tests
+  # add proto_${label} to proto_name before Proto_alpha -> "Proto_alpha"
+  sed "/Proto_${protocol_source} -> \"Proto_${protocol_source}\"/i \  | ${capitalized_label} -> \"${capitalized_label}\"" -i.old src/lib_scoru_wasm/test/test_protocol_migration.ml
+  sed -r "s/\((V.*, V.*,) Proto_${protocol_source}\);/ \(\1 Proto_${protocol_source}\); \(\1 ${capitalized_label});/" -i.old src/lib_scoru_wasm/test/test_protocol_migration.ml
+  ocamlformat -i src/lib_scoru_wasm/test/test_protocol_migration.ml
+
+  sed "/let proto_${protocol_source}_name = .*/i \let proto_${label}_name = \"${label}\"" -i.old src/lib_scoru_wasm/constants.ml
+  ocamlformat -i src/lib_scoru_wasm/constants.ml
+
+  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
+  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
+  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
+  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
+
+  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
+  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old src/lib_scoru_wasm/pvm_input_kind.mli
+  sed "/| payload when String.equal payload Constants.proto_${protocol_source}_name ->/i \  | payload when String.equal payload Constants.proto_${label}_name -> Some (Protocol_migration $capitalized_label)" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
+  sed -r "s/(Data_encoding.\(Binary.to_string_exn string Constants.proto_${protocol_source}_name\))/\1 | Beta ->Data_encoding.(Binary.to_string_exn string Constants.proto_beta_name)/" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
+  ocamlformat -i src/lib_scoru_wasm/pvm_input_kind.ml
+  ocamlformat -i src/lib_scoru_wasm/pvm_input_kind.mli
+
+  sed -r "s/Proto_${protocol_source} -> (V.*)/ Proto_${protocol_source} -> \1 | ${capitalized_label} -> \1/" -i.old src/lib_scoru_wasm/wasm_vm.ml
+  ocamlformat -i src/lib_scoru_wasm/wasm_vm.ml
+
+  commit "update scoru_wasm protocol_migration"
 }
 
 #run command
