@@ -8,7 +8,7 @@
 
 let%expect_test "test string enum" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"simple_union"
       Data_encoding.(string_enum [("one", 1); ("two", 2)])
   in
@@ -31,7 +31,7 @@ let%expect_test "test string enum" =
 
 let%expect_test "test string enum" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"simple_union"
       Data_encoding.(
         string_enum [("one", 1); ("One", 2); ("One", 3); ("one ", 4)])

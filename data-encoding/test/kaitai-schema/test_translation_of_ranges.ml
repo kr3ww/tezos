@@ -8,7 +8,7 @@
 
 let%expect_test "test small range" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"small_range"
       Data_encoding.(ranged_int 0 13)
   in
@@ -28,7 +28,7 @@ let%expect_test "test small range" =
 
 let%expect_test "test bigger range" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"b_range"
       Data_encoding.(ranged_int 0 1025)
   in
@@ -48,7 +48,7 @@ let%expect_test "test bigger range" =
 
 let%expect_test "test biggest range" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"bb_range"
       Data_encoding.(ranged_int (-22299) 29290)
   in
@@ -69,7 +69,7 @@ let%expect_test "test biggest range" =
 
 let%expect_test "test float range" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"float_range"
       Data_encoding.(ranged_float (-22299.01) 3333333.33333)
   in
@@ -90,7 +90,7 @@ let%expect_test "test float range" =
 
 let%expect_test "test small shifted range" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"shifted_small_range"
       Data_encoding.(ranged_int 3 13)
   in
@@ -120,7 +120,7 @@ let%expect_test "test small shifted range" =
 
 let%expect_test "test bigger shifted range" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"shifted_big_range"
       Data_encoding.(ranged_int 103 100002)
   in

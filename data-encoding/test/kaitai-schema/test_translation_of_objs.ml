@@ -8,7 +8,7 @@
 
 let%expect_test "test obj translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"simple_obj"
       Data_encoding.(obj2 (req "one" bool) (req "two" uint8))
   in
@@ -33,7 +33,7 @@ let%expect_test "test obj translation" =
 
 let%expect_test "test long obj translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"long_obj"
       Data_encoding.(
         obj5
@@ -70,7 +70,7 @@ let%expect_test "test long obj translation" =
 
 let%expect_test "test obj1 translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"obj1"
       Data_encoding.(obj1 (req "mono" uint8))
   in
@@ -88,7 +88,7 @@ let%expect_test "test obj1 translation" =
 
 let%expect_test "test objs with opt and dft fields" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"objreqdft"
       Data_encoding.(
         obj3
@@ -140,7 +140,7 @@ let%expect_test "test objs with opt and dft fields" =
 
 let%expect_test "test objs with opt and dft fields and doc" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"objreqdftdoc"
       Data_encoding.(
         obj2
@@ -197,9 +197,7 @@ let%expect_test "test nested object translation" =
       (req "replacement_protocol" protocol_hash_encoding)
   in
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
-      ~id:"nested_objects"
-      encoding
+    Data_encoding.Binary.describe_as_kaitai ~id:"nested_objects" encoding
   in
   print_endline (Kaitai.Print.print s) ;
   [%expect
@@ -233,9 +231,7 @@ let%expect_test "test object translation with empty fields" =
       (dft "cst3" (constant "cst3") ())
   in
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
-      ~id:"nested_objects"
-      encoding
+    Data_encoding.Binary.describe_as_kaitai ~id:"nested_objects" encoding
   in
   print_endline (Kaitai.Print.print s) ;
   [%expect

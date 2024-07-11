@@ -7,6 +7,7 @@
 (*****************************************************************************)
 
 open Kaitai.Types
+module Helpers = Kaitai_schema_helpers
 
 module Enum = struct
   type assoc = (string * Kaitai.Types.EnumSpec.t) list
@@ -161,12 +162,12 @@ let int1_type_attr_spec ~id ~signed =
     dataType = DataType.(NumericType (Int_type (Int1Type {signed})));
   }
 
-let default_data_encoding_endianness = Data_encoding__TzEndian.Big_endian
+let default_data_encoding_endianness = TzEndian.Big_endian
 
 let int_multi_type_attr_spec ~id ~signed ~endian width =
   let endian =
     match endian with
-    | Data_encoding__TzEndian.Big_endian -> Some `BE
+    | TzEndian.Big_endian -> Some `BE
     | Little_endian -> Some `LE
   in
   {

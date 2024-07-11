@@ -8,7 +8,7 @@
 
 let%expect_test "test padded" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"simple_tuple_with_padding"
       Data_encoding.(tup2 bool Fixed.(add_padding uint8 8))
   in

@@ -8,7 +8,7 @@
 
 let%expect_test "test fixed size list translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"list_of_uint8"
       Data_encoding.(Fixed.list 5 uint8)
   in
@@ -33,7 +33,7 @@ let%expect_test "test fixed size list translation" =
 
 let%expect_test "test variable size list translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"list_of_uint8"
       Data_encoding.(Variable.list uint8)
   in
@@ -57,7 +57,7 @@ let%expect_test "test variable size list translation" =
 
 let%expect_test "test dynamic size list translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"list_of_uint8"
       Data_encoding.(list uint8)
   in
@@ -90,7 +90,7 @@ let%expect_test "test dynamic size list translation" =
 
 let%expect_test "test dynamic size list with max length" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"list_with_length"
       Data_encoding.(list ?max_length:(Some 5) uint8)
   in
@@ -123,7 +123,7 @@ let%expect_test "test dynamic size list with max length" =
 
 let%expect_test "test variable size list with max length" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"list_with_length"
       Data_encoding.(Variable.list ?max_length:(Some 5) int32)
   in
@@ -147,7 +147,7 @@ let%expect_test "test variable size list with max length" =
 
 let%expect_test "test list with length" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"list_with_length"
       Data_encoding.(list_with_length `Uint30 uint8)
   in
@@ -176,7 +176,7 @@ let%expect_test "test list with length" =
 
 let%expect_test "test list with length" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"list_with_length"
       Data_encoding.(list_with_length `Uint8 uint8)
   in
@@ -205,7 +205,7 @@ let%expect_test "test list with length" =
 
 let%expect_test "test list with length" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"list_with_length"
       Data_encoding.(list_with_length `Uint16 uint8)
   in

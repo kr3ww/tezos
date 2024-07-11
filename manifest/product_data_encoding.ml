@@ -34,6 +34,26 @@ let conflicts =
     external_lib "data-encoding" V.True;
   ]
 
+let kaitai =
+  public_lib
+    "kaitai"
+    ~path:"data-encoding/kaitai-ocaml/src"
+    ~preprocess:[pps ppx_sexp_conv]
+    ~deps:[yaml; sexplib; menhir]
+    ~dune:Dune.[ocamllex "lexer"; menhir "parser"]
+    ~synopsis:"OCaml library for reading Kaitai spec files"
+
+(* We use a private-lib with inline-tests in order to run the tests normally,
+   but without placing all the code for the tests within the main kaitai
+   library. *)
+let _kaitai_test =
+  private_lib
+    "kaitai_test"
+    ~opam:"kaitai"
+    ~path:"data-encoding/kaitai-ocaml/test"
+    ~inline_tests:ppx_expect
+    ~deps:[kaitai]
+
 let json_data_encoding_stdlib =
   public_lib
     "octez-libs.json-data-encoding.stdlib"
@@ -103,6 +123,7 @@ let data_encoding =
         ezjsonm;
         zarith;
         hex;
+        kaitai;
         json_data_encoding;
         json_data_encoding_bson;
         bigstringaf;
@@ -140,3 +161,12 @@ let _data_encoding_pbt_tests =
     ~path:"data-encoding/test/pbt"
     ~bisect_ppx:No
     ~deps:[data_encoding; zarith; crowbar; bigstringaf]
+
+let _kaitai_schema_test =
+  private_lib
+    "kaitai_schema_test"
+    ~opam:"octez-libs"
+    ~path:"data-encoding/test/kaitai-schema"
+    ~deps:[yaml; data_encoding; kaitai]
+    ~bisect_ppx:No
+    ~inline_tests:ppx_expect

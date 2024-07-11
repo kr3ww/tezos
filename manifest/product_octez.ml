@@ -7728,6 +7728,7 @@ let _octez_codec =
     ~with_macos_security_framework:true
     ~deps:
       ([
+         kaitai;
          data_encoding |> open_;
          octez_base |> open_ ~m:"TzPervasives";
          octez_base_unix;

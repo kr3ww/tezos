@@ -8,7 +8,7 @@
 
 let%expect_test "test duplicate types" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"my type"
       Data_encoding.(
         let e1 = def "fancy_type" bool in

@@ -2,9 +2,11 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name kaitai_of_data_encoding)
- (public_name kaitai-of-data-encoding)
+ (name kaitai_schema_test)
+ (package octez-libs)
  (libraries
   yaml
   octez-libs.data-encoding
-  kaitai))
+  kaitai)
+ (inline_tests (flags -verbose) (modes native))
+ (preprocess (pps ppx_expect)))

@@ -32,7 +32,7 @@ RUN apk update && apk add --no-cache \
     openjdk11 \
     # deps for nodejs/install-nvm.sh
     bash wget gcc make \
-    # deps for running compiled executables: _build/default/client-libs/bin_codec_kaitai/codec.exe
+    # deps for running compiled executables: _build/default/src/bin_codec/codec.exe
     libev-dev hidapi-dev
 
 # Install "kaitai-struct-compiler".

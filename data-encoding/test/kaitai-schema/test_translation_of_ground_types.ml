@@ -11,7 +11,7 @@
 
 let%expect_test "test uint8 translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"ground_uint8"
       Data_encoding.uint8
   in
@@ -29,9 +29,7 @@ let%expect_test "test uint8 translation" =
 
 let%expect_test "test int8 translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
-      ~id:"ground_int8"
-      Data_encoding.int8
+    Data_encoding.Binary.describe_as_kaitai ~id:"ground_int8" Data_encoding.int8
   in
   print_endline (Kaitai.Print.print s) ;
   [%expect
@@ -47,7 +45,7 @@ let%expect_test "test int8 translation" =
 
 let%expect_test "test uint16 translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"ground_uint16"
       Data_encoding.uint16
   in
@@ -65,7 +63,7 @@ let%expect_test "test uint16 translation" =
 
 let%expect_test "test int16 translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"ground_int16"
       Data_encoding.int16
   in
@@ -83,7 +81,7 @@ let%expect_test "test int16 translation" =
 
 let%expect_test "test int32 translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"ground_int32"
       Data_encoding.int32
   in
@@ -101,7 +99,7 @@ let%expect_test "test int32 translation" =
 
 let%expect_test "test int64 translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"ground_int64"
       Data_encoding.int64
   in
@@ -119,7 +117,7 @@ let%expect_test "test int64 translation" =
 
 let%expect_test "test int31 translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"ground_int31"
       Data_encoding.int31
   in
@@ -145,7 +143,7 @@ let%expect_test "test int31 translation" =
 
 let%expect_test "test float translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"ground_float"
       Data_encoding.float
   in
@@ -163,9 +161,7 @@ let%expect_test "test float translation" =
 
 let%expect_test "test bool translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
-      ~id:"ground_bool"
-      Data_encoding.bool
+    Data_encoding.Binary.describe_as_kaitai ~id:"ground_bool" Data_encoding.bool
   in
   print_endline (Kaitai.Print.print s) ;
   [%expect
@@ -186,7 +182,7 @@ let%expect_test "test bool translation" =
 
 let%expect_test "test dynamic size bytes translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"ground_bytes"
       Data_encoding.bytes
   in
@@ -212,7 +208,7 @@ let%expect_test "test dynamic size bytes translation" =
 
 let%expect_test "test fixed size bytes translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"bytes_fixed_32"
       (Data_encoding.Fixed.bytes 32)
   in
@@ -229,7 +225,7 @@ let%expect_test "test fixed size bytes translation" =
 
 let%expect_test "test variable size bytes translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"bytes_variable"
       Data_encoding.Variable.bytes
   in
@@ -246,7 +242,7 @@ let%expect_test "test variable size bytes translation" =
 
 let%expect_test "test dynamic size string translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
+    Data_encoding.Binary.describe_as_kaitai
       ~id:"ground_string"
       Data_encoding.string
   in
@@ -272,9 +268,7 @@ let%expect_test "test dynamic size string translation" =
 
 let%expect_test "test big numbers translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
-      ~id:"ground_n"
-      Data_encoding.n
+    Data_encoding.Binary.describe_as_kaitai ~id:"ground_n" Data_encoding.n
   in
   print_endline (Kaitai.Print.print s) ;
   [%expect
@@ -303,9 +297,7 @@ let%expect_test "test big numbers translation" =
 
 let%expect_test "test big numbers translation" =
   let s =
-    Kaitai_of_data_encoding.Translate.from_data_encoding
-      ~id:"ground_z"
-      Data_encoding.z
+    Data_encoding.Binary.describe_as_kaitai ~id:"ground_z" Data_encoding.z
   in
   print_endline (Kaitai.Print.print s) ;
   [%expect

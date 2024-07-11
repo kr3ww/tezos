@@ -806,7 +806,7 @@ let jobs pipeline_type =
           (artifacts
              ~expire_in:(Duration (Hours 1))
              ~when_:On_success
-             ["_build/default/client-libs/bin_codec_kaitai/codec.exe"])
+             ["_build/default/src/bin_codec/codec.exe"])
       |> enable_cargo_cache |> enable_sccache
     in
     let job_kaitai_e2e_checks =
