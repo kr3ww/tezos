@@ -609,6 +609,21 @@ let register () =
   done
   commit "copy ${protocol_source} regression files"
 
+  # add Label to 'type previous_protocol = Genesis of Parameters_repr.t | ParisC_020'
+  sed -r "s/(type previous_protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
+  sed -r "s/(type previous_protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
+  # add  "else if Compare.String.(s = "$label") then return ($capitalized_label, ctxt)" before else Lwt.return @@ storage_error (Incompatible_protocol_version s)
+  sed "/else Lwt.return @@ storage_error (Incompatible_protocol_version s)/i \  else if Compare.String.(s = \"${label}\") then return (${capitalized_label}, ctxt)" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
+  # TODO:copy source to source stitching
+  sed -r "s/(match previous_proto with)/\1\n     | ${capitalized_label} -> return (ctxt, None)/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
+  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
+  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
+
+  # TODO: copy source to source stitching
+  sed -r "s/(match previous_protocol with)/\1\n     | ${capitalized_label} -> return (ctxt, [])/" -i.old "src/proto_${protocol_source}/lib_protocol/init_storage.ml"
+  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/init_storage.ml"
+  commit "add ${label} to proto_${protocol_source} previous_protocol"
+
 }
 
 #run command
