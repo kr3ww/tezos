@@ -5257,43 +5257,28 @@ let test_limited_stack_depth =
   register_both
     ~kernels:[Kernel.Latest]
     ~tags:["evm"; "recursive"; "stack_depth"]
-    ~title:"Check recursive contract gasLimit is high enough"
+    ~title:"Check recursive contract will not stackoverflow."
     ~maximum_allowed_ticks:1_000_000_000_000L
+    ~maximum_gas_per_transaction:1_000_000_000_000L
   @@ fun ~protocol:_ ~evm_setup:({endpoint; produce_block; _} as evm_setup) ->
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* recursive_resolved = recursive () in
   let* recursive_address, _tx =
     deploy ~contract:recursive_resolved ~sender evm_setup
   in
-  (* 256 is ok. *)
   let call () =
     Eth_cli.contract_send
       ~source_private_key:sender.private_key
       ~endpoint
       ~abi_label:recursive_resolved.label
       ~address:recursive_address
-      ~method_call:"call(256)"
-      ~gas:30_000_000
+      ~method_call:
+        "call(1023)" (* Will go up to 1024 call depth (start at 0). *)
+      ~gas:1_000_000_000_000
       ()
   in
   let* tx = wait_for_application ~produce_block call in
   let* () = check_tx_succeeded ~endpoint ~tx in
-  (* 257 is not. *)
-  let call () =
-    Eth_cli.contract_send
-      ~expect_failure:true
-      ~source_private_key:sender.private_key
-      ~endpoint
-      ~abi_label:recursive_resolved.label
-      ~address:recursive_address
-      ~method_call:"call(257)"
-      ~gas:30_000_000
-        (* The fee model kicks in because we spend too much ticks in the previous call. *)
-      ~gas_price:2000000000
-      ()
-  in
-  let* tx = wait_for_application ~produce_block call in
-  let* () = check_tx_failed ~endpoint ~tx in
   unit
 
 let test_check_estimateGas_enforces_limits =
