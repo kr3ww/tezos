@@ -603,20 +603,12 @@ pub fn main() {
             continue;
         }
 
-        let skip = if check_skip(&test_file) {
-            process_skip(&output, &mut output_file, &mut report_map, report_key);
-            true
-        } else {
-            false
-        };
-
         runner::run_test(
             &test_file,
             &mut report_map,
             report_key.to_owned(),
             &opt,
             &mut output_file,
-            skip,
             &mut diff_result_map,
             &output,
             &skip_data,

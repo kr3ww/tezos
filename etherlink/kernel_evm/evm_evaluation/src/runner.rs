@@ -29,7 +29,7 @@ use crate::helpers::{
     construct_folder_path, string_of_hexa, LabelIndexes, OutputOptions,
 };
 use crate::models::{Env, FillerSource, SkipData, SpecName, Test, TestSuite, TestUnit};
-use crate::{write_host, write_out, DiffMap, Opt, ReportMap};
+use crate::{check_skip, process_skip, write_host, write_out, DiffMap, Opt, ReportMap};
 
 const MAP_CALLER_KEYS: [(H256, H160); 6] = [
     (
@@ -222,9 +222,10 @@ fn execute_transaction(
                     \t- gas: {} gas\n\
                     \t- value: {} wei",
         string_of_hexa(&env.tx.data),
-        gas_limit.unwrap(),
+        env.tx.gas_limit,
         env.tx.value
     );
+
     run_transaction(
         host,
         &block_constants,
@@ -307,11 +308,17 @@ pub fn run_test(
     report_key: String,
     opt: &Opt,
     output_file: &mut Option<File>,
-    skip: bool,
     diff_result_map: &mut DiffMap,
     output: &OutputOptions,
     skip_data: &SkipData,
 ) -> Result<(), TestError> {
+    let skip = if check_skip(path) {
+        process_skip(output, output_file, report_map, &report_key);
+        true
+    } else {
+        false
+    };
+
     let suit = read_testsuite(path)?;
     let mut host = prepare_host();
 
