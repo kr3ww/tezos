@@ -5,7 +5,7 @@
 mod executor;
 mod memory;
 mod precompile;
-mod tagged_runtime;
+pub mod tagged_runtime;
 
 pub use self::executor::{
 	Accessed, StackExecutor, StackExitKind, StackState, StackSubstateMetadata,
