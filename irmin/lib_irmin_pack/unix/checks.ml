@@ -36,9 +36,15 @@ let setup_log =
       in
       { Logs.report }
     in
-    Fmt_tty.setup_std_outputs ?style_renderer ();
-    Logs.set_level level;
-    Logs.set_reporter format_reporter
+    List.iter (fun src ->
+        match Logs.Src.name src with
+        | "irmin" | "irmin.commit" | "irmin.dot" | "irmin.merge" | "irmin.node"
+        | "irmin.graph" | "irmin.sync" | "irmin.tree" | "irmin.watch"
+        | "irmin.mem" | "irmin.pack" | "irmin-pack.mem" | "irmin-pack.unix" ->
+            Fmt_tty.setup_std_outputs ?style_renderer ();
+            Logs.set_level level;
+            Logs.set_reporter format_reporter
+        | _ -> ())
   in
   Cmdliner.Term.(const init $ Fmt_cli.style_renderer () $ Logs_cli.level ())
 
