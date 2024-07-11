@@ -64,7 +64,20 @@ pub enum ComputationResult {
     Finished,
 }
 
-#[allow(clippy::too_many_arguments)]
+pub struct BlockEnv<'a, Host: Runtime> {
+    pub block_constants: &'a BlockConstants,
+    pub precompiles: &'a PrecompileBTreeMap<Host>,
+    pub limits: &'a Limits,
+    pub sequencer_pool_address: &'a Option<H160>,
+}
+pub struct TxInfo<'a> {
+    pub allocated_ticks: u64,
+    pub retriable: bool,
+    pub index: u32,
+    pub transaction: &'a Transaction,
+    pub trace_input: &'a Option<TracerInput>,
+}
+
 fn compute<Host: Runtime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
@@ -74,7 +87,6 @@ fn compute<Host: Runtime>(
     evm_account_storage: &mut EthereumAccountStorage,
     accounts_index: &mut IndexableStorage,
     is_first_block_of_reboot: bool,
-    sequencer_pool_address: Option<H160>,
     limits: &Limits,
     trace_input: &Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error> {
@@ -132,7 +144,6 @@ fn compute<Host: Runtime>(
             accounts_index,
             allocated_ticks,
             retriable,
-            sequencer_pool_address,
             limits,
             trace_input,
         )? {
@@ -244,7 +255,6 @@ fn compute_bip<Host: KernelRuntime>(
     accounts_index: &mut IndexableStorage,
     tick_counter: &mut TickCounter,
     first_block_of_reboot: &mut bool,
-    sequencer_pool_address: Option<H160>,
     limits: &Limits,
     trace_input: &Option<TracerInput>,
     chain_id: U256,
@@ -262,7 +272,6 @@ fn compute_bip<Host: KernelRuntime>(
         evm_account_storage,
         accounts_index,
         *first_block_of_reboot,
-        sequencer_pool_address,
         limits,
         trace_input,
     )?;
@@ -389,6 +398,27 @@ pub fn produce<Host: Runtime>(
         None => (),
         Some(block_in_progress) => {
             let processed_blueprint = block_in_progress.number;
+            let block_env = BlockEnv {
+                block_constants: &block_in_progress
+                    .constants(chain_id, block_fees, GAS_LIMIT, coinbase),
+                precompiles,
+                limits: &config.limits,
+                sequencer_pool_address: &sequencer_pool_address,
+            };
+
+            let storage_info = &mut StorageInfo {
+                evm_account_storage,
+                accounts_index,
+            };
+
+            let bip_info = &mut BipInfo {
+                current_block_number: &mut current_block_number,
+                current_block_parent_hash: &mut current_block_parent_hash,
+                storage_info,
+                tick_counter,
+                first_block_of_reboot: &mut first_block_of_reboot,
+            };
+
             match compute_bip(
                 &mut safe_host,
                 &outbox_queue,
@@ -400,7 +430,6 @@ pub fn produce<Host: Runtime>(
                 &mut accounts_index,
                 &mut tick_counter,
                 &mut first_block_of_reboot,
-                sequencer_pool_address,
                 &config.limits,
                 &trace_input,
                 chain_id,
@@ -467,6 +496,19 @@ pub fn produce<Host: Runtime>(
         // to revert if the block fails.
         safe_host.start()?;
 
+        let block_env = BlockEnv {
+            block_constants: &block_in_progress
+                .constants(chain_id, block_fees, GAS_LIMIT, coinbase),
+            precompiles,
+            limits: &config.limits,
+            sequencer_pool_address: &sequencer_pool_address,
+        };
+
+        let storage_info = &mut StorageInfo {
+            evm_account_storage,
+            accounts_index,
+        };
+
         let processed_blueprint = current_block_number;
 
         match compute_bip(
@@ -480,7 +522,6 @@ pub fn produce<Host: Runtime>(
             &mut accounts_index,
             &mut tick_counter,
             &mut first_block_of_reboot,
-            sequencer_pool_address,
             &config.limits,
             &trace_input,
             chain_id,
@@ -1321,9 +1362,18 @@ mod tests {
         // init host
         let mut host = MockHost::default();
 
-        let block_constants = first_block(&mut host);
-        let precompiles = precompiles::precompile_set(false);
-        let mut accounts_index = init_account_index().unwrap();
+        let block_constants = &mut first_block(&mut host);
+        let precompiles = &mut precompiles::precompile_set(false);
+        let limits = &mut Limits::default();
+
+        let block_env = BlockEnv {
+            block_constants,
+            precompiles,
+            limits,
+            sequencer_pool_address: &None,
+        };
+
+        let accounts_index = &mut init_account_index().unwrap();
 
         //provision sender account
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
@@ -1349,7 +1399,7 @@ mod tests {
         block_in_progress.estimated_ticks_in_run = limits.maximum_allowed_ticks - 1000;
 
         // act
-        let result = compute(
+        let result: ComputationResult = compute(
             &mut host,
             &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
             &mut block_in_progress,
@@ -1358,7 +1408,6 @@ mod tests {
             &mut evm_account_storage,
             &mut accounts_index,
             true,
-            None,
             &limits,
             &None,
         )

@@ -160,7 +160,7 @@ impl FeeUpdates {
         host: &mut impl Runtime,
         accounts: &mut EthereumAccountStorage,
         caller: H160,
-        sequencer_pool_address: Option<H160>,
+        sequencer_pool_address: &Option<H160>,
     ) -> Result<(), anyhow::Error> {
         tezos_evm_logging::log!(
             host,
@@ -177,7 +177,7 @@ impl FeeUpdates {
             ));
         }
 
-        let sequencer = match sequencer_pool_address {
+        let sequencer = match *sequencer_pool_address {
             None => {
                 let burned_fee = self
                     .burn_amount
@@ -377,7 +377,7 @@ mod tests {
 
         // Act
         let result =
-            fee_updates.apply(&mut host, &mut evm_account_storage, address, None);
+            fee_updates.apply(&mut host, &mut evm_account_storage, address, &None);
 
         // Assert
         assert!(result.is_ok());
@@ -396,6 +396,8 @@ mod tests {
         let mut host = MockHost::default();
         let sequencer_address =
             address_from_str("0123456789ABCDEF0123456789ABCDEF01234567");
+
+        crate::storage::store_sequencer_pool_address(&mut host, sequencer_address);
 
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();
@@ -428,7 +430,7 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             address,
-            Some(sequencer_address),
+            &Some(sequencer_address),
         );
 
         // Assert
@@ -468,7 +470,7 @@ mod tests {
 
         // Act
         let result =
-            fee_updates.apply(&mut host, &mut evm_account_storage, address, None);
+            fee_updates.apply(&mut host, &mut evm_account_storage, address, &None);
 
         // Assert
         assert!(result.is_err());

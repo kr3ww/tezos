@@ -524,8 +524,8 @@ pub fn handle_transaction_result<Host: Runtime>(
     evm_account_storage: &mut EthereumAccountStorage,
     accounts_index: &mut IndexableStorage,
     transaction_result: TransactionResult,
-    pay_fees: bool,
-    sequencer_pool_address: Option<H160>,
+    tx_res: &TxResultInfo,
+    sequencer_pool_address: &Option<H160>,
 ) -> Result<ExecutionInfo, anyhow::Error> {
     let TransactionResult {
         caller,
@@ -552,8 +552,13 @@ pub fn handle_transaction_result<Host: Runtime>(
         }
     }
 
-    if pay_fees {
-        fee_updates.apply(host, evm_account_storage, caller, sequencer_pool_address)?;
+    if tx_res.pay_fees {
+        fee_updates.apply(
+            host,
+            storage_info.evm_account_storage,
+            caller,
+            sequencer_pool_address,
+        )?;
     }
 
     let object_info = make_object_info(transaction, caller, index, &fee_updates)?;
@@ -588,7 +593,6 @@ pub fn apply_transaction<Host: Runtime>(
     accounts_index: &mut IndexableStorage,
     allocated_ticks: u64,
     retriable: bool,
-    sequencer_pool_address: Option<H160>,
     limits: &Limits,
     trace_input: &Option<TracerInput>,
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
@@ -641,14 +645,11 @@ pub fn apply_transaction<Host: Runtime>(
             let execution_result = handle_transaction_result(
                 host,
                 outbox_queue,
-                block_constants,
-                transaction,
-                index,
-                evm_account_storage,
-                accounts_index,
-                tx_result,
-                true,
-                sequencer_pool_address,
+                storage_info,
+                tx_info.transaction,
+                transaction_result,
+                &tx_res,
+                block_env.sequencer_pool_address,
             )?;
             Ok(ExecutionResult::Valid(execution_result))
         }
@@ -658,14 +659,11 @@ pub fn apply_transaction<Host: Runtime>(
             let execution_result = handle_transaction_result(
                 host,
                 outbox_queue,
-                block_constants,
-                transaction,
-                index,
-                evm_account_storage,
-                accounts_index,
-                tx_result,
-                false,
-                sequencer_pool_address,
+                storage_info,
+                tx_info.transaction,
+                transaction_result,
+                &tx_res,
+                block_env.sequencer_pool_address,
             )?;
             Ok(ExecutionResult::Retriable(execution_result))
         }
