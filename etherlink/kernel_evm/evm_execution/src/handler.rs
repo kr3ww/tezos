@@ -30,11 +30,17 @@ use crate::TracerInput::{CallTracer, StructLogger};
 use alloc::borrow::Cow;
 use alloc::rc::Rc;
 use core::convert::Infallible;
-use evm::executor::stack::Log;
+use evm::executor::stack::tagged_runtime::{
+    RuntimeCallInfo, RuntimeCreateInfo, RuntimeKind,
+};
+use evm::executor::stack::PrecompileFailure;
+use evm::executor::stack::{tagged_runtime::TaggedRuntime, Log};
 use evm::gasometer::{GasCost, MemoryCost};
+use evm::maybe_borrowed::MaybeBorrowed;
 use evm::{
-    CallScheme, Capture, Config, Context, CreateScheme, ExitError, ExitFatal, ExitReason,
-    ExitRevert, ExitSucceed, Handler, Opcode, Resolve, Stack, Transfer,
+    eval, CallScheme, Capture, Config, Context, CreateScheme, ExitError, ExitFatal,
+    ExitReason, ExitRevert, ExitSucceed, Handler, Opcode, Resolve, ResolveCall,
+    ResolveCreate, Stack, Transfer,
 };
 use host::runtime::Runtime;
 use primitive_types::{H160, H256, U256};
@@ -47,6 +53,121 @@ use tezos_smart_rollup_encoding::michelson::ticket::FA2_1Ticket;
 use tezos_smart_rollup_encoding::michelson::{MichelsonContract, MichelsonPair};
 use tezos_smart_rollup_encoding::outbox::OutboxMessage;
 use tezos_smart_rollup_storage::StorageError;
+
+macro_rules! step {
+    ( $self:expr, $handler:expr, $return:tt $($err:path)?; $($ok:path)? ) => ({
+        // This decomposition allows both benchmarking the ticks per gas
+        // consumption of opcode and implement the tick model at the opcode
+        // level. At the end of each step if the kernel takes more than the
+        // allocated ticks the transaction is marked as failed.
+        let machine = $self.machine();
+        let opcode = machine.inspect().map(|p| p.0);
+        let program_counter = machine.trace_position();
+        let gas_remaining = $handler.gas_remaining();
+        let return_value = machine.return_value();
+        let depth = $handler.transaction_data.len();
+        let stack = machine.stack().data().to_owned();
+        let memory = machine.memory().data()[..].to_vec();
+        let storage = $handler.storage_state.clone();
+
+        if let Some((opcode, stack)) = $self.machine.inspect() {
+            match $handler.pre_validate(&$self.context, opcode, stack) {
+                Ok(()) => (),
+                Err(e) => {
+                    $self.machine.exit(e.clone().into());
+                    $self.status = Err(e.into());
+                },
+            }
+        }
+
+        match &$self.status {
+            Ok(()) => (),
+            Err(e) => {
+                #[allow(unused_parens)]
+                $return $($err)*(Capture::Exit(e.clone()))
+            },
+        }
+
+        #[cfg(feature = "benchmark-opcodes")]
+        if let Some(opcode) = opcode {
+            benchmarks::start_opcode_section($handler.host, &opcode);
+        }
+
+        // For now, these variables capturing the gas one will be marked
+        // unused without benchmarking, but they will be used during the
+        // tick accounting.
+        #[cfg_attr(not(feature = "benchmark-opcodes"), allow(unused_variables))]
+        let gas_before = $handler.gas_used();
+
+        let result = $self.machine.step();
+
+        #[cfg_attr(not(feature = "benchmark-opcodes"), allow(unused_variables))]
+        let gas_after = $handler.gas_used();
+
+        let gas_cost = gas_after - gas_before;
+
+        if let Some(opcode) = opcode {
+            if $handler.account_for_ticks(&opcode, gas_cost).is_err() {
+                return RunWrapper::Result(Capture::Exit(ExitReason::Fatal(
+                    ExitFatal::Other(Cow::from("FatalOutOfTicks")),
+                )));
+            }
+            #[cfg(feature = "benchmark-opcodes")]
+            benchmarks::end_opcode_section($handler.host, gas_cost, &result);
+        }
+
+        let step_result = match result {
+            Ok(()) => $($ok)?(()),
+            Err(Capture::Exit(e)) => {
+                $self.status = Err(e.clone());
+                #[allow(unused_parens)]
+                $return $($err)*(Capture::Exit(e))
+            },
+            Err(Capture::Trap(opcode)) => {
+                match eval::eval($self, opcode, $handler) {
+                    eval::Control::Continue => $($ok)?(()),
+                    eval::Control::CallInterrupt(interrupt) => {
+                        let resolve = ResolveCall::new($self);
+                        #[allow(unused_parens)]
+                        $return $($err)*(Capture::Trap(Resolve::Call(interrupt, resolve)))
+                    },
+                    eval::Control::CreateInterrupt(interrupt) => {
+                        let resolve = ResolveCreate::new($self);
+                        #[allow(unused_parens)]
+                        $return $($err)*(Capture::Trap(Resolve::Create(interrupt, resolve)))
+                    },
+                    eval::Control::Exit(exit) => {
+                        $self.machine.exit(exit.clone().into());
+                        $self.status = Err(exit.clone());
+                        #[allow(unused_parens)]
+                        $return $($err)*(Capture::Exit(exit))
+                    },
+                }
+            },
+        };
+
+        if trace(
+            $handler.host,
+            &$handler.tracer,
+            return_value,
+            program_counter,
+            opcode,
+            gas_remaining,
+            gas_cost,
+            depth,
+            &step_result,
+            stack,
+            memory,
+            storage,
+        )
+        .is_err()
+        {
+            return RunWrapper::Result(Capture::Exit(fatal_host_error()));
+        }
+
+        step_result
+    });
+}
 
 /// Withdrawal interface of the ticketer contract
 pub type RouterInterface = MichelsonPair<MichelsonContract, FA2_1Ticket>;
@@ -121,11 +242,6 @@ impl ExecutionOutcome {
         self.result.new_address()
     }
 }
-
-/// The result of calling a contract as expected by the SputnikVM EVM implementation.
-/// First part of the tuple tells Sputnik how the execution went (success or failure
-/// and in what way). Second part tells Sputnik the return data if any.
-type CallOutcome = (ExitReason, Vec<u8>);
 
 // Will be used to check precondition before executing a call or a create
 pub enum Precondition {
@@ -338,7 +454,7 @@ fn trace<Host: Runtime>(
     gas: u64,
     gas_cost: u64,
     depth: usize,
-    step_result: &Result<(), Capture<ExitReason, Resolve<EvmHandler<'_, Host>>>>,
+    step_result: &RunWrapper<Capture<ExitReason, Resolve<'_, EvmHandler<'_, Host>>>, ()>,
     stack: Vec<H256>,
     memory: Vec<u8>,
     storage: Vec<StorageMapItem>,
@@ -363,7 +479,7 @@ fn trace<Host: Runtime>(
         // TODO: https://gitlab.com/tezos/tezos/-/issues/7437
         // For error, find the appropriate value to return for tracing.
         // The following value is kind of a placeholder.
-        let error = if let Err(Capture::Exit(reason)) = &step_result {
+        let error = if let RunWrapper::Result(Capture::Exit(reason)) = &step_result {
             match &reason {
                 ExitReason::Error(exit) => {
                     Some(format!("{:?}", exit).as_bytes().to_vec())
@@ -394,6 +510,10 @@ fn trace<Host: Runtime>(
     }
     Ok(())
 }
+
+// This value was chosen arbitrarily; it's just a matter of optimizing memory reallocation
+// of the call stack. In practice, this seems to be a reasonable value for real-life contract calls.
+const DEFAULT_CALL_STACK_CAPACITY: usize = 4;
 
 macro_rules! call_try_or_fail {
     ( $e:expr ) => {
@@ -483,6 +603,14 @@ fn process_execution(exit_reason: ExitReason) -> Result<ExitReason, EthereumErro
         }
         exit_reason => Ok(exit_reason),
     }
+}
+
+// The [step!] macro from Sputnik takes two constructors to build its outcome. It returns
+// unit when executing a step and it captures the exit when stopping its execution. This enum
+// is used to catch the result of the [step!] macro when we need to stop the execution.
+pub enum RunWrapper<T, U> {
+    Result(T),
+    Step(U),
 }
 
 impl<'a, Host: Runtime> EvmHandler<'a, Host> {
@@ -626,11 +754,18 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     }
 
     fn record_init_code_cost(&mut self, init_code: &[u8]) -> Result<(), ExitError> {
-        // As per EIP-3860:
-        // > We define init_code_cost to equal INITCODE_WORD_COST * get_word_size(init_code).
-        // where INITCODE_WORD_COST is 2.
-        let init_code_cost = 2 * self.get_word_size(init_code);
-        self.record_cost(init_code_cost)
+        if let Some(limit) = self.config.max_initcode_size {
+            // We check that the maximum allowed init code size as specified by EIP-3860
+            // can not be reached.
+            if init_code.len() > limit {
+                return Err(ExitError::CreateContractLimit);
+            }
+            // As per EIP-3860:
+            // > We define initcode_cost(initcode) to equal INITCODE_WORD_COST * ceil(len(initcode) / 32).
+            // where INITCODE_WORD_COST is 2.
+            return self.record_cost(2 * self.get_word_size(init_code));
+        }
+        Ok(())
     }
 
     /// Mark a location in durable storage as _hot_ for the purpose of calculating
@@ -856,73 +991,357 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     // Never inlined when the kernel is compiled for benchmarks, to ensure the
     // function is visible in the profiling results.
     #[cfg_attr(feature = "benchmark", inline(never))]
-    fn execute(
+    pub fn execute(&mut self, runtime: &mut evm::Runtime) -> ExitReason {
+        let mut call_stack = Vec::with_capacity(DEFAULT_CALL_STACK_CAPACITY);
+        call_stack.push(TaggedRuntime {
+            kind: RuntimeKind::Execute,
+            inner: MaybeBorrowed::Borrowed(runtime),
+        });
+        let (reason, _, _) = self.execute_with_call_stack(&mut call_stack);
+        reason
+    }
+
+    /// Loop stepping the runtime until it stops.
+    pub fn run<'b>(
         &mut self,
-        runtime: &mut evm::Runtime,
-    ) -> Result<ExitReason, EthereumError> {
+        inner_runtime: &'b mut MaybeBorrowed<evm::Runtime>,
+    ) -> RunWrapper<Capture<ExitReason, Resolve<'b, Self>>, ()> {
         loop {
-            // This decomposition allows both benchmarking the ticks per gas
-            // consumption of opcode and implement the tick model at the opcode
-            // level. At the end of each step if the kernel takes more than the
-            // allocated ticks the transaction is marked as failed.
-            let opcode = runtime.machine().inspect().map(|p| p.0);
-            let program_counter = runtime.machine().trace_position();
-            let gas_remaining = self.gas_remaining();
-            let return_value = runtime.machine().return_value();
-            let depth = self.transaction_data.len();
-            let stack = runtime.machine().stack().data().to_owned();
-            let memory = runtime.machine().memory().data()[..].to_vec();
-            let storage = self.storage_state.clone();
-
-            #[cfg(feature = "benchmark-opcodes")]
-            if let Some(opcode) = opcode {
-                benchmarks::start_opcode_section(self.host, &opcode);
-            }
-
-            // For now, these variables capturing the gas one will be marked
-            // unused without benchmarking, but they will be used during the
-            // tick accounting.
-            #[cfg_attr(not(feature = "benchmark-opcodes"), allow(unused_variables))]
-            let gas_before = self.gas_used();
-
-            let step_result = runtime.step(self);
-
-            #[cfg_attr(not(feature = "benchmark-opcodes"), allow(unused_variables))]
-            let gas_after = self.gas_used();
-
-            let gas_cost = gas_after - gas_before;
-
-            if let Some(opcode) = opcode {
-                self.account_for_ticks(&opcode, gas_cost)?;
-                #[cfg(feature = "benchmark-opcodes")]
-                benchmarks::end_opcode_section(self.host, gas_cost, &step_result);
-            };
-
-            trace(
-                self.host,
-                &self.tracer,
-                return_value,
-                program_counter,
-                opcode,
-                gas_remaining,
-                gas_cost,
-                depth,
-                &step_result,
-                stack,
-                memory,
-                storage,
-            )?;
+            let step_result =
+                step!(inner_runtime, self, return RunWrapper::Result; RunWrapper::Step);
 
             match step_result {
-                Ok(()) => (),
-                Err(Capture::Exit(reason)) => {
-                    return Ok(reason);
-                }
-                Err(Capture::Trap(_)) => {
-                    return Err(EthereumError::InternalTrapError);
-                }
+                RunWrapper::Step(()) => { /* continue */ }
+                capture => return capture,
             }
         }
+    }
+
+    /// Execute using Runtimes on the call_stack until it returns.
+    fn execute_with_call_stack(
+        &mut self,
+        call_stack: &mut Vec<TaggedRuntime<'_>>,
+    ) -> (ExitReason, Option<H160>, Vec<u8>) {
+        loop {
+            let runtime = match call_stack.last_mut() {
+                Some(runtime) => runtime,
+                None => {
+                    return (
+                        ExitReason::Fatal(ExitFatal::UnhandledInterrupt),
+                        None,
+                        vec![],
+                    );
+                }
+            };
+
+            let reason = {
+                match self.run(&mut runtime.inner) {
+                    RunWrapper::Result(Capture::Exit(ExitReason::Fatal(
+                        ExitFatal::Other(Cow::Borrowed("FatalOutOfTicks")),
+                    ))) => {
+                        return (
+                            ExitReason::Fatal(ExitFatal::Other(Cow::from(
+                                "FatalOutOfTicks",
+                            ))),
+                            None,
+                            vec![],
+                        )
+                    }
+                    RunWrapper::Result(Capture::Exit(reason)) => reason,
+                    RunWrapper::Result(Capture::Trap(Resolve::Call(rt, _))) => {
+                        call_stack.push(rt.0);
+                        continue;
+                    }
+                    RunWrapper::Result(Capture::Trap(Resolve::Create(rt, _))) => {
+                        call_stack.push(rt.0);
+                        continue;
+                    }
+                    RunWrapper::Step(()) => {
+                        // Impossible case:
+                        // All steps were executed during [run].
+                        return (
+                            ExitReason::Fatal(ExitFatal::Other(Cow::from(
+                                "FatalVirtualMachineState",
+                            ))),
+                            None,
+                            vec![],
+                        );
+                    }
+                }
+            };
+
+            let runtime_kind = runtime.kind;
+            let runtime_context = runtime.inner.context();
+            let input = runtime.inner.machine().data();
+            let (reason, maybe_address, return_data) = match runtime_kind {
+                RuntimeKind::Create(runtime_create_info) => {
+                    let (reason, maybe_address, return_data) = self.cleanup_for_create(
+                        runtime_create_info,
+                        runtime_context,
+                        self.gas_used(),
+                        input.to_owned(),
+                        reason,
+                        runtime.inner.machine().return_value(),
+                    );
+                    (reason, maybe_address, return_data)
+                }
+                RuntimeKind::Call(runtime_call_info) => {
+                    let (reason, return_data) = self.cleanup_for_call(
+                        runtime_call_info,
+                        runtime_context,
+                        self.gas_used(),
+                        input.to_owned(),
+                        reason,
+                        runtime.inner.machine().return_value(),
+                    );
+                    (reason, None, return_data)
+                }
+                RuntimeKind::Execute => {
+                    (reason, None, runtime.inner.machine().return_value())
+                }
+            };
+            // We're done with that runtime now, so can pop it off the call stack
+            call_stack.pop();
+            // Now pass the results from that runtime on to the next one in the stack
+            let runtime = match call_stack.last_mut() {
+                Some(r) => r,
+                None => return (reason, None, return_data),
+            };
+            log!(
+                self.host,
+                Debug,
+                "Exiting with reason: {:?} and return data: {:?}",
+                reason,
+                return_data
+            );
+            let inner_runtime = &mut runtime.inner;
+            let maybe_error = match runtime_kind {
+                RuntimeKind::Create(_) => {
+                    inner_runtime.finish_create(reason, maybe_address, return_data)
+                }
+                RuntimeKind::Call(_) => inner_runtime.finish_call(reason, return_data),
+                RuntimeKind::Execute => inner_runtime.finish_call(reason, return_data),
+            };
+            // Early exit if passing on the result caused an error
+            if let Err(e) = maybe_error {
+                return (e, None, vec![]);
+            }
+        }
+    }
+
+    fn check_first_byte(config: &Config, code: &[u8]) -> Result<(), ExitError> {
+        if config.disallow_executable_format
+            && Some(&Opcode::EOFMAGIC.as_u8()) == code.first()
+        {
+            return Err(ExitError::InvalidCode(Opcode::EOFMAGIC));
+        }
+        Ok(())
+    }
+
+    fn cleanup_for_create(
+        &mut self,
+        runtime_create_info: RuntimeCreateInfo,
+        context: &Context,
+        gas_after: u64,
+        init_code: Vec<u8>,
+        reason: ExitReason,
+        return_data: Vec<u8>,
+    ) -> (ExitReason, Option<H160>, Vec<u8>) {
+        let result = match reason {
+            ExitReason::Succeed(s) => {
+                let out = return_data.clone();
+                let address = runtime_create_info.address;
+                // As of EIP-3541 code starting with 0xef cannot be deployed
+                if let Err(e) = Self::check_first_byte(self.config, &out) {
+                    let inter_tx_result = self
+                        .end_inter_transaction::<StackExecutorCreateInterrupt>(Ok((
+                            e.into(),
+                            None,
+                            vec![],
+                        )));
+                    return handle_cleanup_create(inter_tx_result);
+                }
+
+                if let Some(limit) = self.config.create_contract_limit {
+                    if out.len() > limit {
+                        let inter_tx_result =
+                            self.end_inter_transaction::<StackExecutorCreateInterrupt>(
+                                Ok((ExitError::CreateContractLimit.into(), None, vec![])),
+                            );
+                        return handle_cleanup_create(inter_tx_result);
+                    }
+                }
+
+                match self.record_deposit(out.len()) {
+                    Ok(()) => {
+                        let inter_tx_result =
+                            self.end_inter_transaction::<StackExecutorCreateInterrupt>(
+                                Ok((ExitReason::Succeed(s), Some(address), vec![])),
+                            );
+                        if self.set_contract_code(address, &out).is_err() {
+                            return fatal_host_error_outcome();
+                        }
+                        handle_cleanup_create(inter_tx_result)
+                    }
+                    Err(e) => {
+                        let inter_tx_result =
+                            self.end_inter_transaction::<StackExecutorCreateInterrupt>(
+                                Ok((ExitReason::Error(e), None, vec![])),
+                            );
+                        handle_cleanup_create(inter_tx_result)
+                    }
+                }
+            }
+            reason => {
+                let inter_tx_result = self
+                    .end_inter_transaction::<StackExecutorCreateInterrupt>(Ok((
+                        reason,
+                        None,
+                        return_data,
+                    )));
+                handle_cleanup_create(inter_tx_result)
+            }
+        };
+
+        // if tracing is enabled
+        if let Some(CallTracer(CallTracerInput {
+            transaction_hash,
+            config:
+                CallTracerConfig {
+                    with_logs,
+                    only_top_call: false,
+                },
+        })) = self.tracer
+        {
+            let mut call_trace = CallTrace::new_minimal_trace(
+                if let CreateScheme::Create2 { .. } = runtime_create_info.scheme {
+                    "CREATE2"
+                } else {
+                    "CREATE"
+                }
+                .into(),
+                context.caller,
+                context.apparent_value,
+                gas_after - runtime_create_info.gas_before,
+                init_code,
+                // We need to make the distinction between the initial call (depth 0)
+                // and the other subcalls
+                (self.stack_depth() + 1).try_into().unwrap_or_default(),
+            );
+
+            call_trace.add_to(Some(context.address));
+            // call_trace.add_output(Some(return_data));
+            call_trace.add_gas(runtime_create_info.target_gas);
+
+            // TODO: https://gitlab.com/tezos/tezos/-/issues/7437
+            // For errors and revert reasons, find the appropriate values
+            // to return for tracing. The following values are kind of placeholders.
+            match &result.0 {
+                ExitReason::Error(e) => {
+                    call_trace.add_error(Some(format!("{:?}", e).into()))
+                }
+                ExitReason::Revert(r) => {
+                    call_trace.add_error(Some(format!("{:?}", r).into()))
+                }
+                ExitReason::Fatal(f) => {
+                    call_trace.add_error(Some(format!("{:?}", f).into()))
+                }
+                ExitReason::Succeed(_) => (),
+            };
+
+            call_trace.add_output(Some(result.2.to_owned()));
+
+            if with_logs {
+                call_trace.add_logs(
+                    self.transaction_data
+                        .last()
+                        .map(|tx_layer| tx_layer.logs.clone()),
+                )
+            }
+
+            let _ = tracer::store_call_trace(self.host, call_trace, &transaction_hash);
+        }
+
+        let output = self.output_for_inter_create(&result.0, result.2);
+
+        (result.0, result.1, output)
+    }
+
+    fn cleanup_for_call(
+        &mut self,
+        runtime_call_info: RuntimeCallInfo,
+        context: &Context,
+        gas_after: u64,
+        input: Vec<u8>,
+        reason: ExitReason,
+        return_data: Vec<u8>,
+    ) -> (ExitReason, Vec<u8>) {
+        let inter_tx_result = self.end_inter_transaction::<StackExecutorCallInterrupt>(
+            Ok((reason, None, return_data)),
+        );
+
+        let result = handle_cleanup_call(inter_tx_result);
+
+        // if tracing is enabled
+        if let Some(CallTracer(CallTracerInput {
+            transaction_hash,
+            config:
+                CallTracerConfig {
+                    with_logs,
+                    only_top_call: false,
+                },
+        })) = self.tracer
+        {
+            let mut call_trace = CallTrace::new_minimal_trace(
+                match runtime_call_info.scheme {
+                    CallScheme::Call => "CALL",
+                    CallScheme::CallCode => "CALLCODE",
+                    CallScheme::DelegateCall => "DELEGATECALL",
+                    CallScheme::StaticCall => "STATICCALL",
+                }
+                .into(),
+                context.caller,
+                context.apparent_value,
+                gas_after - runtime_call_info.gas_before,
+                input,
+                // We need to make the distinction between the initial call (depth 0)
+                // and the other subcalls
+                (self.stack_depth() + 1).try_into().unwrap_or_default(),
+            );
+
+            call_trace.add_to(Some(context.address));
+            call_trace.add_gas(runtime_call_info.target_gas);
+
+            // TODO: https://gitlab.com/tezos/tezos/-/issues/7437
+            // For errors and revert reasons, find the appropriate values
+            // to return for tracing. The following values are kind of placeholders.
+            match &result.0 {
+                ExitReason::Succeed(_) => (),
+                ExitReason::Error(e) => {
+                    call_trace.add_error(Some(format!("{:?}", e).into()))
+                }
+                ExitReason::Revert(r) => {
+                    call_trace.add_error(Some(format!("{:?}", r).into()))
+                }
+                ExitReason::Fatal(f) => {
+                    call_trace.add_error(Some(format!("{:?}", f).into()))
+                }
+            };
+
+            call_trace.add_output(Some(result.1.to_owned()));
+
+            if with_logs {
+                call_trace.add_logs(
+                    self.transaction_data
+                        .last()
+                        .map(|tx_layer| tx_layer.logs.clone()),
+                )
+            }
+
+            let _ = tracer::store_call_trace(self.host, call_trace, &transaction_hash);
+        }
+
+        result
     }
 
     fn create_address(
@@ -1168,27 +1587,20 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     ) -> Result<CreateOutcome, EthereumError> {
         log!(self.host, Debug, "Executing a contract create");
 
-        // We check that the maximum allowed init code size as specified by EIP-3860
-        // can not be reached.
-        if let Some(max_initcode_size) = self.config.max_initcode_size {
-            if initial_code.len() > max_initcode_size {
-                return Ok((
-                    ExitReason::Error(ExitError::CreateContractLimit),
-                    None,
-                    vec![],
-                ));
-            }
-        }
-
-        if let Err(err) = self.record_init_code_cost(&initial_code) {
+        if let Err(ExitError::CreateContractLimit) =
+            self.record_init_code_cost(&initial_code)
+        {
             log!(
                 self.host,
                 Debug,
-                "{:?}: Not enough gas for create. Cannot record init code cost.",
-                err
+                "Not enough gas for create. Cannot record init code cost."
             );
 
-            return Ok((ExitReason::Error(ExitError::OutOfGas), None, vec![]));
+            return Ok((
+                ExitReason::Error(ExitError::CreateContractLimit),
+                None,
+                vec![],
+            ));
         }
 
         let context = Context {
@@ -1199,7 +1611,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
         let mut runtime = evm::Runtime::new(
             Rc::new(initial_code),
-            Rc::new(Vec::new()),
+            Rc::new(vec![]),
             context,
             self.config.stack_limit,
             self.config.memory_limit,
@@ -1213,9 +1625,11 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                         match self.increment_nonce(address) {
                             Ok(()) => {
                                 self.clear_storage(address)?;
-                                self.execute(&mut runtime)
+                                process_execution(self.execute(&mut runtime))
                             }
-                            Err(eth_err) => Err(eth_err),
+                            Err(eth_err) => Err(EthereumError::WrappedError(Cow::from(
+                                format!("{:?}", eth_err),
+                            ))),
                         }
                     }
                     Ok(TransferExitReason::OutOfFund) => {
@@ -1303,7 +1717,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 self.config.memory_limit,
             );
 
-            let result = self.execute(&mut runtime)?;
+            let result = process_execution(self.execute(&mut runtime))?;
 
             return Ok((result, None, runtime.machine().return_value()));
         }
@@ -1319,7 +1733,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         gas_limit: Option<u64>,
         is_static: bool,
     ) -> Result<ExecutionOutcome, EthereumError> {
-        self.increment_nonce(caller)?;
+        self.increment_nonce(caller).map_err(|err| {
+            let err = format!("{:?}", err);
+            EthereumError::WrappedError(Cow::from(err))
+        })?;
         self.begin_initial_transaction(is_static, gas_limit)?;
 
         if self.mark_address_as_hot(caller).is_err() {
@@ -1366,7 +1783,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     ) -> Result<ExecutionOutcome, EthereumError> {
         let default_create_scheme = CreateScheme::Legacy { caller };
         let address = self.create_address(default_create_scheme)?;
-        self.increment_nonce(caller)?;
+        self.increment_nonce(caller).map_err(|err| {
+            let err = format!("{:?}", err);
+            EthereumError::WrappedError(Cow::from(err))
+        })?;
 
         self.begin_initial_transaction(false, gas_limit)?;
 
@@ -1447,14 +1867,20 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         }
     }
 
-    pub fn increment_nonce(&mut self, address: H160) -> Result<(), EthereumError> {
+    pub fn increment_nonce(&mut self, address: H160) -> Result<(), ExitError> {
         match account_path(&address) {
             Ok(path) => {
-                let mut account =
-                    self.evm_account_storage.get_or_create(self.host, &path)?;
+                let mut account = self
+                    .evm_account_storage
+                    .get_or_create(self.host, &path)
+                    .map_err(|err| {
+                        let err = format!("{:?}", err);
+                        ExitError::Other(Cow::from(err))
+                    })?;
+
                 account
                     .increment_nonce(self.host)
-                    .map_err(EthereumError::from)
+                    .map_err(|_| ExitError::MaxNonce)
             }
             Err(err) => {
                 log!(
@@ -1463,7 +1889,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     "Failed to increment nonce for account {:?}",
                     address
                 );
-                Err(EthereumError::from(AccountStorageError::from(err)))
+                Err(ExitError::Other(Cow::from(format!("{:?}", err))))
             }
         }
     }
@@ -2071,18 +2497,446 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         }
     }
 
-    fn nested_call_gas_limit(&mut self, target_gas: Option<u64>) -> Option<u64> {
-        // Part of EIP-150: https://github.com/ethereum/EIPs/blob/master/EIPS/eip-150.md
-        let gas_remaining = self.gas_remaining();
-        let max_gas_limit = if self.config.call_l64_after_gas {
-            gas_remaining - gas_remaining / 64
+    fn compute_gas_to_record(
+        &self,
+        take_64th: bool,
+        target_gas: Option<u64>,
+    ) -> (u64, u64) {
+        let (after_gas, record_diff) = if take_64th && self.config.call_l64_after_gas {
+            if self.config.estimate {
+                let initial_after_gas = self.gas_remaining();
+                let diff = initial_after_gas - sub_one_64th(initial_after_gas);
+                (self.gas_remaining(), diff)
+            } else {
+                (sub_one_64th(self.gas_remaining()), 0)
+            }
         } else {
-            gas_remaining
+            (self.gas_remaining(), 0)
         };
-        if let Some(gas) = target_gas {
-            Some(min(gas, max_gas_limit))
-        } else {
-            Some(max_gas_limit)
+
+        let target_gas = target_gas.unwrap_or(after_gas);
+        let gas_limit = min(target_gas, after_gas);
+        (gas_limit, record_diff)
+    }
+
+    fn create_inner(
+        &mut self,
+        caller: H160,
+        scheme: CreateScheme,
+        value: U256,
+        init_code: Vec<u8>,
+        target_gas: Option<u64>,
+        take_64th: bool,
+    ) -> Capture<(ExitReason, Option<H160>, Vec<u8>), StackExecutorCreateInterrupt<'static>>
+    {
+        if let Err(ExitError::CreateContractLimit) =
+            self.record_init_code_cost(&init_code)
+        {
+            // [MAX_INIT_CODE_SIZE_RETURN_HACK]
+            // The normal behavior stated by https://www.evm.codes/#f0?fork=shanghai
+            // would be to return a simple error.
+            // « Error cases: [..]
+            //  * size is greater than the chain's maximum initcode size (since Shanghai fork) »
+            //
+            // Unfortunately there is a bug in [evm-runtime-0.39.0] where the `finish_create`
+            // function will always consider error/revert/succed as a "Ok(()) => Control::Continue"
+            // flow which makes it that we can not rollback anything as it should in this case.
+            // The hack-ish way to be able to capture that error and rollback as it should is
+            // to consider this error as fatal and then catch it in `end_inter_transaction`,
+            // rollback what needs to be and then transform the outputed fatal error to a simple
+            // `ExitReason::Error(ExitError::CreateContractLimit)`.
+            return Capture::Exit((
+                ExitReason::Fatal(ExitFatal::CallErrorAsFatal(
+                    ExitError::CreateContractLimit,
+                )),
+                None,
+                vec![],
+            ));
+        }
+
+        match self.can_begin_inter_transaction(caller, &value) {
+            Precondition::PassPrecondition => {
+                let address = self.create_address(scheme).unwrap_or_default(); // Should NEVER fail
+
+                if let Err(exit_reason) = self.mark_address_as_hot(caller) {
+                    return Capture::Exit((ExitReason::Error(exit_reason), None, vec![]));
+                }
+
+                if let Err(exit_reason) = self.mark_address_as_hot(address) {
+                    return Capture::Exit((ExitReason::Error(exit_reason), None, vec![]));
+                }
+
+                log!(
+                    self.host,
+                    Debug,
+                    "Internal create begins with caller {}, address {}, scheme {:?}, value {}, init code {:?}, target gas {:?}.",
+                    caller,
+                    address,
+                    scheme,
+                    value,
+                    init_code,
+                    target_gas
+                );
+
+                if let Err(e) = self.increment_nonce(caller) {
+                    return Capture::Exit((e.into(), None, vec![]));
+                }
+
+                let (gas_limit, record_diff) =
+                    self.compute_gas_to_record(take_64th, target_gas);
+
+                create_try_or_fail!(self.record_cost(record_diff));
+                create_try_or_fail!(self.record_cost(gas_limit));
+
+                if let Err(err) = self.begin_inter_transaction(false, Some(gas_limit)) {
+                    log!(
+                        self.host,
+                        Debug,
+                        "Intermediate transaction failed, reason: {:?}",
+                        err
+                    );
+                    return Capture::Exit(fatal_host_error_outcome());
+                }
+
+                {
+                    if self.code_size(address) != U256::zero()
+                        || self.get_nonce(address).unwrap_or_default() > 0u64
+                    {
+                        let inter_tx_result =
+                            self.end_inter_transaction::<StackExecutorCreateInterrupt>(
+                                Ok((ExitError::CreateCollision.into(), None, vec![])),
+                            );
+                        return handle_internal_create_capture(inter_tx_result);
+                    }
+
+                    if self.clear_storage(address).is_err() {
+                        return Capture::Exit(fatal_host_error_outcome());
+                    }
+                }
+
+                let context = Context {
+                    address,
+                    caller,
+                    apparent_value: value,
+                };
+
+                match self.execute_transfer(caller, address, value) {
+                    Ok(TransferExitReason::Returned) => (),
+                    Ok(TransferExitReason::OutOfFund) => {
+                        return Capture::Exit((
+                            ExitReason::Error(ExitError::OutOfFund),
+                            None,
+                            vec![],
+                        ))
+                    }
+                    Err(e) => {
+                        let inter_tx_result = self
+                            .end_inter_transaction::<StackExecutorCreateInterrupt>(Ok((
+                                ExitReason::Error(ExitError::Other(Cow::from(format!(
+                                    "{:?}",
+                                    e
+                                )))),
+                                None,
+                                vec![],
+                            )));
+                        return handle_internal_create_capture(inter_tx_result);
+                    }
+                }
+
+                if self.config.create_increase_nonce {
+                    if let Err(e) = self.increment_nonce(address) {
+                        return Capture::Exit((e.into(), None, vec![]));
+                    }
+                }
+
+                let runtime = evm::Runtime::new(
+                    Rc::new(init_code),
+                    Rc::new(vec![]),
+                    context,
+                    self.config.stack_limit,
+                    self.config.memory_limit,
+                );
+
+                Capture::Trap(StackExecutorCreateInterrupt(TaggedRuntime {
+                    kind: RuntimeKind::Create(RuntimeCreateInfo {
+                        address,
+                        gas_before: self.gas_used(),
+                        target_gas,
+                        scheme,
+                    }),
+                    inner: MaybeBorrowed::Owned(runtime),
+                }))
+            }
+            Precondition::PreconditionErr(exit_reason) => {
+                Capture::Exit((exit_reason, None, vec![]))
+            }
+            Precondition::EthereumErr(err) => {
+                Capture::Exit((ethereum_error_to_exit_reason(&err), None, vec![]))
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn call_inner(
+        &mut self,
+        code_address: H160,
+        transfer: Option<Transfer>,
+        input: Vec<u8>,
+        target_gas: Option<u64>,
+        call_scheme: CallScheme,
+        take_64th: bool,
+        take_stipend: bool,
+        context: Context,
+    ) -> Capture<(ExitReason, Vec<u8>), StackExecutorCallInterrupt<'static>> {
+        // Retrieve value from `Transfer` struct to check if caller has enough balance
+        let value = match transfer {
+            None => U256::zero(),
+            Some(Transfer { value, .. }) => value,
+        };
+
+        match self.can_begin_inter_transaction(context.caller, &value) {
+            Precondition::PassPrecondition => {
+                let is_static = call_scheme == CallScheme::StaticCall;
+
+                log!(
+                    self.host,
+                    Debug,
+                    "Internal call begins with code address {}, transfer {:?}, input {:?}, target gas {:?}, static state {}, context {:?}.",
+                    code_address,
+                    transfer,
+                    input,
+                    target_gas,
+                    is_static,
+                    context
+                );
+
+                let (mut gas_limit, record_diff) =
+                    self.compute_gas_to_record(take_64th, target_gas);
+
+                call_try_or_fail!(self.record_cost(record_diff));
+                call_try_or_fail!(self.record_cost(gas_limit));
+
+                if let Some(transfer) = transfer.as_ref() {
+                    if take_stipend && transfer.value != U256::zero() {
+                        gas_limit = gas_limit.saturating_add(self.config.call_stipend);
+                    }
+                }
+
+                let code = self.code(code_address);
+
+                if let Err(err) = self.begin_inter_transaction(is_static, Some(gas_limit))
+                {
+                    log!(
+                        self.host,
+                        Debug,
+                        "Intermediate transaction failed, reason: {:?}",
+                        err
+                    );
+
+                    return Capture::Exit((fatal_host_error(), vec![]));
+                }
+
+                if let Some(transfer) = transfer.as_ref() {
+                    match self.execute_transfer(
+                        transfer.source,
+                        transfer.target,
+                        transfer.value,
+                    ) {
+                        Ok(TransferExitReason::Returned) => (),
+                        Ok(TransferExitReason::OutOfFund) => {
+                            return Capture::Exit((
+                                ExitReason::Error(ExitError::OutOfFund),
+                                vec![],
+                            ))
+                        }
+                        Err(e) => {
+                            self.end_inter_transaction::<StackExecutorCallInterrupt>(Ok(
+                                (ExitReason::Revert(ExitRevert::Reverted), None, vec![]),
+                            ));
+                            return Capture::Exit((
+                                ExitReason::Error(ExitError::Other(Cow::from(format!(
+                                    "{:?}",
+                                    e
+                                )))),
+                                vec![],
+                            ));
+                        }
+                    }
+                }
+
+                #[cfg(feature = "benchmark-opcodes")]
+                benchmarks::start_precompile_section(self.host, context.address, &input);
+
+                #[cfg_attr(not(feature = "benchmark-opcodes"), allow(unused_variables))]
+                let gas_before = self.gas_used();
+
+                let precompile_result = self.precompiles.execute(
+                    self,
+                    code_address,
+                    &input,
+                    &context,
+                    self.is_static(),
+                    transfer,
+                );
+
+                #[cfg_attr(not(feature = "benchmark-opcodes"), allow(unused_variables))]
+                let gas_after = self.gas_used();
+
+                #[cfg(feature = "benchmark-opcodes")]
+                benchmarks::end_precompile_section(self.host);
+
+                if let Some(result) = precompile_result {
+                    let precompile_outcome = match result {
+                        Ok(mut outcome) => {
+                            let exit_status = match self.add_withdrawals(&mut outcome.withdrawals) {
+                                Ok(()) => outcome.exit_status,
+                                Err(err) => ethereum_error_to_exit_reason(&err),
+                            };
+                            self.estimated_ticks_used += outcome.estimated_ticks;
+
+                            let inter_tx_result = self
+                                .end_inter_transaction::<StackExecutorCallInterrupt>(Ok(
+                                    (exit_status, None, outcome.output),
+                                ));
+                            handle_internal_call_capture(inter_tx_result)
+                        }
+                        Err(EthereumError::PrecompileFailed(
+                            PrecompileFailure::Error { exit_status },
+                        )) => {
+                            let inter_tx_result = self
+                                .end_inter_transaction::<StackExecutorCallInterrupt>(Ok(
+                                    (ExitReason::Error(exit_status), None, vec![]),
+                                ));
+                            handle_internal_call_capture(inter_tx_result)
+                        }
+                        Err(EthereumError::PrecompileFailed(
+                            PrecompileFailure::Revert {
+                                exit_status,
+                                output,
+                            },
+                        )) => {
+                            let inter_tx_result = self
+                                .end_inter_transaction::<StackExecutorCallInterrupt>(Ok(
+                                    (ExitReason::Revert(exit_status), None, output),
+                                ));
+                            handle_internal_call_capture(inter_tx_result)
+                        }
+                        Err(EthereumError::PrecompileFailed(
+                            PrecompileFailure::Fatal { exit_status },
+                        )) => {
+                            let inter_tx_result = self
+                                .end_inter_transaction::<StackExecutorCallInterrupt>(Ok(
+                                    (ExitReason::Fatal(exit_status), None, vec![]),
+                                ));
+                            handle_internal_call_capture(inter_tx_result)
+                        }
+                        _ => Capture::Exit((
+                            ExitReason::Fatal(ExitFatal::Other(Cow::from(
+                                "Virtual Machine Fatal Error, unexpected case. Please report this at https://gitlab.com/tezos/tezos/-/issues.",
+                            ))),
+                            vec![],
+                        )),
+                    };
+
+                    // if tracing is enabled
+                    if let Some(CallTracer(CallTracerInput {
+                        transaction_hash,
+                        config:
+                            CallTracerConfig {
+                                with_logs,
+                                only_top_call: false,
+                            },
+                    })) = self.tracer
+                    {
+                        let mut call_trace = CallTrace::new_minimal_trace(
+                            match call_scheme {
+                                CallScheme::Call => "CALL",
+                                CallScheme::CallCode => "CALLCODE",
+                                CallScheme::DelegateCall => "DELEGATECALL",
+                                CallScheme::StaticCall => "STATICCALL",
+                            }
+                            .into(),
+                            context.caller,
+                            context.apparent_value,
+                            gas_after - gas_before,
+                            input,
+                            // We need to make the distinction between the initial call (depth 0)
+                            // and the other subcalls
+                            (self.stack_depth() + 1).try_into().unwrap_or_default(),
+                        );
+
+                        call_trace.add_to(Some(context.address));
+                        call_trace.add_gas(target_gas);
+
+                        // TODO: https://gitlab.com/tezos/tezos/-/issues/7437
+                        // For errors and revert reasons, find the appropriate values
+                        // to return for tracing. The following values are kind of placeholders.
+                        if let Capture::Exit((reason, output)) = &precompile_outcome {
+                            match reason {
+                                ExitReason::Succeed(_) => (),
+                                ExitReason::Error(e) => {
+                                    call_trace.add_error(Some(format!("{:?}", e).into()))
+                                }
+                                ExitReason::Revert(r) => {
+                                    call_trace.add_error(Some(format!("{:?}", r).into()))
+                                }
+                                ExitReason::Fatal(f) => {
+                                    call_trace.add_error(Some(format!("{:?}", f).into()))
+                                }
+                            }
+                            call_trace.add_output(Some(output.to_owned()));
+                        };
+
+                        if with_logs {
+                            call_trace.add_logs(
+                                self.transaction_data
+                                    .last()
+                                    .map(|tx_layer| tx_layer.logs.clone()),
+                            )
+                        }
+
+                        let _ = tracer::store_call_trace(
+                            self.host,
+                            call_trace,
+                            &transaction_hash,
+                        );
+                    }
+
+                    return precompile_outcome;
+                }
+
+                let runtime = evm::Runtime::new(
+                    Rc::new(code),
+                    Rc::new(input),
+                    context,
+                    self.config.stack_limit,
+                    self.config.memory_limit,
+                );
+
+                Capture::Trap(StackExecutorCallInterrupt(TaggedRuntime {
+                    kind: RuntimeKind::Call(RuntimeCallInfo {
+                        address: code_address,
+                        gas_before: self.gas_used(),
+                        target_gas,
+                        scheme: call_scheme,
+                    }),
+                    inner: MaybeBorrowed::Owned(runtime),
+                }))
+            }
+            Precondition::PreconditionErr(exit_reason) => {
+                if value > U256::zero() {
+                    if let Err(err) = self.record_stipend(self.config.call_stipend) {
+                        return Capture::Exit((
+                            ethereum_error_to_exit_reason(&err),
+                            vec![],
+                        ));
+                    }
+                }
+                Capture::Exit((exit_reason, vec![]))
+            }
+            Precondition::EthereumErr(err) => {
+                Capture::Exit((ethereum_error_to_exit_reason(&err), vec![]))
+            }
         }
     }
 
@@ -2094,11 +2948,14 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     }
 }
 
+pub struct StackExecutorCallInterrupt<'borrow>(TaggedRuntime<'borrow>);
+pub struct StackExecutorCreateInterrupt<'borrow>(TaggedRuntime<'borrow>);
+
 #[allow(unused_variables)]
 impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
-    type CreateInterrupt = Infallible;
+    type CreateInterrupt = StackExecutorCreateInterrupt<'static>;
     type CreateFeedback = Infallible;
-    type CallInterrupt = Infallible;
+    type CallInterrupt = StackExecutorCallInterrupt<'static>;
     type CallFeedback = Infallible;
 
     fn balance(&self, address: H160) -> U256 {
@@ -2334,195 +3191,8 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
         value: U256,
         init_code: Vec<u8>,
         target_gas: Option<u64>,
-    ) -> Capture<CreateOutcome, Self::CreateInterrupt> {
-        match self.can_begin_inter_transaction(caller, &value) {
-            Precondition::PassPrecondition => {
-                // We check that the maximum allowed init code size as specified by EIP-3860
-                // can not be reached.
-                if let Some(max_initcode_size) = self.config.max_initcode_size {
-                    if init_code.len() > max_initcode_size {
-                        // [MAX_INIT_CODE_SIZE_RETURN_HACK]
-                        // The normal behavior stated by https://www.evm.codes/#f0?fork=shanghai
-                        // would be to return a simple error.
-                        // « Error cases: [..]
-                        //  * size is greater than the chain's maximum initcode size (since Shanghai fork) »
-                        //
-                        // Unfortunately there is a bug in [evm-runtime-0.39.0] where the `finish_create`
-                        // function will always consider error/revert/succed as a "Ok(()) => Control::Continue"
-                        // flow which makes it that we can not rollback anything as it should in this case.
-                        // The hack-ish way to be able to capture that error and rollback as it should is
-                        // to consider this error as fatal and then catch it in `end_inter_transaction`,
-                        // rollback what needs to be and then transform the outputed fatal error to a simple
-                        // `ExitReason::Error(ExitError::CreateContractLimit)`.
-
-                        return Capture::Exit((
-                            ExitReason::Fatal(ExitFatal::CallErrorAsFatal(
-                                ExitError::CreateContractLimit,
-                            )),
-                            None,
-                            vec![],
-                        ));
-                    }
-                }
-
-                // The contract address is created before the increment of the nonce
-                // to generate a correct address when the scheme is `Legacy`.
-                let contract_address = match self.create_address(scheme) {
-                    Ok(address) => address,
-                    Err(err) => {
-                        return Capture::Exit((
-                            ethereum_error_to_exit_reason(&err.into()),
-                            None,
-                            vec![],
-                        ));
-                    }
-                };
-
-                // This `mark_address_as_hot` must be before the `begin_inter_transaction`
-                // so the address will still be hot even if the creation fails
-                if self.mark_address_as_hot(contract_address).is_err() {
-                    let err = EthereumError::InconsistentState(Cow::from(
-                        "Failed to mark callee address as hot",
-                    ));
-                    return Capture::Exit((
-                        ethereum_error_to_exit_reason(&err),
-                        None,
-                        vec![],
-                    ));
-                }
-
-                // The nonce of the caller is incremented before the internal tx
-                // Even if the internal transaction rollback the nonce will not
-                if let Err(err) = self.increment_nonce(caller) {
-                    log!(
-                        self.host,
-                        Debug,
-                        "Failed to increment nonce of {:?}",
-                        caller
-                    );
-
-                    return Capture::Exit((
-                        ethereum_error_to_exit_reason(&err),
-                        None,
-                        vec![],
-                    ));
-                }
-
-                let gas_limit = self.nested_call_gas_limit(target_gas);
-
-                if let Err(err) = self.record_cost(gas_limit.unwrap_or_default()) {
-                    log!(
-                        self.host,
-                        Debug,
-                        "Not enough gas for create. Required at least: {:?}",
-                        gas_limit
-                    );
-
-                    return Capture::Exit((
-                        ExitReason::Error(ExitError::OutOfGas),
-                        None,
-                        vec![],
-                    ));
-                }
-
-                match self.begin_inter_transaction(false, gas_limit) {
-                    Ok(()) => {
-                        let gas_before = self.gas_used();
-                        let result = self.execute_create(
-                            caller,
-                            value,
-                            init_code.clone(),
-                            contract_address,
-                        );
-                        let gas_after = self.gas_used();
-
-                        match self.end_inter_transaction(result) {
-                            Capture::Exit((reason, address, output)) => {
-                                // TRACING
-                                if let Some(CallTracer(CallTracerInput {
-                                    transaction_hash,
-                                    config:
-                                        CallTracerConfig {
-                                            with_logs,
-                                            only_top_call: false,
-                                        },
-                                })) = self.tracer
-                                {
-                                    let mut call_trace = CallTrace::new_minimal_trace(
-                                        if let CreateScheme::Create2 { .. } = scheme {
-                                            "CREATE2"
-                                        } else {
-                                            "CREATE"
-                                        }
-                                        .into(),
-                                        caller,
-                                        value,
-                                        gas_after - gas_before,
-                                        init_code,
-                                        // We need to make the distinction between the initial call (depth 0)
-                                        // and the other subcalls
-                                        (self.stack_depth() + 1)
-                                            .try_into()
-                                            .unwrap_or_default(),
-                                    );
-
-                                    call_trace.add_to(address);
-                                    call_trace.add_output(Some(output.to_owned()));
-                                    call_trace.add_gas(target_gas);
-
-                                    // TODO: https://gitlab.com/tezos/tezos/-/issues/7437
-                                    // For errors and revert reasons, find the appropriate values
-                                    // to return for tracing. The following values are kind of placeholders.
-                                    match &reason {
-                                        ExitReason::Error(e) => call_trace
-                                            .add_error(Some(format!("{:?}", e).into())),
-                                        ExitReason::Revert(r) => call_trace
-                                            .add_error(Some(format!("{:?}", r).into())),
-                                        ExitReason::Fatal(f) => call_trace
-                                            .add_error(Some(format!("{:?}", f).into())),
-                                        ExitReason::Succeed(_) => (),
-                                    };
-
-                                    if with_logs {
-                                        call_trace.add_logs(
-                                            self.transaction_data
-                                                .last()
-                                                .map(|tx_layer| tx_layer.logs.clone()),
-                                        )
-                                    }
-
-                                    let _ = tracer::store_call_trace(
-                                        self.host,
-                                        call_trace,
-                                        &transaction_hash,
-                                    );
-                                }
-                                let output =
-                                    self.output_for_inter_create(&reason, output);
-                                Capture::Exit((reason, address, output))
-                            }
-                            Capture::Trap(x) => Capture::Trap(x),
-                        }
-                    }
-                    Err(err) => {
-                        log!(
-                            self.host,
-                            Debug,
-                            "Intermediate transaction failed, reason: {:?}",
-                            err
-                        );
-
-                        Capture::Exit((ethereum_error_to_exit_reason(&err), None, vec![]))
-                    }
-                }
-            }
-            Precondition::PreconditionErr(exit_reason) => {
-                Capture::Exit((exit_reason, None, vec![]))
-            }
-            Precondition::EthereumErr(err) => {
-                Capture::Exit((ethereum_error_to_exit_reason(&err), None, vec![]))
-            }
-        }
+    ) -> Capture<(ExitReason, Option<H160>, Vec<u8>), Self::CreateInterrupt> {
+        self.create_inner(caller, scheme, value, init_code, target_gas, true)
     }
 
     fn call(
@@ -2533,146 +3203,17 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
         target_gas: Option<u64>,
         call_scheme: CallScheme,
         context: Context,
-    ) -> Capture<CallOutcome, Self::CallInterrupt> {
-        let transaction_context = TransactionContext::from_context(context);
-        let caller = transaction_context.context.caller;
-
-        // Retrieve value from `Transfer` struct to check if caller has enough balance
-        let value = match transfer {
-            None => U256::zero(),
-            Some(Transfer { value, .. }) => value,
-        };
-
-        match self.can_begin_inter_transaction(caller, &value) {
-            Precondition::PassPrecondition => {
-                let mut gas_limit = self.nested_call_gas_limit(target_gas);
-
-                if let Err(err) = self.record_cost(gas_limit.unwrap_or_default()) {
-                    log!(
-                        self.host,
-                        Debug,
-                        "Not enough gas for call. Required at least: {:?}",
-                        gas_limit
-                    );
-
-                    return Capture::Exit((
-                        ExitReason::Error(ExitError::OutOfGas),
-                        vec![],
-                    ));
-                }
-
-                // For call with transfer value > 0, a stipend is added to the gaslimit.
-                // see yellowpaper, appendix H, opcode CALL (0xf1) and CALLCODE (Oxf2)
-                // Note that for other CALL* opcodes sputnik will not add a transfer at all.
-                if value > U256::zero() {
-                    gas_limit =
-                        gas_limit.map(|v| v.saturating_add(self.config.call_stipend));
-                }
-
-                if let Err(err) = self.begin_inter_transaction(
-                    call_scheme == CallScheme::StaticCall,
-                    gas_limit,
-                ) {
-                    return Capture::Exit((ethereum_error_to_exit_reason(&err), vec![]));
-                }
-
-                let address = transaction_context.context.address;
-
-                let gas_before = self.gas_used();
-                let result = self.execute_call(
-                    code_address,
-                    transfer,
-                    input.clone(),
-                    transaction_context,
-                );
-                let gas_after = self.gas_used();
-
-                match self.end_inter_transaction(result) {
-                    Capture::Exit((reason, _, output)) => {
-                        log!(self.host, Debug, "Call ended with reason: {:?}", reason);
-
-                        // TRACING
-                        if let Some(CallTracer(CallTracerInput {
-                            transaction_hash,
-                            config:
-                                CallTracerConfig {
-                                    with_logs,
-                                    only_top_call: false,
-                                },
-                        })) = self.tracer
-                        {
-                            let mut call_trace = CallTrace::new_minimal_trace(
-                                match call_scheme {
-                                    CallScheme::Call => "CALL",
-                                    CallScheme::CallCode => "CALLCODE",
-                                    CallScheme::DelegateCall => "DELEGATECALL",
-                                    CallScheme::StaticCall => "STATICCALL",
-                                }
-                                .into(),
-                                caller,
-                                value,
-                                gas_after - gas_before,
-                                input,
-                                // We need to make the distinction between the initial call (depth 0)
-                                // and the other subcalls
-                                (self.stack_depth() + 1).try_into().unwrap_or_default(),
-                            );
-
-                            call_trace.add_to(Some(address));
-                            call_trace.add_gas(target_gas);
-                            call_trace.add_output(Some(output.to_owned()));
-
-                            // TODO: https://gitlab.com/tezos/tezos/-/issues/7437
-                            // For errors and revert reasons, find the appropriate values
-                            // to return for tracing. The following values are kind of placeholders.
-                            match &reason {
-                                ExitReason::Succeed(_) => (),
-                                ExitReason::Error(e) => {
-                                    call_trace.add_error(Some(format!("{:?}", e).into()))
-                                }
-                                ExitReason::Revert(r) => {
-                                    call_trace.add_error(Some(format!("{:?}", r).into()))
-                                }
-                                ExitReason::Fatal(f) => {
-                                    call_trace.add_error(Some(format!("{:?}", f).into()))
-                                }
-                            };
-
-                            if with_logs {
-                                call_trace.add_logs(
-                                    self.transaction_data
-                                        .last()
-                                        .map(|tx_layer| tx_layer.logs.clone()),
-                                )
-                            }
-
-                            let _ = tracer::store_call_trace(
-                                self.host,
-                                call_trace,
-                                &transaction_hash,
-                            );
-                        }
-
-                        Capture::Exit((reason, output))
-                    }
-                    Capture::Trap(x) => Capture::Trap(x),
-                }
-            }
-            Precondition::PreconditionErr(exit_reason) => {
-                if value > U256::zero() {
-                    if let Err(err) = self.record_stipend(self.config.call_stipend) {
-                        return Capture::Exit((
-                            ethereum_error_to_exit_reason(&err),
-                            vec![],
-                        ));
-                    }
-                }
-                Capture::Exit((exit_reason, vec![]))
-            }
-            Precondition::EthereumErr(err) => {
-                Capture::Exit((ethereum_error_to_exit_reason(&err), vec![]))
-            }
-        }
+    ) -> Capture<(ExitReason, Vec<u8>), Self::CallInterrupt> {
+        self.call_inner(
+            code_address,
+            transfer,
+            input,
+            target_gas,
+            call_scheme,
+            true,
+            true,
+            context,
+        )
     }
 
     fn pre_validate(
