@@ -633,6 +633,10 @@ if [ "$command" = "stabilise" ]; then
     commit "add expected output for regression test"
 fi
 
+log_blue "Update ci"
+make -C ci
+commit "make ci"
+
 if [ "${git}" ]; then
     echo "$commits commits created"
     echo "You can review them and squash them if needed"
