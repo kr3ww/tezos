@@ -560,6 +560,11 @@ let register () =
         sed "/alias octez-activate-${protocol_source}=.*/i \alias octez-activate-${label}=\"\$client -block genesis activate protocol $long_hash with fitness 1 and key activator and parameters \$${label}_parameters_file\";" -i src/bin_client/octez-init-sandboxed-client.sh
         commit "add octez-activate-${label} command to client sandbox"
     fi
+
+    sed "@let protocol_${capitalized_source}_parameters_template =/i \/let protocol_${capitalized_source}_parameters_template =\n  Filename.current_dir_name // \"src\" // \"proto_${label}\" // \"parameters\"\n  // \"mainnet_parameters.json\"" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+    sed "/| Tezt_tezos.Protocol.Alpha ->\i \  | Tezt_tezos.Protocol.${capitalized_label} ->\n Some protocol_${label}_parameters_template" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+    commit "update testnet_experiment_tools"
+
 }
 
 #run command
