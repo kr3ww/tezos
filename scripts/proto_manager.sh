@@ -651,6 +651,12 @@ let register () =
 	ocamlformat -i src/lib_scoru_wasm/wasm_vm.ml
 
 	commit "update scoru_wasm protocol_migration"
+
+	sed -e "s/Proto_${protocol_source}/${capitalized_label}/g" \
+		-e "s/Tezos_scoru_wasm.Constants.proto_${protocol_source}_name/Tezos_scoru_wasm.Constants.proto_${label}_name/g" \
+		-i.old "src/proto_${label}/lib_protocol/test/unit/test_sc_rollup_wasm.ml"
+	ocamlformat -i "src/proto_${label}/lib_protocol/test/unit/test_sc_rollup_wasm.ml"
+	commit "update proto_${label}/test/unit/test_sc_rollup_wasm"
 }
 
 #run command
