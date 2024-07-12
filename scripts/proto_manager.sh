@@ -576,7 +576,8 @@ let register () =
 
   # update docs Makefile
   sed -i.old -r "s/(PROTOCOLS .*) ${protocol_source}/\1 ${protocol_source} ${label}/" docs/Makefile
-  sed "/${protocol_source}_short .*/i \${label}_short = ${label}" -i docs/Makefile
+  sed "/${protocol_source}_long .*/i \ ${label}_long = ${long_hash}" -i docs/Makefile
+  sed "/${protocol_source}_short .*/i \ ${label}_short = ${label}" -i docs/Makefile
   sed -i.old -e "s/${protocol_source}\/rpc\.rst/${protocol_source}\/rpc.rst ${label}\/rpc.rst/g" docs/Makefile
   commit "update docs Makefile"
 
