@@ -747,6 +747,9 @@ fi
 dune exec tezt/tests/main.exe -- --on-unknown-regression-files delete
 commit "delete unknown regression files"
 
+dune exec tezt/tests/main.exe -- --title 'meta: list runtime dependencies' --reset-regressions
+commit "reset runtime dependencies regressions"
+
 if [[ -n ${git} ]]; then
 	echo "${commits} commits created"
 	echo "You can review them and squash them if needed"
