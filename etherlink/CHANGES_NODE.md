@@ -24,6 +24,7 @@
   of a path in the storage. (!14129)
 - The current timestamp is used in simulation (instead of previous block
   timestamp) if the kernel version is compatible. (!14186)
+- Enforce self-provided timeout in tracing RPCs. (!14038)
 
 ### Bug fixes
 
