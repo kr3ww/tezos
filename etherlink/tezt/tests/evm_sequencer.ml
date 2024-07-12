@@ -1987,9 +1987,9 @@ let test_get_balance_block_param =
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
   let* _tx_hash =
     send_transaction
-      (Eth_cli.transaction_send
+      (Cast.send
          ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-         ~to_public_key:address
+         ~address
          ~value:(Wei.of_eth_int 10)
          ~endpoint:(Evm_node.endpoint sequencer))
       sequencer
@@ -2040,9 +2040,9 @@ let test_get_balance_block_param =
   let*@ level = Rpc.block_number sequencer in
   let* _tx_hash =
     send_transaction
-      (Eth_cli.transaction_send
+      (Cast.send
          ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-         ~to_public_key:address
+         ~address
          ~value:(Wei.of_eth_int 10)
          ~endpoint:(Evm_node.endpoint sequencer))
       sequencer
@@ -2275,9 +2275,9 @@ let test_observer_forwards_transaction =
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:10.0 observer_node 1 in
 
   let* txn =
-    Eth_cli.transaction_send
+    Cast.send
       ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
-      ~to_public_key:Eth_account.bootstrap_accounts.(2).address
+      ~address:Eth_account.bootstrap_accounts.(2).address
       ~value:Wei.one
       ~endpoint:(Evm_node.endpoint observer_node)
       ()
@@ -2359,9 +2359,9 @@ let test_sequencer_is_reimbursed =
   in
 
   let* txn =
-    Eth_cli.transaction_send
+    Cast.send
       ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
-      ~to_public_key:Eth_account.bootstrap_accounts.(2).address
+      ~address:Eth_account.bootstrap_accounts.(2).address
       ~value:Wei.one
       ~endpoint:(Evm_node.endpoint sequencer_node)
       ()
@@ -3169,9 +3169,9 @@ let test_no_automatic_block_production =
   let*@ before_head = Rpc.get_block_by_number ~block:"latest" sequencer in
   let transfer =
     let* tx_hash =
-      Eth_cli.transaction_send
+      Cast.send
         ~source_private_key:Eth_account.(bootstrap_accounts.(0).private_key)
-        ~to_public_key:Eth_account.(bootstrap_accounts.(0).address)
+        ~address:Eth_account.(bootstrap_accounts.(0).address)
         ~value:(Wei.of_eth_int 1)
         ~endpoint:(Evm_node.endpoint sequencer)
         ()
@@ -4093,9 +4093,9 @@ let test_replay_rpc =
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
   let* transaction_hash =
     send_transaction
-      (Eth_cli.transaction_send
+      (Cast.send
          ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-         ~to_public_key:address
+         ~address
          ~value:(Wei.of_eth_int 10)
          ~endpoint:(Evm_node.endpoint sequencer))
       sequencer
@@ -4143,9 +4143,9 @@ let test_trace_transaction =
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
   let* transaction_hash =
     send_transaction
-      (Eth_cli.transaction_send
+      (Cast.send
          ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-         ~to_public_key:address
+         ~address
          ~value:(Wei.of_eth_int 10)
          ~endpoint:(Evm_node.endpoint sequencer))
       sequencer

@@ -698,13 +698,14 @@ let deploy_with_base_checks {contract; expected_address; expected_code}
 let send ~sender ~receiver ~value ?data full_evm_setup =
   let {client; sc_rollup_node; evm_node; _} = full_evm_setup in
   let evm_node_endpoint = Evm_node.endpoint evm_node in
+  let data = Option.to_list data in
   let send =
-    Eth_cli.transaction_send
+    Cast.send
       ~source_private_key:sender.Eth_account.private_key
-      ~to_public_key:receiver.Eth_account.address
+      ~address:receiver.Eth_account.address
       ~value
       ~endpoint:evm_node_endpoint
-      ?data
+      ~arguments:data
   in
   wait_for_application ~evm_node ~sc_rollup_node ~client send
 
@@ -3006,13 +3007,13 @@ let test_rpc_getTransactionByHash =
   in
   let submitted_gas_price = Int64.mul expected_gas_price 2L in
   let send =
-    Eth_cli.transaction_send
+    Cast.send
       ~source_private_key:sender.Eth_account.private_key
-      ~to_public_key:receiver.Eth_account.address
+      ~address:receiver.Eth_account.address
       ~value
       ~endpoint:(Evm_node.endpoint evm_node)
-      ~gas_price:(Wei.to_wei_z (Z.of_int64 submitted_gas_price))
-      ~gas_limit:(Z.of_int64 submitted_gas)
+      ~gas_price:(Int64.to_int submitted_gas_price)
+      ~gas:(Int64.to_int submitted_gas)
   in
   let* transaction_hash =
     wait_for_application ~evm_node ~sc_rollup_node ~client send
@@ -3257,9 +3258,9 @@ let test_cannot_prepayed_with_delay_leads_to_no_injection =
       "0xE7f682c226d7269C7247b878B3F94c7a8d31FEf5" )
   in
   let transaction_included =
-    Eth_cli.transaction_send
+    Cast.send
       ~source_private_key:sender.Eth_account.private_key
-      ~to_public_key
+      ~address:to_public_key
       ~value:Wei.one
       ~endpoint
   in
@@ -4528,9 +4529,9 @@ let test_l2_ether_wallet =
   in
   let* tx1 =
     let transaction =
-      Eth_cli.transaction_send
+      Cast.send
         ~source_private_key:sender.private_key
-        ~to_public_key:ether_wallet_address
+        ~address:ether_wallet_address
         ~value:(Wei.of_eth_int 100)
         ~endpoint
     in
