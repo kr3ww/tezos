@@ -751,6 +751,12 @@ commit "delete unknown regression files"
 dune exec tezt/tests/main.exe -- --title 'meta: list runtime dependencies' --reset-regressions
 commit "reset runtime dependencies regressions"
 
+dune exec tezt/tests/main.exe -- --file tezt/tests/protocol_migration.ml --title 'Alpha: weeklynet regression test' --reset-regressions
+commit "reset weeklynet regression test"
+
+dune exec tezt/tests/main.exe -- --file "tezt/tests/check_proto_${label}_changes.ml" --title "Check that the ${label} protocol has not changed" --reset-regressions
+commit "reset beta regression test"
+
 if [[ -n ${git} ]]; then
   echo "${commits} commits created"
   echo "You can review them and squash them if needed"
