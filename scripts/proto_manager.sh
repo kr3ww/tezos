@@ -390,7 +390,7 @@ function snapshot_protocol() {
   else
     awk -v PATTERN1="${capitalized_source} Dev Protocol Reference <${protocol_source}/index>" \
       -v REPLACEMENT1="${capitalized_label} Protocol Reference <${label}/index>" \
-      -v PATTERN2='protocols/${protocol_source}' \
+      -v PATTERN2="protocols/${protocol_source}" \
       -v REPLACEMENT2="protocols/${new_versioned_name}" '{
         if ($0 ~ PATTERN1) {
             x=$0
