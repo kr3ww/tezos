@@ -34,6 +34,39 @@ the client of the initial RPC request dies or closes a connection, the RPC middl
 Resto and then closes the corresponding initiated connection to the Local
 RPC server.
 
+RPC server initialization
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Local RPC server and External RPC server are initialized at Tezos node start in
+:src:`src/bin_node/node_run_command.ml`. Each of them calls
+:src:`launch <src/lib_rpc_http/RPC_server.ml>` for a Resto server.
+
+An RPC server is declared in :src:`src/lib_rpc_http/RPC_server.ml` by ``Resto_cohttp_server.Server.Make``.
+At launch, Resto RPC server takes 2 callbacks:
+
+- ``callback`` - the main callback for accepted connections
+- ``conn_closed`` - the callback notifying about the connection closed
+  externally, e.g. by EOF
+
+Resto server launches Cohttp server which also takes ``callback`` and
+``conn_closed`` plus one more callback:
+
+- ``sleep_fn`` - a callback implementing sleep with desired timeout which
+  is used to listen for EOF while the main callback is unresponsive handling
+  the request.
+
+Resto provides a default ``callback`` implementation,
+:src:`resto_callback <resto/src/server.ml>`, which serves Resto directory.
+
+The forwarding logic is handled by :src:`RPC_middleware <src/lib_rpc_http/RPC_middleware.ml>`
+which defines ``proxy_server_query_forwarder``.
+
+TCP and Unix connections
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+FIXME
+
+
 Debugging
 =========
 
