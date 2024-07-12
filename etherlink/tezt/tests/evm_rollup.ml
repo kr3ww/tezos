@@ -644,10 +644,9 @@ let deploy ~contract ~sender full_evm_setup =
     else Eth_cli.add_abi ~label:contract.label ~abi:contract.abi ()
   in
   let send_deploy () =
-    Eth_cli.deploy
+    Cast.deploy
       ~source_private_key:sender.Eth_account.private_key
       ~endpoint:evm_node_endpoint
-      ~abi:contract.label
       ~bin:contract.bin
   in
   Helpers.wait_for_application ~evm_node ~sc_rollup_node ~client send_deploy
@@ -1145,7 +1144,7 @@ let send_call_set_storage_simple contract_address sender n
       ~endpoint
       ~address:contract_address
       ~signature:"set(uint256)"
-      ~arguments:[Format.sprintf "%d" n]
+      ~arguments:[n]
   in
   wait_for_application ~evm_node ~sc_rollup_node ~client (call_set sender n)
 
@@ -1165,9 +1164,8 @@ let test_l2_call_simple_storage =
   let* address, _tx =
     deploy ~contract:simple_storage_resolved ~sender evm_setup
   in
-
   (* set 42 *)
-  let* tx = send_call_set_storage_simple address sender 42 evm_setup in
+  let* tx = send_call_set_storage_simple address sender "42" evm_setup in
 
   let* () = check_tx_succeeded ~endpoint ~tx in
   let* () = check_storage_size sc_rollup_node ~address 1 in
@@ -1178,7 +1176,7 @@ let test_l2_call_simple_storage =
     send_call_set_storage_simple
       address
       Eth_account.bootstrap_accounts.(1)
-      24
+      "24"
       evm_setup
   in
 
@@ -1190,7 +1188,13 @@ let test_l2_call_simple_storage =
   (* set -1 *)
   (* some environments prevent sending a negative value, as the value is
      unsigned (eg remix) but it is actually the expected result *)
-  let* tx = send_call_set_storage_simple address sender (-1) evm_setup in
+  let* tx =
+    send_call_set_storage_simple
+      address
+      sender
+      "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      evm_setup
+  in
 
   let* () = check_tx_succeeded ~endpoint ~tx in
   let* () = check_storage_size sc_rollup_node ~address 1 in
@@ -2192,7 +2196,7 @@ let test_eth_call_storage_contract =
         string)
       ~error_msg:"Expected result %R, but got %L" ;
 
-    let* tx = send_call_set_storage_simple address sender 42 evm_setup in
+    let* tx = send_call_set_storage_simple address sender "42" evm_setup in
     let* () = check_tx_succeeded ~endpoint ~tx in
 
     (* make call to proxy *)
@@ -2242,7 +2246,7 @@ let test_eth_call_storage_contract_eth_cli =
     let* address, _tx =
       deploy ~contract:simple_storage_resolved ~sender evm_setup
     in
-    let* tx = send_call_set_storage_simple address sender 42 evm_setup in
+    let* tx = send_call_set_storage_simple address sender "42" evm_setup in
     let* () = check_tx_succeeded ~endpoint ~tx in
 
     (* make a call to proxy through eth-cli *)

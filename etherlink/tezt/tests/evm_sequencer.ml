@@ -2163,10 +2163,9 @@ let test_extended_block_param =
   let* contract, _tx_hash =
     send_transaction
       (fun () ->
-        Eth_cli.deploy
+        Cast.deploy
           ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
           ~endpoint:(Evm_node.endpoint sequencer)
-          ~abi:counter_resolved.abi
           ~bin:counter_resolved.bin)
       sequencer
   in
@@ -4316,10 +4315,9 @@ let test_trace_transaction_call =
   let* contract_address, _tx_deployment =
     send_transaction
       (fun () ->
-        Eth_cli.deploy
+        Cast.deploy
           ~source_private_key:sender.Eth_account.private_key
           ~endpoint
-          ~abi:simple_storage_resolved.label
           ~bin:simple_storage_resolved.bin)
       sequencer
   in
@@ -4427,10 +4425,9 @@ let test_miner =
   let* contract, _tx_hash =
     send_transaction
       (fun () ->
-        Eth_cli.deploy
+        Cast.deploy
           ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
           ~endpoint:(Evm_node.endpoint sequencer)
-          ~abi:coinbase_resolved.abi
           ~bin:coinbase_resolved.bin)
       sequencer
   in
@@ -4510,10 +4507,9 @@ let test_trace_call =
   let* contract_address, _tx_deployment =
     send_transaction
       (fun () ->
-        Eth_cli.deploy
+        Cast.deploy
           ~source_private_key:sender.Eth_account.private_key
           ~endpoint
-          ~abi:simple_storage_resolved.label
           ~bin:simple_storage_resolved.bin)
       sequencer
   in
@@ -4763,14 +4759,13 @@ let test_regression_block_hash_gen =
         let*@ _ = produce_block sequencer ~timestamp in
         unit)
   in
-  let* {abi; bin; _} = Solidity_contracts.block_hash_gen () in
+  let* {bin; _} = Solidity_contracts.block_hash_gen () in
   let* _contract, _tx_hash =
     send_transaction
       (fun () ->
-        Eth_cli.deploy
+        Cast.deploy
           ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
           ~endpoint:(Evm_node.endpoint sequencer)
-          ~abi
           ~bin)
       sequencer
   in

@@ -97,3 +97,15 @@ val send :
   ?arguments:string list ->
   unit ->
   string Lwt.t
+
+(** [deploy ~source_private_key ~endpoint ~bin] crafts and sign a
+    transaction deploying [bin] and sends the raw transaction
+    to the JSON-API server listening at [endpoint].
+    [bin] is a path to the binary file.
+
+    Returns a pair [(address, tx_hash)]. *)
+val deploy :
+  source_private_key:string ->
+  endpoint:string ->
+  bin:string ->
+  (string * string) Lwt.t

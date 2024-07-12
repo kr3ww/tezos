@@ -11,6 +11,18 @@
 
 let spawn arguments = Process.spawn "cast" arguments
 
+let read ~contract =
+  let l = ref [] in
+  let ic_contract = open_in contract in
+  (try
+     while true do
+       l := input_line ic_contract :: !l
+     done
+   with End_of_file -> ()) ;
+  close_in ic_contract ;
+  let str = String.concat "" (List.rev !l) in
+  str
+
 let spawn_command_and_read_string ?expect_failure arguments =
   let process = spawn arguments in
   let* data = Process.check_and_read_stdout ?expect_failure process in
@@ -124,3 +136,12 @@ let send ?(expect_failure = false) ~source_private_key ~endpoint ?chain_id
     let open JSON in
     let receipt = JSON.parse ~origin:"cast send" result in
     return (receipt |-> "transactionHash" |> as_string)
+
+let deploy ~source_private_key ~endpoint ~bin =
+  let contract = read ~contract:bin in
+  let* result = cast_send ~source_private_key ~endpoint (Deploy contract) in
+  let open JSON in
+  let receipt = JSON.parse ~origin:"cast send --create" result in
+  return
+    ( receipt |-> "contractAddress" |> as_string,
+      receipt |-> "transactionHash" |> as_string )

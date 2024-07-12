@@ -76,25 +76,3 @@ let show_abi ~label () =
 let check_abi ~label () =
   let* abi_list = spawn_command_and_read_string ["abi:list"] in
   return (String.split_on_char '\n' abi_list |> List.mem label)
-
-let deploy ~source_private_key ~endpoint ~abi ~bin =
-  let decode json =
-    let open JSON in
-    let contract_address =
-      json |-> "receipt" |-> "contractAddress" |> as_string
-    in
-    let tx_hash = json |-> "receipt" |-> "transactionHash" |> as_string in
-    Some (contract_address, tx_hash)
-  in
-  spawn_command_and_read_json
-    [
-      "contract:deploy";
-      "--pk";
-      source_private_key;
-      "--abi";
-      abi;
-      "--network";
-      endpoint;
-      bin;
-    ]
-    decode
