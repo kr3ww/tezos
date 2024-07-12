@@ -74,8 +74,8 @@ function commit() {
 
   if [[ -n ${git} ]]; then
     git add "${script_dir}/../"
-    git commit -m "${capitalized_label}: $1"
-    echo -e "${blue}Created commit:${cyan} ${capitalized_label}: $1${reset}"
+    git commit -m "${capitalized_label}/$1"
+    echo -e "${blue}Created commit:${cyan} ${capitalized_label}/$1${reset}"
     commits=$((commits + 1))
   fi
 }
@@ -302,14 +302,14 @@ function snapshot_protocol() {
   rm -rf /tmp/tezos_proto_snapshot
   #delete all dune files in src/proto_${version} containing the line "; This file was automatically generated, do not edit."
   find "src/proto_${version}" -name dune -exec grep -q "; This file was automatically generated, do not edit." {} \; -exec rm {} \;
-  commit "copy from ${protocol_source}"
+  commit "src: copy from ${protocol_source}"
 
   echo "Copying docs/${protocol_source} to docs/${label}"
   mkdir /tmp/tezos_proto_doc_snapshot
   git archive HEAD "docs/${protocol_source}/" | tar -x -C /tmp/tezos_proto_doc_snapshot
   mv "/tmp/tezos_proto_doc_snapshot/docs/${protocol_source}" "docs/${label}"
   rm -rf /tmp/tezos_proto_doc_snapshot commit "copy from docs/${protocol_source}"
-  commit "copy from docs/${protocol_source}"
+  commit "docs: copy from docs/${protocol_source}"
 
   # set current version
   # Starting from 018 the version value moved to `constants_repr`. To be
@@ -328,7 +328,7 @@ function snapshot_protocol() {
       "src/proto_${version}/lib_protocol/raw_context.ml" \
       "src/proto_${version}/lib_client/proxy.ml"
   fi
-  commit "set current version"
+  commit "lib_protocol: set current version"
 
   log_cyan "Computing hash"
   long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${version}/lib_protocol")
@@ -347,7 +347,7 @@ function snapshot_protocol() {
     fi
 
     git mv "src/proto_${version}" "src/proto_${new_protocol_name}"
-    commit "rename proto_${version} to proto_${new_protocol_name}"
+    commit "src: rename proto_${version} to proto_${new_protocol_name}"
   else
     new_protocol_name="${version}"
     new_tezos_protocol="${version}"
@@ -367,7 +367,7 @@ function snapshot_protocol() {
     -e "s/_${protocol_source}\`/_${label}\`/g" \
     -e "s/-${protocol_source}.html/-${label}.html/g" \
     \{\} \;
-  commit "fix versioned links in docs"
+  commit "docs: fix versioned links"
 
   cd ../..
 
@@ -377,7 +377,7 @@ function snapshot_protocol() {
     -e "s/protocol ${capitalized_source}/protocol ${capitalized_label}/" \
     -e "s,src/proto_${protocol_source},src/proto_${new_protocol_name},g" \
     "docs/protocols/${protocol_source}.rst" > "docs/protocols/${new_protocol_name}.rst"
-  commit "copy and fix docs/protocols/${new_protocol_name}.rst"
+  commit "docs: copy and fix docs/protocols/${new_protocol_name}.rst"
 
   # add entries in the doc index for the snaptshotted protocol by
   # pattern-matching some existing lines and inserting variations thereof
@@ -408,16 +408,16 @@ function snapshot_protocol() {
      }' < "${doc_index}" > "${doc_index}.tmp"
     mv "${doc_index}.tmp" "${doc_index}"
   fi
-  commit "add entries in the doc index"
+  commit "docs: add entries in the doc index"
 
   # Replace test invocation headers that mention protocol_source
   find "src/proto_${new_protocol_name}" -type f -path \*/test/\*.ml \
     -exec sed -i "s@Invocation:\(.*\)/proto_${protocol_source}/\(.*\)@Invocation:\1/proto_${new_protocol_name}/\2@" \{\} \;
-  commit "fix test invocation headers"
+  commit "tests: fix test invocation headers"
 
   #Replace all occurences of \[capitalized_protocol_source\] with \[capitalized_label\] in src_proto_${new_protocol_name}
   find "src/proto_${new_protocol_name}" -type f -exec sed -i "s/\\[${capitalized_source}\\]/\\[${capitalized_label}\\]/g" {} \;
-  commit "Fix tests registrations"
+  commit "tests: fix tests registrations"
 
   cd "src/proto_${new_protocol_name}"
   # rename main_*.ml{,i} files of the binaries
@@ -429,14 +429,14 @@ function snapshot_protocol() {
       mv "${file}" "${new_file}"
     fi
   done
-  commit "rename binaries main_*.ml{,i} files"
+  commit "src: rename binaries main_*.ml{,i} files"
 
   cd lib_protocol
 
   # replace fake hash with real hash, this file doesn't influence the hash
   sed -i.old -e 's/"hash": "[^"]*",/"hash": "'"${long_hash}"'",/' \
     TEZOS_PROTOCOL
-  commit "replace fake hash with real hash"
+  commit "src: replace fake hash with real hash"
 
   # We use `--print0` and `xargs -0` instead of just passing the result
   # of find to sed in order to support spaces in filenames.
@@ -446,7 +446,7 @@ function snapshot_protocol() {
     -e "s/protocol-functor-${tezos-protocol-source}/protocol-functor-${new_tezos_protocol}/"
   # add this protocol to the immutable list
   printf %s "${long_hash}" >> ../../lib_protocol_compiler/final_protocol_versions
-  commit "replace protocol_${protocol_source} with protocol_${new_protocol_name}"
+  commit "src: replace protocol_${protocol_source} with protocol_${new_protocol_name}"
 
   cd ../../..
 
@@ -457,7 +457,7 @@ function snapshot_protocol() {
   echo "  | Some \"${new_protocol_name}\" -> [\"${label}\"]" >> "${temp_file}"
   echo "  | Some _ -> assert false" >> "${temp_file}"
   mv "${temp_file}" tezt/lib_alcotezt/alcotezt_utils.ml
-  commit "add new protocol tag to alcotezt"
+  commit "tezt: add new protocol tag to alcotezt"
 
   cd "${script_dir}"/..
 
@@ -495,7 +495,7 @@ function snapshot_protocol() {
     sed -i.old -e "s/| ${capitalized_source}$/| ${capitalized_source} | ${capitalized_label}/g" tezt/lib_tezos/protocol.mli
     ocamlformat -i tezt/lib_tezos/protocol.ml
     ocamlformat -i tezt/lib_tezos/protocol.mli
-    commit "adapt tezt/lib_tezos/protocol.ml"
+    commit "tezt: adapt lib_tezos/protocol.ml"
 
     log_blue "generate regression test"
     # shellcheck disable=SC2312
@@ -545,12 +545,12 @@ let register () =
 
     sed -i.old -e "s/let register_protocol_independent_tests () =/let register_protocol_independent_tests () =\n  Check_proto_${label}_changes.register ();/" tezt/tests/main.ml
     ocamlformat -i tezt/tests/main.ml
-    commit "generate regression test"
+    commit "tezt: generate regression test"
 
     #fix other tests:
     sed -r "s/(.*) Protocol.${capitalized_source} -> (.*)/ \1 Protocol.${capitalized_source} -> \2 | Protocol.${capitalized_label} -> \2/g" -i tezt/tests/*.ml
     ocamlformat -i tezt/tests/*.ml
-    commit "fix other tests"
+    commit "tezt: fix other tests"
   fi
 
   log_blue "add octez-activate-${label} command to client sandbox"
@@ -562,31 +562,31 @@ let register () =
   else
     sed "/parameters_file=\"\$bin_dir.*/i \    ${label}_parameters_file=\"\$bin_dir/../../_build/default/src/proto_${label}/lib_parameters/sandbox-parameters.json\"" -i src/bin_client/octez-init-sandboxed-client.sh
     sed "/alias octez-activate-${protocol_source}=.*/i \alias octez-activate-${label}=\"\$client -block genesis activate protocol ${long_hash} with fitness 1 and key activator and parameters \$${label}_parameters_file\";" -i src/bin_client/octez-init-sandboxed-client.sh
-    commit "add octez-activate-${label} command to client sandbox"
+    commit "sandbox: add octez-activate-${label} command to client sandbox"
   fi
 
   sed "/let protocol_${protocol_source}_parameters_template =/i \ let protocol_${label}_parameters_template =\n  Filename.current_dir_name \/\/ \"src\" \/\/ \"proto_${label}\" \/\/ \"parameters\"\n  \/\/ \"mainnet_parameters.json\"" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
   sed "/| Tezt_tezos.Protocol.Alpha ->/i \  | Tezt_tezos.Protocol.${capitalized_label} ->\n Some protocol_${label}_parameters_template" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
   ocamlformat -i devtools/testnet_experiment_tools/testnet_experiment_tools.ml
-  commit "update testnet_experiment_tools"
+  commit "devtools: update testnet_experiment_tools"
 
   # update linter to allow reformating of beta protocol
   sed -i.old -e "s/-not -name \"proto_${protocol_source}\"/-name \"proto_${protocol_source}\" -name \"proto_${label}\"/" scripts/lint.sh
-  commit "update linter to allow reformating of beta protocol"
+  commit "scripts: update linter to allow reformating of beta protocol"
 
   # update docs Makefile
   sed -i.old -r "s/(PROTOCOLS .*) ${protocol_source}/\1 ${protocol_source} ${label}/" docs/Makefile
   sed "/${protocol_source}_long .*/i \ ${label}_long = ${long_hash}" -i docs/Makefile
   sed "/${protocol_source}_short .*/i \ ${label}_short = ${label}" -i docs/Makefile
   sed -i.old -e "s/${protocol_source}\/rpc\.rst/${protocol_source}\/rpc.rst ${label}\/rpc.rst/g" docs/Makefile
-  commit "update docs Makefile"
+  commit "docs: update docs Makefile"
 
   # extract hash from  src/${protocol_source}/TEZOS_PROTOCOL in line "hash": "..."
   source_hash=$(grep -oP '(?<="hash": ")[^"]*' "src/proto_${protocol_source}/lib_protocol/TEZOS_PROTOCOL")
 
   mkdir -p "tezt/tests/encoding_samples/${label}"
   cp -r tezt/tests/encoding_samples/"${protocol_source}"/* tezt/tests/encoding_samples/"${label}"
-  commit "copy ${protocol_source} encoding samples to ${label}"
+  commit "tezt: copy ${protocol_source} encoding samples to ${label}"
 
   # for regression files, protocol_name should be at least 5 character long, if not add enough trailing '-' at the end
   regression_protocol_name=${capitalized_label}
@@ -610,7 +610,7 @@ let register () =
     #replace all occurences of old hash with new hash
     sed -i.old -e "s/${source_hash}/${long_hash}/g" "${NEW_FILENAME}"
   done
-  commit "copy ${protocol_source} regression files"
+  commit "tezt: copy ${protocol_source} regression files"
 
   # add Label to 'type previous_protocol = Genesis of Parameters_repr.t | ParisC_020'
   sed -r "s/(type previous_protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
@@ -625,7 +625,7 @@ let register () =
   # TODO: copy source to source stitching
   sed -r "s/(match previous_protocol with)/\1\n     | ${capitalized_label} -> return (ctxt, [])/" -i.old "src/proto_${protocol_source}/lib_protocol/init_storage.ml"
   ocamlformat -i "src/proto_${protocol_source}/lib_protocol/init_storage.ml"
-  commit "add ${label} to proto_${protocol_source} previous_protocol"
+  commit "src: add ${label} to proto_${protocol_source} previous_protocol"
 
   #update scoru_wasm protocol_migratiton tests
   # add proto_${label} to proto_name before Proto_alpha -> "Proto_alpha"
@@ -650,13 +650,13 @@ let register () =
 
   sed -r "s/Proto_${protocol_source} -> (V.*)/ Proto_${protocol_source} -> \1 | ${capitalized_label} -> \1/" -i.old src/lib_scoru_wasm/wasm_vm.ml
   ocamlformat -i src/lib_scoru_wasm/wasm_vm.ml
-  commit "update scoru_wasm protocol_migration"
+  commit "scoru: update scoru_wasm protocol_migration"
 
   sed -e "s/Proto_${protocol_source}/${capitalized_label}/g" \
     -e "s/Tezos_scoru_wasm.Constants.proto_${protocol_source}_name/Tezos_scoru_wasm.Constants.proto_${label}_name/g" \
     -i.old "src/proto_${label}/lib_protocol/test/unit/test_sc_rollup_wasm.ml"
   ocamlformat -i "src/proto_${label}/lib_protocol/test/unit/test_sc_rollup_wasm.ml"
-  commit "update proto_${label}/test/unit/test_sc_rollup_wasm"
+  commit "sc_rollup: update proto_${label}/test/unit/test_sc_rollup_wasm"
 }
 
 #run command
@@ -667,13 +667,13 @@ stabilise)
   snapshot_protocol "${protocol_source}" "${protocol_target}"
   sed -i "s/${protocol_source}/${label}/g" "src/proto_${label}/README.md"
 
-  commit "rename protocol in the README and docs"
+  commit "docs: rename protocol in the README and docs"
 
   if [[ ${link} == true ]]; then
     echo -e "\e[33mLinking protocol in the node, client and codec\e[0m"
     sed "/let *${protocol_source} = active (Name.dev \"${protocol_source}\")/i \  let _${label} = active (Name.dev \"${label}\")\n" -i manifest/product_octez.ml
     ocamlformat -i manifest/product_octez.ml
-    commit "link protocol in the node, client and codec"
+    commit "manifest: link protocol in the node, client and codec"
   fi
 
   ;;
@@ -694,7 +694,7 @@ snapshot)
   snapshot_protocol "${protocol_source}" "${protocol_target}"
   # remove the README because it is specific to Experimental/Stabilised protocols
   rm "src/proto_${version}_${short_hash}/README.md"
-  commit "remove README"
+  commit "src: remove README"
 
   if [[ ${link} == true ]]; then
 
@@ -706,7 +706,7 @@ snapshot)
     find "src/proto_${protocol_source}" -name dune -exec grep -q "; This file was automatically generated, do not edit." {} \; -exec rm {} \;
     # remove all proto_${protocol_source} related opam files
     find . -name "*-${protocol_source}*.opam" -exec rm {} \;
-    commit "link protocol in the node, client and codec"
+    commit "manifest: link protocol in the node, client and codec"
 
   fi
   ;;
@@ -715,7 +715,7 @@ esac
 if [[ ${link} == true ]]; then
   log_blue "Make manifest"
   make -C manifest
-  commit "make manifest"
+  commit "manifest: make manifest"
   if [[ ${command} == "snapshot" ]]; then
     warning "${protocol_source} has been unlinked in the manifest,  you can safely remove it from the source code"
   fi
@@ -723,11 +723,11 @@ fi
 
 log_blue "Update ci"
 make -C ci
-commit "make ci"
+commit "ci: regenerate ci"
 
 log_blue "Update kaitai structs"
 make kaitai-struct-files-update
-commit "update kaitai structs"
+commit "kaitai: update structs"
 
 # remove files generated by sed
 find . -name '*.old' -exec rm {} \;
@@ -742,20 +742,26 @@ if [[ ${command} == "stabilise" ]]; then
   if [[ -n ${git} ]]; then
     git add "tezt/tests/expected/check_proto_${label}_changes.ml"
   fi
-  commit "add expected output for stabilisation regression test"
+  commit "tezt: add expected output for stabilisation regression test"
 fi
 
 dune exec tezt/tests/main.exe -- --on-unknown-regression-files delete
-commit "delete unknown regression files"
+commit "tezt: delete unknown regression files"
 
 dune exec tezt/tests/main.exe -- --title 'meta: list runtime dependencies' --reset-regressions
-commit "reset runtime dependencies regressions"
+commit "tezt: reset runtime dependencies regressions"
 
 dune exec tezt/tests/main.exe -- --file tezt/tests/protocol_migration.ml --title 'Alpha: weeklynet regression test' --reset-regressions
-commit "reset weeklynet regression test"
+commit "tezt: reset weeklynet regression test"
 
 dune exec tezt/tests/main.exe -- --file "tezt/tests/check_proto_${label}_changes.ml" --title "Check that the ${label} protocol has not changed" --reset-regressions
-commit "reset beta regression test"
+commit "tezt: reset beta regression test"
+
+make -C docs "${label}/rpc.rst"
+if [[ -n ${git} ]]; then
+  git add "docs/${label}/rpc.rst"
+fi
+commit "docs: generate ${label}/rpc.rst"
 
 if [[ -n ${git} ]]; then
   echo "${commits} commits created"
