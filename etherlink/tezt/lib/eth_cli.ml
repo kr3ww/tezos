@@ -32,11 +32,6 @@ let spawn_command_and_read_string ?expect_failure command =
   let process = spawn command in
   Process.check_and_read_stdout ?expect_failure process
 
-let spawn_command ?expect_failure command =
-  let process = spawn command in
-  let* output = Process.check ?expect_failure process in
-  return output
-
 let spawn_command_and_read_json_opt command decode =
   let* output = spawn_command_and_read_string command in
   let json = JSON.parse ~origin:"eth-cli RPC" output in
@@ -64,15 +59,3 @@ let transaction_send ~source_private_key ~to_public_key ~value ~endpoint ?data
     @ Cli_arg.optional_arg "gas" Z.to_string gas_limit
     @ Cli_arg.optional_arg "gasPrice" Wei.to_string gas_price)
     JSON.as_string_opt
-
-let add_abi ~label ~abi () = spawn_command ["abi:add"; label; abi]
-
-let update_abi ~label ~abi () = spawn_command ["abi:update"; label; abi]
-
-let show_abi ~label () =
-  let* abi = spawn_command_and_read_string ["abi:show"; label] in
-  return abi
-
-let check_abi ~label () =
-  let* abi_list = spawn_command_and_read_string ["abi:list"] in
-  return (String.split_on_char '\n' abi_list |> List.mem label)

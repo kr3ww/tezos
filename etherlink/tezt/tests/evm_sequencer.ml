@@ -1536,9 +1536,6 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
 
 let call_fa_withdraw ?expect_failure ~sender ~endpoint ~evm_node ~ticket_owner
     ~routing_info ~amount ~ticketer ~content () =
-  let* () =
-    Eth_cli.add_abi ~label:"fa_withdrawal" ~abi:(fa_withdrawal_abi_path ()) ()
-  in
   send_transaction
     (Cast.send
        ?expect_failure
@@ -2156,9 +2153,6 @@ let test_extended_block_param =
      such as [eth_call].
   *)
   let* counter_resolved = Solidity_contracts.counter () in
-  let* () =
-    Eth_cli.add_abi ~label:counter_resolved.label ~abi:counter_resolved.abi ()
-  in
   (* Deploy the contract. *)
   let* contract, _tx_hash =
     send_transaction
@@ -4306,12 +4300,6 @@ let test_trace_transaction_call =
   let* simple_storage_resolved = Solidity_contracts.simple_storage () in
 
   (* deploy contract *)
-  let* () =
-    Eth_cli.add_abi
-      ~label:simple_storage_resolved.label
-      ~abi:simple_storage_resolved.abi
-      ()
-  in
   let* contract_address, _tx_deployment =
     send_transaction
       (fun () ->
@@ -4419,9 +4407,6 @@ let test_miner =
   (* We deploy a contract that stores the block coinbase in its storage, and
      also has a view to get the block coinbase. *)
   let* coinbase_resolved = Solidity_contracts.coinbase () in
-  let* () =
-    Eth_cli.add_abi ~label:coinbase_resolved.label ~abi:coinbase_resolved.abi ()
-  in
   let* contract, _tx_hash =
     send_transaction
       (fun () ->
@@ -4498,12 +4483,6 @@ let test_trace_call =
   let* simple_storage_resolved = Solidity_contracts.simple_storage () in
 
   (* deploy contract *)
-  let* () =
-    Eth_cli.add_abi
-      ~label:simple_storage_resolved.label
-      ~abi:simple_storage_resolved.abi
-      ()
-  in
   let* contract_address, _tx_deployment =
     send_transaction
       (fun () ->

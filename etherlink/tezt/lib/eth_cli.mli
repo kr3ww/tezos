@@ -44,21 +44,3 @@ val transaction_send :
   ?gas_price:Wei.t ->
   unit ->
   string Lwt.t
-
-(** [add_abi ~label ~abi ()] register an ABI (Application Binary Interface) in
-    the client. [abi] should be a path to the json file. [label] is a string
-    used by the client to register the ABI in memory so it can be refered to
-    later.*)
-val add_abi : label:string -> abi:string -> unit -> unit Lwt.t
-
-(** [update_abi ~label ~abi ()] update an ABI (Application Binary Interface) in
-    the client. [abi] should be a path to the json file. [label] is a string
-    used by the client to register the ABI in memory so it can be refered to
-    later.*)
-val update_abi : label:string -> abi:string -> unit -> unit Lwt.t
-
-(** [check_abi ~label ()] checks if an ABI is registered in the client. *)
-val check_abi : label:string -> unit -> bool Lwt.t
-
-(** [show_abi] ~label () returns the ABI registered in the client. *)
-val show_abi : label:string -> unit -> string Lwt.t
