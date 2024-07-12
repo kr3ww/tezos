@@ -146,6 +146,7 @@ Platform developers are also provided reference materials for internal APIs of O
    :hidden:
 
    introduction/tezos
+   introduction/network_overview
    introduction/howtoget
    introduction/howtouse
    introduction/howtorun
