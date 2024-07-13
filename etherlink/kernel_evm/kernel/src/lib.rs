@@ -39,6 +39,8 @@ use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::runtime::{Runtime, ValueType};
 
+use blueprint_storage::{read_maximum_number_of_chunks, store_maximum_number_of_chunks};
+
 mod apply;
 mod block;
 mod block_in_progress;
@@ -202,6 +204,13 @@ fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Erro
     Ok(block_fees)
 }
 
+fn init_maximum_number_of_chunks<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+    match read_maximum_number_of_chunks(host) {
+        Ok(_) => Ok(()),
+        Err(_) => store_maximum_number_of_chunks(host),
+    }
+}
+
 pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
     let chain_id = retrieve_chain_id(host).context("Failed to retrieve chain id")?;
 
@@ -277,6 +286,10 @@ pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
 
     let block_fees = retrieve_block_fees(host)?;
     let trace_input = read_tracer_input(host)?;
+
+    // Init the maximum number of chunks allowed by the kernel if not
+    // configured.
+    init_maximum_number_of_chunks(host)?;
 
     // Start processing blueprints
     #[cfg(not(feature = "benchmark-bypass-stage2"))]
@@ -508,6 +521,7 @@ mod tests {
         // init host
         let mut host = MockHost::default();
 
+        crate::blueprint_storage::store_maximum_number_of_chunks(&mut host).unwrap();
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),

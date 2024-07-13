@@ -27,6 +27,9 @@ use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError};
 
 pub const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/evm/blueprints");
 
+pub const EVM_MAXIMUM_NUMBER_OF_CHUNKS: RefPath =
+    RefPath::assert_from(b"/evm/maximum_number_of_chunks");
+
 const EVM_BLUEPRINT_NB_CHUNKS: RefPath = RefPath::assert_from(b"/nb_chunks");
 
 /// The store representation of a blueprint.
@@ -185,10 +188,24 @@ pub fn store_immediate_blueprint<Host: Runtime>(
 /// For the tick model we only accept blueprints where cumulative size of chunks
 /// less or equal than 512kB. A chunk weights 4kB, then (512 * 1024) / 4096 =
 /// 128.
-pub const MAXIMUM_NUMBER_OF_CHUNKS: u16 = 128;
+pub const DEFAULT_MAXIMUM_NUMBER_OF_CHUNKS: u16 = 128;
 
-const MAXIMUM_SIZE_OF_BLUEPRINT: usize =
-    MAXIMUM_NUMBER_OF_CHUNKS as usize * MAX_INPUT_MESSAGE_SIZE;
+pub fn read_maximum_number_of_chunks<Host: Runtime>(host: &Host) -> Result<u16, Error> {
+    let mut buffer = [0u8; 2];
+    store_read_slice(host, &EVM_MAXIMUM_NUMBER_OF_CHUNKS, &mut buffer, 2)?;
+    Ok(u16::from_le_bytes(buffer))
+}
+
+pub fn store_maximum_number_of_chunks<Host: Runtime>(
+    host: &mut Host,
+) -> Result<(), Error> {
+    host.store_write(
+        &EVM_MAXIMUM_NUMBER_OF_CHUNKS,
+        &DEFAULT_MAXIMUM_NUMBER_OF_CHUNKS.to_le_bytes(),
+        0,
+    )?;
+    Ok(())
+}
 
 const MAXIMUM_SIZE_OF_DELAYED_TRANSACTION: usize = MAX_INPUT_MESSAGE_SIZE;
 
@@ -214,13 +231,16 @@ fn fetch_delayed_txs<Host: Runtime>(
 ) -> anyhow::Result<(BlueprintValidity, usize)> {
     let mut delayed_txs = vec![];
     let mut total_size = current_blueprint_size;
+    let maximum_number_of_chunks = read_maximum_number_of_chunks(host)?;
+    let maximum_size_of_blueprint =
+        maximum_number_of_chunks as usize * MAX_INPUT_MESSAGE_SIZE;
     for tx_hash in blueprint_with_hashes.delayed_hashes {
         let tx = delayed_inbox.find_and_remove_transaction(host, tx_hash)?;
         // This is overestimated, as the transactions cannot be chunked in the
         // delayed bridge.
         total_size += MAXIMUM_SIZE_OF_DELAYED_TRANSACTION;
         // If the size would overflow the 512KB, reject the blueprint
-        if MAXIMUM_SIZE_OF_BLUEPRINT < total_size {
+        if maximum_size_of_blueprint < total_size {
             return Ok((BlueprintValidity::BlueprintTooLarge, total_size));
         }
         match tx {
@@ -361,7 +381,8 @@ fn read_all_chunks_and_validate<Host: Runtime>(
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
     let mut chunks = vec![];
     let mut size = 0;
-    if nb_chunks > MAXIMUM_NUMBER_OF_CHUNKS {
+    let maximum_number_of_chunks = read_maximum_number_of_chunks(host)?;
+    if nb_chunks > maximum_number_of_chunks {
         invalidate_blueprint(
             host,
             blueprint_path,
@@ -493,6 +514,9 @@ mod tests {
 
     fn test_invalid_sequencer_blueprint_is_removed(enable_dal: bool) {
         let mut host = MockHost::default();
+
+        store_maximum_number_of_chunks(&mut host).unwrap();
+
         let delayed_inbox =
             DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
         let delayed_bridge: ContractKt1Hash =
@@ -661,5 +685,17 @@ mod tests {
     #[test]
     fn test_invalid_sequencer_blueprint_is_removed_with_dal() {
         test_invalid_sequencer_blueprint_is_removed(true)
+    }
+
+    #[test]
+    fn test_default_max_number_of_chunks_storage() {
+        let mut host = MockHost::default();
+
+        store_maximum_number_of_chunks(&mut host).unwrap();
+
+        let maximum_number_of_chunks = read_maximum_number_of_chunks(&host)
+            .expect("Reading maximum number of chunks should work");
+
+        assert_eq!(maximum_number_of_chunks, DEFAULT_MAXIMUM_NUMBER_OF_CHUNKS)
     }
 }

@@ -301,7 +301,10 @@ mod tests {
     #[test]
     fn test_parsing_proxy_transaction() {
         let mut host = MockHost::default();
+
+        crate::blueprint_storage::store_maximum_number_of_chunks(&mut host).unwrap();
         host.add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
+
         let mut conf = dummy_proxy_configuration();
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
@@ -317,9 +320,12 @@ mod tests {
     #[test]
     fn test_parsing_proxy_chunked_transaction() {
         let mut host = MockHost::default();
+
+        crate::blueprint_storage::store_maximum_number_of_chunks(&mut host).unwrap();
         host.add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
         host.add_external(Bytes::from(hex::decode(DUMMY_CHUNK1).unwrap()));
         host.add_external(Bytes::from(hex::decode(DUMMY_CHUNK2).unwrap()));
+
         let mut conf = dummy_proxy_configuration();
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
@@ -386,9 +392,12 @@ mod tests {
 
     fn test_parsing_valid_sequencer_chunk(enable_dal: bool) {
         let mut host = MockHost::default();
+
+        crate::blueprint_storage::store_maximum_number_of_chunks(&mut host).unwrap();
         host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
+
         let mut conf = dummy_sequencer_config(enable_dal);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
@@ -553,6 +562,9 @@ mod tests {
     #[test]
     fn test_parsing_delayed_inbox_rejected_in_proxy() {
         let mut host = MockHost::default();
+
+        crate::blueprint_storage::store_maximum_number_of_chunks(&mut host).unwrap();
+
         let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
@@ -574,6 +586,9 @@ mod tests {
     #[test]
     fn test_deposit_in_proxy_mode() {
         let mut host = MockHost::default();
+
+        crate::blueprint_storage::store_maximum_number_of_chunks(&mut host).unwrap();
+
         let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             conf.tezos_contracts.ticketer.clone().unwrap(),
@@ -601,6 +616,9 @@ mod tests {
     #[test]
     fn test_deposit_with_invalid_ticketer() {
         let mut host = MockHost::default();
+
+        crate::blueprint_storage::store_maximum_number_of_chunks(&mut host).unwrap();
+
         let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),

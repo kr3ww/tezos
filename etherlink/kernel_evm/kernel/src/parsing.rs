@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::blueprint_storage::MAXIMUM_NUMBER_OF_CHUNKS;
+use crate::blueprint_storage::DEFAULT_MAXIMUM_NUMBER_OF_CHUNKS;
 use crate::configuration::TezosContracts;
 use crate::delayed_inbox::DelayedInbox;
 use crate::tick_model::constants::{
@@ -302,7 +302,7 @@ impl SequencerInput {
 
         // Creates and encodes the unsigned blueprint:
         let unsigned_seq_blueprint: UnsignedSequencerBlueprint = (&seq_blueprint).into();
-        if MAXIMUM_NUMBER_OF_CHUNKS < unsigned_seq_blueprint.nb_chunks {
+        if DEFAULT_MAXIMUM_NUMBER_OF_CHUNKS < unsigned_seq_blueprint.nb_chunks {
             return InputResult::Unparsable;
         }
         let bytes = unsigned_seq_blueprint.rlp_bytes().to_vec();
