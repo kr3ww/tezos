@@ -59,6 +59,18 @@ val shutdown_node : exit_status:int -> unit Lwt.t
     callback for resto to logs the requests. *)
 val callback_log : uri:string -> meth:string -> body:string -> unit Lwt.t
 
+(** [maximum_number_of_chunks_exceeded ~max_number_of_chunks_requested
+    ~max_number_of_chunks_allowed] warns that the maximum number of chunks
+    requested exceeds the one allowed by the kernel. *)
+val maximum_number_of_chunks_exceeded :
+  max_number_of_chunks_requested:int ->
+  max_number_of_chunks_allowed:int ->
+  unit Lwt.t
+
+(** [maximum_number_of_chunks_updated ~new_max_nb_of_chunks] advertises that the
+    current maximum number of chunks in use has been updated to [new_max_nb_of_chunks]. *)
+val maximum_number_of_chunks_updated : new_max_nb_of_chunks:int -> unit Lwt.t
+
 type kernel_log_kind = Application | Simulation
 
 type kernel_log_level = Debug | Info | Error | Fatal

@@ -119,6 +119,28 @@ let event_retrying_connect =
     ("endpoint", Data_encoding.string)
     ("delay", Data_encoding.float)
 
+let maximum_number_of_chunks_exceeded =
+  declare_2
+    ~section
+    ~name:"maximum_number_of_chunks_exceeded"
+    ~msg:
+      "The maximum number of chunks requested \
+       ({max_number_of_chunks_requested}) exceeds the one defined by the \
+       kernel ({max_number_of_chunks_allowed})."
+    ~level:Warning
+    ("max_number_of_chunks_requested", Data_encoding.int31)
+    ("max_number_of_chunks_allowed", Data_encoding.int31)
+
+let maximum_number_of_chunks_updated =
+  declare_1
+    ~section
+    ~name:"maximum_number_of_chunks_updated"
+    ~msg:
+      "Continuing with the maximum number of chunks set to \
+       {max_number_of_chunks}."
+    ~level:Info
+    ("max_number_of_chunks", Data_encoding.int31)
+
 type kernel_log_kind = Application | Simulation
 
 type kernel_log_level = Debug | Info | Error | Fatal
@@ -228,6 +250,17 @@ let shutdown_rpc_server ~private_ =
 let shutdown_node ~exit_status = emit event_shutdown_node exit_status
 
 let callback_log ~uri ~meth ~body = emit event_callback_log (uri, meth, body)
+
+let maximum_number_of_chunks_exceeded ~max_number_of_chunks_requested
+    ~max_number_of_chunks_allowed =
+  Internal_event.Simple.emit
+    maximum_number_of_chunks_exceeded
+    (max_number_of_chunks_requested, max_number_of_chunks_allowed)
+
+let maximum_number_of_chunks_updated ~new_max_nb_of_chunks =
+  Internal_event.Simple.emit
+    maximum_number_of_chunks_updated
+    new_max_nb_of_chunks
 
 let event_kernel_log ~level ~kind ~msg =
   match (level, kind) with
