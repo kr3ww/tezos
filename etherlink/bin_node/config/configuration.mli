@@ -61,7 +61,9 @@ type sequencer = {
   time_between_blocks : time_between_blocks;
       (** See {!type-time_between_blocks}. *)
   max_number_of_chunks : int;
-      (** The maximum number of chunks per blueprints. *)
+      (** The maximum number of chunks per blueprints.
+          It can have a usage to manually handle an heavy load when the L1 is
+          under congestion or the rollup is lagging behind. *)
   private_rpc_port : int option;  (** Port for internal RPC services *)
   sequencer : Client_keys.sk_uri;  (** The key used to sign the blueprints. *)
   blueprints_publisher_config : blueprints_publisher_config;
@@ -72,7 +74,9 @@ type threshold_encryption_sequencer =
       time_between_blocks : time_between_blocks;
           (** See {!type-time_between_blocks}. *)
       max_number_of_chunks : int;
-          (** The maximum number of chunks per blueprints. *)
+          (** The maximum number of chunks per blueprints.
+              It can have a usage to manually handle an heavy load when the L1 is
+              under congestion or the rollup is lagging behind. *)
       private_rpc_port : int option;  (** Port for internal RPC services *)
       sequencer : Client_keys.sk_uri;
           (** The key used to sign the blueprints. *)

@@ -400,7 +400,10 @@ let time_between_blocks_arg =
 let max_number_of_chunks_arg =
   Tezos_clic.arg
     ~long:"max-number-of-chunks"
-    ~doc:"Maximum number of chunks per blueprint."
+    ~doc:
+      "Maximum number of chunks per blueprint. It can have a usage to manually \
+       handle an heavy load when the L1 is under congestion or the rollup is \
+       lagging behind."
     ~placeholder:"10."
     Params.int
 
