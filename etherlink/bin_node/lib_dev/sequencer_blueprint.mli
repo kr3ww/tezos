@@ -28,6 +28,12 @@ val create :
     for transactions in a blueprint composed of [chunks_count] chunks. *)
 val maximum_usable_space_in_blueprint : int -> int
 
-(* [maximum_chunks_per_l1_level] is the maximum number of chunks a L1 block can
-   hold at once. *)
+(** [maximum_chunks_per_l1_level] is the maximum number of chunks a L1 block can
+    hold at once.
+    The value of [maximum_chunks_per_l1_level] mirrors the constant
+    [MAXIMUM_NUMBER_OF_CHUNKS] defined in blueprint_storage.rs on the kernel side.
+    We cant remove it until all kernels have been upgraded to a version that actually
+    stores [MAXIMUM_NUMBER_OF_CHUNKS] under the [EVM_MAXIMUM_NUMBER_OF_CHUNKS] path.
+    Once this is the case, we could safely remove [maximum_chunks_per_l1_level] (issue #7370).
+*)
 val maximum_chunks_per_l1_level : int

@@ -44,7 +44,16 @@ let max_chunk_size =
 let maximum_usable_space_in_blueprint chunks_count =
   chunks_count * max_chunk_size
 
-let maximum_chunks_per_l1_level = 512 * 1024 / 4096
+(* The hardcoded value [maximum_chunks_per_l1_level] mirrors the constant
+   [MAXIMUM_NUMBER_OF_CHUNKS] defined in blueprint_storage.rs on the kernel side.
+   We cant remove it until all kernels have been upgraded to a version that actually
+   stores [MAXIMUM_NUMBER_OF_CHUNKS] under the [EVM_MAXIMUM_NUMBER_OF_CHUNKS] path.
+   Once this is the case, we could safely remove [maximum_chunks_per_l1_level] (issue #7370).
+
+   > For the tick model we only accept blueprints where cumulative size of chunks
+   > less or equal than 512kB. A chunk weights 4kB, then (512 * 1024) / 4096 = 128.
+*)
+let maximum_chunks_per_l1_level = 128
 
 let encode_transaction raw =
   let open Rlp in

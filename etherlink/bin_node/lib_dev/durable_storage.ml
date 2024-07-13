@@ -240,6 +240,22 @@ module Make (Reader : READER) = struct
       Durable_storage_path.base_fee_per_gas
       decode_number_le
 
+  let maximum_number_of_chunks_allowed () =
+    (* TODO: For now the value returned by [maximum_number_of_chunks_allowed ()] is
+       [None] with the current versions of the kernels running on ghostnet and mainnet
+       because their kernel dont store yet the value [MAXIMUM_NUMBER_OF_CHUNKS] under the
+       [EVM_MAXIMUM_NUMBER_OF_CHUNKS] path. Once their kernels have been upgraded:
+       - it wont be necessary to rely on an optional argument,
+       - the use of Durable_storage_path.maximum_chunks_per_l1_level wont be required,
+       - Durable_storage_path.maximum_chunks_per_l1_level could be safely removed. *)
+    let open Lwt_result_syntax in
+    let+ value =
+      inspect_durable_and_decode_opt
+        Durable_storage_path.maximum_number_of_chunks
+        (fun bytes -> Bytes.get_uint16_le bytes 0)
+    in
+    Option.value ~default:Sequencer_blueprint.maximum_chunks_per_l1_level value
+
   let kernel_version () =
     inspect_durable_and_decode
       Durable_storage_path.kernel_version

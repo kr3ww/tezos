@@ -36,6 +36,8 @@ val sequencer_pool_address : path
 
 val sequencer_key : path
 
+val maximum_number_of_chunks : path
+
 (** Paths related to accounts. *)
 module Accounts : sig
   (** Path to the account's balance. *)

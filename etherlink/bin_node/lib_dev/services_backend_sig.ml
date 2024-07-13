@@ -100,6 +100,10 @@ module type S = sig
   (** [base_fee_per_gas ()] returns base fee defined by the rollup. *)
   val base_fee_per_gas : unit -> Ethereum_types.quantity tzresult Lwt.t
 
+  (** [maximum_number_of_chunks_allowed ()] returns the maximum number of chunks
+      allowed by the kernel. *)
+  val maximum_number_of_chunks_allowed : unit -> int tzresult Lwt.t
+
   (** [kernel_version ()] returns the internal kernel version (i.e the
       commit hash where the kernel was compiled). *)
   val kernel_version : unit -> string tzresult Lwt.t
