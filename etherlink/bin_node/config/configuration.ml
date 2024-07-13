@@ -35,7 +35,7 @@ type experimental_features = {
 
 type sequencer = {
   time_between_blocks : time_between_blocks;
-  max_number_of_chunks : int;
+  max_number_of_chunks : int option;
   private_rpc_port : int option;
   sequencer : Client_keys.sk_uri;
   blueprints_publisher_config : blueprints_publisher_config;
@@ -45,7 +45,7 @@ type sequencer = {
 type threshold_encryption_sequencer =
   | Threshold_encryption_sequencer of {
       time_between_blocks : time_between_blocks;
-      max_number_of_chunks : int;
+      max_number_of_chunks : int option;
       private_rpc_port : int option;
       sequencer : Client_keys.sk_uri;
       blueprints_publisher_config : blueprints_publisher_config;
@@ -138,16 +138,6 @@ let default_max_active_connections =
 let default_preimages data_dir = Filename.Infix.(data_dir // "wasm_2_0_0")
 
 let default_time_between_blocks = Time_between_blocks 5.
-
-let hard_maximum_number_of_chunks =
-  (* The kernel doesn't accept blueprints whose cumulated chunk size is higher
-     than 512kb. *)
-  let max_cumulated_chunks_size = 512 * 1024 in
-  (* External message size *)
-  let chunk_size = 4095 in
-  max_cumulated_chunks_size / chunk_size
-
-let default_max_number_of_chunks = hard_maximum_number_of_chunks
 
 let default_tx_pool_timeout_limit = Int64.of_int 3600
 
@@ -244,8 +234,7 @@ let sequencer_config_dft ?time_between_blocks ?max_number_of_chunks
   {
     time_between_blocks =
       Option.value ~default:default_time_between_blocks time_between_blocks;
-    max_number_of_chunks =
-      Option.value ~default:default_max_number_of_chunks max_number_of_chunks;
+    max_number_of_chunks;
     private_rpc_port;
     sequencer;
     blueprints_publisher_config;
@@ -280,8 +269,7 @@ let threshold_encryption_sequencer_config_dft ?time_between_blocks
     {
       time_between_blocks =
         Option.value ~default:default_time_between_blocks time_between_blocks;
-      max_number_of_chunks =
-        Option.value ~default:default_max_number_of_chunks max_number_of_chunks;
+      max_number_of_chunks;
       private_rpc_port;
       sequencer;
       blueprints_publisher_config;
@@ -413,7 +401,7 @@ let sequencer_encoding =
           "time_between_blocks"
           time_between_blocks_encoding
           default_time_between_blocks)
-       (dft "max_number_of_chunks" int31 default_max_number_of_chunks)
+       (opt "max_number_of_chunks" int31)
        (opt
           "private-rpc-port"
           ~description:"RPC port for private server"
@@ -469,7 +457,7 @@ let threshold_encryption_sequencer_encoding =
           "time_between_blocks"
           time_between_blocks_encoding
           default_time_between_blocks)
-       (dft "max_number_of_chunks" int31 default_max_number_of_chunks)
+       (opt "max_number_of_chunks" int31)
        (opt
           "private-rpc-port"
           ~description:"RPC port for private server"
@@ -918,9 +906,9 @@ module Cli = struct
                   ~default:sequencer_config.time_between_blocks
                   time_between_blocks;
               max_number_of_chunks =
-                Option.value
-                  ~default:sequencer_config.max_number_of_chunks
-                  max_number_of_chunks;
+                Option.either
+                  max_number_of_chunks
+                  sequencer_config.max_number_of_chunks;
               private_rpc_port =
                 Option.either private_rpc_port sequencer_config.private_rpc_port;
               sequencer =
@@ -985,11 +973,9 @@ module Cli = struct
                        threshold_encryption_sequencer_config.time_between_blocks
                      time_between_blocks;
                  max_number_of_chunks =
-                   Option.value
-                     ~default:
-                       threshold_encryption_sequencer_config
-                         .max_number_of_chunks
-                     max_number_of_chunks;
+                   Option.either
+                     max_number_of_chunks
+                     threshold_encryption_sequencer_config.max_number_of_chunks;
                  private_rpc_port =
                    Option.either
                      private_rpc_port

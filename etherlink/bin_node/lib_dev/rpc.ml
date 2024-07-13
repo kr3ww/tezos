@@ -458,6 +458,11 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
     next_blueprint_number_waker
     (ref (Ethereum_types.Qty Z.(succ current_number))) ;
 
+  let* max_number_of_chunks =
+    let (module Backend) = rpc_backend in
+    Backend.maximum_number_of_chunks_allowed ()
+  in
+
   let* () =
     Tx_pool.start
       {
@@ -470,7 +475,7 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
         tx_pool_addr_limit = Int64.to_int config.tx_pool_addr_limit;
         tx_pool_tx_per_addr_limit =
           Int64.to_int config.tx_pool_tx_per_addr_limit;
-        max_number_of_chunks = None;
+        max_number_of_chunks;
       }
   in
 

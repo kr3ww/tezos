@@ -94,6 +94,9 @@ let main
     if not config.experimental_features.enable_send_raw_transaction then
       return_unit
     else
+      let* max_number_of_chunks =
+        Rollup_node_rpc.maximum_number_of_chunks_allowed ()
+      in
       Tx_pool.start
         {
           rollup_node = (module Rollup_node_rpc);
@@ -103,7 +106,7 @@ let main
           tx_pool_addr_limit = Int64.to_int config.tx_pool_addr_limit;
           tx_pool_tx_per_addr_limit =
             Int64.to_int config.tx_pool_tx_per_addr_limit;
-          max_number_of_chunks = None;
+          max_number_of_chunks;
         }
   in
   let () =

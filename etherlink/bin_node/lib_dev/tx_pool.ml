@@ -193,7 +193,7 @@ type parameters = {
   tx_timeout_limit : int64;
   tx_pool_addr_limit : int;
   tx_pool_tx_per_addr_limit : int;
-  max_number_of_chunks : int option;
+  max_number_of_chunks : int;
 }
 
 module Types = struct
@@ -206,7 +206,7 @@ module Types = struct
     tx_timeout_limit : int64;
     tx_pool_addr_limit : int;
     tx_pool_tx_per_addr_limit : int;
-    max_number_of_chunks : int option;
+    max_number_of_chunks : int;
     mutable locked : bool;
   }
 
@@ -353,16 +353,11 @@ module Worker = Worker.MakeSingle (Name) (Request) (Types)
 type worker = Worker.infinite Worker.queue Worker.t
 
 let tx_data_size_limit_reached ~max_number_of_chunks ~tx_data =
-  let maximum_chunks_per_l1_level =
-    Option.value
-      ~default:Sequencer_blueprint.maximum_chunks_per_l1_level
-      max_number_of_chunks
-  in
   Bytes.length tx_data
   > Sequencer_blueprint.maximum_usable_space_in_blueprint
       (* Minus one so that the "rest" of the raw transaction can
          be contained within one of the chunks. *)
-      (maximum_chunks_per_l1_level - 1)
+      (max_number_of_chunks - 1)
 
 let check_address_boundaries ~pool ~address ~tx_pool_addr_limit
     ~tx_pool_tx_per_addr_limit =
@@ -585,7 +580,7 @@ let pop_and_inject_transactions state =
      it prevents spamming the sequencer. *)
   let maximum_cumulative_size =
     Sequencer_blueprint.maximum_usable_space_in_blueprint
-      Sequencer_blueprint.maximum_chunks_per_l1_level
+      state.max_number_of_chunks
   in
   let* txs = pop_transactions state ~maximum_cumulative_size in
   if not (List.is_empty txs) then

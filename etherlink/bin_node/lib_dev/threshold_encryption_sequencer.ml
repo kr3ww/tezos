@@ -234,6 +234,26 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       end)
       (Evm_context)
   in
+  let* max_number_of_chunks =
+    let* max_number_of_chunks_allowed =
+      Rollup_rpc.maximum_number_of_chunks_allowed ()
+    in
+    match threshold_encryption_sequencer_config.max_number_of_chunks with
+    | None -> return max_number_of_chunks_allowed
+    | Some max_number_of_chunks_requested ->
+        if max_number_of_chunks_requested > max_number_of_chunks_allowed then
+          let*! () =
+            Events.maximum_number_of_chunks_exceeded
+              ~max_number_of_chunks_requested
+              ~max_number_of_chunks_allowed
+          in
+          let*! () =
+            Events.maximum_number_of_chunks_updated
+              ~new_max_nb_of_chunks:max_number_of_chunks_allowed
+          in
+          return max_number_of_chunks_allowed
+        else return max_number_of_chunks_requested
+  in
   let* () =
     Tx_pool.start
       {
@@ -244,8 +264,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
         tx_pool_addr_limit = Int64.to_int configuration.tx_pool_addr_limit;
         tx_pool_tx_per_addr_limit =
           Int64.to_int configuration.tx_pool_tx_per_addr_limit;
-        max_number_of_chunks =
-          Some threshold_encryption_sequencer_config.max_number_of_chunks;
+        max_number_of_chunks;
       }
   in
   let* () =
@@ -253,8 +272,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       {
         sidecar_endpoint = threshold_encryption_sequencer_config.sidecar_endpoint;
         keep_alive = configuration.keep_alive;
-        maximum_number_of_chunks =
-          threshold_encryption_sequencer_config.max_number_of_chunks;
+        maximum_number_of_chunks = max_number_of_chunks;
         time_between_blocks =
           threshold_encryption_sequencer_config.time_between_blocks;
       }

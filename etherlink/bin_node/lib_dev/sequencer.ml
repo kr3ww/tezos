@@ -282,6 +282,26 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       end)
       (Evm_context)
   in
+  let* max_number_of_chunks =
+    let* max_number_of_chunks_allowed =
+      Rollup_rpc.maximum_number_of_chunks_allowed ()
+    in
+    match sequencer_config.max_number_of_chunks with
+    | None -> return max_number_of_chunks_allowed
+    | Some max_number_of_chunks_requested ->
+        if max_number_of_chunks_requested > max_number_of_chunks_allowed then
+          let*! () =
+            Events.maximum_number_of_chunks_exceeded
+              ~max_number_of_chunks_requested
+              ~max_number_of_chunks_allowed
+          in
+          let*! () =
+            Events.maximum_number_of_chunks_updated
+              ~new_max_nb_of_chunks:max_number_of_chunks_allowed
+          in
+          return max_number_of_chunks_allowed
+        else return max_number_of_chunks_requested
+  in
   let* () =
     Tx_pool.start
       {
@@ -292,10 +312,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
         tx_pool_addr_limit = Int64.to_int configuration.tx_pool_addr_limit;
         tx_pool_tx_per_addr_limit =
           Int64.to_int configuration.tx_pool_tx_per_addr_limit;
-        max_number_of_chunks =
-          (match configuration.sequencer with
-          | Some {max_number_of_chunks; _} -> Some max_number_of_chunks
-          | None -> None);
+        max_number_of_chunks;
       }
   in
   let* () =
@@ -304,7 +321,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
         cctxt;
         smart_rollup_address;
         sequencer_key = sequencer_config.sequencer;
-        maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
+        maximum_number_of_chunks = max_number_of_chunks;
       }
   in
   let* () =

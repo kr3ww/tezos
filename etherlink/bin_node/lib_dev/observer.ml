@@ -269,6 +269,10 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) () =
     end) : Services_backend_sig.S)
   in
 
+  let* max_number_of_chunks =
+    let (module Backend) = observer_backend in
+    Backend.maximum_number_of_chunks_allowed ()
+  in
   let* () =
     Tx_pool.start
       {
@@ -281,7 +285,7 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) () =
         tx_pool_addr_limit = Int64.to_int config.tx_pool_addr_limit;
         tx_pool_tx_per_addr_limit =
           Int64.to_int config.tx_pool_tx_per_addr_limit;
-        max_number_of_chunks = None;
+        max_number_of_chunks;
       }
   in
 
