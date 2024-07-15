@@ -2310,7 +2310,6 @@ let call_withdraw ?expect_failure ~sender ~endpoint ~value ~evm_node
       ~source_private_key:sender.Eth_account.private_key
       ~endpoint
       ~value
-      ~gas:50_000
       ~address:"0xff00000000000000000000000000000000000001"
       ~signature:"withdraw_base58(string)"
       ~arguments:[receiver]
@@ -2534,7 +2533,6 @@ let test_withdraw_via_calls =
       ~expect_failure:true
       ~source_private_key:sender.private_key
       ~endpoint
-      ~gas:100_000
       ~value:(Wei.of_eth_int 1)
       ~address:contract
       ~signature:"testDelegatecall()"
@@ -2551,7 +2549,6 @@ let test_withdraw_via_calls =
       ~expect_failure:true
       ~source_private_key:sender.private_key
       ~endpoint
-      ~gas:100_000
       ~value:(Wei.of_eth_int 1)
       ~address:contract
       ~signature:"testStaticcall()"
@@ -2572,7 +2569,6 @@ let test_withdraw_via_calls =
       ~expect_failure:true
       ~source_private_key:sender.private_key
       ~endpoint
-      ~gas:100_000
       ~value:(Wei.of_eth_int 1)
       ~address:contract
       ~signature:"testCallcode()"
@@ -5202,7 +5198,6 @@ let test_limited_stack_depth =
       ~expect_failure:true
       ~source_private_key:sender.private_key
       ~endpoint
-      ~gas:30_000_000
         (* The fee model kicks in because we spend too much ticks in the previous call. *)
       ~gas_price:2000000000
       ~address:recursive_address
