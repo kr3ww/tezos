@@ -917,7 +917,14 @@ let init_bootstrap cloud (configuration : configuration) agent =
       ~bootstrap_accounts
       ~additional_bootstrap_accounts
       ~base
-      []
+      (if additional_bakers_accounts = [] then []
+       else
+         [
+           (["adaptive_issuance_force_activation"], `Bool true);
+           (["blocks_per_cycle"], `Int 8);
+           (["nonce_revelation_threshold"], `Int 2);
+           (["consensus_rights_delay"], `Int 1);
+         ])
   in
   let* () =
     Client.activate_protocol_and_wait
