@@ -239,6 +239,8 @@ type baker = {
   baker : Baker.t;
   account : Account.key;
   stake : int;
+  client : Client.t;
+  activation_level : int option;
 }
 
 type producer = {
@@ -886,9 +888,8 @@ let init_bootstrap cloud (configuration : configuration) agent =
       producer_accounts,
       List.hd etherlink_rollup_operator_key )
 
-let init_baker cloud (configuration : configuration) ~bootstrap_node
-    ~dal_bootstrap_node account i agent =
-  let stake = List.nth configuration.stake i in
+let init_baker ?activation_level cloud (configuration : configuration)
+    ~bootstrap_node ~dal_bootstrap_node account i agent =
   let* node =
     Node.Agent.init
       ~name:(Format.asprintf "baker-node-%d" i)
@@ -913,7 +914,7 @@ let init_baker cloud (configuration : configuration) ~bootstrap_node
     let* () = Dal_node.run ~event_level:`Notice dal_node in
     Lwt.return dal_node
   in
-  let* client = Client.Agent.create agent in
+  let* client = Client.Agent.create ~node agent in
   let* () =
     Client.import_secret_key
       client
@@ -938,7 +939,7 @@ let init_baker cloud (configuration : configuration) ~bootstrap_node
       node
       dal_node
   in
-  Lwt.return {node; dal_node; baker; account; stake}
+  Lwt.return {node; dal_node; baker; account; stake; client; activation_level}
 
 let init_producer cloud ~bootstrap_node ~dal_bootstrap_node ~number_of_slots
     account i agent =
