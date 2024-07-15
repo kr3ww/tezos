@@ -889,7 +889,7 @@ let init_bootstrap cloud (configuration : configuration) agent =
       List.hd etherlink_rollup_operator_key )
 
 let init_baker ?activation_level cloud (configuration : configuration)
-    ~bootstrap_node ~dal_bootstrap_node account i agent =
+    ~bootstrap_node ~dal_bootstrap_node ~stake account i agent =
   let* node =
     Node.Agent.init
       ~name:(Format.asprintf "baker-node-%d" i)
@@ -1302,16 +1302,18 @@ let init ~(configuration : configuration) cloud next_agent =
   in
   let* bakers =
     Lwt_list.mapi_p
-      (fun i (agent, account) ->
+      (fun i (stake, (agent, account)) ->
         init_baker
           cloud
           configuration
           ~bootstrap_node:bootstrap.node
           ~dal_bootstrap_node:bootstrap.dal_node
+          ~stake
           account
           i
           agent)
-      (List.combine attesters_agents baker_accounts)
+      List.(
+        combine configuration.stake (combine attesters_agents baker_accounts))
   in
   let client = Client.create ~endpoint:(Node bootstrap.node) () in
   let* parameters = Dal_common.Parameters.from_client client in
