@@ -24,7 +24,7 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
     ?da_fee_per_byte ?delayed_inbox_timeout ?delayed_inbox_min_levels
     ?sequencer_pool_address ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?remove_whitelist ?enable_fa_bridge
-    ?enable_dal ?dal_slots ~output () =
+    ?enable_dal ?dal_slots ?max_number_of_chunks ~output () =
   let bootstrap_accounts =
     match bootstrap_accounts with
     | None -> []
@@ -41,6 +41,11 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
   let le_int64_bytes i =
     let b = Bytes.make 8 '\000' in
     Bytes.set_int64_le b 0 (Int64.of_string i) ;
+    String.of_bytes b
+  in
+  let le_int16_bytes i =
+    let b = Bytes.make 2 '\000' in
+    Bytes.set_uint16_le b 0 (int_of_string i) ;
     String.of_bytes b
   in
   (* Convert a comma-separated list of decimal values in the [0; 255]
@@ -86,5 +91,6 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
     @ make_instr ~path_prefix:"/evm/feature_flags/" enable_fa_bridge
     @ make_instr ~path_prefix:"/evm/feature_flags/" enable_dal
     @ make_instr ~convert:decimal_list_to_bytes dal_slots
+    @ make_instr ~convert:le_int16_bytes max_number_of_chunks
   in
   Installer_config.to_file instrs ~output

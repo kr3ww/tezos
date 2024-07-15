@@ -1836,7 +1836,7 @@ let make_kernel_config_command =
   let open Lwt_result_syntax in
   command
     ~desc:"Transforms the JSON list of instructions to a RLP list"
-    (args24
+    (args25
        mainnet_compat_arg
        (config_key_arg ~name:"kernel_root_hash" ~placeholder:"root hash")
        (config_key_arg ~name:"chain_id" ~placeholder:"chain id")
@@ -1869,7 +1869,8 @@ let make_kernel_config_command =
        bootstrap_account_arg
        (config_key_flag ~name:"enable_fa_bridge")
        (config_key_flag ~name:"enable_dal")
-       (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
+       (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,...")
+       (config_key_arg ~name:"maximum_number_of_chunks" ~placeholder:"128"))
     (prefixes ["make"; "kernel"; "installer"; "config"]
     @@ param
          ~name:"kernel config file"
@@ -1899,7 +1900,8 @@ let make_kernel_config_command =
            bootstrap_accounts,
            enable_fa_bridge,
            enable_dal,
-           dal_slots )
+           dal_slots,
+           max_number_of_chunks )
          output
          () ->
       Evm_node_lib_dev.Kernel_config.make
@@ -1927,6 +1929,7 @@ let make_kernel_config_command =
         ?enable_fa_bridge
         ?enable_dal
         ?dal_slots
+        ?max_number_of_chunks
         ~output
         ())
 

@@ -33,6 +33,7 @@ val make :
   ?enable_fa_bridge:string * string ->
   ?enable_dal:string * string ->
   ?dal_slots:string * string ->
+  ?max_number_of_chunks:string * string ->
   output:string ->
   unit ->
   unit tzresult Lwt.t
