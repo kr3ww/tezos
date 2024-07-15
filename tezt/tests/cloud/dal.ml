@@ -161,6 +161,60 @@ module Cli = struct
       slot_indices_typ
       []
 
+  let additional_bakers =
+    let stake_typ =
+      let parse string =
+        try
+          string
+          |> (* (1;13),(12;40) *)
+          String.split_on_char ','
+          |> (* [(1;13)]  [(12;40)] *)
+          List.map (String.split_on_char ';')
+          (* [[(1]  [13)]]  [[(12]  [40)]] *)
+          |> List.map (function
+                 | [stake; level] ->
+                     let stake =
+                       (* more verification to avoid bad forms like (10;10;10;10) *)
+                       assert (String.contains stake '(') ;
+                       assert (String.contains level ')') ;
+                       String.(sub stake 1 (length stake - 1)) |> int_of_string
+                     in
+                     let level =
+                       String.(sub level 0 (length level - 1)) |> int_of_string
+                     in
+                     (level, stake)
+                 | _ -> failwith "Any other format is invalid.")
+          |> Option.some
+        with _ ->
+          raise
+            (Invalid_argument
+               (Printf.sprintf
+                  "Cli.additional_bakers: could not parse %s"
+                  string))
+      in
+      let show l =
+        l
+        |> List.map (fun (s, l) -> Printf.sprintf "(%d;%d)" s l)
+        |> String.concat ","
+      in
+      Clap.typ ~name:"additional-bakers" ~dummy:[] ~parse ~show
+    in
+    Clap.default
+      ~section
+      ~long:"additional-bakers"
+      ~placeholder:
+        "\"(<stake>,<level>), (<stake>,<level>), (<stake>,<level>), ...\""
+      ~description:
+        "Specify the stake repartition & activation level for additional \
+         bakers. Each first number specify the number of shares old by one \
+         baker. The total stake is given by the sum of all shares of \
+         additional and original bakers. The second number gives at which \
+         level the baker is activated. Additional bakers are run on default \
+         machine configuration, or specified machine types if extra machine \
+         types were provided in [stake-machine-type]"
+      stake_typ
+      []
+
   let protocol =
     let protocol_typ =
       let parse string =
