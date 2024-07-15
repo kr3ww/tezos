@@ -77,6 +77,8 @@ let delayed_bridge_path = evm "/delayed_bridge"
 
 let da_fee_per_byte_path = world_state "/fees/da_fee_per_byte"
 
+let maximum_number_of_chunks = evm "/maximum_number_of_chunks"
+
 let minimum_base_fee_per_gas = world_state "/fees/minimum_base_fee_per_gas"
 
 let delayed_inbox_timeout = evm "/delayed_inbox_timeout"

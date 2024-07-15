@@ -87,6 +87,9 @@ val delayed_bridge_path : path
 (** [da_fee_per_byte_path] is the path to the da fee per byte, charged on every transaction. *)
 val da_fee_per_byte_path : path
 
+(** [max_number_of_chunks] is the path to the maximum number of chunks allowed by the kernel. *)
+val maximum_number_of_chunks : path
+
 (** [minimum_base_fee_per_gas] is the path to the minimum base fee per gas the kernel will charge. *)
 val minimum_base_fee_per_gas : path
 

@@ -5506,6 +5506,45 @@ let test_relay_restricted_rpcs =
   let*@? _ = Rpc.tez_kernelVersion sequencer in
   unit
 
+let max_number_of_chunks_expected_in_durable_storage kernel =
+  match kernel with
+  | Kernel.Latest ->
+      Some Evm_node_lib_dev.Sequencer_blueprint.maximum_chunks_per_l1_level
+  | Mainnet | Ghostnet -> None
+
+(* - Asserts that the maximum number of chunks value is set in the
+   durable storage path of the [Latest] kernel and that it is
+   equal to the default maximum number of chunks defined in
+   [Evm_node_lib_dev.Sequencer_blueprint.maximum_chunks_per_l1_level].
+   - Asserts that the maximum number of chunks value is undefined in the
+   durable storage path of the [Ghostnet] and [Mainnet] kernels.
+*)
+let test_storage_path_maximum_number_of_chunks =
+  register_all
+    ~tags:["evm"; "sequencer"; "max_number_of_chunks"]
+    ~title:"Store path maximum_number_of_chunks returns the expected value"
+    ~kernels:[Mainnet; Ghostnet; Latest]
+  @@ fun {kernel; sequencer; _} _protocol ->
+  let*@ max_number_of_chunks_s =
+    Rpc.state_value sequencer Durable_storage_path.maximum_number_of_chunks
+  in
+  let expected_max_number_of_chunks =
+    max_number_of_chunks_expected_in_durable_storage (Kernel.of_use kernel)
+  in
+  let max_number_of_chunks =
+    Option.map
+      (fun s -> Bytes.get_uint16_le (Hex.to_bytes (`Hex s)) 0)
+      max_number_of_chunks_s
+  in
+  Check.is_true
+    ~__LOC__
+    (max_number_of_chunks = expected_max_number_of_chunks)
+    ~error_msg:
+      "The value under the path \
+       [Durable_storage_path.maximum_number_of_chunks] is not the expected \
+       one." ;
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -5580,4 +5619,5 @@ let () =
   test_rpc_mode_while_block_are_produced protocols ;
   test_trace_transaction_call_trace protocols ;
   test_relay_restricted_rpcs protocols ;
-  test_batch_limit_size_rpc protocols
+  test_batch_limit_size_rpc protocols ;
+  test_storage_path_maximum_number_of_chunks protocols

@@ -11,7 +11,8 @@
   tezt-tezos
   tezt_etherlink
   octez-evm-node-libs.evm_node_lib_dev_encoding
-  tezos-protocol-alpha.protocol)
+  tezos-protocol-alpha.protocol
+  octez-evm-node-libs.evm_node_lib_dev)
  (preprocess (staged_pps ppx_import ppx_deriving.show))
  (library_flags (:standard -linkall))
  (flags

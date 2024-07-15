@@ -195,6 +195,7 @@ let _tezt_etherlink =
         tezt_etherlink |> open_;
         evm_node_lib_dev_encoding;
         Protocol.(main alpha);
+        evm_node_lib_dev;
       ]
     ~with_macos_security_framework:true
     ~dep_globs:
