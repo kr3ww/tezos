@@ -283,6 +283,8 @@ type configuration = {
   (* The first argument is the deconnection frequency, the second is the
      reconnection delay *)
   disconnect : (int * int) option;
+  (* (activation_level, stakes) *)
+  additional_bakers : (int * int) list;
 }
 
 type bootstrap = {node : Node.t; dal_node : Dal_node.t; client : Client.t}
@@ -1554,6 +1556,7 @@ let configuration =
   let etherlink_sequencer = Cli.etherlink_sequencer in
   let etherlink_producers = Cli.etherlink_producers in
   let disconnect = Cli.disconnect in
+  let additional_bakers = Cli.additional_bakers in
   {
     stake;
     stake_machine_type;
@@ -1565,6 +1568,7 @@ let configuration =
     etherlink_sequencer;
     etherlink_producers;
     disconnect;
+    additional_bakers;
   }
 
 let benchmark () =
