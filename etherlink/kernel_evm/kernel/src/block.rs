@@ -257,12 +257,8 @@ fn compute_bip<Host: KernelRuntime>(
     first_block_of_reboot: &mut bool,
     limits: &Limits,
     trace_input: &Option<TracerInput>,
-    chain_id: U256,
-    block_fees: &BlockFees,
-    coinbase: H160,
+    constants: BlockConstants,
 ) -> anyhow::Result<ComputationResult> {
-    let constants: BlockConstants =
-        block_in_progress.constants(chain_id, block_fees, GAS_LIMIT, coinbase);
     let result = compute(
         host,
         outbox_queue,
@@ -432,9 +428,7 @@ pub fn produce<Host: Runtime>(
                 &mut first_block_of_reboot,
                 &config.limits,
                 &trace_input,
-                chain_id,
-                &block_fees,
-                coinbase,
+                constants,
             ) {
                 Ok(ComputationResult::Finished) => {
                     promote_block(
@@ -510,6 +504,8 @@ pub fn produce<Host: Runtime>(
         };
 
         let processed_blueprint = current_block_number;
+        let constants: BlockConstants =
+            block_in_progress.constants(chain_id, block_fees, GAS_LIMIT, coinbase);
 
         match compute_bip(
             &mut safe_host,
@@ -524,9 +520,7 @@ pub fn produce<Host: Runtime>(
             &mut first_block_of_reboot,
             &config.limits,
             &trace_input,
-            chain_id,
-            &block_fees,
-            coinbase,
+            constants,
         ) {
             Ok(ComputationResult::Finished) => {
                 promote_block(&mut safe_host, &outbox_queue, false, processed_blueprint)?;

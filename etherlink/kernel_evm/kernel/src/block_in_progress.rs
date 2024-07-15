@@ -185,7 +185,7 @@ impl BlockInProgress {
 
     // constructor of raw structure, used in tests
     #[cfg(test)]
-    pub fn new(number: U256, transactions: VecDeque<Transaction>) -> BlockInProgress {
+    pub fn new(number: U256, transactions: VecDeque<Transaction>) -> Self {
         Self::new_with_ticks(
             number,
             H256::zero(),
@@ -200,7 +200,7 @@ impl BlockInProgress {
     pub fn constants(
         &self,
         chain_id: U256,
-        block_fees: &BlockFees,
+        block_fees: BlockFees,
         gas_limit: u64,
         coinbase: H160,
     ) -> BlockConstants {
@@ -210,7 +210,7 @@ impl BlockInProgress {
             coinbase,
             timestamp,
             gas_limit,
-            block_fees: *block_fees,
+            block_fees,
             chain_id,
             prevrandao: None,
         }
@@ -221,10 +221,10 @@ impl BlockInProgress {
         current_block_number: U256,
         parent_hash: H256,
         tick_counter: u64,
-    ) -> BlockInProgress {
+    ) -> Self {
         // blueprint is turn into a ring to allow popping from the front
         let ring = blueprint.transactions.into();
-        BlockInProgress::new_with_ticks(
+        Self::new_with_ticks(
             current_block_number,
             parent_hash,
             ring,
