@@ -81,7 +81,11 @@ let run f args =
       (* Adds signal handlers in this child process *)
       let (_ : Lwt_exit.clean_up_callback_id) =
         Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
-            let () = Lwt.cancel run in
+            let*! () = Event.(emit crypto_process_shutdown ()) in
+            (* In some cases, Lwt hangs waiting for something after this
+               handler. It is difficult to determine what it is doing, but
+               removing the exit hooks seems to overcome this. *)
+            let () = Lwt_main.Exit_hooks.remove_all () in
             Lwt.return_unit)
       in
       let* () = run in

@@ -629,6 +629,22 @@ let crypto_process_sending_reply =
     ~level:Info
     ("query_id", Data_encoding.int31)
 
+let main_process_sending_term =
+  declare_0
+    ~section:(section @ ["crypto"])
+    ~name:"main_process_sending_term"
+    ~msg:"main process: sending sigterm to crypto child process."
+    ~level:Notice
+    ()
+
+let crypto_process_shutdown =
+  declare_0
+    ~section:(section @ ["crypto"])
+    ~name:"crypto_process_terminating"
+    ~msg:"crypto process: shutting down"
+    ~level:Notice
+    ()
+
 let main_process_sending_query =
   declare_1
     ~section:(section @ ["crypto"])

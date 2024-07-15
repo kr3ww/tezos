@@ -354,6 +354,7 @@ let start_amplificator node_ctxt =
   in
   let (_ : Lwt_exit.clean_up_callback_id) =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_code ->
+        let*! () = Event.(emit main_process_sending_term ()) in
         let pid = Process_worker.pid process in
         Unix.kill pid Sys.sigterm ;
         let _exit = Lwt_unix.waitpid [Lwt_unix.WNOHANG] pid in
