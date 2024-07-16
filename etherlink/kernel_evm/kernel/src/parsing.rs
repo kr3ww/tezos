@@ -377,6 +377,14 @@ impl Parsable for SequencerInput {
     }
 }
 
+pub struct MessageInfo<'a> {
+    smart_rollup_address: &'a [u8],
+    tezos_contracts: &'a TezosContracts,
+    inbox_level: u32,
+    inbox_msg_id: u32,
+    enable_fa_deposits: bool,
+}
+
 impl<Mode: Parsable> InputResult<Mode> {
     fn parse_kernel_upgrade(bytes: &[u8]) -> Self {
         let kernel_upgrade = parsable!(KernelUpgrade::from_rlp_bytes(bytes).ok());
@@ -491,18 +499,13 @@ impl<Mode: Parsable> InputResult<Mode> {
         Self::Input(Input::Deposit(content))
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn parse_internal_transfer<Host: Runtime>(
         host: &mut Host,
         transfer: Transfer<RollupType>,
-        smart_rollup_address: &[u8],
-        tezos_contracts: &TezosContracts,
         context: &mut Mode::Context,
-        inbox_level: u32,
-        inbox_msg_id: u32,
-        enable_fa_deposits: bool,
+        message_info: &MessageInfo,
     ) -> Self {
-        if transfer.destination.hash().as_ref() != smart_rollup_address {
+        if transfer.destination.hash().as_ref() != message_info.smart_rollup_address {
             log!(
                 host,
                 Info,
@@ -518,15 +521,16 @@ impl<Mode: Parsable> InputResult<Mode> {
                 MichelsonOr::Left(MichelsonPair(receiver, ticket)) => {
                     match &ticket.creator().0 {
                         Contract::Originated(kt1) => {
-                            if Some(kt1) == tezos_contracts.ticketer.as_ref() {
+                            if Some(kt1) == message_info.tezos_contracts.ticketer.as_ref()
+                            {
                                 Self::parse_deposit(host, ticket, receiver, context)
-                            } else if enable_fa_deposits {
+                            } else if message_info.enable_fa_deposits {
                                 Self::parse_fa_deposit(
                                     host,
                                     ticket,
                                     receiver,
-                                    inbox_level,
-                                    inbox_msg_id,
+                                    message_info.inbox_level,
+                                    message_info.inbox_msg_id,
                                     context,
                                 )
                             } else {
@@ -553,12 +557,17 @@ impl<Mode: Parsable> InputResult<Mode> {
                 }
             },
             MichelsonOr::Right(MichelsonBytes(bytes)) => {
-                if tezos_contracts.is_admin(&source)
-                    || tezos_contracts.is_kernel_governance(&source)
-                    || tezos_contracts.is_kernel_security_governance(&source)
+                if message_info.tezos_contracts.is_admin(&source)
+                    || message_info.tezos_contracts.is_kernel_governance(&source)
+                    || message_info
+                        .tezos_contracts
+                        .is_kernel_security_governance(&source)
                 {
                     Self::parse_kernel_upgrade(&bytes)
-                } else if tezos_contracts.is_sequencer_governance(&source) {
+                } else if message_info
+                    .tezos_contracts
+                    .is_sequencer_governance(&source)
+                {
                     Self::parse_sequencer_update(&bytes)
                 } else {
                     Self::Unparsable
@@ -567,31 +576,22 @@ impl<Mode: Parsable> InputResult<Mode> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn parse_internal<Host: Runtime>(
         host: &mut Host,
         message: InternalInboxMessage<RollupType>,
-        smart_rollup_address: &[u8],
-        tezos_contracts: &TezosContracts,
         context: &mut Mode::Context,
-        level: u32,
-        msg_id: u32,
-        enable_fa_deposits: bool,
+        message_info: &MessageInfo,
     ) -> Self {
         match message {
             InternalInboxMessage::InfoPerLevel(info) => {
-                InputResult::Input(Input::Info(LevelWithInfo { level, info }))
+                InputResult::Input(Input::Info(LevelWithInfo {
+                    level: message_info.inbox_level,
+                    info,
+                }))
             }
-            InternalInboxMessage::Transfer(transfer) => Self::parse_internal_transfer(
-                host,
-                transfer,
-                smart_rollup_address,
-                tezos_contracts,
-                context,
-                level,
-                msg_id,
-                enable_fa_deposits,
-            ),
+            InternalInboxMessage::Transfer(transfer) => {
+                Self::parse_internal_transfer(host, transfer, context, message_info)
+            }
             _ => InputResult::Unparsable,
         }
     }
@@ -631,16 +631,18 @@ impl<Mode: Parsable> InputResult<Mode> {
                 InboxMessage::External(message) => {
                     Self::parse_external(message, &smart_rollup_address, context)
                 }
-                InboxMessage::Internal(message) => Self::parse_internal(
-                    host,
-                    message,
-                    &smart_rollup_address,
-                    tezos_contracts,
-                    context,
-                    input.level,
-                    input.id,
-                    enable_fa_deposits,
-                ),
+
+                InboxMessage::Internal(message) => {
+                    let message_info = MessageInfo {
+                        smart_rollup_address: &smart_rollup_address,
+                        tezos_contracts,
+                        inbox_level: input.level,
+                        inbox_msg_id: input.id,
+                        enable_fa_deposits,
+                    };
+
+                    Self::parse_internal(host, message, context, &message_info)
+                }
             },
             Err(_) => InputResult::Unparsable,
         }
