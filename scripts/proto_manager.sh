@@ -412,6 +412,48 @@ function snapshot_protocol() {
     fi
   fi
 
+  # Update protocol tests
+
+  # Replace test invocation headers that mention protocol_source
+  find "src/proto_${new_protocol_name}" -type f -path \*/test/\*.ml \
+    -exec sed -i "s@Invocation:\(.*\)/proto_${protocol_source}/\(.*\)@Invocation:\1/proto_${new_protocol_name}/\2@" \{\} \;
+  commit "tests: fix test invocation headers"
+
+  #Replace all occurences of \[capitalized_protocol_source\] with \[capitalized_label\] in src_proto_${new_protocol_name}
+  find "src/proto_${new_protocol_name}" -type f -exec sed -i "s/\\[${capitalized_source}\\]/\\[${capitalized_label}\\]/g" {} \;
+  commit "tests: fix tests registrations"
+
+  #update scoru_wasm protocol_migratiton tests
+  # add proto_${label} to proto_name before Proto_alpha -> "Proto_alpha"
+  sed "/Proto_${protocol_source} -> \"Proto_${protocol_source}\"/i \  | ${capitalized_label} -> \"${capitalized_label}\"" -i.old src/lib_scoru_wasm/test/test_protocol_migration.ml
+  sed -r "s/\((V.*, V.*,) Proto_${protocol_source}\);/ \(\1 Proto_${protocol_source}\); \(\1 ${capitalized_label});/" -i.old src/lib_scoru_wasm/test/test_protocol_migration.ml
+  ocamlformat -i src/lib_scoru_wasm/test/test_protocol_migration.ml
+
+  sed "/let proto_${protocol_source}_name = .*/i \let proto_${label}_name = \"${label}\"" -i.old src/lib_scoru_wasm/constants.ml
+  ocamlformat -i src/lib_scoru_wasm/constants.ml
+
+  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
+  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
+  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
+  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
+
+  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
+  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old src/lib_scoru_wasm/pvm_input_kind.mli
+  sed "/| payload when String.equal payload Constants.proto_${protocol_source}_name ->/i \  | payload when String.equal payload Constants.proto_${label}_name -> Some (Protocol_migration $capitalized_label)" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
+  sed -r "s/(Data_encoding.\(Binary.to_string_exn string Constants.proto_${protocol_source}_name\))/\1 | ${capitalized_label} ->Data_encoding.(Binary.to_string_exn string Constants.proto_beta_name)/" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
+  ocamlformat -i src/lib_scoru_wasm/pvm_input_kind.ml
+  ocamlformat -i src/lib_scoru_wasm/pvm_input_kind.mli
+
+  sed -r "s/Proto_${protocol_source} -> (V.*)/ Proto_${protocol_source} -> \1 | ${capitalized_label} -> \1/" -i.old src/lib_scoru_wasm/wasm_vm.ml
+  ocamlformat -i src/lib_scoru_wasm/wasm_vm.ml
+  commit "scoru: update scoru_wasm protocol_migration"
+
+  sed -e "s/Proto_${protocol_source}/${capitalized_label}/g" \
+    -e "s/Tezos_scoru_wasm.Constants.proto_${protocol_source}_name/Tezos_scoru_wasm.Constants.proto_${label}_name/g" \
+    -i.old "src/proto_${label}/lib_protocol/test/unit/test_sc_rollup_wasm.ml"
+  ocamlformat -i "src/proto_${label}/lib_protocol/test/unit/test_sc_rollup_wasm.ml"
+  commit "sc_rollup: update proto_${label}/test/unit/test_sc_rollup_wasm"
+
   # Update alpha
 
   log_blue "update raw_context.ml"
@@ -459,128 +501,6 @@ function snapshot_protocol() {
   perl -0777 -pe "s/${start_predecessor}.*${end_predecessor}/${escaped_prepare_first_block}/s" -i "src/proto_${protocol_source}/lib_protocol/init_storage.ml"
   ocamlformat -i "src/proto_${protocol_source}/lib_protocol/init_storage.ml"
   commit "alpha: add ${capitalized_label} as Alpha previous protocol"
-
-  # Create proto_beta docs
-
-  echo "Copying docs/${protocol_source} to docs/${label}"
-  mkdir /tmp/tezos_proto_doc_snapshot
-  git archive HEAD "docs/${protocol_source}/" | tar -x -C /tmp/tezos_proto_doc_snapshot
-  mv "/tmp/tezos_proto_doc_snapshot/docs/${protocol_source}" "docs/${label}"
-  rm -rf /tmp/tezos_proto_doc_snapshot commit "copy from docs/${protocol_source}"
-  commit "docs: copy from docs/${protocol_source}"
-
-  # fix versioned links (in labels, references, and paths) in docs
-  echo "Fixing versioned links in docs"
-  cd "docs/${label}"
-  find . -name \*.rst -exec \
-    sed -i.old \
-    -e "s,src/proto_${protocol_source},src/proto_${new_protocol_name},g" \
-    -e "s,tezos-protocol-${tezos_protocol_source}/,tezos-protocol-${new_tezos_protocol}/,g" \
-    -e "s,raw_protocol_${protocol_source}/,raw_protocol_${new_protocol_name}/,g" \
-    -e "s/_${protocol_source}:/_${label}:/g" \
-    -e "s/_${protocol_source}>/_${label}>/g" \
-    -e "s/_${protocol_source}\`/_${label}\`/g" \
-    -e "s/-${protocol_source}.html/-${label}.html/g" \
-    \{\} \;
-  commit "docs: fix versioned links"
-
-  cd ../..
-
-  # generate docs/protocols/${new_versioned_name}.rst from docs/protocols/${protocol_source}.rst
-  echo "Copying docs/protocols/${protocol_source}.rst to docs/protocols/${new_versioned_name}.rst"
-  cp "docs/protocols/${protocol_source}.rst" "docs/protocols/${new_versioned_name}.rst"
-  commit "docs: copy docs/protocols/${protocol_source}.rst to docs/protocols/${new_versioned_name}.rst"
-  sed -e "s/^Protocol ${capitalized_source}/Protocol ${capitalized_label}/" \
-    -e "s/protocol ${capitalized_source}/protocol ${capitalized_label}/" \
-    -e "s,src/proto_${protocol_source},src/proto_${new_protocol_name},g" \
-    -i "docs/protocols/${new_protocol_name}.rst"
-  commit "docs: fix docs/protocols/${new_protocol_name}.rst"
-
-  # add entries in the doc index for the snaptshotted protocol by
-  # pattern-matching some existing lines and inserting variations thereof
-  echo "Add entries in the doc index"
-  doc_index="docs/index.rst"
-
-  if [[ ${is_snapshot} == true ]]; then
-    # we are snapshotting, simply replace all occurences of ${protocol_source} with ${label} in the index
-    sed -i.old -e "s/${protocol_source}/${label}/g" "${doc_index}"
-  else
-    awk -v PATTERN1="${capitalized_source} Dev Protocol Reference <${protocol_source}/index>" \
-      -v REPLACEMENT1="${capitalized_label} Protocol Reference <${label}/index>" \
-      -v PATTERN2="protocols/${protocol_source}" \
-      -v REPLACEMENT2="protocols/${new_versioned_name}" '{
-        if ($0 ~ PATTERN1) {
-            x=$0
-            sub(PATTERN1,REPLACEMENT1)
-            print
-            print x
-        } else if ($0 ~ PATTERN2) {
-            x=$0
-            sub(PATTERN2,REPLACEMENT2)
-            print
-            print x
-        } else {
-          print
-        }
-     }' < "${doc_index}" > "${doc_index}.tmp"
-    mv "${doc_index}.tmp" "${doc_index}"
-  fi
-  commit "docs: add entries in the doc index"
-
-  # update docs Makefile
-  sed -i.old -r "s/(PROTOCOLS .*) ${protocol_source}/\1 ${protocol_source} ${label}/" docs/Makefile
-  sed "/${protocol_source}_long .*/i \ ${label}_long = ${long_hash}" -i docs/Makefile
-  sed "/${protocol_source}_short .*/i \ ${label}_short = ${label}" -i docs/Makefile
-  sed -i.old -e "s/${protocol_source}\/rpc\.rst/${protocol_source}\/rpc.rst ${label}\/rpc.rst/g" docs/Makefile
-  commit "docs: update docs Makefile"
-
-  make -C docs "${label}/rpc.rst"
-  if [[ -n ${git} ]]; then
-    git add "docs/${label}/rpc.rst"
-  fi
-  commit "docs: generate ${label}/rpc.rst"
-
-  # Update protocol tests
-
-  # Replace test invocation headers that mention protocol_source
-  find "src/proto_${new_protocol_name}" -type f -path \*/test/\*.ml \
-    -exec sed -i "s@Invocation:\(.*\)/proto_${protocol_source}/\(.*\)@Invocation:\1/proto_${new_protocol_name}/\2@" \{\} \;
-  commit "tests: fix test invocation headers"
-
-  #Replace all occurences of \[capitalized_protocol_source\] with \[capitalized_label\] in src_proto_${new_protocol_name}
-  find "src/proto_${new_protocol_name}" -type f -exec sed -i "s/\\[${capitalized_source}\\]/\\[${capitalized_label}\\]/g" {} \;
-  commit "tests: fix tests registrations"
-
-  #update scoru_wasm protocol_migratiton tests
-  # add proto_${label} to proto_name before Proto_alpha -> "Proto_alpha"
-  sed "/Proto_${protocol_source} -> \"Proto_${protocol_source}\"/i \  | ${capitalized_label} -> \"${capitalized_label}\"" -i.old src/lib_scoru_wasm/test/test_protocol_migration.ml
-  sed -r "s/\((V.*, V.*,) Proto_${protocol_source}\);/ \(\1 Proto_${protocol_source}\); \(\1 ${capitalized_label});/" -i.old src/lib_scoru_wasm/test/test_protocol_migration.ml
-  ocamlformat -i src/lib_scoru_wasm/test/test_protocol_migration.ml
-
-  sed "/let proto_${protocol_source}_name = .*/i \let proto_${label}_name = \"${label}\"" -i.old src/lib_scoru_wasm/constants.ml
-  ocamlformat -i src/lib_scoru_wasm/constants.ml
-
-  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
-  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
-  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
-  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
-
-  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
-  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old src/lib_scoru_wasm/pvm_input_kind.mli
-  sed "/| payload when String.equal payload Constants.proto_${protocol_source}_name ->/i \  | payload when String.equal payload Constants.proto_${label}_name -> Some (Protocol_migration $capitalized_label)" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
-  sed -r "s/(Data_encoding.\(Binary.to_string_exn string Constants.proto_${protocol_source}_name\))/\1 | ${capitalized_label} ->Data_encoding.(Binary.to_string_exn string Constants.proto_beta_name)/" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
-  ocamlformat -i src/lib_scoru_wasm/pvm_input_kind.ml
-  ocamlformat -i src/lib_scoru_wasm/pvm_input_kind.mli
-
-  sed -r "s/Proto_${protocol_source} -> (V.*)/ Proto_${protocol_source} -> \1 | ${capitalized_label} -> \1/" -i.old src/lib_scoru_wasm/wasm_vm.ml
-  ocamlformat -i src/lib_scoru_wasm/wasm_vm.ml
-  commit "scoru: update scoru_wasm protocol_migration"
-
-  sed -e "s/Proto_${protocol_source}/${capitalized_label}/g" \
-    -e "s/Tezos_scoru_wasm.Constants.proto_${protocol_source}_name/Tezos_scoru_wasm.Constants.proto_${label}_name/g" \
-    -i.old "src/proto_${label}/lib_protocol/test/unit/test_sc_rollup_wasm.ml"
-  ocamlformat -i "src/proto_${label}/lib_protocol/test/unit/test_sc_rollup_wasm.ml"
-  commit "sc_rollup: update proto_${label}/test/unit/test_sc_rollup_wasm"
 
   make
 
@@ -743,6 +663,10 @@ let register () =
   dune exec tezt/tests/main.exe -- --file "tezt/tests/check_proto_${label}_changes.ml" --title "Check that the ${label} protocol has not changed" --reset-regressions
   commit "tezt: reset beta regression test"
 
+  log_blue "Update kaitai structs"
+  make kaitai-struct-files-update
+  commit "kaitai: update structs"
+
   # Misc. updates
 
   log_blue "add octez-activate-${label} command to client sandbox"
@@ -765,6 +689,89 @@ let register () =
   # update linter to allow reformating of beta protocol
   sed -i.old -e "s/-not -name \"proto_${protocol_source}\"/-name \"proto_${protocol_source}\" -name \"proto_${label}\"/" scripts/lint.sh
   commit "scripts: update linter to allow reformating of beta protocol"
+
+  log_blue "Update ci"
+  make -C ci
+  commit "ci: regenerate ci"
+  # Create proto_beta docs
+
+  echo "Copying docs/${protocol_source} to docs/${label}"
+  mkdir /tmp/tezos_proto_doc_snapshot
+  git archive HEAD "docs/${protocol_source}/" | tar -x -C /tmp/tezos_proto_doc_snapshot
+  mv "/tmp/tezos_proto_doc_snapshot/docs/${protocol_source}" "docs/${label}"
+  rm -rf /tmp/tezos_proto_doc_snapshot commit "copy from docs/${protocol_source}"
+  commit "docs: copy from docs/${protocol_source}"
+
+  # fix versioned links (in labels, references, and paths) in docs
+  echo "Fixing versioned links in docs"
+  cd "docs/${label}"
+  find . -name \*.rst -exec \
+    sed -i.old \
+    -e "s,src/proto_${protocol_source},src/proto_${new_protocol_name},g" \
+    -e "s,tezos-protocol-${tezos_protocol_source}/,tezos-protocol-${new_tezos_protocol}/,g" \
+    -e "s,raw_protocol_${protocol_source}/,raw_protocol_${new_protocol_name}/,g" \
+    -e "s/_${protocol_source}:/_${label}:/g" \
+    -e "s/_${protocol_source}>/_${label}>/g" \
+    -e "s/_${protocol_source}\`/_${label}\`/g" \
+    -e "s/-${protocol_source}.html/-${label}.html/g" \
+    \{\} \;
+  commit "docs: fix versioned links"
+
+  cd ../..
+
+  # generate docs/protocols/${new_versioned_name}.rst from docs/protocols/${protocol_source}.rst
+  echo "Copying docs/protocols/${protocol_source}.rst to docs/protocols/${new_versioned_name}.rst"
+  cp "docs/protocols/${protocol_source}.rst" "docs/protocols/${new_versioned_name}.rst"
+  commit "docs: copy docs/protocols/${protocol_source}.rst to docs/protocols/${new_versioned_name}.rst"
+  sed -e "s/^Protocol ${capitalized_source}/Protocol ${capitalized_label}/" \
+    -e "s/protocol ${capitalized_source}/protocol ${capitalized_label}/" \
+    -e "s,src/proto_${protocol_source},src/proto_${new_protocol_name},g" \
+    -i "docs/protocols/${new_protocol_name}.rst"
+  commit "docs: fix docs/protocols/${new_protocol_name}.rst"
+
+  # add entries in the doc index for the snaptshotted protocol by
+  # pattern-matching some existing lines and inserting variations thereof
+  echo "Add entries in the doc index"
+  doc_index="docs/index.rst"
+
+  if [[ ${is_snapshot} == true ]]; then
+    # we are snapshotting, simply replace all occurences of ${protocol_source} with ${label} in the index
+    sed -i.old -e "s/${protocol_source}/${label}/g" "${doc_index}"
+  else
+    awk -v PATTERN1="${capitalized_source} Dev Protocol Reference <${protocol_source}/index>" \
+      -v REPLACEMENT1="${capitalized_label} Protocol Reference <${label}/index>" \
+      -v PATTERN2="protocols/${protocol_source}" \
+      -v REPLACEMENT2="protocols/${new_versioned_name}" '{
+        if ($0 ~ PATTERN1) {
+            x=$0
+            sub(PATTERN1,REPLACEMENT1)
+            print
+            print x
+        } else if ($0 ~ PATTERN2) {
+            x=$0
+            sub(PATTERN2,REPLACEMENT2)
+            print
+            print x
+        } else {
+          print
+        }
+     }' < "${doc_index}" > "${doc_index}.tmp"
+    mv "${doc_index}.tmp" "${doc_index}"
+  fi
+  commit "docs: add entries in the doc index"
+
+  # update docs Makefile
+  sed -i.old -r "s/(PROTOCOLS .*) ${protocol_source}/\1 ${protocol_source} ${label}/" docs/Makefile
+  sed "/${protocol_source}_long .*/i \ ${label}_long = ${long_hash}" -i docs/Makefile
+  sed "/${protocol_source}_short .*/i \ ${label}_short = ${label}" -i docs/Makefile
+  sed -i.old -e "s/${protocol_source}\/rpc\.rst/${protocol_source}\/rpc.rst ${label}\/rpc.rst/g" docs/Makefile
+  commit "docs: update docs Makefile"
+
+  make -C docs "${label}/rpc.rst"
+  if [[ -n ${git} ]]; then
+    git add "docs/${label}/rpc.rst"
+  fi
+  commit "docs: generate ${label}/rpc.rst"
 
 }
 
@@ -809,14 +816,6 @@ snapshot)
   fi
   ;;
 esac
-
-log_blue "Update kaitai structs"
-make kaitai-struct-files-update
-commit "kaitai: update structs"
-
-log_blue "Update ci"
-make -C ci
-commit "ci: regenerate ci"
 
 # remove files generated by sed
 find . -name '*.old' -exec rm {} \;
