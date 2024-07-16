@@ -36,6 +36,7 @@ let contract_path protocol kind contract =
     "file:tests_python/contracts_%s/%s/%s"
     (match protocol with
     | Protocol.Alpha -> "alpha"
+    | Protocol.Beta -> "alpha"
     | _ -> sf "%03d" @@ Protocol.number protocol)
     kind
     contract
