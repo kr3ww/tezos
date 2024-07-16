@@ -212,8 +212,8 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         in
         return (ctxt, [])
         (* End of Alpha stitching. Used for automatic protocol snapshot *)
-        (* Start of alpha predecessor stitching. Used for automatic protocol snapshot *)
-    | ParisC_020
+        (* Start of Beta stitching. Used for automatic protocol snapshot *)
+    | Beta
     (* Please update [next_protocol] and [previous_protocol] in
        [tezt/lib_tezos/protocol.ml] when you update this value. *) ->
         (* TODO (#2704): possibly handle attestations for migration block (in bakers);
@@ -228,7 +228,7 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
           Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
         in
         return (ctxt, [])
-    (* End of alpha predecessor stitching. Used for automatic protocol snapshot *)
+    (* End of Beta stitching. Used for automatic protocol snapshot *)
   in
   let* ctxt =
     List.fold_left_es patch_script ctxt Legacy_script_patches.addresses_to_patch
