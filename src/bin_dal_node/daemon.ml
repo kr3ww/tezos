@@ -468,32 +468,40 @@ module Handler = struct
             in
             let*? block_round = Plugin.get_round shell_header.fitness in
             let* slot_headers = Plugin.get_published_slot_headers block_info in
-            let* cells_of_level =
-              Plugin.Skip_list.cells_of_level block_info cctxt
-            in
-            let cells_of_level =
-              List.map
-                (fun (hash, cell) ->
-                  ( Dal_proto_types.Skip_list_hash.of_proto
-                      Plugin.Skip_list.hash_encoding
-                      hash,
-                    Dal_proto_types.Skip_list_cell.of_proto
-                      Plugin.Skip_list.cell_encoding
-                      cell ))
-                cells_of_level
-            in
             let* () =
-              Skip_list_cells_store.insert
-                skip_list_cells_store
-                ~attested_level:head_level
-                cells_of_level
-            in
-            let* () =
-              Slot_manager.store_slot_headers
-                ~number_of_slots:proto_parameters.number_of_slots
-                ~block_level
-                slot_headers
-                (Node_context.get_store ctxt)
+              if
+                Profile_manager.is_bootstrap_profile
+                  (Node_context.get_profile_ctxt ctxt)
+              then return_unit
+              else
+                let* cells_of_level =
+                  Plugin.Skip_list.cells_of_level block_info cctxt
+                in
+                let cells_of_level =
+                  List.map
+                    (fun (hash, cell) ->
+                      ( Dal_proto_types.Skip_list_hash.of_proto
+                          Plugin.Skip_list.hash_encoding
+                          hash,
+                        Dal_proto_types.Skip_list_cell.of_proto
+                          Plugin.Skip_list.cell_encoding
+                          cell ))
+                    cells_of_level
+                in
+                let* () =
+                  Skip_list_cells_store.insert
+                    skip_list_cells_store
+                    ~attested_level:head_level
+                    cells_of_level
+                in
+                let* () =
+                  Slot_manager.store_slot_headers
+                    ~number_of_slots:proto_parameters.number_of_slots
+                    ~block_level
+                    slot_headers
+                    (Node_context.get_store ctxt)
+                in
+                return_unit
             in
             let* () =
               (* If a slot header was posted to the L1 and we have the corresponding
