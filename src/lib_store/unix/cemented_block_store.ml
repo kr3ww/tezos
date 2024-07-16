@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2020-2021 Nomadic Labs, <contact@nomadic-labs.com>          *)
+(* Copyright (c) 2024 TriliTech <contact@trili.tech>                         *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -27,10 +28,13 @@ open Store_errors
 
 (* Cemented files overlay:
 
-   | <n> x <offset (4 bytes)> | <n> x <blocks> |
+   | <n> x <offset (8 bytes)> | <n> x <blocks> |
 
    <offset> is an absolute offset in the file.
-   <blocks> are prefixed by 4 bytes of length
+   <blocks> are prefixed by 4 bytes of length.
+   For legacy purposes, we allow compatibility with the old
+   cemented files, which have 32-bit offsets, but the default
+   behaviour is to create cemented files with 64-bit offsets.
 *)
 
 module type OffsetCore = sig
