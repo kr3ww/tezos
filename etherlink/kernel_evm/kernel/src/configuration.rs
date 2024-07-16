@@ -48,6 +48,7 @@ impl std::fmt::Display for ConfigurationMode {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Limits {
     pub maximum_allowed_ticks: u64,
     pub maximum_gas_limit: u64,

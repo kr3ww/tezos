@@ -397,7 +397,8 @@ mod tests {
         let sequencer_address =
             address_from_str("0123456789ABCDEF0123456789ABCDEF01234567");
 
-        crate::storage::store_sequencer_pool_address(&mut host, sequencer_address);
+        let _ =
+            crate::storage::store_sequencer_pool_address(&mut host, sequencer_address);
 
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();

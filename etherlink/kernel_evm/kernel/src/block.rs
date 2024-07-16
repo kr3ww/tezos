@@ -12,6 +12,7 @@ use crate::blueprint_storage::{drop_blueprint, read_next_blueprint};
 use crate::configuration::Limits;
 use crate::error::Error;
 use crate::event::Event;
+use crate::inbox::Transaction;
 use crate::internal_storage::InternalRuntime;
 use crate::safe_storage::{KernelRuntime, SafeStorage};
 use crate::storage;
@@ -82,13 +83,11 @@ fn compute<Host: Runtime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress: &mut BlockInProgress,
-    block_constants: &BlockConstants,
-    precompiles: &PrecompileBTreeMap<Host>,
     evm_account_storage: &mut EthereumAccountStorage,
     accounts_index: &mut IndexableStorage,
     is_first_block_of_reboot: bool,
-    limits: &Limits,
     trace_input: &Option<TracerInput>,
+    block_env: &BlockEnv<Host>,
 ) -> Result<ComputationResult, anyhow::Error> {
     log!(
         host,
@@ -105,7 +104,7 @@ fn compute<Host: Runtime>(
         log!(host, Benchmarking, "Transaction data size: {}", data_size);
         // The current number of ticks remaining for the current `kernel_run` is allocated for the transaction.
         let allocated_ticks = estimate_remaining_ticks_for_transaction_execution(
-            limits.maximum_allowed_ticks,
+            block_env.limits.maximum_allowed_ticks,
             block_in_progress.estimated_ticks_in_run,
             data_size,
         );
@@ -131,21 +130,23 @@ fn compute<Host: Runtime>(
             return Ok(ComputationResult::RebootNeeded);
         }
 
+        let tx_info = TxInfo {
+            allocated_ticks,
+            retriable,
+            index: block_in_progress.index,
+            transaction: &transaction,
+            trace_input,
+        };
+
         // If `apply_transaction` returns `None`, the transaction should be
         // ignored, i.e. invalid signature or nonce.
         match apply_transaction(
             host,
             outbox_queue,
-            block_constants,
-            precompiles,
-            &transaction,
-            block_in_progress.index,
             evm_account_storage,
             accounts_index,
-            allocated_ticks,
-            retriable,
-            limits,
-            trace_input,
+            block_env,
+            &tx_info,
         )? {
             ExecutionResult::Valid(ExecutionInfo {
                 receipt_info,
@@ -250,26 +251,22 @@ fn compute_bip<Host: KernelRuntime>(
     mut block_in_progress: BlockInProgress,
     current_block_number: &mut U256,
     current_block_parent_hash: &mut H256,
-    precompiles: &PrecompileBTreeMap<Host>,
     evm_account_storage: &mut EthereumAccountStorage,
     accounts_index: &mut IndexableStorage,
     tick_counter: &mut TickCounter,
     first_block_of_reboot: &mut bool,
-    limits: &Limits,
     trace_input: &Option<TracerInput>,
-    constants: BlockConstants,
+    block_env: &BlockEnv<Host>,
 ) -> anyhow::Result<ComputationResult> {
     let result = compute(
         host,
         outbox_queue,
         &mut block_in_progress,
-        &constants,
-        precompiles,
         evm_account_storage,
         accounts_index,
         *first_block_of_reboot,
-        limits,
         trace_input,
+        block_env,
     )?;
     match result {
         ComputationResult::RebootNeeded => {
@@ -287,7 +284,7 @@ fn compute_bip<Host: KernelRuntime>(
             *tick_counter =
                 TickCounter::finalize(block_in_progress.estimated_ticks_in_run);
             let new_block = block_in_progress
-                .finalize_and_store(host, &constants)
+                .finalize_and_store(host, block_env.block_constants)
                 .context("Failed to finalize the block in progress")?;
             *current_block_number = new_block.number + 1;
             *current_block_parent_hash = new_block.hash;
@@ -386,8 +383,9 @@ pub fn produce<Host: Runtime>(
         internal: &mut internal_storage,
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
-    let precompiles =
-        precompiles::precompile_set::<SafeStorage<&mut Host, _>>(config.enable_fa_bridge);
+    let precompiles = &precompiles::precompile_set::<SafeStorage<&mut Host, _>>(
+        config.enable_fa_bridge,
+    );
 
     // Check if there's a BIP in storage to resume its execution
     match storage::read_block_in_progress(&safe_host)? {
@@ -421,14 +419,12 @@ pub fn produce<Host: Runtime>(
                 block_in_progress,
                 &mut current_block_number,
                 &mut current_block_parent_hash,
-                &precompiles,
                 &mut evm_account_storage,
                 &mut accounts_index,
                 &mut tick_counter,
                 &mut first_block_of_reboot,
-                &config.limits,
                 &trace_input,
-                constants,
+                &block_env,
             ) {
                 Ok(ComputationResult::Finished) => {
                     promote_block(
@@ -513,14 +509,12 @@ pub fn produce<Host: Runtime>(
             *block_in_progress,
             &mut current_block_number,
             &mut current_block_parent_hash,
-            &precompiles,
             &mut evm_account_storage,
             &mut accounts_index,
             &mut tick_counter,
             &mut first_block_of_reboot,
-            &config.limits,
             &trace_input,
-            constants,
+            &block_env,
         ) {
             Ok(ComputationResult::Finished) => {
                 promote_block(&mut safe_host, &outbox_queue, false, processed_blueprint)?;
@@ -1389,7 +1383,6 @@ mod tests {
         // init block in progress
         let mut block_in_progress = BlockInProgress::new(U256::from(1), transactions);
         // run is almost full wrt ticks
-        let limits = Limits::default();
         block_in_progress.estimated_ticks_in_run = limits.maximum_allowed_ticks - 1000;
 
         // act
@@ -1397,13 +1390,11 @@ mod tests {
             &mut host,
             &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
             &mut block_in_progress,
-            &block_constants,
-            &precompiles,
             &mut evm_account_storage,
             &mut accounts_index,
             true,
-            &limits,
             &None,
+            &block_env,
         )
         .expect("Should safely ask for a reboot");
 

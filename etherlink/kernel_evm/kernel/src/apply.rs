@@ -16,7 +16,7 @@ use evm_execution::fa_bridge::execute_fa_deposit;
 use evm_execution::handler::{ExecutionOutcome, ExtendedExitReason, RouterInterface};
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::run_transaction;
-use evm_execution::trace::{get_tracer_config, TracerConfig, TracerInput};
+use evm_execution::trace::{get_tracer_config, TracerConfig};
 use primitive_types::{H160, U256};
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::{TransactionHash, TransactionType};
@@ -28,6 +28,7 @@ use tezos_smart_rollup::outbox::{OutboxMessage, OutboxQueue};
 use tezos_smart_rollup_host::path::{Path, RefPath};
 use tezos_smart_rollup_host::runtime::Runtime;
 
+use crate::block::{BlockEnv, TxInfo};
 use crate::configuration::Limits;
 use crate::error::Error;
 use crate::fees::{tx_execution_gas_limit, FeeUpdates};
@@ -283,10 +284,11 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     }
 
     // check that enough gas is provided to cover fees
-    let Ok(gas_limit) =  tx_execution_gas_limit(transaction, &block_constant.block_fees, is_delayed)
+    let Ok(gas_limit) =
+        tx_execution_gas_limit(transaction, &block_constant.block_fees, is_delayed)
     else {
         log!(host, Benchmarking, "Transaction status: ERROR_GAS_FEE.");
-         return Ok(Validity::InvalidNotEnoughGasForFees)
+        return Ok(Validity::InvalidNotEnoughGasForFees);
     };
 
     // Gas limit max
@@ -322,28 +324,22 @@ fn log_transaction_type<Host: Runtime>(host: &Host, to: Option<H160>, data: &Vec
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn apply_ethereum_transaction_common<Host: Runtime>(
     host: &mut Host,
-    block_constants: &BlockConstants,
-    precompiles: &PrecompileBTreeMap<Host>,
     evm_account_storage: &mut EthereumAccountStorage,
     transaction: &EthereumTransactionCommon,
-    allocated_ticks: u64,
-    retriable: bool,
-    is_delayed: bool,
-    limits: &Limits,
-    tracer_config: Option<TracerConfig>,
+    tx_info: &EthTxInfo,
+    block_env: &BlockEnv<Host>,
 ) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
-    let effective_gas_price = block_constants.base_fee_per_gas();
+    let effective_gas_price = block_env.block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
         host,
         evm_account_storage,
         transaction,
-        block_constants,
+        block_env.block_constants,
         effective_gas_price,
-        is_delayed,
-        limits,
+        tx_info.is_delayed,
+        block_env.limits,
     )? {
         Validity::Valid(caller, gas_limit) => (caller, gas_limit),
         _reason => {
@@ -358,9 +354,9 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     let value = transaction.value;
     let execution_outcome = match run_transaction(
         host,
-        block_constants,
+        block_env.block_constants,
         evm_account_storage,
-        precompiles,
+        block_env.precompiles,
         CONFIG,
         to,
         caller,
@@ -369,10 +365,10 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         effective_gas_price,
         Some(value),
         true,
-        allocated_ticks,
-        retriable,
+        tx_info.allocated_ticks,
+        tx_info.retriable,
         false,
-        tracer_config,
+        *tx_info.tracer_config,
     ) {
         Ok(outcome) => outcome,
         Err(err) => {
@@ -407,7 +403,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         estimated_ticks_used,
     };
 
-    if out_of_ticks && retriable {
+    if out_of_ticks && tx_info.retriable {
         Ok(ExecutionResult::Retriable(transaction_result))
     } else {
         Ok(ExecutionResult::Valid(transaction_result))
@@ -514,15 +510,18 @@ impl<T> From<Option<T>> for ExecutionResult<T> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+pub struct TxResultInfo<'a> {
+    block_constants: &'a BlockConstants,
+    index: u32,
+    pay_fees: bool,
+}
+
 pub fn handle_transaction_result<Host: Runtime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
-    block_constants: &BlockConstants,
-    transaction: &Transaction,
-    index: u32,
     evm_account_storage: &mut EthereumAccountStorage,
     accounts_index: &mut IndexableStorage,
+    transaction: &Transaction,
     transaction_result: TransactionResult,
     tx_res: &TxResultInfo,
     sequencer_pool_address: &Option<H160>,
@@ -538,7 +537,7 @@ pub fn handle_transaction_result<Host: Runtime>(
 
     let fee_updates = transaction
         .content
-        .fee_updates(&block_constants.block_fees, gas_used);
+        .fee_updates(&tx_res.block_constants.block_fees, gas_used);
 
     if let Some(outcome) = &mut execution_outcome {
         log!(host, Debug, "Transaction executed, outcome: {:?}", outcome);
@@ -561,11 +560,11 @@ pub fn handle_transaction_result<Host: Runtime>(
         )?;
     }
 
-    let object_info = make_object_info(transaction, caller, index, &fee_updates)?;
+    let object_info = make_object_info(transaction, caller, tx_res.index, &fee_updates)?;
 
     let receipt_info = make_receipt_info(
         transaction.tx_hash,
-        index,
+        tx_res.index,
         execution_outcome,
         caller,
         to,
@@ -581,48 +580,55 @@ pub fn handle_transaction_result<Host: Runtime>(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+pub struct EthTxInfo<'a> {
+    pub is_delayed: bool,
+    pub allocated_ticks: u64,
+    pub retriable: bool,
+    pub tracer_config: &'a Option<TracerConfig>,
+}
+
 pub fn apply_transaction<Host: Runtime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
-    block_constants: &BlockConstants,
-    precompiles: &PrecompileBTreeMap<Host>,
-    transaction: &Transaction,
-    index: u32,
     evm_account_storage: &mut EthereumAccountStorage,
     accounts_index: &mut IndexableStorage,
-    allocated_ticks: u64,
-    retriable: bool,
-    limits: &Limits,
-    trace_input: &Option<TracerInput>,
+    block_env: &BlockEnv<Host>,
+    tx_info: &TxInfo,
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
-    let current_transaction_hash = transaction.tx_hash;
-    let tracer_config = get_tracer_config(Some(current_transaction_hash), trace_input);
-    let apply_result = match &transaction.content {
-        TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(
-            host,
-            block_constants,
-            precompiles,
-            evm_account_storage,
-            tx,
-            allocated_ticks,
-            retriable,
-            false,
-            limits,
-            tracer_config,
-        )?,
-        TransactionContent::EthereumDelayed(tx) => apply_ethereum_transaction_common(
-            host,
-            block_constants,
-            precompiles,
-            evm_account_storage,
-            tx,
-            allocated_ticks,
-            retriable,
-            true,
-            limits,
-            tracer_config,
-        )?,
+    let current_transaction_hash = tx_info.transaction.tx_hash;
+    let tracer_config =
+        get_tracer_config(Some(current_transaction_hash), tx_info.trace_input);
+    let apply_result = match &tx_info.transaction.content {
+        TransactionContent::Ethereum(tx) => {
+            let eth_tx_info = EthTxInfo {
+                is_delayed: false,
+                allocated_ticks: tx_info.allocated_ticks,
+                retriable: tx_info.retriable,
+                tracer_config: &tracer_config,
+            };
+            apply_ethereum_transaction_common(
+                host,
+                evm_account_storage,
+                tx,
+                &eth_tx_info,
+                block_env,
+            )?
+        }
+        TransactionContent::EthereumDelayed(tx) => {
+            let eth_tx_info = EthTxInfo {
+                is_delayed: true,
+                allocated_ticks: tx_info.allocated_ticks,
+                retriable: tx_info.retriable,
+                tracer_config: &tracer_config,
+            };
+            apply_ethereum_transaction_common(
+                host,
+                evm_account_storage,
+                tx,
+                &eth_tx_info,
+                block_env,
+            )?
+        }
         TransactionContent::Deposit(deposit) => {
             log!(host, Benchmarking, "Transaction type: DEPOSIT");
             apply_deposit(host, evm_account_storage, deposit)?
@@ -633,15 +639,20 @@ pub fn apply_transaction<Host: Runtime>(
                 host,
                 evm_account_storage,
                 fa_deposit,
-                block_constants,
-                precompiles,
-                allocated_ticks,
+                block_env.block_constants,
+                block_env.precompiles,
+                tx_info.allocated_ticks,
             )?
         }
     };
 
     match apply_result {
-        ExecutionResult::Valid(tx_result) => {
+        ExecutionResult::Valid(transaction_result) => {
+            let tx_res = TxResultInfo {
+                block_constants: block_env.block_constants,
+                index: tx_info.index,
+                pay_fees: true,
+            };
             let execution_result = handle_transaction_result(
                 host,
                 outbox_queue,
@@ -655,7 +666,13 @@ pub fn apply_transaction<Host: Runtime>(
         }
         // Note that both branch must be differentiated as the fees won't be
         // collected yet if the transaction is retriable.
-        ExecutionResult::Retriable(tx_result) => {
+        ExecutionResult::Retriable(transaction_result) => {
+            let tx_res = TxResultInfo {
+                block_constants: block_env.block_constants,
+                index: tx_info.index,
+                pay_fees: false,
+            };
+
             let execution_result = handle_transaction_result(
                 host,
                 outbox_queue,
