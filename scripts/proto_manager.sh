@@ -97,14 +97,12 @@ function usage() {
   g="${green}-g${reset}"
   h="${green}-h${reset}"
   s="${green}-s${reset}"
-  p="${green}-p${reset}"
   from="${green}--from${reset}"
   to="${green}--to${reset}"
   link="${green}--link${reset}"
   git="${green}--git${reset}"
   help="${green}--help${reset}"
   stabilise="${green}--stabilise${reset}"
-  snapshot="${green}--snapshot${reset}"
   ## colored vars
   alpha="${red}alpha${reset}"
   beta="${red}beta${reset}"
@@ -118,12 +116,10 @@ ${red}Options:${reset}
     Print this help message.
   ${s}, ${stabilise}
     Stabilise a protocol.
-  ${p}, ${snapshot}
-    Snapshot a protocol.
   ${f}, ${from} ${red}<protocol_source>${reset}
-    The source protocol to stabilise or snapshot.
+    The source protocol to stabilise.
   ${t}, ${to} ${red}<protocol_target>${reset}
-    The target protocol to stabilise or snapshot.
+    The target protocol to stabilise.
   ${l}, ${link}
     Link the protocol in the node, client and codec.
   ${g}, ${git}
@@ -135,11 +131,6 @@ ${yellow}tl;dr:${reset}
   ${script} ${stabilise} ${from} ${alpha} ${to} ${beta} ${link} ${git}
   or
   ${script} ${s} ${f} ${alpha} ${t} ${beta} ${l} ${g}
-
-- To snapshot protocol alpha into 023_stockholm and link it in the node, client and codec:
-  ${script} ${snapshot} ${from} ${beta} ${to} ${_023_stockholm} ${link} ${git}
-  or
-  ${script} ${p} ${f} ${beta} ${t} ${_023_stockholm} ${l} ${g}
 "
 }
 
@@ -152,10 +143,6 @@ while true; do
     ;;
   -s | --stabilise)
     command="stabilise"
-    shift
-    ;;
-  -p | --snapshot)
-    command="snapshot"
     shift
     ;;
   -f | --from)
@@ -192,7 +179,7 @@ if [[ -z ${command} ]]; then
   usage 1>&2
   print_and_exit 1 "${LINENO}"
 fi
-if [[ ${command} == "stabilise" ]] || [[ ${command} == "snapshot" ]]; then
+if [[ ${command} == "stabilise" ]]; then
   if [[ -z ${protocol_target} ]]; then
     error "No protocol target specified" 1>&2
     usage 1>&2
@@ -239,18 +226,6 @@ if [[ ${command} == "stabilise" ]]; then
   fi
 fi
 
-# if snapshot_command is used, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]
-if [[ ${command} == "snapshot" ]]; then
-  if ! [[ ${protocol_source} =~ ^[a-z]+[0-9]*$ ]]; then
-    error "To ${red}snapshot${reset}, protocol_source should be of the form [a-z]+[0-9]+" 1>&2
-    print_and_exit 1 "${LINENO}"
-  fi
-  if ! [[ ${protocol_target} =~ ^[a-z]+_[0-9][0-9][0-9]$ ]]; then
-    error "To ${red}snapshot${reset}, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]" 1>&2
-    clean_and_exit 1 "${LINENO}"
-  fi
-fi
-
 # check if ./octez-protocol-compiler is present
 if [[ ! -f "./octez-protocol-compiler" ]]; then
   error "octez-protocol-compiler not found, compile it before running this script" 1>&2
@@ -274,12 +249,6 @@ function snapshot_protocol() {
   long_hash=
   # e.g. Pt8PY9P4 (set below)
   short_hash=
-
-  if [[ ${version} != "${label}" ]]; then
-    is_snapshot=true
-  else
-    is_snapshot=false
-  fi
 
   if ! [[ -d "src/proto_${protocol_source}" ]]; then
     error "'src/proto_${protocol_source}' does not exist" 1>&2
@@ -320,17 +289,11 @@ function snapshot_protocol() {
   # if it is not strictly needed anymore.
   echo "Setting current version in raw_context and proxy"
 
-  if [[ ${is_snapshot} == true ]]; then
-    sed -i.old.old -e "s/let version_value = \"${protocol_source}\"/let version_value = \"${protocol_target}\"/" \
-      "src/proto_${version}/lib_protocol/constants_repr.ml" \
-      "src/proto_${version}/lib_protocol/raw_context.ml" \
-      "src/proto_${version}/lib_client/proxy.ml"
-  else
-    sed -i.old.old -e "s/let version_value = \"${protocol_source}_current\"/let version_value = \"${protocol_target}\"/" \
-      "src/proto_${version}/lib_protocol/constants_repr.ml" \
-      "src/proto_${version}/lib_protocol/raw_context.ml" \
-      "src/proto_${version}/lib_client/proxy.ml"
-  fi
+  sed -i.old.old -e "s/let version_value = \"${protocol_source}_current\"/let version_value = \"${protocol_target}\"/" \
+    "src/proto_${version}/lib_protocol/constants_repr.ml" \
+    "src/proto_${version}/lib_protocol/raw_context.ml" \
+    "src/proto_${version}/lib_client/proxy.ml"
+
   commit "src: set current version"
 
   log_cyan "Computing hash"
@@ -339,24 +302,9 @@ function snapshot_protocol() {
   log_magenta "Hash computed: ${long_hash}"
   log_magenta "Short hash: ${short_hash}"
 
-  if [[ ${is_snapshot} == true ]]; then
-    echo "Renaming src/proto_${version} to src/proto_${version}_${short_hash}"
-    new_protocol_name="${version}_${short_hash}"
-    new_tezos_protocol="${version}-${short_hash}"
-    new_versioned_name="${version}_${label}"
-
-    if [[ -d "src/proto_${new_protocol_name}" ]]; then
-      error "'src/proto_${new_protocol_name}' already exists, you should remove it"
-      print_and_exit 1 "${LINENO}"
-    fi
-
-    git mv "src/proto_${version}" "src/proto_${new_protocol_name}"
-    commit "src: rename proto_${version} to proto_${new_protocol_name}"
-  else
-    new_protocol_name="${version}"
-    new_tezos_protocol="${version}"
-    new_versioned_name="${label}"
-  fi
+  new_protocol_name="${version}"
+  new_tezos_protocol="${version}"
+  new_versioned_name="${label}"
 
   cd "src/proto_${new_protocol_name}"
   # rename main_*.ml{,i} files of the binaries
@@ -389,14 +337,9 @@ function snapshot_protocol() {
 
   cd ../../..
 
-  if [[ ${is_snapshot} == true ]]; then
-    rm "src/proto_${new_protocol_name}/README.md"
-    commit "src: remove README"
-  else
-    sed -i "s/${protocol_source}/${label}/g" "src/proto_${label}/README.md"
+  sed -i "s/${protocol_source}/${label}/g" "src/proto_${label}/README.md"
 
-    commit "src: rename protocol in the README"
-  fi
+  commit "src: rename protocol in the README"
 
   if [[ ${link} == true ]]; then
     echo -e "\e[33mLinking protocol in the node, client and codec\e[0m"
@@ -407,9 +350,7 @@ function snapshot_protocol() {
     log_blue "Make manifest"
     make -C manifest
     commit "manifest: make manifest"
-    if [[ ${command} == "snapshot" ]]; then
-      warning "${protocol_source} has been unlinked in the manifest,  you can safely remove it from the source code"
-    fi
+
   fi
 
   # Update protocol tests
@@ -431,11 +372,6 @@ function snapshot_protocol() {
 
   sed "/let proto_${protocol_source}_name = .*/i \let proto_${label}_name = \"${label}\"" -i.old src/lib_scoru_wasm/constants.ml
   ocamlformat -i src/lib_scoru_wasm/constants.ml
-
-  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
-  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
-  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
-  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
 
   sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
   sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old src/lib_scoru_wasm/pvm_input_kind.mli
@@ -469,6 +405,9 @@ function snapshot_protocol() {
   start_remove="\(\* Start of code to remove at next automatic protocol snapshot \*\)"
   end_remove="\(\* End of code to remove at next automatic protocol snapshot \*\)"
 
+  start_typechecker="\(\* This line is only here to please the typechecker\,"
+  end_typechecker="let\*\! c = get_previous_protocol_constants ctxt in"
+
   log_blue "fix prepare_first_block"
   prepare_first_block=$(sed -n "/${start_source}/,/${end_source}/p" "src/proto_${protocol_source}/lib_protocol/raw_context.ml")
 
@@ -476,8 +415,9 @@ function snapshot_protocol() {
   prepare_first_block_patched=$(sed "s/${capitalized_source}/${capitalized_label}/g" <<< "${prepare_first_block}")
   # shellcheck disable=SC2001
   prepare_first_block_patched=$(sed "s/let module Previous = Constants_parametric_repr in/let module Previous = Constants_parametric_previous_repr in/" <<< "${prepare_first_block_patched}")
+  prepare_first_block_patched=$(perl -0777 -pe "s/${start_typechecker}.*${end_typechecker}//s" <<< "${prepare_first_block_patched}")
   # shellcheck disable=SC2001
-  prepare_first_block_patched=$(sed "s/let\* c = get_constants ctxt in/let*! c = get_previous_protocol_constants ctxt in/" <<< "${prepare_first_block_patched}")
+  prepare_first_block_patched=$(sed -e "s/let\* c = get_constants ctxt in/let*! c = get_previous_protocol_constants ctxt in/" <<< "${prepare_first_block_patched}")
   escaped_prepare_first_block=$(printf '%s\n' "$prepare_first_block_patched" | sed 's/[`~!@#$%^&*()-_=+{}\|;:",<.>/?]/\\&/g')
   #replace all multiline code between $start_predecessor and $end_predecessor with the content of prepare_first_block_patched in src/proto_${protocol_source}/lib_protocol/raw_context.ml using perl
   perl -0777 -pe "s/${start_predecessor}.*${end_predecessor}/${escaped_prepare_first_block}/s" -i "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
@@ -518,42 +458,39 @@ function snapshot_protocol() {
   cd "${script_dir}"/..
 
   # Adapt tezt/lib_tezos/protocol.ml
-  if [[ ${is_snapshot} == true ]]; then
-    echo "Unimplemented yet for snapshots"
-  else
 
-    log_blue "Adapt tezt/lib_tezos/protocol.ml"
+  log_blue "Adapt tezt/lib_tezos/protocol.ml"
 
-    #replace "| capitalized_source$" with "| capitalized_source | capitalized_label$"
-    # replace  capitalized_source -> "capitalized_source" with capitalized_source -> "capitalized_source" | capitalized_label -> "capitalized_label"
-    # replace  capitalized_source -> "protocol_source" with "capitalized_source -> "protocol_source" | capitalized_label -> "label"
+  #replace "| capitalized_source$" with "| capitalized_source | capitalized_label$"
+  # replace  capitalized_source -> "capitalized_source" with capitalized_source -> "capitalized_source" | capitalized_label -> "capitalized_label"
+  # replace  capitalized_source -> "protocol_source" with "capitalized_source -> "protocol_source" | capitalized_label -> "label"
 
-    sed -i.old -e "s/type t = / type t =  ${capitalized_label} | /g" \
-      -e "s/${capitalized_source} -> \"${capitalized_source}\"/${capitalized_source} -> \"${capitalized_source}\" | ${capitalized_label} -> \"${capitalized_label}\"/g" \
-      -e "s/${capitalized_source} -> \"${protocol_source}\"/${capitalized_source} -> \"${protocol_source}\" | ${capitalized_label} -> \"${label}\"/g" \
-      tezt/lib_tezos/protocol.ml
-    sed -i.old -e "s/let all = \[/let all = [ ${capitalized_label};/" tezt/lib_tezos/protocol.ml
+  sed -i.old -e "s/type t = / type t =  ${capitalized_label} | /g" \
+    -e "s/${capitalized_source} -> \"${capitalized_source}\"/${capitalized_source} -> \"${capitalized_source}\" | ${capitalized_label} -> \"${capitalized_label}\"/g" \
+    -e "s/${capitalized_source} -> \"${protocol_source}\"/${capitalized_source} -> \"${protocol_source}\" | ${capitalized_label} -> \"${label}\"/g" \
+    tezt/lib_tezos/protocol.ml
+  sed -i.old -e "s/let all = \[/let all = [ ${capitalized_label};/" tezt/lib_tezos/protocol.ml
 
-    #source=Alpha; echo "let number = function ParisC -> 020 | Alpha -> 021" |sed -r 's/(.*) '$source' -> ([0-9][0-9][0-9])/printf "\1 Beta -> \2 | '$source' -> %03i" "$(echo \2+1 | bc)"/ge'
-    # shellcheck disable=SC2086
-    # shellcheck disable=SC2016
-    sed -r 's/(.*) '${capitalized_source}' -> ([0-9][0-9][0-9])/printf "\1 '${capitalized_label}' -> \2 | '${capitalized_source}' -> %03i" "$(echo \2+1 | bc)"/ge' -i.old tezt/lib_tezos/protocol.ml
+  #source=Alpha; echo "let number = function ParisC -> 020 | Alpha -> 021" |sed -r 's/(.*) '$source' -> ([0-9][0-9][0-9])/printf "\1 Beta -> \2 | '$source' -> %03i" "$(echo \2+1 | bc)"/ge'
+  # shellcheck disable=SC2086
+  # shellcheck disable=SC2016
+  sed -r 's/(.*) '${capitalized_source}' -> ([0-9][0-9][0-9])/printf "\1 '${capitalized_label}' -> \2 | '${capitalized_source}' -> %03i" "$(echo \2+1 | bc)"/ge' -i.old tezt/lib_tezos/protocol.ml
 
-    sed "/| ${capitalized_source} -> \"proto_${protocol_source}\"/i | ${capitalized_label} -> \"proto_${label}\"\n" -i.old tezt/lib_tezos/protocol.ml
+  sed "/| ${capitalized_source} -> \"proto_${protocol_source}\"/i | ${capitalized_label} -> \"proto_${label}\"\n" -i.old tezt/lib_tezos/protocol.ml
 
-    # add $(capitalized_label) -> "$long_hash" before "(* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE *)"
-    sed "/\(\* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE \*\)/i \ | ${capitalized_label} -> \"${long_hash}\"" -i.old tezt/lib_tezos/protocol.ml
+  # add $(capitalized_label) -> "$long_hash" before "(* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE *)"
+  sed "/\(\* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE \*\)/i \ | ${capitalized_label} -> \"${long_hash}\"" -i.old tezt/lib_tezos/protocol.ml
 
-    sed -r "s/(.*) ${capitalized_source} -> Some (.*)/\1 ${capitalized_source} -> Some ${capitalized_label} | ${capitalized_label} -> Some \2/g" -i.old tezt/lib_tezos/protocol.ml
-    sed -i.old -e "s/type t = / type t =  ${capitalized_label} | /g" tezt/lib_tezos/protocol.mli
-    ocamlformat -i tezt/lib_tezos/protocol.ml
-    ocamlformat -i tezt/lib_tezos/protocol.mli
-    commit "tezt: adapt lib_tezos/protocol.ml"
+  sed -r "s/(.*) ${capitalized_source} -> Some (.*)/\1 ${capitalized_source} -> Some ${capitalized_label} | ${capitalized_label} -> Some \2/g" -i.old tezt/lib_tezos/protocol.ml
+  sed -i.old -e "s/type t = / type t =  ${capitalized_label} | /g" tezt/lib_tezos/protocol.mli
+  ocamlformat -i tezt/lib_tezos/protocol.ml
+  ocamlformat -i tezt/lib_tezos/protocol.mli
+  commit "tezt: adapt lib_tezos/protocol.ml"
 
-    log_blue "generate regression test"
-    # shellcheck disable=SC2312
-    # shellcheck disable=SC1003
-    printf '
+  log_blue "generate regression test"
+  # shellcheck disable=SC2312
+  # shellcheck disable=SC1003
+  printf '
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
@@ -591,20 +528,19 @@ let register () =
   let output = input_line ic in
   Regression.capture output ;
   return ()' "$(date +%Y)" "${label}" "${label}" "${label}" "${label}" "${label}" "${label}" '\\' > "tezt/tests/check_proto_${label}_changes.ml"
-    ocamlformat -i "tezt/tests/check_proto_${label}_changes.ml"
-    if [[ -n ${git} ]]; then
-      git add "tezt/tests/check_proto_${label}_changes.ml"
-    fi
-
-    sed -i.old -e "s/let register_protocol_independent_tests () =/let register_protocol_independent_tests () =\n  Check_proto_${label}_changes.register ();/" tezt/tests/main.ml
-    ocamlformat -i tezt/tests/main.ml
-    commit "tezt: generate regression test"
-
-    #fix other tests:
-    sed -r "s/(.*) Protocol.${capitalized_source} -> (.*)/ \1 Protocol.${capitalized_source} -> \2 | Protocol.${capitalized_label} -> \2/g" -i tezt/tests/*.ml
-    ocamlformat -i tezt/tests/*.ml
-    commit "tezt: fix other tests"
+  ocamlformat -i "tezt/tests/check_proto_${label}_changes.ml"
+  if [[ -n ${git} ]]; then
+    git add "tezt/tests/check_proto_${label}_changes.ml"
   fi
+
+  sed -i.old -e "s/let register_protocol_independent_tests () =/let register_protocol_independent_tests () =\n  Check_proto_${label}_changes.register ();/" tezt/tests/main.ml
+  ocamlformat -i tezt/tests/main.ml
+  commit "tezt: generate regression test"
+
+  #fix other tests:
+  sed -r "s/(.*) Protocol.${capitalized_source} -> (.*)/ \1 Protocol.${capitalized_source} -> \2 | Protocol.${capitalized_label} -> \2/g" -i tezt/tests/*.ml
+  ocamlformat -i tezt/tests/*.ml
+  commit "tezt: fix other tests"
 
   mkdir -p "tezt/tests/encoding_samples/${label}"
   cp -r tezt/tests/encoding_samples/"${protocol_source}"/* tezt/tests/encoding_samples/"${label}"
@@ -638,18 +574,16 @@ let register () =
   done
   commit "tezt: copy ${protocol_source} regression files"
 
-  if [[ ${is_snapshot} == false ]]; then
-    mkdir -p "tezt/tests/expected/check_proto_${label}_changes.ml"
-    rm -rf /tmp/tezos_proto_snapshot
-    mkdir -p /tmp/tezos_proto_snapshot
-    git archive HEAD "src/proto_${label}/" | tar -x -C /tmp/tezos_proto_snapshot
-    find /tmp/tezos_proto_snapshot -type f -exec md5sum {} \; | sort -k 2 | md5sum > "tezt/tests/expected/check_proto_${label}_changes.ml/Check that the ${label} protocol has not changed.out"
-    rm -rf /tmp/tezos_proto_snapshot
-    if [[ -n ${git} ]]; then
-      git add "tezt/tests/expected/check_proto_${label}_changes.ml"
-    fi
-    commit "tezt: add expected output for stabilisation regression test"
+  mkdir -p "tezt/tests/expected/check_proto_${label}_changes.ml"
+  rm -rf /tmp/tezos_proto_snapshot
+  mkdir -p /tmp/tezos_proto_snapshot
+  git archive HEAD "src/proto_${label}/" | tar -x -C /tmp/tezos_proto_snapshot
+  find /tmp/tezos_proto_snapshot -type f -exec md5sum {} \; | sort -k 2 | md5sum > "tezt/tests/expected/check_proto_${label}_changes.ml/Check that the ${label} protocol has not changed.out"
+  rm -rf /tmp/tezos_proto_snapshot
+  if [[ -n ${git} ]]; then
+    git add "tezt/tests/expected/check_proto_${label}_changes.ml"
   fi
+  commit "tezt: add expected output for stabilisation regression test"
 
   dune exec tezt/tests/main.exe -- --on-unknown-regression-files delete
   commit "tezt: delete unknown regression files"
@@ -671,15 +605,9 @@ let register () =
 
   log_blue "add octez-activate-${label} command to client sandbox"
 
-  if [[ ${is_snapshot} == true ]]; then
-    sed -i.old -e "s@${protocol_source}_parameters_file=\"\$bin_dir.*@${label}_parameters_file=\"\$bin_dir/../../_build/default/src/proto_${new_protocol_name}/lib_parameters/sandbox-parameters.json\"@" \
-      -e "s/alias octez-activate-${protocol_source}=.*/alias octez-activate-${label}=\"\$client -block genesis activate protocol ${long_hash} with fitness 1 and key activator and parameters \$${label}_parameters_file\";/" \
-      src/bin_client/octez-init-sandboxed-client.sh
-  else
-    sed "/parameters_file=\"\$bin_dir.*/i \    ${label}_parameters_file=\"\$bin_dir/../../_build/default/src/proto_${label}/lib_parameters/sandbox-parameters.json\"" -i src/bin_client/octez-init-sandboxed-client.sh
-    sed "/alias octez-activate-${protocol_source}=.*/i \alias octez-activate-${label}=\"\$client -block genesis activate protocol ${long_hash} with fitness 1 and key activator and parameters \$${label}_parameters_file\";" -i src/bin_client/octez-init-sandboxed-client.sh
-    commit "sandbox: add octez-activate-${label} command to client sandbox"
-  fi
+  sed "/parameters_file=\"\$bin_dir.*/i \    ${label}_parameters_file=\"\$bin_dir/../../_build/default/src/proto_${label}/lib_parameters/sandbox-parameters.json\"" -i src/bin_client/octez-init-sandboxed-client.sh
+  sed "/alias octez-activate-${protocol_source}=.*/i \alias octez-activate-${label}=\"\$client -block genesis activate protocol ${long_hash} with fitness 1 and key activator and parameters \$${label}_parameters_file\";" -i src/bin_client/octez-init-sandboxed-client.sh
+  commit "sandbox: add octez-activate-${label} command to client sandbox"
 
   sed "/let protocol_${protocol_source}_parameters_template =/i \ let protocol_${label}_parameters_template =\n  Filename.current_dir_name \/\/ \"src\" \/\/ \"proto_${label}\" \/\/ \"parameters\"\n  \/\/ \"mainnet_parameters.json\"" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
   sed "/| Tezt_tezos.Protocol.Alpha ->/i \  | Tezt_tezos.Protocol.${capitalized_label} ->\n Some protocol_${label}_parameters_template" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
@@ -734,14 +662,10 @@ let register () =
   echo "Add entries in the doc index"
   doc_index="docs/index.rst"
 
-  if [[ ${is_snapshot} == true ]]; then
-    # we are snapshotting, simply replace all occurences of ${protocol_source} with ${label} in the index
-    sed -i.old -e "s/${protocol_source}/${label}/g" "${doc_index}"
-  else
-    awk -v PATTERN1="${capitalized_source} Dev Protocol Reference <${protocol_source}/index>" \
-      -v REPLACEMENT1="${capitalized_label} Protocol Reference <${label}/index>" \
-      -v PATTERN2="protocols/${protocol_source}" \
-      -v REPLACEMENT2="protocols/${new_versioned_name}" '{
+  awk -v PATTERN1="${capitalized_source} Dev Protocol Reference <${protocol_source}/index>" \
+    -v REPLACEMENT1="${capitalized_label} Protocol Reference <${label}/index>" \
+    -v PATTERN2="protocols/${protocol_source}" \
+    -v REPLACEMENT2="protocols/${new_versioned_name}" '{
         if ($0 ~ PATTERN1) {
             x=$0
             sub(PATTERN1,REPLACEMENT1)
@@ -756,8 +680,8 @@ let register () =
           print
         }
      }' < "${doc_index}" > "${doc_index}.tmp"
-    mv "${doc_index}.tmp" "${doc_index}"
-  fi
+  mv "${doc_index}.tmp" "${doc_index}"
+
   commit "docs: add entries in the doc index"
 
   # update docs Makefile
@@ -784,37 +708,6 @@ stabilise)
 
   ;;
 
-snapshot)
-  # e.g. stockholm
-  label=$(echo "${protocol_target}" | cut -d'_' -f1)
-  # e.g. 022
-  version=$(echo "${protocol_target}" | cut -d'_' -f2)
-  if ! { [[ ${label} =~ ^[a-z]+$ ]] && [[ ${version} =~ ^[0-9][0-9][0-9]$ ]]; }; then
-    error "Wrong protocol version."
-    error "Name should be a lowercase alphabetic word."
-    error "Number should be a 3-digit number."
-    echo
-    usage
-    print_and_exit 1 "${LINENO}"
-  fi
-  snapshot_protocol "${protocol_source}" "${protocol_target}"
-  # remove the README because it is specific to Experimental/Stabilised protocols
-  rm "src/proto_${version}_${short_hash}/README.md"
-  commit "src: remove README"
-
-  if [[ ${link} == true ]]; then
-
-    log_blue "Linking protocol in the node, client and codec"
-    sed "s/let _${protocol_source} = active .*/  let _${version}_${short_hash} = active (Name.v \"${short_hash}\" ${version})\n/" -i manifest/product_octez.ml
-    ocamlformat -i manifest/product_octez.ml
-    log_blue "Removing dune files from src/proto_${protocol_source}"
-    # find all dune files in src/proto_${protocol_source} and remove them
-    find "src/proto_${protocol_source}" -name dune -exec grep -q "; This file was automatically generated, do not edit." {} \; -exec rm {} \;
-    # remove all proto_${protocol_source} related opam files
-    find . -name "*-${protocol_source}*.opam" -exec rm {} \;
-    commit "manifest: link protocol in the node, client and codec"
-  fi
-  ;;
 esac
 
 # remove files generated by sed
