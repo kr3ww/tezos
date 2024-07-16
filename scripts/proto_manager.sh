@@ -373,11 +373,6 @@ function snapshot_protocol() {
   sed "/let proto_${protocol_source}_name = .*/i \let proto_${label}_name = \"${label}\"" -i.old src/lib_scoru_wasm/constants.ml
   ocamlformat -i src/lib_scoru_wasm/constants.ml
 
-  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
-  sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
-  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
-  ocamlformat -i "src/proto_${protocol_source}/lib_protocol/raw_context.mli"
-
   sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
   sed -r "s/(type protocol = .*)/\1 | ${capitalized_label}/" -i.old src/lib_scoru_wasm/pvm_input_kind.mli
   sed "/| payload when String.equal payload Constants.proto_${protocol_source}_name ->/i \  | payload when String.equal payload Constants.proto_${label}_name -> Some (Protocol_migration $capitalized_label)" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
@@ -410,6 +405,9 @@ function snapshot_protocol() {
   start_remove="\(\* Start of code to remove at next automatic protocol snapshot \*\)"
   end_remove="\(\* End of code to remove at next automatic protocol snapshot \*\)"
 
+  start_typechecker="\(\* This line is only here to please the typechecker\,"
+  end_typechecker="let\*\! c = get_previous_protocol_constants ctxt in"
+
   log_blue "fix prepare_first_block"
   prepare_first_block=$(sed -n "/${start_source}/,/${end_source}/p" "src/proto_${protocol_source}/lib_protocol/raw_context.ml")
 
@@ -417,8 +415,9 @@ function snapshot_protocol() {
   prepare_first_block_patched=$(sed "s/${capitalized_source}/${capitalized_label}/g" <<< "${prepare_first_block}")
   # shellcheck disable=SC2001
   prepare_first_block_patched=$(sed "s/let module Previous = Constants_parametric_repr in/let module Previous = Constants_parametric_previous_repr in/" <<< "${prepare_first_block_patched}")
+  prepare_first_block_patched=$(perl -0777 -pe "s/${start_typechecker}.*${end_typechecker}//s" <<< "${prepare_first_block_patched}")
   # shellcheck disable=SC2001
-  prepare_first_block_patched=$(sed "s/let\* c = get_constants ctxt in/let*! c = get_previous_protocol_constants ctxt in/" <<< "${prepare_first_block_patched}")
+  prepare_first_block_patched=$(sed -e "s/let\* c = get_constants ctxt in/let*! c = get_previous_protocol_constants ctxt in/" <<< "${prepare_first_block_patched}")
   escaped_prepare_first_block=$(printf '%s\n' "$prepare_first_block_patched" | sed 's/[`~!@#$%^&*()-_=+{}\|;:",<.>/?]/\\&/g')
   #replace all multiline code between $start_predecessor and $end_predecessor with the content of prepare_first_block_patched in src/proto_${protocol_source}/lib_protocol/raw_context.ml using perl
   perl -0777 -pe "s/${start_predecessor}.*${end_predecessor}/${escaped_prepare_first_block}/s" -i "src/proto_${protocol_source}/lib_protocol/raw_context.ml"
