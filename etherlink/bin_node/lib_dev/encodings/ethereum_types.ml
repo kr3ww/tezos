@@ -1041,6 +1041,9 @@ let call_extendable_encoding =
          | from, to_, gas, gasPrice, value, data, None
          | from, to_, gas, gasPrice, value, None, data ->
              Ok {from; to_; gas; gasPrice; value; data}
+         | from, to_, gas, gasPrice, value, Some data, Some input
+           when data = input ->
+             Ok {from; to_; gas; gasPrice; value; data = Some data}
          | _, _, _, _, _, Some _, Some _ ->
              Error "Cannot specify both data and input")
        (obj7
