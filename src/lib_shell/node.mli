@@ -49,6 +49,7 @@ val create :
   Shell_limits.prevalidator_limits ->
   Shell_limits.chain_validator_limits ->
   History_mode.t option ->
+  Storage_maintenance.delay option ->
   (t, tztrace) result Lwt.t
 
 val shutdown : t -> unit Lwt.t

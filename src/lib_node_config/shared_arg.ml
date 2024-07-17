@@ -784,7 +784,12 @@ module Term = struct
     let get_storage_maintenance_delay_arg str =
       match str with
       | "disabled" -> `Ok Disabled
-      | _ -> `Error "storage-maintenance-delay only supports \"disabled\" mode"
+      | _ -> (
+          match Int32.of_string_opt str with
+          | Some delay -> `Ok (Custom delay)
+          | None ->
+              `Error
+                "delayed-storage-maintenance only supports \"disabled\" mode")
     in
     Arg.(
       value
