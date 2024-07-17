@@ -17,6 +17,7 @@ pub type EnumCellLayout<R> = Atom<R>;
 impl<T, R, M> EnumCell<T, R, M>
 where
     T: Into<R>,
+    R: From<T>,
     R: Elem,
     M: Manager,
 {
@@ -39,6 +40,13 @@ where
     /// Write a value to the enum cell.
     pub fn write(&mut self, value: T) {
         self.cell.write(value.into());
+    }
+
+    // XXX: Function is not public since it returns the raw representation.
+    // Needs to be used through the [`CellWrite`] trait.
+    /// Replace a value in the enum cell, returning the old value.
+    fn replace(&mut self, value: T) -> R {
+        self.cell.replace(value.into())
     }
 
     /// Read the value from the enum cell.
@@ -80,5 +88,10 @@ where
 {
     fn write(&mut self, value: Self::Value) {
         EnumCell::write(self, value)
+    }
+
+    #[inline(always)]
+    fn replace(&mut self, value: Self::Value) -> Self::Value {
+        T::try_from(EnumCell::replace(self, value)).unwrap_or(T::default())
     }
 }

@@ -6,7 +6,6 @@ use super::{
     bus::{main_memory, Address, Addressable, Bus, OutOfBounds},
     csregisters::{
         satp::{Satp, SvLength, TranslationAlgorithm},
-        xstatus::MStatus,
         CSRRepr, CSRegister,
     },
     mode::Mode,
@@ -198,9 +197,11 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     /// Instruction address-translation and protection are unaffected by the setting of MPRV
     #[inline]
     pub fn effective_translation_hart_mode(&self, mode: Mode, access_type: AccessType) -> Mode {
-        let mstatus: MStatus = self.hart.csregisters.read(CSRegister::mstatus);
+        let csregisters = &self.hart.csregisters;
         match access_type {
-            AccessType::Store | AccessType::Load if mstatus.mprv() => mstatus.mpp().into(),
+            AccessType::Store | AccessType::Load if csregisters.read_mstatus_mprv() => {
+                csregisters.read_mstatus_mpp().into()
+            }
             _ => mode,
         }
     }

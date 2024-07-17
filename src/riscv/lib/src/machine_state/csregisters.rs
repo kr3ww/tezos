@@ -4,13 +4,14 @@
 
 #![allow(non_upper_case_globals)]
 
-pub mod fields;
+pub mod csr_bits;
+mod csr_fields;
 pub mod satp;
 pub mod values;
 pub mod xstatus;
 
 use self::{
-    fields::NormaliseFields,
+    csr_bits::NormaliseFields,
     satp::Satp,
     values::CSRValue,
     xstatus::{ExtensionValue, MNStatus, MStatus, SStatus},
@@ -19,9 +20,10 @@ use super::{bus::Address, hart_state::HartState, mode::TrapMode};
 use crate::{
     bits::{ones, u64, Bits64},
     machine_state::mode::Mode,
-    state_backend::{self as backend, Manager, Region},
+    state_backend::{self as backend, Manager},
     traps::{Exception, Interrupt, TrapContext, TrapKind},
 };
+use csr_fields::{CSRegisterFields, IndividualCSRegistersLayout};
 use num_enum::TryFromPrimitive;
 use strum::IntoEnumIterator;
 
@@ -1048,10 +1050,9 @@ fn check_fs_access(csr: CSRegister, fs_field: ExtensionValue) -> Result<()> {
 pub fn access_checks(csr: CSRegister, hart_state: &HartState<impl Manager>) -> Result<()> {
     let mode = hart_state.mode.read_default();
     check_privilege(csr, mode)?;
-    let mstatus: MStatus = hart_state.csregisters.read(CSRegister::mstatus);
-    let tvm = mstatus.tvm();
+    let tvm = hart_state.csregisters.read_mstatus_tvm();
     check_satp_access(csr, tvm)?;
-    let fs = mstatus.fs();
+    let fs = hart_state.csregisters.read_mstatus_fs();
     check_fs_access(csr, fs)
 }
 
@@ -1100,7 +1101,7 @@ impl PossibleInterruptsCache {
 
 /// CSRs
 pub struct CSRegisters<M: backend::Manager> {
-    registers: M::Region<CSRRepr, 4096>,
+    registers: CSRegisterFields<M>,
     possible_interrupts_cache: PossibleInterruptsCache,
 }
 
@@ -1118,27 +1119,27 @@ impl<M: backend::Manager> CSRegisters<M> {
         // Note: This works because currently there are no shadowed WLRL registers
         match reg {
             CSRegister::sstatus => {
-                let mstatus = self.registers.read(CSRegister::mstatus as usize);
+                let mstatus = self.registers.read_mstatus();
                 let mstatus = MStatus::from_bits(mstatus);
                 let sstatus = SStatus::from_bits(value);
                 let mstatus = sstatus.to_mstatus(mstatus);
                 (CSRegister::mstatus, mstatus.to_bits())
             }
             CSRegister::sip => {
-                let mip = self.registers.read(CSRegister::mip as usize);
+                let mip = self.registers.read_mip();
                 let sip_only = value & CSRegister::WARL_MASK_SIP_SIE;
                 let mip_only = mip & !CSRegister::WARL_MASK_SIP_SIE;
                 (CSRegister::mip, sip_only | mip_only)
             }
             CSRegister::sie => {
-                let mie = self.registers.read(CSRegister::mie as usize);
+                let mie = self.registers.read_mie();
                 let sie_only = value & CSRegister::WARL_MASK_SIP_SIE;
                 let mie_only = mie & !CSRegister::WARL_MASK_SIP_SIE;
                 (CSRegister::mie, sie_only | mie_only)
             }
             CSRegister::fcsr => (CSRegister::fcsr, value & CSRegister::FCSR_MASK),
             CSRegister::frm => {
-                let fcsr = self.registers.read(CSRegister::fcsr as usize);
+                let fcsr = self.registers.read_fcsr();
                 let fcsr = fcsr & !CSRegister::FRM_MASK;
                 (
                     CSRegister::fcsr,
@@ -1146,7 +1147,7 @@ impl<M: backend::Manager> CSRegisters<M> {
                 )
             }
             CSRegister::fflags => {
-                let fcsr = self.registers.read(CSRegister::fcsr as usize);
+                let fcsr = self.registers.read_fcsr();
                 let fcsr = fcsr & !CSRegister::FFLAGS_MASK;
                 (CSRegister::fcsr, (value & CSRegister::FFLAGS_MASK) | fcsr)
             }
@@ -1167,14 +1168,7 @@ impl<M: backend::Manager> CSRegisters<M> {
     fn transform_read(&self, reg: CSRegister, source_reg_value: Option<CSRRepr>) -> CSRRepr {
         let source_reg_value = source_reg_value.unwrap_or_else(|| {
             // If reg is a shadow, obtain the underlying ground truth for that register
-            self.registers.read(match reg {
-                CSRegister::sstatus => CSRegister::mstatus,
-                CSRegister::sip => CSRegister::mip,
-                CSRegister::sie => CSRegister::mie,
-                CSRegister::fflags => CSRegister::fcsr,
-                CSRegister::frm => CSRegister::fcsr,
-                reg => reg,
-            } as usize)
+            self.registers.general_raw_read(reg)
         });
 
         // modify the value according to the shadowing rules of each register
@@ -1197,9 +1191,9 @@ impl<M: backend::Manager> CSRegisters<M> {
         // extra function to read mstatus if needed
         if let Some(value) = reg.make_value_writable(value.to_bits()) {
             let (reg, value) = self.transform_write(reg, value);
-            self.registers.write(reg as usize, value);
+            self.registers.general_raw_write(reg, value);
             if reg == CSRegister::mstatus {
-                self.possible_interrupts_cache.invalidate_cache();
+                self.invalidate_cache();
             }
         }
     }
@@ -1224,7 +1218,7 @@ impl<M: backend::Manager> CSRegisters<M> {
 
         if let Some(value) = reg.make_value_writable(value.to_bits()) {
             let (upd_reg, value) = self.transform_write(reg, value);
-            let old_value = self.registers.replace(upd_reg as usize, value);
+            let old_value = self.registers.general_raw_replace(upd_reg, value);
 
             let old_value = self.transform_read(reg, Some(old_value));
             V::from_bits(old_value)
@@ -1255,6 +1249,10 @@ impl<M: backend::Manager> CSRegisters<M> {
         old_value
     }
 
+    fn invalidate_cache(&mut self) {
+        self.possible_interrupts_cache.invalidate_cache()
+    }
+
     /// Get a mask of possible interrupts when in `current_mode`.
     pub fn possible_interrupts(&mut self, current_mode: Mode) -> CSRRepr {
         // 3.1.6.1 Privilege and Global Interrupt-Enable Stack in mstatus register
@@ -1273,21 +1271,17 @@ impl<M: backend::Manager> CSRegisters<M> {
             let result = match current_mode {
                 Mode::User => Interrupt::SUPERVISOR_BIT_MASK | Interrupt::MACHINE_BIT_MASK,
                 Mode::Supervisor => {
-                    let mstatus: MStatus = self.read(CSRegister::mstatus);
-                    let ie_supervisor = match mstatus.sie() {
+                    let ie_supervisor = match self.read_mstatus_sie() {
                         true => self.read(CSRegister::sie),
                         false => 0,
                     };
 
                     ie_supervisor | Interrupt::MACHINE_BIT_MASK
                 }
-                Mode::Machine => {
-                    let mstatus: MStatus = self.read(CSRegister::mstatus);
-                    match mstatus.mie() {
-                        true => self.read(CSRegister::mie),
-                        false => 0,
-                    }
-                }
+                Mode::Machine => match self.read_mstatus_mie() {
+                    true => self.read(CSRegister::mie),
+                    false => 0,
+                },
             };
             self.possible_interrupts_cache.update(current_mode, result);
             result
@@ -1363,24 +1357,19 @@ impl<M: backend::Manager> CSRegisters<M> {
 }
 
 /// Layout for [CSRegisters]
-pub type CSRegistersLayout = backend::Array<CSRRepr, 4096>;
+pub type CSRegistersLayout = IndividualCSRegistersLayout;
 
 impl<M: backend::Manager> CSRegisters<M> {
     /// Bind the CSR state to the allocated space.
     pub fn bind(space: backend::AllocatedOf<CSRegistersLayout, M>) -> Self {
         Self {
-            registers: space,
+            registers: csr_fields::CSRegisterFields::bind(space),
             possible_interrupts_cache: PossibleInterruptsCache::default(),
         }
     }
 
     /// Reset the control and state registers.
     pub fn reset(&mut self) {
-        // First we clear out all values unconditionally.
-        for i in 0..4096 {
-            self.registers.write(i, 0);
-        }
-
         // Then we try to reset known CSRs to known default values.
         for reg in CSRegister::iter() {
             self.write(reg, reg.default_value());
@@ -1389,8 +1378,8 @@ impl<M: backend::Manager> CSRegisters<M> {
 
     /// Check whether floating point extension is disabled.
     pub fn floating_disabled(&self) -> bool {
-        let mstatus: MStatus = self.read(CSRegister::mstatus);
-        mstatus.fs() == ExtensionValue::Off
+        let fs = self.read_mstatus_fs();
+        fs == ExtensionValue::Off
     }
 }
 
@@ -1398,14 +1387,17 @@ impl<M: backend::Manager> CSRegisters<M> {
 #[allow(clippy::identity_op)]
 mod tests {
     use crate::{
-        backend_test, create_backend, create_state,
+        backend_test,
+        bits::Bits64,
+        create_backend, create_state,
         machine_state::{
             backend::{
                 tests::{test_determinism, ManagerFor},
-                Backend, BackendManagement, Layout, Region,
+                Backend, BackendManagement, Layout,
             },
             csregisters::{
-                values::CSRValue, CSRRepr, CSRegister, CSRegisters, CSRegistersLayout, Exception,
+                values::CSRValue, xstatus::MStatus, CSRRepr, CSRegister, CSRegisters,
+                CSRegistersLayout, Exception,
             },
             mode::Mode,
         },
@@ -1625,9 +1617,9 @@ mod tests {
             1u64 << 37 | 0b01 << 34 | 0b11 << 32 | 0b11 << 15 | 0b11 << 11 | 1 << 8 | 1 << 7,
         );
         // SXL, UXL should be set to MXL (WARL), SD bit should be 1
-        let read_mstatus: CSRValue = csrs.read(CSRegister::mstatus);
+        let read_mstatus: MStatus = csrs.read(CSRegister::mstatus);
         assert_eq!(
-            read_mstatus.repr(),
+            read_mstatus.to_bits(),
             1u64 << 63
                 | 1 << 37
                 | 0b10 << 34
@@ -1659,9 +1651,12 @@ mod tests {
             1u64 << 37 | 0b10 << 34 | 0b10 << 32 | 0b11 << 11 | 0 << 9 | 1 << 8 | 1 << 7
         );
 
-        assert_eq!(csrs.registers.read(CSRegister::sstatus as usize), 0);
         assert_eq!(
-            csrs.registers.read(CSRegister::mstatus as usize),
+            csrs.read::<CSRRepr>(CSRegister::sstatus),
+            0b10 << 32 | 1 << 8
+        );
+        assert_eq!(
+            csrs.read::<CSRRepr>(CSRegister::mstatus),
             1u64 << 37 | 0b10 << 34 | 0b10 << 32 | 0b11 << 11 | 0 << 9 | 1 << 8 | 1 << 7
         );
 
@@ -1672,7 +1667,6 @@ mod tests {
                 .into(),
         );
         assert_eq!(old_sstatus, second_read_sstatus);
-        assert_eq!(csrs.registers.read(CSRegister::sstatus as usize), 0x0);
         // SXL, UXL should be set to MXL (WARL), SD bit should be 1
         let read_mstatus: CSRValue = csrs.read(CSRegister::mstatus);
         assert_eq!(

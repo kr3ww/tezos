@@ -2,7 +2,7 @@ use crate::{
     machine_state::{
         bus::{main_memory, Address},
         csregisters::{
-            xstatus::{MPPValue, MStatus, SPPValue},
+            xstatus::{MPPValue, SPPValue},
             CSRegister,
         },
         hart_state::HartState,
@@ -28,25 +28,19 @@ where
             Mode::Machine => (),
         }
 
-        let mstatus: MStatus = self.csregisters.read(CSRegister::mstatus);
         // get MPP
-        let prev_privilege = mstatus.mpp();
+        let prev_privilege = self.csregisters.read_mstatus_mpp();
         // Set MIE to MPIE
-        let prev_mie = mstatus.mpie();
-        let mstatus = mstatus.with_mie(prev_mie);
+        let prev_mie = self.csregisters.read_mstatus_mpie();
+        self.csregisters.write_mstatus_mie(prev_mie);
         // set MPIE to 1
-        let mstatus = mstatus.with_mpie(true);
+        self.csregisters.write_mstatus_mpie(true);
         // Set MPP to least p.with_ivilege-mode supported
-        let mstatus = mstatus.with_mpp(MPPValue::User);
+        self.csregisters.write_mstatus_mpp(MPPValue::User);
         // Set MPRV to 0 when leaving M-mode. (MPP != M-mode)
-        let mstatus = if prev_privilege != MPPValue::Machine {
-            mstatus.with_mprv(false)
-        } else {
-            mstatus
-        };
-
-        // Commit the mstatus
-        self.csregisters.write(CSRegister::mstatus, mstatus);
+        if prev_privilege != MPPValue::Machine {
+            self.csregisters.write_mstatus_mprv(false)
+        }
 
         // Set the mode after handling mret, according to MPP read initially
         self.mode.write(match prev_privilege {
@@ -70,25 +64,21 @@ where
         }
         // Section 3.1.6.5
         // SRET raises IllegalInstruction exception when TSR (Trap SRET) bit is on.
-        let mstatus: MStatus = self.csregisters.read(CSRegister::mstatus);
-        if mstatus.tsr() {
+        if self.csregisters.read_mstatus_tsr() {
             return Err(Exception::IllegalInstruction);
         }
         // get SPP
-        let prev_privilege = mstatus.spp();
+        let prev_privilege = self.csregisters.read_mstatus_spp();
         // Set SIE to SPIE
-        let prev_sie = mstatus.spie();
-        let mstatus = mstatus.with_sie(prev_sie);
+        let prev_sie = self.csregisters.read_mstatus_spie();
+        self.csregisters.write_mstatus_sie(prev_sie);
         // set SPIE to 1
-        let mstatus = mstatus.with_spie(true);
+        self.csregisters.write_mstatus_spie(true);
         // Set SPP to least privilege-mode supported
-        let mstatus = mstatus.with_spp(SPPValue::User);
+        self.csregisters.write_mstatus_spp(SPPValue::User);
         // Set MPRV to 0 when leaving M-mode. (SPP != M-mode)
         // Since SPP can only hold User / Supervisor, it is always set to 0
-        let mstatus = mstatus.with_mprv(false);
-
-        // Commit the mstatus
-        self.csregisters.write(CSRegister::mstatus, mstatus);
+        self.csregisters.write_mstatus_mprv(false);
 
         // Set the mode after handling sret, according to SPP read initially
         self.mode.write(match prev_privilege {
@@ -127,8 +117,7 @@ where
         self.translation_cache.invalidate();
 
         let mode = self.hart.mode.read_default();
-        let mstatus: MStatus = self.hart.csregisters.read(CSRegister::mstatus);
-        let tvm = mstatus.tvm();
+        let tvm = self.hart.csregisters.read_mstatus_tvm();
 
         if tvm && mode == Mode::Supervisor {
             return Err(Exception::IllegalInstruction);
