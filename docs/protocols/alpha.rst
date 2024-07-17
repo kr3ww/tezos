@@ -61,6 +61,13 @@ Breaking Changes
 RPC Changes
 -----------
 
+- RPC ``GET
+/chains/<chain_id>/blocks/<block_id>/context/delegates/<delegate_pkh>/current_frozen_deposits``,
+which returns the total amount staked for the baker by all stakers
+(including the delegate itself), has been renamed to
+``../delegates/<delegate_pkh>/total_staked``. The old path is now
+deprecated. (MR :gl:`!14176`)
+
 Operation receipts
 ------------------
 
