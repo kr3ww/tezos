@@ -207,6 +207,13 @@ module S = struct
         ~query:RPC_query.empty
         ~output:Tez.encoding
         RPC_path.(path / "current_frozen_deposits")
+
+    let staking_balance =
+      RPC_service.get_service
+        ~description:"DEPRECATED; use total_staked_and_delegated instead."
+        ~query:RPC_query.empty
+        ~output:Tez.encoding
+        RPC_path.(path / "staking_balance")
   end
 
   let total_staked =
@@ -239,16 +246,21 @@ module S = struct
       ~output:(Data_encoding.list deposit_per_cycle_encoding)
       RPC_path.(path / "unstaked_frozen_deposits")
 
-  let staking_balance =
+  let total_staked_and_delegated =
     RPC_service.get_service
       ~description:
-        "Returns the total amount of tokens (in mutez) delegated to a given \
-         delegate. This includes the balances of all the contracts that \
-         delegate to it, but also the balance of the delegate itself, its \
-         frozen deposits, and its frozen bonds."
+        "The sum (in mutez) of staked and delegated balances over all the \
+         baker's delegators, including the baker itself, before applying \
+         staking and delegation limits. This corresponds to all tez owned by \
+         the baker and its external delegators (spendable balance, staked tez, \
+         unstake requests, and frozen bonds), with the sole exception that \
+         unstake requests associated with another baker are not counted. Such \
+         requests may only exist if a delegator (which might be the baker \
+         itself) has changed delegates; they still count as delegated for the \
+         old delegate."
       ~query:RPC_query.empty
       ~output:Tez.encoding
-      RPC_path.(path / "staking_balance")
+      RPC_path.(path / "total_staked_and_delegated")
 
   let frozen_deposits_limit =
     RPC_service.get_service
@@ -489,7 +501,10 @@ let register () =
           let* deposit = Unstaked_frozen_deposits.balance ctxt pkh cycle in
           return {cycle; deposit})
         cycles) ;
-  register1 ~chunked:false S.staking_balance (fun ctxt pkh () () ->
+  register1 ~chunked:false S.Deprecated.staking_balance (fun ctxt pkh () () ->
+      let* () = check_delegate_registered ctxt pkh in
+      Delegate.For_RPC.staking_balance ctxt pkh) ;
+  register1 ~chunked:false S.total_staked_and_delegated (fun ctxt pkh () () ->
       let* () = check_delegate_registered ctxt pkh in
       Delegate.For_RPC.staking_balance ctxt pkh) ;
   register1 ~chunked:false S.frozen_deposits_limit (fun ctxt pkh () () ->
@@ -581,7 +596,7 @@ let unstaked_frozen_deposits ctxt block pkh =
   RPC_context.make_call1 S.unstaked_frozen_deposits ctxt block pkh () ()
 
 let staking_balance ctxt block pkh =
-  RPC_context.make_call1 S.staking_balance ctxt block pkh () ()
+  RPC_context.make_call1 S.total_staked_and_delegated ctxt block pkh () ()
 
 let frozen_deposits_limit ctxt block pkh =
   RPC_context.make_call1 S.frozen_deposits_limit ctxt block pkh () ()
