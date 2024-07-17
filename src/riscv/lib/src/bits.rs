@@ -128,10 +128,12 @@ pub struct ConstantBits<const WIDTH: usize, const VALUE: u64 = 0>;
 impl<const WIDTH: usize, const VALUE: u64> Bits64 for ConstantBits<WIDTH, VALUE> {
     const WIDTH: usize = WIDTH;
 
+    #[inline(always)]
     fn from_bits(_value: u64) -> Self {
         Self
     }
 
+    #[inline(always)]
     fn to_bits(&self) -> u64 {
         VALUE
     }

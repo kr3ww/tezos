@@ -72,6 +72,9 @@ pub use enums::*;
 mod bools;
 pub use bools::*;
 
+mod consts;
+pub use consts::*;
+
 /// Elements that may be stored using a [Backend]
 pub trait Elem: Copy + 'static {
     /// Copy from `source` and convert to stored representation.

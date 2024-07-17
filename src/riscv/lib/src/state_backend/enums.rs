@@ -17,6 +17,7 @@ pub type EnumCellLayout<R> = Atom<R>;
 impl<T, R, M> EnumCell<T, R, M>
 where
     T: Into<R>,
+    R: From<T>,
     R: Elem,
     M: Manager,
 {
@@ -89,6 +90,7 @@ where
         EnumCell::write(self, value)
     }
 
+    #[inline(always)]
     fn replace(&mut self, value: Self::Value) -> Self::Value {
         T::try_from(EnumCell::replace(self, value)).unwrap_or(T::default())
     }

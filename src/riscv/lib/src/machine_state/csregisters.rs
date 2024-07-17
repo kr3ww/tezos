@@ -1050,6 +1050,7 @@ fn check_fs_access(csr: CSRegister, fs_field: ExtensionValue) -> Result<()> {
 pub fn access_checks(csr: CSRegister, hart_state: &HartState<impl Manager>) -> Result<()> {
     let mode = hart_state.mode.read_default();
     check_privilege(csr, mode)?;
+    // TODO: Replace with field-read
     let mstatus: MStatus = hart_state.csregisters.read(CSRegister::mstatus);
     let tvm = mstatus.tvm();
     check_satp_access(csr, tvm)?;
@@ -1268,6 +1269,7 @@ impl<M: backend::Manager> CSRegisters<M> {
             let result = match current_mode {
                 Mode::User => Interrupt::SUPERVISOR_BIT_MASK | Interrupt::MACHINE_BIT_MASK,
                 Mode::Supervisor => {
+                    // TODO: Replace with field-read
                     let mstatus: MStatus = self.read(CSRegister::mstatus);
                     let ie_supervisor = match mstatus.sie() {
                         true => self.read(CSRegister::sie),
@@ -1277,6 +1279,7 @@ impl<M: backend::Manager> CSRegisters<M> {
                     ie_supervisor | Interrupt::MACHINE_BIT_MASK
                 }
                 Mode::Machine => {
+                    // TODO: Replace with field-read
                     let mstatus: MStatus = self.read(CSRegister::mstatus);
                     match mstatus.mie() {
                         true => self.read(CSRegister::mie),
@@ -1379,6 +1382,7 @@ impl<M: backend::Manager> CSRegisters<M> {
 
     /// Check whether floating point extension is disabled.
     pub fn floating_disabled(&self) -> bool {
+        // TODO: Replace with field-read
         let mstatus: MStatus = self.read(CSRegister::mstatus);
         mstatus.fs() == ExtensionValue::Off
     }

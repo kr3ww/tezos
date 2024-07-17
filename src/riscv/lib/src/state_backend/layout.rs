@@ -31,6 +31,19 @@ pub type PlacedOf<L> = <L as Layout>::Placed;
 /// `L::Allocated`
 pub type AllocatedOf<L, M> = <L as Layout>::Allocated<M>;
 
+pub struct EmptyLayout;
+
+impl Layout for EmptyLayout {
+    type Placed = ();
+    type Allocated<B: super::Manager> = EmptyLayout;
+
+    fn allocate<B: super::Manager>(_backend: &mut B, _placed: Self::Placed) -> Self::Allocated<B> {
+        EmptyLayout {}
+    }
+
+    fn place_with(_alloc: &mut super::Choreographer) -> Self::Placed {}
+}
+
 /// Layout for a single value
 #[repr(transparent)]
 pub struct Atom<T> {

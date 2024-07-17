@@ -198,6 +198,7 @@ impl<ML: main_memory::MainMemoryLayout, M: backend::Manager> MachineState<ML, M>
     /// Instruction address-translation and protection are unaffected by the setting of MPRV
     #[inline]
     pub fn effective_translation_hart_mode(&self, mode: Mode, access_type: AccessType) -> Mode {
+        // TODOF: Replace with field-read
         let mstatus: MStatus = self.hart.csregisters.read(CSRegister::mstatus);
         match access_type {
             AccessType::Store | AccessType::Load if mstatus.mprv() => mstatus.mpp().into(),

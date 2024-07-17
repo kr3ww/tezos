@@ -28,6 +28,7 @@ where
             Mode::Machine => (),
         }
 
+        // TODOF: Replace with field-read and field-write
         let mstatus: MStatus = self.csregisters.read(CSRegister::mstatus);
         // get MPP
         let prev_privilege = mstatus.mpp();
@@ -70,6 +71,7 @@ where
         }
         // Section 3.1.6.5
         // SRET raises IllegalInstruction exception when TSR (Trap SRET) bit is on.
+        // TODOF: Replace with field-read and field-write
         let mstatus: MStatus = self.csregisters.read(CSRegister::mstatus);
         if mstatus.tsr() {
             return Err(Exception::IllegalInstruction);
@@ -127,6 +129,7 @@ where
         self.translation_cache.invalidate();
 
         let mode = self.hart.mode.read_default();
+        // TODOF: Replace with field-read
         let mstatus: MStatus = self.hart.csregisters.read(CSRegister::mstatus);
         let tvm = mstatus.tvm();
 
