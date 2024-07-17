@@ -28,7 +28,7 @@ use tezos_smart_rollup::outbox::{OutboxMessage, OutboxQueue};
 use tezos_smart_rollup_host::path::{Path, RefPath};
 use tezos_smart_rollup_host::runtime::Runtime;
 
-use crate::block::{BlockEnv, TxInfo};
+use crate::block::{BlockEnv, StorageInfo, TxInfo};
 use crate::configuration::Limits;
 use crate::error::Error;
 use crate::fees::{tx_execution_gas_limit, FeeUpdates};
@@ -519,8 +519,7 @@ pub struct TxResultInfo<'a> {
 pub fn handle_transaction_result<Host: Runtime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
-    evm_account_storage: &mut EthereumAccountStorage,
-    accounts_index: &mut IndexableStorage,
+    storage_info: &mut StorageInfo,
     transaction: &Transaction,
     transaction_result: TransactionResult,
     tx_res: &TxResultInfo,
@@ -572,7 +571,7 @@ pub fn handle_transaction_result<Host: Runtime>(
         transaction.type_(),
     );
 
-    index_new_accounts(host, accounts_index, &receipt_info)?;
+    index_new_accounts(host, storage_info.accounts_index, &receipt_info)?;
     Ok(ExecutionInfo {
         receipt_info,
         object_info,
@@ -590,8 +589,7 @@ pub struct EthTxInfo<'a> {
 pub fn apply_transaction<Host: Runtime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
-    evm_account_storage: &mut EthereumAccountStorage,
-    accounts_index: &mut IndexableStorage,
+    storage_info: &mut StorageInfo,
     block_env: &BlockEnv<Host>,
     tx_info: &TxInfo,
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
@@ -608,7 +606,7 @@ pub fn apply_transaction<Host: Runtime>(
             };
             apply_ethereum_transaction_common(
                 host,
-                evm_account_storage,
+                storage_info.evm_account_storage,
                 tx,
                 &eth_tx_info,
                 block_env,
@@ -623,7 +621,7 @@ pub fn apply_transaction<Host: Runtime>(
             };
             apply_ethereum_transaction_common(
                 host,
-                evm_account_storage,
+                storage_info.evm_account_storage,
                 tx,
                 &eth_tx_info,
                 block_env,
@@ -631,13 +629,13 @@ pub fn apply_transaction<Host: Runtime>(
         }
         TransactionContent::Deposit(deposit) => {
             log!(host, Benchmarking, "Transaction type: DEPOSIT");
-            apply_deposit(host, evm_account_storage, deposit)?
+            apply_deposit(host, storage_info.evm_account_storage, deposit)?
         }
         TransactionContent::FaDeposit(fa_deposit) => {
             log!(host, Benchmarking, "Transaction type: FA_DEPOSIT");
             apply_fa_deposit(
                 host,
-                evm_account_storage,
+                storage_info.evm_account_storage,
                 fa_deposit,
                 block_env.block_constants,
                 block_env.precompiles,

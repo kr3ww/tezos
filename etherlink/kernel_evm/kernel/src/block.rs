@@ -23,7 +23,7 @@ use crate::Configuration;
 use crate::{block_in_progress, tick_model};
 use anyhow::Context;
 use block_in_progress::BlockInProgress;
-use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
+use evm_execution::account_storage::{init_account_storage, EthereumAccount};
 use evm_execution::precompiles;
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::trace::TracerInput;
@@ -34,6 +34,7 @@ use tezos_indexable_storage::IndexableStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::path::{Path, RefPath};
 use tezos_smart_rollup_host::runtime::Runtime;
+use tezos_smart_rollup_storage::storage::Storage;
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
 
 use tezos_ethereum::block::BlockConstants;
@@ -83,8 +84,7 @@ fn compute<Host: Runtime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress: &mut BlockInProgress,
-    evm_account_storage: &mut EthereumAccountStorage,
-    accounts_index: &mut IndexableStorage,
+    storage_info: &mut StorageInfo,
     is_first_block_of_reboot: bool,
     trace_input: &Option<TracerInput>,
     block_env: &BlockEnv<Host>,
@@ -140,14 +140,7 @@ fn compute<Host: Runtime>(
 
         // If `apply_transaction` returns `None`, the transaction should be
         // ignored, i.e. invalid signature or nonce.
-        match apply_transaction(
-            host,
-            outbox_queue,
-            evm_account_storage,
-            accounts_index,
-            block_env,
-            &tx_info,
-        )? {
+        match apply_transaction(host, outbox_queue, storage_info, block_env, &tx_info)? {
             ExecutionResult::Valid(ExecutionInfo {
                 receipt_info,
                 object_info,
@@ -244,17 +237,24 @@ fn next_bip_from_blueprints<Host: Runtime>(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+pub struct StorageInfo<'a> {
+    pub evm_account_storage: &'a mut Storage<EthereumAccount>,
+    pub accounts_index: &'a mut IndexableStorage,
+}
+
+pub struct BipInfo<'a> {
+    current_block_number: &'a mut U256,
+    current_block_parent_hash: &'a mut H256,
+    storage_info: &'a mut StorageInfo<'a>,
+    tick_counter: &'a mut TickCounter,
+    first_block_of_reboot: &'a mut bool,
+}
+
 fn compute_bip<Host: KernelRuntime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     mut block_in_progress: BlockInProgress,
-    current_block_number: &mut U256,
-    current_block_parent_hash: &mut H256,
-    evm_account_storage: &mut EthereumAccountStorage,
-    accounts_index: &mut IndexableStorage,
-    tick_counter: &mut TickCounter,
-    first_block_of_reboot: &mut bool,
+    bip_info: &mut BipInfo,
     trace_input: &Option<TracerInput>,
     block_env: &BlockEnv<Host>,
 ) -> anyhow::Result<ComputationResult> {
@@ -262,9 +262,8 @@ fn compute_bip<Host: KernelRuntime>(
         host,
         outbox_queue,
         &mut block_in_progress,
-        evm_account_storage,
-        accounts_index,
-        *first_block_of_reboot,
+        bip_info.storage_info,
+        *bip_info.first_block_of_reboot,
         trace_input,
         block_env,
     )?;
@@ -281,15 +280,15 @@ fn compute_bip<Host: KernelRuntime>(
         }
         ComputationResult::Finished => {
             crate::gas_price::register_block(host, &block_in_progress)?;
-            *tick_counter =
+            *bip_info.tick_counter =
                 TickCounter::finalize(block_in_progress.estimated_ticks_in_run);
             let new_block = block_in_progress
                 .finalize_and_store(host, block_env.block_constants)
                 .context("Failed to finalize the block in progress")?;
-            *current_block_number = new_block.number + 1;
-            *current_block_parent_hash = new_block.hash;
+            *bip_info.current_block_number = new_block.number + 1;
+            *bip_info.current_block_parent_hash = new_block.hash;
 
-            *first_block_of_reboot = false;
+            *bip_info.first_block_of_reboot = false;
         }
     }
     Ok(result)
@@ -366,10 +365,11 @@ pub fn produce<Host: Runtime>(
             Ok(block) => (block.number + 1, block.hash),
             Err(_) => (U256::zero(), GENESIS_PARENT_HASH),
         };
-    let mut evm_account_storage =
-        init_account_storage().context("Failed to initialize EVM account storage")?;
-    let mut accounts_index = init_account_index()?;
-    let mut tick_counter = TickCounter::new(0u64);
+    let evm_account_storage = &mut init_account_storage()
+        .context("Failed to initialize EVM account storage")?;
+    let accounts_index = &mut init_account_index()?;
+
+    let tick_counter = &mut TickCounter::new(0u64);
     let mut first_block_of_reboot = true;
 
     let at_most_one_block = host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
@@ -417,12 +417,7 @@ pub fn produce<Host: Runtime>(
                 &mut safe_host,
                 &outbox_queue,
                 block_in_progress,
-                &mut current_block_number,
-                &mut current_block_parent_hash,
-                &mut evm_account_storage,
-                &mut accounts_index,
-                &mut tick_counter,
-                &mut first_block_of_reboot,
+                bip_info,
                 &trace_input,
                 &block_env,
             ) {
@@ -467,7 +462,7 @@ pub fn produce<Host: Runtime>(
             current_block_number,
             current_block_parent_hash,
             &mut block_fees,
-            &tick_counter,
+            tick_counter,
             config,
             &kernel_upgrade,
         )? {
@@ -500,19 +495,20 @@ pub fn produce<Host: Runtime>(
         };
 
         let processed_blueprint = current_block_number;
-        let constants: BlockConstants =
-            block_in_progress.constants(chain_id, block_fees, GAS_LIMIT, coinbase);
+
+        let bip_info = &mut BipInfo {
+            current_block_number: &mut current_block_number,
+            current_block_parent_hash: &mut current_block_parent_hash,
+            storage_info,
+            tick_counter,
+            first_block_of_reboot: &mut first_block_of_reboot,
+        };
 
         match compute_bip(
             &mut safe_host,
             &outbox_queue,
             *block_in_progress,
-            &mut current_block_number,
-            &mut current_block_parent_hash,
-            &mut evm_account_storage,
-            &mut accounts_index,
-            &mut tick_counter,
-            &mut first_block_of_reboot,
+            bip_info,
             &trace_input,
             &block_env,
         ) {
@@ -1365,13 +1361,18 @@ mod tests {
 
         //provision sender account
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let evm_account_storage = &mut init_account_storage().unwrap();
         set_balance(
             &mut host,
-            &mut evm_account_storage,
+            evm_account_storage,
             &sender,
             U256::from(10000000000000000000u64),
         );
+
+        let storage_info = &mut StorageInfo {
+            evm_account_storage,
+            accounts_index,
+        };
 
         // tx is valid because correct nonce and account provisionned
         let valid_tx = Transaction {
@@ -1390,8 +1391,7 @@ mod tests {
             &mut host,
             &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
             &mut block_in_progress,
-            &mut evm_account_storage,
-            &mut accounts_index,
+            storage_info,
             true,
             &None,
             &block_env,
@@ -1424,9 +1424,8 @@ mod tests {
         // the transaction should not have been processed
         let dest_address =
             H160::from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea").unwrap();
-        let sender_balance = get_balance(&mut host, &mut evm_account_storage, &sender);
-        let dest_balance =
-            get_balance(&mut host, &mut evm_account_storage, &dest_address);
+        let sender_balance = get_balance(&mut host, evm_account_storage, &sender);
+        let dest_balance = get_balance(&mut host, evm_account_storage, &dest_address);
         assert_eq!(sender_balance, U256::from(10000000000000000000u64));
         assert_eq!(dest_balance, U256::from(0u64))
     }
