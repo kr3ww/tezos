@@ -5167,6 +5167,15 @@ let test_proxy_finalized_view =
        the sequencer"
     ~da_fee:Wei.zero
   @@ fun {sc_rollup_node; client; sequencer; proxy; _} _protocol ->
+  (* In order to start a finalized proxy node, we need the genesis block of the
+     EVM chain to be finalized. To that end, we sync the regular proxy and the
+     sequencer, and we bake two more blocks to make it final. *)
+  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () =
+    repeat 2 @@ fun () ->
+    let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+    unit
+  in
   (* Start a proxy node with --finalized-view enabled *)
   let* finalized_proxy =
     Evm_node.init
@@ -5193,9 +5202,10 @@ let test_proxy_finalized_view =
     ~error_msg:
       "Regular proxy head should be equal to sequencer head (%R), but is %L \
        instead" ;
-  (* While the blocks were posted onchain, they are not final wrt. the
-     consensus algorithm, so the finalized proxy does not have a head yet. *)
-  let*@? _ = Rpc.block_number finalized_proxy in
+  (* Only the genesis block is finalized at this point. *)
+  let*@ finalized_proxy_head = Rpc.block_number finalized_proxy in
+  Check.((finalized_proxy_head = 0l) int32)
+    ~error_msg:"Finalized proxy head should be %R, but is %L instead" ;
 
   (* We produce two more L1 blocks to finalize the L2 blocks.
      2 here is hardcoded because it’s Tenderbake magic number. *)
