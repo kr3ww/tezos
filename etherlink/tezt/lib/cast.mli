@@ -98,6 +98,21 @@ val send :
   unit ->
   string Lwt.t
 
+val craft_tx :
+  source_private_key:string ->
+  chain_id:int ->
+  nonce:int ->
+  value:Wei.t ->
+  gas:int ->
+  gas_price:int ->
+  address:string ->
+  ?signature:string ->
+  ?arguments:string list ->
+  unit ->
+  string Lwt.t
+
+val craft_deploy : source_private_key:string -> string -> string Lwt.t
+
 (** [deploy ~source_private_key ~endpoint ~bin] crafts and sign a
     transaction deploying [bin] and sends the raw transaction
     to the JSON-API server listening at [endpoint].

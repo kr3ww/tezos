@@ -89,8 +89,10 @@ type tx =
       address : string;
     }
 
-let cast_send ?expect_failure ~source_private_key ~endpoint ?chain_id ?nonce
-    ?value ?gas ?gas_price tx =
+type command_tx = Send | Craft
+
+let cast_transaction ?expect_failure ~source_private_key ?endpoint ?chain_id
+    ?nonce ?value ?gas ?gas_price command tx =
   let arguments =
     match tx with
     | Deploy bin -> ["--create"; bin]
@@ -98,15 +100,11 @@ let cast_send ?expect_failure ~source_private_key ~endpoint ?chain_id ?nonce
         address :: (Option.to_list signature @ arguments)
   in
   let command =
-    [
-      "send";
-      "--json";
-      "--legacy";
-      "--private-key";
-      source_private_key;
-      "--rpc-url";
-      endpoint;
-    ]
+    match command with Send -> ["send"; "--json"] | Craft -> ["mktx"]
+  in
+  let options =
+    ["--legacy"; "--private-key"; source_private_key]
+    @ Cli_arg.optional_arg "rpc-url" (fun s -> s) endpoint
     @ Cli_arg.optional_arg "chain" Int.to_string chain_id
     @ Cli_arg.optional_arg "nonce" Int.to_string nonce
     @ Cli_arg.optional_arg "value" Wei.to_string value
@@ -114,13 +112,34 @@ let cast_send ?expect_failure ~source_private_key ~endpoint ?chain_id ?nonce
     @ Cli_arg.optional_arg "gas-price" Int.to_string gas_price
     @ arguments
   in
-  spawn_command_and_read_string ?expect_failure command
+  spawn_command_and_read_string ?expect_failure (command @ options)
+
+let craft_tx ~source_private_key ~chain_id ~nonce ~value ~gas ~gas_price
+    ~address ?signature ?(arguments = []) () =
+  let tx = CallTo {signature; arguments; address} in
+  let* encoded_tx =
+    cast_transaction
+      ~source_private_key
+      ~chain_id
+      ~nonce
+      ~value
+      ~gas
+      ~gas_price
+      Craft
+      tx
+  in
+  return (String.sub encoded_tx 2 (String.length encoded_tx - 2))
+
+let craft_deploy ~source_private_key bin =
+  let contract = read ~contract:bin in
+  let tx = Deploy contract in
+  cast_transaction ~source_private_key Craft tx
 
 let send ?(expect_failure = false) ~source_private_key ~endpoint ?chain_id
     ?nonce ?value ?gas ?gas_price ~address ?signature ?(arguments = []) () =
   let tx = CallTo {signature; arguments; address} in
   let* result =
-    cast_send
+    cast_transaction
       ~expect_failure
       ~source_private_key
       ~endpoint
@@ -129,6 +148,7 @@ let send ?(expect_failure = false) ~source_private_key ~endpoint ?chain_id
       ?value
       ?gas
       ?gas_price
+      Send
       tx
   in
   if expect_failure then return result
@@ -139,7 +159,9 @@ let send ?(expect_failure = false) ~source_private_key ~endpoint ?chain_id
 
 let deploy ~source_private_key ~endpoint ~bin =
   let contract = read ~contract:bin in
-  let* result = cast_send ~source_private_key ~endpoint (Deploy contract) in
+  let* result =
+    cast_transaction ~source_private_key ~endpoint Send (Deploy contract)
+  in
   let open JSON in
   let receipt = JSON.parse ~origin:"cast send --create" result in
   return
