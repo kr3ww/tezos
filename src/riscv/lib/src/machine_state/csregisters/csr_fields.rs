@@ -9,21 +9,46 @@ use crate::{
 
 use super::{
     xstatus::{ExtensionValue, MPPValue, SPPValue, XLenValue},
-    CSRRepr, CSRegister,
+    CSRRepr, CSRegister, CSRegisters,
 };
 
 macro_rules! csregisters_boilerplate {
     (
         $struct_v:vis struct $struct_t:ident {
             #[sub_fields]
-            $($subf:ident: $subt:ty, $sub_cell:ty, $sub_layout:ty;)*
+            $($subf:ident: $subt:ty, $sub_cell:ty, $sub_layout:ty, $sub_side_effect:ident;)*
             #[full_fields]
             $($name:ident: $field_t:ty, $field_cell:ty, $field_layout:ty,)*
         }
     ) => {
         individual_struct!($struct_v, $struct_t;; $($name, $field_cell,)* $($subf, $sub_cell,)*);
         individual_layout!(IndividualCSRegistersLayout;; $($field_layout,)* $($sub_layout,)*);
+        impl_csregisters_field_ops!($($subf, $subt, $sub_side_effect,)*);
         impl_ops!($struct_t;; IndividualCSRegistersLayout;; $($name, $field_t, $field_cell,)* -- $($subf, $subt, $sub_cell,)*);
+    };
+}
+
+macro_rules! impl_csregisters_field_ops {
+    ($($subf:ident, $subt:ty, $side_effect:ident,)*) => {
+        paste::paste! {
+            impl<M: Manager> CSRegisters<M> {
+                $(
+                    pub fn [<read_ $subf>](&self) -> $subt {
+                        self.registers.[<read_ $subf>]()
+                    }
+
+                    pub fn [<write_ $subf>](&mut self, value: $subt) {
+                        $side_effect(self);
+                        self.registers.[<write_ $subf>](value)
+                    }
+
+                    pub fn [<replace_ $subf>](&mut self, value: $subt) -> $subt {
+                        $side_effect(self);
+                        self.registers.[<replace_ $subf>](value)
+                    }
+                )*
+            }
+        }
     };
 }
 
@@ -295,29 +320,37 @@ impl ConstCellValue for MStatusVS {
     const VALUE: Self::ConstType = ExtensionValue::Off;
 }
 
+#[inline(always)]
+fn invalidate_translation_cache(state: &mut CSRegisters<impl Manager>) {
+    state.invalidate_cache()
+}
+
+#[inline(always)]
+fn nothing(_state: &mut CSRegisters<impl Manager>) {}
+
 csregisters_boilerplate!(
     pub(super) struct CSRegisterFields {
         #[sub_fields]
-        mstatus_sie: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_mie: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_spie: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_ube: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_mpie: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_spp: SPPValue, EnumCell<SPPValue, u8, M>, EnumCellLayout<u8>;
-        mstatus_vs: ExtensionValue, ConstCell<MStatusVS, M>, ConstCellLayout;
-        mstatus_mpp: MPPValue, EnumCell<MPPValue, u8, M>, Atom<u8>;
-        mstatus_fs: ExtensionValue, EnumCell<ExtensionValue, u8, M>, EnumCellLayout<u8>;
-        mstatus_xs: ExtensionValue, EnumCell<ExtensionValue, u8, M>, EnumCellLayout<u8>;
-        mstatus_mprv: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_sum: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_mxr: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_tvm: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_tw: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_tsr: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_uxl: XLenValue, EnumCell<XLenValue, u8, M>, EnumCellLayout<u8>;
-        mstatus_sxl: XLenValue, EnumCell<XLenValue, u8, M>, EnumCellLayout<u8>;
-        mstatus_sbe: bool, BoolCell<M>, BoolCellLayout;
-        mstatus_mbe: bool, BoolCell<M>, BoolCellLayout;
+        mstatus_sie: bool, BoolCell<M>, BoolCellLayout, invalidate_translation_cache;
+        mstatus_mie: bool, BoolCell<M>, BoolCellLayout, invalidate_translation_cache;
+        mstatus_spie: bool, BoolCell<M>, BoolCellLayout, nothing;
+        mstatus_ube: bool, BoolCell<M>, BoolCellLayout, nothing;
+        mstatus_mpie: bool, BoolCell<M>, BoolCellLayout, nothing;
+        mstatus_spp: SPPValue, EnumCell<SPPValue, u8, M>, EnumCellLayout<u8>, nothing;
+        mstatus_vs: ExtensionValue, ConstCell<MStatusVS, M>, ConstCellLayout, nothing;
+        mstatus_mpp: MPPValue, EnumCell<MPPValue, u8, M>, Atom<u8>, nothing;
+        mstatus_fs: ExtensionValue, EnumCell<ExtensionValue, u8, M>, EnumCellLayout<u8>, nothing;
+        mstatus_xs: ExtensionValue, EnumCell<ExtensionValue, u8, M>, EnumCellLayout<u8>, nothing;
+        mstatus_mprv: bool, BoolCell<M>, BoolCellLayout, nothing;
+        mstatus_sum: bool, BoolCell<M>, BoolCellLayout, nothing;
+        mstatus_mxr: bool, BoolCell<M>, BoolCellLayout, nothing;
+        mstatus_tvm: bool, BoolCell<M>, BoolCellLayout, nothing;
+        mstatus_tw: bool, BoolCell<M>, BoolCellLayout, nothing;
+        mstatus_tsr: bool, BoolCell<M>, BoolCellLayout, nothing;
+        mstatus_uxl: XLenValue, EnumCell<XLenValue, u8, M>, EnumCellLayout<u8>, nothing;
+        mstatus_sxl: XLenValue, EnumCell<XLenValue, u8, M>, EnumCellLayout<u8>, nothing;
+        mstatus_sbe: bool, BoolCell<M>, BoolCellLayout, nothing;
+        mstatus_mbe: bool, BoolCell<M>, BoolCellLayout, nothing;
         // mstatus_sd, bool // This value is a function of xs, fs, vs (a FunctionalCell?)
         #[full_fields]
         fcsr: CSRRepr, Cell<CSRRepr, M>, Atom<CSRRepr>,
