@@ -18,7 +18,7 @@ use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::run_transaction;
 use evm_execution::trace::{get_tracer_config, TracerConfig, TracerInput};
 use primitive_types::{H160, U256};
-use tezos_ethereum::block::BlockConstants;
+use tezos_ethereum::block::{BlockConstants, BlockFees};
 use tezos_ethereum::transaction::{TransactionHash, TransactionType};
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_ethereum::tx_signature::TxSignature;
@@ -218,21 +218,21 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
     transaction: &EthereumTransactionCommon,
-    block_constant: &BlockConstants,
-    effective_gas_price: U256,
+    chain_id: U256,
+    block_fees: &BlockFees,
     is_delayed: bool,
     limits: &Limits,
 ) -> Result<Validity, Error> {
+    let effective_gas_price = block_fees.base_fee_per_gas();
+
     // Chain id is correct.
-    if transaction.chain_id.is_some()
-        && Some(block_constant.chain_id) != transaction.chain_id
-    {
+    if transaction.chain_id.is_some() && Some(chain_id) != transaction.chain_id {
         log!(host, Benchmarking, "Transaction status: ERROR_CHAINID");
         return Ok(Validity::InvalidChainId);
     }
 
     // ensure that the user was willing to at least pay the base fee
-    if transaction.max_fee_per_gas < block_constant.base_fee_per_gas() {
+    if transaction.max_fee_per_gas < effective_gas_price {
         log!(host, Benchmarking, "Transaction status: ERROR_MAX_BASE_FEE");
         return Ok(Validity::InvalidMaxBaseFee);
     }
@@ -283,7 +283,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     }
 
     // check that enough gas is provided to cover fees
-    let Ok(gas_limit) =  tx_execution_gas_limit(transaction, &block_constant.block_fees, is_delayed)
+    let Ok(gas_limit) =  tx_execution_gas_limit(transaction, block_fees, is_delayed)
     else {
         log!(host, Benchmarking, "Transaction status: ERROR_GAS_FEE.");
          return Ok(Validity::InvalidNotEnoughGasForFees)
@@ -335,13 +335,12 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     limits: &Limits,
     tracer_config: Option<TracerConfig>,
 ) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
-    let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
         host,
         evm_account_storage,
         transaction,
-        block_constants,
-        effective_gas_price,
+        block_constants.chain_id,
+        &block_constants.block_fees,
         is_delayed,
         limits,
     )? {
@@ -366,7 +365,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         caller,
         call_data,
         Some(gas_limit),
-        effective_gas_price,
+        block_constants.base_fee_per_gas(),
         Some(value),
         true,
         allocated_ticks,
@@ -791,8 +790,8 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &transaction,
-            &block_constants,
-            gas_price,
+            block_constants.chain_id,
+            &block_constants.block_fees,
             false,
             &Limits::default(),
         );
@@ -826,8 +825,8 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &transaction,
-            &block_constants,
-            gas_price,
+            block_constants.chain_id,
+            &block_constants.block_fees,
             false,
             &Limits::default(),
         );
@@ -861,8 +860,8 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &transaction,
-            &block_constants,
-            gas_price,
+            block_constants.chain_id,
+            &block_constants.block_fees,
             false,
             &Limits::default(),
         );
@@ -898,8 +897,8 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &transaction,
-            &block_constants,
-            gas_price,
+            block_constants.chain_id,
+            &block_constants.block_fees,
             false,
             &Limits::default(),
         );
@@ -933,8 +932,8 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &transaction,
-            &block_constants,
-            gas_price,
+            block_constants.chain_id,
+            &block_constants.block_fees,
             false,
             &Limits::default(),
         );
@@ -953,7 +952,6 @@ mod tests {
         let block_constants = mock_block_constants();
 
         // setup
-        let gas_price = U256::from(21000);
         let max_gas_price = U256::one();
         // account doesnt have enough funds for execution
         let fee_gas = gas_for_fees_no_data(&block_constants);
@@ -968,8 +966,8 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &transaction,
-            &block_constants,
-            gas_price,
+            block_constants.chain_id,
+            &block_constants.block_fees,
             false,
             &Limits::default(),
         );
@@ -1004,8 +1002,8 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &transaction,
-            &block_constants,
-            gas_price,
+            block_constants.chain_id,
+            &block_constants.block_fees,
             false,
             &Limits::default(),
         );
@@ -1019,8 +1017,8 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &transaction,
-            &block_constants,
-            gas_price,
+            block_constants.chain_id,
+            &block_constants.block_fees,
             true,
             &Limits::default(),
         );
