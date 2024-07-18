@@ -586,7 +586,7 @@ let list ctxt block ?(active = true) ?(inactive = false)
 let full_balance ctxt block pkh =
   RPC_context.make_call1 S.full_balance ctxt block pkh () ()
 
-let current_frozen_deposits ctxt block pkh =
+let total_staked ctxt block pkh =
   RPC_context.make_call1 S.total_staked ctxt block pkh () ()
 
 let frozen_deposits ctxt block pkh =

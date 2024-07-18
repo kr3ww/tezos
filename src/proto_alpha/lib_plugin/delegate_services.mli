@@ -66,7 +66,7 @@ val full_balance :
   Signature.Public_key_hash.t ->
   Tez.t shell_tzresult Lwt.t
 
-val current_frozen_deposits :
+val total_staked :
   'a #RPC_context.simple ->
   'a ->
   Signature.Public_key_hash.t ->
