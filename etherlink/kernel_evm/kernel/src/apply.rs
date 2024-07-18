@@ -214,7 +214,35 @@ pub enum Validity {
 // TODO: https://gitlab.com/tezos/tezos/-/issues/6812
 //       arguably, effective_gas_price should be set on EthereumTransactionCommon
 //       directly - initialised when constructed.
-fn is_valid_ethereum_transaction_common<Host: Runtime>(
+
+/// Checks if an Ethereum transaction is valid according to common validation rules.
+///
+/// # Parameters
+///
+/// * `host` - A mutable reference to an instance of the `Host` type, which implements the `Runtime` trait.
+/// * `evm_account_storage` - A mutable reference to an `EthereumAccountStorage` instance, which provides access to Ethereum account data.
+/// * `transaction` - A reference to an `EthereumTransactionCommon` instance, representing the transaction to be validated.
+/// * `chain_id` - The chain ID (`U256`) for the Ethereum network, used to ensure the transaction is intended for the correct network.
+/// * `block_fees` - A reference to a `BlockFees` instance, containing information about the fees associated with the current block.
+/// * `is_delayed` - A boolean indicating whether the transaction is delayed.
+/// * `limits` - A reference to a `Limits` instance, which defines various constraints for transaction validation.
+/// * `allow_transaction_from_future` - A boolean indicating whether transactions from the future are allowed. This must be set to false
+///    in block validation, it should be allowed only for simulation validation.
+///
+/// # Returns
+///
+/// Returns a `Result` containing either a `Validity` indicating the transaction's validity status, or an `Error` if the validation fails.
+///
+/// # Errors
+///
+/// This function returns an `Error` if any validation check fails. Potential errors include, but are not limited to:
+/// - Invalid signature
+/// - Insufficient balance
+/// - Incorrect nonce
+/// - Transaction from a future block (if not allowed)
+/// - Gas limit exceeded
+#[allow(clippy::too_many_arguments)]
+pub fn is_valid_ethereum_transaction_common<Host: Runtime>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
     transaction: &EthereumTransactionCommon,
@@ -222,6 +250,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     block_fees: &BlockFees,
     is_delayed: bool,
     limits: &Limits,
+    allow_transaction_from_future: bool,
 ) -> Result<Validity, Error> {
     let effective_gas_price = block_fees.base_fee_per_gas();
 
@@ -259,8 +288,20 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
         ),
     };
 
-    // The transaction nonce is valid.
-    if nonce != transaction.nonce {
+    // The transaction nonce is valid. If the we `allow_transaction_from_future`
+    // the nonce is considered valid if it's not smaller than caller's nonce.
+    // It allows to checks the validity of nonce to enter the transaction pool
+    // in the evm-node.
+    if allow_transaction_from_future {
+        if transaction.nonce < nonce {
+            log!(
+                host,
+                Benchmarking,
+                "Transaction status: ERROR_NONCE_TOO_LOW."
+            );
+            return Ok(Validity::InvalidNonce);
+        }
+    } else if nonce != transaction.nonce {
         log!(host, Benchmarking, "Transaction status: ERROR_NONCE.");
         return Ok(Validity::InvalidNonce);
     };
@@ -343,6 +384,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         &block_constants.block_fees,
         is_delayed,
         limits,
+        false,
     )? {
         Validity::Valid(caller, gas_limit) => (caller, gas_limit),
         _reason => {
@@ -794,6 +836,7 @@ mod tests {
             &block_constants.block_fees,
             false,
             &Limits::default(),
+            false,
         );
         assert_eq!(
             Validity::Valid(address, 21000),
@@ -829,6 +872,7 @@ mod tests {
             &block_constants.block_fees,
             false,
             &Limits::default(),
+            false,
         );
         assert_eq!(
             Validity::InvalidPrePay,
@@ -864,6 +908,7 @@ mod tests {
             &block_constants.block_fees,
             false,
             &Limits::default(),
+            false,
         );
         assert_eq!(
             Validity::InvalidSignature,
@@ -901,6 +946,7 @@ mod tests {
             &block_constants.block_fees,
             false,
             &Limits::default(),
+            false,
         );
         assert_eq!(
             Validity::InvalidNonce,
@@ -936,6 +982,7 @@ mod tests {
             &block_constants.block_fees,
             false,
             &Limits::default(),
+            false,
         );
         assert_eq!(
             Validity::InvalidChainId,
@@ -970,6 +1017,7 @@ mod tests {
             &block_constants.block_fees,
             false,
             &Limits::default(),
+            false,
         );
         assert_eq!(
             Validity::InvalidMaxBaseFee,
@@ -1006,6 +1054,7 @@ mod tests {
             &block_constants.block_fees,
             false,
             &Limits::default(),
+            false,
         );
         assert_eq!(
             Validity::InvalidNotEnoughGasForFees,
@@ -1021,6 +1070,7 @@ mod tests {
             &block_constants.block_fees,
             true,
             &Limits::default(),
+            false,
         );
         assert!(
             matches!(
