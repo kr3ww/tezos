@@ -450,7 +450,7 @@ module Mempool = struct
            _migration_balance_updates,
            _migration_operation_results,
            head_level ) =
-      (* We use Partial_construction to factorize the [prepare_ctxt]. *)
+      (* We use Partial_to factorize the [prepare_ctxt]. *)
       prepare_ctxt
         ctxt
         (Partial_construction
