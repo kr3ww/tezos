@@ -876,6 +876,12 @@ let init_bootstrap cloud (configuration : configuration) agent =
       (List.length configuration.stake)
       client
   in
+  let* additional_bakers_accounts =
+    Client.stresstest_gen_keys
+      ~alias_prefix:"additional_baker_account"
+      (List.length configuration.additional_bakers)
+      client
+  in
   let* producer_accounts =
     Client.stresstest_gen_keys
       ~alias_prefix:"dal_producer"
@@ -905,7 +911,7 @@ let init_bootstrap cloud (configuration : configuration) agent =
       List.map
         (fun key -> (key, Some 1_000_000_000_000, false))
         (producer_accounts @ etherlink_rollup_operator_key
-       @ etherlink_rollup_producers_key)
+       @ etherlink_rollup_producers_key @ additional_bakers_accounts)
     in
     Protocol.write_parameter_file
       ~bootstrap_accounts
@@ -941,6 +947,7 @@ let init_bootstrap cloud (configuration : configuration) agent =
   Lwt.return
     ( bootstrap,
       baker_accounts,
+      additional_bakers_accounts,
       producer_accounts,
       List.hd etherlink_rollup_operator_key )
 
@@ -1350,8 +1357,15 @@ let init ~(configuration : configuration) cloud next_agent =
       configuration.observer_slot_indices
     |> Lwt.all
   in
+  let* additional_bakers_agents =
+    List.init (List.length configuration.additional_bakers) (fun i ->
+        let name = Format.asprintf "additional-attester-%d" i in
+        next_agent ~name)
+    |> Lwt.all
+  in
   let* ( bootstrap,
          baker_accounts,
+         additional_bakers_accounts,
          producer_accounts,
          etherlink_rollup_operator_key ) =
     init_bootstrap cloud configuration bootstrap_agent
@@ -1370,6 +1384,39 @@ let init ~(configuration : configuration) cloud next_agent =
           agent)
       List.(
         combine configuration.stake (combine attesters_agents baker_accounts))
+  in
+  let* additional_bakers =
+    if additional_bakers_accounts = [] then Lwt.return []
+    else
+      let* () =
+        Lwt_list.iter_p
+          (fun (account : Account.key) ->
+            Log.info "Reveal for %s" account.alias ;
+            let*! () = Client.reveal ~src:account.alias bootstrap.client in
+            Lwt.return_unit)
+          additional_bakers_accounts
+      in
+      Log.info "Waiting…" ;
+      let* () = Lwt_unix.sleep 10. in
+      Log.info "Waiting over." ;
+      Lwt_list.mapi_p
+        (fun i ((activation_level, stake), (agent, (account : Account.key))) ->
+          Log.info "Register for %s" account.alias ;
+          let* () = Client.register_key account.alias bootstrap.client in
+          init_baker
+            ~activation_level
+            cloud
+            configuration
+            ~bootstrap_node:bootstrap.node
+            ~dal_bootstrap_node:bootstrap.dal_node
+            ~stake
+            account
+            i
+            agent)
+        List.(
+          combine
+            configuration.additional_bakers
+            (combine additional_bakers_agents additional_bakers_accounts))
   in
   let client = Client.create ~endpoint:(Node bootstrap.node) () in
   let* parameters = Dal_common.Parameters.from_client client in
@@ -1420,7 +1467,7 @@ let init ~(configuration : configuration) cloud next_agent =
       cloud;
       configuration;
       bootstrap;
-      bakers;
+      bakers = bakers @ additional_bakers;
       producers;
       observers;
       etherlink;
@@ -1581,6 +1628,7 @@ let benchmark () =
       (if configuration.etherlink then [`Etherlink_operator] else []);
       List.init configuration.etherlink_producers (fun i ->
           `Etherlink_producer i);
+      List.map (fun (_, i) -> `Baker i) configuration.additional_bakers;
     ]
     |> List.concat
   in
