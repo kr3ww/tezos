@@ -595,7 +595,7 @@ let frozen_deposits ctxt block pkh =
 let unstaked_frozen_deposits ctxt block pkh =
   RPC_context.make_call1 S.unstaked_frozen_deposits ctxt block pkh () ()
 
-let staking_balance ctxt block pkh =
+let total_staked_and_delegated ctxt block pkh =
   RPC_context.make_call1 S.total_staked_and_delegated ctxt block pkh () ()
 
 let frozen_deposits_limit ctxt block pkh =

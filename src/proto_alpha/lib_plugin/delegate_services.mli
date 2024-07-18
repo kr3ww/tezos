@@ -84,7 +84,7 @@ val unstaked_frozen_deposits :
   Signature.Public_key_hash.t ->
   deposit_per_cycle list shell_tzresult Lwt.t
 
-val staking_balance :
+val total_staked_and_delegated :
   'a #RPC_context.simple ->
   'a ->
   Signature.Public_key_hash.t ->
