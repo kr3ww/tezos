@@ -8,8 +8,9 @@
 // Module containing most Simulation related code, in one place, to be deleted
 // when the proxy node simulates directly
 
+use crate::apply::is_valid_ethereum_transaction_common;
 use crate::configuration::fetch_limits;
-use crate::fees::{simulation_add_gas_for_fees, tx_execution_gas_limit};
+use crate::fees::simulation_add_gas_for_fees;
 use crate::storage::{read_sequencer_pool_address, read_tracer_input};
 use crate::tick_model::constants::MAXIMUM_GAS_LIMIT;
 use crate::{error::Error, error::StorageError, storage};
@@ -64,6 +65,7 @@ const OUT_OF_TICKS_MSG: &str = "The transaction would exhaust all the ticks it
     multiple steps, if possible.";
 const GAS_LIMIT_TOO_LOW: &str = "Gas limit too low.";
 const GAS_LIMIT_TOO_HIGH: &str = "Gas limit (for execution) is too high.";
+const INVALID_CODE: &str = "Account has code associated.";
 
 // Redefined Result as we cannot implement Decodable and Encodable traits on Result
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -413,107 +415,6 @@ struct TxValidation {
 }
 
 impl TxValidation {
-    // Run the transaction and ensure
-    // - it won't fail with  out-of-ticks
-    // - it won't fail due to not-enough gas fees to cover da fee
-    pub fn validate<Host: Runtime>(
-        host: &mut Host,
-        transaction: &EthereumTransactionCommon,
-        caller: &H160,
-        enable_fa_withdrawals: bool,
-    ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
-        let chain_id = retrieve_chain_id(host)?;
-        let block_fees = retrieve_block_fees(host)?;
-        let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
-
-        let current_constants = match storage::read_current_block(host) {
-            Ok(block) => {
-                BlockConstants {
-                    number: block.number + 1,
-                    coinbase,
-                    // The timetamp is incorrect in simulation. The simulation
-                    // caller should provide a view of the real timestamp.
-                    timestamp: U256::from(block.timestamp.as_u64()),
-                    gas_limit: crate::block::GAS_LIMIT,
-                    block_fees,
-                    chain_id,
-                    prevrandao: None,
-                }
-            }
-            Err(_) => {
-                let timestamp = current_timestamp(host);
-                let timestamp = U256::from(timestamp.as_u64());
-                BlockConstants::first_block(
-                    timestamp,
-                    chain_id,
-                    block_fees,
-                    crate::block::GAS_LIMIT,
-                    coinbase,
-                )
-            }
-        };
-
-        let mut evm_account_storage = account_storage::init_account_storage()
-            .map_err(|_| Error::Storage(StorageError::AccountInitialisation))?;
-        let precompiles = precompiles::precompile_set::<Host>(enable_fa_withdrawals);
-        let tx_data_size = transaction.data.len() as u64;
-        let limits = fetch_limits(host);
-        let allocated_ticks =
-            tick_model::estimate_remaining_ticks_for_transaction_execution(
-                limits.maximum_allowed_ticks,
-                0,
-                tx_data_size,
-            );
-
-        let Ok(gas_limit) = tx_execution_gas_limit(transaction, &block_fees, false) else {
-            return Self::to_error(GAS_LIMIT_TOO_LOW);
-        };
-
-        if gas_limit > limits.maximum_gas_limit {
-            return Self::to_error(GAS_LIMIT_TOO_HIGH);
-        }
-
-        match run_transaction(
-            host,
-            &current_constants,
-            &mut evm_account_storage,
-            &precompiles,
-            CONFIG,
-            transaction.to,
-            *caller,
-            transaction.data.clone(),
-            Some(gas_limit), // gas could be omitted
-            block_fees.base_fee_per_gas(),
-            Some(transaction.value),
-            true,
-            allocated_ticks,
-            false,
-            false,
-            None,
-        ) {
-            Ok(Some(ExecutionOutcome {
-                reason: ExtendedExitReason::OutOfTicks,
-                ..
-            })) => Self::to_error(OUT_OF_TICKS_MSG),
-            Ok(None) => Self::to_error(CANNOT_PREPAY),
-            _ => Ok(SimulationResult::Ok(ValidationResult {
-                transaction_object: TransactionObject {
-                    block_number: U256::zero(),
-                    from: *caller,
-                    to: transaction.to,
-                    gas_used: transaction.gas_limit_with_fees().into(),
-                    gas_price: transaction.max_fee_per_gas,
-                    hash: Keccak256::digest(transaction.to_bytes()).into(),
-                    input: transaction.data.clone(),
-                    nonce: transaction.nonce,
-                    index: 0,
-                    value: transaction.value,
-                    signature: transaction.signature.clone(),
-                },
-            })),
-        }
-    }
-
     pub fn to_error(
         msg: &str,
     ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
@@ -524,38 +425,48 @@ impl TxValidation {
     pub fn run<Host: Runtime>(
         &self,
         host: &mut Host,
-        enable_fa_withdrawals: bool,
     ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
         let tx = &self.transaction;
-        let evm_account_storage = account_storage::init_account_storage()?;
-        // Get the caller
-        let Ok(caller) = tx.caller() else {return  Self::to_error(INCORRECT_SIGNATURE)};
-        // Get the caller account
-        let caller_account_path = evm_execution::account_storage::account_path(&caller)?;
-        let caller_account = evm_account_storage.get(host, &caller_account_path)?;
-        // Get the nonce of the caller
-        let caller_nonce = match &caller_account {
-            Some(account) => account.nonce(host)?,
-            None => 0,
-        };
+        let mut account_storage = account_storage::init_account_storage()?;
+        let chain_id = retrieve_chain_id(host)?;
         let block_fees = retrieve_block_fees(host)?;
-        // Get the chain_id
-        let chain_id = storage::read_chain_id(host)?;
-        // Check if nonce is too low
-        if tx.nonce < caller_nonce {
-            return Self::to_error(NONCE_TOO_LOW);
+        let limits = fetch_limits(host);
+
+        use crate::apply::Validity::*;
+        match is_valid_ethereum_transaction_common(
+            host,
+            &mut account_storage,
+            tx,
+            chain_id,
+            &block_fees,
+            false,
+            &limits,
+            true,
+        )? {
+            Valid(caller, _gas_limit) => Ok(SimulationResult::Ok(ValidationResult {
+                transaction_object: TransactionObject {
+                    block_number: U256::zero(),
+                    from: caller,
+                    to: tx.to,
+                    gas_used: tx.gas_limit_with_fees().into(),
+                    gas_price: tx.max_fee_per_gas,
+                    hash: Keccak256::digest(tx.to_bytes()).into(),
+                    input: tx.data.clone(),
+                    nonce: tx.nonce,
+                    index: 0,
+                    value: tx.value,
+                    signature: tx.signature.clone(),
+                },
+            })),
+            InvalidChainId => Self::to_error(INVALID_CHAIN_ID),
+            InvalidSignature => Self::to_error(INCORRECT_SIGNATURE),
+            InvalidNonce => Self::to_error(NONCE_TOO_LOW),
+            InvalidPrePay => Self::to_error(CANNOT_PREPAY),
+            InvalidCode => Self::to_error(INVALID_CODE),
+            InvalidMaxBaseFee => Self::to_error(MAX_GAS_FEE_TOO_LOW),
+            InvalidNotEnoughGasForFees => Self::to_error(GAS_LIMIT_TOO_LOW),
+            InvalidGasLimitTooHigh => Self::to_error(GAS_LIMIT_TOO_HIGH),
         }
-        // Check if the chain id is correct
-        if tx.chain_id.is_some() && tx.chain_id != Some(chain_id) {
-            return Self::to_error(INVALID_CHAIN_ID);
-        }
-        // Check if the gas price is high enough
-        if tx.max_fee_per_gas < block_fees.base_fee_per_gas() {
-            return Self::to_error(MAX_GAS_FEE_TOO_LOW);
-        }
-        // Check if running the transaction (assuming it is valid) would run out
-        // of ticks, or fail validation for another reason.
-        Self::validate(host, tx, &caller, enable_fa_withdrawals)
     }
 }
 
@@ -706,7 +617,7 @@ pub fn start_simulation_mode<Host: Runtime>(
             storage::store_simulation_result(host, outcome)
         }
         Message::TxValidation(tx_validation) => {
-            let outcome = tx_validation.run(host, enable_fa_withdrawals)?;
+            let outcome = tx_validation.run(host)?;
             storage::store_simulation_result(host, outcome)
         }
     }
@@ -1155,7 +1066,7 @@ mod tests {
                 .unwrap(),
             )
             .unwrap();
-        let result = simulation.run(&mut host, false);
+        let result = simulation.run(&mut host);
         println!("{result:?}");
         assert!(result.is_ok());
         assert_eq!(
@@ -1204,7 +1115,7 @@ mod tests {
                 .unwrap(),
             )
             .unwrap();
-        let result = simulation.run(&mut host, false);
+        let result = simulation.run(&mut host);
 
         assert!(result.is_ok());
         assert_eq!(
