@@ -4,11 +4,11 @@
 
 use core::cmp::Ordering;
 use std::cmp::Ordering::Less;
-use std::ops::AddAssign;
+use std::ops::{AddAssign, Shr, ShrAssign};
 
 use rug::integer::{IntegerExt64, Order};
-use rug::ops::DivRounding;
-use rug::ops::NegAssign;
+use rug::ops::{DivRounding, DivRoundingAssign, RemRoundingAssign};
+use rug::ops::{NegAssign, Pow};
 use rug::Complete;
 use rug::Integer;
 use serde::Serializer;
@@ -54,10 +54,6 @@ impl crate::z::Z for rug::Integer {
 
     fn eq_abs(&self, rhs: &Self) -> bool {
         self.cmp_abs(rhs) == Ordering::Equal
-    }
-
-    fn eq(&self, rhs: &Self) -> bool {
-        self == rhs
     }
 
     fn less_than_abs(&self, rhs: &Self) -> bool {
@@ -136,6 +132,10 @@ impl crate::z::Z for rug::Integer {
 
     fn divide_exact(&self, other: &Self) -> Self {
         self.div_exact_ref(other).complete()
+    }
+
+    fn divide_pow2(&mut self, other: usize) {
+        Integer::shr_assign(self, other)
     }
 
     fn divides(&self, other: &Self) -> bool {
@@ -321,5 +321,9 @@ impl crate::z::Z for rug::Integer {
 
     fn from_string(s: &str, base: u64) -> Self {
         Integer::from_str_radix(s, base as i32).unwrap()
+    }
+
+    fn rem_trunc_inplace(&mut self, other: &Self) {
+        self.rem_trunc_assign(other)
     }
 }

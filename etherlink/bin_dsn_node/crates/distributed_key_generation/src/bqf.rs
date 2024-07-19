@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::cmp::Ordering::Greater;
+use std::cmp::Ordering::{Greater, Less};
 use std::fmt::Debug;
 
 use rand_core::CryptoRng;
@@ -12,7 +12,7 @@ use crate::z::{self};
 
 pub trait BinaryQuadraticForm<Z>
 where
-    Z: crate::z::Z + std::fmt::Debug + Clone,
+    Z: crate::z::Z + std::fmt::Debug + Clone + PartialEq,
 {
     fn new(a: &Z, b: &Z, c: &Z) -> Self;
 
@@ -172,10 +172,13 @@ where
     fn to_maximal_order(&self, l: &Z, DeltaK: &Z) -> BQF<Z>;
 
     fn kernel_representative(&self, l: &Z, DeltaK: &Z) -> Z;
+
+    fn multiexp(X: &Vec<BQF<Z>>, e: &Vec<Z>) -> BQF<Z>;
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[warn(dead_code)]
+#[derive(PartialEq)]
 pub struct BQF<Z>
 where
     Z: crate::z::Z,
@@ -191,7 +194,9 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone> BQF<Z> {
     }
 }
 
-impl<Z: z::Z + std::fmt::Debug + std::clone::Clone> BinaryQuadraticForm<Z> for BQF<Z> {
+impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> BinaryQuadraticForm<Z>
+    for BQF<Z>
+{
     fn new(a: &Z, b: &Z, c: &Z) -> Self {
         BQF {
             a: Clone::clone(&a),
@@ -405,6 +410,97 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone> BinaryQuadraticForm<Z> for B
 
         tmp0
     }
+
+    fn multiexp(X: &Vec<BQF<Z>>, e: &Vec<Z>) -> BQF<Z> {
+        // Check for size inconsistencies or empty vectors
+        if X.len() != e.len() || X.is_empty() {
+            panic!("invalid size");
+        }
+
+        let blank = BQF::new(&Z::from(1), &Z::from(1), &Z::from(1));
+        let n = X.len();
+        let mut S = blank.clone();
+        let mut R = blank.clone();
+        let mut B = vec![blank.clone(); 16];
+        let mut P = blank.clone(); // Initialize P
+
+        // Find the largest element in 'e'
+        let mut mt = e[0].clone();
+        for i in 1..n {
+            if e[i].compare(&mt) == Greater {
+                mt = e[i].clone();
+            }
+        }
+
+        let nb = (mt.bit_size() + 3) / 4;
+
+        // Implementing Pippenger's algorithm
+        for i in (0..nb).rev() {
+            // Reset the array B for each iteration
+            for j in 0..16 {
+                B[j] = blank.clone();
+            }
+
+            for j in 0..n {
+                mt = e[j].clone();
+                Z::divide_pow2(&mut mt, (4 * i) as usize);
+                let mut res = mt.clone();
+                res.rem_trunc_inplace(&Z::from(16));
+
+                let vv = res; // Assuming appropriate conversion
+                let mut array = [0u8; std::mem::size_of::<usize>()];
+                let bb = vv.to_bytes_be();
+                if bb.len() == 1 {
+                    array[0] = vv.to_bytes_be()[0];
+                }
+
+                let k = usize::from_ne_bytes(array);
+
+                if B[k] == blank {
+                    B[k] = X[j].clone();
+                } else {
+                    B[k] = BQF::compose(&B[k], &X[j]);
+                }
+            }
+
+            R = blank.clone();
+            S = blank.clone();
+
+            for j in (1..=15).rev() {
+                if B[j] != blank {
+                    if R == blank {
+                        R = B[j].clone();
+                    } else {
+                        R = R.compose(&B[j]);
+                    }
+                }
+
+                if R != blank {
+                    if S == blank {
+                        S = R.clone();
+                    } else {
+                        S = S.compose(&R);
+                    }
+                }
+            }
+
+            if P != blank {
+                for _ in 0..4 {
+                    P = P.compose(&P);
+                }
+            }
+
+            if S != blank {
+                if P == blank {
+                    P = S.clone();
+                } else {
+                    P = P.compose(&S);
+                }
+            }
+        }
+
+        P.reduce()
+    }
     // TODO (harder): implement compose, double, pow
     // reverse-engineer their implementation
     //https://gite.lirmm.fr/crypto/bicycl/-/blob/master/src/bicycl/qfi.inl?ref_type=heads#L621
@@ -437,12 +533,12 @@ fn is_normal2<Z: z::Z>(x: &BQF<Z>) -> bool {
     x.b.less_than(&x.a) && !(x.b.less_than(&x.a.neg()))
 }
 
-fn is_reduced2<Z: z::Z>(x: &BQF<Z>) -> bool {
+fn is_reduced2<Z: z::Z + PartialEq>(x: &BQF<Z>) -> bool {
     //is_normal2(x) &&
     x.a.less_than(&x.c) && !(x.a.eq(&x.c) && x.b.less_than(&Z::zero()))
 }
 
-fn reduce2<Z: z::Z + Clone>(x: BQF<Z>) -> BQF<Z> {
+fn reduce2<Z: z::Z + Clone + std::cmp::PartialEq>(x: BQF<Z>) -> BQF<Z> {
     let mut h: BQF<Z>;
     let mut h_new = x.clone();
     if !is_normal2(&x) {

@@ -111,6 +111,10 @@ where
 
     // neutral element
     fn zero() -> Self;
+
+    fn multiexp(points: &Vec<Self>, scalars: &Vec<Self::Scalar>) -> Self
+    where
+        Self: Sized;
 }
 
 impl<S> EllipticCurve<S> for blstrs::G1Projective
@@ -141,6 +145,11 @@ where
 
     fn zero() -> Self {
         blstrs::G1Projective::identity()
+    }
+
+    fn multiexp(points: &Vec<Self>, scalars: &Vec<Self::Scalar>) -> Self {
+        // TODO check if blst::blst_p1s_mult_pippenger() improves perf
+        blstrs::G1Projective::multi_exp(points, scalars)
     }
 }
 
@@ -255,7 +264,7 @@ mod ProofOfCorrectSharing {
 
     pub(crate) fn prove<
         R: CryptoRng + RngCore,
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
         E: EllipticCurve<S, Scalar = S> + std::clone::Clone,
         S: Scalar + Clone + Debug,
     >(
@@ -274,26 +283,23 @@ mod ProofOfCorrectSharing {
         let gamma_s = S::hash(bincode::serialize(&instance).unwrap());
         println!("gamma_s 1 = {:?}", gamma_s);
         let gamma_z: Z = S::to_z(&gamma_s);
-        let mut gamma_pow = gamma_z.clone();
+        let mut gamma_pow = Z::from(1); //gamma_z.clone();
 
-        let y: BQF<Z> = instance
-            .public_keys
-            .clone()
-            .into_iter()
-            .fold(config.generator_H.identity(), |acc, pk| {
-                let res = acc.compose(&pk.pow(&gamma_pow)).reduce();
+        let points: Vec<Z> = (0..config.n)
+            .map(|_| {
                 gamma_pow = gamma_pow.mul(&gamma_z);
-                res
+                gamma_pow.clone()
             })
+            .collect();
+
+        let y: BQF<Z> = BQF::multiexp(&instance.public_keys, &points)
             .pow(&rho)
-            .reduce()
             .compose(&power_f(
                 &config.generator_F,
                 &config.discriminant,
                 &config.q,
                 &S::to_z(&alpha),
-            ))
-            .reduce();
+            ));
 
         let mut b: Vec<u8> = vec![];
         b.append(&mut gamma_z.to_bytes_be());
@@ -306,6 +312,7 @@ mod ProofOfCorrectSharing {
 
         let z_r = witness.r.mul(&gamma_prime_z).add(&rho);
         let mut gamma_pow = gamma_s.clone();
+
         let mut z_s = witness
             .s
             .clone()
@@ -323,7 +330,7 @@ mod ProofOfCorrectSharing {
     }
 
     pub(crate) fn verify<
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
         E: EllipticCurve<S, Scalar = S> + std::clone::Clone,
         S: Scalar + Clone + Debug,
     >(
@@ -383,7 +390,7 @@ mod ProofOfCorrectSharing {
             return false;
         }*/
 
-        // TODO multi epxonentiations are the bottleneck here: use Pippenger
+        // TODO multi exponentiation are the bottleneck here: use Pippenger
         // abstracted Pippenger so that it can be instantiated with elliptic curves & binary quadratic forms
         // see https://github.com/hsaleemsupra/cgdkg_artifact/blob/master/classgroup/src/nidkg_zk_share.rs#L334
         // and https://github.com/wborgeaud/python-pippenger/blob/master/pippenger.pdf
@@ -394,35 +401,28 @@ mod ProofOfCorrectSharing {
         // and https://github.com/privacy-scaling-explorations/halo2curves/pull/29
         // and https://github.com/privacy-scaling-explorations/halo2/pull/40
         // TODO start by porting https://github.com/hsaleemsupra/cgdkg_artifact/blob/master/supra-bicycl/c_lib/bicycl/qfi.inl#L1501
-        let mut gamma_pow = gamma_z.clone();
-        let lhs = instance
-            .ciphertexts
-            .clone()
-            .into_iter()
-            .enumerate()
-            .fold(config.generator_H.identity(), |acc, (i, c)| {
-                let res = c.pow(&gamma_pow);
+        let mut gamma_pow = Z::from(1);
+
+        // TODO check the cost of this loop and see if it can be cached
+        let points: Vec<Z> = (0..config.n)
+            .map(|_| {
                 gamma_pow = gamma_pow.mul(&gamma_z);
-                acc.compose(&res)
+                gamma_pow.clone()
             })
+            .collect();
+
+        let lhs = BQF::multiexp(&instance.ciphertexts, &points)
             .pow(&gamma_prime_z)
             .compose(&proof.y);
-        let mut gamma_pow = gamma_z.clone();
-        let mut rhs = instance.public_keys.clone().into_iter().enumerate().fold(
-            config.generator_H.identity(),
-            |acc, (i, k)| {
-                let res = k.pow(&gamma_pow);
-                gamma_pow = gamma_pow.mul(&gamma_z);
-                acc.compose(&res)
-            },
-        );
+
+        let mut rhs = BQF::multiexp(&instance.public_keys, &points);
         let f_pow = power_f(
             &config.generator_F,
             &config.discriminant,
             &config.q,
             &S::to_z(&proof.z_s),
         );
-        rhs = rhs.pow(&proof.z_r).compose(&f_pow); // TODO: One can use faster power_of_f here
+        rhs = rhs.pow(&proof.z_r).compose(&f_pow);
 
         if !lhs.equals(&rhs) {
             return false;
@@ -515,7 +515,7 @@ pub mod VerifiableSecretSharingPrimitives {
 
     pub fn encrypt<
         R: RngCore + CryptoRng,
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S>,
@@ -551,7 +551,7 @@ pub mod VerifiableSecretSharingPrimitives {
     }
 
     pub fn verify<
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S>,
@@ -575,7 +575,7 @@ pub mod VerifiableSecretSharingPrimitives {
     }
 
     pub fn decrypt<
-        Z: crate::z::Z + std::fmt::Debug + Clone,
+        Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone,
         P: Polynomial<S, Scalar = S>,
@@ -631,7 +631,7 @@ pub mod NIVSS {
 
     pub struct InitialConfig<Z>
     where
-        Z: crate::z::Z + std::fmt::Debug + Clone,
+        Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq,
     {
         pub(crate) n: usize,
         pub(crate) threshold: usize,
@@ -643,7 +643,7 @@ pub mod NIVSS {
 
     pub struct Config<Z>
     where
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     {
         pub(crate) public_parameters: PublicParameters<Z>,
         pub(crate) index: usize,
@@ -654,7 +654,7 @@ pub mod NIVSS {
     #[derive(Clone)]
     pub struct PublicParameters<Z>
     where
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     {
         pub(crate) n: usize,
         pub(crate) threshold: usize,
@@ -680,7 +680,7 @@ pub mod NIVSS {
 
     pub fn generate_dealing<
         R: RngCore + CryptoRng,
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S> + Debug,
@@ -723,7 +723,7 @@ pub mod NIVSS {
     }
 
     pub fn verify_dealing<
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S>,
@@ -750,7 +750,7 @@ pub mod NIVSS {
     }
 
     pub fn verify_dealing_output_secret_key_share<
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S>,
@@ -793,7 +793,10 @@ mod NIDKG {
     use crate::vss::{EllipticCurve, Polynomial, Scalar, NIVSS};
 
     // key pair+proof of possession
-    pub fn generate_key_pair<R: RngCore + CryptoRng, Z: crate::z::Z + std::fmt::Debug + Clone>(
+    pub fn generate_key_pair<
+        R: RngCore + CryptoRng,
+        Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq,
+    >(
         cfg: &InitialConfig<Z>,
         rng: &mut R,
     ) -> (BQF<Z>, Z, crate::nizk_dlog::NizkDlogProof<Z>) {
@@ -808,7 +811,7 @@ mod NIDKG {
         (public_key, secret_key, proof)
     }
 
-    pub fn verify_public_keys<Z: crate::z::Z + std::fmt::Debug + Clone>(
+    pub fn verify_public_keys<Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq>(
         cfg: &InitialConfig<Z>,
         public_keys: &Vec<BQF<Z>>,
         proofs_of_possession: &Vec<crate::nizk_dlog::NizkDlogProof<Z>>,
@@ -826,7 +829,7 @@ mod NIDKG {
 
     pub fn generate_dealing<
         R: RngCore + CryptoRng,
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S> + Debug,
@@ -838,7 +841,7 @@ mod NIDKG {
     }
 
     pub fn verify_dealing<
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S>,
@@ -851,7 +854,7 @@ mod NIDKG {
 
     // TODO add function that computes the master public key and public key shares only
     pub fn aggregate_dealings<
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize,
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S>,

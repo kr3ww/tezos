@@ -14,7 +14,7 @@ pub(crate) struct NizkDlogProof<Z: crate::z::Z> {
 }
 
 // Public coin (computed via Fiat-Shamir)
-fn nizk_dlog_challenge<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone>(
+fn nizk_dlog_challenge<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + PartialEq>(
     base: &BQF<Z>,
     h: &BQF<Z>,
     a: &BQF<Z>,
@@ -29,7 +29,7 @@ fn nizk_dlog_challenge<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone>(
 
 // Schnorr's sigma protocol for proof of discrete logarithm,
 // transformed into a non-interactive proof through Fiat-Shamir
-pub fn nizk_dlog_prove<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone>(
+pub fn nizk_dlog_prove<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + PartialEq>(
     base: &BQF<Z>,
     h: &BQF<Z>,
     log: &Z,
@@ -48,7 +48,7 @@ pub fn nizk_dlog_prove<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone>(
     }
 }
 
-pub fn nizk_dlog_verify<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone>(
+pub fn nizk_dlog_verify<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + PartialEq>(
     proof: &NizkDlogProof<Z>,
     base: &BQF<Z>,
     h: &BQF<Z>,
@@ -67,7 +67,7 @@ pub fn nizk_dlog_verify<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone>(
     );
     println!("base={:?}, h={:?}, a={:?}", base, h, a);
     println!("c={:?}, pc={:?}", c, proof.public_coin);
-    c.eq(&proof.public_coin)
+    c == proof.public_coin
 }
 
 #[cfg(test)]

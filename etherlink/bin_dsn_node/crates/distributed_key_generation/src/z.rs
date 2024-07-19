@@ -50,8 +50,6 @@ pub trait Z {
 
     fn eq_abs(&self, rhs: &Self) -> bool;
 
-    fn eq(&self, rhs: &Self) -> bool;
-
     fn less_than_abs(&self, rhs: &Self) -> bool;
 
     fn less_than(&self, rhs: &Self) -> bool;
@@ -158,4 +156,6 @@ pub trait Z {
     fn abs(&self) -> Self;
 
     fn pow_mod(&self, exponent: &Self, modulo: &Self) -> Self;
+    fn rem_trunc_inplace(&mut self, other: &Self);
+    fn divide_pow2(&mut self, other: usize);
 }
