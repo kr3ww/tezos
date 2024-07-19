@@ -7,6 +7,7 @@ use std::fmt::Debug;
 
 use rand_core::CryptoRng;
 use rand_core::OsRng;
+use rug::ops::PowAssign;
 use rug::Integer;
 
 use crate::bqf::{BinaryQuadraticForm, BQF};
@@ -37,7 +38,11 @@ fn discriminant_bit_size(security_level: SecurityLevel) -> u32 {
 
 /// Linear homomorphic encryption based on the hidden subgroup membership problem
 /// with the CL framework
-pub trait ClHSMq<Z: crate::z::Z + std::fmt::Debug + Clone, BQF: BinaryQuadraticForm<Z> + Clone> {
+pub trait ClHSMq<
+    Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq,
+    BQF: BinaryQuadraticForm<Z> + Clone,
+>
+{
     // setup
     fn new<Rng: CryptoRng + rand_core::RngCore>(
         q: Z,
@@ -98,7 +103,7 @@ pub trait ClHSMq<Z: crate::z::Z + std::fmt::Debug + Clone, BQF: BinaryQuadraticF
 pub struct ClHSMqInstance<Z, BQF>
 where
     BQF: BinaryQuadraticForm<Z> + Clone,
-    Z: z::Z + std::fmt::Debug + std::clone::Clone,
+    Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq,
 {
     class_number_H_bound: Z,
     generator_F: BQF,
@@ -110,7 +115,7 @@ where
 // TODO: note that with a security level of 112 we can support up to 3 multiplications
 // of 1348-bit integers fitting inside 4096 bit ints
 
-fn sample_random_p<Z: z::Z, R: CryptoRng + rand_core::RngCore>(
+fn sample_random_p<Z: z::Z + PartialEq, R: CryptoRng + rand_core::RngCore>(
     q: &Z,
     q_bit_size: u32,
     disc_bit_size: u32,
@@ -138,7 +143,7 @@ fn sample_random_p<Z: z::Z, R: CryptoRng + rand_core::RngCore>(
 
 impl<Z, BQF> ClHSMq<Z, BQF> for ClHSMqInstance<Z, BQF>
 where
-    Z: z::Z + std::fmt::Debug + std::clone::Clone,
+    Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq,
     BQF: BinaryQuadraticForm<Z> + Clone + std::fmt::Debug,
 {
     fn new<Rng: CryptoRng + rand_core::RngCore>(
@@ -297,7 +302,7 @@ where
 pub fn power_f<Z, BQF>(f: &BQF, disc: &Z, q: &Z, cleartext: &Z) -> BQF
 where
     BQF: BinaryQuadraticForm<Z> + Clone + std::fmt::Debug,
-    Z: std::clone::Clone + std::fmt::Debug + z::Z,
+    Z: std::clone::Clone + std::fmt::Debug + z::Z + std::cmp::PartialEq,
 {
     let mut a;
     let mut b;
@@ -321,7 +326,7 @@ where
 
 impl<Z, BQF> ClHSMqInstance<Z, BQF>
 where
-    Z: crate::z::Z + Debug + Clone,
+    Z: crate::z::Z + Debug + Clone + std::cmp::PartialEq,
     BQF: BinaryQuadraticForm<Z> + Clone,
 {
     pub fn dlog_solve_F(&self, fm: &BQF) -> Z {
@@ -338,7 +343,7 @@ where
 }
 
 fn compute_generator_H<
-    Z: std::clone::Clone + std::fmt::Debug + z::Z,
+    Z: std::clone::Clone + std::fmt::Debug + z::Z + std::cmp::PartialEq,
     BQF: BinaryQuadraticForm<Z> + Clone,
 >(
     q: &Z,
