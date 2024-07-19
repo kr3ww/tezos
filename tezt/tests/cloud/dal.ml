@@ -1009,6 +1009,17 @@ let init_baker ?activation_level cloud (configuration : configuration)
       node
       dal_node
   in
+  let* () =
+    match activation_level with
+    | None -> Lwt.return_unit
+    | Some level ->
+        let _p =
+          let* _ = Node.wait_for_level node level in
+          Log.info "Stake for new baker %s" account.alias ;
+          Client.stake ~staker:account.alias (Tez.of_int 7000) client
+        in
+        Lwt.return_unit
+  in
   Lwt.return {node; dal_node; baker; account; stake; client; activation_level}
 
 let init_producer cloud ~bootstrap_node ~dal_bootstrap_node ~number_of_slots
@@ -1413,16 +1424,24 @@ let init ~(configuration : configuration) cloud next_agent =
         (fun i ((activation_level, stake), (agent, (account : Account.key))) ->
           Log.info "Register for %s" account.alias ;
           let* () = Client.register_key account.alias bootstrap.client in
-          init_baker
-            ~activation_level
-            cloud
-            configuration
-            ~bootstrap_node:bootstrap.node
-            ~dal_bootstrap_node:bootstrap.dal_node
-            ~stake
-            account
-            i
-            agent)
+          let* baker =
+            init_baker
+              ~activation_level
+              cloud
+              configuration
+              ~bootstrap_node:bootstrap.node
+              ~dal_bootstrap_node:bootstrap.dal_node
+              ~stake
+              account
+              i
+              agent
+          in
+          let _p =
+            let* _ = Node.wait_for_level baker.node activation_level in
+            Log.info "Stake for new baker %s" account.alias ;
+            Client.stake ~staker:account.alias (Tez.of_int 7000) baker.client
+          in
+          Lwt.return baker)
         List.(
           combine
             configuration.additional_bakers
@@ -1547,36 +1566,6 @@ let produce_slot t level i =
   in
   Lwt.return_unit
 
-module Additional_bakers = struct
-  let stake t level =
-    Lwt_list.iter_p
-      (fun {account; client; activation_level; _} ->
-        match activation_level with
-        | Some activation_level when level = activation_level ->
-            Log.info "Stake for new baker %s" account.alias ;
-            Client.stake ~staker:account.alias (Tez.of_int 7000) client
-        | _ -> Lwt.return_unit)
-      t.bakers
-
-  let get_deposits t level =
-    Lwt_list.iter_p
-      (fun {account; client; activation_level; _} ->
-        match activation_level with
-        | Some activation_level when level - 20 = activation_level ->
-            let* deposit =
-              Client.RPC.call client
-              @@ RPC.get_chain_block_context_delegate_frozen_deposits
-                   account.public_key_hash
-            in
-            Log.info
-              "%s ꜩ staked for additional baker %s."
-              (Tez.to_string deposit)
-              account.alias ;
-            Lwt.return_unit
-        | _ -> Lwt.return_unit)
-      t.bakers
-end
-
 let producers_not_ready t =
   (* If not all the producer nodes are ready, we do not publish the commitment
        for the current level. Another attempt will be done at the next level. *)
@@ -1589,8 +1578,6 @@ let producers_not_ready t =
   List.for_all producer_ready t.producers
 
 let rec loop cloud next_agent t level =
-  let* () = Additional_bakers.stake t level in
-  let* () = Additional_bakers.get_deposits t level in
   let p = on_new_level t level in
   let _p2 =
     if producers_not_ready t then Lwt.return_unit
