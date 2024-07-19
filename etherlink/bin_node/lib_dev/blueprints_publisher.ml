@@ -161,6 +161,32 @@ module Worker = struct
     | No_lag | Needs_republish -> return_unit
     | Needs_lock -> Tx_pool.lock_transactions ()
 
+  let track_status_of_injected_dal_slots worker =
+    let open Lwt_result_syntax in
+    let state = state worker in
+    let rollup_node_endpoint = rollup_node_endpoint worker in
+    Dal_injected_slots_tracker_queue.keys state.dal_injected_commitments_queue
+    |> List.iter_es (fun injection_id ->
+           let* status =
+             Rollup_services.get_injector_operation_status
+               ~rollup_node_endpoint
+               ~injection_id
+           in
+           match status with
+           | Unknown | Pending_batch | Pending_injection _ | Injected _
+           | Included {finalized = false; _} ->
+               return_unit
+           | Included {finalized = true; _} | Committed _ ->
+               Dal_injected_slots_tracker_queue.remove
+                 state.dal_injected_commitments_queue
+                 injection_id ;
+
+               (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7385
+
+                  Implement included DAL slots anouncement to the kernel.
+               *)
+               return_unit)
+
   let catch_up worker =
     let open Lwt_result_syntax in
     let lower_bound = Z.succ (latest_level_confirmed worker) in
@@ -286,6 +312,7 @@ module Handlers = struct
         let* () =
           Worker.retrieve_and_set_latest_level_confirmed self rollup_block_lvl
         in
+        let* () = Worker.track_status_of_injected_dal_slots self in
         match Worker.rollup_is_lagging_behind self with
         | (Needs_republish | Needs_lock) when not (Worker.on_cooldown self) ->
             (* The worker needs to republish, it's not in cooldown. *)
