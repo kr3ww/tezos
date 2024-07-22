@@ -395,6 +395,96 @@ fn trace<Host: Runtime>(
     Ok(())
 }
 
+macro_rules! call_try_or_fail {
+    ( $e:expr ) => {
+        match $e {
+            Ok(v) => v,
+            Err(e) => return Capture::Exit((e.into(), vec![])),
+        }
+    };
+}
+
+macro_rules! create_try_or_fail {
+    ( $e:expr ) => {
+        match $e {
+            Ok(v) => v,
+            Err(e) => return Capture::Exit((e.into(), None, vec![])),
+        }
+    };
+}
+
+fn handle_internal_call_capture(
+    capture: Capture<(ExitReason, Option<H160>, Vec<u8>), StackExecutorCallInterrupt>,
+) -> Capture<(ExitReason, Vec<u8>), StackExecutorCallInterrupt> {
+    match capture {
+        Capture::Trap(_) => {
+            Capture::Exit((ExitReason::Fatal(ExitFatal::UnhandledInterrupt), vec![]))
+        }
+        Capture::Exit((exit_status, _, output)) => Capture::Exit((exit_status, output)),
+    }
+}
+
+fn handle_cleanup_call(
+    capture: Capture<(ExitReason, Option<H160>, Vec<u8>), StackExecutorCallInterrupt>,
+) -> (ExitReason, Vec<u8>) {
+    match capture {
+        Capture::Exit((reason, _, return_data)) => (reason, return_data),
+        Capture::Trap(_) => (ExitReason::Fatal(ExitFatal::UnhandledInterrupt), vec![]),
+    }
+}
+
+fn handle_internal_create_capture(
+    capture: Capture<(ExitReason, Option<H160>, Vec<u8>), StackExecutorCreateInterrupt>,
+) -> Capture<(ExitReason, Option<H160>, Vec<u8>), StackExecutorCreateInterrupt> {
+    match capture {
+        Capture::Trap(_) => Capture::Exit((
+            ExitReason::Fatal(ExitFatal::UnhandledInterrupt),
+            None,
+            vec![],
+        )),
+        capture_exit => capture_exit,
+    }
+}
+
+fn handle_cleanup_create(
+    capture: Capture<(ExitReason, Option<H160>, Vec<u8>), StackExecutorCreateInterrupt>,
+) -> (ExitReason, Option<H160>, Vec<u8>) {
+    match capture {
+        Capture::Exit(result) => result,
+        Capture::Trap(_) => (
+            ExitReason::Fatal(ExitFatal::UnhandledInterrupt),
+            None,
+            vec![],
+        ),
+    }
+}
+
+#[inline(always)]
+fn sub_one_64th(gas: u64) -> u64 {
+    gas - gas / 64
+}
+
+#[inline(always)]
+fn fatal_host_error() -> ExitReason {
+    ExitReason::Fatal(ExitFatal::Other(Cow::from("FatalRuntimeError")))
+}
+
+#[inline(always)]
+fn fatal_host_error_outcome() -> (ExitReason, Option<H160>, Vec<u8>) {
+    (fatal_host_error(), None, vec![])
+}
+
+// During the call stack execution, an OutOfTicks can be captured and cause an exit,
+// this means the execution lead to an error.
+fn process_execution(exit_reason: ExitReason) -> Result<ExitReason, EthereumError> {
+    match exit_reason {
+        ExitReason::Fatal(ExitFatal::Other(Cow::Borrowed("FatalOutOfTicks"))) => {
+            Err(EthereumError::OutOfTicks)
+        }
+        exit_reason => Ok(exit_reason),
+    }
+}
+
 impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     /// Create a new handler to suit a new, initial EVM call context
     #[allow(clippy::too_many_arguments)]
