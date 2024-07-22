@@ -128,24 +128,54 @@ end
 
 let rec wait_until_proposal_submitted () =
   let open Lwt_result_syntax in
-  let* proposal_submission_outcome =
+  let*! proposal_submission_outcome =
     Threshold_encryption_proposals_handler.submit_next_proposal @@ Misc.now ()
   in
   (* If no proposal was submitted then either the tx pool was locked,
      not enough time passed before the last proposal and the candidate proposal
-     was empty, or the proposal handler is locked. *)
+     was empty, the proposal handler is locked, or the proposal submission failed
+     either because of a timeout or because the DSN node is down. *)
   match proposal_submission_outcome with
-  | Threshold_encryption_types.Tx_pool_is_locked | Proposal_is_early ->
+  | Ok (Threshold_encryption_types.Tx_pool_is_locked | Proposal_is_early) ->
       (* The sequencer is not waiting to receive a preblock,
          but the request to send a proposal failed. It will wait a short
          period of time before retrying. *)
       let*! () = Lwt_unix.sleep 0.5 in
       wait_until_proposal_submitted ()
-  | Proposal_submitted ->
+  | Ok Proposal_submitted ->
       (* The preblocks monitor is waiting to deliver a preblock
          received from the dsn node. In this case, there is no need
          to submit a new proposal. *)
       return_unit
+  | Error
+      [Threshold_encryption_proposals_handler.Dsn_node_timeout (duration, _)] ->
+      (* Notify no_preblock. If the preblock arrives late, it will be kept in
+         the preblocks_stream and will be fetched immediately the next time
+         the EVM node will request a preblock after a proposal is submitted to
+         the dsn node. That proposal might lead to another preblock with the
+         same blueprint number to be streamed by the dsn node, but this will
+         be discarded by the Connection module middleware. *)
+      let*! () =
+        Threshold_encryption_preblocks_monitor_events
+        .timeout_while_waiting_for_preblock
+          duration
+      in
+      let*! () =
+        Threshold_encryption_preblocks_monitor_events.no_preblock_notification
+          ()
+      in
+      wait_until_proposal_submitted ()
+  | Error e when List.mem ~equal:( = ) Rollup_services.Lost_connection e ->
+      (* DSN node failure *)
+      let*! () =
+        Threshold_encryption_preblocks_monitor_events.connection_lost ()
+      in
+      let*! () = Lwt_unix.sleep 0.5 in
+      wait_until_proposal_submitted ()
+  | Error _ ->
+      (* Failure to retrieve the EVM context *)
+      let*! () = Lwt_unix.sleep 0.5 in
+      wait_until_proposal_submitted ()
 
 type event =
   | Received_preblock of Threshold_encryption_types.preblock
@@ -160,12 +190,12 @@ let loop_on_preblocks_stream ~timeout ~sidecar_endpoint preblocks_stream
     time_between_blocks =
   let open Lwt_result_syntax in
   let[@tailrec] rec go () =
-    let timeout () =
+    let timeout_event () =
       let*! () = Lwt_unix.sleep timeout in
       Lwt.return @@ Timeout (timeout, sidecar_endpoint)
     in
     let*! next_event =
-      Lwt.choose [next_preblock preblocks_stream; timeout ()]
+      Lwt.pick [next_preblock preblocks_stream; timeout_event ()]
     in
     match next_event with
     | Received_preblock preblock ->
@@ -194,7 +224,10 @@ let loop_on_preblocks_stream ~timeout ~sidecar_endpoint preblocks_stream
         in
         (go [@tailcall]) ()
     | Timeout _ ->
-        let*! () = Lwt_unix.sleep 0.5 in
+        let* () =
+          Threshold_encryption_proposals_handler.unlock_next_proposal ()
+        in
+        let* () = wait_until_proposal_submitted () in
         (go [@tailcall]) ()
   in
   (go [@tailcall]) ()

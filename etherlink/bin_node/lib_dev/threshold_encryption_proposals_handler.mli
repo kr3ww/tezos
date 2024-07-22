@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type error += Dsn_node_timeout of (float * Uri.t)
+
 (** The proposal handler is a worker which is responsible for receiving and
     processing requests to submit proposals to the DSN node, which in turn
     will construct preblocks which are then streamed to the
@@ -39,6 +41,7 @@ type parameters = {
       (** The maximum number of chunks a blueprint can be split into. *)
   keep_alive : bool;
   time_between_blocks : Configuration.time_between_blocks;
+  timeout : float;
 }
 
 (** [start parameters] starts the events follower. *)

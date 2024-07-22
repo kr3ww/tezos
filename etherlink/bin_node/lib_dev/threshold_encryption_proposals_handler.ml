@@ -5,11 +5,37 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type error += Dsn_node_timeout of (float * Uri.t)
+
+let () =
+  register_error_kind
+    ~id:"preblocks_monitor.timeout"
+    ~title:"Timeout reached when waiting for the next preblock"
+    ~description:"Timeout reached when waiting for the next preblock"
+    ~pp:(fun ppf (duration, endpoint) ->
+      Format.fprintf
+        ppf
+        "Timeout reached when waiting for a preblock from: %a. No preblock was \
+         received after %1.2f ms"
+        Uri.pp
+        endpoint
+        duration)
+    `Temporary
+    Data_encoding.(
+      obj2
+        (req "duration" float)
+        (req "endpoint" (conv Uri.to_string Uri.of_string string)))
+    (function
+      | Dsn_node_timeout duration_with_endpoint -> Some duration_with_endpoint
+      | _ -> None)
+    (fun duration_with_endpoint -> Dsn_node_timeout duration_with_endpoint)
+
 type parameters = {
   sidecar_endpoint : Uri.t;
   maximum_number_of_chunks : int;
   keep_alive : bool;
   time_between_blocks : Configuration.time_between_blocks;
+  timeout : float;
 }
 
 module Types = struct
@@ -20,6 +46,7 @@ module Types = struct
     maximum_number_of_chunks : int;
     keep_alive : bool;
     time_between_blocks : Configuration.time_between_blocks;
+    timeout : float;
     mutable locked : bool;
     mutable last_proposed_timestamp : Time.Protocol.t option;
   }
@@ -220,14 +247,17 @@ let submit_proposal (state : Types.state) timestamp =
             timestamp;
           }
       in
-      (* TODO: https://gitlab.com/tezos/tezos/-/issues/7189
-         Handle reconnections, timeouts and stream closed on server side. *)
-      let* () =
+      let timeout_p () =
+        let*! () = Lwt_unix.sleep state.timeout in
+        tzfail @@ Dsn_node_timeout (state.timeout, state.sidecar_endpoint)
+      in
+      let proposal_submission_outcome_p () =
         Threshold_encryption_services.submit_proposal
           ~keep_alive:state.keep_alive
           ~sidecar_endpoint:state.sidecar_endpoint
           proposal
       in
+      let* () = Lwt.pick [proposal_submission_outcome_p (); timeout_p ()] in
       state.Types.locked <- true ;
       state.Types.last_proposed_timestamp <- Some timestamp ;
       return Threshold_encryption_types.Proposal_submitted)
@@ -261,6 +291,7 @@ module Handlers = struct
          keep_alive;
          maximum_number_of_chunks;
          time_between_blocks;
+         timeout;
        } :
         Types.parameters) =
     let open Lwt_result_syntax in
@@ -272,6 +303,7 @@ module Handlers = struct
           keep_alive;
           locked = false;
           time_between_blocks;
+          timeout;
           last_proposed_timestamp = None;
         }
     in

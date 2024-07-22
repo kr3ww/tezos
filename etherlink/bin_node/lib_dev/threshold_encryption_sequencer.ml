@@ -254,6 +254,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           threshold_encryption_sequencer_config.max_number_of_chunks;
         time_between_blocks =
           threshold_encryption_sequencer_config.time_between_blocks;
+        timeout = threshold_encryption_sequencer_config.preblocks_timeout;
       }
   in
   let* () =
