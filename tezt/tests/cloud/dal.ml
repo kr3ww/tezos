@@ -1411,16 +1411,16 @@ let init ~(configuration : configuration) cloud next_agent =
     else
       Lwt_list.mapi_p
         (fun i ((activation_level, stake), (agent, (account : Account.key))) ->
-          let* reveal_level =
+          let* () =
             Log.info "Reveal for %s" account.alias ;
             let*! () = Client.reveal ~src:account.alias bootstrap.client in
-            Node.get_level bootstrap.node
-          in
-          let* baker =
+            let* reveal_level = Node.get_level bootstrap.node in
             (* Wait for reveal to be included before register & init *)
             let* _ = Node.wait_for_level bootstrap.node (reveal_level + 2) in
             Log.info "Register for %s" account.alias ;
-            let* () = Client.register_key account.alias bootstrap.client in
+            Client.register_key account.alias bootstrap.client
+          in
+          let* baker =
             init_baker
               ~activation_level
               cloud
