@@ -677,10 +677,17 @@ module Agent : sig
      corresponding to localhost.
   *)
 
-  val create : ?path:string -> ?name:string -> Agent.t -> t Lwt.t
+  val create :
+    ?arguments:argument list ->
+    ?data_dir:string ->
+    ?path:string ->
+    ?name:string ->
+    Agent.t ->
+    t Lwt.t
 
   val init :
     ?arguments:argument list ->
+    ?data_dir:string ->
     ?path:string ->
     ?name:string ->
     Agent.t ->
