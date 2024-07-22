@@ -759,11 +759,16 @@ let get_cemented_block_by_hash ~read_metadata (cemented_store : t) hash =
      level and no blocks are skipped.
    - If the first block has metadata, metadata are written
      and all blocks are expected to have metadata. *)
-let cement_blocks ?(check_consistency = true) (cemented_store : t)
-    ~write_metadata ({chunk_length; reading_sequence} : chunk_iterator) =
+let cement_blocks_helper ~use_32_bit_offset ?(check_consistency = true)
+    (cemented_store : t) ~write_metadata
+    ({chunk_length; reading_sequence} : chunk_iterator) =
   let open Lwt_result_syntax in
   let nb_blocks = chunk_length in
-  let preamble_length = nb_blocks * Int64_offset.offset_length in
+  let offset_length =
+    if use_32_bit_offset then Int32_offset.offset_length
+    else Int64_offset.offset_length
+  in
+  let preamble_length = nb_blocks * offset_length in
   let* () = fail_when (nb_blocks = 0) (Cannot_cement_blocks `Empty) in
   let* first_block_level =
     let* _block_hash, _n, block_bytes =
@@ -884,11 +889,18 @@ let cement_blocks ?(check_consistency = true) (cemented_store : t)
               in
               (* We start by blitting the corresponding offset in the preamble part *)
               let () =
-                Int64_offset.(
-                  set_bytes
-                    offsets_buffer
-                    (i * offset_length)
-                    (of_int current_offset))
+                if use_32_bit_offset then
+                  Int32_offset.(
+                    set_bytes
+                      offsets_buffer
+                      (i * offset_length)
+                      (of_int current_offset))
+                else
+                  Int64_offset.(
+                    set_bytes
+                      offsets_buffer
+                      (i * offset_length)
+                      (of_int current_offset))
               in
               (* We write the block in the file *)
               let*! () =
@@ -959,6 +971,8 @@ let cement_blocks ?(check_consistency = true) (cemented_store : t)
   if not check_consistency then Array.sort compare_cemented_files new_array ;
   cemented_store.cemented_blocks_files <- Some new_array ;
   if write_metadata then metadata_finalizer () else return_unit
+
+let cement_blocks = cement_blocks_helper ~use_32_bit_offset:false
 
 let trigger_full_gc cemented_store cemented_blocks_files offset =
   let open Lwt_syntax in
@@ -1211,3 +1225,9 @@ let check_indexes_consistency ?(post_step = fun () -> Lwt.return_unit)
           table_list
       in
       return_unit
+
+(************ For testing and internal purposes only **************)
+module Unsafe = struct
+  (* This is a version of cementing blocks with 32-bit offsets, for testing purposes *)
+  let cement_blocks_32_bits = cement_blocks_helper ~use_32_bit_offset:true
+end

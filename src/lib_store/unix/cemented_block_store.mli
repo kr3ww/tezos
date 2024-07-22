@@ -309,3 +309,15 @@ val check_indexes_consistency :
   ?genesis_hash:Block_hash.t ->
   t ->
   unit tzresult Lwt.t
+
+module Unsafe : sig
+  (** This is a similar function to the [cement_blocks] one, but it uses 32-bit
+  offsets for blocks cementation, so we mark it as unsafe, for testing purposes only
+  as we do not want to use the 32-bit format anymore. *)
+  val cement_blocks_32_bits :
+    ?check_consistency:bool ->
+    t ->
+    write_metadata:bool ->
+    chunk_iterator ->
+    unit tzresult Lwt.t
+end

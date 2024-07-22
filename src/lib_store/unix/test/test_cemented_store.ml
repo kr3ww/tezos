@@ -32,6 +32,7 @@
 *)
 
 open Test_utils
+open Cemented_block_store
 
 let assert_presence_in_cemented_store ?(with_metadata = true) cemented_store
     blocks =
@@ -63,51 +64,48 @@ let assert_presence_in_cemented_store ?(with_metadata = true) cemented_store
             return_unit))
     blocks
 
-let test_cement_pruned_blocks cemented_store =
+let test_cement_pruned_blocks cemented_store ~cement_blocks =
   let open Lwt_result_syntax in
   let*! blocks, _head =
     make_raw_block_list ~kind:`Pruned (genesis_hash, -1l) 4095
   in
   let* () =
-    Cemented_block_store.(
-      cement_blocks
-        cemented_store
-        ~write_metadata:false
-        (make_chunk_iterator blocks))
+    cement_blocks
+      cemented_store
+      ~write_metadata:false
+      (make_chunk_iterator blocks)
   in
   assert_presence_in_cemented_store ~with_metadata:true cemented_store blocks
 
-let test_cement_full_blocks cemented_store =
+let test_cement_full_blocks cemented_store ~cement_blocks =
   let open Lwt_result_syntax in
   let*! blocks, _head =
     make_raw_block_list ~kind:`Full (genesis_hash, -1l) 4095
   in
   let* () =
-    Cemented_block_store.(
-      cement_blocks
-        cemented_store
-        ~write_metadata:false
-        (make_chunk_iterator blocks))
+    cement_blocks
+      cemented_store
+      ~write_metadata:false
+      (make_chunk_iterator blocks)
   in
   assert_presence_in_cemented_store ~with_metadata:false cemented_store blocks
 
-let test_metadata_retrieval cemented_store =
+let test_metadata_retrieval cemented_store ~cement_blocks =
   let open Lwt_result_syntax in
   let*! blocks, _head =
     make_raw_block_list ~kind:`Full (genesis_hash, -1l) 100
   in
   let* () =
-    Cemented_block_store.(
-      cement_blocks
-        cemented_store
-        ~write_metadata:true
-        (make_chunk_iterator blocks))
+    cement_blocks
+      cemented_store
+      ~write_metadata:true
+      (make_chunk_iterator blocks)
   in
   assert_presence_in_cemented_store ~with_metadata:true cemented_store blocks
 
 let wrap_cemented_store_test (name, f) =
   let open Lwt_result_syntax in
-  let cemented_store_init f _ () =
+  let cemented_store_init f _ ~cement_blocks () =
     let prefix_dir = "tezos_indexed_store_test_" in
     Lwt_utils_unix.with_tempdir prefix_dir (fun base_dir ->
         let run f = f base_dir in
@@ -120,7 +118,7 @@ let wrap_cemented_store_test (name, f) =
                 Cemented_block_store.init ~readonly:false chain_dir
               in
               Error_monad.protect (fun () ->
-                  let* () = f cemented_store in
+                  let* () = f cemented_store ~cement_blocks in
                   Cemented_block_store.close cemented_store ;
                   return_unit))
         in
@@ -133,11 +131,24 @@ let wrap_cemented_store_test (name, f) =
             Lwt.fail Alcotest.Test_error
         | Ok () -> Lwt.return_unit)
   in
-  Alcotest_lwt.test_case name `Quick (cemented_store_init f)
+  [
+    Alcotest_lwt.test_case
+      (name ^ " (32-bit offsets)")
+      `Quick
+      (cemented_store_init
+         f
+         ~cement_blocks:(Unsafe.cement_blocks_32_bits ~check_consistency:true));
+    Alcotest_lwt.test_case
+      (name ^ " (64-bit offsets)")
+      `Quick
+      (cemented_store_init
+         f
+         ~cement_blocks:(cement_blocks ~check_consistency:true));
+  ]
 
 let tests =
   let test_cases =
-    List.map
+    List.concat_map
       wrap_cemented_store_test
       [
         ("cementing pruned blocks", test_cement_pruned_blocks);
