@@ -64,7 +64,7 @@ pub trait Z {
 
     fn neg(&self) -> Self;
 
-    fn divide_by_2(&mut self);
+    fn divide_by_2_exact(&mut self);
 
     fn divide_by_4(&mut self);
 
@@ -129,7 +129,7 @@ pub trait Z {
         )
     }
 
-    fn div_floor(&self, other: Self) -> Self;
+    fn div_floor(&self, other: &Self) -> Self;
 
     fn bit_size(&self) -> u64;
 
@@ -158,4 +158,5 @@ pub trait Z {
     fn pow_mod(&self, exponent: &Self, modulo: &Self) -> Self;
     fn rem_trunc_inplace(&mut self, other: &Self);
     fn divide_pow2(&mut self, other: usize);
+    fn divide_by_2(&mut self);
 }

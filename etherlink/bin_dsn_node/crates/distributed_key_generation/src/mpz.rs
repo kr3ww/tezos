@@ -84,8 +84,12 @@ impl crate::z::Z for rug::Integer {
         (-self).complete()
     }
 
-    fn divide_by_2(&mut self) {
+    fn divide_by_2_exact(&mut self) {
         self.div_exact_u_mut(2)
+    }
+
+    fn divide_by_2(&mut self) {
+        rug::Integer::shr_assign(self, 1u32)
     }
 
     fn divide_by_4(&mut self) {
@@ -167,8 +171,10 @@ impl crate::z::Z for rug::Integer {
         }
     }
 
-    fn div_floor(&self, other: Self) -> Self {
-        DivRounding::div_floor(self, other)
+    fn div_floor(&self, other: &Self) -> Self {
+        let mut x = self.clone();
+        x.div_floor_assign(other);
+        x
     }
 
     fn bit_size(&self) -> u64 {

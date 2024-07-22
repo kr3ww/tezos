@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::cmp::Ordering::{Greater, Less};
+use std::cmp::Ordering::{Equal, Greater, Less};
 use std::fmt::Debug;
 
 use rand_core::CryptoRng;
@@ -26,6 +26,8 @@ where
 
     fn equals(&self, other: &Self) -> bool;
 
+    fn rho(&self) -> Self;
+
     fn discriminant(&self) -> Z;
 
     fn identity(&self) -> Self;
@@ -34,7 +36,12 @@ where
 
     fn reduce(&self) -> Self;
 
+    fn is_normal(&self) -> bool;
+
+    fn is_reduced(&self) -> bool;
+
     // TODO: this is the most expensive operation
+    // due to the amount of reductions
     /// https://www.ams.org/journals/mcom/2003-72-244/S0025-5718-03-01518-7/S0025-5718-03-01518-7.pdf
     /// Quadratic form (u,v,w)=uX^2+vXY+wY^2
     /// How to compose two forms (u1,v1,w1) and (u2,v2,w2) of same discriminant D < 0?
@@ -82,10 +89,10 @@ where
         Self: Sized,
     {
         let mut g = self.b().add(&other.b());
-        g.divide_by_2();
+        g.divide_by_2_exact();
         let w = self.a().gcd(&other.a()).gcd(&g);
         let mut h = other.b().sub(&self.b());
-        h.divide_by_2();
+        h.divide_by_2_exact();
         let j = Clone::clone(&w);
         let s = self.a().divide_exact(&w);
         let t = other.a().divide_exact(&w);
@@ -188,12 +195,6 @@ where
     c: Z,
 }
 
-impl<Z: z::Z + std::fmt::Debug + std::clone::Clone> BQF<Z> {
-    pub(crate) fn rho(&self) -> Self {
-        rho2(self)
-    }
-}
-
 impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> BinaryQuadraticForm<Z>
     for BQF<Z>
 {
@@ -206,10 +207,8 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
     }
 
     fn new_with_discriminant(a: &Z, b: &Z, discriminant: &Z) -> Self {
-        println!("in new with disc");
         let mut c = b.sqr().sub(discriminant).divide_exact(a);
         c.divide_by_4();
-        println!("aft div");
         BQF {
             a: Clone::clone(&a),
             b: Clone::clone(&b),
@@ -267,38 +266,24 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
     // TODO check for overflow
     // seems to be a bottleneck
     fn normalize(&self) -> Self {
-        // TODO: make what's below work
-        /*let z::EuclideanDivResult {
+        let z::EuclideanDivResult {
             mut quotient,
-            remainder,
+            mut remainder,
         } = self.b.euclidean_div_ceil(&self.a);
-        let mut remainder = if quotient.is_odd() {
-            remainder.add(&self.a)
-        } else {
-            remainder
+        if quotient.is_odd() {
+            remainder = remainder.add(&self.a)
         };
         quotient.divide_by_2();
 
-        //assert!(self.b.eq(& Z::from(2).mul(&self.a).mul(&quotient).add(&remainder)));
-
         let b = remainder.clone();
 
-        let mut remainder = self.b.add(&remainder);
+        remainder = self.b.add(&remainder);
         remainder.divide_by_2();
         let c = self.c.sub(&quotient.mul(&remainder));
         BQF {
             a: self.a.clone(),
             b,
             c,
-        }*/
-        let x = self;
-        let a_sub_b = x.a.sub(&x.b);
-        let s_f = a_sub_b.div_floor(Z::from(2).mul(&x.a));
-
-        BQF {
-            a: x.a.clone(),
-            b: x.b.add(&Z::from(2).mul(&s_f).mul(&x.a)),
-            c: x.a.mul(&s_f.sqr()).add(&x.b.mul(&s_f)).add(&x.c),
         }
     }
 
@@ -312,17 +297,42 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
         }
         n
     }*/
+
+    fn rho(&self) -> Self {
+        BQF {
+            a: self.c.clone(),
+            b: self.b.clone().neg(),
+            c: self.a.clone(),
+        }
+        .normalize()
+    }
+
     fn reduce(&self) -> BQF<Z> {
-        let mut h: BQF<Z>;
-        let mut h_new = self.clone();
-        if !is_normal2(&self) {
-            h_new = self.normalize();
+        let mut n;
+        if !self.is_normal() {
+            n = self.normalize()
+        } else {
+            n = self.clone()
+        };
+        let mut cmp;
+        while {
+            cmp = n.a.compare(&n.c);
+            cmp == Greater
+        } {
+            n = n.rho();
         }
-        h = h_new;
-        while !is_reduced2(&h) {
-            h = rho2(&h)
+        if cmp == Equal && !n.b.is_positive() {
+            n.b.oppose();
         }
-        h
+        n
+    }
+
+    fn is_normal(&self) -> bool {
+        self.b.less_than(&self.a) && !(self.b.less_than(&self.a.neg()))
+    }
+
+    fn is_reduced(&self) -> bool {
+        self.a.less_than(&self.c) && !(self.a.eq(&self.c) && self.b.less_than(&Z::zero()))
     }
 
     fn to_bytes(&self) -> Vec<u8> {
@@ -511,7 +521,7 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
 fn normalize2<Z: z::Z + Clone>(x: BQF<Z>) -> BQF<Z> {
     // assume delta<0 and a>0
     let a_sub_b = x.a.sub(&x.b);
-    let s_f = a_sub_b.div_floor(Z::from(2).mul(&x.a));
+    let s_f = a_sub_b.div_floor(&Z::from(2).mul(&x.a));
 
     BQF {
         a: x.a.clone(),
