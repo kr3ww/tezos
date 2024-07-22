@@ -105,7 +105,24 @@ module Int32Core = struct
   let encoding = Data_encoding.int32
 end
 
+module Int64Core = struct
+  type t = int64
+
+  let offset_length = 8
+
+  let from_bytes = Bytes.get_int64_be
+
+  let set_bytes = Bytes.set_int64_be
+
+  let to_int = Int64.to_int
+
+  let of_int = Int64.of_int
+
+  let encoding = Data_encoding.int64
+end
+
 module Int32_offset = MakeOffset (Int32Core)
+module Int64_offset = MakeOffset (Int64Core)
 
 (* On-disk index of block's hashes to level *)
 module Cemented_block_level_index =
@@ -492,9 +509,14 @@ let find_block_file cemented_store block_level =
 (* Hypothesis: the table is ordered. *)
 let compute_location cemented_store block_level =
   let open Option_syntax in
-  let+ {start_level; file; _} = find_block_file cemented_store block_level in
+  let+ {start_level; end_level; file} =
+    find_block_file cemented_store block_level
+  in
   let level_delta = Int32.(to_int (sub block_level start_level)) in
-  (file, level_delta)
+  let nb_blocks =
+    Int32.to_int @@ cemented_blocks_file_length {start_level; file; end_level}
+  in
+  (file, level_delta, nb_blocks)
 
 let is_cemented cemented_store hash =
   try
@@ -579,7 +601,7 @@ let read_block_metadata ?location cemented_store block_level =
   in
   match location with
   | None -> return_none
-  | Some (cemented_file, _block_number) ->
+  | Some (cemented_file, _block_number, _nb_blocks) ->
       let metadata_file =
         Naming.(
           cemented_store.cemented_blocks_dir |> cemented_blocks_metadata_dir
@@ -647,9 +669,35 @@ let cement_blocks_metadata cemented_store blocks =
       let*! () = Lwt_unix.rename tmp_metadata_file_path metadata_file_path in
       return_unit
 
-let read_block fd block_number =
+(** [is_using_64_bit_offsets fd nb_blocks] checks whether the cemented file 
+    given by [fd] is formatted with 32 or 64 bit offsets; the decision
+    is taken based on whether the first offset points correctly to the first
+    block in the file or not; 
+    - offset = first 64 bits decoded as an int64
+    - first_block_offset = 8 (bytes) * [nb_blocks] (first block offset, given
+      that the file has 64-bit offsets)
+    Check whether (offset = first_block_offset) holds. If not, then we definitely
+    use 32-bit offsets. If it does, then we cannot have 32-bit offsets, as we cannot have
+    the first 4 bytes decoded as int32 to 4 * num_blocks and also the first 8 bytes
+    decoded as int64 to 8 * num_blocks. *)
+let is_using_64_bit_offsets fd nb_blocks =
   let open Lwt_syntax in
-  let* offset = Int32_offset.get_offset fd block_number in
+  let open Int64_offset in
+  (* Save the current position of the file descriptor *)
+  let* current_position = Lwt_unix.lseek fd 0 Unix.SEEK_CUR in
+  (* Obtain the first offset of the file, altering the file descriptor position *)
+  let* offset = get_offset fd 0 in
+  (* Restore the former position of the file descriptor *)
+  let* _ofs = Lwt_unix.lseek fd current_position Unix.SEEK_SET in
+  return (offset = offset_length * nb_blocks)
+
+let read_block fd block_number nb_blocks =
+  let open Lwt_syntax in
+  let* offset =
+    let* use_64_bits_offsets = is_using_64_bit_offsets fd nb_blocks in
+    if use_64_bits_offsets then Int64_offset.get_offset fd block_number
+    else Int32_offset.get_offset fd block_number
+  in
   let* _ofs = Lwt_unix.lseek fd offset Unix.SEEK_SET in
   (* We move the cursor to the element's position *)
   let* block, _len = Block_repr_unix.read_next_block_exn fd in
@@ -677,12 +725,12 @@ let get_cemented_block_by_level (cemented_store : t) ~read_metadata level =
   let open Lwt_result_syntax in
   match compute_location cemented_store level with
   | None -> return_none
-  | Some ((filename, block_number) as location) ->
+  | Some ((filename, block_number, nb_blocks) as location) ->
       let file_path = Naming.file_path filename in
       let*! fd = Lwt_unix.openfile file_path [Unix.O_RDONLY; O_CLOEXEC] 0o444 in
       let*! block =
         Lwt.finalize
-          (fun () -> read_block fd block_number)
+          (fun () -> read_block fd block_number nb_blocks)
           (fun () ->
             let*! _ = Lwt_utils_unix.safe_close fd in
             Lwt.return_unit)
