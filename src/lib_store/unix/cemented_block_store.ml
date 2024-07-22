@@ -1134,7 +1134,14 @@ let check_indexes_consistency ?(post_step = fun () -> Lwt.return_unit)
                   Int32.to_int
                     (cemented_blocks_file_length cemented_blocks_file)
                 in
-                let*! offsets = Int32_offset.load_offset_region fd nb_blocks in
+                let*! use_64_bits_offsets =
+                  is_using_64_bit_offsets fd nb_blocks
+                in
+                let*! offsets =
+                  if use_64_bits_offsets then
+                    Int64_offset.load_offset_region fd nb_blocks
+                  else Int32_offset.load_offset_region fd nb_blocks
+                in
                 (* Cursor is now after the offset region *)
                 let rec iter_blocks ?pred_block n =
                   if n = nb_blocks then return_unit
