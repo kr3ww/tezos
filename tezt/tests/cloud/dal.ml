@@ -959,12 +959,24 @@ let init_bootstrap cloud (configuration : configuration) agent =
       List.hd etherlink_rollup_operator_key )
 
 let init_baker ?activation_level cloud (configuration : configuration)
-    ~bootstrap_node ~dal_bootstrap_node ~stake account i agent =
+    ~(bootstrap : bootstrap) ~stake (account : Account.key) i agent =
+  let* () =
+    match activation_level with
+    | Some _ ->
+        Log.info "Reveal for %s" account.alias ;
+        let*! () = Client.reveal ~src:account.alias bootstrap.client in
+        let* reveal_level = Node.get_level bootstrap.node in
+        (* Wait for reveal to be included before register & init *)
+        let* _ = Node.wait_for_level bootstrap.node (reveal_level + 2) in
+        Log.info "Register for %s" account.alias ;
+        Client.register_key account.alias bootstrap.client
+    | None -> Lwt.return_unit
+  in
   let* node =
     Node.Agent.init
       ~name:(Format.asprintf "baker-node-%d" i)
       ~arguments:
-        [Peer (Node.point_str bootstrap_node); Synchronisation_threshold 0]
+        [Peer (Node.point_str bootstrap.node); Synchronisation_threshold 0]
       agent
   in
   let* dal_node =
@@ -978,7 +990,7 @@ let init_baker ?activation_level cloud (configuration : configuration)
       Dal_node.init_config
         ~expected_pow:0.
         ~attester_profiles:[account.Account.public_key_hash]
-        ~peers:[Dal_node.point_str dal_bootstrap_node] (* no need for peer *)
+        ~peers:[Dal_node.point_str bootstrap.dal_node] (* no need for peer *)
         dal_node
     in
     let* () = Dal_node.run ~event_level:`Notice dal_node in
@@ -1394,15 +1406,7 @@ let init ~(configuration : configuration) cloud next_agent =
   let* bakers =
     Lwt_list.mapi_p
       (fun i (stake, (agent, account)) ->
-        init_baker
-          cloud
-          configuration
-          ~bootstrap_node:bootstrap.node
-          ~dal_bootstrap_node:bootstrap.dal_node
-          ~stake
-          account
-          i
-          agent)
+        init_baker cloud configuration ~bootstrap ~stake account i agent)
       List.(
         combine configuration.stake (combine attesters_agents baker_accounts))
   in
@@ -1411,22 +1415,12 @@ let init ~(configuration : configuration) cloud next_agent =
     else
       Lwt_list.mapi_p
         (fun i ((activation_level, stake), (agent, (account : Account.key))) ->
-          let* () =
-            Log.info "Reveal for %s" account.alias ;
-            let*! () = Client.reveal ~src:account.alias bootstrap.client in
-            let* reveal_level = Node.get_level bootstrap.node in
-            (* Wait for reveal to be included before register & init *)
-            let* _ = Node.wait_for_level bootstrap.node (reveal_level + 2) in
-            Log.info "Register for %s" account.alias ;
-            Client.register_key account.alias bootstrap.client
-          in
           let* baker =
             init_baker
               ~activation_level
               cloud
               configuration
-              ~bootstrap_node:bootstrap.node
-              ~dal_bootstrap_node:bootstrap.dal_node
+              ~bootstrap
               ~stake
               account
               i
