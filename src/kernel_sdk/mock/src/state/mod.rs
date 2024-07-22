@@ -14,8 +14,8 @@ use tezos_smart_rollup_host::{
     dal_parameters::RollupDalParameters, metadata::RollupMetadata, Error,
 };
 
-pub(crate) mod in_memory_store;
-pub(crate) mod store;
+pub mod in_memory_store;
+pub mod store;
 
 pub use self::in_memory_store::InMemoryStore;
 

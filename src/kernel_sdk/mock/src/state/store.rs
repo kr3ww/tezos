@@ -10,7 +10,7 @@ use std::rc::Rc;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct Store {
+pub struct Store {
     pub(crate) durable: Rc<Node>,
     preimages: HashMap<[u8; PREIMAGE_HASH_SIZE], Vec<u8>>,
     dal_slots: HashMap<(i32, u8), Vec<u8>>,
@@ -19,12 +19,12 @@ pub(crate) struct Store {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct Node {
-    pub(crate) value: Option<Rc<Vec<u8>>>,
-    pub(crate) inner: Rc<HashMap<String, Rc<Self>>>,
+pub struct Node {
+    pub value: Option<Rc<Vec<u8>>>,
+    pub inner: Rc<HashMap<String, Rc<Self>>>,
 }
 
-pub(crate) const VALUE_NAME: &str = "@";
+pub const VALUE_NAME: &str = "@";
 
 impl Node {
     fn print(&self, prefix: &str, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

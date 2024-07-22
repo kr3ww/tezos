@@ -15,6 +15,7 @@ members = [
   "evm_evaluation",
   "indexable_storage",
   "logging",
+  "shadow_runtime",
 ]
 
 [workspace.dependencies]

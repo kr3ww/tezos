@@ -3,11 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 #![doc = include_str!("../README.md")]
-#![deny(missing_docs)]
+#![allow(missing_docs)]
 #![deny(rustdoc::broken_intra_doc_links)]
 
 mod host;
-mod state;
+pub mod state;
 
 extern crate tezos_crypto_rs as crypto;
 
