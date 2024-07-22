@@ -1409,22 +1409,18 @@ let init ~(configuration : configuration) cloud next_agent =
   let* additional_bakers =
     if additional_bakers_accounts = [] then Lwt.return []
     else
-      let* () =
-        Lwt_list.iter_p
-          (fun (account : Account.key) ->
-            Log.info "Reveal for %s" account.alias ;
-            let*! () = Client.reveal ~src:account.alias bootstrap.client in
-            Lwt.return_unit)
-          additional_bakers_accounts
-      in
-      Log.info "Waiting…" ;
-      let* () = Lwt_unix.sleep 10. in
-      Log.info "Waiting over." ;
       Lwt_list.mapi_p
         (fun i ((activation_level, stake), (agent, (account : Account.key))) ->
-          Log.info "Register for %s" account.alias ;
-          let* () = Client.register_key account.alias bootstrap.client in
+          let* reveal_level =
+            Log.info "Reveal for %s" account.alias ;
+            let*! () = Client.reveal ~src:account.alias bootstrap.client in
+            Node.get_level bootstrap.node
+          in
           let* baker =
+            (* Wait for reveal to be included before register & init *)
+            let* _ = Node.wait_for_level bootstrap.node (reveal_level + 2) in
+            Log.info "Register for %s" account.alias ;
+            let* () = Client.register_key account.alias bootstrap.client in
             init_baker
               ~activation_level
               cloud
