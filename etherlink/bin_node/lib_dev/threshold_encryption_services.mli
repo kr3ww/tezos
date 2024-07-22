@@ -23,8 +23,12 @@ val submit_proposal :
 (** [monitor_prebloks ~sidecar_endpoint ()] calls the service
     `GET /monitor/preblocks` on the DSN node on [sidecar_endpoint].
     This function returns a stream of `Threshold_encryption_types.preblock`
-    values that can be used to poll preblocks streamed by the DSN node. *)
+    values that can be used to poll preblocks streamed by the DSN node, and
+    a function that can be used to close the connection to the DSN node. *)
 val monitor_preblocks :
   sidecar_endpoint:Uri.t ->
   unit ->
-  (Threshold_encryption_types.preblock Lwt_stream.t, tztrace) result Lwt.t
+  ( Threshold_encryption_types.preblock Lwt_stream.t * (unit -> unit),
+    tztrace )
+  result
+  Lwt.t

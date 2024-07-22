@@ -5,6 +5,120 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Connection = struct
+  type error += Connection_timeout
+
+  type t = {
+    mutable close : unit -> unit;  (** stream closing function *)
+    mutable dsn_node_stream : Threshold_encryption_types.preblock Lwt_stream.t;
+        (** current rollup node block stream *)
+    endpoint : Uri.t;  (** endpoint used to reconnect to the node *)
+    push_preblock : Threshold_encryption_types.preblock option -> unit;
+  }
+
+  (* TODO: Find a good value for these constants. *)
+  let reconnection_delay = 5.0
+
+  let connection_timeout = 5.0
+
+  let sleep_before_reconnection ~first_attempt () =
+    let open Lwt_syntax in
+    if first_attempt then return_unit
+    else
+      let* () =
+        Rollup_node_follower_events.trying_reconnection reconnection_delay
+      in
+      Lwt_unix.sleep reconnection_delay
+
+  (* Keep retrying at regular intervals until the connection is successful.
+     This function is similar to [Rollup_node_follower.connect_stream], although
+     there are some differences: first, we do not implement exponential
+     backoffs. This is because only one EVM node will connect to the dsn
+     node, hence overloading the dsn node with connection requests is not an issue.
+     Second, we retry the connection if the EVM node timeouts while
+     trying to connect to the dsn sequencer. This is to avoid scenarios where
+     the connection is left hanging, e.g. because of a firewall preventing
+     connecting to the DSN node. *)
+  let[@tailrec] connect_to_stream ~first_attempt ~endpoint () =
+    let rec go ~first_attempt () =
+      let open Lwt_result_syntax in
+      let*! () = sleep_before_reconnection ~first_attempt () in
+      let connection_promise =
+        Threshold_encryption_services.monitor_preblocks
+          ~sidecar_endpoint:endpoint
+      in
+      let timeout_promise () =
+        let*! () = Lwt_unix.sleep connection_timeout in
+        tzfail Connection_timeout
+      in
+      let*! res = Lwt.pick [connection_promise (); timeout_promise ()] in
+      match res with
+      | Ok (dsn_node_stream, close) ->
+          let*! () = Rollup_node_follower_events.connection_acquired () in
+          Lwt.return (close, dsn_node_stream)
+      | Error _e -> (go [@tailcall]) ~first_attempt:false ()
+    in
+    go ~first_attempt ()
+
+  let connect ~endpoint () =
+    let open Lwt_syntax in
+    let* close, dsn_node_stream =
+      connect_to_stream ~first_attempt:true ~endpoint ()
+    in
+    let preblocks_stream, push_preblock = Lwt_stream.create () in
+    return ({close; dsn_node_stream; endpoint; push_preblock}, preblocks_stream)
+
+  let retry_connection t () =
+    let open Lwt_syntax in
+    let* close, dsn_node_stream =
+      connect_to_stream ~first_attempt:false ~endpoint:t.endpoint ()
+    in
+    t.close <- close ;
+    t.dsn_node_stream <- dsn_node_stream ;
+    return_unit
+
+  (* We do not implement a timeout logic here. Timeouts are handled
+     at a higher level by the preblock stream monitor. *)
+  let get_next_preblock t =
+    let open Lwt_syntax in
+    let rec go () =
+      let* preblock_opt = Lwt_stream.get t.dsn_node_stream in
+      match preblock_opt with
+      | None ->
+          let* () =
+            Threshold_encryption_preblocks_monitor_events.connection_lost ()
+          in
+          let* () = retry_connection t () in
+          (go [@tailcall]) ()
+      | Some preblock -> return @@ t.push_preblock (Some preblock)
+    in
+    (go [@tailcall]) ()
+
+  let start ~endpoint () =
+    let open Lwt_syntax in
+    let* t, preblocks_stream = connect ~endpoint () in
+    let rec connection_loop () =
+      let* () = get_next_preblock t in
+      (connection_loop [@tailcall]) ()
+    in
+    let loop_promise = connection_loop () in
+    let shutdown () =
+      (* Stop listening for new preblocks, but keep the connection alive. *)
+      Lwt.cancel loop_promise ;
+      (* Deliver all the preblocks that have been sent by the dsn node *)
+      let undelivered_preblocks = Lwt_stream.get_available t.dsn_node_stream in
+      (* Now it is safe to close the connection to the Dsn node. *)
+      t.close () ;
+
+      (* Finally we push all the undelivered preblocks downstream and we close the preblocks_stream. *)
+      List.iter
+        (fun preblock -> t.push_preblock @@ Some preblock)
+        undelivered_preblocks ;
+      t.push_preblock None
+    in
+    return (preblocks_stream, shutdown)
+end
+
 let rec wait_until_proposal_submitted () =
   let open Lwt_result_syntax in
   let* proposal_submission_outcome =
@@ -55,14 +169,31 @@ let loop_on_preblocks_stream preblocks_stream time_between_blocks =
     in
     (go [@tailcall]) ()
   in
-  go ()
+  (go [@tailcall]) ()
 
-let start ~sidecar_endpoint ~time_between_blocks =
+type t = {
+  time_between_blocks : Configuration.time_between_blocks;
+  sidecar_endpoint : Uri.t;
+  preblocks_stream : Threshold_encryption_types.proposal Lwt_stream.t;
+  shutdown_sidecar_connection : unit -> unit;
+}
+
+let init ~sidecar_endpoint ~time_between_blocks =
   let open Lwt_result_syntax in
   let*! () = Threshold_encryption_preblocks_monitor_events.started () in
-  let* preblocks_stream =
-    Threshold_encryption_services.monitor_preblocks ~sidecar_endpoint ()
+  let*! preblocks_stream, shutdown_sidecar_connection =
+    Connection.start ~endpoint:sidecar_endpoint ()
   in
+  return
+    {
+      time_between_blocks;
+      sidecar_endpoint;
+      preblocks_stream;
+      shutdown_sidecar_connection;
+    }
+
+let start {time_between_blocks; preblocks_stream; _} =
+  let open Lwt_result_syntax in
   (* When [time_between_blocks <> Nothing], we must make sure that we
      send a first proposal to the dsn node, otherwise the latter will not
      produce a preblock and the preblocks monitor will hang waiting for it. *)
@@ -72,3 +203,5 @@ let start ~sidecar_endpoint ~time_between_blocks =
     | Time_between_blocks _ -> wait_until_proposal_submitted ()
   in
   loop_on_preblocks_stream preblocks_stream time_between_blocks
+
+let shutdown t = t.shutdown_sidecar_connection ()

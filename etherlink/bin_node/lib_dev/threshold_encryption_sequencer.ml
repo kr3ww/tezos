@@ -64,7 +64,7 @@ module Make (Ctxt : sig
 end) =
   Services_backend_sig.Make (MakeBackend (Ctxt))
 
-let install_finalizer_seq server private_server =
+let install_finalizer_seq server private_server preblocks_monitor =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = Events.shutdown_node ~exit_status in
@@ -82,6 +82,7 @@ let install_finalizer_seq server private_server =
   let* () = Tx_pool.shutdown () in
   let* () = Evm_events_follower.shutdown () in
   let* () = Blueprints_publisher.shutdown () in
+  Threshold_encryption_preblocks_monitor.shutdown preblocks_monitor ;
   return_unit
 
 let callback_log server conn req body =
@@ -291,10 +292,13 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let* server, private_server =
     start_server configuration ~directory ~private_info
   in
-  let (_ : Lwt_exit.clean_up_callback_id) =
-    install_finalizer_seq server private_server
+  let* preblocks_monitor =
+    Threshold_encryption_preblocks_monitor.init
+      ~sidecar_endpoint:threshold_encryption_sequencer_config.sidecar_endpoint
+      ~time_between_blocks:
+        threshold_encryption_sequencer_config.time_between_blocks
   in
-  Threshold_encryption_preblocks_monitor.start
-    ~sidecar_endpoint:threshold_encryption_sequencer_config.sidecar_endpoint
-    ~time_between_blocks:
-      threshold_encryption_sequencer_config.time_between_blocks
+  let (_ : Lwt_exit.clean_up_callback_id) =
+    install_finalizer_seq server private_server preblocks_monitor
+  in
+  Threshold_encryption_preblocks_monitor.start preblocks_monitor
