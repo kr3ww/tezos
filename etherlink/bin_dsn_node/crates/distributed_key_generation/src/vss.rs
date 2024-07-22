@@ -281,7 +281,6 @@ mod ProofOfCorrectSharing {
         x.mul_assign(&alpha);
 
         let gamma_s = S::hash(bincode::serialize(&instance).unwrap());
-        println!("gamma_s 1 = {:?}", gamma_s);
         let gamma_z: Z = S::to_z(&gamma_s);
         let mut gamma_pow = Z::from(1); //gamma_z.clone();
 
@@ -308,7 +307,6 @@ mod ProofOfCorrectSharing {
         b.append(&mut bincode::serialize(&y).unwrap());
         let gamma_prime_s = S::hash(b);
         let gamma_prime_z = S::to_z(&gamma_prime_s);
-        println!("gamma_prime_s 1 = {:?}", gamma_prime_s);
 
         let z_r = witness.r.mul(&gamma_prime_z).add(&rho);
         let mut gamma_pow = gamma_s.clone();
@@ -341,7 +339,6 @@ mod ProofOfCorrectSharing {
         let mut b = vec![];
         b.append(&mut bincode::serialize(&instance).unwrap());
         let gamma_s = S::hash(b);
-        println!("gamma_s 2 = {:?}", gamma_s);
         let gamma_z: Z = S::to_z(&gamma_s);
 
         // TODO refactor
@@ -352,7 +349,6 @@ mod ProofOfCorrectSharing {
         b.append(&mut bincode::serialize(&proof.y).unwrap());
         let gamma_prime_s = S::hash(b);
         let gamma_prime_z = S::to_z(&gamma_prime_s);
-        println!("gamma_prime_s 2 = {:?}", gamma_prime_s);
 
         let lhs = proof
             .w
@@ -364,23 +360,22 @@ mod ProofOfCorrectSharing {
             return false;
         }
 
-        /*let mut lhs = instance
+        let scalars = instance
             .polynomial_coefficients_commitments
             .clone()
             .into_iter()
             .enumerate()
-            .fold(E::zero(), |acc, (j, mut a_j)| {
-                let mut pow_gamma = gamma_s.pow(j as u64);
-                let exp = (1..=config.n).fold(S::zero(), |mut acc, i| {
-                    let j = if j > config.threshold as usize { 0 } else { j };
+            .map(|(j, mut a_j)| {
+                (1..=config.n).fold(S::zero(), |mut acc, i| {
+                    let mut pow_gamma = gamma_s.pow(i as u64);
                     pow_gamma.mul_assign(&S::from(i.pow(j as u32) as u64));
                     acc.add_assign(&pow_gamma);
                     acc
-                });
-                a_j.mul_assign(&exp);
-                a_j.add_assign(&acc);
-                a_j
-            });
+                })
+            })
+            .collect();
+
+        let mut lhs = E::multiexp(&instance.polynomial_coefficients_commitments, &scalars);
         lhs.mul_assign(&gamma_prime_s);
         lhs.add_assign(&proof.x);
 
@@ -388,7 +383,7 @@ mod ProofOfCorrectSharing {
         rhs.mul_assign(&proof.z_s);
         if !lhs.equals(&rhs) {
             return false;
-        }*/
+        }
 
         // TODO multi exponentiation are the bottleneck here: use Pippenger
         // abstracted Pippenger so that it can be instantiated with elliptic curves & binary quadratic forms
@@ -699,12 +694,6 @@ pub mod NIVSS {
             pp.encryption_scheme.generator_h(),
             pp.encryption_scheme.generator_f(),
         );
-        println!(
-            "pk len = {}, shares len={}, cmt len={}",
-            pp.public_keys.len(),
-            shares.len(),
-            cmt.len()
-        );
         let (common, encryptions, correct_sharing_proof) =
             VerifiableSecretSharingPrimitives::encrypt::<R, Z, E, S, P>(
                 rng,
@@ -807,7 +796,6 @@ mod NIDKG {
             &secret_key,
             &cfg.encryption_scheme.class_number_bound_h(), // TODO fix bound
         );
-        println!("k1 = {:?}, p1 = {:?}", public_key, proof);
         (public_key, secret_key, proof)
     }
 
@@ -817,7 +805,6 @@ mod NIDKG {
         proofs_of_possession: &Vec<crate::nizk_dlog::NizkDlogProof<Z>>,
     ) -> bool {
         public_keys.iter().zip(proofs_of_possession).all(|(k, p)| {
-            println!("k = {:?}, p = {:?}", k, p);
             nizk_dlog_verify(
                 p,
                 &cfg.encryption_scheme.generator_h(),
@@ -884,11 +871,6 @@ mod NIDKG {
             acc.add_assign(&d.cmt[0]);
             acc
         });
-
-        /*let b_j = dealings.iter().fold(E::zero(), |mut acc, (_, d)| {
-            acc.add_assign(&d.cmt[cfg.index]);
-            acc
-        });*/
 
         let mut public_poly = vec![E::zero(); cfg.public_parameters.threshold + 1];
         for (_, d) in dealings {
