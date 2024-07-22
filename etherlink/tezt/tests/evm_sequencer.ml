@@ -78,7 +78,9 @@ type sequencer_setup = {
   sc_rollup_address : string;
   sc_rollup_node : Sc_rollup_node.t;
   observer : Evm_node.t;
+  bundler : Dsn_node.t option;
   sequencer : Evm_node.t;
+  sequencer_sidecar : Dsn_node.t option;
   proxy : Evm_node.t;
   l1_contracts : l1_contracts;
   boot_sector : string;
@@ -259,88 +261,103 @@ let setup_sequencer ?sequencer_rpc_port ?sequencer_private_rpc_port
     (* When adding new experimental feature please make sure it's a
        good idea to activate it for all test or not. *)
   in
-  let* sequencer_mode =
+  let* sequencer, sequencer_sidecar =
     if threshold_encryption then
       let sequencer_sidecar = Dsn_node.sequencer () in
       let* () = Dsn_node.start sequencer_sidecar in
-      return
-      @@ Evm_node.Threshold_encryption_sequencer
-           {
-             initial_kernel = output;
-             preimage_dir = Some preimages_dir;
-             private_rpc_port;
-             time_between_blocks;
-             sequencer = sequencer.alias;
-             genesis_timestamp;
-             max_blueprints_lag;
-             max_blueprints_ahead;
-             max_blueprints_catchup;
-             catchup_cooldown;
-             max_number_of_chunks;
-             wallet_dir = Some (Client.base_dir client);
-             tx_pool_timeout_limit = None;
-             tx_pool_addr_limit = None;
-             tx_pool_tx_per_addr_limit = None;
-             sequencer_sidecar_endpoint = Dsn_node.endpoint sequencer_sidecar;
-           }
+      let mode =
+        Evm_node.Threshold_encryption_sequencer
+          {
+            initial_kernel = output;
+            preimage_dir = Some preimages_dir;
+            private_rpc_port;
+            time_between_blocks;
+            sequencer = sequencer.alias;
+            genesis_timestamp;
+            max_blueprints_lag;
+            max_blueprints_ahead;
+            max_blueprints_catchup;
+            catchup_cooldown;
+            max_number_of_chunks;
+            wallet_dir = Some (Client.base_dir client);
+            tx_pool_timeout_limit = None;
+            tx_pool_addr_limit = None;
+            tx_pool_tx_per_addr_limit = None;
+            sequencer_sidecar_endpoint = Dsn_node.endpoint sequencer_sidecar;
+          }
+      in
+      let* sequencer =
+        Evm_node.init
+          ?rpc_port:sequencer_rpc_port
+          ~patch_config
+          ~mode
+          (Sc_rollup_node.endpoint sc_rollup_node)
+      in
+      return (sequencer, Some sequencer_sidecar)
     else
-      return
-      @@ Evm_node.Sequencer
-           {
-             initial_kernel = output;
-             preimage_dir = Some preimages_dir;
-             private_rpc_port;
-             time_between_blocks;
-             sequencer = sequencer.alias;
-             genesis_timestamp;
-             max_blueprints_lag;
-             max_blueprints_ahead;
-             max_blueprints_catchup;
-             catchup_cooldown;
-             max_number_of_chunks;
-             wallet_dir = Some (Client.base_dir client);
-             tx_pool_timeout_limit = None;
-             tx_pool_addr_limit = None;
-             tx_pool_tx_per_addr_limit = None;
-           }
+      let mode =
+        Evm_node.Sequencer
+          {
+            initial_kernel = output;
+            preimage_dir = Some preimages_dir;
+            private_rpc_port;
+            time_between_blocks;
+            sequencer = sequencer.alias;
+            genesis_timestamp;
+            max_blueprints_lag;
+            max_blueprints_ahead;
+            max_blueprints_catchup;
+            catchup_cooldown;
+            max_number_of_chunks;
+            wallet_dir = Some (Client.base_dir client);
+            tx_pool_timeout_limit = None;
+            tx_pool_addr_limit = None;
+            tx_pool_tx_per_addr_limit = None;
+          }
+      in
+      let* sequencer =
+        Evm_node.init
+          ?rpc_port:sequencer_rpc_port
+          ~patch_config
+          ~mode
+          (Sc_rollup_node.endpoint sc_rollup_node)
+      in
+      return (sequencer, None)
   in
-  let* sequencer =
-    Evm_node.init
-      ?rpc_port:sequencer_rpc_port
-      ~patch_config
-      ~mode:sequencer_mode
-      (Sc_rollup_node.endpoint sc_rollup_node)
-  in
-  let* observer_mode =
+  let* observer, bundler =
     if threshold_encryption then
       let bundler =
         Dsn_node.bundler ~endpoint:(Evm_node.endpoint sequencer) ()
       in
       let* () = Dsn_node.start bundler in
-      return
-        (Evm_node.Threshold_encryption_observer
-           {
-             initial_kernel = output;
-             preimages_dir;
-             rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
-             bundler_node_endpoint = Dsn_node.endpoint bundler;
-             time_between_blocks;
-           })
+      let mode =
+        Evm_node.Threshold_encryption_observer
+          {
+            initial_kernel = output;
+            preimages_dir;
+            rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
+            bundler_node_endpoint = Dsn_node.endpoint bundler;
+            time_between_blocks;
+          }
+      in
+      let* observer =
+        Evm_node.init ~patch_config ~mode (Evm_node.endpoint sequencer)
+      in
+      return (observer, Some bundler)
     else
-      return
-        (Evm_node.Observer
-           {
-             initial_kernel = output;
-             preimages_dir;
-             rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
-             time_between_blocks;
-           })
-  in
-  let* observer =
-    Evm_node.init
-      ~patch_config
-      ~mode:observer_mode
-      (Evm_node.endpoint sequencer)
+      let mode =
+        Evm_node.Observer
+          {
+            initial_kernel = output;
+            preimages_dir;
+            rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
+            time_between_blocks;
+          }
+      in
+      let* observer =
+        Evm_node.init ~patch_config ~mode (Evm_node.endpoint sequencer)
+      in
+      return (observer, None)
   in
   let* proxy =
     Evm_node.init
@@ -353,8 +370,10 @@ let setup_sequencer ?sequencer_rpc_port ?sequencer_private_rpc_port
       node;
       client;
       sequencer;
+      sequencer_sidecar;
       proxy;
       observer;
+      bundler;
       l1_contracts;
       sc_rollup_address;
       sc_rollup_node;
@@ -2677,6 +2696,8 @@ let test_delayed_transfer_timeout =
            observer = _;
            boot_sector = _;
            kernel = _;
+           sequencer_sidecar = _;
+           bundler = _;
          }
              _protocol ->
   (* Kill the sequencer *)
@@ -2836,6 +2857,8 @@ let test_delayed_transfer_timeout_fails_l1_levels =
            observer = _;
            boot_sector = _;
            kernel = _;
+           sequencer_sidecar = _;
+           bundler = _;
          }
              _protocol ->
   (* Kill the sequencer *)
@@ -3096,6 +3119,8 @@ let test_delayed_inbox_flushing =
            observer = _;
            boot_sector = _;
            kernel = _;
+           sequencer_sidecar = _;
+           bundler = _;
          }
              _protocol ->
   (* Kill the sequencer *)
