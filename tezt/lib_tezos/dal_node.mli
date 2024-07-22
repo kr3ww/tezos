@@ -204,7 +204,13 @@ module Agent : sig
      corresponding to localhost.
   *)
 
-  val create : ?path:string -> ?name:string -> node:Node.t -> Agent.t -> t Lwt.t
+  val create :
+    ?net_port:int ->
+    ?path:string ->
+    ?name:string ->
+    node:Node.t ->
+    Agent.t ->
+    t Lwt.t
 end
 
 (** Load and return the current value of the last finalized level processed by
