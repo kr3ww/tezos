@@ -102,16 +102,19 @@ end
  *  - 2.0     : introduce context GC (upgrade to irmin.3.4) -- v15.0
  *  - 3.0     : change blocks' context hash semantics and introduce
                 context split (upgrade to irmin.3.5) -- v16.0
- *  - 3.1     : change encoding for block store status -- v21.0 *)
+ *  - 3.1     : change encoding for block store status -- v21.0
+ *  - 3.2     : change cemented block store format -- v22.0 *)
 
 (* FIXME https://gitlab.com/tezos/tezos/-/issues/2861
    We should enable the semantic versioning instead of applying
    hardcoded rules.*)
 let v_3_0 = Version.make ~major:3 ~minor:0
 
-let v_3_1 = Version.make ~major:3 ~minor:1
+let _v_3_1 = Version.make ~major:3 ~minor:1
 
-let current_version = v_3_1
+let v_3_2 = Version.make ~major:3 ~minor:2
+
+let current_version = v_3_2
 
 (* List of upgrade functions from each still supported previous
    version to the current [data_version] above. If this list grows too
