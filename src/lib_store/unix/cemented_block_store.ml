@@ -750,8 +750,6 @@ let get_cemented_block_by_hash ~read_metadata (cemented_store : t) hash =
   | Some level ->
       get_cemented_block_by_level ~read_metadata cemented_store level
 
-(* TODO/FIXME: https://gitlab.com/tezos/tezos/-/issues/7035
-   Cemented metadata cannot exceed 4Gib *)
 (* Hypothesis:
    - The block list is expected to be ordered by increasing
      level and no blocks are skipped.
@@ -761,7 +759,7 @@ let cement_blocks ?(check_consistency = true) (cemented_store : t)
     ~write_metadata ({chunk_length; reading_sequence} : chunk_iterator) =
   let open Lwt_result_syntax in
   let nb_blocks = chunk_length in
-  let preamble_length = nb_blocks * Int32_offset.offset_length in
+  let preamble_length = nb_blocks * Int64_offset.offset_length in
   let* () = fail_when (nb_blocks = 0) (Cannot_cement_blocks `Empty) in
   let* first_block_level =
     let* _block_hash, _n, block_bytes =
@@ -882,7 +880,7 @@ let cement_blocks ?(check_consistency = true) (cemented_store : t)
               in
               (* We start by blitting the corresponding offset in the preamble part *)
               let () =
-                Int32_offset.(
+                Int64_offset.(
                   set_bytes
                     offsets_buffer
                     (i * offset_length)
@@ -1060,8 +1058,20 @@ let raw_iter_cemented_file f ({file; _} as cemented_blocks_file) =
     file_path
     (fun channel ->
       let nb_blocks = cemented_blocks_file_length cemented_blocks_file in
-      let* first_block_offset = Lwt_io.BE.read_int channel in
-      let* () = Lwt_io.set_position channel (Int64.of_int first_block_offset) in
+      (* Check which offset format we have for the cemented file *)
+      let* offset = Lwt_io.BE.read_int64 channel in
+      let use_64_bits_offsets =
+        Int64.to_int offset
+        = Int64_offset.offset_length * Int32.to_int nb_blocks
+      in
+      let* () = Lwt_io.set_position channel 0L in
+      let* first_block_offset =
+        if use_64_bits_offsets then Lwt_io.BE.read_int64 channel
+        else
+          let+ ofs = Lwt_io.BE.read_int channel in
+          Int64.of_int ofs
+      in
+      let* () = Lwt_io.set_position channel first_block_offset in
       let rec loop n =
         if n = 0 then Lwt.return_unit
         else
