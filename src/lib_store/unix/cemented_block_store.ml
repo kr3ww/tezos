@@ -32,6 +32,81 @@ open Store_errors
    <offset> is an absolute offset in the file.
    <blocks> are prefixed by 4 bytes of length
 *)
+
+module type OffsetCore = sig
+  type t
+
+  (* Number of bytes needed for its representation in the cemented file *)
+  val offset_length : int
+
+  (* Retrieve the type 'a offset from a block of bytes *)
+  val from_bytes : bytes -> int -> t
+
+  (* Set the bytes with the correct value *)
+  val set_bytes : bytes -> int -> t -> unit
+
+  (* Transform the offset to int *)
+  val to_int : t -> int
+
+  (* Transform from int to offset *)
+  val of_int : int -> t
+
+  (* Encoding of the type *)
+  val encoding : t Data_encoding.t
+end
+
+module MakeOffset (OffsetCore : OffsetCore) = struct
+  include OffsetCore
+
+  (** [get_offset fd block_number] returns the offset on position
+    [block_number] in the cemented file given by file descriptor [fd] using the 
+    appropriate functions from the [OffsetCore] module, for transformation from [bytes] *)
+  let get_offset fd block_number =
+    let open Lwt_syntax in
+    let* _ofs =
+      Lwt_unix.lseek fd (block_number * offset_length) Unix.SEEK_SET
+    in
+    let offset_buffer = Bytes.create offset_length in
+    (* We read the (absolute) offset at the position in the offset array *)
+    let* () =
+      Lwt_utils_unix.read_bytes ~pos:0 ~len:offset_length fd offset_buffer
+    in
+    let ofs = from_bytes offset_buffer 0 in
+    return @@ to_int ofs
+
+  (** [load_offset_region fd nb_blocks] retrieves the list
+    [nb_blocks] of offsets from the beginnig of a cemented file given 
+    by [fd], with the help of [OffsetCore] bit manipulation tools. *)
+  let load_offset_region fd nb_blocks =
+    let open Lwt_syntax in
+    let len_offset = nb_blocks * offset_length in
+    let bytes = Bytes.create len_offset in
+    let+ () = Lwt_utils_unix.read_bytes ~len:len_offset fd bytes in
+    Array.map to_int
+    @@ Data_encoding.Binary.of_bytes_exn
+         Data_encoding.(Variable.array ~max_length:nb_blocks encoding)
+         bytes
+end
+
+module Int32Core = struct
+  type t = int32
+
+  let offset_length = 4
+
+  let from_bytes = Bytes.get_int32_be
+
+  let set_bytes = Bytes.set_int32_be
+
+  let to_int ofs =
+    Option.value (Int32.unsigned_to_int ofs) ~default:(Int32.to_int ofs)
+
+  let of_int = Int32.of_int
+
+  let encoding = Data_encoding.int32
+end
+
+module Int32_offset = MakeOffset (Int32Core)
+
 (* On-disk index of block's hashes to level *)
 module Cemented_block_level_index =
   Index_unix.Make (Block_key) (Block_level) (Index.Cache.Unbounded)
@@ -369,10 +444,6 @@ let close cemented_store =
      terminated which means potential new reads won't be scheduled. *)
   Metadata_fd_cache.clear cemented_store.metadata_fd_cache
 
-(* FIXME: https://gitlab.com/tezos/tezos/-/issues/7034 Cemented file
-   cannot exceed 4Gib. *)
-let offset_length = 4 (* file offset *)
-
 let find_block_file cemented_store block_level =
   try
     if Compare.Int32.(block_level < 0l) then None
@@ -578,26 +649,7 @@ let cement_blocks_metadata cemented_store blocks =
 
 let read_block fd block_number =
   let open Lwt_syntax in
-  let* _ofs = Lwt_unix.lseek fd (block_number * offset_length) Unix.SEEK_SET in
-  let offset_buffer = Bytes.create offset_length in
-  (* We read the (absolute) offset at the position in the offset array *)
-  let* () =
-    Lwt_utils_unix.read_bytes ~pos:0 ~len:offset_length fd offset_buffer
-  in
-  let offset =
-    let ofs = Bytes.get_int32_be offset_buffer 0 in
-    (* We interpret the offset, written as an int32, as an unsigned
-       int32. This is allowed by the encoded scheme and allows one
-       additional bit to encode the offset. It enables dealing with
-       files up to 4Gib. *)
-    match Int32.unsigned_to_int ofs with
-    | Some v -> v
-    | None ->
-        (* It will be [None] on 32-bit machines which is not
-           supported. We default to [Int32.to_int] instead of [assert
-           false] *)
-        Int32.to_int ofs
-  in
+  let* offset = Int32_offset.get_offset fd block_number in
   let* _ofs = Lwt_unix.lseek fd offset Unix.SEEK_SET in
   (* We move the cursor to the element's position *)
   let* block, _len = Block_repr_unix.read_next_block_exn fd in
@@ -661,7 +713,7 @@ let cement_blocks ?(check_consistency = true) (cemented_store : t)
     ~write_metadata ({chunk_length; reading_sequence} : chunk_iterator) =
   let open Lwt_result_syntax in
   let nb_blocks = chunk_length in
-  let preamble_length = nb_blocks * offset_length in
+  let preamble_length = nb_blocks * Int32_offset.offset_length in
   let* () = fail_when (nb_blocks = 0) (Cannot_cement_blocks `Empty) in
   let* first_block_level =
     let* _block_hash, _n, block_bytes =
@@ -781,10 +833,13 @@ let cement_blocks ?(check_consistency = true) (cemented_store : t)
                 Block_repr_unix.prune_raw_block_bytes block_bytes
               in
               (* We start by blitting the corresponding offset in the preamble part *)
-              Bytes.set_int32_be
-                offsets_buffer
-                (i * offset_length)
-                (Int32.of_int current_offset) ;
+              let () =
+                Int32_offset.(
+                  set_bytes
+                    offsets_buffer
+                    (i * offset_length)
+                    (of_int current_offset))
+              in
               (* We write the block in the file *)
               let*! () =
                 Lwt_utils_unix.write_bytes
@@ -1031,15 +1086,7 @@ let check_indexes_consistency ?(post_step = fun () -> Lwt.return_unit)
                   Int32.to_int
                     (cemented_blocks_file_length cemented_blocks_file)
                 in
-                (* Load the offset region *)
-                let len_offset = nb_blocks * offset_length in
-                let bytes = Bytes.create len_offset in
-                let*! () = Lwt_utils_unix.read_bytes ~len:len_offset fd bytes in
-                let offsets =
-                  Data_encoding.Binary.of_bytes_exn
-                    Data_encoding.(Variable.array ~max_length:nb_blocks int32)
-                    bytes
-                in
+                let*! offsets = Int32_offset.load_offset_region fd nb_blocks in
                 (* Cursor is now after the offset region *)
                 let rec iter_blocks ?pred_block n =
                   if n = nb_blocks then return_unit
@@ -1047,7 +1094,7 @@ let check_indexes_consistency ?(post_step = fun () -> Lwt.return_unit)
                     let*! cur_offset = Lwt_unix.lseek fd 0 Unix.SEEK_CUR in
                     let* () =
                       fail_unless
-                        Compare.Int32.(Int32.of_int cur_offset = offsets.(n))
+                        (cur_offset = offsets.(n))
                         (Inconsistent_cemented_store
                            (Bad_offset
                               {level = n; cycle = Naming.file_path file}))
