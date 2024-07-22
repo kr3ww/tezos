@@ -282,6 +282,21 @@ val wait_for_rollup_node_ahead : t -> int Lwt.t
     hash. *)
 val wait_for_tx_pool_add_transaction : ?timeout:float -> t -> string Lwt.t
 
+(** [wait_for_connection_to_dsn_node_acquired ?timeout evm_node] waits or the
+    event [threshold_encryption_preblocks_monitor_connection_acquired.v0] using
+    {!wait_for}.*)
+val wait_for_connection_to_dsn_node_acquired : ?timeout:float -> t -> unit Lwt.t
+
+(** [wait_for_no_preblock_notification ?timeout evm_node] waits or the
+    event [threshold_encryption_preblocks_monitor_no_preblock_notification.v0]
+    using {!wait_for}. *)
+val wait_for_no_preblock_notification : ?timeout:float -> t -> unit Lwt.t
+
+(** [wait_for_no_preblock_notification ?timeout evm_node] waits or the
+    event [threshold_encryption_preblocks_monitor_new_preblock.v0] using {!wait_for}.
+    and returns the preblock number associated with the preblock. *)
+val wait_for_preblock_notification : ?timeout:float -> t -> int Lwt.t
+
 (** Waits until a node terminates and return its status. If the node is
     not running, make the test fail. *)
 val wait_for_shutdown_event : t -> int Lwt.t

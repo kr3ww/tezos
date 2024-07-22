@@ -26,7 +26,8 @@ module Connection = struct
     if first_attempt then return_unit
     else
       let* () =
-        Rollup_node_follower_events.trying_reconnection reconnection_delay
+        Threshold_encryption_preblocks_monitor_events.trying_reconnection
+          reconnection_delay
       in
       Lwt_unix.sleep reconnection_delay
 
@@ -54,7 +55,9 @@ module Connection = struct
       let*! res = Lwt.pick [connection_promise (); timeout_promise ()] in
       match res with
       | Ok (dsn_node_stream, close) ->
-          let*! () = Rollup_node_follower_events.connection_acquired () in
+          let*! () =
+            Threshold_encryption_preblocks_monitor_events.connection_acquired ()
+          in
           Lwt.return (close, dsn_node_stream)
       | Error _e -> (go [@tailcall]) ~first_attempt:false ()
     in
@@ -177,6 +180,10 @@ let rec wait_until_proposal_submitted () =
       (* DSN node failure *)
       let*! () =
         Threshold_encryption_preblocks_monitor_events.connection_lost ()
+      in
+      let*! () =
+        Threshold_encryption_preblocks_monitor_events.no_preblock_notification
+          ()
       in
       let*! () = Lwt_unix.sleep 0.5 in
       wait_until_proposal_submitted ()

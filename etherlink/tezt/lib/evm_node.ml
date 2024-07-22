@@ -322,6 +322,29 @@ let wait_for_retrying_connect ?timeout evm_node =
   wait_for_event ?timeout evm_node ~event:"retrying_connect.v0"
   @@ Fun.const (Some ())
 
+let wait_for_connection_to_dsn_node_acquired ?timeout evm_node =
+  wait_for_event
+    ?timeout
+    evm_node
+    ~event:"threshold_encryption_preblocks_monitor_connection_acquired.v0"
+  @@ Fun.const (Some ())
+
+let wait_for_no_preblock_notification ?timeout evm_node =
+  wait_for_event
+    ?timeout
+    evm_node
+    ~event:"threshold_encryption_preblocks_monitor_no_preblock_notification.v0"
+  @@ Fun.const (Some ())
+
+let wait_for_preblock_notification ?timeout evm_node =
+  wait_for_event
+    ?timeout
+    evm_node
+    ~event:"threshold_encryption_preblocks_monitor_new_preblock.v0"
+  @@ fun json ->
+  let blueprint_number = JSON.(json |-> "block" |> as_int) in
+  Some blueprint_number
+
 type delayed_transaction_kind = Deposit | Transaction | FaDeposit
 
 let delayed_transaction_kind_of_string = function

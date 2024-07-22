@@ -33,3 +33,5 @@ val timeout_while_waiting_for_preblock : float -> unit Lwt.t
 
 val received_preblock_at_old_level :
   Ethereum_types.quantity -> Ethereum_types.quantity -> unit Lwt.t
+
+val no_preblock_notification : unit -> unit Lwt.t

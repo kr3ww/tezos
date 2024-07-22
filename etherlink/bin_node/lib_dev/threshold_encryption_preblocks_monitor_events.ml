@@ -91,6 +91,14 @@ module Event = struct
         "Waiting {duration} seconds before trying to reconnect to the dsn node"
       ~level:Info
       ("duration", Data_encoding.float)
+
+  let no_preblock_notification =
+    declare_0
+      ~section
+      ~name:"threshold_encryption_preblocks_monitor_no_preblock_notification"
+      ~msg:"The sequencer received a No Preblock notification"
+      ~level:Debug
+      ()
 end
 
 let started = Internal_event.Simple.emit Event.started
@@ -117,3 +125,6 @@ let connection_acquired = Internal_event.Simple.emit Event.connection_acquired
 
 let received_proposal_submission_request =
   Internal_event.Simple.emit Event.received_proposal_submission_request
+
+let no_preblock_notification =
+  Internal_event.Simple.emit Event.no_preblock_notification
