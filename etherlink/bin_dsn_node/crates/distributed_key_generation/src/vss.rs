@@ -265,7 +265,8 @@ mod ProofOfCorrectSharing {
 
     pub(crate) fn prove<
         R: CryptoRng + RngCore,
-        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
+        Z: z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
+        RZ: crate::z::RandomZ<Z = Z>,
         E: EllipticCurve<S, Scalar = S> + std::clone::Clone,
         S: Scalar + Clone + Debug,
     >(
@@ -275,7 +276,7 @@ mod ProofOfCorrectSharing {
         rng: &mut R,
     ) -> Proof<Z, E, S> {
         let alpha = S::random(rng);
-        let rho = Z::sample_range(rng, &Z::zero(), &S::modulus_as_z()); // TODO correct range
+        let rho = RZ::sample_range(rng, &Z::zero(), &S::modulus_as_z()); // TODO correct range
         let w = config.generator_H.pow(&rho).reduce();
 
         let mut x = E::generator();
@@ -480,6 +481,7 @@ pub mod VerifiableSecretSharingPrimitives {
     use crate::cl_hsmq::{ClHSMq, ClHSMqInstance};
     use crate::vss::ProofOfCorrectSharing::Proof;
     use crate::vss::{EllipticCurve, Polynomial, ProofOfCorrectSharing, Scalar};
+    use crate::z::RandomZ;
 
     pub fn share<
         R: RngCore + CryptoRng,
@@ -512,6 +514,7 @@ pub mod VerifiableSecretSharingPrimitives {
     pub fn encrypt<
         R: RngCore + CryptoRng,
         Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+        RZ: crate::z::RandomZ<Z = Z>,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S>,
@@ -523,7 +526,7 @@ pub mod VerifiableSecretSharingPrimitives {
         shares: &Vec<S>,
         pub_keys: &Vec<BQF<Z>>,
     ) -> (BQF<Z>, Vec<BQF<Z>>, ProofOfCorrectSharing::Proof<Z, E, S>) {
-        let (common, encryptions, r) = enc_scheme.encrypt_batch(
+        let (common, encryptions, r) = enc_scheme.encrypt_batch::<R, RZ>(
             pub_keys,
             &shares.iter().map(|s| s.to_z()).collect::<Vec<Z>>(),
             rng,
@@ -541,7 +544,7 @@ pub mod VerifiableSecretSharingPrimitives {
             r,
         };
         let proof: Proof<Z, E, S> =
-            ProofOfCorrectSharing::prove(pocs_config, &instance, &witness, rng);
+            ProofOfCorrectSharing::prove::<R, Z, RZ, E, S>(pocs_config, &instance, &witness, rng);
 
         (common, encryptions, proof)
     }
@@ -677,6 +680,7 @@ pub mod NIVSS {
     pub fn generate_dealing<
         R: RngCore + CryptoRng,
         Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+        RZ: crate::z::RandomZ<Z = Z>,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S> + Debug,
@@ -696,7 +700,7 @@ pub mod NIVSS {
             pp.encryption_scheme.generator_f(),
         );
         let (common, encryptions, correct_sharing_proof) =
-            VerifiableSecretSharingPrimitives::encrypt::<R, Z, E, S, P>(
+            VerifiableSecretSharingPrimitives::encrypt::<R, Z, RZ, E, S, P>(
                 rng,
                 &pp.encryption_scheme,
                 &pocs,
@@ -787,11 +791,12 @@ mod NIDKG {
     pub fn generate_key_pair<
         R: RngCore + CryptoRng,
         Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq,
+        RZ: crate::z::RandomZ<Z = Z>,
     >(
         cfg: &InitialConfig<Z>,
         rng: &mut R,
     ) -> (BQF<Z>, Z, crate::nizk_dlog::NizkDlogProof<Z>) {
-        let (public_key, secret_key) = cfg.encryption_scheme.keygen(rng);
+        let (public_key, secret_key) = cfg.encryption_scheme.keygen::<R, RZ>(rng);
         let proof = crate::nizk_dlog::nizk_dlog_prove(
             &cfg.encryption_scheme.generator_h(),
             &public_key,
@@ -819,6 +824,7 @@ mod NIDKG {
     pub fn generate_dealing<
         R: RngCore + CryptoRng,
         Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+        RZ: crate::z::RandomZ<Z = Z>,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S> + Debug,
@@ -826,7 +832,7 @@ mod NIDKG {
         pp: &PublicParameters<Z>,
         rng: &mut R,
     ) -> Dealing<E, S, Z> {
-        crate::vss::NIVSS::generate_dealing::<R, Z, E, S, P>(rng, pp)
+        crate::vss::NIVSS::generate_dealing::<R, Z, RZ, E, S, P>(rng, pp)
     }
 
     pub fn verify_dealing<
@@ -851,7 +857,6 @@ mod NIDKG {
         cfg: &Config<Z>,
         dealings: &Vec<(usize, Dealing<E, S, Z>)>,
     ) -> (E, E, S, Vec<E>, Vec<E>) {
-
         let start = Instant::now();
 
         let res: Vec<S> = dealings
@@ -901,13 +906,11 @@ mod NIDKG {
             })
             .collect::<Vec<E>>();
 
-
-
         let elapsed = start.elapsed();
 
         // Print elapsed time
         println!("Time elapsed: {:?}", elapsed);
-        
+
         // TODO store in struct
         (
             master_public_key,
@@ -1003,6 +1006,7 @@ mod tests {
         for i in 0..=threshold {
             let dealing: Dealing<G1Projective, Scalar, Integer> =
                 crate::vss::NIDKG::generate_dealing::<
+                    _,
                     _,
                     Integer,
                     blstrs::G1Projective,

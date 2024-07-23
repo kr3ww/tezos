@@ -31,23 +31,6 @@ pub trait Z {
 
     fn to_bytes_be(&self) -> Vec<u8>;
 
-    fn random<R: CryptoRng + rand_core::RngCore>(rng: &mut R) -> Self;
-
-    fn sample_bits<R: rand_core::CryptoRng + rand_core::RngCore>(nbits: u32, rng: &mut R) -> Self;
-
-    fn sample_range<R: CryptoRng + rand_core::RngCore>(
-        rng: &mut R,
-        lower: &Self,
-        upper: &Self,
-    ) -> Self
-    where
-        Self: Sized,
-    {
-        let rd = Self::random(rng);
-        rd.take_mod(&(upper.sub(lower).add(&Self::from(1))))
-            .add(lower)
-    }
-
     fn eq_abs(&self, rhs: &Self) -> bool;
 
     fn less_than_abs(&self, rhs: &Self) -> bool;
@@ -159,4 +142,23 @@ pub trait Z {
     fn rem_trunc_inplace(&mut self, other: &Self);
     fn divide_pow2(&mut self, other: usize);
     fn divide_by_2(&mut self);
+}
+
+pub trait RandomZ {
+    type Z;
+
+    fn random<R: CryptoRng + rand_core::RngCore>(rng: &mut R) -> Self::Z;
+
+    fn sample_bits<R: rand_core::CryptoRng + rand_core::RngCore>(
+        nbits: u32,
+        rng: &mut R,
+    ) -> Self::Z;
+
+    fn sample_range<R: CryptoRng + rand_core::RngCore>(
+        rng: &mut R,
+        lower: &Self::Z,
+        upper: &Self::Z,
+    ) -> Self::Z
+    where
+        Self::Z: Sized;
 }
