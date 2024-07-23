@@ -248,6 +248,15 @@ let data_dir_arg =
     ~default
     Params.string
 
+let output_db_file_arg =
+  let default = Configuration.default_output_db_file in
+  Tezos_clic.default_arg
+    ~long:"output_db_file"
+    ~placeholder:"output_db_filer"
+    ~doc:"The path to the EVM node extract db for the snapshot"
+    ~default
+    Params.string
+
 let rollup_address_arg =
   let open Lwt_result_syntax in
   let open Tezos_clic in
@@ -1629,6 +1638,15 @@ let make_kernel_config_command =
         ~output
         ())
 
+let vacuum_command =
+  let open Tezos_clic in
+  command
+    ~desc:"Start vacuum"
+    (Tezos_clic.args2 data_dir_arg output_db_file_arg)
+    (prefixes ["vacuum"] stop)
+    (fun (data_dir, output_db_file) () ->
+      Evm_node_lib_dev.Evm_context.vacuum ~data_dir ~output_db_file)
+
 let proxy_simple_command =
   let open Tezos_clic in
   command
@@ -1912,6 +1930,7 @@ let observer_simple_command =
 (* List of program commands *)
 let commands =
   [
+    vacuum_command;
     proxy_command;
     proxy_simple_command;
     sequencer_command;

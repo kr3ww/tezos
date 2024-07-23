@@ -120,6 +120,9 @@ type t = {
 (** [default_data_dir] is the default value for [data_dir]. *)
 val default_data_dir : string
 
+(** [default_output_db_file] is the default value for [output_db_file]. *)
+val default_output_db_file : string
+
 (** [config_filename data_dir] returns
     the configuration filename from the [data_dir] *)
 val config_filename : data_dir:string -> string

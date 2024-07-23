@@ -105,6 +105,9 @@ let default_experimental_features =
 
 let default_data_dir = Filename.concat (Sys.getenv "HOME") ".octez-evm-node"
 
+let default_output_db_file =
+  Filename.concat (Sys.getenv "HOME") ".octez-evm-node/output.db"
+
 let config_filename ~data_dir = Filename.concat data_dir "config.json"
 
 let default_rpc_addr = "127.0.0.1"
