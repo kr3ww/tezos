@@ -27,7 +27,7 @@ group = "0.13.0"
 ff = "0.13.0"
 bincode = "1.3.2"
 bytemuck = "1.16.0"
-crypto-bigint = "0.6.0-rc.0"
+crypto-bigint = {version = "0.6.0-rc.0", default-features = false}
 
 [dev-dependencies]
 proptest-derive = "0.2.0"
