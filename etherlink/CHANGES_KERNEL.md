@@ -18,6 +18,11 @@ Beta and Testnet, and allows users to deposit and withdraw FA 2.1 tokens.
 
 - Gas cost of FA withdrawals is increased to prevent abuses. (!14016)
 
+### Bug Fixes
+
+- Call stack depth for smart contracts has been rehabilitated to 1024, as
+  specified by the Shanghai configuration. (!14103)
+
 ### Internal
 
 - Transactions root and receipts root from blocks no longer hash all
