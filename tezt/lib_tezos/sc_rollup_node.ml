@@ -93,6 +93,7 @@ type argument =
   | Rpc_port of int
   | Log_kernel_debug
   | Log_kernel_debug_file of string
+  | Enable_performance_metrics
   | Metrics_addr of string
   | Injector_attempts of int
   | Boot_sector_file of string
@@ -115,6 +116,7 @@ let make_argument = function
   | Rpc_port port -> ["--rpc-port"; string_of_int port]
   | Log_kernel_debug -> ["--log-kernel-debug"]
   | Log_kernel_debug_file file -> ["--log-kernel-debug-file"; file]
+  | Enable_performance_metrics -> ["--enable-performance-metrics"]
   | Metrics_addr addr -> ["--metrics-addr"; addr]
   | Injector_attempts n -> ["--injector-attempts"; string_of_int n]
   | Boot_sector_file file -> ["--boot-sector-file"; file]
@@ -173,7 +175,8 @@ let is_redundant = function
   | Pre_images_endpoint _, _
   | Apply_unsafe_patches, _
   | Injector_retention_period _, _
-  | Acl_allow_all, _ ->
+  | Acl_allow_all, _
+  | Enable_performance_metrics, _ ->
       false
 
 let make_arguments arguments = List.flatten (List.map make_argument arguments)

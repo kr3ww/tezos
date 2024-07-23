@@ -61,6 +61,7 @@ type argument =
   | Rpc_port of int
   | Log_kernel_debug
   | Log_kernel_debug_file of string
+  | Enable_performance_metrics
   | Metrics_addr of string
   | Injector_attempts of int
   | Boot_sector_file of string

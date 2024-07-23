@@ -349,6 +349,8 @@ let setup_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
       tezos_node
       ?data_dir
       ~base_dir:(Client.base_dir tezos_client)
+      ~metrics_addr:"127.0.0.1"
+      ~metrics_port:9933
       ?default_operator:operator
       ?operators
       ?name:rollup_node_name

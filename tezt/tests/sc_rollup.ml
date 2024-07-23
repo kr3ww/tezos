@@ -1362,7 +1362,7 @@ let test_rollup_node_advances_pvm_state ?regression ~title ?boot_sector
     ~parameters_ty:"bytes"
     ~kind
   @@ fun protocol sc_rollup_node sc_rollup _tezos_node client ->
-  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [Enable_performance_metrics] in
   let* _ = Sc_rollup_node.wait_sync ~timeout:30. sc_rollup_node in
   let* forwarder =
     if not internal then return None
