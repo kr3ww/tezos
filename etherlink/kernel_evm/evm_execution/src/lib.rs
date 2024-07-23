@@ -376,6 +376,7 @@ mod test {
     use evm::{ExitError, ExitSucceed, Opcode};
     use handler::ExecutionOutcome;
     use host::runtime::Runtime;
+    use pretty_assertions::assert_eq;
     use primitive_types::{H160, H256};
     use std::str::FromStr;
     use std::vec;
@@ -1667,7 +1668,7 @@ mod test {
             logs: vec![],
             result: ExecutionResult::CallSucceeded(ExitSucceed::Stopped, vec![]),
             withdrawals: vec![],
-            estimated_ticks_used: 532678536,
+            estimated_ticks_used: 45030,
         }));
 
         // assert that call succeeds
@@ -1761,7 +1762,7 @@ mod test {
             logs: vec![],
             result: ExecutionResult::CallSucceeded(ExitSucceed::Stopped, vec![]),
             withdrawals: vec![],
-            estimated_ticks_used: 532095791,
+            estimated_ticks_used: 44927,
         }));
 
         // assert that call succeeds
@@ -1883,7 +1884,7 @@ mod test {
             logs: vec![log_record1, log_record2],
             result: ExecutionResult::CallSucceeded(ExitSucceed::Stopped, vec![]),
             withdrawals: vec![],
-            estimated_ticks_used: 48062519,
+            estimated_ticks_used: 47528007,
         }));
 
         assert_eq!(result, expected_result);
@@ -1989,7 +1990,7 @@ mod test {
             logs: vec![log_record1],
             result: ExecutionResult::CallSucceeded(ExitSucceed::Stopped, vec![]),
             withdrawals: vec![],
-            estimated_ticks_used: 47793126,
+            estimated_ticks_used: 47516238,
         }));
 
         assert_eq!(result, expected_result);
@@ -2082,7 +2083,7 @@ mod test {
             logs: vec![],
             result: ExecutionResult::CallSucceeded(ExitSucceed::Stopped, vec![]),
             withdrawals: vec![],
-            estimated_ticks_used: 50578554,
+            estimated_ticks_used: 47741286,
         };
 
         assert_eq!(result.unwrap().unwrap(), expected_result);
@@ -2198,7 +2199,7 @@ mod test {
             logs: vec![],
             result: ExecutionResult::Error(ExitError::InvalidCode(Opcode::INVALID)),
             withdrawals: vec![],
-            estimated_ticks_used: 50630887,
+            estimated_ticks_used: 47741286,
         }));
 
         assert_eq!(result, expected_result);

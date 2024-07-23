@@ -3895,22 +3895,20 @@ mod test {
 
         let value = U256::zero();
         let create_scheme = CreateScheme::Legacy { caller };
+        let expected_address = handler.create_address(create_scheme).unwrap_or_default();
         let init_code: Vec<u8> = hex::decode("608060405234801561001057600080fd5b50602a600081905550610150806100286000396000f3fe608060405234801561001057600080fd5b50600436106100365760003560e01c80632e64cec11461003b5780636057361d14610059575b600080fd5b610043610075565b60405161005091906100a1565b60405180910390f35b610073600480360381019061006e91906100ed565b61007e565b005b60008054905090565b8060008190555050565b6000819050919050565b61009b81610088565b82525050565b60006020820190506100b66000830184610092565b92915050565b600080fd5b6100ca81610088565b81146100d557600080fd5b50565b6000813590506100e7816100c1565b92915050565b600060208284031215610103576101026100bc565b5b6000610111848285016100d8565b9150509291505056fea26469706673582212204d6c1853cec27824f5dbf8bcd0994714258d22fc0e0dc8a2460d87c70e3e57a564736f6c63430008120033").unwrap();
 
-        let expected_address = handler.create_address(create_scheme).unwrap_or_default();
-
-        handler.begin_initial_transaction(false, None).unwrap();
-
-        let result = handler.execute_create(caller, value, init_code, expected_address);
+        let result = handler.create_contract(caller, Some(value), init_code, None);
 
         match result {
             Ok(result) => {
-                let expected_result = (
-                    ExitReason::Succeed(ExitSucceed::Returned),
-                    Some(expected_address),
-                    hex::decode("608060405234801561001057600080fd5b50600436106100365760003560e01c80632e64cec11461003b5780636057361d14610059575b600080fd5b610043610075565b60405161005091906100a1565b60405180910390f35b610073600480360381019061006e91906100ed565b61007e565b005b60008054905090565b8060008190555050565b6000819050919050565b61009b81610088565b82525050565b60006020820190506100b66000830184610092565b92915050565b600080fd5b6100ca81610088565b81146100d557600080fd5b50565b6000813590506100e7816100c1565b92915050565b600060208284031215610103576101026100bc565b5b6000610111848285016100d8565b9150509291505056fea26469706673582212204d6c1853cec27824f5dbf8bcd0994714258d22fc0e0dc8a2460d87c70e3e57a564736f6c63430008120033").unwrap(),
+                let output = hex::decode("608060405234801561001057600080fd5b50600436106100365760003560e01c80632e64cec11461003b5780636057361d14610059575b600080fd5b610043610075565b60405161005091906100a1565b60405180910390f35b610073600480360381019061006e91906100ed565b61007e565b005b60008054905090565b8060008190555050565b6000819050919050565b61009b81610088565b82525050565b60006020820190506100b66000830184610092565b92915050565b600080fd5b6100ca81610088565b81146100d557600080fd5b50565b6000813590506100e7816100c1565b92915050565b600060208284031215610103576101026100bc565b5b6000610111848285016100d8565b9150509291505056fea26469706673582212204d6c1853cec27824f5dbf8bcd0994714258d22fc0e0dc8a2460d87c70e3e57a564736f6c63430008120033").unwrap();
+                let expected_result =
+                    (true, Some(expected_address), Some(output.as_slice()));
+                assert_eq!(
+                    (result.is_success(), result.new_address(), result.output()),
+                    expected_result
                 );
-                assert_eq!(result, expected_result);
                 assert_eq!(
                     get_durable_slot(&mut handler, &expected_address, &H256::zero()),
                     H256::from_str(
@@ -3951,7 +3949,6 @@ mod test {
         );
 
         let value = U256::zero();
-        let create_scheme = CreateScheme::Legacy { caller };
 
         // The code of the contract revert with 0x18 (equivalent to 24)
         let initial_code: Vec<u8> = vec![
@@ -3967,24 +3964,29 @@ mod test {
             Opcode::REVERT.as_u8(),
         ];
 
-        let contract_address = handler.create_address(create_scheme).unwrap_or_default();
-        handler.begin_initial_transaction(false, None).unwrap();
-
-        let result =
-            handler.execute_create(caller, value, initial_code, contract_address);
+        let result = handler.create_contract(caller, Some(value), initial_code, None);
 
         match result {
             Ok(result) => {
                 // Expecting to revert with 0x18 in the return vector
                 let expected_result = (
-                    ExitReason::Revert(ExitRevert::Reverted),
-                    None,
-                    vec![
+                    &ExecutionResult::CallReverted(vec![
                         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                         0, 0, 0, 0, 0, 0, 0, 0, 0, 24,
-                    ],
+                    ]),
+                    None,
+                    Some(
+                        [
+                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24,
+                        ]
+                        .as_slice(),
+                    ),
                 );
-                assert_eq!(result, expected_result);
+                assert_eq!(
+                    (&result.result, result.new_address(), result.output()),
+                    expected_result
+                );
             }
             Err(err) => {
                 panic!("Expected Ok, but got {:?}", err);
@@ -4491,22 +4493,13 @@ mod test {
 
         set_balance(&mut handler, &caller, U256::from(10000));
 
-        let scheme = CreateScheme::Legacy { caller };
         let code = hex::decode("600c60005566602060406000f060205260076039f3").unwrap();
 
-        let contract_address = handler.create_address(scheme).unwrap_or_default();
-
-        handler
-            .begin_initial_transaction(false, Some(10000))
+        let result = handler
+            .create_contract(caller, Some(U256::from(100000)), code, None)
             .unwrap();
 
-        let result =
-            handler.execute_create(caller, U256::from(100000), code, contract_address);
-
-        assert_eq!(
-            result.unwrap(),
-            (ExitReason::Error(ExitError::OutOfFund), None, vec![])
-        );
+        assert_eq!(result.result, ExecutionResult::Error(ExitError::OutOfFund));
     }
 
     #[test]
@@ -5116,7 +5109,7 @@ mod test {
                 logs: vec![],
                 result: ExecutionResult::CallSucceeded(ExitSucceed::Stopped, vec![]),
                 withdrawals: vec![],
-                estimated_ticks_used: 40549406
+                estimated_ticks_used: 38941226
             }),
             result,
         )
@@ -5146,20 +5139,16 @@ mod test {
             None,
         );
 
-        let initial_code = [1; 49153]; // MAX_INIT_CODE_SIZE + 1
-
-        let scheme = CreateScheme::Legacy { caller };
-        let address = handler.create_address(scheme).unwrap_or_default();
-
-        handler
-            .begin_initial_transaction(false, Some(150000))
-            .unwrap();
+        let initial_code = vec![1; 49153]; // MAX_INIT_CODE_SIZE + 1
 
         let result = handler
-            .execute_create(caller, U256::zero(), initial_code.to_vec(), address)
+            .create_contract(caller, Some(U256::zero()), initial_code, None)
             .unwrap();
 
-        assert_eq!(result.0, ExitReason::Error(ExitError::CreateContractLimit));
+        assert_eq!(
+            result.result,
+            ExecutionResult::Error(ExitError::CreateContractLimit)
+        );
     }
 
     #[test]
