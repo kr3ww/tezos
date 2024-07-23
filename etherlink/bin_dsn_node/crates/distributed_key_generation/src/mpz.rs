@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 use core::cmp::Ordering;
+use rand_core::{CryptoRng, RngCore};
 use std::cmp::Ordering::Less;
-use std::ops::{AddAssign, Shr, ShrAssign};
+use std::ops::{AddAssign, Shr, ShrAssign, Sub};
 
 use rug::integer::{IntegerExt64, Order};
 use rug::ops::{DivRounding, DivRoundingAssign, RemRoundingAssign};
@@ -13,12 +14,66 @@ use rug::Complete;
 use rug::Integer;
 use serde::Serializer;
 
-use crate::z::EuclideanDivResult;
+use crate::z::{EuclideanDivResult, Z};
 
 // TODO provide backend for wasm execution mode
 // https://github.com/RustCrypto/crypto-bigint (got an audit from NCC with no significant findings)
 // https://github.com/mhogrefe/malachite, https://github.com/tczajka/ibig-rs or https://github.com/cmpute/dashu/tree/master
 // malachite seems faster according to this benchmark https://github.com/tczajka/bigint-benchmark-rs
+
+impl crate::z::RandomZ for rug::Integer {
+    type Z = rug::Integer;
+    fn random<R: rand_core::CryptoRng + rand_core::RngCore>(rng: &mut R) -> Self::Z {
+        // TODO check that's ok to limit ourselves to 8096 bits here
+        let mut limbs = [0u64; 128];
+        let mut dest = [0u8; 8 * 64];
+        rng.fill_bytes(&mut dest);
+        for (i, chunk) in dest.chunks_exact(8).enumerate() {
+            limbs[i] = u64::from_le_bytes(chunk.try_into().expect("Chunk size is not 8"));
+        }
+        Integer::from_digits(&limbs, Order::Msf)
+    }
+
+    fn sample_bits<R: rand_core::CryptoRng + rand_core::RngCore>(
+        nbits: u32,
+        rng: &mut R,
+    ) -> Self::Z {
+        // Calculate the number of bytes needed
+        let nbytes = nbits / 8 + 1;
+
+        // Create a buffer to hold the random bytes
+        let mut buffer = vec![0u8; nbytes as usize];
+
+        // Fill the buffer with random bytes
+        rng.fill_bytes(&mut buffer);
+
+        // Create a rug::Integer from the random bytes
+        let mut integer = Integer::from_digits(&buffer, rug::integer::Order::Lsf);
+
+        //buffer.reverse();
+        // Ensure the integer has exactly nbits by masking the most significant bits
+        if nbits % 8 != 0 {
+            let mask = (1u8 << (nbits % 8)) - 1;
+            let last_byte_index = buffer.len() - 1;
+            buffer[last_byte_index] &= mask;
+            integer = Integer::from_digits(&buffer, rug::integer::Order::Lsf);
+        }
+
+        println!("nbits: {}, buffer={:?}", nbits, buffer);
+
+        integer
+    }
+
+    fn sample_range<R: CryptoRng + RngCore>(rng: &mut R, lower: &Self, upper: &Self) -> Self::Z
+    where
+        Self::Z: Sized,
+    {
+        let rd = Self::random(rng);
+        rd.modulo_ref(&((upper - lower).complete() + (&<Self as From<_>>::from(1))))
+            .complete()
+            .add(lower)
+    }
+}
 
 impl crate::z::Z for rug::Integer {
     fn zero() -> Self {
@@ -39,17 +94,6 @@ impl crate::z::Z for rug::Integer {
 
     fn to_bytes_be(&self) -> Vec<u8> {
         Integer::to_digits::<u8>(self, rug::integer::Order::Msf)
-    }
-
-    fn random<R: rand_core::CryptoRng + rand_core::RngCore>(rng: &mut R) -> Self {
-        // TODO check that's ok to limit ourselves to 8096 bits here
-        let mut limbs = [0u64; 128];
-        let mut dest = [0u8; 8 * 64];
-        rng.fill_bytes(&mut dest);
-        for (i, chunk) in dest.chunks_exact(8).enumerate() {
-            limbs[i] = u64::from_le_bytes(chunk.try_into().expect("Chunk size is not 8"));
-        }
-        Integer::from_digits(&limbs, Order::Msf)
     }
 
     fn eq_abs(&self, rhs: &Self) -> bool {
@@ -193,33 +237,6 @@ impl crate::z::Z for rug::Integer {
         Integer::next_prime_ref(&self).complete()
     }
 
-    fn sample_bits<R: rand_core::CryptoRng + rand_core::RngCore>(nbits: u32, rng: &mut R) -> Self {
-        // Calculate the number of bytes needed
-        let nbytes = nbits / 8 + 1;
-
-        // Create a buffer to hold the random bytes
-        let mut buffer = vec![0u8; nbytes as usize];
-
-        // Fill the buffer with random bytes
-        rng.fill_bytes(&mut buffer);
-
-        // Create a rug::Integer from the random bytes
-        let mut integer = Integer::from_digits(&buffer, rug::integer::Order::Lsf);
-
-        //buffer.reverse();
-        // Ensure the integer has exactly nbits by masking the most significant bits
-        if nbits % 8 != 0 {
-            let mask = (1u8 << (nbits % 8)) - 1;
-            let last_byte_index = buffer.len() - 1;
-            buffer[last_byte_index] &= mask;
-            integer = Integer::from_digits(&buffer, rug::integer::Order::Lsf);
-        }
-
-        println!("nbits: {}, buffer={:?}", nbits, buffer);
-
-        integer
-    }
-
     fn kronecker(&self, other: &Self) -> i32 {
         Integer::kronecker(self, other)
     }
@@ -273,7 +290,7 @@ impl crate::z::Z for rug::Integer {
         }
 
         // p - 1 = 2^s * q
-        let mut q = prime.sub(Integer::ONE);
+        let mut q = (prime - Integer::ONE).complete();
         let mut s: i32 = 0;
         while q.is_even() {
             q >>= 1;

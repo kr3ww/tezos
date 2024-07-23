@@ -13,6 +13,7 @@ use rug::Integer;
 use crate::bqf::{BinaryQuadraticForm, BQF};
 use crate::vss::Scalar;
 use crate::z;
+use crate::z::RandomZ;
 
 #[derive(Clone, Copy)]
 pub enum SecurityLevel {
@@ -44,24 +45,27 @@ pub trait ClHSMq<
 >
 {
     // setup
-    fn new<Rng: CryptoRng + rand_core::RngCore>(
+    fn new<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         q: Z,
         security_level: SecurityLevel,
         rng: &mut Rng,
     ) -> Self;
 
     // generates an asymmetric key pair (pk, sk)
-    fn keygen<Rng: CryptoRng + rand_core::RngCore>(&self, rng: &mut Rng) -> (BQF, Z);
+    fn keygen<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
+        &self,
+        rng: &mut Rng,
+    ) -> (BQF, Z);
 
     // ciphertext is composed of two binary quadratic forms
-    fn encrypt<Rng: CryptoRng + rand_core::RngCore>(
+    fn encrypt<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         public_key: &BQF,
         cleartext: &Z,
         rng: &mut Rng,
     ) -> (BQF, BQF);
 
-    fn encrypt_batch<Rng: CryptoRng + rand_core::RngCore>(
+    fn encrypt_batch<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         public_keys: &Vec<BQF>,
         cleartexts: &Vec<Z>,
@@ -74,7 +78,7 @@ pub trait ClHSMq<
 
     fn scale_cleartext(&self, public_key: BQF, cleartext: Z, scaling_factor: Z) -> Z;
 
-    fn add_ciphertexts<Rng: CryptoRng + rand_core::RngCore>(
+    fn add_ciphertexts<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         rng: &mut Rng,
         public_key: BQF,
@@ -82,7 +86,7 @@ pub trait ClHSMq<
         ciphertext2: (BQF, BQF),
     ) -> (BQF, BQF);
 
-    fn scale_ciphertext<Rng: CryptoRng + rand_core::RngCore>(
+    fn scale_ciphertext<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         rng: &mut Rng,
         public_key: BQF,
@@ -115,7 +119,11 @@ where
 // TODO: note that with a security level of 112 we can support up to 3 multiplications
 // of 1348-bit integers fitting inside 4096 bit ints
 
-fn sample_random_p<Z: z::Z + PartialEq, R: CryptoRng + rand_core::RngCore>(
+fn sample_random_p<
+    Z: crate::z::Z + PartialEq,
+    R: CryptoRng + rand_core::RngCore,
+    RZ: RandomZ<Z = Z>,
+>(
     q: &Z,
     q_bit_size: u32,
     disc_bit_size: u32,
@@ -126,7 +134,7 @@ fn sample_random_p<Z: z::Z + PartialEq, R: CryptoRng + rand_core::RngCore>(
         disc_bit_size, q_bit_size
     );
     assert!(disc_bit_size > q_bit_size);
-    let mut p = Z::sample_bits(disc_bit_size - q_bit_size, rng);
+    let mut p = RZ::sample_bits(disc_bit_size - q_bit_size, rng);
     let three = Z::from(3);
     let four = Z::from(4);
     let target_residue = if q.take_mod(&four).eq(&three) {
@@ -143,10 +151,10 @@ fn sample_random_p<Z: z::Z + PartialEq, R: CryptoRng + rand_core::RngCore>(
 
 impl<Z, BQF> ClHSMq<Z, BQF> for ClHSMqInstance<Z, BQF>
 where
-    Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq,
+    Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq,
     BQF: BinaryQuadraticForm<Z> + Clone + std::fmt::Debug,
 {
-    fn new<Rng: CryptoRng + rand_core::RngCore>(
+    fn new<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         q: Z,
         security_level: SecurityLevel,
         rng: &mut Rng,
@@ -162,7 +170,7 @@ where
         let disc_bit_size = discriminant_bit_size(security_level);
         assert!(q_bit_size >= <SecurityLevel as Into<u32>>::into(security_level));
         assert!(q_bit_size < disc_bit_size);
-        let p = sample_random_p(&q, q_bit_size, disc_bit_size, rng);
+        let p = sample_random_p::<Z, Rng, RZ>(&q, q_bit_size, disc_bit_size, rng);
         let fundamental_discriminant = p.mul(&q).neg();
         let discriminant_conductor_q = q.sqr().mul(&fundamental_discriminant);
         // G_hat commutative group of unknown order M * s_hat
@@ -177,7 +185,8 @@ where
         let mut c = Z::from(1).sub(&fundamental_discriminant);
         c.divide_by_4();
         let generator_F = BQF::new(&q.sqr(), &q, &c).reduce();
-        let class_number_H_bound = BQF::class_number_bound(rng, &fundamental_discriminant);
+        let class_number_H_bound =
+            BQF::class_number_bound::<Rng, RZ>(rng, &fundamental_discriminant);
 
         let lhs = q.sqr().mul(&Z::from(4));
         let rhs = Z::from(1).sub(&fundamental_discriminant);
@@ -194,19 +203,22 @@ where
     }
 
     // TODO typed secret/public keys
-    fn keygen<Rng: CryptoRng + rand_core::RngCore>(&self, rng: &mut Rng) -> (BQF, Z) {
-        let secret_key = Z::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
+    fn keygen<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
+        &self,
+        rng: &mut Rng,
+    ) -> (BQF, Z) {
+        let secret_key = RZ::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
         let public_key = self.generator_H.pow(&secret_key).reduce();
         (public_key, secret_key)
     }
 
-    fn encrypt<Rng: CryptoRng + rand_core::RngCore>(
+    fn encrypt<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         public_key: &BQF,
         cleartext: &Z,
         rng: &mut Rng,
     ) -> (BQF, BQF) {
-        let r = Z::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
         let c1 = self.generator_H.pow(&r).reduce();
         println!("disc H = {:?}", self.generator_H.discriminant());
         println!("disc F = {:?}", self.generator_F.discriminant());
@@ -216,13 +228,13 @@ where
         (c1, c2)
     }
 
-    fn encrypt_batch<Rng: CryptoRng + rand_core::RngCore>(
+    fn encrypt_batch<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         public_keys: &Vec<BQF>,
         cleartexts: &Vec<Z>,
         rng: &mut Rng,
     ) -> (BQF, Vec<BQF>, Z) {
-        let r = Z::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
         let c1 = self.generator_H.pow(&r).reduce();
 
         let c2s = cleartexts
@@ -256,7 +268,7 @@ where
         todo!()
     }
 
-    fn add_ciphertexts<Rng: CryptoRng + rand_core::RngCore>(
+    fn add_ciphertexts<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         rng: &mut Rng,
         public_key: BQF,
@@ -265,13 +277,13 @@ where
     ) -> (BQF, BQF) {
         let c1_prod = ciphertext1.0.compose(&ciphertext2.0);
         let c2_prod = ciphertext1.1.compose(&ciphertext2.1);
-        let r = Z::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
         let c1 = c1_prod.compose(&self.generator_H.pow(&r)).reduce();
         let c2 = c2_prod.compose(&public_key.pow(&r)).reduce();
         (c1, c2)
     }
 
-    fn scale_ciphertext<Rng: CryptoRng + rand_core::RngCore>(
+    fn scale_ciphertext<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         rng: &mut Rng,
         public_key: BQF,
@@ -280,7 +292,7 @@ where
     ) -> (BQF, BQF) {
         let c1_scaled = ciphertext.0.pow(&scaling_factor);
         let c2_scaled = ciphertext.1.pow(&scaling_factor);
-        let r = Z::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
         let c1 = c1_scaled.compose(&self.generator_H.pow(&r)).reduce();
         let c2 = c2_scaled.compose(&public_key.pow(&r)).reduce();
         (c1, c2)
