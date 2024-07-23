@@ -10,6 +10,7 @@ extern crate alloc;
 pub mod tracing;
 
 #[cfg(feature = "tracing")]
+#[macro_export]
 macro_rules! event {
 	($x:expr) => {
 		use crate::tracing::Event::*;
@@ -18,12 +19,13 @@ macro_rules! event {
 }
 
 #[cfg(not(feature = "tracing"))]
+#[macro_export]
 macro_rules! event {
 	($x:expr) => {};
 }
 
 mod context;
-mod eval;
+pub mod eval;
 mod handler;
 mod interrupt;
 
@@ -37,6 +39,7 @@ use alloc::rc::Rc;
 use alloc::vec::Vec;
 use primitive_types::{H160, U256};
 
+#[macro_export]
 macro_rules! step {
 	( $self:expr, $handler:expr, $return:tt $($err:path)?; $($ok:path)? ) => ({
 		if let Some((opcode, stack)) = $self.machine.inspect() {
@@ -108,12 +111,12 @@ macro_rules! step {
 ///
 /// The runtime wraps an EVM `Machine` with support of return data and context.
 pub struct Runtime {
-	machine: Machine,
-	status: Result<(), ExitReason>,
-	return_data_buffer: Vec<u8>,
-	return_data_len: U256,
-	return_data_offset: U256,
-	context: Context,
+	pub machine: Machine,
+	pub status: Result<(), ExitReason>,
+	pub return_data_buffer: Vec<u8>,
+	pub return_data_len: U256,
+	pub return_data_offset: U256,
+	pub context: Context,
 }
 
 impl Runtime {
