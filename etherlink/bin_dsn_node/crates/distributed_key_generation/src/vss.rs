@@ -847,8 +847,7 @@ mod NIDKG {
         crate::vss::NIVSS::verify_dealing::<Z, E, S, P>(pp, dealing)
     }
 
-    // TODO add function that computes the master public key and public key shares only
-    pub fn aggregate_dealings<
+    pub fn aggregate_verified_dealings_public<
         Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
@@ -856,27 +855,7 @@ mod NIDKG {
     >(
         cfg: &Config<Z>,
         dealings: &Vec<(usize, Dealing<E, S, Z>)>,
-    ) -> (E, E, S, Vec<E>, Vec<E>) {
-        let start = Instant::now();
-
-        let res: Vec<S> = dealings
-            .iter()
-            .filter_map(|(i, d)| {
-                NIVSS::verify_dealing_output_secret_key_share::<Z, E, S, P>(cfg, d)
-            })
-            .collect();
-        let secret_key_share = res
-            .into_iter()
-            .reduce(|acc, x| {
-                let mut acc = acc.clone();
-                acc.add_assign(&x);
-                acc
-            })
-            .unwrap()
-            .clone(); // TODO better error handling
-        let mut public_key_share = E::generator();
-        public_key_share.mul_assign(&secret_key_share);
-
+    ) -> (E, Vec<E>, Vec<E>) {
         let master_public_key = dealings.iter().fold(E::zero(), |mut acc, (_, d)| {
             acc.add_assign(&d.cmt[0]);
             acc
@@ -889,7 +868,7 @@ mod NIDKG {
             }
         }
 
-        let indices: Vec<usize> = dealings.iter().map(|(i, _)| *i).collect();
+        //let indices: Vec<usize> = dealings.iter().map(|(i, _)| *i).collect();
         // TODO we can do Pippenger here, though in our case the amount of nodes is small (< 10)
         // TODO horner method to evaluate public polynomial at j
         let public_key_shares: Vec<E> = (1..=cfg.public_parameters.n)
@@ -905,6 +884,48 @@ mod NIDKG {
                 })
             })
             .collect::<Vec<E>>();
+
+        // TODO store in struct
+        (master_public_key, public_key_shares, public_poly)
+    }
+
+    pub fn aggregate_dealings<
+        Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+        E: EllipticCurve<S, Scalar = S> + Clone,
+        S: Scalar + Clone + Debug,
+        P: Polynomial<S, Scalar = S>,
+    >(
+        cfg: &Config<Z>,
+        dealings: &Vec<(usize, Dealing<E, S, Z>)>,
+    ) -> (E, E, S, Vec<E>, Vec<E>) {
+        let start = Instant::now();
+
+        let res = dealings
+            .clone()
+            .into_iter()
+            .filter_map(|(i, d)| {
+                match NIVSS::verify_dealing_output_secret_key_share::<Z, E, S, P>(cfg, &d) {
+                    Some(s) => Some((s, (i, d))),
+                    None => None,
+                }
+            })
+            .collect::<Vec<_>>();
+        let (res, verified_dealings): (Vec<S>, Vec<(usize, Dealing<E, S, Z>)>) =
+            res.into_iter().unzip();
+        let secret_key_share = res
+            .into_iter()
+            .reduce(|acc, x| {
+                let mut acc = acc.clone();
+                acc.add_assign(&x);
+                acc
+            })
+            .unwrap()
+            .clone(); // TODO better error handling
+        let mut public_key_share = E::generator();
+        public_key_share.mul_assign(&secret_key_share);
+
+        let (master_public_key, public_key_shares, public_poly) =
+            aggregate_verified_dealings_public::<Z, E, S, P>(cfg, &verified_dealings);
 
         let elapsed = start.elapsed();
 
