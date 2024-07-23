@@ -156,6 +156,7 @@ where
 mod ProofOfCorrectSharing {
     use std::fmt::Debug;
     use std::marker::PhantomData;
+    use std::time::Instant;
 
     use rand_core::{CryptoRng, RngCore};
     use serde::Serialize;
@@ -771,6 +772,7 @@ pub mod NIVSS {
 // TODO implement section mitigating the biasing of master public key
 mod NIDKG {
     use std::fmt::Debug;
+    use std::time::Instant;
 
     use rand_core::{CryptoRng, RngCore};
     use serde::Serialize;
@@ -849,6 +851,9 @@ mod NIDKG {
         cfg: &Config<Z>,
         dealings: &Vec<(usize, Dealing<E, S, Z>)>,
     ) -> (E, E, S, Vec<E>, Vec<E>) {
+
+        let start = Instant::now();
+
         let res: Vec<S> = dealings
             .iter()
             .filter_map(|(i, d)| {
@@ -896,6 +901,13 @@ mod NIDKG {
             })
             .collect::<Vec<E>>();
 
+
+
+        let elapsed = start.elapsed();
+
+        // Print elapsed time
+        println!("Time elapsed: {:?}", elapsed);
+        
         // TODO store in struct
         (
             master_public_key,
