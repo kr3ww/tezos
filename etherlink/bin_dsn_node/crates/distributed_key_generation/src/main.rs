@@ -8,6 +8,7 @@ mod mpz;
 mod nizk_dlog;
 mod vss;
 mod z;
+//mod wasm_z;
 
 fn main() {
     println!("Hello, world!");

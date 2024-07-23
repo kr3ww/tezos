@@ -963,7 +963,8 @@ mod tests {
         )
         .unwrap();
 
-        let encryption_scheme = ClHSMqInstance::new(q.clone(), security_level, &mut OsRng);
+        let encryption_scheme =
+            ClHSMqInstance::new::<OsRng, Integer>(q.clone(), security_level, &mut OsRng);
         let vss_config_0 = crate::vss::NIVSS::InitialConfig {
             n: number_of_participants,
             threshold,
@@ -989,7 +990,10 @@ mod tests {
                 index: i + 1,
             };
 
-            let (pk, sk, pop) = crate::vss::NIDKG::generate_key_pair(&vss_config_i, &mut OsRng);
+            let (pk, sk, pop) = crate::vss::NIDKG::generate_key_pair::<OsRng, Integer, Integer>(
+                &vss_config_i,
+                &mut OsRng,
+            );
 
             pks.push(pk);
             sks.push(sk);

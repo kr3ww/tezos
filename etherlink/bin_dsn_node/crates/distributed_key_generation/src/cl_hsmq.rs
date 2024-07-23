@@ -380,11 +380,11 @@ fn test_encrypt_decrypt_identity() {
     let mut rng = &mut OsRng;
 
     println!("before new");
-    let instance = ClHSMqInstance::new(q.clone(), security_level, &mut rng);
+    let instance = ClHSMqInstance::new::<&mut OsRng, Integer>(q.clone(), security_level, &mut rng);
 
     println!("before keygen");
 
-    let (public_key, private_key) = instance.keygen(&mut rng);
+    let (public_key, private_key) = instance.keygen::<&mut OsRng, Integer>(&mut rng);
 
     println!("generated keys = pk={:?} sk={}", public_key, private_key);
     let rd = blstrs::Scalar::random(&mut OsRng);
@@ -392,7 +392,7 @@ fn test_encrypt_decrypt_identity() {
     let cleartext = blstrs::Scalar::to_z(&rd); // Sample cleartext
     println!("cleartext={:?}", cleartext);
     let ciphertext: (BQF<Integer>, BQF<Integer>) =
-        instance.encrypt(&public_key, &cleartext, &mut rng);
+        instance.encrypt::<&mut OsRng, Integer>(&public_key, &cleartext, &mut rng);
 
     println!("generated ciphertext {:?}", ciphertext);
 
@@ -405,12 +405,15 @@ fn test_encrypt_decrypt_identity() {
         "Decrypted text does not match the original cleartext"
     );
 
-    let pk_sk: Vec<(BQF<Integer>, Integer)> = (1..10).map(|_| instance.keygen(&mut rng)).collect();
+    let pk_sk: Vec<(BQF<Integer>, Integer)> = (1..10)
+        .map(|_| instance.keygen::<&mut OsRng, Integer>(&mut rng))
+        .collect();
     let public_keys = pk_sk.iter().map(|(k, _)| k.clone()).collect();
     let private_keys: Vec<Integer> = pk_sk.iter().map(|(_, s)| s.clone()).collect();
     let cleartexts = (1..10).map(|_| blstrs::Scalar::to_z(&rd)).collect(); // Sample cleartext
     println!("cleartext={:?}", cleartext);
-    let (common, ciphertexts, _) = instance.encrypt_batch(&public_keys, &cleartexts, &mut rng);
+    let (common, ciphertexts, _) =
+        instance.encrypt_batch::<&mut OsRng, Integer>(&public_keys, &cleartexts, &mut rng);
 
     println!("generated ciphertexts {:?}", ciphertexts);
 

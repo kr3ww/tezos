@@ -76,7 +76,7 @@ mod tests {
     use crate::cl_hsmq::{ClHSMq, ClHSMqInstance};
     use crate::nizk_dlog::nizk_dlog_verify;
     use crate::vss::NIVSS::{Config, Dealing, PublicParameters};
-    use crate::z::Z;
+    use crate::z::{RandomZ, Z};
     use blstrs::{G1Projective, Scalar};
     use rand_core::OsRng;
     use rug::Integer;
@@ -92,7 +92,8 @@ mod tests {
         )
         .unwrap();
 
-        let encryption_scheme = ClHSMqInstance::new(q.clone(), security_level, &mut OsRng);
+        let encryption_scheme =
+            ClHSMqInstance::new::<OsRng, Integer>(q.clone(), security_level, &mut OsRng);
         let vss_config_0 = crate::vss::NIVSS::InitialConfig {
             n: number_of_participants,
             threshold,
@@ -101,7 +102,7 @@ mod tests {
             encryption_scheme: encryption_scheme.clone(),
             index: 0,
         };
-        let (public_key, secret_key) = encryption_scheme.keygen(&mut OsRng);
+        let (public_key, secret_key) = encryption_scheme.keygen::<OsRng, Integer>(&mut OsRng);
 
         let base = encryption_scheme.generator_h();
 
