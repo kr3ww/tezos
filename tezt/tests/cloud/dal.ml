@@ -960,7 +960,7 @@ let init_bootstrap cloud (configuration : configuration) agent =
 
 let init_baker ?activation_level cloud (configuration : configuration)
     ~(bootstrap : bootstrap) ~stake (account : Account.key) i agent =
-  let* () =
+  let* prefix =
     match activation_level with
     | Some _ ->
         Log.info "Reveal for %s" account.alias ;
@@ -969,12 +969,13 @@ let init_baker ?activation_level cloud (configuration : configuration)
         (* Wait for reveal to be included before register & init *)
         let* _ = Node.wait_for_level bootstrap.node (reveal_level + 2) in
         Log.info "Register for %s" account.alias ;
-        Client.register_key account.alias bootstrap.client
-    | None -> Lwt.return_unit
+        let* () = Client.register_key account.alias bootstrap.client in
+        Lwt.return "additional-"
+    | None -> Lwt.return ""
   in
   let* node =
     Node.Agent.init
-      ~name:(Format.asprintf "baker-node-%d" i)
+      ~name:(Format.asprintf "%sbaker-node-%d" prefix i)
       ~arguments:
         [Peer (Node.point_str bootstrap.node); Synchronisation_threshold 0]
       agent
@@ -982,7 +983,7 @@ let init_baker ?activation_level cloud (configuration : configuration)
   let* dal_node =
     let* dal_node =
       Dal_node.Agent.create
-        ~name:(Format.asprintf "baker-dal-node-%d" i)
+        ~name:(Format.asprintf "%sbaker-dal-node-%d" prefix i)
         ~node
         agent
     in
@@ -1005,7 +1006,7 @@ let init_baker ?activation_level cloud (configuration : configuration)
   in
   let* baker =
     Baker.Agent.init
-      ~name:(Format.asprintf "baker-%d" i)
+      ~name:(Format.asprintf "%sbaker-%d" prefix i)
       ~delegate:account.Account.alias
       ~protocol:configuration.protocol
       ~client
@@ -1017,7 +1018,7 @@ let init_baker ?activation_level cloud (configuration : configuration)
     add_source
       cloud
       agent
-      ~job_name:(Format.asprintf "baker-%d" i)
+      ~job_name:(Format.asprintf "%sbaker-%d" prefix i)
       node
       dal_node
   in
@@ -1567,7 +1568,26 @@ let producers_not_ready t =
   in
   List.for_all producer_ready t.producers
 
+let get_deposits t level =
+  Lwt_list.iter_p
+    (fun {account; client; activation_level; _} ->
+      match activation_level with
+      | Some activation_level when level - 20 = activation_level ->
+          let* deposit =
+            Client.RPC.call client
+            @@ RPC.get_chain_block_context_delegate_frozen_deposits
+                 account.public_key_hash
+          in
+          Log.info
+            "%s ꜩ staked for additional baker %s."
+            (Tez.to_string deposit)
+            account.alias ;
+          Lwt.return_unit
+      | _ -> Lwt.return_unit)
+    t.bakers
+
 let rec loop cloud next_agent t level =
+  let* () = get_deposits t level in
   let p = on_new_level t level in
   let _p2 =
     if producers_not_ready t then Lwt.return_unit
