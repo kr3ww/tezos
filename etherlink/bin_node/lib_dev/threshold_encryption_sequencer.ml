@@ -294,6 +294,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   in
   let* preblocks_monitor =
     Threshold_encryption_preblocks_monitor.init
+      ~timeout:threshold_encryption_sequencer_config.preblocks_timeout
       ~sidecar_endpoint:threshold_encryption_sequencer_config.sidecar_endpoint
       ~time_between_blocks:
         threshold_encryption_sequencer_config.time_between_blocks

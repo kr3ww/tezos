@@ -33,6 +33,7 @@ type t
 (** [init ~sidecar_endpoint ~time_between_blocks] initializes the threshold
     encryption preblocks monitor. *)
 val init :
+  timeout:float ->
   sidecar_endpoint:Uri.t ->
   time_between_blocks:Configuration.time_between_blocks ->
   t tzresult Lwt.t

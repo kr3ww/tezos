@@ -58,7 +58,7 @@ module Connection = struct
           Lwt.return (close, dsn_node_stream)
       | Error _e -> (go [@tailcall]) ~first_attempt:false ()
     in
-    go ~first_attempt ()
+    (go [@tailcall]) ~first_attempt ()
 
   let connect ~endpoint () =
     let open Lwt_syntax in
@@ -147,45 +147,67 @@ let rec wait_until_proposal_submitted () =
          to submit a new proposal. *)
       return_unit
 
-let loop_on_preblocks_stream preblocks_stream time_between_blocks =
+type event =
+  | Received_preblock of Threshold_encryption_types.preblock
+  | Timeout of (float * Uri.t)
+
+let next_preblock preblocks_stream =
+  let open Lwt_syntax in
+  let* preblock = Lwt_stream.next preblocks_stream in
+  Lwt.return @@ Received_preblock preblock
+
+let loop_on_preblocks_stream ~timeout ~sidecar_endpoint preblocks_stream
+    time_between_blocks =
   let open Lwt_result_syntax in
   let[@tailrec] rec go () =
-    let*! preblock = Lwt_stream.next preblocks_stream in
-    let*! () =
-      Threshold_encryption_preblocks_monitor_events.received_preblock
-        Threshold_encryption_types.(preblock.current_blueprint_number)
+    let timeout () =
+      let*! () = Lwt_unix.sleep timeout in
+      Lwt.return @@ Timeout (timeout, sidecar_endpoint)
     in
-    let* () =
-      match time_between_blocks with
-      | Evm_node_config.Configuration.Nothing ->
-          (* [time_between_blocks = Nothing] is set for tests only.
-             Some tests trigger invalid blueprints on purpose so we
-             ignore errors during block production here. *)
-          let*! _res =
-            Threshold_encryption_block_producer.produce_block preblock
-          in
-          Threshold_encryption_proposals_handler.unlock_next_proposal ()
-      | Time_between_blocks _ ->
-          let* _n_tx =
-            Threshold_encryption_block_producer.produce_block preblock
-          in
-          let* () =
-            Threshold_encryption_proposals_handler.unlock_next_proposal ()
-          in
-          wait_until_proposal_submitted ()
+    let*! next_event =
+      Lwt.choose [next_preblock preblocks_stream; timeout ()]
     in
-    (go [@tailcall]) ()
+    match next_event with
+    | Received_preblock preblock ->
+        let*! () =
+          Threshold_encryption_preblocks_monitor_events.received_preblock
+            Threshold_encryption_types.(preblock.current_blueprint_number)
+        in
+        let* () =
+          match time_between_blocks with
+          | Evm_node_config.Configuration.Nothing ->
+              (* [time_between_blocks = Nothing] is set for tests only.
+                 Some tests trigger invalid blueprints on purpose so we
+                 ignore errors during block production here. *)
+              let*! _res =
+                Threshold_encryption_block_producer.produce_block preblock
+              in
+              Threshold_encryption_proposals_handler.unlock_next_proposal ()
+          | Time_between_blocks _ ->
+              let* _n_tx =
+                Threshold_encryption_block_producer.produce_block preblock
+              in
+              let* () =
+                Threshold_encryption_proposals_handler.unlock_next_proposal ()
+              in
+              wait_until_proposal_submitted ()
+        in
+        (go [@tailcall]) ()
+    | Timeout _ ->
+        let*! () = Lwt_unix.sleep 0.5 in
+        (go [@tailcall]) ()
   in
   (go [@tailcall]) ()
 
 type t = {
+  timeout : float;
   time_between_blocks : Configuration.time_between_blocks;
   sidecar_endpoint : Uri.t;
   preblocks_stream : Threshold_encryption_types.proposal Lwt_stream.t;
   shutdown_sidecar_connection : unit -> unit;
 }
 
-let init ~sidecar_endpoint ~time_between_blocks =
+let init ~timeout ~sidecar_endpoint ~time_between_blocks =
   let open Lwt_result_syntax in
   let*! () = Threshold_encryption_preblocks_monitor_events.started () in
   let*! preblocks_stream, shutdown_sidecar_connection =
@@ -193,13 +215,15 @@ let init ~sidecar_endpoint ~time_between_blocks =
   in
   return
     {
+      timeout;
       time_between_blocks;
       sidecar_endpoint;
       preblocks_stream;
       shutdown_sidecar_connection;
     }
 
-let start {time_between_blocks; preblocks_stream; _} =
+let start {timeout; time_between_blocks; sidecar_endpoint; preblocks_stream; _}
+    =
   let open Lwt_result_syntax in
   (* When [time_between_blocks <> Nothing], we must make sure that we
      send a first proposal to the dsn node, otherwise the latter will not
@@ -209,6 +233,10 @@ let start {time_between_blocks; preblocks_stream; _} =
     | Configuration.Nothing -> return_unit
     | Time_between_blocks _ -> wait_until_proposal_submitted ()
   in
-  loop_on_preblocks_stream preblocks_stream time_between_blocks
+  loop_on_preblocks_stream
+    ~timeout
+    ~sidecar_endpoint
+    preblocks_stream
+    time_between_blocks
 
 let shutdown t = t.shutdown_sidecar_connection ()
