@@ -307,7 +307,7 @@ let commands base_dir require_auth : Client_context.full Tezos_clic.command list
 
 let home = try Sys.getenv "HOME" with Not_found -> "/root"
 
-let default_base_dir = Filename.concat home ".tezos-signer"
+let default_base_dir = Filename.concat home ".octez-signer"
 
 let string_parameter () : (string, _) Tezos_clic.parameter =
   Tezos_clic.parameter (fun _ x -> Lwt.return_ok x)
