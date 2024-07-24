@@ -379,6 +379,7 @@ let init_node ?sandbox ?target ~identity ~singleprocess ~internal_events
     config.shell.prevalidator_limits
     config.shell.chain_validator_limits
     config.shell.history_mode
+    config.shell.storage_maintenance_delay
 
 let rpc_metrics =
   Prometheus.Summary.v_labels

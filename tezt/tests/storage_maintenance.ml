@@ -69,4 +69,78 @@ let test_context_pruning_call =
   let* () = wait_context_gc and* () = wait_context_split in
   unit
 
-let register ~protocols = test_context_pruning_call protocols
+let wait_for_complete_storage_maintenance node target =
+  let filter json =
+    let level = JSON.(json |> as_int) in
+    if level = target then Some () else None
+  in
+  let wait_for_ending_merge () =
+    Node.wait_for node "end_merging_stores.v0" @@ fun _json -> Some ()
+  in
+  let* () = Node.wait_for node "start_merging_stores.v0" filter in
+  wait_for_ending_merge ()
+
+let test_disabled_maintenance_delay =
+  Protocol.register_test
+    ~__FILE__
+    ~title:(Format.asprintf "storage maintenance disabled delay")
+    ~tags:[team; "storage"; "maintenance"; "delay"; "disabled"]
+  @@ fun protocol ->
+  let* node =
+    Node.init
+      Node.[Synchronisation_threshold 0; Storage_maintenance_delay "disabled"]
+  in
+  let* client = Client.init ~endpoint:(Node node) () in
+  let* () = Client.activate_protocol_and_wait ~protocol ~node client in
+  let blocks_per_cycle = 8 in
+  let blocks_to_bake = 2 * blocks_per_cycle in
+  let wait_merge =
+    wait_for_complete_storage_maintenance node (blocks_per_cycle + 1)
+  in
+  let* () = bake_blocks node client ~blocks_to_bake in
+  Log.info "Waiting for the merge" ;
+  let* () = wait_merge in
+  unit
+
+(*with 2 nodes comparing the stride*)
+
+let wait_for_storage_maintenance node ~expected =
+  Node.wait_for node "start_merging_stores.v0" @@ fun _json ->
+  if expected then Some ()
+  else Test.fail "Unexpected start_merging_stores event caught"
+
+let test_custom_maintenance_delay =
+  Protocol.register_test
+    ~__FILE__
+    ~title:(Format.asprintf "storage maintenance custom delay")
+    ~tags:[team; "storage"; "maintenance"; "delay"; "custom"]
+  @@ fun protocol ->
+  let custom_delay = 2 in
+  let* node =
+    Node.init
+      Node.
+        [
+          Synchronisation_threshold 0;
+          Storage_maintenance_delay (Format.sprintf "%d" custom_delay);
+        ]
+  in
+  let* client = Client.init ~endpoint:(Node node) () in
+  let (wait_storage_maintenance : unit Lwt.t) =
+    wait_for_storage_maintenance node ~expected:false
+  in
+  let* () = Client.activate_protocol_and_wait ~protocol ~node client in
+  let blocks_per_cycle = 8 in
+  let blocks_to_bake = (2 * blocks_per_cycle) + custom_delay + 2 in
+  let wait_merge =
+    wait_for_complete_storage_maintenance node (blocks_per_cycle + 1)
+  in
+  let* () = bake_blocks node client ~blocks_to_bake in
+  Log.info "Waiting for the merge" ;
+  let* () = wait_merge in
+  let* () = wait_storage_maintenance in
+  unit
+
+let register ~protocols =
+  test_context_pruning_call protocols ;
+  test_disabled_maintenance_delay protocols ;
+  test_custom_maintenance_delay protocols
