@@ -424,10 +424,9 @@ type error += File_already_exists of string
 let vacuum ~conn ~output_db_file () =
   let open Lwt_result_syntax in
   let*! exists = Lwt_unix.file_exists output_db_file in
-  if exists then tzfail (File_already_exists output_db_file)
-  else
-    with_connection conn @@ fun conn ->
-    Db.exec conn Q.vacuum_request output_db_file
+  let*? () = error_when exists (File_already_exists output_db_file) in
+  with_connection conn @@ fun conn ->
+  Db.exec conn Q.vacuum_request output_db_file
 
 let init ~data_dir ~perm () =
   let open Lwt_result_syntax in
