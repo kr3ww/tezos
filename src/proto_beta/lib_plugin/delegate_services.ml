@@ -1386,7 +1386,7 @@ let estimated_shared_pending_slashed_amount ctxt block pkh =
     ()
     ()
 
-let info ctxt block pkh =
+let legacy_info ctxt block pkh =
   let open Lwt_result_syntax in
   let* {
          (* General baking information *)

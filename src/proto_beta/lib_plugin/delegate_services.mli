@@ -60,6 +60,9 @@ type deposit_per_cycle = {cycle : Cycle.t; deposit : Tez.t}
 
 val deposit_per_cycle_encoding : deposit_per_cycle Data_encoding.t
 
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7369
+   This type is deprecated and kept for tests only, we will update tests to use
+   new_info instead, then remove this type *)
 type info = {
   full_balance : Tez.t;
   current_frozen_deposits : Tez.t;
@@ -193,6 +196,10 @@ val pending_denunciations :
 val estimated_shared_pending_slashed_amount :
   'a #RPC_context.simple -> 'a -> public_key_hash -> Tez.t shell_tzresult Lwt.t
 
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7369
+
+   This function is deprecated and kept for tests only, we will update tests to
+   use new info structure instead *)
 val info :
   'a #RPC_context.simple -> 'a -> public_key_hash -> info shell_tzresult Lwt.t
 
