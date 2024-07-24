@@ -102,26 +102,45 @@ let test_disabled_maintenance_delay =
   let* () = wait_merge in
   unit
 
-(* This is a temporary test to ensure that only the disabled mode is
-   implemented. *)
-let test_only_disabled_is_implemented =
+(*with 2 nodes comparing the stride*)
+
+let wait_for_storage_maintenance node ~expected =
+  Node.wait_for node "start_merging_stores.v0" @@ fun _json ->
+  if expected then Some ()
+  else Test.fail "Unexpected start_merging_stores event caught"
+
+let test_custom_maintenance_delay =
   Protocol.register_test
     ~__FILE__
-    ~title:(Format.asprintf "storage maintenance allows disabled only")
-    ~tags:[team; "storage"; "maintenance"; "delay"; "enable"]
-    ~uses_client:false
-    ~uses_admin_client:false
-  @@ fun _protocol ->
-  let node = Node.create Node.[Synchronisation_threshold 0] in
-  let* () =
-    Node.spawn_config_update node [Storage_maintenance_delay "enabled"]
-    |> Process.check_error
-         ~msg:(rex "only supports \"disabled\" mode")
-         ~exit_code:124
+    ~title:(Format.asprintf "storage maintenance custom delay")
+    ~tags:[team; "storage"; "maintenance"; "delay"; "custom"]
+  @@ fun protocol ->
+  let custom_delay = 2 in
+  let* node =
+    Node.init
+      Node.
+        [
+          Synchronisation_threshold 0;
+          Storage_maintenance_delay (Format.sprintf "%d" custom_delay);
+        ]
   in
+  let* client = Client.init ~endpoint:(Node node) () in
+  let (wait_storage_maintenance : unit Lwt.t) =
+    wait_for_storage_maintenance node ~expected:false
+  in
+  let* () = Client.activate_protocol_and_wait ~protocol ~node client in
+  let blocks_per_cycle = 8 in
+  let blocks_to_bake = (2 * blocks_per_cycle) + custom_delay + 2 in
+  let wait_merge =
+    wait_for_complete_storage_maintenance node (blocks_per_cycle + 1)
+  in
+  let* () = bake_blocks node client ~blocks_to_bake in
+  Log.info "Waiting for the merge" ;
+  let* () = wait_merge in
+  let* () = wait_storage_maintenance in
   unit
 
 let register ~protocols =
   test_context_pruning_call protocols ;
   test_disabled_maintenance_delay protocols ;
-  test_only_disabled_is_implemented protocols
+  test_custom_maintenance_delay protocols
