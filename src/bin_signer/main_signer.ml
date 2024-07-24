@@ -26,7 +26,10 @@
 
 let default_tcp_host =
   match Sys.getenv_opt "TEZOS_SIGNER_TCP_HOST" with
-  | None -> "localhost"
+  | None -> (
+      match Sys.getenv_opt "OCTEZ_SIGNER_TCP_HOST" with
+      | None -> "localhost"
+      | Some host -> host)
   | Some host -> host
 
 let default_tcp_port =
