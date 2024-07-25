@@ -13,6 +13,7 @@
   tezos-protocol-020-PsParisC.protocol
   tezos-protocol-021-PsQuebec.protocol
   tezos-protocol-022-PtRoUbAi.protocol
+  tezos-protocol-beta.protocol
   tezos-protocol-alpha.protocol)
  (library_flags (:standard -linkall))
  (flags

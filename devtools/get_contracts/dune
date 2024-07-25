@@ -13,6 +13,8 @@
   octez-protocol-021-PsQuebec-libs.client
   tezos-protocol-022-PtRoUbAi.protocol
   octez-protocol-022-PtRoUbAi-libs.client
+  tezos-protocol-beta.protocol
+  octez-protocol-beta-libs.client
   tezos-protocol-alpha.protocol
   octez-protocol-alpha-libs.client)
  (library_flags (:standard -linkall))

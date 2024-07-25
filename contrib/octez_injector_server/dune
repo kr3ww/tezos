@@ -24,6 +24,9 @@
   (select void_for_linking-octez_injector_PtRoUbAi from
    (octez_injector_PtRoUbAi -> void_for_linking-octez_injector_PtRoUbAi.empty)
    (-> void_for_linking-octez_injector_PtRoUbAi.empty))
+  (select void_for_linking-octez_injector_beta from
+   (octez_injector_beta -> void_for_linking-octez_injector_beta.empty)
+   (-> void_for_linking-octez_injector_beta.empty))
   (select void_for_linking-octez_injector_alpha from
    (octez_injector_alpha -> void_for_linking-octez_injector_alpha.empty)
    (-> void_for_linking-octez_injector_alpha.empty)))
@@ -48,4 +51,5 @@
    (write-file void_for_linking-octez_injector_PsParisC.empty "")
    (write-file void_for_linking-octez_injector_PsQuebec.empty "")
    (write-file void_for_linking-octez_injector_PtRoUbAi.empty "")
+   (write-file void_for_linking-octez_injector_beta.empty "")
    (write-file void_for_linking-octez_injector_alpha.empty ""))))
