@@ -81,4 +81,6 @@ let proto_quebec_name = "quebec_021"
 
 let proto_roubaix_name = "roubaix_022"
 
+let proto_beta_name = "beta"
+
 let proto_alpha_name = "alpha_current"
