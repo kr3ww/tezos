@@ -1,0 +1,44 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_benchmarks_proto_022_PtRoUbAi)
+ (public_name tezos-benchmarks-proto-022-PtRoUbAi)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  str
+  octez-libs.stdlib
+  octez-libs.base
+  octez-libs.error-monad
+  tezos-protocol-022-PtRoUbAi.parameters
+  octez-libs.lazy-containers
+  tezos-benchmark
+  tezos-benchmark-022-PtRoUbAi
+  tezos-benchmark-type-inference-022-PtRoUbAi
+  tezos-protocol-022-PtRoUbAi.protocol
+  octez-libs.crypto
+  octez-shell-libs.shell-benchmarks
+  octez-libs.micheline
+  octez-protocol-022-PtRoUbAi-libs.test-helpers
+  octez-libs.tezos-sapling
+  octez-protocol-022-PtRoUbAi-libs.client
+  octez-protocol-022-PtRoUbAi-libs.plugin
+  octez-proto-libs.protocol-environment)
+ (library_flags (:standard -linkall))
+ (flags
+  (:standard)
+  -open Tezos_stdlib
+  -open Tezos_base
+  -open Tezos_base.TzPervasives
+  -open Tezos_error_monad
+  -open Tezos_protocol_022_PtRoUbAi_parameters
+  -open Tezos_lazy_containers
+  -open Tezos_benchmark
+  -open Tezos_benchmark_022_PtRoUbAi
+  -open Tezos_benchmark_type_inference_022_PtRoUbAi
+  -open Tezos_protocol_022_PtRoUbAi
+  -open Tezos_protocol_022_PtRoUbAi.Protocol
+  -open Tezos_micheline
+  -open Tezos_022_PtRoUbAi_test_helpers
+  -open Tezos_client_022_PtRoUbAi
+  -open Tezos_protocol_plugin_022_PtRoUbAi))

@@ -1,0 +1,39 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_022_PtRoUbAi_test_helpers)
+ (public_name octez-protocol-022-PtRoUbAi-libs.test-helpers)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  tezt.core
+  tezt-tezos
+  tezt
+  qcheck-alcotest
+  octez-libs.test-helpers
+  octez-libs.base
+  octez-libs.micheline
+  octez-libs.stdlib-unix
+  tezos-protocol-022-PtRoUbAi.protocol
+  octez-protocol-022-PtRoUbAi-libs.client
+  tezos-protocol-022-PtRoUbAi.parameters
+  octez-proto-libs.protocol-environment
+  octez-protocol-022-PtRoUbAi-libs.plugin
+  octez-shell-libs.shell-services
+  octez-libs.plompiler
+  octez-libs.crypto-dal
+  octez-protocol-022-PtRoUbAi-libs.smart-rollup)
+ (flags
+  (:standard)
+  -open Tezt_core
+  -open Tezt_core.Base
+  -open Tezos_base.TzPervasives
+  -open Tezos_micheline
+  -open Tezos_stdlib_unix
+  -open Tezos_protocol_022_PtRoUbAi
+  -open Tezos_client_022_PtRoUbAi
+  -open Tezos_protocol_022_PtRoUbAi_parameters
+  -open Tezos_protocol_plugin_022_PtRoUbAi
+  -open Tezos_shell_services
+  -open Tezos_crypto_dal
+  -open Tezos_smart_rollup_022_PtRoUbAi))

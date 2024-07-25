@@ -15,6 +15,7 @@ depends: [
   "uri" { >= "3.1.0" }
   "octez-protocol-020-PsParisC-libs" { = version }
   "octez-protocol-021-PsQuebec-libs" { = version }
+  "octez-protocol-022-PtRoUbAi-libs" { = version }
 ]
 depopts: [
   "tezos-client-genesis"
@@ -39,7 +40,6 @@ depopts: [
   "octez-protocol-017-PtNairob-libs"
   "octez-protocol-018-Proxford-libs"
   "octez-protocol-019-PtParisB-libs"
-  "octez-protocol-beta-libs"
   "octez-protocol-alpha-libs"
 ]
 conflicts: [
@@ -65,7 +65,6 @@ conflicts: [
   "octez-protocol-017-PtNairob-libs" { != version }
   "octez-protocol-018-Proxford-libs" { != version }
   "octez-protocol-019-PtParisB-libs" { != version }
-  "octez-protocol-beta-libs" { != version }
   "octez-protocol-alpha-libs" { != version }
 ]
 build: [

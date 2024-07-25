@@ -44,10 +44,10 @@
   octez-protocol-021-PsQuebec-libs.client
   octez-protocol-021-PsQuebec-libs.client.commands
   tezos-protocol-021-PsQuebec.protocol
-  octez-protocol-beta-libs.baking
-  octez-protocol-beta-libs.client
-  octez-protocol-beta-libs.client.commands
-  tezos-protocol-beta.protocol
+  octez-protocol-022-PtRoUbAi-libs.baking
+  octez-protocol-022-PtRoUbAi-libs.client
+  octez-protocol-022-PtRoUbAi-libs.client.commands
+  tezos-protocol-022-PtRoUbAi.protocol
   octez-protocol-alpha-libs.baking
   octez-protocol-alpha-libs.client
   octez-protocol-alpha-libs.client.commands
@@ -63,7 +63,12 @@
   -open Tezos_store
   -open Tezos_store_shared
   -open Tezos_context)
- (modules sigs tool_020_PsParisC tool_021_PsQuebec tool_beta tool_alpha))
+ (modules
+  sigs
+  tool_020_PsParisC
+  tool_021_PsQuebec
+  tool_022_PtRoUbAi
+  tool_alpha))
 
 (executable
  (name simulation_scenario)

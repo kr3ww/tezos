@@ -1,0 +1,33 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_benchmark_022_PtRoUbAi)
+ (public_name tezos-benchmark-022-PtRoUbAi)
+ (libraries
+  octez-libs.stdlib
+  octez-libs.base
+  octez-libs.error-monad
+  octez-libs.micheline
+  tezos-micheline-rewriting
+  tezos-benchmark
+  tezos-benchmark-type-inference-022-PtRoUbAi
+  tezos-protocol-022-PtRoUbAi.protocol
+  octez-libs.crypto
+  tezos-protocol-022-PtRoUbAi.parameters
+  hashcons
+  octez-protocol-022-PtRoUbAi-libs.test-helpers
+  prbnmcn-stats)
+ (library_flags (:standard -linkall))
+ (flags
+  (:standard)
+  -open Tezos_stdlib
+  -open Tezos_base
+  -open Tezos_error_monad
+  -open Tezos_micheline
+  -open Tezos_micheline_rewriting
+  -open Tezos_benchmark
+  -open Tezos_benchmark_type_inference_022_PtRoUbAi
+  -open Tezos_protocol_022_PtRoUbAi
+  -open Tezos_022_PtRoUbAi_test_helpers)
+ (private_modules kernel rules state_space))
