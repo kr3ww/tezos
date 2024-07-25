@@ -15,17 +15,17 @@ P2PDOCEXE     = $(TOPBUILDDIR)/default/docs/$(DOCGENDIR)/p2p_doc.exe
 RPCDOCEXE     = $(TOPBUILDDIR)/default/docs/$(DOCGENDIR)/rpc_doc.exe
 ERRDOCEXE     = $(TOPBUILDDIR)/default/docs/$(DOCERRORDIR)/error_doc.exe
 
-NAMED_PROTOS  = paris
-PROTOCOLS     = $(NAMED_PROTOS) alpha beta
+NAMED_PROTOS  = paris quebec
+PROTOCOLS     = $(NAMED_PROTOS) alpha
 
 # The following variables names are lowercase, so their names can be computed
 # from the names of the corresponding protocol directories
 paris_long    = PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi
-beta_long     = PtQ2DrEGKLgFVzti6LSwK9c6SHHANWi1Wdzy4X4AY2BGoazwaAW
+quebec_long     = PsQuebeccr84Uhnjr7kqfGAX4RuxCia8TMndxND4GkxqKU1pJjP
 alpha_long    = ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK
 
 paris_short   = PtParisC
-beta_short    = beta
+quebec_short  = PsQuebec
 alpha_short   = alpha
 
 SCRIPTSDIR    = scripts
@@ -78,21 +78,21 @@ manuals: \
 
 .PHONY: odoc
 odoc:
-	$(MAKE) odoc-raw slim_mode=off odoc_errors=false
+	cd $$(pwd)/.. ; dune build @doc >docs/odoc.log 2>&1; \
+	  RESULT=$$?; (grep -B1 '^Error:' docs/odoc.log || true); exit $$RESULT
+	@rm -rf $$(pwd)/_build/api/odoc
+	@mkdir -p $$(pwd)/_build/api
+	@cp -r $$(pwd)/../_build/default/_doc $$(pwd)/_build/api/odoc
+	@rm -rf $(CURDIR)/_build/api/odoc/_odocls
 
-.PHONY: odoc-lite
 odoc-lite:
-	$(MAKE) odoc-raw slim_mode=on odoc_errors=true
-
-.PHONY: odoc
-odoc-raw:
 	rm -rf $(TMPDOCDIR)/
 	mkdir -p $(TMPDOCDIR)/
-	cd ..; rsync --recursive --links --perms --exclude=target \
-		$$(cat script-inputs/octez-source-content) \
-		client-libs etherlink $(TMPDOCDIR)/
-	cd $(TMPDOCDIR)/ && ./scripts/slim-mode.sh $$slim_mode
-	ODOC_WARN_ERROR=$$odoc_errors dune build @doc --build-dir=$(TOPBUILDDIR_ABS) --root=$(TMPDOCDIR) >$(CURDIR)/odoc.log 2>&1; \
+	rsync --recursive --links --perms --exclude=target \
+		../scripts ../script-inputs ../src ../tezt ../irmin ../brassaia ../vendors ../dune ../dune-project ../dune-workspace ../data-encoding ../rust-toolchain ../resto ../prometheus $(TMPDOCDIR)/
+	cd $(TMPDOCDIR)/ && ./scripts/slim-mode.sh on
+	@echo "Running odoc in $(TMPDOCDIR), with build directory $(TOPBUILDDIR_ABS) and outputs in odoc.log"
+	ODOC_WARN_ERROR=true dune build @doc --build-dir=$(TOPBUILDDIR_ABS) --root=$(TMPDOCDIR) >$(CURDIR)/odoc.log 2>&1; \
 		RESULT=$$?; \
 		(grep -B1 '^Error:' $(CURDIR)/odoc.log || true) ; \
 		exit $$RESULT
@@ -121,15 +121,15 @@ redirectcheck:
 # - on the active protocol using its numeric name (not the "active" symlink)
 # - on each other protocol including alpha, also checking label defs (option -l)
 xrefscheck:
-	$(CHECKXREFS) -l beta
+	$(CHECKXREFS) quebec
 	$(CHECKXREFS) paris
 	$(CHECKXREFS) -l alpha
 
 installcheck:
-	scripts/test_install_scripts.sh install-bin-noble
+	scripts/test_install_scripts.sh install-bin-focal
 	scripts/test_install_scripts.sh install-bin-jammy
 	scripts/test_install_scripts.sh install-bin-rc-jammy
-	scripts/test_install_scripts.sh install-bin-rc-noble
+	scripts/test_install_scripts.sh install-bin-rc-focal
 	scripts/test_install_scripts.sh install-bin-bookworm
 	scripts/test_install_scripts.sh install-bin-rc-bookworm
 	scripts/test_install_scripts.sh install-opam-scratch
@@ -162,18 +162,10 @@ user/default-acl.json: $(RPCDOCEXE)
 	$(RPCDOCEXE) acl > $@
 
 rpc: user/default-acl.json shell/rpc.rst \
-	alpha/rpc.rst beta/rpc.rst
+	alpha/rpc.rst
 
 # To be triggered manually when needed
 rpc-protocols: $(NAMED_PROTOS:%=%/rpc.rst)
-
-.PHONY: openapi
-openapi:
-	cd ..; ./src/bin_openapi/generate.sh
-	@if ! git diff --quiet --ignore-matching-lines='^ *"version":' api/*.json ;\
-		then echo "Error: docs/api/*.json have changed, commit them if you want to update the repo"; exit 1;\
-		else echo "OK: Your docs/api/*.json are up to date";\
-	fi
 
 p2p: $(P2PDOCEXE) shell/p2p_usage.rst.inc
 	@$(P2PDOCEXE) < shell/p2p_usage.rst.inc > shell/p2p_api.rst
@@ -254,6 +246,5 @@ fmt: black
 clean:
 	@-rm -Rf "$(BUILDDIR)" linkcheck odoc.log
 	@-rm -f $(ERRDOCEXE) $(RPCDOCEXE) $(P2PDOCEXE)
-	@-rm -Rf api/errors.rst developer/metrics.csv user/node-config.json alpha/rpc.rst beta/rpc.rst shell/rpc.rst shell/p2p_api.rst user/default-acl.json CHANGES-dev.rst
-	@-rm -Rf api/octez-*.html api/octez-*.txt paris/octez-*.html alpha/octez-*.html beta/octez-*.html
-	@-rm -Rf ../openapi-tmp
+	@-rm -Rf api/errors.rst developer/metrics.csv user/node-config.json alpha/rpc.rst shell/rpc.rst shell/p2p_api.rst user/default-acl.json CHANGES-dev.rst
+	@-rm -Rf api/octez-*.html api/octez-*.txt paris/octez-*.html alpha/octez-*.html quebec/octez-*.html
