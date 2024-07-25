@@ -7019,7 +7019,7 @@ let hash = Protocol.hash
 
   let _022_PtRoUbAi = active (Name.v "PtRoUbAi" 022)
 
-  let _beta = active (Name.dev "beta")
+  let _023_PtSarceL = active (Name.v "PtSarceL" 023)
 
   let alpha = active (Name.dev "alpha")
 
