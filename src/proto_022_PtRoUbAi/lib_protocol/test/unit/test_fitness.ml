@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:  Protocol (committee selection)
-    Invocation: dune exec src/proto_beta/lib_protocol/test/unit/main.exe \
+    Invocation: dune exec src/proto_022_PtRoUbAi/lib_protocol/test/unit/main.exe \
                   -- --file test_fitness.ml
     Subject:    test the fitness module
 *)
