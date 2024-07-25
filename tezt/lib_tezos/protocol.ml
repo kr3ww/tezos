@@ -25,9 +25,9 @@
 (*****************************************************************************)
 
 (* Declaration order must respect the version order. *)
-type t = Roubaix | Quebec | ParisC | Alpha
+type t = Beta | Roubaix | Quebec | ParisC | Alpha
 
-let all = [Roubaix; Quebec; ParisC; Alpha]
+let all = [Beta; Roubaix; Quebec; ParisC; Alpha]
 
 let encoding =
   Data_encoding.string_enum
@@ -47,6 +47,7 @@ let constants_to_string = function
 
 let name = function
   | Alpha -> "Alpha"
+  | Beta -> "Beta"
   | Roubaix -> "Roubaix"
   | Quebec -> "Quebec"
   | ParisC -> "Parisc"
@@ -55,11 +56,13 @@ let number = function
   | ParisC -> 020
   | Quebec -> 021
   | Roubaix -> 022
-  | Alpha -> 023
+  | Beta -> 023
+  | Alpha -> 024
 
 let directory = function
   | Quebec -> "proto_021_PsQuebec"
   | Roubaix -> "proto_022_PtRoUbAi"
+  | Beta -> "proto_beta"
   | Alpha -> "proto_alpha"
   | ParisC -> "proto_020_PsParisC"
 
@@ -71,6 +74,7 @@ let hash = function
   | ParisC -> "PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi"
   | Quebec -> "PsQuebeccr84Uhnjr7kqfGAX4RuxCia8TMndxND4GkxqKU1pJjP"
   | Roubaix -> "PtRoUbAibq13Mb4kEdq21iMqfGdyiGw7MCjbiEKAKs1jumFWG1G"
+  | Beta -> "PsrsPoBNhQTdvrnQdn7NzHUGa1ngEK6Z5emHgvi8Sk6836SSQAo"
 (* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE *)
 
 let genesis_hash = "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
@@ -87,7 +91,10 @@ let parameter_file ?(constants = default_constants) protocol =
   let name = constants_to_string constants in
   sf "src/%s/parameters/%s-parameters.json" (directory protocol) name
 
-let daemon_name = function Alpha -> "alpha" | p -> String.sub (hash p) 0 8
+let daemon_name = function
+  | Alpha -> "alpha"
+  | Beta -> "beta"
+  | p -> String.sub (hash p) 0 8
 
 let protocol_dependent_uses ~tag ~path =
   let make protocol =
@@ -107,6 +114,7 @@ let baker = protocol_dependent_uses ~tag:"baker_" ~path:"./octez-baker-"
 
 let encoding_prefix = function
   | Alpha -> "alpha"
+  | Beta -> "beta"
   | p -> sf "%03d-%s" (number p) (String.sub (hash p) 0 8)
 
 type parameter_overrides =
@@ -281,7 +289,8 @@ let write_parameter_file :
   Lwt.return output_file
 
 let previous_protocol = function
-  | Alpha -> Some Roubaix
+  | Alpha -> Some Beta
+  | Beta -> Some Roubaix
   | Roubaix -> Some Quebec
   | Quebec -> Some ParisC
   | ParisC -> None
