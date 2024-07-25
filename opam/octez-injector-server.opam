@@ -19,6 +19,7 @@ depopts: [
   "tezos-injector-021-PsQuebec"
   "tezos-injector-022-PtRoUbAi"
   "tezos-injector-023-PtSarceL"
+  "tezos-injector-beta"
   "tezos-injector-alpha"
 ]
 conflicts: [
@@ -26,6 +27,7 @@ conflicts: [
   "tezos-injector-021-PsQuebec" { != version }
   "tezos-injector-022-PtRoUbAi" { != version }
   "tezos-injector-023-PtSarceL" { != version }
+  "tezos-injector-beta" { != version }
   "tezos-injector-alpha" { != version }
 ]
 build: [

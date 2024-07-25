@@ -36,6 +36,7 @@ depopts: [
   "octez-protocol-021-PsQuebec-libs"
   "octez-protocol-022-PtRoUbAi-libs"
   "octez-protocol-023-PtSarceL-libs"
+  "octez-protocol-beta-libs"
   "octez-protocol-alpha-libs"
 ]
 build: [

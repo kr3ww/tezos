@@ -20,9 +20,11 @@ depends: [
   "octez-protocol-023-PtSarceL-libs" { = version }
 ]
 depopts: [
+  "octez-protocol-beta-libs"
   "octez-protocol-alpha-libs"
 ]
 conflicts: [
+  "octez-protocol-beta-libs" { != version }
   "octez-protocol-alpha-libs" { != version }
 ]
 build: [

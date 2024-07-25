@@ -15,6 +15,8 @@
   octez-protocol-022-PtRoUbAi-libs.client
   tezos-protocol-023-PtSarceL.protocol
   octez-protocol-023-PtSarceL-libs.client
+  tezos-protocol-beta.protocol
+  octez-protocol-beta-libs.client
   tezos-protocol-alpha.protocol
   octez-protocol-alpha-libs.client)
  (library_flags (:standard -linkall))

@@ -35,6 +35,7 @@ depopts: [
   "octez-protocol-021-PsQuebec-libs"
   "octez-protocol-022-PtRoUbAi-libs"
   "octez-protocol-023-PtSarceL-libs"
+  "octez-protocol-beta-libs"
   "octez-protocol-alpha-libs"
 ]
 conflicts: [
@@ -57,6 +58,7 @@ conflicts: [
   "octez-protocol-021-PsQuebec-libs" { != version }
   "octez-protocol-022-PtRoUbAi-libs" { != version }
   "octez-protocol-023-PtSarceL-libs" { != version }
+  "octez-protocol-beta-libs" { != version }
   "octez-protocol-alpha-libs" { != version }
 ]
 build: [
