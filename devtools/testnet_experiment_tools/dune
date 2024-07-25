@@ -48,10 +48,10 @@
   octez-protocol-022-PtRoUbAi-libs.client
   octez-protocol-022-PtRoUbAi-libs.client.commands
   tezos-protocol-022-PtRoUbAi.protocol
-  octez-protocol-beta-libs.baking
-  octez-protocol-beta-libs.client
-  octez-protocol-beta-libs.client.commands
-  tezos-protocol-beta.protocol
+  octez-protocol-023-PtSarceL-libs.baking
+  octez-protocol-023-PtSarceL-libs.client
+  octez-protocol-023-PtSarceL-libs.client.commands
+  tezos-protocol-023-PtSarceL.protocol
   octez-protocol-alpha-libs.baking
   octez-protocol-alpha-libs.client
   octez-protocol-alpha-libs.client.commands
@@ -72,7 +72,7 @@
   tool_020_PsParisC
   tool_021_PsQuebec
   tool_022_PtRoUbAi
-  tool_beta
+  tool_023_PtSarceL
   tool_alpha))
 
 (executable

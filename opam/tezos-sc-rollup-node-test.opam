@@ -22,12 +22,12 @@ depends: [
   "tezos-protocol-022-PtRoUbAi" {with-test}
   "octez-protocol-022-PtRoUbAi-libs" {with-test}
   "octez-smart-rollup-node-PtRoUbAi" {with-test}
+  "tezos-protocol-023-PtSarceL" {with-test}
+  "octez-protocol-023-PtSarceL-libs" {with-test}
+  "octez-smart-rollup-node-PtSarceL" {with-test}
   "tezos-protocol-alpha" {with-test}
   "octez-protocol-alpha-libs" {with-test}
   "octez-smart-rollup-node-alpha" {with-test}
-  "tezos-protocol-beta" {with-test}
-  "octez-protocol-beta-libs" {with-test}
-  "octez-smart-rollup-node-beta" {with-test}
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]

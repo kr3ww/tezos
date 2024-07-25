@@ -20,9 +20,7 @@
   octez-protocol-020-PsParisC-libs.dac
   octez-protocol-021-PsQuebec-libs.dac
   octez-protocol-022-PtRoUbAi-libs.dac
-  (select void_for_linking-octez-protocol-beta-libs-dac from
-   (octez-protocol-beta-libs.dac -> void_for_linking-octez-protocol-beta-libs-dac.empty)
-   (-> void_for_linking-octez-protocol-beta-libs-dac.empty))
+  octez-protocol-023-PtSarceL-libs.dac
   (select void_for_linking-octez-protocol-alpha-libs-dac from
    (octez-protocol-alpha-libs.dac -> void_for_linking-octez-protocol-alpha-libs-dac.empty)
    (-> void_for_linking-octez-protocol-alpha-libs-dac.empty)))
@@ -43,6 +41,4 @@
 
 (rule
  (action
-  (progn
-   (write-file void_for_linking-octez-protocol-beta-libs-dac.empty "")
-   (write-file void_for_linking-octez-protocol-alpha-libs-dac.empty ""))))
+  (progn (write-file void_for_linking-octez-protocol-alpha-libs-dac.empty ""))))

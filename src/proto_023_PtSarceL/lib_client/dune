@@ -1,0 +1,35 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_client_023_PtSarceL)
+ (public_name octez-protocol-023-PtSarceL-libs.client)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-libs.base
+  octez-libs.clic
+  octez-shell-libs.shell-services
+  octez-shell-libs.client-base
+  tezos-protocol-023-PtSarceL.protocol
+  tezos-protocol-023-PtSarceL.protocol.lifted
+  octez-shell-libs.mockup-registration
+  octez-shell-libs.proxy
+  octez-shell-libs.signer-backends
+  octez-protocol-023-PtSarceL-libs.plugin
+  tezos-protocol-023-PtSarceL.parameters
+  octez-libs.rpc
+  octez-protocol-023-PtSarceL-libs.smart-rollup
+  uri)
+ (inline_tests (flags -verbose) (modes native))
+ (preprocess (pps ppx_expect))
+ (library_flags (:standard -linkall))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_shell_services
+  -open Tezos_client_base
+  -open Tezos_protocol_023_PtSarceL
+  -open Tezos_protocol_023_PtSarceL_lifted
+  -open Tezos_protocol_plugin_023_PtSarceL
+  -open Tezos_protocol_023_PtSarceL_parameters
+  -open Tezos_smart_rollup_023_PtSarceL))

@@ -1,0 +1,39 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_023_PtSarceL_test_helpers)
+ (public_name octez-protocol-023-PtSarceL-libs.test-helpers)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  tezt.core
+  tezt-tezos
+  tezt
+  qcheck-alcotest
+  octez-libs.test-helpers
+  octez-libs.base
+  octez-libs.micheline
+  octez-libs.stdlib-unix
+  tezos-protocol-023-PtSarceL.protocol
+  octez-protocol-023-PtSarceL-libs.client
+  tezos-protocol-023-PtSarceL.parameters
+  octez-proto-libs.protocol-environment
+  octez-protocol-023-PtSarceL-libs.plugin
+  octez-shell-libs.shell-services
+  octez-libs.plompiler
+  octez-libs.crypto-dal
+  octez-protocol-023-PtSarceL-libs.smart-rollup)
+ (flags
+  (:standard)
+  -open Tezt_core
+  -open Tezt_core.Base
+  -open Tezos_base.TzPervasives
+  -open Tezos_micheline
+  -open Tezos_stdlib_unix
+  -open Tezos_protocol_023_PtSarceL
+  -open Tezos_client_023_PtSarceL
+  -open Tezos_protocol_023_PtSarceL_parameters
+  -open Tezos_protocol_plugin_023_PtSarceL
+  -open Tezos_shell_services
+  -open Tezos_crypto_dal
+  -open Tezos_smart_rollup_023_PtSarceL))

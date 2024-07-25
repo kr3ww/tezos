@@ -1,0 +1,44 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_benchmarks_proto_023_PtSarceL)
+ (public_name tezos-benchmarks-proto-023-PtSarceL)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  str
+  octez-libs.stdlib
+  octez-libs.base
+  octez-libs.error-monad
+  tezos-protocol-023-PtSarceL.parameters
+  octez-libs.lazy-containers
+  tezos-benchmark
+  tezos-benchmark-023-PtSarceL
+  tezos-benchmark-type-inference-023-PtSarceL
+  tezos-protocol-023-PtSarceL.protocol
+  octez-libs.crypto
+  octez-shell-libs.shell-benchmarks
+  octez-libs.micheline
+  octez-protocol-023-PtSarceL-libs.test-helpers
+  octez-libs.tezos-sapling
+  octez-protocol-023-PtSarceL-libs.client
+  octez-protocol-023-PtSarceL-libs.plugin
+  octez-proto-libs.protocol-environment)
+ (library_flags (:standard -linkall))
+ (flags
+  (:standard)
+  -open Tezos_stdlib
+  -open Tezos_base
+  -open Tezos_base.TzPervasives
+  -open Tezos_error_monad
+  -open Tezos_protocol_023_PtSarceL_parameters
+  -open Tezos_lazy_containers
+  -open Tezos_benchmark
+  -open Tezos_benchmark_023_PtSarceL
+  -open Tezos_benchmark_type_inference_023_PtSarceL
+  -open Tezos_protocol_023_PtSarceL
+  -open Tezos_protocol_023_PtSarceL.Protocol
+  -open Tezos_micheline
+  -open Tezos_023_PtSarceL_test_helpers
+  -open Tezos_client_023_PtSarceL
+  -open Tezos_protocol_plugin_023_PtSarceL))

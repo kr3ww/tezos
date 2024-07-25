@@ -17,13 +17,12 @@ depends: [
   "octez-protocol-020-PsParisC-libs" { = version }
   "octez-protocol-021-PsQuebec-libs" { = version }
   "octez-protocol-022-PtRoUbAi-libs" { = version }
+  "octez-protocol-023-PtSarceL-libs" { = version }
 ]
 depopts: [
-  "octez-protocol-beta-libs"
   "octez-protocol-alpha-libs"
 ]
 conflicts: [
-  "octez-protocol-beta-libs" { != version }
   "octez-protocol-alpha-libs" { != version }
 ]
 build: [
