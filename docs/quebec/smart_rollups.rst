@@ -143,7 +143,7 @@ the Layer 1 pushes one final internal message “End of
 level”. Similarly to “Start of level“, this internal message does not
 come with any payload.
 
-.. _reveal_data_channel_smart_rollups_beta:
+.. _reveal_data_channel_smart_rollups_quebec:
 
 Reveal data channel
 """""""""""""""""""
@@ -179,7 +179,7 @@ A smart rollup is characterized by:
 - the Michelson type of the entrypoint used by Layer 1 smart contracts
 to send internal messages to it, and
 - an optional list of addresses used as a white-list of allowed
-committers (see :ref:`private_rollups_beta`).
+committers (see :ref:`private_rollups_quebec`).
 
 All these characteristics are provided when originating a new smart
 rollup.
@@ -206,8 +206,6 @@ rollup node distributed with Octez). This fast execution engine
 implements the exact same semantics as the PVM. The PVM is only ever
 used by the rollup node when it needs to produce a proof during the
 last step of the refutation mechanism.
-
-.. _commitments_beta:
 
 Commitments
 ^^^^^^^^^^^
@@ -238,10 +236,9 @@ must be wrong.
 
 An operator publishing a commitment is called a **committer**.
 Notice that, in order to publish a commitment, the operator must freeze a
-deposit of 10,000 tez, called **frozen bonds**. For this reason, the
-committer is sometimes called a
+deposit of 10,000 tez. For this reason, the committer is sometimes called a
 (smart rollup) *staker*. However, in order to avoid confusion with the
-:doc:`staker<staking>` role in Tezos Layer 1's Proof-of-Stake mechanism, we prefer to use the term "committer" throughout this documentation.
+:ref:`staker <new_staking_quebec>` role in Tezos Layer 1's Proof-of-Stake mechanism, we prefer to use the term "committer" throughout this documentation.
 
 Several committers can publish (and thus stake on) the same commitment. When a
 committer *C* publishes a new commitment based on a commitment that *C*
@@ -276,7 +273,7 @@ to avoid type confusion: namely, a kernel transferring a tuple that
 the Layer 1 interprets as a ticket. Lastly, the outbox message can
 contain a white-list update. This message can only be executed for a
 rollup that is private since its origination (see
-:ref:`private_rollups_beta`).
+:ref:`private_rollups_quebec`).
 
 Refutation
 ^^^^^^^^^^
@@ -326,7 +323,7 @@ published a concurrent commitment. However, assuming the existence of
 an honest participant *H*, then *H* will start the refutation game with all
 concurrent committers to avoid the rollup getting stuck.
 
-.. _private_rollups_beta:
+.. _private_rollups_quebec:
 
 Private rollups
 ^^^^^^^^^^^^^^^
