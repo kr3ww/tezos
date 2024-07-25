@@ -24,7 +24,7 @@
 (*****************************************************************************)
 
 type protocol =
-  | Beta
+  | Sarcelles
   | Nairobi
   | Oxford
   | ParisB
