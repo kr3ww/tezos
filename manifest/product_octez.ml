@@ -7021,6 +7021,8 @@ let hash = Protocol.hash
 
   let _023_PtSarceL = active (Name.v "PtSarceL" 023)
 
+  let _beta = active (Name.dev "beta")
+
   let alpha = active (Name.dev "alpha")
 
   let all = List.rev !all_rev
