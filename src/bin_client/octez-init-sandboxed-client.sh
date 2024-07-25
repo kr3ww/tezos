@@ -138,13 +138,21 @@ main() {
     local_signer="${local_signer:-$bin_dir/../../_build/default/src/bin_signer/main_signer.exe}"
     local_compiler="${local_compiler:-$bin_dir/../../_build/default/src/lib_protocol_compiler/bin/main_native.exe}"
 
+    beta_parameters_file="$bin_dir/../../_build/default/src/proto_beta/lib_parameters/sandbox-parameters.json"
     sarcelles_parameters_file="$bin_dir/../../_build/default/src/proto_023_PtSarceL/lib_parameters/sandbox-parameters.json"
+    beta_parameters_file="$bin_dir/../../_build/default/src/proto_beta/lib_parameters/sandbox-parameters.json"
     roubaix_parameters_file="$bin_dir/../../_build/default/src/proto_022_PtRoUbAi/lib_parameters/sandbox-parameters.json"
+    beta_parameters_file="$bin_dir/../../_build/default/src/proto_beta/lib_parameters/sandbox-parameters.json"
     sarcelles_parameters_file="$bin_dir/../../_build/default/src/proto_023_PtSarceL/lib_parameters/sandbox-parameters.json"
+    beta_parameters_file="$bin_dir/../../_build/default/src/proto_beta/lib_parameters/sandbox-parameters.json"
     quebec_parameters_file="$bin_dir/../../_build/default/src/proto_021_PsQuebec/lib_parameters/sandbox-parameters.json"
+    beta_parameters_file="$bin_dir/../../_build/default/src/proto_beta/lib_parameters/sandbox-parameters.json"
     sarcelles_parameters_file="$bin_dir/../../_build/default/src/proto_023_PtSarceL/lib_parameters/sandbox-parameters.json"
+    beta_parameters_file="$bin_dir/../../_build/default/src/proto_beta/lib_parameters/sandbox-parameters.json"
     roubaix_parameters_file="$bin_dir/../../_build/default/src/proto_022_PtRoUbAi/lib_parameters/sandbox-parameters.json"
+    beta_parameters_file="$bin_dir/../../_build/default/src/proto_beta/lib_parameters/sandbox-parameters.json"
     sarcelles_parameters_file="$bin_dir/../../_build/default/src/proto_023_PtSarceL/lib_parameters/sandbox-parameters.json"
+    beta_parameters_file="$bin_dir/../../_build/default/src/proto_beta/lib_parameters/sandbox-parameters.json"
     parameters_file="$bin_dir/../../_build/default/src/proto_alpha/lib_parameters/sandbox-parameters.json"
 
   else
@@ -216,6 +224,7 @@ PATH="$client_dir/bin:\$PATH" ; export PATH ;
 alias octez-activate-quebec="$client -block genesis activate protocol PsQuebeccr84Uhnjr7kqfGAX4RuxCia8TMndxND4GkxqKU1pJjP with fitness 1 and key activator and parameters $quebec_parameters_file";
 alias octez-activate-roubaix="$client -block genesis activate protocol PtRoUbAibq13Mb4kEdq21iMqfGdyiGw7MCjbiEKAKs1jumFWG1G with fitness 1 and key activator and parameters $roubaix_parameters_file";
 alias octez-activate-sarcelles="$client -block genesis activate protocol PtSarceLY8q2h8T1W85pno6J635skbC2KcPjsYVhvgf5TqEixii with fitness 1 and key activator and parameters $sarcelles_parameters_file";
+alias octez-activate-beta="$client -block genesis activate protocol PsTDnFoDALyk8VBa8jwF3rjF4Nzg15NFCWD6fdnCMPzC9SPFH1Y with fitness 1 and key activator and parameters $beta_parameters_file";
 alias octez-activate-alpha="$client  -block genesis activate protocol ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK with fitness 1 and key activator and parameters $parameters_file" ;
 alias octez-client-reset="rm -rf \"$client_dir\"; unalias octez-activate-alpha octez-client-reset" ;
 alias octez-autocomplete="if [ \$ZSH_NAME ] ; then autoload bashcompinit ; bashcompinit ; fi ; source \"$bin_dir/bash-completion.sh\"" ;
