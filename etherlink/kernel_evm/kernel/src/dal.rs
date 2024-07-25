@@ -33,7 +33,7 @@ fn import_dal_slot<Host: Runtime>(
     for page_index in 0..number_of_pages {
         let imported_page_len = host
             .reveal_dal_page(
-                published_level as i32,
+                published_level,
                 slot_index,
                 page_index,
                 &mut slot[page_start..page_start + page_size],

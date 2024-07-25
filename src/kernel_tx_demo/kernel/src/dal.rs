@@ -21,7 +21,7 @@ use tezos_smart_rollup_host::runtime::Runtime;
 #[allow(dead_code)]
 pub(crate) fn store_dal_slot(
     host: &mut impl Runtime,
-    published_level: i32,
+    published_level: u32,
     num_pages: usize,
     page_size: usize,
     slot_index: u8,

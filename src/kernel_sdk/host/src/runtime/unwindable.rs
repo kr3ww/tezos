@@ -178,7 +178,7 @@ impl<R: Runtime> Runtime for UnwindableRuntime<R> {
     #[cfg(feature = "alloc")]
     fn reveal_dal_page(
         &self,
-        published_level: i32,
+        published_level: u32,
         slot_index: u8,
         page_index: i16,
         destination: &mut [u8],

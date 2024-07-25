@@ -11,7 +11,7 @@ use tezos_smart_rollup_host::runtime::Runtime;
 
 fn process_slot(
     host: &mut impl Runtime,
-    published_level: i32,
+    published_level: u32,
     num_pages: usize,
     page_size: usize,
     slot_index: u8,
@@ -97,8 +97,10 @@ pub fn entry(host: &mut impl Runtime) {
 
     match host.read_input() {
         Ok(Some(message)) => {
-            let level = message.level;
-            let published_level = (level as i32) - (attestation_lag as i32);
+            let level: u32 = message.level;
+            let published_level = level
+                .checked_sub(attestation_lag as u32)
+                .unwrap_or_default();
             let num_pages = (slot_size / page_size) as usize;
             for slot_index in slot_indexes {
                 process_slot(

@@ -207,7 +207,7 @@ impl<'runtime, R: Runtime> Runtime for StaticInputHost<'runtime, R> {
     #[inline(always)]
     fn reveal_dal_page(
         &self,
-        published_level: i32,
+        published_level: u32,
         slot_index: u8,
         page_index: i16,
         destination: &mut [u8],

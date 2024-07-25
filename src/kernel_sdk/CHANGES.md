@@ -24,6 +24,8 @@
 - Add `--keep-going` option to native cli, to control whether the kernel should exit once the inbox has been drained.
 - Implement the generic `reveal` host function in the `MockHost`, this allows in particular to use the DAL host functions in the mockup.
 - Bump `tezos_crypto_rs`/`tezos_data_encoding` to `0.6.0` release.
+- Change the type of the `published_level` argument of the
+  `reveal_dal_page` host function from `i32` to `u32`.
 
 ### Installer client/kernel
 

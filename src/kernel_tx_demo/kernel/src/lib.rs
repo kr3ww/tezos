@@ -211,7 +211,9 @@ fn filter_inbox_message<'a, Host: Runtime>(
                 let slot_size = 32768;
                 let page_size = 128;
                 let num_pages = slot_size / page_size;
-                let published_level = (_inbox_level - attestation_lag) as i32;
+                let published_level = _inbox_level
+                    .checked_sub(attestation_lag)
+                    .unwrap_or_default();
                 // TODO: https://gitlab.com/tezos/tezos/-/issues/6400
                 // Make it possible to track multiple slot indexes.
                 let slot_index = storage::dal::get_or_set_slot_index(host, 0 as u8)?;
