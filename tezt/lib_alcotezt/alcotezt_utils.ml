@@ -38,4 +38,5 @@ let is_proto_test file =
   | Some "021_PsQuebec" -> ["quebec"]
   | Some "022_PtRoUbAi" -> ["roubaix"]
   | Some "023_PtSarceL" -> ["sarcelles"]
+  | Some "beta" -> ["beta"]
   | Some _ -> assert false
