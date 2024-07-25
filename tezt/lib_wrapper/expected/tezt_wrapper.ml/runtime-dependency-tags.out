@@ -10,12 +10,14 @@ accuser_psquebec: octez-accuser-PsQuebec
 accuser_ptroubai: octez-accuser-PtRoUbAi
 accuser_ptsarcel: octez-accuser-PtSarceL
 accuser_alpha: octez-accuser-alpha
+accuser_beta: octez-accuser-beta
 admin_client: octez-admin-client
 baker_psparisc: octez-baker-PsParisC
 baker_psquebec: octez-baker-PsQuebec
 baker_ptroubai: octez-baker-PtRoUbAi
 baker_ptsarcel: octez-baker-PtSarceL
 baker_alpha: octez-baker-alpha
+baker_beta: octez-baker-beta
 client: octez-client
 codec: octez-codec
 dac_client: octez-dac-client
