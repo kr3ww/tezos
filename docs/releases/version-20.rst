@@ -83,6 +83,9 @@ For instance:
 - running a node in full or archive mode requires extra storage space;
 - bakers participating to the DAL should consult `this article <https://forum.tezosagora.org/t/hardware-and-bandwidth-requirements-for-the-tezos-dal/6230>`__.
 
+Regarding Ledger, we recommend using a ledger Nano S+ (or higher) that has
+better performance compared to Ledger Nano S.
+
 Update Instructions
 -------------------
 
