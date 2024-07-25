@@ -36,11 +36,11 @@
     block but not persisted across blocks, always stored in
     RAM. The gas counter is here.
 
-    [Beta_context.t] is actually implemented as [Raw_context.t].
-    The difference is that Beta_context.mli does not expose this
-    so functions manipulating an Beta_context.t are guaranteed
+    [Sarcelles_context.t] is actually implemented as [Raw_context.t].
+    The difference is that Sarcelles_context.mli does not expose this
+    so functions manipulating an Sarcelles_context.t are guaranteed
     to only access the context through the storage modules
-    exposed in Beta_context.mli. These modules are in charge of
+    exposed in Sarcelles_context.mli. These modules are in charge of
     maintaining invariants over the structure of the context. *)
 
 (** {1 Errors} *)
@@ -95,8 +95,8 @@ val prepare :
 
 type previous_protocol =
   | Genesis of Parameters_repr.t
-  | Beta
-  | (* Beta predecessor *) Roubaix (* Beta predecessor *)
+  | Sarcelles
+  | (* Sarcelles predecessor *) Roubaix (* Sarcelles predecessor *)
 
 val prepare_first_block :
   level:int32 ->
