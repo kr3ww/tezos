@@ -18,9 +18,11 @@ depends: [
   "octez-protocol-021-PsQuebec-libs" { = version }
 ]
 depopts: [
+  "octez-protocol-beta-libs"
   "octez-protocol-alpha-libs"
 ]
 conflicts: [
+  "octez-protocol-beta-libs" { != version }
   "octez-protocol-alpha-libs" { != version }
 ]
 build: [
