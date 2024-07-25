@@ -1,12 +1,12 @@
-Protocol Beta
-==============
+Protocol Sarcelles
+===================
 
-This page documents the changes brought by protocol Beta with respect
+This page documents the changes brought by protocol Sarcelles with respect
 to Roubaix (see :ref:`naming_convention`).
 
 For changes brought by Paris with respect to Oxford, see :doc:`../protocols/019_paris`.
 
-The code can be found in directory :src:`src/proto_beta` of the ``master``
+The code can be found in directory :src:`src/proto_023_PtSarceL` of the ``master``
 branch of Octez.
 
 Environment Version
