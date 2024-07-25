@@ -25,9 +25,9 @@
 (*****************************************************************************)
 
 (* Declaration order must respect the version order. *)
-type t = Sarcelles | Roubaix | Quebec | ParisC | Alpha
+type t = Beta | Sarcelles | Roubaix | Quebec | ParisC | Alpha
 
-let all = [Sarcelles; Roubaix; Quebec; ParisC; Alpha]
+let all = [Beta; Sarcelles; Roubaix; Quebec; ParisC; Alpha]
 
 let encoding =
   Data_encoding.string_enum
@@ -47,6 +47,7 @@ let constants_to_string = function
 
 let name = function
   | Alpha -> "Alpha"
+  | Beta -> "Beta"
   | Sarcelles -> "Sarcelles"
   | Roubaix -> "Roubaix"
   | Quebec -> "Quebec"
@@ -57,12 +58,14 @@ let number = function
   | Quebec -> 021
   | Roubaix -> 022
   | Sarcelles -> 023
-  | Alpha -> 024
+  | Beta -> 024
+  | Alpha -> 025
 
 let directory = function
   | Quebec -> "proto_021_PsQuebec"
   | Roubaix -> "proto_022_PtRoUbAi"
   | Sarcelles -> "proto_023_PtSarceL"
+  | Beta -> "proto_beta"
   | Alpha -> "proto_alpha"
   | ParisC -> "proto_020_PsParisC"
 
@@ -75,6 +78,7 @@ let hash = function
   | Quebec -> "PsQuebeccr84Uhnjr7kqfGAX4RuxCia8TMndxND4GkxqKU1pJjP"
   | Roubaix -> "PtRoUbAibq13Mb4kEdq21iMqfGdyiGw7MCjbiEKAKs1jumFWG1G"
   | Sarcelles -> "PtSarceLY8q2h8T1W85pno6J635skbC2KcPjsYVhvgf5TqEixii"
+  | Beta -> "PsTDnFoDALyk8VBa8jwF3rjF4Nzg15NFCWD6fdnCMPzC9SPFH1Y"
 (* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE *)
 
 let genesis_hash = "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
@@ -91,7 +95,10 @@ let parameter_file ?(constants = default_constants) protocol =
   let name = constants_to_string constants in
   sf "src/%s/parameters/%s-parameters.json" (directory protocol) name
 
-let daemon_name = function Alpha -> "alpha" | p -> String.sub (hash p) 0 8
+let daemon_name = function
+  | Alpha -> "alpha"
+  | Beta -> "beta"
+  | p -> String.sub (hash p) 0 8
 
 let protocol_dependent_uses ~tag ~path =
   let make protocol =
@@ -111,6 +118,7 @@ let baker = protocol_dependent_uses ~tag:"baker_" ~path:"./octez-baker-"
 
 let encoding_prefix = function
   | Alpha -> "alpha"
+  | Beta -> "beta"
   | p -> sf "%03d-%s" (number p) (String.sub (hash p) 0 8)
 
 type parameter_overrides =
@@ -285,7 +293,8 @@ let write_parameter_file :
   Lwt.return output_file
 
 let previous_protocol = function
-  | Alpha -> Some Sarcelles
+  | Alpha -> Some Beta
+  | Beta -> Some Sarcelles
   | Sarcelles -> Some Roubaix
   | Roubaix -> Some Quebec
   | Quebec -> Some ParisC

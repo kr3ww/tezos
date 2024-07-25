@@ -24,7 +24,7 @@
 (*****************************************************************************)
 
 (** Protocols we may want to test with. *)
-type t = Sarcelles | Roubaix | Quebec | ParisC | Alpha
+type t = Beta | Sarcelles | Roubaix | Quebec | ParisC | Alpha
 
 val encoding : t Data_encoding.t
 
