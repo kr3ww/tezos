@@ -2278,15 +2278,13 @@ let test_observer_applies_blueprint_when_sequencer_restarted =
 let test_observer_forwards_transaction =
   let tags = ["evm"; "observer"; "transaction"] in
   let title = "Observer forwards transaction" in
-  let tbb = 1. in
+  let tbb = 3. in
   register_all ~time_between_blocks:(Time_between_blocks tbb) ~tags ~title
   @@ fun {sequencer = sequencer_node; observer = observer_node; _} _protocol ->
   (* Ensure the sequencer has produced the block. *)
-  let* () =
-    Evm_node.wait_for_blueprint_applied ~timeout:10.0 sequencer_node 1
-  in
+  let* () = Evm_node.wait_for_blueprint_applied ~timeout:10.0 sequencer_node 1
   (* Ensure the observer node has a correctly initialized local state. *)
-  let* () = Evm_node.wait_for_blueprint_applied ~timeout:10.0 observer_node 1 in
+  and* () = Evm_node.wait_for_blueprint_applied ~timeout:10.0 observer_node 1 in
 
   let* txn =
     Eth_cli.transaction_send
