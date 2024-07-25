@@ -44,7 +44,7 @@ open Sc_rollup_helpers
 
 let default_wasm_pvm_revision = function
   | Protocol.Alpha -> "2.0.0-r5"
-  | Protocol.Beta -> "2.0.0-r5"
+  | Protocol.Sarcelles -> "2.0.0-r5"
   | Protocol.Roubaix -> "2.0.0-r5"
   | Protocol.Quebec -> "2.0.0-r5"
   | ParisC -> "2.0.0-r4"
