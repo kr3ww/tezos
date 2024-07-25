@@ -187,6 +187,7 @@ Platform developers are also provided reference materials for internal APIs of O
    Quebec Protocol Reference <quebec/index>
    Roubaix Protocol Reference <roubaix/index>
    Sarcelles Protocol Reference <sarcelles/index>
+   Beta Protocol Reference <beta/index>
    Alpha Dev Protocol Reference <alpha/index>
 
 .. toctree::
@@ -217,6 +218,7 @@ Platform developers are also provided reference materials for internal APIs of O
    protocols/021_quebec
    protocols/022_roubaix
    protocols/023_sarcelles
+   protocols/beta
    protocols/alpha
    protocols/history
 
