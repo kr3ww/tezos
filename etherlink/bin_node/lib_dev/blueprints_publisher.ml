@@ -12,6 +12,13 @@ type parameters = {
   keep_alive : bool;
 }
 
+module Dal_injected_slots_tracker_queue =
+  Hash_queue.Make
+    (Tezos_crypto.Hashed.Injector_operations_hash)
+    (struct
+      type t = unit
+    end)
+
 type state = {
   rollup_node_endpoint : Uri.t;
   max_blueprints_lag : Z.t;
@@ -29,6 +36,9 @@ type state = {
   enable_dal : bool;
   dal_slots : int list option;
   mutable dal_last_used : Z.t;
+  dal_injected_commitments_queue : Dal_injected_slots_tracker_queue.t;
+      (** We remember in this bounded Hash_queue the commitments of submitted
+          DAL slots. *)
 }
 
 module Types = struct
@@ -113,18 +123,23 @@ module Worker = struct
             enable_dal = true;
             dal_slots = Some (slot_index :: _);
             dal_last_used;
+            dal_injected_commitments_queue;
             _;
           },
           [`External payload] )
         when use_dal_if_enabled && dal_last_used < level ->
           (state self).dal_last_used <- level ;
           let*! () = Blueprint_events.blueprint_injected_on_DAL level in
-          let* _injection_id =
+          let* injection_id =
             Rollup_services.publish_on_dal
               ~rollup_node_endpoint
               ~slot_index
               payload
           in
+          Dal_injected_slots_tracker_queue.replace
+            dal_injected_commitments_queue
+            injection_id
+            () ;
           return_unit
       | _ ->
           let*! () = Blueprint_events.blueprint_injected_on_inbox level in
@@ -249,6 +264,13 @@ module Handlers = struct
         enable_dal = Option.is_some dal_slots;
         dal_slots;
         dal_last_used = Z.zero;
+        dal_injected_commitments_queue =
+          (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7386
+
+             Decide of a suitable value of the cache below. *)
+          Dal_injected_slots_tracker_queue.create (5 * 32 * max_blueprints_lag);
+        (* A size to keep the commitment in the structure for a few L1
+           levels. *)
       }
 
   let on_request :
