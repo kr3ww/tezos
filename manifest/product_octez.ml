@@ -7019,6 +7019,8 @@ let hash = Protocol.hash
 
   let _022_PtRoUbAi = active (Name.v "PtRoUbAi" 022)
 
+  let _beta = active (Name.dev "beta")
+
   let alpha = active (Name.dev "alpha")
 
   let all = List.rev !all_rev
