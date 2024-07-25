@@ -109,11 +109,11 @@ where
     BQF: BinaryQuadraticForm<Z> + Clone,
     Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq,
 {
-    class_number_H_bound: Z,
-    generator_F: BQF,
-    generator_H: BQF,
+    pub(crate) class_number_H_bound: Z,
+    pub(crate) generator_F: BQF,
+    pub(crate) generator_H: BQF,
     pub(crate) discriminant: Z,
-    q: Z,
+    pub(crate) q: Z,
 }
 
 // TODO: note that with a security level of 112 we can support up to 3 multiplications

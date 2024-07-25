@@ -27,9 +27,9 @@ pub trait Z {
 
     fn from_i64(i: i64) -> Self;
 
-    fn from_bytes_be(b: Vec<u8>) -> Self;
+    fn from_bytes_be(b: Vec<u8>, positive: bool) -> Self;
 
-    fn to_bytes_be(&self) -> Vec<u8>;
+    fn to_bytes_be(&self) -> (Vec<u8>, bool);
 
     fn eq_abs(&self, rhs: &Self) -> bool;
 
@@ -128,9 +128,6 @@ pub trait Z {
     where
         Self: Sized;
     fn compare(&self, other: &Self) -> Ordering;
-    fn remove(&self, factor: &Self) -> (Self, u32)
-    where
-        Self: Sized;
 
     fn sqrt_mod_prime(&self, prime: &Self) -> Option<Self>
     where
@@ -138,7 +135,6 @@ pub trait Z {
 
     fn abs(&self) -> Self;
 
-    fn pow_mod(&self, exponent: &Self, modulo: &Self) -> Self;
     fn rem_trunc_inplace(&mut self, other: &Self);
     fn divide_pow2(&mut self, other: usize);
     fn divide_by_2(&mut self);

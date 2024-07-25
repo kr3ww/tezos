@@ -341,9 +341,15 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
     fn to_bytes(&self) -> Vec<u8> {
         // Convert each field to bytes
         let mut bytes = Vec::new();
-        bytes.extend_from_slice(&self.a.to_bytes_be());
-        bytes.extend_from_slice(&self.b.to_bytes_be());
-        bytes.extend_from_slice(&self.c.to_bytes_be());
+        let a = self.c.to_bytes_be();
+        bytes.extend_from_slice(&a.0);
+        bytes.extend_from_slice(&[u8::from(a.1)]);
+        let b = self.c.to_bytes_be();
+        bytes.extend_from_slice(&b.0);
+        bytes.extend_from_slice(&[u8::from(b.1)]);
+        let c = self.c.to_bytes_be();
+        bytes.extend_from_slice(&c.0);
+        bytes.extend_from_slice(&[u8::from(c.1)]);
         bytes
     }
 
@@ -466,8 +472,8 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
                 let vv = res; // Assuming appropriate conversion
                 let mut array = [0u8; std::mem::size_of::<usize>()];
                 let bb = vv.to_bytes_be();
-                if bb.len() == 1 {
-                    array[0] = vv.to_bytes_be()[0];
+                if bb.0.len() == 1 {
+                    array[0] = bb.0[0];
                 }
 
                 let k = usize::from_ne_bytes(array);

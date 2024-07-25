@@ -88,12 +88,20 @@ impl crate::z::Z for rug::Integer {
         <Self as From<u64>>::from(n)
     }
 
-    fn from_bytes_be(b: Vec<u8>) -> Self {
-        Integer::from_digits(&b, rug::integer::Order::Msf)
+    fn from_bytes_be(b: Vec<u8>, positive: bool) -> Self {
+        let res = Integer::from_digits(&b, rug::integer::Order::Msf);
+        if !positive {
+            res.neg()
+        } else {
+            res
+        }
     }
 
-    fn to_bytes_be(&self) -> Vec<u8> {
-        Integer::to_digits::<u8>(self, rug::integer::Order::Msf)
+    fn to_bytes_be(&self) -> (Vec<u8>, bool) {
+        (
+            Integer::to_digits::<u8>(self, rug::integer::Order::Msf),
+            self.is_positive(),
+        )
     }
 
     fn eq_abs(&self, rhs: &Self) -> bool {
@@ -252,13 +260,6 @@ impl crate::z::Z for rug::Integer {
         Integer::cmp(self, other)
     }
 
-    fn remove(&self, factor: &Self) -> (Self, u32)
-    where
-        Self: Sized,
-    {
-        Integer::remove_factor_ref(self, factor).complete()
-    }
-
     fn sqrt_mod_prime(&self, prime: &Self) -> Option<Self> {
         // Shanks-Tonelli
         // TODO clean this code
@@ -332,10 +333,6 @@ impl crate::z::Z for rug::Integer {
 
     fn abs(&self) -> Self {
         Integer::abs_ref(self).complete()
-    }
-
-    fn pow_mod(&self, exponent: &Self, modulo: &Self) -> Self {
-        Integer::pow_mod_ref(self, exponent, modulo).unwrap().into()
     }
 
     fn from_i64(i: i64) -> Self {

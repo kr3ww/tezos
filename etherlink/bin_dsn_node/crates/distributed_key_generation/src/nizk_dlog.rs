@@ -24,7 +24,7 @@ fn nizk_dlog_challenge<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + Pa
     hasher.update(&h.to_bytes());
     hasher.update(&a.to_bytes());
     let hash = hasher.finalize();
-    Z::from_bytes_be(hash.as_bytes().to_vec())
+    Z::from_bytes_be(hash.as_bytes().to_vec(), true)
 }
 
 // Schnorr's sigma protocol for proof of discrete logarithm,

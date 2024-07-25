@@ -60,7 +60,7 @@ impl Scalar for blstrs::Scalar {
     }
 
     fn to_z<Z: z::Z>(&self) -> Z {
-        Z::from_bytes_be(self.to_bytes_be().to_vec())
+        Z::from_bytes_be(self.to_bytes_be().to_vec(), true)
     }
 
     fn from_bytes_be(b: Vec<u8>) -> Self {
@@ -189,16 +189,6 @@ mod ProofOfCorrectSharing {
         pub(crate) r: Z,
     }
 
-    fn vec_z_tobytes<S, Z>(v: &Vec<Z>, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-        Z: z::Z,
-    {
-        let res = v.iter().flat_map(|e| e.to_bytes_be()).collect::<Vec<u8>>();
-
-        serializer.serialize_bytes(&res)
-    }
-
     fn vec_ec_tobytes<S, E, Z>(v: &Vec<E>, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: serde::Serializer,
@@ -233,11 +223,11 @@ mod ProofOfCorrectSharing {
         E: EllipticCurve<S>,
         S: Scalar,
     {
-        w: BQF<Z>,
-        x: E,
-        y: BQF<Z>,
-        z_r: Z, // integer
-        z_s: S, // scalar field
+        pub(crate) w: BQF<Z>,
+        pub(crate) x: E,
+        pub(crate) y: BQF<Z>,
+        pub(crate) z_r: Z, // integer
+        pub(crate) z_s: S, // scalar field
     }
 
     pub(crate) fn new<
@@ -303,7 +293,7 @@ mod ProofOfCorrectSharing {
             ));
 
         let mut b: Vec<u8> = vec![];
-        b.append(&mut gamma_z.to_bytes_be());
+        b.append(&mut gamma_z.to_bytes_be().0);
         b.append(&mut bincode::serialize(&w).unwrap());
         b.append(&mut x.to_bytes());
         b.append(&mut bincode::serialize(&y).unwrap());
@@ -345,7 +335,8 @@ mod ProofOfCorrectSharing {
 
         // TODO refactor
         let mut b: Vec<u8> = vec![];
-        b.append(&mut gamma_z.to_bytes_be());
+        // number is positive
+        b.append(&mut gamma_z.to_bytes_be().0);
         b.append(&mut bincode::serialize(&proof.w).unwrap());
         b.append(&mut proof.x.to_bytes());
         b.append(&mut bincode::serialize(&proof.y).unwrap());
@@ -584,9 +575,10 @@ pub mod VerifiableSecretSharingPrimitives {
         common_enc: &BQF<Z>,
         enc_share: &BQF<Z>,
     ) -> S {
-        S::from_bytes_be(Z::to_bytes_be(
-            &enc_scheme.decrypt(sk, &(common_enc.clone(), enc_share.clone())),
-        ))
+        // number is positive
+        S::from_bytes_be(
+            Z::to_bytes_be(&enc_scheme.decrypt(sk, &(common_enc.clone(), enc_share.clone()))).0,
+        )
     }
 
     pub fn verify_commitment<
@@ -671,9 +663,9 @@ pub mod NIVSS {
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone,
     {
-        common_encryption: BQF<Z>,
+        pub(crate) common_encryption: BQF<Z>,
         pub(crate) encryptions: Vec<BQF<Z>>,
-        correct_sharing_proof: ProofOfCorrectSharing::Proof<Z, E, S>,
+        pub(crate) correct_sharing_proof: ProofOfCorrectSharing::Proof<Z, E, S>,
         pub(crate) cmt: Vec<E>,
     }
 
@@ -945,12 +937,16 @@ mod NIDKG {
 
 #[cfg(test)]
 mod tests {
+    use crate::bqf::{BinaryQuadraticForm, BQF};
     use blstrs::{G1Projective, Scalar};
     use rand_core::OsRng;
     use rug::Integer;
 
-    use crate::cl_hsmq::{ClHSMq, ClHSMqInstance};
-    use crate::vss::NIVSS::{Dealing, PublicParameters};
+    use crate::cl_hsmq::{ClHSMq, ClHSMqInstance, SecurityLevel};
+    use crate::vss::ProofOfCorrectSharing;
+    use crate::vss::NIVSS::{Config, Dealing, PublicParameters};
+    use crate::wasm_z::Bignum;
+    use crate::z::Z;
 
     #[test]
     fn f() {
@@ -1077,5 +1073,220 @@ mod tests {
 
             // g^a0 g^a1 g^a2 g^a3 g^a4
         }
+    }
+
+    #[test]
+    fn wasm() {
+        let number_of_participants: usize = 10;
+        let threshold: usize = 4; // < number_of_participants / 2
+        let security_level = crate::cl_hsmq::SecurityLevel::SecLvl112;
+        let q = rug::Integer::from_str_radix(
+            "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+            10,
+        )
+        .unwrap();
+
+        let encryption_scheme =
+            ClHSMqInstance::new::<OsRng, Integer>(q.clone(), security_level, &mut OsRng);
+        let vss_config_0 = crate::vss::NIVSS::InitialConfig {
+            n: number_of_participants,
+            threshold,
+            security_level: security_level.clone(),
+            q: q.clone(),
+            encryption_scheme: encryption_scheme.clone(),
+            index: 1,
+        };
+
+        let mut pks = vec![];
+        let mut sks = vec![];
+        let mut pops = vec![];
+
+        let mut configs = vec![];
+
+        for i in 0..number_of_participants {
+            let vss_config_i = crate::vss::NIVSS::InitialConfig {
+                n: number_of_participants,
+                threshold,
+                security_level: security_level.clone(),
+                q: q.clone(),
+                encryption_scheme: encryption_scheme.clone(),
+                index: i + 1,
+            };
+
+            let (pk, sk, pop) = crate::vss::NIDKG::generate_key_pair::<OsRng, Integer, Integer>(
+                &vss_config_i,
+                &mut OsRng,
+            );
+
+            pks.push(pk);
+            sks.push(sk);
+            pops.push(pop);
+        }
+
+        let pp: PublicParameters<Integer> = PublicParameters {
+            n: number_of_participants,
+            threshold,
+            public_keys: pks.clone(),
+            security_level: security_level.clone(),
+            q: q.clone(),
+            discriminant: encryption_scheme.discriminant.clone(),
+            encryption_scheme: encryption_scheme.clone(),
+        };
+
+        for i in 0..number_of_participants {
+            let config_i = crate::vss::NIVSS::Config {
+                public_parameters: pp.clone(),
+                public_key: pks[i].clone(),
+                secret_key: sks[i].clone(),
+                index: i + 1,
+            };
+            configs.push(config_i);
+        }
+
+        assert!(crate::vss::NIDKG::verify_public_keys(
+            &vss_config_0,
+            &vec![pks[0].clone()],
+            &vec![pops[0].clone()],
+        ));
+
+        let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
+        //generating dealings for nodes
+        for i in 0..=threshold {
+            let dealing: Dealing<G1Projective, Scalar, Integer> =
+                crate::vss::NIDKG::generate_dealing::<
+                    _,
+                    _,
+                    Integer,
+                    blstrs::G1Projective,
+                    blstrs::Scalar,
+                    Vec<blstrs::Scalar>,
+                >(&pp, &mut OsRng);
+            dealings.push(dealing.clone());
+
+            let d = dealings[i].clone();
+            let d = Dealing {
+                common_encryption: convert_bqf(&d.common_encryption),
+                encryptions: d.encryptions.iter().map(|e| convert_bqf(&e)).collect(),
+                correct_sharing_proof: ProofOfCorrectSharing::Proof {
+                    w: convert_bqf(&d.correct_sharing_proof.w),
+                    x: d.correct_sharing_proof.x.clone(),
+                    y: convert_bqf(&d.correct_sharing_proof.y),
+                    z_r: int_to_bignum(&d.correct_sharing_proof.z_r),
+                    z_s: d.correct_sharing_proof.z_s.clone(),
+                },
+                cmt: d.cmt.clone(),
+            };
+
+            assert!(crate::vss::NIDKG::verify_dealing::<
+                Bignum,
+                G1Projective,
+                blstrs::Scalar,
+                Vec<blstrs::Scalar>,
+            >(&convert_pp(&pp), &d));
+        }
+
+        {
+            // for i in 0..=threshold {
+            let (master_public_key, public_key_shares, public_poly) =
+                crate::vss::NIDKG::aggregate_verified_dealings_public::<
+                    Bignum,
+                    G1Projective,
+                    blstrs::Scalar,
+                    Vec<blstrs::Scalar>,
+                >(
+                    &convert(&configs[0]),
+                    &dealings
+                        .iter()
+                        .enumerate()
+                        .map(|(i, d)| {
+                            (
+                                i + 1,
+                                Dealing {
+                                    common_encryption: convert_bqf(&d.common_encryption),
+                                    encryptions: d
+                                        .encryptions
+                                        .iter()
+                                        .map(|e| convert_bqf(&e))
+                                        .collect(),
+                                    correct_sharing_proof: ProofOfCorrectSharing::Proof {
+                                        w: convert_bqf(&d.correct_sharing_proof.w),
+                                        x: d.correct_sharing_proof.x.clone(),
+                                        y: convert_bqf(&d.correct_sharing_proof.y),
+                                        z_r: int_to_bignum(&d.correct_sharing_proof.z_r),
+                                        z_s: d.correct_sharing_proof.z_s.clone(),
+                                    },
+                                    cmt: d.cmt.clone(),
+                                },
+                            )
+                        })
+                        .collect(),
+                );
+
+            println!("mpk={:?},pks={:?}", master_public_key, public_key_shares);
+
+            // g^a0 g^a1 g^a2 g^a3 g^a4
+        }
+    }
+
+    fn convert_pp(p0: &PublicParameters<Integer>) -> PublicParameters<Bignum> {
+        PublicParameters {
+            n: p0.n,
+            threshold: p0.threshold,
+            public_keys: p0.public_keys.iter().map(|k| convert_bqf(k)).collect(),
+            security_level: SecurityLevel::SecLvl112,
+            q: int_to_bignum(&p0.q),
+            discriminant: int_to_bignum(&p0.discriminant),
+            encryption_scheme: ClHSMqInstance {
+                class_number_H_bound: int_to_bignum(&p0.encryption_scheme.class_number_H_bound),
+                generator_F: convert_bqf(&p0.encryption_scheme.generator_F),
+                generator_H: convert_bqf(&p0.encryption_scheme.generator_H),
+                discriminant: int_to_bignum(&p0.discriminant),
+                q: int_to_bignum(&p0.q),
+            },
+        }
+    }
+
+    fn convert(p0: &Config<Integer>) -> Config<Bignum> {
+        Config {
+            public_parameters: PublicParameters {
+                n: p0.public_parameters.n,
+                threshold: p0.public_parameters.threshold,
+                public_keys: p0
+                    .public_parameters
+                    .public_keys
+                    .iter()
+                    .map(|k| convert_bqf(k))
+                    .collect(),
+                security_level: SecurityLevel::SecLvl112,
+                q: int_to_bignum(&p0.public_parameters.q),
+                discriminant: int_to_bignum(&p0.public_parameters.discriminant),
+                encryption_scheme: ClHSMqInstance {
+                    class_number_H_bound: int_to_bignum(
+                        &p0.public_parameters.encryption_scheme.class_number_H_bound,
+                    ),
+                    generator_F: convert_bqf(&p0.public_parameters.encryption_scheme.generator_F),
+                    generator_H: convert_bqf(&p0.public_parameters.encryption_scheme.generator_H),
+                    discriminant: int_to_bignum(&p0.public_parameters.discriminant),
+                    q: int_to_bignum(&p0.public_parameters.q),
+                },
+            },
+            index: p0.index,
+            public_key: convert_bqf(&p0.public_key),
+            secret_key: int_to_bignum(&p0.secret_key),
+        }
+    }
+
+    fn int_to_bignum(p0: &rug::Integer) -> Bignum {
+        let (p0, sgn) = p0.to_bytes_be();
+        let mut res = Bignum::from_bytes_be(p0, sgn);
+        res
+    }
+
+    fn convert_bqf(p0: &BQF<Integer>) -> BQF<Bignum> {
+        BQF::new(
+            &int_to_bignum(&p0.a()),
+            &int_to_bignum(&p0.b()),
+            &int_to_bignum(&p0.c()),
+        )
     }
 }
