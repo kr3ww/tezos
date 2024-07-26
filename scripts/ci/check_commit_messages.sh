@@ -1,6 +1,7 @@
 #!/bin/sh
 
 set -eu
+set -x
 
 if [ -n "${TRACE:-}" ]; then set -x; fi
 
