@@ -5756,7 +5756,7 @@ let test_proxy_finalized_view =
     let* _ = next_rollup_node_level ~sc_rollup_node ~client in
     unit
   in
-  let*@ _ = Rpc.block_number finalized_proxy in
+  let*@ proxy_head = Rpc.block_number finalized_proxy in
   Check.((proxy_head = sequencer_head) int32)
     ~error_msg:
       "Finalized proxy head should be equal to sequencer head (%R), but is %L \
