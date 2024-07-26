@@ -18,8 +18,8 @@ smart_rollup_node=./octez-smart-rollup-node
 dal_node=./octez-dal-node
 
 # Protocol configuration.
-protocol_hash=PtParisBxoLz5gzMmn3d9WBQNoPSZakgnkMC2VNuQ3KXfUtUQeZ
-protocol_parameters=src/proto_019_PtParisB/parameters/sandbox-parameters.json
+protocol_hash=PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi
+protocol_parameters=src/proto_020_PsParisC/parameters/sandbox-parameters.json
 protocol_name=paris
 
 # Secret key to activate the protocol.
@@ -54,24 +54,19 @@ $tezos_node config init --data-dir $data_dir \
   --network sandbox \
   --expected-pow 0 \
   --rpc-addr localhost:$rpc_port \
-  --no-bootstrap-peer \
-  --synchronisation-threshold 0
+  --synchronisation-threshold 0 \
+  --connections 0
 $tezos_node identity generate --data-dir $data_dir
-$tezos_node run --data-dir $data_dir --connections 0 &
+$tezos_node run --data-dir $data_dir --connections 0 --synchronisation-threshold 0 &
 node_pid="$!"
 
 # Wait for the node to be ready (sorry for the hackish way...)
-sleep 1
+sleep 3
 
 # Activate the protocol.
 mkdir $client_dir
-$tezos_client --base-dir $client_dir import secret key activator $activator_secret_key
-$tezos_client --base-dir $client_dir activate protocol $protocol_hash \
-  with fitness 1 \
-  and key activator \
-  and parameters $protocol_parameters \
-  --timestamp "$(TZ='AAA+1' date +%FT%TZ)"
-
+$tezos_client --endpoint http://localhost:$rpc_port --block genesis activate protocol \
+  $protocol_hash with fitness 1 and key $activator_secret_key and parameters $protocol_parameters
 # Wait a bit again...
 sleep 1
 
@@ -79,7 +74,6 @@ sleep 1
 mkdir $dal_node_data_dir
 $dal_node config init --data-dir $dal_node_data_dir \
   --endpoint "http://localhost:$rpc_port" --expected-pow 0
-$dal_node identity generate --data-dir $dal_node_data_dir
 $dal_node run --data-dir $dal_node_data_dir &
 dal_node_pid="$!"
 
