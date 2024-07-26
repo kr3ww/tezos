@@ -346,4 +346,11 @@ impl crate::z::Z for rug::Integer {
     fn rem_trunc_inplace(&mut self, other: &Self) {
         self.rem_trunc_assign(other)
     }
+
+    fn div_rem(&self, other: &Self) -> EuclideanDivResult<Self>
+    where
+        Self: Sized,
+    {
+        todo!()
+    }
 }

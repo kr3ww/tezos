@@ -106,6 +106,7 @@ where
             .mul_mod(&nu, &s)
             .solve_congruence(&h.sub_mod(&t.mul_mod(&mu, &s), &s), &s);
         let k = mu.add(&nu.mul(&lambda));
+        //println!("k={:?}, t={:?}, k*t={:?}", k, t, k.mul(&t));
         let l = k.mul(&t).sub(&h).divide_exact(&s);
         let m = t
             .mul(&u)
@@ -143,16 +144,18 @@ where
     where
         Self: Sized + Clone,
     {
+        println!("in pow");
         // naive double and add
         let mut res = self.identity();
         let n = exponent.bit_size();
-
         for i in (0..n).rev() {
             res = res.compose(&res); // TODO what about using double after checking that the disc is neg of prime?
             if exponent.get_bit(i) {
                 res = res.compose(self);
             }
+            println!("hello");
         }
+        println!("out of pow");
         res
     }
 
@@ -331,11 +334,12 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
     }
 
     fn is_normal(&self) -> bool {
-        self.b.less_than(&self.a) && !(self.b.less_than(&self.a.neg()))
+        self.b.compare(&self.a) == Less && !(self.b.compare(&self.a.neg()) == Less)
     }
 
     fn is_reduced(&self) -> bool {
-        self.a.less_than(&self.c) && !(self.a.eq(&self.c) && self.b.less_than(&Z::zero()))
+        self.a.compare(&self.c) == Less
+            && !(self.a.eq(&self.c) && self.b.compare(&Z::zero()) == Less)
     }
 
     fn to_bytes(&self) -> Vec<u8> {
@@ -434,6 +438,7 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
     }
 
     fn multiexp(X: &Vec<BQF<Z>>, e: &Vec<Z>) -> BQF<Z> {
+        println!("in multiexp");
         // Check for size inconsistencies or empty vectors
         if X.len() != e.len() || X.is_empty() {
             panic!("invalid size");

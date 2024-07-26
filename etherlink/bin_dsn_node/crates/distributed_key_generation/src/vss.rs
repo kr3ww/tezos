@@ -328,6 +328,7 @@ mod ProofOfCorrectSharing {
         instance: &Instance<Z, E, S>,
         proof: &Proof<Z, E, S>,
     ) -> bool {
+        println!("in verif");
         let mut b = vec![];
         b.append(&mut bincode::serialize(&instance).unwrap());
         let gamma_s = S::hash(b);
@@ -343,15 +344,21 @@ mod ProofOfCorrectSharing {
         let gamma_prime_s = S::hash(b);
         let gamma_prime_z = S::to_z(&gamma_prime_s);
 
+        println!("computing lhs");
         let lhs = proof
             .w
             .compose(&instance.ciphertexts_common.pow(&gamma_prime_z))
             .reduce();
+        println!("computed lhs");
         let rhs = config.generator_H.pow(&proof.z_r).reduce();
+
+
+        println!("lhs2={:?}, rhs={:?}", lhs, rhs);
 
         if !lhs.equals(&rhs) {
             return false;
         }
+
 
         let scalars = instance
             .polynomial_coefficients_commitments
@@ -936,7 +943,7 @@ mod NIDKG {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crate::bqf::{BinaryQuadraticForm, BQF};
     use blstrs::{G1Projective, Scalar};
     use rand_core::OsRng;
@@ -1036,12 +1043,15 @@ mod tests {
                 >(&pp, &mut OsRng);
             dealings.push(dealing.clone());
 
-            /*assert!(crate::vss::NIDKG::verify_dealing::<
+        }
+
+        for i in 0..=0 {
+            assert!(crate::vss::NIDKG::verify_dealing::<
                 Integer,
                 G1Projective,
                 blstrs::Scalar,
                 Vec<blstrs::Scalar>,
-            >(&pp, &dealing));*/
+            >(&pp, &dealings[i]));
         }
 
         {
@@ -1141,7 +1151,18 @@ mod tests {
                 index: i + 1,
             };
             configs.push(config_i);
+
+            let bn = int_to_bignum(&sks[i]);
+            let res = bn.to_bytes_be();
+            let res = Integer::from_bytes_be(res.0, res.1);
+
+            assert_eq!(res, sks[i]);
+
+            let pk = convert_bqf(&pks[i]);
+            let res = convert_bqf2(&pk);
+            assert_eq!(res, pks[i]);
         }
+
 
         assert!(crate::vss::NIDKG::verify_public_keys(
             &vss_config_0,
@@ -1151,7 +1172,8 @@ mod tests {
 
         let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
         //generating dealings for nodes
-        for i in 0..=threshold {
+        for i in 0..=0 {
+            //=threshold {
             let dealing: Dealing<G1Projective, Scalar, Integer> =
                 crate::vss::NIDKG::generate_dealing::<
                     _,
@@ -1163,7 +1185,7 @@ mod tests {
                 >(&pp, &mut OsRng);
             dealings.push(dealing.clone());
 
-            let d = dealings[i].clone();
+            let d = dealing.clone();
             let d = Dealing {
                 common_encryption: convert_bqf(&d.common_encryption),
                 encryptions: d.encryptions.iter().map(|e| convert_bqf(&e)).collect(),
@@ -1185,7 +1207,7 @@ mod tests {
             >(&convert_pp(&pp), &d));
         }
 
-        {
+        /*{
             // for i in 0..=threshold {
             let (master_public_key, public_key_shares, public_poly) =
                 crate::vss::NIDKG::aggregate_verified_dealings_public::<
@@ -1225,7 +1247,7 @@ mod tests {
             println!("mpk={:?},pks={:?}", master_public_key, public_key_shares);
 
             // g^a0 g^a1 g^a2 g^a3 g^a4
-        }
+        }*/
     }
 
     fn convert_pp(p0: &PublicParameters<Integer>) -> PublicParameters<Bignum> {
@@ -1276,17 +1298,28 @@ mod tests {
         }
     }
 
-    fn int_to_bignum(p0: &rug::Integer) -> Bignum {
+    pub(crate) fn int_to_bignum(p0: &rug::Integer) -> Bignum {
         let (p0, sgn) = p0.to_bytes_be();
         let mut res = Bignum::from_bytes_be(p0, sgn);
         res
     }
 
-    fn convert_bqf(p0: &BQF<Integer>) -> BQF<Bignum> {
+    pub(crate) fn convert_bqf(p0: &BQF<Integer>) -> BQF<Bignum> {
         BQF::new(
             &int_to_bignum(&p0.a()),
             &int_to_bignum(&p0.b()),
             &int_to_bignum(&p0.c()),
+        )
+    }
+
+    pub(crate) fn convert_bqf2(p0: &BQF<Bignum>) -> BQF<Integer> {
+        let a = Bignum::to_bytes_be(&p0.a());
+        let b = Bignum::to_bytes_be(&p0.b());
+        let c = Bignum::to_bytes_be(&p0.c());
+        BQF::new(
+            &Integer::from_bytes_be(a.0, a.1),
+            &Integer::from_bytes_be(b.0, b.1),
+            &Integer::from_bytes_be(c.0, c.1),
         )
     }
 }

@@ -59,6 +59,10 @@ pub trait Z {
     where
         Self: Sized;
 
+    fn div_rem(&self, other: &Self) -> EuclideanDivResult<Self>
+    where
+        Self: Sized;
+
     fn oppose(&mut self);
 
     fn is_positive(&self) -> bool;
