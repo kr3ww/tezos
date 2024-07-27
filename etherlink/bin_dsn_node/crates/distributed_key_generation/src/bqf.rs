@@ -336,7 +336,7 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
 
     fn is_reduced(&self) -> bool {
         self.a.compare(&self.c).is_le()
-            && !(self.a.eq(&self.c) && !self.b.is_positive())
+            && !(self.a.eq(&self.c) && self.b.compare(&Z::zero()).is_lt()) // !self.b.is_positive())
     }
 
     fn to_bytes(&self) -> Vec<u8> {

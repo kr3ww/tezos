@@ -7,17 +7,16 @@ use rand_core::{CryptoRng, RngCore};
 use std::cmp::Ordering::Less;
 use std::ops::{AddAssign, Shr, ShrAssign, Sub};
 
+use crate::wasm_z::Bignum;
 use rug::integer::{IntegerExt64, Order};
 use rug::ops::{DivRounding, DivRoundingAssign, RemRoundingAssign};
 use rug::ops::{NegAssign, Pow};
 use rug::Complete;
 use rug::Integer;
-use serde::{Serialize, Serializer};
 use serde::ser::SerializeStruct;
-use crate::wasm_z::Bignum;
+use serde::{Serialize, Serializer};
 
 use crate::z::{EuclideanDivResult, Z};
-
 
 // TODO provide backend for wasm execution mode
 // https://github.com/RustCrypto/crypto-bigint (got an audit from NCC with no significant findings)

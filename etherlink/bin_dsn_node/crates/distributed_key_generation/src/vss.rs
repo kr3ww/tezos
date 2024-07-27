@@ -163,9 +163,11 @@ mod ProofOfCorrectSharing {
 
     use crate::bqf::{BinaryQuadraticForm, BQF};
     use crate::cl_hsmq::power_f;
+    use crate::vss::tests::{convert_bqf, convert_bqf_z, int_to_bignum};
     use crate::vss::{EllipticCurve, Scalar};
-    use crate::vss::tests::convert_bqf;
+    use crate::wasm_z::Bignum;
     use crate::z;
+    use crate::z::Z;
 
     #[derive(Serialize)]
     pub(crate) struct Config<Z>
@@ -260,10 +262,12 @@ mod ProofOfCorrectSharing {
         RZ: crate::z::RandomZ<Z = Z>,
         E: EllipticCurve<S, Scalar = S> + std::clone::Clone,
         S: Scalar + Clone + Debug,
+        F: FnOnce(&Z) -> Bignum,
     >(
         config: &Config<Z>,
         instance: &Instance<Z, E, S>,
         witness: &Witness<Z, S>,
+        f: F,
         rng: &mut R,
     ) -> Proof<Z, E, S> {
         let alpha = S::random(rng);
@@ -273,9 +277,28 @@ mod ProofOfCorrectSharing {
         let mut x = E::generator();
         x.mul_assign(&alpha);
 
-        let gamma_h = bincode::serialize(&instance).unwrap();
-        println!("gamma_h prove={:?}", gamma_h);
+        let instance_bn: Instance<Bignum, E, S> = Instance {
+            public_keys: instance
+                .public_keys
+                .iter()
+                .map(|e| convert_bqf_z(e))
+                .collect(),
+            ciphertexts_common: convert_bqf_z(&instance.ciphertexts_common),
+            ciphertexts: instance
+                .ciphertexts
+                .iter()
+                .map(|e| convert_bqf_z(e))
+                .collect(),
+            polynomial_coefficients_commitments: instance
+                .polynomial_coefficients_commitments
+                .clone(),
+            _scalar_type: Default::default(),
+            _int_type: Default::default(),
+        };
+
+        let gamma_h = bincode::serialize(&instance_bn).unwrap();
         let gamma_s = S::hash(gamma_h);
+        println!("gamma_s prove={:?}", gamma_s);
         let gamma_z: Z = S::to_z(&gamma_s);
         let mut gamma_pow = Z::from(1); //gamma_z.clone();
 
@@ -296,12 +319,13 @@ mod ProofOfCorrectSharing {
             ));
 
         let mut b: Vec<u8> = vec![];
-        b.append(&mut gamma_z.to_bytes_be().0);
-        b.append(&mut bincode::serialize(&w).unwrap());
+        b.append(&mut int_to_bignum(&gamma_z).to_bytes_be().0);
+        b.append(&mut bincode::serialize(&convert_bqf_z(&w)).unwrap());
         b.append(&mut x.to_bytes());
-        b.append(&mut bincode::serialize(&y).unwrap());
-        println!("gamma_prime prove={:?}", b);
+        b.append(&mut bincode::serialize(&convert_bqf_z(&y)).unwrap());
+
         let gamma_prime_s = S::hash(b);
+        println!("gamma_prime_s prove={:?}", gamma_prime_s);
         let gamma_prime_z = S::to_z(&gamma_prime_s);
 
         let z_r = witness.r.mul(&gamma_prime_z).add(&rho);
@@ -334,32 +358,56 @@ mod ProofOfCorrectSharing {
     ) -> bool {
         println!("in verif");
         let mut b = vec![];
-        b.append(&mut bincode::serialize(&instance).unwrap());
-        println!("gamma_h verify={:?}", b);
+
+        let instance_bn: Instance<Bignum, E, S> = Instance {
+            public_keys: instance
+                .public_keys
+                .iter()
+                .map(|e| convert_bqf_z(e))
+                .collect(),
+            ciphertexts_common: convert_bqf_z(&instance.ciphertexts_common),
+            ciphertexts: instance
+                .ciphertexts
+                .iter()
+                .map(|e| convert_bqf_z(e))
+                .collect(),
+            polynomial_coefficients_commitments: instance
+                .polynomial_coefficients_commitments
+                .clone(),
+            _scalar_type: Default::default(),
+            _int_type: Default::default(),
+        };
+        b.append(&mut bincode::serialize(&instance_bn).unwrap());
+
         let gamma_s = S::hash(b);
+        println!("gamma_s verify={:?}", gamma_s);
         let gamma_z: Z = S::to_z(&gamma_s);
 
         // TODO refactor
         let mut b: Vec<u8> = vec![];
         // number is positive
-        b.append(&mut gamma_z.to_bytes_be().0);
-        b.append(&mut bincode::serialize(&proof.w).unwrap());
+        b.append(&mut int_to_bignum(&gamma_z).to_bytes_be().0);
+        b.append(&mut bincode::serialize(&convert_bqf_z(&proof.w)).unwrap());
         b.append(&mut proof.x.to_bytes());
-        b.append(&mut bincode::serialize(&proof.y).unwrap());
-        println!("gamma_prime verify={:?}", b);
+        b.append(&mut bincode::serialize(&convert_bqf_z(&proof.y)).unwrap());
+
         let gamma_prime_s = S::hash(b);
+        println!("gamma_prime_s verify={:?}", gamma_prime_s);
         let gamma_prime_z = S::to_z(&gamma_prime_s);
 
         let lhs = proof
             .w
             .compose(&instance.ciphertexts_common.pow(&gamma_prime_z))
             .reduce();
+
+        println!("computed lhs");
         let rhs = config.generator_H.pow(&proof.z_r).reduce();
-
-
+        println!("computed rhs");
         if !lhs.equals(&rhs) {
             return false;
         }
+
+        println!("past first check");
 
         let scalars = instance
             .polynomial_coefficients_commitments
@@ -386,6 +434,8 @@ mod ProofOfCorrectSharing {
             return false;
         }
 
+        println!("past second check");
+
         // TODO multi exponentiation are the bottleneck here: use Pippenger
         // abstracted Pippenger so that it can be instantiated with elliptic curves & binary quadratic forms
         // see https://github.com/hsaleemsupra/cgdkg_artifact/blob/master/classgroup/src/nidkg_zk_share.rs#L334
@@ -407,9 +457,16 @@ mod ProofOfCorrectSharing {
             })
             .collect();
 
-        let lhs = BQF::multiexp(&instance.ciphertexts, &points)
-            .pow(&gamma_prime_z)
-            .compose(&proof.y);
+        println!("computing lhs...");
+
+        let mut lhs = BQF::multiexp(&instance.ciphertexts, &points);
+
+        println!("pow lhs...");
+        lhs = lhs.pow(&gamma_prime_z).reduce();
+        println!("compose lhs...");
+        lhs = lhs.compose(&proof.y.reduce());
+
+        println!("lhs3 computed");
 
         let mut rhs = BQF::multiexp(&instance.public_keys, &points);
         let f_pow = power_f(
@@ -420,9 +477,12 @@ mod ProofOfCorrectSharing {
         );
         rhs = rhs.pow(&proof.z_r).compose(&f_pow);
 
+        println!("rhs3 computed");
         if !lhs.equals(&rhs) {
             return false;
         }
+
+        println!("past third check");
         true
     }
 }
@@ -480,6 +540,7 @@ pub mod VerifiableSecretSharingPrimitives {
     use crate::cl_hsmq::{ClHSMq, ClHSMqInstance};
     use crate::vss::ProofOfCorrectSharing::Proof;
     use crate::vss::{EllipticCurve, Polynomial, ProofOfCorrectSharing, Scalar};
+    use crate::wasm_z::Bignum;
     use crate::z::RandomZ;
 
     pub fn share<
@@ -517,6 +578,7 @@ pub mod VerifiableSecretSharingPrimitives {
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S>,
+        F: FnOnce(&Z) -> Bignum,
     >(
         rng: &mut R,
         enc_scheme: &ClHSMqInstance<Z, BQF<Z>>,
@@ -524,6 +586,7 @@ pub mod VerifiableSecretSharingPrimitives {
         cmt: &Vec<E>,
         shares: &Vec<S>,
         pub_keys: &Vec<BQF<Z>>,
+        f: F,
     ) -> (BQF<Z>, Vec<BQF<Z>>, ProofOfCorrectSharing::Proof<Z, E, S>) {
         let (common, encryptions, r) = enc_scheme.encrypt_batch::<R, RZ>(
             pub_keys,
@@ -542,8 +605,13 @@ pub mod VerifiableSecretSharingPrimitives {
             s: shares.clone(),
             r,
         };
-        let proof: Proof<Z, E, S> =
-            ProofOfCorrectSharing::prove::<R, Z, RZ, E, S>(pocs_config, &instance, &witness, rng);
+        let proof: Proof<Z, E, S> = ProofOfCorrectSharing::prove::<R, Z, RZ, E, S, _>(
+            pocs_config,
+            &instance,
+            &witness,
+            f,
+            rng,
+        );
 
         (common, encryptions, proof)
     }
@@ -627,6 +695,7 @@ pub mod NIVSS {
     use crate::vss::{
         EllipticCurve, Polynomial, ProofOfCorrectSharing, Scalar, VerifiableSecretSharingPrimitives,
     };
+    use crate::wasm_z::Bignum;
 
     pub struct InitialConfig<Z>
     where
@@ -684,9 +753,11 @@ pub mod NIVSS {
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S> + Debug,
+        F: FnOnce(&Z) -> Bignum,
     >(
         rng: &mut R,
         pp: &PublicParameters<Z>,
+        f: F,
     ) -> Dealing<E, S, Z> {
         let s = S::random(rng);
         let (shares, cmt) =
@@ -700,13 +771,14 @@ pub mod NIVSS {
             pp.encryption_scheme.generator_f(),
         );
         let (common, encryptions, correct_sharing_proof) =
-            VerifiableSecretSharingPrimitives::encrypt::<R, Z, RZ, E, S, P>(
+            VerifiableSecretSharingPrimitives::encrypt::<R, Z, RZ, E, S, P, _>(
                 rng,
                 &pp.encryption_scheme,
                 &pocs,
                 &cmt,
                 &shares,
                 &pp.public_keys,
+                f,
             );
         Dealing {
             common_encryption: common,
@@ -786,6 +858,7 @@ mod NIDKG {
     use crate::nizk_dlog::nizk_dlog_verify;
     use crate::vss::NIVSS::{Config, Dealing, InitialConfig, PublicParameters};
     use crate::vss::{EllipticCurve, Polynomial, Scalar, NIVSS};
+    use crate::wasm_z::Bignum;
 
     // key pair+proof of possession
     pub fn generate_key_pair<
@@ -828,11 +901,13 @@ mod NIDKG {
         E: EllipticCurve<S, Scalar = S> + Clone,
         S: Scalar + Clone + Debug,
         P: Polynomial<S, Scalar = S> + Debug,
+        F: FnOnce(&Z) -> Bignum,
     >(
         pp: &PublicParameters<Z>,
         rng: &mut R,
+        f: F,
     ) -> Dealing<E, S, Z> {
-        crate::vss::NIVSS::generate_dealing::<R, Z, RZ, E, S, P>(rng, pp)
+        crate::vss::NIVSS::generate_dealing::<R, Z, RZ, E, S, P, _>(rng, pp, f)
     }
 
     pub fn verify_dealing<
@@ -949,6 +1024,7 @@ pub(crate) mod tests {
     use blstrs::{G1Projective, Scalar};
     use rand_core::OsRng;
     use rug::Integer;
+    use std::fmt::Debug;
 
     use crate::cl_hsmq::{ClHSMq, ClHSMqInstance, SecurityLevel};
     use crate::vss::ProofOfCorrectSharing;
@@ -1041,7 +1117,8 @@ pub(crate) mod tests {
                     blstrs::G1Projective,
                     blstrs::Scalar,
                     Vec<blstrs::Scalar>,
-                >(&pp, &mut OsRng);
+                    _,
+                >(&pp, &mut OsRng, int_to_bignum);
             dealings.push(dealing.clone());
         }
 
@@ -1181,7 +1258,8 @@ pub(crate) mod tests {
                     blstrs::G1Projective,
                     blstrs::Scalar,
                     Vec<blstrs::Scalar>,
-                >(&pp, &mut OsRng);
+                    _,
+                >(&pp, &mut OsRng, int_to_bignum);
             dealings.push(dealing.clone());
 
             let d = dealing.clone();
@@ -1297,13 +1375,23 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn int_to_bignum(p0: &rug::Integer) -> Bignum {
+    pub(crate) fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
         let (p0, sgn) = p0.to_bytes_be();
         let mut res = Bignum::from_bytes_be(p0, sgn);
         res
     }
 
     pub(crate) fn convert_bqf(p0: &BQF<Integer>) -> BQF<Bignum> {
+        BQF::new(
+            &int_to_bignum(&p0.a()),
+            &int_to_bignum(&p0.b()),
+            &int_to_bignum(&p0.c()),
+        )
+    }
+
+    pub(crate) fn convert_bqf_z<Z: crate::z::Z + Clone + PartialEq + Debug>(
+        p0: &BQF<Z>,
+    ) -> BQF<Bignum> {
         BQF::new(
             &int_to_bignum(&p0.a()),
             &int_to_bignum(&p0.b()),

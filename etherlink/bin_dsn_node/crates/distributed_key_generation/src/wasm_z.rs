@@ -85,7 +85,7 @@ impl crate::z::Z for Bignum {
     }
 
     fn to_bytes_be(&self) -> (Vec<u8>, bool) {
-        let b :Vec<u8> = U4224::to_be_bytes(&self.uint).into();
+        let b: Vec<u8> = U4224::to_be_bytes(&self.uint).into();
         (b, self.positive)
     }
 
@@ -420,7 +420,7 @@ impl crate::z::Z for Bignum {
             b.neg_assign()
         }
 
-        let res = rug::Integer::divide_exact(&a, &b);
+        let res = rug::Integer::div_exact_ref(&a, &b).complete();
         Self::from_bytes_be(res.to_bytes_be().0, res.is_positive())
     }
 
@@ -514,7 +514,7 @@ impl crate::z::Z for Bignum {
 
     fn bit_size(&self) -> u64 {
         //U4224::bits(&self.uint).into()
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        let a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
 
         rug::Integer::significant_bits_64(&a)
     }
