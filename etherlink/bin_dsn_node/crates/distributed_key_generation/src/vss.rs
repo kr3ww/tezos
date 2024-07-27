@@ -318,6 +318,8 @@ mod ProofOfCorrectSharing {
                 &S::to_z(&alpha),
             ));
 
+        println!("y={:?}", y);
+
         let mut b: Vec<u8> = vec![];
         b.append(&mut int_to_bignum(&gamma_z).to_bytes_be().0);
         b.append(&mut bincode::serialize(&convert_bqf_z(&w)).unwrap());
@@ -459,11 +461,13 @@ mod ProofOfCorrectSharing {
 
         println!("computing lhs...");
 
+        println!("ciphertexts={:?}", instance.ciphertexts);
+        println!("points={:?}", points);
         let mut lhs = BQF::multiexp(&instance.ciphertexts, &points);
 
-        println!("pow lhs...");
+        println!("pow lhs {:?}...", lhs);
         lhs = lhs.pow(&gamma_prime_z).reduce();
-        println!("compose lhs...");
+        println!("compose lhs={:?}... {:?}", lhs, proof.y);
         lhs = lhs.compose(&proof.y.reduce());
 
         println!("lhs3 computed");

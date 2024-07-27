@@ -473,8 +473,8 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
                 let vv = res; // Assuming appropriate conversion
                 let mut array = [0u8; std::mem::size_of::<usize>()];
                 let bb = vv.to_bytes_be();
-                if bb.0.len() == 1 {
-                    array[0] = bb.0[0];
+                if bb.0.len() > 0 {
+                    array[0] = bb.0[bb.0.len() - 1];
                 }
 
                 let k = usize::from_ne_bytes(array);
