@@ -98,20 +98,20 @@ impl crate::z::Z for Bignum {
         U4224::cmp(&self.uint, &rhs.uint) == Less
     }
 
+    // TODO not tested
     fn less_than(&self, rhs: &Self) -> bool {
-        /*let both_positive = self.positive && rhs.positive;
-            let both_negative = !self.positive && !rhs.positive;
-            let self_negative_rhs_positive = !self.positive && rhs.positive;
-            let less_than_abs = self.less_than_abs(&rhs);
+        let both_positive = self.positive && rhs.positive;
+        let both_negative = !self.positive && !rhs.positive;
+        let self_negative_rhs_positive = !self.positive && rhs.positive;
+        let less_than_abs = self.less_than_abs(&rhs);
 
-            let result_if_both_positive = both_positive && less_than_abs;
-            let result_if_both_negative = both_negative && !less_than_abs;
-            let result_if_self_negative_rhs_positive = self_negative_rhs_positive;
+        let result_if_both_positive = both_positive && less_than_abs;
+        let result_if_both_negative = both_negative && !less_than_abs;
+        let result_if_self_negative_rhs_positive = self_negative_rhs_positive;
 
-            result_if_both_positive || result_if_both_negative || result_if_self_negative_rhs_positive
-        */
+        result_if_both_positive || result_if_both_negative || result_if_self_negative_rhs_positive
 
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
@@ -120,11 +120,11 @@ impl crate::z::Z for Bignum {
             b.neg_assign();
         }
 
-        a.less_than(&b)
+        a.less_than(&b)*/
     }
 
     fn add(&self, rhs: &Self) -> Self {
-        /*let mut res = Self::zero();
+        let mut res = Self::zero();
         // TODO use subtle crate for booleans, or use u32
         match (self.positive, rhs.positive, self.less_than_abs(&rhs)) {
             (true, true, _) => {
@@ -152,9 +152,9 @@ impl crate::z::Z for Bignum {
                 res.positive = false;
             }
         }
-        res*/
+        res
 
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
@@ -165,7 +165,7 @@ impl crate::z::Z for Bignum {
 
         let res = a.add(&b);
 
-        Self::from_bytes_be(res.to_bytes_be().0, res.is_positive())
+        Self::from_bytes_be(res.to_bytes_be().0, res.is_positive())*/
     }
 
     fn sub(&self, rhs: &Self) -> Self {
@@ -173,7 +173,7 @@ impl crate::z::Z for Bignum {
     }
 
     fn mul(&self, rhs: &Self) -> Self {
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
@@ -184,27 +184,27 @@ impl crate::z::Z for Bignum {
 
         let res = a.mul(&b);
 
-        Self::from_bytes_be(res.to_bytes_be().0, res.is_positive())
+        Self::from_bytes_be(res.to_bytes_be().0, res.is_positive())*/
 
-        /*let mut res = Self::zero();
+        let mut res = Self::zero();
         let (lo, _hi) = U4224::split_mul(&self.uint, &rhs.uint);
         res.uint = lo;
         res.positive = self.positive == rhs.positive;
-        res*/
+        res
     }
 
     fn sqr(&self) -> Self {
-        /*Bignum {
+        Bignum {
             positive: true,
             uint: self.uint.square_wide().0,
-        }*/
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        }
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
 
         a.square_mut();
-        Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())
+        Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())*/
     }
 
     fn neg(&self) -> Self {
@@ -215,36 +215,36 @@ impl crate::z::Z for Bignum {
     }
 
     fn divide_by_2_exact(&mut self) {
-        //self.uint >>= 1u32;
+        self.uint >>= 1u32;
         //*self = self.divide_exact(&<Self as crate::z::Z>::from(2u64))
 
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
 
         a.div_exact_u_mut(2);
-        *self = Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())
+        *self = Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())*/
     }
 
     fn divide_by_4(&mut self) {
-        //self.uint >>= 2u32;
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        self.uint >>= 2u32;
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
 
         a.div_exact_u_mut(4);
-        *self = Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())
+        *self = Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())*/
     }
 
     fn is_odd(&self) -> bool {
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
-        a.is_odd()
-        //crypto_bigint::Uint::is_odd(&self.uint).into()
+        a.is_odd()*/
+        crypto_bigint::Uint::is_odd(&self.uint).into()
     }
 
     fn euclidean_div_ceil(&self, other: &Self) -> EuclideanDivResult<Self>
@@ -350,6 +350,7 @@ impl crate::z::Z for Bignum {
         }
     }
 
+    // TODO very slow
     fn extended_gcd(&self, other: &Self) -> (Self, Self, Self)
     where
         Self: Sized,
@@ -406,10 +407,11 @@ impl crate::z::Z for Bignum {
         (gcd, t, s)
     }
 
+    // TODO expensive
     fn divide_exact(&self, other: &Self) -> Self {
         /*Bignum {
             positive: self.positive == other.positive,
-            uint: U4224::div_rem_vartime(&self.uint, &NonZero::new(other.uint).unwrap()).0,
+            uint: U4224::checked_div(&self.uint, &NonZero::new(other.uint).unwrap()).unwrap(),
         }*/
         let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
@@ -468,6 +470,7 @@ impl crate::z::Z for Bignum {
         }*/
     }
 
+    // TODO sign!
     fn take_mod(&self, modulo: &Self) -> Self {
         assert!(modulo.is_positive());
         let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
@@ -513,33 +516,33 @@ impl crate::z::Z for Bignum {
     }
 
     fn bit_size(&self) -> u64 {
-        //U4224::bits(&self.uint).into()
-        let a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        U4224::bits(&self.uint).into()
+        /*let a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
 
-        rug::Integer::significant_bits_64(&a)
+        rug::Integer::significant_bits_64(&a)*/
     }
 
     fn get_bit(&self, index: u64) -> bool {
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
-        a.get_bit(index as u32)
-        //U4224::bit(&self.uint, index as u32).into()
+        a.get_bit(index as u32)*/
+        U4224::bit(&self.uint, index as u32).into()
     }
 
     fn sqrt(&self) -> Self {
-        /*Bignum {
+        Bignum {
             positive: self.positive,
             uint: U4224::checked_sqrt(&self.uint).unwrap(),
-        }*/
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        }
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
 
         a.sqrt_mut();
-        Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())
+        Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())*/
     }
 
     fn next_prime(&self) -> Self {
@@ -555,12 +558,12 @@ impl crate::z::Z for Bignum {
         Self: Sized,
     {
         assert!(modulo.positive);
-        /*let res: Option<U4224> = U4224::inv_mod(&self.uint, &modulo.uint).into();
+        let res: Option<U4224> = U4224::inv_mod(&self.uint, &modulo.uint).into();
         res.map(|uint| Bignum {
             positive: self.positive,
             uint,
-        })*/
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        })
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
@@ -568,11 +571,11 @@ impl crate::z::Z for Bignum {
         let m = rug::Integer::from_digits(modulo.to_bytes_be().0.as_slice(), Msf);
 
         a.invert_mut(&m).unwrap();
-        Option::from(Self::from_bytes_be(a.to_bytes_be().0, a.is_positive()))
+        Option::from(Self::from_bytes_be(a.to_bytes_be().0, a.is_positive()))*/
     }
 
     fn compare(&self, other: &Self) -> Ordering {
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
@@ -581,13 +584,13 @@ impl crate::z::Z for Bignum {
             b.neg_assign();
         }
 
-        a.cmp(&b)
-        /*match (self.positive, other.positive) {
+        a.cmp(&b)*/
+        match (self.positive, other.positive) {
             (true, true) => U4224::cmp(&self.uint, &other.uint),
             (false, false) => U4224::cmp(&other.uint, &self.uint),
             (true, false) => Ordering::Greater,
             (false, true) => Ordering::Less,
-        }*/
+        }
     }
 
     fn sqrt_mod_prime(&self, prime: &Self) -> Option<Self>
@@ -602,10 +605,10 @@ impl crate::z::Z for Bignum {
     }
 
     fn rem_trunc_inplace(&mut self, other: &Self) {
-        /*let other_non_zero = NonZero::new(other.uint).expect("Non-zero value expected");
-        self.uint %= other_non_zero;*/
+        let other_non_zero = NonZero::new(other.uint).expect("Non-zero value expected");
+        self.uint %= other_non_zero;
 
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
@@ -615,7 +618,7 @@ impl crate::z::Z for Bignum {
         }
 
         a.rem_trunc_assign(&b);
-        *self = Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())
+        *self = Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())*/
 
         /*let divisor = NonZero::new(other.uint).unwrap();
         let (q, _) = U4224::div_rem(&self.uint, &divisor);
