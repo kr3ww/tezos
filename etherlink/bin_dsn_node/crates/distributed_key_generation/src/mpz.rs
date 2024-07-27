@@ -12,9 +12,12 @@ use rug::ops::{DivRounding, DivRoundingAssign, RemRoundingAssign};
 use rug::ops::{NegAssign, Pow};
 use rug::Complete;
 use rug::Integer;
-use serde::Serializer;
+use serde::{Serialize, Serializer};
+use serde::ser::SerializeStruct;
+use crate::wasm_z::Bignum;
 
 use crate::z::{EuclideanDivResult, Z};
+
 
 // TODO provide backend for wasm execution mode
 // https://github.com/RustCrypto/crypto-bigint (got an audit from NCC with no significant findings)
@@ -112,8 +115,9 @@ impl crate::z::Z for rug::Integer {
         self.cmp_abs(rhs) == Ordering::Less
     }
 
+    // TODO strict inequality?
     fn less_than(&self, rhs: &Self) -> bool {
-        self <= rhs
+        self < rhs
     }
 
     fn add(&self, rhs: &Self) -> Self {

@@ -164,6 +164,7 @@ mod ProofOfCorrectSharing {
     use crate::bqf::{BinaryQuadraticForm, BQF};
     use crate::cl_hsmq::power_f;
     use crate::vss::{EllipticCurve, Scalar};
+    use crate::vss::tests::convert_bqf;
     use crate::z;
 
     #[derive(Serialize)]
@@ -272,7 +273,9 @@ mod ProofOfCorrectSharing {
         let mut x = E::generator();
         x.mul_assign(&alpha);
 
-        let gamma_s = S::hash(bincode::serialize(&instance).unwrap());
+        let gamma_h = bincode::serialize(&instance).unwrap();
+        println!("gamma_h prove={:?}", gamma_h);
+        let gamma_s = S::hash(gamma_h);
         let gamma_z: Z = S::to_z(&gamma_s);
         let mut gamma_pow = Z::from(1); //gamma_z.clone();
 
@@ -297,6 +300,7 @@ mod ProofOfCorrectSharing {
         b.append(&mut bincode::serialize(&w).unwrap());
         b.append(&mut x.to_bytes());
         b.append(&mut bincode::serialize(&y).unwrap());
+        println!("gamma_prime prove={:?}", b);
         let gamma_prime_s = S::hash(b);
         let gamma_prime_z = S::to_z(&gamma_prime_s);
 
@@ -331,6 +335,7 @@ mod ProofOfCorrectSharing {
         println!("in verif");
         let mut b = vec![];
         b.append(&mut bincode::serialize(&instance).unwrap());
+        println!("gamma_h verify={:?}", b);
         let gamma_s = S::hash(b);
         let gamma_z: Z = S::to_z(&gamma_s);
 
@@ -341,24 +346,20 @@ mod ProofOfCorrectSharing {
         b.append(&mut bincode::serialize(&proof.w).unwrap());
         b.append(&mut proof.x.to_bytes());
         b.append(&mut bincode::serialize(&proof.y).unwrap());
+        println!("gamma_prime verify={:?}", b);
         let gamma_prime_s = S::hash(b);
         let gamma_prime_z = S::to_z(&gamma_prime_s);
 
-        println!("computing lhs");
         let lhs = proof
             .w
             .compose(&instance.ciphertexts_common.pow(&gamma_prime_z))
             .reduce();
-        println!("computed lhs");
         let rhs = config.generator_H.pow(&proof.z_r).reduce();
 
-
-        println!("lhs2={:?}, rhs={:?}", lhs, rhs);
 
         if !lhs.equals(&rhs) {
             return false;
         }
-
 
         let scalars = instance
             .polynomial_coefficients_commitments
@@ -1042,7 +1043,6 @@ pub(crate) mod tests {
                     Vec<blstrs::Scalar>,
                 >(&pp, &mut OsRng);
             dealings.push(dealing.clone());
-
         }
 
         for i in 0..=0 {
@@ -1162,7 +1162,6 @@ pub(crate) mod tests {
             let res = convert_bqf2(&pk);
             assert_eq!(res, pks[i]);
         }
-
 
         assert!(crate::vss::NIDKG::verify_public_keys(
             &vss_config_0,

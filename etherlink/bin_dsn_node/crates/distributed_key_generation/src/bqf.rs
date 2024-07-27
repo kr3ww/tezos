@@ -144,7 +144,6 @@ where
     where
         Self: Sized + Clone,
     {
-        println!("in pow");
         // naive double and add
         let mut res = self.identity();
         let n = exponent.bit_size();
@@ -153,9 +152,7 @@ where
             if exponent.get_bit(i) {
                 res = res.compose(self);
             }
-            println!("hello");
         }
-        println!("out of pow");
         res
     }
 
@@ -334,12 +331,12 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
     }
 
     fn is_normal(&self) -> bool {
-        self.b.compare(&self.a) == Less && !(self.b.compare(&self.a.neg()) == Less)
+        self.b.compare(&self.a).is_le() && self.b.compare(&self.a.neg()).is_gt()
     }
 
     fn is_reduced(&self) -> bool {
-        self.a.compare(&self.c) == Less
-            && !(self.a.eq(&self.c) && self.b.compare(&Z::zero()) == Less)
+        self.a.compare(&self.c).is_le()
+            && !(self.a.eq(&self.c) && !self.b.is_positive())
     }
 
     fn to_bytes(&self) -> Vec<u8> {
@@ -438,7 +435,6 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
     }
 
     fn multiexp(X: &Vec<BQF<Z>>, e: &Vec<Z>) -> BQF<Z> {
-        println!("in multiexp");
         // Check for size inconsistencies or empty vectors
         if X.len() != e.len() || X.is_empty() {
             panic!("invalid size");
