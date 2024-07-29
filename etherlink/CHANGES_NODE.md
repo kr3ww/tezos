@@ -8,6 +8,8 @@
   (!14327)
 - The observer mode requires its EVM endpoint to expose `GET
   /evm/time_between_blocks`. (!14327)
+- Deprace the `preimages` and `preimages_endpoint` fields specific to each
+  mode, in favor of a new `kernel_execution` top-level configuration. (!14332)
 
 ### Features
 
