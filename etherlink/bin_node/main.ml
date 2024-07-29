@@ -968,7 +968,8 @@ let rpc_command =
           ?log_filter_max_nb_logs
           ?log_filter_max_nb_blocks
           ?restricted_rpcs
-          ~rpc_port
+            (* We don't pass [rpc_port] here because we want to know what it the
+               expected value from config file. *)
           ?rpc_addr
           ()
       in
@@ -995,7 +996,20 @@ let rpc_command =
         init ~config ()
       in
       let*! () = Internal_event.Simple.emit Event.event_starting "rpc" in
-      Evm_node_lib_dev.Rpc.main ~data_dir ~config)
+
+      let evm_node_addr =
+        match config.rpc_addr with
+        | "0.0.0.0" (* IPv4 catch-all bind address *)
+        | "[::]" (* IPv6 catch-all bind address *) ->
+            "localhost"
+        | addr -> addr
+      in
+      let evm_node_endpoint =
+        Uri.make ~scheme:"http" ~host:evm_node_addr ~port:config.rpc_port ()
+      in
+      (* Patch the config with the RPC port exported by the RPC mode. *)
+      let config = {config with rpc_port} in
+      Evm_node_lib_dev.Rpc.main ~data_dir ~evm_node_endpoint ~config)
 
 let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?cors_origins
     ?cors_headers ~verbose ?preimages ?rollup_node_endpoint ?preimages_endpoint
