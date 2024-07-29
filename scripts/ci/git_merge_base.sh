@@ -55,7 +55,7 @@ ref2=${2:-HEAD}
 # fetch ORIGIN ref_sha' and 'git merge-base ref_sha' (for instance,
 # 'git fetch origin origin/master' is not accepted, but it is if
 # origin/master is first resolved to a sha).
-ref1_sha=$(git rev-parse "$ref1")
+ref1_sha=$(git rev-parse "$ref1" --)
 ref2_sha=$(git rev-parse "$ref2")
 
 fetches=0
