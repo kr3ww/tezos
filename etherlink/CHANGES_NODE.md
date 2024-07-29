@@ -4,6 +4,11 @@
 
 ### Breaking changes
 
+- Deprecate the `time_between_blocks` field of the observer configuration.
+  (!14327)
+- The observer mode requires its EVM endpoint to expose `GET
+  /evm/time_between_blocks`. (!14327)
+
 ### Features
 
 - Metrics register the number of calls to each RPC method, e.g. `eth_blockNumber`.
@@ -24,6 +29,8 @@
   of a path in the storage. (!14129)
 - The current timestamp is used in simulation (instead of previous block
   timestamp) if the kernel version is compatible. (!14186)
+- Introduce `GET /evm/time_between_blocks` to retrieve the maximum time (in
+  seconds) between two blocks created by the sequencer. (!14327)
 
 ### Bug fixes
 
