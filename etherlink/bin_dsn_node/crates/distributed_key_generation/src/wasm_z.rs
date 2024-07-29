@@ -215,7 +215,7 @@ impl crate::z::Z for Bignum {
     }
 
     fn divide_by_2_exact(&mut self) {
-        self.uint >>= 1u32;
+        self.uint = self.uint.shr_vartime(1u32);
         //*self = self.divide_exact(&<Self as crate::z::Z>::from(2u64))
 
         /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
@@ -228,7 +228,7 @@ impl crate::z::Z for Bignum {
     }
 
     fn divide_by_4(&mut self) {
-        self.uint >>= 2u32;
+        self.uint = self.uint.shr_vartime(2u32);
         /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
@@ -247,43 +247,33 @@ impl crate::z::Z for Bignum {
         crypto_bigint::Uint::is_odd(&self.uint).into()
     }
 
+    // TODO ensure that is ceil division
     fn euclidean_div_ceil(&self, other: &Self) -> EuclideanDivResult<Self>
     where
         Self: Sized,
     {
-        /*let divisor = NonZero::new(other.uint).unwrap();
-        let (mut q,  r) = U4224::div_rem(&self.uint, &divisor);
+        let divisor = NonZero::new(other.uint).unwrap();
+        let (mut q, r) = U4224::div_rem_vartime(&self.uint, &divisor);
 
-        // Check the signs of self and other to determine if we need to adjust the quotient
         let a_positive = self.positive;
         let b_positive = other.positive;
-
-        if r != U4224::ZERO && (a_positive == b_positive) {
-            q = q + U4224::ONE;
-        }
-
-        // Adjust remainder to have the opposite sign of the divisor
-        let remainder:Bignum = if r != U4224::ZERO {
-            if b_positive {
-                Bignum { positive:true, uint:r}.sub(other)
-            } else {
-                Bignum { positive:true, uint:r}.add(other)
-            }
-        } else {
-            Bignum { positive:true, uint:r}
-        };
+        let ab_positive = a_positive && b_positive;
 
         let quotient = Bignum {
-            positive: a_positive,
+            positive: ab_positive,
             uint: q,
+        };
+        let remainder = Bignum {
+            positive: a_positive,
+            uint: r
         };
 
         EuclideanDivResult {
             quotient,
             remainder,
-        }*/
+        }
 
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
@@ -301,7 +291,7 @@ impl crate::z::Z for Bignum {
         EuclideanDivResult {
             quotient: q,
             remainder: r,
-        }
+        }*/
     }
 
     fn oppose(&mut self) {
@@ -316,6 +306,7 @@ impl crate::z::Z for Bignum {
         todo!()
     }
 
+    // TODO test it, it is fragile
     fn gcd(&self, other: &Self) -> Self {
         let mut s = self.clone();
         let mut o = other.clone();
@@ -353,7 +344,7 @@ impl crate::z::Z for Bignum {
         Self: Sized,
     {
         let divisor = NonZero::new(other.uint).unwrap();
-        let (q, r) = U4224::div_rem(&self.uint, &divisor);
+        let (q, r) = U4224::div_rem_vartime(&self.uint, &divisor);
         EuclideanDivResult {
             quotient: Bignum {
                 positive: true,
@@ -651,7 +642,7 @@ impl crate::z::Z for Bignum {
     }
 
     fn divide_pow2(&mut self, other: usize) {
-        self.uint >>= other;
+        self.uint = self.uint.shr_vartime(other as u32);
         /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
