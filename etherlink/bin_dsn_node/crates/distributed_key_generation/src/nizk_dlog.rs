@@ -2,9 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use rand::rngs::OsRng;
-use std::cmp::Ordering::Greater;
-
 use crate::bqf::{BinaryQuadraticForm, BQF};
 
 #[derive(Clone, Debug)]
@@ -71,15 +68,16 @@ pub fn nizk_dlog_verify<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + P
 }
 
 #[cfg(test)]
+#[cfg(feature = "random")]
+#[cfg(feature = "gmp")]
 mod tests {
+    use rand_core::OsRng;
+    use rug::Integer;
+
     use crate::bqf::BinaryQuadraticForm;
     use crate::cl_hsmq::{ClHSMq, ClHSMqInstance};
     use crate::nizk_dlog::nizk_dlog_verify;
-    use crate::vss::NIVSS::{Config, Dealing, PublicParameters};
     use crate::z::{RandomZ, Z};
-    use blstrs::{G1Projective, Scalar};
-    use rand_core::OsRng;
-    use rug::Integer;
 
     #[test]
     fn test_poe() {

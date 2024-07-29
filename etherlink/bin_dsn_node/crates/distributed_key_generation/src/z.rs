@@ -4,6 +4,7 @@
 
 use std::cmp::Ordering;
 
+#[cfg(feature = "random")]
 use rand_core::CryptoRng;
 
 #[derive(Debug)]
@@ -145,6 +146,7 @@ pub trait Z {
     fn divide_by_2(&mut self);
 }
 
+#[cfg(feature = "random")]
 pub trait RandomZ {
     type Z;
 

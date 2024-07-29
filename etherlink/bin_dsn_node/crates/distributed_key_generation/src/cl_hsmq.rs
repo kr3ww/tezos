@@ -5,17 +5,17 @@
 use std::cmp::Ordering::Less;
 use std::fmt::Debug;
 
+#[cfg(feature = "random")]
 use rand_core::CryptoRng;
+#[cfg(feature = "random")]
 use rand_core::OsRng;
-
-#[cfg(feature = "gmp")]
-use rug::ops::PowAssign;
 #[cfg(feature = "gmp")]
 use rug::Integer;
 
 use crate::bqf::{BinaryQuadraticForm, BQF};
 use crate::vss::Scalar;
 use crate::z;
+#[cfg(feature = "random")]
 use crate::z::RandomZ;
 
 #[derive(Clone, Copy)]
@@ -48,6 +48,7 @@ pub trait ClHSMq<
 >
 {
     // setup
+    #[cfg(feature = "random")]
     fn new<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         q: Z,
         security_level: SecurityLevel,
@@ -55,19 +56,21 @@ pub trait ClHSMq<
     ) -> Self;
 
     // generates an asymmetric key pair (pk, sk)
+    #[cfg(feature = "random")]
     fn keygen<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         rng: &mut Rng,
     ) -> (BQF, Z);
 
     // ciphertext is composed of two binary quadratic forms
+    #[cfg(feature = "random")]
     fn encrypt<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         public_key: &BQF,
         cleartext: &Z,
         rng: &mut Rng,
     ) -> (BQF, BQF);
-
+    #[cfg(feature = "random")]
     fn encrypt_batch<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         public_keys: &Vec<BQF>,
@@ -80,7 +83,7 @@ pub trait ClHSMq<
     fn add_cleartexts(&self, public_key: BQF, cleartext1: Z, cleartext2: Z) -> Z;
 
     fn scale_cleartext(&self, public_key: BQF, cleartext: Z, scaling_factor: Z) -> Z;
-
+    #[cfg(feature = "random")]
     fn add_ciphertexts<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         rng: &mut Rng,
@@ -88,7 +91,7 @@ pub trait ClHSMq<
         ciphertext1: (BQF, BQF),
         ciphertext2: (BQF, BQF),
     ) -> (BQF, BQF);
-
+    #[cfg(feature = "random")]
     fn scale_ciphertext<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         rng: &mut Rng,
@@ -121,7 +124,7 @@ where
 
 // TODO: note that with a security level of 112 we can support up to 3 multiplications
 // of 1348-bit integers fitting inside 4096 bit ints
-
+#[cfg(feature = "random")]
 fn sample_random_p<
     Z: crate::z::Z + PartialEq,
     R: CryptoRng + rand_core::RngCore,
@@ -151,12 +154,12 @@ fn sample_random_p<
     }
     p
 }
-
 impl<Z, BQF> ClHSMq<Z, BQF> for ClHSMqInstance<Z, BQF>
 where
     Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq,
     BQF: BinaryQuadraticForm<Z> + Clone + std::fmt::Debug,
 {
+    #[cfg(feature = "random")]
     fn new<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         q: Z,
         security_level: SecurityLevel,
@@ -188,8 +191,7 @@ where
         let mut c = Z::from(1).sub(&fundamental_discriminant);
         c.divide_by_4();
         let generator_F = BQF::new(&q.sqr(), &q, &c).reduce();
-        let class_number_H_bound =
-            BQF::class_number_bound::<Rng, RZ>(rng, &fundamental_discriminant);
+        let class_number_H_bound = BQF::class_number_bound(&fundamental_discriminant);
 
         let lhs = q.sqr().mul(&Z::from(4));
         let rhs = Z::from(1).sub(&fundamental_discriminant);
@@ -206,6 +208,7 @@ where
     }
 
     // TODO typed secret/public keys
+    #[cfg(feature = "random")]
     fn keygen<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         rng: &mut Rng,
@@ -214,7 +217,7 @@ where
         let public_key = self.generator_H.pow(&secret_key).reduce();
         (public_key, secret_key)
     }
-
+    #[cfg(feature = "random")]
     fn encrypt<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         public_key: &BQF,
@@ -230,7 +233,7 @@ where
         let c2 = f_m.compose(&pk_r).reduce();
         (c1, c2)
     }
-
+    #[cfg(feature = "random")]
     fn encrypt_batch<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         public_keys: &Vec<BQF>,
@@ -262,7 +265,6 @@ where
             .reduce();
         self.dlog_solve_F(&dlog).take_mod(&self.q)
     }
-
     fn add_cleartexts(&self, public_key: BQF, cleartext1: Z, cleartext2: Z) -> Z {
         todo!()
     }
@@ -270,7 +272,7 @@ where
     fn scale_cleartext(&self, public_key: BQF, cleartext: Z, scaling_factor: Z) -> Z {
         todo!()
     }
-
+    #[cfg(feature = "random")]
     fn add_ciphertexts<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         rng: &mut Rng,
@@ -285,7 +287,7 @@ where
         let c2 = c2_prod.compose(&public_key.pow(&r)).reduce();
         (c1, c2)
     }
-
+    #[cfg(feature = "random")]
     fn scale_ciphertext<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
         rng: &mut Rng,
@@ -373,6 +375,8 @@ fn compute_generator_H<
 }
 
 #[test]
+#[cfg(feature = "random")]
+#[cfg(feature = "gmp")]
 fn test_encrypt_decrypt_identity() {
     let q = rug::Integer::from_str_radix(
         "52435875175126190479447740508185965837690552500527637822603658699938581184513",

@@ -3,26 +3,21 @@
 // SPDX-License-Identifier: MIT
 
 use core::cmp::Ordering;
-use rand_core::{CryptoRng, RngCore};
 use std::cmp::Ordering::Less;
-use std::ops::{AddAssign, Shr, ShrAssign, Sub};
+use std::ops::{AddAssign, ShrAssign};
 
-use crate::wasm_z::Bignum;
+#[cfg(feature = "random")]
+use rand_core::{CryptoRng, RngCore};
 use rug::integer::{IntegerExt64, Order};
-use rug::ops::{DivRounding, DivRoundingAssign, RemRoundingAssign};
-use rug::ops::{NegAssign, Pow};
+use rug::ops::NegAssign;
+use rug::ops::{DivRoundingAssign, RemRoundingAssign};
 use rug::Complete;
 use rug::Integer;
-use serde::ser::SerializeStruct;
-use serde::{Serialize, Serializer};
+use serde::Serializer;
 
 use crate::z::{EuclideanDivResult, Z};
 
-// TODO provide backend for wasm execution mode
-// https://github.com/RustCrypto/crypto-bigint (got an audit from NCC with no significant findings)
-// https://github.com/mhogrefe/malachite, https://github.com/tczajka/ibig-rs or https://github.com/cmpute/dashu/tree/master
-// malachite seems faster according to this benchmark https://github.com/tczajka/bigint-benchmark-rs
-
+#[cfg(feature = "random")]
 impl crate::z::RandomZ for rug::Integer {
     type Z = rug::Integer;
     fn random<R: rand_core::CryptoRng + rand_core::RngCore>(rng: &mut R) -> Self::Z {

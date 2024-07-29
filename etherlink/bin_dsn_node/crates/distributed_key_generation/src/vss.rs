@@ -7,19 +7,18 @@ use std::fmt::Debug;
 use blst::{blst_fr, blst_fr_from_scalar};
 use ff::{Field, PrimeField};
 use group::Group;
+#[cfg(feature = "random")]
 use rand_core::{CryptoRng, RngCore};
+#[cfg(feature = "gmp")]
+use rug::Integer;
 use serde::Serialize;
 
 use crate::bqf::BinaryQuadraticForm;
+use crate::bqf::BQF;
 use crate::cl_hsmq::ClHSMq;
+use crate::wasm_z::Bignum;
 use crate::z;
 use crate::z::Z;
-
-use crate::bqf::BQF;
-use crate::wasm_z::Bignum;
-
-#[cfg(feature = "gmp")]
-use rug::Integer;
 
 pub(crate) fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
     let (p0, sgn) = p0.to_bytes_be();
@@ -59,6 +58,7 @@ pub(crate) fn convert_bqf2(p0: &BQF<Bignum>) -> BQF<Integer> {
 }
 
 pub trait Scalar {
+    #[cfg(feature = "random")]
     fn random<R: RngCore>(rng: &mut R) -> Self;
 
     fn add_assign(&mut self, rhs: &Self);
@@ -82,6 +82,7 @@ pub trait Scalar {
 }
 
 impl Scalar for blstrs::Scalar {
+    #[cfg(feature = "random")]
     fn random<R: RngCore + rand_core::RngCore>(rng: &mut R) -> Self {
         <blstrs::Scalar as Field>::random(rng)
     }
@@ -199,14 +200,14 @@ where
 mod ProofOfCorrectSharing {
     use std::fmt::Debug;
     use std::marker::PhantomData;
-    use std::time::Instant;
 
-    use crate::vss::{convert_bqf_z, int_to_bignum};
+    #[cfg(feature = "random")]
     use rand_core::{CryptoRng, RngCore};
     use serde::Serialize;
 
     use crate::bqf::{BinaryQuadraticForm, BQF};
     use crate::cl_hsmq::power_f;
+    use crate::vss::{convert_bqf_z, int_to_bignum};
     use crate::vss::{EllipticCurve, Scalar};
     use crate::wasm_z::Bignum;
     use crate::z;
@@ -299,6 +300,7 @@ mod ProofOfCorrectSharing {
         }
     }
 
+    #[cfg(feature = "random")]
     pub(crate) fn prove<
         R: CryptoRng + RngCore,
         Z: z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
@@ -539,6 +541,8 @@ where
     S: Scalar,
 {
     type Scalar;
+
+    #[cfg(feature = "random")]
     fn random<R: RngCore + CryptoRng>(rng: &mut R, degree: usize) -> Self;
 
     fn set_coefficient(&mut self, index: usize, scalar: &Self::Scalar);
@@ -554,6 +558,7 @@ where
 {
     type Scalar = blstrs::Scalar;
 
+    #[cfg(feature = "random")]
     fn random<R: RngCore + CryptoRng>(rng: &mut R, degree: usize) -> Self {
         //vec![<blstrs::Scalar as Field>::random(rng); degree + 1]
         (0..=degree).map(|_| Scalar::random(rng)).collect()
@@ -580,6 +585,7 @@ where
 pub mod VerifiableSecretSharingPrimitives {
     use std::fmt::Debug;
 
+    #[cfg(feature = "random")]
     use rand_core::{CryptoRng, RngCore};
     use serde::Serialize;
 
@@ -588,8 +594,10 @@ pub mod VerifiableSecretSharingPrimitives {
     use crate::vss::ProofOfCorrectSharing::Proof;
     use crate::vss::{EllipticCurve, Polynomial, ProofOfCorrectSharing, Scalar};
     use crate::wasm_z::Bignum;
+    #[cfg(feature = "random")]
     use crate::z::RandomZ;
 
+    #[cfg(feature = "random")]
     pub fn share<
         R: RngCore + CryptoRng,
         Z: crate::z::Z + std::fmt::Debug + Clone,
@@ -618,6 +626,7 @@ pub mod VerifiableSecretSharingPrimitives {
         (s_i, cmt)
     }
 
+    #[cfg(feature = "random")]
     pub fn encrypt<
         R: RngCore + CryptoRng,
         Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
@@ -687,6 +696,7 @@ pub mod VerifiableSecretSharingPrimitives {
         ProofOfCorrectSharing::verify(pocs_config, &instance, &proof)
     }
 
+    #[cfg(feature = "random")]
     pub fn decrypt<
         Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
@@ -734,6 +744,7 @@ pub mod VerifiableSecretSharingPrimitives {
 pub mod NIVSS {
     use std::fmt::Debug;
 
+    #[cfg(feature = "random")]
     use rand_core::{CryptoRng, RngCore};
     use serde::Serialize;
 
@@ -793,6 +804,7 @@ pub mod NIVSS {
         pub(crate) cmt: Vec<E>,
     }
 
+    #[cfg(feature = "random")]
     pub fn generate_dealing<
         R: RngCore + CryptoRng,
         Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
@@ -862,6 +874,7 @@ pub mod NIVSS {
         )
     }
 
+    #[cfg(feature = "random")]
     pub fn verify_dealing_output_secret_key_share<
         Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
@@ -897,6 +910,7 @@ mod NIDKG {
     use std::fmt::Debug;
     use std::time::Instant;
 
+    #[cfg(feature = "random")]
     use rand_core::{CryptoRng, RngCore};
     use serde::Serialize;
 
@@ -908,6 +922,8 @@ mod NIDKG {
     use crate::wasm_z::Bignum;
 
     // key pair+proof of possession
+    //
+    #[cfg(feature = "random")]
     pub fn generate_key_pair<
         R: RngCore + CryptoRng,
         Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq,
@@ -941,6 +957,7 @@ mod NIDKG {
         })
     }
 
+    #[cfg(feature = "random")]
     pub fn generate_dealing<
         R: RngCore + CryptoRng,
         Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
@@ -1011,6 +1028,7 @@ mod NIDKG {
         (master_public_key, public_key_shares, public_poly)
     }
 
+    #[cfg(feature = "random")]
     pub fn aggregate_dealings<
         Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
         E: EllipticCurve<S, Scalar = S> + Clone,
@@ -1066,16 +1084,20 @@ mod NIDKG {
 }
 
 #[cfg(test)]
+#[cfg(feature = "random")]
+#[cfg(feature = "gmp")]
 pub(crate) mod tests {
-    use crate::bqf::{BinaryQuadraticForm, BQF};
+    use std::fmt::Debug;
+
     use blstrs::{G1Projective, Scalar};
     use rand_core::OsRng;
     use rug::Integer;
-    use std::fmt::Debug;
 
+    use crate::bqf::BinaryQuadraticForm;
     use crate::cl_hsmq::{ClHSMq, ClHSMqInstance, SecurityLevel};
     use crate::vss::ProofOfCorrectSharing;
     use crate::vss::NIVSS::{Config, Dealing, PublicParameters};
+    use crate::vss::{convert_bqf, convert_bqf2, int_to_bignum};
     use crate::wasm_z::Bignum;
     use crate::z::Z;
 

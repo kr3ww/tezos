@@ -12,13 +12,14 @@ version.workspace = true
 
 [dependencies]
 blstrs.workspace = true
-blst = "0.3.12"
+blst = "0.3.10"
 #proptest = "1.4.0"
 #criterion = "0.5.1"
 serde = { version = "1.0.198", default-features = false }
-getrandom = { version = "0.2.0", features = ["custom"] }
-rand_core = {version="0.6.4", features = ["getrandom"]}
+getrandom = { version = "0.2.0", features = ["custom"], optional = true }
+rand_core = {version="0.6.4", features = ["getrandom"], optional = true}
 rand.workspace = true
+rand.optional = true
 rug = { version = "1.24.1", features = ["serde", "integer"], optional = true}
 blake3 = "1.5.1"
 group = "0.13.0"
@@ -53,3 +54,5 @@ ar = "emar"
 [features]
 default = []
 gmp = ["rug"]
+random = ["getrandom", "rand", "rand_core"]
+

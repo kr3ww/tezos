@@ -2,10 +2,9 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::cmp::Ordering::{Equal, Greater, Less};
+use std::cmp::Ordering::{Equal, Greater};
 use std::fmt::Debug;
 
-use rand_core::CryptoRng;
 use serde::Serialize;
 
 use crate::z::{self};
@@ -173,10 +172,7 @@ where
         Self::new_with_discriminant(&a, &b, discriminant).reduce()
     }
 
-    fn class_number_bound<R: CryptoRng + rand_core::RngCore, RZ: z::RandomZ<Z = Z>>(
-        _rng: &mut R,
-        discriminant: &Z,
-    ) -> Z;
+    fn class_number_bound(discriminant: &Z) -> Z;
 
     fn prime_to(&self, l: &Z) -> Self;
     fn to_maximal_order(&self, l: &Z, DeltaK: &Z) -> BQF<Z>;
@@ -354,14 +350,12 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
         bytes
     }
 
-    fn class_number_bound<R: CryptoRng + rand_core::RngCore, RZ: z::RandomZ<Z = Z>>(
-        _rng: &mut R,
-        discriminant: &Z,
-    ) -> Z {
+    fn class_number_bound(discriminant: &Z) -> Z {
         // TODO write the correct calculation
         let target = discriminant.abs().sqrt().sqrt().divide_exact(&Z::from(8));
-        let delta = Z::from(0);
-        RZ::sample_range(_rng, &target.sub(&delta), &target.add(&delta))
+        //let delta = Z::from(0);
+        target
+        //RZ::sample_range(_rng, &target.sub(&delta), &target.add(&delta))
     }
 
     fn prime_to(&self, l: &Z) -> Self {

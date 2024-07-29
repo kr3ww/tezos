@@ -1,15 +1,18 @@
-use std::cmp::Ordering::{Equal, Less};
-use std::cmp::{Ordering, PartialEq};
-use std::ops::{Add, Mul, Rem, ShlAssign, ShrAssign, Sub};
+// SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>
+//
+// SPDX-License-Identifier: MIT
 
-use crypto_bigint::subtle::Choice;
-use crypto_bigint::{Encoding, Integer, NonZero, U4096, U512};
+use std::cmp::Ordering::Less;
+use std::cmp::{Ordering, PartialEq};
+use std::ops::{Add, Mul, Rem, Sub};
+
+use crypto_bigint::{Encoding, Integer, NonZero, U4096};
 use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 
 use crate::z::{EuclideanDivResult, Z};
 
-/// Signed integer with range (-2^8192, 2^8192)
+/// Signed integer with range (-2^4096, 2^4096)
 /// Does not check for overflows!
 #[derive(Debug, Clone)]
 pub struct Bignum {
@@ -332,7 +335,7 @@ impl crate::z::Z for Bignum {
     // TODO support sign
     fn sub_mod(&self, other: &Self, modulo: &Self) -> Self {
         assert!(modulo.is_positive());
-        let mut res = (&((self % modulo).sub(&(other % modulo))) % modulo);
+        let mut res = &((self % modulo).sub(&(other % modulo))) % modulo;
 
         if !res.is_positive() {
             res = res.add(modulo)
