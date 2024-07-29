@@ -4,7 +4,10 @@
 
 mod bqf;
 mod cl_hsmq;
+
+#[cfg(feature = "gmp")]
 mod mpz;
+
 mod nizk_dlog;
 mod vss;
 mod wasm_z;

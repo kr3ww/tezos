@@ -19,7 +19,7 @@ serde = { version = "1.0.198", default-features = false }
 getrandom = { version = "0.2.0", features = ["custom"] }
 rand_core = {version="0.6.4", features = ["getrandom"]}
 rand.workspace = true
-rug = { version = "1.24.1", features = ["serde", "integer"]}
+rug = { version = "1.24.1", features = ["serde", "integer"], optional = true}
 blake3 = "1.5.1"
 group = "0.13.0"
 ff = "0.13.0"
@@ -37,9 +37,19 @@ opt-level = 3               # Use slightly better optimizations.
 overflow-checks = false     # Disable integer overflow checks.
 lto = true
 
+[profile.wasm32-unknown-unknown]
+opt-level = 3               # Use slightly better optimizations.
+overflow-checks = false     # Disable integer overflow checks.
+lto = true
+
 [profile.test.package.proptest]
 opt-level = 3
 
 [target.wasm32-unknown-unknown]
 linker = "emcc"
 ar = "emar"
+
+
+[features]
+default = []
+gmp = ["rug"]

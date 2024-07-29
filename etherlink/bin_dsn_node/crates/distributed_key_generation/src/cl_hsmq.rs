@@ -7,7 +7,10 @@ use std::fmt::Debug;
 
 use rand_core::CryptoRng;
 use rand_core::OsRng;
+
+#[cfg(feature = "gmp")]
 use rug::ops::PowAssign;
+#[cfg(feature = "gmp")]
 use rug::Integer;
 
 use crate::bqf::{BinaryQuadraticForm, BQF};

@@ -15,6 +15,49 @@ use crate::cl_hsmq::ClHSMq;
 use crate::z;
 use crate::z::Z;
 
+use crate::bqf::BQF;
+use crate::wasm_z::Bignum;
+
+#[cfg(feature = "gmp")]
+use rug::Integer;
+
+pub(crate) fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
+    let (p0, sgn) = p0.to_bytes_be();
+    let mut res = Bignum::from_bytes_be(p0, sgn);
+    res
+}
+
+#[cfg(feature = "gmp")]
+pub(crate) fn convert_bqf(p0: &BQF<Integer>) -> BQF<Bignum> {
+    BQF::new(
+        &int_to_bignum(&p0.a()),
+        &int_to_bignum(&p0.b()),
+        &int_to_bignum(&p0.c()),
+    )
+}
+
+pub(crate) fn convert_bqf_z<Z: crate::z::Z + Clone + PartialEq + Debug>(
+    p0: &BQF<Z>,
+) -> BQF<Bignum> {
+    BQF::new(
+        &int_to_bignum(&p0.a()),
+        &int_to_bignum(&p0.b()),
+        &int_to_bignum(&p0.c()),
+    )
+}
+
+#[cfg(feature = "gmp")]
+pub(crate) fn convert_bqf2(p0: &BQF<Bignum>) -> BQF<Integer> {
+    let a = Bignum::to_bytes_be(&p0.a());
+    let b = Bignum::to_bytes_be(&p0.b());
+    let c = Bignum::to_bytes_be(&p0.c());
+    BQF::new(
+        &Integer::from_bytes_be(a.0, a.1),
+        &Integer::from_bytes_be(b.0, b.1),
+        &Integer::from_bytes_be(c.0, c.1),
+    )
+}
+
 pub trait Scalar {
     fn random<R: RngCore>(rng: &mut R) -> Self;
 
@@ -158,12 +201,12 @@ mod ProofOfCorrectSharing {
     use std::marker::PhantomData;
     use std::time::Instant;
 
+    use crate::vss::{convert_bqf_z, int_to_bignum};
     use rand_core::{CryptoRng, RngCore};
     use serde::Serialize;
 
     use crate::bqf::{BinaryQuadraticForm, BQF};
     use crate::cl_hsmq::power_f;
-    use crate::vss::tests::{convert_bqf, convert_bqf_z, int_to_bignum};
     use crate::vss::{EllipticCurve, Scalar};
     use crate::wasm_z::Bignum;
     use crate::z;
@@ -1377,40 +1420,5 @@ pub(crate) mod tests {
             public_key: convert_bqf(&p0.public_key),
             secret_key: int_to_bignum(&p0.secret_key),
         }
-    }
-
-    pub(crate) fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
-        let (p0, sgn) = p0.to_bytes_be();
-        let mut res = Bignum::from_bytes_be(p0, sgn);
-        res
-    }
-
-    pub(crate) fn convert_bqf(p0: &BQF<Integer>) -> BQF<Bignum> {
-        BQF::new(
-            &int_to_bignum(&p0.a()),
-            &int_to_bignum(&p0.b()),
-            &int_to_bignum(&p0.c()),
-        )
-    }
-
-    pub(crate) fn convert_bqf_z<Z: crate::z::Z + Clone + PartialEq + Debug>(
-        p0: &BQF<Z>,
-    ) -> BQF<Bignum> {
-        BQF::new(
-            &int_to_bignum(&p0.a()),
-            &int_to_bignum(&p0.b()),
-            &int_to_bignum(&p0.c()),
-        )
-    }
-
-    pub(crate) fn convert_bqf2(p0: &BQF<Bignum>) -> BQF<Integer> {
-        let a = Bignum::to_bytes_be(&p0.a());
-        let b = Bignum::to_bytes_be(&p0.b());
-        let c = Bignum::to_bytes_be(&p0.c());
-        BQF::new(
-            &Integer::from_bytes_be(a.0, a.1),
-            &Integer::from_bytes_be(b.0, b.1),
-            &Integer::from_bytes_be(c.0, c.1),
-        )
     }
 }
