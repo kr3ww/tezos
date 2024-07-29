@@ -2005,6 +2005,15 @@ let export_snapshot_named =
         (data_dir, None, compress_on_the_fly, uncompressed)
         (Some filename))
 
+let import_snapshot =
+  let open Tezos_clic in
+  command
+    ~desc:"Import a snapshot of the EVM node."
+    (args1 data_dir_arg)
+    (prefixes ["snapshot"; "import"] @@ Params.snapshot_file @@ stop)
+    (fun data_dir snapshot_file () ->
+      Evm_node_lib_dev.Snapshots.import ~data_dir ~snapshot_file)
+
 (* List of program commands *)
 let commands =
   [
@@ -2027,6 +2036,7 @@ let commands =
     make_kernel_config_command;
     export_snapshot_auto_name;
     export_snapshot_named;
+    import_snapshot;
   ]
 
 let global_options = Tezos_clic.no_options

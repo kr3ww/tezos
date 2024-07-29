@@ -40,3 +40,5 @@ val export :
   dest:string option ->
   filename:string option ->
   string tzresult Lwt.t
+
+val import : data_dir:string -> snapshot_file:string -> unit tzresult Lwt.t
