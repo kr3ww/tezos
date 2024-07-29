@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 use std::cmp::Ordering::{Equal, Less};
-use std::ops::{Add, Div, Mul, ShrAssign, Sub};
+use std::ops::{Add, Div, DivAssign, Mul, ShrAssign, Sub};
 
 use crypto_bigint::{Encoding, Integer, NonZero, U4224};
 use rug::integer::IntegerExt64;
@@ -317,8 +317,24 @@ impl crate::z::Z for Bignum {
     }
 
     fn gcd(&self, other: &Self) -> Self {
+        let mut s = self.clone();
+        let mut o = other.clone();
+        let mut a: u64 = 1;
+        while !s.is_odd() && !o.is_odd() {
+            s.uint >>= 2;
+            o.uint >>= 2;
+            a *= 2;
+        }
+        if !s.is_odd() {
+            std::mem::swap(&mut s, &mut o);
+        }
+        Bignum {
+            positive: true,
+            uint: U4224::gcd(&s.uint, &o.uint).unwrap().mul(&U4224::from(a)),
+        }
+
         //self.extended_gcd(other).0
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
@@ -329,7 +345,7 @@ impl crate::z::Z for Bignum {
 
         let g = a.gcd_ref(&b).complete();
 
-        Self::from_bytes_be(g.to_bytes_be().0, g.is_positive())
+        Self::from_bytes_be(g.to_bytes_be().0, g.is_positive())*/
     }
 
     fn div_rem(&self, other: &Self) -> EuclideanDivResult<Self>
@@ -470,20 +486,19 @@ impl crate::z::Z for Bignum {
         }*/
     }
 
-    // TODO sign!
     fn take_mod(&self, modulo: &Self) -> Self {
         assert!(modulo.is_positive());
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        Bignum {
+            positive: true,
+            uint: U4224::rem_vartime(&self.uint, &NonZero::new(modulo.uint).unwrap()),
+        }
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
         let m = rug::Integer::from_digits(modulo.to_bytes_be().0.as_slice(), Msf);
         let res = a.modulo(&m);
-        Self::from_bytes_be(res.to_bytes_be().0, res.is_positive())
-        /*Bignum {
-            positive: true,
-            uint: U4224::add_mod(&self.uint, &U4224::ZERO, &modulo.uint),
-        }*/
+        Self::from_bytes_be(res.to_bytes_be().0, res.is_positive())*/
     }
 
     fn mul_mod(&self, other: &Self, modulo: &Self) -> Self {
@@ -636,18 +651,20 @@ impl crate::z::Z for Bignum {
     }
 
     fn divide_pow2(&mut self, other: usize) {
-        let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
+        self.uint >>= other;
+        /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
         }
         rug::Integer::shr_assign(&mut a, other);
-        *self = Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())
+        *self = Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())*/
     }
 
+    // TODO issue with division, we need floor division here
     fn divide_by_2(&mut self) {
         //self.uint >>= 1u32;
+        //self.uint = U4224::div_rem(&self.uint, &NonZero::new(U4224::from(2u8)).unwrap()).0;
         //*self = self.divide_exact(&<Bignum as crate::z::Z>::from(2u64))
-
         let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
             a.neg_assign();
