@@ -19,10 +19,8 @@ serde.workspace = true
 getrandom = { version = "0.2.0", features = ["custom"] }
 rand_core = {version="0.6.4", features = ["getrandom"]}
 rand.workspace = true
-#gmp-mpfr-sys = "1.6.4"
 rug = { version = "1.24.1", features = ["serde", "integer"]}
 blake3 = "1.5.1"
-#thiserror = "1.0.61"
 group = "0.13.0"
 ff = "0.13.0"
 bincode = "1.3.2"

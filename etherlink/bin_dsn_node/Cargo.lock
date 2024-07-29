@@ -741,9 +741,8 @@ dependencies = [
 
 [[package]]
 name = "crypto-bigint"
-version = "0.6.0-rc.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf4d6fbc60a5516ff886af2c5994fb2bdfa6fbe2168468100bd87e6c09caf08c"
+version = "0.6.0-rc.2"
+source = "git+https://github.com/jtcoolen/crypto-bigint#87705d5463e481d0539a7cd0b8cdf9ba11a0383e"
 dependencies = [
  "num-traits",
  "subtle",
@@ -886,7 +885,7 @@ dependencies = [
  "blst",
  "blstrs",
  "bytemuck",
- "crypto-bigint 0.6.0-rc.0",
+ "crypto-bigint 0.6.0-rc.2",
  "ff",
  "getrandom",
  "group",
