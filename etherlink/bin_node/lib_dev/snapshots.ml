@@ -119,3 +119,78 @@ let export ~compression ~data_dir ~dest ~filename =
     | After -> compress ~snapshot_file:dest_file
   in
   return snapshot_file
+
+type error += Data_dir_populated of string
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"evm_data_dir_populated"
+    ~title:"Data dir already populated"
+    ~description:"Raise an error when the data dir is already populated"
+    ~pp:(fun ppf path ->
+      Format.fprintf ppf "The dir %s is already populated" path)
+    Data_encoding.(obj1 (req "data_dir_already_populated" string))
+    (function Data_dir_populated path -> Some path | _ -> None)
+    (fun path -> Data_dir_populated path)
+
+(* Magic bytes for gzip files is 1f8b. *)
+let is_compressed_snapshot snapshot_file =
+  let ic = open_in snapshot_file in
+  try
+    let ok = input_byte ic = 0x1f && input_byte ic = 0x8b in
+    close_in ic ;
+    ok
+  with
+  | End_of_file ->
+      close_in ic ;
+      false
+  | e ->
+      close_in ic ;
+      raise e
+
+let check_data_dir_unpopulated ~data_dir =
+  let open Lwt_result_syntax in
+  let wasm_dir = Filename.concat data_dir wasm_dir_name in
+  let store_file = Filename.concat data_dir Evm_store.sqlite_file_name in
+  let state_dir = Evm_context.State.store_path ~data_dir in
+
+  let*! wasm_exists = Lwt_utils_unix.dir_exists wasm_dir in
+  let*! store_exists = Lwt_unix.file_exists store_file in
+  let*! state_exists = Lwt_utils_unix.dir_exists state_dir in
+
+  let exists = store_exists || wasm_exists || state_exists in
+  Lwt.return exists
+
+type error += Bad_header_version_snapshot
+
+let check_header (header : Header.t) : unit tzresult Lwt.t =
+  (* Add here the checks of the header*)
+  let l = [(header.version == Header.V0, Bad_header_version_snapshot)] in
+
+  let trace_error =
+    List.fold_left
+      (fun acc (check, error) -> if check then acc else error :: acc)
+      []
+      l
+  in
+  if List.length trace_error == 0 then Lwt.return_ok ()
+  else Lwt.return_error trace_error
+
+let import ~data_dir ~snapshot_file =
+  let open Lwt_result_syntax in
+  let*! populated = check_data_dir_unpopulated ~data_dir in
+  let*? () = error_when populated (Data_dir_populated data_dir) in
+  (* take lock *)
+  let*! () = Lwt_utils_unix.create_dir data_dir in
+  let writer = stdlib_writer in
+
+  let reader =
+    if is_compressed_snapshot snapshot_file then gzip_reader else stdlib_reader
+  in
+
+  let* _snapshot_header, () =
+    extract reader writer check_header ~snapshot_file ~dest:data_dir
+  in
+
+  Lwt.return_ok ()
