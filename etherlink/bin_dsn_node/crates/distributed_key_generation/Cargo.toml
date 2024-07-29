@@ -15,7 +15,7 @@ blstrs.workspace = true
 blst = "0.3.12"
 #proptest = "1.4.0"
 #criterion = "0.5.1"
-serde.workspace = true
+serde = { version = "1.0.198", default-features = false }
 getrandom = { version = "0.2.0", features = ["custom"] }
 rand_core = {version="0.6.4", features = ["getrandom"]}
 rand.workspace = true
