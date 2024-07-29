@@ -8,14 +8,6 @@
 
 type init_status = Loaded | Created
 
-type head = {
-  current_block_hash : Ethereum_types.block_hash;
-  finalized_number : Ethereum_types.quantity;
-  next_blueprint_number : Ethereum_types.quantity;
-  evm_state : Evm_state.t;
-  pending_upgrade : Ethereum_types.Upgrade.t option;
-}
-
 (** [vacuum ~data_dir ~output_db_file] initialize the database with data 
     from the [data_dir] and vacuum it into the [output_db_file]. *)
 val vacuum : data_dir:string -> output_db_file:string -> unit tzresult Lwt.t
@@ -118,11 +110,6 @@ val apply_blueprint :
   Blueprint_types.payload ->
   Ethereum_types.hash list ->
   unit tzresult Lwt.t
-
-val head_info : unit -> head Lwt.t
-
-val blueprints_watcher :
-  unit -> Blueprint_types.with_events Lwt_stream.t * Lwt_watcher.stopper
 
 val blueprint :
   Ethereum_types.quantity -> Blueprint_types.with_events option tzresult Lwt.t

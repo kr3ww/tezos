@@ -20,6 +20,7 @@ val get_blueprint :
   Blueprint_types.with_events tzresult Lwt.t
 
 val register :
+  [`Full | `Minimal] ->
   Tezos_crypto.Hashed.Smart_rollup_address.t ->
   Configuration.time_between_blocks ->
   unit Directory.t ->

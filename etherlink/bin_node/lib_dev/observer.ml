@@ -259,7 +259,7 @@ let local_head_too_old ?remote_head ~evm_node_endpoint
 let[@tailrec] rec main_loop ?remote_head ~time_between_blocks ~first_connection
     ~evm_node_endpoint () =
   let open Lwt_result_syntax in
-  let*! head = Evm_context.head_info () in
+  let*! head = Head.Full.get () in
 
   let* local_head_too_old, remote_head =
     local_head_too_old
@@ -396,7 +396,8 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) () =
     Services.directory config (observer_backend, smart_rollup_address)
   in
   let directory =
-    directory |> Evm_services.register smart_rollup_address time_between_blocks
+    directory
+    |> Evm_services.register `Full smart_rollup_address time_between_blocks
   in
 
   let* server = observer_start config ~directory in

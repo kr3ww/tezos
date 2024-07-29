@@ -133,12 +133,11 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
   let transactions, tx_hashes = List.split transactions_and_hashes in
   Misc.with_timing
     (Blueprint_events.blueprint_production
-       head_info.Evm_context.next_blueprint_number)
+       head_info.Head.Full.next_blueprint_number)
   @@ fun () ->
   let* blueprint =
     Misc.with_timing
-      (Blueprint_events.blueprint_proposal
-         head_info.Evm_context.next_blueprint_number)
+      (Blueprint_events.blueprint_proposal head_info.next_blueprint_number)
     @@ fun () ->
     Sequencer_blueprint.create
       ~sequencer_key
@@ -205,7 +204,7 @@ let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
     let*! () = Block_producer_events.production_locked () in
     return 0
   else
-    let*! head_info = Evm_context.head_info () in
+    let*! head_info = Head.Full.get () in
     let is_going_to_upgrade =
       match head_info.pending_upgrade with
       | Some Ethereum_types.Upgrade.{hash = _; timestamp = upgrade_timestamp} ->

@@ -379,7 +379,10 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
   in
   let directory =
     directory
-    |> Evm_services.register ctxt.smart_rollup_address time_between_blocks
+    |> Evm_services.register
+         `Minimal
+         ctxt.smart_rollup_address
+         time_between_blocks
   in
   let* server = rpc_start config ~directory in
 

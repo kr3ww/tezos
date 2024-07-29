@@ -199,7 +199,7 @@ let submit_proposal (state : Types.state) timestamp =
     in
     let n = List.length transactions + List.length delayed_transactions in
     if should_submit_proposal state timestamp || n > 0 then (
-      let*! head_info = Evm_context.head_info () in
+      let*! head_info = Head.Full.get () in
       let transactions =
         List.map
           (fun (transaction, _hash) ->

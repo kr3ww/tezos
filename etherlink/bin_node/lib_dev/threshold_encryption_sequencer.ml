@@ -195,7 +195,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       ~store_perm:`Read_write
       ()
   in
-  let*! head = Evm_context.head_info () in
+  let*! head = Head.Full.get () in
   let (Qty next_blueprint_number) = head.next_blueprint_number in
   let* () =
     Blueprints_publisher.start
@@ -277,6 +277,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let directory =
     directory
     |> Evm_services.register
+         `Full
          smart_rollup_address_typed
          threshold_encryption_sequencer_config.time_between_blocks
   in

@@ -41,13 +41,13 @@ let blueprint_watcher_service =
     ~output:Blueprint_types.with_events_encoding
     Path.(evm_services_root / "blueprints")
 
-let create_blueprint_watcher_service from_level =
+let create_blueprint_watcher_service (module Head : Head.NEXT_BLUEPRINT_NUMBER)
+    from_level =
   let open Lwt_syntax in
-  let blueprint_stream, stopper = Evm_context.blueprints_watcher () in
+  let blueprint_stream, stopper = Blueprints_watcher.create_stream () in
   let shutdown () = Lwt_watcher.shutdown stopper in
   (* input source block creating a stream to observe the events *)
-  let* head_info = Evm_context.head_info () in
-  let (Qty next) = head_info.next_blueprint_number in
+  let* (Qty next) = Head.get () in
   let* () =
     if Z.(Compare.(next < of_int64 from_level)) then
       Stdlib.failwith "Cannot start watching from a level too far in the future"
@@ -89,13 +89,15 @@ let register_get_blueprint_service dir =
       let* blueprint = Evm_context.blueprint number in
       return blueprint)
 
-let register_blueprint_watcher_service dir =
+let register_blueprint_watcher_service head_spec dir =
+  let head = Head.next_blueprint_number_reader head_spec in
   Directory.gen_register0 dir blueprint_watcher_service (fun level () ->
-      create_blueprint_watcher_service level)
+      create_blueprint_watcher_service head level)
 
-let register smart_rollup_address time_between_blocks dir =
+let register head smart_rollup_address time_between_blocks dir =
   register_get_smart_rollup_address_service smart_rollup_address dir
-  |> register_get_blueprint_service |> register_blueprint_watcher_service
+  |> register_get_blueprint_service
+  |> register_blueprint_watcher_service head
   |> register_get_time_between_block_service time_between_blocks
 
 let get_smart_rollup_address ~evm_node_endpoint =

@@ -8,14 +8,6 @@
 
 type init_status = Loaded | Created
 
-type head = {
-  current_block_hash : Ethereum_types.block_hash;
-  finalized_number : Ethereum_types.quantity;
-  next_blueprint_number : Ethereum_types.quantity;
-  evm_state : Evm_state.t;
-  pending_upgrade : Ethereum_types.Upgrade.t option;
-}
-
 type parameters = {
   kernel_path : string option;
   data_dir : string;
@@ -46,17 +38,15 @@ type t = {
   fail_on_missing_blueprint : bool;
 }
 
-let blueprint_watcher : Blueprint_types.with_events Lwt_watcher.input =
-  Lwt_watcher.create_input ()
-
-let session_to_head_info session =
-  {
-    evm_state = session.evm_state;
-    finalized_number = session.finalized_number;
-    next_blueprint_number = session.next_blueprint_number;
-    current_block_hash = session.current_block_hash;
-    pending_upgrade = session.pending_upgrade;
-  }
+let session_to_head_info (session : session_state) =
+  Head.Full.
+    {
+      evm_state = session.evm_state;
+      finalized_number = session.finalized_number;
+      next_blueprint_number = session.next_blueprint_number;
+      current_block_hash = session.current_block_hash;
+      pending_upgrade = session.pending_upgrade;
+    }
 
 let pvm_config ctxt =
   Config.config
@@ -312,8 +302,6 @@ module Request = struct
     Data_encoding.Json.pp ppf @@ Data_encoding.Json.construct encoding view
 end
 
-let head_info, head_info_waker = Lwt.task ()
-
 let init_status, init_status_waker = Lwt.task ()
 
 let execution_config, execution_config_waker = Lwt.task ()
@@ -515,8 +503,7 @@ module State = struct
     in
     on_success ctxt.session ;
     on_modified_head ctxt evm_state context ;
-    let*! head_info in
-    head_info := session_to_head_info ctxt.session ;
+    let*! () = Head.Full.replace_with (session_to_head_info ctxt.session) in
     return_unit
 
   type error += Cannot_apply_blueprint of {local_state_level : Z.t}
@@ -669,10 +656,9 @@ module State = struct
     ctxt.session.context <- context ;
     ctxt.session.next_blueprint_number <- Qty (Z.succ level) ;
     ctxt.session.current_block_hash <- block_hash ;
-    Lwt_watcher.notify blueprint_watcher blueprint_with_events ;
+    Blueprints_watcher.notify blueprint_with_events ;
     if applied_upgrade then ctxt.session.pending_upgrade <- None ;
-    let* head_info in
-    head_info := session_to_head_info ctxt.session ;
+    let* () = Head.Full.replace_with (session_to_head_info ctxt.session) in
     Metrics.set_level ~level ;
     Blueprint_events.blueprint_applied (level, block_hash)
 
@@ -1128,8 +1114,7 @@ module Handlers = struct
     in
     Lwt.wakeup execution_config_waker @@ (ctxt.data_dir, pvm_config ctxt) ;
     Lwt.wakeup init_status_waker status ;
-    let first_head = ref (session_to_head_info ctxt.session) in
-    Lwt.wakeup head_info_waker first_head ;
+    Head.Full.first_value (session_to_head_info ctxt.session) ;
     return ctxt
 
   let on_request :
@@ -1568,23 +1553,18 @@ let apply_blueprint timestamp payload delayed_transactions =
 
 let last_produced_blueprint () = worker_wait_for_request Last_produce_blueprint
 
-let head_info () =
-  let open Lwt_syntax in
-  let+ head_info in
-  !head_info
-
 let find_evm_state block =
   let open Lwt_result_syntax in
   match block with
   | Ethereum_types.Block_parameter.Block_parameter (Latest | Pending) ->
-      let*! {evm_state; _} = head_info () in
+      let*! {evm_state; _} = Head.Full.get () in
       return_some evm_state
   | Block_parameter Earliest -> worker_wait_for_request Earliest_state
   | Block_parameter Finalized -> worker_wait_for_request Finalized_state
   | Block_parameter (Number number) ->
       worker_wait_for_request (Evm_state_after (Number number))
   | Block_hash {hash; require_canonical = _} ->
-      let*! {evm_state; current_block_hash; _} = head_info () in
+      let*! {evm_state; current_block_hash; _} = Head.Full.get () in
       if hash = current_block_hash then return_some evm_state
       else worker_wait_for_request (Evm_state_after (Hash hash))
 
@@ -1622,8 +1602,6 @@ let inspect_subkeys
   let* evm_state = get_evm_state block in
   let*! res = Evm_state.subkeys evm_state path in
   return res
-
-let blueprints_watcher () = Lwt_watcher.create_stream blueprint_watcher
 
 let blueprint level = worker_wait_for_request (Blueprint {level})
 
@@ -1697,10 +1675,10 @@ let block_param_to_block_number
   match block_param with
   | Block_parameter (Number n) -> return n
   | Block_parameter (Latest | Pending) ->
-      let*! {next_blueprint_number = Qty next_number; _} = head_info () in
+      let*! {next_blueprint_number = Qty next_number; _} = Head.Full.get () in
       return Ethereum_types.(Qty Z.(pred next_number))
   | Block_parameter Finalized ->
-      let*! {finalized_number; _} = head_info () in
+      let*! {finalized_number; _} = Head.Full.get () in
       return finalized_number
   | Block_parameter Earliest -> (
       let* res = worker_wait_for_request Earliest_number in
@@ -1708,7 +1686,7 @@ let block_param_to_block_number
       | Some res -> return res
       | None -> failwith "The EVM node does not have any state available")
   | Block_hash {hash; _} -> (
-      let*! head_info = head_info () in
+      let*! head_info = Head.Full.get () in
       let*! bytes =
         Evm_state.inspect
           head_info.evm_state
