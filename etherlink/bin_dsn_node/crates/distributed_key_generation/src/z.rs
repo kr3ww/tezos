@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 
 use rand_core::CryptoRng;
 
+#[derive(Debug)]
 pub struct EuclideanDivResult<Z> {
     pub quotient: Z,
     pub remainder: Z,
