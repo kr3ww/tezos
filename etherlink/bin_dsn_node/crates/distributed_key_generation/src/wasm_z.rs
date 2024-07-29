@@ -1,23 +1,22 @@
 use std::cmp::Ordering;
-use std::cmp::Ordering::{Equal, Less};
-use std::ops::{Add, Div, DivAssign, Mul, ShrAssign, Sub};
+use std::cmp::Ordering::Less;
+use std::ops::{Add, Mul, ShrAssign, Sub};
 
-use crypto_bigint::{Encoding, Integer, NonZero, U4224};
-use rug::integer::IntegerExt64;
+use crypto_bigint::{Encoding, Integer, NonZero, U4096};
 use rug::integer::Order::Msf;
-use rug::ops::{NegAssign, RemRoundingAssign};
+use rug::ops::NegAssign;
 use rug::Complete;
 use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 
-use crate::z::EuclideanDivResult;
+use crate::z::{EuclideanDivResult, Z};
 
 /// Signed integer with range (-2^8192, 2^8192)
 /// Does not check for overflows!
 #[derive(Debug, Clone, PartialEq)]
 pub struct Bignum {
     pub positive: bool,
-    pub uint: U4224,
+    pub uint: U4096,
 }
 
 impl Serialize for Bignum {
@@ -41,21 +40,21 @@ impl crate::z::Z for Bignum {
     fn zero() -> Self {
         Bignum {
             positive: true,
-            uint: U4224::ZERO.clone(),
+            uint: U4096::ZERO.clone(),
         }
     }
 
     fn default() -> Self {
         Bignum {
             positive: true,
-            uint: U4224::ZERO.clone(),
+            uint: U4096::ZERO.clone(),
         }
     }
 
     fn from(n: u64) -> Self {
         Bignum {
             positive: true,
-            uint: <U4224 as From<_>>::from(n),
+            uint: <U4096 as From<_>>::from(n),
         }
     }
 
@@ -68,34 +67,34 @@ impl crate::z::Z for Bignum {
     }
 
     fn from_bytes_be(b: Vec<u8>, positive: bool) -> Self {
-        let mut padded = [0u8; 528];
+        let mut padded = [0u8; 512];
         let length = b.len();
         //println!("bytes in bignum conv = {:?}", b);
 
-        if length > 528 {
+        if length > 512 {
             panic!("Input vector is too large");
         }
 
-        padded[528 - length..].copy_from_slice(&b);
+        padded[512 - length..].copy_from_slice(&b);
 
         Bignum {
             positive,
-            uint: U4224::from_be_bytes(padded),
+            uint: U4096::from_be_bytes(padded),
         }
     }
 
     fn to_bytes_be(&self) -> (Vec<u8>, bool) {
-        let b: Vec<u8> = U4224::to_be_bytes(&self.uint).into();
+        let b: Vec<u8> = U4096::to_be_bytes(&self.uint).into();
         (b, self.positive)
     }
 
     fn eq_abs(&self, rhs: &Self) -> bool {
-        U4224::eq(&self.uint, &rhs.uint)
+        U4096::eq(&self.uint, &rhs.uint)
     }
 
     // TODO strict inequality?
     fn less_than_abs(&self, rhs: &Self) -> bool {
-        U4224::cmp(&self.uint, &rhs.uint) == Less
+        U4096::cmp(&self.uint, &rhs.uint) == Less
     }
 
     // TODO not tested
@@ -128,27 +127,27 @@ impl crate::z::Z for Bignum {
         // TODO use subtle crate for booleans, or use u32
         match (self.positive, rhs.positive, self.less_than_abs(&rhs)) {
             (true, true, _) => {
-                res.uint = <U4224 as Add>::add(self.uint, rhs.uint);
+                res.uint = <U4096 as Add>::add(self.uint, rhs.uint);
                 res.positive = true;
             }
             (false, false, _) => {
-                res.uint = <U4224 as Add>::add(self.uint, rhs.uint);
+                res.uint = <U4096 as Add>::add(self.uint, rhs.uint);
                 res.positive = false;
             }
             (true, false, true) => {
-                res.uint = <U4224 as Sub>::sub(rhs.uint, self.uint);
+                res.uint = <U4096 as Sub>::sub(rhs.uint, self.uint);
                 res.positive = false;
             }
             (true, false, false) => {
-                res.uint = <U4224 as Sub>::sub(self.uint, rhs.uint);
+                res.uint = <U4096 as Sub>::sub(self.uint, rhs.uint);
                 res.positive = true;
             }
             (false, true, true) => {
-                res.uint = <U4224 as Sub>::sub(rhs.uint, self.uint);
+                res.uint = <U4096 as Sub>::sub(rhs.uint, self.uint);
                 res.positive = true;
             }
             (false, true, false) => {
-                res.uint = <U4224 as Sub>::sub(self.uint, rhs.uint);
+                res.uint = <U4096 as Sub>::sub(self.uint, rhs.uint);
                 res.positive = false;
             }
         }
@@ -187,7 +186,7 @@ impl crate::z::Z for Bignum {
         Self::from_bytes_be(res.to_bytes_be().0, res.is_positive())*/
 
         let mut res = Self::zero();
-        let (lo, _hi) = U4224::split_mul(&self.uint, &rhs.uint);
+        let (lo, _hi) = U4096::split_mul(&self.uint, &rhs.uint);
         res.uint = lo;
         res.positive = self.positive == rhs.positive;
         res
@@ -253,7 +252,7 @@ impl crate::z::Z for Bignum {
         Self: Sized,
     {
         let divisor = NonZero::new(other.uint).unwrap();
-        let (mut q, r) = U4224::div_rem_vartime(&self.uint, &divisor);
+        let (mut q, r) = U4096::div_rem_vartime(&self.uint, &divisor);
 
         let a_positive = self.positive;
         let b_positive = other.positive;
@@ -265,7 +264,17 @@ impl crate::z::Z for Bignum {
         };
         let remainder = Bignum {
             positive: a_positive,
-            uint: r
+            uint: r,
+        };
+
+        let quotient = if remainder.uint != U4096::ZERO {
+            quotient
+        } else if (self.compare(&Self::zero()).is_gt() && other.compare(&Self::zero()).is_gt()
+            || (self.compare(&Self::zero()).is_lt() && other.compare(&Self::zero()).is_lt()))
+        {
+            quotient.add(&<Bignum as Z>::from(1u64))
+        } else {
+            quotient
         };
 
         EuclideanDivResult {
@@ -321,7 +330,8 @@ impl crate::z::Z for Bignum {
         }
         Bignum {
             positive: true,
-            uint: U4224::gcd(&s.uint, &o.uint).unwrap().mul(&U4224::from(a)),
+            uint: U4096::gcd(&s.uint, &o.uint)
+                .mul(&U4096::from(a)),
         }
 
         //self.extended_gcd(other).0
@@ -344,7 +354,7 @@ impl crate::z::Z for Bignum {
         Self: Sized,
     {
         let divisor = NonZero::new(other.uint).unwrap();
-        let (q, r) = U4224::div_rem_vartime(&self.uint, &divisor);
+        let (q, r) = U4096::div_rem_vartime(&self.uint, &divisor);
         EuclideanDivResult {
             quotient: Bignum {
                 positive: true,
@@ -418,7 +428,7 @@ impl crate::z::Z for Bignum {
     fn divide_exact(&self, other: &Self) -> Self {
         /*Bignum {
             positive: self.positive == other.positive,
-            uint: U4224::checked_div(&self.uint, &NonZero::new(other.uint).unwrap()).unwrap(),
+            uint: U4096::checked_div(&self.uint, &NonZero::new(other.uint).unwrap()).unwrap(),
         }*/
         let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
@@ -453,7 +463,7 @@ impl crate::z::Z for Bignum {
         Self::from_bytes_be(res.to_bytes_be().0, res.is_positive())
         /*Bignum {
             positive: true,
-            uint: U4224::add_mod(&self.uint, &other.uint, &modulo.uint),
+            uint: U4096::add_mod(&self.uint, &other.uint, &modulo.uint),
         }*/
     }
 
@@ -473,7 +483,7 @@ impl crate::z::Z for Bignum {
         Self::from_bytes_be(res.to_bytes_be().0, res.is_positive())
         /*Bignum {
             positive: true,
-            uint: U4224::sub_mod(&self.uint, &other.uint, &modulo.uint),
+            uint: U4096::sub_mod(&self.uint, &other.uint, &modulo.uint),
         }*/
     }
 
@@ -481,7 +491,7 @@ impl crate::z::Z for Bignum {
         assert!(modulo.is_positive());
         Bignum {
             positive: true,
-            uint: U4224::rem_vartime(&self.uint, &NonZero::new(modulo.uint).unwrap()),
+            uint: U4096::rem_vartime(&self.uint, &NonZero::new(modulo.uint).unwrap()),
         }
         /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
@@ -508,7 +518,7 @@ impl crate::z::Z for Bignum {
         /*assert!(modulo.is_positive());
         Bignum {
             positive: true,
-            uint: U4224::mul(self.uint, &other.uint),
+            uint: U4096::mul(self.uint, &other.uint),
         }
         .take_mod(&modulo)*/
     }
@@ -522,7 +532,7 @@ impl crate::z::Z for Bignum {
     }
 
     fn bit_size(&self) -> u64 {
-        U4224::bits(&self.uint).into()
+        U4096::bits(&self.uint).into()
         /*let a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
 
         rug::Integer::significant_bits_64(&a)*/
@@ -534,13 +544,13 @@ impl crate::z::Z for Bignum {
             a.neg_assign();
         }
         a.get_bit(index as u32)*/
-        U4224::bit(&self.uint, index as u32).into()
+        U4096::bit(&self.uint, index as u32).into()
     }
 
     fn sqrt(&self) -> Self {
         Bignum {
             positive: self.positive,
-            uint: U4224::checked_sqrt(&self.uint).unwrap(),
+            uint: U4096::checked_sqrt(&self.uint).unwrap(),
         }
         /*let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
@@ -564,7 +574,7 @@ impl crate::z::Z for Bignum {
         Self: Sized,
     {
         assert!(modulo.positive);
-        let res: Option<U4224> = U4224::inv_mod(&self.uint, &modulo.uint).into();
+        let res: Option<U4096> = U4096::inv_mod(&self.uint, &modulo.uint).into();
         res.map(|uint| Bignum {
             positive: self.positive,
             uint,
@@ -592,8 +602,8 @@ impl crate::z::Z for Bignum {
 
         a.cmp(&b)*/
         match (self.positive, other.positive) {
-            (true, true) => U4224::cmp(&self.uint, &other.uint),
-            (false, false) => U4224::cmp(&other.uint, &self.uint),
+            (true, true) => U4096::cmp(&self.uint, &other.uint),
+            (false, false) => U4096::cmp(&other.uint, &self.uint),
             (true, false) => Ordering::Greater,
             (false, true) => Ordering::Less,
         }
@@ -627,7 +637,7 @@ impl crate::z::Z for Bignum {
         *self = Self::from_bytes_be(a.to_bytes_be().0, a.is_positive())*/
 
         /*let divisor = NonZero::new(other.uint).unwrap();
-        let (q, _) = U4224::div_rem(&self.uint, &divisor);
+        let (q, _) = U4096::div_rem(&self.uint, &divisor);
 
         let quotient_bignum = Bignum {
             positive: self.positive == other.positive,
@@ -654,7 +664,7 @@ impl crate::z::Z for Bignum {
     // TODO issue with division, we need floor division here
     fn divide_by_2(&mut self) {
         //self.uint >>= 1u32;
-        //self.uint = U4224::div_rem(&self.uint, &NonZero::new(U4224::from(2u8)).unwrap()).0;
+        //self.uint = U4096::div_rem(&self.uint, &NonZero::new(U4096::from(2u8)).unwrap()).0;
         //*self = self.divide_exact(&<Bignum as crate::z::Z>::from(2u64))
         let mut a = rug::Integer::from_digits(self.to_bytes_be().0.as_slice(), Msf);
         if !self.positive {
