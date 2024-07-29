@@ -1318,7 +1318,7 @@ let worker_wait_for_request req =
 
 let vacuum ~data_dir ~output_db_file =
   let open Lwt_result_syntax in
-  let* store = Evm_store.init ~data_dir ~perm:`Read_only () in
+  let* store = Evm_store.init ~data_dir ~perm:`Read_write () in
   Evm_store.use store @@ fun conn -> Evm_store.vacuum ~conn ~output_db_file
 
 let start ?kernel_path ~data_dir ~preimages ~preimages_endpoint

@@ -32,6 +32,15 @@ module Header = struct
     |> WithExceptions.Option.get ~loc:__LOC__
 end
 
+let rec fresh_tmp_full_path_file_name ~root =
+  let open Lwt_result_syntax in
+  let n = Random.int 10000000 in
+  let name = root ^ string_of_int n ^ ".tmp" in
+  let*! exists = Lwt_unix.file_exists name in
+  if exists then fresh_tmp_full_path_file_name ~root else Lwt.return name
+
+let wasm_dir_name = "wasm_2_0_0"
+
 open Snapshot_utils.Make (Header)
 
 let export ~compression ~data_dir ~dest ~filename =
@@ -73,14 +82,35 @@ let export ~compression ~data_dir ~dest ~filename =
         []
     in
     let files = evm_context_files in
-    (* TODO: add store.sql *)
-    (* TODO: add wasm_2_0_0 *)
+
+    (* Add store.sql *)
+    Random.self_init () ;
+    let*! output_db_file = fresh_tmp_full_path_file_name ~root:"sqlite" in
+    let* () = Evm_context.vacuum ~data_dir ~output_db_file in
+    let files = (output_db_file, Evm_store.sqlite_file_name) :: files in
+
+    (* Add wasm_2_0_0 *)
+    let wasm_path = Filename.concat data_dir wasm_dir_name in
+    let wasm_files =
+      Tezos_stdlib_unix.Utils.fold_files
+        wasm_path
+        (fun relative_path acc ->
+          let full_path = Filename.concat wasm_path relative_path in
+          (full_path, Filename.concat wasm_dir_name relative_path) :: acc)
+        []
+    in
+
+    let files = List.append files wasm_files in
+
     let writer =
       match compression with
       | On_the_fly -> gzip_writer
       | No | After -> stdlib_writer
     in
     create stdlib_reader writer header ~files ~dest:dest_file ;
+
+    (* Delete tmp file for store.sql *)
+    let*! () = Lwt_unix.unlink output_db_file in
     return_unit
   in
   let snapshot_file =
