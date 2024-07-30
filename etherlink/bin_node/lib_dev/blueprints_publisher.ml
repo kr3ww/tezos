@@ -59,6 +59,12 @@ module Name = struct
   let equal () () = true
 end
 
+let finalisation_delay = 2
+
+let injection_lag = 3
+
+let number_of_slots = 32
+
 module Worker = struct
   include Worker.MakeSingle (Name) (Blueprints_publisher_types.Request) (Types)
 
@@ -294,7 +300,9 @@ module Handlers = struct
           (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7386
 
              Decide of a suitable value of the cache below. *)
-          Dal_injected_slots_tracker_queue.create (5 * 32 * max_blueprints_lag);
+          Dal_injected_slots_tracker_queue.create
+            ((finalisation_delay + injection_lag)
+            * number_of_slots * max_blueprints_lag);
         (* A size to keep the commitment in the structure for a few L1
            levels. *)
       }
