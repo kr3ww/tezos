@@ -11,9 +11,9 @@ use chacha20::{
 };
 use ff::Field;
 use rand::{CryptoRng, RngCore};
+use pairing_lib::group::prime::PrimeCurveAffine;
 use rlp::DecoderError;
 use sha3::{Digest, Keccak256};
-use pairing_lib::group::prime::PrimeCurveAffine;
 
 /// We create new random key for each plaintext, so we don't really need a nonce
 const CHACHA_STATIC_NONCE: &[u8; 12] = b"etherlinkftw";

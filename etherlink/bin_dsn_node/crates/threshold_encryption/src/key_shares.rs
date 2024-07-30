@@ -55,7 +55,10 @@ impl SecretKeyShare {
     }
 
     pub fn public_key_share(&self) -> PublicKeyShare {
-        PublicKeyShare::new(self.authority, crate::helpers::generator_g1().mul(self.share).into())
+        PublicKeyShare::new(
+            self.authority,
+            crate::helpers::generator_g1().mul(self.share).into(),
+        )
     }
 
     #[cfg(any(test, feature = "testing"))]

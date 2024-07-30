@@ -26,6 +26,8 @@ use rand::{rngs::OsRng, CryptoRng, RngCore};
 use rlp::{Decodable, Encodable};
 
 use crate::helpers::random_non_zero_scalar;
+use ff::Field;
+use crate::helpers::generator_g1;
 use crate::{
     error::ThresholdEncryptionError,
     helpers::{
@@ -33,7 +35,7 @@ use crate::{
         G2Compressed,
     },
 };
-use crate::helpers::generator_g1;
+use pairing_lib::group::prime::PrimeCurveAffine;
 
 /// BZTE ciphertext, where V (ElGamal encrypted bytes) replaced with H = hash_to_G2(U,V,AAD).
 /// Used to produce and verify decryption shares.
@@ -215,7 +217,9 @@ pub(crate) mod tests {
     #[test]
     fn test_decrypt_key() {
         let key = [1u8; 32];
-        let y = crate::helpers::generator_g1().mul(Scalar::from(42u64)).into();
+        let y = crate::helpers::generator_g1()
+            .mul(Scalar::from(42u64))
+            .into();
         let ct = Ciphertext {
             encrypted_key: elgamal_apply(&key, &y),
             key_hash: keccak_256(&key),
