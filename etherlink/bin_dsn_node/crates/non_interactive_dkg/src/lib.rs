@@ -16,11 +16,11 @@ use classgroup::nidkg_zk_share::{
 use classgroup::polynomial::Polynomial;
 use classgroup::public_coefficients::PublicCoefficients;
 use classgroup::rng::RAND_ChaCha20;
+use classgroup::rng::RAND_OsRng;
 use classgroup::utils::get_cl;
 use miracl_core_bls12381::bls12381::big;
 use miracl_core_bls12381::bls12381::big::BIG;
 use miracl_core_bls12381::bls12381::ecp::ECP;
-use classgroup::rng::RAND_OsRng;
 
 struct DkgConfig {
     total_nodes: usize,
@@ -50,8 +50,7 @@ fn initialize(dkg_config: &DkgConfig, rng: &mut RAND_OsRng) -> (Vec<BIG>, Public
     //each node generates a random polynomial with threshold coefficients
     //i.e. >=threshold shares required for reconstruction
     let poly = Polynomial::random(dkg_config.threshold, rng);
-    let pubpoly =
-        PublicCoefficients::from_poly_g(&poly, &ECP::generator());
+    let pubpoly = PublicCoefficients::from_poly_g(&poly, &ECP::generator());
 
     //a node generates n evaluations using his secret polynomial one for each of the n total nodes
     let mut evaluations: Vec<BIG> = Vec::new();
@@ -187,6 +186,7 @@ mod tests {
     use classgroup::nidkg_dealing::{aggregate_dealings, Dealing};
     use classgroup::nidkg_zk_share::{get_cgdkg_zk_share_g, verify_sharing, SharingInstance};
     use classgroup::rng::RAND_ChaCha20;
+    use classgroup::rng::RAND_OsRng;
     use classgroup::utils::get_cl;
     use cpp_std::VectorOfUchar;
     use miracl_core_bls12381::bls12381::big::BIG;
@@ -196,14 +196,25 @@ mod tests {
     use std::str::FromStr;
     use threshold_encryption::ciphertext::Ciphertext;
     use threshold_encryption::decryption_share::{DecryptionShare, DSH};
-    use threshold_encryption::helpers::{Bytes32, keccak_256};
+    use threshold_encryption::helpers::{keccak_256, Bytes32};
     use threshold_encryption::key_shares::SecretKeyShare;
-    use classgroup::rng::RAND_OsRng;
+
+    fn get_random_seed() -> Result<[u8; 32], getrandom::Error> {
+        let mut buf = [0u8; 32];
+        getrandom::getrandom(&mut buf)?;
+        Ok(buf)
+    }
 
     #[test]
     fn test_dkg_with_threshold_encryption() {
-              let  rng = &mut RAND_OsRng::new();
-        let mut rng_cpp = unsafe { RandGen::new_0a() };
+        let seed = get_random_seed().unwrap();
+        let seed_cpp = unsafe { rust_vec_to_cpp(seed.to_vec()) };
+        let ref_seed: cpp_core::Ref<VectorOfUchar> =
+            unsafe { cpp_core::Ref::from_raw_ref(&seed_cpp) };
+        let seed_mpz = unsafe { Mpz::from_vector_of_uchar(ref_seed) };
+        let ref_seed_mpz: cpp_core::Ref<Mpz> = unsafe { cpp_core::Ref::from_raw_ref(&seed_mpz) };
+        let rng = &mut RAND_OsRng::new();
+        let mut rng_cpp = unsafe { RandGen::new_1a(ref_seed_mpz) };
         let cl = get_cl();
 
         let number_of_participants: usize = 10;
@@ -211,7 +222,7 @@ mod tests {
 
         let config = DkgConfig {
             total_nodes: number_of_participants,
-            threshold:threshold,
+            threshold: threshold,
         };
 
         let mut dealings = Vec::new();
@@ -220,7 +231,8 @@ mod tests {
         let (sks, pks) = gen_keys(&config, &cl, &mut rng_cpp);
 
         //generating dealings for nodes
-        for _ in 0..threshold {
+        for i in 0..threshold {
+            println!("i = {}", i);
             let (dealing, instance) = gen_dealing(&config, &cl, rng, &mut rng_cpp, &pks);
             dealings.push(dealing);
             sharing_instances.push(instance);
@@ -262,7 +274,8 @@ mod tests {
             //let mut dealings = verified_dealings.clone();
             //dealings.remove(i);
             let (sk, committee_pk, pk_shares, public_poly) =
-                aggregate_dealings(&cl, &dealings, &sks[i], i, config.total_nodes).unwrap();
+                aggregate_dealings(&cl, &verified_dealings, &sks[i], i, config.total_nodes)
+                    .unwrap();
 
             pks.push(pk_shares.clone());
             skshare.push(sk);

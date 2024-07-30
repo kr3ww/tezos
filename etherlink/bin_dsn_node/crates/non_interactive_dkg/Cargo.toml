@@ -18,14 +18,14 @@ lazy_static = "1.4.0"
 arrayvec = "0.7.2"
 hex = "0.4.2"
 cpp_std = "0.1.1"
-bicycl = {git = "https://github.com/jtcoolen/cgdkg_artifact", rev="e118651"}
+bicycl = {git = "https://github.com/jtcoolen/cgdkg_artifact", rev="6b7c89f"}
 miracl_core_ed25519 = "0.2.0"
 miracl_core_bls12381 = "4.1.2"
 
 rand = "0.8"
 rand_chacha = "0.2.2"
 zeroize = { version = "1.4.3", features = ["zeroize_derive"] }
-classgroup = {git="https://github.com/jtcoolen/cgdkg_artifact", rev="e118651"}
+classgroup = {git="https://github.com/jtcoolen/cgdkg_artifact", rev="6b7c89f"}
 anyhow.workspace = true
 threshold-encryption = {path="../threshold_encryption"}
 blstrs.workspace = true
@@ -38,3 +38,4 @@ ark-serialize = "0.4.2"
 ark-ff = "0.4.2"
 bytemuck = "1.14.0"
 num-bigint = "0.4.2"
+getrandom = "0.2.14"
