@@ -83,6 +83,15 @@ let event_private_server_is_ready =
     ("addr", Data_encoding.string)
     ("port", Data_encoding.uint16)
 
+let event_metrics_server_is_ready =
+  declare_2
+    ~section
+    ~name:"metrics_server_is_ready"
+    ~msg:"the EVM node metrics server is listening to {addr}:{port}"
+    ~level:Notice
+    ("addr", Data_encoding.string)
+    ("port", Data_encoding.uint16)
+
 let event_shutdown_node =
   Internal_event.Simple.declare_1
     ~section
@@ -243,6 +252,9 @@ let is_ready ~rpc_addr ~rpc_port = emit event_is_ready (rpc_addr, rpc_port)
 
 let private_server_is_ready ~rpc_addr ~rpc_port =
   emit event_private_server_is_ready (rpc_addr, rpc_port)
+
+let metrics_server_is_ready ~metrics_addr ~metrics_port =
+  emit event_metrics_server_is_ready (metrics_addr, metrics_port)
 
 let shutdown_rpc_server ~private_ =
   emit (event_shutdown_rpc_server ~private_) ()

@@ -46,3 +46,7 @@ val start_public_server :
   Configuration.t ->
   (module Services_backend_sig.S) * 'a ->
   finalizer tzresult Lwt.t
+
+(** [start_metrics_server config] starts the metrics servers as
+    per specified in [config]. *)
+val start_metrics_server : Configuration.t -> finalizer tzresult Lwt.t

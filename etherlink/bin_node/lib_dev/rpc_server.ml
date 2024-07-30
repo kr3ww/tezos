@@ -21,20 +21,15 @@ let callback server dir =
   let open Cohttp in
   let open Lwt_syntax in
   let callback_log conn req body =
-    let path = Request.uri req |> Uri.path in
-    if path = "/metrics" then
-      let* response = Metrics.Metrics_server.callback conn req body in
-      Lwt.return (`Response response)
-    else
-      let uri = req |> Request.uri |> Uri.to_string in
-      let meth = req |> Request.meth |> Code.string_of_method in
-      let* body_str = body |> Cohttp_lwt.Body.to_string in
-      let* () = Events.callback_log ~uri ~meth ~body:body_str in
-      Tezos_rpc_http_server.RPC_server.resto_callback
-        server
-        conn
-        req
-        (Cohttp_lwt.Body.of_string body_str)
+    let uri = req |> Request.uri |> Uri.to_string in
+    let meth = req |> Request.meth |> Code.string_of_method in
+    let* body_str = body |> Cohttp_lwt.Body.to_string in
+    let* () = Events.callback_log ~uri ~meth ~body:body_str in
+    Tezos_rpc_http_server.RPC_server.resto_callback
+      server
+      conn
+      req
+      (Cohttp_lwt.Body.of_string body_str)
   in
   let update_metrics uri meth =
     Prometheus.Summary.(time (labels Metrics.Rpc.metrics [uri; meth]) Sys.time)
@@ -125,3 +120,52 @@ let start_private_server ?(block_production = `Disabled) config ctxt =
       in
       return finalizer
   | None -> return (fun () -> Lwt_syntax.return_unit)
+
+let start_metrics_server
+    Configuration.
+      {
+        metrics_addr;
+        metrics_port;
+        public_rpc = {cors_origins; cors_headers; max_active_connections; _};
+        _;
+      } =
+  let open Lwt_result_syntax in
+  let open Tezos_rpc_http_server in
+  let* finalizer =
+    let p2p_addr = P2p_addr.of_string_exn metrics_addr in
+    let host = Ipaddr.V6.to_string p2p_addr in
+    let node = `TCP (`Port metrics_port) in
+    let acl = RPC_server.Acl.allow_all in
+    let cors =
+      Resto_cohttp.Cors.
+        {allowed_headers = cors_headers; allowed_origins = cors_origins}
+    in
+    let server =
+      RPC_server.init_server
+        ~acl
+        ~cors
+        ~media_types:Supported_media_types.all
+        RPC_server.Directory.empty
+    in
+
+    let*! () =
+      RPC_server.launch
+        ~max_active_connections
+        ~host
+        server
+        ~callback:(fun conn req body ->
+          let*! response = Metrics.Metrics_server.callback conn req body in
+          Lwt.return (`Response response))
+        node
+    in
+
+    let finalizer () =
+      let open Lwt_syntax in
+      let* () = Tezos_rpc_http_server.RPC_server.shutdown server in
+      return_unit
+    in
+
+    return finalizer
+  in
+  let*! () = Events.metrics_server_is_ready ~metrics_addr ~metrics_port in
+  return finalizer

@@ -6,12 +6,14 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let install_finalizer_seq server_public_finalizer server_private_finalizer =
+let install_finalizer_seq ~public_server_finalizer ~private_server_finalizer
+    ~metrics_server_finalizer =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = Events.shutdown_node ~exit_status in
-  let* () = server_public_finalizer () in
-  let* () = server_private_finalizer () in
+  let* () = public_server_finalizer () in
+  let* () = private_server_finalizer () in
+  let* () = metrics_server_finalizer () in
   Misc.unwrap_error_monad @@ fun () ->
   let open Lwt_result_syntax in
   let* () = Tx_pool.shutdown () in
@@ -187,7 +189,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       in
       return_unit
   in
-  let* finalizer_public_server =
+  let* public_server_finalizer =
     Rpc_server.start_public_server
       ~evm_services:
         Evm_ro_context.(
@@ -195,14 +197,20 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       configuration
       (backend, smart_rollup_address_typed)
   in
-  let* finalizer_private_server =
+  let* private_server_finalizer =
     Rpc_server.start_private_server
       ~block_production:`Single_node
       configuration
       (backend, smart_rollup_address_typed)
   in
+  let* metrics_server_finalizer =
+    Rpc_server.start_metrics_server configuration
+  in
   let (_ : Lwt_exit.clean_up_callback_id) =
-    install_finalizer_seq finalizer_public_server finalizer_private_server
+    install_finalizer_seq
+      ~public_server_finalizer
+      ~private_server_finalizer
+      ~metrics_server_finalizer
   in
   let* () = loop_sequencer sequencer_config in
   return_unit
