@@ -137,11 +137,16 @@ val preimages_dir : t -> string
 val supports_threshold_encryption : t -> bool
 
 (** [create ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port
-    rollup_node_endpoint] creates an EVM node server.
+    ?metrics_addr ?metrics_port rollup_node_endpoint] creates an EVM
+    node server.
 
     The server listens to requests at address [rpc_addr] and the port
     [rpc_port]. [rpc_addr] defaults to [Constant.default_host] and a fresh port is
     chosen if [rpc_port] is not set.
+
+    The server provides metrics at address [metrics_addr] and port
+    [metrics_port]. [metrics_addr] defaults to [Constant.default_host]
+    and a fresh port is chosen if [metrics_port] is not set.
 
     The server communicates with a rollup-node and sets its endpoint via
     [rollup_node_endpoint].
@@ -156,6 +161,8 @@ val create :
   ?data_dir:string ->
   ?rpc_addr:string ->
   ?rpc_port:int ->
+  ?metrics_addr:string ->
+  ?metrics_port:int ->
   ?restricted_rpcs:string ->
   string ->
   t
@@ -281,6 +288,9 @@ val init :
 
 (** Get the RPC port given as [--rpc-port] to a node. *)
 val rpc_port : t -> int
+
+(* Get the metrics endpoint (address and port). *)
+val metrics : t -> string * int
 
 (** [spawn_run ?extra_arguments evm_node] same as {!run} but spawns a
     process. *)

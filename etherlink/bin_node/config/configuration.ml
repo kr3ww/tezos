@@ -103,6 +103,8 @@ type rpc = {
 type t = {
   public_rpc : rpc;
   private_rpc : rpc option;
+  metrics_addr : string;
+  metrics_port : int;
   log_filter : log_filter_config;
   kernel_execution : kernel_execution_config;
   sequencer : sequencer option;
@@ -148,6 +150,10 @@ let config_filename ~data_dir = Filename.concat data_dir "config.json"
 let default_rpc_addr = "127.0.0.1"
 
 let default_rpc_port = 8545
+
+let default_metrics_addr = "127.0.0.1"
+
+let default_metrics_port = 9745
 
 let default_sequencer_sidecar_endpoint = Uri.of_string "127.0.0.1:5303"
 
@@ -911,6 +917,8 @@ let encoding data_dir : t Data_encoding.t =
     (fun {
            public_rpc;
            private_rpc;
+           metrics_addr;
+           metrics_port;
            log_filter;
            sequencer;
            threshold_encryption_sequencer;
@@ -937,7 +945,12 @@ let encoding data_dir : t Data_encoding.t =
             experimental_features,
             proxy,
             fee_history ),
-          (kernel_execution, public_rpc, private_rpc, finalized_view) ) ))
+          ( kernel_execution,
+            public_rpc,
+            private_rpc,
+            metrics_addr,
+            metrics_port,
+            finalized_view ) ) ))
     (fun ( (log_filter, sequencer, threshold_encryption_sequencer, observer),
            ( ( tx_pool_timeout_limit,
                tx_pool_addr_limit,
@@ -948,10 +961,17 @@ let encoding data_dir : t Data_encoding.t =
                experimental_features,
                proxy,
                fee_history ),
-             (kernel_execution, public_rpc, private_rpc, finalized_view) ) ) ->
+             ( kernel_execution,
+               public_rpc,
+               private_rpc,
+               metrics_addr,
+               metrics_port,
+               finalized_view ) ) ) ->
       {
         public_rpc;
         private_rpc;
+        metrics_addr;
+        metrics_port;
         log_filter;
         sequencer;
         threshold_encryption_sequencer;
@@ -1024,13 +1044,23 @@ let encoding data_dir : t Data_encoding.t =
                 default_experimental_features)
              (dft "proxy" proxy_encoding (default_proxy ()))
              (dft "fee_history" fee_history_encoding default_fee_history))
-          (obj4
+          (obj6
              (dft
                 "kernel_execution"
                 (kernel_execution_encoding data_dir)
                 (kernel_execution_config_dft ~data_dir ()))
              (dft "public_rpc" rpc_encoding (default_rpc ()))
              (opt "private_rpc" rpc_encoding)
+             (dft
+                "metrics-addr"
+                ~description:"metrics address"
+                string
+                default_metrics_addr)
+             (dft
+                "metrics-port"
+                ~description:"metrics port"
+                uint16
+                default_metrics_port)
              (dft
                 ~description:
                   "When enabled, the node only expose blocks that are \
@@ -1125,16 +1155,17 @@ let observer_config_exn {observer; _} =
   Option.to_result ~none:(error_missing_config ~name:"observer") observer
 
 module Cli = struct
-  let create ~data_dir ?rpc_addr ?rpc_port ?rpc_batch_limit ?cors_origins
-      ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
-      ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
-      ?time_between_blocks ?max_number_of_chunks ?private_rpc_port
-      ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
-      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
-      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-      ?catchup_cooldown ?sequencer_sidecar_endpoint ?restricted_rpcs
-      ~finalized_view ?proxy_ignore_block_param ?dal_slots () =
+  let create ~data_dir ?rpc_addr ?rpc_port ?metrics_addr ?metrics_port
+      ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
+      ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ~keep_alive
+      ?rollup_node_endpoint ?dont_track_rollup_node ~verbose ?preimages
+      ?preimages_endpoint ?time_between_blocks ?max_number_of_chunks
+      ?private_rpc_port ?sequencer_key ?evm_node_endpoint
+      ?threshold_encryption_bundler_endpoint ?log_filter_max_nb_blocks
+      ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
+      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
+      ?proxy_ignore_block_param ?dal_slots () =
     let public_rpc =
       default_rpc
         ?rpc_port
@@ -1212,6 +1243,8 @@ module Cli = struct
     {
       public_rpc;
       private_rpc;
+      metrics_addr = Option.value ~default:default_metrics_addr metrics_addr;
+      metrics_port = Option.value ~default:default_metrics_port metrics_port;
       log_filter;
       kernel_execution;
       sequencer;
@@ -1260,16 +1293,17 @@ module Cli = struct
         Option.value ~default:rpc.max_active_connections max_active_connections;
     }
 
-  let patch_configuration_from_args ?rpc_addr ?rpc_port ?rpc_batch_limit
-      ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
-      ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
-      ?time_between_blocks ?max_number_of_chunks ?private_rpc_port
-      ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
-      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
-      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-      ?catchup_cooldown ?sequencer_sidecar_endpoint ?restricted_rpcs
-      ~finalized_view ?proxy_ignore_block_param ~dal_slots configuration =
+  let patch_configuration_from_args ?rpc_addr ?rpc_port ?metrics_addr
+      ?metrics_port ?rpc_batch_limit ?cors_origins ?cors_headers
+      ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
+      ~keep_alive ?rollup_node_endpoint ?dont_track_rollup_node ~verbose
+      ?preimages ?preimages_endpoint ?time_between_blocks ?max_number_of_chunks
+      ?private_rpc_port ?sequencer_key ?evm_node_endpoint
+      ?threshold_encryption_bundler_endpoint ?log_filter_max_nb_blocks
+      ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
+      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
+      ?proxy_ignore_block_param ~dal_slots configuration =
     let public_rpc =
       patch_rpc
         ?rpc_addr
@@ -1491,6 +1525,10 @@ module Cli = struct
     {
       public_rpc;
       private_rpc;
+      metrics_addr =
+        Option.value ~default:configuration.metrics_addr metrics_addr;
+      metrics_port =
+        Option.value ~default:configuration.metrics_port metrics_port;
       log_filter;
       kernel_execution;
       sequencer;
@@ -1517,16 +1555,17 @@ module Cli = struct
       finalized_view = finalized_view || configuration.finalized_view;
     }
 
-  let create_or_read_config ~data_dir ?rpc_addr ?rpc_port ?rpc_batch_limit
-      ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
-      ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
-      ?time_between_blocks ?max_number_of_chunks ?private_rpc_port
-      ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
-      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-      ?catchup_cooldown ?log_filter_max_nb_blocks ?log_filter_max_nb_logs
-      ?log_filter_chunk_size ?sequencer_sidecar_endpoint ?restricted_rpcs
-      ~finalized_view ?proxy_ignore_block_param ?dal_slots () =
+  let create_or_read_config ~data_dir ?rpc_addr ?rpc_port ?metrics_addr
+      ?metrics_port ?rpc_batch_limit ?cors_origins ?cors_headers
+      ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
+      ~keep_alive ?rollup_node_endpoint ?dont_track_rollup_node ~verbose
+      ?preimages ?preimages_endpoint ?time_between_blocks ?max_number_of_chunks
+      ?private_rpc_port ?sequencer_key ?evm_node_endpoint
+      ?threshold_encryption_bundler_endpoint ?max_blueprints_lag
+      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
+      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
+      ?proxy_ignore_block_param ?dal_slots () =
     let open Lwt_result_syntax in
     let open Filename.Infix in
     (* Check if the data directory of the evm node is not the one of Octez
@@ -1551,6 +1590,8 @@ module Cli = struct
         patch_configuration_from_args
           ?rpc_addr
           ?rpc_port
+          ?metrics_addr
+          ?metrics_port
           ?rpc_batch_limit
           ?cors_origins
           ?cors_headers
@@ -1590,6 +1631,8 @@ module Cli = struct
           ~data_dir
           ?rpc_addr
           ?rpc_port
+          ?metrics_addr
+          ?metrics_port
           ?rpc_batch_limit
           ?cors_origins
           ?cors_headers

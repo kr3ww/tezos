@@ -113,6 +113,8 @@ module Parameters = struct
     endpoint : string;
     runner : Runner.t option;
     restricted_rpcs : string option;
+    metrics_addr : string;
+    metrics_port : int;
   }
 
   type session_state = {mutable ready : bool}
@@ -159,12 +161,19 @@ let can_apply_blueprint t =
       true
   | Proxy | Rpc _ -> false
 
-let connection_arguments ?rpc_addr ?rpc_port ?runner () =
+let connection_arguments ?rpc_addr ?rpc_port ?metrics_addr ?metrics_port ?runner
+    () =
   let rpc_port =
     match rpc_port with None -> Port.fresh () | Some port -> port
   in
+  let metrics_port =
+    match metrics_port with None -> Port.fresh () | Some port -> port
+  in
   let rpc_host =
     match rpc_addr with Some addr -> addr | None -> Runner.address runner
+  in
+  let metrics_host =
+    match metrics_addr with Some addr -> addr | None -> Runner.address runner
   in
   let rpc_addr_arg =
     match (rpc_addr, runner) with
@@ -172,7 +181,21 @@ let connection_arguments ?rpc_addr ?rpc_port ?runner () =
     | None, Some _ -> ["--rpc-addr"; Unix.(string_of_inet_addr inet_addr_any)]
     | Some addr, _ -> ["--rpc-addr"; addr]
   in
-  (["--rpc-port"; string_of_int rpc_port] @ rpc_addr_arg, rpc_host, rpc_port)
+  let metrics_addr_arg =
+    match (metrics_addr, runner) with
+    | None, None -> []
+    | None, Some _ ->
+        ["--metrics-addr"; Unix.(string_of_inet_addr inet_addr_any)]
+    | Some addr, _ -> ["--metrics-addr"; addr]
+  in
+  ( ["--rpc-port"; string_of_int rpc_port]
+    @ rpc_addr_arg
+    @ ["--metrics-port"; string_of_int metrics_port]
+    @ metrics_addr_arg,
+    rpc_host,
+    rpc_port,
+    metrics_host,
+    metrics_port )
 
 let trigger_ready sc_node value =
   let pending = sc_node.persistent_state.pending_ready in
@@ -562,9 +585,16 @@ let wait_for_gc_finished ?gc_level ?head_level evm_node =
   | None, None -> Some (event_gc_level, event_gc_level)
 
 let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
-    ?(mode = Proxy) ?data_dir ?rpc_addr ?rpc_port ?restricted_rpcs endpoint =
-  let arguments, rpc_addr, rpc_port =
-    connection_arguments ?rpc_addr ?rpc_port ?runner ()
+    ?(mode = Proxy) ?data_dir ?rpc_addr ?rpc_port ?metrics_addr ?metrics_port
+    ?restricted_rpcs endpoint =
+  let arguments, rpc_addr, rpc_port, metrics_addr, metrics_port =
+    connection_arguments
+      ?rpc_addr
+      ?rpc_port
+      ?metrics_addr
+      ?metrics_port
+      ?runner
+      ()
   in
   let new_name () =
     match mode with
@@ -601,6 +631,8 @@ let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
         endpoint;
         restricted_rpcs;
         runner;
+        metrics_addr;
+        metrics_port;
       }
   in
   on_event evm_node (handle_is_ready_event evm_node) ;
@@ -1023,6 +1055,9 @@ type garbage_collector = {
   split_frequency_in_seconds : int;
   history_to_keep_in_seconds : int;
 }
+
+let metrics node =
+  (node.persistent_state.metrics_addr, node.persistent_state.metrics_port)
 
 let patch_config_with_experimental_feature
     ?(drop_duplicate_when_injection = false)

@@ -129,6 +129,8 @@ type rpc = {
 type t = {
   public_rpc : rpc;
   private_rpc : rpc option;
+  metrics_addr : string;
+  metrics_port : int;
   log_filter : log_filter_config;
   kernel_execution : kernel_execution_config;
   sequencer : sequencer option;
@@ -224,6 +226,8 @@ module Cli : sig
     data_dir:string ->
     ?rpc_addr:string ->
     ?rpc_port:int ->
+    ?metrics_addr:string ->
+    ?metrics_port:int ->
     ?rpc_batch_limit:limit ->
     ?cors_origins:string list ->
     ?cors_headers:string list ->
@@ -260,6 +264,8 @@ module Cli : sig
   val patch_configuration_from_args :
     ?rpc_addr:string ->
     ?rpc_port:int ->
+    ?metrics_addr:string ->
+    ?metrics_port:int ->
     ?rpc_batch_limit:limit ->
     ?cors_origins:string trace ->
     ?cors_headers:string trace ->
@@ -297,6 +303,8 @@ module Cli : sig
     data_dir:string ->
     ?rpc_addr:string ->
     ?rpc_port:int ->
+    ?metrics_addr:string ->
+    ?metrics_port:int ->
     ?rpc_batch_limit:limit ->
     ?cors_origins:string list ->
     ?cors_headers:string list ->
