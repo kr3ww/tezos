@@ -1,0 +1,292 @@
+use bicycl::b_i_c_y_c_l::{CLHSMqk, Mpz, RandGen, QFI};
+use bicycl::cpp_core::CppBox;
+use bicycl::cpp_std::VectorOfUchar;
+use bicycl::{cpp_core, rust_vec_to_cpp, PublicKeyBox, QFIBox, SecretKeyBox};
+use classgroup::cg_encryption::{decrypt, encrypt_all, keygen};
+use classgroup::nidkg_dealing::{aggregate_dealings, Dealing};
+use classgroup::nidkg_zk_share::{
+    get_cgdkg_zk_share_g, prove_sharing, verify_sharing, SharingInstance, SharingWitness,
+};
+use classgroup::polynomial::Polynomial;
+use classgroup::public_coefficients::PublicCoefficients;
+use classgroup::rng::RAND_ChaCha20;
+use classgroup::utils::get_cl;
+use miracl_core_bls12381::bls12381::big;
+use miracl_core_bls12381::bls12381::big::BIG;
+use miracl_core_bls12381::bls12381::ecp::ECP;
+
+struct DkgConfig {
+    total_nodes: usize,
+    threshold: usize,
+}
+
+fn gen_keys(
+    dkg_config: &DkgConfig,
+    c: &CppBox<CLHSMqk>,
+    rng_cpp: &mut CppBox<RandGen>,
+) -> (Vec<SecretKeyBox>, Vec<PublicKeyBox>) {
+    // Used to store encryption key pairs of each node i
+    let mut sks = Vec::new();
+    let mut pks = Vec::new();
+    let associated_data = Vec::new();
+
+    for _i in 0..dkg_config.total_nodes {
+        let (sk, pk, _pop) = keygen(c, rng_cpp, &associated_data);
+        sks.push(sk);
+        pks.push(pk.clone());
+    }
+
+    return (sks, pks);
+}
+
+fn initialize(dkg_config: &DkgConfig, rng: &mut RAND_ChaCha20) -> (Vec<BIG>, PublicCoefficients) {
+    //each node generates a random polynomial with threshold coefficients
+    //i.e. >=threshold shares required for reconstruction
+    let poly = Polynomial::random(dkg_config.threshold, rng);
+    let pubpoly =
+        PublicCoefficients::from_poly_g(&poly, &get_cgdkg_zk_share_g(&"cgdkg".to_string()));
+
+    //a node generates n evaluations using his secret polynomial one for each of the n total nodes
+    let mut evaluations: Vec<BIG> = Vec::new();
+    for j in 0..dkg_config.total_nodes {
+        evaluations.push(poly.evaluate_at(&BIG::new_int((j + 1) as isize)));
+    }
+
+    return (evaluations, pubpoly);
+}
+
+//Computes dealing size in Kbits
+unsafe fn compute_dealing_size(dealing: &Dealing) -> f32 {
+    let mut dealing_size = 0;
+
+    //bits to represent polynomial commitment
+    dealing_size += dealing.public_coefficients.coefficients.len() * (big::MODBYTES + 1) * 8;
+
+    //bits to represent encrypted polynomial evaluations
+    dealing_size += dealing.ciphertexts[0].0.c1().compressed_repr().nbits(); // c1 = r
+    for cipher in &dealing.ciphertexts {
+        dealing_size += cipher.0.c2().compressed_repr().nbits(); //c2
+    }
+
+    //bits to represent nizk proof of sharing
+    dealing_size += (big::MODBYTES + 1) * 8;
+    dealing_size += dealing
+        .zk_proof_correct_sharing
+        .ff
+        .0
+        .compressed_repr()
+        .nbits();
+    dealing_size += dealing
+        .zk_proof_correct_sharing
+        .yy
+        .0
+        .compressed_repr()
+        .nbits();
+    dealing_size += dealing.zk_proof_correct_sharing.z_r.0.nbits();
+    dealing_size += dealing.zk_proof_correct_sharing.z_alpha.nbits();
+
+    //converting to Kbits
+    return dealing_size as f32 / 1024.0;
+}
+
+fn gen_dealing(
+    config: &DkgConfig,
+    cl: &CppBox<CLHSMqk>,
+    rng: &mut RAND_ChaCha20,
+    rng_cpp: &mut CppBox<RandGen>,
+    pks: &Vec<PublicKeyBox>,
+) -> (Dealing, SharingInstance) {
+    let (evals, pubpoly) = initialize(&config, rng);
+    let (ciphers, r) = encrypt_all(&cl, rng_cpp, &pks, evals.clone());
+
+    let mut g_r = unsafe { QFI::new_0a() };
+    let ref_r: cpp_core::Ref<Mpz> = unsafe { cpp_core::Ref::from_raw_ref(&r.0) };
+    let mutref_g_r: cpp_core::MutRef<QFI> = unsafe { cpp_core::MutRef::from_raw_ref(&mut g_r) };
+    unsafe { cl.power_of_h(mutref_g_r, ref_r) };
+
+    let instance = SharingInstance {
+        g1_gen: ECP::generator(),
+        g: get_cgdkg_zk_share_g(&"cgdkg".to_string()),
+        public_keys: pks.clone(),
+        public_coefficients: pubpoly.coefficients.clone(),
+        randomizer: QFIBox(g_r),
+        ciphertexts: ciphers.clone(),
+    };
+
+    let witness = SharingWitness {
+        scalar_r: r,
+        scalars_m: evals.clone(),
+    };
+
+    let proof = { prove_sharing(&instance, &witness, &cl, rng, rng_cpp) };
+
+    let dealing = Dealing {
+        public_coefficients: pubpoly.clone(),
+        ciphertexts: ciphers.clone(),
+        zk_proof_correct_sharing: proof,
+    };
+
+    return (dealing, instance);
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{gen_dealing, gen_keys, DkgConfig};
+    use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
+    use bicycl::b_i_c_y_c_l::{Mpz, RandGen};
+    use bicycl::{cpp_core, rust_vec_to_cpp, SecretKeyBox};
+    use blstrs::{G1Affine, Scalar};
+    use classgroup::cg_encryption::decrypt;
+    use classgroup::nidkg_dealing::aggregate_dealings;
+    use classgroup::nidkg_zk_share::verify_sharing;
+    use classgroup::rng::RAND_ChaCha20;
+    use classgroup::utils::get_cl;
+    use cpp_std::VectorOfUchar;
+    use miracl_core_bls12381::bls12381::big::BIG;
+    use miracl_core_bls12381::bls12381::ecp::ECP;
+    use rand::Rng;
+    use threshold_encryption::ciphertext::Ciphertext;
+    use threshold_encryption::decryption_share::{DecryptionShare, DSH};
+    use threshold_encryption::helpers::Bytes32;
+    use threshold_encryption::key_shares::SecretKeyShare;
+
+    #[test]
+    fn test_dkg_with_threshold_encryption() {
+        let seed = [4u8; 32];
+        let seed_cpp = unsafe { rust_vec_to_cpp(seed.to_vec()) };
+        let ref_seed: cpp_core::Ref<VectorOfUchar> =
+            unsafe { cpp_core::Ref::from_raw_ref(&seed_cpp) };
+        let seed_mpz = unsafe { Mpz::from_vector_of_uchar(ref_seed) };
+        let ref_seed_mpz: cpp_core::Ref<Mpz> = unsafe { cpp_core::Ref::from_raw_ref(&seed_mpz) };
+        let rng = &mut RAND_ChaCha20::new(seed);
+        let mut rng_cpp = unsafe { RandGen::new_1a(ref_seed_mpz) };
+        let cl = get_cl();
+
+        let number_of_participants: usize = 10;
+        let threshold: usize = 4;
+
+        let mut dealings = Vec::new();
+        let mut sharing_instances = Vec::new();
+
+        let config = DkgConfig {
+            total_nodes: number_of_participants,
+            threshold,
+        };
+
+        let (sks, pks) = gen_keys(&config, &cl, &mut rng_cpp);
+
+        //generating dealings for other nodes except self
+        for _i in 0..config.threshold - 1 {
+            let (dealing, instance) = gen_dealing(&config, &cl, rng, &mut rng_cpp, &pks);
+            dealings.push(dealing);
+            sharing_instances.push(instance);
+        }
+
+        // Dealing gen for node t
+        let (dealing, instance) = gen_dealing(&config, &cl, rng, &mut rng_cpp, &pks);
+        dealings.push(dealing);
+        sharing_instances.push(instance);
+
+        // Verify t-1 dealings
+        let mut verified_dealings = Vec::new();
+        for i in 0..dealings.len() - 1 {
+            if verify_sharing(
+                &sharing_instances[i],
+                &dealings[i].zk_proof_correct_sharing,
+                &cl,
+            ) == Ok(())
+            {
+                verified_dealings.push(dealings[i].clone());
+            }
+        }
+
+        // node's own dealing need not to be verified
+        verified_dealings.push(dealings[dealings.len() - 1].clone());
+        assert!(verified_dealings.len() >= config.threshold);
+        // the dealing phase verified successfully, we can now create a transcript
+        // of its execution to extract the DKG master public key, and for the nodes
+        // participating in the DKG extract a share of the master private key.
+
+        // the participants must agree on a single transcript
+        // to do so, they post their dealings on-chain, then monitor the chain
+        // for new dealings and collect them until they reach a threshold
+
+        // each participant extracts its private key share
+        let mut skshare: Vec<BIG> = vec![];
+
+        for i in 0..dealings.len() - 1 {
+            let (sk, _committee_pk, _pk_shares, _public_poly) =
+                aggregate_dealings(&cl, &verified_dealings, &sks[i], i, config.total_nodes)
+                    .unwrap();
+
+            skshare.push(sk);
+            assert!(_pk_shares[i].equals(&ECP::generator().mul(&sk)))
+        }
+
+        let (sk, _committee_pk, _pk_shares, _public_poly) = aggregate_dealings(
+            &cl,
+            &verified_dealings,
+            &sks[config.threshold - 1],
+            config.threshold - 1,
+            config.total_nodes,
+        )
+        .unwrap();
+        skshare.push(sk);
+
+        // taken from https://github.com/anoma/ferveo/blob/main/tpke/src/hash_to_curve.rs#L94
+        /* For arcane reasons, miracl_core uses an extra leading byte,
+        which is always set to either 0x02 or 0x03 for compressed representations,
+        and set to 0x04 for uncompressed representations. */
+
+        let mut compressed = [0u8; 49];
+
+        _committee_pk.tobytes(&mut compressed, true);
+        let mut compressed_rev = [0u8; 48];
+        compressed_rev.clone_from_slice(&compressed[1..]);
+        compressed_rev[000..=047].reverse();
+        let pk: ark_bls12_381::G1Affine =
+            ark_bls12_381::G1Affine::deserialize_compressed(&compressed_rev[..]).unwrap();
+        assert!(pk.is_on_curve());
+        let mut res = [0u8; 48];
+        ark_bls12_381::G1Affine::serialize_compressed(&pk, &mut res[..]).unwrap();
+        let pk = G1Affine::from_compressed(&res).unwrap();
+
+        let mut rng = rand::thread_rng();
+        let mut msg = [0u8; 32];
+        rng.fill(&mut msg);
+        let enc = Ciphertext::encrypt(&msg, Bytes32::default(), &pk).unwrap();
+
+        let uhw = enc.verify_decode().unwrap();
+        let dsks: Vec<DSH> = skshare
+            .iter()
+            .enumerate()
+            .map(|(i, sk)| {
+                let mut array_u8_32: [u8; 48] = [0u8; 48];
+                sk.tobytes(&mut array_u8_32);
+                //println!("res2={:?}, len={}", array_u8_32, array_u8_32.len());
+                let mut res = &mut array_u8_32[16..];
+                res.reverse();
+                let res: &[u8] = res;
+                println!("res={:?}, len={}", res, res.len());
+                let sk = Scalar::from_bytes_le(<&[u8; 32]>::try_from(res).unwrap()).unwrap();
+                let sk = SecretKeyShare::new(i as u8, sk);
+                DecryptionShare::create(&uhw, &sk)
+                    .decode_unchecked()
+                    .unwrap()
+            })
+            .collect();
+
+        let valid_key_shares: Vec<DSH> = dsks.into_iter().take(threshold as usize).collect();
+        let key = DecryptionShare::combine(valid_key_shares.as_slice()).unwrap();
+
+        assert_eq!(enc.decrypt_checked(&key).unwrap(), msg);
+
+        let invalid_key_shares: Vec<DSH> = valid_key_shares
+            .into_iter()
+            .take((threshold - 1) as usize)
+            .collect();
+        let invalid_key = DecryptionShare::combine(invalid_key_shares.as_slice()).unwrap();
+
+        assert!(enc.decrypt_checked(&invalid_key).is_err());
+    }
+}

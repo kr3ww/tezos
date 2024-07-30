@@ -1,0 +1,32 @@
+[package]
+name = "non_interactive_dkg"
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+lazy_static = "1.4.0"
+arrayvec = "0.7.2"
+hex = "0.4.2"
+cpp_std = "0.1.1"
+bicycl = {git = "https://github.com/hsaleemsupra/cgdkg_artifact"}
+miracl_core_ed25519 = "0.2.0"
+miracl_core_bls12381 = "4.1.2"
+
+rand = "0.8"
+rand_chacha = "0.2.2"
+zeroize = { version = "1.4.3", features = ["zeroize_derive"] }
+classgroup = {git="https://github.com/hsaleemsupra/cgdkg_artifact"}
+anyhow.workspace = true
+threshold-encryption = {path="../threshold_encryption"}
+blstrs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+subtle = "2.5.0"
+ark-bls12-381 = "0.4.0"
+ark-serialize = "0.4.2"
