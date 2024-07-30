@@ -13,8 +13,8 @@ members = [
     "crates/sequencer",
     "crates/bundler",
     "crates/types",
-    "crates/distributed_key_generation"
-    "crates/keyholder"
+    "crates/distributed_key_generation",
+    "crates/keyholder",
     "crates/non_interactive_dkg",
     "crates/key_holder",
 ]
