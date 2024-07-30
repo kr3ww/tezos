@@ -306,7 +306,6 @@ module Scheduler (IO : IO) = struct
      The low priority queue is scanned for connections that deserve to
      be moved to the high priority queue. *)
   let update_quota st =
-    Events.(emit__dont_wait__use_with_care update_quota IO.name) ;
     Option.iter
       (fun max_speed ->
         st.quota <- min st.quota 0 + max_speed ;
@@ -482,7 +481,6 @@ type t = {
    divided by the number of connections minus the over consumption of
    the previous round. *)
 let reset_quota st =
-  Events.(emit__dont_wait__use_with_care reset_quota ()) ;
   let {Moving_average.average = current_inflow; _} =
     Moving_average.stat st.read_scheduler.counter
   and {Moving_average.average = current_outflow; _} =
