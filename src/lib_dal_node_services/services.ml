@@ -159,6 +159,24 @@ let get_slot_status :
       open_root / "levels" /: Tezos_rpc.Arg.int32 / "slots" /: Tezos_rpc.Arg.int
       / "status")
 
+let get_slot_status_by_injection_hash :
+    < meth : [`GET]
+    ; input : unit
+    ; output : header_status
+    ; prefix : unit
+    ; params : (unit * level) * Tezos_crypto.Hashed.Injector_operations_hash.t
+    ; query : unit >
+    service =
+  Tezos_rpc.Service.get_service
+    ~description:
+      "Return the status for the slot associated to the given injector \
+       operation hash."
+    ~query:Tezos_rpc.Query.empty
+    ~output:header_status_encoding
+    Tezos_rpc.Path.(
+      open_root / "levels" /: Tezos_rpc.Arg.int32 / "slots"
+      /: Tezos_crypto.Hashed.Injector_operations_hash.rpc_arg / "status")
+
 let patch_profiles :
     < meth : [`PATCH]
     ; input : Operator_profile.t

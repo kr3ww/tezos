@@ -114,6 +114,18 @@ val get_slot_status :
   ; query : unit >
   service
 
+(** Return the status for the slot associated to the given injector
+    operation hash. **)
+val get_slot_status_by_injection_hash :
+  < meth : [`GET]
+  ; input : unit
+  ; output : Types.header_status
+  ; prefix : unit
+  ; params :
+      (unit * Types.level) * Tezos_crypto.Hashed.Injector_operations_hash.t
+  ; query : unit >
+  service
+
 (** Update the list of profiles tracked by the DAL node.
     Note that it does not take the bootstrap profile as it
     is incompatible with other profiles. *)
