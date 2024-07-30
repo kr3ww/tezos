@@ -805,27 +805,30 @@ let test_publish_blueprints_on_dal =
          is active to avoid having the [ci_disabled] or [slow] tag. *)
     ~use_dal:(Register_both {extra_tags_with = []; extra_tags_without = []})
   @@ fun {sequencer; proxy; client; sc_rollup_node; enable_dal; _} _protocol ->
+  (* At this point, a blueprint has already been sent on the inbox. *)
+  let* metrics = Evm_node.fetch_metrics sequencer in
+  let initial_number_of_blueprints_sent_to_dal =
+    Evm_node.get_metric
+      ~metric_name:"octez_evm_node_blueprint_chunks_sent_on_dal"
+      ~metrics
+  in
+  let initial_number_of_blueprints_sent_to_inbox =
+    Evm_node.get_metric
+      ~metric_name:"octez_evm_node_blueprint_chunks_sent_on_inbox"
+      ~metrics
+  in
+  Check.(0. = initial_number_of_blueprints_sent_to_dal)
+    ~__LOC__
+    Check.float
+    ~error_msg:
+      "Wrong number of blueprints published on the DAL; Expected %L, got %R." ;
+  Check.(1. = initial_number_of_blueprints_sent_to_inbox)
+    ~__LOC__
+    Check.float
+    ~error_msg:
+      "Wrong number of blueprints published on the inbox; Expected %L, got %R." ;
+
   let number_of_blueprints = 5 in
-
-  let number_of_blueprints_sent_to_inbox = ref 0 in
-  let number_of_blueprints_sent_to_dal = ref 0 in
-
-  let count_event event counter =
-    Evm_node.wait_for sequencer event (fun _level ->
-        incr counter ;
-        (* We return None here to keep the loop running *)
-        None)
-  in
-
-  let inbox_counter_p =
-    count_event
-      "blueprint_injection_on_inbox.v0"
-      number_of_blueprints_sent_to_inbox
-  in
-
-  let dal_counter_p =
-    count_event "blueprint_injection_on_DAL.v0" number_of_blueprints_sent_to_dal
-  in
 
   let* _ =
     repeat number_of_blueprints (fun () ->
@@ -852,20 +855,35 @@ let test_publish_blueprints_on_dal =
   let* () = Lwt_unix.sleep 2. in
   let* () = check_head_consistency ~left:sequencer ~right:proxy () in
   let expected_nb_of_bp_on_dal, expected_nb_of_bp_on_inbox =
-    if enable_dal then (number_of_blueprints, 0) else (0, number_of_blueprints)
+    let number_of_blueprints = float_of_int number_of_blueprints in
+    let new_bp_on_dal, new_bp_on_inbox =
+      if enable_dal then (number_of_blueprints, 0.)
+      else (0., number_of_blueprints)
+    in
+    ( initial_number_of_blueprints_sent_to_dal +. new_bp_on_dal,
+      initial_number_of_blueprints_sent_to_inbox +. new_bp_on_inbox )
   in
-  Check.(expected_nb_of_bp_on_dal = !number_of_blueprints_sent_to_dal)
+  let* metrics = Evm_node.fetch_metrics sequencer in
+  let number_of_blueprints_sent_to_dal =
+    Evm_node.get_metric
+      ~metric_name:"octez_evm_node_blueprint_chunks_sent_on_dal"
+      ~metrics
+  in
+  let number_of_blueprints_sent_to_inbox =
+    Evm_node.get_metric
+      ~metric_name:"octez_evm_node_blueprint_chunks_sent_on_inbox"
+      ~metrics
+  in
+  Check.(expected_nb_of_bp_on_dal = number_of_blueprints_sent_to_dal)
     ~__LOC__
-    Check.int
+    Check.float
     ~error_msg:
       "Wrong number of blueprints published on the DAL; Expected %L, got %R." ;
-  Check.(expected_nb_of_bp_on_inbox = !number_of_blueprints_sent_to_inbox)
+  Check.(expected_nb_of_bp_on_inbox = number_of_blueprints_sent_to_inbox)
     ~__LOC__
-    Check.int
+    Check.float
     ~error_msg:
       "Wrong number of blueprints published on the inbox; Expected %L, got %R." ;
-  Lwt.cancel dal_counter_p ;
-  Lwt.cancel inbox_counter_p ;
   unit
 
 let test_sequencer_too_ahead =

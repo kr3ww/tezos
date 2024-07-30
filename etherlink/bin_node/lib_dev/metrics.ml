@@ -174,6 +174,24 @@ module Tx_pool = struct
           ])
 end
 
+module BlueprintChunkSent = struct
+  let on_inbox =
+    Counter.v
+      ~registry
+      ~help:"Number of blueprint chunks sent on the shared inbox"
+      ~namespace
+      ~subsystem
+      "blueprint_chunks_sent_on_inbox"
+
+  let on_dal =
+    Counter.v
+      ~registry
+      ~help:"Number of blueprint chunks sent on the DAL"
+      ~namespace
+      ~subsystem
+      "blueprint_chunks_sent_on_dal"
+end
+
 type t = {chain : Chain.t; block : Block.t}
 
 let metrics =
