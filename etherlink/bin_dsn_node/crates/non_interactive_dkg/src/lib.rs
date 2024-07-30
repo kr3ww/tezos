@@ -177,6 +177,7 @@ mod tests {
     use std::str::FromStr;
     use crate::{combine_public_keys_ecp, combined_secret_key, gen_dealing, gen_keys, DkgConfig};
     use num_bigint::BigUint;
+    use ark_serialize::CanonicalSerialize;
     use bicycl::b_i_c_y_c_l::{Mpz, RandGen};
     use bicycl::{cpp_core, rust_vec_to_cpp, SecretKeyBox};
     use blstrs::{G1Affine, G1Compressed, G1Projective, Scalar};
@@ -349,7 +350,13 @@ mod tests {
             ark_bls12_381::Fq::from_str(&*decimal_string_y).unwrap() //ark_bls12_381::Fq::new(BigInt::new(y_array)),
         );
         println!("PK ARK={:?}", pk_ark);
-        let pk = G1Affine::from_compressed(&compressed_rev).unwrap();
+
+        let mut compressed = [0u8; 48];
+        let pk = ark_bls12_381::G1Affine::serialize_compressed(
+            &pk_ark,
+            &mut compressed[..],
+        );
+        let pk = G1Affine::from_compressed(&compressed).unwrap();
         /*
         let pk = G1Affine::from_raw_unchecked(
             Fp::from_raw_unchecked(result_x),
@@ -359,11 +366,9 @@ mod tests {
 
         let pks: Vec<Option<_>> = _pk_shares.iter().map(|e| Some(e.clone())).collect();
         let public_key = combine_public_keys_ecp(pks.as_slice(), threshold).unwrap();
-        println!("pk={:?}, {:?}, {:?}", public_key, pk, _committee_pk);
+        println!("pk={:?}, {:?}, {:?}", public_key, _committee_pk, pk);
         assert!(public_key.equals(&_committee_pk));
-        // pk is the point at infinity, looks like something is wrong in the deserialization
-        // public_key == _committee_pk
-        // but pk is wrong
+        // deserialization of public key OK!
 
         let secret_key = combined_secret_key(skshare.as_slice());
 

@@ -532,10 +532,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3ac9f8b63eca6fd385229b3675f6cc0dc5c8a5c8a54a59d4f52ffd670d87b0c"
 
 [[package]]
-name = "bytemuck"
-version = "1.16.1"
+version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b236fc92302c97ed75b38da1f4917b5cdda4984745740f153a5d3059e48d725e"
+checksum = "5d6d68c57235a3a081186990eca2867354726650f42f7516ca50c28d6281fd15"
 
 [[package]]
 name = "byteorder"
@@ -2870,15 +2869,19 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ark-bls12-381",
+ "ark-ff",
+ "ark-serialize",
  "arrayvec",
  "bicycl",
  "blstrs",
+ "bytemuck",
  "classgroup",
  "cpp_std",
  "hex",
  "lazy_static",
  "miracl_core_bls12381",
  "miracl_core_ed25519",
+ "num-bigint",
  "rand",
  "rand_chacha 0.2.2",
  "serde",
