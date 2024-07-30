@@ -1265,3 +1265,40 @@ let supports_threshold_encryption evm_node =
     | Proxy _ -> Test.fail "cannot start a RPC node from a proxy node"
   in
   from_node evm_node.persistent_state.mode
+
+type metrics = (string, float) Hashtbl.t
+
+let fetch_metrics evm_node =
+  let metrics : metrics = Hashtbl.create 100 in
+  (* Contrary to other Octez daemons, the EVM node uses the same port
+     for RPC and metrics. *)
+  let metrics_url = endpoint evm_node ^ "/metrics" in
+  let*! metrics_str = Curl.get_raw metrics_url in
+  let lines = String.split_on_char '\n' metrics_str in
+  let rec extract_last accu = function
+    | [] -> assert false
+    | [a] -> (List.rev accu, a)
+    | a :: l -> extract_last (a :: accu) l
+  in
+  List.iter
+    (fun line ->
+      (* Ignore empty lines and comments (starting with '#') *)
+      if String.length line > 0 && line.[0] <> '#' then
+        let words = String.split_on_char ' ' line in
+        let butlast, last = extract_last [] words in
+        let metric_name = String.concat " " butlast in
+        let metric_value =
+          try float_of_string last
+          with _ ->
+            Test.fail
+              "Error while converting %S to float while reading metric %S of \
+               EVM node %s"
+              last
+              metric_name
+              evm_node.name
+        in
+        Hashtbl.add metrics metric_name metric_value)
+    lines ;
+  return metrics
+
+let get_metric ~metric_name ~metrics = Hashtbl.find metrics metric_name

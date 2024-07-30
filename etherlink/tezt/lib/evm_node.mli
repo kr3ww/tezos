@@ -453,3 +453,13 @@ val man : ?path:string -> ?hooks:Process_hooks.t -> unit -> unit Lwt.t
 
 val describe_config :
   ?path:string -> ?hooks:Process_hooks.t -> unit -> unit Lwt.t
+
+type metrics
+
+(* [fetch_metrics evm_node] fetches the current metrics from the given
+   EVM node. *)
+val fetch_metrics : t -> metrics Lwt.t
+
+(* [get_metric ~metric_name ~metrics] returns the value that the
+   metric named [metric_name] had when [metrics] was fetched. *)
+val get_metric : metric_name:string -> metrics:metrics -> float
