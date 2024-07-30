@@ -32,13 +32,14 @@ let on_new_blueprint next_blueprint_number
       delayed_transactions
   else failwith "Received a blueprint with an unexpected number."
 
-let install_finalizer_observer ~rollup_node_tracking finalizer_public_server
-    finalizer_private_server =
+let install_finalizer_observer ~rollup_node_tracking ~public_server_finalizer
+    ~private_server_finalizer ~metrics_server_finalizer =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = Events.shutdown_node ~exit_status in
-  let* () = finalizer_public_server () in
-  let* () = finalizer_private_server () in
+  let* () = public_server_finalizer () in
+  let* () = private_server_finalizer () in
+  let* () = metrics_server_finalizer () in
   Misc.unwrap_error_monad @@ fun () ->
   let open Lwt_result_syntax in
   let* () = Tx_pool.shutdown () in
@@ -122,18 +123,19 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
     ~tx_pool_size_info:Tx_pool.size_info
     ~smart_rollup_address ;
 
-  let* finalizer_public_server =
+  let* public_server_finalizer =
     Rpc_server.start_public_server
       ~evm_services:
         Evm_ro_context.(evm_services_methods ro_ctxt time_between_blocks)
       config
       (observer_backend, smart_rollup_address)
   in
-  let* finalizer_private_server =
+  let* private_server_finalizer =
     Rpc_server.start_private_server
       config
       (observer_backend, smart_rollup_address)
   in
+  let* metrics_server_finalizer = Rpc_server.start_metrics_server config in
 
   let* () =
     if rollup_node_tracking then
@@ -163,8 +165,9 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
   let (_ : Lwt_exit.clean_up_callback_id) =
     install_finalizer_observer
       ~rollup_node_tracking
-      finalizer_public_server
-      finalizer_private_server
+      ~public_server_finalizer
+      ~private_server_finalizer
+      ~metrics_server_finalizer
   in
 
   let*! next_blueprint_number = Evm_context.next_blueprint_number () in
