@@ -434,6 +434,16 @@ val make_kernel_installer_config :
   unit ->
   (Process.t, unit) Runnable.t
 
+type metrics
+
+(* [fetch_metrics evm_node] fetches the current metrics from the given
+   EVM node. *)
+val fetch_metrics : t -> metrics Lwt.t
+
+(* [get_metric ~metric_name ~metrics] returns the value that the
+   metric named [metric_name] had when [metrics] was fetched. *)
+val get_metric : metric_name:string -> metrics:metrics -> float
+
 module Agent : sig
   val create :
     ?path:string ->
