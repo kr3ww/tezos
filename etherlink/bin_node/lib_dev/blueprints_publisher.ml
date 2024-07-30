@@ -59,6 +59,8 @@ module Name = struct
   let equal () () = true
 end
 
+let attestation_lag = 8
+
 let finalisation_delay = 2
 
 let injection_lag = 3
@@ -173,16 +175,20 @@ module Worker = struct
     let rollup_node_endpoint = rollup_node_endpoint worker in
     Dal_injected_slots_tracker_queue.keys state.dal_injected_commitments_queue
     |> List.iter_es (fun injection_id ->
+           let* current_l1_level =
+             Rollup_services.tezos_level ~keep_alive:false rollup_node_endpoint
+           in
            let* status =
              Rollup_services.get_injector_operation_status
                ~rollup_node_endpoint
                ~injection_id
            in
            match status with
-           | Unknown | Pending_batch | Pending_injection _ | Injected _
-           | Included {finalized = false; _} ->
-               return_unit
-           | Included {finalized = true; _} | Committed _ ->
+           | Committed {finalized = true; l1_level = published_level; _}
+           | Included {finalized = true; l1_level = published_level; _}
+             when Int32.to_int published_level
+                  + attestation_lag + finalisation_delay
+                  <= Int32.to_int current_l1_level ->
                Dal_injected_slots_tracker_queue.remove
                  state.dal_injected_commitments_queue
                  injection_id ;
@@ -191,6 +197,9 @@ module Worker = struct
 
                   Implement included DAL slots anouncement to the kernel.
                *)
+               return_unit
+           | Unknown | Pending_batch | Pending_injection _ | Injected _
+           | Included _ | Committed _ ->
                return_unit)
 
   let catch_up worker =
@@ -301,7 +310,7 @@ module Handlers = struct
 
              Decide of a suitable value of the cache below. *)
           Dal_injected_slots_tracker_queue.create
-            ((finalisation_delay + injection_lag)
+            ((injection_lag + attestation_lag + finalisation_delay)
             * number_of_slots * max_blueprints_lag);
         (* A size to keep the commitment in the structure for a few L1
            levels. *)
