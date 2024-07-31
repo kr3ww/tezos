@@ -424,11 +424,7 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
     ~time_between_blocks
     ~evm_node_endpoint
     ~get_next_blueprint_number:next_blueprint_number
-  @@ fun (Qty number) _ ->
-  let* blueprint =
-    Evm_store.use ctxt.store @@ fun conn ->
-    Evm_store.Blueprints.get_with_events conn (Qty number)
-  in
+  @@ fun (Qty number) blueprint ->
   Blueprints_watcher.notify blueprint ;
   let*! () = set_next_blueprint_number (Qty Z.(succ number)) in
   return_unit
