@@ -42,10 +42,12 @@ pattern_file="${script_dir}forbidden_commit_messages.txt"
 # check commit messages of the MR in question.
 ORIGIN=${ORIGIN:-origin}
 echo "CI_MERGE_REQUEST_SOURCE_BRANCH_SHA: ${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-'source branch SHA does not exist'}"
+echo "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: ${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-'source branch name does not exist'}"
 echo "CI_MERGE_REQUEST_TARGET_BRANCH_SHA: ${CI_MERGE_REQUEST_TARGET_BRANCH_SHA:-'target branch SHA does not exist'}"
+echo "CI_MERGE_REQUEST_TARGET_BRANCH_NAME: ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-'target branch name does not exist'}"
 
-head=${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-HEAD}
-target=${CI_MERGE_REQUEST_TARGET_BRANCH_SHA:-${ORIGIN}/master}
+head=${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-HEAD}
+target=${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-${ORIGIN}/master}
 merge_base=$("$src_dir"/scripts/ci/git_merge_base.sh "$target" "$head" || {
   # Print on stderr to make visible outside command substitution
   echo "Failed to get merge base, cannot check commit messages." >&2

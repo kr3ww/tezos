@@ -52,7 +52,7 @@ ref1=${1:-${ORIGIN}/master}
 ref2=${2:-HEAD}
 
 # hack to fix script
-git fetch origin master
+# git fetch origin master
 
 # parse the refs to sha's such that they can be passed to both 'git
 # fetch ORIGIN ref_sha' and 'git merge-base ref_sha' (for instance,
