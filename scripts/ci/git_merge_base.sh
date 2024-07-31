@@ -58,6 +58,9 @@ ref2=${2:-HEAD}
 ref1_sha=$(git rev-parse "$ref1")
 ref2_sha=$(git rev-parse "$ref2")
 
+# hack to fix script
+git fetch origin master
+
 fetches=0
 while [ $fetches -lt "$MAX_FETCHES" ] && ! git merge-base "$ref1_sha" "$ref2_sha" > /dev/null 2>&1; do
   if ! git fetch --quiet --deepen="$N" "$ORIGIN" "${ref1_sha}" "${ref2_sha}"; then
