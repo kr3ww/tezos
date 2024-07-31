@@ -233,8 +233,15 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) () =
   let* smart_rollup_address =
     Evm_services.get_smart_rollup_address ~evm_node_endpoint
   in
-  let* time_between_blocks =
+  let*! time_between_blocks =
     Evm_services.get_time_between_blocks ~evm_node_endpoint
+  in
+  let* time_between_blocks =
+    match time_between_blocks with
+    | Ok tbb -> return tbb
+    | Error trace ->
+        let*! () = Events.cannot_fetch_time_between_blocks trace in
+        return Configuration.Nothing
   in
   let* _loaded =
     Evm_context.start
