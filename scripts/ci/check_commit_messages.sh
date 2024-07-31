@@ -41,6 +41,9 @@ pattern_file="${script_dir}forbidden_commit_messages.txt"
 # Use git_merge_base.sh on merged result pipelines, to ensure we only
 # check commit messages of the MR in question.
 ORIGIN=${ORIGIN:-origin}
+echo "CI_MERGE_REQUEST_SOURCE_BRANCH_SHA: ${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-'source branch SHA does not exist'}"
+echo "CI_MERGE_REQUEST_TARGET_BRANCH_SHA: ${CI_MERGE_REQUEST_TARGET_BRANCH_SHA:-'target branch SHA does not exist'}"
+
 head=${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-HEAD}
 target=${CI_MERGE_REQUEST_TARGET_BRANCH_SHA:-${ORIGIN}/master}
 merge_base=$("$src_dir"/scripts/ci/git_merge_base.sh "$target" "$head" || {
