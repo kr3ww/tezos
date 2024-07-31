@@ -430,7 +430,17 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
     ~get_next_blueprint_number:next_blueprint_number
   @@ fun (Qty number) _ ->
   let* blueprint =
+    Irmin_context.reload ctxt.index ;
     Evm_store.use ctxt.store @@ fun conn ->
+    (* Preemptively load the latest context in Irmin cache. *)
+    let* x = Evm_store.Context_hashes.find_latest conn in
+    let* () =
+      match x with
+      | Some (_, hash) ->
+          let*! _context = Irmin_context.checkout_exn ctxt.index hash in
+          return_unit
+      | None -> return_unit
+    in
     Evm_store.Blueprints.get_with_events conn (Qty number)
   in
   Blueprints_watcher.notify blueprint ;
