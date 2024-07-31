@@ -739,10 +739,15 @@ let check_l1_history_mode profile_ctxt cctxt proto_parameters =
   match l1_history_mode with
   | `L1_archive -> return_unit
   | `L1_rolling c ->
+      (* TODO: get it from the config *)
+      let config_fresh_rollup = true in
       let b =
-        Profile_manager.get_attested_data_default_store_period
-          profile_ctxt
-          proto_parameters
+        if config_fresh_rollup (* && Option.is_none last_processed_level *) then
+          2 * proto_parameters.Dal_plugin.attestation_lag
+        else
+          Profile_manager.get_attested_data_default_store_period
+            profile_ctxt
+            proto_parameters
       in
       let b =
         if Profile_manager.supports_refutations profile_ctxt then
@@ -797,10 +802,15 @@ let get_proto_plugins cctxt profile_ctxt last_processed_level
      actually not be necessary to go as far in the past, because the protocol
      parameters and the relevant encodings do not change for now, so the head
      plugin could be used). *)
+  (* TODO: get it from the config *)
+  let config_fresh_rollup = true in
   let storage_period =
-    Profile_manager.get_attested_data_default_store_period
-      profile_ctxt
-      proto_parameters
+    if config_fresh_rollup && Option.is_none last_processed_level then
+      2 * proto_parameters.Dal_plugin.attestation_lag
+    else
+      Profile_manager.get_attested_data_default_store_period
+        profile_ctxt
+        proto_parameters
   in
   let first_level =
     Int32.max
