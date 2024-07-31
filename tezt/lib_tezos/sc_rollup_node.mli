@@ -371,6 +371,7 @@ module Agent : sig
     ?path:string ->
     ?name:string ->
     ?default_operator:string ->
+    ?dal_node:Dal_node.t ->
     base_dir:string ->
     Agent.t ->
     mode ->
