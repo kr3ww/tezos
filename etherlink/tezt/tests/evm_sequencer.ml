@@ -13,6 +13,7 @@
    Requirement:  make -f etherlink.mk build
                  npm install eth-cli
                  make octez-dsn-node
+                 Install cast: https://book.getfoundry.sh/getting-started/installation
    Invocation:   dune exec etherlink/tezt/tests/main.exe -- --file evm_sequencer.ml
 *)
 

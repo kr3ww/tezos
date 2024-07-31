@@ -13,6 +13,7 @@
    Component:    Smart Optimistic Rollups: EVM Kernel
    Requirement:  make -f kernels.mk build
                  npm install eth-cli
+                 Install cast: https://book.getfoundry.sh/getting-started/installation
    Invocation:   dune exec etherlink/tezt/tests/main.exe -- --file evm_rollup.ml
 *)
 open Sc_rollup_helpers
