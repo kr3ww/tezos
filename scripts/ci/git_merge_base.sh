@@ -51,15 +51,15 @@ MAX_FETCHES=${N:-10}
 ref1=${1:-${ORIGIN}/master}
 ref2=${2:-HEAD}
 
+# hack to fix script
+git fetch origin master
+
 # parse the refs to sha's such that they can be passed to both 'git
 # fetch ORIGIN ref_sha' and 'git merge-base ref_sha' (for instance,
 # 'git fetch origin origin/master' is not accepted, but it is if
 # origin/master is first resolved to a sha).
 ref1_sha=$(git rev-parse "$ref1")
 ref2_sha=$(git rev-parse "$ref2")
-
-# hack to fix script
-git fetch origin master
 
 fetches=0
 while [ $fetches -lt "$MAX_FETCHES" ] && ! git merge-base "$ref1_sha" "$ref2_sha" > /dev/null 2>&1; do
