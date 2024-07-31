@@ -752,7 +752,7 @@ end
 
 module Agent = struct
   let create ?(path = Uses.path Constant.octez_smart_rollup_node) ?name
-      ?default_operator ~base_dir agent mode l1_node =
+      ?default_operator ?dal_node ~base_dir agent mode l1_node =
     let* path = Agent.copy agent ~source:path in
     let runner = Agent.runner agent in
     let rpc_port = Agent.next_available_port agent in
@@ -761,6 +761,7 @@ module Agent = struct
     create
       ?name
       ?default_operator
+      ?dal_node
       ~path
       ~runner
       ~rpc_port
