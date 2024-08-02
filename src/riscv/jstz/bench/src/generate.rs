@@ -19,7 +19,7 @@ const FA2: &str = include_str!("../../fa2.js");
 
 const DEFAULT_GAS_LIMIT: u32 = 100_000;
 
-const DEFAULT_ROLLUP_ADDRESS: &str = "sr163Lv22CdE8QagCwf48PWDTquk6isQwv57";
+const DEFAULT_ROLLUP_ADDRESS: &str = "sr199CwcL7Nr366ajq3K6MiYcxhN51M3AYgX";
 
 // tag + 20 byte address
 const EXTERNAL_FRAME_SIZE: usize = 21;
