@@ -104,6 +104,9 @@ type mode =
       sequencer_sidecar_endpoint : string;
           (** --sequencer-sidecar-endpoint: Uri of the sidecar endpoints to which
               proposals are forwarded, and from where preblocks are fetched. *)
+      preblocks_timeout : float option;
+          (** --preblocks-tiemout: time in seconds that the preblocks monitor will
+              wait for a preblock, before delivering a No_preblock notification. *)
     }
   | Proxy of {
       finalized_view : bool;

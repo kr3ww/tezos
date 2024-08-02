@@ -180,7 +180,8 @@ let setup_sequencer ?sequencer_rpc_port ?sequencer_private_rpc_port
     ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?(threshold_encryption = false) ?(drop_duplicate_when_injection = true)
-    ?history_mode ~enable_dal ?dal_slots protocol =
+    ?history_mode ~enable_dal ?dal_slots ?preblocks_timeout
+    ?sequencer_sidecar_preblock_time protocol =
   let* node, client =
     setup_l1
       ?commitment_period
@@ -263,7 +264,9 @@ let setup_sequencer ?sequencer_rpc_port ?sequencer_private_rpc_port
   in
   let* sequencer, sequencer_sidecar =
     if threshold_encryption then
-      let sequencer_sidecar = Dsn_node.sequencer () in
+      let sequencer_sidecar =
+        Dsn_node.sequencer ?preblock_time:sequencer_sidecar_preblock_time ()
+      in
       let* () = Dsn_node.start sequencer_sidecar in
       let mode =
         Evm_node.Threshold_encryption_sequencer
@@ -284,6 +287,7 @@ let setup_sequencer ?sequencer_rpc_port ?sequencer_private_rpc_port
             tx_pool_addr_limit = None;
             tx_pool_tx_per_addr_limit = None;
             sequencer_sidecar_endpoint = Dsn_node.endpoint sequencer_sidecar;
+            preblocks_timeout;
           }
       in
       let* sequencer =
@@ -468,8 +472,8 @@ let register_test ?sequencer_rpc_port ?sequencer_private_rpc_port
     ?enable_fa_bridge ?commitment_period ?challenge_window
     ?(threshold_encryption = false) ?(uses = uses) ?(additional_uses = [])
     ?history_mode ~enable_dal
-    ?(dal_slots = if enable_dal then Some [4] else None) body ~title ~tags
-    protocols =
+    ?(dal_slots = if enable_dal then Some [4] else None) ?preblocks_timeout
+    ?sequencer_sidecar_preblock_time body ~title ~tags protocols =
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
   let additional_uses =
@@ -510,6 +514,8 @@ let register_test ?sequencer_rpc_port ?sequencer_private_rpc_port
         ?history_mode
         ~enable_dal
         ?dal_slots
+        ?preblocks_timeout
+        ?sequencer_sidecar_preblock_time
         protocol
     in
     body sequencer_setup protocol
@@ -560,7 +566,8 @@ let register_all ?sequencer_rpc_port ?sequencer_private_rpc_port
     ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?history_mode
-    ?commitment_period ?challenge_window ?additional_uses
+    ?commitment_period ?challenge_window ?preblocks_timeout
+    ?sequencer_sidecar_preblock_time ?additional_uses
     ?(use_threshold_encryption =
       Register_both
         {extra_tags_with = [Tag.ci_disabled]; extra_tags_without = []})
@@ -618,6 +625,8 @@ let register_all ?sequencer_rpc_port ?sequencer_private_rpc_port
                 ?additional_uses
                 ~threshold_encryption
                 ?history_mode
+                ?preblocks_timeout
+                ?sequencer_sidecar_preblock_time
                 ~enable_dal
                 ~title
                 ~tags:(te_tags @ dal_tags @ tags)
@@ -4867,6 +4876,58 @@ let test_invalid_kernel =
   let* _ = Evm_node.wait_for_invalid_kernel sequencer in
   unit
 
+(* In this test we configure the threshold encryption sequencer and dsn node
+   in a way that the latter takes more time to produce a preblock than
+   the former is willing to wait before declaring a timeout. As a result,
+   We send four requests to produce blocks to the sequencer.
+
+   * The first request triggers a proposal at level 1 being sent to the DSN node.
+     The preblocks monitor waits for the corresponding preblock, but it triggers a
+     timeout before the preblock is streamed by the dsn node.
+     Later on, the dsn node will stream the corresponding preblock at level 1.
+
+   * The second request will cause a second proposal at level 1 to be sent to the
+     dsn node. Meanwhile, the preblocks monitor delivers the preblock corresponding
+     to the previous proposals. The preblock corresponding to this proposal is
+     streamed by the dsn node at a later time.
+
+   * The third request causes the dsn node to send a proposal at level 2.
+     A preblock at level 1, corresponding to the previous proposal, will be
+     intercepted and discarded by preblocks monitor, since the EVM is now waiting for a
+     blueprint at level 2. The preblocks monitor triggers a no_preblock notification
+     because of a timeout, but the dsn node streams the preblock corresponding to
+     the last proposal received at a later time.
+
+   * The fourth request causes the dsn node to send a second proposal at level 2.
+     Meanwhile, the DSN node streams the preblock corresponding to the previous
+     prooposal to the preblocks monitor. This preblock is then delivered to the
+     EVM node and a blueprint is produced.
+*)
+let test_te_sequencer_handles_reproposals =
+  register_all
+    ~time_between_blocks:Nothing
+    ~preblocks_timeout:1.0
+      (* TODO: https://gitlab.com/tezos/tezos/-/issues/7399
+               Sequencer arg is in seconds, dsn sequencer arg is in milliseconds. *)
+    ~sequencer_sidecar_preblock_time:1001
+    ~tags:["evm"; "dsn_node_integration"]
+    ~title:"Sequencer handles reproposals and duplicate preblocks"
+  @@ fun {sequencer; sc_rollup_node; proxy; client; _} _protocol ->
+  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let*@ _ = Rpc.produce_block sequencer in
+  let*@ block_number = Rpc.block_number sequencer in
+  Check.((block_number = 0l) int32)
+    ~error_msg:"The sequencer should have not produced a blueprint" ;
+  let* _ = Rpc.produce_block sequencer
+  and* () = Evm_node.wait_for_blueprint_injected sequencer 1 in
+  let*@ _ = Rpc.produce_block sequencer in
+  let*@ block_number = Rpc.block_number sequencer in
+  Check.((block_number = 1l) int32)
+    ~error_msg:"The sequencer should have not produced a blueprint" ;
+  let* _ = Rpc.produce_block sequencer
+  and* () = Evm_node.wait_for_blueprint_injected sequencer 2 in
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -4934,4 +4995,5 @@ let () =
   test_finalized_block_param protocols ;
   test_regression_block_hash_gen protocols ;
   test_invalid_kernel protocols ;
-  test_te_sequencer_dsn_node_disconnects protocols
+  test_te_sequencer_dsn_node_disconnects protocols ;
+  test_te_sequencer_handles_reproposals protocols

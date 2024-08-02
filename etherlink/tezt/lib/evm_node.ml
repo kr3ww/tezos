@@ -76,6 +76,7 @@ type mode =
       tx_pool_addr_limit : int option;
       tx_pool_tx_per_addr_limit : int option;
       sequencer_sidecar_endpoint : string;
+      preblocks_timeout : float option;
     }
   | Proxy of {finalized_view : bool}
 
@@ -731,6 +732,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
           tx_pool_addr_limit;
           tx_pool_tx_per_addr_limit;
           sequencer_sidecar_endpoint;
+          preblocks_timeout;
         } ->
         [
           "--rollup-node-endpoint";
@@ -779,6 +781,10 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
             "tx-pool-tx-per-addr-limit"
             string_of_int
             tx_pool_tx_per_addr_limit
+        @ Cli_arg.optional_arg
+            "preblocks-timeout"
+            string_of_float
+            preblocks_timeout
     | Observer
         {
           preimages_dir;
