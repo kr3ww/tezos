@@ -127,7 +127,7 @@ module V2_0_0 = struct
         (* If the kernel has tried to submit an incorrect reveal request,
            we don’t stuck the rollup. Instead, we fallback to the
            requesting the [well_known_reveal_hash] preimage *)
-        Reveal_raw_data well_known_reveal_hash
+        Reveal_default
 
   open Sc_rollup_repr
   module PS = Sc_rollup_PVM_sig
@@ -313,8 +313,8 @@ module V2_0_0 = struct
         | Some (current_block_level, _) ->
             let is_enabled = is_reveal_enabled ~current_block_level candidate in
             if is_enabled then Waiting_for_reveal candidate
-            else Waiting_for_reveal (Reveal_raw_data well_known_reveal_hash)
-        | None -> Waiting_for_reveal (Reveal_raw_data well_known_reveal_hash)
+            else Waiting_for_reveal Reveal_default
+        | None -> Waiting_for_reveal Reveal_default
       in
       return
       @@

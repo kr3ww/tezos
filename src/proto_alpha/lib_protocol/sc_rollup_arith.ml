@@ -969,9 +969,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
       | _, Waiting_for_reveal candidate ->
           let is_enabled = is_reveal_enabled ~current_block_level candidate in
           if is_enabled then Waiting_for_reveal candidate
-          else
-            Waiting_for_reveal
-              (Reveal_raw_data Sc_rollup_reveal_hash.well_known_reveal_hash)
+          else Waiting_for_reveal Reveal_default
       | _, _ -> candidate
     in
     return
