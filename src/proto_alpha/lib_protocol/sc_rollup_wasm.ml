@@ -428,6 +428,10 @@ module V2_0_0 = struct
           let* s = get in
           let* s = lift (WASM_machine.reveal_step dal_parameters_bytes s) in
           set s
+      | PS.Reveal PS.Default ->
+          let* s = get in
+          let* s = lift (WASM_machine.reveal_step Bytes.empty s) in
+          set s
 
     let set_input input = state_of @@ set_input_state input
 

@@ -171,6 +171,7 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
             (Data_encoding.Binary.to_string_exn
                Sc_rollup.Dal_parameters.encoding
                dal_parameters)
+      | Reveal_default -> Lwt.return ""
     in
     let eval_tick fuel failing_ticks state =
       let max_steps = F.max_ticks fuel in
@@ -292,6 +293,12 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
           let*! next_state =
             PVM.set_input (Reveal (Dal_parameters dal_parameters)) state
           in
+          match F.consume F.one_tick_consumption fuel with
+          | None -> abort state fuel current_tick
+          | Some fuel ->
+              go fuel (Int64.succ current_tick) failing_ticks next_state)
+      | Needs_reveal Reveal_default -> (
+          let*! next_state = PVM.set_input (Reveal Default) state in
           match F.consume F.one_tick_consumption fuel with
           | None -> abort state fuel current_tick
           | Some fuel ->

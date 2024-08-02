@@ -190,6 +190,8 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
         Format.asprintf "Waiting for page data %a" Dal.Page.pp page_id
     | Waiting_for_reveal Sc_rollup.Reveal_dal_parameters ->
         "Waiting for DAL parameters"
+    | Waiting_for_reveal Sc_rollup.Reveal_default ->
+        "Waiting for default reveal"
     | Computing -> "Computing"
 
   let eval_many ~reveal_builtins ~write_debug ~is_reveal_enabled:_ =

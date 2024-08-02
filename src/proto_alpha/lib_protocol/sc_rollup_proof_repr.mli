@@ -60,6 +60,7 @@ type reveal_proof =
           published at [published_level]. The [published_level] parameter
           enables the kernel to retrieve historical DAL parameters,
           eliminating the need for each kernel to store past DAL parameters. *)
+  | Default_proof  (** Proof for revealing nothing, this is a trivial proof. *)
 
 (** A PVM proof [pvm_step] is combined with an [input_proof] to provide
     the proof necessary to validate a single step in the refutation

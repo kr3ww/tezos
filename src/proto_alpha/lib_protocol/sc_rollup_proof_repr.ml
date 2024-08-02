@@ -57,6 +57,7 @@ type reveal_proof =
       proof : Dal_slot_repr.History.proof;
     }
   | Dal_parameters_proof
+  | Default_proof
 
 let reveal_proof_encoding =
   let open Data_encoding in
@@ -402,6 +403,8 @@ let valid (type state proof output)
                     slot_size = Int64.of_int dal_parameters.slot_size;
                     page_size = Int64.of_int dal_parameters.page_size;
                   }))
+    | Some (Reveal_proof Default_proof) ->
+        return_some Sc_rollup_PVM_sig.(Reveal Default)
   in
   let input =
     Option.bind input (cut_at_level ~origination_level ~commit_inbox_level)
@@ -439,6 +442,8 @@ let valid (type state proof output)
           "Dal proof's page ID is not the one expected in input request."
     | ( Some (Reveal_proof Dal_parameters_proof),
         Needs_reveal Reveal_dal_parameters ) ->
+        return_unit
+    | Some (Reveal_proof Default_proof), Needs_reveal Reveal_default ->
         return_unit
     | None, (Initial | First_after _ | Needs_reveal _)
     | Some _, No_input_required
@@ -580,6 +585,10 @@ let produce ~metadata pvm_and_state commit_inbox_level ~is_reveal_enabled =
                          slot_size = Int64.of_int dal_parameters.slot_size;
                          page_size = Int64.of_int dal_parameters.page_size;
                        })) )
+    | Needs_reveal Reveal_default ->
+        return
+          ( Some (Reveal_proof Default_proof),
+            Some Sc_rollup_PVM_sig.(Reveal Default) )
   in
   let input_given =
     Option.bind

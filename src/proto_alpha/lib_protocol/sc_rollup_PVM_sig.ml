@@ -63,6 +63,7 @@ type reveal_data =
   | Metadata of Sc_rollup_metadata_repr.t
   | Dal_page of Dal_slot_repr.Page.content option
   | Dal_parameters of Sc_rollup_dal_parameters_repr.t
+  | Default
 
 type input = Inbox_message of inbox_message | Reveal of reveal_data
 
@@ -86,6 +87,7 @@ let pp_reveal_data fmt = function
         content_opt
   | Dal_parameters dal_parameters ->
       Sc_rollup_dal_parameters_repr.pp fmt dal_parameters
+  | Default -> Format.pp_print_string fmt "default"
 
 let pp_input fmt = function
   | Inbox_message msg ->
@@ -190,6 +192,8 @@ let reveal_data_equal a b =
   | Dal_parameters a, Dal_parameters b ->
       Sc_rollup_dal_parameters_repr.equal a b
   | Dal_parameters _, _ -> false
+  | Default, Default -> true
+  | Default, _ -> false
 
 let input_equal a b =
   match (a, b) with
@@ -221,6 +225,7 @@ type reveal =
   | Reveal_dal_parameters
       (** Request DAL parameters that were used for the slots published at
           the current inbox level. *)
+  | Reveal_default  (** The defaut reveal always sucessfully reveals 0 bytes. *)
 
 let reveal_encoding =
   let open Data_encoding in
@@ -260,7 +265,22 @@ let reveal_encoding =
       (function Reveal_dal_parameters -> Some () | _ -> None)
       (fun () -> Reveal_dal_parameters)
   in
-  union [case_raw_data; case_metadata; case_dal_page; case_dal_parameters]
+  let case_default =
+    case
+      ~title:"Reveal_default"
+      (Tag 4)
+      (obj1 (kind "reveal_default"))
+      (function Reveal_default -> Some () | _ -> None)
+      (fun () -> Reveal_default)
+  in
+  union
+    [
+      case_raw_data;
+      case_metadata;
+      case_dal_page;
+      case_dal_parameters;
+      case_default;
+    ]
 
 (** [is_reveal_enabled] is the type of a predicate that tells if a kind of
      reveal is activated at a certain block level. *)
@@ -278,6 +298,7 @@ let is_reveal_enabled_predicate
     | Reveal_metadata -> t.metadata
     | Request_dal_page _ -> t.dal_page
     | Reveal_dal_parameters -> t.dal_parameters
+    | Reveal_default -> Raw_level_repr.root
   in
   Raw_level_repr.(current_block_level >= activation_level)
 
@@ -342,6 +363,7 @@ let pp_reveal fmt = function
   | Reveal_metadata -> Format.pp_print_string fmt "Reveal metadata"
   | Request_dal_page id -> Dal_slot_repr.Page.pp fmt id
   | Reveal_dal_parameters -> Format.pp_print_string fmt "Reveal DAL parameters"
+  | Reveal_default -> Format.pp_print_string fmt "Reveal default"
 
 (** [pp_input_request fmt i] pretty prints the given input [i] to the formatter
     [fmt]. *)
@@ -370,6 +392,8 @@ let reveal_equal p1 p2 =
   | Request_dal_page _, _ -> false
   | Reveal_dal_parameters, Reveal_dal_parameters -> true
   | Reveal_dal_parameters, _ -> false
+  | Reveal_default, Reveal_default -> true
+  | Reveal_default, _ -> false
 
 (** [input_request_equal i1 i2] return whether [i1] and [i2] are equal. *)
 let input_request_equal a b =

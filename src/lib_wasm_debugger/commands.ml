@@ -415,6 +415,7 @@ let reveals config request =
          supported by the debugger."
   | Request_dal_page {slot_id = {published_level; index}; page_index} ->
       request_dal_page config num_retries published_level index page_index
+  | Reveal_default -> Lwt.return ""
 
 let write_debug_default config =
   if config.Config.kernel_debug then

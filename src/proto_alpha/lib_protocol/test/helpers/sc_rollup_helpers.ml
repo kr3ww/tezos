@@ -873,6 +873,7 @@ struct
           | Needs_reveal (Reveal_raw_data _)
           | Needs_reveal Reveal_metadata
           | Needs_reveal Reveal_dal_parameters
+          | Needs_reveal Reveal_default
           | Initial | First_after _ ->
               return (state, fuel, tick, our_states))
     in

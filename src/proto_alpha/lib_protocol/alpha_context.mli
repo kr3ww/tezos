@@ -3226,6 +3226,7 @@ module Sc_rollup : sig
     | Metadata of Metadata.t
     | Dal_page of Dal.Page.content option
     | Dal_parameters of Dal_parameters.t
+    | Default
 
   type input = Inbox_message of inbox_message | Reveal of reveal_data
 
@@ -3248,6 +3249,7 @@ module Sc_rollup : sig
     | Reveal_metadata
     | Request_dal_page of Dal.Page.t
     | Reveal_dal_parameters
+    | Reveal_default
 
   type is_reveal_enabled = current_block_level:Raw_level.t -> reveal -> bool
 
@@ -3809,6 +3811,7 @@ module Sc_rollup : sig
           proof : Dal.Slots_history.proof;
         }
       | Dal_parameters_proof
+      | Default_proof
 
     type input_proof =
       | Inbox_proof of {

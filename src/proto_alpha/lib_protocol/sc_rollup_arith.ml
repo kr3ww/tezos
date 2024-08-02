@@ -1001,6 +1001,8 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
         return PS.(Needs_reveal (Request_dal_page page))
     | Waiting_for_reveal Reveal_dal_parameters ->
         return PS.(Needs_reveal Reveal_dal_parameters)
+    | Waiting_for_reveal Reveal_default ->
+        return PS.(Needs_reveal Reveal_default)
     | Halted | Parsing | Evaluating -> return PS.No_input_required
 
   let is_input_state ~is_reveal_enabled =
@@ -1134,7 +1136,9 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
         | None, Some (Request_dal_page page_id) ->
             (* We are in the same level, fetch the next page. *)
             next_dal_page dal_params ~target:(`Page_after page_id)
-        | _, Some Reveal_metadata | _, Some Reveal_dal_parameters ->
+        | _, Some Reveal_metadata
+        | _, Some Reveal_dal_parameters
+        | _, Some Reveal_default ->
             (* Should not happen. *)
             assert false
         | _, Some (Reveal_raw_data _) ->
@@ -1259,6 +1263,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
            Support reveal DAL parameters in arith PVM in order to test
            the refutation game for revealing DAL parameters. *)
         assert false
+    | PS.Default -> return ()
 
   let ticked m =
     let open Monad.Syntax in
@@ -1587,7 +1592,8 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
           Some (PS.Reveal (Raw_data _) as input) )
       | PS.Needs_reveal Reveal_metadata, Some (PS.Reveal (Metadata _) as input)
       | ( PS.Needs_reveal (PS.Request_dal_page _),
-          Some (PS.Reveal (Dal_page _) as input) ) ->
+          Some (PS.Reveal (Dal_page _) as input) )
+      | PS.Needs_reveal Reveal_default, Some (PS.Reveal Default as input) ->
           (* For all the cases above, the input request matches the given input, so
              we proceed by setting the input. *)
           set_input input state
@@ -1608,6 +1614,10 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
       | PS.Needs_reveal (PS.Request_dal_page _), _ ->
           error
             "Invalid set_input: expecting a dal page reveal, got an inbox \
+             message or a raw data reveal."
+      | PS.Needs_reveal Reveal_default, _ ->
+          error
+            "Invalid set_input: expecting a default reveal, got an inbox \
              message or a raw data reveal."
     in
     return (state, request)
