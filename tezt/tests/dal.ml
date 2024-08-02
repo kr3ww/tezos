@@ -6546,7 +6546,7 @@ module Tx_kernel_e2e = struct
         ~error_msg:"Expected %R, got %L") ;
     unit
 
-  let test_echo_kernel_e2e _protocol parameters dal_node sc_rollup_node
+  let test_echo_kernel_e2e protocol parameters dal_node sc_rollup_node
       _sc_rollup_address node client pvm_name =
     Log.info "Originate the echo kernel." ;
     let* {boot_sector; _} =
@@ -6556,10 +6556,13 @@ module Tx_kernel_e2e = struct
         Constant.WASM.dal_echo_kernel
     in
     (* The kernel is badly written and may ask pages in negative
-       levels. We ensure it is not possible by baking enough
-       blocks. *)
+       levels. On some protocols, this makes the rollup node crash.
+       We ensure it is not possible by baking enough blocks. *)
     let* () =
-      bake_for ~count:parameters.Dal.Parameters.attestation_lag client
+      match protocol with
+      | Protocol.ParisC | Beta ->
+          bake_for ~count:parameters.Dal.Parameters.attestation_lag client
+      | Alpha -> unit
     in
     let* sc_rollup_address =
       Client.Sc_rollup.originate
