@@ -41,4 +41,4 @@ val init :
 (** [start t] starts the threshold encryption preblocks monitor. *)
 val start : t -> unit tzresult Lwt.t
 
-val shutdown : t -> unit
+val shutdown : t -> unit Lwt.t

@@ -45,6 +45,28 @@ module Event = struct
       ~level:Debug
       ()
 
+  let received_preblock_at_old_level =
+    declare_2
+      ~section
+      ~name:"threshold_encryption_preblocks_monitor_preblock_at_old_level"
+      ~msg:
+        "A preblock for level {preblock_level} has been received, but the EVM \
+         state is already at level {evm_level}"
+      ~level:Warning
+      ("preblock_level", Ethereum_types.quantity_encoding)
+      ("evm_level", Ethereum_types.quantity_encoding)
+
+  let timeout_while_waiting_for_preblock =
+    declare_1
+      ~section
+      ~name:
+        "threshold_encryption_preblocks_monitor_timeout_while_waiting_for_preblock"
+      ~msg:
+        "No preblock was received for {timeout} seconds, delivering a 'no \
+         preblock' notification instead"
+      ~level:Warning
+      ("timeout", Data_encoding.float)
+
   let connection_acquired =
     declare_0
       ~section
@@ -65,7 +87,8 @@ module Event = struct
     declare_1
       ~section
       ~name:"threshold_encryption_preblocks_monitor_trying_reconnection"
-      ~msg:"Waiting {duration} sec before trying to reconnect to the dsn node"
+      ~msg:
+        "Waiting {duration} seconds before trying to reconnect to the dsn node"
       ~level:Info
       ("duration", Data_encoding.float)
 end
@@ -74,6 +97,14 @@ let started = Internal_event.Simple.emit Event.started
 
 let received_preblock level =
   Internal_event.Simple.emit Event.received_preblock level
+
+let received_preblock_at_old_level preblock_level evm_level =
+  Internal_event.Simple.emit
+    Event.received_preblock_at_old_level
+    (preblock_level, evm_level)
+
+let timeout_while_waiting_for_preblock =
+  Internal_event.Simple.emit Event.timeout_while_waiting_for_preblock
 
 let shutdown = Internal_event.Simple.emit Event.shutdown
 

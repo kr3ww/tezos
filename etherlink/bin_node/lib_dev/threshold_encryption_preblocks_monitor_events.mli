@@ -28,3 +28,8 @@ val connection_acquired : unit -> unit Lwt.t
 val connection_lost : unit -> unit Lwt.t
 
 val trying_reconnection : float -> unit Lwt.t
+
+val timeout_while_waiting_for_preblock : float -> unit Lwt.t
+
+val received_preblock_at_old_level :
+  Ethereum_types.quantity -> Ethereum_types.quantity -> unit Lwt.t

@@ -82,7 +82,9 @@ let install_finalizer_seq server private_server preblocks_monitor =
   let* () = Tx_pool.shutdown () in
   let* () = Evm_events_follower.shutdown () in
   let* () = Blueprints_publisher.shutdown () in
-  Threshold_encryption_preblocks_monitor.shutdown preblocks_monitor ;
+  let*! () =
+    Threshold_encryption_preblocks_monitor.shutdown preblocks_monitor
+  in
   return_unit
 
 let callback_log server conn req body =

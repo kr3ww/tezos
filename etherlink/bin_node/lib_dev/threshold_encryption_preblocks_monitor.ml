@@ -17,9 +17,9 @@ module Connection = struct
   }
 
   (* TODO: Find a good value for these constants. *)
-  let reconnection_delay = 5.0
+  let reconnection_delay = 1.0
 
-  let connection_timeout = 5.0
+  let connection_timeout = 1.0
 
   let sleep_before_reconnection ~first_attempt () =
     let open Lwt_syntax in
@@ -96,7 +96,14 @@ module Connection = struct
              that can happen when a preblock is late. *)
           let* head_info = Evm_context.head_info () in
           if preblock.current_blueprint_number < head_info.next_blueprint_number
-          then return ()
+          then
+            let* () =
+              Threshold_encryption_preblocks_monitor_events
+              .received_preblock_at_old_level
+                preblock.current_blueprint_number
+                head_info.next_blueprint_number
+            in
+            go ()
           else return @@ t.push_preblock (Some preblock)
     in
     (go [@tailcall]) ()
@@ -110,6 +117,7 @@ module Connection = struct
     in
     let loop_promise = connection_loop () in
     let shutdown () =
+      let* () = Threshold_encryption_preblocks_monitor_events.shutdown () in
       (* Stop listening for new preblocks, but keep the connection alive. *)
       Lwt.cancel loop_promise ;
       (* Deliver all the preblocks that have been sent by the dsn node *)
@@ -121,7 +129,7 @@ module Connection = struct
       List.iter
         (fun preblock -> t.push_preblock @@ Some preblock)
         undelivered_preblocks ;
-      t.push_preblock None
+      return @@ t.push_preblock None
     in
     return (preblocks_stream, shutdown)
 end
@@ -237,7 +245,7 @@ type t = {
   time_between_blocks : Configuration.time_between_blocks;
   sidecar_endpoint : Uri.t;
   preblocks_stream : Threshold_encryption_types.proposal Lwt_stream.t;
-  shutdown_sidecar_connection : unit -> unit;
+  shutdown_sidecar_connection : unit -> unit Lwt.t;
 }
 
 let init ~timeout ~sidecar_endpoint ~time_between_blocks =
