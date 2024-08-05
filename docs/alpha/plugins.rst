@@ -113,7 +113,7 @@ The aim of the ``precheck`` filter is to avoid fully executing manager operation
 before deciding whether to gossip them to the network.
 
 The detailed description of this feature is given in
-:doc:`./precheck`. For operations other than manager operations, the
+:doc:`./prevalidation`. For operations other than manager operations, the
 ``precheck`` filter is a no-op, which entails that these operations need to be
 fully executed to decide their propagation (see :doc:`../shell/prevalidation`).
 
