@@ -39,6 +39,12 @@ val to_int64 : t -> Int64.t
 
 val to_z : t -> Z.t
 
+(** Returns as many pseudotokens as the input expressed in
+    mutez.
+
+    Indeed, the default initial conversion rate (when there are no
+    pseudotokens yet) is 1 pseudotoken = 1 mutez.
+*)
 val init_of_tez : Tez_repr.t -> t
 
 val ( +? ) : t -> t -> t tzresult

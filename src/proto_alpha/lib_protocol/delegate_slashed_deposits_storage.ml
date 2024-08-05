@@ -201,7 +201,7 @@ let apply_block_denunciations ctxt current_cycle block_denunciations_map =
     Constants_storage.adaptive_issuance_global_limit_of_staking_over_baking ctxt
   in
   MisMap.fold_es
-    (fun ({Misbehaviour_repr.level = raw_level; round = _; kind; _} as miskey)
+    (fun ({Misbehaviour_repr.level = raw_level; round = _; kind} as miskey)
          denunciations_map
          acc ->
       let ctxt, balance_updates = acc in
@@ -223,11 +223,8 @@ let apply_block_denunciations ctxt current_cycle block_denunciations_map =
           (fun (ctxt, balance_updates)
                ( delegate,
                  Denunciations_repr.{operation_hash; rewarded; misbehaviour} ) ->
-            assert (
-              Compare.Int.equal
-                (* This compare ignores the slot *)
-                (Misbehaviour_repr.compare miskey misbehaviour)
-                0) ;
+            (* Ensured by the construction of [block_denunciations_map] *)
+            assert (Misbehaviour_repr.equal miskey misbehaviour) ;
             (* Validate ensures that [denunciations] contains [delegate] at most once *)
             let delegate_contract = Contract_repr.Implicit delegate in
             (* Oxford values *)

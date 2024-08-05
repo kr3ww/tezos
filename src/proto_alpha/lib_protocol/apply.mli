@@ -26,6 +26,10 @@
 
 (** This module supports advancing the ledger state by applying [operation]s.
 
+    The functions in this module must not fail when called on a block
+    or an operation that has been successfully validated by
+    {!Validate}.
+
     Each operation application takes and returns an [application_state], representing
     the old and new state, respectively.
 
@@ -171,11 +175,6 @@ val finalize_block :
   application_state ->
   Block_header.shell_header option ->
   (Updater.validation_result * Apply_results.block_metadata) tzresult Lwt.t
-
-(** [value_of_key ctxt k] builds a value identified by key [k]
-    so that it can be put into the cache. *)
-val value_of_key :
-  context -> Context.Cache.key -> Context.Cache.value tzresult Lwt.t
 
 module Internal_for_benchmark : sig
   val take_fees : context -> 'a Kind.manager contents_list -> unit

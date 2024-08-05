@@ -33,8 +33,6 @@ val compare_kind : kind -> kind -> int
 
 val equal_kind : kind -> kind -> bool
 
-(** Comparison function for misbehaviours.
-
-    Misbehaviours are ordered by increasing level, then increasing
+(** Misbehaviours are ordered by increasing level, then increasing
     round, then kind using {!compare_kind}. *)
-val compare : t -> t -> int
+include Compare.S with type t := t

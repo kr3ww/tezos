@@ -438,7 +438,7 @@ let value_of_key ~chain_id:_ ~predecessor_context:ctxt ~predecessor_timestamp
   let* ctxt, _, _ =
     Alpha_context.prepare ctxt ~level ~predecessor_timestamp ~timestamp
   in
-  return (Apply.value_of_key ctxt)
+  return (Alpha_context.Cache.Admin.value_of_key ctxt)
 
 module Mempool = struct
   include Mempool_validation

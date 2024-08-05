@@ -2973,6 +2973,8 @@ let begin_partial_construction ctxt chain_id ~migration_balance_updates
         @ liquidity_baking_operations_results;
     }
 
+(* Like all public functions in this module, this function must not
+   fail for a block that has been successfully validated. *)
 let finalize_application ctxt block_data_contents ~round ~predecessor_hash
     ~liquidity_baking_toggle_ema ~adaptive_issuance_vote_ema
     ~adaptive_issuance_launch_cycle ~implicit_operations_results
@@ -2997,10 +2999,6 @@ let finalize_application ctxt block_data_contents ~round ~predecessor_hash
       ~payload_round:block_data_contents.Block_header.payload_round
       (non_consensus_operations ctxt)
   in
-  (* from this point nothing should fail *)
-  (* We mark the attestation branch as the grand parent branch when
-     accessible. This will not be present before the first two blocks
-     of tenderbake. *)
   (* We mark the current payload hash as the predecessor one => this
      will only be accessed by the successor block now. *)
   let*! ctxt =
@@ -3221,8 +3219,6 @@ let finalize_block (application_state : application_state) shell_header_opt =
         finalize_with_commit_message ctxt ~cache_nonce fitness round op_count
       in
       return (result, receipt)
-
-let value_of_key ctxt k = Cache.Admin.value_of_key ctxt k
 
 module Internal_for_benchmark = struct
   let take_fees ctxt batch = ignore (take_fees ctxt batch)

@@ -28,10 +28,14 @@ let compare_kind a b =
 
 let equal_kind a b = Compare.Int.equal 0 (compare_kind a b)
 
-let compare a b =
-  Compare.or_else (Raw_level_repr.compare a.level b.level) @@ fun () ->
-  Compare.or_else (Round_repr.compare a.round b.round) @@ fun () ->
-  compare_kind a.kind b.kind
+include Compare.Make (struct
+  type nonrec t = t
+
+  let compare {level = l1; round = r1; kind = k1}
+      {level = l2; round = r2; kind = k2} =
+    Compare.or_else (Raw_level_repr.compare l1 l2) @@ fun () ->
+    Compare.or_else (Round_repr.compare r1 r2) @@ fun () -> compare_kind k1 k2
+end)
 
 let encoding =
   let open Data_encoding in

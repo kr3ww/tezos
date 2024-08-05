@@ -128,12 +128,22 @@ module Contract = struct
     else
       let contract = Contract_repr.Implicit delegate in
       let* pk =
+        (* Even though {!Validate.check_manager_operation} has checked
+           that the delegate (which is also the source) was allocated,
+           this might fail if the contract has been emptied by taking
+           the fees or executing previous operations in the same
+           manager batch. *)
         Contract_manager_storage.get_manager_key
           c
           ~error:(Unregistered_delegate delegate)
           delegate
       in
       let* () =
+        (* This cannot fail because in the only case where the
+           contract might be unallocated (fees or previous batch
+           operations emptied it; see comment above), the call to
+           [Contract_manager_storage.get_manager_key] fails
+           first. Still, better double check; it's not costly. *)
         let*! is_allocated = Contract_storage.allocated c contract in
         fail_unless is_allocated (Empty_delegate_account delegate)
       in

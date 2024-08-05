@@ -42,7 +42,23 @@ type error += Cannot_stake_on_fully_slashed_delegate
     This function must be called on "stake" **before** transferring tez to
     [delegate]'s frozen deposits.
 
-    [delegate] must be [contract]'s delegate. *)
+    Precondition: [delegate] must be [contract]'s delegate. (If this
+    is not the case, this function will not fail, but the returned
+    context will have broken invariants and will not make sense.)
+
+    If [contract = Implicit delegate], this function does nothing,
+    ie. it returns the unchanged [ctxt] and empty balance updates.
+
+    If [amount = 0], this function successfully credits zero
+    pseudotokens, with balance updates that indicate this. However,
+    note that a "stake" operation of [amount = 0] actually fails
+    before this function gets called.
+
+    Returns error [Cannot_stake_on_fully_slashed_delegate] when the
+    {!Full_staking_balance_repr.staked_frozen} balance of [delegate]
+    is zero. This can only happen if [delegate] has been fully
+    slashed. In this case, we forbid staking to avoid having to
+    iterate over all stakers to reset their pseudotoken balances. *)
 val stake :
   Raw_context.t ->
   contract:Contract_repr.t ->
@@ -58,8 +74,29 @@ val stake :
 
     It returns the tez amount corresponding to the debited pseudotokens.
 
-    Resulting context do not make sense if [delegate] is not [contract]'s
-    delegate. *)
+    Precondition: [delegate] must be [contract]'s delegate. (If this
+    is not the case, this function will not fail, but the returned
+    context will have broken invariants and will not make sense.)
+
+    If [amount = 0], this function does nothing, ie. returns the
+    unchanged [ctxt], zero tez, and empty balance updates. This is the
+    expected behavior for an "unstake" operation when the requested
+    amount is zero.
+
+    If [contract = Implicit delegate], this function returns the
+    unchanged [ctxt] and empty balance updates, because
+    staking/unstaking by the delegate itself is not handled through
+    pseudotokens. Nevertheless, the tez returned is the actual amount
+    to be unstaked, that is, the min between the requested [amount]
+    and the actual {!Full_staking_balance_repr.own_frozen} balance of
+    the delegate.
+
+    If the [contract <> Implicit delegate], and either [delegate]'s
+    {!Full_staking_balance_repr.staked_frozen} balance is zero or
+    [contract] has no pseudotokens, returns the unchanged [ctxt], zero
+    tez, and empty balance updates.
+
+ *)
 val request_unstake :
   Raw_context.t ->
   contract:Contract_repr.t ->
