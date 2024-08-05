@@ -72,6 +72,10 @@ impl Machine {
 		self.position.clone()
 	}
 
+	pub fn data(&self) -> &[u8] {
+		&self.data
+	}
+
 	/// Create a new machine with given code and data.
 	pub fn new(
 		code: Rc<Vec<u8>>,

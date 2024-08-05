@@ -2,12 +2,14 @@ use crate::backend::Backend;
 use crate::executor::stack::precompile::{
 	IsPrecompileResult, PrecompileFailure, PrecompileHandle, PrecompileOutput, PrecompileSet,
 };
-use crate::executor::stack::tagged_runtime::{RuntimeKind, TaggedRuntime};
+use crate::executor::stack::tagged_runtime::{
+	RuntimeCallInfo, RuntimeCreateInfo, RuntimeKind, TaggedRuntime,
+};
 use crate::gasometer::{self, Gasometer, StorageTarget};
 use crate::maybe_borrowed::MaybeBorrowed;
 use crate::{
-	CallScheme, Capture, Config, Context, CreateScheme, ExitError, ExitReason, Handler, Opcode, Runtime, Stack,
-	Transfer,
+	CallScheme, Capture, Config, Context, CreateScheme, ExitError, ExitReason, Handler, Opcode,
+	Runtime, Stack, Transfer,
 };
 use alloc::{collections::BTreeSet, rc::Rc, vec::Vec};
 use core::{cmp::min, convert::Infallible};
@@ -343,17 +345,17 @@ impl<'config, 'precompiles, S: StackState<'config>, P: PrecompileSet>
 			};
 			let runtime_kind = runtime.kind;
 			let (reason, maybe_address, return_data) = match runtime_kind {
-				RuntimeKind::Create(created_address) => {
+				RuntimeKind::Create(RuntimeCreateInfo { address, .. }) => {
 					let (reason, maybe_address, return_data) = self.cleanup_for_create(
-						created_address,
+						address, // that was created
 						reason,
 						runtime.inner.machine().return_value(),
 					);
 					(reason, maybe_address, return_data)
 				}
-				RuntimeKind::Call(code_address) => {
+				RuntimeKind::Call(RuntimeCallInfo { address, .. }) => {
 					let return_data = self.cleanup_for_call(
-						code_address,
+						address, // of the code that was executed
 						&reason,
 						runtime.inner.machine().return_value(),
 					);
@@ -773,7 +775,12 @@ impl<'config, 'precompiles, S: StackState<'config>, P: PrecompileSet>
 		);
 
 		Capture::Trap(StackExecutorCreateInterrupt(TaggedRuntime {
-			kind: RuntimeKind::Create(address),
+			kind: RuntimeKind::Create(RuntimeCreateInfo {
+				address,
+				gas_before: self.used_gas(),
+				target_gas: Some(target_gas),
+				scheme,
+			}),
 			inner: MaybeBorrowed::Owned(runtime),
 		}))
 	}
@@ -802,7 +809,7 @@ impl<'config, 'precompiles, S: StackState<'config>, P: PrecompileSet>
 		fn l64(gas: u64) -> u64 {
 			gas - gas / 64
 		}
-		
+
 		let is_static = call_scheme == CallScheme::StaticCall;
 
 		event!(Call {
@@ -908,7 +915,12 @@ impl<'config, 'precompiles, S: StackState<'config>, P: PrecompileSet>
 		);
 
 		Capture::Trap(StackExecutorCallInterrupt(TaggedRuntime {
-			kind: RuntimeKind::Call(code_address),
+			kind: RuntimeKind::Call(RuntimeCallInfo {
+				address: code_address,
+				gas_before: self.used_gas(),
+				target_gas: Some(target_gas),
+				scheme: call_scheme,
+			}),
 			inner: MaybeBorrowed::Owned(runtime),
 		}))
 	}
@@ -1347,7 +1359,7 @@ impl<'inner, 'config, 'precompiles, S: StackState<'config>, P: PrecompileSet> Pr
 		{
 			return (ExitReason::Error(error), Vec::new());
 		}
-		
+
 		event!(PrecompileSubcall {
 			code_address,
 			transfer: &transfer,
