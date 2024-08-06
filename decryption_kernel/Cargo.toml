@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2022 Marigold <contact@marigold.dev>
+# SPDX-FileCopyrightText: 2022 Nomadic Labs <contact@nomadic-labs.com>
+#
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "decryption-kernel"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+tezos-smart-rollup = "0.2.1"
+
+blstrs = { version = "0.7.1", features = ["portable"] }
+rlp = { version = "0.5.2", features = ["derive"] }
+
+lazy_static = "1.4.0"
+arrayvec = "0.7.2"
+hex = "0.4.2"
+miracl_core_ed25519 = "0.2.0"
+miracl_core_bls12381 = "4.1.2"
+
+zeroize = { version = "1.4.3", features = ["zeroize_derive"] }
+anyhow = "1.0.82"
+
+serde = { version = "1.0.198", features = ["derive"] }
+serde_json = "1.0.116"
+thiserror = "1.0.58"
+subtle = "2.5.0"
+ark-bls12-381 = "0.4.0"
+ark-serialize = "0.4.2"
+ark-ff = "0.4.2"
+bytemuck = "1.14.0"
+num-bigint = "0.4.2"
+rand = "0.8.5"
+getrandom = { version = "=0.2.14", features = ["custom"] }
+bincode = "1.3.3"
+serde_cbor = "0.11.2"
+pairing_lib = { version = "0.23", package = "pairing" }
+chacha20 = "0.8.1" # FIXME: new version has breaking API changes
+ff = "0.13.0"
+primitive-types = { version = "0.12.1", default-features = false, features = ["serde", "rlp"] }
+sha3 = { version = "0.10.6", default-features = false }
