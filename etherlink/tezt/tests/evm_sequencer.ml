@@ -510,7 +510,7 @@ let register_test ?sequencer_rpc_port ?sequencer_private_rpc_port
   in
   let tags =
     (if threshold_encryption then ["threshold_encryption"] else [])
-    @ (if enable_dal then ["dal"] else [])
+    @ (if enable_dal then ["dal"] else ["no_dal"])
     @ tags
   in
   let title =
