@@ -370,6 +370,7 @@ let make ~version ~reveal_builtins ~write_debug state =
       ("store_get_nth_key", store_get_nth_key);
       ("reveal_preimage", reveal_preimage);
       ("reveal_metadata", reveal_metadata);
+      ("ec_pairing_check_bls12_381", ec_pairing_check_bls12_381);
     ]
   in
   let v1 =
@@ -383,7 +384,7 @@ let make ~version ~reveal_builtins ~write_debug state =
   let v3 = v2 @ [("reveal", reveal_raw)] in
   let v4 = v3 in
   let v5 = v4 in
-  let v6 = v5 @ [("ec_pairing_check_bls12_381", ec_pairing_check_bls12_381)] in
+  let v6 = v5 in
   let extra =
     match version with
     | Wasm_pvm_state.V0 -> []
