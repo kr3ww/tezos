@@ -25,6 +25,7 @@ init_sandboxed_client() {
     alpha_baker="$local_alpha_baker -base-dir $client_dir -endpoint https://$host:$rpc"
     alpha_accuser="$local_alpha_accuser -base-dir $client_dir -endpoint https://$host:$rpc"
     alpha_sc_rollup_node="$local_alpha_sc_rollup_node -base-dir $client_dir -endpoint https://$host:$rpc"
+    sc_rollup_node="$local_sc_rollup_node -base-dir $client_dir -endpoint https://$host:$rpc"
     compiler="$local_compiler"
   else
     client="$local_client -base-dir $client_dir -endpoint http://$host:$rpc"
@@ -32,6 +33,7 @@ init_sandboxed_client() {
     alpha_baker="$local_alpha_baker -base-dir $client_dir -endpoint http://$host:$rpc"
     alpha_accuser="$local_alpha_accuser -base-dir $client_dir -endpoint http://$host:$rpc"
     alpha_sc_rollup_node="$local_alpha_sc_rollup_node -base-dir $client_dir -endpoint http://$host:$rpc"
+    sc_rollup_node="$local_sc_rollup_node -base-dir $client_dir -endpoint http://$host:$rpc"
     compiler="$local_compiler"
   fi
 }
@@ -137,6 +139,7 @@ main() {
     local_admin_client="${local_admin_client:-$bin_dir/../../_build/default/src/bin_client/main_admin.exe}"
     local_signer="${local_signer:-$bin_dir/../../_build/default/src/bin_signer/main_signer.exe}"
     local_compiler="${local_compiler:-$bin_dir/../../_build/default/src/lib_protocol_compiler/bin/main_native.exe}"
+    local_sc_rollup_node="${local_sc_rollup_node:-$bin_dir/../../_build/default/src/bin_smart_rollup_node/main_smart_rollup_node.exe}"
 
     quebec_parameters_file="$bin_dir/../../_build/default/src/proto_021_PtQuebec/lib_parameters/sandbox-parameters.json"
     parameters_file="$bin_dir/../../_build/default/src/proto_alpha/lib_parameters/sandbox-parameters.json"
@@ -147,6 +150,7 @@ main() {
     local_admin_client="${local_admin_client:-$(which octez-admin-client)}"
     local_signer="${local_signer:-$(which octez-signer)}"
     local_compiler="${local_compiler:-$(which octez-protocol-compiler)}"
+    local_sc_rollup_node="${local_sc_rollup_node:-which octez-smart-rollup-node}"
   fi
 
   if [ $# -lt 1 ] || [ "$1" -le 0 ] || [ 10 -le "$1" ]; then
@@ -170,21 +174,26 @@ main() {
   echo "exec $admin_client \"\$@\"" >> $client_dir/bin/octez-admin-client
   chmod +x $client_dir/bin/octez-admin-client
 
+  echo '#!/bin/sh' > $client_dir/bin/octez-smart-rollup-node-no-ddir
+  echo "exec $sc_rollup_node \"\$@\" " >> $client_dir/bin/octez-smart-rollup-node-no-ddir
+  chmod +x $client_dir/bin/octez-smart-rollup-node-no-ddir
+
+  echo '#!/bin/sh' > $client_dir/bin/octez-smart-rollup-node
+  echo "exec $sc_rollup_node \"\$@\" -data-dir $rollup_node_dir " >> $client_dir/bin/octez-smart-rollup-node
+  chmod +x $client_dir/bin/octez-smart-rollup-node
+
   for protocol in $(cat $bin_dir/../../script-inputs/active_protocol_versions); do
     protocol_underscore=$(echo $protocol | tr -- - _)
     protocol_without_number=$(echo $protocol | tr -d "\-[0-9]")
     local_baker="$bin_dir/../../_build/default/src/proto_$protocol_underscore/bin_baker/main_baker_$protocol_underscore.exe"
     local_accuser="$bin_dir/../../_build/default/src/proto_$protocol_underscore/bin_accuser/main_accuser_$protocol_underscore.exe"
-    local_sc_rollup_node="$bin_dir/../../_build/default/src/proto_$protocol_underscore/bin_sc_rollup_node/main_sc_rollup_node_$protocol_underscore.exe"
 
     if [ -n "$USE_TLS" ]; then
       baker="$local_baker -base-dir $client_dir -endpoint https://$host:$rpc"
       accuser="$local_accuser -base-dir $client_dir -endpoint https://$host:$rpc"
-      sc_rollup_node="$local_sc_rollup_node -base-dir $client_dir -endpoint https://$host:$rpc"
     else
       baker="$local_baker -base-dir $client_dir -endpoint http://$host:$rpc"
       accuser="$local_accuser -base-dir $client_dir -endpoint http://$host:$rpc"
-      sc_rollup_node="$local_sc_rollup_node -base-dir $client_dir -endpoint http://$host:$rpc"
     fi
 
     echo '#!/bin/sh' > $client_dir/bin/octez-baker-$protocol_without_number
