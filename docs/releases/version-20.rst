@@ -1,3 +1,19 @@
+Version 20.3
+============
+This new version allows the storage to scale to the increasing number of blocks per cycles, paving the way to reducing even more the block time.
+When running a node with the legacy data directory, the user will encounter a message of the form::
+
+  octez-node: Error:
+              The data directory version is too old.
+              Found '3.1', expected '3.2'.
+              It needs to be upgraded with `octez-node upgrade storage`.
+
+which they can solve using the following command::
+
+  ./octez-node upgrade storage --data-dir <your_data_directory_for_node>
+
+This operation will be almost instant on Rolling nodes (up to 10s), which is the recommended setup for bakers. However, it may require around 10 minutes on Full and Archive nodes, depending on the performance of your machine. Be aware of the downtime during the upgrade that may impact your services.
+
 Version 20.2
 ============
 
