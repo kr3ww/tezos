@@ -282,6 +282,9 @@ module Aux = struct
       src:int32 ->
       num_bytes:int32 ->
       unit Lwt.t
+
+    val ec_pairing_check_bls12_381 :
+      (Bls12_381.G1.t * Bls12_381.G2.t) list -> bool
   end
 
   module Make (M : Memory_access) : S with type memory = M.t = struct
@@ -676,6 +679,8 @@ module Aux = struct
       match implem with
       | Builtins.Noop -> write_debug_impl
       | Printer f -> alternate_write_debug_impl ~f
+
+    let ec_pairing_check_bls12_381 = Bls12_381.Pairing.pairing_check
   end
 
   include Make (Memory_access_interpreter)
@@ -1379,6 +1384,62 @@ let store_write =
             store_write_ticks key_length num_bytes code )
       | _ -> raise Bad_input)
 
+let ec_pairing_check_bls12_381 =
+  Host_funcs.Host_func
+    (fun _input_buffer _output_buffer durable memories inputs ->
+      match inputs with
+      | [
+       Values.(Num (I32 point1_addr));
+       Values.(Num (I32 point2_addr));
+       Values.(Num (I32 point3_addr));
+       Values.(Num (I32 point4_addr));
+      ] ->
+          let open Lwt.Syntax in
+          let* memory = retrieve_memory memories in
+          let durable = Durable.of_storage_exn durable in
+
+          let* point1_bytes = Memory.load_bytes memory point1_addr 48 in
+          let* point2_bytes = Memory.load_bytes memory point2_addr 96 in
+          let* point3_bytes = Memory.load_bytes memory point3_addr 48 in
+          let* point4_bytes = Memory.load_bytes memory point4_addr 96 in
+
+          let point1 =
+            Bls12_381.G1.of_compressed_bytes_opt @@ Bytes.of_string point1_bytes
+          in
+          let point2 =
+            Bls12_381.G2.of_compressed_bytes_opt @@ Bytes.of_string point2_bytes
+          in
+          let point3 =
+            Bls12_381.G1.of_compressed_bytes_opt @@ Bytes.of_string point3_bytes
+          in
+          let point4 =
+            Bls12_381.G2.of_compressed_bytes_opt @@ Bytes.of_string point4_bytes
+          in
+
+          let valid =
+            match (point1, point2, point3, point4) with
+            | Some p1, Some p2, Some p3, Some p4 ->
+                Format.printf "CASE 0" ;
+                if Aux.ec_pairing_check_bls12_381 [(p1, p2); (p3, p4)] then 1l
+                else 0l
+            | _ ->
+                Format.printf "CASE 1" ;
+                0l
+          in
+
+          Lwt.return (Durable.to_storage durable, [value valid], Z.one)
+      | _ -> raise Bad_input)
+
+let ec_pairing_check_bls12_381_type =
+  let input_types =
+    Types.[NumType I32Type; NumType I32Type; NumType I32Type; NumType I32Type]
+    |> Vector.of_list
+  in
+  let output_types = Vector.of_list Types.[NumType I32Type] in
+  Types.FuncType (input_types, output_types)
+
+let ec_pairing_check_bls12_381_name = "tezos_ec_pairing_check_bls12_381"
+
 let lookup_opt ~version name =
   let v1_and_above ty name =
     match version with
@@ -1432,6 +1493,10 @@ let lookup_opt ~version name =
   | "store_create" -> v1_and_above store_create_type store_create_name
   | "store_exists" -> v2_and_above store_exists_type store_exists_name
   | "reveal" -> v3_and_above reveal_raw_type reveal_raw_name
+  | "ec_pairing_check_bls12_381" ->
+      v1_and_above
+        ec_pairing_check_bls12_381_type
+        ec_pairing_check_bls12_381_name
   | _ -> None
 
 let lookup ~version name =
@@ -1456,6 +1521,7 @@ let base =
       (reveal_metadata_name, reveal_metadata);
       (store_read_name, store_read);
       (store_write_name, store_write);
+      (ec_pairing_check_bls12_381_name, ec_pairing_check_bls12_381);
     ]
 
 let with_write_debug ~write_debug:implem builder =
@@ -1585,4 +1651,8 @@ module Internal_for_tests = struct
   let store_get_hash = Func.HostFunc (store_get_hash_type, store_get_hash_name)
 
   let write_debug = Func.HostFunc (write_debug_type, write_debug_name)
+
+  let ec_pairing_check_bls12_381 =
+    Func.HostFunc
+      (ec_pairing_check_bls12_381_type, ec_pairing_check_bls12_381_name)
 end
