@@ -308,6 +308,50 @@ let make ~version ~reveal_builtins ~write_debug state =
         in
         return result)
   in
+  let ec_pairing_check_bls12_381 =
+    fn
+      (i32 @-> i32 @-> i32 @-> i32 @-> returning1 i32)
+      (fun point1_addr point2_addr point3_addr point4_addr ->
+        Lwt.map (Result.fold ~ok:Fun.id ~error:Fun.id)
+        @@ with_mem
+        @@ fun memory ->
+        let open Lwt_result_syntax in
+        let* point1_data =
+          Host_funcs.Aux.load_bytes ~memory ~addr:point1_addr ~size:48l
+        in
+
+        let* point2_data =
+          Host_funcs.Aux.load_bytes ~memory ~addr:point2_addr ~size:96l
+        in
+        let* point3_data =
+          Host_funcs.Aux.load_bytes ~memory ~addr:point3_addr ~size:48l
+        in
+        let* point4_data =
+          Host_funcs.Aux.load_bytes ~memory ~addr:point4_addr ~size:96l
+        in
+
+        match Bls12_381.G1.of_bytes_opt (Bytes.of_string point1_data) with
+        | None -> return 0l
+        | Some point1 -> (
+            match Bls12_381.G2.of_bytes_opt (Bytes.of_string point2_data) with
+            | None -> return 0l
+            | Some point2 -> (
+                match
+                  Bls12_381.G1.of_bytes_opt (Bytes.of_string point3_data)
+                with
+                | None -> return 0l
+                | Some point3 -> (
+                    match
+                      Bls12_381.G2.of_bytes_opt (Bytes.of_string point4_data)
+                    with
+                    | None -> return 0l
+                    | Some point4 ->
+                        return
+                          (Int32.of_int
+                             (Bool.to_int
+                                (Host_funcs.Aux.ec_pairing_check_bls12_381
+                                   [(point1, point2); (point3, point4)])))))))
+  in
 
   let base =
     [
@@ -325,6 +369,7 @@ let make ~version ~reveal_builtins ~write_debug state =
       ("store_get_nth_key", store_get_nth_key);
       ("reveal_preimage", reveal_preimage);
       ("reveal_metadata", reveal_metadata);
+      ("ec_pairing_check_bls12_381", ec_pairing_check_bls12_381);
     ]
   in
   let v1 =

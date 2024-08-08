@@ -507,6 +507,13 @@ let try_run_store_create ~version =
     ["i32"; "i32"; "i32"]
     ["i32"]
 
+let try_run_ec_pairing_check ~version =
+  try_availability_above_v1_only
+    ~version
+    "ec_pairing_check_bls12_381"
+    ["i32"; "i32"; "i32"; "i32"]
+    ["i32"]
+
 let test_modify_read_only_storage_kernel ~version () =
   let open Lwt_syntax in
   let module_ =
@@ -1789,6 +1796,7 @@ let tests =
         try_run_store_get_hash );
       ("Test store_delete_value available", `Quick, try_run_store_delete_value);
       ("Test store_create available", `Quick, try_run_store_create);
+      ("Test ec_pairing_check available", `Quick, try_run_ec_pairing_check);
       ( "Test unreachable kernel (tick per tick)",
         `Quick,
         fun ~version ->

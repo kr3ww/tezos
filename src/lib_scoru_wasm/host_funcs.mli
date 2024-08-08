@@ -306,6 +306,9 @@ module Aux : sig
       src:int32 ->
       num_bytes:int32 ->
       unit Lwt.t
+
+    val ec_pairing_check_bls12_381 :
+      (Bls12_381.G1.t * Bls12_381.G2.t) list -> bool
   end
 
   module Make (Memory_access : Memory_access) :
@@ -397,4 +400,7 @@ module Internal_for_tests : sig
   val store_get_hash : Tezos_webassembly_interpreter.Instance.func_inst
 
   val write_debug : Tezos_webassembly_interpreter.Instance.func_inst
+
+  val ec_pairing_check_bls12_381 :
+    Tezos_webassembly_interpreter.Instance.func_inst
 end
