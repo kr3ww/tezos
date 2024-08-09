@@ -486,6 +486,26 @@ let try_availability_above_v1_only ~version import_name import_params
   assert (predicate state) ;
   Lwt_result_syntax.return_unit
 
+let try_availability_above_v6_only ~version import_name import_params
+    import_results () =
+  let open Lwt_syntax in
+  let* tree =
+    initial_tree
+      ~version
+      ~from_binary:false
+      (nop_module import_name import_params import_results)
+  in
+  let* tree = set_empty_inbox_step 0l tree in
+  let* tree = eval_until_input_or_reveal_requested tree in
+  let* state = Wasm.Internal_for_tests.get_tick_state tree in
+  let predicate state =
+    match version with
+    | V0 | V1 | V2 | V3 | V4 | V5 -> is_stuck state
+    | V6 -> not (is_stuck state)
+  in
+  assert (predicate state) ;
+  Lwt_result_syntax.return_unit
+
 let try_run_store_get_hash ~version =
   try_availability_above_v1_only
     ~version
@@ -508,7 +528,7 @@ let try_run_store_create ~version =
     ["i32"]
 
 let try_run_ec_pairing_check ~version =
-  try_availability_above_v1_only
+  try_availability_above_v6_only
     ~version
     "ec_pairing_check_bls12_381"
     ["i32"; "i32"; "i32"; "i32"]

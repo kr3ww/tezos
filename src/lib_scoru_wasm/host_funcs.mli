@@ -307,8 +307,11 @@ module Aux : sig
       num_bytes:int32 ->
       unit Lwt.t
 
+    (** [ec_pairing_check_bls12_381 pairing_1 pairing_2] returns [pairing (fst pairing_1, snd pairing_1) * pairing (fst pairing_2, snd pairing_2) == 1]. *)
     val ec_pairing_check_bls12_381 :
-      (Bls12_381.G1.t * Bls12_381.G2.t) list -> bool
+      pairing_1:Bls12_381.G1.t * Bls12_381.G2.t ->
+      pairing_2:Bls12_381.G1.t * Bls12_381.G2.t ->
+      bool
   end
 
   module Make (Memory_access : Memory_access) :

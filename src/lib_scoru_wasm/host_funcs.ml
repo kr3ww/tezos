@@ -284,7 +284,9 @@ module Aux = struct
       unit Lwt.t
 
     val ec_pairing_check_bls12_381 :
-      (Bls12_381.G1.t * Bls12_381.G2.t) list -> bool
+      pairing_1:Bls12_381.G1.t * Bls12_381.G2.t ->
+      pairing_2:Bls12_381.G1.t * Bls12_381.G2.t ->
+      bool
   end
 
   module Make (M : Memory_access) : S with type memory = M.t = struct
@@ -680,7 +682,8 @@ module Aux = struct
       | Builtins.Noop -> write_debug_impl
       | Printer f -> alternate_write_debug_impl ~f
 
-    let ec_pairing_check_bls12_381 = Bls12_381.Pairing.pairing_check
+    let ec_pairing_check_bls12_381 ~pairing_1 ~pairing_2 =
+      Bls12_381.Pairing.pairing_check [pairing_1; pairing_2]
   end
 
   include Make (Memory_access_interpreter)
@@ -1419,15 +1422,17 @@ let ec_pairing_check_bls12_381 =
           let valid =
             match (point1, point2, point3, point4) with
             | Some p1, Some p2, Some p3, Some p4 ->
-                Format.printf "CASE 0" ;
-                if Aux.ec_pairing_check_bls12_381 [(p1, p2); (p3, p4)] then 1l
+                if
+                  Aux.ec_pairing_check_bls12_381
+                    ~pairing_1:(p1, p2)
+                    ~pairing_2:(p3, p4)
+                then 1l
                 else 0l
-            | _ ->
-                Format.printf "CASE 1" ;
-                0l
+            | _ -> 0l
           in
 
-          Lwt.return (Durable.to_storage durable, [value valid], Z.one)
+          Lwt.return
+            (Durable.to_storage durable, [value valid], Z.of_int 120_000_000)
       | _ -> raise Bad_input)
 
 let ec_pairing_check_bls12_381_type =
@@ -1455,6 +1460,11 @@ let lookup_opt ~version name =
     match version with
     | Wasm_pvm_state.V0 | V1 | V2 -> None
     | V3 | V4 | V5 | V6 -> Some (ExternFunc (HostFunc (ty, name)))
+  in
+  let v6_and_above ty name =
+    match version with
+    | Wasm_pvm_state.V0 | V1 | V2 | V3 | V4 | V5 -> None
+    | V6 -> Some (ExternFunc (HostFunc (ty, name)))
   in
   match name with
   | "read_input" ->
@@ -1494,7 +1504,7 @@ let lookup_opt ~version name =
   | "store_exists" -> v2_and_above store_exists_type store_exists_name
   | "reveal" -> v3_and_above reveal_raw_type reveal_raw_name
   | "ec_pairing_check_bls12_381" ->
-      v1_and_above
+      v6_and_above
         ec_pairing_check_bls12_381_type
         ec_pairing_check_bls12_381_name
   | _ -> None

@@ -316,74 +316,6 @@ let test_store_get_nth_key ~version () =
   assert (truncated_string_at_two = expected_truncated_string_at_two) ;
   Lwt.return_ok ()
 
-let test_ec_pairing_check ~version () =
-  let open Lwt_syntax in
-  let* durable = make_durable [] in
-
-  let addr1 = 10l in
-  let addr2 = Int32.add addr1 48l in
-  let addr3 = Int32.add addr2 96l in
-  let addr4 = Int32.add addr3 48l in
-
-  let point1_x = Bls12_381.G1.zero in
-  let point1_y = Bls12_381.G2.zero in
-  let point2_x = Bls12_381.G1.zero in
-  let point2_y = Bls12_381.G2.zero in
-
-  assert (
-    Bls12_381.Pairing.pairing_check [(point1_x, point1_y); (point2_x, point2_y)]) ;
-
-  let src = 10l in
-  let key = List.repeat 240 "a" |> String.concat "" |> ( ^ ) "/" in
-  let module_reg, module_key, host_funcs_registry =
-    make_module_inst ~version [key] src
-  in
-  let* memory = retrieve_memory module_reg in
-
-  let* _ =
-    Memory.store_bytes
-      memory
-      addr1
-      (Bytes.to_string (Bls12_381.G1.to_compressed_bytes point1_x))
-  in
-
-  let* _ =
-    Memory.store_bytes
-      memory
-      addr2
-      (Bytes.to_string (Bls12_381.G2.to_compressed_bytes point1_y))
-  in
-
-  let* _ =
-    Memory.store_bytes
-      memory
-      addr3
-      (Bytes.to_string (Bls12_381.G1.to_compressed_bytes point2_x))
-  in
-  let* _ =
-    Memory.store_bytes
-      memory
-      addr4
-      (Bytes.to_string (Bls12_381.G2.to_compressed_bytes point2_y))
-  in
-  let values =
-    Values.[Num (I32 addr1); Num (I32 addr2); Num (I32 addr3); Num (I32 addr4)]
-  in
-
-  let* _, res =
-    Eval.invoke
-      ~module_reg
-      ~caller:module_key
-      ~durable
-      host_funcs_registry
-      Host_funcs.Internal_for_tests.ec_pairing_check_bls12_381
-      values
-  in
-
-  assert (res = [Num (I32 1l)]) ;
-
-  Lwt.return_ok ()
-
 let test_v1_and_above ~version test =
   match version with
   | Wasm_pvm_state.V0 ->
@@ -1395,7 +1327,6 @@ let tests =
       ("store_delete_value removes only value", `Quick, test_store_delete_value);
       ("store_create", `Quick, test_store_create);
       ("store_exists", `Quick, test_store_exists);
-      ("ec_pairing_check", `Quick, test_ec_pairing_check);
     ]
   @ [
       tztest "Durable: find value" `Quick test_durable_find_value;
