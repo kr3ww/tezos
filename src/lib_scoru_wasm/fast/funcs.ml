@@ -330,27 +330,28 @@ let make ~version ~reveal_builtins ~write_debug state =
           Host_funcs.Aux.load_bytes ~memory ~addr:point4_addr ~size:96l
         in
 
-        match Bls12_381.G1.of_bytes_opt (Bytes.of_string point1_data) with
-        | None -> return 0l
-        | Some point1 -> (
-            match Bls12_381.G2.of_bytes_opt (Bytes.of_string point2_data) with
-            | None -> return 0l
-            | Some point2 -> (
-                match
-                  Bls12_381.G1.of_bytes_opt (Bytes.of_string point3_data)
-                with
-                | None -> return 0l
-                | Some point3 -> (
-                    match
-                      Bls12_381.G2.of_bytes_opt (Bytes.of_string point4_data)
-                    with
-                    | None -> return 0l
-                    | Some point4 ->
-                        return
-                          (Int32.of_int
-                             (Bool.to_int
-                                (Host_funcs.Aux.ec_pairing_check_bls12_381
-                                   [(point1, point2); (point3, point4)])))))))
+        let point1_opt =
+          Bls12_381.G1.of_compressed_bytes_opt (Bytes.of_string point1_data)
+        in
+        let point2_opt =
+          Bls12_381.G2.of_compressed_bytes_opt (Bytes.of_string point2_data)
+        in
+        let point3_opt =
+          Bls12_381.G1.of_compressed_bytes_opt (Bytes.of_string point3_data)
+        in
+        let point4_opt =
+          Bls12_381.G2.of_compressed_bytes_opt (Bytes.of_string point4_data)
+        in
+
+        match (point1_opt, point2_opt, point3_opt, point4_opt) with
+        | Some point1, Some point2, Some point3, Some point4 ->
+            let is_pairing_valid =
+              Host_funcs.Aux.ec_pairing_check_bls12_381
+                ~pairing_1:(point1, point2)
+                ~pairing_2:(point3, point4)
+            in
+            return @@ Int32.of_int (Bool.to_int is_pairing_valid)
+        | _ -> return 0l)
   in
 
   let base =
