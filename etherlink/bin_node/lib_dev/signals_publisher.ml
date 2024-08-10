@@ -27,7 +27,8 @@ module Dal_injected_slots_tracker_queue = struct
       end)
 end
 
-(* FIXME: https://gitlab.com/tezos/tezos/-/issues/7453 *)
+(* FIXME: Etherlink/DAL: make hardcoded constants in signal publisher
+   configurable. https://gitlab.com/tezos/tezos/-/issues/7453 *)
 
 let attestation_lag = 8
 
