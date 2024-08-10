@@ -34,8 +34,6 @@ let attestation_lag = 8
 
 let finalisation_delay = 2
 
-let injection_lag = 3
-
 let number_of_slots = 32
 
 module Types = struct
@@ -56,6 +54,49 @@ module Types = struct
             slots. *)
   }
 
+  (* In the following, we determine the size-bound of the bounded
+     DAL injected slots tracker queue. To do that, we need to
+     calculate an upper bound for the number of DAL slot injections
+     that will need to be tracked at any given point.
+
+     The queue is a map from injection IDs (a hash) to tuples
+     consisting of a slot index (int8) and an L1 level (int). It does
+     not require too much space and keeping more elements than needed
+     is not a significant issue. On the contrary, we MUST avoid
+     removing any injection ID that still requires tracking, so we
+     prefer to rely on a large upper bound.
+
+     We first need to determine 'how long' we must keep track of an
+     injection, i.e., the number of levels we need to wait, starting
+     from the injected operation's published level, before being able
+     to safely remove it from the tracker queue.
+
+     This number of levels is defined by the following sum:
+
+         finalisation_delay + attestation_lag + max_blueprints_lag
+
+     where:
+
+     - finalisation_delay (fixed: 2) follows from Tezos'
+       'Tenderbake' consensus algorithm, which achieves finality
+       after 2 blocks.
+
+     - attestation_lag (default: 8) is the number of blocks after a
+       certificate is published when bakers attest that the data is
+       available.
+
+     - max_blueprints_lag (default: 50): the maximum advance (in
+       blueprints) the sequencer accepts to have before trying to
+       send its backlog again.
+
+      In the near future, we may want to inject numerous blueprints
+      at the same level. As a consequence, we multiply this range by
+      the number of slots [number_of_slots] (fixed: 32) that can be
+      published at an L1 level.
+
+      Then, the estimated size of the queue is 1920 elements.
+  *)
+
   let of_parameters
       {
         cctxt;
@@ -64,20 +105,19 @@ module Types = struct
         rollup_node_endpoint;
         max_blueprints_lag;
       } =
+    let size_per_slot =
+      max_blueprints_lag + attestation_lag + finalisation_delay
+    in
+    let queue_size = size_per_slot * number_of_slots in
+    let dal_injected_slots_tracker_queue =
+      Dal_injected_slots_tracker_queue.create queue_size
+    in
     {
       cctxt;
       smart_rollup_address;
       sequencer_key;
       rollup_node_endpoint;
-      dal_injected_slots_tracker_queue =
-        (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7386
-
-           Decide of a suitable value of the cache below. *)
-        Dal_injected_slots_tracker_queue.create
-          ((injection_lag + attestation_lag + finalisation_delay)
-          * number_of_slots * max_blueprints_lag);
-      (* A size to track DAL slot publications in the structure for a few L1
-         levels. *)
+      dal_injected_slots_tracker_queue;
     }
 end
 
