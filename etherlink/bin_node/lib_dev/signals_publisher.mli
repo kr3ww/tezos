@@ -30,7 +30,7 @@ val shutdown : unit -> unit tzresult Lwt.t
 val track :
   injection_id:Tezos_crypto.Hashed.Injector_operations_hash.t ->
   level:Z.t ->
-  slot_index:Tezos_dal_node_services.Types.slot_index ->
+  slot_indices:Tezos_dal_node_services.Types.slot_index list ->
   unit tzresult Lwt.t
 
 (** [new_rollup_block finalized_level] tells the

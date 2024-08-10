@@ -16,7 +16,7 @@ type parameters = {
 module Dal_injected_slots_tracker_queue = struct
   type value = {
     level : Z.t;
-    slot_index : Tezos_dal_node_services.Types.slot_index;
+    slot_indices : Tezos_dal_node_services.Types.slot_index list;
   }
 
   include
@@ -97,7 +97,7 @@ module Request = struct
     | Track : {
         injection_id : Tezos_crypto.Hashed.Injector_operations_hash.t;
         level : Z.t;
-        slot_index : Tezos_dal_node_services.Types.slot_index;
+        slot_indices : Tezos_dal_node_services.Types.slot_index list;
       }
         -> (unit, tztrace) t
     | New_rollup_node_block : {finalized_level : int32} -> (unit, tztrace) t
@@ -118,13 +118,13 @@ module Request = struct
                 "injection_id"
                 Tezos_crypto.Hashed.Injector_operations_hash.encoding)
              (req "level" z)
-             (req "slot_index" int8))
+             (req "slot_index" (list int8)))
           (function
-            | View (Track {injection_id; level; slot_index}) ->
-                Some (injection_id, level, slot_index)
+            | View (Track {injection_id; level; slot_indices}) ->
+                Some (injection_id, level, slot_indices)
             | View _ -> None)
-          (fun (injection_id, level, slot_index) ->
-            View (Track {injection_id; level; slot_index}));
+          (fun (injection_id, level, slot_indices) ->
+            View (Track {injection_id; level; slot_indices}));
         case
           (Tag 1)
           ~title:"New_rollup_node_block"
@@ -143,18 +143,18 @@ end
 module Worker = struct
   include Worker.MakeSingle (Name) (Request) (Types)
 
-  let track worker ~injection_id ~level ~slot_index =
+  let track worker ~injection_id ~level ~slot_indices =
     let open Lwt_result_syntax in
     let*! () =
       Signals_publisher_events.tracking
         ~injector_op_hash:injection_id
         ~level
-        ~slot_index
+        ~slot_indices
     in
     Dal_injected_slots_tracker_queue.replace
       (state worker).dal_injected_slots_tracker_queue
       injection_id
-      {level; slot_index} ;
+      {level; slot_indices} ;
     return_unit
 
   let new_rollup_block worker finalized_level =
@@ -246,8 +246,8 @@ module Handlers = struct
       =
    fun w request ->
     match request with
-    | Track {injection_id; level; slot_index} ->
-        protect @@ fun () -> Worker.track w ~injection_id ~level ~slot_index
+    | Track {injection_id; level; slot_indices} ->
+        protect @@ fun () -> Worker.track w ~injection_id ~level ~slot_indices
     | New_rollup_node_block {finalized_level} ->
         protect @@ fun () -> Worker.new_rollup_block w finalized_level
 
@@ -321,8 +321,8 @@ let shutdown () =
   let*! () = Worker.shutdown w in
   return_unit
 
-let track ~injection_id ~level ~slot_index =
-  worker_add_request ~request:(Track {injection_id; level; slot_index})
+let track ~injection_id ~level ~slot_indices =
+  worker_add_request ~request:(Track {injection_id; level; slot_indices})
 
 let new_rollup_block ~finalized_level =
   worker_add_request ~request:(New_rollup_node_block {finalized_level})

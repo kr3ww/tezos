@@ -125,7 +125,10 @@ module Worker = struct
               ~slot_index
               payload
           in
-          Signals_publisher.track ~injection_id ~level ~slot_index
+          Signals_publisher.track
+            ~injection_id
+            ~level
+            ~slot_indices:[slot_index]
       | _ ->
           let*! () = Blueprint_events.blueprint_injected_on_inbox level in
           Rollup_services.publish
