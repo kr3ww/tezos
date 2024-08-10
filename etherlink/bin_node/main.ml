@@ -855,7 +855,11 @@ let start_threshold_encryption_sequencer ?password_filename ~wallet_dir
     ()
 
 let rpc_run_args =
-  Tezos_clic.args3 evm_node_endpoint_arg preimages_arg preimages_endpoint_arg
+  Tezos_clic.args4
+    evm_node_endpoint_arg
+    private_rpc_port_arg
+    preimages_arg
+    preimages_endpoint_arg
 
 let rpc_command =
   let open Lwt_result_syntax in
@@ -882,7 +886,8 @@ let rpc_command =
              restricted_rpcs,
              blacklisted_rpcs,
              whitelisted_rpcs ),
-           (evm_node_endpoint, preimages, preimages_endpoint) )
+           (evm_node_endpoint, private_rpc_port, preimages, preimages_endpoint)
+         )
          () ->
       let* restricted_rpcs =
         pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
@@ -926,6 +931,20 @@ let rpc_command =
               ~port:read_write_config.public_rpc.port
               ()
       in
+      let* evm_node_private_endpoint =
+        match (private_rpc_port, read_write_config.private_rpc) with
+        | Some private_rpc_port, _ | _, Some {port = private_rpc_port; _} ->
+            return
+              Uri.(
+                with_path
+                  (with_port evm_node_endpoint (Some private_rpc_port))
+                  "private")
+        | None, None ->
+            failwith
+              "Private RPC port unset. Modify the configuration file or use \
+               --private-rpc-port."
+      in
+
       let config =
         Cli.patch_configuration_from_args
           ~keep_alive
@@ -970,7 +989,11 @@ let rpc_command =
         init ~config ()
       in
       let*! () = Internal_event.Simple.emit Event.event_starting "rpc" in
-      Evm_node_lib_dev.Rpc.main ~data_dir ~evm_node_endpoint ~config)
+      Evm_node_lib_dev.Rpc.main
+        ~data_dir
+        ~evm_node_endpoint
+        ~evm_node_private_endpoint
+        ~config)
 
 let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
     ?private_rpc_port ?cors_origins ?cors_headers ~verbose ?preimages

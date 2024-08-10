@@ -259,6 +259,7 @@ Miscellaneous commands:
       [--tx-pool-tx-per-addr-limit <16>] [-v --verbose]
       [--restricted-rpcs <regexp>] [--blacklisted-rpcs <blacklist>]
       [--whitelisted-rpcs <whitelist>] [--evm-node-endpoint <url>]
+      [--private-rpc-port <PORT>]
       [--preimages-dir <_evm_installer_preimages>]
       [--preimages-endpoint <url>]
     Start the EVM node in sequencer mode
@@ -281,6 +282,7 @@ Miscellaneous commands:
     --blacklisted-rpcs <blacklist>: Disable the RPC methods which are part of the provided list. Cannot be used with --restricted-rpcs or --blacklisted-rpcs.
     --whitelisted-rpcs <whitelist>: Disable the RPC methods which are not part of the provided list. Cannot be used with --restricted-rpcs or --blacklisted-rpcs.
     --evm-node-endpoint <url>: The address of an EVM node to connect to.
+    --private-rpc-port <PORT>: The EVM node private server rpc port.
     --preimages-dir <_evm_installer_preimages>: Path to the preimages directory
     --preimages-endpoint <url>: The address of a service which provides pre-images for the rollup. Missing pre-images will be downloaded remotely if they are not already present on disk.
   

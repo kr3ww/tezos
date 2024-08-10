@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- Running a RPC node now requires the read-write node to start a private RPC
+  server. (!14496)
+
+  The following configuration is a good default for this use case.
+
+  ```json
+    "private_rpc": {
+      "addr": "localhost",
+      "port": 8555,
+      "restricted_rpcs": {
+        "whitelist": [ "injectTransaction" ]
+      }
+    }
+  ```
+
 ## Version 0.1 (2024-08-28)
 
 This release concludes two months of development since the freeze of the

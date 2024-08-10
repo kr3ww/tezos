@@ -105,7 +105,7 @@ let find_irmin_hash ctxt (block : Ethereum_types.Block_parameter.extended) =
 module MakeBackend (Ctxt : sig
   val ctxt : t
 
-  val evm_node_endpoint : Uri.t
+  val evm_node_private_endpoint : Uri.t
 
   val keep_alive : bool
 end) =
@@ -133,13 +133,13 @@ struct
   module TxEncoder = struct
     type transactions = (string * Ethereum_types.transaction_object) list
 
-    type messages = string list
+    type messages = (string * Ethereum_types.transaction_object) list
 
     let encode_transactions ~smart_rollup_address:_ ~transactions =
       let open Result_syntax in
       List.to_seq transactions
       |> Seq.map (fun (raw_tx, (obj : Ethereum_types.transaction_object)) ->
-             (obj.hash, raw_tx))
+             (obj.hash, (raw_tx, obj)))
       |> Seq.split
       |> fun (l, r) -> (List.of_seq l, List.of_seq r) |> return
   end
@@ -161,31 +161,30 @@ struct
       | Batch l -> List.iter_es check_response l
       | Singleton r -> check_response r
 
-    let send_raw_transaction_method txn =
+    let inject_transaction_method (txn, transaction_object) =
       let open Rpc_encodings in
-      let message =
-        Hex.of_string txn |> Hex.show |> Ethereum_types.hex_of_string
-      in
-      JSONRPC.
-        {
-          method_ = Send_raw_transaction.method_;
-          parameters =
-            Some
-              (Data_encoding.Json.construct
-                 Send_raw_transaction.input_encoding
-                 message);
-          id = None;
-        }
+      let open Lwt_result_syntax in
+      return_some
+        JSONRPC.
+          {
+            method_ = Inject_transaction.method_;
+            parameters =
+              Some
+                (Data_encoding.Json.construct
+                   Inject_transaction.input_encoding
+                   (transaction_object, txn));
+            id = None;
+          }
 
     let publish_messages ~timestamp:_ ~smart_rollup_address:_ ~messages =
       let open Rollup_services in
       let open Lwt_result_syntax in
-      let methods = List.map send_raw_transaction_method messages in
+      let* methods = List.filter_map_es inject_transaction_method messages in
 
       let* response =
         call_service
           ~keep_alive:Ctxt.keep_alive
-          ~base:Ctxt.evm_node_endpoint
+          ~base:Ctxt.evm_node_private_endpoint
           (Services.dispatch_service ~path:Resto.Path.root)
           ()
           ()
@@ -267,7 +266,7 @@ module Make (Base : sig
 
   val ctxt : t
 
-  val evm_node_endpoint : Uri.t
+  val evm_node_private_endpoint : Uri.t
 
   val keep_alive : bool
 end) =
@@ -311,7 +310,8 @@ let preload_known_kernels ctxt =
     (preload_kernel_from_level ctxt)
     (earliest_level @ activation_levels)
 
-let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
+let main ~data_dir ~evm_node_endpoint ~evm_node_private_endpoint
+    ~(config : Configuration.t) =
   let open Lwt_result_syntax in
   let* time_between_blocks =
     Evm_services.get_time_between_blocks
@@ -377,7 +377,7 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
 
       let ctxt = ctxt
 
-      let evm_node_endpoint = evm_node_endpoint
+      let evm_node_private_endpoint = evm_node_private_endpoint
 
       let keep_alive = config.keep_alive
     end) : Services_backend_sig.S)
