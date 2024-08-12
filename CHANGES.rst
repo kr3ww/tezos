@@ -203,6 +203,9 @@ Smart Rollup node
   produced by the PVM for ``block_id`` if the query parameter ``outbox`` is
   present. (MR :gl:`!14140`)
 
+- Introduce the 6th version of the WASM PVM, which aims to add new host functions
+  for BLS12-381 cryptographic primitives.
+
 Smart Rollup WASM Debugger
 --------------------------
 

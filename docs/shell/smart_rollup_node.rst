@@ -1018,7 +1018,9 @@ upgrades. The WASM PVM will upgrade itself when it reads the
 +--------------+----------------+
 | Paris        | 2.0.0-r4       |
 +--------------+----------------+
-| Alpha        | 2.0.0-r5       |
+| Quebec       | 2.0.0-r5       |
++--------------+----------------+
+| Alpha        | 2.0.0-r6       |
 +--------------+----------------+
 
 The changes in each WASM PVM version can be found by searching for string "PVM" in the corresponding protocol's changelog, section ``Smart Rollups`` (e.g. `this section <../protocols/alpha.html#smart-rollups>`__ for protocol Alpha).
