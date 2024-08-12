@@ -17,7 +17,9 @@
 
 use std::ops::Mul;
 
-use blstrs::{Bls12, G1Affine, G2Affine, Gt};
+use blstrs::{Bls12, G1Affine, G2Affine, G2Prepared, G2Projective, Gt, Scalar};
+use ff::Field;
+use pairing_lib::group::Curve;
 use pairing_lib::{
     group::{prime::PrimeCurveAffine, Group},
     MillerLoopResult, MultiMillerLoop,
@@ -28,6 +30,7 @@ use rlp::{Decodable, Encodable};
 use crate::helpers::random_non_zero_scalar;
 use crate::{
     error::ThresholdEncryptionError,
+    helpers,
     helpers::{
         elgamal_apply, hash_to_g2, keccak_256, rlp_decode_array, Bytes32, G1Compressed,
         G2Compressed,
@@ -156,10 +159,97 @@ impl Ciphertext {
     /// Verify multiple ciphertexts at once and output fully deserialized form.
     /// NOTE that if verification fails it's not possible to tell which ciphertext is invalid in particular.
     pub fn batch_verify_decode(
-        _ciphertexts: &[Ciphertext],
+        ciphertexts: &[Ciphertext],
     ) -> Result<Vec<UHW>, ThresholdEncryptionError> {
         // See https://hackmd.io/@m-kus/rJXTo9_pT#Verify-ciphertext
-        todo!()
+
+        let hs: Vec<G2Affine> = ciphertexts
+            .iter()
+            .map(|c| hash_to_g2(&[&c.u_nonce, &c.encrypted_key, &c.payload_hash]))
+            .collect();
+
+        let mut decompressed_u_nonces: Vec<G1Affine> = vec![];
+        let mut decompressed_w_sigs: Vec<G2Affine> = vec![];
+        for ciphertext in ciphertexts {
+            match G1Affine::from_compressed(&ciphertext.u_nonce).into() {
+                Some(g1) => decompressed_u_nonces.push(g1),
+                None => {
+                    return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                        "failed to decompress decryption share",
+                    ))
+                }
+            }
+            match G2Affine::from_compressed(&ciphertext.w_sig).into() {
+                Some(g2) => decompressed_w_sigs.push(g2),
+                None => {
+                    return Err(ThresholdEncryptionError::CiphertextInvalid(
+                        "failed to decompress W",
+                    ))
+                }
+            }
+        }
+
+        // Hashing all arguments to the pairings
+        let pairings_arguments: Vec<u8> = ciphertexts
+            .iter()
+            .zip(&hs)
+            .flat_map(|(s, h)| {
+                let mut ciphertext_pairing_arguments_bytes = vec![];
+                ciphertext_pairing_arguments_bytes.append(&mut s.u_nonce.to_vec());
+                ciphertext_pairing_arguments_bytes.append(&mut s.w_sig.to_vec());
+                ciphertext_pairing_arguments_bytes.append(&mut h.to_compressed().to_vec());
+                ciphertext_pairing_arguments_bytes
+            })
+            .collect();
+
+        let random_scalar = helpers::hash_to_scalar(&pairings_arguments);
+        let g_inv = -G1Affine::generator();
+
+        let mut scalar_powers = Vec::with_capacity(ciphertexts.len());
+        let mut pow = Scalar::ONE;
+        for _ in 0..ciphertexts.len() {
+            scalar_powers.push(pow);
+            pow *= random_scalar;
+        }
+
+        let w_linear_combination: G2Affine = G2Projective::multi_exp(
+            decompressed_w_sigs
+                .iter()
+                .map(|e| e.into())
+                .collect::<Vec<G2Projective>>()
+                .as_slice(),
+            scalar_powers.as_slice(),
+        )
+        .into();
+
+        let mut g1s: Vec<G1Affine> = Vec::new();
+        let mut g2s: Vec<G2Prepared> = Vec::new();
+
+        for (i, (u, h)) in decompressed_u_nonces.iter().zip(&hs).enumerate() {
+            let u_affine = u.mul(scalar_powers[i]).to_affine();
+            let h_prepared = G2Prepared::from(*h);
+            g1s.push(u_affine);
+            g2s.push(h_prepared);
+        }
+
+        let mut terms: Vec<(&G1Affine, &G2Prepared)> = g1s.iter().zip(g2s.iter()).collect();
+
+        let binding = G2Prepared::from(w_linear_combination);
+        terms.push((&g_inv, &binding));
+
+        let res = Bls12::multi_miller_loop(terms.as_slice()).final_exponentiation();
+        if res != Gt::identity() {
+            return Err(ThresholdEncryptionError::CiphertextInvalid(
+                "product of pairings is not 1",
+            ));
+        }
+
+        Ok(decompressed_u_nonces
+            .into_iter()
+            .zip(decompressed_w_sigs)
+            .zip(hs)
+            .map(|((u, w), h)| (u, h, w))
+            .collect())
     }
 }
 
@@ -189,12 +279,15 @@ impl Decodable for Ciphertext {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::ops::Mul;
+    use std::ops::{Mul, Neg};
+    use std::time::Instant;
 
-    use blstrs::{G1Affine, Scalar};
+    use blstrs::{G1Affine, G2Affine, Scalar};
     use pairing_lib::group::prime::PrimeCurveAffine;
+    use rand::Rng;
 
     use crate::helpers::{elgamal_apply, keccak_256};
+    use crate::key_shares::sss::{keygen, KeygenResult};
 
     use super::Ciphertext;
 
@@ -241,5 +334,95 @@ pub(crate) mod tests {
         let encoded = rlp::encode(&ciphertext);
         let decoded: Ciphertext = rlp::decode(&encoded).unwrap();
         assert_eq!(decoded, ciphertext);
+    }
+
+    #[test]
+    fn test_batched_verify_ciphertexts() {
+        // Key generation for 7 participants, 4 of which are required for decryption
+        let KeygenResult {
+            master_public_key,
+            public_key_shares: _,
+            secret_key_shares: _,
+            secret_key: _,
+        } = keygen(7, 4, 1);
+
+        let mut rng = rand::thread_rng();
+        let mut messages = vec![];
+        let mut ciphertexts = vec![];
+        let num_transactions = 100;
+
+        // Generate random messages, encrypt them, and compute their UHW
+        for _ in 0..num_transactions {
+            let mut message = [0u8; 32];
+            rng.fill(&mut message);
+            messages.push(message);
+
+            let ciphertext =
+                Ciphertext::encrypt(&message, keccak_256(&message), &master_public_key)
+                    .expect("Failed to encrypt message");
+            ciphertexts.push(ciphertext.clone());
+        }
+
+        let start_time = Instant::now();
+
+        for c in &ciphertexts {
+            let _uhw = c.verify_decode().expect("Failed to decode ciphertext");
+        }
+
+        let batch_verify_duration = start_time.elapsed();
+        println!(
+            "Individual verification of 100 ciphertexts elapsed time: {:.2?}",
+            batch_verify_duration
+        );
+
+        let start_time = Instant::now();
+
+        let _uhws = Ciphertext::batch_verify_decode(ciphertexts.as_slice()).unwrap();
+
+        let batch_verify_duration = start_time.elapsed();
+        println!(
+            "Batch verification for 100 ciphertexts elapsed time: {:.2?}",
+            batch_verify_duration
+        );
+    }
+
+    #[test]
+    fn test_batched_verify_ciphertexts_invalid() {
+        // Key generation for 7 participants, 4 of which are required for decryption
+        let KeygenResult {
+            master_public_key,
+            public_key_shares: _,
+            secret_key_shares: _,
+            secret_key: _,
+        } = keygen(7, 4, 1);
+
+        let mut rng = rand::thread_rng();
+        let mut messages = vec![];
+        let mut ciphertexts = vec![];
+        let num_transactions = 100;
+
+        // Generate random messages, encrypt them, and compute their UHW
+        for _ in 0..num_transactions {
+            let mut message = [0u8; 32];
+            rng.fill(&mut message);
+            messages.push(message);
+
+            let ciphertext =
+                Ciphertext::encrypt(&message, keccak_256(&message), &master_public_key)
+                    .expect("Failed to encrypt message");
+            ciphertexts.push(ciphertext.clone());
+        }
+
+        for c in &ciphertexts {
+            let _uhw = c.verify_decode().expect("Failed to decode ciphertext");
+        }
+
+        let w_sig = ciphertexts[42].w_sig;
+        let w_sig = G2Affine::from_compressed(&w_sig).unwrap();
+        ciphertexts[42].w_sig = w_sig.neg().to_compressed();
+
+        let uhws = Ciphertext::batch_verify_decode(ciphertexts.as_slice());
+
+        assert!(uhws.is_err())
     }
 }
