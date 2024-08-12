@@ -4,8 +4,8 @@
 
 //! Crypto and RLP encoding helpers.
 
-use blst::{blst_fr, blst_fr_from_scalar};
-use blstrs::{G1Affine, G2Affine, G2Projective, Scalar};
+use blst::{blst_fr, blst_fr_from_scalar, blst_p1, blst_p1_affine, blst_p1_affine_serialize, blst_p1_deserialize, blst_p1_mult, blst_p1_to_affine, blst_p1s_mult_pippenger_scratch_sizeof, blst_p1s_tile_pippenger, blst_scalar, blst_scalar_from_be_bytes};
+use blstrs::{Bls12, G1Affine, G1Projective, G2Affine, G2Projective, Scalar};
 use chacha20::{
     cipher::{errors::LoopError, NewCipher, StreamCipher},
     ChaCha20,
@@ -14,6 +14,13 @@ use ff::Field;
 use rand::{CryptoRng, RngCore};
 use rlp::DecoderError;
 use sha3::{Digest, Keccak256};
+
+use blst::{
+    blst_p1_affine_compress, blst_p1_affine_in_g1, blst_p1_from_affine,
+   blst_p1_uncompress, blst_p1s_mult_pippenger,
+ blst_p1s_to_affine, limb_t, BLST_ERROR,
+};
+use std::{mem::size_of, ptr};
 
 /// We create new random key for each plaintext, so we don't really need a nonce
 const CHACHA_STATIC_NONCE: &[u8; 12] = b"etherlinkftw";
@@ -129,6 +136,112 @@ pub(crate) fn hash_to_scalar(b: Vec<u8>) -> Scalar {
         blst_fr_from_scalar(&mut ret, &hash);
     }
     <blstrs::Scalar as From<blst_fr>>::from(ret)
+}
+
+// TODO MIT stuff
+fn to_g1(g1: &blst_p1_affine) -> G1Affine {
+    let mut res = [0u8; 96];
+    unsafe { blst_p1_affine_serialize(res.as_mut_ptr(), g1) };
+    G1Affine::from_uncompressed(&res).unwrap()
+}
+
+fn from_g1(g1: &G1Affine) -> blst_p1_affine {
+    let mut p = blst_p1_affine::default();
+    let result = unsafe { blst_p1_deserialize(&mut p, g1.to_compressed().as_ptr()) };
+    if result != BLST_ERROR::BLST_SUCCESS {
+        /*return match result {
+            BLST_ERROR::BLST_POINT_NOT_IN_GROUP => Err(ParseError::InvalidSubgroup),
+            _ => Err(ParseError::InvalidCompression),
+        };*/
+        println!("convert scalar error");
+        panic!("decompress EC point error")
+    }
+    p
+}
+
+fn from_scalar(s: &Scalar) -> blst_scalar {
+    (*s).into()
+}
+
+pub fn p1_from_affine(a: &blst_p1_affine) -> blst_p1 {
+    unsafe {
+        let mut p = blst_p1::default();
+        blst_p1_from_affine(&mut p, a);
+        p
+    }
+}
+
+pub fn p1_to_affine(a: &blst_p1) -> blst_p1_affine {
+    unsafe {
+        let mut p = blst_p1_affine::default();
+        blst_p1_to_affine(&mut p, a);
+        p
+    }
+}
+
+pub fn p1_mult(p: &blst_p1, s: &blst_scalar) -> blst_p1 {
+    unsafe {
+        let mut out = blst_p1::default();
+        blst_p1_mult(&mut out, p, s.b.as_ptr(), 255);
+        out
+    }
+}
+
+pub fn p1s_mult_pippenger(bases: &[blst_p1_affine], scalars: &[blst_scalar]) -> blst_p1_affine {
+    assert_eq!(bases.len(), scalars.len());
+    if bases.is_empty() {
+        // NOTE: Without this special case the `blst_p1s_mult_pippenger` will
+        // SIGSEGV.
+        println!("hey 0");
+        return blst_p1_affine::default();
+    }
+    if bases.len() == 1 {
+        // NOTE: Without this special case the `blst_p1s_mult_pippenger` will
+        // SIGSEGV.
+        let base = p1_from_affine(&bases[0]);
+        let result = p1_mult(&base, &scalars[0]);
+        println!("hey 1");
+        return p1_to_affine(&result);
+    }
+    println!("hey moar");
+
+    let npoints = bases.len();
+
+    // Get vec of pointers to bases
+    let points_ptrs = [bases.as_ptr(), ptr::null()];
+
+    // Get vec of pointers to scalars
+    assert_eq!(size_of::<blst_scalar>(), 32);
+    let scalar_ptrs = [scalars.as_ptr(), ptr::null()];
+
+    let scratch_size = unsafe { blst_p1s_mult_pippenger_scratch_sizeof(npoints) };
+    let mut scratch = vec![limb_t::default(); scratch_size ];
+    let mut msm_result = blst_p1::default();
+    let mut ret = blst_p1_affine::default();
+    unsafe {
+        blst_p1s_tile_pippenger(
+            &mut msm_result,
+            points_ptrs.as_ptr(),
+            npoints,
+            scalar_ptrs.as_ptr().cast(),
+            255,
+            scratch.as_mut_ptr(),
+        );
+        blst_p1_to_affine(&mut ret, &msm_result);
+    }
+
+    ret
+}
+
+pub fn mult_pippenger(bases: &[G1Affine], scalars: &[Scalar]) -> G1Affine {
+    let res = to_g1(&p1s_mult_pippenger(bases.iter().map(|e| from_g1(e)).collect::<Vec<blst_p1_affine>>().as_slice(),
+                       scalars.iter().map(|s| from_scalar(s)).collect::<Vec<blst_scalar>>().as_slice()));
+
+
+    //let res2= G1Projective::multi_exp(bases.iter().map(|e| e.into()).collect::<Vec<G1Projective>>().as_slice(), scalars);
+    //println!("res={:?}, res2={:?}", res, G1Affine::from(res2));
+    res
+
 }
 
 #[cfg(test)]

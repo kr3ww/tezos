@@ -160,6 +160,11 @@ impl DecryptionShare {
         )
         .into();
 
+        /*let combined_decryption_shares = helpers::mult_pippenger(
+            decompressed_shares .as_slice(),
+            scalar_powers.as_slice(),
+        );*/
+
         let combined_ciphertexts = G1Projective::multi_exp(
             ciphertexts
                 .iter()
@@ -169,6 +174,15 @@ impl DecryptionShare {
             scalar_powers.as_slice(),
         )
         .into();
+
+        /*let combined_ciphertexts = helpers::mult_pippenger(
+            ciphertexts
+                .iter()
+                .map(|e| e.0)
+                .collect::<Vec<G1Affine>>()
+                .as_slice(),
+            scalar_powers.as_slice(),
+        );*/
 
         let inverted_public_key_share = public_key_share.inv_g2();
 
@@ -182,6 +196,7 @@ impl DecryptionShare {
         .final_exponentiation();
 
         if res != Gt::identity() {
+            println!("product of pairings is not 1");
             return Err(ThresholdEncryptionError::DecryptionShareInvalid(
                 "product of pairings is not 1",
             ));
