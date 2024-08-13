@@ -15,6 +15,7 @@
   octez-shell-libs.protocol-updater
   octez-libs.stdlib-unix
   octez-version.value)
+ (preprocess (pps octez-libs.ppx_profiler))
  (flags
   (:standard)
   -open Tezos_base.TzPervasives

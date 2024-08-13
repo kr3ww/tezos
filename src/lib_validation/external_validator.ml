@@ -24,6 +24,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Profiler = Tezos_protocol_environment.Environment_profiler
+
 module Events = struct
   open Internal_event.Simple
 
@@ -149,7 +151,7 @@ module Processing = struct
           should_validate;
           simulate;
         } ->
-        Tezos_protocol_environment.Environment_profiler.record "apply_block" ;
+        () [@profiler.record "apply_block"] ;
         let*! block_application_result =
           let* predecessor_context =
             Error_monad.catch_es (fun () ->
@@ -285,7 +287,7 @@ module Processing = struct
           operations;
           _;
         } ->
-        Tezos_protocol_environment.Environment_profiler.record "validate_block" ;
+        () [@profiler.record "validate_block"] ;
         let*! block_validate_result =
           let* predecessor_context =
             Error_monad.catch_es (fun () ->
