@@ -16,6 +16,7 @@ use tezos_ethereum::{
         append_option_canonical, append_u16_le, append_u256_le, append_u64_le,
         check_list, decode_field, decode_option, next,
     },
+    transaction::{self, TRANSACTION_HASH_SIZE},
     Log,
 };
 
@@ -61,6 +62,22 @@ pub struct CallTracerInput {
 pub enum TracerInput {
     StructLogger(StructLoggerInput),
     CallTracer(CallTracerInput),
+}
+
+impl TracerInput {
+    fn tx_hash(&self) -> Option<H256> {
+        match self {
+            TracerInput::StructLogger(input) => input.transaction_hash,
+            TracerInput::CallTracer(input) => input.transaction_hash,
+        }
+    }
+
+    pub fn applies(self, transaction: [u8; TRANSACTION_HASH_SIZE]) -> bool {
+        match self.tx_hash() {
+            None => false,
+            Some(hash) => hash == H256::from_slice(&transaction),
+        }
+    }
 }
 
 impl Decodable for StructLoggerInput {

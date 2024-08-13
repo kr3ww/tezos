@@ -16,7 +16,7 @@ use evm_execution::fa_bridge::execute_fa_deposit;
 use evm_execution::handler::{ExecutionOutcome, ExtendedExitReason, RouterInterface};
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::run_transaction;
-use evm_execution::trace::TracerInput;
+use evm_execution::trace::{CallTracerInput, StructLoggerInput, TracerInput};
 use primitive_types::{H160, U256};
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::{TransactionHash, TransactionType};
@@ -592,6 +592,16 @@ pub fn apply_transaction<Host: Runtime>(
     limits: &Limits,
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
+    let tracer_input = match tracer_input {
+        None => None,
+        Some(input) => {
+            if input.applies(transaction.tx_hash) {
+                Some(input)
+            } else {
+                None
+            }
+        }
+    };
     let apply_result = match &transaction.content {
         TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(
             host,
