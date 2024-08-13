@@ -312,6 +312,11 @@ module Aux : sig
       pairing_1:Bls12_381.G1.t * Bls12_381.G2.t ->
       pairing_2:Bls12_381.G1.t * Bls12_381.G2.t ->
       bool
+
+    val ec_multiexp_bl12_381_g1 :
+      points:Bls12_381.G1.affine_array ->
+      scalars:Bls12_381.Fr.t array ->
+      Bls12_381.G1.t
   end
 
   module Make (Memory_access : Memory_access) :
@@ -405,5 +410,8 @@ module Internal_for_tests : sig
   val write_debug : Tezos_webassembly_interpreter.Instance.func_inst
 
   val ec_pairing_check_bls12_381 :
+    Tezos_webassembly_interpreter.Instance.func_inst
+
+  val ec_multiexp_bls12_381_g1 :
     Tezos_webassembly_interpreter.Instance.func_inst
 end

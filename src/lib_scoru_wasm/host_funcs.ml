@@ -287,6 +287,11 @@ module Aux = struct
       pairing_1:Bls12_381.G1.t * Bls12_381.G2.t ->
       pairing_2:Bls12_381.G1.t * Bls12_381.G2.t ->
       bool
+
+    val ec_multiexp_bl12_381_g1 :
+      points:Bls12_381.G1.affine_array ->
+      scalars:Bls12_381.Fr.t array ->
+      Bls12_381.G1.t
   end
 
   module Make (M : Memory_access) : S with type memory = M.t = struct
@@ -684,6 +689,9 @@ module Aux = struct
 
     let ec_pairing_check_bls12_381 ~pairing_1 ~pairing_2 =
       Bls12_381.Pairing.pairing_check [pairing_1; pairing_2]
+
+    let ec_multiexp_bl12_381_g1 ~points ~scalars =
+      Bls12_381.G1.pippenger_with_affine_array points scalars
   end
 
   include Make (Memory_access_interpreter)
@@ -1444,6 +1452,102 @@ let ec_pairing_check_bls12_381_type =
 
 let ec_pairing_check_bls12_381_name = "tezos_ec_pairing_check_bls12_381"
 
+(* TODO limit length of inputs to 2kB *)
+let ec_multiexp_bls12_381_g1 =
+  Host_funcs.Host_func
+    (fun _input_buffer _output_buffer durable memories inputs ->
+      match inputs with
+      | [
+       Values.(Num (I32 points_array_addr));
+       Values.(Num (I32 points_array_len));
+       Values.(Num (I32 scalars_array_addr));
+       Values.(Num (I32 scalars_array_len));
+       Values.(Num (I32 result_dest));
+      ] ->
+          let open Lwt.Syntax in
+          let* memory = retrieve_memory memories in
+          let durable = Durable.of_storage_exn durable in
+
+          (* TODO conversion issue on 32-bit architectures *)
+          let* points_array_bytes =
+            Memory.load_bytes
+              memory
+              points_array_addr
+              (Int32.to_int points_array_len * 48)
+          in
+          let* scalars_array_bytes =
+            Memory.load_bytes
+              memory
+              scalars_array_addr
+              (Int32.to_int scalars_array_len * 32)
+          in
+
+          let points_array_bytes =
+            match
+              String.chunk_bytes 32 (String.to_bytes points_array_bytes)
+            with
+            | Ok res -> res
+            | Error _ -> (*Dead path *) assert false
+          in
+          let scalars_array_bytes =
+            match
+              String.chunk_bytes 48 (String.to_bytes scalars_array_bytes)
+            with
+            | Ok res -> res
+            | Error _ -> (* Dead path *) assert false
+          in
+
+          let points =
+            List.map
+              (fun b ->
+                Bls12_381.G1.of_compressed_bytes_opt @@ Bytes.of_string b)
+              points_array_bytes
+          in
+          let scalars =
+            List.map
+              (fun b -> Bls12_381.Fr.of_bytes_opt @@ Bytes.of_string b)
+              scalars_array_bytes
+          in
+
+          let valid =
+            (not (List.mem ~equal:( = ) None points))
+            && not (List.mem ~equal:( = ) None scalars)
+          in
+
+          let scalars =
+            List.map (Option.value ~default:Bls12_381.Fr.zero) scalars
+            |> Array.of_list
+          in
+
+          let points =
+            List.map (Option.value ~default:Bls12_381.G1.zero) points
+            |> Array.of_list |> Bls12_381.G1.to_affine_array
+          in
+
+          (* write G1 to memory location *)
+          let* () =
+            if valid then
+              Memory.store_bytes
+                memory
+                result_dest
+                (Aux.ec_multiexp_bl12_381_g1 ~points ~scalars
+                |> Bls12_381.G1.to_compressed_bytes |> String.of_bytes)
+            else Lwt.return_unit
+          in
+          let valid = if valid then 1l else 0l in
+
+          Lwt.return (Durable.to_storage durable, [value valid], Z.one)
+      | _ -> raise Bad_input)
+
+let ec_multiexp_bls12_381_g1_type =
+  let input_types =
+    Types.[NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Vector.of_list Types.[NumType I32Type] in
+  Types.FuncType (input_types, output_types)
+
+let ec_multiexp_bls12_381_g1_name = "tezos_ec_multiexp_bls12_381_g1"
+
 let lookup_opt ~version name =
   let v1_and_above ty name =
     match version with
@@ -1506,6 +1610,8 @@ let lookup_opt ~version name =
       v6_and_above
         ec_pairing_check_bls12_381_type
         ec_pairing_check_bls12_381_name
+  | "ec_multiexp_bls12_381_g1" ->
+      v6_and_above ec_multiexp_bls12_381_g1_type ec_multiexp_bls12_381_g1_name
   | _ -> None
 
 let lookup ~version name =
@@ -1531,6 +1637,7 @@ let base =
       (store_read_name, store_read);
       (store_write_name, store_write);
       (ec_pairing_check_bls12_381_name, ec_pairing_check_bls12_381);
+      (ec_multiexp_bls12_381_g1_name, ec_multiexp_bls12_381_g1);
     ]
 
 let with_write_debug ~write_debug:implem builder =
@@ -1664,4 +1771,7 @@ module Internal_for_tests = struct
   let ec_pairing_check_bls12_381 =
     Func.HostFunc
       (ec_pairing_check_bls12_381_type, ec_pairing_check_bls12_381_name)
+
+  let ec_multiexp_bls12_381_g1 =
+    Func.HostFunc (ec_multiexp_bls12_381_g1_type, ec_multiexp_bls12_381_g1_name)
 end
