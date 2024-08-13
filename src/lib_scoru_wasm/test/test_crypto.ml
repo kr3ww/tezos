@@ -18,6 +18,14 @@ let test_ec_pairing_check ~version () =
     in
     let* memory = retrieve_memory module_reg in
 
+    (* Format.printf
+       "Content: %a\n"
+       Hex.pp
+       (Hex.of_bytes (Bls12_381.G1.to_compressed_bytes point1_x)) ; *)
+
+    (* (Option.value ~default:"INVALID CONVERSION"
+       @@ Hex.to_string
+       @@ Hex.of_bytes (Bls12_381.G1.to_compressed_bytes point1_x)) ; *)
     let* _ =
       Memory.store_bytes
         memory
