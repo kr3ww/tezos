@@ -1,0 +1,8 @@
+[Unit]
+Description=RPC socket for the octez-node
+
+[Socket]
+ListenStream=8732
+
+[Install]
+WantedBy=sockets.target
