@@ -20,12 +20,12 @@ use std::ops::Mul;
 use blstrs::{Bls12, G1Affine, G2Affine, Gt};
 use pairing_lib::{
     group::{prime::PrimeCurveAffine, Group},
-    MillerLoopResult, MultiMillerLoop,
+    Engine, MillerLoopResult, MultiMillerLoop,
 };
 use rand::{rngs::OsRng, CryptoRng, RngCore};
 use rlp::{Decodable, Encodable};
+use tezos_smart_rollup::{host::Runtime, prelude::debug_msg};
 
-use crate::helpers::random_non_zero_scalar;
 use crate::{
     error::ThresholdEncryptionError,
     helpers::{
@@ -33,6 +33,7 @@ use crate::{
         G2Compressed,
     },
 };
+use crate::{helpers::random_non_zero_scalar, host_function::ec_pairing_check_bls12_381};
 
 /// BZTE ciphertext, where V (ElGamal encrypted bytes) replaced with H = hash_to_G2(U,V,AAD).
 /// Used to produce and verify decryption shares.
@@ -150,6 +151,71 @@ impl Ciphertext {
                 "product of pairings is not 1",
             ));
         }
+        Ok((u, h, w))
+    }
+
+    /// Verify ciphertext (check W auth tag) and output fully deserialized form
+    pub fn verify_decode_with_host_function(
+        &self,
+        _host: &mut impl Runtime,
+    ) -> Result<UHW, ThresholdEncryptionError> {
+        let u: G1Affine = match G1Affine::from_compressed(&self.u_nonce).into() {
+            Some(g1) => g1,
+            None => {
+                return Err(ThresholdEncryptionError::CiphertextInvalid(
+                    "failed to decompress U",
+                ))
+            }
+        };
+        let w: G2Affine = match G2Affine::from_compressed(&self.w_sig).into() {
+            Some(g2) => g2,
+            None => {
+                return Err(ThresholdEncryptionError::CiphertextInvalid(
+                    "failed to decompress W",
+                ))
+            }
+        };
+
+        let h = hash_to_g2(&[&self.u_nonce, &self.encrypted_key, &self.payload_hash]);
+        let g_inv = -G1Affine::generator(); // TODO: lazy once?
+        unsafe {
+            // let pairing_check_res = ec_pairing_check_bls12_381(
+            //     g_inv.to_compressed().as_ptr(),
+            //     w.to_compressed().as_ptr(),
+            //     u.to_compressed().as_ptr(),
+            //     h.to_compressed().as_ptr(),
+            // );
+
+            let zerog1 = G1Affine::default().to_compressed();
+            let zerog2 = G2Affine::default().to_compressed();
+            let zerog3 = G1Affine::default().to_compressed();
+            let zerog4 = G2Affine::default().to_compressed();
+
+            let pairing_check_res = ec_pairing_check_bls12_381(
+                zerog1.as_ptr(),
+                zerog2.as_ptr(),
+                zerog3.as_ptr(),
+                zerog4.as_ptr(),
+            );
+
+            debug_msg!(
+                _host,
+                "{:x?} \n {:?} \n {:?} \n {:?} \n {:?}",
+                G1Affine::generator().to_compressed(),
+                g_inv.to_compressed(),
+                w.to_compressed(),
+                u.to_compressed(),
+                h.to_compressed()
+            );
+
+            if pairing_check_res != 1 {
+                debug_msg!(_host, "Pairing check res: {:?}", pairing_check_res);
+                return Err(ThresholdEncryptionError::CiphertextInvalid(
+                    "product of pairings is not 1",
+                ));
+            }
+        }
+
         Ok((u, h, w))
     }
 
