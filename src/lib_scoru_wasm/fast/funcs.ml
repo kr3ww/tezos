@@ -319,7 +319,6 @@ let make ~version ~reveal_builtins ~write_debug state =
         let* point1_data =
           Host_funcs.Aux.load_bytes ~memory ~addr:point1_addr ~size:48l
         in
-
         let* point2_data =
           Host_funcs.Aux.load_bytes ~memory ~addr:point2_addr ~size:96l
         in
@@ -331,16 +330,16 @@ let make ~version ~reveal_builtins ~write_debug state =
         in
 
         let point1_opt =
-          Bls12_381.G1.of_bytes_opt (Bytes.of_string point1_data)
+          Bls12_381.G1.of_compressed_bytes_opt (Bytes.of_string point1_data)
         in
         let point2_opt =
-          Bls12_381.G2.of_bytes_opt (Bytes.of_string point2_data)
+          Bls12_381.G2.of_compressed_bytes_opt (Bytes.of_string point2_data)
         in
         let point3_opt =
-          Bls12_381.G1.of_bytes_opt (Bytes.of_string point3_data)
+          Bls12_381.G1.of_compressed_bytes_opt (Bytes.of_string point3_data)
         in
         let point4_opt =
-          Bls12_381.G2.of_bytes_opt (Bytes.of_string point4_data)
+          Bls12_381.G2.of_compressed_bytes_opt (Bytes.of_string point4_data)
         in
 
         match (point1_opt, point2_opt, point3_opt, point4_opt) with
@@ -351,7 +350,7 @@ let make ~version ~reveal_builtins ~write_debug state =
                 ~pairing_2:(point3, point4)
             in
             return @@ Int32.of_int (Bool.to_int is_pairing_valid)
-        | _ -> return 0l)
+        | _ -> return 2l)
   in
 
   let base =

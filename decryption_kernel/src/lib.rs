@@ -22,7 +22,7 @@ use crate::decryption_share::DecryptionShare;
 use blstrs::G1Affine;
 
 pub fn entry(_host: &mut impl Runtime) {
-    for _ in 0..1 {
+   
         //// verify decryption share
         let ct = Ciphertext {
             payload_hash: [
@@ -52,7 +52,7 @@ pub fn entry(_host: &mut impl Runtime) {
             ],
         };
         let _ = ct.verify_decode_with_host_function(_host).unwrap();
-        // let _ = ct.verify_decode().unwrap();
+        //let _ = ct.verify_decode().unwrap();
 
         //// combine key shares
         // let decryption_shares_compressed: [[u8; 48]; 4] = [
@@ -85,7 +85,7 @@ pub fn entry(_host: &mut impl Runtime) {
         //     .collect();
 
         // let _res = DecryptionShare::combine(&shares).unwrap();
-    }
+    
 }
 
 // Registers our `entry` function as the `kernel_run` function in the WASM output.

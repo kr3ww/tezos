@@ -1418,8 +1418,9 @@ let ec_pairing_check_bls12_381 =
           let point4 =
             Bls12_381.G2.of_compressed_bytes_opt @@ Bytes.of_string point4_bytes
           in
+          Printf.eprintf "\nHey\n@.";
 
-          let valid =
+          let _valid =
             match (point1, point2, point3, point4) with
             | Some p1, Some p2, Some p3, Some p4 ->
                 if
@@ -1427,11 +1428,12 @@ let ec_pairing_check_bls12_381 =
                     ~pairing_1:(p1, p2)
                     ~pairing_2:(p3, p4)
                 then 1l
-                else 0l
-            | _ -> 0l
+                else 2l
+            | _ -> 3l
           in
+          Printf.eprintf "\nHey valid %ld\n@." _valid;
 
-          Lwt.return (Durable.to_storage durable, [value valid], Z.one)
+          Lwt.return (Durable.to_storage durable, [value _valid], Z.one)
       | _ -> raise Bad_input)
 
 let ec_pairing_check_bls12_381_type =
@@ -1460,7 +1462,7 @@ let lookup_opt ~version name =
     | Wasm_pvm_state.V0 | V1 | V2 -> None
     | V3 | V4 | V5 | V6 -> Some (ExternFunc (HostFunc (ty, name)))
   in
-  let v6_and_above ty name =
+  let _v6_and_above ty name =
     match version with
     | Wasm_pvm_state.V0 | V1 | V2 | V3 | V4 | V5 -> None
     | V6 -> Some (ExternFunc (HostFunc (ty, name)))
@@ -1503,7 +1505,7 @@ let lookup_opt ~version name =
   | "store_exists" -> v2_and_above store_exists_type store_exists_name
   | "reveal" -> v3_and_above reveal_raw_type reveal_raw_name
   | "ec_pairing_check_bls12_381" ->
-      v6_and_above
+      v3_and_above
         ec_pairing_check_bls12_381_type
         ec_pairing_check_bls12_381_name
   | _ -> None

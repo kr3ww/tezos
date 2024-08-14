@@ -191,6 +191,16 @@ impl Ciphertext {
             let zerog3 = G1Affine::default().to_compressed();
             let zerog4 = G2Affine::default().to_compressed();
 
+            debug_msg!(
+                _host,
+                "{:x?} \n {:?} \n {:?} \n {:?} \n {:?}",
+                G1Affine::generator().to_compressed(),
+                G2Affine::default().to_compressed(),
+                G1Affine::default().to_compressed(),
+                G1Affine::default().to_compressed(),
+                G1Affine::default().to_compressed()
+            );
+
             let pairing_check_res = ec_pairing_check_bls12_381(
                 zerog1.as_ptr(),
                 zerog2.as_ptr(),
@@ -198,7 +208,7 @@ impl Ciphertext {
                 zerog4.as_ptr(),
             );
 
-            debug_msg!(
+            /*debug_msg!(
                 _host,
                 "{:x?} \n {:?} \n {:?} \n {:?} \n {:?}",
                 G1Affine::generator().to_compressed(),
@@ -206,10 +216,10 @@ impl Ciphertext {
                 w.to_compressed(),
                 u.to_compressed(),
                 h.to_compressed()
-            );
+            );*/
 
             if pairing_check_res != 1 {
-                debug_msg!(_host, "Pairing check res: {:?}", pairing_check_res);
+                debug_msg!(_host, "\nPairing check res: {:?}\n", pairing_check_res);
                 return Err(ThresholdEncryptionError::CiphertextInvalid(
                     "product of pairings is not 1",
                 ));
