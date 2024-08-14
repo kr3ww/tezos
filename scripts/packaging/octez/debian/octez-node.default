@@ -5,4 +5,4 @@ DATADIR=/var/tezos/.tezos-node
 
 # Other options to pass the node
 #
-RUNTIME_OPTS=""
+OCTEZ_NODE_RUNTIME_OPTS=""

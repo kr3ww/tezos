@@ -2,13 +2,15 @@
 Description=Octez DAL node
 Documentation=https://tezos.gitlab.io/
 After=network.target
+Wants=octez-node.service
 
 [Service]
 EnvironmentFile=-/etc/default/octez-dal-node
 WorkingDirectory=/var/tezos
 Restart=on-failure
+RestartSec=10
 User=tezos
-ExecStart=/usr/bin/octez-dal-node run $RUNTIME_OPTS
+ExecStart=/usr/bin/octez-dal-node run $OCTEZ_DAL_NODE_RUNTIME_OPTS
 StandardOutput=append:/var/log/tezos/octez-dal-node.log
 StandardError=inherit
 

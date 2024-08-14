@@ -7,8 +7,9 @@ After=network.target
 EnvironmentFile=-/etc/default/octez-node
 WorkingDirectory=/var/tezos
 Restart=on-failure
+RestartSec=10
 User=tezos
-ExecStart=/usr/bin/octez-node run --data-dir $DATADIR --log-output /var/log/tezos/node.log $RUNTIME_OPTS
+ExecStart=/usr/bin/octez-node run --data-dir $DATADIR --log-output /var/log/tezos/node.log $OCTEZ_NODE_RUNTIME_OPTS
 
 [Install]
 WantedBy=multi-user.target
