@@ -1,6 +1,6 @@
 opam-version: "2.0"
 name: "octez-deps"
-version: "dev"
+version: "~dev"
 synopsis:
   "Virtual package depending on Octez dependencies (profile: octez-deps)"
 description:
@@ -34,7 +34,7 @@ depends: [
   "bos" {= "0.2.1"}
   "ca-certs" {= "0.2.3"}
   "camlp-streams" {= "5.0.1"}
-  "camlzip" {= "1.11"}
+  "camlzip" {= "1.12"}
   "caqti" {= "2.1.1"}
   "caqti-driver-sqlite3" {= "2.1.1"}
   "caqti-dynload" {= "2.0.1"}
@@ -94,8 +94,8 @@ depends: [
   "hidapi" {= "1.2.1"}
   "hidapi-lwt" {= "1.2.1"}
   "hkdf" {= "1.0.4"}
-
-
+  "host-arch-arm64" {= "1"}
+  "host-system-other" {= "1"}
   "index" {= "1.6.2"}
   "integers" {= "0.7.0"}
   "ipaddr" {= "5.6.0"}
