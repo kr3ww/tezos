@@ -1613,7 +1613,7 @@ let lookup_opt ~version name =
         ec_pairing_check_bls12_381_type
         ec_pairing_check_bls12_381_name
   | "ec_multiexp_bls12_381_g1" ->
-      v6_and_above ec_multiexp_bls12_381_g1_type ec_multiexp_bls12_381_g1_name
+      v3_and_above ec_multiexp_bls12_381_g1_type ec_multiexp_bls12_381_g1_name
   | _ -> None
 
 let lookup ~version name =
