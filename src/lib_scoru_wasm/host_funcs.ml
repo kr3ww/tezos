@@ -1547,7 +1547,6 @@ let registry ~version ~write_debug =
   | Wasm_pvm_state.V6, Noop -> registry_V6_noop
   | Wasm_pvm_state.V6, _ -> registry_V6 ~write_debug
 
-
 module Internal_for_tests = struct
   let metadata_size = Int32.to_int metadata_size
 
