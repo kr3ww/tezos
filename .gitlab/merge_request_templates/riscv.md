@@ -75,6 +75,8 @@ make -C src/riscv all
 /assign_reviewer @anastasia.courtney
 /assign_reviewer @emturner
 
+/ready
+
 /unassign me
 /unassign_reviewer me
 ```
