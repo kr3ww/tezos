@@ -41,20 +41,11 @@ module MakeBackend (Base : sig
   val finalized : bool
 end) : Services_backend_sig.Backend = struct
   module Reader = struct
-    let read ?block path =
-      let open Lwt_result_syntax in
-      let* block_id =
-        match block with
-        | Some Ethereum_types.Block_parameter.(Block_parameter Latest) | None ->
-            let level : Rollup_services.Block_id.t =
-              if Base.finalized then Finalized else Head
-            in
-            return level
-        | Some (Block_parameter Finalized) -> return Block_id.Finalized
-        | Some _ ->
-            failwith
-              "The EVM node in proxy mode support state requests only on \
-               latest or finalized block."
+    let read param path =
+      let block_id =
+        match param with
+        | `Latest -> if Base.finalized then Block_id.Finalized else Head
+        | `Finalized -> Finalized
       in
       call_service
         ~keep_alive:Base.keep_alive
@@ -63,6 +54,55 @@ end) : Services_backend_sig.Backend = struct
         ((), block_id)
         {key = path}
         ()
+
+    let read_current_number param =
+      let open Lwt_result_syntax in
+      let* value = read param Durable_storage_path.Block.current_number in
+      match value with
+      | Some value ->
+          return (Ethereum_types.Qty (Bytes.to_string value |> Z.of_bits))
+      | None -> failwith "Cannot fetch the requested block"
+
+    let read_block_number_from_hash param hash =
+      let open Lwt_result_syntax in
+      let* value = read param (Durable_storage_path.Block.by_hash hash) in
+      match value with
+      | Some value ->
+          let block = Ethereum_types.block_from_rlp value in
+          return block.number
+      | None ->
+          failwith
+            "Missing state for block %a"
+            Ethereum_types.pp_block_hash
+            hash
+
+    let read ?(block = Ethereum_types.Block_parameter.Block_parameter Latest)
+        path =
+      let open Lwt_result_syntax in
+      let param =
+        match block with
+        | Block_parameter Finalized -> `Finalized
+        | _ -> `Latest
+      in
+      let* (Qty number) = read_current_number param in
+      match block with
+      | Block_parameter (Latest | Finalized | Earliest | Pending) ->
+          read param path
+      | Block_parameter (Number (Qty n)) ->
+          if Compare.Z.(n = number) then read param path
+          else
+            failwith
+              "Block %a is not the head, only the head is supported"
+              Z.pp_print
+              n
+      | Block_hash {hash; _} ->
+          let* (Qty n) = read_block_number_from_hash param hash in
+          if Compare.Z.(n = number) then read param path
+          else
+            failwith
+              "Block %a is not the head, only the head is supported"
+              Ethereum_types.pp_block_hash
+              hash
 
     let subkeys ?block path =
       let open Lwt_result_syntax in

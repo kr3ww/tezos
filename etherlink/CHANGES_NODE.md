@@ -45,6 +45,7 @@
   (!14432)
 - Allow a proxy node to forward incoming transactions to a companion EVM node.
   (!14540)
+- Support more block parameter in proxy mode. (!)
 
 ### Bug fixes
 
