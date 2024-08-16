@@ -13,16 +13,13 @@
 
 use std::ops::Mul;
 
-use blstrs::{Bls12, G1Affine, G1Projective, Gt, Scalar};
+use blstrs::{Bls12, G1Affine, G1Projective, G2Affine, G2Prepared, Gt, Scalar};
+use ff::Field;
 use pairing_lib::{group::Group, MillerLoopResult, MultiMillerLoop};
+use pairing_lib::group::prime::PrimeCurveAffine;
 use rlp::{Decodable, DecoderError, Encodable};
 
-use crate::{
-    ciphertext::UHW,
-    error::ThresholdEncryptionError,
-    helpers::{lagrange_coeff, rlp_decode_array, G1Compressed},
-    key_shares::{PublicKeyShare, SecretKeyShare},
-};
+use crate::{ciphertext::UHW, error::ThresholdEncryptionError, helpers::{lagrange_coeff, rlp_decode_array, G1Compressed}, helpers, key_shares::{PublicKeyShare, SecretKeyShare}};
 
 /// A tuple containing authority ID (as per DKG/SSS) and fully deserialized decryption share (in G1).
 /// Ready for combining.
@@ -86,15 +83,213 @@ impl DecryptionShare {
 
     /// Verify multiple decryption shares at once and output fully deserialized form.
     /// NOTE that if verification fails it's not possible to tell which decryption share is invalid in particular.
+    /// see https://hackmd.io/s3gtlLiNQHmFYokL600cuA#Scaling-with-the-number-of-ciphertexts
     pub fn batch_verify_decode(
-        _shares: &[DecryptionShare],
-        _ciphertexts: &[UHW],
-        _public_key_share: &PublicKeyShare,
+        decryption_shares: &[DecryptionShare],
+        ciphertexts: &[UHW],
+        public_key_share: &PublicKeyShare,
     ) -> Result<Vec<DSH>, ThresholdEncryptionError> {
-        // See https://hackmd.io/@m-kus/rJXTo9_pT#Verify-share
-        // Also https://github.com/anoma/ferveo/blob/1022ab2c7ccc689abcc05e5a08df6fb0c2a3fc65/tpke/src/decryption.rs#L24
-        todo!()
+        if decryption_shares.is_empty() {
+            return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                "size of decryption shares array should be greater or equal to 1",
+            ));
+        };
+
+        if decryption_shares.len() != ciphertexts.len() {
+            return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                "dimension of decryption shares does not match that of ciphertexts",
+            ));
+        };
+
+        let authority = decryption_shares[0].authority;
+        if !decryption_shares.iter().all(|d| d.authority == authority) {
+            return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                "decryption shares must come from the same authority",
+            ));
+        }
+
+        // Hashing all arguments to the pairings
+        let mut pairings_arguments: Vec<u8> = decryption_shares
+            .iter()
+            .flat_map(|s| s.share.to_vec())
+            .collect();
+
+        pairings_arguments.extend_from_slice(&public_key_share.share.to_compressed());
+        pairings_arguments.extend(
+            ciphertexts
+                .iter()
+                .flat_map(|e| e.0.to_compressed().to_vec()),
+        );
+        pairings_arguments.extend_from_slice(&public_key_share.share_g2.to_compressed());
+        pairings_arguments.extend_from_slice(&G1Affine::generator().to_compressed());
+
+        let random_scalar = helpers::hash_to_scalar(pairings_arguments.as_slice());
+
+        let mut scalar_powers = Vec::with_capacity(decryption_shares.len());
+        let mut pow = Scalar::ONE;
+        for _ in 0..decryption_shares.len() {
+            scalar_powers.push(pow);
+            pow *= random_scalar;
+        }
+
+        let mut decompressed_shares: Vec<G1Affine> = vec![];
+        for share in decryption_shares {
+            match G1Affine::from_compressed(&share.share).into() {
+                Some(g1) => decompressed_shares.push(g1),
+                None => {
+                    return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                        "failed to decompress decryption share",
+                    ))
+                }
+            }
+        }
+
+        let combined_decryption_shares = G1Projective::multi_exp(
+            decompressed_shares
+                .iter()
+                .map(|e| e.into())
+                .collect::<Vec<G1Projective>>()
+                .as_slice(),
+            scalar_powers.as_slice(),
+        )
+        .into();
+
+        let combined_ciphertexts = G1Projective::multi_exp(
+            ciphertexts
+                .iter()
+                .map(|e| e.0.into())
+                .collect::<Vec<G1Projective>>()
+                .as_slice(),
+            scalar_powers.as_slice(),
+        )
+        .into();
+
+        let inverted_public_key_share = public_key_share.inv_g2();
+
+        let res = Bls12::multi_miller_loop(&[
+            (&combined_decryption_shares, &G2Affine::generator().into()),
+            (
+                &combined_ciphertexts,
+                &G2Prepared::from(*inverted_public_key_share),
+            ),
+        ])
+        .final_exponentiation();
+
+        if res != Gt::identity() {
+            return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                "product of pairings is not 1",
+            ));
+        }
+
+        Ok(decompressed_shares
+            .into_iter()
+            .map(|s| (authority, s))
+            .collect())
     }
+
+    pub fn batch_verify_decode_host_func(
+        decryption_shares: &[DecryptionShare],
+        ciphertexts: &[UHW],
+        public_key_share: &PublicKeyShare,
+    ) -> Result<Vec<DSH>, ThresholdEncryptionError> {
+        if decryption_shares.is_empty() {
+            return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                "size of decryption shares array should be greater or equal to 1",
+            ));
+        };
+
+        if decryption_shares.len() != ciphertexts.len() {
+            return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                "dimension of decryption shares does not match that of ciphertexts",
+            ));
+        };
+
+        let authority = decryption_shares[0].authority;
+        if !decryption_shares.iter().all(|d| d.authority == authority) {
+            return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                "decryption shares must come from the same authority",
+            ));
+        }
+
+        // Hashing all arguments to the pairings
+        let mut pairings_arguments: Vec<u8> = decryption_shares
+            .iter()
+            .flat_map(|s| s.share.to_vec())
+            .collect();
+
+        pairings_arguments.extend_from_slice(&public_key_share.share.to_compressed());
+        pairings_arguments.extend(
+            ciphertexts
+                .iter()
+                .flat_map(|e| e.0.to_compressed().to_vec()),
+        );
+        pairings_arguments.extend_from_slice(&public_key_share.share_g2.to_compressed());
+        pairings_arguments.extend_from_slice(&G1Affine::generator().to_compressed());
+
+        let random_scalar = helpers::hash_to_scalar(pairings_arguments.as_slice());
+
+        let mut scalar_powers = Vec::with_capacity(decryption_shares.len());
+        let mut pow = Scalar::ONE;
+        for _ in 0..decryption_shares.len() {
+            scalar_powers.push(pow);
+            pow *= random_scalar;
+        }
+
+        let mut decompressed_shares: Vec<G1Affine> = vec![];
+        for share in decryption_shares {
+            match G1Affine::from_compressed(&share.share).into() {
+                Some(g1) => decompressed_shares.push(g1),
+                None => {
+                    return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                        "failed to decompress decryption share",
+                    ))
+                }
+            }
+        }
+
+        let combined_decryption_shares = G1Projective::multi_exp(
+            decompressed_shares
+                .iter()
+                .map(|e| e.into())
+                .collect::<Vec<G1Projective>>()
+                .as_slice(),
+            scalar_powers.as_slice(),
+        )
+            .into();
+
+        let combined_ciphertexts = G1Projective::multi_exp(
+            ciphertexts
+                .iter()
+                .map(|e| e.0.into())
+                .collect::<Vec<G1Projective>>()
+                .as_slice(),
+            scalar_powers.as_slice(),
+        )
+            .into();
+
+        let inverted_public_key_share = public_key_share.inv_g2();
+
+        let res = Bls12::multi_miller_loop(&[
+            (&combined_decryption_shares, &G2Affine::generator().into()),
+            (
+                &combined_ciphertexts,
+                &G2Prepared::from(*inverted_public_key_share),
+            ),
+        ])
+            .final_exponentiation();
+
+        if res != Gt::identity() {
+            return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                "product of pairings is not 1",
+            ));
+        }
+
+        Ok(decompressed_shares
+            .into_iter()
+            .map(|s| (authority, s))
+            .collect())
+    }
+
 
     /// Combine multiple decryption shares to obtain the shared ElGamal key.
     /// NOTE that this method does not check that there is enough shares or authorities IDs

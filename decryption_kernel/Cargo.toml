@@ -15,6 +15,7 @@ crate-type = ["cdylib", "lib"]
 tezos-smart-rollup = "0.2.1"
 
 blstrs = { version = "0.7.1", features = ["portable"] }
+blst = "0.3.10"
 rlp = { version = "0.5.2", features = ["derive"] }
 
 lazy_static = "1.4.0"
