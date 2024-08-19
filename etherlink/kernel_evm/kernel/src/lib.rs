@@ -356,6 +356,7 @@ mod tests {
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
     use crate::configuration::{Configuration, Limits};
     use crate::fees;
+    use crate::internal_storage::KernelHost;
     use crate::main;
     use crate::mock_internal::MockInternal;
     use crate::parsing::RollupType;
@@ -661,10 +662,11 @@ mod tests {
         // init host
         let mut mock_host = MockHost::default();
         let mut internal = MockInternal();
-        let mut safe_storage = SafeStorage {
+        let kernel_host = KernelHost {
             host: &mut mock_host,
             internal: &mut internal,
         };
+        let mut safe_storage = SafeStorage { kernel_host };
         safe_storage
             .store_write_all(
                 &NATIVE_TOKEN_TICKETER_PATH,
@@ -674,7 +676,7 @@ mod tests {
         store_chain_id(&mut safe_storage, DUMMY_CHAIN_ID).unwrap();
 
         // run level in order to initialize outbox counter (by SOL message)
-        let level = safe_storage.host.run_level(|_| ());
+        let level = safe_storage.kernel_host.host.run_level(|_| ());
 
         // provision sender account
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
@@ -739,14 +741,14 @@ mod tests {
             contents,
         };
 
-        safe_storage.host.add_external(message);
+        safe_storage.kernel_host.host.add_external(message);
 
         // run kernel twice to get to the stage with block creation:
         main(&mut safe_storage).expect("Kernel error");
         main(&mut safe_storage).expect("Kernel error");
 
         // verify outbox is not empty
-        let outbox = safe_storage.host.outbox_at(level + 1);
+        let outbox = safe_storage.kernel_host.host.outbox_at(level + 1);
         assert!(!outbox.is_empty());
 
         // check message contents:
@@ -785,10 +787,11 @@ mod tests {
         // init host
         let mut mock_host = MockHost::default();
         let mut internal = MockInternal();
-        let mut safe_storage = SafeStorage {
+        let kernel_host = KernelHost {
             host: &mut mock_host,
             internal: &mut internal,
         };
+        let mut safe_storage = SafeStorage { kernel_host };
 
         // enable FA bridge feature
         if enable_fa_bridge {
@@ -830,7 +833,10 @@ mod tests {
             "KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5",
             "tz1P2Po7YM526ughEsRbY4oR9zaUPDZjxFrb",
         );
-        safe_storage.host.add_transfer(payload, &metadata);
+        safe_storage
+            .kernel_host
+            .host
+            .add_transfer(payload, &metadata);
 
         // run kernel
         main(&mut safe_storage).expect("Kernel error");
@@ -857,7 +863,7 @@ mod tests {
         let deposit = FaDeposit {
             amount: 42.into(),
             proxy: Some(H160([2u8; 20])),
-            inbox_level: safe_storage.host.level(), // level not yet advanced
+            inbox_level: safe_storage.kernel_host.host.level(), // level not yet advanced
             inbox_msg_id: 2,
             receiver: H160([1u8; 20]),
             ticket_hash: ticket_hash(&ticket).unwrap(),
@@ -883,10 +889,11 @@ mod tests {
         // init host
         let mut mock_host = MockHost::default();
         let mut internal = MockInternal();
-        let mut safe_storage = SafeStorage {
+        let kernel_host = KernelHost {
             host: &mut mock_host,
             internal: &mut internal,
         };
+        let mut safe_storage = SafeStorage { kernel_host };
 
         // enable FA bridge feature
         if enable_fa_bridge {
@@ -896,7 +903,7 @@ mod tests {
         }
 
         // run level in order to initialize outbox counter (by SOL message)
-        let level = safe_storage.host.run_level(|_| ());
+        let level = safe_storage.kernel_host.host.run_level(|_| ());
 
         // provision sender account
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
@@ -978,14 +985,14 @@ mod tests {
             contents,
         };
 
-        safe_storage.host.add_external(message);
+        safe_storage.kernel_host.host.add_external(message);
 
         // run kernel
         main(&mut safe_storage).expect("Kernel error");
         // QUESTION: looks like to get to the stage with block creation we need to call main twice (maybe check blueprint instead?) [2]
         main(&mut safe_storage).expect("Kernel error");
 
-        safe_storage.host.outbox_at(level + 1)
+        safe_storage.kernel_host.host.outbox_at(level + 1)
     }
 
     #[test]

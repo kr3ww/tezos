@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::internal_storage::{ExtendedRuntime, InternalRuntime};
+use crate::internal_storage::{ExtendedRuntime, InternalRuntime, KernelHost};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::{
@@ -21,10 +21,6 @@ pub const TMP_WORLD_STATE_PATH: RefPath = RefPath::assert_from(b"/tmp/evm/world_
 pub const TRACE_PATH: RefPath = RefPath::assert_from(b"/evm/trace");
 pub const TMP_TRACE_PATH: RefPath = RefPath::assert_from(b"/tmp/evm/trace");
 
-// The kernel runtime requires both the standard Runtime and the
-// new Extended one.
-pub trait KernelRuntime: Runtime + ExtendedRuntime {}
-
 // Every type implementing an InternalRuntime will implement
 // the ExtendedRuntime.
 impl<T: InternalRuntime> ExtendedRuntime for T {
@@ -34,13 +30,8 @@ impl<T: InternalRuntime> ExtendedRuntime for T {
     }
 }
 
-// If a type implements the Runtime and InternalRuntime traits,
-// it also implements the KernelRuntime.
-impl<T: Runtime + InternalRuntime> KernelRuntime for T {}
-
 pub struct SafeStorage<Host, Internal> {
-    pub host: Host,
-    pub internal: Internal,
+    pub kernel_host: KernelHost<Host, Internal>,
 }
 
 pub fn safe_path<T: Path>(path: &T) -> Result<OwnedPath, RuntimeError> {
@@ -54,26 +45,26 @@ impl<Host, InternalHost: InternalRuntime> InternalRuntime
         &mut self,
         path: &T,
     ) -> Result<Vec<u8>, RuntimeError> {
-        self.internal.__internal_store_get_hash(path)
+        self.kernel_host.internal.__internal_store_get_hash(path)
     }
 }
 
 impl<Host: Runtime, InternalHost> Runtime for SafeStorage<&mut Host, &mut InternalHost> {
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {
-        self.host.write_output(from)
+        self.kernel_host.write_output(from)
     }
 
     fn write_debug(&self, msg: &str) {
-        self.host.write_debug(msg)
+        self.kernel_host.write_debug(msg)
     }
 
     fn read_input(&mut self) -> Result<Option<Message>, RuntimeError> {
-        self.host.read_input()
+        self.kernel_host.read_input()
     }
 
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
         let path = safe_path(path)?;
-        self.host.store_has(&path)
+        self.kernel_host.store_has(&path)
     }
 
     fn store_read<T: Path>(
@@ -83,7 +74,7 @@ impl<Host: Runtime, InternalHost> Runtime for SafeStorage<&mut Host, &mut Intern
         max_bytes: usize,
     ) -> Result<Vec<u8>, RuntimeError> {
         let path = safe_path(path)?;
-        self.host.store_read(&path, from_offset, max_bytes)
+        self.kernel_host.store_read(&path, from_offset, max_bytes)
     }
 
     fn store_read_slice<T: Path>(
@@ -93,12 +84,13 @@ impl<Host: Runtime, InternalHost> Runtime for SafeStorage<&mut Host, &mut Intern
         buffer: &mut [u8],
     ) -> Result<usize, RuntimeError> {
         let path = safe_path(path)?;
-        self.host.store_read_slice(&path, from_offset, buffer)
+        self.kernel_host
+            .store_read_slice(&path, from_offset, buffer)
     }
 
     fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
         let path = safe_path(path)?;
-        self.host.store_read_all(&path)
+        self.kernel_host.store_read_all(&path)
     }
 
     fn store_write<T: Path>(
@@ -108,7 +100,7 @@ impl<Host: Runtime, InternalHost> Runtime for SafeStorage<&mut Host, &mut Intern
         at_offset: usize,
     ) -> Result<(), RuntimeError> {
         let path = safe_path(path)?;
-        self.host.store_write(&path, src, at_offset)
+        self.kernel_host.store_write(&path, src, at_offset)
     }
 
     fn store_write_all<T: Path>(
@@ -117,22 +109,22 @@ impl<Host: Runtime, InternalHost> Runtime for SafeStorage<&mut Host, &mut Intern
         src: &[u8],
     ) -> Result<(), RuntimeError> {
         let path = safe_path(path)?;
-        self.host.store_write_all(&path, src)
+        self.kernel_host.store_write_all(&path, src)
     }
 
     fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
         let path = safe_path(path)?;
-        self.host.store_delete(&path)
+        self.kernel_host.store_delete(&path)
     }
 
     fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
         let path = safe_path(path)?;
-        self.host.store_delete_value(&path)
+        self.kernel_host.store_delete_value(&path)
     }
 
     fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
         let prefix = safe_path(prefix)?;
-        self.host.store_count_subkeys(&prefix)
+        self.kernel_host.store_count_subkeys(&prefix)
     }
 
     fn store_move(
@@ -142,7 +134,7 @@ impl<Host: Runtime, InternalHost> Runtime for SafeStorage<&mut Host, &mut Intern
     ) -> Result<(), RuntimeError> {
         let from_path = safe_path(from_path)?;
         let to_path = safe_path(to_path)?;
-        self.host.store_move(&from_path, &to_path)
+        self.kernel_host.store_move(&from_path, &to_path)
     }
 
     fn store_copy(
@@ -152,7 +144,7 @@ impl<Host: Runtime, InternalHost> Runtime for SafeStorage<&mut Host, &mut Intern
     ) -> Result<(), RuntimeError> {
         let from_path = safe_path(from_path)?;
         let to_path = safe_path(to_path)?;
-        self.host.store_copy(&from_path, &to_path)
+        self.kernel_host.store_copy(&from_path, &to_path)
     }
 
     fn reveal_preimage(
@@ -160,20 +152,20 @@ impl<Host: Runtime, InternalHost> Runtime for SafeStorage<&mut Host, &mut Intern
         hash: &[u8; PREIMAGE_HASH_SIZE],
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        self.host.reveal_preimage(hash, destination)
+        self.kernel_host.reveal_preimage(hash, destination)
     }
 
     fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
         let path = safe_path(path)?;
-        self.host.store_value_size(&path)
+        self.kernel_host.store_value_size(&path)
     }
 
     fn mark_for_reboot(&mut self) -> Result<(), RuntimeError> {
-        self.host.mark_for_reboot()
+        self.kernel_host.mark_for_reboot()
     }
 
     fn reveal_metadata(&self) -> RollupMetadata {
-        self.host.reveal_metadata()
+        self.kernel_host.reveal_metadata()
     }
 
     fn reveal_dal_page(
@@ -183,56 +175,60 @@ impl<Host: Runtime, InternalHost> Runtime for SafeStorage<&mut Host, &mut Intern
         page_index: i16,
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        self.host
-            .reveal_dal_page(published_level, slot_index, page_index, destination)
+        self.kernel_host.reveal_dal_page(
+            published_level,
+            slot_index,
+            page_index,
+            destination,
+        )
     }
 
     fn reveal_dal_parameters(&self) -> RollupDalParameters {
-        self.host.reveal_dal_parameters()
+        self.kernel_host.reveal_dal_parameters()
     }
 
     fn last_run_aborted(&self) -> Result<bool, RuntimeError> {
-        self.host.last_run_aborted()
+        self.kernel_host.last_run_aborted()
     }
 
     fn upgrade_failed(&self) -> Result<bool, RuntimeError> {
-        self.host.upgrade_failed()
+        self.kernel_host.upgrade_failed()
     }
 
     fn restart_forced(&self) -> Result<bool, RuntimeError> {
-        self.host.restart_forced()
+        self.kernel_host.restart_forced()
     }
 
     fn reboot_left(&self) -> Result<u32, RuntimeError> {
-        self.host.reboot_left()
+        self.kernel_host.reboot_left()
     }
 
     fn runtime_version(&self) -> Result<String, RuntimeError> {
-        self.host.runtime_version()
+        self.kernel_host.runtime_version()
     }
 }
 
 impl<Host: Runtime, Internal> SafeStorage<&mut Host, &mut Internal> {
     pub fn start(&mut self) -> Result<(), RuntimeError> {
-        self.host
+        self.kernel_host
             .store_copy(&WORLD_STATE_PATH, &TMP_WORLD_STATE_PATH)
     }
 
     pub fn promote(&mut self) -> Result<(), RuntimeError> {
-        self.host
+        self.kernel_host
             .store_move(&TMP_WORLD_STATE_PATH, &WORLD_STATE_PATH)
     }
 
     // Only used in tracing mode, so that the trace doesn't polute the world
     // state but is still promoted at the end and accessible from the node.
     pub fn promote_trace(&mut self) -> Result<(), RuntimeError> {
-        if let Ok(Some(_)) = self.host.store_has(&TMP_TRACE_PATH) {
-            self.host.store_move(&TMP_TRACE_PATH, &TRACE_PATH)?
+        if let Ok(Some(_)) = self.kernel_host.store_has(&TMP_TRACE_PATH) {
+            self.kernel_host.store_move(&TMP_TRACE_PATH, &TRACE_PATH)?
         }
         Ok(())
     }
 
     pub fn revert(&mut self) -> Result<(), RuntimeError> {
-        self.host.store_delete(&TMP_PATH)
+        self.kernel_host.store_delete(&TMP_PATH)
     }
 }

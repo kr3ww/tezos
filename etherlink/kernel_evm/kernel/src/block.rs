@@ -14,8 +14,8 @@ use crate::configuration::Limits;
 use crate::delayed_inbox::DelayedInbox;
 use crate::error::Error;
 use crate::event::Event;
-use crate::internal_storage::InternalRuntime;
-use crate::safe_storage::{KernelRuntime, SafeStorage};
+use crate::internal_storage::{InternalRuntime, KernelHost, KernelRuntime};
+use crate::safe_storage::SafeStorage;
 use crate::storage;
 use crate::storage::init_account_index;
 use crate::upgrade;
@@ -331,7 +331,7 @@ fn revert_block<Host: Runtime>(
         error
     );
     safe_host.revert()?;
-    drop_blueprint(safe_host.host, number)?;
+    drop_blueprint(safe_host.kernel_host.host, number)?;
     Ok(())
 }
 
@@ -359,14 +359,14 @@ fn promote_block<Host: Runtime>(
     }
     safe_host.promote()?;
     safe_host.promote_trace()?;
-    drop_blueprint(safe_host.host, number)?;
+    drop_blueprint(safe_host.kernel_host.host, number)?;
 
-    let number = storage::read_current_block_number(safe_host.host)?;
-    let hash = storage::read_current_block_hash(safe_host.host)?;
+    let number = storage::read_current_block_number(safe_host.kernel_host.host)?;
+    let hash = storage::read_current_block_hash(safe_host.kernel_host.host)?;
 
-    Event::BlueprintApplied { number, hash }.store(safe_host.host)?;
+    Event::BlueprintApplied { number, hash }.store(safe_host.kernel_host.host)?;
 
-    let written = outbox_queue.flush_queue(safe_host.host);
+    let written = outbox_queue.flush_queue(safe_host.kernel_host.host);
     // Log to Info only if we flushed messages.
     let level = if written > 0 { Info } else { Debug };
     log!(
@@ -377,7 +377,11 @@ fn promote_block<Host: Runtime>(
     );
 
     if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
-        clean_delayed_transactions(safe_host.host, delayed_inbox, delayed_txs)?;
+        clean_delayed_transactions(
+            safe_host.kernel_host.host,
+            delayed_inbox,
+            delayed_txs,
+        )?;
     }
 
     Ok(())
@@ -416,10 +420,11 @@ pub fn produce<Host: Runtime>(
     let mut internal_storage = crate::internal_storage::InternalStorage();
     #[cfg(test)]
     let mut internal_storage = crate::mock_internal::MockInternal();
-    let mut safe_host = SafeStorage {
+    let kernel_host = KernelHost {
         host,
         internal: &mut internal_storage,
     };
+    let mut safe_host = SafeStorage { kernel_host };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let precompiles =
         precompiles::precompile_set::<SafeStorage<&mut Host, _>>(config.enable_fa_bridge);
@@ -478,9 +483,10 @@ pub fn produce<Host: Runtime>(
         }
     }
 
-    // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
-    // because the sequencer pool address is located outside of `/evm/world_state`.
-    upgrade::possible_sequencer_upgrade(safe_host.host)?;
+    // Using `safe_host.kernel_host.host` allows to escape from the failsafe
+    // storage, which is necessary because the sequencer pool address is located
+    // outside of `/evm/world_state`.
+    upgrade::possible_sequencer_upgrade(safe_host.kernel_host.host)?;
 
     // Execute stored blueprints
     //
@@ -488,7 +494,7 @@ pub fn produce<Host: Runtime>(
     // more ticks.
     loop {
         let block_in_progress = match next_bip_from_blueprints(
-            safe_host.host,
+            safe_host.kernel_host.host,
             current_block_number,
             current_block_parent_hash,
             &mut block_fees,
@@ -1811,10 +1817,11 @@ mod tests {
 
         // The block is in progress, therefore it is in the safe storage.
         let mut mock_internal = MockHost::default();
-        let safe_host = SafeStorage {
+        let kernel_host = KernelHost {
             host: &mut host,
             internal: &mut mock_internal,
         };
+        let safe_host = SafeStorage { kernel_host };
         let bip = read_block_in_progress(&safe_host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");

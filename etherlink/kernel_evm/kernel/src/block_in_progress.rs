@@ -10,7 +10,7 @@ use crate::error::Error;
 use crate::error::TransferError::CumulativeGasUsedOverflow;
 use crate::gas_price::base_fee_per_gas;
 use crate::inbox::Transaction;
-use crate::safe_storage::KernelRuntime;
+use crate::internal_storage::KernelRuntime;
 use crate::storage;
 use crate::storage::{EVM_TRANSACTIONS_OBJECTS, EVM_TRANSACTIONS_RECEIPTS};
 use crate::tick_model;
