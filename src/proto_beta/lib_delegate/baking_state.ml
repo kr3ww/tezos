@@ -26,6 +26,7 @@
 open Protocol
 open Alpha_context
 open Baking_errors
+module Profiler = Baking_profiler
 
 (** A consensus key (aka, a validator) is identified by its alias name, its
     public key, its public key hash, and its secret key. *)
@@ -795,39 +796,39 @@ let state_data_encoding =
 
 let record_state (state : state) =
   let open Lwt_result_syntax in
-  Baking_profiler.record_s "record state" @@ fun () ->
-  let cctxt = state.global_state.cctxt in
-  let location =
-    Baking_files.resolve_location ~chain_id:state.global_state.chain_id `State
-  in
-  let filename =
-    Filename.Infix.(cctxt#get_base_dir // Baking_files.filename location)
-  in
-  protect @@ fun () ->
-  Baking_profiler.record "waiting lock" ;
-  cctxt#with_lock @@ fun () ->
-  Baking_profiler.stop () ;
-  let level_data = state.level_state.current_level in
-  let locked_round_data = state.level_state.locked_round in
-  let attestable_payload_data = state.level_state.attestable_payload in
-  let bytes =
-    Baking_profiler.record_f "serializing baking state" @@ fun () ->
-    Data_encoding.Binary.to_bytes_exn
-      state_data_encoding
-      {level_data; locked_round_data; attestable_payload_data}
-  in
-  let filename_tmp = filename ^ "_tmp" in
-  let*! () =
-    Baking_profiler.record_s "writing baking state" @@ fun () ->
-    Lwt_io.with_file
-      ~flags:[Unix.O_CREAT; O_WRONLY; O_TRUNC; O_CLOEXEC; O_SYNC]
-      ~mode:Output
-      filename_tmp
-      (fun channel ->
-        Lwt_io.write_from_exactly channel bytes 0 (Bytes.length bytes))
-  in
-  let*! () = Lwt_unix.rename filename_tmp filename in
-  return_unit
+  (let cctxt = state.global_state.cctxt in
+   let location =
+     Baking_files.resolve_location ~chain_id:state.global_state.chain_id `State
+   in
+   let filename =
+     Filename.Infix.(cctxt#get_base_dir // Baking_files.filename location)
+   in
+   protect @@ fun () ->
+   let () = (() [@profiler.record "waiting lock"]) in
+   cctxt#with_lock @@ fun () ->
+   let () = (() [@profiler.stop]) in
+   let level_data = state.level_state.current_level in
+   let locked_round_data = state.level_state.locked_round in
+   let attestable_payload_data = state.level_state.attestable_payload in
+   let bytes =
+     (Data_encoding.Binary.to_bytes_exn
+        state_data_encoding
+        {level_data; locked_round_data; attestable_payload_data}
+      [@profiler.record_f "serializing baking state"])
+   in
+   let filename_tmp = filename ^ "_tmp" in
+   let*! () =
+     (Lwt_io.with_file
+        ~flags:[Unix.O_CREAT; O_WRONLY; O_TRUNC; O_CLOEXEC; O_SYNC]
+        ~mode:Output
+        filename_tmp
+        (fun channel ->
+          Lwt_io.write_from_exactly channel bytes 0 (Bytes.length bytes))
+     [@profiler.record_s "writing baking state"])
+   in
+   let*! () = Lwt_unix.rename filename_tmp filename in
+   return_unit)
+  [@profiler.record_s "record state"]
 
 let may_record_new_state ~previous_state ~new_state =
   let open Lwt_result_syntax in

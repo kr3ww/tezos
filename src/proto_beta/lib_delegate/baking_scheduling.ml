@@ -26,6 +26,7 @@
 open Protocol.Alpha_context
 module Events = Baking_events.Scheduling
 open Baking_state
+module Profiler = Baking_profiler
 
 type loop_state = {
   heads_stream : Baking_state.proposal Lwt_stream.t;
@@ -578,12 +579,12 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
   (* TODO: re-use what has been done in round_synchronizer.ml *)
   (* Compute the timestamp of the next possible round. *)
   let next_round =
-    Baking_profiler.record_f "compute next round time" @@ fun () ->
-    compute_next_round_time state
+    (compute_next_round_time
+       state [@profiler.record_f "compute next round time"])
   in
   let*! next_baking =
-    Baking_profiler.record_s "compute next potential baking time" @@ fun () ->
-    compute_next_potential_baking_time_at_next_level state
+    (compute_next_potential_baking_time_at_next_level
+       state [@profiler.record_s "compute next potential baking time"])
   in
   match (next_round, next_baking) with
   | None, None ->
@@ -825,8 +826,7 @@ let compute_bootstrap_event state =
 let may_reset_profiler =
   let prev_head = ref None in
   let () =
-    at_exit (fun () ->
-        Option.iter (fun _ -> Baking_profiler.stop ()) !prev_head)
+    at_exit (fun () -> Option.iter (fun _ -> (() [@profiler.stop])) !prev_head)
   in
   function
   | Baking_state.New_head_proposal proposal
@@ -834,11 +834,16 @@ let may_reset_profiler =
       let curr_head_hash = proposal.block.hash in
       match !prev_head with
       | None ->
-          Baking_profiler.record (Block_hash.to_b58check curr_head_hash) ;
+          let () =
+            (() [@profiler.record Block_hash.to_b58check curr_head_hash])
+          in
           prev_head := Some curr_head_hash
       | Some prev_head_hash when prev_head_hash <> curr_head_hash ->
-          Baking_profiler.stop () ;
-          Baking_profiler.record (Block_hash.to_b58check curr_head_hash) ;
+          let () =
+            (()
+            [@profiler.stop]
+            [@profiler.record Block_hash.to_b58check curr_head_hash])
+          in
           prev_head := Some curr_head_hash
       | _ -> ())
   | _ -> ()
@@ -854,22 +859,20 @@ let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
   in
   may_reset_profiler event ;
   let*! state', action =
-    Format.kasprintf
-      Baking_profiler.record_s
-      "do step with event '%a'"
-      pp_short_event
-      event
-    @@ fun () -> State_transitions.step state event
+    (State_transitions.step
+       state
+       event
+     [@profiler.record_s
+       Format.asprintf "do step with event '%a'" pp_short_event event])
   in
   let* state'' =
     let*! state_res =
       let* state'' =
-        Format.kasprintf
-          Baking_profiler.record_s
-          "perform action '%a'"
-          Baking_actions.pp_action
-          action
-        @@ fun () -> Baking_actions.perform_action state' action
+        (Baking_actions.perform_action
+           state'
+           action
+         [@profiler.record_s
+           Format.asprintf "perform action '%a'" Baking_actions.pp_action action])
       in
       let* () = may_record_new_state ~previous_state:state ~new_state:state'' in
       return state''
@@ -884,8 +887,7 @@ let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
         return state'
   in
   let* next_timeout =
-    Baking_profiler.record_s "compute next timeout" @@ fun () ->
-    compute_next_timeout state''
+    (compute_next_timeout state'' [@profiler.record_s "compute next timeout"])
   in
   let* event_opt =
     wait_next_event
@@ -1065,7 +1067,7 @@ let run cctxt ?canceler ?(stop_on_event = fun _ -> false)
     on_error err
   in
   let*? initial_event = compute_bootstrap_event initial_state in
-  Baking_profiler.stop () ;
+  let () = (() [@profiler.stop]) in
   may_reset_profiler (New_valid_proposal current_proposal) ;
   protect
     ~on_error:(fun err ->

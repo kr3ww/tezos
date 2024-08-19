@@ -74,6 +74,8 @@ let may_start_profiler baking_dir =
   | _ -> ()
 
 module Baker = struct
+  module Profiler = Baking_profiler
+
   let run (cctxt : Protocol_client_context.full) ?minimal_fees
       ?minimal_nanotez_per_gas_unit ?minimal_nanotez_per_byte ?votes
       ?extra_operations ?dal_node_endpoint ?dal_node_timeout_percentage
@@ -152,7 +154,7 @@ module Baker = struct
             Lwt.return_unit)
       in
       let () = may_start_profiler cctxt#get_base_dir in
-      Baking_profiler.record "initialization" ;
+      let () = (() [@profiler.record "initialization"]) in
       let consumer = Protocol_logging.make_log_message_consumer () in
       Lifted_protocol.set_log_message_consumer consumer ;
       Baking_scheduling.run cctxt ~canceler ~chain ~constants config delegates

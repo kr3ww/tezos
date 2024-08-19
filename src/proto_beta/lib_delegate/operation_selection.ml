@@ -27,6 +27,7 @@ open Protocol
 open Alpha_context
 open Operation_pool
 module Events = Baking_events.Selection
+module Profiler = Baking_profiler
 
 let quota = Main.validation_passes
 
@@ -181,23 +182,22 @@ let validate_operation inc op =
       (* No receipt if force_apply is not set *)
       return_some resulting_state
   | Ok (resulting_state, Some receipt) -> (
-      Baking_profiler.record_f "checking operation receipt roundtrip"
-      @@ fun () ->
-      (* Check that the metadata are serializable/deserializable *)
-      let encoding_result =
-        let enc = Protocol.operation_receipt_encoding in
-        Option.bind
-          (Data_encoding.Binary.to_bytes_opt enc receipt)
-          (Data_encoding.Binary.of_bytes_opt enc)
-      in
-      match encoding_result with
-      | None ->
-          let* () =
-            Events.(emit cannot_serialize_operation_metadata)
-              (Operation.hash_packed op)
-          in
-          return_none
-      | Some _b -> return_some resulting_state)
+      ((* Check that the metadata are serializable/deserializable *)
+       let encoding_result =
+         let enc = Protocol.operation_receipt_encoding in
+         Option.bind
+           (Data_encoding.Binary.to_bytes_opt enc receipt)
+           (Data_encoding.Binary.of_bytes_opt enc)
+       in
+       match encoding_result with
+       | None ->
+           let* () =
+             Events.(emit cannot_serialize_operation_metadata)
+               (Operation.hash_packed op)
+           in
+           return_none
+       | Some _b -> return_some resulting_state)
+      [@profiler.record_f "checking operation receipt roundtrip"])
 
 let filter_valid_operations_up_to_quota inc (ops, quota) =
   let open Lwt_syntax in
@@ -221,7 +221,7 @@ let filter_valid_operations_up_to_quota inc (ops, quota) =
             let* inc'_opt = validate_operation inc op in
             match inc'_opt with
             | None ->
-                Baking_profiler.mark ["invalid operation filtered"] ;
+                let () = (() [@profiler.mark ["invalid operation filtered"]]) in
                 return (inc, curr_size, nb_ops, acc)
             | Some inc' -> return (inc', new_size, nb_ops + 1, op :: acc)))
         (inc, 0, 0, [])
@@ -281,53 +281,51 @@ let filter_operations_with_simulation initial_inc fees_config
     fees_config
   in
   let*! inc, consensus =
-    Baking_profiler.record_s "simulate and filter consensus" @@ fun () ->
-    filter_valid_operations_up_to_quota
-      initial_inc
-      (Prioritized_operation_set.operations consensus, consensus_quota)
+    (filter_valid_operations_up_to_quota
+       initial_inc
+       (Prioritized_operation_set.operations consensus, consensus_quota)
+     [@profiler.record_s "simulate and filter consensus"])
   in
   let*! inc, votes =
-    Baking_profiler.record_s "simulate and filter votes" @@ fun () ->
-    filter_valid_operations_up_to_quota
-      inc
-      (Prioritized_operation_set.operations votes, votes_quota)
+    (filter_valid_operations_up_to_quota
+       inc
+       (Prioritized_operation_set.operations votes, votes_quota)
+     [@profiler.record_s "simulate and filter votes"])
   in
   let*! inc, anonymous =
-    Baking_profiler.record_s "simulate and filter anonymous" @@ fun () ->
-    filter_valid_operations_up_to_quota
-      inc
-      (Prioritized_operation_set.operations anonymous, anonymous_quota)
+    (filter_valid_operations_up_to_quota
+       inc
+       (Prioritized_operation_set.operations anonymous, anonymous_quota)
+     [@profiler.record_s "simulate and filter anonymous"])
   in
   (* Sort the managers *)
   let prioritized_managers =
-    Baking_profiler.record_f "prioritize managers" @@ fun () ->
-    prioritize_managers
-      ~hard_gas_limit_per_block
-      ~minimal_fees
-      ~minimal_nanotez_per_gas_unit
-      ~minimal_nanotez_per_byte
-      managers
+    (prioritize_managers
+       ~hard_gas_limit_per_block
+       ~minimal_fees
+       ~minimal_nanotez_per_gas_unit
+       ~minimal_nanotez_per_byte
+       managers [@profiler.record_f "prioritize managers"])
   in
   let*! inc, managers =
-    Baking_profiler.record_s "simulate and filter managers" @@ fun () ->
-    filter_valid_managers_up_to_quota
-      inc
-      ~hard_gas_limit_per_block
-      (PrioritizedManagerSet.elements prioritized_managers, managers_quota)
+    (filter_valid_managers_up_to_quota
+       inc
+       ~hard_gas_limit_per_block
+       (PrioritizedManagerSet.elements prioritized_managers, managers_quota)
+     [@profiler.record_s "simulate and filter managers"])
   in
   let operations = [consensus; votes; anonymous; managers] in
   let operations_hash =
-    Baking_profiler.record_f "compute operations merkle root" @@ fun () ->
-    Operation_list_list_hash.compute
-      (List.map
-         (fun sl ->
-           Operation_list_hash.compute (List.map Operation.hash_packed sl))
-         operations)
+    (Operation_list_list_hash.compute
+       (List.map
+          (fun sl ->
+            Operation_list_hash.compute (List.map Operation.hash_packed sl))
+          operations) [@profiler.record_f "compute operations merkle root"])
   in
   let inc = {inc with header = {inc.header with operations_hash}} in
   let* result =
-    Baking_profiler.record_s "finalize construction" @@ fun () ->
-    Baking_simulator.finalize_construction inc
+    (Baking_simulator.finalize_construction
+       inc [@profiler.record_s "finalize construction"])
   in
   match result with
   | Some (validation_result, block_header_metadata) ->

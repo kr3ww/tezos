@@ -27,6 +27,7 @@ open Protocol
 open Alpha_context
 open Baking_state
 module Events = Baking_events.Actions
+module Profiler = Baking_profiler
 
 module Operations_source = struct
   type error +=
@@ -44,79 +45,82 @@ module Operations_source = struct
     function
     | None -> Lwt.return_none
     | Some operations -> (
-        Baking_profiler.record_s "retrieve external operations" @@ fun () ->
-        let fail reason details =
-          let path =
-            match operations with
-            | Baking_configuration.Operations_source.Local {filename} ->
-                filename
-            | Baking_configuration.Operations_source.Remote {uri; _} ->
-                Uri.to_string uri
-          in
-          tzfail (Failed_operations_fetch {path; reason; details})
-        in
-        let decode_operations json =
-          protect
-            ~on_error:(fun _ ->
-              fail "cannot decode the received JSON into operations" (Some json))
-            (fun () ->
-              return (Data_encoding.Json.destruct operations_encoding json))
-        in
-        match operations with
-        | Baking_configuration.Operations_source.Local {filename} ->
-            if Sys.file_exists filename then
-              let*! result =
-                Tezos_stdlib_unix.Lwt_utils_unix.Json.read_file filename
-              in
-              match result with
-              | Error _ ->
-                  let*! () = Events.(emit invalid_json_file filename) in
-                  Lwt.return_none
-              | Ok json -> (
-                  let*! operations = decode_operations json in
-                  match operations with
-                  | Ok operations -> Lwt.return_some operations
-                  | Error errs ->
-                      let*! () = Events.(emit cannot_fetch_operations errs) in
-                      Lwt.return_none)
-            else
-              let*! () = Events.(emit no_operations_found_in_file filename) in
-              Lwt.return_none
-        | Baking_configuration.Operations_source.Remote {uri; http_headers} -> (
-            let*! operations_opt =
-              let* result =
-                with_timeout
-                  (Systime_os.sleep (Time.System.Span.of_seconds_exn 5.))
-                  (fun _ ->
-                    Tezos_rpc_http_client_unix.RPC_client_unix
-                    .generic_media_type_call
-                      ~accept:[Media_type.json]
-                      ?headers:http_headers
-                      `GET
-                      uri)
-              in
-              let* rest =
-                match result with
-                | `Json json -> return json
-                | _ -> fail "json not returned" None
-              in
-              let* json =
-                match rest with
-                | `Ok json -> return json
-                | `Unauthorized json -> fail "unauthorized request" json
-                | `Gone json -> fail "gone" json
-                | `Error json -> fail "error" json
-                | `Not_found json -> fail "not found" json
-                | `Forbidden json -> fail "forbidden" json
-                | `Conflict json -> fail "conflict" json
-              in
-              decode_operations json
-            in
-            match operations_opt with
-            | Ok operations -> Lwt.return_some operations
-            | Error errs ->
-                let*! () = Events.(emit cannot_fetch_operations errs) in
-                Lwt.return_none))
+        (let fail reason details =
+           let path =
+             match operations with
+             | Baking_configuration.Operations_source.Local {filename} ->
+                 filename
+             | Baking_configuration.Operations_source.Remote {uri; _} ->
+                 Uri.to_string uri
+           in
+           tzfail (Failed_operations_fetch {path; reason; details})
+         in
+         let decode_operations json =
+           protect
+             ~on_error:(fun _ ->
+               fail
+                 "cannot decode the received JSON into operations"
+                 (Some json))
+             (fun () ->
+               return (Data_encoding.Json.destruct operations_encoding json))
+         in
+         match operations with
+         | Baking_configuration.Operations_source.Local {filename} ->
+             if Sys.file_exists filename then
+               let*! result =
+                 Tezos_stdlib_unix.Lwt_utils_unix.Json.read_file filename
+               in
+               match result with
+               | Error _ ->
+                   let*! () = Events.(emit invalid_json_file filename) in
+                   Lwt.return_none
+               | Ok json -> (
+                   let*! operations = decode_operations json in
+                   match operations with
+                   | Ok operations -> Lwt.return_some operations
+                   | Error errs ->
+                       let*! () = Events.(emit cannot_fetch_operations errs) in
+                       Lwt.return_none)
+             else
+               let*! () = Events.(emit no_operations_found_in_file filename) in
+               Lwt.return_none
+         | Baking_configuration.Operations_source.Remote {uri; http_headers}
+           -> (
+             let*! operations_opt =
+               let* result =
+                 with_timeout
+                   (Systime_os.sleep (Time.System.Span.of_seconds_exn 5.))
+                   (fun _ ->
+                     Tezos_rpc_http_client_unix.RPC_client_unix
+                     .generic_media_type_call
+                       ~accept:[Media_type.json]
+                       ?headers:http_headers
+                       `GET
+                       uri)
+               in
+               let* rest =
+                 match result with
+                 | `Json json -> return json
+                 | _ -> fail "json not returned" None
+               in
+               let* json =
+                 match rest with
+                 | `Ok json -> return json
+                 | `Unauthorized json -> fail "unauthorized request" json
+                 | `Gone json -> fail "gone" json
+                 | `Error json -> fail "error" json
+                 | `Not_found json -> fail "not found" json
+                 | `Forbidden json -> fail "forbidden" json
+                 | `Conflict json -> fail "conflict" json
+               in
+               decode_operations json
+             in
+             match operations_opt with
+             | Ok operations -> Lwt.return_some operations
+             | Error errs ->
+                 let*! () = Events.(emit cannot_fetch_operations errs) in
+                 Lwt.return_none))
+        [@profiler.record_s "retrieve external operations"])
 end
 
 type action =
@@ -188,40 +192,37 @@ let sign_block_header global_state proposer unsigned_block_header =
     unsigned_block_header
   in
   let unsigned_header =
-    Baking_profiler.record_f "serializing" @@ fun () ->
-    Data_encoding.Binary.to_bytes_exn
-      Alpha_context.Block_header.unsigned_encoding
-      (shell, contents)
+    (Data_encoding.Binary.to_bytes_exn
+       Alpha_context.Block_header.unsigned_encoding
+       (shell, contents) [@profiler.record_f "serializing"])
   in
   let level = shell.level in
   let*? round = Baking_state.round_of_shell_header shell in
   let open Baking_highwatermarks in
-  Baking_profiler.record "waiting for lockfile" ;
+  let () = (() [@profiler.record "waiting for lockfile"]) in
   let* result =
     cctxt#with_lock (fun () ->
-        Baking_profiler.stop () ;
+        let () = (() [@profiler.stop ()]) in
         let block_location =
           Baking_files.resolve_location ~chain_id `Highwatermarks
         in
         let* may_sign =
-          Baking_profiler.record_s "check highwatermark" @@ fun () ->
-          may_sign_block
-            cctxt
-            block_location
-            ~delegate:proposer.public_key_hash
-            ~level
-            ~round
+          (may_sign_block
+             cctxt
+             block_location
+             ~delegate:proposer.public_key_hash
+             ~level
+             ~round [@profiler.record_s "check highwatermark"])
         in
         match may_sign with
         | true ->
             let* () =
-              Baking_profiler.record_s "record highwatermark" @@ fun () ->
-              record_block
-                cctxt
-                block_location
-                ~delegate:proposer.public_key_hash
-                ~level
-                ~round
+              (record_block
+                 cctxt
+                 block_location
+                 ~delegate:proposer.public_key_hash
+                 ~level
+                 ~round [@profiler.record_s "record highwatermark"])
             in
             return_true
         | false ->
@@ -232,12 +233,11 @@ let sign_block_header global_state proposer unsigned_block_header =
   | false -> tzfail (Block_previously_baked {level; round})
   | true ->
       let* signature =
-        Baking_profiler.record_s "signing block" @@ fun () ->
-        Client_keys.sign
-          cctxt
-          proposer.secret_key_uri
-          ~watermark:Block_header.(to_watermark (Block_header chain_id))
-          unsigned_header
+        (Client_keys.sign
+           cctxt
+           proposer.secret_key_uri
+           ~watermark:Block_header.(to_watermark (Block_header chain_id))
+           unsigned_header [@profiler.record_s "signing block"])
       in
       return {Block_header.shell; protocol_data = {contents; signature}}
 
@@ -264,13 +264,12 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
   let simulation_mode = global_state.validation_mode in
   let round_durations = global_state.round_durations in
   let*? timestamp =
-    Baking_profiler.record_f "timestamp of round" @@ fun () ->
-    Environment.wrap_tzresult
-      (Round.timestamp_of_round
-         round_durations
-         ~predecessor_timestamp:predecessor.shell.timestamp
-         ~predecessor_round:predecessor.round
-         ~round)
+    (Environment.wrap_tzresult
+       (Round.timestamp_of_round
+          round_durations
+          ~predecessor_timestamp:predecessor.shell.timestamp
+          ~predecessor_round:predecessor.round
+          ~round) [@profiler.record_f "timestamp of round"])
   in
   let external_operation_source = global_state.config.extra_operations in
   let*! extern_ops = Operations_source.retrieve external_operation_source in
@@ -301,18 +300,17 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
       emit forging_block (Int32.succ predecessor.shell.level, round, delegate))
   in
   let* injection_level =
-    Baking_profiler.record_s "retrieve injection level" @@ fun () ->
-    Plugin.RPC.current_level
-      cctxt
-      ~offset:1l
-      (`Hash global_state.chain_id, `Hash (predecessor.hash, 0))
+    (Plugin.RPC.current_level
+       cctxt
+       ~offset:1l
+       (`Hash global_state.chain_id, `Hash (predecessor.hash, 0))
+     [@profiler.record_s "retrieve injection level"])
   in
   let* seed_nonce_opt =
-    Baking_profiler.record_s "generate seed nonce" @@ fun () ->
-    generate_seed_nonce_hash
-      global_state.config.Baking_configuration.nonce
-      consensus_key
-      injection_level
+    (generate_seed_nonce_hash
+       global_state.config.Baking_configuration.nonce
+       consensus_key
+       injection_level [@profiler.record_s "generate seed nonce"])
   in
   let seed_nonce_hash = Option.map fst seed_nonce_opt in
   let user_activated_upgrades = global_state.config.user_activated_upgrades in
@@ -344,16 +342,18 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
   let chain = `Hash global_state.chain_id in
   let pred_block = `Hash (predecessor.hash, 0) in
   let* pred_resulting_context_hash =
-    Baking_profiler.record_s "retrieve resulting context hash" @@ fun () ->
-    Shell_services.Blocks.resulting_context_hash
-      cctxt
-      ~chain
-      ~block:pred_block
-      ()
+    (Shell_services.Blocks.resulting_context_hash
+       cctxt
+       ~chain
+       ~block:pred_block
+       () [@profiler.record_s "retrieve resulting context hash"])
   in
   let* pred_live_blocks =
-    Baking_profiler.record_s "retrieve live blocks" @@ fun () ->
-    Chain_services.Blocks.live_blocks cctxt ~chain ~block:pred_block ()
+    (Chain_services.Blocks.live_blocks
+       cctxt
+       ~chain
+       ~block:pred_block
+       () [@profiler.record_s "retrieve live blocks"])
   in
   let* {unsigned_block_header; operations} =
     Block_forge.forge
@@ -376,8 +376,10 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
       global_state.constants.parametric
   in
   let* signed_block_header =
-    Baking_profiler.record_s "sign block header" @@ fun () ->
-    sign_block_header global_state consensus_key unsigned_block_header
+    (sign_block_header
+       global_state
+       consensus_key
+       unsigned_block_header [@profiler.record_s "sign block header"])
   in
   let* () =
     match seed_nonce_opt with
@@ -386,15 +388,15 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
         return_unit
     | Some (_, nonce) ->
         let block_hash = Block_header.hash signed_block_header in
-        Baking_profiler.record_s "register nonce" @@ fun () ->
-        Baking_nonces.register_nonce
-          cctxt
-          ~chain_id
-          block_hash
-          nonce
-          ~cycle:injection_level.cycle
-          ~level:injection_level.level
-          ~round
+
+        (Baking_nonces.register_nonce
+           cctxt
+           ~chain_id
+           block_hash
+           nonce
+           ~cycle:injection_level.cycle
+           ~level:injection_level.level
+           ~round [@profiler.record_s "register nonce"])
   in
   let baking_votes =
     {Per_block_votes.liquidity_baking_vote; adaptive_issuance_vote}
@@ -562,55 +564,54 @@ let authorized_consensus_votes global_state
   (* Filter all operations that don't satisfy the highwatermark and
      record the ones that do. *)
   let* authorized_votes, unauthorized_votes =
-    Baking_profiler.record_s
-      (Format.sprintf
+    let () = (() [@profiler.record "wait for lock"]) in
+    (cctxt#with_lock (fun () ->
+         let () = (() [@profiler.stop ()]) in
+         let* highwatermarks =
+           (Baking_highwatermarks.load
+              cctxt
+              block_location [@profiler.record_s "load highwatermarks"])
+         in
+         let authorized_votes, unauthorized_votes =
+           List.partition
+             (fun consensus_vote ->
+               is_authorized global_state highwatermarks consensus_vote)
+             unsigned_consensus_votes
+         in
+         (* Record all consensus votes new highwatermarks as one batch *)
+         let delegates =
+           List.map
+             (fun {delegate = ck, _; _} -> ck.public_key_hash)
+             authorized_votes
+         in
+         let record_all_consensus_vote =
+           match batch_kind with
+           | Preattestation -> Baking_highwatermarks.record_all_preattestations
+           | Attestation -> Baking_highwatermarks.record_all_attestations
+         in
+         (* We exit the client's lock as soon as this function returns *)
+         let* () =
+           (record_all_consensus_vote
+              highwatermarks
+              cctxt
+              block_location
+              ~delegates
+              ~level
+              ~round
+            [@profiler.record_s
+              Format.sprintf
+                "record consensus votes: %s"
+                (match batch_kind with
+                | Preattestation -> "preattestation"
+                | Attestation -> "attestation")])
+         in
+         return (authorized_votes, unauthorized_votes))
+     [@profiler.record_s
+       Format.sprintf
          "filter consensus votes: %s"
          (match batch_kind with
          | Preattestation -> "preattestation"
-         | Attestation -> "attestation"))
-    @@ fun () ->
-    Baking_profiler.record "wait for lock" ;
-    cctxt#with_lock (fun () ->
-        Baking_profiler.stop () ;
-        let* highwatermarks =
-          Baking_profiler.record_s "load highwatermarks" @@ fun () ->
-          Baking_highwatermarks.load cctxt block_location
-        in
-        let authorized_votes, unauthorized_votes =
-          List.partition
-            (fun consensus_vote ->
-              is_authorized global_state highwatermarks consensus_vote)
-            unsigned_consensus_votes
-        in
-        (* Record all consensus votes new highwatermarks as one batch *)
-        let delegates =
-          List.map
-            (fun {delegate = ck, _; _} -> ck.public_key_hash)
-            authorized_votes
-        in
-        let record_all_consensus_vote =
-          match batch_kind with
-          | Preattestation -> Baking_highwatermarks.record_all_preattestations
-          | Attestation -> Baking_highwatermarks.record_all_attestations
-        in
-        (* We exit the client's lock as soon as this function returns *)
-        let* () =
-          Baking_profiler.record_s
-            (Format.sprintf
-               "record consensus votes: %s"
-               (match batch_kind with
-               | Preattestation -> "preattestation"
-               | Attestation -> "attestation"))
-          @@ fun () ->
-          record_all_consensus_vote
-            highwatermarks
-            cctxt
-            block_location
-            ~delegates
-            ~level
-            ~round
-        in
-        return (authorized_votes, unauthorized_votes))
+         | Attestation -> "attestation")])
   in
   let*! () =
     List.iter_s
@@ -682,17 +683,16 @@ let sign_consensus_votes (global_state : global_state)
             unsigned_consensus_vote) ->
         let*! () = Events.(emit signing_consensus_vote (vote_kind, delegate)) in
         let*! signed_consensus_vote_r =
-          Baking_profiler.record_s
-            (Format.sprintf
+          (forge_and_sign_consensus_vote
+             global_state
+             ~branch:batch_branch
+             unsigned_consensus_vote
+           [@profiler.record_s
+             Format.sprintf
                "forge and sign consensus vote: %s"
                (match vote_kind with
                | Preattestation -> "preattestation"
-               | Attestation -> "attestation"))
-          @@ fun () ->
-          forge_and_sign_consensus_vote
-            global_state
-            ~branch:batch_branch
-            unsigned_consensus_vote
+               | Attestation -> "attestation")])
         in
         match signed_consensus_vote_r with
         | Error err ->
@@ -742,17 +742,16 @@ let inject_consensus_vote state (signed_consensus_vote : signed_consensus_vote)
       return_unit)
     (fun () ->
       let* oph =
-        Baking_profiler.record_s
-          (Format.sprintf
+        (Node_rpc.inject_operation
+           cctxt
+           ~chain:(`Hash chain_id)
+           signed_consensus_vote.signed_operation
+         [@profiler.record_s
+           Format.sprintf
              "injecting consensus vote: %s"
              (match unsigned_consensus_vote.vote_kind with
              | Preattestation -> "preattestation"
-             | Attestation -> "attestation"))
-        @@ fun () ->
-        Node_rpc.inject_operation
-          cctxt
-          ~chain:(`Hash chain_id)
-          signed_consensus_vote.signed_operation
+             | Attestation -> "attestation")])
       in
       let*! () =
         Events.(
@@ -799,13 +798,12 @@ let inject_block ?(force_injection = false) ?(asynchronous = true) state
         emit injecting_block (signed_block_header.shell.level, round, delegate))
     in
     let* bh =
-      Baking_profiler.record_s "inject block to node" @@ fun () ->
-      Node_rpc.inject_block
-        state.global_state.cctxt
-        ~force:state.global_state.config.force
-        ~chain:(`Hash state.global_state.chain_id)
-        signed_block_header
-        operations
+      (Node_rpc.inject_block
+         state.global_state.cctxt
+         ~force:state.global_state.config.force
+         ~chain:(`Hash state.global_state.chain_id)
+         signed_block_header
+         operations [@profiler.record_s "inject block to node"])
     in
     let*! () =
       Events.(
@@ -905,13 +903,13 @@ let compute_round proposal round_durations =
   let open Baking_state in
   let timestamp = Time.System.now () |> Time.System.to_protocol in
   let predecessor_block = proposal.predecessor in
-  Baking_profiler.record_f "compute round" @@ fun () ->
-  Environment.wrap_tzresult
+  (Environment.wrap_tzresult
   @@ Alpha_context.Round.round_of_timestamp
        round_durations
        ~predecessor_timestamp:predecessor_block.shell.timestamp
        ~predecessor_round:predecessor_block.round
-       ~timestamp
+       ~timestamp)
+  [@profiler.record_f "compute round"]
 
 let update_to_level state level_update =
   let open Lwt_result_syntax in
@@ -930,20 +928,18 @@ let update_to_level state level_update =
     if Int32.(new_level = succ state.level_state.current_level) then
       return state.level_state.next_level_delegate_slots
     else
-      Baking_profiler.record_s "compute predecessor delegate slots" @@ fun () ->
       Baking_state.compute_delegate_slots
         cctxt
         delegates
         ~level:new_level
-        ~chain
+        ~chain [@profiler.record_s "compute predecessor delegate slots"]
   in
   let* next_level_delegate_slots =
-    Baking_profiler.record_s "compute current delegate slots" @@ fun () ->
-    Baking_state.compute_delegate_slots
-      cctxt
-      delegates
-      ~level:(Int32.succ new_level)
-      ~chain
+    (Baking_state.compute_delegate_slots
+       cctxt
+       delegates
+       ~level:(Int32.succ new_level)
+       ~chain [@profiler.record_s "compute current delegate slots"])
   in
   let round_durations = state.global_state.round_durations in
   let*? current_round = compute_round new_level_proposal round_durations in
@@ -1040,8 +1036,11 @@ let rec perform_action state (action : action) =
       in
       return new_state
   | Inject_preattestation {signed_preattestation} ->
-      Baking_profiler.record_s "inject preattestations" @@ fun () ->
-      let* () = inject_consensus_vote state signed_preattestation in
+      let* () =
+        (inject_consensus_vote
+           state
+           signed_preattestation [@profiler.record_s "inject preattestations"])
+      in
       (* Here, we do not need to wait for the prequorum, it has
          already been triggered by the
          [Prepare_(preattestation|consensus_votes)] action *)
@@ -1052,18 +1051,18 @@ let rec perform_action state (action : action) =
          event *)
       perform_action state Watch_quorum
   | Update_to_level level_update ->
-      Baking_profiler.record_s "update to level" @@ fun () ->
-      let* new_state, new_action = update_to_level state level_update in
-      perform_action new_state new_action
+      (let* new_state, new_action = update_to_level state level_update in
+       perform_action new_state new_action)
+      [@profiler.record_s "update to level"]
   | Synchronize_round round_update ->
-      Baking_profiler.record_s "synchronize round" @@ fun () ->
-      let* new_state, new_action = synchronize_round state round_update in
-      perform_action new_state new_action
+      (let* new_state, new_action = synchronize_round state round_update in
+       perform_action new_state new_action)
+      [@profiler.record_s "synchronize round"]
   | Watch_prequorum ->
-      Baking_profiler.record_s "wait for preattestation quorum" @@ fun () ->
-      let*! () = start_waiting_for_preattestation_quorum state in
-      return state
+      (let*! () = start_waiting_for_preattestation_quorum state in
+       return state)
+      [@profiler.record_s "wait for preattestation quorum"]
   | Watch_quorum ->
-      Baking_profiler.record_s "wait for attestation quorum" @@ fun () ->
-      let*! () = start_waiting_for_attestation_quorum state in
-      return state
+      (let*! () = start_waiting_for_attestation_quorum state in
+       return state)
+      [@profiler.record_s "wait for attestation quorum"]

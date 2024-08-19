@@ -25,6 +25,7 @@
 
 open Protocol
 open Alpha_context
+module Profiler = Baking_profiler
 
 type unsigned_block = {
   unsigned_block_header : Block_header.t;
@@ -249,27 +250,26 @@ let filter_with_context ~chain_id ~fees_config ~hard_gas_limit_per_block
       cctxt
   else
     let* shell_header =
-      Baking_profiler.record_s "finalize block header" @@ fun () ->
-      finalize_block_header
-        ~shell_header:incremental.header
-        ~validation_result
-        ~operations_hash
-        ~pred_info
-        ~pred_resulting_context_hash
-        ~round
-        ~locked_round:None
+      (finalize_block_header
+         ~shell_header:incremental.header
+         ~validation_result
+         ~operations_hash
+         ~pred_info
+         ~pred_resulting_context_hash
+         ~round
+         ~locked_round:None [@profiler.record_s "finalize block header"])
     in
     let operations = List.map (List.map convert_operation) operations in
     let payload_hash =
-      Baking_profiler.record_f "compute payload hash" @@ fun () ->
-      let operation_hashes =
-        Stdlib.List.tl operations |> List.flatten
-        |> List.map Tezos_base.Operation.hash
-      in
-      Block_payload.hash
-        ~predecessor_hash:shell_header.predecessor
-        ~payload_round
-        operation_hashes
+      (let operation_hashes =
+         Stdlib.List.tl operations |> List.flatten
+         |> List.map Tezos_base.Operation.hash
+       in
+       Block_payload.hash
+         ~predecessor_hash:shell_header.predecessor
+         ~payload_round
+         operation_hashes)
+      [@profiler.record_f "compute payload hash"]
     in
     return (shell_header, operations, payload_hash)
 
@@ -302,32 +302,29 @@ let apply_with_context ~chain_id ~faked_protocol_data ~user_activated_upgrades
     ~context_index ~payload_hash cctxt =
   let open Lwt_result_syntax in
   let* incremental =
-    Baking_profiler.record_s "begin construction" @@ fun () ->
-    Baking_simulator.begin_construction
-      ~timestamp
-      ~protocol_data:faked_protocol_data
-      ~force_apply
-      ~pred_resulting_context_hash
-      context_index
-      pred_info
-      chain_id
+    (Baking_simulator.begin_construction
+       ~timestamp
+       ~protocol_data:faked_protocol_data
+       ~force_apply
+       ~pred_resulting_context_hash
+       context_index
+       pred_info
+       chain_id [@profiler.record_s "begin construction"])
   in
   (* We still need to filter attestations. Two attestations could be
      referring to the same slot. *)
   let* incremental, ordered_pool =
-    Baking_profiler.record_s "filter consensus operations" @@ fun () ->
-    Operation_selection.filter_consensus_operations_only
-      incremental
-      ordered_pool
+    (Operation_selection.filter_consensus_operations_only
+       incremental
+       ordered_pool [@profiler.record_s "filter consensus operations"])
   in
   let operations = Operation_pool.ordered_to_list_list ordered_pool in
   let operations_hash =
-    Baking_profiler.record_f "compute operations merkle root" @@ fun () ->
-    Operation_list_list_hash.compute
-      (List.map
-         (fun sl ->
-           Operation_list_hash.compute (List.map Operation.hash_packed sl))
-         operations)
+    (Operation_list_list_hash.compute
+       (List.map
+          (fun sl ->
+            Operation_list_hash.compute (List.map Operation.hash_packed sl))
+          operations) [@profiler.record_f "compute operations merkle root"])
   in
   (* We need to compute the final [operations_hash] before
      finalizing the block because it will be used in the cache's nonce. *)
@@ -335,8 +332,8 @@ let apply_with_context ~chain_id ~faked_protocol_data ~user_activated_upgrades
     {incremental with header = {incremental.header with operations_hash}}
   in
   let* validation_result =
-    Baking_profiler.record_s "finalize construction" @@ fun () ->
-    Baking_simulator.finalize_construction incremental
+    (Baking_simulator.finalize_construction
+       incremental [@profiler.record_s "finalize construction"])
   in
   let validation_result = Option.map fst validation_result in
   let* changed =
@@ -370,15 +367,15 @@ let apply_with_context ~chain_id ~faked_protocol_data ~user_activated_upgrades
           (Option.value (List.hd operations) ~default:[])
     in
     let* shell_header =
-      Baking_profiler.record_s "finalize block header" @@ fun () ->
-      finalize_block_header
-        ~shell_header:incremental.header
-        ~validation_result
-        ~operations_hash
-        ~pred_info
-        ~pred_resulting_context_hash
-        ~round
-        ~locked_round:locked_round_when_no_validation_result
+      (finalize_block_header
+         ~shell_header:incremental.header
+         ~validation_result
+         ~operations_hash
+         ~pred_info
+         ~pred_resulting_context_hash
+         ~round
+         ~locked_round:locked_round_when_no_validation_result
+       [@profiler.record_s "finalize block header"])
     in
     let operations = List.map (List.map convert_operation) operations in
     return (shell_header, operations, payload_hash)
@@ -400,10 +397,9 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
         (* We cannot include operations that are not live with respect
            to our predecessor otherwise the node would reject the block. *)
         let filtered_pool =
-          Baking_profiler.record_f "filter non live operations" @@ fun () ->
-          retain_live_operations_only
-            ~live_blocks:pred_live_blocks
-            operation_pool
+          (retain_live_operations_only
+             ~live_blocks:pred_live_blocks
+             operation_pool [@profiler.record_f "filter non live operations"])
         in
         Filter filtered_pool
     | Apply _ as x -> x
@@ -419,17 +415,16 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
             ~adaptive_issuance_vote
             ()
         in
-        Baking_profiler.record_s "filter via node" @@ fun () ->
-        filter_via_node
-          ~chain_id
-          ~faked_protocol_data
-          ~fees_config
-          ~hard_gas_limit_per_block
-          ~timestamp
-          ~pred_info
-          ~payload_round
-          ~operation_pool
-          cctxt
+        (filter_via_node
+           ~chain_id
+           ~faked_protocol_data
+           ~fees_config
+           ~hard_gas_limit_per_block
+           ~timestamp
+           ~pred_info
+           ~payload_round
+           ~operation_pool
+           cctxt [@profiler.record_s "filter via node"])
     | Node, Apply {ordered_pool; payload_hash} ->
         let faked_protocol_data =
           forge_faked_protocol_data
@@ -440,15 +435,14 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
             ~adaptive_issuance_vote
             ()
         in
-        Baking_profiler.record_s "apply via node" @@ fun () ->
-        apply_via_node
-          ~chain_id
-          ~faked_protocol_data
-          ~timestamp
-          ~pred_info
-          ~ordered_pool
-          ~payload_hash
-          cctxt
+        (apply_via_node
+           ~chain_id
+           ~faked_protocol_data
+           ~timestamp
+           ~pred_info
+           ~ordered_pool
+           ~payload_hash
+           cctxt [@profiler.record_s "apply via node"])
     | Local context_index, Filter operation_pool ->
         let faked_protocol_data =
           forge_faked_protocol_data
@@ -458,22 +452,22 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
             ~adaptive_issuance_vote
             ()
         in
-        Baking_profiler.record_s "filter with context" @@ fun () ->
-        filter_with_context
-          ~chain_id
-          ~faked_protocol_data
-          ~fees_config
-          ~hard_gas_limit_per_block
-          ~user_activated_upgrades
-          ~timestamp
-          ~pred_info
-          ~pred_resulting_context_hash
-          ~force_apply
-          ~round
-          ~context_index
-          ~payload_round
-          ~operation_pool
-          cctxt
+
+        (filter_with_context
+           ~chain_id
+           ~faked_protocol_data
+           ~fees_config
+           ~hard_gas_limit_per_block
+           ~user_activated_upgrades
+           ~timestamp
+           ~pred_info
+           ~pred_resulting_context_hash
+           ~force_apply
+           ~round
+           ~context_index
+           ~payload_round
+           ~operation_pool
+           cctxt [@profiler.record_s "filter with context"])
     | Local context_index, Apply {ordered_pool; payload_hash} ->
         let faked_protocol_data =
           forge_faked_protocol_data
@@ -484,38 +478,37 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
             ~adaptive_issuance_vote
             ()
         in
-        Baking_profiler.record_s "apply with context" @@ fun () ->
-        apply_with_context
-          ~chain_id
-          ~faked_protocol_data
-          ~user_activated_upgrades
-          ~timestamp
-          ~pred_info
-          ~pred_resulting_context_hash
-          ~force_apply
-          ~round
-          ~ordered_pool
-          ~context_index
-          ~payload_hash
-          cctxt
+        (apply_with_context
+           ~chain_id
+           ~faked_protocol_data
+           ~user_activated_upgrades
+           ~timestamp
+           ~pred_info
+           ~pred_resulting_context_hash
+           ~force_apply
+           ~round
+           ~ordered_pool
+           ~context_index
+           ~payload_hash
+           cctxt [@profiler.record_s "apply with context"])
   in
   let* contents =
-    Baking_profiler.record_s "compute proof of work" @@ fun () ->
-    Baking_pow.mine
-      ~proof_of_work_threshold:constants.proof_of_work_threshold
-      shell_header
-      (fun proof_of_work_nonce ->
-        {
-          Block_header.payload_hash;
-          payload_round;
-          seed_nonce_hash;
-          proof_of_work_nonce;
-          per_block_votes =
-            {
-              liquidity_baking_vote = liquidity_baking_toggle_vote;
-              adaptive_issuance_vote;
-            };
-        })
+    (Baking_pow.mine
+       ~proof_of_work_threshold:constants.proof_of_work_threshold
+       shell_header
+       (fun proof_of_work_nonce ->
+         {
+           Block_header.payload_hash;
+           payload_round;
+           seed_nonce_hash;
+           proof_of_work_nonce;
+           per_block_votes =
+             {
+               liquidity_baking_vote = liquidity_baking_toggle_vote;
+               adaptive_issuance_vote;
+             };
+         })
+    [@profiler.record_s "compute proof of work"])
   in
   let unsigned_block_header =
     {
