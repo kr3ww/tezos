@@ -12,6 +12,7 @@ use crate::storage::{
     read_chain_id, read_storage_version, store_storage_version, StorageVersion,
 };
 use evm_execution::NATIVE_TOKEN_TICKETER_PATH;
+use tezos_evm_logging::WithVerbosity;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup::storage::path::RefPath;
 use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError};
@@ -26,7 +27,9 @@ pub enum MigrationStatus {
 // /!\ the following functions are migratin helpers, do not remove them /!\
 
 #[allow(dead_code)]
-fn is_etherlink_ghostnet(host: &impl Runtime) -> Result<bool, Error> {
+fn is_etherlink_ghostnet<Host: Runtime + WithVerbosity>(
+    host: &Host,
+) -> Result<bool, Error> {
     match read_chain_id(host) {
         Ok(chain_id) => Ok(chain_id == 128123.into()),
         Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
@@ -45,7 +48,7 @@ fn allow_path_not_found(res: Result<(), RuntimeError>) -> Result<(), RuntimeErro
     }
 }
 
-fn migrate_to<Host: Runtime>(
+fn migrate_to<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     version: StorageVersion,
 ) -> anyhow::Result<MigrationStatus> {
@@ -93,7 +96,9 @@ fn migrate_to<Host: Runtime>(
 //     in an inconsistent storage.
 // /!\
 //
-fn migration<Host: Runtime>(host: &mut Host) -> anyhow::Result<MigrationStatus> {
+fn migration<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> anyhow::Result<MigrationStatus> {
     match read_storage_version(host)?.next() {
         Some(next_version) => {
             let status = migrate_to(host, next_version)?;
@@ -113,7 +118,7 @@ fn migration<Host: Runtime>(host: &mut Host) -> anyhow::Result<MigrationStatus> 
     }
 }
 
-pub fn storage_migration<Host: Runtime>(
+pub fn storage_migration<Host: Runtime + WithVerbosity>(
     host: &mut Host,
 ) -> Result<MigrationStatus, Error> {
     let migration_result = migration(host);

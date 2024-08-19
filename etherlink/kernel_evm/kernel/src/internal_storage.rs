@@ -5,6 +5,7 @@
 // The [__internal_store_get_hash] host function is not made available by the
 // SDK. We expose it through an [InternalRuntime] trait.
 
+use tezos_evm_logging::{Level, WithVerbosity};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::{
     dal_parameters::RollupDalParameters,
@@ -65,15 +66,33 @@ impl InternalRuntime for InternalStorage {
     }
 }
 
-pub trait KernelRuntime: Runtime + ExtendedRuntime {}
+pub trait KernelRuntime: Runtime + ExtendedRuntime + WithVerbosity {}
 
 // If a type implements the Runtime and InternalRuntime traits,
 // it also implements the KernelRuntime.
-impl<T: Runtime + InternalRuntime> KernelRuntime for T {}
+impl<T: Runtime + InternalRuntime + WithVerbosity> KernelRuntime for T {}
 
 pub struct KernelHost<Host, Internal> {
     pub host: Host,
     pub internal: Internal,
+    pub verbosity: Level,
+}
+
+impl<Host, Internal> WithVerbosity for KernelHost<Host, Internal> {
+    fn verbosity(&self) -> Level {
+        self.verbosity
+    }
+}
+
+impl<Host, Internal> KernelHost<Host, Internal> {
+    pub fn init(host: Host, internal: Internal) -> Self {
+        KernelHost {
+            host,
+            internal,
+            verbosity: Level::Debug, // This is temporary, this will change at
+                                     // the next commit
+        }
+    }
 }
 
 impl<Host: Runtime, InternalHost> Runtime for KernelHost<&mut Host, &mut InternalHost> {

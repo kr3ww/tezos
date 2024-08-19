@@ -13,8 +13,8 @@ use libsecp256k1::{recover, Message, RecoveryId, Signature};
 use sha2::Digest;
 use sha3::Keccak256;
 use std::cmp::min;
-use tezos_evm_logging::log;
 use tezos_evm_logging::Level::{Debug, Info};
+use tezos_evm_logging::{log, WithVerbosity};
 
 macro_rules! unwrap_ecrecover {
     ($expr : expr) => {
@@ -52,7 +52,7 @@ fn erec_parse_inputs(input: &[u8]) -> ([u8; 32], [u8; 32], [u8; 64]) {
 }
 
 // Implementation of 0x01 ECDSA recover
-pub fn ecrecover_precompile<Host: Runtime>(
+pub fn ecrecover_precompile<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,

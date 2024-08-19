@@ -11,8 +11,8 @@ use evm::{executor::stack::PrecompileFailure, ExitError, ExitReason, ExitSucceed
 use evm::{Context, Transfer};
 use host::runtime::Runtime;
 use primitive_types::U256;
-use tezos_evm_logging::log;
 use tezos_evm_logging::Level::Debug;
+use tezos_evm_logging::{log, WithVerbosity};
 
 /// Input length for the add operation.
 const ADD_INPUT_LEN: usize = 128;
@@ -60,7 +60,7 @@ fn read_point(input: &[u8], pos: usize) -> Result<bn::G1, EthereumError> {
     }
 }
 
-fn ecadd_precompile_without_gas_draining<Host: Runtime>(
+fn ecadd_precompile_without_gas_draining<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
 ) -> Result<PrecompileOutcome, EthereumError> {
@@ -103,7 +103,7 @@ fn ecadd_precompile_without_gas_draining<Host: Runtime>(
     })
 }
 
-pub fn ecadd_precompile<Host: Runtime>(
+pub fn ecadd_precompile<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,
@@ -117,7 +117,7 @@ pub fn ecadd_precompile<Host: Runtime>(
     )
 }
 
-fn ecmul_precompile_without_gas_draining<Host: Runtime>(
+fn ecmul_precompile_without_gas_draining<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
 ) -> Result<PrecompileOutcome, EthereumError> {
@@ -158,7 +158,7 @@ fn ecmul_precompile_without_gas_draining<Host: Runtime>(
     })
 }
 
-pub fn ecmul_precompile<Host: Runtime>(
+pub fn ecmul_precompile<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,
@@ -172,7 +172,7 @@ pub fn ecmul_precompile<Host: Runtime>(
     )
 }
 
-fn ecpairing_precompile_without_gas_draining<Host: Runtime>(
+fn ecpairing_precompile_without_gas_draining<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
 ) -> Result<PrecompileOutcome, EthereumError> {
@@ -281,7 +281,7 @@ fn ecpairing_precompile_without_gas_draining<Host: Runtime>(
     })
 }
 
-pub fn ecpairing_precompile<Host: Runtime>(
+pub fn ecpairing_precompile<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,

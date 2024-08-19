@@ -4,8 +4,9 @@
 
 #[doc(hidden)]
 pub use tezos_smart_rollup_debug::debug_str;
+use tezos_smart_rollup_mock::MockHost;
 
-#[derive(PartialEq)]
+#[derive(PartialEq, PartialOrd, Clone, Copy)]
 pub enum Level {
     Info,
     Error,
@@ -26,32 +27,42 @@ impl std::fmt::Display for Level {
     }
 }
 
+pub trait WithVerbosity {
+    fn verbosity(&self) -> Level;
+}
+
+impl WithVerbosity for MockHost {
+    fn verbosity(&self) -> Level {
+        Level::Debug
+    }
+}
+
 #[cfg(feature = "alloc")]
 #[macro_export]
 macro_rules! log {
     ($host: expr, $level: expr, $fmt: expr $(, $arg:expr)*)  => {
         match $level {
             $crate::Level::Debug => {
-                #[cfg(not(feature = "debug"))]
+                if $host.verbosity() < $crate::Level::Debug
                 {}
-                #[cfg(feature = "debug")]
+                else
                 {
                     let msg = format!("[{}] {}\n", $level, format_args!($fmt $(, $arg)*));
-                    $crate::debug_str!($host, &msg);
+                    $host.write_debug(&msg);
                 }
             }
             $crate::Level::Benchmarking => {
-                #[cfg(not(feature = "benchmark"))]
+                if $host.verbosity() < $crate::Level::Benchmarking
                 {}
-                #[cfg(feature = "benchmark")]
+                else
                 {
                     let msg = format!("[{}] {}\n", $level, format_args!($fmt $(, $arg)*));
-                    $crate::debug_str!($host, &msg);
+                    $host.write_debug(&msg);
                 }
             }
             $crate::Level::Info | $crate::Level::Error | $crate::Level::Fatal => {
                 let msg = format!("[{}] {}\n", $level, format_args!($fmt $(, $arg)*));
-                $crate::debug_str!($host, &msg);
+                $host.write_debug(&msg);
             }
         }
     };

@@ -24,6 +24,7 @@ use primitive_types::{H160, H256, U256};
 use tezos_ethereum::access_list::AccessListItem;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
+use tezos_evm_logging::WithVerbosity;
 use tezos_smart_rollup_host::runtime::Runtime;
 
 use std::mem::size_of;
@@ -165,9 +166,9 @@ impl FeeUpdates {
         outcome.gas_used = self.overall_gas_used.as_u64();
     }
 
-    pub fn apply(
+    pub fn apply<Host: Runtime + WithVerbosity>(
         &self,
-        host: &mut impl Runtime,
+        host: &mut Host,
         accounts: &mut EthereumAccountStorage,
         caller: H160,
         sequencer_pool_address: Option<H160>,

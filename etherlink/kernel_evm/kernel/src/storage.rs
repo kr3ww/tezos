@@ -17,7 +17,7 @@ use evm_execution::trace::{
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::{FromPrimitive, ToPrimitive};
 use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, WithVerbosity};
 use tezos_indexable_storage::IndexableStorage;
 use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
@@ -183,7 +183,7 @@ const EVM_NODE_FLAG: RefPath = RefPath::assert_from(b"/__evm_node");
 const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: RefPath =
     RefPath::assert_from(b"/evm/max_blueprint_lookahead_in_seconds");
 
-pub fn store_read_slice<Host: Runtime, T: Path>(
+pub fn store_read_slice<Host: Runtime + WithVerbosity, T: Path>(
     host: &Host,
     path: &T,
     buffer: &mut [u8],
@@ -248,21 +248,25 @@ pub fn object_path(object_hash: &TransactionHash) -> Result<OwnedPath, Error> {
     concat(&EVM_TRANSACTIONS_OBJECTS, &object_path).map_err(Error::from)
 }
 
-pub fn read_current_block_number<Host: Runtime>(host: &Host) -> Result<U256, Error> {
+pub fn read_current_block_number<Host: Runtime + WithVerbosity>(
+    host: &Host,
+) -> Result<U256, Error> {
     let path = concat(&EVM_CURRENT_BLOCK, &BLOCK_NUMBER)?;
     let mut buffer = [0_u8; 8];
     store_read_slice(host, &path, &mut buffer, 8)?;
     Ok(U256::from_little_endian(&buffer))
 }
 
-pub fn read_current_block_hash<Host: Runtime>(host: &Host) -> Result<H256, Error> {
+pub fn read_current_block_hash<Host: Runtime + WithVerbosity>(
+    host: &Host,
+) -> Result<H256, Error> {
     let path = concat(&EVM_CURRENT_BLOCK, &BLOCK_HASH)?;
     let mut buffer = [0_u8; 32];
     store_read_slice(host, &path, &mut buffer, 32)?;
     Ok(H256::from_slice(&buffer))
 }
 
-pub fn store_rlp<T: Encodable, Host: Runtime>(
+pub fn store_rlp<T: Encodable, Host: Runtime + WithVerbosity>(
     src: &T,
     host: &mut Host,
     path: &impl Path,
@@ -271,7 +275,7 @@ pub fn store_rlp<T: Encodable, Host: Runtime>(
     host.store_write_all(path, &bytes).map_err(Error::from)
 }
 
-pub fn read_rlp<T: Decodable, Host: Runtime>(
+pub fn read_rlp<T: Decodable, Host: Runtime + WithVerbosity>(
     host: &Host,
     path: &impl Path,
 ) -> Result<T, Error> {
@@ -282,8 +286,8 @@ pub fn read_rlp<T: Decodable, Host: Runtime>(
 /// Read data from the durable storage under the given path.
 ///
 /// If there is no data, None is returned.
-pub fn read_optional_rlp<T: Decodable>(
-    host: &impl Runtime,
+pub fn read_optional_rlp<T: Decodable, Host: Runtime + WithVerbosity>(
+    host: &Host,
     path: &impl Path,
 ) -> Result<Option<T>, anyhow::Error> {
     if let Some(ValueType::Value) = host.store_has(path)? {
@@ -294,7 +298,9 @@ pub fn read_optional_rlp<T: Decodable>(
     }
 }
 
-pub fn read_current_block<Host: Runtime>(host: &mut Host) -> Result<L2Block, Error> {
+pub fn read_current_block<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<L2Block, Error> {
     let hash = read_current_block_hash(host)?;
     let block_path = block_path(hash)?;
     let bytes = &host.store_read_all(&block_path)?;
@@ -302,7 +308,7 @@ pub fn read_current_block<Host: Runtime>(host: &mut Host) -> Result<L2Block, Err
     Ok(block_from_bytes)
 }
 
-fn store_current_block_number_and_hash<Host: Runtime>(
+fn store_current_block_number_and_hash<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     block_path: &OwnedPath,
     block_number: U256,
@@ -317,7 +323,7 @@ fn store_current_block_number_and_hash<Host: Runtime>(
         .map_err(Error::from)
 }
 
-fn store_block<Host: Runtime>(
+fn store_block<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     block: &L2Block,
     block_path: &OwnedPath,
@@ -329,7 +335,7 @@ fn store_block<Host: Runtime>(
         .map_err(Error::from)
 }
 
-pub fn store_block_by_hash<Host: Runtime>(
+pub fn store_block_by_hash<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     block: &L2Block,
 ) -> Result<(), Error> {
@@ -337,7 +343,7 @@ pub fn store_block_by_hash<Host: Runtime>(
     store_block(host, block, &block_path)
 }
 
-fn store_current_block_nodebug<Host: Runtime>(
+fn store_current_block_nodebug<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     block: &L2Block,
 ) -> Result<(), Error> {
@@ -362,7 +368,7 @@ fn store_current_block_nodebug<Host: Runtime>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn store_current_block<Host: Runtime>(
+pub fn store_current_block<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     block: &L2Block,
 ) -> Result<(), Error> {
@@ -386,7 +392,10 @@ pub fn store_current_block<Host: Runtime>(
     }
 }
 
-pub fn store_simulation_result<Host: Runtime, T: Decodable + Encodable>(
+pub fn store_simulation_result<
+    Host: Runtime + WithVerbosity,
+    T: Decodable + Encodable,
+>(
     host: &mut Host,
     result: SimulationResult<T, String>,
 ) -> Result<(), anyhow::Error> {
@@ -399,7 +408,7 @@ pub fn store_simulation_result<Host: Runtime, T: Decodable + Encodable>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn store_transaction_receipt<Host: Runtime>(
+pub fn store_transaction_receipt<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     receipt: &TransactionReceipt,
 ) -> Result<u64, anyhow::Error> {
@@ -420,7 +429,7 @@ pub fn store_transaction_receipt<Host: Runtime>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn store_transaction_object<Host: Runtime>(
+pub fn store_transaction_object<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     object: &TransactionObject,
 ) -> Result<u64, anyhow::Error> {
@@ -473,7 +482,7 @@ pub fn transaction_chunk_path(
     concat(chunked_transaction_path, &i_path).map_err(Error::from)
 }
 
-fn is_transaction_complete<Host: Runtime>(
+fn is_transaction_complete<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     chunked_transaction_path: &OwnedPath,
     num_chunks: u16,
@@ -483,7 +492,7 @@ fn is_transaction_complete<Host: Runtime>(
     Ok(n_subkeys >= num_chunks + 2)
 }
 
-fn chunked_transaction_num_chunks_by_path<Host: Runtime>(
+fn chunked_transaction_num_chunks_by_path<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     chunked_transaction_path: &OwnedPath,
 ) -> Result<u16, Error> {
@@ -494,7 +503,7 @@ fn chunked_transaction_num_chunks_by_path<Host: Runtime>(
     Ok(u16::from_le_bytes(buffer))
 }
 
-pub fn chunked_transaction_num_chunks<Host: Runtime>(
+pub fn chunked_transaction_num_chunks<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     tx_hash: &TransactionHash,
 ) -> Result<u16, Error> {
@@ -502,7 +511,7 @@ pub fn chunked_transaction_num_chunks<Host: Runtime>(
     chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)
 }
 
-fn store_transaction_chunk_data<Host: Runtime>(
+fn store_transaction_chunk_data<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     transaction_chunk_path: &OwnedPath,
     data: Vec<u8>,
@@ -523,7 +532,7 @@ fn store_transaction_chunk_data<Host: Runtime>(
     }
 }
 
-pub fn read_transaction_chunk_data<Host: Runtime>(
+pub fn read_transaction_chunk_data<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     transaction_chunk_path: &OwnedPath,
 ) -> Result<Vec<u8>, Error> {
@@ -544,7 +553,7 @@ pub fn read_transaction_chunk_data<Host: Runtime>(
     }
 }
 
-fn get_full_transaction<Host: Runtime>(
+fn get_full_transaction<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     chunked_transaction_path: &OwnedPath,
     num_chunks: u16,
@@ -558,14 +567,14 @@ fn get_full_transaction<Host: Runtime>(
     Ok(buffer)
 }
 
-pub fn remove_chunked_transaction_by_path<Host: Runtime>(
+pub fn remove_chunked_transaction_by_path<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     path: &OwnedPath,
 ) -> Result<(), Error> {
     host.store_delete(path).map_err(Error::from)
 }
 
-pub fn remove_chunked_transaction<Host: Runtime>(
+pub fn remove_chunked_transaction<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     tx_hash: &TransactionHash,
 ) -> Result<(), Error> {
@@ -575,7 +584,7 @@ pub fn remove_chunked_transaction<Host: Runtime>(
 
 /// Store the transaction chunk in the storage. Returns the full transaction
 /// if the last chunk to store is the last missing chunk.
-pub fn store_transaction_chunk<Host: Runtime>(
+pub fn store_transaction_chunk<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     tx_hash: &TransactionHash,
     i: u16,
@@ -600,7 +609,7 @@ pub fn store_transaction_chunk<Host: Runtime>(
     }
 }
 
-pub fn create_chunked_transaction<Host: Runtime>(
+pub fn create_chunked_transaction<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     tx_hash: &TransactionHash,
     num_chunks: u16,
@@ -641,29 +650,33 @@ pub fn create_chunked_transaction<Host: Runtime>(
     Ok(())
 }
 
-pub fn store_chain_id<Host: Runtime>(
+pub fn store_chain_id<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     chain_id: U256,
 ) -> Result<(), Error> {
     write_u256(host, &EVM_CHAIN_ID.into(), chain_id)
 }
 
-pub fn read_chain_id<Host: Runtime>(host: &Host) -> Result<U256, Error> {
+pub fn read_chain_id<Host: Runtime + WithVerbosity>(host: &Host) -> Result<U256, Error> {
     read_u256(host, &EVM_CHAIN_ID.into())
 }
 
-pub fn store_base_fee_per_gas<Host: Runtime>(
+pub fn store_base_fee_per_gas<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     base_fee_per_gas: U256,
 ) -> Result<(), Error> {
     write_u256(host, &EVM_BASE_FEE_PER_GAS.into(), base_fee_per_gas)
 }
 
-pub fn read_base_fee_per_gas<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
+pub fn read_base_fee_per_gas<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<U256, Error> {
     read_u256(host, &EVM_BASE_FEE_PER_GAS.into())
 }
 
-pub fn read_minimum_base_fee_per_gas<Host: Runtime>(host: &Host) -> Result<U256, Error> {
+pub fn read_minimum_base_fee_per_gas<Host: Runtime + WithVerbosity>(
+    host: &Host,
+) -> Result<U256, Error> {
     read_u256(host, &EVM_MINIMUM_BASE_FEE_PER_GAS.into())
 }
 
@@ -688,7 +701,7 @@ pub fn store_tick_backlog_timestamp(
 }
 
 #[cfg(test)]
-pub fn store_minimum_base_fee_per_gas<Host: Runtime>(
+pub fn store_minimum_base_fee_per_gas<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     price: U256,
 ) -> Result<(), Error> {
@@ -722,7 +735,9 @@ pub fn read_burned_fees(host: &mut impl Runtime) -> U256 {
     read_u256(host, path).unwrap_or_else(|_| U256::zero())
 }
 
-pub fn read_sequencer_pool_address(host: &impl Runtime) -> Option<H160> {
+pub fn read_sequencer_pool_address<Host: Runtime + WithVerbosity>(
+    host: &Host,
+) -> Option<H160> {
     let mut bytes = [0; std::mem::size_of::<H160>()];
     let Ok(20) = host.store_read_slice(&SEQUENCER_POOL_PATH, 0, bytes.as_mut_slice())
     else {
@@ -741,7 +756,7 @@ pub fn store_sequencer_pool_address(
     Ok(())
 }
 
-pub fn store_timestamp_path<Host: Runtime>(
+pub fn store_timestamp_path<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     path: &OwnedPath,
     timestamp: &Timestamp,
@@ -751,19 +766,24 @@ pub fn store_timestamp_path<Host: Runtime>(
 }
 
 #[allow(dead_code)]
-pub fn read_l1_level<Host: Runtime>(host: &mut Host) -> Result<u32, Error> {
+pub fn read_l1_level<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<u32, Error> {
     let mut buffer = [0u8; 4];
     store_read_slice(host, &EVM_L1_LEVEL, &mut buffer, 4)?;
     let level = u32::from_le_bytes(buffer);
     Ok(level)
 }
 
-pub fn store_l1_level<Host: Runtime>(host: &mut Host, level: u32) -> Result<(), Error> {
+pub fn store_l1_level<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+    level: u32,
+) -> Result<(), Error> {
     host.store_write(&EVM_L1_LEVEL, &level.to_le_bytes(), 0)?;
     Ok(())
 }
 
-pub fn read_last_info_per_level_timestamp_stats<Host: Runtime>(
+pub fn read_last_info_per_level_timestamp_stats<Host: Runtime + WithVerbosity>(
     host: &mut Host,
 ) -> Result<(i64, i64), Error> {
     let mut buffer = [0u8; 8];
@@ -777,7 +797,7 @@ pub fn read_last_info_per_level_timestamp_stats<Host: Runtime>(
     Ok((numbers, total))
 }
 
-fn store_info_per_level_stats<Host: Runtime>(
+fn store_info_per_level_stats<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     new_timestamp: Timestamp,
 ) -> Result<(), Error> {
@@ -795,7 +815,7 @@ fn store_info_per_level_stats<Host: Runtime>(
     Ok(())
 }
 
-pub fn store_last_info_per_level_timestamp<Host: Runtime>(
+pub fn store_last_info_per_level_timestamp<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     timestamp: Timestamp,
 ) -> Result<(), Error> {
@@ -803,7 +823,7 @@ pub fn store_last_info_per_level_timestamp<Host: Runtime>(
     store_info_per_level_stats(host, timestamp)
 }
 
-pub fn read_timestamp_path<Host: Runtime>(
+pub fn read_timestamp_path<Host: Runtime + WithVerbosity>(
     host: &Host,
     path: &OwnedPath,
 ) -> Result<Timestamp, Error> {
@@ -813,7 +833,7 @@ pub fn read_timestamp_path<Host: Runtime>(
     Ok(timestamp_as_i64.into())
 }
 
-pub fn read_last_info_per_level_timestamp<Host: Runtime>(
+pub fn read_last_info_per_level_timestamp<Host: Runtime + WithVerbosity>(
     host: &Host,
 ) -> Result<Timestamp, Error> {
     read_timestamp_path(host, &EVM_INFO_PER_LEVEL_TIMESTAMP.into())
@@ -837,8 +857,8 @@ pub fn init_transaction_hashes_index() -> Result<IndexableStorage, StorageError>
     IndexableStorage::new(&RefPath::from(&path)).map_err(StorageError::Storage)
 }
 
-pub fn index_account(
-    host: &mut impl Runtime,
+pub fn index_account<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
     address: &H160,
     index: &mut IndexableStorage,
 ) -> Result<(), Error> {
@@ -854,43 +874,54 @@ pub fn index_account(
     }
 }
 
-fn read_b58_kt1<Host: Runtime>(host: &Host, path: &OwnedPath) -> Option<ContractKt1Hash> {
+fn read_b58_kt1<Host: Runtime + WithVerbosity>(
+    host: &Host,
+    path: &OwnedPath,
+) -> Option<ContractKt1Hash> {
     let mut buffer = [0; 36];
     store_read_slice(host, path, &mut buffer, 36).ok()?;
     let kt1_b58 = String::from_utf8(buffer.to_vec()).ok()?;
     ContractKt1Hash::from_b58check(&kt1_b58).ok()
 }
 
-pub fn read_admin<Host: Runtime>(host: &mut Host) -> Option<ContractKt1Hash> {
+pub fn read_admin<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Option<ContractKt1Hash> {
     read_b58_kt1(host, &ADMIN.into())
 }
 
-pub fn read_sequencer_governance<Host: Runtime>(
+pub fn read_sequencer_governance<Host: Runtime + WithVerbosity>(
     host: &mut Host,
 ) -> Option<ContractKt1Hash> {
     read_b58_kt1(host, &SEQUENCER_GOVERNANCE.into())
 }
 
-pub fn read_kernel_governance<Host: Runtime>(host: &mut Host) -> Option<ContractKt1Hash> {
+pub fn read_kernel_governance<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Option<ContractKt1Hash> {
     read_b58_kt1(host, &KERNEL_GOVERNANCE.into())
 }
 
-pub fn read_kernel_security_governance<Host: Runtime>(
+pub fn read_kernel_security_governance<Host: Runtime + WithVerbosity>(
     host: &mut Host,
 ) -> Option<ContractKt1Hash> {
     read_b58_kt1(host, &KERNEL_SECURITY_GOVERNANCE.into())
 }
 
-pub fn read_maximum_allowed_ticks<Host: Runtime>(host: &mut Host) -> Option<u64> {
+pub fn read_maximum_allowed_ticks<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Option<u64> {
     read_u64(host, &MAXIMUM_ALLOWED_TICKS).ok()
 }
 
-pub fn read_maximum_gas_per_transaction<Host: Runtime>(host: &mut Host) -> Option<u64> {
+pub fn read_maximum_gas_per_transaction<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Option<u64> {
     read_u64(host, &MAXIMUM_GAS_PER_TRANSACTION).ok()
 }
 
-pub fn index_block(
-    host: &mut impl Runtime,
+pub fn index_block<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
     block_hash: &H256,
     blocks_index: &mut IndexableStorage,
 ) -> Result<(), Error> {
@@ -899,8 +930,8 @@ pub fn index_block(
         .map_err(Error::from)
 }
 
-pub fn index_transaction_hash(
-    host: &mut impl Runtime,
+pub fn index_transaction_hash<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
     transaction_hash: &[u8],
     transaction_hashes_index: &mut IndexableStorage,
 ) -> Result<(), Error> {
@@ -909,7 +940,7 @@ pub fn index_transaction_hash(
         .map_err(Error::from)
 }
 
-pub fn store_storage_version<Host: Runtime>(
+pub fn store_storage_version<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     storage_version: StorageVersion,
 ) -> Result<(), Error> {
@@ -918,7 +949,7 @@ pub fn store_storage_version<Host: Runtime>(
         .map_err(Error::from)
 }
 
-pub fn read_storage_version<Host: Runtime>(
+pub fn read_storage_version<Host: Runtime + WithVerbosity>(
     host: &mut Host,
 ) -> Result<StorageVersion, Error> {
     match host.store_read_all(&STORAGE_VERSION_PATH) {
@@ -934,7 +965,9 @@ pub fn read_storage_version<Host: Runtime>(
     }
 }
 
-pub fn read_kernel_version<Host: Runtime>(host: &mut Host) -> Result<String, Error> {
+pub fn read_kernel_version<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<String, Error> {
     match host.store_read_all(&KERNEL_VERSION_PATH) {
         Ok(bytes) => {
             let kernel_version =
@@ -945,7 +978,7 @@ pub fn read_kernel_version<Host: Runtime>(host: &mut Host) -> Result<String, Err
     }
 }
 
-pub fn store_kernel_version<Host: Runtime>(
+pub fn store_kernel_version<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     kernel_version: &str,
 ) -> Result<(), Error> {
@@ -958,7 +991,7 @@ pub fn store_kernel_version<Host: Runtime>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn store_block_in_progress<Host: Runtime>(
+pub fn store_block_in_progress<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     bip: &BlockInProgress,
 ) -> anyhow::Result<()> {
@@ -978,7 +1011,7 @@ pub fn store_block_in_progress<Host: Runtime>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn read_block_in_progress<Host: Runtime>(
+pub fn read_block_in_progress<Host: Runtime + WithVerbosity>(
     host: &Host,
 ) -> anyhow::Result<Option<BlockInProgress>> {
     let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
@@ -1001,12 +1034,16 @@ pub fn read_block_in_progress<Host: Runtime>(
     }
 }
 
-pub fn delete_block_in_progress<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
+pub fn delete_block_in_progress<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> anyhow::Result<()> {
     host.store_delete(&EVM_BLOCK_IN_PROGRESS)
         .context("Failed to delete block in progress")
 }
 
-pub fn sequencer<Host: Runtime>(host: &Host) -> anyhow::Result<Option<PublicKey>> {
+pub fn sequencer<Host: Runtime + WithVerbosity>(
+    host: &Host,
+) -> anyhow::Result<Option<PublicKey>> {
     if host.store_has(&SEQUENCER)?.is_some() {
         let bytes = host.store_read_all(&SEQUENCER)?;
         let Ok(tz1_b58) = String::from_utf8(bytes) else {
@@ -1021,7 +1058,7 @@ pub fn sequencer<Host: Runtime>(host: &Host) -> anyhow::Result<Option<PublicKey>
     }
 }
 
-pub fn enable_dal<Host: Runtime>(host: &Host) -> anyhow::Result<bool> {
+pub fn enable_dal<Host: Runtime + WithVerbosity>(host: &Host) -> anyhow::Result<bool> {
     if let Some(ValueType::Value) = host.store_has(&ENABLE_DAL)? {
         // When run from the EVM node, the DAL feature is always
         // considered as disabled.
@@ -1032,7 +1069,9 @@ pub fn enable_dal<Host: Runtime>(host: &Host) -> anyhow::Result<bool> {
     }
 }
 
-pub fn dal_slots<Host: Runtime>(host: &Host) -> anyhow::Result<Option<Vec<u8>>> {
+pub fn dal_slots<Host: Runtime + WithVerbosity>(
+    host: &Host,
+) -> anyhow::Result<Option<Vec<u8>>> {
     if host.store_has(&DAL_SLOTS)?.is_some() {
         let bytes = host.store_read_all(&DAL_SLOTS)?;
         Ok(Some(bytes))
@@ -1041,11 +1080,13 @@ pub fn dal_slots<Host: Runtime>(host: &Host) -> anyhow::Result<Option<Vec<u8>>> 
     }
 }
 
-pub fn remove_sequencer<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
+pub fn remove_sequencer<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> anyhow::Result<()> {
     host.store_delete(&SEQUENCER).map_err(Into::into)
 }
 
-pub fn store_sequencer<Host: Runtime>(
+pub fn store_sequencer<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     public_key: &PublicKey,
 ) -> anyhow::Result<()> {
@@ -1054,7 +1095,9 @@ pub fn store_sequencer<Host: Runtime>(
     host.store_write_all(&SEQUENCER, bytes).map_err(Into::into)
 }
 
-pub fn clear_events<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
+pub fn clear_events<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> anyhow::Result<()> {
     if host.store_has(&EVENTS)?.is_some() {
         host.store_delete(&EVENTS)
             .context("Failed to delete old events")
@@ -1063,14 +1106,19 @@ pub fn clear_events<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
     }
 }
 
-pub fn store_event<Host: Runtime>(host: &mut Host, event: &Event) -> anyhow::Result<()> {
+pub fn store_event<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+    event: &Event,
+) -> anyhow::Result<()> {
     let index = IndexableStorage::new(&EVENTS)?;
     index
         .push_value(host, &event.rlp_bytes())
         .map_err(Into::into)
 }
 
-pub fn delayed_inbox_timeout<Host: Runtime>(host: &Host) -> anyhow::Result<u64> {
+pub fn delayed_inbox_timeout<Host: Runtime + WithVerbosity>(
+    host: &Host,
+) -> anyhow::Result<u64> {
     // The default timeout is 12 hours
     let default_timeout = 43200;
     if host.store_has(&EVM_DELAYED_INBOX_TIMEOUT)?.is_some() {
@@ -1097,7 +1145,9 @@ pub fn delayed_inbox_timeout<Host: Runtime>(host: &Host) -> anyhow::Result<u64> 
     }
 }
 
-pub fn delayed_inbox_min_levels<Host: Runtime>(host: &Host) -> anyhow::Result<u32> {
+pub fn delayed_inbox_min_levels<Host: Runtime + WithVerbosity>(
+    host: &Host,
+) -> anyhow::Result<u32> {
     let default_min_levels = 720;
     if host.store_has(&EVM_DELAYED_INBOX_MIN_LEVELS)?.is_some() {
         let mut buffer = [0u8; 4];
@@ -1121,7 +1171,7 @@ pub fn delayed_inbox_min_levels<Host: Runtime>(host: &Host) -> anyhow::Result<u3
     }
 }
 
-pub fn read_tracer_input<Host: Runtime>(
+pub fn read_tracer_input<Host: Runtime + WithVerbosity>(
     host: &mut Host,
 ) -> anyhow::Result<Option<TracerInput>> {
     if let Some(ValueType::Value) = host.store_has(&TRACER_INPUT).map_err(Error::from)? {
@@ -1175,7 +1225,7 @@ mod internal_for_tests {
     use tezos_ethereum::transaction::TransactionStatus;
 
     /// Reads status from the receipt in storage.
-    pub fn read_transaction_receipt_status<Host: Runtime>(
+    pub fn read_transaction_receipt_status<Host: Runtime + WithVerbosity>(
         host: &mut Host,
         tx_hash: &TransactionHash,
     ) -> Result<TransactionStatus, Error> {
@@ -1184,7 +1234,7 @@ mod internal_for_tests {
     }
 
     /// Reads a transaction receipt from storage.
-    pub fn read_transaction_receipt<Host: Runtime>(
+    pub fn read_transaction_receipt<Host: Runtime + WithVerbosity>(
         host: &mut Host,
         tx_hash: &TransactionHash,
     ) -> Result<TransactionReceipt, Error> {
@@ -1194,7 +1244,7 @@ mod internal_for_tests {
         Ok(receipt)
     }
 
-    pub fn store_current_block_number<Host: Runtime>(
+    pub fn store_current_block_number<Host: Runtime + WithVerbosity>(
         host: &mut Host,
         block_number: U256,
     ) -> Result<(), Error> {
@@ -1214,7 +1264,7 @@ pub use internal_for_tests::*;
 ///
 /// This smart contract is used to submit transactions to the rollup
 /// when in sequencer mode
-pub fn read_delayed_transaction_bridge<Host: Runtime>(
+pub fn read_delayed_transaction_bridge<Host: Runtime + WithVerbosity>(
     host: &Host,
 ) -> Option<ContractKt1Hash> {
     read_b58_kt1(host, &DELAYED_BRIDGE.into())

@@ -9,11 +9,11 @@ use crate::{handler::EvmHandler, precompiles::PrecompileOutcome, EthereumError};
 use evm::{Context, Transfer};
 use evm::{ExitReason, ExitSucceed};
 use host::runtime::Runtime;
-use tezos_evm_logging::log;
 use tezos_evm_logging::Level::Debug;
+use tezos_evm_logging::{log, WithVerbosity};
 
 // Implementation of 0x02 precompiled (identity)
-pub fn identity_precompile<Host: Runtime>(
+pub fn identity_precompile<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,

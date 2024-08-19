@@ -19,7 +19,7 @@ use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::rlp_helpers;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, WithVerbosity};
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
@@ -106,7 +106,7 @@ fn blueprint_nb_chunks_path(
     concat(blueprint_path, &EVM_BLUEPRINT_NB_CHUNKS).map_err(StorageError::from)
 }
 
-fn read_blueprint_nb_chunks<Host: Runtime>(
+fn read_blueprint_nb_chunks<Host: Runtime + WithVerbosity>(
     host: &Host,
     blueprint_path: &OwnedPath,
 ) -> Result<u16, Error> {
@@ -116,7 +116,7 @@ fn read_blueprint_nb_chunks<Host: Runtime>(
     Ok(u16::from_le_bytes(buffer))
 }
 
-fn store_blueprint_nb_chunks<Host: Runtime>(
+fn store_blueprint_nb_chunks<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
     nb_chunks: u16,
@@ -126,7 +126,7 @@ fn store_blueprint_nb_chunks<Host: Runtime>(
     host.store_write_all(&path, &bytes).map_err(Error::from)
 }
 
-pub fn store_sequencer_blueprint<Host: Runtime>(
+pub fn store_sequencer_blueprint<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     blueprint: SequencerBlueprint,
 ) -> Result<(), Error> {
@@ -138,7 +138,7 @@ pub fn store_sequencer_blueprint<Host: Runtime>(
     store_rlp(&store_blueprint, host, &blueprint_chunk_path)
 }
 
-pub fn store_inbox_blueprint_by_number<Host: Runtime>(
+pub fn store_inbox_blueprint_by_number<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     blueprint: Blueprint,
     number: U256,
@@ -150,7 +150,7 @@ pub fn store_inbox_blueprint_by_number<Host: Runtime>(
     store_rlp(&store_blueprint, host, &chunk_path)
 }
 
-pub fn store_inbox_blueprint<Host: Runtime>(
+pub fn store_inbox_blueprint<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     blueprint: Blueprint,
 ) -> Result<(), Error> {
@@ -159,7 +159,9 @@ pub fn store_inbox_blueprint<Host: Runtime>(
 }
 
 #[inline(always)]
-pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> Result<U256, Error> {
+pub fn read_next_blueprint_number<Host: Runtime + WithVerbosity>(
+    host: &Host,
+) -> Result<U256, Error> {
     match read_current_block_number(host) {
         Err(Error::Storage(StorageError::Runtime(RuntimeError::HostErr(
             tezos_smart_rollup_host::Error::StoreNotAValue,
@@ -170,7 +172,7 @@ pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> Result<U256, Er
 }
 
 // Used to store a blueprint made out of forced delayed transactions.
-pub fn store_immediate_blueprint<Host: Runtime>(
+pub fn store_immediate_blueprint<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     blueprint: Blueprint,
     number: U256,
@@ -206,7 +208,7 @@ pub enum BlueprintValidity {
     BlueprintTooLarge,
 }
 
-fn fetch_delayed_txs<Host: Runtime>(
+fn fetch_delayed_txs<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     blueprint_with_hashes: BlueprintWithDelayedHashes,
     delayed_inbox: &mut DelayedInbox,
@@ -262,7 +264,7 @@ fn fetch_delayed_txs<Host: Runtime>(
 // wish to refuse such blueprints.
 pub const DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: i64 = 300i64;
 
-fn parse_and_validate_blueprint<Host: Runtime>(
+fn parse_and_validate_blueprint<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     bytes: &[u8],
     delayed_inbox: &mut DelayedInbox,
@@ -337,7 +339,7 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     }
 }
 
-fn invalidate_blueprint<Host: Runtime>(
+fn invalidate_blueprint<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
     error: &BlueprintValidity,
@@ -353,7 +355,7 @@ fn invalidate_blueprint<Host: Runtime>(
     host.store_delete(blueprint_path)
 }
 
-fn read_all_chunks_and_validate<Host: Runtime>(
+fn read_all_chunks_and_validate<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
     nb_chunks: u16,
@@ -417,7 +419,7 @@ fn read_all_chunks_and_validate<Host: Runtime>(
     }
 }
 
-pub fn read_next_blueprint<Host: Runtime>(
+pub fn read_next_blueprint<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     config: &mut Configuration,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
@@ -462,12 +464,17 @@ pub fn read_next_blueprint<Host: Runtime>(
     }
 }
 
-pub fn drop_blueprint<Host: Runtime>(host: &mut Host, number: U256) -> Result<(), Error> {
+pub fn drop_blueprint<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+    number: U256,
+) -> Result<(), Error> {
     let path = blueprint_path(number)?;
     host.store_delete(&path).map_err(Error::from)
 }
 
-pub fn clear_all_blueprint<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+pub fn clear_all_blueprint<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<(), Error> {
     if host.store_has(&EVM_BLUEPRINTS)?.is_some() {
         Ok(host.store_delete(&EVM_BLUEPRINTS)?)
     } else {

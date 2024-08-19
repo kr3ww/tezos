@@ -4,6 +4,7 @@
 
 use std::{cell::RefCell, io::Write};
 
+use tezos_evm_logging::{Level, WithVerbosity};
 use tezos_smart_rollup_mock::MockHost;
 
 use core::slice::from_raw_parts;
@@ -20,6 +21,12 @@ impl EvalHost {
     pub fn default_with_buffer(buffer: RefCell<Vec<u8>>) -> Self {
         let host = MockHost::default();
         Self { host, buffer }
+    }
+}
+
+impl WithVerbosity for EvalHost {
+    fn verbosity(&self) -> Level {
+        Level::Debug
     }
 }
 

@@ -15,6 +15,7 @@ use evm::{Context, ExitReason, ExitSucceed, Transfer};
 use host::runtime::Runtime;
 use tezos_evm_logging::log;
 use tezos_evm_logging::Level::{Debug, Info};
+use tezos_evm_logging::WithVerbosity;
 
 /// The precomputed values for BLAKE2b [from the spec](https://tools.ietf.org/html/rfc7693#section-2.7)
 /// There are 10 16-byte arrays - one for each round
@@ -112,7 +113,7 @@ fn blake2f_output_for_wrong_input() -> EthereumError {
     })
 }
 
-fn blake2f_precompile_without_gas_draining<Host: Runtime>(
+fn blake2f_precompile_without_gas_draining<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
 ) -> Result<PrecompileOutcome, EthereumError> {
@@ -193,7 +194,7 @@ fn blake2f_precompile_without_gas_draining<Host: Runtime>(
     })
 }
 
-pub fn blake2f_precompile<Host: Runtime>(
+pub fn blake2f_precompile<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,

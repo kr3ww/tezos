@@ -16,6 +16,7 @@ use delayed_inbox::DelayedInbox;
 use evm_execution::Config;
 use fallback_upgrade::fallback_backup_kernel;
 use inbox::StageOneStatus;
+use internal_storage::KernelHost;
 use migration::MigrationStatus;
 use primitive_types::U256;
 use reveal_storage::{is_revealed_storage, reveal_storage};
@@ -29,7 +30,7 @@ use storage::{
 };
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockFees;
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, WithVerbosity};
 use tezos_smart_rollup::entrypoint;
 use tezos_smart_rollup::michelson::MichelsonUnit;
 use tezos_smart_rollup::outbox::{
@@ -89,7 +90,9 @@ const CONFIG: Config = Config {
 
 const KERNEL_VERSION: &str = env!("GIT_HASH");
 
-fn switch_to_public_rollup<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+fn switch_to_public_rollup<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<(), Error> {
     if let Some(ValueType::Value) = host.store_has(&PRIVATE_FLAG_PATH)? {
         log!(
             host,
@@ -109,7 +112,9 @@ fn switch_to_public_rollup<Host: Runtime>(host: &mut Host) -> Result<(), Error> 
     }
 }
 
-pub fn stage_zero<Host: Runtime>(host: &mut Host) -> Result<MigrationStatus, Error> {
+pub fn stage_zero<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<MigrationStatus, Error> {
     log!(host, Debug, "Entering stage zero.");
     init_storage_versioning(host)?;
     switch_to_public_rollup(host)?;
@@ -119,7 +124,7 @@ pub fn stage_zero<Host: Runtime>(host: &mut Host) -> Result<MigrationStatus, Err
 /// Returns the current timestamp for the execution. Based on the last
 /// info per level read (or default timestamp if it was not set), plus the
 /// artifical average block time.
-pub fn current_timestamp<Host: Runtime>(host: &mut Host) -> Timestamp {
+pub fn current_timestamp<Host: Runtime + WithVerbosity>(host: &mut Host) -> Timestamp {
     let timestamp =
         read_last_info_per_level_timestamp(host).unwrap_or_else(|_| Timestamp::from(0));
     let (numbers, total) =
@@ -134,7 +139,7 @@ pub fn current_timestamp<Host: Runtime>(host: &mut Host) -> Timestamp {
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn stage_one<Host: Runtime>(
+pub fn stage_one<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
     configuration: &mut Configuration,
@@ -145,7 +150,9 @@ pub fn stage_one<Host: Runtime>(
     fetch_blueprints(host, smart_rollup_address, configuration)
 }
 
-fn set_kernel_version<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+fn set_kernel_version<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<(), Error> {
     match read_kernel_version(host) {
         Ok(kernel_version) => {
             if kernel_version != KERNEL_VERSION {
@@ -157,14 +164,18 @@ fn set_kernel_version<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
     }
 }
 
-fn init_storage_versioning<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+fn init_storage_versioning<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<(), Error> {
     match host.store_read(&STORAGE_VERSION_PATH, 0, 0) {
         Ok(_) => Ok(()),
         Err(_) => store_storage_version(host, STORAGE_VERSION),
     }
 }
 
-fn retrieve_chain_id<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
+fn retrieve_chain_id<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<U256, Error> {
     match read_chain_id(host) {
         Ok(chain_id) => Ok(chain_id),
         Err(_) => {
@@ -174,7 +185,9 @@ fn retrieve_chain_id<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
         }
     }
 }
-fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Error> {
+fn retrieve_block_fees<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<BlockFees, Error> {
     let minimum_base_fee_per_gas = read_minimum_base_fee_per_gas(host)
         .unwrap_or_else(|_| crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
 
@@ -202,7 +215,7 @@ fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Erro
     Ok(block_fees)
 }
 
-pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
+pub fn main<Host: Runtime + WithVerbosity>(host: &mut Host) -> Result<(), anyhow::Error> {
     let chain_id = retrieve_chain_id(host).context("Failed to retrieve chain id")?;
 
     // We always start by doing the migration if needed.
@@ -320,6 +333,12 @@ pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
         )
     }
 
+    #[cfg(not(test))]
+    let mut internal_storage = crate::internal_storage::InternalStorage();
+    #[cfg(test)]
+    let mut internal_storage = crate::mock_internal::MockInternal();
+    let mut host = KernelHost::init(host, &mut internal_storage);
+
     let world_state_subkeys = host
         .store_count_subkeys(&WORLD_STATE_PATH)
         .expect("The kernel failed to read the number of /evm/world_state subkeys");
@@ -329,9 +348,9 @@ pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
             .unwrap();
     }
 
-    if is_revealed_storage(host) {
+    if is_revealed_storage(&host) {
         reveal_storage(
-            host,
+            &mut host,
             option_env!("EVM_SEQUENCER").map(|s| {
                 PublicKey::from_b58check(s).expect("Failed parsing EVM_SEQUENCER")
             }),
@@ -341,7 +360,7 @@ pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
         );
     }
 
-    match main(host) {
+    match main(&mut host) {
         Ok(()) => (),
         Err(err) => {
             log!(host, Fatal, "The kernel produced an error: {:?}", err);
@@ -662,10 +681,7 @@ mod tests {
         // init host
         let mut mock_host = MockHost::default();
         let mut internal = MockInternal();
-        let kernel_host = KernelHost {
-            host: &mut mock_host,
-            internal: &mut internal,
-        };
+        let kernel_host = KernelHost::init(&mut mock_host, &mut internal);
         let mut safe_storage = SafeStorage { kernel_host };
         safe_storage
             .store_write_all(
@@ -787,10 +803,7 @@ mod tests {
         // init host
         let mut mock_host = MockHost::default();
         let mut internal = MockInternal();
-        let kernel_host = KernelHost {
-            host: &mut mock_host,
-            internal: &mut internal,
-        };
+        let kernel_host = KernelHost::init(&mut mock_host, &mut internal);
         let mut safe_storage = SafeStorage { kernel_host };
 
         // enable FA bridge feature
@@ -889,10 +902,7 @@ mod tests {
         // init host
         let mut mock_host = MockHost::default();
         let mut internal = MockInternal();
-        let kernel_host = KernelHost {
-            host: &mut mock_host,
-            internal: &mut internal,
-        };
+        let kernel_host = KernelHost::init(&mut mock_host, &mut internal);
         let mut safe_storage = SafeStorage { kernel_host };
 
         // enable FA bridge feature

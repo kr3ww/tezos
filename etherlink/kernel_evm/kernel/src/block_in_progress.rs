@@ -26,7 +26,7 @@ use tezos_ethereum::transaction::{
     TransactionStatus, TRANSACTION_HASH_SIZE,
 };
 use tezos_ethereum::Bloom;
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, WithVerbosity};
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::RefPath;
 use tezos_smart_rollup_host::runtime::Runtime;
@@ -251,7 +251,7 @@ impl BlockInProgress {
         self.delayed_txs.push(hash);
     }
 
-    pub fn register_valid_transaction<Host: Runtime>(
+    pub fn register_valid_transaction<Host: Runtime + WithVerbosity>(
         &mut self,
         transaction: &Transaction,
         object_info: TransactionObjectInfo,

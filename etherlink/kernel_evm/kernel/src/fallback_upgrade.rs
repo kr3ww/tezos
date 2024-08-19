@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, WithVerbosity};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::runtime::Runtime;
 use tezos_smart_rollup_host::{path::RefPath, runtime::RuntimeError, KERNEL_BOOT_PATH};
@@ -15,7 +15,9 @@ const BACKUP_KERNEL_BOOT_PATH: RefPath =
 const BACKUP_KERNEL_ROOT_HASH: RefPath =
     RefPath::assert_from(b"/__backup_kernel/root_hash");
 
-pub fn backup_current_kernel(host: &mut impl Runtime) -> Result<(), RuntimeError> {
+pub fn backup_current_kernel<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<(), RuntimeError> {
     // Fallback preparation detected
     // Storing the current kernel boot path under a temporary path in
     // order to fallback on it if something goes wrong in the upcoming
@@ -38,7 +40,9 @@ pub fn backup_current_kernel(host: &mut impl Runtime) -> Result<(), RuntimeError
     host.store_copy(&KERNEL_BOOT_PATH, &BACKUP_KERNEL_BOOT_PATH)
 }
 
-pub fn fallback_backup_kernel(host: &mut impl Runtime) -> Result<(), RuntimeError> {
+pub fn fallback_backup_kernel<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
+) -> Result<(), RuntimeError> {
     log!(
         host,
         Error,

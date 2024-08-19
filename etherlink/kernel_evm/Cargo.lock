@@ -2194,6 +2194,7 @@ name = "tezos-evm-logging"
 version = "0.1.0"
 dependencies = [
  "tezos-smart-rollup-debug",
+ "tezos-smart-rollup-mock",
 ]
 
 [[package]]

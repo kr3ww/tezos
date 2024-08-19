@@ -21,7 +21,7 @@ use tezos_ethereum::{
     rlp_helpers::{decode_field, next},
     wei::eth_from_mutez,
 };
-use tezos_evm_logging::{log, Level::Info};
+use tezos_evm_logging::{log, Level::Info, WithVerbosity};
 use tezos_smart_rollup::{
     host::Runtime,
     michelson::{ticket::FA2_1Ticket, MichelsonBytes},
@@ -178,7 +178,7 @@ impl Decodable for Deposit {
     }
 }
 
-pub fn execute_deposit<Host: Runtime>(
+pub fn execute_deposit<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
     deposit: &Deposit,

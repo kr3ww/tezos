@@ -7,7 +7,7 @@ use crate::storage::{ADMIN, SEQUENCER};
 use rlp::{Decodable, DecoderError, Rlp};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::rlp_helpers::{decode_field, next, FromRlpBytes};
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, WithVerbosity};
 use tezos_smart_rollup_debug::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
@@ -61,8 +61,8 @@ pub fn is_revealed_storage(host: &impl Runtime) -> bool {
     )
 }
 
-pub fn reveal_storage(
-    host: &mut impl Runtime,
+pub fn reveal_storage<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
     sequencer: Option<PublicKey>,
     admin: Option<ContractKt1Hash>,
 ) {

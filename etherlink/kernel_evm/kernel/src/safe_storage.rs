@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::internal_storage::{ExtendedRuntime, InternalRuntime, KernelHost};
+use tezos_evm_logging::{Level, WithVerbosity};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::{
@@ -46,6 +47,12 @@ impl<Host, InternalHost: InternalRuntime> InternalRuntime
         path: &T,
     ) -> Result<Vec<u8>, RuntimeError> {
         self.kernel_host.internal.__internal_store_get_hash(path)
+    }
+}
+
+impl<Host, Internal> WithVerbosity for SafeStorage<Host, Internal> {
+    fn verbosity(&self) -> Level {
+        self.kernel_host.verbosity()
     }
 }
 

@@ -18,8 +18,8 @@ use aurora_engine_modexp::modexp;
 use evm::{Context, ExitError, ExitReason, ExitSucceed, Transfer};
 use host::runtime::Runtime;
 use primitive_types::U256;
-use tezos_evm_logging::log;
 use tezos_evm_logging::Level::Debug;
+use tezos_evm_logging::{log, WithVerbosity};
 
 fn calculate_iteration_count(exp_length: u64, exp_highp: &U256) -> u64 {
     let mut iteration_count: u64 = 0;
@@ -75,7 +75,7 @@ fn modexp_mod_overflow_exit(reason: &'static str) -> PrecompileOutcome {
 // to be taken up by the next value
 const HEADER_LENGTH: usize = 96;
 
-pub fn modexp_precompile<Host: Runtime>(
+pub fn modexp_precompile<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,

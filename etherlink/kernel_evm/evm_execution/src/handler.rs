@@ -42,7 +42,7 @@ use sha3::{Digest, Keccak256};
 use std::cmp::min;
 use std::fmt::Debug;
 use tezos_ethereum::block::BlockConstants;
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, WithVerbosity};
 use tezos_smart_rollup_encoding::michelson::ticket::FA2_1Ticket;
 use tezos_smart_rollup_encoding::michelson::{MichelsonContract, MichelsonPair};
 use tezos_smart_rollup_encoding::outbox::OutboxMessage;
@@ -258,7 +258,7 @@ mod benchmarks {
 }
 
 /// The implementation of the SputnikVM [Handler] trait
-pub struct EvmHandler<'a, Host: Runtime> {
+pub struct EvmHandler<'a, Host: Runtime + WithVerbosity> {
     /// The host
     pub host: &'a mut Host,
     /// The ethereum accounts storage
@@ -297,7 +297,7 @@ pub struct EvmHandler<'a, Host: Runtime> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn trace<Host: Runtime>(
+fn trace<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     tracer_input: &Option<TracerInput>,
     return_data: Vec<u8>,
@@ -363,7 +363,7 @@ fn trace<Host: Runtime>(
     Ok(())
 }
 
-impl<'a, Host: Runtime> EvmHandler<'a, Host> {
+impl<'a, Host: Runtime + WithVerbosity> EvmHandler<'a, Host> {
     /// Create a new handler to suit a new, initial EVM call context
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -1982,7 +1982,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 }
 
 #[allow(unused_variables)]
-impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
+impl<'a, Host: Runtime + WithVerbosity> Handler for EvmHandler<'a, Host> {
     type CreateInterrupt = Infallible;
     type CreateFeedback = Infallible;
     type CallInterrupt = Infallible;

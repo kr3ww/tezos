@@ -6,7 +6,7 @@ use crate::parsing::{
 use crate::storage::read_l1_level;
 use anyhow::Ok;
 use rlp::{DecoderError, PayloadInfo};
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, WithVerbosity};
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::metadata::RAW_ROLLUP_ADDRESS_SIZE;
 
@@ -57,7 +57,7 @@ fn rlp_length(data: &[u8]) -> Result<usize, DecoderError> {
     Result::Ok(header_len + value_len)
 }
 
-pub fn fetch_and_parse_sequencer_blueprints_from_dal<Host: Runtime>(
+pub fn fetch_and_parse_sequencer_blueprints_from_dal<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     dal: DalConfiguration,

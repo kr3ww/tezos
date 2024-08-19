@@ -18,7 +18,7 @@ use handler::EvmHandler;
 use host::{path::RefPath, runtime::Runtime};
 use primitive_types::{H160, H256, U256};
 use tezos_ethereum::block::BlockConstants;
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, WithVerbosity};
 use tezos_smart_rollup_storage::StorageError;
 use thiserror::Error;
 
@@ -133,7 +133,7 @@ pub enum EthereumError {
     Tracer(#[from] tracer::Error),
 }
 
-fn trace_outcome<Host: Runtime>(
+fn trace_outcome<Host: Runtime + WithVerbosity>(
     handler: EvmHandler<Host>,
     is_success: bool,
     output: &Option<Vec<u8>>,
@@ -182,7 +182,7 @@ pub fn run_transaction<'a, Host>(
     tracer: Option<TracerInput>,
 ) -> Result<Option<handler::ExecutionOutcome>, EthereumError>
 where
-    Host: Runtime,
+    Host: Runtime + WithVerbosity,
 {
     fn do_refund(outcome: &handler::ExecutionOutcome, pay_for_gas: bool) -> bool {
         match outcome.reason {

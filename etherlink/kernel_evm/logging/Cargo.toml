@@ -10,6 +10,7 @@ license = "MIT"
 
 [dependencies]
 tezos-smart-rollup-debug.workspace = true
+tezos-smart-rollup-mock.workspace = true
 
 [features]
 default = ["alloc"]

@@ -10,8 +10,8 @@ pub mod tracer {
     };
 
     use primitive_types::H256;
-    use tezos_evm_logging::log;
     use tezos_evm_logging::Level::Debug;
+    use tezos_evm_logging::{log, WithVerbosity};
     use tezos_indexable_storage::{IndexableStorage, IndexableStorageError};
     use tezos_smart_rollup_host::path::*;
     use thiserror::Error;
@@ -62,7 +62,7 @@ pub mod tracer {
         Ok(())
     }
 
-    pub fn store_trace_failed<Host: Runtime>(
+    pub fn store_trace_failed<Host: Runtime + WithVerbosity>(
         host: &mut Host,
         is_success: bool,
         hash: &Option<H256>,
@@ -73,7 +73,7 @@ pub mod tracer {
         Ok(())
     }
 
-    pub fn store_return_value<Host: Runtime>(
+    pub fn store_return_value<Host: Runtime + WithVerbosity>(
         host: &mut Host,
         value: &[u8],
         hash: &Option<H256>,
@@ -84,7 +84,7 @@ pub mod tracer {
         Ok(())
     }
 
-    pub fn store_struct_log<Host: Runtime>(
+    pub fn store_struct_log<Host: Runtime + WithVerbosity>(
         host: &mut Host,
         struct_log: StructLog,
         hash: &Option<H256>,
@@ -102,7 +102,7 @@ pub mod tracer {
 
     const CALL_TRACE: RefPath = RefPath::assert_from(b"/call_trace");
 
-    pub fn store_call_trace<Host: Runtime>(
+    pub fn store_call_trace<Host: Runtime + WithVerbosity>(
         host: &mut Host,
         call_trace: CallTrace,
         hash: &Option<H256>,

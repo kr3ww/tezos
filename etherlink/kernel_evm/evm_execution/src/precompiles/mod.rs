@@ -34,6 +34,7 @@ use host::runtime::Runtime;
 use identity::identity_precompile;
 use modexp::modexp_precompile;
 use primitive_types::H160;
+use tezos_evm_logging::WithVerbosity;
 use withdrawal::withdrawal_precompile;
 use zero_knowledge::{ecadd_precompile, ecmul_precompile, ecpairing_precompile};
 
@@ -81,7 +82,7 @@ pub type PrecompileFn<Host> = fn(
 /// This is adapted from SputnikVM trait with same name. It has been
 /// modified to take the Host into account, so that precompiles can
 /// interact with log and durable storage and the rest of the kernel.
-pub trait PrecompileSet<Host: Runtime> {
+pub trait PrecompileSet<Host: Runtime + WithVerbosity> {
     /// Execute a single contract call to a precompiled contract. Should
     /// return None (and have no effect), if there is no precompiled contract
     /// at the address given.
@@ -103,7 +104,7 @@ pub trait PrecompileSet<Host: Runtime> {
 /// One implementation for PrecompileSet above. Adapted from SputnikVM.
 pub type PrecompileBTreeMap<Host> = BTreeMap<H160, PrecompileFn<Host>>;
 
-impl<Host: Runtime> PrecompileSet<Host> for PrecompileBTreeMap<Host> {
+impl<Host: Runtime + WithVerbosity> PrecompileSet<Host> for PrecompileBTreeMap<Host> {
     fn execute(
         &self,
         handler: &mut EvmHandler<Host>,
@@ -131,7 +132,7 @@ impl<Host: Runtime> PrecompileSet<Host> for PrecompileBTreeMap<Host> {
 type PrecompileWithoutGasDrainFn<Host> =
     fn(_: &mut EvmHandler<Host>, _: &[u8]) -> Result<PrecompileOutcome, EthereumError>;
 
-pub fn call_precompile_with_gas_draining<Host: Runtime>(
+pub fn call_precompile_with_gas_draining<Host: Runtime + WithVerbosity>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     precompile_contract_without_gas: PrecompileWithoutGasDrainFn<Host>,
@@ -160,7 +161,7 @@ pub const WITHDRAWAL_ADDRESS: H160 = H160([
 ]);
 
 /// Factory function for generating the precompileset that the EVM kernel uses.
-pub fn precompile_set<Host: Runtime>(
+pub fn precompile_set<Host: Runtime + WithVerbosity>(
     enable_fa_withdrawals: bool,
 ) -> PrecompileBTreeMap<Host> {
     let mut precompiles = BTreeMap::from([

@@ -31,7 +31,11 @@ use evm_execution::trace::TracerInput;
 use primitive_types::{H160, H256, U256};
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::transaction::TransactionHash;
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{
+    log,
+    Level::{self, *},
+    WithVerbosity,
+};
 use tezos_indexable_storage::IndexableStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::path::{Path, RefPath};
@@ -76,7 +80,7 @@ pub enum ComputationResult {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn compute<Host: Runtime>(
+fn compute<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress: &mut BlockInProgress,
@@ -211,7 +215,7 @@ enum BlueprintParsing {
 }
 
 #[cfg_attr(feature = "benchmark", inline(never))]
-fn next_bip_from_blueprints<Host: Runtime>(
+fn next_bip_from_blueprints<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     current_block_number: U256,
     current_block_parent_hash: H256,
@@ -316,7 +320,7 @@ fn compute_bip<Host: KernelRuntime>(
     Ok(result)
 }
 
-fn revert_block<Host: Runtime>(
+fn revert_block<Host: Runtime + WithVerbosity>(
     safe_host: &mut SafeStorage<&mut Host, &mut impl InternalRuntime>,
     block_in_progress: bool,
     number: U256,
@@ -335,8 +339,8 @@ fn revert_block<Host: Runtime>(
     Ok(())
 }
 
-fn clean_delayed_transactions(
-    host: &mut impl Runtime,
+fn clean_delayed_transactions<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
     delayed_inbox: &mut DelayedInbox,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
@@ -346,7 +350,7 @@ fn clean_delayed_transactions(
     Ok(())
 }
 
-fn promote_block<Host: Runtime>(
+fn promote_block<Host: Runtime + WithVerbosity>(
     safe_host: &mut SafeStorage<&mut Host, &mut impl InternalRuntime>,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress: bool,
@@ -389,7 +393,7 @@ fn promote_block<Host: Runtime>(
 
 const AT_MOST_ONE_BLOCK: RefPath = RefPath::assert_from(b"/__at_most_one_block");
 
-pub fn produce<Host: Runtime>(
+pub fn produce<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     chain_id: U256,
     mut block_fees: BlockFees,
@@ -423,6 +427,7 @@ pub fn produce<Host: Runtime>(
     let kernel_host = KernelHost {
         host,
         internal: &mut internal_storage,
+        verbosity: Level::Debug,
     };
     let mut safe_host = SafeStorage { kernel_host };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
@@ -607,6 +612,7 @@ mod tests {
         TransactionHash, TransactionStatus, TransactionType, TRANSACTION_HASH_SIZE,
     };
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
+    use tezos_evm_logging::WithVerbosity;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
     use tezos_smart_rollup_mock::MockHost;
 
@@ -622,7 +628,7 @@ mod tests {
         Some(H160::from_slice(data))
     }
 
-    fn set_balance<Host: Runtime>(
+    fn set_balance<Host: Runtime + WithVerbosity>(
         host: &mut Host,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
@@ -643,7 +649,7 @@ mod tests {
         }
     }
 
-    fn get_balance<Host: Runtime>(
+    fn get_balance<Host: Runtime + WithVerbosity>(
         host: &mut Host,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
@@ -778,14 +784,17 @@ mod tests {
         )
     }
 
-    fn store_blueprints<Host: Runtime>(host: &mut Host, blueprints: Vec<Blueprint>) {
+    fn store_blueprints<Host: Runtime + WithVerbosity>(
+        host: &mut Host,
+        blueprints: Vec<Blueprint>,
+    ) {
         for (i, blueprint) in blueprints.into_iter().enumerate() {
             store_inbox_blueprint_by_number(host, blueprint, U256::from(i))
                 .expect("Should have stored blueprint");
         }
     }
 
-    fn produce_block_with_several_valid_txs<Host: Runtime>(
+    fn produce_block_with_several_valid_txs<Host: Runtime + WithVerbosity>(
         host: &mut Host,
         evm_account_storage: &mut EthereumAccountStorage,
     ) {
@@ -824,7 +833,9 @@ mod tests {
         .expect("The block production failed.");
     }
 
-    fn assert_current_block_reading_validity<Host: Runtime>(host: &mut Host) {
+    fn assert_current_block_reading_validity<Host: Runtime + WithVerbosity>(
+        host: &mut Host,
+    ) {
         match storage::read_current_block(host) {
             Ok(_) => (),
             Err(e) => {
@@ -1362,7 +1373,9 @@ mod tests {
         );
     }
 
-    fn first_block<MockHost: Runtime>(host: &mut MockHost) -> BlockConstants {
+    fn first_block<MockHost: Runtime + WithVerbosity>(
+        host: &mut MockHost,
+    ) -> BlockConstants {
         let timestamp = current_timestamp(host);
         let timestamp = U256::from(timestamp.as_u64());
         let chain_id = retrieve_chain_id(host);
@@ -1525,7 +1538,10 @@ mod tests {
         blueprint(transactions)
     }
 
-    fn check_current_block_number<Host: Runtime>(host: &mut Host, nb: usize) {
+    fn check_current_block_number<Host: Runtime + WithVerbosity>(
+        host: &mut Host,
+        nb: usize,
+    ) {
         let current_nb = storage::read_current_block_number(host)
             .expect("Should have manage to check block number");
         assert_eq!(current_nb, U256::from(nb), "Incorrect block number");
@@ -1820,6 +1836,7 @@ mod tests {
         let kernel_host = KernelHost {
             host: &mut host,
             internal: &mut mock_internal,
+            verbosity: Debug,
         };
         let safe_host = SafeStorage { kernel_host };
         let bip = read_block_in_progress(&safe_host)

@@ -3,11 +3,12 @@
 //
 // SPDX-License-Identifier: MIT
 
-use tezos_evm_logging::log;
 use tezos_evm_logging::Level::Error;
+use tezos_evm_logging::{log, WithVerbosity};
 use tezos_smart_rollup_host::path::{concat, OwnedPath, PathError, RefPath};
 use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError};
 use tezos_smart_rollup_storage::StorageError;
+
 use thiserror::Error;
 
 const LENGTH: RefPath = RefPath::assert_from(b"/length");
@@ -95,7 +96,10 @@ impl IndexableStorage {
     #[allow(dead_code)]
     /// `length` returns the number of keys in the storage. If `/length` does
     /// not exists, the storage is considered as empty and returns '0'.
-    pub fn length<Host: Runtime>(&self, host: &Host) -> Result<u64, StorageError> {
+    pub fn length<Host: Runtime + WithVerbosity>(
+        &self,
+        host: &Host,
+    ) -> Result<u64, StorageError> {
         let path = concat(&self.path, &LENGTH)?;
         match read_u64(host, &path) {
             Ok(l) => Ok(l),
@@ -116,7 +120,7 @@ impl IndexableStorage {
 
     #[allow(dead_code)]
     /// Same as `get_value`, but doesn't check for bounds.
-    pub fn unsafe_get_value<Host: Runtime>(
+    pub fn unsafe_get_value<Host: Runtime + WithVerbosity>(
         &self,
         host: &Host,
         index: u64,
@@ -128,7 +132,7 @@ impl IndexableStorage {
     /// Returns the value a the given index. Fails if the index is greater or
     /// equal to the length.
     #[cfg(debug_assertions)]
-    pub fn get_value<Host: Runtime>(
+    pub fn get_value<Host: Runtime + WithVerbosity>(
         &self,
         host: &Host,
         index: u64,
@@ -142,7 +146,7 @@ impl IndexableStorage {
     }
 
     /// Push a value at index `length`, and increments the length.
-    pub fn push_value<Host: Runtime>(
+    pub fn push_value<Host: Runtime + WithVerbosity>(
         &self,
         host: &mut Host,
         value: &[u8],

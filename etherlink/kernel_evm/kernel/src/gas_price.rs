@@ -10,6 +10,7 @@ use crate::storage::{read_minimum_base_fee_per_gas, store_base_fee_per_gas};
 use primitive_types::U256;
 use softfloat::F64;
 use tezos_ethereum::block::BlockFees;
+use tezos_evm_logging::WithVerbosity;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::runtime::Runtime;
 
@@ -24,8 +25,8 @@ const TOLERANCE: u64 = 10 * SPEED_LIMIT;
 const ALPHA: F64 = softfloat::f64!(0.000_000_000_007);
 
 /// Register a completed block into the tick backlog
-pub fn register_block(
-    host: &mut impl Runtime,
+pub fn register_block<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
     bip: &BlockInProgress,
 ) -> anyhow::Result<()> {
     if bip.queue_length() > 0 {
@@ -40,8 +41,8 @@ pub fn register_block(
 }
 
 /// Update the kernel-wide base fee per gas with a new value.
-pub fn store_new_base_fee_per_gas(
-    host: &mut impl Runtime,
+pub fn store_new_base_fee_per_gas<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
     gas_price: U256,
     constants: &mut BlockFees,
 ) -> anyhow::Result<()> {
@@ -51,7 +52,10 @@ pub fn store_new_base_fee_per_gas(
 }
 
 /// Retrieve *base fee per gas*, according to the current timestamp.
-pub fn base_fee_per_gas(host: &impl Runtime, timestamp: Timestamp) -> U256 {
+pub fn base_fee_per_gas<Host: Runtime + WithVerbosity>(
+    host: &Host,
+    timestamp: Timestamp,
+) -> U256 {
     let timestamp = timestamp.as_u64();
 
     let last_timestamp =
@@ -66,8 +70,8 @@ pub fn base_fee_per_gas(host: &impl Runtime, timestamp: Timestamp) -> U256 {
     price_from_tick_backlog(backlog, minimum_gas_price).into()
 }
 
-fn backlog_with_time_elapsed(
-    host: &impl Runtime,
+fn backlog_with_time_elapsed<Host: Runtime + WithVerbosity>(
+    host: &Host,
     extra_ticks: u64,
     current_timestamp: u64,
     last_timestamp: u64,
@@ -82,8 +86,8 @@ fn backlog_with_time_elapsed(
         .saturating_add(extra_ticks) // then add the extra ticks just consumed
 }
 
-fn update_tick_backlog(
-    host: &mut impl Runtime,
+fn update_tick_backlog<Host: Runtime + WithVerbosity>(
+    host: &mut Host,
     ticks_in_block: u64,
     timestamp: Timestamp,
 ) -> anyhow::Result<()> {
@@ -237,7 +241,7 @@ mod test {
         );
     }
 
-    fn load_gas_price(host: &mut impl Runtime) -> (U256, U256) {
+    fn load_gas_price<Host: Runtime + WithVerbosity>(host: &mut Host) -> (U256, U256) {
         let bf = crate::retrieve_block_fees(host).unwrap();
 
         (bf.minimum_base_fee_per_gas(), bf.base_fee_per_gas())

@@ -15,13 +15,13 @@ use anyhow::Ok;
 use std::ops::Add;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::L2Block;
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, WithVerbosity};
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::metadata::RAW_ROLLUP_ADDRESS_SIZE;
 
 use tezos_smart_rollup_host::runtime::Runtime;
 
-pub fn fetch_proxy_blueprints<Host: Runtime>(
+pub fn fetch_proxy_blueprints<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
@@ -46,7 +46,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
     }
 }
 
-fn fetch_delayed_transactions<Host: Runtime>(
+fn fetch_delayed_transactions<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     delayed_inbox: &mut DelayedInbox,
 ) -> anyhow::Result<()> {
@@ -95,7 +95,7 @@ fn fetch_delayed_transactions<Host: Runtime>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn fetch_sequencer_blueprints<Host: Runtime>(
+fn fetch_sequencer_blueprints<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
@@ -133,7 +133,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn fetch_blueprints<Host: Runtime>(
+pub fn fetch_blueprints<Host: Runtime + WithVerbosity>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     config: &mut Configuration,
@@ -171,6 +171,7 @@ mod tests {
     use primitive_types::U256;
     use tezos_crypto_rs::hash::HashTrait;
     use tezos_data_encoding::types::Bytes;
+    use tezos_evm_logging::WithVerbosity;
     use tezos_smart_rollup::{
         michelson::{
             ticket::FA2_1Ticket, MichelsonBytes, MichelsonOption, MichelsonOr,
@@ -286,7 +287,7 @@ mod tests {
         }
     }
 
-    fn delayed_inbox_is_empty<Host: Runtime>(
+    fn delayed_inbox_is_empty<Host: Runtime + WithVerbosity>(
         conf: &Configuration,
         host: &mut Host,
     ) -> bool {

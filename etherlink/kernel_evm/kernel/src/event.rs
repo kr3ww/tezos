@@ -6,6 +6,7 @@ use crate::{inbox::Transaction, storage, upgrade};
 use primitive_types::{H256, U256};
 use rlp::{Encodable, RlpStream};
 use tezos_ethereum::rlp_helpers::append_u256_le;
+use tezos_evm_logging::WithVerbosity;
 use tezos_smart_rollup_host::runtime::Runtime;
 
 pub const UPGRADE_TAG: u8 = 0x01;
@@ -48,7 +49,10 @@ impl Encodable for Event {
 }
 
 impl Event {
-    pub fn store<Host: Runtime>(&self, host: &mut Host) -> anyhow::Result<()> {
+    pub fn store<Host: Runtime + WithVerbosity>(
+        &self,
+        host: &mut Host,
+    ) -> anyhow::Result<()> {
         storage::store_event(host, self)
     }
 }
