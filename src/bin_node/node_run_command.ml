@@ -458,8 +458,11 @@ let launch_rpc_server ?middleware (config : Config_file.t) dir rpc_server_kind
     else
       (* Every call on endpoints which is not in [/metrics]
          path will be logged inside the RPC report. *)
-      Profiler.span_s [path] @@ fun () ->
-      Tezos_rpc_http_server.RPC_server.resto_callback server conn req body
+      Tezos_rpc_http_server.RPC_server.resto_callback
+        server
+        conn
+        req
+        body [@profiler.span_s [path]]
   in
   let update_metrics uri meth =
     Prometheus.Summary.(time (labels rpc_metrics [uri; meth]) Sys.time)
