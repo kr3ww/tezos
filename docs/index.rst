@@ -184,7 +184,6 @@ Platform developers are also provided reference materials for internal APIs of O
    :hidden:
 
    Paris Protocol Reference <active/index>
-   Quebec Protocol Reference <quebec/index>
    Alpha Dev Protocol Reference <alpha/index>
 
 .. toctree::
