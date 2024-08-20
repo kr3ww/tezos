@@ -18,7 +18,7 @@ use sha3::{Digest, Keccak256};
 /// We create new random key for each plaintext, so we don't really need a nonce
 const CHACHA_STATIC_NONCE: &[u8; 12] = b"etherlinkftw";
 /// Domain separation tag ensures different inputs in hash-to-curve are treated differently
-const DOMAIN_SEPARATOR_TAG: &[u8; 27] = b"BZTE_BLS12_381_PK:G1_DSH:G1";
+const DOMAIN_SEPARATOR_TAG: &[u8; 27] = b"BZTE_BLS12_381_PK:G2_DSH:G2";
 
 /// A convenient alias for 32 byte array
 pub type Bytes32 = [u8; 32];
