@@ -16,16 +16,18 @@ RPCDOCEXE     = $(TOPBUILDDIR)/default/docs/$(DOCGENDIR)/rpc_doc.exe
 ERRDOCEXE     = $(TOPBUILDDIR)/default/docs/$(DOCERRORDIR)/error_doc.exe
 
 NAMED_PROTOS  = paris quebec
-PROTOCOLS     = $(NAMED_PROTOS) alpha
+PROTOCOLS     = $(NAMED_PROTOS) 021_PtQuebec beta
 
 # The following variables names are lowercase, so their names can be computed
 # from the names of the corresponding protocol directories
 paris_long    = PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi
 quebec_long     = PtQuebeckFQ2o9nDghrNQf6N9qyBM8kHf2daUzEcSPKo1C7B35T
+beta_long      = PrvtJniTqSD8ZdmqwrCkkorKZLr6ZsAt5p2sazQLHX34p7CVUuN
 alpha_long    = ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK
 
 paris_short   = PtParisC
 quebec_short  = PtQuebec
+beta_short = beta
 alpha_short   = alpha
 
 SCRIPTSDIR    = scripts
@@ -121,6 +123,7 @@ redirectcheck:
 # - on the active protocol using its numeric name (not the "active" symlink)
 # - on each other protocol including alpha, also checking label defs (option -l)
 xrefscheck:
+	$(CHECKXREFS) -l beta
 	$(CHECKXREFS) quebec
 	$(CHECKXREFS) paris
 	$(CHECKXREFS) -l alpha
@@ -162,7 +165,7 @@ user/default-acl.json: $(RPCDOCEXE)
 	$(RPCDOCEXE) acl > $@
 
 rpc: user/default-acl.json shell/rpc.rst \
-	alpha/rpc.rst
+	alpha/rpc.rst beta/rpc.rst
 
 # To be triggered manually when needed
 rpc-protocols: $(NAMED_PROTOS:%=%/rpc.rst)
@@ -254,6 +257,6 @@ fmt: black
 clean:
 	@-rm -Rf "$(BUILDDIR)" linkcheck odoc.log
 	@-rm -f $(ERRDOCEXE) $(RPCDOCEXE) $(P2PDOCEXE)
-	@-rm -Rf api/errors.rst developer/metrics.csv user/node-config.json alpha/rpc.rst shell/rpc.rst shell/p2p_api.rst user/default-acl.json CHANGES-dev.rst
-	@-rm -Rf api/octez-*.html api/octez-*.txt paris/octez-*.html alpha/octez-*.html quebec/octez-*.html
+	@-rm -Rf api/errors.rst developer/metrics.csv user/node-config.json alpha/rpc.rst beta/rpc.rst shell/rpc.rst shell/p2p_api.rst user/default-acl.json CHANGES-dev.rst
+	@-rm -Rf api/octez-*.html api/octez-*.txt paris/octez-*.html alpha/octez-*.html beta/octez-*.html quebec/octez-*.html
 	@-rm -Rf ../openapi-tmp
