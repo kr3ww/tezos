@@ -26,7 +26,6 @@
   octez-internal-libs.irmin_pack.unix
   octez-internal-libs.irmin
   octez-protocol-020-PsParisC-libs.dac
-  octez-protocol-021-PtQuebec-libs.dac
   (select void_for_linking-octez-protocol-beta-libs-dac from
    (octez-protocol-beta-libs.dac -> void_for_linking-octez-protocol-beta-libs-dac.empty)
    (-> void_for_linking-octez-protocol-beta-libs-dac.empty))

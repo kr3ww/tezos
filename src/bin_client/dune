@@ -128,9 +128,6 @@
   octez-protocol-020-PsParisC-libs.client.commands-registration
   octez-protocol-020-PsParisC-libs.baking-commands.registration
   octez-protocol-020-PsParisC-libs.plugin
-  octez-protocol-021-PtQuebec-libs.client.commands-registration
-  octez-protocol-021-PtQuebec-libs.baking-commands.registration
-  octez-protocol-021-PtQuebec-libs.plugin
   (select void_for_linking-octez-protocol-beta-libs-client-commands-registration from
    (octez-protocol-beta-libs.client.commands-registration -> void_for_linking-octez-protocol-beta-libs-client-commands-registration.empty)
    (-> void_for_linking-octez-protocol-beta-libs-client-commands-registration.empty))

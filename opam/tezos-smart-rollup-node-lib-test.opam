@@ -20,7 +20,6 @@ depends: [
   "octez-alcotezt" {with-test}
   "octez-shell-libs" {with-test}
   "octez-smart-rollup-node-PsParisC" {with-test}
-  "octez-smart-rollup-node-PtQuebec" {with-test}
 ]
 depopts: [
   "octez-smart-rollup-node-PtNairob" {with-test}
