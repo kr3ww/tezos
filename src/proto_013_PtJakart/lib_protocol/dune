@@ -430,7 +430,13 @@
   alpha_services.ml alpha_services.mli
   main.ml main.mli
   (:src_dir TEZOS_PROTOCOL))
- (action (run %{bin:octez-protocol-compiler} -warning -51 -warn-error +a .)))
+ (action
+  (run
+   %{bin:octez-protocol-compiler}
+   -no-hash-check
+   -warning -51
+   -warn-error +a
+   .)))
 
 (library
  (name tezos_protocol_013_PtJakart_lifted)

@@ -242,6 +242,7 @@
  (action
   (run
    %{bin:octez-protocol-compiler}
+   -no-hash-check
    -warning -6-7-9-16-29-32-51-68
    -warn-error +a
    .)))
