@@ -23,8 +23,6 @@ depends: [
   "tezos-protocol-000-Ps9mPmXa" { = version }
   "tezos-protocol-020-PsParisC" { = version }
   "octez-protocol-020-PsParisC-libs" { = version }
-  "tezos-protocol-021-PtQuebec" { = version }
-  "octez-protocol-021-PtQuebec-libs" { = version }
 ]
 depopts: [
   "tezos-protocol-genesis"
