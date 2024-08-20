@@ -14,6 +14,7 @@ commits=0
 is_snapshot=false
 source_hash=""
 source_label=""
+short_hash=""
 
 ## Log colors:
 if [[ -t 1 ]]; then
@@ -131,6 +132,7 @@ function usage() {
   p="${green}-p${reset}"
   u="${green}-r${reset}"
   a="${green}-a${reset}"
+  d="${green}-d${reset}"
   from="${green}--from${reset}"
   to="${green}--to${reset}"
   as="${green}--as${reset}"
@@ -138,11 +140,13 @@ function usage() {
   stabilise="${green}--stabilise${reset}"
   snapshot="${green}--snapshot${reset}"
   unsnapshot="${green}--unsnapshot${reset}"
+  delete="${green}--delete${reset}"
   ## colored vars
   alpha="${red}alpha${reset}"
   beta="${red}beta${reset}"
   stockholm_023="${red}stockholm_023${reset}"
   stockholm="${magenta}stockholm${reset}"
+  pt_stockholm="${red}023_PtStockh${reset}"
   script=${blue}$0${reset}
 
   echo -e "
@@ -156,10 +160,13 @@ ${red}Options:${reset}
     Snapshot a protocol.
   ${u}, ${unsnapshot}
     Unsnapshot a protocol into stabilisaton.
+  ${d}, ${delete} ${red}<protocol_source_dirname>${reset}
+    Delete a protocol from the source code.
   ${f}, ${from} ${red}<protocol_source>${reset}
     The source protocol to stabilise or snapshot.
   ${t}, ${to} ${red}<protocol_target>${reset}
     The target protocol to stabilise or snapshot.
+
   ${a}, ${as} ${red}<label>${reset}
 
 ${yellow}tl;dr:${reset}
@@ -177,6 +184,16 @@ ${yellow}tl;dr:${reset}
   ${script} ${unsnapshot} ${from} ${stockholm_023} ${as} ${stockholm} ${to} ${beta}
   or
   ${script} ${u} ${f} ${stockholm_023} ${a} ${stockholm} ${t} ${beta}
+
+- To delete a snapshotted protocol from the source code:
+  ${script} ${delete} ${pt_stockholm} ${as} ${stockholm}
+  or
+  ${script} ${d} ${pt_stockholm} ${a} ${stockholm}
+
+- To delete a protocol in stabilisation from the source code:
+  ${script} ${delete} ${beta}
+  or
+  ${script} ${d} ${beta}
 
 "
 }
@@ -199,6 +216,11 @@ while true; do
   -u | --unsnapshot)
     command="unsnapshot"
     shift
+    ;;
+  -d | --delete)
+    command="delete"
+    protocol_source="$2"
+    shift 2
     ;;
   -f | --from)
     protocol_source="$2"
@@ -230,32 +252,45 @@ fi
 
 ## ensure command is known
 case ${command} in
-stabilise | snapshot | unsnapshot) ;;
+stabilise | snapshot | unsnapshot | delete) ;;
 *)
   error "Unknown command: ${command}" 1>&2
-  error "Command should be one of stabilise, snapshot or unsnapshot" 1>&2
+  error "Command should be one of stabilise, snapshot, unsnapshot or delete" 1>&2
   usage 1>&2
   print_and_exit 1 "${LINENO}"
   ;;
 esac
 
-if [[ -z ${protocol_target} ]]; then
-  error "No protocol target specified" 1>&2
-  usage 1>&2
-  print_and_exit 1 "${LINENO}"
-fi
 if [[ -z ${protocol_source} ]]; then
   error "No protocol source specified" 1>&2
   usage 1>&2
   print_and_exit 1 "${LINENO}"
 fi
-if [[ ${protocol_source} == "${protocol_target}" ]]; then
-  error "Protocol source and target should be different" 1>&2
-  usage 1>&2
-  print_and_exit 1 "${LINENO}"
-fi
-#
-msg="Will ${command} protocol from 'src/proto_${protocol_source}' into  'src/proto_${protocol_target}'"
+
+case ${command} in
+stabilise | snapshot | unsnapshot)
+  if [[ -z ${protocol_target} ]]; then
+    error "No protocol target specified" 1>&2
+    usage 1>&2
+    print_and_exit 1 "${LINENO}"
+  fi
+  if [[ ${protocol_source} == "${protocol_target}" ]]; then
+    error "Protocol source and target should be different" 1>&2
+    usage 1>&2
+    print_and_exit 1 "${LINENO}"
+  fi
+  msg="Will ${command} protocol from 'src/proto_${protocol_source}' into  'src/proto_${protocol_target}'"
+  # check if ./octez-protocol-compiler is present
+  if [[ ! -f "./octez-protocol-compiler" ]]; then
+    error "octez-protocol-compiler" "not found, compile it before running this script" 1>&2
+    print_and_exit 1 "${LINENO}"
+  fi
+
+  ;;
+*)
+  msg="Will ${command} protocol from 'src/proto_${protocol_source}'"
+  ;;
+esac
 
 ## check if git tree is clean
 if [[ $(git status --porcelain | wc -l) -gt 0 ]]; then
@@ -317,12 +352,6 @@ if [[ ${command} == "snapshot" ]]; then
   if [[ -n ${source_label} ]]; then
     warning "source_label will not be used for stabilisation"
   fi
-fi
-
-# check if ./octez-protocol-compiler is present
-if [[ ! -f "./octez-protocol-compiler" ]]; then
-  error "octez-protocol-compiler" "not found, compile it before running this script" 1>&2
-  print_and_exit 1 "${LINENO}"
 fi
 
 rm -rf /tmp/tezos_proto_snapshot
@@ -403,7 +432,7 @@ function sanity_check_before_script() {
     print_and_exgxit 1 "${LINENO}"
   fi
 
-  if [[ ${command} == "unsnapshot" ]]; then
+  if [[ ${command} == "unsnapshot" ]] || [[ ${command} == "delete" ]]; then
     if ! [[ -d "docs/${source_label}" ]]; then
       error "'docs/${source_label}'" "does not exist" 1>&2
       print_and_exit 1 "${LINENO}"
@@ -414,21 +443,25 @@ function sanity_check_before_script() {
       print_and_exit 1 "${LINENO}"
     fi
   fi
-  if [[ -d "src/proto_${version}" ]]; then
-    error "'src/proto_${version}'" "already exists, you should remove it."
-    print_and_exit 1 "${LINENO}"
-  fi
+  case ${command} in
+  stabilise | snapshot | unsnapshot)
+    if [[ -d "src/proto_${version}" ]]; then
+      error "'src/proto_${version}'" "already exists, you should remove it."
+      print_and_exit 1 "${LINENO}"
+    fi
 
-  if [[ -d "docs/${label}" ]]; then
-    error "'docs/${label}'" "already exists, you should remove it."
-    print_and_exit 1 "${LINENO}"
-  fi
+    if [[ -d "docs/${label}" ]]; then
+      error "'docs/${label}'" "already exists, you should remove it."
+      print_and_exit 1 "${LINENO}"
+    fi
 
-  # check if bc is available
-  if ! command -v bc &> /dev/null; then
-    error "bc" "is missing, please install it" 1>&2
-    print_and_exit 1 "${LINENO}"
-  fi
+    # check if bc is available
+    if ! command -v bc &> /dev/null; then
+      error "bc" "is missing, please install it" 1>&2
+      print_and_exit 1 "${LINENO}"
+    fi
+    ;;
+  esac
 }
 
 function copy_source() {
@@ -943,7 +976,7 @@ function update_tezt_tests() {
     git mv tezt/tests/encoding_samples/"${protocol_source}"/* tezt/tests/encoding_samples/"${label}"
     commit "tezt: move ${protocol_source} encoding samples to ${label}"
   elif [[ ${command} == "unsnapshot" ]]; then
-    git mv tezt/tests/encoding_samples/"${source_label}"/* tezt/tests/encoding_samples/"${label}"
+    cp -r tezt/tests/encoding_samples/"${source_label}"/* tezt/tests/encoding_samples/"${label}"
     commit "tezt: move ${source_label} encoding samples to ${label}"
   else
     cp -r tezt/tests/encoding_samples/"${protocol_source}"/* tezt/tests/encoding_samples/"${label}"
@@ -1268,6 +1301,180 @@ function snapshot_protocol() {
   generate_doc
 }
 
+function delete_from_build() {
+  warning "SHORT_HASH = ${short_hash}"
+
+  # remove line containing  "let _${protocol_source} = active" from manifest/product_octez.ml and following line if empty
+  sed -i.old -e "/let _${protocol_source} = active/,+1d" "manifest/product_octez.ml"
+  commit "manifest: remove ${protocol_source} from product_octez.ml"
+  find "src/proto_${protocol_source}" -name dune -exec grep -q "; This file was automatically generated, do not edit." {} \; -exec rm {} \;
+  find . -name "*-${short_hash}*.opam" -exec rm {} \;
+  rm -f "devtools/yes_wallet/get_delegates_${protocol_source}.ml"
+  rm -f "devtools/get_contracts/get_contracts_${protocol_source}.ml"
+  rm -f "devtools/testnet_experiment_tools/tool_${protocol_source}.ml"
+  make -C manifest
+  commit "manifest: make manifest"
+}
+
+function remove_proto_source() {
+  # remove src/proto_${protocol_source} directory
+  rm -rf "src/proto_${protocol_source}"
+  commit "src: remove src/proto_${protocol_source}"
+}
+
+function remove_from_tezt_tests() {
+  # remove line containing  "${protocol_source} -> ${source_label}" from tezt/lib_alcotezt/alcotezt_utils.ml
+  sed -i.old -e "/${protocol_source} */d" "tezt/lib_alcotezt/alcotezt_utils.ml"
+  ocamlformat -i "tezt/lib_alcotezt/alcotezt_utils.ml"
+
+  sed -i.old \
+    -e "/| ${capitalized_label} -> */d" \
+    -e "s/| ${capitalized_label}//g" \
+    -e "s/${capitalized_label} | //g" \
+    -e "s/; ${capitalized_label}//g" \
+    -e "s/${capitalized_label}\;//g" \
+    -e "s/; (\"${source_label}\", ${capitalized_label})//g" \
+    -e "s/(\"${source_label}\", ${capitalized_label});//g" \
+    tezt/lib_tezos/protocol.ml
+  sed -i.old \
+    -e "s/| ${capitalized_label}//g" \
+    -e "s/${capitalized_label} | //g" \
+    tezt/lib_tezos/protocol.mli
+  ocamlformat -i tezt/lib_tezos/protocol.ml
+  ocamlformat -i tezt/lib_tezos/protocol.mli
+  commit "tezt: adapt lib_tezos/protocol.ml"
+
+  sed -i.old -e "/| Protocol.${capitalized_label} -> */d" tezt/tests/sc_rollup_migration.ml
+  sed -i.old -e "/| Protocol.${capitalized_label} -> */d" tezt/tests/sc_rollup.ml
+  ocamlformat -i tezt/tests/sc_rollup_migration.ml
+  ocamlformat -i tezt/tests/sc_rollup.ml
+  commit "test: fix other tests"
+
+  # rm -rf tezt/tests/encoding_samples/"${source_label}"
+  # commit "tezt: rm ${source_label} encoding samples"
+
+  dune exec tezt/tests/main.exe -- --on-unknown-regression-files delete
+  commit_if_changes "tezt: delete unknown regression files"
+
+  dune exec tezt/tests/main.exe -- --title 'meta: list runtime dependencies' --reset-regressions
+  commit_if_changes "tezt: reset runtime dependencies regressions"
+
+  if [[ ${is_snapshot} != true ]]; then
+    dune exec tezt/tests/main.exe -- --file tezt/tests/protocol_migration.ml --title 'Alpha: weeklynet regression test' --reset-regressions
+    commit_if_changes "tezt: reset weeklynet regression test"
+  fi
+}
+
+function misc_removals() {
+
+  log_blue "Update kaitai structs"
+  make check-kaitai-struct-files || log_blue "updated kaitai files"
+  make kaitai-struct-files-update
+  if [[ ${is_snapshot} == true ]]; then
+    rm -rf "client-libs/kaitai-struct-files/files/${protocol_source}*"
+  fi
+  commit_if_changes "kaitai: update structs"
+
+  sed -i.old -e "/.*${source_label}.*/d" src/bin_client/octez-init-sandboxed-client.sh
+  commit_no_hooks "sandbox: remove ${source_label} from client sandbox"
+
+  #if deleting a protocol in stabilisation
+  if [[ ${source_label} == "${protocol_source}" ]]; then
+    sed "/| Tezt_tezos.Protocol.Beta -> */d" -i devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+  else
+
+    sed -i.old -e "/| Tezt_tezos.Protocol.${capitalized_label} ->/,+4d" devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+  fi
+  ocamlformat -i devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+  commit "devtools: update testnet_experiment_tools"
+
+  if [[ ${source_label} == "${protocol_source}" ]]; then
+    # update linter to remove special rule for stabilised protocol
+    sed -i.old -e "s/-not -name \"proto_${protocol_source}\"//" scripts/lint.sh
+    commit_if_changes "scripts: update linter to remove special rule for ${protocol_source} protocol"
+  fi
+
+  find . -name '*.old' -exec rm {} \;
+  scripts/lint.sh --check-ocamlformat || echo "linting updated ocamlformat files"
+  commit_if_changes "scripts: lint"
+
+  sed -i.old \
+    -e "/| payload when String.equal payload Constants.proto_${source_label}_name ->/,+1d" \
+    -e "/| ${capitalized_label} ->/,+1d" \
+    "src/lib_scoru_wasm/pvm_input_kind.ml"
+  sed -i.old \
+    -e "/let proto_${source_label}_name .*/d" \
+    "src/lib_scoru_wasm/constants.ml"
+  commit "scoru: remove proto_${source_label}_name from scoru_wasm"
+
+  sed -i.old -e "/.*${source_hash}.*/d" src/lib_protocol_compiler/final_protocol_versions
+  commit "protocol_compiler: remove ${source_hash} from final_protocol_versions"
+
+  log_blue "Update ci"
+  make -C ci
+  commit_if_changes "ci: regenerate ci"
+
+}
+
+function remove_docs() {
+  rm -rf "docs/${source_label}"
+  commit "docs: remove docs/${source_label}"
+
+  if [[ ${source_label} == "${protocol_source}" ]]; then
+    rm -f "docs/protocols/${source_label}.rst"
+  else
+    rm -f "docs/protocols/${version}_${source_label}.rst"
+  fi
+  commit "docs: remove docs/protocols/${source_label}.rst"
+
+  # remove entries in the doc index
+  if [[ ${source_label} == "${protocol_source}" ]]; then
+    sed -i.old -e "s@protocols/${protocol_source}@@" "docs/index.rst"
+  else
+    sed -i.old -e "s@protocols/${version}_${source_label}@@" "docs/index.rst"
+  fi
+  commit "docs: remove entries in the doc index"
+
+  # update docs Makefile
+  if [[ ${source_label} == "${protocol_source}" ]]; then
+    sed -i.old -e "s/(CHECKXREFS) -l ${source_label}/d" docs/Makefile
+    sed -i.old -r "s/(PROTOCOLS .*) ${protocol_source}/\1/" docs/Makefile
+  else
+    sed -i.old -e "/(CHECKXREFS) ${source_label}/d" docs/Makefile
+    sed -i.old -r "s/(PROTOCOLS .*) ${protocol_source}/\1/" docs/Makefile
+  fi
+  sed -i.old "/${source_label}_short .*/d" docs/Makefile
+  sed -i.old "/${source_label}_long .*/d" docs/Makefile
+  sed -i.old -e "s/${source_label}\/rpc\.rst//g" docs/Makefile
+  sed -i.old -e "s/${source_label}\/octez-\*.html//g" docs/Makefile
+  sed -i.old -e "s/${source_label}//g" docs/Makefile
+  commit "docs: update docs Makefile"
+
+  sed -i.old -e "/${capitalized_label} .*/d" docs/index.rst
+  commit "docs: remove ${capitalized_label} from docs/index.rst"
+}
+
+function delete_snapshotted() {
+  warning "Deleting protocol ${source_label} from src/proto_${protocol_source}"
+
+  sanity_check_before_script
+  delete_from_build
+
+  remove_proto_source
+
+  remove_from_tezt_tests
+
+  misc_removals
+
+  remove_docs
+
+  echo "Deletion done"
+}
+
+function delete_stabilisation() {
+  error "Unimplemented yet"
+}
+
 #run command
 case ${command} in
 stabilise)
@@ -1308,6 +1515,20 @@ unsnapshot)
   label=${protocol_target}
   version=${protocol_target}
   snapshot_protocol "${protocol_source}" "${protocol_target}"
+  ;;
+delete)
+  if [[ -z ${source_label} ]]; then
+    # deleting a protocol in stabilisation
+    source_label=${protocol_source}
+    capitalized_label=$(tr '[:lower:]' '[:upper:]' <<< "${source_label:0:1}")${source_label:1}
+    delete_stabilisation
+  else
+    short_hash=$(echo "${protocol_source}" | cut -d'_' -f2)
+    version=$(echo "${protocol_source}" | cut -d'_' -f1)
+    capitalized_label=$(tr '[:lower:]' '[:upper:]' <<< "${source_label:0:1}")${source_label:1}
+    delete_snapshotted "${protocol_source}"
+  fi
+
   ;;
 esac
 
