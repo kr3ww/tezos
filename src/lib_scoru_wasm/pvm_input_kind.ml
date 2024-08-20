@@ -74,8 +74,6 @@ let protocol_from_raw payload =
         Some (Protocol_migration ParisC)
     | payload when String.equal payload Constants.proto_beta_name ->
         Some (Protocol_migration Beta)
-    | payload when String.equal payload Constants.proto_quebec_name ->
-        Some (Protocol_migration Quebec)
     | payload when String.equal payload Constants.proto_alpha_name ->
         Some (Protocol_migration Proto_alpha)
     | _ -> None
@@ -115,8 +113,6 @@ module Internal_for_tests = struct
         Data_encoding.(Binary.to_string_exn string Constants.parisc_name)
     | Proto_alpha ->
         Data_encoding.(Binary.to_string_exn string Constants.proto_alpha_name)
-    | Quebec ->
-        Data_encoding.(Binary.to_string_exn string Constants.proto_quebec_name)
     | Beta ->
         Data_encoding.(Binary.to_string_exn string Constants.proto_beta_name)
 
