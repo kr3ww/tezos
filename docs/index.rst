@@ -212,7 +212,7 @@ Platform developers are also provided reference materials for internal APIs of O
 
    protocols/naming
    protocols/019_paris
-   protocols/021_quebec
+
    protocols/beta
    protocols/alpha
    protocols/history
