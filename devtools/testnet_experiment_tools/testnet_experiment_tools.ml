@@ -101,11 +101,6 @@ let network_activation_parameters_templates protocol_hash =
            network_parameters_templates_dir
            "proto_020_PsParisC_mainnet.json")
   | Tezt_tezos.Protocol.Beta -> Some protocol_beta_parameters_template
-  | Tezt_tezos.Protocol.Quebec ->
-      Some
-        (Filename.concat
-           network_parameters_templates_dir
-           "proto_021_PtQuebec_mainnet.json")
   | Tezt_tezos.Protocol.Alpha ->
       (* Fetching the network parameters from the src/proto_alpha directory,
          to be sure that we are in synch with current protocl parameters. *)
