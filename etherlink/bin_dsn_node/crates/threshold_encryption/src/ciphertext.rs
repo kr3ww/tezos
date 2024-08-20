@@ -25,6 +25,7 @@ use pairing_lib::{
     MillerLoopResult, MultiMillerLoop,
 };
 use rand::{rngs::OsRng, CryptoRng, RngCore};
+use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use rlp::{Decodable, Encodable};
 
 use crate::helpers::random_non_zero_scalar;
@@ -131,7 +132,7 @@ impl Ciphertext {
             None => {
                 return Err(ThresholdEncryptionError::CiphertextInvalid(
                     "failed to decompress U",
-                ))
+                ));
             }
         };
         let w: G2Affine = match G2Affine::from_compressed(&self.w_sig).into() {
@@ -139,7 +140,7 @@ impl Ciphertext {
             None => {
                 return Err(ThresholdEncryptionError::CiphertextInvalid(
                     "failed to decompress W",
-                ))
+                ));
             }
         };
 
@@ -164,30 +165,33 @@ impl Ciphertext {
         // See https://hackmd.io/@m-kus/rJXTo9_pT#Verify-ciphertext
 
         let hs: Vec<G2Affine> = ciphertexts
-            .iter()
+            .par_iter()
             .map(|c| hash_to_g2(&[&c.u_nonce, &c.encrypted_key, &c.payload_hash]))
             .collect();
 
-        let mut decompressed_u_nonces: Vec<G1Affine> = vec![];
-        let mut decompressed_w_sigs: Vec<G2Affine> = vec![];
-        for ciphertext in ciphertexts {
-            match G1Affine::from_compressed(&ciphertext.u_nonce).into() {
-                Some(g1) => decompressed_u_nonces.push(g1),
-                None => {
-                    return Err(ThresholdEncryptionError::DecryptionShareInvalid(
-                        "failed to decompress decryption share",
-                    ))
-                }
-            }
-            match G2Affine::from_compressed(&ciphertext.w_sig).into() {
-                Some(g2) => decompressed_w_sigs.push(g2),
-                None => {
-                    return Err(ThresholdEncryptionError::CiphertextInvalid(
-                        "failed to decompress W",
-                    ))
-                }
-            }
-        }
+        let decompressed_u_nonces: Vec<G1Affine> = ciphertexts
+            .par_iter()
+            .map(|ciphertext| {
+                <subtle::CtOption<G1Affine> as Into<Option<G1Affine>>>::into(
+                    G1Affine::from_compressed(&ciphertext.u_nonce),
+                )
+                .ok_or(ThresholdEncryptionError::DecryptionShareInvalid(
+                    "failed to decompress decryption share",
+                ))
+            })
+            .collect::<Result<_, _>>()?;
+
+        let decompressed_w_sigs: Vec<G2Affine> = ciphertexts
+            .par_iter()
+            .map(|ciphertext| {
+                <subtle::CtOption<G2Affine> as Into<Option<G2Affine>>>::into(
+                    G2Affine::from_compressed(&ciphertext.w_sig),
+                )
+                .ok_or(ThresholdEncryptionError::CiphertextInvalid(
+                    "failed to decompress W",
+                ))
+            })
+            .collect::<Result<_, _>>()?;
 
         // Hashing all arguments to the pairings
         let pairings_arguments: Vec<u8> = ciphertexts
@@ -222,17 +226,19 @@ impl Ciphertext {
         )
         .into();
 
-        let mut g1s: Vec<G1Affine> = Vec::new();
-        let mut g2s: Vec<G2Prepared> = Vec::new();
+        let g1s_g2s: Vec<(G1Affine, G2Prepared)> = decompressed_u_nonces
+            .par_iter()
+            .zip(&hs)
+            .enumerate()
+            .map(|(i, (u, h))| {
+                let u_affine = u.mul(scalar_powers[i]).to_affine();
+                let h_prepared = G2Prepared::from(*h);
+                (u_affine, h_prepared)
+            })
+            .collect();
 
-        for (i, (u, h)) in decompressed_u_nonces.iter().zip(&hs).enumerate() {
-            let u_affine = u.mul(scalar_powers[i]).to_affine();
-            let h_prepared = G2Prepared::from(*h);
-            g1s.push(u_affine);
-            g2s.push(h_prepared);
-        }
-
-        let mut terms: Vec<(&G1Affine, &G2Prepared)> = g1s.iter().zip(g2s.iter()).collect();
+        let mut terms: Vec<(&G1Affine, &G2Prepared)> =
+            g1s_g2s.iter().map(|(g1, g2)| (g1, g2)).collect();
 
         let binding = G2Prepared::from(w_linear_combination);
         terms.push((&g_inv, &binding));
@@ -345,7 +351,6 @@ pub(crate) mod tests {
             secret_key_shares: _,
             secret_key: _,
         } = keygen(7, 4, 1);
-
         let mut rng = rand::thread_rng();
         let mut messages = vec![];
         let mut ciphertexts = vec![];
@@ -395,7 +400,6 @@ pub(crate) mod tests {
             secret_key_shares: _,
             secret_key: _,
         } = keygen(7, 4, 1);
-
         let mut rng = rand::thread_rng();
         let mut messages = vec![];
         let mut ciphertexts = vec![];

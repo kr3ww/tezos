@@ -4001,9 +4001,11 @@ dependencies = [
  "pairing",
  "primitive-types",
  "rand",
+ "rayon",
  "rlp",
  "serde",
  "sha3",
+ "subtle",
  "thiserror",
  "zeroize",
 ]
