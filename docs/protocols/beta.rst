@@ -1,12 +1,12 @@
-Protocol Quebec
+Protocol Beta
 ================
 
-This page documents the changes brought by protocol Quebec with respect
+This page documents the changes brought by protocol Beta with respect
 to Paris (see :ref:`naming_convention`).
 
 For changes brought by Paris with respect to Oxford, see :doc:`../protocols/019_paris`.
 
-The code can be found in directory :src:`src/proto_021_PtQuebec` of the ``master``
+The code can be found in directory :src:`src/proto_beta` of the ``master``
 branch of Octez.
 
 Environment Version
@@ -56,7 +56,7 @@ Gas improvements
 
 - Updated a few gas parameters to be more accurate. (MR :gl:`!13171`)
 
-.. _breaking_changes_quebec:
+.. _breaking_changes_beta:
 
 Breaking Changes
 ----------------
@@ -85,7 +85,7 @@ RPC Changes
 
 - In the following paths, ``../`` is short for
   ``/chains/<chain_id>/blocks/<block_id>/context/delegates/<baker_pkh>/``.
-  See https://tezos.gitlab.io/quebec/baking_power.html for more
+  See https://tezos.gitlab.io/beta/baking_power.html for more
   details on the renamed and new RPCs.
 
   * Renamed RPC ``GET ../current_frozen_deposits`` to ``GET
@@ -156,7 +156,7 @@ RPC Changes
 
 - Reworked RPC ``GET
   /chains/<chain_id>/blocks/<block_id>/context/delegates/<baker_pkh>``;
-  see :ref:`breaking_changes_quebec`.
+  see :ref:`breaking_changes_beta`.
 
 Errors
 ------
