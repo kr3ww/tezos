@@ -138,7 +138,9 @@ main() {
     local_signer="${local_signer:-$bin_dir/../../_build/default/src/bin_signer/main_signer.exe}"
     local_compiler="${local_compiler:-$bin_dir/../../_build/default/src/lib_protocol_compiler/bin/main_native.exe}"
 
+    beta_parameters_file="$bin_dir/../../_build/default/src/proto_beta/lib_parameters/sandbox-parameters.json"
     quebec_parameters_file="$bin_dir/../../_build/default/src/proto_021_PtQuebec/lib_parameters/sandbox-parameters.json"
+    beta_parameters_file="$bin_dir/../../_build/default/src/proto_beta/lib_parameters/sandbox-parameters.json"
     parameters_file="$bin_dir/../../_build/default/src/proto_alpha/lib_parameters/sandbox-parameters.json"
 
   else
