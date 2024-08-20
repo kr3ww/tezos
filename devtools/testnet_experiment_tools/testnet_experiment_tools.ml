@@ -100,6 +100,7 @@ let network_activation_parameters_templates protocol_hash =
         (Filename.concat
            network_parameters_templates_dir
            "proto_020_PsParisC_mainnet.json")
+  | Tezt_tezos.Protocol.Beta -> Some protocol_beta_parameters_template
   | Tezt_tezos.Protocol.Quebec ->
       Some
         (Filename.concat
