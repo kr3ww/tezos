@@ -194,6 +194,45 @@ where
     true
 }
 
+/// Reveal raw data in response to a reveal request. Returns `false`
+/// if the machine is not expecting a reveal.
+pub fn provide_raw_data<S, ML, M>(
+    status: &mut S,
+    machine: &mut MachineState<ML, M>,
+    data: &[u8],
+) -> bool
+where
+    S: CellReadWrite<Value = PvmStatus>,
+    ML: MainMemoryLayout,
+    M: Manager,
+{
+    // This method should only do something when we're waiting for a reveal.
+    match status.read() {
+        PvmStatus::WaitingForInput => {} //note@ac confirm that this is the correct condition for a raw reveal, and that I shouldn't be extending pvmStatus
+        _ => return false,
+    }
+
+    // We're evaluating again after this.
+    status.write(PvmStatus::Evaluating);
+
+    sbi_wrap(machine, |machine| {
+        // These arguments should have been set by the previous SBI call.
+        // note@ac: find previous SBI calls for set_metadata
+        let arg_buffer_addr = machine.hart.xregisters.read(a0);
+
+        // The argument address is a virtual address. We need to translate it to
+        // a physical address.
+        let phys_dest_addr = machine.translate(arg_buffer_addr, AccessType::Store)?;
+
+        machine.bus.write_all(phys_dest_addr, data)?;
+
+        // The number of bytes written is the length of the data.
+        Ok(data.len() as u64)
+    });
+
+    true
+}
+
 /// Handle a [SBI_TEZOS_INBOX_NEXT] call.
 #[inline]
 fn handle_tezos_inbox_next<S>(status: &mut S)

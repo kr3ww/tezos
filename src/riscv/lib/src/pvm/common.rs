@@ -55,6 +55,7 @@ pub enum PvmStatus {
     Evaluating,
     WaitingForInput,
     WaitingForMetadata,
+    //note@ac: should I be extending this? 
 }
 
 impl Default for PvmStatus {
@@ -208,6 +209,12 @@ impl<ML: main_memory::MainMemoryLayout, M: state_backend::Manager> Pvm<ML, M> {
             rollup_address,
             origination_level,
         )
+    }
+
+    /// Reveal raw data to the machine. Returns `false` if the machine is not
+    /// expecting raw data.
+    pub fn provide_raw_data(&mut self, data: &[u8]) -> bool {
+        sbi::provide_raw_data(&mut self.status, &mut self.machine_state, data)
     }
 
     /// Get the current machine status.

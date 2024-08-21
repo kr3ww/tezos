@@ -183,6 +183,17 @@ impl NodePvm {
         })
     }
 
+    pub fn reveal_raw_data(&self, data: &[u8]) -> Self {
+        self.with_new_backend(|state| {
+            assert!(
+                state.pvm.provide_raw_data(data),
+                "Cannot reveal data in current state ({})",
+                state.pvm.status()
+            );
+            state.tick.write(state.tick.read() + 1);
+        })
+    }
+
     pub fn to_bytes(&self) -> &[u8] {
         self.backend.borrow()
     }
