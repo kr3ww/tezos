@@ -171,6 +171,7 @@ Platform developers are also provided reference materials for internal APIs of O
 
    shell/the_big_picture
    shell/shell
+   shell/baker
    shell/data_availability_committees
    shell/dal
    shell/smart_rollup_node
