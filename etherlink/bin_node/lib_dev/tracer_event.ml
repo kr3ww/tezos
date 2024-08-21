@@ -26,6 +26,24 @@ let tracer_input =
     ~level:Debug
     ("inputs", Data_encoding.string)
 
+let pp_stropt ppf str =
+  Format.fprintf ppf "%s" (Option.value str ~default:"None")
+
+let pp_sep ppf () = Format.fprintf ppf "; "
+
+let calltracer_failure =
+  declare_2
+    ~section
+    ~name:"calltracer_failure"
+    ~msg:"Call tracer failed for tx {tx}: {errors}"
+    ~level:Error
+    ~pp1:(Format.pp_print_list ~pp_sep pp)
+    ~pp2:pp_stropt
+    ("errors", Data_encoding.list error_encoding)
+    ("tx", Data_encoding.option Data_encoding.string)
+
 let read_line = emit read_line
 
 let tracer_input config = emit tracer_input config
+
+let calltracer_failure = emit calltracer_failure

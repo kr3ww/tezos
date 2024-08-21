@@ -19,6 +19,55 @@ type error +=
   | Block_not_found of Ethereum_types.quantity
   | Trace_not_found
 
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"evm_node_dev_tracer_not_supported"
+    ~title:"Tracer not supported"
+    ~description:"The tracer specified in the request in not supported"
+    ~pp:(fun ppf () -> Format.fprintf ppf "")
+    Data_encoding.empty
+    (function Not_supported -> Some () | _ -> None)
+    (fun () -> Not_supported) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node_dev_transaction_not_found"
+    ~title:"Transaction not found"
+    ~description:"The tracer failed to find a transaction"
+    ~pp:(fun ppf tx ->
+      Format.fprintf
+        ppf
+        "Couldn't find the transaction %a"
+        Ethereum_types.pp_hash
+        tx)
+    Data_encoding.(obj1 (req "hash" Ethereum_types.hash_encoding))
+    (function Transaction_not_found tx -> Some tx | _ -> None)
+    (fun tx -> Transaction_not_found tx) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node_dev_tracer_block_not_found"
+    ~title:"Block not found"
+    ~description:"The tracer failed to find a block"
+    ~pp:(fun ppf tx ->
+      Format.fprintf
+        ppf
+        "Couldn't find the block %a"
+        Ethereum_types.pp_quantity
+        tx)
+    Data_encoding.(obj1 (req "number" Ethereum_types.quantity_encoding))
+    (function Block_not_found n -> Some n | _ -> None)
+    (fun n -> Block_not_found n) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node_dev_trace_not_found"
+    ~title:"Trace not found"
+    ~description:
+      "The tracer failed to recover the informations needed to build the trace"
+    ~pp:(fun ppf () -> Format.fprintf ppf "Trace not found")
+    Data_encoding.empty
+    (function Trace_not_found -> Some () | _ -> None)
+    (fun () -> Trace_not_found)
+
 type tracer_config = {
   (* StructLogger flags *)
   enable_return_data : bool;

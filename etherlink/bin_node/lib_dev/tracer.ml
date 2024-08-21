@@ -248,6 +248,28 @@ module CallTracerRead = struct
       in
       let* call_trace = build_calltrace end_call_impl get_next in
       return (Tracer_types.CallTracerOutput call_trace)
+
+  let empty =
+    Tracer_types.CallTracerOutput
+      {
+        Tracer_types.CallTracer.calls = [];
+        type_ = "CALL";
+        from =
+          Ethereum_types.Address
+            (Hex "0000000000000000000000000000000000000000");
+        to_ =
+          Some
+            (Ethereum_types.Address
+               (Hex "0000000000000000000000000000000000000000"));
+        value = Z.zero;
+        gas = None;
+        gas_used = Z.zero;
+        input = Hex "";
+        output = None;
+        error = None;
+        revert_reason = None;
+        logs = None;
+      }
 end
 
 let read_output config state root_indexed_hash =
@@ -257,7 +279,15 @@ let read_output config state root_indexed_hash =
   | StructLogger ->
       let* output = StructLoggerRead.read_output state root_indexed_hash in
       return (StructLoggerOutput output)
-  | CallTracer -> CallTracerRead.read_output state root_indexed_hash
+  | CallTracer -> (
+      let*! res = CallTracerRead.read_output state root_indexed_hash in
+      match res with
+      | Ok r -> return r
+      | Error errors ->
+          let*! () =
+            Tracer_event.calltracer_failure (errors, root_indexed_hash)
+          in
+          return CallTracerRead.empty)
 
 let trace_transaction (module Exe : Evm_execution.S) ~block_number
     ~transaction_hash ~config =
