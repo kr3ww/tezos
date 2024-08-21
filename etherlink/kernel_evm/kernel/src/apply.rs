@@ -280,9 +280,12 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     }
 
     // check that enough gas is provided to cover fees
-    let Ok(gas_limit) =
-        tx_execution_gas_limit(transaction, &block_constant.block_fees, is_delayed)
-    else {
+    let Ok(gas_limit) = tx_execution_gas_limit(
+        transaction,
+        &block_constant.block_fees,
+        is_delayed,
+        false,
+    ) else {
         log!(host, Benchmarking, "Transaction status: ERROR_GAS_FEE.");
         return Ok(Validity::InvalidNotEnoughGasForFees);
     };

@@ -63,6 +63,8 @@ const ASSUMED_TX_ENCODED_SIZE: usize = 150;
 // fee for this operation.
 pub(crate) const DA_FEE_PER_BYTE: u64 = 4 * 10_u64.pow(12);
 
+pub const BAD_BUNDLE_PENALTY: u64 = 20_000_000; // Placeholder
+
 /// Instructions for 'balancing the books'.
 #[derive(Debug)]
 pub struct FeeUpdates {
@@ -245,6 +247,7 @@ pub fn tx_execution_gas_limit(
     tx: &EthereumTransactionCommon,
     fees: &BlockFees,
     delayed: bool,
+    is_bundled_tx: bool,
 ) -> Result<u64, EthereumError> {
     if delayed {
         return Ok(tx.gas_limit_with_fees());
@@ -258,7 +261,7 @@ pub fn tx_execution_gas_limit(
     )?;
 
     tx.gas_limit_with_fees()
-        .checked_sub(gas_for_fees)
+        .checked_sub(gas_for_fees + (if is_bundled_tx { BAD_BUNDLE_PENALTY } else { 0 }))
         .ok_or(EthereumError::GasToFeesUnderflow)
 }
 

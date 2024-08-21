@@ -56,6 +56,8 @@ pub const SIMULATION_ENCODING_VERSION: u8 = 0x01;
 pub const OK_TAG: u8 = 0x1;
 pub const ERR_TAG: u8 = 0x2;
 
+const BUNDLED_TX_PRECOMPILE_ADDRESS: u64 = 42; // Placeholder
+
 const INCORRECT_SIGNATURE: &str = "Incorrect signature.";
 const INVALID_CHAIN_ID: &str = "Invalid chain id.";
 const NONCE_TOO_LOW: &str = "Nonce too low.";
@@ -549,7 +551,10 @@ impl TxValidation {
                 tx_data_size,
             );
 
-        let Ok(gas_limit) = tx_execution_gas_limit(transaction, &block_fees, false)
+        let is_bundled_tx =
+            transaction.to == Some(H160::from_low_u64_be(BUNDLED_TX_PRECOMPILE_ADDRESS));
+        let Ok(gas_limit) =
+            tx_execution_gas_limit(transaction, &block_fees, false, is_bundled_tx)
         else {
             return Self::to_error(GAS_LIMIT_TOO_LOW);
         };
@@ -812,7 +817,9 @@ mod tests {
     use tezos_smart_rollup_mock::MockHost;
 
     use crate::{
-        current_timestamp, fees::gas_for_fees, retrieve_block_fees, retrieve_chain_id,
+        current_timestamp,
+        fees::{self, gas_for_fees},
+        retrieve_block_fees, retrieve_chain_id,
     };
 
     use super::*;
@@ -1308,6 +1315,132 @@ mod tests {
             SimulationResult::Err(String::from(super::GAS_LIMIT_TOO_LOW)),
             result.unwrap()
         );
+    }
+
+    #[test]
+    fn test_tx_validation_bad_bundle_fees_not_covered() {
+        // Creates a bundled transaction that does not provide enough gas limit
+        // to cover bad bundle penalty. Validation should fail.
+        let mut host = MockHost::default();
+        let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
+
+        let gas_price = block_fees.base_fee_per_gas();
+        let tx_data = vec![];
+        let tx_access_list = vec![];
+        let da_fee_gas = gas_for_fees(
+            block_fees.da_fee_per_byte(),
+            block_fees.minimum_base_fee_per_gas(),
+            tx_data.as_slice(),
+            tx_access_list.as_slice(),
+        )
+        .expect("Should have been able to compute gas for fee");
+
+        let transaction = EthereumTransactionCommon::new(
+            TransactionType::Eip1559,
+            Some(U256::from(1)),
+            0,
+            U256::from(0),
+            gas_price,
+            21000 + da_fee_gas, // not covering bad bundle
+            Some(H160::from_low_u64_be(BUNDLED_TX_PRECOMPILE_ADDRESS)),
+            U256::zero(),
+            vec![],
+            vec![],
+            None,
+        );
+        let signed = transaction
+            .sign_transaction(
+                "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
+                    .to_string(),
+            )
+            .unwrap();
+        let simulation = TxValidation {
+            transaction: signed,
+        };
+        storage::store_chain_id(&mut host, U256::from(1))
+            .expect("should be able to store a chain id");
+        let evm_account_storage = account_storage::init_account_storage().unwrap();
+        let mut account = evm_account_storage
+            .get_or_create(
+                &host,
+                &account_storage::account_path(
+                    &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
+                        .unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        account.balance_add(&mut host, U256::MAX).unwrap();
+        let result = simulation.run(&mut host, false);
+
+        assert!(result.is_ok());
+        assert_eq!(
+            SimulationResult::Err(String::from(super::GAS_LIMIT_TOO_LOW)),
+            result.unwrap()
+        );
+    }
+
+    #[test]
+    fn test_tx_validation_bad_bundle_fees_covered() {
+        // Creates a bundled transaction that provides enough gas limit to
+        // cover bad bundle penalty. Validation should succeed.
+        let mut host = MockHost::default();
+        let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
+
+        let gas_price = block_fees.base_fee_per_gas();
+        let tx_data = vec![];
+        let tx_access_list = vec![];
+        let da_fee_gas = gas_for_fees(
+            block_fees.da_fee_per_byte(),
+            block_fees.minimum_base_fee_per_gas(),
+            tx_data.as_slice(),
+            tx_access_list.as_slice(),
+        )
+        .expect("Should have been able to compute gas for fee");
+
+        let transaction = EthereumTransactionCommon::new(
+            TransactionType::Eip1559,
+            Some(U256::from(1)),
+            0,
+            U256::from(0),
+            gas_price,
+            21000 + da_fee_gas + fees::BAD_BUNDLE_PENALTY, // covering bad bundle
+            Some(H160::from_low_u64_be(BUNDLED_TX_PRECOMPILE_ADDRESS)),
+            U256::zero(),
+            vec![],
+            vec![],
+            None,
+        );
+        let signed = transaction
+            .sign_transaction(
+                "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
+                    .to_string(),
+            )
+            .unwrap();
+        let simulation = TxValidation {
+            transaction: signed,
+        };
+        storage::store_chain_id(&mut host, U256::from(1))
+            .expect("should be able to store a chain id");
+        let evm_account_storage = account_storage::init_account_storage().unwrap();
+        let mut account = evm_account_storage
+            .get_or_create(
+                &host,
+                &account_storage::account_path(
+                    &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
+                        .unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        account.balance_add(&mut host, U256::MAX).unwrap();
+        let result = simulation.run(&mut host, false);
+
+        assert!(result.is_ok());
+        match result.unwrap() {
+            SimulationResult::Ok(_) => {}
+            SimulationResult::Err(err) => panic!("Expected Ok, but got {:?}", err),
+        }
     }
 
     pub fn check_roundtrip<R: Decodable + Encodable + core::fmt::Debug + PartialEq>(
