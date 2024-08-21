@@ -33,10 +33,20 @@ the network prequorum is reached and the quorum phase can start.
 Attestation can be injected if they are ready and signed. And the baker starts
 monitoring the quorum. When the quorum is reached the network is able to move forward to the next level (next block).
 
-If the baker handle a delegate that have baking rights for this next block, it starts preparing it. To prepare a block the baker retrieves the non consensus operations from the mempool and pack them with the consensus operations that were needed to reach the quorum. Then it forge a block header and sign it. Once the signature is done the block can be injected in the network through the node.
+If the baker handle a delegate that have baking rights for this next block, it starts preparing it. To prepare a block the baker retrieves the non consensus operations from the mempool and pack them with the consensus operations that were needed to reach the quorum. Then it forges a block header and signs it. Once the signature is done the block can be injected in the network through the node.
 
 In depth
 --------
+
+
+This section provides more implementation details about the baker workflow.
+
+The baker main entry point is its scheduler (see :package-api:`baking scheduling
+<octez-protocol-alpha-libs/Tezos_baking_alpha/Baking_scheduling/index.html>` for
+more details), a module responsible for computing the timeouts for which the baker
+needs to "wake" and do something like starting preparing the block for
+the next level.
+
 
 Baker scheduler
 ^^^^^^^^^^^^^^^
