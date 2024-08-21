@@ -10,8 +10,8 @@ contract Stop {
 
 contract FirstContract {
     constructor(address stop) {
-	(bool success, ) = stop.call(abi.encodeWithSignature("call()"));
-	require(success, "Test call in constructor failed");
+        (bool success, ) = stop.call(abi.encodeWithSignature("call()"));
+        require(success, "Test call in constructor failed");
     }
 
     function callNext(address next) public returns (bool, bytes memory) {
@@ -40,7 +40,7 @@ contract TestDepthCall {
     function startDepth() public {
         // Simple stop contract to avoid looping.
         address stop = address(new Stop());
-	// FirstContract takes stop in arguments to verify call in create
+        // FirstContract takes stop in arguments to verify call in create
         FirstContract first = new FirstContract(stop);
         // The second contract will call stop and re-call first contract with
         // stop in parameter.
