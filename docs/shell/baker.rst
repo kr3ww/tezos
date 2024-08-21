@@ -44,3 +44,8 @@ Baker scheduler
 .. figure:: images/baker_scheduler.svg
    :alt: baker scheduler
 
+Baker forge worker
+^^^^^^^^^^^^^^^^^^
+
+.. figure:: images/baker_forge_worker.svg
+   :alt: baker forge worker
