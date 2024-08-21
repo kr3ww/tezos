@@ -336,15 +336,19 @@ struct
     include Tezos_crypto.Signature.V1
 
     let check ?watermark pk s bytes =
-      Profiler.span_f
-        [
-          (match (pk : public_key) with
-          | Ed25519 _ -> "check_signature_ed25519"
-          | Secp256k1 _ -> "check_signature_secp256k1"
-          | P256 _ -> "check_signature_p256"
-          | Bls _ -> "check_signature_bls");
-        ]
-        (fun () -> check ?watermark pk s bytes)
+      (check
+         ?watermark
+         pk
+         s
+         bytes
+       [@profiler.span_f
+         [
+           (match (pk : public_key) with
+           | Ed25519 _ -> "check_signature_ed25519"
+           | Secp256k1 _ -> "check_signature_secp256k1"
+           | P256 _ -> "check_signature_p256"
+           | Bls _ -> "check_signature_bls");
+         ]])
   end
 
   module Timelock = Tezos_crypto.Timelock

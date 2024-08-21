@@ -313,15 +313,19 @@ struct
     include Tezos_crypto.Signature.V1
 
     let check ?watermark pk s bytes =
-      Profiler.span_f
-        [
-          (match (pk : public_key) with
-          | Ed25519 _ -> "check_signature_ed25519"
-          | Secp256k1 _ -> "check_signature_secp256k1"
-          | P256 _ -> "check_signature_p256"
-          | Bls _ -> "check_signature_bls");
-        ]
-        (fun () -> check ?watermark pk s bytes)
+      (check
+         ?watermark
+         pk
+         s
+         bytes
+       [@profiler.span_f
+         [
+           (match (pk : public_key) with
+           | Ed25519 _ -> "check_signature_ed25519"
+           | Secp256k1 _ -> "check_signature_secp256k1"
+           | P256 _ -> "check_signature_p256"
+           | Bls _ -> "check_signature_bls");
+         ]])
   end
 
   module Timelock = Tezos_crypto.Timelock_legacy
@@ -1222,11 +1226,10 @@ struct
       in
       let*? f = wrap_tzresult r in
       return (fun x ->
-          Environment_profiler.record_s
-            (Format.asprintf "load_key(%s)" (Context.Cache.identifier_of_key x))
-          @@ fun () ->
-          let*! r = f x in
-          Lwt.return (wrap_tzresult r))
+          (let*! r = f x in
+           Lwt.return (wrap_tzresult r))
+          [@profiler.record_s
+            Format.asprintf "load_key(%s)" (Context.Cache.identifier_of_key x)])
 
     (** Ensure that the cache is correctly loaded in memory
         before running any operations. *)

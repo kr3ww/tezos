@@ -221,7 +221,7 @@ let filter_valid_operations_up_to_quota inc (ops, quota) =
             let* inc'_opt = validate_operation inc op in
             match inc'_opt with
             | None ->
-                let () = (() [@profiler.mark ["invalid operation filtered"]]) in
+                () [@profiler.mark ["invalid operation filtered"]] ;
                 return (inc, curr_size, nb_ops, acc)
             | Some inc' -> return (inc', new_size, nb_ops + 1, op :: acc)))
         (inc, 0, 0, [])

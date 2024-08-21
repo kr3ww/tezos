@@ -482,7 +482,7 @@ let reveal_potential_nonces state new_proposal =
     let block = `Head 0 in
     let branch = new_predecessor_hash in
     (* improve concurrency *)
-    let () = (() [@profiler.record "waiting lock"]) in
+    () [@profiler.record "waiting lock"] ;
     cctxt#with_lock @@ fun () ->
     let*! nonces =
       (load cctxt ~stateful_location [@profiler.record_s "load nonce file"])

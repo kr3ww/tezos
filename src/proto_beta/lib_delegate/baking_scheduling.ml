@@ -1067,7 +1067,7 @@ let run cctxt ?canceler ?(stop_on_event = fun _ -> false)
     on_error err
   in
   let*? initial_event = compute_bootstrap_event initial_state in
-  let () = (() [@profiler.stop]) in
+  () [@profiler.stop] ;
   may_reset_profiler (New_valid_proposal current_proposal) ;
   protect
     ~on_error:(fun err ->

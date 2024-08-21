@@ -177,7 +177,7 @@ module Baker = struct
             Lwt.return_unit)
       in
       let () = may_start_profiler cctxt#get_base_dir in
-      let () = (() [@profiler.record "initialization"]) in
+      () [@profiler.record "initialization"] ;
       let consumer = Protocol_logging.make_log_message_consumer () in
       Lifted_protocol.set_log_message_consumer consumer ;
       Baking_scheduling.run cctxt ~canceler ~chain ~constants config delegates

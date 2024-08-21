@@ -306,7 +306,7 @@ let monitor_valid_proposals cctxt ~chain ?cache () =
   in
   let stream =
     let map (_chain_id, block_hash, block_header, operations) =
-      let () = (() [@profiler.reset_block_section block_hash]) in
+      () [@profiler.reset_block_section block_hash] ;
       (let*! map_result =
          proposal cctxt ?cache ~operations ~chain block_hash block_header
        in
@@ -331,7 +331,7 @@ let monitor_heads cctxt ~chain ?cache () =
   in
   let stream =
     let map (block_hash, block_header) =
-      let () = (() [@profiler.reset_block_section block_hash]) in
+      () [@profiler.reset_block_section block_hash] ;
       (let*! map_result =
          proposal cctxt ?cache ~chain block_hash block_header
        in

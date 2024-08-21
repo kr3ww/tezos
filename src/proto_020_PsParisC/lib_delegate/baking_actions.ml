@@ -199,10 +199,10 @@ let sign_block_header global_state proposer unsigned_block_header =
   let level = shell.level in
   let*? round = Baking_state.round_of_shell_header shell in
   let open Baking_highwatermarks in
-  let () = (() [@profiler.record "waiting for lockfile"]) in
+  () [@profiler.record "waiting for lockfile"] ;
   let* result =
     cctxt#with_lock (fun () ->
-        let () = (() [@profiler.stop ()]) in
+        () [@profiler.stop ()] ;
         let block_location =
           Baking_files.resolve_location ~chain_id `Highwatermarks
         in
@@ -564,54 +564,54 @@ let authorized_consensus_votes global_state
   (* Filter all operations that don't satisfy the highwatermark and
      record the ones that do. *)
   let* authorized_votes, unauthorized_votes =
-    let () = (() [@profiler.record "wait for lock"]) in
-    (cctxt#with_lock (fun () ->
-         let () = (() [@profiler.stop ()]) in
-         let* highwatermarks =
-           (Baking_highwatermarks.load
-              cctxt
-              block_location [@profiler.record_s "load highwatermarks"])
-         in
-         let authorized_votes, unauthorized_votes =
-           List.partition
-             (fun consensus_vote ->
-               is_authorized global_state highwatermarks consensus_vote)
-             unsigned_consensus_votes
-         in
-         (* Record all consensus votes new highwatermarks as one batch *)
-         let delegates =
-           List.map
-             (fun {delegate = ck, _; _} -> ck.public_key_hash)
-             authorized_votes
-         in
-         let record_all_consensus_vote =
-           match batch_kind with
-           | Preattestation -> Baking_highwatermarks.record_all_preattestations
-           | Attestation -> Baking_highwatermarks.record_all_attestations
-         in
-         (* We exit the client's lock as soon as this function returns *)
-         let* () =
-           (record_all_consensus_vote
-              highwatermarks
-              cctxt
-              block_location
-              ~delegates
-              ~level
-              ~round
-            [@profiler.record_s
-              Format.sprintf
-                "record consensus votes: %s"
-                (match batch_kind with
-                | Preattestation -> "preattestation"
-                | Attestation -> "attestation")])
-         in
-         return (authorized_votes, unauthorized_votes))
-     [@profiler.record_s
-       Format.sprintf
-         "filter consensus votes: %s"
-         (match batch_kind with
-         | Preattestation -> "preattestation"
-         | Attestation -> "attestation")])
+    () [@profiler.record "wait for lock"] ;
+    cctxt#with_lock (fun () ->
+        () [@profiler.stop ()] ;
+        let* highwatermarks =
+          (Baking_highwatermarks.load
+             cctxt
+             block_location [@profiler.record_s "load highwatermarks"])
+        in
+        let authorized_votes, unauthorized_votes =
+          List.partition
+            (fun consensus_vote ->
+              is_authorized global_state highwatermarks consensus_vote)
+            unsigned_consensus_votes
+        in
+        (* Record all consensus votes new highwatermarks as one batch *)
+        let delegates =
+          List.map
+            (fun {delegate = ck, _; _} -> ck.public_key_hash)
+            authorized_votes
+        in
+        let record_all_consensus_vote =
+          match batch_kind with
+          | Preattestation -> Baking_highwatermarks.record_all_preattestations
+          | Attestation -> Baking_highwatermarks.record_all_attestations
+        in
+        (* We exit the client's lock as soon as this function returns *)
+        let* () =
+          (record_all_consensus_vote
+             highwatermarks
+             cctxt
+             block_location
+             ~delegates
+             ~level
+             ~round
+           [@profiler.record_s
+             Format.sprintf
+               "record consensus votes: %s"
+               (match batch_kind with
+               | Preattestation -> "preattestation"
+               | Attestation -> "attestation")])
+        in
+        return (authorized_votes, unauthorized_votes))
+    [@profiler.record_s
+      Format.sprintf
+        "filter consensus votes: %s"
+        (match batch_kind with
+        | Preattestation -> "preattestation"
+        | Attestation -> "attestation")]
   in
   let*! () =
     List.iter_s

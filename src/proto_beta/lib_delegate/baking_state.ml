@@ -804,9 +804,9 @@ let record_state (state : state) =
      Filename.Infix.(cctxt#get_base_dir // Baking_files.filename location)
    in
    protect @@ fun () ->
-   let () = (() [@profiler.record "waiting lock"]) in
+   () [@profiler.record "waiting lock"] ;
    cctxt#with_lock @@ fun () ->
-   let () = (() [@profiler.stop]) in
+   () [@profiler.stop] ;
    let level_data = state.level_state.current_level in
    let locked_round_data = state.level_state.locked_round in
    let attestable_payload_data = state.level_state.attestable_payload in
