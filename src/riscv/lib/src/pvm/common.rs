@@ -55,7 +55,7 @@ pub enum PvmStatus {
     Evaluating,
     WaitingForInput,
     WaitingForMetadata,
-    //note@ac: should I be extending this? 
+    WaitingForRawData,
 }
 
 impl Default for PvmStatus {
@@ -71,6 +71,7 @@ impl fmt::Display for PvmStatus {
             PvmStatus::Evaluating => "Evaluating",
             PvmStatus::WaitingForInput => "Waiting for input message",
             PvmStatus::WaitingForMetadata => "Waiting for metadata",
+            PvmStatus::WaitingForRawData => "Waiting for raw data",
         };
         f.write_str(status)
     }
@@ -247,6 +248,7 @@ mod tests {
         SBI_CONSOLE_PUTCHAR, SBI_FIRMWARE_TEZOS, SBI_TEZOS_INBOX_NEXT,
     };
 
+    //note@ac: this is a good place to look at the test.
     #[test]
     fn test_read_input() {
         type ML = M1M;

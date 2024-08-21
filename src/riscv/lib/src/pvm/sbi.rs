@@ -20,7 +20,7 @@ use tezos_smart_rollup_constants::{
         SbiError, SBI_CONSOLE_PUTCHAR, SBI_DBCN, SBI_DBCN_CONSOLE_WRITE_BYTE, SBI_FIRMWARE_TEZOS,
         SBI_SHUTDOWN, SBI_SRST, SBI_SRST_SYSTEM_RESET, SBI_TEZOS_BLAKE2B_HASH256,
         SBI_TEZOS_ED25519_SIGN, SBI_TEZOS_ED25519_VERIFY, SBI_TEZOS_INBOX_NEXT,
-        SBI_TEZOS_METADATA_REVEAL,
+        SBI_TEZOS_METADATA_REVEAL, SBI_TEZOS_RAW_REVEAL,
     },
 };
 
@@ -217,7 +217,7 @@ where
 
     sbi_wrap(machine, |machine| {
         // These arguments should have been set by the previous SBI call.
-        // note@ac: find previous SBI calls for set_metadata
+        // fixme@ac: I have in fact not set this by a previous SBI call. Find and fix.
         let arg_buffer_addr = machine.hart.xregisters.read(a0);
 
         // The argument address is a virtual address. We need to translate it to
@@ -251,6 +251,16 @@ where
 {
     // Prepare the EE state for a reveal metadata tick.
     status.write(PvmStatus::WaitingForMetadata);
+}
+
+/// Handle a [SBI_TEZOS_RAW_REVEAL] call.
+#[inline]
+fn handle_tezos_raw_reveal<S>(status: &mut S)
+where
+    S: CellWrite<Value = PvmStatus>,
+{
+    // Prepare the EE state for a reveal raw data tick.
+    status.write(PvmStatus::WaitingForRawData);
 }
 
 /// Produce a Ed25519 signature.
@@ -448,6 +458,7 @@ where
             match sbi_function {
                 SBI_TEZOS_INBOX_NEXT => handle_tezos_inbox_next(status),
                 SBI_TEZOS_METADATA_REVEAL => handle_tezos_metadata_reveal(status),
+                SBI_TEZOS_RAW_REVEAL => handle_tezos_raw_reveal(status),
                 SBI_TEZOS_ED25519_SIGN => sbi_wrap(machine, handle_tezos_ed25519_sign),
                 SBI_TEZOS_ED25519_VERIFY => sbi_wrap(machine, handle_tezos_ed25519_verify),
                 SBI_TEZOS_BLAKE2B_HASH256 => sbi_wrap(machine, handle_tezos_blake2b_hash256),

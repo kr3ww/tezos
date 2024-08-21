@@ -132,6 +132,20 @@ impl<'backend, 'hooks, ML: MainMemoryLayout> PvmStepper<'backend, 'hooks, ML> {
                         message: "Providing metadata did not succeed".to_owned(),
                     }
                 }
+            },
+
+            PvmStatus::WaitingForRawData => {
+                let success = self.pvm.provide_raw_data(&[]); //note@ac: address stuff
+
+                if success {
+                    StepperStatus::Running { steps: 1 }
+                } else {
+                    StepperStatus::Errored {
+                        steps: 0,
+                        cause: "PVM was waiting for raw data".to_owned(),
+                        message: "Providing raw data did not succeed".to_owned(),
+                    }
+                }
             }
         }
     }
