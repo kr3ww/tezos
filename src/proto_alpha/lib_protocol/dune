@@ -7,6 +7,7 @@
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-proto-libs.protocol-environment)
+ (preprocess (pps octez-libs.ppx_profiler))
  (library_flags (:standard -linkall))
  (modules Tezos_protocol_environment_alpha))
 

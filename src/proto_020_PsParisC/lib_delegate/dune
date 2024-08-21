@@ -69,6 +69,7 @@
   octez-protocol-020-PsParisC-libs.baking
   octez-libs.rpc
   uri)
+ (preprocess (pps octez-libs.ppx_profiler))
  (library_flags (:standard -linkall))
  (flags
   (:standard)

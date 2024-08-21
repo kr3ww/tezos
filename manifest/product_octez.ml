@@ -3156,6 +3156,7 @@ let octez_protocol_environment =
     ~internal_name:"tezos_protocol_environment"
     ~path:"src/lib_protocol_environment"
     ~documentation:[Dune.[S "package"; S "octez-proto-libs"]]
+    ~preprocess:(pps ppx_profiler)
     ~deps:
       [
         zarith;
@@ -3443,6 +3444,7 @@ let octez_validation =
     ~path:"src/lib_validation"
     ~synopsis:"Library for block validation"
     ~time_measurement_ppx:true
+    ~preprocess:(pps ppx_profiler)
     ~deps:
       [
         octez_base |> open_ ~m:"TzPervasives";
@@ -3685,6 +3687,7 @@ let octez_rpc_http_client =
     ~internal_name:"tezos-rpc-http-client"
     ~path:"src/lib_rpc_http"
     ~synopsis:"Library of auto-documented RPCs (http client)"
+    ~preprocess:(pps ppx_profiler)
     ~deps:
       [
         octez_base |> open_ ~m:"TzPervasives";
@@ -5605,6 +5608,7 @@ end = struct
           ~path:(path // "lib_protocol")
           ~modules:[sf "Tezos_protocol_environment_%s" name_underscore]
           ~linkall:true
+          ~preprocess:(pps ppx_profiler)
           ~deps:[octez_protocol_environment]
           ~dune:
             Dune.
@@ -6443,6 +6447,7 @@ let hash = Protocol.hash
         ~internal_name:(sf "tezos_baking_%s_commands" name_dash)
         ~path:(path // "lib_delegate")
         ~synopsis:"Protocol-specific commands for baking"
+        ~preprocess:(pps ppx_profiler)
         ~deps:
           [
             octez_base |> open_ ~m:"TzPervasives"
@@ -7596,6 +7601,7 @@ let _octez_node =
     ~internal_name:"main"
     ~synopsis:"Tezos: `octez-node` binary"
     ~release_status:Released
+    ~preprocess:(pps ppx_profiler)
     ~with_macos_security_framework:true
     ~deps:
       ([
