@@ -517,7 +517,7 @@ let octez_rust_deps =
               [S "file"; S "../../rust-toolchain"];
               [S "source_tree"; S ".cargo"];
               [S "source_tree"; S "librustzcash"];
-              [S "source_tree"; S "wasmer-3.3.0"];
+              [S "source_tree"; S "wasmer-4.3.5"];
               [S "source_tree"; S "src"];
               [S "source_tree"; S "../riscv"];
               [S "source_tree"; S "../kernel_sdk"];
@@ -2451,7 +2451,7 @@ let octez_wasmer =
     ~path:"src/lib_wasmer"
     ~synopsis:"Wasmer bindings for SCORU WASM"
     ~deps:[ctypes; ctypes_foreign; lwt; lwt_unix; octez_rust_deps]
-    ~dep_globs_rec:["../rust_deps/wasmer-3.3.0/*"]
+    ~dep_globs_rec:["../rust_deps/wasmer-4.3.5/*"]
     ~preprocess:(pps ppx_deriving_show)
     ~flags:(Flags.standard ~disable_warnings:[9; 27] ())
     ~ctypes:

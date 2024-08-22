@@ -18,7 +18,7 @@
   (file ../../rust-toolchain)
   (source_tree .cargo)
   (source_tree librustzcash)
-  (source_tree wasmer-3.3.0)
+  (source_tree wasmer-4.3.5)
   (source_tree src)
   (source_tree ../riscv)
   (source_tree ../kernel_sdk))

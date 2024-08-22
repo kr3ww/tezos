@@ -7,7 +7,7 @@ edition = "2021"
 crate-type = ["staticlib", "cdylib"]
 
 [dependencies.wasmer-c-api]
-path = "wasmer-3.3.0/lib/c-api"
+path = "wasmer-4.3.5/lib/c-api"
 default-features = false
 features = ["singlepass", "cranelift", "wat", "middlewares"]
 

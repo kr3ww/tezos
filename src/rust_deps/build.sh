@@ -31,5 +31,5 @@ if [[ -r "$CARGO_TARGET_DIR/release/liboctez_rust_deps.dylib" ]]; then
 fi
 
 # Copy the header files to the output directory.
-cp "wasmer-3.3.0/lib/c-api/wasmer.h" "$OUT_DIR/wasmer.h"
-cp "wasmer-3.3.0/lib/c-api/wasm.h" "$OUT_DIR/wasm.h"
+cp "wasmer-4.3.5/lib/c-api/wasmer.h" "$OUT_DIR/wasmer.h"
+cp "wasmer-4.3.5/lib/c-api/wasm.h" "$OUT_DIR/wasm.h"
