@@ -42,8 +42,20 @@ let calltracer_failure =
     ("errors", Data_encoding.list error_encoding)
     ("tx", Data_encoding.option Data_encoding.string)
 
+let calltracer_exn =
+  declare_2
+    ~section
+    ~name:"calltracer_exn"
+    ~msg:"Call tracer encountered an exception when tracing tx {tx}: {exn}"
+    ~level:Error
+    ~pp2:pp_stropt
+    ("exn", Data_encoding.string)
+    ("tx", Data_encoding.option Data_encoding.string)
+
 let read_line = emit read_line
 
 let tracer_input config = emit tracer_input config
 
 let calltracer_failure = emit calltracer_failure
+
+let calltracer_exn = emit calltracer_exn

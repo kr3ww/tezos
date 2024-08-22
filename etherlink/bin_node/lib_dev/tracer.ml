@@ -279,15 +279,24 @@ let read_output config state root_indexed_hash =
   | StructLogger ->
       let* output = StructLoggerRead.read_output state root_indexed_hash in
       return (StructLoggerOutput output)
-  | CallTracer -> (
-      let*! res = CallTracerRead.read_output state root_indexed_hash in
-      match res with
-      | Ok r -> return r
-      | Error errors ->
-          let*! () =
-            Tracer_event.calltracer_failure (errors, root_indexed_hash)
-          in
-          return CallTracerRead.empty)
+  | CallTracer ->
+      Lwt.catch
+        (fun () ->
+          let*! res = CallTracerRead.read_output state root_indexed_hash in
+          match res with
+          | Ok r -> return r
+          | Error errors ->
+              let*! () =
+                Tracer_event.calltracer_failure (errors, root_indexed_hash)
+              in
+              return CallTracerRead.empty)
+        (function
+          | exn ->
+              let*! () =
+                Tracer_event.calltracer_exn
+                  (Printexc.to_string exn, root_indexed_hash)
+              in
+              return CallTracerRead.empty)
 
 let trace_transaction (module Exe : Evm_execution.S) ~block_number
     ~transaction_hash ~config =
