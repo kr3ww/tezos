@@ -7348,21 +7348,27 @@ let simulation_scenario_lib =
                    (fun contents (re, replace) ->
                      Str.global_replace re replace contents)
                    contents
-                   [
-                     ( Str.regexp_string "open Tezos_client_alpha",
-                       "open Tezos_client_" ^ Protocol.name_underscore proto );
-                     ( Str.regexp_string "open Tezos_baking_alpha",
-                       "open Tezos_baking_" ^ Protocol.name_underscore proto );
-                     ( Str.regexp_string "open Tezos_protocol_alpha",
-                       "open Tezos_protocol_" ^ Protocol.name_underscore proto
-                     );
-                     ( Str.regexp_string
-                         "module Alpha_services = \
-                          Tezos_protocol_plugin_alpha.Plugin.Alpha_services",
-                       "module Alpha_services = Tezos_protocol_plugin_"
-                       ^ Protocol.name_underscore proto
-                       ^ ".Plugin.Alpha_services" );
-                   ]
+                   ([
+                      ( Str.regexp_string "open Tezos_client_alpha",
+                        "open Tezos_client_" ^ Protocol.name_underscore proto );
+                      ( Str.regexp_string "open Tezos_baking_alpha",
+                        "open Tezos_baking_" ^ Protocol.name_underscore proto );
+                      ( Str.regexp_string "open Tezos_protocol_alpha",
+                        "open Tezos_protocol_" ^ Protocol.name_underscore proto
+                      );
+                    ]
+                   @
+                   match Protocol.number proto with
+                   | V number when number <= 20 -> []
+                   | _ ->
+                       [
+                         ( Str.regexp_string
+                             "module Alpha_services = \
+                              Tezos_protocol_plugin_alpha.Plugin.Alpha_services",
+                           "module Alpha_services = Tezos_protocol_plugin_"
+                           ^ Protocol.name_underscore proto
+                           ^ ".Plugin.Alpha_services" );
+                       ])
                in
                write tool_path (fun fmt -> Format.pp_print_string fmt contents)) ;
             let proto_deps =
