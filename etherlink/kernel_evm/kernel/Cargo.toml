@@ -52,6 +52,7 @@ tezos-smart-rollup-installer-config.workspace = true
 tezos-smart-rollup-storage.workspace = true
 
 tezos_data_encoding.workspace = true
+dsn-types.workspace = true
 
 proptest = { workspace = true, optional = true }
 

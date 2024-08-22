@@ -223,8 +223,13 @@ impl BlockInProgress {
         parent_hash: H256,
         tick_counter: u64,
     ) -> BlockInProgress {
-        // blueprint is turn into a ring to allow popping from the front
-        let ring = blueprint.transactions.into();
+        let keyholder_list = vec![]; // TODO: intialize list with proper addresses
+                                     // blueprint is turn into a ring to allow popping from the front
+        let ring = if blueprint.verify_signature(keyholder_list) {
+            blueprint.transactions.into()
+        } else {
+            VecDeque::new()
+        };
         BlockInProgress::new_with_ticks(
             current_block_number,
             parent_hash,
