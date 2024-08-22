@@ -662,6 +662,8 @@ module State = struct
             ctxt.session.next_blueprint_number
         in
 
+        let* () = Evm_store.Blocks.store conn block in
+
         let* delayed_transactions =
           List.map_es
             (fun hash ->
