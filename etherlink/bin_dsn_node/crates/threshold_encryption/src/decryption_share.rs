@@ -29,7 +29,7 @@ use crate::{
 pub type DSH = (u8, G1Affine);
 
 /// Partially deserialized decryption share
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DecryptionShare {
     /// Key holder ID as per DKG/SSS instantiation
     pub authority: u8,
