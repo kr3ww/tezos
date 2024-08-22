@@ -178,6 +178,13 @@ val execute :
   Ethereum_types.Block_parameter.extended ->
   Irmin_context.tree tzresult Lwt.t
 
+(** [get_block full_transaction_object block_request] get the blocks
+    from the storage if present, or default to the durable storage. *)
+val get_block :
+  full_transaction_object:bool ->
+  Block_finder.block_request ->
+  Ethereum_types.block tzresult Lwt.t
+
 module State : sig
   (** Path of EVM state store. *)
   val store_path : data_dir:string -> string

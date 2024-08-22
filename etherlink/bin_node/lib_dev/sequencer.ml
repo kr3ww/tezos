@@ -39,7 +39,15 @@ end
 module Make (Ctxt : sig
   val smart_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t
 end) =
-  Services_backend_sig.Make (MakeBackend (Ctxt))
+struct
+  include Services_backend_sig.Make (MakeBackend (Ctxt)) (Evm_context)
+
+  let nth_block ~full_transaction_object n =
+    Evm_context.get_block ~full_transaction_object (Number (Qty n))
+
+  let block_by_hash ~full_transaction_object block_hash =
+    Evm_context.get_block ~full_transaction_object (Hash block_hash)
+end
 
 let install_finalizer_seq server_public_finalizer server_private_finalizer =
   let open Lwt_syntax in
@@ -158,13 +166,9 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
     else return_unit
   in
 
-  let module Rollup_rpc =
-    Make
-      (struct
-        let smart_rollup_address = smart_rollup_address_typed
-      end)
-      (Evm_context)
-  in
+  let module Rollup_rpc = Make (struct
+    let smart_rollup_address = smart_rollup_address_typed
+  end) in
   let* () =
     Tx_pool.start
       {

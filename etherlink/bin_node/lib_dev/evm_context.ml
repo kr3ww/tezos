@@ -82,10 +82,6 @@ module Name = struct
 end
 
 module Request = struct
-  type block_request =
-    | Number of Ethereum_types.quantity
-    | Hash of Ethereum_types.block_hash
-
   type (_, _) t =
     | Apply_evm_events : {
         finalized_level : int32 option;
@@ -111,7 +107,9 @@ module Request = struct
     | Last_known_L1_level : (int32 option, tztrace) t
     | New_last_known_L1_level : int32 -> (unit, tztrace) t
     | Delayed_inbox_hashes : (Ethereum_types.hash list, tztrace) t
-    | Evm_state_after : block_request -> (Evm_state.t option, tztrace) t
+    | Evm_state_after :
+        Block_finder.block_request
+        -> (Evm_state.t option, tztrace) t
     | Finalized_state : (Evm_state.t option, tztrace) t
     | Earliest_state : (Evm_state.t option, tztrace) t
     | Earliest_number : (Ethereum_types.quantity option, tztrace) t
@@ -131,32 +129,15 @@ module Request = struct
       }
         -> (unit, tztrace) t
     | Wasm_pvm_version : (Tezos_scoru_wasm.Wasm_pvm_state.version, tztrace) t
+    | Get_block : {
+        full_transaction_object : bool;
+        request : Block_finder.block_request;
+      }
+        -> (Ethereum_types.block, tztrace) t
 
   type view = View : _ t -> view
 
   let view req = View req
-
-  let block_request_encoding =
-    let open Data_encoding in
-    union
-      [
-        case
-          (Tag 0)
-          ~title:"number"
-          (obj2
-             (req "kind" (constant "number"))
-             (req "number" Ethereum_types.quantity_encoding))
-          (function Number number -> Some ((), number) | _ -> None)
-          (fun ((), number) -> Number number);
-        case
-          (Tag 1)
-          ~title:"hash"
-          (obj2
-             (req "kind" (constant "number"))
-             (req "hash" Ethereum_types.block_hash_encoding))
-          (function Hash hash -> Some ((), hash) | _ -> None)
-          (fun ((), hash) -> Hash hash);
-      ]
 
   let encoding =
     let open Data_encoding in
@@ -241,7 +222,7 @@ module Request = struct
           ~title:"Evm_state_after"
           (obj2
              (req "request" (constant "evm_state_after"))
-             (req "payload" block_request_encoding))
+             (req "payload" Block_finder.block_request_encoding))
           (function
             | View (Evm_state_after block_request) -> Some ((), block_request)
             | _ -> None)
@@ -308,6 +289,19 @@ module Request = struct
           (obj1 (req "request" (constant "wasm_pvm_version")))
           (function View Wasm_pvm_version -> Some () | _ -> None)
           (fun () -> View Wasm_pvm_version);
+        case
+          (Tag 15)
+          ~title:"get_block"
+          (obj3
+             (req "request" (constant "get_block"))
+             (req "full_transaction_object" bool)
+             (req "block_request" Block_finder.block_request_encoding))
+          (function
+            | View (Get_block {full_transaction_object; request}) ->
+                Some ((), full_transaction_object, request)
+            | _ -> None)
+          (fun ((), full_transaction_object, request) ->
+            View (Get_block {full_transaction_object; request}));
       ]
 
   let pp ppf view =
@@ -1151,6 +1145,14 @@ module State = struct
     in
     let*! () = Events.patched_state key ctxt.session.next_blueprint_number in
     return_unit
+
+  let get_block ctxt ~full_transaction_object request =
+    let open Lwt_result_syntax in
+    Block_finder.get_block
+      (fun () -> return ctxt.session.evm_state)
+      ctxt.store
+      ~full_transaction_object
+      request
 end
 
 module Worker = Worker.MakeSingle (Name) (Request) (Types)
@@ -1324,6 +1326,10 @@ module Handlers = struct
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.wasm_pvm_version ctxt
+    | Get_block {full_transaction_object; request} ->
+        protect @@ fun () ->
+        let ctxt = Worker.state self in
+        State.get_block ctxt ~full_transaction_object request
 
   let on_completion (type a err) _self (_r : (a, err) Request.t) (_res : a) _st
       =
@@ -1795,22 +1801,28 @@ let patch_sequencer_key pk =
 let patch_state ~key ~value =
   worker_wait_for_request (Patch_state {commit = true; key; value})
 
-let block_param_to_block_number
-    (block_param : Ethereum_types.Block_parameter.extended) =
+let block_inner_param_to_block_number
+    (block_param : Ethereum_types.Block_parameter.t) =
   let open Lwt_result_syntax in
   match block_param with
-  | Block_parameter (Number n) -> return n
-  | Block_parameter (Latest | Pending) ->
+  | Number n -> return n
+  | Latest | Pending ->
       let*! {next_blueprint_number = Qty next_number; _} = head_info () in
       return Ethereum_types.(Qty Z.(pred next_number))
-  | Block_parameter Finalized ->
+  | Finalized ->
       let*! {finalized_number; _} = head_info () in
       return finalized_number
-  | Block_parameter Earliest -> (
+  | Earliest -> (
       let* res = worker_wait_for_request Earliest_number in
       match res with
       | Some res -> return res
       | None -> failwith "The EVM node does not have any state available")
+
+let block_param_to_block_number
+    (block_param : Ethereum_types.Block_parameter.extended) =
+  let open Lwt_result_syntax in
+  match block_param with
+  | Block_parameter param -> block_inner_param_to_block_number param
   | Block_hash {hash; _} -> (
       let*! head_info = head_info () in
       let*! bytes =
@@ -1823,6 +1835,9 @@ let block_param_to_block_number
           let block = Ethereum_types.block_from_rlp bytes in
           return block.number
       | None -> failwith "Missing block %a" Ethereum_types.pp_block_hash hash)
+
+let get_block ~full_transaction_object request =
+  worker_wait_for_request (Get_block {full_transaction_object; request})
 
 let shutdown () =
   let open Lwt_result_syntax in

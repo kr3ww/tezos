@@ -129,8 +129,15 @@ module Make (Ctxt : sig
   val keep_alive : bool
 
   val smart_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t
-end) : Services_backend_sig.S =
-  Services_backend_sig.Make (MakeBackend (Ctxt)) (Evm_context)
+end) : Services_backend_sig.S = struct
+  include Services_backend_sig.Make (MakeBackend (Ctxt)) (Evm_context)
+
+  let nth_block ~full_transaction_object n =
+    Evm_context.get_block ~full_transaction_object (Number (Qty n))
+
+  let block_by_hash ~full_transaction_object block_hash =
+    Evm_context.get_block ~full_transaction_object (Hash block_hash)
+end
 
 let install_finalizer_observer ~rollup_node_tracking finalizer_public_server
     finalizer_private_server =

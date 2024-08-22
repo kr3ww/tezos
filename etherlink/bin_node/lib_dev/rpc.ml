@@ -276,6 +276,22 @@ end) =
 struct
   include Services_backend_sig.Make (MakeBackend (Base)) (Base.Executor)
 
+  let get_block ~full_transaction_object request =
+    let open Lwt_result_syntax in
+    Block_finder.get_block
+      (fun () ->
+        let* hash = find_latest_hash Base.ctxt in
+        with_evm_state Base.ctxt hash @@ fun evm_state -> return evm_state)
+      Base.ctxt.store
+      ~full_transaction_object
+      request
+
+  let nth_block ~full_transaction_object n =
+    get_block ~full_transaction_object (Number (Qty n))
+
+  let block_by_hash ~full_transaction_object block_hash =
+    get_block ~full_transaction_object (Hash block_hash)
+
   let current_block_number () = Lwt_result.return Base.ctxt.current_block_number
 end
 
