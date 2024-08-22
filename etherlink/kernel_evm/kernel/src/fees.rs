@@ -95,6 +95,13 @@ impl TransactionContent {
                 FeeUpdates::for_delayed_tx(block_fees, execution_gas_used)
             }
             Self::FaDeposit(_) => FeeUpdates::for_fa_deposit(execution_gas_used),
+            TransactionContent::BundledTransaction(_) => FeeUpdates {
+                overall_gas_price: U256::zero(),
+                overall_gas_used: U256::zero(),
+                burn_amount: U256::zero(),
+                charge_user_amount: U256::zero(),
+                compensate_sequencer_amount: U256::zero(),
+            },
         }
     }
 }

@@ -195,6 +195,7 @@ mod tests {
         let blueprint = Blueprint {
             timestamp,
             transactions,
+            keyholder_signatures: vec![],
         };
         let chunk = rlp::Encodable::rlp_bytes(&blueprint);
         let signature = UnknownSignature::from_base58_check(

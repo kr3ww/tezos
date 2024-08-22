@@ -194,7 +194,8 @@ impl DelayedInbox {
             TransactionContent::Ethereum(_) => anyhow::bail!("Non-delayed evm transaction should not be saved to the delayed inbox. {:?}", tx.tx_hash),
             TransactionContent::EthereumDelayed(tx) => DelayedTransaction::Ethereum(tx),
             TransactionContent::Deposit(deposit) => DelayedTransaction::Deposit(deposit),
-            TransactionContent::FaDeposit(fa_deposit) => DelayedTransaction::FaDeposit(fa_deposit)
+            TransactionContent::FaDeposit(fa_deposit) => DelayedTransaction::FaDeposit(fa_deposit),
+            TransactionContent::BundledTransaction(_) => anyhow::bail!("Bundled transaction should not be saved to the delayed inbox"),
         };
         let item = DelayedInboxItem {
             transaction,
