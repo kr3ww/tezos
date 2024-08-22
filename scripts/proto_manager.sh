@@ -118,7 +118,12 @@ function commit_no_hooks() {
   git commit -m "${capitalized_label}/$1" --no-verify
   echo -e "${blue}Created commit:${cyan} ${capitalized_label}/$1${reset}"
   commits=$((commits + 1))
+}
 
+function commit_no_hooks_if_changes() {
+  if [[ $(git status --porcelain | wc -l) -gt 0 ]]; then
+    commit_no_hooks "$1"
+  fi
 }
 
 ## Automatically clean and exit on error
@@ -142,6 +147,7 @@ function usage() {
   snapshot="${green}--snapshot${reset}"
   copy="${green}--copy${reset}"
   delete="${green}--delete${reset}"
+  hash="${green}--hash${reset}"
   ## colored vars
   alpha="${red}alpha${reset}"
   beta="${red}beta${reset}"
@@ -161,6 +167,8 @@ ${red}Options:${reset}
     Snapshot a protocol.
   ${c}, ${copy}
     Copy a protocol.
+  ${hash}
+    Updates the hash of a protocol.
   ${d}, ${delete} ${red}<protocol_source_dirname>${reset}
     Delete a protocol from the source code.
   ${f}, ${from} ${red}<protocol_source>${reset}
@@ -186,16 +194,20 @@ ${yellow}tl;dr:${reset}
   or
   ${script} ${c} ${f} ${stockholm_023} ${a} ${stockholm} ${t} ${beta}
 
-- To delete a snapshotted protocol from the source code:
+- To delete the snapshotted protocol stockholm from the source code:
   ${script} ${delete} ${pt_stockholm} ${as} ${stockholm}
   or
   ${script} ${d} ${pt_stockholm} ${a} ${stockholm}
 
-- To delete a protocol in stabilisation from the source code:
+- To delete protocol beta from the source code:
   ${script} ${delete} ${beta}
   or
   ${script} ${d} ${beta}
 
+- To update the hash of a protocol:
+  ${script} ${hash} ${f} ${beta}
+  or
+  ${script} ${hash} ${from} ${beta}
 "
 }
 
@@ -222,6 +234,10 @@ while true; do
     command="delete"
     protocol_source="$2"
     shift 2
+    ;;
+  --hash)
+    command="hash"
+    shift
     ;;
   -f | --from)
     protocol_source="$2"
@@ -253,7 +269,7 @@ fi
 
 ## ensure command is known
 case ${command} in
-stabilise | snapshot | copy | delete) ;;
+stabilise | snapshot | copy | delete | hash) ;;
 *)
   error "Unknown command: ${command}" 1>&2
   error "Command should be one of stabilise, snapshot, copy or delete" 1>&2
@@ -301,7 +317,7 @@ fi
 
 log_blue "${msg}."
 
-# Check if the protoprotocol_target source exists
+# Check if the protocol_target source exists
 if [[ ! -d "src/proto_${protocol_source}" ]]; then
   error "'src/proto_${protocol_source}'" "does not exist" 1>&2
   print_and_exit 1 "${LINENO}"
@@ -322,22 +338,22 @@ if [[ ${command} == "stabilise" ]]; then
   fi
 fi
 
-# if copy command is used, protocol_source should be of the form [0-9][0-9][0-9]_P[A-Za-z]+
-if [[ ${command} == "copy" ]]; then
-  if ! [[ ${protocol_source} =~ ^[0-9][0-9][0-9]_P[A-Za-z]+$ ]]; then
-    error "To ${yellow}copy${red}, protocol_source should be of the form [0-9][0-9][0-9]_P[A-Za-z]+" 1>&2
-    print_and_exit 1 "${LINENO}"
-  fi
-  if ! [[ ${protocol_target} =~ ^[a-z]+[0-9]*$ ]]; then
-    error "To ${yellow}copy${red}, protocol_target should be of the form [a-z]+[0-9]+" 1>&2
-    print_and_exit 1 "${LINENO}"
-  fi
-  if [[ -z ${source_label} ]]; then
-    error "No source label specified" 1>&2
-    usage 1>&2
-    print_and_exit 1 "${LINENO}"
-  fi
-fi
+# # if copy command is used, protocol_source should be of the form [0-9][0-9][0-9]_P[A-Za-z]+
+# if [[ ${command} == "copy" ]]; then
+#   if ! [[ ${protocol_source} =~ ^[0-9][0-9][0-9]_P[A-Za-z]+$ ]]; then
+#     error "To ${yellow}copy${red}, protocol_source should be of the form [0-9][0-9][0-9]_P[A-Za-z]+" 1>&2
+#     print_and_exit 1 "${LINENO}"
+#   fi
+#   if ! [[ ${protocol_target} =~ ^[a-z]+[0-9]*$ ]]; then
+#     error "To ${yellow}copy${red}, protocol_target should be of the form [a-z]+[0-9]+" 1>&2
+#     print_and_exit 1 "${LINENO}"
+#   fi
+#   if [[ -z ${source_label} ]]; then
+#     error "No source label specified" 1>&2
+#     usage 1>&2
+#     print_and_exit 1 "${LINENO}"
+#   fi
+# fi
 
 # if snapshot_command is used, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]
 if [[ ${command} == "snapshot" ]]; then
@@ -1529,6 +1545,398 @@ function delete_protocol() {
   echo "Deletion done"
 }
 
+function hash() {
+
+  log_cyan "Computing hash"
+
+  # extract hash from  src/${protocol_source}/TEZOS_PROTOCOL in line "hash": "..."
+  source_hash=$(grep -oP '(?<="hash": ")[^"]*' "src/proto_${protocol_source}/lib_protocol/TEZOS_PROTOCOL")
+  source_short_hash=$(echo "${source_hash}" | head -c 8)
+  previous_tag=$(grep "${protocol_source}" tezt/lib_alcotezt/alcotezt_utils.ml | sed -e 's/.*->\s*\["\([^"]*\)"\].*/\1/')
+  capitalized_previous_tag=$(tr '[:lower:]' '[:upper:]' <<< "${previous_tag:0:1}")${previous_tag:1}
+
+  previous_variant=$(grep "| .* -> \"proto_${protocol_source}\"" "tezt/lib_tezos/protocol.ml" | cut -d'|' -f2 | cut -d'-' -f1)
+  previous_variant=$(echo "${previous_variant}" | tr -d ' ')
+  log_blue "Current variant used in types is ${magenta}${previous_variant}${reset}"
+  read -r -p "Please enter the new variant or press enter to keep the current one: " -e -i "${previous_variant}" new_variant
+  echo "Current used tag is ${magenta}${previous_tag}${reset}"
+  read -r -p "Please enter the new tag or press enter to keep the current one: " -e -i "${previous_tag}" new_tag
+  capitalized_new_tag=$(tr '[:lower:]' '[:upper:]' <<< "${new_tag:0:1}")${new_tag:1}
+  echo "previous_tag is ${previous_tag}"
+  echo "source_hash is ${source_hash}"
+  echo "source_short_hash is ${source_short_hash}"
+
+  tezos_protocol_source=$(echo "${protocol_source}" | tr '_' '-')
+
+  short_hash=$(echo "${protocol_source}" | cut -d'_' -f2)
+  if [[ ${source_short_hash} != "${short_hash}" ]]; then
+    is_snapshot=false
+  else
+    is_snapshot=true
+  fi
+
+  long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${protocol_source}/lib_protocol")
+  short_hash=$(echo "${long_hash}" | head -c 8)
+  log_magenta "Known hash is: ${source_hash}"
+  log_magenta "Computed hash is: ${long_hash}"
+  if [[ ${source_hash} == "${long_hash}" ]]; then
+    log_green "Hashes match"
+    log_blue "Press y to recompute a vanity hash or n to stop"
+    read -r continue
+    if [[ ${continue} != "y" ]]; then
+      print_and_exit 1 "${LINENO}"
+    else
+      vanity=true
+    fi
+  else
+    warning "Hashes don't match"
+    log_blue "Press y to compute a vanity hash or n to simply update the hash"
+    read -r continue
+    if [[ ${continue} != "y" ]]; then
+      vanity=false
+    else
+      vanity=true
+    fi
+  fi
+
+  if [[ ${vanity} == true ]]; then
+
+    sed -i 's/Vanity nonce: [0-9]*/Vanity nonce: TBD/' "src/proto_${protocol_source}/lib_protocol/main.ml"
+    commit_if_changes "src: restore vanity nonce"
+
+    echo "If you want to change it use a third party hasher and update nonce"
+    sed -i 's/Vanity nonce: TBD/Vanity nonce: 0000000000000000/' "src/proto_${protocol_source}/lib_protocol/main.ml"
+    # wait for the user to press enter
+    echo -e "Dumping protocol source into ${blue}proto_to_hash.txt"
+    ./octez-protocol-compiler -dump-only "src/proto_${protocol_source}/lib_protocol/" > proto_to_hash.txt
+    sed -i 's/Vanity nonce: 0000000000000000/Vanity nonce: TBD/' "src/proto_${protocol_source}/lib_protocol/main.ml"
+    echo "For instance using the following command:"
+    printf "${yellow}seq 1 8 | parallel --line-buffer ${red}<path_to_hasher> ${blue}proto_to_hash.txt ${magenta}%s${reset}\n" "$(echo "${label}" | cut -c 1-6)"
+    echo "Please insert vanity nonce or press enter to continue with the current hash"
+    echo -e "${yellow}${blinking}Vanity nonce: ${reset}\c"
+    read -r nonce
+    # if nonce is not empty, sed     '(* Vanity nonce: TBD *)'  in proto_${version}/lib_protocol/main.ml
+    if [[ -n ${nonce} ]]; then
+      sed -i.old -e "s/Vanity nonce: TBD/Vanity nonce: ${nonce}/" "src/proto_${protocol_source}/lib_protocol/main.ml"
+
+      long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${protocol_source}/lib_protocol")
+      short_hash=$(echo "${long_hash}" | head -c 8)
+      log_magenta "Hash computed: ${long_hash}"
+      log_magenta "Short hash: ${short_hash}"
+      echo "New hash is: ${long_hash}"
+      echo "Press y to continue or n to stop"
+      read -r continue
+      if [[ ${continue} != "y" ]]; then
+        print_and_exit 1 "${LINENO}"
+      else
+        echo "Continuing with the current hash"
+      fi
+      rm -f proto_to_hash.txt
+      commit_no_hooks "src: add vanity nonce"
+    fi
+  fi
+
+  # replace fake hash with real hash, this file doesn't influence the hash
+  sed -i.old -e 's/"hash": "[^"]*",/"hash": "'"${long_hash}"'",/' \
+    "src/proto_${protocol_source}/lib_protocol/TEZOS_PROTOCOL"
+  commit_no_hooks "src: update ${protocol_source} hash"
+
+  if [[ ${is_snapshot} == true ]]; then
+    new_protocol_name="${version}_${short_hash}"
+    new_tezos_protocol="${version}-${short_hash}"
+    new_versioned_name="${version}_${label}"
+    if [[ -d "src/proto_${new_protocol_name}" ]]; then
+      error "'src/proto_${new_protocol_name}' already exists, you should remove it"
+      print_and_exit 1 "${LINENO}"
+    fi
+    echo "Renaming src/proto_${protocol_source} to src/proto_${version}_${short_hash}"
+    git mv "src/proto_${protocol_source}" "src/proto_${new_protocol_name}"
+    rm -rf "src/proto_${protocol_source}"
+    commit_no_hooks "src: rename proto_${protocol_source} to proto_${new_protocol_name}"
+    cd "src/proto_${new_protocol_name}"
+    # rename main_*.ml{,i} files of the binaries
+    find . -name main_\*_"${protocol_source}".ml -or -name main_\*_"${protocol_source}".mli | while read -r file; do
+      new_file=${file//_"${protocol_source}"/_"${new_protocol_name}"}
+      git mv "${file}" "${new_file}"
+    done
+    commit_no_hooks "src: rename binaries main_*.ml{,i} files"
+  else
+    new_protocol_name="${version}"
+    new_tezos_protocol="${version}"
+    new_versioned_name="${label}"
+    cd "src/proto_${new_protocol_name}"
+
+  fi
+
+  cd lib_protocol
+  # We use `--print0` and `xargs -0` instead of just passing the result
+  # of find to sed in order to support spaces in filenames.
+  find . -type f -print0 | xargs -0 \
+    sed -i.old -e "s/protocol_${protocol_source}/protocol_${new_protocol_name}/" \
+    -e "s/protocol-${tezos_protocol_source}/protocol-${new_tezos_protocol}/" \
+    -e "s/protocol-functor-${tezos-protocol-source}/protocol-functor-${new_tezos_protocol}/"
+  find . -type f -name "*.ml" -exec ocamlformat -i {} \;
+  find . -type f -name "*.mli" -exec ocamlformat -i {} \;
+  commit_no_hooks_if_changes "src: replace protocol_${protocol_source} with protocol_${new_protocol_name}"
+
+  cd ../../..
+
+  sed -e "s/${source_hash}/${long_hash}/" -i src/lib_protocol_compiler/final_protocol_versions
+  commit_no_hooks "src: update protocol hash into final_protocol_versions"
+
+  sed "s/${source_short_hash}/${short_hash}/g" -i manifest/product_octez.ml
+  ocamlformat -i manifest/product_octez.ml
+  commit_no_hooks_if_changes "manifest: link protocol in the node, client and codec"
+
+  # find all dune files in src/proto_${protocol_source} and remove them
+  find "src/proto_${new_protocol_name}" -name dune -exec grep -q "; This file was automatically generated, do not edit." {} \; -exec rm {} \;
+  # remove all proto_${protocol_source} related opam files
+  find . -name "*-${source_short_hash}*.opam" -exec rm {} \;
+  # commit "src: remove proto_${protocol_source} related opam files"
+  rm -f "devtools/yes_wallet/get_delegates_${protocol_source}.ml"
+  rm -f "devtools/get_contracts/get_contracts_${protocol_source}.ml"
+  mv "devtools/testnet_experiment_tools/tool_${protocol_source}.ml" "devtools/testnet_experiment_tools/tool_${new_protocol_name}.ml"
+  sed -e "s/${protocol_source}/${new_protocol_name}/g" -i.old "devtools/testnet_experiment_tools/tool_${new_protocol_name}.ml"
+  log_blue "Make manifest"
+  make -C manifest
+  find devtools -name '*.ml' -exec ocamlformat -i {} \;
+  commit_no_hooks_if_changes "manifest: make manifest"
+
+  ## Update protocol tests
+  find "src/proto_${new_protocol_name}" -type f -path \*/test/\*.ml \
+    -exec sed -i -e "s@Invocation:\(.*\)/proto_${protocol_source}/\(.*\)@Invocation:\1/proto_${new_protocol_name}/\2@" \
+    -e "s/${previous_variant}/${new_variant}/g" \
+    -e "s/${previous_tag}/${new_tag}/g" \
+    \{\} \;
+  sed -i.old -e "s/${protocol_source}/${new_protocol_name}/g" \
+    "src/proto_${new_protocol_name}/lib_protocol/test/README.md"
+  commit_no_hooks_if_changes "tests: fix test invocation headers"
+  #Replace all occurences of \[capitalized_protocol_source\] with \[capitalized_label\] in src_proto_${new_protocol_name}
+  find "src/proto_${new_protocol_name}" -type f -exec sed -i "s/\\[${capitalized_source}\\]/\\[${capitalized_label}\\]/g" {} \;
+  commit_no_hooks_if_changes "tests: fix tests registrations"
+
+  for file in \
+    "src/lib_scoru_wasm/pvm_input_kind.ml" \
+    "src/lib_scoru_wasm/pvm_input_kind.mli" \
+    "src/lib_scoru_wasm/wasm_vm.ml" \
+    "src/lib_scoru_wasm/constants.ml" \
+    "src/lib_scoru_wasm/test/test_protocol_migration.ml"; do
+    log_blue "Update ${file}"
+    sed -e "s/${capitalized_source}/${capitalized_label}/g" -i.old "${file}"
+    sed -e "s/${protocol_source}/${label}/g" -i.old "${file}"
+    sed -e "s/${previous_tag}/${new_tag}/g" -i.old "${file}"
+    sed -e "s/${capitalized_previous_tag}/${capitalized_new_tag}/g" -i.old "${file}"
+    sed -e "s/${previous_variant}/${new_variant}/g" -i.old "${file}"
+    ocamlformat -i "${file}"
+  done
+  commit_no_hooks_if_changes "scoru: update scoru_wasm protocol_migration"
+
+  # sed -e "s/Proto_${protocol_source}/${capitalized_label}/g" \
+  #   -e "s/_${previous_tag}/${new_tag}/g" \
+  #   -i.old "src/proto_${new_protocol_name}/lib_protocol/test/unit/test_sc_rollup_wasm.ml"
+
+  for file in \
+    "src/proto_alpha/lib_protocol/raw_context.ml" \
+    "src/proto_alpha/lib_protocol/raw_context.mli" \
+    "src/proto_alpha/lib_protocol/init_storage.ml"; do
+    log_blue "Update ${file}"
+    sed -i.old \
+      -e "s/${capitalized_source}/${capitalized_label}/g" \
+      -e "s/${protocol_source}/${label}/g" -i.old "${file}"
+    ocamlformat -i "${file}"
+  done
+  commit_if_changes "alpha: add ${capitalized_label} as Alpha previous protocol"
+
+  sed -i.old -e "s/${protocol_source}/${new_protocol_name}/g" \
+    -e "s/${previous_tag}/${new_tag}/g" \
+    tezt/lib_alcotezt/alcotezt_utils.ml
+  commit_if_changes "tezt: update protocol tag in alcotezt"
+
+  sed -e "s/${capitalized_source} -> \"P[ts].*\"/${capitalized_label} -> \"${long_hash}\"/g" -i.old tezt/lib_tezos/protocol.ml
+  sed -i.old \
+    -e "s/${source_hash}/${long_hash}/g" \
+    -e "s/proto_${protocol_source}/proto_${new_protocol_name}/g" \
+    -e "s/${capitalized_source}/${capitalized_label}/g" \
+    -e "s/${protocol_source}/${label}/g" tezt/lib_tezos/protocol.ml \
+    -e "s/${capitalized_previous_tag}/${capitalized_new_tag}/g" \
+    -e "s/${previous_tag}/${new_tag}/g" \
+    -e "s/${previous_variant}/${new_variant}/g" \
+    "tezt/lib_tezos/protocol.ml" "tezt/lib_tezos/protocol.mli"
+  ocamlformat -i tezt/lib_tezos/protocol.ml
+  ocamlformat -i tezt/lib_tezos/protocol.mli
+  commit_if_changes "tezt: adapt lib_tezos/protocol.ml"
+
+  #fix other tests:
+  if [[ ${is_snapshot} == true ]]; then
+    sed -e "s/Protocol.${capitalized_source}/Protocol.${capitalized_label}/g" \
+      -e "s/${previous_variant}/${new_variant}/g" -i tezt/tests/*.ml
+  else
+    sed -r "s/(.*) Protocol.${capitalized_source} -> (.*)/ \1 Protocol.${capitalized_source} -> \2 | Protocol.${capitalized_label} -> \2/g" -i tezt/tests/*.ml
+    sed -e "s/${previous_variant}/${new_variant}/g" -i tezt/tests/*.ml
+  fi
+  ocamlformat -i tezt/tests/*.ml
+  commit "tezt: fix other tests"
+
+  mkdir -p "tezt/tests/encoding_samples/${new_tag}"
+  git mv tezt/tests/encoding_samples/"${previous_tag}"/* tezt/tests/encoding_samples/"${new_tag}"
+  commit "tezt: move ${previous_tag} encoding samples to ${new_tag}"
+
+  if [[ ${is_snapshot} == true ]]; then
+    # regression_protocol_name = $short hash  minus the first 2 characters
+    regression_protocol_name=${short_hash:2}
+    # with all characters in lowercase
+    regression_protocol_name=$(tr '[:upper:]' '[:lower:]' <<< "${regression_protocol_name}")
+    # and capitalized
+    regression_protocol_name=$(tr '[:lower:]' '[:upper:]' <<< "${regression_protocol_name:0:1}")${regression_protocol_name:1}
+
+    regression_source_name=${source_short_hash:2}
+    regression_source_name=$(tr '[:upper:]' '[:lower:]' <<< "${regression_source_name}")
+    regression_source_name=$(tr '[:lower:]' '[:upper:]' <<< "${regression_source_name:0:1}")${regression_source_name:1}
+  else
+    regression_protocol_name=${capitalized_label}
+    regression_source_name=${capitalized_source}
+  fi
+
+  while [[ ${#regression_protocol_name} -lt 5 ]]; do
+    regression_protocol_name="${regression_protocol_name}-"
+  done
+  while [[ ${#regression_source_name} -lt 5 ]]; do
+    regression_source_name="${regression_source_name}-"
+  done
+
+  # shellcheck disable=SC2001
+  find . -type f -name "*${regression_source_name}*.out" | while read -r FILE; do
+    NEW_FILENAME=$(echo "${FILE}" | sed "s/${regression_source_name}/${regression_protocol_name}/g")
+
+    # Create the directory structure for the new file if it doesn't exist
+    mkdir -p "$(dirname "${NEW_FILENAME}")"
+
+    # extract filename from NEW_FILENAME wihout extension
+    filename=$(basename "${NEW_FILENAME}" .out)
+    # NEW_FILENAME should be less than 80 characters
+    filename="${filename:0:80}"
+    NEW_FILENAME=$(dirname "${NEW_FILENAME}")/"${filename}".out
+
+    if [[ "${FILE}" != "${NEW_FILENAME}" ]]; then
+      git mv "${FILE}" "${NEW_FILENAME}"
+    fi
+
+    if [[ "${is_snapshot}" == true ]]; then
+      sed -i.old -e "s/proto_${protocol_source}/proto_${version}-${short_hash}/g" "${NEW_FILENAME}"
+      sed -i.old -e "s/${tezos_protocol_source}/${version}-${short_hash}/g" "${NEW_FILENAME}"
+    fi
+    #replace all occurences of old hash with new hash
+    sed -i.old -e "s/${source_hash}/${long_hash}/g" "${NEW_FILENAME}"
+  done
+  commit_if_changes "tezt: move ${protocol_source} regression files"
+
+  if [[ "${is_snapshot}" == true ]]; then
+    # dune exec tezt/tests/main.exe -- --on-unknown-regression-files delete
+    # commit_if_changes "tezt: delete unknown regression files"
+
+    dune exec tezt/tests/main.exe -- --title 'meta: list runtime dependencies' --reset-regressions
+    commit_if_changes "tezt: reset runtime dependencies regressions"
+
+    # if ${capitalized_label} exist in raw_context.ml, reset weeklynet regression test
+    if grep -q "${capitalized_label}" src/proto_alpha/lib_protocol/raw_context.ml; then
+      log_blue "${capitalized_label} is an alph predecessor, reset weeklynet regression test"
+      dune exec tezt/tests/main.exe -- --file tezt/tests/protocol_migration.ml --title 'Alpha: weeklynet regression test' --reset-regressions
+      commit_if_changes "tezt: reset weeklynet regression test"
+    fi
+  fi
+
+  if [[ "${is_snapshot}" == true ]]; then
+    make
+    log_blue "Update kaitai structs"
+    make check-kaitai-struct-files || log_blue "updated kaitai files"
+    make kaitai-struct-files-update
+    commit_if_changes "kaitai: update structs"
+  fi
+
+  sed -i.old \
+    -e "s/${source_hash}/${long_hash}/g" \
+    -e "s/${source_short_hash}/${short_hash}/g" \
+    src/bin_client/octez-init-sandboxed-client.sh
+  commit_no_hooks_if_changes "sandbox: update octez-activate-${label} command to client sandbox"
+
+  sed -i.old \
+    -e "s/${source_hash}/${long_hash}/g" \
+    -e "s/${source_short_hash}/${short_hash}/g" \
+    -e "s/proto_${protocol_source}/proto_${new_protocol_name}/g" \
+    -e "s/${capitalized_source}/${capitalized_label}/g" \
+    -e "s/${protocol_source}/${label}/g" \
+    -e "s/${previous_variant}/${new_variant}/g" \
+    devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+  ocamlformat -i devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+  commit_if_changes "devtools: update testnet_experiment_tools"
+
+  # update linter to remove special rule for stabilised protocol
+  sed -i.old -e "s/${protocol_source}/${label}/g" scripts/lint.sh
+  commit_if_changes "scripts: update linter to remove special rule for ${protocol_source} protocol"
+
+  find . -name '*.old' -exec rm {} \;
+  scripts/lint.sh --check-ocamlformat || echo "linting updated ocamlformat files"
+  commit_if_changes "scripts: lint"
+
+  log_blue "Update ci"
+  make -C ci
+  commit_if_changes "ci: regenerate ci"
+
+  echo "Fixing versioned links in docs"
+  cd "docs/${label}"
+  find . -name \*.rst -exec \
+    sed -i.old \
+    -e "s,src/proto_${protocol_source},src/proto_${new_protocol_name},g" \
+    -e "s,tezos-protocol-${tezos_protocol_source}/,tezos-protocol-${new_tezos_protocol}/,g" \
+    -e "s,raw_protocol_${protocol_source}/,raw_protocol_${new_protocol_name}/,g" \
+    -e "s/_${protocol_source}:/_${label}:/g" \
+    -e "s/_${protocol_source}>/_${label}>/g" \
+    -e "s/_${protocol_source}\`/_${label}\`/g" \
+    -e "s/-${protocol_source}.html/-${label}.html/g" \
+    \{\} \;
+  commit_if_changes "docs: fix versioned links"
+
+  cd ../..
+
+  log_blue "docs: update docs/protocols/${new_versioned_name}.rst"
+  if [[ ${is_snapshot} == true ]]; then
+    versioned_name="${version}_${source_label}"
+    if [[ ${versioned_name} != "${new_versioned_name}" ]]; then
+      git mv "docs/protocols/${versioned_name}.rst" "docs/protocols/${new_versioned_name}.rst"
+      commit "docs: move docs/protocols/${protocol_source}.rst to docs/protocols/${new_versioned_name}.rst"
+    fi
+  fi
+
+  log_blue "docs: update docs/protocols/${new_versioned_name}.rst"
+  sed -e "s,src/proto_${protocol_source},src/proto_${new_protocol_name},g" \
+    -i "docs/protocols/${new_versioned_name}.rst"
+  commit_if_changes "docs: fix docs/protocols/${new_versioned_name}.rst"
+
+  log_blue "Add entries in the doc index"
+  doc_index="docs/index.rst"
+  sed -i.old -e "s@protocols/${protocol_source}@protocols/${new_versioned_name}@g" "${doc_index}"
+  sed -i.old -e "s/${capitalized_source}/${capitalized_label}/g" "${doc_index}"
+  sed -i.old -e "s/${protocol_source}/${label}/g" "${doc_index}"
+  commit_if_changes "docs: add entries in the doc index"
+
+  sed -i.old -r "s/(NAMED_PROTOS .*)/\1 ${label}/" docs/Makefile
+  sed -i.old -r "s/(PROTOCOLS .*) ${protocol_source}/\1/" docs/Makefile
+  sed -i.old -e "s/-l ${protocol_source}/${label}/g" docs/Makefile
+  line=$(printf "%s_short%*s= %s" "${label}" $((8 - ${#label})) '' "$short_hash")
+  sed -e "s/${protocol_source}_short .*/${line}/" \
+    -e "s/ ${protocol_source}\/rpc\.rst//g" \
+    -e "s/${protocol_source}/${label}/g" \
+    -e "s/${source_hash}/${long_hash}/g" \
+    -i docs/Makefile
+  commit "docs: update docs Makefile"
+
+  rm -f "docs/${label}/rpc.rst"
+  make -C docs "${label}"/rpc.rst
+  commit_if_changes "docs: generate ${label}/rpc.rst"
+
+  echo "Rehashing done"
+}
+
 #run command
 case ${command} in
 stabilise)
@@ -1576,13 +1984,27 @@ delete)
     source_label=${protocol_source}
     short_hash=$(echo "${protocol_source}" | cut -d'_' -f2)
     capitalized_label=$(tr '[:lower:]' '[:upper:]' <<< "${source_label:0:1}")${source_label:1}
-    delete_protocol
   else
     short_hash=$(echo "${protocol_source}" | cut -d'_' -f2)
     version=$(echo "${protocol_source}" | cut -d'_' -f1)
     capitalized_label=$(tr '[:lower:]' '[:upper:]' <<< "${source_label:0:1}")${source_label:1}
-    delete_protocol
   fi
+  delete_protocol
+  ;;
+hash)
+  if [[ -z ${source_label} ]]; then
+    # updating a protocol in stabilisation
+    version=${protocol_source}
+    source_label=${protocol_source}
+    short_hash=$(echo "${protocol_source}" | cut -d'_' -f2)
+  else
+    short_hash=$(echo "${protocol_source}" | cut -d'_' -f2)
+    version=$(echo "${protocol_source}" | cut -d'_' -f1)
+  fi
+  label=${source_label}
+  capitalized_label=$(tr '[:lower:]' '[:upper:]' <<< "${source_label:0:1}")${source_label:1}
+  capitalized_source="${capitalized_label}"
+  hash
   ;;
 esac
 
