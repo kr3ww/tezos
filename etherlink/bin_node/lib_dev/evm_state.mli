@@ -70,6 +70,10 @@ val current_block_height : t -> Ethereum_types.quantity Lwt.t
 (** Same as {!current_block_height} for the block hash. *)
 val current_block_hash : t -> Ethereum_types.block_hash tzresult Lwt.t
 
+(** [clear_block_storage block evm_state] clears everything related to
+    [block] from the durable storage. *)
+val clear_block_storage : Ethereum_types.block -> t -> t Lwt.t
+
 type apply_result =
   | Apply_success of {evm_state : t; block : Ethereum_types.block}
   | Apply_failure

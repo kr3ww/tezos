@@ -238,6 +238,41 @@ let execute_and_inspect ?wasm_pvm_fallback ~data_dir ?wasm_entrypoint ~config
   let*! values = List.map_p (fun key -> inspect evm_state key) keys in
   return values
 
+let delete ~kind evm_state path =
+  let open Lwt_syntax in
+  let key = Tezos_scoru_wasm.Durable.key_of_string_exn path in
+  let* pvm_state =
+    Wasm_utils.Ctx.Tree_encoding_runner.decode
+      Tezos_scoru_wasm.Wasm_pvm.pvm_state_encoding
+      evm_state
+  in
+  let* durable = Tezos_scoru_wasm.Durable.delete ~kind pvm_state.durable key in
+  Wasm_utils.Ctx.Tree_encoding_runner.encode
+    Tezos_scoru_wasm.Wasm_pvm.pvm_state_encoding
+    {pvm_state with durable}
+    evm_state
+
+let clear_block_storage block evm_state =
+  (* Note: the transactions are not cleared yet from the storage. We need
+     first to store them in the database. *)
+  let open Lwt_syntax in
+  (* The block is stored at 3 location in the kernel:
+     1. The content is under /evm/world_state/blocks/<hash>.
+     2. The index is under /evm/world_state/indexes/blocks/<index>
+     3. The hash is under /evm/world_state/blocks/<number>/hash
+
+     (1.) and (2.) must be removed. (3.) is necessary for the EVM but is
+     automatically cleaned by the kernel (it keeps 256 hashes).
+  *)
+  let block_path = Durable_storage_path.Block.by_hash block.hash in
+  let index_path =
+    let (Qty number) = block.number in
+    Durable_storage_path.Indexes.block_by_number (Nth number)
+  in
+  let* evm_state = delete ~kind:Value evm_state block_path in
+  let* evm_state = delete ~kind:Value evm_state index_path in
+  return evm_state
+
 type apply_result =
   | Apply_success of {evm_state : t; block : Ethereum_types.block}
   | Apply_failure
@@ -276,26 +311,7 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir ~config
   | _ -> return Apply_failure
 
 let clear_delayed_inbox evm_state =
-  let open Lwt_syntax in
-  let delayed_inbox_path =
-    Tezos_scoru_wasm.Durable.key_of_string_exn
-      Durable_storage_path.delayed_inbox
-  in
-  let* pvm_state =
-    Wasm_utils.Ctx.Tree_encoding_runner.decode
-      Tezos_scoru_wasm.Wasm_pvm.pvm_state_encoding
-      evm_state
-  in
-  let* durable =
-    Tezos_scoru_wasm.Durable.delete
-      ~kind:Directory
-      pvm_state.durable
-      delayed_inbox_path
-  in
-  Wasm_utils.Ctx.Tree_encoding_runner.encode
-    Tezos_scoru_wasm.Wasm_pvm.pvm_state_encoding
-    {pvm_state with durable}
-    evm_state
+  delete ~kind:Directory evm_state Durable_storage_path.delayed_inbox
 
 let wasm_pvm_version state = Wasm_utils.Wasm.get_wasm_version state
 
