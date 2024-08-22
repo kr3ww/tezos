@@ -9,7 +9,6 @@
 type error +=
   | Not_supported
   | Transaction_not_found of Ethereum_types.hash
-  | Block_not_found of Ethereum_types.quantity
   | Trace_not_found
 
 type tracer_config = {

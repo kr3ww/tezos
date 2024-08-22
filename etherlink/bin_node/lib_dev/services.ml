@@ -245,8 +245,6 @@ let process_trace_result trace =
       rpc_error (Rpc_errors.method_not_supported Trace_transaction.method_)
   | Error (Tracer_types.Transaction_not_found hash :: _) ->
       rpc_error (Rpc_errors.trace_transaction_not_found hash)
-  | Error (Tracer_types.Block_not_found number :: _) ->
-      rpc_error (Rpc_errors.trace_block_not_found number)
   | Error (Tracer_types.Trace_not_found :: _) ->
       rpc_error Rpc_errors.trace_not_found
   | Error e ->

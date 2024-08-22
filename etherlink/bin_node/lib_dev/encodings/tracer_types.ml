@@ -16,7 +16,6 @@ let tracer_input_prefix_calltracer = '\001'
 type error +=
   | Not_supported
   | Transaction_not_found of Ethereum_types.hash
-  | Block_not_found of Ethereum_types.quantity
   | Trace_not_found
 
 let () =
@@ -43,20 +42,6 @@ let () =
     Data_encoding.(obj1 (req "hash" Ethereum_types.hash_encoding))
     (function Transaction_not_found tx -> Some tx | _ -> None)
     (fun tx -> Transaction_not_found tx) ;
-  register_error_kind
-    `Permanent
-    ~id:"evm_node_dev_tracer_block_not_found"
-    ~title:"Block not found"
-    ~description:"The tracer failed to find a block"
-    ~pp:(fun ppf tx ->
-      Format.fprintf
-        ppf
-        "Couldn't find the block %a"
-        Ethereum_types.pp_quantity
-        tx)
-    Data_encoding.(obj1 (req "number" Ethereum_types.quantity_encoding))
-    (function Block_not_found n -> Some n | _ -> None)
-    (fun n -> Block_not_found n) ;
   register_error_kind
     `Permanent
     ~id:"evm_node_dev_trace_not_found"
