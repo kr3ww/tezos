@@ -203,6 +203,7 @@ mod tests {
             U256::from(21000),
             false,
             None,
+            None,
         );
 
         handler
@@ -322,6 +323,7 @@ mod tests {
             1_000_000_000,
             U256::from(21000),
             false,
+            None,
             None,
         );
 

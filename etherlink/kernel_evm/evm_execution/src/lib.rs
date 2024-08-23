@@ -180,6 +180,7 @@ pub fn run_transaction<'a, Host>(
     retriable: bool,
     enable_warm_cold_access: bool,
     tracer: Option<TracerInput>,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> Result<Option<handler::ExecutionOutcome>, EthereumError>
 where
     Host: Runtime,
@@ -205,6 +206,7 @@ where
         effective_gas_price,
         enable_warm_cold_access,
         tracer,
+        fa_bridge_whitelist,
     );
 
     let call_data_for_tracing = if tracer.is_some() {
@@ -568,6 +570,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -635,6 +638,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -696,6 +700,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -754,6 +759,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let new_address =
@@ -791,6 +797,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
         assert!(result2.is_ok(), "execution should have succeeded");
         let result = result2.unwrap();
@@ -822,6 +829,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
         assert!(result3.is_ok(), "execution should have succeeded");
         let result = result3.unwrap();
@@ -851,6 +859,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
         assert!(result2.is_ok(), "execution should have succeeded");
@@ -909,6 +918,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         assert!(result.is_ok());
@@ -961,6 +971,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -1016,6 +1027,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -1165,6 +1177,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let expected_gas = 21000 // base cost
@@ -1230,6 +1243,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let expected_gas = 21000 // base cost
@@ -1294,6 +1308,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         // Assert
@@ -1352,6 +1367,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -1412,6 +1428,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -1474,6 +1491,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -1589,6 +1607,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         // Assert
@@ -1669,6 +1688,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -1764,6 +1784,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -1882,6 +1903,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let log_record1 = Log {
@@ -1996,6 +2018,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let log_record1 = Log {
@@ -2098,6 +2121,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
         let expected_gas = 21000 // base cost
@@ -2218,6 +2242,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -2318,6 +2343,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let expected_gas = 21000 // base cost
@@ -2402,6 +2428,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let expected_gas = 21000 // base cost
@@ -2482,6 +2509,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let expected_result = Err(EthereumError::EthereumAccountError(
@@ -2533,6 +2561,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -2591,6 +2620,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -2665,6 +2695,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         // Assert
@@ -2735,6 +2766,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         // Assert
@@ -2799,6 +2831,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         )
     }
@@ -2907,6 +2940,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -2989,6 +3023,7 @@ mod test {
             10_000_000_000,
             false,
             false,
+            None,
             None,
         );
 
@@ -3100,6 +3135,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let result_init = unwrap_outcome!(&result_init, true);
@@ -3181,6 +3217,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -3228,6 +3265,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -3285,6 +3323,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -3375,6 +3414,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 
@@ -3474,6 +3514,7 @@ mod test {
             10_000,
             retriable,
             false,
+            None,
             None,
         );
 
@@ -3607,6 +3648,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         unwrap_outcome!(result, true);
@@ -3693,6 +3735,7 @@ mod test {
             false,
             false,
             None,
+            None,
         );
 
         unwrap_outcome!(result, false);
@@ -3732,6 +3775,7 @@ mod test {
             u64::MAX,
             false,
             false,
+            None,
             None,
         );
 
@@ -3813,6 +3857,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS * 100,
             false,
             false,
+            None,
             None,
         )
         .unwrap()
@@ -3905,6 +3950,7 @@ mod test {
             false,
             false,
             None,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -3965,6 +4011,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             false,
             false,
+            None,
             None,
         );
 

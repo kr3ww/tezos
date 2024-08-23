@@ -25,7 +25,7 @@ use evm_execution::handler::ExtendedExitReason;
 use evm_execution::trace::TracerInput;
 use evm_execution::{account_storage, handler::ExecutionOutcome, precompiles};
 use evm_execution::{run_transaction, EthereumError};
-use primitive_types::{H160, U256};
+use primitive_types::{H160, H256, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::block::BlockConstants;
@@ -372,6 +372,7 @@ impl Evaluation {
         host: &mut Host,
         tracer_input: Option<TracerInput>,
         enable_fa_withdrawals: bool,
+        fa_bridge_whitelist: Option<Vec<H256>>,
     ) -> Result<SimulationResult<CallResult, String>, Error> {
         let chain_id = retrieve_chain_id(host)?;
         let block_fees = retrieve_block_fees(host)?;
@@ -469,6 +470,7 @@ impl Evaluation {
             false,
             false,
             tracer_input,
+            fa_bridge_whitelist,
         ) {
             Ok(Some(outcome)) if !self.with_da_fees => {
                 let result: SimulationResult<CallResult, String> =
@@ -505,6 +507,7 @@ impl TxValidation {
         transaction: &EthereumTransactionCommon,
         caller: &H160,
         enable_fa_withdrawals: bool,
+        fa_bridge_whitelist: Option<Vec<H256>>,
     ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
         let chain_id = retrieve_chain_id(host)?;
         let block_fees = retrieve_block_fees(host)?;
@@ -575,6 +578,7 @@ impl TxValidation {
             false,
             false,
             None,
+            fa_bridge_whitelist,
         ) {
             Ok(Some(ExecutionOutcome {
                 reason: ExtendedExitReason::OutOfTicks,
@@ -610,6 +614,7 @@ impl TxValidation {
         &self,
         host: &mut Host,
         enable_fa_withdrawals: bool,
+        fa_bridge_whitelist: Option<Vec<H256>>,
     ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
         let tx = &self.transaction;
         let evm_account_storage = account_storage::init_account_storage()?;
@@ -642,7 +647,13 @@ impl TxValidation {
         }
         // Check if running the transaction (assuming it is valid) would run out
         // of ticks, or fail validation for another reason.
-        Self::validate(host, tx, &caller, enable_fa_withdrawals)
+        Self::validate(
+            host,
+            tx,
+            &caller,
+            enable_fa_withdrawals,
+            fa_bridge_whitelist,
+        )
     }
 }
 
@@ -786,17 +797,24 @@ impl<T: Encodable + Decodable> VersionedEncoding for SimulationResult<T, String>
 pub fn start_simulation_mode<Host: Runtime>(
     host: &mut Host,
     enable_fa_withdrawals: bool,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> Result<(), anyhow::Error> {
     log!(host, Debug, "Starting simulation mode ");
     let simulation = parse_inbox(host)?;
     match simulation {
         Message::Evaluation(simulation) => {
             let tracer_input = read_tracer_input(host)?;
-            let outcome = simulation.run(host, tracer_input, enable_fa_withdrawals)?;
+            let outcome = simulation.run(
+                host,
+                tracer_input,
+                enable_fa_withdrawals,
+                fa_bridge_whitelist,
+            )?;
             storage::store_simulation_result(host, outcome)
         }
         Message::TxValidation(tx_validation) => {
-            let outcome = tx_validation.run(host, enable_fa_withdrawals)?;
+            let outcome =
+                tx_validation.run(host, enable_fa_withdrawals, fa_bridge_whitelist)?;
             storage::store_simulation_result(host, outcome)
         }
     }
@@ -935,6 +953,7 @@ mod tests {
             false,
             false,
             None,
+            None,
         );
         assert!(outcome.is_ok(), "contract should have been created");
         let outcome = outcome.unwrap();
@@ -962,7 +981,7 @@ mod tests {
             with_da_fees: false,
             timestamp: None,
         };
-        let outcome = evaluation.run(&mut host, None, false);
+        let outcome = evaluation.run(&mut host, None, false, None);
 
         assert!(outcome.is_ok(), "evaluation should have succeeded");
         let outcome = outcome.unwrap();
@@ -988,7 +1007,7 @@ mod tests {
             with_da_fees: false,
             timestamp: None,
         };
-        let outcome = evaluation.run(&mut host, None, false);
+        let outcome = evaluation.run(&mut host, None, false, None);
 
         assert!(outcome.is_ok(), "simulation should have succeeded");
         let outcome = outcome.unwrap();
@@ -1020,7 +1039,7 @@ mod tests {
             with_da_fees: false,
             timestamp: None,
         };
-        let outcome = evaluation.run(&mut host, None, false);
+        let outcome = evaluation.run(&mut host, None, false, None);
 
         assert!(outcome.is_ok(), "evaluation should have succeeded");
         let outcome = outcome.unwrap();
@@ -1252,7 +1271,7 @@ mod tests {
                 .unwrap(),
             )
             .unwrap();
-        let result = simulation.run(&mut host, false);
+        let result = simulation.run(&mut host, false, None);
         println!("{result:?}");
         assert!(result.is_ok());
         assert_eq!(
@@ -1301,7 +1320,7 @@ mod tests {
                 .unwrap(),
             )
             .unwrap();
-        let result = simulation.run(&mut host, false);
+        let result = simulation.run(&mut host, false, None);
 
         assert!(result.is_ok());
         assert_eq!(

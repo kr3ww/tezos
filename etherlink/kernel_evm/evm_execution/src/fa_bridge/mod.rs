@@ -36,7 +36,7 @@ use std::borrow::Cow;
 use deposit::FaDeposit;
 use evm::{Config, ExitReason};
 use host::runtime::Runtime;
-use primitive_types::{H160, U256};
+use primitive_types::{H160, H256, U256};
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, Level::Info};
 use ticket_table::TicketTable;
@@ -124,6 +124,7 @@ pub fn execute_fa_deposit<'a, Host: Runtime>(
     caller: H160,
     deposit: &FaDeposit,
     allocated_ticks: u64,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> Result<ExecutionOutcome, EthereumError> {
     log!(host, Info, "Going to execute a {}", deposit.display());
 
@@ -139,6 +140,7 @@ pub fn execute_fa_deposit<'a, Host: Runtime>(
         // Warm-cold access only used for evaluation (for checking EVM compatibility), but not in production
         false,
         None,
+        fa_bridge_whitelist,
     );
 
     handler.begin_initial_transaction(false, Some(FA_DEPOSIT_PROXY_GAS_LIMIT))?;
@@ -311,12 +313,23 @@ fn inner_execute_proxy<Host: Runtime>(
     // At very least we can protect from typos and other mistakes.
     if let Some(account) = handler.get_account(proxy)? {
         if let Ok(true) = account.code_exists(handler.borrow_host()) {
-            handler.execute_call(
-                proxy,
-                None,
-                input,
-                TransactionContext::new(caller, proxy, U256::zero()),
-            )
+            // We also need to check if we are allowed to execute this code:
+            // either whitelisting is disabled or the code hash of this contract
+            // is in the list.
+            let code_hash = account.code_hash(handler.borrow_host())?;
+            if handler.is_fa_bridge_whitelisted_contract(&code_hash) {
+                handler.execute_call(
+                    proxy,
+                    None,
+                    input,
+                    TransactionContext::new(caller, proxy, U256::zero()),
+                )
+            } else {
+                Ok(create_outcome_error!(
+                    "Proxy contract code is not allowed: {}",
+                    proxy
+                ))
+            }
         } else {
             Ok(create_outcome_error!(
                 "Proxy contract does not have code: {}",

@@ -183,6 +183,10 @@ const EVM_NODE_FLAG: RefPath = RefPath::assert_from(b"/__evm_node");
 const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: RefPath =
     RefPath::assert_from(b"/evm/max_blueprint_lookahead_in_seconds");
 
+// If this key is set, kernel needs to initialize the whitelist used to check FA bridge proxy contract code.
+// In order to do that, load the stored value and split into 32-byte chunks
+const FA_BRIDGE_WHITELIST: RefPath = RefPath::assert_from(b"/evm/fa_bridge_whitelist");
+
 pub fn store_read_slice<Host: Runtime, T: Path>(
     host: &Host,
     path: &T,
@@ -1166,6 +1170,22 @@ pub fn max_blueprint_lookahead_in_seconds(host: &impl Runtime) -> anyhow::Result
     let bytes = host.store_read_all(&MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS)?;
     let bytes: [u8; 8] = bytes.as_slice().try_into()?;
     Ok(i64::from_le_bytes(bytes))
+}
+
+pub fn load_fa_bridge_whitelist(
+    host: &impl Runtime,
+) -> anyhow::Result<Option<Vec<H256>>> {
+    if let Some(ValueType::Value) = host.store_has(&FA_BRIDGE_WHITELIST)? {
+        let bytes = host.store_read_all(&FA_BRIDGE_WHITELIST)?;
+        if bytes.len() % 32 == 0 {
+            let whitelist = bytes.chunks_exact(32).map(H256::from_slice).collect();
+            Ok(Some(whitelist))
+        } else {
+            anyhow::bail!("Incorrect whitelist length")
+        }
+    } else {
+        Ok(None)
+    }
 }
 
 #[cfg(test)]

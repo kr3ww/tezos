@@ -88,6 +88,7 @@ fn compute<Host: Runtime>(
     sequencer_pool_address: Option<H160>,
     limits: &Limits,
     tracer_input: Option<TracerInput>,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> Result<BlockComputationResult, anyhow::Error> {
     log!(
         host,
@@ -146,6 +147,7 @@ fn compute<Host: Runtime>(
             sequencer_pool_address,
             limits,
             tracer_input,
+            fa_bridge_whitelist.clone(),
         )? {
             ExecutionResult::Valid(ExecutionInfo {
                 receipt_info,
@@ -271,6 +273,7 @@ fn compute_bip<Host: KernelRuntime>(
     chain_id: U256,
     block_fees: &BlockFees,
     coinbase: H160,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> anyhow::Result<BlockComputationResult> {
     let constants: BlockConstants =
         block_in_progress.constants(chain_id, block_fees, GAS_LIMIT, coinbase);
@@ -286,6 +289,7 @@ fn compute_bip<Host: KernelRuntime>(
         sequencer_pool_address,
         limits,
         tracer_input,
+        fa_bridge_whitelist,
     )?;
     match &result {
         BlockComputationResult::RebootNeeded => {
@@ -446,6 +450,7 @@ pub fn produce<Host: Runtime>(
                 chain_id,
                 &block_fees,
                 coinbase,
+                config.fa_bridge_whitelist.clone(),
             ) {
                 Ok(BlockComputationResult::Finished {
                     included_delayed_transactions,
@@ -530,6 +535,7 @@ pub fn produce<Host: Runtime>(
             chain_id,
             &block_fees,
             coinbase,
+            config.fa_bridge_whitelist.clone(),
         ) {
             Ok(BlockComputationResult::Finished {
                 included_delayed_transactions,
@@ -1416,6 +1422,7 @@ mod tests {
             true,
             None,
             &limits,
+            None,
             None,
         )
         .expect("Should safely ask for a reboot");

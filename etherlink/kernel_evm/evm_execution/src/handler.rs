@@ -284,6 +284,9 @@ pub struct EvmHandler<'a, Host: Runtime> {
     /// Whether warm/cold storage and address access is enabled
     /// If not, all access are considered warm
     pub enable_warm_cold_access: bool,
+    /// If specified, the FA bridge has to check the proxy contracts against
+    /// this list of allowed code hashes.
+    pub fa_bridge_whitelist: Option<Vec<H256>>,
     /// Tracer configuration for debugging.
     tracer: Option<TracerInput>,
     /// State of the storage during a given execution.
@@ -377,6 +380,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         effective_gas_price: U256,
         enable_warm_cold_access: bool,
         tracer: Option<TracerInput>,
+        fa_bridge_whitelist: Option<Vec<H256>>,
     ) -> Self {
         Self {
             host,
@@ -392,6 +396,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             enable_warm_cold_access,
             tracer,
             storage_state: vec![],
+            fa_bridge_whitelist,
         }
     }
 
@@ -1979,6 +1984,13 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             ExitReason::Succeed(_) => vec![],
         }
     }
+
+    pub fn is_fa_bridge_whitelisted_contract(&self, code: &H256) -> bool {
+        match self.fa_bridge_whitelist.as_ref() {
+            Some(whitelist) => whitelist.contains(code),
+            None => true,
+        }
+    }
 }
 
 #[allow(unused_variables)]
@@ -2694,6 +2706,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let result = handler
@@ -2728,6 +2741,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -2771,6 +2785,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -2818,6 +2833,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -2880,6 +2896,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -2974,6 +2991,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -3070,6 +3088,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let input_value = U256::from(1025_u32); // transaction depth for contract below is callarg - 1
@@ -3163,6 +3182,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let address = H160::from_low_u64_be(312);
@@ -3235,6 +3255,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let value = U256::zero();
@@ -3291,6 +3312,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -3358,6 +3380,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let address = H160::from_low_u64_be(117);
@@ -3421,6 +3444,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -3482,6 +3506,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -3554,6 +3579,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let hash_of_unavailable_block = handler.block_hash(U256::zero());
@@ -3581,6 +3607,7 @@ mod test {
             10_000,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -3643,6 +3670,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -3694,6 +3722,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -3782,6 +3811,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         // { (SELFDESTRUCT 0x10) }
@@ -3831,6 +3861,7 @@ mod test {
             U256::one(),
             false,
             None,
+            None,
         );
 
         set_balance(&mut handler, &caller, U256::from(10000));
@@ -3874,6 +3905,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -3951,6 +3983,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let hash = handler.code_hash(H160::from_low_u64_le(1));
@@ -3980,6 +4013,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             U256::one(),
             false,
+            None,
             None,
         );
 
@@ -4023,6 +4057,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS * 10000,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -4106,6 +4141,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS * 10000,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -4208,6 +4244,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let target_destruct =
@@ -4273,6 +4310,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS * 10000,
             gas_price,
             true,
+            None,
             None,
         );
 
@@ -4345,6 +4383,7 @@ mod test {
             U256::from(21000),
             false,
             None,
+            None,
         );
 
         handler
@@ -4405,6 +4444,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS * 1000,
             gas_price,
             false,
+            None,
             None,
         );
 
@@ -4493,6 +4533,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         let initial_code = [1; 49153]; // MAX_INIT_CODE_SIZE + 1
@@ -4531,6 +4572,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS,
             U256::one(),
             false,
+            None,
             None,
         );
 
@@ -4572,6 +4614,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS * 1000,
             U256::from(21000),
             false,
+            None,
             None,
         );
 
@@ -4653,6 +4696,7 @@ mod test {
             gas_price,
             false,
             None,
+            None,
         );
 
         // SUICIDE would charge 25,000 gas when the destination is non-existent,
@@ -4724,6 +4768,7 @@ mod test {
             DUMMY_ALLOCATED_TICKS * 10000,
             gas_price,
             false,
+            None,
             None,
         );
 

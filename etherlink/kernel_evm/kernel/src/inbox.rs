@@ -29,6 +29,7 @@ use crate::upgrade::*;
 use crate::Error;
 use crate::{simulation, upgrade};
 use evm_execution::fa_bridge::deposit::FaDeposit;
+use primitive_types::H256;
 use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::hash::ContractKt1Hash;
@@ -534,6 +535,7 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
     inbox_is_empty: &mut bool,
     res: &mut Mode::Inbox,
     enable_fa_bridge: bool,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> anyhow::Result<ReadStatus> {
     let input: InputResult<Mode> = read_input(
         host,
@@ -561,7 +563,11 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
             // kernel enters in simulation mode, reading will be done by the
             // simulation and all the previous and next transactions are
             // discarded.
-            simulation::start_simulation_mode(host, enable_fa_bridge)?;
+            simulation::start_simulation_mode(
+                host,
+                enable_fa_bridge,
+                fa_bridge_whitelist,
+            )?;
             Ok(ReadStatus::FinishedIgnore)
         }
         InputResult::Input(input) => {
@@ -576,6 +582,7 @@ pub fn read_proxy_inbox<Host: Runtime>(
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error> {
     let mut res = ProxyInboxContent {
         transactions: vec![],
@@ -594,6 +601,7 @@ pub fn read_proxy_inbox<Host: Runtime>(
             &mut inbox_is_empty,
             &mut res,
             enable_fa_bridge,
+            fa_bridge_whitelist.clone(),
         ) {
             Err(err) =>
             // If we failed to read or dispatch the input.
@@ -644,6 +652,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
     delayed_inbox: &mut DelayedInbox,
     enable_fa_bridge: bool,
     dal: Option<DalConfiguration>,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> Result<StageOneStatus, anyhow::Error> {
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
@@ -681,6 +690,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
             &mut inbox_is_empty,
             delayed_inbox,
             enable_fa_bridge,
+            fa_bridge_whitelist.clone(),
         ) {
             Err(err) =>
             // If we failed to read or dispatch the input.
@@ -858,6 +868,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -887,6 +898,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -942,6 +954,7 @@ mod tests {
                 kernel_security_governance: None,
             },
             false,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -987,6 +1000,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            None,
         )
         .unwrap();
 
@@ -1035,6 +1049,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            None,
         )
         .unwrap();
 
@@ -1072,6 +1087,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            None,
         )
         .unwrap();
 
@@ -1125,6 +1141,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -1144,6 +1161,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -1205,6 +1223,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -1228,6 +1247,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            None,
         )
         .unwrap();
         assert!(inbox_content.is_some());
@@ -1238,6 +1258,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            None,
         )
         .unwrap();
         assert!(inbox_content.is_none());

@@ -521,6 +521,7 @@ mod tests {
             },
             limits: Limits::default(),
             enable_fa_bridge: false,
+            fa_bridge_whitelist: None,
         };
 
         let dummy_tx_hash = Hash([0u8; TRANSACTION_HASH_SIZE]);

@@ -3,14 +3,15 @@ use crate::{
     delayed_inbox::DelayedInbox,
     storage::{
         dal_slots, enable_dal, evm_node_flag, is_enable_fa_bridge,
-        max_blueprint_lookahead_in_seconds, read_admin, read_delayed_transaction_bridge,
-        read_kernel_governance, read_kernel_security_governance,
-        read_maximum_allowed_ticks, read_maximum_gas_per_transaction,
-        read_sequencer_governance, sequencer,
+        load_fa_bridge_whitelist, max_blueprint_lookahead_in_seconds, read_admin,
+        read_delayed_transaction_bridge, read_kernel_governance,
+        read_kernel_security_governance, read_maximum_allowed_ticks,
+        read_maximum_gas_per_transaction, read_sequencer_governance, sequencer,
     },
     tick_model::constants::{MAXIMUM_GAS_LIMIT, MAX_ALLOWED_TICKS},
 };
 use evm_execution::read_ticketer;
+use primitive_types::H256;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_debug::Runtime;
@@ -72,6 +73,7 @@ pub struct Configuration {
     pub mode: ConfigurationMode,
     pub limits: Limits,
     pub enable_fa_bridge: bool,
+    pub fa_bridge_whitelist: Option<Vec<H256>>,
 }
 
 impl Default for Configuration {
@@ -81,6 +83,7 @@ impl Default for Configuration {
             mode: ConfigurationMode::Proxy,
             limits: Limits::default(),
             enable_fa_bridge: false,
+            fa_bridge_whitelist: None,
         }
     }
 }
@@ -199,6 +202,7 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
     let enable_fa_bridge = is_enable_fa_bridge(host).unwrap_or_default();
     let dal: Option<DalConfiguration> = fetch_dal_configuration(host);
     let evm_node_flag = evm_node_flag(host).unwrap_or(false);
+    let fa_bridge_whitelist = load_fa_bridge_whitelist(host).unwrap_or_default();
     match sequencer {
         Some(sequencer) => {
             let delayed_bridge = read_delayed_transaction_bridge(host)
@@ -227,6 +231,7 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
                     },
                     limits,
                     enable_fa_bridge,
+                    fa_bridge_whitelist,
                 },
                 Err(err) => {
                     log!(host, Fatal, "The kernel failed to created the delayed inbox, reverting configuration to proxy ({:?})", err);
@@ -242,6 +247,7 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
             mode: ConfigurationMode::Proxy,
             limits,
             enable_fa_bridge,
+            fa_bridge_whitelist,
         },
     }
 }

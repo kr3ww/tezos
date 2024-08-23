@@ -332,6 +332,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     is_delayed: bool,
     limits: &Limits,
     tracer_input: Option<TracerInput>,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
@@ -371,6 +372,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         retriable,
         false,
         tracer_input,
+        fa_bridge_whitelist,
     ) {
         Ok(outcome) => outcome,
         Err(err) => {
@@ -435,6 +437,7 @@ fn apply_fa_deposit<Host: Runtime>(
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
     allocated_ticks: u64,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
     let caller = H160::zero();
     let outcome = execute_fa_deposit(
@@ -446,6 +449,7 @@ fn apply_fa_deposit<Host: Runtime>(
         caller,
         fa_deposit,
         allocated_ticks,
+        fa_bridge_whitelist,
     )
     .map_err(Error::InvalidRunTransaction)?;
 
@@ -565,6 +569,7 @@ pub fn apply_transaction<Host: Runtime>(
     sequencer_pool_address: Option<H160>,
     limits: &Limits,
     tracer_input: Option<TracerInput>,
+    fa_bridge_whitelist: Option<Vec<H256>>,
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
     let tracer_input = get_tracer_configuration(H256(transaction.tx_hash), tracer_input);
     let apply_result = match &transaction.content {
@@ -579,6 +584,7 @@ pub fn apply_transaction<Host: Runtime>(
             false,
             limits,
             tracer_input,
+            fa_bridge_whitelist,
         )?,
         TransactionContent::EthereumDelayed(tx) => apply_ethereum_transaction_common(
             host,
@@ -591,6 +597,7 @@ pub fn apply_transaction<Host: Runtime>(
             true,
             limits,
             tracer_input,
+            fa_bridge_whitelist,
         )?,
         TransactionContent::Deposit(deposit) => {
             log!(host, Benchmarking, "Transaction type: DEPOSIT");
@@ -605,6 +612,7 @@ pub fn apply_transaction<Host: Runtime>(
                 block_constants,
                 precompiles,
                 allocated_ticks,
+                fa_bridge_whitelist,
             )?
         }
     };

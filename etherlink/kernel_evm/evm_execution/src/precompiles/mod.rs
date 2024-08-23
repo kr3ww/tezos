@@ -351,6 +351,7 @@ mod test_helpers {
             gas_price,
             false,
             None,
+            None,
         );
 
         let value = transfer.map(|t| t.value);

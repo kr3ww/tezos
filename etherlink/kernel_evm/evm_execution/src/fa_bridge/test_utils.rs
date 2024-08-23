@@ -86,6 +86,7 @@ pub fn deploy_mock_wrapper(
         false,
         false,
         None,
+        None,
     )
     .expect("Failed to deploy")
     .unwrap()
@@ -110,6 +111,7 @@ pub fn run_fa_deposit(
         *caller,
         deposit,
         1_000_000_000,
+        None,
     )
     .expect("Failed to execute deposit")
 }
@@ -340,6 +342,7 @@ pub fn fa_bridge_precompile_call_withdraw(
         1_000_000_000,
         U256::from(21000),
         false,
+        None,
         None,
     );
 
