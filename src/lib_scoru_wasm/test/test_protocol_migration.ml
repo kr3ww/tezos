@@ -63,7 +63,7 @@ let proto_name : Tezos_scoru_wasm.Pvm_input_kind.protocol -> string = function
   | Nairobi -> "Nairobi"
   | Oxford -> "Oxford"
   | ParisB -> "ParisB"
-  | ParisC -> "ParisC"
+  | ParisD -> "ParisD"
   | Beta -> "Beta"
   | Proto_alpha -> "Proto_alpha"
 
@@ -89,7 +89,7 @@ let tests =
       (V4, V5, Proto_alpha);
       (V4, V5, Beta);
       (V2, V4, ParisB);
-      (V2, V4, ParisC);
+      (V2, V4, ParisD);
       (V1, V2, Oxford);
       (V0, V1, Nairobi);
     ]

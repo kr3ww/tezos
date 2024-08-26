@@ -75,7 +75,7 @@ let oxford_name = "oxford_018"
 
 let parisb_name = "paris_019"
 
-let parisc_name = "paris_020"
+let parisd_name = "paris_020"
 
 let proto_beta_name = "beta"
 

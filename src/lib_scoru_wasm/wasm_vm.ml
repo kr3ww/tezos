@@ -31,7 +31,7 @@ let version_for_protocol : Pvm_input_kind.protocol -> Wasm_pvm_state.version =
   | Nairobi -> V1
   | Oxford -> V2
   | ParisB -> V4
-  | ParisC -> V4
+  | ParisD -> V4
   | Proto_alpha -> V5
   | Beta -> V5
 
