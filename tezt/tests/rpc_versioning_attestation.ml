@@ -37,7 +37,7 @@ let register_test ~title ?(additionnal_tags = []) ?uses f =
   Protocol.register_test
     ~__FILE__
     ~title
-    ~supports:Protocol.(Between_protocols (number ParisC, number ParisC))
+    ~supports:Protocol.(Between_protocols (number ParisD, number ParisD))
     ~tags:([team; "rpc"; "versioning"] @ additionnal_tags)
     ?uses
     f
