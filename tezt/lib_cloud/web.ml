@@ -173,6 +173,12 @@ let write t ~agents =
   let dir = t.dir in
   let index = index dir in
   Base.with_open_out index (fun oc -> output_string oc content) ;
+  let uid = Unix.getuid () |> string_of_int in
+  let gid = Unix.getgid () |> string_of_int in
+  (* By running docker with --user with our own uid, pandoc can access the .md
+     file, despite being rw------, but surprisingly, the output file
+     permissions are 0644, maybe because the umask is different inside docker,
+     so we don't need to change the permissions of the output file *)
   Process.run
     "docker"
     [
@@ -180,6 +186,8 @@ let write t ~agents =
       "--rm";
       "--volume";
       Format.asprintf "%s:/data" dir;
+      "--user";
+      uid ^ ":" ^ gid;
       "pandoc/core";
       "index.md";
       "-o";
