@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:    pbt for bytes <=> nat/int conversions
-    Invocation:   dune exec src/proto_020_PsParisC/lib_protocol/test/pbt/main.exe \
+    Invocation:   dune exec src/proto_020_PtPArisd/lib_protocol/test/pbt/main.exe \
                   -- --file test_bytes_conversion.ml
     Subject:      Test the conversions between bytes and int/nat
 *)

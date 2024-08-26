@@ -26,7 +26,7 @@
 (* Testing
    -------
    Component:    Client
-   Invocation:   dune exec src/proto_020_PsParisC/lib_client/test/main.exe \
+   Invocation:   dune exec src/proto_020_PtPArisd/lib_client/test/main.exe \
                   -- --file test_client_proto_context.ml
    Subject:      Tests roundtrips of batch_transfer_operation_encoding
 *)

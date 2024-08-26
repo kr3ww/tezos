@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:    Client
-    Invocation:   dune exec src/proto_020_PsParisC/lib_client/test/main.exe \
+    Invocation:   dune exec src/proto_020_PtPArisd/lib_client/test/main.exe \
                   -- --file test_proxy.ml
     Subject:      Test of --mode proxy and tezos-proxy-server heuristic
 *)

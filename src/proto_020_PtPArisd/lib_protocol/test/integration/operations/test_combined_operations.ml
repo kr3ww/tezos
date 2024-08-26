@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:  Protocol (combined operations)
-    Invocation: dune exec src/proto_020_PsParisC/lib_protocol/test/integration/operations/main.exe \
+    Invocation: dune exec src/proto_020_PtPArisd/lib_protocol/test/integration/operations/main.exe \
                   -- --file test_combined_operations.ml
     Subject:    Multiple operations can be grouped in one ensuring their
                 deterministic application.

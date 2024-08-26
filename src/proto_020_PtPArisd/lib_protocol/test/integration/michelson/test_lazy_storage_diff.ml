@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:  Protocol (Michelson)
-    Invocation: dune exec src/proto_020_PsParisC/lib_protocol/test/integration/michelson/main.exe \
+    Invocation: dune exec src/proto_020_PtPArisd/lib_protocol/test/integration/michelson/main.exe \
                   -- --file test_lazy_storage_diff.ml
     Subject:    Test lazy storage
 *)

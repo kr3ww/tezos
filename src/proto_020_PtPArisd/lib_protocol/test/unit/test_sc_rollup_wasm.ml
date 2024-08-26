@@ -27,7 +27,7 @@
 (** Testing
     -------
     Component:    Rollup layer 1 logic
-    Invocation:   dune exec src/proto_020_PsParisC/lib_protocol/test/unit/main.exe \
+    Invocation:   dune exec src/proto_020_PtPArisd/lib_protocol/test/unit/main.exe \
                   -- --file test_sc_rollup_wasm.ml
     Subject:      Unit test for the Wasm PVM
 *)
@@ -338,10 +338,10 @@ let test_protocol_names () =
     Tezos_scoru_wasm.Pvm_input_kind.from_raw_input
       protocol_migration_message_str
   in
-  assert (kind = Internal (Protocol_migration ParisC)) ;
+  assert (kind = Internal (Protocol_migration ParisD)) ;
   assert (
     protocol_migration_internal_message
-    = Protocol_migration Tezos_scoru_wasm.Constants.parisc_name) ;
+    = Protocol_migration Tezos_scoru_wasm.Constants.parisd_name) ;
   Lwt_result_syntax.return_unit
 
 let test_reveal_host_function_can_request_dal_pages () =

@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:    PBT for refutation proofs of Dal
-    Invocation:   dune exec src/proto_020_PsParisC/lib_protocol/test/pbt/main.exe \
+    Invocation:   dune exec src/proto_020_PtPArisd/lib_protocol/test/pbt/main.exe \
                   -- --file test_dal_slot_proof.ml
     Subject:      Refutation proof-related functions of Dal
 *)

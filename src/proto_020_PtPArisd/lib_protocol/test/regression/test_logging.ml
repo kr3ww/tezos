@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:    Protocol (type-checking)
-    Invocation:   dune exec src/proto_020_PsParisC/lib_protocol/test/regression/main.exe
+    Invocation:   dune exec src/proto_020_PtPArisd/lib_protocol/test/regression/main.exe
     Subject:      Type-checking
  *)
 

@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:  Context Storage
-    Invocation: dune exec src/proto_020_PsParisC/lib_protocol/test/integration/main.exe \
+    Invocation: dune exec src/proto_020_PtPArisd/lib_protocol/test/integration/main.exe \
                 -- --file test_storage_functions.ml
     Subject:    Test storage functions.
  *)

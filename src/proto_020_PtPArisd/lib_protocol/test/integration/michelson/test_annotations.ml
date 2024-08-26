@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:  Protocol (Michelson annotations)
-    Invocation: dune exec src/proto_020_PsParisC/lib_protocol/test/integration/michelson/main.exe \
+    Invocation: dune exec src/proto_020_PtPArisd/lib_protocol/test/integration/michelson/main.exe \
                   -- --file test_annotations.ml
     Subject:    This module tests that Michelson annotations are properly handled.
 *)

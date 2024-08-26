@@ -8,7 +8,7 @@
 (* Testing
    -------
    Component:    Protocol, delegate
-   Invocation:   dune exec src/proto_020_PsParisC/lib_delegate/test/main.exe \
+   Invocation:   dune exec src/proto_020_PtPArisd/lib_delegate/test/main.exe \
                   -- --file test_scenario.ml
    Subject:      Test different scenario for delegate
 *)

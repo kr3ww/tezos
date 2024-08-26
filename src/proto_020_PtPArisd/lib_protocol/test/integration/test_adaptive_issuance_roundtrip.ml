@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:    Adaptive Issuance, launch vote
-    Invocation:   dune exec src/proto_020_PsParisC/lib_protocol/test/integration/main.exe \
+    Invocation:   dune exec src/proto_020_PtPArisd/lib_protocol/test/integration/main.exe \
                    -- --file test_adaptive_issuance_roundtrip.ml
     Subject:      Test staking stability under Adaptive Issuance.
 *)

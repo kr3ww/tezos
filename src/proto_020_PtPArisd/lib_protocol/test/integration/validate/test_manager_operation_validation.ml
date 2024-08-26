@@ -8,7 +8,7 @@
 (** Testing
     -------
     Component:  Protocol (validate manager)
-    Invocation: dune exec src/proto_020_PsParisC/lib_protocol/test/integration/validate/main.exe \
+    Invocation: dune exec src/proto_020_PtPArisd/lib_protocol/test/integration/validate/main.exe \
                   -- --file test_manager_operation_validation.ml
     Subject:    Validation of manager operation.
 *)

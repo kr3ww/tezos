@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:    liquidity baking
-    Invocation:   dune exec src/proto_020_PsParisC/lib_protocol/test/integration/main.exe \
+    Invocation:   dune exec src/proto_020_PtPArisd/lib_protocol/test/integration/main.exe \
                    -- --file test_liquidity_baking.ml
     Subject:      Test liquidity baking subsidies, CPMM storage updates,
                   and toggle vote.

@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:  Protocol (skip lists)
-    Invocation: dune exec src/proto_020_PsParisC/lib_protocol/test/unit/main.exe \
+    Invocation: dune exec src/proto_020_PtPArisd/lib_protocol/test/unit/main.exe \
                   -- --file test_skip_list_repr.ml
     Subject:    Test skip list implementation
 *)
