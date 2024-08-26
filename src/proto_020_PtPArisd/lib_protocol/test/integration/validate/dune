@@ -7,26 +7,26 @@
  (libraries
   tezt.core
   octez-libs.base
-  tezos-protocol-020-PsParisC.protocol
+  tezos-protocol-020-PtPArisd.protocol
   qcheck-alcotest
-  octez-protocol-020-PsParisC-libs.client
+  octez-protocol-020-PtPArisd-libs.client
   octez-libs.test-helpers
-  octez-protocol-020-PsParisC-libs.test-helpers
+  octez-protocol-020-PtPArisd-libs.test-helpers
   octez-libs.base-test-helpers
-  tezos-protocol-020-PsParisC.parameters
-  octez-protocol-020-PsParisC-libs.plugin)
+  tezos-protocol-020-PtPArisd.parameters
+  octez-protocol-020-PtPArisd-libs.plugin)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
   -open Tezt_core
   -open Tezt_core.Base
   -open Tezos_base.TzPervasives
-  -open Tezos_protocol_020_PsParisC
+  -open Tezos_protocol_020_PtPArisd
   -open Tezos_client_020_PsParisC
   -open Tezos_test_helpers
   -open Tezos_020_PsParisC_test_helpers
   -open Tezos_base_test_helpers
-  -open Tezos_protocol_020_PsParisC_parameters
+  -open Tezos_protocol_020_PtPArisd_parameters
   -open Tezos_protocol_plugin_020_PsParisC)
  (modules
   generator_descriptors
@@ -54,7 +54,7 @@
 
 (rule
  (alias runtest)
- (package tezos-protocol-020-PsParisC-tests)
+ (package tezos-protocol-020-PtPArisd-tests)
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))
 

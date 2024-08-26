@@ -3,7 +3,7 @@
 
 (library
  (name tezos_protocol_environment_020_PsParisC)
- (public_name tezos-protocol-020-PsParisC.protocol.environment)
+ (public_name tezos-protocol-020-PtPArisd.protocol.environment)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-proto-libs.protocol-environment)
@@ -18,11 +18,11 @@
    "module Name = struct let name = \"020-PsParisC\" end\ninclude Tezos_protocol_environment.V12.Make(Name)()\n")))
 
 (library
- (name tezos_raw_protocol_020_PsParisC)
- (public_name tezos-protocol-020-PsParisC.protocol.raw)
+ (name tezos_raw_protocol_020_PtPArisd)
+ (public_name tezos-protocol-020-PtPArisd.protocol.raw)
  (instrumentation (backend bisect_ppx))
  (libraries
-  tezos-protocol-020-PsParisC.protocol.environment)
+  tezos-protocol-020-PtPArisd.protocol.environment)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -294,20 +294,20 @@
   Main))
 
 (library
- (name tezos_protocol_020_PsParisC)
- (public_name tezos-protocol-020-PsParisC.protocol)
+ (name tezos_protocol_020_PtPArisd)
+ (public_name tezos-protocol-020-PtPArisd.protocol)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-proto-libs.protocol-environment
   octez-proto-libs.protocol-environment.sigs
-  tezos-protocol-020-PsParisC.protocol.raw)
+  tezos-protocol-020-PtPArisd.protocol.raw)
  (flags
   (:standard)
   -nopervasives)
- (modules Protocol Tezos_protocol_020_PsParisC))
+ (modules Protocol Tezos_protocol_020_PtPArisd))
 
 (install
- (package tezos-protocol-020-PsParisC)
+ (package tezos-protocol-020-PtPArisd)
  (section lib)
  (files (TEZOS_PROTOCOL as protocol/raw/TEZOS_PROTOCOL)))
 
@@ -316,10 +316,10 @@
  (action
   (write-file
    %{targets}
-   "\nlet hash = Tezos_crypto.Hashed.Protocol_hash.of_b58check_exn \"PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi\"\nlet name = Tezos_protocol_environment_020_PsParisC.Name.name\ninclude Tezos_raw_protocol_020_PsParisC\ninclude Tezos_raw_protocol_020_PsParisC.Main\n")))
+   "\nlet hash = Tezos_crypto.Hashed.Protocol_hash.of_b58check_exn \"PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi\"\nlet name = Tezos_protocol_environment_020_PsParisC.Name.name\ninclude Tezos_raw_protocol_020_PtPArisd\ninclude Tezos_raw_protocol_020_PsParisC.Main\n")))
 
 (rule
- (targets tezos_protocol_020_PsParisC.ml)
+ (targets tezos_protocol_020_PtPArisd.ml)
  (action
   (write-file
    %{targets}
@@ -596,17 +596,17 @@
  (action (run %{bin:octez-protocol-compiler} -warn-error +a .)))
 
 (library
- (name tezos_protocol_020_PsParisC_lifted)
- (public_name tezos-protocol-020-PsParisC.protocol.lifted)
+ (name tezos_protocol_020_PtPArisd_lifted)
+ (public_name tezos-protocol-020-PtPArisd.protocol.lifted)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-proto-libs.protocol-environment
   octez-proto-libs.protocol-environment.sigs
-  tezos-protocol-020-PsParisC.protocol)
+  tezos-protocol-020-PtPArisd.protocol)
  (flags
   (:standard)
   -nopervasives
-  -open Tezos_protocol_020_PsParisC)
+  -open Tezos_protocol_020_PtPArisd)
  (modules Lifted_protocol))
 
 (rule
@@ -617,7 +617,7 @@
    "\ninclude Environment.Lift (Protocol)\nlet hash = Protocol.hash\n")))
 
 (library
- (name tezos_protocol_020_PsParisC_functor)
+ (name tezos_protocol_020_PtPArisd_functor)
  (libraries
   octez-proto-libs.protocol-environment
   octez-proto-libs.protocol-environment.sigs)
@@ -901,11 +901,11 @@
     (run %{bin:octez-protocol-compiler.octez-protocol-packer} %{src_dir})))))
 
 (library
- (name tezos_embedded_protocol_020_PsParisC)
- (public_name tezos-protocol-020-PsParisC.embedded-protocol)
+ (name tezos_embedded_protocol_020_PtPArisd)
+ (public_name tezos-protocol-020-PtPArisd.embedded-protocol)
  (instrumentation (backend bisect_ppx))
  (libraries
-  tezos-protocol-020-PsParisC.protocol
+  tezos-protocol-020-PtPArisd.protocol
   octez-shell-libs.protocol-updater
   octez-proto-libs.protocol-environment)
  (library_flags (:standard -linkall))

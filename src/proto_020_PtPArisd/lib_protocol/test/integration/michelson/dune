@@ -9,16 +9,16 @@
   tezt.core
   octez-alcotezt
   octez-libs.base
-  tezos-protocol-020-PsParisC.protocol
-  octez-protocol-020-PsParisC-libs.test-helpers
+  tezos-protocol-020-PtPArisd.protocol
+  octez-protocol-020-PtPArisd-libs.test-helpers
   octez-libs.base-test-helpers
-  octez-protocol-020-PsParisC-libs.client
+  octez-protocol-020-PtPArisd-libs.client
   tezos-benchmark
   octez-libs.micheline
   tezos-benchmark-020-PsParisC
   tezos-benchmark-type-inference-020-PsParisC
-  octez-protocol-020-PsParisC-libs.plugin
-  tezos-protocol-020-PsParisC.parameters)
+  octez-protocol-020-PtPArisd-libs.plugin
+  tezos-protocol-020-PtPArisd.parameters)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -26,7 +26,7 @@
   -open Tezt_core.Base
   -open Octez_alcotezt
   -open Tezos_base.TzPervasives
-  -open Tezos_protocol_020_PsParisC
+  -open Tezos_protocol_020_PtPArisd
   -open Tezos_020_PsParisC_test_helpers
   -open Tezos_base_test_helpers
   -open Tezos_client_020_PsParisC
@@ -71,7 +71,7 @@
 
 (rule
  (alias runtest)
- (package tezos-protocol-020-PsParisC-tests)
+ (package tezos-protocol-020-PtPArisd-tests)
  (deps
   (glob_files contracts/*)
   (glob_files patched_contracts/*)

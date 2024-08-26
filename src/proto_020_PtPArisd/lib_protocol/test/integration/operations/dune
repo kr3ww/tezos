@@ -9,11 +9,11 @@
   tezt.core
   octez-alcotezt
   octez-libs.base
-  tezos-protocol-020-PsParisC.protocol
-  octez-protocol-020-PsParisC-libs.client
-  octez-protocol-020-PsParisC-libs.test-helpers
+  tezos-protocol-020-PtPArisd.protocol
+  octez-protocol-020-PtPArisd-libs.client
+  octez-protocol-020-PtPArisd-libs.test-helpers
   octez-libs.base-test-helpers
-  octez-protocol-020-PsParisC-libs.plugin)
+  octez-protocol-020-PtPArisd-libs.plugin)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -21,7 +21,7 @@
   -open Tezt_core.Base
   -open Octez_alcotezt
   -open Tezos_base.TzPervasives
-  -open Tezos_protocol_020_PsParisC
+  -open Tezos_protocol_020_PtPArisd
   -open Tezos_client_020_PsParisC
   -open Tezos_020_PsParisC_test_helpers
   -open Tezos_base_test_helpers
@@ -53,7 +53,7 @@
 
 (rule
  (alias runtest)
- (package tezos-protocol-020-PsParisC-tests)
+ (package tezos-protocol-020-PtPArisd-tests)
  (deps (glob_files contracts/*))
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))

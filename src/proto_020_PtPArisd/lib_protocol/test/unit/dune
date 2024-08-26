@@ -9,14 +9,14 @@
   octez-libs.base
   octez-libs.base-test-helpers
   octez-libs.micheline
-  octez-protocol-020-PsParisC-libs.client
+  octez-protocol-020-PtPArisd-libs.client
   octez-shell-libs.client-base
-  tezos-protocol-020-PsParisC.parameters
+  tezos-protocol-020-PtPArisd.parameters
   octez-proto-libs.protocol-environment
   octez-libs.stdlib-unix
-  tezos-protocol-020-PsParisC.protocol
+  tezos-protocol-020-PtPArisd.protocol
   octez-libs.test-helpers
-  octez-protocol-020-PsParisC-libs.test-helpers
+  octez-protocol-020-PtPArisd-libs.test-helpers
   octez-alcotezt
   octez-l2-libs.scoru-wasm-helpers
   octez-libs.stdlib
@@ -32,8 +32,8 @@
   -open Tezos_base_test_helpers
   -open Tezos_micheline
   -open Tezos_client_020_PsParisC
-  -open Tezos_protocol_020_PsParisC_parameters
-  -open Tezos_protocol_020_PsParisC
+  -open Tezos_protocol_020_PtPArisd_parameters
+  -open Tezos_protocol_020_PtPArisd
   -open Tezos_test_helpers
   -open Tezos_020_PsParisC_test_helpers
   -open Octez_alcotezt
@@ -90,7 +90,7 @@
 
 (rule
  (alias runtest)
- (package tezos-protocol-020-PsParisC-tests)
+ (package tezos-protocol-020-PtPArisd-tests)
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))
 

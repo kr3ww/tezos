@@ -8,20 +8,20 @@
   tezt.core
   octez-libs.base
   octez-libs.micheline
-  octez-protocol-020-PsParisC-libs.client
-  tezos-protocol-020-PsParisC.protocol
+  octez-protocol-020-PtPArisd-libs.client
+  tezos-protocol-020-PtPArisd.protocol
   octez-libs.tezos-context.merkle_proof_encoding
   octez-libs.test-helpers
-  octez-protocol-020-PsParisC-libs.test-helpers
+  octez-protocol-020-PtPArisd-libs.test-helpers
   octez-alcotezt
   qcheck-alcotest
   tezos-benchmark
   tezos-benchmark-020-PsParisC
   tezos-benchmark-type-inference-020-PsParisC
-  octez-protocol-020-PsParisC-libs.smart-rollup
+  octez-protocol-020-PtPArisd-libs.smart-rollup
   octez-libs.crypto-dal
   octez-libs.base-test-helpers
-  tezos-protocol-020-PsParisC.parameters)
+  tezos-protocol-020-PtPArisd.parameters)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -30,7 +30,7 @@
   -open Tezos_base.TzPervasives
   -open Tezos_micheline
   -open Tezos_client_020_PsParisC
-  -open Tezos_protocol_020_PsParisC
+  -open Tezos_protocol_020_PtPArisd
   -open Tezos_test_helpers
   -open Tezos_020_PsParisC_test_helpers
   -open Octez_alcotezt
@@ -39,7 +39,7 @@
   -open Tezos_smart_rollup_020_PsParisC
   -open Tezos_crypto_dal
   -open Tezos_base_test_helpers
-  -open Tezos_protocol_020_PsParisC_parameters)
+  -open Tezos_protocol_020_PtPArisd_parameters)
  (modules
   liquidity_baking_pbt
   saturation_fuzzing
@@ -75,7 +75,7 @@
 
 (rule
  (alias runtest)
- (package tezos-protocol-020-PsParisC-tests)
+ (package tezos-protocol-020-PtPArisd-tests)
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))
 
