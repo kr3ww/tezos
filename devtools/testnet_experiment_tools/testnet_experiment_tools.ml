@@ -99,11 +99,11 @@ let protocol_alpha_parameters_template =
 
 let network_activation_parameters_templates protocol_hash =
   match protocol_hash with
-  | Tezt_tezos.Protocol.ParisC ->
+  | Tezt_tezos.Protocol.ParisD ->
       Some
         (Filename.concat
            network_parameters_templates_dir
-           "proto_020_PsParisC_mainnet.json")
+           "proto_020_PtPArisd_mainnet.json")
   | Tezt_tezos.Protocol.Beta -> Some protocol_beta_parameters_template
   | Tezt_tezos.Protocol.Alpha ->
       (* Fetching the network parameters from the src/proto_alpha directory,
@@ -373,7 +373,7 @@ let () =
     ~__FILE__
     ~title:"Generate Network Activation Parameters"
     ~tags:["generate_activation_parameters"]
-    (Local.generate_network_activation_parameters Protocol.ParisC) ;
+    (Local.generate_network_activation_parameters Protocol.ParisD) ;
   register
     ~__FILE__
     ~title:"Partition bakers by node"
