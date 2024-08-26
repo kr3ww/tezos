@@ -6963,7 +6963,7 @@ let hash = Protocol.hash
 
   let _019_PtParisB = frozen (Name.v "PtParisB" 019)
 
-  let _020_PsParisC = active (Name.v "PsParisC" 020)
+  let _020_PtPArisd = active (Name.v "PtPArisd" 020)
 
   let _beta = active (Name.dev "beta")
 
