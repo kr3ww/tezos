@@ -2,20 +2,20 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_protocol_environment_020_PsParisC)
+ (name tezos_protocol_environment_020_PtPArisd)
  (public_name tezos-protocol-020-PtPArisd.protocol.environment)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-proto-libs.protocol-environment)
  (library_flags (:standard -linkall))
- (modules Tezos_protocol_environment_020_PsParisC))
+ (modules Tezos_protocol_environment_020_PtPArisd))
 
 (rule
- (targets tezos_protocol_environment_020_PsParisC.ml)
+ (targets tezos_protocol_environment_020_PtPArisd.ml)
  (action
   (write-file
    %{targets}
-   "module Name = struct let name = \"020-PsParisC\" end\ninclude Tezos_protocol_environment.V12.Make(Name)()\n")))
+   "module Name = struct let name = \"020-PtPArisd\" end\ninclude Tezos_protocol_environment.V12.Make(Name)()\n")))
 
 (library
  (name tezos_raw_protocol_020_PtPArisd)
@@ -28,9 +28,9 @@
   (:standard)
   -nostdlib
   -nopervasives
-  -open Tezos_protocol_environment_020_PsParisC
-  -open Tezos_protocol_environment_020_PsParisC.Pervasives
-  -open Tezos_protocol_environment_020_PsParisC.Error_monad)
+  -open Tezos_protocol_environment_020_PtPArisd
+  -open Tezos_protocol_environment_020_PtPArisd.Pervasives
+  -open Tezos_protocol_environment_020_PtPArisd.Error_monad)
  (modules
   Misc
   Non_empty_string
@@ -316,14 +316,14 @@
  (action
   (write-file
    %{targets}
-   "\nlet hash = Tezos_crypto.Hashed.Protocol_hash.of_b58check_exn \"PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi\"\nlet name = Tezos_protocol_environment_020_PsParisC.Name.name\ninclude Tezos_raw_protocol_020_PtPArisd\ninclude Tezos_raw_protocol_020_PsParisC.Main\n")))
+   "\nlet hash = Tezos_crypto.Hashed.Protocol_hash.of_b58check_exn \"PtPArisdv7eknpV1itq2RYcAbvdMNugBhTAV1jXy125YyFfeyTm\"\nlet name = Tezos_protocol_environment_020_PtPArisd.Name.name\ninclude Tezos_raw_protocol_020_PtPArisd\ninclude Tezos_raw_protocol_020_PtPArisd.Main\n")))
 
 (rule
  (targets tezos_protocol_020_PtPArisd.ml)
  (action
   (write-file
    %{targets}
-   "\nmodule Environment = Tezos_protocol_environment_020_PsParisC\nmodule Protocol = Protocol\n")))
+   "\nmodule Environment = Tezos_protocol_environment_020_PtPArisd\nmodule Protocol = Protocol\n")))
 
 (rule
  (alias runtest_compile_protocol)
@@ -1183,4 +1183,4 @@
    %{targets}
    (chdir
     %{workspace_root}
-    (run %{bin:octez-embedded-protocol-packer} %{src_dir} 020_PsParisC)))))
+    (run %{bin:octez-embedded-protocol-packer} %{src_dir} 020_PtPArisd)))))

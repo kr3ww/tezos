@@ -15,7 +15,7 @@
   octez-libs.data-encoding
   re
   tezos-protocol-genesis.embedded-protocol
-  tezos-protocol-020-PsParisC.embedded-protocol
+  tezos-protocol-020-PtPArisd.embedded-protocol
   tezos-protocol-beta.embedded-protocol
   tezos-protocol-alpha.embedded-protocol)
  (link_flags

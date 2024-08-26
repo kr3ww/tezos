@@ -3,7 +3,7 @@
 
 (library
  (name
-  src_proto_020_PsParisC_lib_protocol_test_integration_michelson_tezt_lib)
+  src_proto_020_PtPArisd_lib_protocol_test_integration_michelson_tezt_lib)
  (instrumentation (backend bisect_ppx))
  (libraries
   tezt.core
@@ -15,8 +15,8 @@
   octez-protocol-020-PtPArisd-libs.client
   tezos-benchmark
   octez-libs.micheline
-  tezos-benchmark-020-PsParisC
-  tezos-benchmark-type-inference-020-PsParisC
+  tezos-benchmark-020-PtPArisd
+  tezos-benchmark-type-inference-020-PtPArisd
   octez-protocol-020-PtPArisd-libs.plugin
   tezos-protocol-020-PtPArisd.parameters)
  (library_flags (:standard -linkall))
@@ -27,13 +27,13 @@
   -open Octez_alcotezt
   -open Tezos_base.TzPervasives
   -open Tezos_protocol_020_PtPArisd
-  -open Tezos_020_PsParisC_test_helpers
+  -open Tezos_020_PtPArisd_test_helpers
   -open Tezos_base_test_helpers
-  -open Tezos_client_020_PsParisC
+  -open Tezos_client_020_PtPArisd
   -open Tezos_micheline
-  -open Tezos_benchmark_020_PsParisC
-  -open Tezos_benchmark_type_inference_020_PsParisC
-  -open Tezos_protocol_plugin_020_PsParisC)
+  -open Tezos_benchmark_020_PtPArisd
+  -open Tezos_benchmark_type_inference_020_PtPArisd
+  -open Tezos_protocol_plugin_020_PtPArisd)
  (modules
   test_annotations
   test_block_time_instructions
@@ -62,7 +62,7 @@
  (name main)
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
-  src_proto_020_PsParisC_lib_protocol_test_integration_michelson_tezt_lib
+  src_proto_020_PtPArisd_lib_protocol_test_integration_michelson_tezt_lib
   tezt)
  (link_flags
   (:standard)

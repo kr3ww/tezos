@@ -2,18 +2,18 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_layer2_utils_020_PsParisC)
- (public_name octez-protocol-020-PsParisC-libs.layer2-utils)
+ (name tezos_layer2_utils_020_PtPArisd)
+ (public_name octez-protocol-020-PtPArisd-libs.layer2-utils)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
-  tezos-protocol-020-PsParisC.protocol
-  octez-protocol-020-PsParisC-libs.client)
+  tezos-protocol-020-PtPArisd.protocol
+  octez-protocol-020-PtPArisd-libs.client)
  (inline_tests (flags -verbose) (modes native))
  (preprocess (pps ppx_expect))
  (library_flags (:standard -linkall))
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
-  -open Tezos_protocol_020_PsParisC
-  -open Tezos_client_020_PsParisC))
+  -open Tezos_protocol_020_PtPArisd
+  -open Tezos_client_020_PtPArisd))

@@ -7,8 +7,8 @@
   octez-libs.micheline
   octez-libs.base
   octez-shell-libs.store
-  tezos-protocol-020-PsParisC.protocol
-  octez-protocol-020-PsParisC-libs.client
+  tezos-protocol-020-PtPArisd.protocol
+  octez-protocol-020-PtPArisd-libs.client
   tezos-protocol-beta.protocol
   octez-protocol-beta-libs.client
   tezos-protocol-alpha.protocol

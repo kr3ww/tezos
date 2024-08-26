@@ -10,14 +10,13 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "octez-libs" { = version }
-  "tezos-protocol-020-PsParisC" { = version }
-  "octez-protocol-020-PsParisC-libs" { = version }
+  "octez-proto-libs" { = version }
   "octez-shell-libs" { = version }
+  "octez-libs" { = version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]
   ["dune" "build" "-p" name "-j" jobs]
   ["dune" "runtest" "-p" name "-j" jobs] {with-test}
 ]
-synopsis: "Tezos/Protocol: accuser binary"
+synopsis: "Tezos protocol 020-PtPArisd package"

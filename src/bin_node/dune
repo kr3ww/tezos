@@ -145,8 +145,8 @@
   (select void_for_linking-octez-protocol-019-PtParisB-libs-plugin-registerer from
    (octez-protocol-019-PtParisB-libs.plugin-registerer -> void_for_linking-octez-protocol-019-PtParisB-libs-plugin-registerer.empty)
    (-> void_for_linking-octez-protocol-019-PtParisB-libs-plugin-registerer.empty))
-  tezos-protocol-020-PsParisC.embedded-protocol
-  octez-protocol-020-PsParisC-libs.plugin-registerer
+  tezos-protocol-020-PtPArisd.embedded-protocol
+  octez-protocol-020-PtPArisd-libs.plugin-registerer
   (select void_for_linking-tezos-protocol-beta-embedded-protocol from
    (tezos-protocol-beta.embedded-protocol -> void_for_linking-tezos-protocol-beta-embedded-protocol.empty)
    (-> void_for_linking-tezos-protocol-beta-embedded-protocol.empty))

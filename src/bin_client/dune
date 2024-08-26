@@ -125,9 +125,9 @@
   (select void_for_linking-octez-protocol-019-PtParisB-libs-plugin from
    (octez-protocol-019-PtParisB-libs.plugin -> void_for_linking-octez-protocol-019-PtParisB-libs-plugin.empty)
    (-> void_for_linking-octez-protocol-019-PtParisB-libs-plugin.empty))
-  octez-protocol-020-PsParisC-libs.client.commands-registration
-  octez-protocol-020-PsParisC-libs.baking-commands.registration
-  octez-protocol-020-PsParisC-libs.plugin
+  octez-protocol-020-PtPArisd-libs.client.commands-registration
+  octez-protocol-020-PtPArisd-libs.baking-commands.registration
+  octez-protocol-020-PtPArisd-libs.plugin
   (select void_for_linking-octez-protocol-beta-libs-client-commands-registration from
    (octez-protocol-beta-libs.client.commands-registration -> void_for_linking-octez-protocol-beta-libs-client-commands-registration.empty)
    (-> void_for_linking-octez-protocol-beta-libs-client-commands-registration.empty))

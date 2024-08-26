@@ -13,7 +13,7 @@ depends: [
   "octez-libs" { = version }
   "octez-shell-libs" { = version }
   "uri" { >= "3.1.0" }
-  "octez-protocol-020-PsParisC-libs" { = version }
+  "octez-protocol-020-PtPArisd-libs" { = version }
 ]
 depopts: [
   "tezos-client-genesis"

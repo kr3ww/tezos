@@ -11,13 +11,17 @@ depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
   "octez-libs" { = version }
-  "tezos-protocol-020-PsParisC" { = version }
-  "octez-protocol-020-PsParisC-libs" { = version }
+  "tezos-protocol-020-PtPArisd" { = version }
+  "tezos-benchmark" { = version }
+  "tezos-benchmark-020-PtPArisd" { = version }
+  "tezos-benchmark-type-inference-020-PtPArisd" { = version }
   "octez-shell-libs" { = version }
+  "octez-protocol-020-PtPArisd-libs" { = version }
+  "octez-proto-libs" { = version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]
   ["dune" "build" "-p" name "-j" jobs]
   ["dune" "runtest" "-p" name "-j" jobs] {with-test}
 ]
-synopsis: "Tezos/Protocol: baker binary"
+synopsis: "Tezos/Protocol: protocol benchmarks"

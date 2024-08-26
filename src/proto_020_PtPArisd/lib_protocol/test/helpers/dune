@@ -2,7 +2,7 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_020_PsParisC_test_helpers)
+ (name tezos_020_PtPArisd_test_helpers)
  (public_name octez-protocol-020-PtPArisd-libs.test-helpers)
  (instrumentation (backend bisect_ppx))
  (libraries
@@ -31,9 +31,9 @@
   -open Tezos_micheline
   -open Tezos_stdlib_unix
   -open Tezos_protocol_020_PtPArisd
-  -open Tezos_client_020_PsParisC
+  -open Tezos_client_020_PtPArisd
   -open Tezos_protocol_020_PtPArisd_parameters
-  -open Tezos_protocol_plugin_020_PsParisC
+  -open Tezos_protocol_plugin_020_PtPArisd
   -open Tezos_shell_services
   -open Tezos_crypto_dal
-  -open Tezos_smart_rollup_020_PsParisC))
+  -open Tezos_smart_rollup_020_PtPArisd))

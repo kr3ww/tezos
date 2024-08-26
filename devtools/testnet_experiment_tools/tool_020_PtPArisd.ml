@@ -25,9 +25,9 @@
 
 open Lwt_result_syntax
 open Tezos_shell_services
-open Tezos_client_020_PsParisC
-open Tezos_baking_020_PsParisC
-open Tezos_protocol_020_PsParisC
+open Tezos_client_020_PtPArisd
+open Tezos_baking_020_PtPArisd
+open Tezos_protocol_020_PtPArisd
 open Protocol
 open Alpha_context
 

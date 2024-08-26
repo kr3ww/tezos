@@ -14,7 +14,7 @@ depends: [
   "octez-shell-libs" { = version }
   "tezos-dac-lib" { = version }
   "tezos-dac-client-lib" { = version }
-  "octez-protocol-020-PsParisC-libs" { = version }
+  "octez-protocol-020-PtPArisd-libs" { = version }
 ]
 depopts: [
   "octez-protocol-beta-libs"

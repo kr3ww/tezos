@@ -2,20 +2,20 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tenderbrute_020_PsParisC)
- (public_name octez-protocol-020-PsParisC-libs.baking.tenderbrute)
+ (name tenderbrute_020_PtPArisd)
+ (public_name octez-protocol-020-PtPArisd-libs.baking.tenderbrute)
  (libraries
   octez-libs.data-encoding
   octez-libs.base
   octez-libs.base.unix
-  tezos-protocol-020-PsParisC.protocol
+  tezos-protocol-020-PtPArisd.protocol
   octez-shell-libs.client-base
-  octez-protocol-020-PsParisC-libs.client)
+  octez-protocol-020-PtPArisd-libs.client)
  (flags
   (:standard)
   -open Data_encoding
   -open Tezos_base.TzPervasives
   -open Tezos_base
-  -open Tezos_protocol_020_PsParisC
+  -open Tezos_protocol_020_PtPArisd
   -open Tezos_client_base
-  -open Tezos_client_020_PsParisC))
+  -open Tezos_client_020_PtPArisd))

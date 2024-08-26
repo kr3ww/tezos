@@ -2,19 +2,19 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_dal_020_PsParisC)
- (public_name octez-protocol-020-PsParisC-libs.dal)
+ (name tezos_dal_020_PtPArisd)
+ (public_name octez-protocol-020-PtPArisd-libs.dal)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
   octez-protocol-compiler.registerer
   octez-libs.stdlib-unix
   tezos-dal-node-lib
-  octez-protocol-020-PsParisC-libs.client
-  octez-protocol-020-PsParisC-libs.plugin
-  tezos-protocol-020-PsParisC.embedded-protocol
-  octez-protocol-020-PsParisC-libs.layer2-utils
-  tezos-protocol-020-PsParisC.protocol)
+  octez-protocol-020-PtPArisd-libs.client
+  octez-protocol-020-PtPArisd-libs.plugin
+  tezos-protocol-020-PtPArisd.embedded-protocol
+  octez-protocol-020-PtPArisd-libs.layer2-utils
+  tezos-protocol-020-PtPArisd.protocol)
  (inline_tests (flags -verbose) (modes native))
  (preprocess (pps ppx_expect))
  (library_flags (:standard -linkall))
@@ -24,8 +24,8 @@
   -open Tezos_protocol_registerer
   -open Tezos_stdlib_unix
   -open Tezos_dal_node_lib
-  -open Tezos_client_020_PsParisC
-  -open Tezos_protocol_plugin_020_PsParisC
-  -open Tezos_embedded_protocol_020_PsParisC
-  -open Tezos_layer2_utils_020_PsParisC
-  -open Tezos_protocol_020_PsParisC))
+  -open Tezos_client_020_PtPArisd
+  -open Tezos_protocol_plugin_020_PtPArisd
+  -open Tezos_embedded_protocol_020_PtPArisd
+  -open Tezos_layer2_utils_020_PtPArisd
+  -open Tezos_protocol_020_PtPArisd))

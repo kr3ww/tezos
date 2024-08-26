@@ -12,9 +12,9 @@ depends: [
   "ocaml" { >= "4.14" }
   "tezt" { with-test & >= "4.1.0" & < "5.0.0" }
   "octez-libs" {with-test}
-  "tezos-protocol-020-PsParisC" {with-test}
-  "octez-protocol-020-PsParisC-libs" {with-test}
-  "octez-smart-rollup-node-PsParisC" {with-test}
+  "tezos-protocol-020-PtPArisd" {with-test}
+  "octez-protocol-020-PtPArisd-libs" {with-test}
+  "octez-smart-rollup-node-PtPArisd" {with-test}
   "octez-alcotezt" {with-test}
   "tezos-protocol-alpha" {with-test}
   "octez-protocol-alpha-libs" {with-test}

@@ -10,13 +10,15 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "octez-proto-libs" { = version }
-  "octez-shell-libs" { = version }
   "octez-libs" { = version }
+  "tezos-micheline-rewriting" { = version }
+  "tezos-protocol-020-PtPArisd" { = version }
+  "hashcons"
+  "octez-protocol-020-PtPArisd-libs" { with-test & = version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]
   ["dune" "build" "-p" name "-j" jobs]
   ["dune" "runtest" "-p" name "-j" jobs] {with-test}
 ]
-synopsis: "Tezos protocol 020-PsParisC package"
+synopsis: "Tezos: type inference for partial Michelson expressions"

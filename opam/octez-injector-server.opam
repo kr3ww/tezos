@@ -15,12 +15,12 @@ depends: [
   "octez-shell-libs" { = version }
 ]
 depopts: [
-  "tezos-injector-020-PsParisC"
+  "tezos-injector-020-PtPArisd"
   "tezos-injector-beta"
   "tezos-injector-alpha"
 ]
 conflicts: [
-  "tezos-injector-020-PsParisC" { != version }
+  "tezos-injector-020-PtPArisd" { != version }
   "tezos-injector-beta" { != version }
   "tezos-injector-alpha" { != version }
 ]

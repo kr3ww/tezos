@@ -1,7 +1,7 @@
 bls12-381	all	7
-octez-accuser-PsParisC	exec	1
+octez-accuser-PtPArisd	exec	1
 octez-alcotezt	all	7
-octez-baker-PsParisC	exec	1
+octez-baker-PtPArisd	exec	1
 octez-client	exec	1
 octez-codec	exec	1
 octez-crawler	all	4
@@ -39,7 +39,7 @@ octez-protocol-016-PtMumbai-libs	all	2
 octez-protocol-017-PtNairob-libs	all	2
 octez-protocol-018-Proxford-libs	all	2
 octez-protocol-019-PtParisB-libs	all	2
-octez-protocol-020-PsParisC-libs	all	2
+octez-protocol-020-PtPArisd-libs	all	2
 octez-protocol-alpha-libs	all	2
 octez-protocol-beta-libs	all	2
 octez-protocol-compiler	exec	6
@@ -52,8 +52,8 @@ octez-shell-libs	all	6
 octez-signer	exec	4
 octez-smart-rollup-node	exec	1
 octez-smart-rollup-node-Proxford	all	2
-octez-smart-rollup-node-PsParisC	all	1
 octez-smart-rollup-node-PtNairob	all	2
+octez-smart-rollup-node-PtPArisd	all	1
 octez-smart-rollup-node-PtParisB	all	2
 octez-smart-rollup-node-alpha	all	1
 octez-smart-rollup-node-beta	all	2
@@ -93,7 +93,7 @@ tezos-protocol-016-PtMumbai	all	5
 tezos-protocol-017-PtNairob	all	5
 tezos-protocol-018-Proxford	all	6
 tezos-protocol-019-PtParisB	all	6
-tezos-protocol-020-PsParisC	all	6
+tezos-protocol-020-PtPArisd	all	6
 tezos-protocol-alpha	all	6
 tezos-protocol-beta	all	6
 tezos-protocol-demo-counter	all	6

@@ -24,7 +24,7 @@
 (*****************************************************************************)
 
 module Get_delegates = struct
-  open Tezos_protocol_020_PsParisC
+  open Tezos_protocol_020_PtPArisd
   open Protocol
 
   type context = Alpha_context.t

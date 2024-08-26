@@ -14,7 +14,7 @@ depends: [
   "octez-shell-libs" { = version }
   "octez-l2-libs" { = version }
   "octez-smart-rollup-node-lib" { = version }
-  "octez-smart-rollup-node-PsParisC" { = version }
+  "octez-smart-rollup-node-PtPArisd" { = version }
 ]
 depopts: [
   "octez-smart-rollup-node-PtNairob"
