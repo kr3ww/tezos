@@ -25,13 +25,13 @@
 (*****************************************************************************)
 
 (* Declaration order must respect the version order. *)
-type t = Beta | ParisC | Alpha
+type t = Beta | ParisD | Alpha
 
-let all = [Beta; ParisC; Alpha]
+let all = [Beta; ParisD; Alpha]
 
 let encoding =
   Data_encoding.string_enum
-    [("parisc", ParisC); ("alpha", Alpha); ("beta", Beta)]
+    [("parisd", ParisD); ("alpha", Alpha); ("beta", Beta)]
 
 type constants =
   | Constants_sandbox
@@ -45,21 +45,21 @@ let constants_to_string = function
   | Constants_mainnet_with_chain_id -> "mainnet-with-chain-id"
   | Constants_test -> "test"
 
-let name = function Alpha -> "Alpha" | Beta -> "Beta" | ParisC -> "Parisc"
+let name = function Alpha -> "Alpha" | Beta -> "Beta" | ParisD -> "Parisd"
 
-let number = function ParisC -> 020 | Beta -> 021 | Alpha -> 022
+let number = function ParisD -> 020 | Beta -> 021 | Alpha -> 022
 
 let directory = function
   | Beta -> "proto_beta"
   | Alpha -> "proto_alpha"
-  | ParisC -> "proto_020_PsParisC"
+  | ParisD -> "proto_020_PtPArisd"
 
 (* Test tags must be lowercase. *)
 let tag protocol = String.lowercase_ascii (name protocol)
 
 let hash = function
   | Alpha -> "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK"
-  | ParisC -> "PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi"
+  | ParisD -> "PtPArisdv7eknpV1itq2RYcAbvdMNugBhTAV1jXy125YyFfeyTm"
   | Beta -> "PsPxPKEtaNmZbEArSYm2HdPk419cHLqe8DpkxDmMWpToKHwu2Bg"
 (* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE *)
 
@@ -276,8 +276,8 @@ let write_parameter_file :
 
 let previous_protocol = function
   | Alpha -> Some Beta
-  | Beta -> Some ParisC
-  | ParisC -> None
+  | Beta -> Some ParisD
+  | ParisD -> None
 
 let has_predecessor p = previous_protocol p <> None
 
