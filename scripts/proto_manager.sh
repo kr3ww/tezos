@@ -66,6 +66,17 @@ function log_magenta() {
   echo -e "${magenta}$*${reset}"
 }
 
+STEP=0
+function log_step() {
+  STEP=$((STEP + 1))
+  echo -e "STEP $STEP: ${blue}$*${reset}"
+}
+
+FIRST_STEP=0
+function skip_step() {
+  [[ ! $FIRST_STEP -lt $STEP ]] && warning "Skiping step $STEP"
+}
+
 function print_and_exit() {
   if [[ $# -ne 2 ]]; then
     error "Exiting because of an error at $0"
@@ -214,6 +225,10 @@ while true; do
     ;;
   -a | --as)
     source_label="$2"
+    shift 2
+    ;;
+  --skip)
+    FIRST_STEP="$2"
     shift 2
     ;;
   --)
@@ -1149,20 +1164,27 @@ function snapshot_protocol() {
   # e.g. Pt8PY9P4 (set below)
   short_hash=
 
-  sanity_check_before_script
+  log_step "sanity check before script"
+  skip_step || sanity_check_before_script
 
-  copy_source long_hash
+  log_step "copy source long hash"
+  skip_step || copy_source long_hash
   short_hash=$(echo "${long_hash}" | head -c 8)
 
-  update_protocol_tests
+  log_step "update protocol tests"
+  skip_step || update_protocol_tests
 
-  update_source
+  log_step "update protocol source"
+  skip_step || update_source
 
-  update_tezt_tests
+  log_step "update tezt tests"
+  skip_step || update_tezt_tests
 
-  misc_updates
+  log_step "misc update"
+  skip_step || misc_updates
 
-  generate_doc
+  log_step "generate doc"
+  skip_step || generate_doc
 }
 
 function delete_from_build() {
