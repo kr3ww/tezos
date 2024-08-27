@@ -915,9 +915,10 @@ function update_tezt_tests() {
     regression_source_name="${regression_source_name}-"
   done
 
+  log_step "sed s/${regression_source_name}/${regression_protocol_name}/g"
   # shellcheck disable=SC2312
   # shellcheck disable=SC2001
-  find . -type f -name "*${regression_source_name}*.out" | while read -r FILE; do
+  skip_step || find . -type f -name "*${regression_source_name}*.out" | while read -r FILE; do
     NEW_FILENAME=$(echo "${FILE}" | sed "s/${regression_source_name}/${regression_protocol_name}/g")
 
     # Create the directory structure for the new file if it doesn't exist
@@ -1682,8 +1683,9 @@ function hash() {
     regression_source_name="${regression_source_name}-"
   done
 
+  log_step "sed s/${regression_source_name}/${regression_protocol_name}/g"
   # shellcheck disable=SC2001
-  find . -type f -name "*${regression_source_name}*.out" | while read -r FILE; do
+  skip_step || find . -type f -name "*${regression_source_name}*.out" | while read -r FILE; do
     NEW_FILENAME=$(echo "${FILE}" | sed "s/${regression_source_name}/${regression_protocol_name}/g")
 
     # Create the directory structure for the new file if it doesn't exist
