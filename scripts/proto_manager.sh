@@ -241,98 +241,103 @@ while true; do
   esac
 done
 
-if [[ -z ${command} ]]; then
-  echo "No command specified" 1>&2
-  usage 1>&2
-  print_and_exit 1 "${LINENO}"
-fi
-
-## ensure command is known
-case ${command} in
-stabilise | snapshot | hash) ;;
-*)
-  error "Unknown command: ${command}" 1>&2
-  error "Command should be one of stabilise, snapshot or hash" 1>&2
-  usage 1>&2
-  print_and_exit 1 "${LINENO}"
-  ;;
-esac
-
-if [[ -z ${protocol_source} ]]; then
-  error "No protocol source specified" 1>&2
-  usage 1>&2
-  print_and_exit 1 "${LINENO}"
-fi
-
-case ${command} in
-stabilise | snapshot)
-  if [[ -z ${protocol_target} ]]; then
-    error "No protocol target specified" 1>&2
+function initial_check() {
+  if [[ -z ${command} ]]; then
+    echo "No command specified" 1>&2
     usage 1>&2
     print_and_exit 1 "${LINENO}"
   fi
-  if [[ ${protocol_source} == "${protocol_target}" ]]; then
-    error "Protocol source and target should be different" 1>&2
+
+  ## ensure command is known
+  case ${command} in
+  stabilise | snapshot | hash) ;;
+  *)
+    error "Unknown command: ${command}" 1>&2
+    error "Command should be one of stabilise, snapshot or hash" 1>&2
+    usage 1>&2
+    print_and_exit 1 "${LINENO}"
+    ;;
+  esac
+
+  if [[ -z ${protocol_source} ]]; then
+    error "No protocol source specified" 1>&2
     usage 1>&2
     print_and_exit 1 "${LINENO}"
   fi
-  msg="Will ${command} protocol from 'src/proto_${protocol_source}' into  'src/proto_${protocol_target}'"
-  # check if ./octez-protocol-compiler is present
-  if [[ ! -f "./octez-protocol-compiler" ]]; then
-    error "octez-protocol-compiler" "not found, compile it before running this script" 1>&2
+
+  case ${command} in
+  stabilise | snapshot)
+    if [[ -z ${protocol_target} ]]; then
+      error "No protocol target specified" 1>&2
+      usage 1>&2
+      print_and_exit 1 "${LINENO}"
+    fi
+    if [[ ${protocol_source} == "${protocol_target}" ]]; then
+      error "Protocol source and target should be different" 1>&2
+      usage 1>&2
+      print_and_exit 1 "${LINENO}"
+    fi
+    msg="Will ${command} protocol from 'src/proto_${protocol_source}' into  'src/proto_${protocol_target}'"
+    # check if ./octez-protocol-compiler is present
+    if [[ ! -f "./octez-protocol-compiler" ]]; then
+      error "octez-protocol-compiler" "not found, compile it before running this script" 1>&2
+      print_and_exit 1 "${LINENO}"
+    fi
+
+    ;;
+  *)
+    msg="Will ${command} protocol from 'src/proto_${protocol_source}'"
+    ;;
+  esac
+
+  ## check if git tree is clean
+  if [[ $(git status --porcelain | wc -l) -gt 0 ]]; then
+    error "Git tree is not clean, please commit or stash your changes" 1>&2
     print_and_exit 1 "${LINENO}"
   fi
 
-  ;;
-*)
-  msg="Will ${command} protocol from 'src/proto_${protocol_source}'"
-  ;;
-esac
+  log_blue "${msg}."
 
-## check if git tree is clean
-if [[ $(git status --porcelain | wc -l) -gt 0 ]]; then
-  error "Git tree is not clean, please commit or stash your changes" 1>&2
-  print_and_exit 1 "${LINENO}"
-fi
-
-log_blue "${msg}."
-
-# Check if the protocol_target source exists
-if [[ ! -d "src/proto_${protocol_source}" ]]; then
-  error "'src/proto_${protocol_source}'" "does not exist" 1>&2
-  print_and_exit 1 "${LINENO}"
-fi
-
-# if stabilise command is used, protocol_target should be of the form [a-z]+[0-9]*
-if [[ ${command} == "stabilise" ]]; then
-  if ! [[ ${protocol_source} =~ ^[a-z]+[0-9]*$ ]]; then
-    error "To ${yellow}stabilise${red}, protocol_source should be of the form [a-z]+[0-9]+" 1>&2
+  # Check if the protocol_target source exists
+  if [[ ! -d "src/proto_${protocol_source}" ]]; then
+    error "'src/proto_${protocol_source}'" "does not exist" 1>&2
     print_and_exit 1 "${LINENO}"
   fi
-  if ! [[ ${protocol_target} =~ ^[a-z]+[0-9]*$ ]]; then
-    error "To ${yellow}stabilise${red} protocol_target should be of the form [a-z]+[0-9]+" 1>&2
-  fi
-  # warn if source_label is given that it will not be used
-  if [[ -n ${source_label} ]]; then
-    warning "source_label will not be used for stabilisation"
-  fi
-fi
 
-# if snapshot_command is used, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]
-if [[ ${command} == "snapshot" ]]; then
-  if ! [[ ${protocol_source} =~ ^[a-z]+[0-9]*$ ]]; then
-    error "To ${red}snapshot${reset}, protocol_source should be of the form [a-z]+[0-9]+" 1>&2
-    print_and_exit 1 "${LINENO}"
+  # if stabilise command is used, protocol_target should be of the form [a-z]+[0-9]*
+  if [[ ${command} == "stabilise" ]]; then
+    if ! [[ ${protocol_source} =~ ^[a-z]+[0-9]*$ ]]; then
+      error "To ${yellow}stabilise${red}, protocol_source should be of the form [a-z]+[0-9]+" 1>&2
+      print_and_exit 1 "${LINENO}"
+    fi
+    if ! [[ ${protocol_target} =~ ^[a-z]+[0-9]*$ ]]; then
+      error "To ${yellow}stabilise${red} protocol_target should be of the form [a-z]+[0-9]+" 1>&2
+    fi
+    # warn if source_label is given that it will not be used
+    if [[ -n ${source_label} ]]; then
+      warning "source_label will not be used for stabilisation"
+    fi
   fi
-  if ! [[ ${protocol_target} =~ ^[a-z]+_[0-9][0-9][0-9]$ ]]; then
-    error "To ${red}snapshot${reset}, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]" 1>&2
-    clean_and_exit 1 "${LINENO}"
+
+  # if snapshot_command is used, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]
+  if [[ ${command} == "snapshot" ]]; then
+    if ! [[ ${protocol_source} =~ ^[a-z]+[0-9]*$ ]]; then
+      error "To ${red}snapshot${reset}, protocol_source should be of the form [a-z]+[0-9]+" 1>&2
+      print_and_exit 1 "${LINENO}"
+    fi
+    if ! [[ ${protocol_target} =~ ^[a-z]+_[0-9][0-9][0-9]$ ]]; then
+      error "To ${red}snapshot${reset}, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]" 1>&2
+      clean_and_exit 1 "${LINENO}"
+    fi
+    # warn if source_label is given that it will not be used
+    if [[ -n ${source_label} ]]; then
+      warning "source_label will not be used for stabilisation"
+    fi
   fi
-  # warn if source_label is given that it will not be used
-  if [[ -n ${source_label} ]]; then
-    warning "source_label will not be used for stabilisation"
-  fi
-fi
+}
+
+log_step "initial check before script"
+skip_step || initial_check
 
 rm -rf /tmp/tezos_proto_snapshot
 
