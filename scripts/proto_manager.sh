@@ -8,6 +8,12 @@
 ##############################################################################
 
 set -e
+# SED_bin=$(which sed)
+# function sed(){
+#     $SED_bin --debug "$@"
+# }
+
+export sed
 
 ## The script may create commits. Keep track of the number of commits to clean up in case of an error
 commits=0
@@ -826,7 +832,7 @@ let register () =
 function update_tezt_tests() {
 
   # ensure protocols compile and parameter files are generated
-  make
+  # make
 
   # Update tezt tests
 
@@ -903,6 +909,7 @@ function update_tezt_tests() {
     cp -r tezt/tests/encoding_samples/"${protocol_source}"/* tezt/tests/encoding_samples/"${label}"
     commit "tezt: copy ${protocol_source} encoding samples to ${label}"
   fi
+  echo ICI
 
   # for regression files, protocol_name should be at least 5 character long, if not add enough trailing '-' at the end
   regression_protocol_name=${capitalized_label}
@@ -1659,6 +1666,7 @@ function hash() {
     git mv tezt/tests/encoding_samples/"${previous_tag}"/* tezt/tests/encoding_samples/"${new_tag}"
     commit "tezt: move ${previous_tag} encoding samples to ${new_tag}"
   fi
+  echo "LA"
 
   if [[ ${is_snapshot} == true ]]; then
     # regression_protocol_name = $short hash  minus the first 2 characters
@@ -1683,7 +1691,7 @@ function hash() {
     regression_source_name="${regression_source_name}-"
   done
 
-  log_step "sed s/${regression_source_name}/${regression_protocol_name}/g"
+  log_step "move ${protocol_source} regression files"
   # shellcheck disable=SC2001
   skip_step || find . -type f -name "*${regression_source_name}*.out" | while read -r FILE; do
     NEW_FILENAME=$(echo "${FILE}" | sed "s/${regression_source_name}/${regression_protocol_name}/g")
@@ -1702,10 +1710,14 @@ function hash() {
     fi
 
     if [[ "${is_snapshot}" == true ]]; then
+      echo "
+      sed -i.old -e s/proto_${protocol_source}/proto_${version}-${short_hash}/g ${NEW_FILENAME}
+      sed -i.old -e s/${tezos_protocol_source}/${version}-${short_hash}/g ${NEW_FILENAME}"
       sed -i.old -e "s/proto_${protocol_source}/proto_${version}-${short_hash}/g" "${NEW_FILENAME}"
       sed -i.old -e "s/${tezos_protocol_source}/${version}-${short_hash}/g" "${NEW_FILENAME}"
     fi
     #replace all occurences of old hash with new hash
+    echo "sed -i.old -e s/${source_hash}/${long_hash}/g ${NEW_FILENAME}"
     sed -i.old -e "s/${source_hash}/${long_hash}/g" "${NEW_FILENAME}"
   done
   commit_if_changes "tezt: move ${protocol_source} regression files"
