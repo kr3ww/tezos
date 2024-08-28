@@ -222,13 +222,13 @@ let copy =
      scenario. This optimisation ease the writing of scenario so that copy can
      always be called before using the file copied. *)
   let already_copied = Hashtbl.create 11 in
-  fun ?destination agent ~source ->
+  fun ?(refresh = false) ?destination agent ~source ->
     let destination =
       Option.value ~default:(path_of agent source) destination
     in
     match Hashtbl.find_opt already_copied (agent, destination) with
-    | Some promise -> promise
-    | None ->
+    | Some promise when not refresh -> promise
+    | Some _ | None ->
         (* Octez_latest_release image uses alpine, we can't copy binaries from our local setup. *)
         let* is_binary_file = is_binary source in
         if

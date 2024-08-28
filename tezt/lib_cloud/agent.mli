@@ -52,7 +52,8 @@ val set_name : t -> string -> unit
     files won't be copied and the destination will be the same as if
     [destination] was not provided.
  *)
-val copy : ?destination:string -> t -> source:string -> string Lwt.t
+val copy :
+  ?refresh:bool -> ?destination:string -> t -> source:string -> string Lwt.t
 
 (** [next_available_port agent] returns the next available port for
     this agent. Raises [Not_found] if no port is available. *)

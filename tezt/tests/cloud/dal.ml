@@ -84,9 +84,11 @@ module Teztale = struct
     server_daemon : Process.t;
     port : int;
     mutable archivers : Process.t list;
+    alias_directory : string;
+    agent : Agent.t;
   }
 
-  let make_configuration ~port =
+  let make_configuration ~port ~alias_directory =
     let teztale_sqlite =
       Format.asprintf
         "sqlite3:%s/teztale.sqlite"
@@ -114,11 +116,36 @@ module Teztale = struct
         "password": "saucisse"
       }
     ],
-    "with_transaction": "FULL"
+    "with_transaction": "FULL",
+    "public_directory": "%s"
 }
 |}
       teztale_sqlite
       port
+      alias_directory
+
+  let create_dir ~alias_directory =
+    let* () = Process.spawn "rm" ["-rf"; alias_directory] |> Process.check in
+    let* () = Process.spawn "mkdir" ["-p"; alias_directory] |> Process.check in
+    Lwt.return_unit
+
+  let update_alias t ~address ~alias =
+    let filename =
+      Format.asprintf "%s/delegates-aliases.json" t.alias_directory
+    in
+    let aliases =
+      match JSON.parse_file filename |> JSON.unannotate with
+      | exception _ -> []
+      | `A aliases -> aliases
+      | _ -> assert false
+    in
+    let update = `O [("alias", `String alias); ("address", `String address)] in
+    let aliases = update :: aliases in
+    JSON.encode_to_file_u filename (`A aliases) ;
+    let* _ =
+      Agent.copy ~refresh:true ~source:filename ~destination:filename t.agent
+    in
+    Lwt.return_unit
 
   let run_server
       ?(path = Uses.(path (make ~tag:"codec" ~path:"./octez-teztale-server")))
@@ -128,7 +155,9 @@ module Teztale = struct
       Filename.get_temp_dir_name () // "teztale-config.json"
     in
     let port = Agent.next_available_port agent in
-    let configuration = make_configuration ~port in
+    let alias_directory = "/tmp/teztale/public" in
+    let* () = create_dir ~alias_directory in
+    let configuration = make_configuration ~port ~alias_directory in
     let cmd =
       Runner.Shell.(
         redirect_stdout (cmd [] "echo" [configuration]) configuration_file)
@@ -141,7 +170,7 @@ module Teztale = struct
     in
     (* Wait a bit it starts. *)
     let* () = Lwt_unix.sleep 0.5 in
-    Lwt.return {server_daemon; port; archivers = []}
+    Lwt.return {server_daemon; port; archivers = []; alias_directory; agent}
 
   let run_archiver
       ?(path = Uses.(path (make ~tag:"codec" ~path:"./octez-teztale-archiver")))
@@ -1082,6 +1111,15 @@ let init_baker cloud (configuration : configuration) ~bootstrap account i agent
       node
       dal_node
   in
+  let* () =
+    match bootstrap.teztale with
+    | None -> Lwt.return_unit
+    | Some teztale ->
+        Teztale.update_alias
+          teztale
+          ~address:account.Account.public_key_hash
+          ~alias:account.Account.alias
+  in
   Lwt.return {node; dal_node; baker; account; stake}
 
 let init_producer cloud ~bootstrap ~number_of_slots account i agent =
@@ -1122,6 +1160,15 @@ let init_producer cloud ~bootstrap ~number_of_slots account i agent =
       ~job_name:(Format.asprintf "producer-%d" i)
       node
       dal_node
+  in
+  let* () =
+    match bootstrap.teztale with
+    | None -> Lwt.return_unit
+    | Some teztale ->
+        Teztale.update_alias
+          teztale
+          ~address:account.Account.public_key_hash
+          ~alias:account.Account.alias
   in
   (* We do not wait on the promise because loading the SRS takes some time.
      Instead we will publish commitments only once this promise is fulfilled. *)
