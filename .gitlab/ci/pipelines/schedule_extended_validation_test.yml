@@ -84,7 +84,7 @@ tezt:
     TESTS: /ci_disabled && /memory_3k && /memory_4k && /time_sensitive && /slow &&
       /cloud && /flaky
     TEZT_RETRY: "1"
-    TEZT_PARALLEL: "3"
+    TEZT_PARALLEL: "2"
   artifacts:
     expire_in: 7 days
     paths:
