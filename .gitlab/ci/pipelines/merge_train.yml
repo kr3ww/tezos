@@ -724,27 +724,6 @@ oc.tezt:fetch-records:
     - tezt/records/*.json.broken
     when: always
 
-select_tezts:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: build
-  tags:
-  - gcp
-  dependencies:
-  - oc.docker:ci:amd64
-  allow_failure:
-    exit_codes: 17
-  timeout: 60 minutes
-  before_script:
-  - ./scripts/ci/take_ownership.sh
-  - eval $(opam env)
-  script:
-  - scripts/ci/select_tezts.sh || exit $?
-  artifacts:
-    expire_in: 3 days
-    paths:
-    - selected_tezts.tsl
-    when: always
-
 build_octez_source:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
@@ -2923,7 +2902,6 @@ tezt:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -2931,7 +2909,6 @@ tezt:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3009,7 +2986,6 @@ tezt-memory-3k:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3017,7 +2993,6 @@ tezt-memory-3k:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3095,7 +3070,6 @@ tezt-memory-4k:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3103,7 +3077,6 @@ tezt-memory-4k:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3181,7 +3154,6 @@ tezt-time-sensitive:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3189,7 +3161,6 @@ tezt-time-sensitive:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3267,7 +3238,6 @@ tezt-slow:
     allow_failure: true
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3275,7 +3245,6 @@ tezt-slow:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3350,7 +3319,6 @@ tezt-flaky:
     allow_failure: true
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3358,7 +3326,6 @@ tezt-flaky:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3435,13 +3402,11 @@ tezt:static-binaries:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-exp-dev-extra
   - oc.build:static-x86_64-linux-binaries
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-exp-dev-extra
   - oc.build:static-x86_64-linux-binaries
   - oc.tezt:fetch-records
