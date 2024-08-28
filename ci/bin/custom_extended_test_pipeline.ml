@@ -50,7 +50,7 @@ let jobs =
   let dependencies =
     Dependent
       [
-        Artifacts Tezt.job_select_tezts;
+        (* Artifacts Tezt.job_select_tezts; *)
         Artifacts job_build_x86_64_release;
         Artifacts job_build_x86_64_exp_dev_extra;
         Artifacts job_build_kernels;
@@ -162,5 +162,5 @@ let jobs =
     job_build_x86_64_exp_dev_extra;
     job_build_kernels;
     job_tezt_fetch_records;
-    Tezt.job_select_tezts;
+    (* Tezt.job_select_tezts; *)
   ]
