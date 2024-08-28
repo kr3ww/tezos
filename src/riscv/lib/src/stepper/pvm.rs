@@ -132,7 +132,7 @@ impl<'backend, 'hooks, ML: MainMemoryLayout> PvmStepper<'backend, 'hooks, ML> {
                         message: "Providing metadata did not succeed".to_owned(),
                     }
                 }
-            },
+            }
 
             PvmStatus::WaitingForRawData => {
                 let success = self.pvm.provide_raw_data(&[]); //note@ac: address stuff

@@ -283,10 +283,10 @@ pub fn octez_riscv_set_metadata(
 }
 
 #[ocaml::func]
-#[ocaml::sig("state -> string -> state")]
-pub fn octez_riscv_reveal_raw_data(_state: Pointer<State>, _data: &[u8]) -> Pointer<State> {
+#[ocaml::sig("state -> bytes -> state")]
+pub fn octez_riscv_reveal_raw_data(state: Pointer<State>, data: &[u8]) -> Pointer<State> {
     // TODO: RV-110. Support all revelations in set_input method
-    state.as_ref().0.reveal_raw_data(data);
+    State(state.as_ref().0.reveal_raw_data(data)).into()
 }
 
 #[ocaml::func]
