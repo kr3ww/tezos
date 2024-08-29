@@ -75,7 +75,6 @@ type tezos_image =
   | Internal of {
       image : Gitlab_ci.Types.image;
       builder_amd64 : tezos_job;
-      builder_arm64 : tezos_job option;
     }
   | External of Gitlab_ci.Types.image
 
@@ -457,12 +456,11 @@ module Image = struct
 
   let mk_external ~image_path : t = External (Image image_path)
 
-  let mk_internal ?image_builder_arm64 ~image_builder_amd64 ~image_path () : t =
+  let mk_internal ~image_builder_amd64 ~image_path () : t =
     let image =
       Internal
         {
           builder_amd64 = image_builder_amd64;
-          builder_arm64 = image_builder_arm64;
           image = Image image_path;
         }
     in
@@ -478,19 +476,7 @@ module Image = struct
             builder_name
             image_path
     in
-    (match
-       ( name_of_tezos_job image_builder_amd64,
-         Option.map name_of_tezos_job image_builder_arm64 )
-     with
-    | name, Some name' when name = name' ->
-        failwith
-          "The the image builders for multi-arch image '%s' must have distinct \
-           names (both are called '%s')."
-          image_path
-          name
-    | _ -> ()) ;
     register_builder image_builder_amd64 ;
-    Option.iter register_builder image_builder_arm64 ;
     image
 
   let image = function Internal {image; _} | External image -> image
@@ -650,11 +636,11 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
      | Internal _ -> ()) ;
     let add_builder (dependencies, image_builders) = function
       | External _ -> (dependencies, image_builders)
-      | Internal {builder_amd64; builder_arm64; _} ->
+      | Internal {builder_amd64; _} ->
           let builder =
-            match (arch, builder_arm64) with
-            | Some Amd64, _ -> builder_amd64
-            | None, _ -> failwith "unknown arch"
+            match arch with
+            | Some Amd64 -> builder_amd64
+            | None -> failwith "unknown arch"
           in
           let image_builders = builder :: image_builders in
           let dependencies =
