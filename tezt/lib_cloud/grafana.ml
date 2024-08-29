@@ -98,16 +98,21 @@ let run () =
   let* () =
     Process.run "mkdir" ["-p"; dashboard_directory |> Filename.dirname]
   in
+  let* () = Lwt_unix.chmod (dashboard_directory |> Filename.dirname) 0o755 in
   let* provisioning_directory = provisioning_directory () in
   (* We generate a password to use admin features. This is not completely
      secured but this should prevent easy attacks if the grafana port is opened. *)
   let password = generate_password () in
   Log.info "Grafana admin password: %s" password ;
+  let uid = Unix.getuid () |> string_of_int in
+  let gid = Unix.getgid () |> string_of_int in
   let args =
     [
       "run";
       "-d";
       "--rm";
+      "--user";
+      uid ^ ":" ^ gid;
       "--name";
       "grafana";
       "--network";

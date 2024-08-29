@@ -196,6 +196,7 @@ let write t ~agents =
     ]
 
 let run () =
+  (*let _ = Unix.umask 0o022 in*)
   let dir = Filename.get_temp_dir_name () // "website" in
   let* () = Process.run "mkdir" ["-p"; dir] in
   let* () = Lwt_unix.chmod dir 0o755 in

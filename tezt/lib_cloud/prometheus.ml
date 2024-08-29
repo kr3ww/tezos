@@ -103,9 +103,9 @@ let start agents =
     if Env.monitoring then [tezt_source; netdata_source_of_agents agents]
     else [tezt_source]
   in
-  let* () =
-    Process.run "mkdir" ["-p"; Filename.get_temp_dir_name () // "prometheus"]
-  in
+  let dir = Filename.get_temp_dir_name () // "prometheus" in
+  let* () = Process.run "mkdir" ["-p"; dir] in
+  let* () = Lwt_unix.chmod dir 0o755 in
   (* We do not use the Temp.dir so that the base directory is predictable and
      can be mounted by the proxy VM if [--proxy] is used. *)
   let configuration_file =
@@ -118,6 +118,7 @@ let start agents =
     {configuration_file; sources; scrape_interval; snapshot_filename; port}
   in
   write_configuration_file t ;
+  let* () = Lwt_unix.chmod configuration_file 0o644 in
   let process =
     Process.spawn
       "docker"
