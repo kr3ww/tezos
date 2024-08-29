@@ -16,7 +16,6 @@
    - documentation. *)
 
 open Common
-open Gitlab_ci
 open Gitlab_ci.Util
 open Tezos_ci
 
@@ -48,37 +47,6 @@ let jobs =
   let job_static_x86_64 =
     job_build_static_binaries ~__POS__ ~arch:Amd64 ~rules:rules_always ()
   in
-  let job_publish_documentation : tezos_job =
-    job
-      ~__POS__
-      ~name:"publish:documentation"
-      ~image:Images.CI.test
-      ~stage:Stages.doc
-      ~dependencies:(Dependent [])
-      ~before_script:
-        (before_script
-           ~eval_opam:true
-             (* Load the environment poetry previously created in the docker image.
-                Give access to the Python dependencies/executables. *)
-           ~init_python_venv:true
-           [
-             {|echo "${CI_PK_GITLAB_DOC}" > ~/.ssh/id_ed25519|};
-             {|echo "${CI_KH}" > ~/.ssh/known_hosts|};
-             {|chmod 400 ~/.ssh/id_ed25519|};
-           ])
-      ~interruptible:false
-        (* We publish documentation [Always] -- the job has no
-           dependencies and so [On_success] is actually equivalent to
-           [Always], but the latter is more explicit. *)
-      ~rules:
-        [
-          job_rule
-            ~changes:(Changeset.encode changeset_octez_docs)
-            ~when_:Always
-            ();
-        ]
-      ["./scripts/ci/doc_publish.sh"]
-  in
   (* Smart Rollup: Kernel SDK
 
      See [src/kernel_sdk/RELEASE.md] for more information. *)
@@ -101,8 +69,6 @@ let jobs =
     (* Stage: build *)
     job_static_x86_64;
     job_docker_amd64_experimental;
-    (* Stage: doc *)
-    job_publish_documentation |> enable_cargo_cache |> enable_sccache;
     (* Stage: prepare_release *)
     job_docker_merge_manifests;
     (* Stage: manual *)

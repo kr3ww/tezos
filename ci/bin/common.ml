@@ -60,8 +60,6 @@ module Stages = struct
 
   let publishing_tests = Stage.register "publishing_tests"
 
-  let doc = Stage.register "doc"
-
   let prepare_release = Stage.register "prepare_release"
 
   let publish_release_gitlab = Stage.register "publish_release_gitlab"
