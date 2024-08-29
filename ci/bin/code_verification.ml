@@ -615,7 +615,7 @@ let jobs pipeline_type =
           ~tezt_variant:"-memory_4k"
           ~parallel:(Vector 4)
           ~dependencies
-          ~rules
+          ~rules(*:(make_rules ~manual:Yes ()) *)
           ()
         |> enable_coverage_output_artifact ~expire_in:coverage_expiry
       in
@@ -727,56 +727,4 @@ let jobs pipeline_type =
 
   in
 
-  (*Manual jobs *)
-  let manual =
-    (* On scheduled pipelines we build and test the full test matrix.
-       On [Before_merging] pipelines only a subset of the packages are built
-       and tested *)
-    match pipeline_type with
-    | Before_merging ->
-        (* Note: manual jobs in stage [manual] (which is the final
-           stage) in [Before_merging] pipelines should be [Dependent]
-           by default, and in particular [Dependent []] if they have
-           no need for artifacts from other jobs. Making these
-           dependent on [job_start] is redundant since they are
-           already manual, and what's more, puts the pipeline in a
-           confusing "pending state" with a yellow "pause" icon on the
-           [manual] stage. *)
-        let job_docker_amd64_test_manual : Tezos_ci.tezos_job =
-          job_docker_build
-            ~__POS__
-            ~arch:Amd64
-            ~dependencies:(Dependent [])
-            ~rules:(make_rules ~manual:Yes ())
-            Test_manual
-        in
-        let job_build_rpm_amd64_manual =
-          job_build_bin_package
-            ~__POS__
-            ~name:"oc.build:rpm:amd64"
-            ~target:Rpm
-            ~group:A
-            ~arch:Tezos_ci.Amd64
-            ~rules:(make_rules ~manual:Yes ())
-            ~dependencies:(Dependent [])
-            ~stage:Stages.manual
-            ()
-        in
-        let job_build_homebrew_manual =
-          job_build_homebrew
-            ~__POS__
-            ~name:"oc.build:homebrew"
-            ~rules:(make_rules ~manual:Yes ())
-            ~dependencies:(Dependent [])
-            ~stage:Stages.manual
-            ()
-        in
-        [
-          job_docker_amd64_test_manual;
-          job_build_rpm_amd64_manual;
-          job_build_homebrew_manual;
-        ]
-    (* No manual jobs on the scheduled pipeline *)
-    | Schedule_extended_test -> []
-  in
-  start_stage @ sanity @ build @ packaging @ test @ manual
+  start_stage @ sanity @ build @ packaging @ test
