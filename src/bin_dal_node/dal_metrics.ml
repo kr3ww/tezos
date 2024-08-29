@@ -37,6 +37,64 @@ module Node_metrics = struct
       ~subsystem
       name
 
+  let amplification_queue_length =
+    let name = "amplification_queue_length" in
+    Prometheus.Gauge.v
+      ~help:"Length of enqueued reconstruction tasks"
+      ~namespace
+      ~subsystem
+      name
+
+  let amplification_eighth_shards_received =
+    let name = "amplification_eighth_shards_received" in
+    Prometheus.DefaultHistogram.v
+      ~help:
+        "Total duration between the reception of the first shard and one \
+         eighth of all the shards"
+      ~namespace
+      ~subsystem
+      name
+
+  let amplification_all_shards_received =
+    let name = "amplification_all_shards_received" in
+    Prometheus.DefaultHistogram.v
+      ~help:
+        "Total duration between the reception of the first shard and the \
+         complete set of shards"
+      ~namespace
+      ~subsystem
+      name
+
+  let amplification_total_duration =
+    let name = "amplification_total_duration" in
+    Prometheus.DefaultHistogram.v
+      ~help:
+        "Total duration between the reception of a shard and its publication \
+         after a reconstruction"
+      ~namespace
+      ~subsystem
+      name
+
+  let amplification_abortion_total_duration =
+    let name = "abortion_total_duration" in
+    Prometheus.DefaultHistogram.v
+      ~help:
+        "Total duration between the reception of a shard and the abortion of \
+         its reconstruction"
+      ~namespace
+      ~subsystem
+      name
+
+  let amplification_begins_from_first_shard_duration =
+    let name = "amplification_begins_duration" in
+    Prometheus.DefaultHistogram.v
+      ~help:
+        "Duration between the reception of the first shard and the beginning \
+         of the reconstruction"
+      ~namespace
+      ~subsystem
+      name
+
   let number_of_stored_shards =
     let name = "number_of_stored_shards" in
     Prometheus.Counter.v
@@ -404,6 +462,34 @@ let reconstruction_started () =
 
 let reconstruction_done () =
   Prometheus.Counter.inc_one Node_metrics.number_of_reconstructions_done
+
+let update_amplification_total_duration duration =
+  Prometheus.DefaultHistogram.observe
+    Node_metrics.amplification_total_duration
+    duration
+
+let update_amplification_abortion_duration duration =
+  Prometheus.DefaultHistogram.observe
+    Node_metrics.amplification_abortion_total_duration
+    duration
+
+let update_amplification_queue_length n =
+  Int.to_float n |> Prometheus.Gauge.set Node_metrics.amplification_queue_length
+
+let update_amplification_eighth_shards_received duration =
+  Prometheus.DefaultHistogram.observe
+    Node_metrics.amplification_eighth_shards_received
+    duration
+
+let update_amplification_all_shards_received duration =
+  Prometheus.DefaultHistogram.observe
+    Node_metrics.amplification_all_shards_received
+    duration
+
+let update_amplification_reconstruction_begins f =
+  Prometheus.DefaultHistogram.observe
+    Node_metrics.amplification_begins_from_first_shard_duration
+    f
 
 let reconstruction_aborted () =
   Prometheus.Counter.inc_one Node_metrics.number_of_reconstructions_aborted

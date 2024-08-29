@@ -15,6 +15,24 @@ val reconstruction_started : unit -> unit
 (** Update the DAL metrics counter when a reconstruction is done. *)
 val reconstruction_done : unit -> unit
 
+(** Update the DAL metrics counter of enqueued reconstruction tasks *)
+val update_amplification_queue_length : int -> unit
+
+(** Update a DAL metrics timing when a whole amplification is done. *)
+val update_amplification_total_duration : float -> unit
+
+(** Add a the DAL metrics timing value when a reconstruction is aborted. *)
+val update_amplification_abortion_duration : float -> unit
+
+(** Add a DAL metrics timing value when a reconstruction is started. *)
+val update_amplification_reconstruction_begins : float -> unit
+
+(** Add a DAL metrics timing value when one eighth of all the shards are received. *)
+val update_amplification_eighth_shards_received : float -> unit
+
+(** Add a DAL metrics timing value when all the shards are received. *)
+val update_amplification_all_shards_received : float -> unit
+
 (** Update the DAL metrics counter when a reconstruction is aborted because
     enough shards have been received during the random delay. *)
 val reconstruction_aborted : unit -> unit

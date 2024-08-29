@@ -24,6 +24,17 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type shard_timing_info = {
+  mutable reconstruction_started : float;
+  mutable reconstruction_total_duration : float;
+}
+
+type slot_timing_info = {
+  mutable time_first_shard : float;
+  mutable duration_eighth_shards : float;
+  mutable duration_all_shards : float;
+}
+
 type t = {
   config : Configuration_file.t;
   cryptobox : Cryptobox.t;
@@ -41,7 +52,58 @@ type t = {
   transport_layer : Gossipsub.Transport_layer.t;
   mutable profile_ctxt : Profile_manager.t;
   metrics_server : Metrics.t;
+  mutable shards_timing_table : slot_timing_info Types.Slot_id.Map.t;
 }
+
+let update_timing_shard_received ctxt slot_id ~number_of_already_stored_shards
+    ~number_of_shards =
+  let open Types.Slot_id in
+  let t = Unix.gettimeofday () in
+  match Map.find_opt slot_id ctxt.shards_timing_table with
+  | None ->
+      let time_first_shard =
+        if number_of_already_stored_shards <= 0 then t
+        else
+          let () =
+            Format.eprintf
+              "For some reason, we missed timing of the first shard\n%!"
+          in
+          t
+      in
+      let timing =
+        {
+          time_first_shard;
+          duration_eighth_shards = -1.0;
+          duration_all_shards = -1.0;
+        }
+      in
+      ctxt.shards_timing_table <-
+        Map.add slot_id timing ctxt.shards_timing_table ;
+      timing
+  | Some timing ->
+      (* Do not bother to update the map entry each time with mutable field *)
+      if
+        timing.duration_all_shards < 0.0
+        && number_of_already_stored_shards = number_of_shards
+      then (
+        (* update if all shards received *)
+        let duration = t -. timing.time_first_shard in
+        Dal_metrics.update_amplification_all_shards_received duration ;
+        timing.duration_all_shards <- duration)
+      else if
+        timing.duration_eighth_shards < 0.0
+        && number_of_already_stored_shards > number_of_shards / 8
+      then (
+        (* update when 1/8 of shards is received *)
+        let duration = t -. timing.time_first_shard in
+        Dal_metrics.update_amplification_eighth_shards_received duration ;
+        timing.duration_eighth_shards <- duration) ;
+      timing
+
+let delete_timing_info ctxt slot_id =
+  let open Types.Slot_id in
+  if Map.mem slot_id ctxt.shards_timing_table then
+    ctxt.shards_timing_table <- Map.remove slot_id ctxt.shards_timing_table
 
 let init config profile_ctxt cryptobox shards_proofs_precomputation
     proto_parameters proto_plugins store gs_worker transport_layer cctxt
@@ -72,6 +134,7 @@ let init config profile_ctxt cryptobox shards_proofs_precomputation
     transport_layer;
     profile_ctxt;
     metrics_server;
+    shards_timing_table = Types.Slot_id.Map.empty;
   }
 
 let may_reconstruct ~reconstruct slot_id t =

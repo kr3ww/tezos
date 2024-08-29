@@ -24,7 +24,18 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** A [t] value contains the needed informations for a running a DAL node. Its
+type shard_timing_info = {
+  mutable reconstruction_started : float;
+  mutable reconstruction_total_duration : float;
+}
+
+type slot_timing_info = {
+  mutable time_first_shard : float;
+  mutable duration_eighth_shards : float;
+  mutable duration_all_shards : float;
+}
+
+(** A [t] value contains the needed information for a running a DAL node. Its
     fields are available through accessors. *)
 type t
 
@@ -45,6 +56,19 @@ val init :
 
 (** Returns all the registered plugins *)
 val get_all_plugins : t -> (module Dal_plugin.T) list
+
+(** [update_timing_shard_received] update timing values associated to [slot_id]
+    in the context, and returns the associated [slot_timing_info] *)
+val update_timing_shard_received :
+  t ->
+  Types.Slot_id.t ->
+  number_of_already_stored_shards:int ->
+  number_of_shards:int ->
+  slot_timing_info
+
+(** [delete_timing_info] removes the timing_info associated to [slot_id]
+    in the context time_info table *)
+val delete_timing_info : t -> Types.Slot_id.t -> unit
 
 (** Returns the plugin to be used for the given (block) level.
     Recall that, for a migration level L:

@@ -12,6 +12,7 @@ type query =
       commitment : Cryptobox.commitment;
       proto_parameters : Dal_plugin.proto_parameters;
           (* Used, but not really necessary as long as parameters don't change. *)
+      timing : Node_context.shard_timing_info;
     }
 
 type query_msg = Query_msg of {query_id : int; shards : bytes}
@@ -271,7 +272,9 @@ end
 let query_sender_job {query_pipe; process; _} =
   let open Lwt_result_syntax in
   let rec loop () =
-    let*! (Query_msg {query_id; shards}) = Lwt_pipe.Unbounded.pop query_pipe in
+    let*! (Query_msg {query_id; shards; _}) =
+      Lwt_pipe.Unbounded.pop query_pipe
+    in
     let oc = Process_worker.output_channel process in
     let*! () = Event.(emit main_process_sending_query query_id) in
     (* Serialization: query_id, then shards *)
@@ -305,11 +308,15 @@ let reply_receiver_job {process; query_store; _} node_context =
   let node_store = Node_context.get_store node_context in
   let rec loop () =
     let*! id = Lwt_io.read_int ic in
-    let (Query {slot_id; commitment; proto_parameters}) =
+    let (Query {slot_id; commitment; proto_parameters; timing}) =
       Query_store.find query_store id
     in
     (* Messages queue is unbounded *)
     Query_store.remove query_store id ;
+    let () =
+      Dal_metrics.update_amplification_queue_length
+        (Query_store.length query_store)
+    in
     let* msg =
       let* r = Process_worker.read_message ic in
       match r with
@@ -343,7 +350,10 @@ let reply_receiver_job {process; query_store; _} node_context =
     let*! () =
       Event.(emit reconstruct_finished (slot_id.slot_level, slot_id.slot_index))
     in
+    let duration = Unix.gettimeofday () -. timing.reconstruction_started in
+    Dal_metrics.update_amplification_total_duration duration ;
     Dal_metrics.reconstruction_done () ;
+    Node_context.delete_timing_info node_context slot_id ;
     loop ()
   in
   Lwt.catch loop (function
@@ -364,6 +374,10 @@ let make () =
   in
   let query_pipe = Lwt_pipe.Unbounded.create () in
   let query_store = Query_store.create 23 in
+  let () =
+    Dal_metrics.update_amplification_queue_length
+      (Query_store.length query_store)
+  in
   let amplificator = {process; query_pipe; query_store; query_id = 0} in
 
   let (_ : Lwt_exit.clean_up_callback_id) =
@@ -426,7 +440,7 @@ let init amplificator node_context =
   return_unit
 
 let enqueue_job_shards_proof amplificator commitment slot_id proto_parameters
-    shards =
+    shards reconstruction_started =
   let open Lwt_result_syntax in
   let*! shards = Seq_s.fold_left (fun res it -> it :: res) [] shards in
   let shards =
@@ -438,13 +452,21 @@ let enqueue_job_shards_proof amplificator commitment slot_id proto_parameters
   let query_id = amplificator.query_id in
   amplificator.query_id <- amplificator.query_id + 1 ;
 
-  (* Store some arguments in a query table, because they are necessary to publish, but not to calculate,
-     so avoid the cost of serializing them *)
+  let timing =
+    Node_context.{reconstruction_started; reconstruction_total_duration = -1.0}
+  in
+
+  (* Store some arguments in a query table, because they are necessary to
+     publish, but not to calculate, so avoid the cost of serializing them *)
   let () =
     Query_store.add
       amplificator.query_store
       query_id
-      (Query {slot_id; commitment; proto_parameters})
+      (Query {slot_id; commitment; proto_parameters; timing})
+  in
+  let () =
+    Dal_metrics.update_amplification_queue_length
+      (Query_store.length amplificator.query_store)
   in
   let*! () = Event.(emit main_process_enqueue_query query_id) in
   let () =
@@ -463,6 +485,7 @@ let amplify node_store commitment (slot_id : Types.slot_id)
       let*! () = Event.(emit amplificator_uninitialized ()) in
       return_unit
   | Some amplificator ->
+      let reconstruction_start_time = Unix.gettimeofday () in
       Dal_metrics.reconstruction_started () ;
       let*! () =
         Event.(
@@ -493,6 +516,7 @@ let amplify node_store commitment (slot_id : Types.slot_id)
           slot_id
           proto_parameters
           shards
+          reconstruction_start_time
       in
       return_unit
 
@@ -501,8 +525,7 @@ let try_amplification node_ctxt commitment (slot_id : Types.slot_id)
   let open Lwt_result_syntax in
   match Node_context.get_shards_proofs_precomputation node_ctxt with
   | None ->
-      (* The prover SRS is not loaded so we cannot reconstruct slots
-         yet. *)
+      (* The prover SRS is not loaded so we cannot reconstruct slots yet. *)
       let*! () =
         Event.(
           emit
@@ -522,6 +545,13 @@ let try_amplification node_ctxt commitment (slot_id : Types.slot_id)
       let number_of_needed_shards = number_of_shards / redundancy_factor in
       let* number_of_already_stored_shards =
         Store.Shards.count_values node_store.shards slot_id
+      in
+      let shard_timing =
+        Node_context.update_timing_shard_received
+          node_ctxt
+          slot_id
+          ~number_of_already_stored_shards
+          ~number_of_shards
       in
       (* There are two situations where we don't want to reconstruct:
          if we don't have enough shards or if we already have all the
@@ -568,15 +598,22 @@ let try_amplification node_ctxt commitment (slot_id : Types.slot_id)
         (* If we have received all the shards while waiting the random
            delay, there is no point in reconstructing anymore *)
         if number_of_already_stored_shards = number_of_shards then (
+          let t = Unix.gettimeofday () in
           let*! () =
             Event.(
               emit
                 reconstruct_no_missing_shard
                 (slot_id.slot_level, slot_id.slot_index))
           in
+          Dal_metrics.update_amplification_abortion_duration
+            (t -. shard_timing.time_first_shard) ;
           Dal_metrics.reconstruction_aborted () ;
+          Node_context.delete_timing_info node_ctxt slot_id ;
           return_unit)
         else
+          let t = Unix.gettimeofday () in
+          let duration = t -. shard_timing.time_first_shard in
+          Dal_metrics.update_amplification_reconstruction_begins duration ;
           amplify
             node_store
             commitment
