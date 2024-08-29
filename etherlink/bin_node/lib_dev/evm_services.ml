@@ -104,20 +104,22 @@ let register get_next_blueprint_number find_blueprint smart_rollup_address
   |> register_blueprint_watcher_service find_blueprint get_next_blueprint_number
   |> register_get_time_between_block_service time_between_blocks
 
-let get_smart_rollup_address ~evm_node_endpoint =
-  Tezos_rpc_http_client_unix.RPC_client_unix.call_service
-    [Media_type.json]
+let get_smart_rollup_address ~keep_alive ~evm_node_endpoint =
+  Rollup_services.call_service
+    ~keep_alive
+    ~media_types:[Media_type.json]
     ~base:evm_node_endpoint
     get_smart_rollup_address_service
     ()
     ()
     ()
 
-let get_time_between_blocks ?fallback ~evm_node_endpoint () =
+let get_time_between_blocks ~keep_alive ?fallback ~evm_node_endpoint () =
   let open Lwt_result_syntax in
   let*! res =
-    Tezos_rpc_http_client_unix.RPC_client_unix.call_service
-      [Media_type.json]
+    Rollup_services.call_service
+      ~keep_alive
+      ~media_types:[Media_type.json]
       ~base:evm_node_endpoint
       get_time_between_blocks
       ()
@@ -131,9 +133,10 @@ let get_time_between_blocks ?fallback ~evm_node_endpoint () =
       return res
   | Error trace, None -> fail trace
 
-let get_blueprint ~evm_node_endpoint Ethereum_types.(Qty level) =
-  Tezos_rpc_http_client_unix.RPC_client_unix.call_service
-    [Media_type.json]
+let get_blueprint ~keep_alive ~evm_node_endpoint Ethereum_types.(Qty level) =
+  Rollup_services.call_service
+    ~keep_alive
+    ~media_types:[Media_type.json]
     ~base:evm_node_endpoint
     get_blueprint_service
     ((), Z.to_int64 level)

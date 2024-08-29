@@ -65,6 +65,7 @@ let[@tailrec] rec go ?remote_head ~first_connection params =
   if local_head_too_old then
     let* blueprint =
       Evm_services.get_blueprint
+        ~keep_alive:true
         ~evm_node_endpoint:params.evm_node_endpoint
         next_blueprint_number
     in

@@ -8,16 +8,19 @@
 open Tezos_rpc
 
 val get_smart_rollup_address :
+  keep_alive:bool ->
   evm_node_endpoint:Uri.t ->
   Tezos_crypto.Hashed.Smart_rollup_address.t tzresult Lwt.t
 
 val get_time_between_blocks :
+  keep_alive:bool ->
   ?fallback:Configuration.time_between_blocks ->
   evm_node_endpoint:Uri.t ->
   unit ->
   Configuration.time_between_blocks tzresult Lwt.t
 
 val get_blueprint :
+  keep_alive:bool ->
   evm_node_endpoint:Uri.t ->
   Ethereum_types.quantity ->
   Blueprint_types.with_events tzresult Lwt.t

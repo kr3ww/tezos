@@ -311,6 +311,7 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
   let open Lwt_result_syntax in
   let* time_between_blocks =
     Evm_services.get_time_between_blocks
+      ~keep_alive:config.keep_alive
       ~fallback:(Time_between_blocks 10.)
       ~evm_node_endpoint
       ()

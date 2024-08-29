@@ -10,6 +10,11 @@
   is printed in the standard output, which can be useful to review them
   carefully. (!14690 !14713)
 
+### Bug fixes
+
+- Complies with the `keep_alive` configuration option when calling services
+  exposed by another EVM node endpoint. (!)
+
 ## Version 0.1 (2024-08-28)
 
 This release concludes two months of development since the freeze of the

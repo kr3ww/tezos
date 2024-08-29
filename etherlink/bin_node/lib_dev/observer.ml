@@ -155,10 +155,13 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) () =
     Configuration.observer_config_exn config
   in
   let* smart_rollup_address =
-    Evm_services.get_smart_rollup_address ~evm_node_endpoint
+    Evm_services.get_smart_rollup_address
+      ~keep_alive:config.keep_alive
+      ~evm_node_endpoint
   in
   let* time_between_blocks =
     Evm_services.get_time_between_blocks
+      ~keep_alive:config.keep_alive
       ~fallback:(Time_between_blocks 10.)
       ~evm_node_endpoint
       ()
