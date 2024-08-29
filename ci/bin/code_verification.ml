@@ -809,16 +809,6 @@ let jobs pipeline_type =
     (* On scheduled pipelines we build and test the full test matrix.
        On [Before_merging] pipelines only a subset of the packages are built
        and tested *)
-    let job_debian_repository_trigger : tezos_job =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [])
-        ~stage:Stages.manual
-        (match pipeline_type with
-        | Before_merging -> Debian_repository.child_pipeline_partial
-        | Schedule_extended_test -> Debian_repository.child_pipeline_full)
-    in
     match pipeline_type with
     | Before_merging ->
         (* Note: manual jobs in stage [manual] (which is the final
@@ -862,9 +852,8 @@ let jobs pipeline_type =
           job_docker_amd64_test_manual;
           job_build_rpm_amd64_manual;
           job_build_homebrew_manual;
-          job_debian_repository_trigger;
         ]
     (* No manual jobs on the scheduled pipeline *)
-    | Schedule_extended_test -> [job_debian_repository_trigger]
+    | Schedule_extended_test -> []
   in
   start_stage @ sanity @ build @ packaging @ test @ manual
