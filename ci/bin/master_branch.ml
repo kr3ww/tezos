@@ -38,12 +38,12 @@ let jobs =
   let job_docker_amd64_experimental : tezos_job =
     job_docker_build ~__POS__ ~rules:rules_always ~arch:Amd64 Experimental
   in
-  let job_docker_merge_manifests =
-    job_docker_merge_manifests
-      ~__POS__
-      ~ci_docker_hub:true
-      ~job_docker_amd64:job_docker_amd64_experimental
-  in
+  (* let job_docker_merge_manifests = *)
+  (*   job_docker_merge_manifests *)
+  (*     ~__POS__ *)
+  (*     ~ci_docker_hub:true *)
+  (*     ~job_docker_amd64:job_docker_amd64_experimental *)
+  (* in *)
   let job_static_x86_64 =
     job_build_static_binaries ~__POS__ ~arch:Amd64 ~rules:rules_always ()
   in
@@ -69,8 +69,8 @@ let jobs =
     (* Stage: build *)
     job_static_x86_64;
     job_docker_amd64_experimental;
-    (* Stage: prepare_release *)
-    job_docker_merge_manifests;
+    (* (\* Stage: prepare_release *\) *)
+    (* job_docker_merge_manifests; *)
     (* Stage: manual *)
     job_publish_kernel_sdk;
   ]

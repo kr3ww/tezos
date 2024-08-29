@@ -49,12 +49,12 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
   let job_docker_amd64 =
     job_docker_build ~__POS__ ~arch:Amd64 (if test then Test else Release)
   in
-  let job_docker_merge =
-    job_docker_merge_manifests
-      ~__POS__
-      ~ci_docker_hub:(not test)
-      ~job_docker_amd64
-  in
+  (* let job_docker_merge = *)
+  (*   job_docker_merge_manifests *)
+  (*     ~__POS__ *)
+  (*     ~ci_docker_hub:(not test) *)
+  (*     ~job_docker_amd64 *)
+  (* in *)
   let job_static_x86_64_release =
     job_build_static_binaries ~__POS__ ~arch:Amd64 ~release:true ()
   in
@@ -114,17 +114,17 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
       ~name:"opam:release"
       [("./scripts/ci/opam-release.sh" ^ if dry_run then " --dry-run" else "")]
   in
-  let job_promote_to_latest_test =
-    Common.job_docker_promote_to_latest
-      ~ci_docker_hub:false
-      ~dependencies:(Dependent [Job job_docker_merge])
-      ()
-  in
+  (* let job_promote_to_latest_test = *)
+  (*   Common.job_docker_promote_to_latest *)
+  (*     ~ci_docker_hub:false *)
+  (*     ~dependencies:(Dependent [Job job_docker_merge]) *)
+  (*     () *)
+  (* in *)
   [
     job_static_x86_64_release;
     job_docker_amd64;
     job_build_rpm_amd64;
-    job_docker_merge;
+    (* job_docker_merge; *)
     job_gitlab_release_or_publish;
   ]
   @ jobs_debian_repository
@@ -140,7 +140,7 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
            make release testing easier, we include it here directly. Thus,
            release testers are not required to trigger two separate pipelines
            (indeed, the second `latest_release_test` pipeline is rarely tested). *)
-        job_promote_to_latest_test;
+        (* job_promote_to_latest_test; *)
         job_opam_release ~dry_run:true ();
       ]
   | _ -> []

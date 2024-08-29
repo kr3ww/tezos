@@ -5,7 +5,6 @@ stages:
 - images
 - build
 - publishing
-- prepare_release
 - publish_release_gitlab
 - publish_release
 
@@ -134,25 +133,6 @@ oc.build:rpm:amd64:
     - DISTRIBUTION:
       - fedora:39
       - rockylinux:9.3
-
-docker:merge_manifests:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: prepare_release
-  tags:
-  - gcp
-  needs:
-  - oc.docker:amd64
-  dependencies: []
-  timeout: 60 minutes
-  before_script:
-  - ./scripts/ci/docker_initialize.sh
-  script:
-  - ./scripts/ci/docker_merge_manifests.sh
-  services:
-  - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
 
 gitlab:release:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.6.0
@@ -515,25 +495,6 @@ apt_repo_ubuntu:
     ARCHITECTURES: amd64
     GNUPGHOME: $CI_PROJECT_DIR/.gnupg
     PREFIX: next
-
-docker:promote_to_latest:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: publish_release
-  tags:
-  - gcp
-  needs:
-  - docker:merge_manifests
-  dependencies: []
-  timeout: 60 minutes
-  before_script:
-  - ./scripts/ci/docker_initialize.sh
-  script:
-  - ./scripts/ci/docker_promote_to_latest.sh
-  services:
-  - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
 
 opam:release:
   image: ${ci_image_name}/prebuild:${ci_image_tag}

@@ -843,17 +843,17 @@ let job_docker_build ?rules ?dependencies ~__POS__ ~arch docker_build_type :
     ~variables
     ["./scripts/ci/docker_release.sh"]
 
-let job_docker_merge_manifests ~__POS__ ~ci_docker_hub ~job_docker_amd64 : tezos_job =
-  job_docker_authenticated
-    ~__POS__
-    ~stage:Stages.prepare_release
-    ~name:"docker:merge_manifests"
-      (* This job merges the images produced in the jobs
-         [docker:{amd64,arm64}] into a single multi-architecture image, and
-         so must be run after these jobs. *)
-    ~dependencies:(Dependent [Job job_docker_amd64])
-    ~ci_docker_hub
-    ["./scripts/ci/docker_merge_manifests.sh"]
+(* let job_docker_merge_manifests ~__POS__ ~ci_docker_hub ~job_docker_amd64 : tezos_job = *)
+(*   job_docker_authenticated *)
+(*     ~__POS__ *)
+(*     ~stage:Stages.prepare_release *)
+(*     ~name:"docker:merge_manifests" *)
+(*       (\* This job merges the images produced in the jobs *)
+(*          [docker:{amd64,arm64}] into a single multi-architecture image, and *)
+(*          so must be run after these jobs. *\) *)
+(*     ~dependencies:(Dependent [Job job_docker_amd64]) *)
+(*     ~ci_docker_hub *)
+(*     ["./scripts/ci/docker_merge_manifests.sh"] *)
 
 let job_docker_promote_to_latest ?dependencies ~ci_docker_hub () : tezos_job =
   job_docker_authenticated

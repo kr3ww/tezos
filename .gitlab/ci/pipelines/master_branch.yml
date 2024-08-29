@@ -4,7 +4,6 @@
 stages:
 - images
 - build
-- prepare_release
 - manual
 
 oc.docker:ci:amd64:
@@ -105,25 +104,6 @@ oc.docker:amd64:
     DOCKER_BUILD_TARGET: with-evm-artifacts
     IMAGE_ARCH_PREFIX: amd64_
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
-
-docker:merge_manifests:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: prepare_release
-  tags:
-  - gcp
-  needs:
-  - oc.docker:amd64
-  dependencies: []
-  timeout: 60 minutes
-  before_script:
-  - ./scripts/ci/docker_initialize.sh
-  script:
-  - ./scripts/ci/docker_merge_manifests.sh
-  services:
-  - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "true"
 
 publish_kernel_sdk:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
