@@ -509,19 +509,17 @@ module Changeset = struct
   let ( @ ) = union
 end
 
-type arch = Amd64 | Arm64
+type arch = Amd64
 
-let arch_to_string = function Amd64 -> "x86_64" | Arm64 -> "arm64"
+let arch_to_string = function Amd64 -> "x86_64"
 
-let arch_to_string_alt = function Amd64 -> "amd64" | Arm64 -> "arm64"
+let arch_to_string_alt = function Amd64 -> "amd64"
 
 let dynamic_tag_var = Gitlab_ci.Var.make "TAGS"
 
 type tag =
   | Gcp
-  | Gcp_arm64
   | Gcp_dev
-  | Gcp_dev_arm64
   | Gcp_tezt
   | Gcp_tezt_dev
   | Aws_specific
@@ -529,9 +527,7 @@ type tag =
 
 let string_of_tag = function
   | Gcp -> "gcp"
-  | Gcp_arm64 -> "gcp_arm64"
   | Gcp_dev -> "gcp_dev"
-  | Gcp_dev_arm64 -> "gcp_dev_arm64"
   | Gcp_tezt -> "gcp_tezt"
   | Gcp_tezt_dev -> "gcp_tezt_dev"
   | Aws_specific -> "aws_specific"
@@ -539,7 +535,6 @@ let string_of_tag = function
 
 (** The architecture of the runner associated to a tag . *)
 let arch_of_tag = function
-  | Gcp_arm64 | Gcp_dev_arm64 -> Some Arm64
   | Gcp | Gcp_dev | Gcp_tezt | Gcp_tezt_dev | Aws_specific -> Some Amd64
   | Dynamic -> None
 
@@ -603,7 +598,7 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
   (* The tezos/tezos CI uses singleton tags for its runners. *)
   let tag =
     match (arch, tag) with
-    | Some arch, None -> ( match arch with Amd64 -> Gcp | Arm64 -> Gcp_arm64)
+    | Some arch, None -> ( match arch with Amd64 -> Gcp )
     | None, Some tag -> tag
     | None, None ->
         (* By default, we assume Amd64 runners as given by the [gcp] tag. *)
@@ -659,9 +654,6 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
           let builder =
             match (arch, builder_arm64) with
             | Some Amd64, _ -> builder_amd64
-            | Some Arm64, Some builder_arm64 -> builder_arm64
-            | Some Arm64, None ->
-                failwith "requested arm64 image for which there is no builder"
             | None, _ -> failwith "unknown arch"
           in
           let image_builders = builder :: image_builders in
@@ -695,7 +687,7 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?before_script ?cache
   (match
      (Sys.getenv_opt Gitlab_ci.Predefined_vars.(show gitlab_user_login), tag)
    with
-  | Some "nomadic-margebot", (Gcp_dev | Gcp_dev_arm64) ->
+  | Some "nomadic-margebot", (Gcp_dev) ->
       failwith
         "[job] Attempting to merge a CI configuration using development \
          runners (job: %s)"

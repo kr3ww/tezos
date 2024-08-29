@@ -39,18 +39,11 @@ let jobs =
   let job_docker_amd64_experimental : tezos_job =
     job_docker_build ~__POS__ ~rules:rules_always ~arch:Amd64 Experimental
   in
-  let job_docker_arm64_experimental : tezos_job =
-    job_docker_build ~__POS__ ~rules:rules_always ~arch:Arm64 Experimental
-  in
   let job_docker_merge_manifests =
     job_docker_merge_manifests
       ~__POS__
       ~ci_docker_hub:true
       ~job_docker_amd64:job_docker_amd64_experimental
-      ~job_docker_arm64:job_docker_arm64_experimental
-  in
-  let job_static_arm64 =
-    job_build_static_binaries ~__POS__ ~arch:Arm64 ~rules:rules_always ()
   in
   let job_static_x86_64 =
     job_build_static_binaries ~__POS__ ~arch:Amd64 ~rules:rules_always ()
@@ -134,22 +127,10 @@ let jobs =
       ]
     |> enable_cargo_cache |> enable_sccache
   in
-  (* arm builds are manual on the master branch pipeline *)
-  let build_arm_rules = [job_rule ~when_:Manual ~allow_failure:Yes ()] in
-  let job_build_arm64_release =
-    job_build_arm64_release ~rules:build_arm_rules ()
-  in
-  let job_build_arm64_exp_dev_extra =
-    job_build_arm64_exp_dev_extra ~rules:build_arm_rules ()
-  in
   [
     (* Stage: build *)
     job_static_x86_64;
-    job_static_arm64;
-    job_build_arm64_release;
-    job_build_arm64_exp_dev_extra;
     job_docker_amd64_experimental;
-    job_docker_arm64_experimental;
     (* Stage: test_coverage *)
     job_unified_coverage_default;
     (* Stage: doc *)

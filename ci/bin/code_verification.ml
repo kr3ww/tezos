@@ -401,13 +401,6 @@ let jobs pipeline_type =
     |> enable_dune_cache ~key:build_cache_key ~policy:Push
   in
 
-  let build_arm_rules = make_rules ~label:"ci--arm64" ~manual:Yes () in
-  let job_build_arm64_release : Tezos_ci.tezos_job =
-    job_build_arm64_release ~rules:build_arm_rules ()
-  in
-  let job_build_arm64_exp_dev_extra : Tezos_ci.tezos_job =
-    job_build_arm64_exp_dev_extra ~rules:build_arm_rules ()
-  in
   let job_build_kernels =
     job_build_kernels
       ~rules:(make_rules ~changes:changeset_octez_or_kernels ~dependent:true ())
@@ -497,8 +490,6 @@ let jobs pipeline_type =
       |> enable_cargo_cache |> enable_sccache
     in
     [
-      job_build_arm64_release;
-      job_build_arm64_exp_dev_extra;
       job_static_x86_64_experimental;
       job_build_x86_64_release;
       job_build_x86_64_exp_dev_extra;
@@ -711,9 +702,6 @@ let jobs pipeline_type =
         | Amd64 ->
             Dependent
               [Job job_build_x86_64_release; Job job_build_x86_64_exp_dev_extra]
-        | Arm64 ->
-            Dependent
-              [Job job_build_arm64_release; Job job_build_arm64_exp_dev_extra]
       in
       let rules =
         (* TODO: Note that all jobs defined here are
@@ -809,18 +797,6 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_instrumentation |> enable_coverage_output_artifact
       in
-      let oc_unit_non_proto_arm64 =
-        (* No coverage for arm64 jobs -- the code they test is a
-           subset of that tested by x86_64 unit tests. *)
-        job_unit_test
-          ~__POS__
-          ~name:"oc.unit:non-proto-arm64"
-          ~parallel_vector:2
-          ~arch:Arm64 (* The [lib_benchmark] unit tests require Python *)
-          ~image:Images.CI.test
-          ~make_targets:["test-nonproto-unit"; "test-webassembly"]
-          ()
-      in
       let oc_unit_webassembly_x86_64 =
         job
           ~__POS__
@@ -892,13 +868,10 @@ let jobs pipeline_type =
         oc_unit_non_proto_x86_64;
         oc_unit_other_x86_64;
         oc_unit_proto_x86_64;
-        oc_unit_non_proto_arm64;
         oc_unit_webassembly_x86_64;
         oc_unit_protocol_compiles;
         de_unit Amd64;
-        de_unit Arm64;
         resto_unit Amd64;
-        resto_unit Arm64;
       ]
     in
     let job_oc_integration_compiler_rejections : tezos_job =
@@ -1665,14 +1638,6 @@ let jobs pipeline_type =
             ~rules:(make_rules ~manual:Yes ())
             Test_manual
         in
-        let job_docker_arm64_test_manual : Tezos_ci.tezos_job =
-          job_docker_build
-            ~__POS__
-            ~arch:Arm64
-            ~dependencies:(Dependent [])
-            ~rules:(make_rules ~manual:Yes ())
-            Test_manual
-        in
         let job_build_rpm_amd64_manual =
           job_build_bin_package
             ~__POS__
@@ -1696,7 +1661,6 @@ let jobs pipeline_type =
         in
         [
           job_docker_amd64_test_manual;
-          job_docker_arm64_test_manual;
           job_build_rpm_amd64_manual;
           job_build_homebrew_manual;
           job_debian_repository_trigger;

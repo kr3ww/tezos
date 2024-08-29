@@ -677,7 +677,6 @@ module Images = struct
     in
     Image.mk_internal
       ~image_builder_amd64:(image_builder Amd64)
-      ~image_builder_arm64:(image_builder Arm64)
       ~image_path
       ()
 
@@ -689,8 +688,6 @@ module Images = struct
       let retry =
         match arch with
         | Amd64 -> None
-        (* We're currently seeing flakiness in the arm64 jobs *)
-        | Arm64 -> Some {max = 1; when_ = [Runner_system_failure]}
       in
       job_docker_authenticated
         ?variables
@@ -708,7 +705,6 @@ module Images = struct
     let mk_ci_image ~image_path =
       Image.mk_internal
         ~image_builder_amd64:(job_docker_ci Amd64)
-        ~image_builder_arm64:(job_docker_ci Arm64)
         ~image_path
         ()
 
@@ -851,8 +847,7 @@ let job_docker_build ?rules ?dependencies ~__POS__ ~arch docker_build_type :
     ~variables
     ["./scripts/ci/docker_release.sh"]
 
-let job_docker_merge_manifests ~__POS__ ~ci_docker_hub ~job_docker_amd64
-    ~job_docker_arm64 : tezos_job =
+let job_docker_merge_manifests ~__POS__ ~ci_docker_hub ~job_docker_amd64 : tezos_job =
   job_docker_authenticated
     ~__POS__
     ~stage:Stages.prepare_release
@@ -860,7 +855,7 @@ let job_docker_merge_manifests ~__POS__ ~ci_docker_hub ~job_docker_amd64
       (* This job merges the images produced in the jobs
          [docker:{amd64,arm64}] into a single multi-architecture image, and
          so must be run after these jobs. *)
-    ~dependencies:(Dependent [Job job_docker_amd64; Job job_docker_arm64])
+    ~dependencies:(Dependent [Job job_docker_amd64])
     ~ci_docker_hub
     ["./scripts/ci/docker_merge_manifests.sh"]
 
@@ -1013,12 +1008,6 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?(release = false)
             "tezt/tests/main.exe";
             "contrib/octez_injector_server/octez_injector_server.exe";
           ]
-    | false, Arm64 ->
-        Some
-          [
-            "src/bin_tps_evaluation/main_tps_evaluation.exe";
-            "src/bin_octogram/octogram_main.exe tezt/tests/main.exe";
-          ]
   in
   let variables =
     [("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files)]
@@ -1065,12 +1054,6 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?(release = false)
   if arch = Amd64 then enable_coverage_instrumentation job else job
 
 (** {2 Shared jobs} *)
-
-let job_build_arm64_release ?rules () : tezos_job =
-  job_build_dynamic_binaries ?rules ~__POS__ ~arch:Arm64 ~release:true ()
-
-let job_build_arm64_exp_dev_extra ?rules () : tezos_job =
-  job_build_dynamic_binaries ?rules ~__POS__ ~arch:Arm64 ~release:false ()
 
 let job_build_kernels ?rules () : tezos_job =
   job

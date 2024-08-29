@@ -203,7 +203,7 @@ module Changeset : sig
 end
 
 (** Represents architectures. *)
-type arch = Amd64 | Arm64
+type arch = Amd64
 
 (** String representation of architectures ([Amd64] is ["x86_64"]) *)
 val arch_to_string : arch -> string
@@ -214,9 +214,7 @@ val arch_to_string_alt : arch -> string
 (** The list of available runner tags. *)
 type tag =
   | Gcp  (** GCP prod AMD64 runner, general purpose. *)
-  | Gcp_arm64  (** GCP prod ARM64 runner, general purpose. *)
   | Gcp_dev  (** GCP dev AMD64 runner, general purpose. *)
-  | Gcp_dev_arm64  (** GCP dev ARM64 runner, general purpose. *)
   | Gcp_tezt
       (** GCP prod AMD64 runner, suitable for tezt jobs (more RAM and CPU) *)
   | Gcp_tezt_dev
