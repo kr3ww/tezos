@@ -415,7 +415,3 @@ let register pipeline_type =
   in
   let jobs, _, _, _, _ = jobs pipeline_type in
   Pipeline.register_child pipeline_name ~jobs
-
-let child_pipeline_partial = register Partial
-
-let child_pipeline_full = register Full
