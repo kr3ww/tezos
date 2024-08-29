@@ -203,7 +203,6 @@ oc.docker-build-debian-dependencies:
       - bookworm
       TAGS:
       - gcp
-      - gcp_arm64
 
 oc.build-debian:
   image: $DEP_IMAGE:${CI_COMMIT_REF_SLUG}
@@ -234,7 +233,6 @@ oc.build-debian:
       - bookworm
       TAGS:
       - gcp
-      - gcp_arm64
 
 oc.build-debian-current_a:
   image: $DEP_IMAGE:${CI_COMMIT_REF_SLUG}
@@ -265,7 +263,6 @@ oc.build-debian-current_a:
       - bookworm
       TAGS:
       - gcp
-      - gcp_arm64
 
 oc.build-debian-current_b:
   image: $DEP_IMAGE:${CI_COMMIT_REF_SLUG}
@@ -296,7 +293,6 @@ oc.build-debian-current_b:
       - bookworm
       TAGS:
       - gcp
-      - gcp_arm64
 
 oc.build-data_packages:
   image: $DEP_IMAGE:${CI_COMMIT_REF_SLUG}
@@ -386,7 +382,6 @@ oc.docker-build-ubuntu-dependencies:
       - jammy
       TAGS:
       - gcp
-      - gcp_arm64
 
 oc.build-ubuntu:
   image: $DEP_IMAGE:${CI_COMMIT_REF_SLUG}
@@ -417,7 +412,6 @@ oc.build-ubuntu:
       - jammy
       TAGS:
       - gcp
-      - gcp_arm64
 
 oc.build-ubuntu-current_a:
   image: $DEP_IMAGE:${CI_COMMIT_REF_SLUG}
@@ -448,7 +442,6 @@ oc.build-ubuntu-current_a:
       - jammy
       TAGS:
       - gcp
-      - gcp_arm64
 
 oc.build-ubuntu-current_b:
   image: $DEP_IMAGE:${CI_COMMIT_REF_SLUG}
@@ -479,7 +472,6 @@ oc.build-ubuntu-current_b:
       - jammy
       TAGS:
       - gcp
-      - gcp_arm64
 
 apt_repo_ubuntu_current:
   image: public.ecr.aws/lts/ubuntu:24.04_stable
