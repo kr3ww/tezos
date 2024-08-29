@@ -48,36 +48,6 @@ let jobs =
   let job_static_x86_64 =
     job_build_static_binaries ~__POS__ ~arch:Amd64 ~rules:rules_always ()
   in
-  let job_unified_coverage_default : tezos_job =
-    job
-      ~__POS__
-      ~image:Images.CI.test
-      ~name:"oc.unified_coverage"
-      ~stage:Stages.test_coverage
-      ~variables:
-        [
-          ("PROJECT", Predefined_vars.(show ci_project_path));
-          ("DEFAULT_BRANCH", Predefined_vars.(show ci_commit_sha));
-        ]
-      ~allow_failure:Yes
-      ~before_script:
-        ((* sets COVERAGE_OUTPUT *)
-         before_script
-           ~source_version:true
-           ~eval_opam:true
-           [])
-      ~rules:rules_always
-      ~coverage:"/Coverage: ([^%]+%)/"
-      [
-        (* On the project default branch, we fetch coverage from the last merged MR *)
-        "mkdir -p _coverage_report";
-        "dune exec scripts/ci/download_coverage/download.exe -- --from \
-         last-merged-pipeline --info --log-file \
-         _coverage_report/download_coverage.log";
-        "./scripts/ci/report_coverage.sh";
-      ]
-    |> enable_coverage_location |> enable_coverage_report
-  in
   let job_publish_documentation : tezos_job =
     job
       ~__POS__
@@ -131,8 +101,6 @@ let jobs =
     (* Stage: build *)
     job_static_x86_64;
     job_docker_amd64_experimental;
-    (* Stage: test_coverage *)
-    job_unified_coverage_default;
     (* Stage: doc *)
     job_publish_documentation |> enable_cargo_cache |> enable_sccache;
     (* Stage: prepare_release *)

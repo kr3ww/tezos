@@ -1356,55 +1356,6 @@ let jobs pipeline_type =
     @ job_commit_titles
   in
 
-  (*Coverage jobs *)
-  let coverage =
-    match pipeline_type with
-    | Before_merging ->
-        (* Write the name of each job that produces coverage as input for other scripts.
-           Only includes the stem of the name: parallel jobs only appear once.
-           E.g. as [tezt], not [tezt X/Y]. *)
-        Base.write_file
-          "script-inputs/ci-coverage-producing-jobs"
-          ~contents:
-            (String.concat
-               "\n"
-               (List.map Tezos_ci.name_of_tezos_job !jobs_with_coverage_output)
-            ^ "\n") ;
-        (* This job fetches coverage files by precedent test stage. It creates
-           the html, summary and cobertura reports. It also provide a coverage %
-           for the merge request. *)
-        let job_unified_coverage : tezos_job =
-          let dependencies = List.rev !jobs_with_coverage_output in
-          job
-            ~__POS__
-            ~image:Images.CI.e2etest
-            ~name:"oc.unified_coverage"
-            ~stage:Stages.test_coverage
-            ~coverage:"/Coverage: ([^%]+%)/"
-            ~rules:
-              (make_rules
-                 ~final_pipeline_disable:true
-                 ~changes:changeset_octez
-                 ())
-            ~variables:
-              [
-                (* This inhibits the Makefile's opam version check, which
-                   this job's opam-less image
-                   ([e2etest]) cannot pass. *)
-                ("TEZOS_WITHOUT_OPAM", "true");
-              ]
-            ~dependencies:(Staged dependencies)
-            (* On the development branches, we compute coverage.
-               TODO: https://gitlab.com/tezos/tezos/-/issues/6173
-               We propagate the exit code to temporarily allow corrupted coverage files. *)
-            (script_propagate_exit_code "./scripts/ci/report_coverage.sh")
-            ~allow_failure:(With_exit_codes [64])
-          |> enable_coverage_location |> enable_coverage_report
-        in
-        [job_unified_coverage]
-    | Schedule_extended_test -> []
-  in
-
   (*Doc jobs*)
   let doc =
     let jobs_install_python =
@@ -1668,4 +1619,4 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> [job_debian_repository_trigger]
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  start_stage @ sanity @ build @ packaging @ test @ doc @ manual
