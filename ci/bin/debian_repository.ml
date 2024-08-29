@@ -29,7 +29,7 @@ let build_debian_packages_image =
 let debian_package_release_matrix = function
   | Partial -> [[("RELEASE", ["bookworm"]); ("TAGS", ["gcp"])]]
   | Full | Release ->
-      [[("RELEASE", ["unstable"; "bookworm"]); ("TAGS", ["gcp"; "gcp_arm64"])]]
+      [[("RELEASE", ["unstable"; "bookworm"]); ("TAGS", ["gcp"])]]
 
 (** These are the set of Ubuntu release-architecture combinations for
     which we build deb packages in the job
@@ -41,7 +41,7 @@ let debian_package_release_matrix = function
 let ubuntu_package_release_matrix = function
   | Partial -> [[("RELEASE", ["jammy"]); ("TAGS", ["gcp"])]]
   | Full | Release ->
-      [[("RELEASE", ["noble"; "jammy"]); ("TAGS", ["gcp"; "gcp_arm64"])]]
+      [[("RELEASE", ["noble"; "jammy"]); ("TAGS", ["gcp"])]]
 
 (* Push .deb artifacts to storagecloud apt repository. *)
 let job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publishing)
