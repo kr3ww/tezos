@@ -53,7 +53,6 @@ pub fn encrypt<
     E: EllipticCurve<S, Scalar = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
     P: Polynomial<S, Scalar = S>,
-    F: FnOnce(&Z) -> Bignum,
 >(
     rng: &mut R,
     enc_scheme: &ClHSMqInstance<Z, BQF<Z>>,
@@ -61,7 +60,6 @@ pub fn encrypt<
     cmt: &[E],
     shares: &[S],
     pub_keys: &[BQF<Z>],
-    f: F,
 ) -> (
     BQF<Z>,
     Vec<BQF<Z>>,
@@ -85,13 +83,7 @@ pub fn encrypt<
         r,
     };
     let proof: crate::nizkp_secret_sharing::Proof<Z, E, S> =
-        crate::nizkp_secret_sharing::prove::<R, Z, RZ, E, S, _>(
-            pocs_config,
-            &instance,
-            &witness,
-            f,
-            rng,
-        );
+        crate::nizkp_secret_sharing::prove::<R, Z, RZ, E, S>(pocs_config, &instance, &witness, rng);
 
     (common, encryptions, proof)
 }
@@ -223,11 +215,9 @@ pub fn generate_dealing<
     E: EllipticCurve<S, Scalar = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
     P: Polynomial<S, Scalar = S> + Debug,
-    F: FnOnce(&Z) -> Bignum,
 >(
     rng: &mut R,
     pp: &PublicParameters<Z>,
-    f: F,
 ) -> Dealing<E, S, Z> {
     let s = S::random(rng);
     let (shares, cmt) = share::<R, Z, E, S, P>(rng, pp.n, pp.threshold, &s);
@@ -239,14 +229,13 @@ pub fn generate_dealing<
         pp.encryption_scheme.generator_h(),
         pp.encryption_scheme.generator_f(),
     );
-    let (common, encryptions, correct_sharing_proof) = encrypt::<R, Z, RZ, E, S, P, _>(
+    let (common, encryptions, correct_sharing_proof) = encrypt::<R, Z, RZ, E, S, P>(
         rng,
         &pp.encryption_scheme,
         &pocs,
         &cmt,
         &shares,
         &pp.public_keys,
-        f,
     );
     Dealing {
         common_encryption: common,

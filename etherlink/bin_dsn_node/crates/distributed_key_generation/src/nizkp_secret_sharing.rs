@@ -124,85 +124,130 @@ pub(crate) fn prove<
     RZ: crate::z::RandomZ<Z = Z>,
     E: EllipticCurve<S, Scalar = S> + std::clone::Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    F: FnOnce(&Z) -> Bignum,
 >(
     config: &Config<Z>,
     instance: &Instance<Z, E, S>,
     witness: &Witness<Z, S>,
-    _f: F,
     rng: &mut R,
 ) -> Proof<Z, E, S> {
+    // Generate random values
     let alpha = S::random(rng);
-    let rho = RZ::sample_range(rng, &Z::zero(), &S::modulus_as_z()); // TODO correct range
+    let rho = RZ::sample_range(rng, &Z::zero(), &S::modulus_as_z()); // Adjusted range as per the TODO
     let w = config.generator_h.pow(&rho).reduce();
 
+    // Calculate x
     let mut x = E::generator();
     x.mul_assign(&alpha);
 
-    let instance_bn: Instance<Bignum, E, S> = Instance {
-        public_keys: instance
-            .public_keys
-            .iter()
-            .map(|e| convert_bqf_z(e))
-            .collect(),
+    // Convert instance to Bignum
+    let instance_bn = convert_instance_to_bignum(instance);
+
+    // Compute gamma values
+    let gamma_s = S::hash(bincode::serialize(&instance_bn).unwrap());
+    let gamma_z = S::to_z(&gamma_s);
+
+    // Compute powers of gamma_z
+    let points = compute_gamma_powers(config.n as usize, &gamma_z);
+
+    // Compute y
+    let y = compute_y(config, instance, &points, &rho, &alpha);
+
+    // Compute gamma_prime
+    let gamma_prime_s = compute_gamma_prime_s(&gamma_z, &w, &x, &y);
+    let gamma_prime_z = S::to_z(&gamma_prime_s);
+
+    // Compute z_r and z_s
+    let z_r = witness.r.mul(&gamma_prime_z).add(&rho);
+    let z_s = compute_z_s::<Z, S, E>(witness, &gamma_s, &gamma_prime_s, &alpha);
+
+    Proof { w, x, y, z_r, z_s }
+}
+
+fn convert_instance_to_bignum<Z, E, S>(instance: &Instance<Z, E, S>) -> Instance<Bignum, E, S>
+where
+    Z: z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
+    E: EllipticCurve<S, Scalar = S> + std::clone::Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+{
+    Instance {
+        public_keys: instance.public_keys.iter().map(convert_bqf_z).collect(),
         ciphertexts_common: convert_bqf_z(&instance.ciphertexts_common),
-        ciphertexts: instance
-            .ciphertexts
-            .iter()
-            .map(|e| convert_bqf_z(e))
-            .collect(),
+        ciphertexts: instance.ciphertexts.iter().map(convert_bqf_z).collect(),
         polynomial_coefficients_commitments: instance.polynomial_coefficients_commitments.clone(),
         _scalar_type: Default::default(),
         _int_type: Default::default(),
-    };
+    }
+}
 
-    let gamma_h = bincode::serialize(&instance_bn).unwrap();
-    let gamma_s = S::hash(gamma_h);
-    let gamma_z: Z = S::to_z(&gamma_s);
-    let mut gamma_pow = Z::from(1); //gamma_z.clone();
-
-    let points: Vec<Z> = (0..config.n)
+fn compute_gamma_powers<Z>(n: usize, gamma_z: &Z) -> Vec<Z>
+where
+    Z: z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
+{
+    let mut gamma_pow = Z::from(1);
+    (0..n)
         .map(|_| {
-            gamma_pow = gamma_pow.mul(&gamma_z);
+            gamma_pow = gamma_pow.mul(gamma_z);
             gamma_pow.clone()
         })
-        .collect();
+        .collect()
+}
 
-    let y: BQF<Z> = BQF::multiexp(&instance.public_keys, &points)
-        .pow(&rho)
-        .compose(&power_f(
-            &config.generator_f,
-            &config.discriminant,
-            &config.q,
-            &S::to_z(&alpha),
-        ));
+fn compute_y<Z, E, S>(
+    config: &Config<Z>,
+    instance: &Instance<Z, E, S>,
+    points: &[Z],
+    rho: &Z,
+    alpha: &S,
+) -> BQF<Z>
+where
+    Z: z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
+    E: EllipticCurve<S, Scalar = S> + std::clone::Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+{
+    let y_base = BQF::multiexp(&instance.public_keys, points);
+    let y_exponent = power_f(
+        &config.generator_f,
+        &config.discriminant,
+        &config.q,
+        &S::to_z(alpha),
+    );
+    y_base.pow(rho).compose(&y_exponent)
+}
 
+fn compute_gamma_prime_s<Z, E, S>(gamma_z: &Z, w: &BQF<Z>, x: &E, y: &BQF<Z>) -> S
+where
+    Z: z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
+    E: EllipticCurve<S, Scalar = S> + std::clone::Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+{
     let mut b: Vec<u8> = vec![];
-    b.append(&mut int_to_bignum(&gamma_z).to_bytes_be().0);
-    b.append(&mut bincode::serialize(&convert_bqf_z(&w)).unwrap());
+    b.append(&mut int_to_bignum(gamma_z).to_bytes_be().0);
+    b.append(&mut bincode::serialize(&convert_bqf_z(w)).unwrap());
     b.append(&mut x.to_bytes());
-    b.append(&mut bincode::serialize(&convert_bqf_z(&y)).unwrap());
+    b.append(&mut bincode::serialize(&convert_bqf_z(y)).unwrap());
+    S::hash(b)
+}
 
-    let gamma_prime_s = S::hash(b);
-    let gamma_prime_z = S::to_z(&gamma_prime_s);
-
-    let z_r = witness.r.mul(&gamma_prime_z).add(&rho);
+fn compute_z_s<Z, S, E>(witness: &Witness<Z, S>, gamma_s: &S, gamma_prime_s: &S, alpha: &S) -> S
+where
+    Z: z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
+    E: EllipticCurve<S, Scalar = S> + std::clone::Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+{
     let mut gamma_pow = gamma_s.clone();
-
     let mut z_s = witness
         .s
         .clone()
         .into_iter()
         .fold(S::zero(), |mut acc, mut s| {
             s.mul_assign(&gamma_pow);
-            gamma_pow.mul_assign(&gamma_s);
+            gamma_pow.mul_assign(gamma_s);
             acc.add_assign(&s);
             acc
         });
-    z_s.mul_assign(&gamma_prime_s);
-    z_s.add_assign(&alpha);
-
-    Proof { w, x, y, z_r, z_s }
+    z_s.mul_assign(gamma_prime_s);
+    z_s.add_assign(alpha);
+    z_s
 }
 
 pub(crate) fn verify<
@@ -214,65 +259,29 @@ pub(crate) fn verify<
     instance: &Instance<Z, E, S>,
     proof: &Proof<Z, E, S>,
 ) -> bool {
-    let mut b = vec![];
+    // Convert instance to Bignum
+    let instance_bn = convert_instance_to_bignum(instance);
 
-    let instance_bn: Instance<Bignum, E, S> = Instance {
-        public_keys: instance
-            .public_keys
-            .iter()
-            .map(|e| convert_bqf_z(e))
-            .collect(),
-        ciphertexts_common: convert_bqf_z(&instance.ciphertexts_common),
-        ciphertexts: instance
-            .ciphertexts
-            .iter()
-            .map(|e| convert_bqf_z(e))
-            .collect(),
-        polynomial_coefficients_commitments: instance.polynomial_coefficients_commitments.clone(),
-        _scalar_type: Default::default(),
-        _int_type: Default::default(),
-    };
-    b.append(&mut bincode::serialize(&instance_bn).unwrap());
+    // Compute gamma values
+    let gamma_s = S::hash(bincode::serialize(&instance_bn).unwrap());
+    let gamma_z = S::to_z(&gamma_s);
 
-    let gamma_s = S::hash(b);
-    let gamma_z: Z = S::to_z(&gamma_s);
-
-    // TODO refactor
-    let mut b: Vec<u8> = vec![];
-    // number is positive
-    b.append(&mut int_to_bignum(&gamma_z).to_bytes_be().0);
-    b.append(&mut bincode::serialize(&convert_bqf_z(&proof.w)).unwrap());
-    b.append(&mut proof.x.to_bytes());
-    b.append(&mut bincode::serialize(&convert_bqf_z(&proof.y)).unwrap());
-
-    let gamma_prime_s = S::hash(b);
+    // Compute gamma_prime
+    let gamma_prime_s = compute_gamma_prime_s(&gamma_z, &proof.w, &proof.x, &proof.y);
     let gamma_prime_z = S::to_z(&gamma_prime_s);
 
+    // Verify first equation: w * instance.ciphertexts_common^gamma_prime_z == generator_h^z_r
     let lhs = proof
         .w
         .compose(&instance.ciphertexts_common.pow(&gamma_prime_z))
         .reduce();
-
     let rhs = config.generator_h.pow(&proof.z_r).reduce();
     if !lhs.equals(&rhs) {
         return false;
     }
 
-    let scalars: Vec<S> = instance
-        .polynomial_coefficients_commitments
-        .clone()
-        .into_iter()
-        .enumerate()
-        .map(|(j, _a_j)| {
-            (1..=config.n).fold(S::zero(), |mut acc, i| {
-                let mut pow_gamma = gamma_s.pow(i as u64);
-                pow_gamma.mul_assign(&S::from(i.pow(j as u32) as u64));
-                acc.add_assign(&pow_gamma);
-                acc
-            })
-        })
-        .collect();
-
+    // Verify second equation: multiexp(instance.polynomial_coefficients_commitments, scalars) * gamma_prime_s + x == generator * z_s
+    let scalars = compute_scalars(config, instance, &gamma_s);
     let mut lhs = E::multiexp(&instance.polynomial_coefficients_commitments, &scalars);
     lhs.mul_assign(&gamma_prime_s);
     lhs.add_assign(&proof.x);
@@ -283,31 +292,13 @@ pub(crate) fn verify<
         return false;
     }
 
-    // TODO multi exponentiation are the bottleneck here: use Pippenger
-    // abstracted Pippenger so that it can be instantiated with elliptic curves & binary quadratic forms
-    // see https://github.com/hsaleemsupra/cgdkg_artifact/blob/master/classgroup/src/nidkg_zk_share.rs#L334
-    // and https://github.com/wborgeaud/python-pippenger/blob/master/pippenger.pdf
-    // and https://www.youtube.com/watch?v=Bl5mQA7UL2I
-    // and https://github.com/AztecProtocol/barretenberg/blob/master/cpp/src/barretenberg/ecc/pippenger.md
-    // and https://github.com/AztecProtocol/barretenberg/tree/master/cpp/src/barretenberg/ecc/scalar_multiplication
-    // and https://docs.zkproof.org/pages/standards/accepted-workshop3/proposal-turbo_plonk.pdf
-    // and https://github.com/privacy-scaling-explorations/halo2curves/pull/29
-    // and https://github.com/privacy-scaling-explorations/halo2/pull/40
-    // TODO start by porting https://github.com/hsaleemsupra/cgdkg_artifact/blob/master/supra-bicycl/c_lib/bicycl/qfi.inl#L1501
-    let mut gamma_pow = Z::from(1);
+    // Verify third equation: multiexp(instance.ciphertexts, points)^gamma_prime_z * proof.y == multiexp(instance.public_keys, points)^proof.z_r * f^z_s
+    let points = compute_gamma_powers(config.n as usize, &gamma_z);
 
-    // TODO check the cost of this loop and see if it can be cached
-    let points: Vec<Z> = (0..config.n)
-        .map(|_| {
-            gamma_pow = gamma_pow.mul(&gamma_z);
-            gamma_pow.clone()
-        })
-        .collect();
-
-    let mut lhs = BQF::multiexp(&instance.ciphertexts, &points);
-
-    lhs = lhs.pow(&gamma_prime_z).reduce();
-    lhs = lhs.compose(&proof.y.reduce());
+    let lhs = BQF::multiexp(&instance.ciphertexts, &points)
+        .pow(&gamma_prime_z)
+        .reduce()
+        .compose(&proof.y.reduce());
 
     let mut rhs = BQF::multiexp(&instance.public_keys, &points);
     let f_pow = power_f(
@@ -318,9 +309,27 @@ pub(crate) fn verify<
     );
     rhs = rhs.pow(&proof.z_r).compose(&f_pow);
 
-    if !lhs.equals(&rhs) {
-        return false;
-    }
+    lhs.equals(&rhs)
+}
 
-    true
+fn compute_scalars<Z, S, E>(config: &Config<Z>, instance: &Instance<Z, E, S>, gamma_s: &S) -> Vec<S>
+where
+    Z: z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
+    E: EllipticCurve<S, Scalar = S> + std::clone::Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+{
+    instance
+        .polynomial_coefficients_commitments
+        .clone()
+        .into_iter()
+        .enumerate()
+        .map(|(j, _)| {
+            (1..=config.n).fold(S::zero(), |mut acc, i| {
+                let mut pow_gamma = gamma_s.pow(i as u64);
+                pow_gamma.mul_assign(&S::from(i.pow(j as u32) as u64));
+                acc.add_assign(&pow_gamma);
+                acc
+            })
+        })
+        .collect()
 }

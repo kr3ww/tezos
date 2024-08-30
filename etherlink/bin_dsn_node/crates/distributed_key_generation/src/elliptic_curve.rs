@@ -59,7 +59,6 @@ where
     }
 
     fn multiexp(points: &[Self], scalars: &[Self::Scalar]) -> Self {
-        // TODO check if blst::blst_p1s_mult_pippenger() improves perf
         blstrs::G1Projective::multi_exp(points, scalars)
     }
 }

@@ -78,7 +78,7 @@ pub fn generate_dealing<
     rng: &mut R,
     f: F,
 ) -> Dealing<E, S, Z> {
-    crate::nivss::generate_dealing::<R, Z, RZ, E, S, P, _>(rng, pp, f)
+    crate::nivss::generate_dealing::<R, Z, RZ, E, S, P>(rng, pp)
 }
 
 pub fn verify_dealing<

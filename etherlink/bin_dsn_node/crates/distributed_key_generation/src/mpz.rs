@@ -267,15 +267,13 @@ impl crate::z::Z for rug::Integer {
             return None;
         }
 
-        if prime.take_mod(&<Integer as From<u32>>::from(4u32)) == 3u32 {
-            let exp: Integer = <Integer as From<_>>::from(prime + 1).div_exact_u(4);
-            return Some(<Integer as From<_>>::from(
-                self.pow_mod_ref(&exp, prime).unwrap(),
-            ));
+        if prime.take_mod(&4u32.into()) == 3u32 {
+            let exp: Integer = (prime.add(&1.into())).div_exact_u(4);
+            return Some(self.pow_mod_ref(&exp, prime).unwrap().into());
         }
 
         // Find n such that n is a quadratic non-residue modulo p
-        let mut n = <Integer as From<u32>>::from(2u32);
+        let mut n: Integer = 2u32.into();
         while n.compare(prime) == Less {
             if n.legendre(prime) == -1 {
                 break;
@@ -300,7 +298,7 @@ impl crate::z::Z for rug::Integer {
             .take_mod(prime)
             .mul_mod(&inv_prime, prime)
             .take_mod(prime);
-        let b = <Integer as From<_>>::from(n.pow_mod_ref(&q, prime).unwrap());
+        let b: Integer = n.pow_mod_ref(&q, prime).unwrap().into();
         let mut j = Integer::ZERO.clone();
 
         // Calculate the power j of b such that b^(2*j)*r^2/a = 1 mod p.
