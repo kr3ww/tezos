@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::cmp::Ordering::Less;
 use std::fmt::Debug;
 
 #[cfg(feature = "random")]
@@ -87,6 +86,7 @@ pub trait ClHSMq<
         ciphertext1: (BQF, BQF),
         ciphertext2: (BQF, BQF),
     ) -> (BQF, BQF);
+
     #[cfg(feature = "random")]
     fn scale_ciphertext<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
@@ -118,7 +118,7 @@ where
     pub(crate) q: Z,
 }
 
-// TODO: note that with a security level of 112 we can support up to 3 multiplications
+// Note that with a security level of 112 we can support up to 3 multiplications
 // of 1348-bit integers fitting inside 4096 bit ints
 #[cfg(feature = "random")]
 fn sample_random_p<
@@ -131,10 +131,6 @@ fn sample_random_p<
     disc_bit_size: u32,
     rng: &mut R,
 ) -> Z {
-    println!(
-        "disc_bit_size - q_bit_size ={}, qbitsize={}",
-        disc_bit_size, q_bit_size
-    );
     assert!(disc_bit_size > q_bit_size);
     let mut p = RZ::sample_bits(disc_bit_size - q_bit_size, rng);
     let three = Z::from(3);
@@ -150,6 +146,7 @@ fn sample_random_p<
     }
     p
 }
+
 impl<Z, BQF> ClHSMq<Z, BQF> for ClHSMqInstance<Z, BQF>
 where
     Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq,
@@ -168,6 +165,7 @@ where
         // for lambda = 128, eta(lambda)=1827 bits
         // mu: q is a mu-bits prime
         // with BLS12-381 mu=254=log2(52435875175126190479447740508185965837690552500527637822603658699938581184513)
+
         let q_bit_size = q.bit_size() as u32; // TODO add assert on bit size of q
         let disc_bit_size = discriminant_bit_size(security_level);
         assert!(q_bit_size >= <SecurityLevel as Into<u32>>::into(security_level));
@@ -177,13 +175,7 @@ where
         let discriminant_conductor_q = q.sqr().mul(&fundamental_discriminant);
         // G_hat commutative group of unknown order M * s_hat
         // G_hat isomorphic to F x H where F has order M
-        println!("before generator H");
-        println!(
-            "disc funda {:?}, disc conduct {:?}, p={:?}",
-            fundamental_discriminant, discriminant_conductor_q, p
-        );
         let generator_h = compute_generator_h(&q, &discriminant_conductor_q);
-        println!("after generator H");
         let mut c = Z::from(1).sub(&fundamental_discriminant);
         c.divide_by_4();
         let generator_f = BQF::new(&q.sqr(), &q, &c).reduce();
@@ -191,9 +183,8 @@ where
 
         let lhs = q.sqr().mul(&Z::from(4));
         let rhs = Z::from(1).sub(&fundamental_discriminant);
-        println!("lhs = {:?}, rhs = {:?}", lhs, rhs);
         // we're not in the large message variant case
-        assert_eq!(lhs.compare(&rhs), Less); // TODO it should be less or equal
+        assert!(lhs.compare(&rhs).is_le());
         ClHSMqInstance {
             class_number_h_bound,
             generator_f, // generator of subgroup of G_hat of order M
@@ -209,10 +200,11 @@ where
         &self,
         rng: &mut Rng,
     ) -> (BQF, Z) {
-        let secret_key = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
-        let public_key = self.generator_h.pow(&secret_key).reduce();
+        let secret_key = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound); // TODO fix bound and use box muller transform
+        let public_key = self.generator_h.pow(&secret_key);
         (public_key, secret_key)
     }
+
     #[cfg(feature = "random")]
     fn encrypt<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
@@ -220,15 +212,14 @@ where
         cleartext: &Z,
         rng: &mut Rng,
     ) -> (BQF, BQF) {
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
-        let c1 = self.generator_h.pow(&r).reduce();
-        println!("disc H = {:?}", self.generator_h.discriminant());
-        println!("disc F = {:?}", self.generator_f.discriminant());
-        let f_m = power_f(&self.generator_f, &self.discriminant, &self.q, cleartext).reduce();
-        let pk_r = public_key.pow(&r).reduce();
-        let c2 = f_m.compose(&pk_r).reduce();
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound); // TODO fix bound and use box muller transform
+        let c1 = self.generator_h.pow(&r);
+        let f_m = power_f(&self.generator_f, &self.discriminant, &self.q, cleartext);
+        let pk_r = public_key.pow(&r);
+        let c2 = f_m.compose(&pk_r);
         (c1, c2)
     }
+
     #[cfg(feature = "random")]
     fn encrypt_batch<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
@@ -236,17 +227,14 @@ where
         cleartexts: &[Z],
         rng: &mut Rng,
     ) -> (BQF, Vec<BQF>, Z) {
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
-        let c1 = self.generator_h.pow(&r).reduce();
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound); // TODO fix bound and use box muller transform
+        let c1 = self.generator_h.pow(&r);
 
         let c2s = cleartexts
             .iter()
             .zip(public_keys)
             .map(|(c, k)| {
-                power_f(&self.generator_f, &self.discriminant, &self.q, c)
-                    .reduce()
-                    .compose(&k.pow(&r).reduce())
-                    .reduce()
+                power_f(&self.generator_f, &self.discriminant, &self.q, c).compose(&k.pow(&r))
             })
             .collect();
 
@@ -256,18 +244,20 @@ where
     fn decrypt(&self, private_key: &Z, ciphertext: &(BQF, BQF)) -> Z {
         let dlog = ciphertext
             .1
-            .reduce()
-            .compose(&ciphertext.0.reduce().pow(private_key).inverse().reduce())
-            .reduce();
+            .compose(&ciphertext.0.reduce().pow(private_key).inverse());
         self.dlog_solve_f(&dlog).take_mod(&self.q)
     }
+
+    // TODO add test with decryption
     fn add_cleartexts(&self, _public_key: BQF, _cleartext1: Z, _cleartext2: Z) -> Z {
         todo!()
     }
 
+    // TODO add test with decryption
     fn scale_cleartext(&self, _public_key: BQF, _cleartext: Z, _scaling_factor: Z) -> Z {
         todo!()
     }
+
     #[cfg(feature = "random")]
     fn add_ciphertexts<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
@@ -278,11 +268,12 @@ where
     ) -> (BQF, BQF) {
         let c1_prod = ciphertext1.0.compose(&ciphertext2.0);
         let c2_prod = ciphertext1.1.compose(&ciphertext2.1);
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
-        let c1 = c1_prod.compose(&self.generator_h.pow(&r)).reduce();
-        let c2 = c2_prod.compose(&public_key.pow(&r)).reduce();
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound); // TODO fix bound and use box muller transform
+        let c1 = c1_prod.compose(&self.generator_h.pow(&r));
+        let c2 = c2_prod.compose(&public_key.pow(&r));
         (c1, c2)
     }
+
     #[cfg(feature = "random")]
     fn scale_ciphertext<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
@@ -293,9 +284,9 @@ where
     ) -> (BQF, BQF) {
         let c1_scaled = ciphertext.0.pow(&scaling_factor);
         let c2_scaled = ciphertext.1.pow(&scaling_factor);
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
-        let c1 = c1_scaled.compose(&self.generator_h.pow(&r)).reduce();
-        let c2 = c2_scaled.compose(&public_key.pow(&r)).reduce();
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound); // TODO fix bound and use box muller transform
+        let c1 = c1_scaled.compose(&self.generator_h.pow(&r));
+        let c2 = c2_scaled.compose(&public_key.pow(&r));
         (c1, c2)
     }
 
@@ -334,7 +325,7 @@ where
     c = c.sub(disc);
     c.divide_by_4(); /* c = (Lm^2-Delta_K)/4 */
 
-    BQF::new(&a, &b, &c)
+    BQF::new(&a, &b, &c).reduce()
 }
 
 impl<Z, BQF> ClHSMqInstance<Z, BQF>
@@ -345,10 +336,6 @@ where
     pub fn dlog_solve_f(&self, fm: &BQF) -> Z {
         let mut m = Z::from(0u64);
         if !fm.equals(&fm.identity()) {
-            //let (u, _j) = Z::remove(&fm.b(), &self.q); /* j, u such that ft.b = q^j*u */
-            /* tm = 1/u mod M=q */
-            //println!("j={}", _j);
-            // assert j = 1? (as k=1)? (and is that true?)
             m = fm.b().divide_exact(&self.q).invert_mod(&self.q).unwrap();
         }
         m
@@ -366,8 +353,9 @@ fn compute_generator_h<
     while discriminant_conductor_q.kronecker(&l) != 1 {
         l = l.next_prime();
     }
-    let pf = BQF::prime_form(discriminant_conductor_q, &l);
-    pf.compose(&pf).reduce().pow(q).reduce()
+    BQF::prime_form(discriminant_conductor_q, &l)
+        .double() // TODO check primeform has discriminant that is a negative of a prime
+        .pow(q)
 }
 
 #[test]

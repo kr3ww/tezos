@@ -133,7 +133,7 @@ pub(crate) fn prove<
     // Generate random values
     let alpha = S::random(rng);
     let rho = RZ::sample_range(rng, &Z::zero(), &S::modulus_as_z()); // Adjusted range as per the TODO
-    let w = config.generator_h.pow(&rho).reduce();
+    let w = config.generator_h.pow(&rho);
 
     // Calculate x
     let mut x = E::generator();
@@ -273,9 +273,8 @@ pub(crate) fn verify<
     // Verify first equation: w * instance.ciphertexts_common^gamma_prime_z == generator_h^z_r
     let lhs = proof
         .w
-        .compose(&instance.ciphertexts_common.pow(&gamma_prime_z))
-        .reduce();
-    let rhs = config.generator_h.pow(&proof.z_r).reduce();
+        .compose(&instance.ciphertexts_common.pow(&gamma_prime_z));
+    let rhs = config.generator_h.pow(&proof.z_r);
     if !lhs.equals(&rhs) {
         return false;
     }
@@ -297,7 +296,6 @@ pub(crate) fn verify<
 
     let lhs = BQF::multiexp(&instance.ciphertexts, &points)
         .pow(&gamma_prime_z)
-        .reduce()
         .compose(&proof.y.reduce());
 
     let mut rhs = BQF::multiexp(&instance.public_keys, &points);

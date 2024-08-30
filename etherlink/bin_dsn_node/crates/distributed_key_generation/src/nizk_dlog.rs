@@ -33,7 +33,7 @@ pub fn nizk_dlog_prove<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + Pa
     _bound: &Z,
 ) -> NizkDlogProof<Z> {
     let r = Z::from(1); //Z::sample_range(&mut OsRng, &Z::from(1), bound);
-    let a = base.pow(&r).reduce();
+    let a = base.pow(&r);
     let c = nizk_dlog_challenge(base, h, &a);
     let s = r.add(&log.mul(&c));
     NizkDlogProof {
@@ -51,8 +51,8 @@ pub fn nizk_dlog_verify<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + P
     /*if proof.blinded_log.compare(bound) == Greater {
         return false;
     }`*/
-    let b = h.pow(&proof.public_coin).reduce().inverse().reduce();
-    let a = base.pow(&proof.blinded_log).reduce().compose(&b).reduce();
+    let b = h.pow(&proof.public_coin).inverse();
+    let a = base.pow(&proof.blinded_log).compose(&b);
     let c = nizk_dlog_challenge(base, h, &a);
     c == proof.public_coin
 }
@@ -91,14 +91,8 @@ mod tests {
 
         let c = Integer::random(&mut OsRng);
         let blinded_log = <Integer as Z>::from(1u64).add(&secret_key.mul(&c));
-        let b = base
-            .pow(&secret_key)
-            .reduce()
-            .pow(&c)
-            .reduce()
-            .inverse()
-            .reduce();
-        let a = base.pow(&blinded_log).reduce().compose(&b).reduce();
+        let b = base.pow(&secret_key).pow(&c).inverse();
+        let a = base.pow(&blinded_log).compose(&b);
 
         assert!(a.equals(&base));
 

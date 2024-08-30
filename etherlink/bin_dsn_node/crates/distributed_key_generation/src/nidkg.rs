@@ -22,8 +22,6 @@ use crate::z::Z;
 // this allows to keep the existing master public key
 // TODO implement section mitigating the biasing of master public key
 
-use std::time::Instant;
-
 use crate::elliptic_curve::EllipticCurve;
 use crate::nivss::{Config, Dealing, InitialConfig, PublicParameters};
 use crate::polynomial::Polynomial;
@@ -44,7 +42,7 @@ pub fn generate_key_pair<
         &cfg.encryption_scheme.generator_h(),
         &public_key,
         &secret_key,
-        &cfg.encryption_scheme.class_number_bound_h(), // TODO fix bound
+        &cfg.encryption_scheme.class_number_bound_h(), // TODO fix bound and use box muller transform
     );
     (public_key, secret_key, proof)
 }
@@ -72,11 +70,9 @@ pub fn generate_dealing<
     E: EllipticCurve<S, Scalar = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
     P: Polynomial<S, Scalar = S> + Debug,
-    F: FnOnce(&Z) -> Bignum,
 >(
     pp: &PublicParameters<Z>,
     rng: &mut R,
-    f: F,
 ) -> Dealing<E, S, Z> {
     crate::nivss::generate_dealing::<R, Z, RZ, E, S, P>(rng, pp)
 }
@@ -114,22 +110,14 @@ pub fn aggregate_verified_dealings_public<
         }
     }
 
-    //let indices: Vec<usize> = dealings.iter().map(|(i, _)| *i).collect();
-    // TODO we can do Pippenger here, though in our case the amount of nodes is small (< 10)
-    // TODO horner method to evaluate public polynomial at j
     let public_key_shares: Vec<E> = (1..=cfg.public_parameters.n)
         .map(|j| {
-            let mut j_pow = 1usize;
-            public_poly.iter().fold(E::zero(), |acc, x| {
-                let mut acc = acc.clone();
-                let mut x = x.clone();
-                x.mul_assign(&S::from(j_pow as u64));
-                acc.add_assign(&x);
-                j_pow *= j;
-                acc
-            })
+            let scalars: Vec<S> = (0..public_poly.len())
+                .map(|i| S::from(j.pow(i as u32) as u64))
+                .collect();
+            E::multiexp(&public_poly, &scalars)
         })
-        .collect::<Vec<E>>();
+        .collect();
 
     // TODO store in struct
     (master_public_key, public_key_shares, public_poly)
@@ -145,8 +133,6 @@ pub fn aggregate_dealings<
     cfg: &Config<Z>,
     dealings: &[(usize, Dealing<E, S, Z>)],
 ) -> (E, E, S, Vec<E>, Vec<E>) {
-    let start = Instant::now();
-
     let res = dealings
         .to_owned()
         .clone()
@@ -172,11 +158,6 @@ pub fn aggregate_dealings<
 
     let (master_public_key, public_key_shares, public_poly) =
         aggregate_verified_dealings_public::<Z, E, S, P>(cfg, &verified_dealings);
-
-    let elapsed = start.elapsed();
-
-    // Print elapsed time
-    println!("Time elapsed: {:?}", elapsed);
 
     // TODO store in struct
     (
@@ -307,16 +288,14 @@ pub(crate) mod tests {
         let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
         //generating dealings for nodes
         for _i in 0..=threshold {
-            let dealing: Dealing<G1Projective, Scalar, Integer> =
-                crate::nidkg::generate_dealing::<
-                    _,
-                    _,
-                    Integer,
-                    blstrs::G1Projective,
-                    blstrs::Scalar,
-                    Vec<blstrs::Scalar>,
-                    _,
-                >(&pp, &mut OsRng, int_to_bignum);
+            let dealing: Dealing<G1Projective, Scalar, Integer> = crate::nidkg::generate_dealing::<
+                _,
+                _,
+                Integer,
+                blstrs::G1Projective,
+                blstrs::Scalar,
+                Vec<blstrs::Scalar>,
+            >(&pp, &mut OsRng);
             dealings.push(dealing.clone());
         }
 
@@ -448,16 +427,14 @@ pub(crate) mod tests {
         //generating dealings for nodes
         for _i in 0..=0 {
             //=threshold {
-            let dealing: Dealing<G1Projective, Scalar, Integer> =
-                crate::nidkg::generate_dealing::<
-                    _,
-                    _,
-                    Integer,
-                    blstrs::G1Projective,
-                    blstrs::Scalar,
-                    Vec<blstrs::Scalar>,
-                    _,
-                >(&pp, &mut OsRng, int_to_bignum);
+            let dealing: Dealing<G1Projective, Scalar, Integer> = crate::nidkg::generate_dealing::<
+                _,
+                _,
+                Integer,
+                blstrs::G1Projective,
+                blstrs::Scalar,
+                Vec<blstrs::Scalar>,
+            >(&pp, &mut OsRng);
             dealings.push(dealing.clone());
 
             let d = dealing.clone();

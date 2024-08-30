@@ -18,7 +18,9 @@ where
     fn new_with_discriminant(a: &Z, b: &Z, discriminant: &Z) -> Self;
 
     fn a(&self) -> Z;
+
     fn b(&self) -> Z;
+
     fn c(&self) -> Z;
 
     fn equals(&self, other: &Self) -> bool;
@@ -172,6 +174,7 @@ where
     fn class_number_bound(discriminant: &Z) -> Z;
 
     fn prime_to(&self, l: &Z) -> Self;
+
     fn to_maximal_order(&self, l: &Z, delta_k: &Z) -> BQF<Z>;
 
     fn kernel_representative(&self, l: &Z, delta_k: &Z) -> Z;

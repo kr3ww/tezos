@@ -8,13 +8,10 @@ use std::fmt::Debug;
 use rand_core::{CryptoRng, RngCore};
 use serde::Serialize;
 
-use crate::bqf::{BinaryQuadraticForm, BQF};
+use crate::bqf::BQF;
 use crate::cl_hsmq::{ClHSMq, ClHSMqInstance};
 use crate::elliptic_curve::EllipticCurve;
 use crate::polynomial::Polynomial;
-use crate::wasm_z::Bignum;
-#[cfg(feature = "random")]
-use crate::z::RandomZ;
 
 #[cfg(feature = "random")]
 pub fn share<

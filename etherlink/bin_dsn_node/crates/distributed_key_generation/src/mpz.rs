@@ -46,7 +46,6 @@ impl crate::z::RandomZ for rug::Integer {
         // Create a rug::Integer from the random bytes
         let mut integer = Integer::from_digits(&buffer, rug::integer::Order::Lsf);
 
-        //buffer.reverse();
         // Ensure the integer has exactly nbits by masking the most significant bits
         if nbits % 8 != 0 {
             let mask = (1u8 << (nbits % 8)) - 1;
@@ -255,9 +254,9 @@ impl crate::z::Z for rug::Integer {
         Integer::cmp(self, other)
     }
 
+    // TODO this could be an abstract implementation
     fn sqrt_mod_prime(&self, prime: &Self) -> Option<Self> {
         // Shanks-Tonelli
-        // TODO clean this code
         if self == &Integer::ZERO {
             return Some(Integer::ZERO);
         }
