@@ -13,7 +13,8 @@ members = [
     "crates/sequencer",
     "crates/bundler",
     "crates/types",
-    "crates/keyholder"
+    "crates/keyholder",
+    "crates/distributed_key_generation"
 ]
 
 [workspace.package]
@@ -82,6 +83,7 @@ dsn-sequencer = { path = "crates/sequencer" }
 dsn-bundler = { path = "crates/bundler" }
 dsn-core = { path = "crates/core" }
 dsn-rpc = { path = "crates/rpc" }
+distributed_key_generation = { path = "crates/distributed_key_generation" }
 
 # Ethers
 ethers = { version = "2.0", features = ["legacy", "rustls"] }
