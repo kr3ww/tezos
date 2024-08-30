@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>
 //
 // SPDX-License-Identifier: MIT
+
 use crate::z;
 use blst::{blst_fr, blst_fr_from_scalar};
 use ff::Field;

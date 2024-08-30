@@ -12,14 +12,17 @@ use serde::Serialize;
 use crate::bqf::{BinaryQuadraticForm, BQF};
 use crate::cl_hsmq::power_f;
 use crate::elliptic_curve::EllipticCurve;
-use crate::nidkg::int_to_bignum;
 use crate::wasm_z::Bignum;
 use crate::z;
 use crate::z::Z;
 
-pub(crate) fn convert_bqf_z<Z: crate::z::Z + Clone + PartialEq + Debug>(
-    p0: &BQF<Z>,
-) -> BQF<Bignum> {
+fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
+    let (p0, sgn) = p0.to_bytes_be();
+
+    Bignum::from_bytes_be(p0, sgn)
+}
+
+fn convert_bqf_z<Z: crate::z::Z + Clone + PartialEq + Debug>(p0: &BQF<Z>) -> BQF<Bignum> {
     BQF::new(
         &int_to_bignum(&p0.a()),
         &int_to_bignum(&p0.b()),

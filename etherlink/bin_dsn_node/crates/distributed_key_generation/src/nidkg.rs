@@ -6,8 +6,6 @@ use std::fmt::Debug;
 
 #[cfg(feature = "random")]
 use rand_core::{CryptoRng, RngCore};
-#[cfg(feature = "gmp")]
-use rug::Integer;
 use serde::Serialize;
 
 use crate::bqf::BinaryQuadraticForm;
@@ -15,33 +13,6 @@ use crate::bqf::BQF;
 use crate::cl_hsmq::ClHSMq;
 use crate::wasm_z::Bignum;
 use crate::z::Z;
-
-pub(crate) fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
-    let (p0, sgn) = p0.to_bytes_be();
-
-    Bignum::from_bytes_be(p0, sgn)
-}
-
-#[cfg(feature = "gmp")]
-pub(crate) fn convert_bqf(p0: &BQF<Integer>) -> BQF<Bignum> {
-    BQF::new(
-        &int_to_bignum(&p0.a()),
-        &int_to_bignum(&p0.b()),
-        &int_to_bignum(&p0.c()),
-    )
-}
-
-#[cfg(feature = "gmp")]
-pub(crate) fn convert_bqf2(p0: &BQF<Bignum>) -> BQF<Integer> {
-    let a = Bignum::to_bytes_be(&p0.a());
-    let b = Bignum::to_bytes_be(&p0.b());
-    let c = Bignum::to_bytes_be(&p0.c());
-    BQF::new(
-        &Integer::from_bytes_be(a.0, a.1),
-        &Integer::from_bytes_be(b.0, b.1),
-        &Integer::from_bytes_be(c.0, c.1),
-    )
-}
 
 // TODO assert threshold < n/2
 // TODO modify interface to compile valid dealings into a single transcript
@@ -226,12 +197,38 @@ pub(crate) mod tests {
     use rand_core::OsRng;
     use rug::Integer;
 
-    use crate::bqf::BinaryQuadraticForm;
+    use crate::bqf::{BinaryQuadraticForm, BQF};
     use crate::cl_hsmq::{ClHSMq, ClHSMqInstance, SecurityLevel};
-    use crate::nidkg::{convert_bqf, convert_bqf2, int_to_bignum};
     use crate::nivss::{Config, Dealing, PublicParameters};
     use crate::wasm_z::Bignum;
     use crate::z::Z;
+
+    fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
+        let (p0, sgn) = p0.to_bytes_be();
+
+        Bignum::from_bytes_be(p0, sgn)
+    }
+
+    #[cfg(feature = "gmp")]
+    fn convert_bqf(p0: &BQF<Integer>) -> BQF<Bignum> {
+        BQF::new(
+            &int_to_bignum(&p0.a()),
+            &int_to_bignum(&p0.b()),
+            &int_to_bignum(&p0.c()),
+        )
+    }
+
+    #[cfg(feature = "gmp")]
+    fn convert_bqf2(p0: &BQF<Bignum>) -> BQF<Integer> {
+        let a = Bignum::to_bytes_be(&p0.a());
+        let b = Bignum::to_bytes_be(&p0.b());
+        let c = Bignum::to_bytes_be(&p0.c());
+        BQF::new(
+            &Integer::from_bytes_be(a.0, a.1),
+            &Integer::from_bytes_be(b.0, b.1),
+            &Integer::from_bytes_be(c.0, c.1),
+        )
+    }
 
     #[test]
     fn f() {
