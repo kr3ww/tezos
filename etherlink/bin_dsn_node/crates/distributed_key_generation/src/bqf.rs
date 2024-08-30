@@ -21,8 +21,6 @@ where
     fn b(&self) -> Z;
     fn c(&self) -> Z;
 
-    //fn random<R: CryptoRng>(rng: &mut R) -> Self;
-
     fn equals(&self, other: &Self) -> bool;
 
     fn rho(&self) -> Self;
@@ -105,7 +103,6 @@ where
             .mul_mod(&nu, &s)
             .solve_congruence(&h.sub_mod(&t.mul_mod(&mu, &s), &s), &s);
         let k = mu.add(&nu.mul(&lambda));
-        //println!("k={:?}, t={:?}, k*t={:?}", k, t, k.mul(&t));
         let l = k.mul(&t).sub(&h).divide_exact(&s);
         let m = t
             .mul(&u)
@@ -285,17 +282,6 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
             c,
         }
     }
-
-    /*fn reduce(&self) -> Self {
-        let mut n = self.normalize();
-        while n.a.less_than_abs(&n.c) {
-            n = n.rho();
-        }
-        if n.a.eq_abs(&n.c) && !n.b.is_positive() {
-            n.b.oppose()
-        }
-        n
-    }*/
 
     fn rho(&self) -> Self {
         BQF {
@@ -518,54 +504,10 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
 
         P.reduce()
     }
-    // TODO (harder): implement compose, double, pow
-    // reverse-engineer their implementation
+    // TODO reverse-engineer their implementation
     //https://gite.lirmm.fr/crypto/bicycl/-/blob/master/src/bicycl/qfi.inl?ref_type=heads#L621
 
     // TODO special algo for exponentiations in F: https://eprint.iacr.org/2022/1466.pdf
-}
-
-fn normalize2<Z: z::Z + Clone>(x: BQF<Z>) -> BQF<Z> {
-    // assume delta<0 and a>0
-    let a_sub_b = x.a.sub(&x.b);
-    let s_f = a_sub_b.div_floor(&Z::from(2).mul(&x.a));
-
-    BQF {
-        a: x.a.clone(),
-        b: x.b.add(&Z::from(2).mul(&s_f).mul(&x.a)),
-        c: x.a.mul(&s_f.sqr()).add(&x.b.mul(&s_f)).add(&x.c),
-    }
-}
-
-fn rho2<Z: z::Z + Clone>(x: &BQF<Z>) -> BQF<Z> {
-    let qf_new = BQF {
-        a: x.c.clone(),
-        b: x.b.clone().neg(),
-        c: x.a.clone(),
-    };
-    normalize2(qf_new)
-}
-
-fn is_normal2<Z: z::Z>(x: &BQF<Z>) -> bool {
-    x.b.less_than(&x.a) && !(x.b.less_than(&x.a.neg()))
-}
-
-fn is_reduced2<Z: z::Z + PartialEq>(x: &BQF<Z>) -> bool {
-    //is_normal2(x) &&
-    x.a.less_than(&x.c) && !(x.a.eq(&x.c) && x.b.less_than(&Z::zero()))
-}
-
-fn reduce2<Z: z::Z + Clone + std::cmp::PartialEq>(x: BQF<Z>) -> BQF<Z> {
-    let mut h: BQF<Z>;
-    let mut h_new = x.clone();
-    if !is_normal2(&x) {
-        h_new = normalize2(x);
-    }
-    h = h_new;
-    while !is_reduced2(&h) {
-        h = rho2(&h)
-    }
-    h
 }
 
 // TODO instantiate with BQF<Bignum4096> for a discriminant of 1827 bits

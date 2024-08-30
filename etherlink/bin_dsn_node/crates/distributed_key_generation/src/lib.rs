@@ -6,13 +6,14 @@ mod bqf;
 mod cl_hsmq;
 
 #[cfg(feature = "gmp")]
-mod mpz;
+pub mod mpz;
 
+mod elliptic_curve;
+pub mod nidkg;
+mod nivss;
 mod nizk_dlog;
-mod vss;
-mod wasm_z;
+mod nizkp_secret_sharing;
+mod polynomial;
+mod scalar;
+pub mod wasm_z;
 mod z;
-
-fn main() {
-    println!("Hello, world!");
-}

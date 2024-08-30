@@ -13,7 +13,6 @@ use rug::ops::NegAssign;
 use rug::ops::{DivRoundingAssign, RemRoundingAssign};
 use rug::Complete;
 use rug::Integer;
-use serde::Serializer;
 
 use crate::z::{EuclideanDivResult, Z};
 
@@ -55,8 +54,6 @@ impl crate::z::RandomZ for rug::Integer {
             buffer[last_byte_index] &= mask;
             integer = Integer::from_digits(&buffer, rug::integer::Order::Lsf);
         }
-
-        println!("nbits: {}, buffer={:?}", nbits, buffer);
 
         integer
     }

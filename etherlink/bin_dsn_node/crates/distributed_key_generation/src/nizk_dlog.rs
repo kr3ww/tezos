@@ -36,9 +36,6 @@ pub fn nizk_dlog_prove<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + Pa
     let a = base.pow(&r).reduce();
     let c = nizk_dlog_challenge(base, h, &a);
     let s = r.add(&log.mul(&c));
-    println!("a1 disc ={:?}", a.discriminant());
-    println!("log={:?}, c={:?}", log, c);
-    println!("base1={:?}, h1={:?}, a1={:?}", base, h, a);
     NizkDlogProof {
         public_coin: c,
         blinded_log: s,
@@ -56,14 +53,7 @@ pub fn nizk_dlog_verify<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + P
     }`*/
     let b = h.pow(&proof.public_coin).reduce().inverse().reduce();
     let a = base.pow(&proof.blinded_log).reduce().compose(&b).reduce();
-    println!("a disc ={:?}", a.discriminant());
     let c = nizk_dlog_challenge(base, h, &a);
-    println!(
-        "blinded log={:?}, pc={:?}",
-        proof.blinded_log, proof.public_coin
-    );
-    println!("base={:?}, h={:?}, a={:?}", base, h, a);
-    println!("c={:?}, pc={:?}", c, proof.public_coin);
     c == proof.public_coin
 }
 
@@ -92,17 +82,10 @@ mod tests {
 
         let encryption_scheme =
             ClHSMqInstance::new::<OsRng, Integer>(q.clone(), security_level, &mut OsRng);
-        let vss_config_0 = crate::vss::NIVSS::InitialConfig {
-            n: number_of_participants,
-            threshold,
-            security_level: security_level.clone(),
-            q: q.clone(),
-            encryption_scheme: encryption_scheme.clone(),
-            index: 0,
-        };
+
         let (public_key, secret_key) = encryption_scheme.keygen::<OsRng, Integer>(&mut OsRng);
 
-        let base = encryption_scheme.generator_h();
+        let base: crate::bqf::BQF<Integer> = encryption_scheme.generator_h();
 
         assert!(base.pow(&secret_key).equals(&public_key));
 
@@ -116,7 +99,7 @@ mod tests {
             .inverse()
             .reduce();
         let a = base.pow(&blinded_log).reduce().compose(&b).reduce();
-        println!("base={:?}\na   ={:?}", base, a);
+
         assert!(a.equals(&base));
 
         let bound = encryption_scheme.class_number_bound_h(); // TODO fix bound

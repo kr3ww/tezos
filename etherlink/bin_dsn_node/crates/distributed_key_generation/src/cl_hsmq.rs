@@ -13,7 +13,7 @@ use rand_core::OsRng;
 use rug::Integer;
 
 use crate::bqf::{BinaryQuadraticForm, BQF};
-use crate::vss::Scalar;
+use crate::scalar::Scalar;
 use crate::z;
 #[cfg(feature = "random")]
 use crate::z::RandomZ;
@@ -321,8 +321,8 @@ where
     BQF: BinaryQuadraticForm<Z> + Clone + std::fmt::Debug,
     Z: std::clone::Clone + std::fmt::Debug + z::Z + std::cmp::PartialEq,
 {
-    let mut a;
-    let mut b;
+    let a;
+    let b;
     let mut c = cleartext.invert_mod(q).unwrap();
     if !c.is_odd() {
         c = c.sub(q);

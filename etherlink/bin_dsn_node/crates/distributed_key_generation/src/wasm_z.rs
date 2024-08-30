@@ -4,7 +4,7 @@
 
 use std::cmp::Ordering::Less;
 use std::cmp::{Ordering, PartialEq};
-use std::ops::{Add, Mul, Rem, Sub};
+use std::ops::{Add, Rem, Sub};
 
 use crypto_bigint::{Encoding, Integer, NonZero, U4096};
 use serde::ser::SerializeStruct;

@@ -13,11 +13,6 @@ pub struct EuclideanDivResult<Z> {
     pub remainder: Z,
 }
 
-pub struct ExtendedGCDResult<Z> {
-    pub bezout_coeff_1: Z,
-    pub bezout_coeff_2: Z,
-}
-
 pub trait Z {
     fn zero() -> Self;
 
@@ -77,14 +72,6 @@ pub trait Z {
     where
         Self: Sized;
 
-    /*fn partial_extended_gcd(
-        &self,
-        other: &Self,
-        bezout_coefficients_upper_bound: &Self,
-    ) -> ExtendedGCDResult<Self>
-    where
-        Self: Sized;*/
-
     fn divide_exact(&self, other: &Self) -> Self;
 
     fn divides(&self, other: &Self) -> bool;
@@ -142,7 +129,9 @@ pub trait Z {
     fn abs(&self) -> Self;
 
     fn rem_trunc_inplace(&mut self, other: &Self);
+
     fn divide_pow2(&mut self, other: usize);
+
     fn divide_by_2(&mut self);
 }
 
