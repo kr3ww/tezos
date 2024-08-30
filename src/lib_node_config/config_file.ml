@@ -185,11 +185,7 @@ let blockchain_network_ghostnet =
         "ghostnet.stakenow.de:9733";
       ]
     ~dal_config:
-      {
-        activated = true;
-        bootstrap_peers =
-          ["dalboot.ghostnet.tzinit.org"; "dalboot.ghostnet.tzboot.net"];
-      }
+      {activated = true; bootstrap_peers = ["dalboot.ghostnet.tzboot.net"]}
 
 let blockchain_network_sandbox =
   make_blockchain_network
