@@ -225,11 +225,11 @@ impl crate::z::Z for rug::Integer {
     }
 
     fn bit_size(&self) -> u64 {
-        Integer::significant_bits_64(&self)
+        Integer::significant_bits_64(self)
     }
 
     fn get_bit(&self, index: u64) -> bool {
-        Integer::get_bit_64(&self, index)
+        Integer::get_bit_64(self, index)
     }
 
     fn sqrt(&self) -> Self {
@@ -237,7 +237,7 @@ impl crate::z::Z for rug::Integer {
     }
 
     fn next_prime(&self) -> Self {
-        Integer::next_prime_ref(&self).complete()
+        Integer::next_prime_ref(self).complete()
     }
 
     fn kronecker(&self, other: &Self) -> i32 {
@@ -248,7 +248,7 @@ impl crate::z::Z for rug::Integer {
     where
         Self: Sized,
     {
-        self.invert_ref(modulo).and_then(|b| Some(b.into()))
+        self.invert_ref(modulo).map(|b| b.into())
     }
 
     fn compare(&self, other: &Self) -> Ordering {
@@ -267,10 +267,8 @@ impl crate::z::Z for rug::Integer {
             return None;
         }
 
-        if prime.take_mod(&<Integer as From<u32>>::from(4u32))
-            == (<Integer as From<u32>>::from(3u32))
-        {
-            let mut exp: Integer = <Integer as From<_>>::from(prime + 1).div_exact_u(4);
+        if prime.take_mod(&<Integer as From<u32>>::from(4u32)) == 3u32 {
+            let exp: Integer = <Integer as From<_>>::from(prime + 1).div_exact_u(4);
             return Some(<Integer as From<_>>::from(
                 self.pow_mod_ref(&exp, prime).unwrap(),
             ));
@@ -302,7 +300,7 @@ impl crate::z::Z for rug::Integer {
             .take_mod(prime)
             .mul_mod(&inv_prime, prime)
             .take_mod(prime);
-        let mut b = <Integer as From<_>>::from(n.pow_mod_ref(&q, prime).unwrap());
+        let b = <Integer as From<_>>::from(n.pow_mod_ref(&q, prime).unwrap());
         let mut j = Integer::ZERO.clone();
 
         // Calculate the power j of b such that b^(2*j)*r^2/a = 1 mod p.
@@ -342,7 +340,7 @@ impl crate::z::Z for rug::Integer {
         self.rem_trunc_assign(other)
     }
 
-    fn div_rem(&self, other: &Self) -> EuclideanDivResult<Self>
+    fn div_rem(&self, _other: &Self) -> EuclideanDivResult<Self>
     where
         Self: Sized,
     {

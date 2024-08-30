@@ -161,7 +161,7 @@ where
         Self: Sized,
     {
         let a = prime.clone();
-        let mut b = discriminant.sqrt_mod_prime(&prime).unwrap();
+        let mut b = discriminant.sqrt_mod_prime(prime).unwrap();
         if b.is_odd() != discriminant.is_odd() {
             /* not same parity */
             b = prime.sub(&b);
@@ -196,9 +196,9 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
 {
     fn new(a: &Z, b: &Z, c: &Z) -> Self {
         BQF {
-            a: Clone::clone(&a),
-            b: Clone::clone(&b),
-            c: Clone::clone(&c),
+            a: Clone::clone(a),
+            b: Clone::clone(b),
+            c: Clone::clone(c),
         }
     }
 
@@ -206,8 +206,8 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
         let mut c = b.sqr().sub(discriminant).divide_exact(a);
         c.divide_by_4();
         BQF {
-            a: Clone::clone(&a),
-            b: Clone::clone(&b),
+            a: Clone::clone(a),
+            b: Clone::clone(b),
             c,
         }
     }
@@ -338,9 +338,9 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
 
     fn class_number_bound(discriminant: &Z) -> Z {
         // TODO write the correct calculation
-        let target = discriminant.abs().sqrt().sqrt().divide_exact(&Z::from(8));
+
         //let delta = Z::from(0);
-        target
+        discriminant.abs().sqrt().sqrt().divide_exact(&Z::from(8))
         //RZ::sample_range(_rng, &target.sub(&delta), &target.add(&delta))
     }
 
@@ -385,12 +385,12 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
         let mut g0 = Z::from(1u64);
         let mut g1 = Z::from(0u64);
 
-        let mut ft = self.clone();
+        let ft = self.clone();
         ft.to_maximal_order(l, DeltaK);
 
         let mut ft = ft.normalize();
         while ft.a().abs().compare(&ft.c().abs()) == Greater {
-            tmp0 = g1.mul(&DeltaK);
+            tmp0 = g1.mul(DeltaK);
             g1 = g1.mul(&ft.b());
             g1 = g1.add(&g0);
             g0 = g0.mul(&ft.b());
@@ -453,7 +453,7 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
                 let vv = res; // Assuming appropriate conversion
                 let mut array = [0u8; std::mem::size_of::<usize>()];
                 let bb = vv.to_bytes_be();
-                if bb.0.len() > 0 {
+                if !bb.0.is_empty() {
                     array[0] = bb.0[bb.0.len() - 1];
                 }
 

@@ -117,7 +117,7 @@ pub fn verify<
         _scalar_type: Default::default(),
         _int_type: Default::default(),
     };
-    crate::nizkp_secret_sharing::verify(pocs_config, &instance, &proof)
+    crate::nizkp_secret_sharing::verify(pocs_config, &instance, proof)
 }
 
 #[cfg(feature = "random")]
@@ -293,7 +293,7 @@ pub fn verify_dealing_output_secret_key_share<
     cfg: &Config<Z>,
     dealing: &Dealing<E, S, Z>,
 ) -> Option<S> {
-    if !verify_dealing::<Z, E, S, P>(&cfg.public_parameters, &dealing) {
+    if !verify_dealing::<Z, E, S, P>(&cfg.public_parameters, dealing) {
         return None;
     }
 

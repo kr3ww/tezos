@@ -7,12 +7,8 @@ use std::fmt::Debug;
 
 #[cfg(feature = "random")]
 use rand_core::CryptoRng;
-#[cfg(feature = "random")]
-use rand_core::OsRng;
-#[cfg(feature = "gmp")]
-use rug::Integer;
 
-use crate::bqf::{BinaryQuadraticForm, BQF};
+use crate::bqf::BinaryQuadraticForm;
 use crate::scalar::Scalar;
 use crate::z;
 #[cfg(feature = "random")]
@@ -24,9 +20,9 @@ pub enum SecurityLevel {
     SecLvl128,
 }
 
-impl Into<u32> for SecurityLevel {
-    fn into(self) -> u32 {
-        match self {
+impl From<SecurityLevel> for u32 {
+    fn from(val: SecurityLevel) -> Self {
+        match val {
             SecurityLevel::SecLvl112 => 112,
             SecurityLevel::SecLvl128 => 128,
         }
@@ -228,7 +224,7 @@ where
         let c1 = self.generator_H.pow(&r).reduce();
         println!("disc H = {:?}", self.generator_H.discriminant());
         println!("disc F = {:?}", self.generator_F.discriminant());
-        let f_m = power_f(&self.generator_F, &self.discriminant, &self.q, &cleartext).reduce();
+        let f_m = power_f(&self.generator_F, &self.discriminant, &self.q, cleartext).reduce();
         let pk_r = public_key.pow(&r).reduce();
         let c2 = f_m.compose(&pk_r).reduce();
         (c1, c2)
@@ -247,7 +243,7 @@ where
             .iter()
             .zip(public_keys)
             .map(|(c, k)| {
-                power_f(&self.generator_F, &self.discriminant, &self.q, &c)
+                power_f(&self.generator_F, &self.discriminant, &self.q, c)
                     .reduce()
                     .compose(&k.pow(&r).reduce())
                     .reduce()
@@ -261,15 +257,15 @@ where
         let dlog = ciphertext
             .1
             .reduce()
-            .compose(&ciphertext.0.reduce().pow(&private_key).inverse().reduce())
+            .compose(&ciphertext.0.reduce().pow(private_key).inverse().reduce())
             .reduce();
         self.dlog_solve_F(&dlog).take_mod(&self.q)
     }
-    fn add_cleartexts(&self, public_key: BQF, cleartext1: Z, cleartext2: Z) -> Z {
+    fn add_cleartexts(&self, _public_key: BQF, _cleartext1: Z, _cleartext2: Z) -> Z {
         todo!()
     }
 
-    fn scale_cleartext(&self, public_key: BQF, cleartext: Z, scaling_factor: Z) -> Z {
+    fn scale_cleartext(&self, _public_key: BQF, _cleartext: Z, _scaling_factor: Z) -> Z {
         todo!()
     }
     #[cfg(feature = "random")]
@@ -316,7 +312,7 @@ where
     }
 }
 
-pub fn power_f<Z, BQF>(f: &BQF, disc: &Z, q: &Z, cleartext: &Z) -> BQF
+pub fn power_f<Z, BQF>(_f: &BQF, disc: &Z, q: &Z, cleartext: &Z) -> BQF
 where
     BQF: BinaryQuadraticForm<Z> + Clone + std::fmt::Debug,
     Z: std::clone::Clone + std::fmt::Debug + z::Z + std::cmp::PartialEq,
@@ -338,7 +334,7 @@ where
     c = c.sub(disc);
     c.divide_by_4(); /* c = (Lm^2-Delta_K)/4 */
 
-    return BQF::new(&a, &b, &c);
+    BQF::new(&a, &b, &c)
 }
 
 impl<Z, BQF> ClHSMqInstance<Z, BQF>

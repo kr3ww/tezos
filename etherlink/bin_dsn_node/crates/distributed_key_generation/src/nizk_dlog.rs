@@ -30,7 +30,7 @@ pub fn nizk_dlog_prove<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + Pa
     base: &BQF<Z>,
     h: &BQF<Z>,
     log: &Z,
-    bound: &Z,
+    _bound: &Z,
 ) -> NizkDlogProof<Z> {
     let r = Z::from(1); //Z::sample_range(&mut OsRng, &Z::from(1), bound);
     let a = base.pow(&r).reduce();
@@ -46,7 +46,7 @@ pub fn nizk_dlog_verify<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + P
     proof: &NizkDlogProof<Z>,
     base: &BQF<Z>,
     h: &BQF<Z>,
-    bound: &Z,
+    _bound: &Z,
 ) -> bool {
     /*if proof.blinded_log.compare(bound) == Greater {
         return false;

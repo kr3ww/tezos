@@ -67,14 +67,14 @@ impl crate::z::Z for Bignum {
     fn zero() -> Self {
         Bignum {
             positive: true,
-            uint: U4096::ZERO.clone(),
+            uint: U4096::ZERO,
         }
     }
 
     fn default() -> Self {
         Bignum {
             positive: true,
-            uint: U4096::ZERO.clone(),
+            uint: U4096::ZERO,
         }
     }
 
@@ -85,11 +85,11 @@ impl crate::z::Z for Bignum {
         }
     }
 
-    fn from_string(s: &str, base: u64) -> Self {
+    fn from_string(_s: &str, _base: u64) -> Self {
         todo!()
     }
 
-    fn from_i64(i: i64) -> Self {
+    fn from_i64(_i: i64) -> Self {
         todo!()
     }
 
@@ -128,7 +128,7 @@ impl crate::z::Z for Bignum {
         let both_positive = self.positive && rhs.positive;
         let both_negative = !self.positive && !rhs.positive;
         let self_negative_rhs_positive = !self.positive && rhs.positive;
-        let less_than_abs = self.less_than_abs(&rhs);
+        let less_than_abs = self.less_than_abs(rhs);
 
         let result_if_both_positive = both_positive && less_than_abs;
         let result_if_both_negative = both_negative && !less_than_abs;
@@ -140,7 +140,7 @@ impl crate::z::Z for Bignum {
     fn add(&self, rhs: &Self) -> Self {
         let mut res = Self::zero();
         // TODO use subtle crate for booleans, or use u32
-        match (self.positive, rhs.positive, self.less_than_abs(&rhs)) {
+        match (self.positive, rhs.positive, self.less_than_abs(rhs)) {
             (true, true, _) => {
                 res.uint = <U4096 as Add>::add(self.uint, rhs.uint);
                 res.positive = true;
@@ -191,7 +191,7 @@ impl crate::z::Z for Bignum {
     fn neg(&self) -> Self {
         Bignum {
             positive: !self.positive,
-            uint: self.uint.clone(),
+            uint: self.uint,
         }
     }
 
@@ -213,7 +213,7 @@ impl crate::z::Z for Bignum {
         Self: Sized,
     {
         let divisor = NonZero::new(other.uint).unwrap();
-        let (mut q, r) = U4096::div_rem_vartime(&self.uint, &divisor);
+        let (q, r) = U4096::div_rem_vartime(&self.uint, &divisor);
 
         let a_positive = self.positive;
         let b_positive = other.positive;
@@ -250,7 +250,7 @@ impl crate::z::Z for Bignum {
         self.positive
     }
 
-    fn root(&self, n: u32) -> Self {
+    fn root(&self, _n: u32) -> Self {
         todo!()
     }
 
@@ -321,14 +321,14 @@ impl crate::z::Z for Bignum {
         }
     }
 
-    fn divides(&self, other: &Self) -> bool {
+    fn divides(&self, _other: &Self) -> bool {
         todo!()
     }
 
     // TODO support sign
     fn add_mod(&self, other: &Self, modulo: &Self) -> Self {
         assert!(modulo.is_positive());
-        Self::add(&self, &other).take_mod(&modulo)
+        Self::add(self, other).take_mod(modulo)
     }
 
     // TODO support sign
@@ -352,18 +352,18 @@ impl crate::z::Z for Bignum {
 
     fn mul_mod(&self, other: &Self, modulo: &Self) -> Self {
         assert!(modulo.is_positive());
-        let mut res = &Self::mul(&self, &other) % (&modulo);
+        let mut res = &Self::mul(self, other) % (&modulo);
         if !res.is_positive() {
             res = res.add(modulo)
         }
         res.take_mod(modulo)
     }
 
-    fn set_sign(&mut self, positive: bool) {
+    fn set_sign(&mut self, _positive: bool) {
         todo!()
     }
 
-    fn div_floor(&self, other: &Self) -> Self {
+    fn div_floor(&self, _other: &Self) -> Self {
         todo!()
     }
 
@@ -386,7 +386,7 @@ impl crate::z::Z for Bignum {
         todo!()
     }
 
-    fn kronecker(&self, other: &Self) -> i32 {
+    fn kronecker(&self, _other: &Self) -> i32 {
         todo!()
     }
 
@@ -411,7 +411,7 @@ impl crate::z::Z for Bignum {
         }
     }
 
-    fn sqrt_mod_prime(&self, prime: &Self) -> Option<Self>
+    fn sqrt_mod_prime(&self, _prime: &Self) -> Option<Self>
     where
         Self: Sized,
     {

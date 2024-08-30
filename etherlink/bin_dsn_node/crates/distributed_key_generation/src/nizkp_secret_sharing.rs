@@ -126,7 +126,7 @@ pub(crate) fn prove<
     config: &Config<Z>,
     instance: &Instance<Z, E, S>,
     witness: &Witness<Z, S>,
-    f: F,
+    _f: F,
     rng: &mut R,
 ) -> Proof<Z, E, S> {
     let alpha = S::random(rng);
@@ -260,7 +260,7 @@ pub(crate) fn verify<
         .clone()
         .into_iter()
         .enumerate()
-        .map(|(j, mut a_j)| {
+        .map(|(j, _a_j)| {
             (1..=config.n).fold(S::zero(), |mut acc, i| {
                 let mut pow_gamma = gamma_s.pow(i as u64);
                 pow_gamma.mul_assign(&S::from(i.pow(j as u32) as u64));

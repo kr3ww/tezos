@@ -47,7 +47,7 @@ impl crate::scalar::Scalar for blstrs::Scalar {
     }
 
     fn pow(&self, exp: u64) -> Self {
-        <blstrs::Scalar as Field>::pow(self, &[exp])
+        <blstrs::Scalar as Field>::pow(self, [exp])
     }
 
     fn modulus_as_z<Z: z::Z>() -> Z {
@@ -70,7 +70,7 @@ impl crate::scalar::Scalar for blstrs::Scalar {
     }
 
     fn zero() -> Self {
-        blstrs::Scalar::ZERO.clone()
+        blstrs::Scalar::ZERO
     }
 
     fn from(n: u64) -> Self {

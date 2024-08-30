@@ -18,8 +18,8 @@ use crate::z::Z;
 
 pub(crate) fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
     let (p0, sgn) = p0.to_bytes_be();
-    let mut res = Bignum::from_bytes_be(p0, sgn);
-    res
+
+    Bignum::from_bytes_be(p0, sgn)
 }
 
 #[cfg(feature = "gmp")]
@@ -180,10 +180,8 @@ pub fn aggregate_dealings<
         .clone()
         .into_iter()
         .filter_map(|(i, d)| {
-            match crate::nivss::verify_dealing_output_secret_key_share::<Z, E, S, P>(cfg, &d) {
-                Some(s) => Some((s, (i, d))),
-                None => None,
-            }
+            crate::nivss::verify_dealing_output_secret_key_share::<Z, E, S, P>(cfg, &d)
+                .map(|s| (s, (i, d)))
         })
         .collect::<Vec<_>>();
     let (res, verified_dealings): (Vec<S>, Vec<(usize, Dealing<E, S, Z>)>) =
