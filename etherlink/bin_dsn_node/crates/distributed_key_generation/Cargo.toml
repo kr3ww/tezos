@@ -52,7 +52,7 @@ ar = "emar"
 
 
 [features]
-default = []
+default = ["gmp", "random"]
 gmp = ["rug"]
 random = ["getrandom", "rand", "rand_core"]
 

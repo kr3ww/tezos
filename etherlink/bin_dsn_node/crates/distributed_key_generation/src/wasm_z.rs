@@ -288,28 +288,27 @@ impl crate::z::Z for Bignum {
         let zero = <Bignum as crate::z::Z>::from(0);
         let one = <Bignum as crate::z::Z>::from(1);
 
-        let mut tmp = zero.clone();
         let mut s = zero.clone();
-        let mut old_s = one.clone();
+        let mut old_s = one;
         let mut r = other.clone();
         let mut old_r = self.clone();
 
         while !r.eq_abs(&zero) {
             let EuclideanDivResult { quotient, .. } = old_r.div_rem(&r);
 
-            tmp = r.clone();
-            r = old_r.sub(&(quotient.mul(&r)));
-            old_r = tmp;
+            // Update old_r and r using `std::mem::swap` to avoid unnecessary cloning
+            old_r = old_r.sub(&quotient.mul(&r));
+            old_r = std::mem::replace(&mut r, old_r);
 
-            tmp = s.clone();
-            s = old_s.sub(&(quotient.mul(&s)));
-            old_s = tmp;
+            // Update old_s and s in the same manner
+            old_s = old_s.sub(&quotient.mul(&s));
+            old_s = std::mem::replace(&mut s, old_s);
         }
 
         let bezout_t = if !other.eq_abs(&zero) {
             old_r.sub(&old_s.mul(self)).div_rem(other).quotient
         } else {
-            zero.clone()
+            zero
         };
 
         (old_r, old_s, bezout_t)
