@@ -111,9 +111,9 @@ where
     BQF: BinaryQuadraticForm<Z> + Clone,
     Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq,
 {
-    pub(crate) class_number_H_bound: Z,
-    pub(crate) generator_F: BQF,
-    pub(crate) generator_H: BQF,
+    pub(crate) class_number_h_bound: Z,
+    pub(crate) generator_f: BQF,
+    pub(crate) generator_h: BQF,
     pub(crate) discriminant: Z,
     pub(crate) q: Z,
 }
@@ -182,12 +182,12 @@ where
             "disc funda {:?}, disc conduct {:?}, p={:?}",
             fundamental_discriminant, discriminant_conductor_q, p
         );
-        let generator_H = compute_generator_H(&q, &discriminant_conductor_q);
+        let generator_h = compute_generator_h(&q, &discriminant_conductor_q);
         println!("after generator H");
         let mut c = Z::from(1).sub(&fundamental_discriminant);
         c.divide_by_4();
-        let generator_F = BQF::new(&q.sqr(), &q, &c).reduce();
-        let class_number_H_bound = BQF::class_number_bound(&fundamental_discriminant);
+        let generator_f = BQF::new(&q.sqr(), &q, &c).reduce();
+        let class_number_h_bound = BQF::class_number_bound(&fundamental_discriminant);
 
         let lhs = q.sqr().mul(&Z::from(4));
         let rhs = Z::from(1).sub(&fundamental_discriminant);
@@ -195,9 +195,9 @@ where
         // we're not in the large message variant case
         assert_eq!(lhs.compare(&rhs), Less); // TODO it should be less or equal
         ClHSMqInstance {
-            class_number_H_bound,
-            generator_F, // generator of subgroup of G_hat of order M
-            generator_H, // generator of subgroup H of G_hat
+            class_number_h_bound,
+            generator_f, // generator of subgroup of G_hat of order M
+            generator_h, // generator of subgroup H of G_hat
             discriminant: fundamental_discriminant,
             q,
         }
@@ -209,8 +209,8 @@ where
         &self,
         rng: &mut Rng,
     ) -> (BQF, Z) {
-        let secret_key = RZ::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
-        let public_key = self.generator_H.pow(&secret_key).reduce();
+        let secret_key = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
+        let public_key = self.generator_h.pow(&secret_key).reduce();
         (public_key, secret_key)
     }
     #[cfg(feature = "random")]
@@ -220,11 +220,11 @@ where
         cleartext: &Z,
         rng: &mut Rng,
     ) -> (BQF, BQF) {
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
-        let c1 = self.generator_H.pow(&r).reduce();
-        println!("disc H = {:?}", self.generator_H.discriminant());
-        println!("disc F = {:?}", self.generator_F.discriminant());
-        let f_m = power_f(&self.generator_F, &self.discriminant, &self.q, cleartext).reduce();
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
+        let c1 = self.generator_h.pow(&r).reduce();
+        println!("disc H = {:?}", self.generator_h.discriminant());
+        println!("disc F = {:?}", self.generator_f.discriminant());
+        let f_m = power_f(&self.generator_f, &self.discriminant, &self.q, cleartext).reduce();
         let pk_r = public_key.pow(&r).reduce();
         let c2 = f_m.compose(&pk_r).reduce();
         (c1, c2)
@@ -236,14 +236,14 @@ where
         cleartexts: &Vec<Z>,
         rng: &mut Rng,
     ) -> (BQF, Vec<BQF>, Z) {
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
-        let c1 = self.generator_H.pow(&r).reduce();
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
+        let c1 = self.generator_h.pow(&r).reduce();
 
         let c2s = cleartexts
             .iter()
             .zip(public_keys)
             .map(|(c, k)| {
-                power_f(&self.generator_F, &self.discriminant, &self.q, c)
+                power_f(&self.generator_f, &self.discriminant, &self.q, c)
                     .reduce()
                     .compose(&k.pow(&r).reduce())
                     .reduce()
@@ -278,8 +278,8 @@ where
     ) -> (BQF, BQF) {
         let c1_prod = ciphertext1.0.compose(&ciphertext2.0);
         let c2_prod = ciphertext1.1.compose(&ciphertext2.1);
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
-        let c1 = c1_prod.compose(&self.generator_H.pow(&r)).reduce();
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
+        let c1 = c1_prod.compose(&self.generator_h.pow(&r)).reduce();
         let c2 = c2_prod.compose(&public_key.pow(&r)).reduce();
         (c1, c2)
     }
@@ -293,22 +293,22 @@ where
     ) -> (BQF, BQF) {
         let c1_scaled = ciphertext.0.pow(&scaling_factor);
         let c2_scaled = ciphertext.1.pow(&scaling_factor);
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_H_bound);
-        let c1 = c1_scaled.compose(&self.generator_H.pow(&r)).reduce();
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
+        let c1 = c1_scaled.compose(&self.generator_h.pow(&r)).reduce();
         let c2 = c2_scaled.compose(&public_key.pow(&r)).reduce();
         (c1, c2)
     }
 
     fn generator_f(&self) -> BQF {
-        self.generator_F.clone()
+        self.generator_f.clone()
     }
 
     fn generator_h(&self) -> BQF {
-        self.generator_H.clone()
+        self.generator_h.clone()
     }
 
     fn class_number_bound_h(&self) -> Z {
-        self.class_number_H_bound.clone()
+        self.class_number_h_bound.clone()
     }
 }
 
@@ -355,7 +355,7 @@ where
     }
 }
 
-fn compute_generator_H<
+fn compute_generator_h<
     Z: std::clone::Clone + std::fmt::Debug + z::Z + std::cmp::PartialEq,
     BQF: BinaryQuadraticForm<Z> + Clone,
 >(

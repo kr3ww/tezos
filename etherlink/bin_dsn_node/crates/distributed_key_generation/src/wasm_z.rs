@@ -352,7 +352,7 @@ impl crate::z::Z for Bignum {
 
     fn mul_mod(&self, other: &Self, modulo: &Self) -> Self {
         assert!(modulo.is_positive());
-        let mut res = &Self::mul(self, other) % (&modulo);
+        let mut res = &Self::mul(self, other) % modulo;
         if !res.is_positive() {
             res = res.add(modulo)
         }

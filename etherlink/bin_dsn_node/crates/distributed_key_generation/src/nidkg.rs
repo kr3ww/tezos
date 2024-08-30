@@ -536,9 +536,9 @@ pub(crate) mod tests {
             q: int_to_bignum(&p0.q),
             discriminant: int_to_bignum(&p0.discriminant),
             encryption_scheme: ClHSMqInstance {
-                class_number_H_bound: int_to_bignum(&p0.encryption_scheme.class_number_H_bound),
-                generator_F: convert_bqf(&p0.encryption_scheme.generator_F),
-                generator_H: convert_bqf(&p0.encryption_scheme.generator_H),
+                class_number_h_bound: int_to_bignum(&p0.encryption_scheme.class_number_h_bound),
+                generator_f: convert_bqf(&p0.encryption_scheme.generator_f),
+                generator_h: convert_bqf(&p0.encryption_scheme.generator_h),
                 discriminant: int_to_bignum(&p0.discriminant),
                 q: int_to_bignum(&p0.q),
             },
@@ -560,11 +560,11 @@ pub(crate) mod tests {
                 q: int_to_bignum(&p0.public_parameters.q),
                 discriminant: int_to_bignum(&p0.public_parameters.discriminant),
                 encryption_scheme: ClHSMqInstance {
-                    class_number_H_bound: int_to_bignum(
-                        &p0.public_parameters.encryption_scheme.class_number_H_bound,
+                    class_number_h_bound: int_to_bignum(
+                        &p0.public_parameters.encryption_scheme.class_number_h_bound,
                     ),
-                    generator_F: convert_bqf(&p0.public_parameters.encryption_scheme.generator_F),
-                    generator_H: convert_bqf(&p0.public_parameters.encryption_scheme.generator_H),
+                    generator_f: convert_bqf(&p0.public_parameters.encryption_scheme.generator_f),
+                    generator_h: convert_bqf(&p0.public_parameters.encryption_scheme.generator_h),
                     discriminant: int_to_bignum(&p0.public_parameters.discriminant),
                     q: int_to_bignum(&p0.public_parameters.q),
                 },

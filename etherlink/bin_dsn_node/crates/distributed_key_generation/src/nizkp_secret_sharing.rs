@@ -36,8 +36,8 @@ where
     threshold: u32,
     q: Z,
     discriminant: Z,
-    generator_H: BQF<Z>,
-    generator_F: BQF<Z>,
+    generator_h: BQF<Z>,
+    generator_f: BQF<Z>,
     _integer_type: PhantomData<Z>,
 }
 
@@ -100,16 +100,16 @@ pub(crate) fn new<
     threshold: u32,
     q: Z,
     discriminant: Z,
-    generator_H: BQF<Z>,
-    generator_F: BQF<Z>,
+    generator_h: BQF<Z>,
+    generator_f: BQF<Z>,
 ) -> Config<Z> {
     Config {
         n,
         threshold,
         q,
         discriminant,
-        generator_H,
-        generator_F,
+        generator_h,
+        generator_f,
         _integer_type: Default::default(),
     }
 }
@@ -131,7 +131,7 @@ pub(crate) fn prove<
 ) -> Proof<Z, E, S> {
     let alpha = S::random(rng);
     let rho = RZ::sample_range(rng, &Z::zero(), &S::modulus_as_z()); // TODO correct range
-    let w = config.generator_H.pow(&rho).reduce();
+    let w = config.generator_h.pow(&rho).reduce();
 
     let mut x = E::generator();
     x.mul_assign(&alpha);
@@ -168,7 +168,7 @@ pub(crate) fn prove<
     let y: BQF<Z> = BQF::multiexp(&instance.public_keys, &points)
         .pow(&rho)
         .compose(&power_f(
-            &config.generator_F,
+            &config.generator_f,
             &config.discriminant,
             &config.q,
             &S::to_z(&alpha),
@@ -250,7 +250,7 @@ pub(crate) fn verify<
         .compose(&instance.ciphertexts_common.pow(&gamma_prime_z))
         .reduce();
 
-    let rhs = config.generator_H.pow(&proof.z_r).reduce();
+    let rhs = config.generator_h.pow(&proof.z_r).reduce();
     if !lhs.equals(&rhs) {
         return false;
     }
@@ -308,7 +308,7 @@ pub(crate) fn verify<
 
     let mut rhs = BQF::multiexp(&instance.public_keys, &points);
     let f_pow = power_f(
-        &config.generator_F,
+        &config.generator_f,
         &config.discriminant,
         &config.q,
         &S::to_z(&proof.z_s),
