@@ -60,7 +60,7 @@ pub fn encrypt<
     pocs_config: &crate::nizkp_secret_sharing::Config<Z>,
     cmt: &[E],
     shares: &[S],
-    pub_keys: &Vec<BQF<Z>>,
+    pub_keys: &[BQF<Z>],
     f: F,
 ) -> (
     BQF<Z>,
@@ -73,7 +73,7 @@ pub fn encrypt<
         rng,
     );
     let instance = crate::nizkp_secret_sharing::Instance {
-        public_keys: pub_keys.clone(),
+        public_keys: pub_keys.to_owned(),
         ciphertexts_common: common.clone(),
         ciphertexts: encryptions.clone(),
         polynomial_coefficients_commitments: cmt.to_owned(),
@@ -152,8 +152,8 @@ pub fn verify_commitment<
     lhs.mul_assign(share);
 
     let rhs = cmt
-        .to_owned()
-        .into_iter()
+        .iter()
+        .cloned()
         .enumerate()
         .fold(E::zero(), |acc, (j, mut a_j)| {
             a_j.mul_assign(&S::from(share_index.pow(j as u32) as u64));

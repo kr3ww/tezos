@@ -303,7 +303,7 @@ pub(crate) mod tests {
 
         assert!(crate::nidkg::verify_public_keys(
             &vss_config_0,
-            &vec![pks[0].clone()],
+            &[pks[0].clone()],
             &vec![pops[0].clone()],
         ));
 
@@ -443,7 +443,7 @@ pub(crate) mod tests {
 
         assert!(crate::nidkg::verify_public_keys(
             &vss_config_0,
-            &vec![pks[0].clone()],
+            &[pks[0].clone()],
             &vec![pops[0].clone()],
         ));
 
