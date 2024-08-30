@@ -5,7 +5,7 @@
 use crate::bqf::{BinaryQuadraticForm, BQF};
 
 #[derive(Clone, Debug)]
-pub(crate) struct NizkDlogProof<Z: crate::z::Z> {
+pub struct NizkDlogProof<Z: crate::z::Z> {
     public_coin: Z,
     blinded_log: Z,
 }

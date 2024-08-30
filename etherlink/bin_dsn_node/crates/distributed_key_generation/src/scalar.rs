@@ -7,6 +7,8 @@ use ff::Field;
 use ff::PrimeField;
 use rand::RngCore;
 
+const DOMAIN_SEPARATOR_TAG: &[u8; 35] = b"TEZOS_NIDKG_V1_BLS12_381_SCALAR_DST";
+
 pub trait Scalar {
     #[cfg(feature = "random")]
     fn random<R: RngCore>(rng: &mut R) -> Self;
@@ -78,8 +80,7 @@ impl crate::scalar::Scalar for blstrs::Scalar {
     }
 
     fn hash(b: Vec<u8>) -> Self {
-        let dst = vec![];
-        let hash = unsafe { blst::blst_scalar::hash_to(&b, &dst).unwrap() };
+        let hash = blst::blst_scalar::hash_to(&b, DOMAIN_SEPARATOR_TAG).unwrap();
         let mut ret = blst::blst_fr::default();
         unsafe {
             blst_fr_from_scalar(&mut ret, &hash);

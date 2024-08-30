@@ -172,11 +172,11 @@ where
     fn class_number_bound(discriminant: &Z) -> Z;
 
     fn prime_to(&self, l: &Z) -> Self;
-    fn to_maximal_order(&self, l: &Z, DeltaK: &Z) -> BQF<Z>;
+    fn to_maximal_order(&self, l: &Z, delta_k: &Z) -> BQF<Z>;
 
-    fn kernel_representative(&self, l: &Z, DeltaK: &Z) -> Z;
+    fn kernel_representative(&self, l: &Z, delta_k: &Z) -> Z;
 
-    fn multiexp(X: &Vec<BQF<Z>>, e: &Vec<Z>) -> BQF<Z>;
+    fn multiexp(x: &[BQF<Z>], e: &[Z]) -> BQF<Z>;
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -369,7 +369,7 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
         BQF::new(&a, &b, &c)
     }
 
-    fn to_maximal_order(&self, l: &Z, DeltaK: &Z) -> BQF<Z> {
+    fn to_maximal_order(&self, l: &Z, delta_k: &Z) -> BQF<Z> {
         let new_self = self.prime_to(l);
 
         let (_, g0, g1) = l.extended_gcd(&new_self.a());
@@ -377,20 +377,20 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
         let mut b = new_self.b().mul(&g0);
         b = b.add(&new_self.a().mul(&g1));
 
-        BQF::new_with_discriminant(&new_self.a(), &b, DeltaK)
+        BQF::new_with_discriminant(&new_self.a(), &b, delta_k)
     }
 
-    fn kernel_representative(&self, l: &Z, DeltaK: &Z) -> Z {
+    fn kernel_representative(&self, l: &Z, delta_k: &Z) -> Z {
         let mut tmp0 = Z::default();
         let mut g0 = Z::from(1u64);
         let mut g1 = Z::from(0u64);
 
         let ft = self.clone();
-        ft.to_maximal_order(l, DeltaK);
+        ft.to_maximal_order(l, delta_k);
 
         let mut ft = ft.normalize();
         while ft.a().abs().compare(&ft.c().abs()) == Greater {
-            tmp0 = g1.mul(DeltaK);
+            tmp0 = g1.mul(delta_k);
             g1 = g1.mul(&ft.b());
             g1 = g1.add(&g0);
             g0 = g0.mul(&ft.b());
@@ -414,18 +414,18 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
         tmp0
     }
 
-    fn multiexp(X: &Vec<BQF<Z>>, e: &Vec<Z>) -> BQF<Z> {
+    fn multiexp(x: &[BQF<Z>], e: &[Z]) -> BQF<Z> {
         // Check for size inconsistencies or empty vectors
-        if X.len() != e.len() || X.is_empty() {
+        if x.len() != e.len() || x.is_empty() {
             panic!("invalid size");
         }
 
         let blank = BQF::new(&Z::from(1), &Z::from(1), &Z::from(1));
-        let n = X.len();
-        let mut S = blank.clone();
-        let mut R = blank.clone();
-        let mut B = vec![blank.clone(); 16];
-        let mut P = blank.clone(); // Initialize P
+        let n = x.len();
+        let mut s = blank.clone();
+        let mut r = blank.clone();
+        let mut b = vec![blank.clone(); 16];
+        let mut p = blank.clone(); // Initialize P
 
         // Find the largest element in 'e'
         let mut mt = e[0].clone();
@@ -441,7 +441,7 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
         for i in (0..nb).rev() {
             // Reset the array B for each iteration
             for j in 0..16 {
-                B[j] = blank.clone();
+                b[j] = blank.clone();
             }
 
             for j in 0..n {
@@ -459,50 +459,50 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
 
                 let k = usize::from_ne_bytes(array);
 
-                if B[k] == blank {
-                    B[k] = X[j].clone();
+                if b[k] == blank {
+                    b[k] = x[j].clone();
                 } else {
-                    B[k] = BQF::compose(&B[k], &X[j]);
+                    b[k] = BQF::compose(&b[k], &x[j]);
                 }
             }
 
-            R = blank.clone();
-            S = blank.clone();
+            r = blank.clone();
+            s = blank.clone();
 
             for j in (1..=15).rev() {
-                if B[j] != blank {
-                    if R == blank {
-                        R = B[j].clone();
+                if b[j] != blank {
+                    if r == blank {
+                        r = b[j].clone();
                     } else {
-                        R = R.compose(&B[j]);
+                        r = r.compose(&b[j]);
                     }
                 }
 
-                if R != blank {
-                    if S == blank {
-                        S = R.clone();
+                if r != blank {
+                    if s == blank {
+                        s = r.clone();
                     } else {
-                        S = S.compose(&R);
+                        s = s.compose(&r);
                     }
                 }
             }
 
-            if P != blank {
+            if p != blank {
                 for _ in 0..4 {
-                    P = P.compose(&P);
+                    p = p.compose(&p);
                 }
             }
 
-            if S != blank {
-                if P == blank {
-                    P = S.clone();
+            if s != blank {
+                if p == blank {
+                    p = s.clone();
                 } else {
-                    P = P.compose(&S);
+                    p = p.compose(&s);
                 }
             }
         }
 
-        P.reduce()
+        p.reduce()
     }
     // TODO reverse-engineer their implementation
     //https://gite.lirmm.fr/crypto/bicycl/-/blob/master/src/bicycl/qfi.inl?ref_type=heads#L621

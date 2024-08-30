@@ -50,7 +50,7 @@ where
     pub(crate) r: Z,
 }
 
-fn vec_ec_tobytes<S, E, Z>(v: &Vec<E>, serializer: S) -> Result<S::Ok, S::Error>
+fn vec_ec_tobytes<S, E, Z>(v: &[E], serializer: S) -> Result<S::Ok, S::Error>
 where
     S: serde::Serializer,
     Z: crate::scalar::Scalar,
@@ -255,7 +255,7 @@ pub(crate) fn verify<
         return false;
     }
 
-    let scalars = instance
+    let scalars: Vec<S> = instance
         .polynomial_coefficients_commitments
         .clone()
         .into_iter()

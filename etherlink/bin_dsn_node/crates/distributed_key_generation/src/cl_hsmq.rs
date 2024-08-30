@@ -69,8 +69,8 @@ pub trait ClHSMq<
     #[cfg(feature = "random")]
     fn encrypt_batch<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
-        public_keys: &Vec<BQF>,
-        cleartexts: &Vec<Z>,
+        public_keys: &[BQF],
+        cleartexts: &[Z],
         rng: &mut Rng,
     ) -> (BQF, Vec<BQF>, Z);
 
@@ -232,8 +232,8 @@ where
     #[cfg(feature = "random")]
     fn encrypt_batch<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
-        public_keys: &Vec<BQF>,
-        cleartexts: &Vec<Z>,
+        public_keys: &[BQF],
+        cleartexts: &[Z],
         rng: &mut Rng,
     ) -> (BQF, Vec<BQF>, Z) {
         let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
@@ -259,7 +259,7 @@ where
             .reduce()
             .compose(&ciphertext.0.reduce().pow(private_key).inverse().reduce())
             .reduce();
-        self.dlog_solve_F(&dlog).take_mod(&self.q)
+        self.dlog_solve_f(&dlog).take_mod(&self.q)
     }
     fn add_cleartexts(&self, _public_key: BQF, _cleartext1: Z, _cleartext2: Z) -> Z {
         todo!()
@@ -342,7 +342,7 @@ where
     Z: crate::z::Z + Debug + Clone + std::cmp::PartialEq,
     BQF: BinaryQuadraticForm<Z> + Clone,
 {
-    pub fn dlog_solve_F(&self, fm: &BQF) -> Z {
+    pub fn dlog_solve_f(&self, fm: &BQF) -> Z {
         let mut m = Z::from(0u64);
         if !fm.equals(&fm.identity()) {
             //let (u, _j) = Z::remove(&fm.b(), &self.q); /* j, u such that ft.b = q^j*u */
@@ -415,9 +415,9 @@ fn test_encrypt_decrypt_identity() {
     let pk_sk: Vec<(BQF<Integer>, Integer)> = (1..10)
         .map(|_| instance.keygen::<&mut OsRng, Integer>(&mut rng))
         .collect();
-    let public_keys = pk_sk.iter().map(|(k, _)| k.clone()).collect();
+    let public_keys:Vec<BQF<Integer>> = pk_sk.iter().map(|(k, _)| k.clone()).collect();
     let private_keys: Vec<Integer> = pk_sk.iter().map(|(_, s)| s.clone()).collect();
-    let cleartexts = (1..10).map(|_| blstrs::Scalar::to_z(&rd)).collect(); // Sample cleartext
+    let cleartexts: Vec<Integer> = (1..10).map(|_| blstrs::Scalar::to_z(&rd)).collect(); // Sample cleartext
     println!("cleartext={:?}", cleartext);
     let (common, ciphertexts, _) =
         instance.encrypt_batch::<&mut OsRng, Integer>(&public_keys, &cleartexts, &mut rng);

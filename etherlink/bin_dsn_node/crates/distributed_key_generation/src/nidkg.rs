@@ -80,7 +80,7 @@ pub fn generate_key_pair<
 
 pub fn verify_public_keys<Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq>(
     cfg: &InitialConfig<Z>,
-    public_keys: &Vec<BQF<Z>>,
+    public_keys: &[BQF<Z>],
     proofs_of_possession: &Vec<crate::nizk_dlog::NizkDlogProof<Z>>,
 ) -> bool {
     public_keys.iter().zip(proofs_of_possession).all(|(k, p)| {
@@ -129,7 +129,7 @@ pub fn aggregate_verified_dealings_public<
     P: Polynomial<S, Scalar = S>,
 >(
     cfg: &Config<Z>,
-    dealings: &Vec<(usize, Dealing<E, S, Z>)>,
+    dealings: &[(usize, Dealing<E, S, Z>)],
 ) -> (E, Vec<E>, Vec<E>) {
     let master_public_key = dealings.iter().fold(E::zero(), |mut acc, (_, d)| {
         acc.add_assign(&d.cmt[0]);
@@ -172,11 +172,12 @@ pub fn aggregate_dealings<
     P: Polynomial<S, Scalar = S>,
 >(
     cfg: &Config<Z>,
-    dealings: &Vec<(usize, Dealing<E, S, Z>)>,
+    dealings: &[(usize, Dealing<E, S, Z>)],
 ) -> (E, E, S, Vec<E>, Vec<E>) {
     let start = Instant::now();
 
     let res = dealings
+        .to_owned()
         .clone()
         .into_iter()
         .filter_map(|(i, d)| {
@@ -350,7 +351,7 @@ pub(crate) mod tests {
                     .iter()
                     .enumerate()
                     .map(|(i, d)| (i + 1, d.clone()))
-                    .collect(),
+                    .collect::<Vec<(usize, Dealing<G1Projective, Scalar, Integer>)>>(),
             );
 
             println!(

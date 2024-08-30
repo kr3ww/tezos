@@ -58,8 +58,8 @@ pub fn encrypt<
     rng: &mut R,
     enc_scheme: &ClHSMqInstance<Z, BQF<Z>>,
     pocs_config: &crate::nizkp_secret_sharing::Config<Z>,
-    cmt: &Vec<E>,
-    shares: &Vec<S>,
+    cmt: &[E],
+    shares: &[S],
     pub_keys: &Vec<BQF<Z>>,
     f: F,
 ) -> (
@@ -76,12 +76,12 @@ pub fn encrypt<
         public_keys: pub_keys.clone(),
         ciphertexts_common: common.clone(),
         ciphertexts: encryptions.clone(),
-        polynomial_coefficients_commitments: cmt.clone(),
+        polynomial_coefficients_commitments: cmt.to_owned(),
         _scalar_type: Default::default(),
         _int_type: Default::default(),
     };
     let witness = crate::nizkp_secret_sharing::Witness {
-        s: shares.clone(),
+        s: shares.to_owned(),
         r,
     };
     let proof: crate::nizkp_secret_sharing::Proof<Z, E, S> =
@@ -103,17 +103,17 @@ pub fn verify<
     P: Polynomial<S, Scalar = S>,
 >(
     pocs_config: &crate::nizkp_secret_sharing::Config<Z>,
-    cmt: &Vec<E>,
+    cmt: &[E],
     common_enc: &BQF<Z>,
-    enc_shares: &Vec<BQF<Z>>,
-    pub_keys: &Vec<BQF<Z>>,
+    enc_shares: &[BQF<Z>],
+    pub_keys: &[BQF<Z>],
     proof: &crate::nizkp_secret_sharing::Proof<Z, E, S>,
 ) -> bool {
     let instance = crate::nizkp_secret_sharing::Instance {
-        public_keys: pub_keys.clone(),
+        public_keys: pub_keys.to_owned(),
         ciphertexts_common: common_enc.clone(),
-        ciphertexts: enc_shares.clone(),
-        polynomial_coefficients_commitments: cmt.clone(),
+        ciphertexts: enc_shares.to_owned(),
+        polynomial_coefficients_commitments: cmt.to_owned(),
         _scalar_type: Default::default(),
         _int_type: Default::default(),
     };
@@ -144,7 +144,7 @@ pub fn verify_commitment<
     S: crate::scalar::Scalar + Clone,
     P: Polynomial<S, Scalar = S>,
 >(
-    cmt: &Vec<E>,
+    cmt: &[E],
     share_index: usize,
     share: &S,
 ) -> bool {
@@ -152,7 +152,7 @@ pub fn verify_commitment<
     lhs.mul_assign(share);
 
     let rhs = cmt
-        .clone()
+        .to_owned()
         .into_iter()
         .enumerate()
         .fold(E::zero(), |acc, (j, mut a_j)| {
