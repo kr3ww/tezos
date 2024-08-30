@@ -3,7 +3,7 @@
   "info": {
     "title": "Octez Protocol paris RPC",
     "description": "The RPC API for protocol paris served by the Octez node.",
-    "version": "Octez 20.2 (40fb8d06)"
+    "version": "Octez 21.0~beta1+dev (b1f82375)"
   },
   "paths": {
     "/": {
@@ -13,7 +13,7 @@
           {
             "name": "version",
             "in": "query",
-            "description": "Supported RPC versions are version \"0\" (deprecated) that will output attestation operations as \"endorsement\" in the \"kind\" field, version \"1\" (default) that will output \"attestation\" in the \"kind\" field",
+            "description": "Supported RPC versions are version \"1\" (default)",
             "required": true,
             "schema": {
               "type": "string"
@@ -44,87 +44,42 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "title": "block_info_encoding_v1",
-                      "type": "object",
-                      "properties": {
-                        "protocol": {
-                          "type": "string",
-                          "enum": [
-                            "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
-                          ]
-                        },
-                        "chain_id": {
-                          "$ref": "#/components/schemas/Chain_id"
-                        },
-                        "hash": {
-                          "$ref": "#/components/schemas/block_hash"
-                        },
-                        "header": {
-                          "$ref": "#/components/schemas/raw_block_header"
-                        },
-                        "metadata": {
-                          "$ref": "#/components/schemas/block_header_metadata"
-                        },
-                        "operations": {
-                          "type": "array",
-                          "items": {
-                            "type": "array",
-                            "items": {
-                              "$ref": "#/components/schemas/operation"
-                            }
-                          }
-                        }
-                      },
-                      "required": [
-                        "protocol",
-                        "chain_id",
-                        "hash",
-                        "header",
-                        "operations"
+                  "type": "object",
+                  "properties": {
+                    "protocol": {
+                      "type": "string",
+                      "enum": [
+                        "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
                       ]
                     },
-                    {
-                      "title": "block_info_encoding_v0",
-                      "type": "object",
-                      "properties": {
-                        "protocol": {
-                          "type": "string",
-                          "enum": [
-                            "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
-                          ]
-                        },
-                        "chain_id": {
-                          "$ref": "#/components/schemas/Chain_id"
-                        },
-                        "hash": {
-                          "$ref": "#/components/schemas/block_hash"
-                        },
-                        "header": {
-                          "$ref": "#/components/schemas/raw_block_header"
-                        },
-                        "metadata": {
-                          "$ref": "#/components/schemas/block_header_metadata_with_legacy_attestation_name"
-                        },
-                        "operations": {
-                          "type": "array",
-                          "items": {
-                            "type": "array",
-                            "items": {
-                              "$ref": "#/components/schemas/operation_with_legacy_attestation_name"
-                            }
-                          }
+                    "chain_id": {
+                      "$ref": "#/components/schemas/Chain_id"
+                    },
+                    "hash": {
+                      "$ref": "#/components/schemas/block_hash"
+                    },
+                    "header": {
+                      "$ref": "#/components/schemas/raw_block_header"
+                    },
+                    "metadata": {
+                      "$ref": "#/components/schemas/block_header_metadata"
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/operation"
                         }
-                      },
-                      "required": [
-                        "protocol",
-                        "chain_id",
-                        "hash",
-                        "header",
-                        "operations"
-                      ]
+                      }
                     }
+                  },
+                  "required": [
+                    "protocol",
+                    "chain_id",
+                    "hash",
+                    "header",
+                    "operations"
                   ]
                 }
               }
@@ -6293,6 +6248,58 @@
         }
       }
     },
+    "/context/smart_rollups/smart_rollup/{smart_rollup_address}/consumed_outputs/{block_level}": {
+      "get": {
+        "description": "Return the known consumed outputs of a smart rollup.",
+        "parameters": [
+          {
+            "name": "smart_rollup_address",
+            "in": "path",
+            "description": "smart_rollup_address (Base58Check-encoded)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "block_level",
+            "in": "path",
+            "description": "A level integer",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -1073741824,
+                    "maximum": 1073741823
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The full list of errors is available with the global RPC `GET errors`"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/context/smart_rollups/smart_rollup/{smart_rollup_address}/genesis_info": {
       "get": {
         "description": "Genesis information (level and commitment hash) for a smart rollup",
@@ -8897,24 +8904,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "oneOf": [
-                          {
-                            "title": "operation_data_encoding",
-                            "oneOf": [
-                              {
-                                "$ref": "#/components/schemas/next_operation"
-                              }
-                            ]
-                          },
-                          {
-                            "title": "operation_data_encoding_with_legacy_attestation_name",
-                            "oneOf": [
-                              {
-                                "$ref": "#/components/schemas/next_operation_with_legacy_attestation_name"
-                              }
-                            ]
-                          }
-                        ]
+                        "$ref": "#/components/schemas/next_operation"
                       }
                     }
                   }
@@ -9118,7 +9108,7 @@
           {
             "name": "version",
             "in": "query",
-            "description": "Supported RPC versions are version \"0\" (deprecated) that will output attestation operations as \"endorsement\" in the \"kind\" field, version \"1\" (default) that will output \"attestation\" in the \"kind\" field",
+            "description": "Supported RPC versions are version \"1\" (default)",
             "required": true,
             "schema": {
               "type": "string"
@@ -9131,24 +9121,7 @@
               "schema": {
                 "type": "array",
                 "items": {
-                  "oneOf": [
-                    {
-                      "title": "operation_data_encoding",
-                      "oneOf": [
-                        {
-                          "$ref": "#/components/schemas/next_operation"
-                        }
-                      ]
-                    },
-                    {
-                      "title": "operation_data_encoding_with_legacy_attestation_name",
-                      "oneOf": [
-                        {
-                          "$ref": "#/components/schemas/next_operation_with_legacy_attestation_name"
-                        }
-                      ]
-                    }
-                  ]
+                  "$ref": "#/components/schemas/next_operation"
                 }
               }
             }
@@ -9160,22 +9133,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "title": "preapplied_operations_encoding_v1",
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/020-PsParisC.operation.alpha.operation_with_metadata"
-                      }
-                    },
-                    {
-                      "title": "preapplied_operations_encoding_v0",
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/020-PsParisC.operation_with_legacy_attestation_name.alpha.operation_with_metadata"
-                      }
-                    }
-                  ]
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/020-PsParisC.operation.alpha.operation_with_metadata"
+                  }
                 }
               }
             }
@@ -11337,7 +11298,7 @@
           {
             "name": "version",
             "in": "query",
-            "description": "Supported RPC versions are version \"0\" (deprecated) that will output attestation operations as \"endorsement\" in the \"kind\" field, version \"1\" (default) that will output \"attestation\" in the \"kind\" field",
+            "description": "Supported RPC versions are version \"1\" (default)",
             "required": true,
             "schema": {
               "type": "string"
@@ -11350,24 +11311,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "title": "block_metadata_encoding_encoding_v1",
-                      "oneOf": [
-                        {
-                          "$ref": "#/components/schemas/block_header_metadata"
-                        }
-                      ]
-                    },
-                    {
-                      "title": "block_metadata_encoding_encoding_v0",
-                      "oneOf": [
-                        {
-                          "$ref": "#/components/schemas/block_header_metadata_with_legacy_attestation_name"
-                        }
-                      ]
-                    }
-                  ]
+                  "$ref": "#/components/schemas/block_header_metadata"
                 }
               }
             }
@@ -11676,7 +11620,7 @@
           {
             "name": "version",
             "in": "query",
-            "description": "Supported RPC versions are version \"0\" (deprecated) that will output attestation operations as \"endorsement\" in the \"kind\" field, version \"1\" (default) that will output \"attestation\" in the \"kind\" field",
+            "description": "Supported RPC versions are version \"1\" (default)",
             "required": true,
             "schema": {
               "type": "string"
@@ -11707,28 +11651,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "title": "operations_encoding_v1",
-                      "type": "array",
-                      "items": {
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/operation"
-                        }
-                      }
-                    },
-                    {
-                      "title": "operations_encoding_v0",
-                      "type": "array",
-                      "items": {
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/operation_with_legacy_attestation_name"
-                        }
-                      }
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/operation"
                     }
-                  ]
+                  }
                 }
               }
             }
@@ -11762,7 +11691,7 @@
           {
             "name": "version",
             "in": "query",
-            "description": "Supported RPC versions are version \"0\" (deprecated) that will output attestation operations as \"endorsement\" in the \"kind\" field, version \"1\" (default) that will output \"attestation\" in the \"kind\" field",
+            "description": "Supported RPC versions are version \"1\" (default)",
             "required": true,
             "schema": {
               "type": "string"
@@ -11793,22 +11722,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "title": "operations_in_pass_encoding_v1",
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/operation"
-                      }
-                    },
-                    {
-                      "title": "operations_in_pass_encoding_v0",
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/operation_with_legacy_attestation_name"
-                      }
-                    }
-                  ]
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/operation"
+                  }
                 }
               }
             }
@@ -11851,7 +11768,7 @@
           {
             "name": "version",
             "in": "query",
-            "description": "Supported RPC versions are version \"0\" (deprecated) that will output attestation operations as \"endorsement\" in the \"kind\" field, version \"1\" (default) that will output \"attestation\" in the \"kind\" field",
+            "description": "Supported RPC versions are version \"1\" (default)",
             "required": true,
             "schema": {
               "type": "string"
@@ -11882,24 +11799,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "title": "operation_encoding_v1",
-                      "oneOf": [
-                        {
-                          "$ref": "#/components/schemas/operation"
-                        }
-                      ]
-                    },
-                    {
-                      "title": "operation_encoding_v0",
-                      "oneOf": [
-                        {
-                          "$ref": "#/components/schemas/operation_with_legacy_attestation_name"
-                        }
-                      ]
-                    }
-                  ]
+                  "$ref": "#/components/schemas/operation"
                 }
               }
             }
@@ -27326,72 +27226,6 @@
         ],
         "additionalProperties": {}
       },
-      "block_header_metadata_with_legacy_attestation_name": {
-        "type": "object",
-        "properties": {
-          "protocol": {
-            "type": "string",
-            "enum": [
-              "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
-            ]
-          },
-          "next_protocol": {
-            "type": "string",
-            "enum": [
-              "PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi"
-            ]
-          },
-          "test_chain_status": {
-            "$ref": "#/components/schemas/test_chain_status"
-          },
-          "max_operations_ttl": {
-            "type": "integer",
-            "minimum": -1073741824,
-            "maximum": 1073741823
-          },
-          "max_operation_data_length": {
-            "type": "integer",
-            "minimum": -1073741824,
-            "maximum": 1073741823
-          },
-          "max_block_header_length": {
-            "type": "integer",
-            "minimum": -1073741824,
-            "maximum": 1073741823
-          },
-          "max_operation_list_length": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "max_size": {
-                  "type": "integer",
-                  "minimum": -1073741824,
-                  "maximum": 1073741823
-                },
-                "max_op": {
-                  "type": "integer",
-                  "minimum": -1073741824,
-                  "maximum": 1073741823
-                }
-              },
-              "required": [
-                "max_size"
-              ]
-            }
-          }
-        },
-        "required": [
-          "protocol",
-          "next_protocol",
-          "test_chain_status",
-          "max_operations_ttl",
-          "max_operation_data_length",
-          "max_block_header_length",
-          "max_operation_list_length"
-        ],
-        "additionalProperties": {}
-      },
       "cycle_nonce": {
         "title": "A nonce hash (Base58Check-encoded)",
         "oneOf": [
@@ -27755,131 +27589,7 @@
           "contents"
         ]
       },
-      "next_operation_with_legacy_attestation_name": {
-        "description": "An operation's shell header.",
-        "type": "object",
-        "properties": {
-          "protocol": {
-            "type": "string",
-            "enum": [
-              "PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi"
-            ]
-          },
-          "branch": {
-            "$ref": "#/components/schemas/block_hash"
-          },
-          "contents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/020-PsParisC.operation_with_legacy_attestation_name.alpha.contents"
-            }
-          },
-          "signature": {
-            "$ref": "#/components/schemas/Signature.V1"
-          }
-        },
-        "required": [
-          "protocol",
-          "branch",
-          "contents"
-        ]
-      },
       "operation": {
-        "oneOf": [
-          {
-            "description": "An operation's shell header.",
-            "type": "object",
-            "properties": {
-              "protocol": {
-                "type": "string",
-                "enum": [
-                  "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
-                ]
-              },
-              "chain_id": {
-                "$ref": "#/components/schemas/Chain_id"
-              },
-              "hash": {
-                "$ref": "#/components/schemas/Operation_hash"
-              },
-              "branch": {
-                "$ref": "#/components/schemas/block_hash"
-              },
-              "metadata": {
-                "type": "string",
-                "enum": [
-                  "too large"
-                ]
-              }
-            },
-            "required": [
-              "protocol",
-              "chain_id",
-              "hash",
-              "branch",
-              "metadata"
-            ],
-            "additionalProperties": {}
-          },
-          {
-            "description": "An operation's shell header.",
-            "type": "object",
-            "properties": {
-              "protocol": {
-                "type": "string",
-                "enum": [
-                  "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
-                ]
-              },
-              "chain_id": {
-                "$ref": "#/components/schemas/Chain_id"
-              },
-              "hash": {
-                "$ref": "#/components/schemas/Operation_hash"
-              },
-              "branch": {
-                "$ref": "#/components/schemas/block_hash"
-              }
-            },
-            "required": [
-              "protocol",
-              "chain_id",
-              "hash",
-              "branch"
-            ],
-            "additionalProperties": {}
-          },
-          {
-            "description": "An operation's shell header.",
-            "type": "object",
-            "properties": {
-              "protocol": {
-                "type": "string",
-                "enum": [
-                  "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
-                ]
-              },
-              "chain_id": {
-                "$ref": "#/components/schemas/Chain_id"
-              },
-              "hash": {
-                "$ref": "#/components/schemas/Operation_hash"
-              },
-              "branch": {
-                "$ref": "#/components/schemas/block_hash"
-              }
-            },
-            "required": [
-              "protocol",
-              "chain_id",
-              "hash",
-              "branch"
-            ],
-            "additionalProperties": {}
-          }
-        ]
-      },
-      "operation_with_legacy_attestation_name": {
         "oneOf": [
           {
             "description": "An operation's shell header.",
