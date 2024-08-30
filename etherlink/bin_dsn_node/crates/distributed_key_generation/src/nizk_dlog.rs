@@ -71,8 +71,8 @@ mod tests {
 
     #[test]
     fn test_poe() {
-        let number_of_participants: usize = 10;
-        let threshold: usize = 4; // < number_of_participants / 2
+        let _number_of_participants: usize = 10;
+        let _threshold: usize = 4; // < number_of_participants / 2
         let security_level = crate::cl_hsmq::SecurityLevel::SecLvl112;
         let q = rug::Integer::from_str_radix(
             "52435875175126190479447740508185965837690552500527637822603658699938581184513",

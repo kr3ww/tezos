@@ -9,8 +9,8 @@ use std::fmt::Debug;
 use rand_core::CryptoRng;
 
 use crate::bqf::BinaryQuadraticForm;
-use crate::scalar::Scalar;
 use crate::z;
+
 #[cfg(feature = "random")]
 use crate::z::RandomZ;
 
@@ -374,6 +374,10 @@ fn compute_generator_H<
 #[cfg(feature = "random")]
 #[cfg(feature = "gmp")]
 fn test_encrypt_decrypt_identity() {
+    use crate::bqf::BQF;
+    use crate::scalar::Scalar;
+    use rand_core::OsRng;
+    use rug::Integer;
     let q = rug::Integer::from_str_radix(
         "52435875175126190479447740508185965837690552500527637822603658699938581184513",
         10,

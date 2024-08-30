@@ -220,7 +220,6 @@ pub fn aggregate_dealings<
 #[cfg(feature = "random")]
 #[cfg(feature = "gmp")]
 pub(crate) mod tests {
-    use std::fmt::Debug;
 
     use blstrs::{G1Projective, Scalar};
     use rand_core::OsRng;
@@ -249,7 +248,7 @@ pub(crate) mod tests {
         let vss_config_0 = crate::nivss::InitialConfig {
             n: number_of_participants,
             threshold,
-            security_level: security_level.clone(),
+            security_level,
             q: q.clone(),
             encryption_scheme: encryption_scheme.clone(),
             index: 1,
@@ -265,7 +264,7 @@ pub(crate) mod tests {
             let vss_config_i = crate::nivss::InitialConfig {
                 n: number_of_participants,
                 threshold,
-                security_level: security_level.clone(),
+                security_level,
                 q: q.clone(),
                 encryption_scheme: encryption_scheme.clone(),
                 index: i + 1,
@@ -285,7 +284,7 @@ pub(crate) mod tests {
             n: number_of_participants,
             threshold,
             public_keys: pks.clone(),
-            security_level: security_level.clone(),
+            security_level,
             q: q.clone(),
             discriminant: encryption_scheme.discriminant.clone(),
             encryption_scheme: encryption_scheme.clone(),
@@ -309,7 +308,7 @@ pub(crate) mod tests {
 
         let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
         //generating dealings for nodes
-        for i in 0..=threshold {
+        for _i in 0..=threshold {
             let dealing: Dealing<G1Projective, Scalar, Integer> =
                 crate::nidkg::generate_dealing::<
                     _,
@@ -339,7 +338,7 @@ pub(crate) mod tests {
                 public_key_share,
                 secret_key_share,
                 public_key_shares,
-                public_poly,
+                _public_poly,
             ) = crate::nidkg::aggregate_dealings::<
                 Integer,
                 G1Projective,
@@ -379,7 +378,7 @@ pub(crate) mod tests {
         let vss_config_0 = crate::nivss::InitialConfig {
             n: number_of_participants,
             threshold,
-            security_level: security_level.clone(),
+            security_level,
             q: q.clone(),
             encryption_scheme: encryption_scheme.clone(),
             index: 1,
@@ -395,7 +394,7 @@ pub(crate) mod tests {
             let vss_config_i = crate::nivss::InitialConfig {
                 n: number_of_participants,
                 threshold,
-                security_level: security_level.clone(),
+                security_level,
                 q: q.clone(),
                 encryption_scheme: encryption_scheme.clone(),
                 index: i + 1,
@@ -415,7 +414,7 @@ pub(crate) mod tests {
             n: number_of_participants,
             threshold,
             public_keys: pks.clone(),
-            security_level: security_level.clone(),
+            security_level,
             q: q.clone(),
             discriminant: encryption_scheme.discriminant.clone(),
             encryption_scheme: encryption_scheme.clone(),
@@ -449,7 +448,7 @@ pub(crate) mod tests {
 
         let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
         //generating dealings for nodes
-        for i in 0..=0 {
+        for _i in 0..=0 {
             //=threshold {
             let dealing: Dealing<G1Projective, Scalar, Integer> =
                 crate::nidkg::generate_dealing::<
@@ -466,13 +465,13 @@ pub(crate) mod tests {
             let d = dealing.clone();
             let d = Dealing {
                 common_encryption: convert_bqf(&d.common_encryption),
-                encryptions: d.encryptions.iter().map(|e| convert_bqf(&e)).collect(),
+                encryptions: d.encryptions.iter().map(convert_bqf).collect(),
                 correct_sharing_proof: crate::nizkp_secret_sharing::Proof {
                     w: convert_bqf(&d.correct_sharing_proof.w),
-                    x: d.correct_sharing_proof.x.clone(),
+                    x: d.correct_sharing_proof.x,
                     y: convert_bqf(&d.correct_sharing_proof.y),
                     z_r: int_to_bignum(&d.correct_sharing_proof.z_r),
-                    z_s: d.correct_sharing_proof.z_s.clone(),
+                    z_s: d.correct_sharing_proof.z_s,
                 },
                 cmt: d.cmt.clone(),
             };
@@ -532,7 +531,7 @@ pub(crate) mod tests {
         PublicParameters {
             n: p0.n,
             threshold: p0.threshold,
-            public_keys: p0.public_keys.iter().map(|k| convert_bqf(k)).collect(),
+            public_keys: p0.public_keys.iter().map(convert_bqf).collect(),
             security_level: SecurityLevel::SecLvl112,
             q: int_to_bignum(&p0.q),
             discriminant: int_to_bignum(&p0.discriminant),
@@ -555,7 +554,7 @@ pub(crate) mod tests {
                     .public_parameters
                     .public_keys
                     .iter()
-                    .map(|k| convert_bqf(k))
+                    .map(convert_bqf)
                     .collect(),
                 security_level: SecurityLevel::SecLvl112,
                 q: int_to_bignum(&p0.public_parameters.q),

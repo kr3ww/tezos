@@ -394,7 +394,7 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
             g1 = g1.mul(&ft.b());
             g1 = g1.add(&g0);
             g0 = g0.mul(&ft.b());
-            g0 = g0.add(&tmp0.clone());
+            g0 = g0.add(&tmp0);
 
             ft = ft.rho();
         }
