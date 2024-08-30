@@ -56,7 +56,7 @@ val register_test :
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?genesis_timestamp:Client.timestamp ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
+  ?time_between_blocks:float ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->
@@ -97,7 +97,7 @@ val register_test_for_kernels :
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?genesis_timestamp:Client.timestamp ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
+  ?time_between_blocks:float ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->
@@ -133,7 +133,7 @@ val setup_sequencer :
   ?sequencer_private_rpc_port:int ->
   mainnet_compat:bool ->
   ?genesis_timestamp:Client.timestamp ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
+  ?time_between_blocks:float ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->

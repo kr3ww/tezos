@@ -34,7 +34,6 @@ let register_test =
    DAL (and none on the inbox). *)
 let test_publish_blueprints_on_dal =
   register_test
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "data"]
     ~title:"Sequencer publishes the blueprints to the DAL"
   (* We want this test in the CI so we put no extra tags when DAL

@@ -257,6 +257,12 @@ let setup_sequencer ?sequencer_rpc_port ?sequencer_private_rpc_port
          good idea to activate it for all test or not. *)
       ()
   in
+  let time_between_blocks =
+    Some
+      (match time_between_blocks with
+      | Some tbb -> Evm_node.Time_between_blocks tbb
+      | None -> Nothing)
+  in
   let* sequencer_mode =
     if threshold_encryption then
       let sequencer_sidecar = Dsn_node.sequencer () in

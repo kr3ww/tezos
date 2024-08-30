@@ -40,7 +40,7 @@
     "chunk_size": 10
   },
   "sequencer": {
-    "time_between_blocks": 5,
+    "time_between_blocks": null,
     "max_number_of_chunks": 128,
     "sequencer": "hidden",
     "blueprints_publisher_config": {

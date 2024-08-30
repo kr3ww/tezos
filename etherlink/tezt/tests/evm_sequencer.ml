@@ -258,10 +258,9 @@ let register_all ?sequencer_rpc_port ?sequencer_private_rpc_port
         dal_cases)
     threshold_encryption_cases
 
-let register_upgrade_all ~title ~tags ~genesis_timestamp
-    ?(time_between_blocks = Evm_node.Nothing) ?(kernels = Kernel.all)
-    ?(upgrade_to = Kernel.upgrade_to) ?(additional_uses = []) scenario protocols
-    =
+let register_upgrade_all ~title ~tags ~genesis_timestamp ?time_between_blocks
+    ?(kernels = Kernel.all) ?(upgrade_to = Kernel.upgrade_to)
+    ?(additional_uses = []) scenario protocols =
   List.iter
     (fun from ->
       let from_tag, _ = Kernel.to_uses_and_tags from in
@@ -270,7 +269,7 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp
       register_all
         ~kernels:[from]
         ~genesis_timestamp
-        ~time_between_blocks
+        ?time_between_blocks
         ~tags:("upgrade_scenario" :: to_tag :: tags)
         ~title:Format.(sprintf "%s (%s -> %s)" title from_tag to_tag)
         ~additional_uses:(to_use :: additional_uses)
@@ -303,7 +302,6 @@ end
 
 let test_remove_sequencer =
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "admin"]
     ~title:"Remove sequencer via sequencer admin contract"
   @@ fun {
@@ -366,7 +364,6 @@ let test_patch_state =
     ~enable_dal:false
     ~tags:["evm"; "patch"; "state"]
     ~title:"Patch state via command"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let path = Durable_storage_path.sequencer in
   let*@! before_patch = Rpc.state_value sequencer path in
@@ -383,7 +380,6 @@ let test_persistent_state =
   register_all
     ~tags:["evm"; "sequencer"]
     ~title:"Sequencer state is persistent across runs"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* Force the sequencer to produce a block. *)
   let*@ _ = produce_block sequencer in
@@ -410,7 +406,6 @@ let test_persistent_state =
 
 let test_publish_blueprints =
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "data"]
     ~title:"Sequencer publishes the blueprints to L1"
     ~use_dal:ci_enabled_dal_registration
@@ -440,7 +435,6 @@ let test_sequencer_too_ahead =
   let max_blueprints_ahead = 5 in
   register_all
     ~max_blueprints_ahead
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "max_blueprint_ahead"]
     ~title:"Sequencer locks production if it's too ahead"
     ~use_dal:ci_enabled_dal_registration
@@ -503,7 +497,6 @@ let test_resilient_to_rollup_node_disconnect =
     ~max_blueprints_lag
     ~max_blueprints_catchup
     ~catchup_cooldown
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "data"; Tag.flaky]
     ~title:"Sequencer is resilient to rollup node disconnection"
   @@ fun {
@@ -637,7 +630,6 @@ let test_resilient_to_rollup_node_disconnect =
 
 let test_can_fetch_blueprint =
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "data"]
     ~title:"Sequencer can provide blueprints on demand"
   @@ fun {sequencer; _} _protocol ->
@@ -672,7 +664,6 @@ let test_can_fetch_blueprint =
 
 let test_can_fetch_smart_rollup_address =
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "rpc"]
     ~title:"Sequencer can return the smart rollup address on demand"
   @@ fun {sequencer; sc_rollup_address; _} _protocol ->
@@ -780,7 +771,6 @@ let test_send_deposit_to_delayed_inbox =
 
 let test_rpc_produceBlock =
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "produce_block"]
     ~title:"RPC method produceBlock"
   @@ fun {sequencer; _} _protocol ->
@@ -837,7 +827,6 @@ let test_delayed_transfer_is_included =
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "inclusion"]
     ~title:"Delayed transaction is included"
-    ~time_between_blocks:Nothing
   @@ fun {
            client;
            l1_contracts;
@@ -975,7 +964,6 @@ let test_largest_delayed_transfer_is_included =
 
 let test_delayed_deposit_is_included =
   register_all
-    ~time_between_blocks:Nothing
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "inclusion"; "deposit"]
     ~title:"Delayed deposit is included"
@@ -1228,7 +1216,6 @@ let test_delayed_transaction_peeked =
     ~title:"Delayed deposit is removed only when it is applied"
     ~enable_fa_bridge:false
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
   @@ fun {
            client;
            l1_contracts;
@@ -1292,7 +1279,6 @@ let test_invalid_delayed_transaction =
     ~title:"Delayed transaction is removed even when invalid"
     ~enable_fa_bridge:false
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
   @@ fun {
            client;
            l1_contracts;
@@ -1518,7 +1504,6 @@ let test_fa_withdrawal_is_included =
 let test_delayed_deposit_from_init_rollup_node =
   register_all
     ~da_fee:arb_da_fee_for_delayed_inbox
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "init"]
     ~title:"Delayed inbox is populated at init from rollup node"
   @@ fun {
@@ -1593,7 +1578,6 @@ let test_init_from_rollup_node_data_dir =
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/7285
      Replace by [Any] after the next upgrade *)
     ~kernels:[Latest]
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "rollup_node"; "init"; "reconstruct"]
     ~title:"Init evm node sequencer data dir from a rollup node data dir"
     ~history_mode:Archive
@@ -1658,7 +1642,6 @@ let test_init_from_rollup_node_data_dir =
 
 let test_init_from_rollup_node_with_delayed_inbox =
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "rollup_node"; "init"; "delayed_inbox"]
     ~title:
       "Init evm node sequencer data dir from a rollup node data dir with \
@@ -1749,10 +1732,7 @@ let check_applies_blueprint ~timeout sequencer_node observer_node levels_to_wait
 let test_observer_applies_blueprint =
   let levels_to_wait = 3 in
   let timeout = 30. in
-  register_all
-    ~time_between_blocks:Nothing
-    ~tags:["evm"; "observer"]
-    ~title:"Can start an Observer node"
+  register_all ~tags:["evm"; "observer"] ~title:"Can start an Observer node"
   @@ fun {sequencer = sequencer_node; observer = observer_node; _} _protocol ->
   let* () =
     check_applies_blueprint ~timeout sequencer_node observer_node levels_to_wait
@@ -1773,9 +1753,7 @@ let test_observer_applies_blueprint =
   unit
 
 let test_observer_applies_blueprint_dont_track_rollup_node =
-  let tbb = 3. in
   register_all
-    ~time_between_blocks:(Time_between_blocks tbb)
     ~tags:["evm"; "observer"; "dont_track_rollup_node"]
     ~title:"Can start an Observer node without a rollup node"
   @@ fun {
@@ -1786,7 +1764,7 @@ let test_observer_applies_blueprint_dont_track_rollup_node =
          }
              _protocols ->
   let levels_to_wait = 3 in
-  let timeout = tbb *. float_of_int levels_to_wait *. 2. in
+  let timeout = 30. in
   (* We stop the rollup node. This will allow to demonstrate it is not needed
      to start an observer node when the latter is configure accordingly. *)
   let* () = Sc_rollup_node.terminate sc_rollup_node in
@@ -1826,9 +1804,7 @@ let test_observer_applies_blueprint_dont_track_rollup_node =
   unit
 
 let test_observer_applies_blueprint_from_rpc_node =
-  let tbb = 3. in
   register_all
-    ~time_between_blocks:(Time_between_blocks tbb)
     ~tags:["evm"; "observer"; "rpc_mode"]
     ~title:"Can start an Observer node tracking a RPC node"
   @@ fun {sequencer = sequencer_node; sc_rollup_node; _} _protocol ->
@@ -1836,12 +1812,16 @@ let test_observer_applies_blueprint_from_rpc_node =
      time instead of connecting directly to the sequencer, the observer
      connects to a RPC mode process. *)
   let levels_to_wait = 3 in
-  let timeout = tbb *. float_of_int levels_to_wait *. 2. in
+  let timeout = 30. in
 
   let* rpc_node = run_new_rpc_endpoint sequencer_node in
   let* observer_node = run_new_observer_node ~sc_rollup_node rpc_node in
 
-  let* _ =
+  let* () =
+    repeat levels_to_wait @@ fun () ->
+    let*@ _ = Rpc.produce_block sequencer_node in
+    unit
+  and* _ =
     Evm_node.wait_for_blueprint_applied ~timeout observer_node levels_to_wait
   and* _ =
     Evm_node.wait_for_blueprint_applied ~timeout sequencer_node levels_to_wait
@@ -1863,9 +1843,11 @@ let test_observer_applies_blueprint_from_rpc_node =
     Evm_node.run sequencer_node
   in
 
-  let levels_to_wait = 2 * levels_to_wait in
-
-  let* _ =
+  let* () =
+    repeat levels_to_wait @@ fun () ->
+    let*@ _ = Rpc.produce_block sequencer_node in
+    unit
+  and* _ =
     Evm_node.wait_for_blueprint_applied ~timeout observer_node levels_to_wait
   and* _ =
     Evm_node.wait_for_blueprint_applied ~timeout sequencer_node levels_to_wait
@@ -1882,10 +1864,7 @@ let test_observer_applies_blueprint_from_rpc_node =
   unit
 
 let test_observer_applies_blueprint_when_restarted =
-  register_all
-    ~time_between_blocks:Nothing
-    ~tags:["evm"; "observer"]
-    ~title:"Can restart an Observer node"
+  register_all ~tags:["evm"; "observer"] ~title:"Can restart an Observer node"
   @@ fun {sequencer; observer; _} _protocol ->
   (* We produce a block and check the observer applies it. *)
   let* _ = Evm_node.wait_for_blueprint_applied observer 1
@@ -1905,7 +1884,6 @@ let test_get_balance_block_param =
   register_all
     ~tags:["evm"; "sequencer"; "rpc"; "get_balance"; "block_param"]
     ~title:"RPC method getBalance uses block parameter"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; sc_rollup_node; proxy; client; _} _protocol ->
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
@@ -1995,7 +1973,6 @@ let test_get_block_by_number_block_param =
   register_all
     ~tags:["evm"; "sequencer"; "rpc"; "get_block_by_number"; "block_param"]
     ~title:"RPC method getBlockByNumber uses block parameter"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; observer; sc_rollup_node; proxy; client; _} _protocols ->
   let observer_offset = 3l in
   let* () =
@@ -2064,7 +2041,6 @@ let test_extended_block_param =
   register_all
     ~tags:["evm"; "sequencer"; "rpc"; "block_param"; "counter"]
     ~title:"Supports extended block parameter"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocols ->
   (*
      In this test we will deploy a counter contract, increments its counter
@@ -2161,10 +2137,7 @@ let test_extended_block_param =
   unit
 
 let test_observer_applies_blueprint_when_sequencer_restarted =
-  register_all
-    ~time_between_blocks:Nothing
-    ~tags:["evm"; "observer"]
-    ~title:"Can restart the sequencer node"
+  register_all ~tags:["evm"; "observer"] ~title:"Can restart the sequencer node"
   @@ fun {sequencer; observer; _} _protocol ->
   (* We produce a block and check the observer applies it. *)
   let* _ = Evm_node.wait_for_blueprint_applied observer 1
@@ -2191,9 +2164,9 @@ let test_observer_applies_blueprint_when_sequencer_restarted =
 let test_observer_forwards_transaction =
   let tags = ["evm"; "observer"; "transaction"] in
   let title = "Observer forwards transaction" in
-  let tbb = 1. in
-  register_all ~time_between_blocks:(Time_between_blocks tbb) ~tags ~title
+  register_all ~tags ~title
   @@ fun {sequencer = sequencer_node; observer = observer_node; _} _protocol ->
+  let*@ _ = produce_block sequencer_node in
   (* Ensure the sequencer has produced the block. *)
   let* () =
     Evm_node.wait_for_blueprint_applied ~timeout:10.0 sequencer_node 1
@@ -2202,12 +2175,13 @@ let test_observer_forwards_transaction =
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
 
   let* txn =
-    Eth_cli.transaction_send
-      ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
-      ~to_public_key:Eth_account.bootstrap_accounts.(2).address
-      ~value:Wei.one
-      ~endpoint:(Evm_node.endpoint observer_node)
-      ()
+    send_transaction_to_sequencer
+      (Eth_cli.transaction_send
+         ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
+         ~to_public_key:Eth_account.bootstrap_accounts.(2).address
+         ~value:Wei.one
+         ~endpoint:(Evm_node.endpoint observer_node))
+      sequencer_node
   in
 
   let* receipt =
@@ -2227,7 +2201,7 @@ let test_observer_forwards_transaction =
 
 let test_observer_timeout_when_necessary =
   register_all
-    ~time_between_blocks:(Time_between_blocks 3.)
+    ~time_between_blocks:3.
     ~tags:["evm"; "observer"; "timeout"]
     ~title:"Observer timeouts when blocks do not arrive quickly enough"
   @@ fun {sequencer; observer; _} _ ->
@@ -2254,13 +2228,11 @@ let test_observer_timeout_when_necessary =
   unit
 
 let test_sequencer_is_reimbursed =
-  let tbb = 1. in
   (* We use an arbitrary address for the pool address, the goal is just to
      verify its balance increases. *)
   let sequencer_pool_address = "0xb7a97043983f24991398e5a82f63f4c58a417185" in
   register_all
     ~da_fee:Wei.one
-    ~time_between_blocks:(Time_between_blocks tbb)
     ~sequencer_pool_address
     ~tags:["evm"; "sequencer"; "transaction"]
     ~title:"Sequencer is reimbursed for DA fees"
@@ -2274,18 +2246,16 @@ let test_sequencer_is_reimbursed =
   Check.((Wei.zero = balance) Wei.typ)
     ~error_msg:"Balance of the sequencer address pool should be null" ;
 
-  (* Ensure the sequencer has produced the block. *)
-  let* () =
-    Evm_node.wait_for_blueprint_applied ~timeout:10.0 sequencer_node 1
-  in
+  let*@ _ = produce_block sequencer_node in
 
   let* txn =
-    Eth_cli.transaction_send
-      ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
-      ~to_public_key:Eth_account.bootstrap_accounts.(2).address
-      ~value:Wei.one
-      ~endpoint:(Evm_node.endpoint sequencer_node)
-      ()
+    send_transaction_to_sequencer
+      (Eth_cli.transaction_send
+         ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
+         ~to_public_key:Eth_account.bootstrap_accounts.(2).address
+         ~value:Wei.one
+         ~endpoint:(Evm_node.endpoint sequencer_node))
+      sequencer_node
   in
 
   let* receipt =
@@ -2328,7 +2298,6 @@ let test_self_upgrade_kernel =
   register_all
     ~kernels:[Latest]
     ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "self"]
     ~title:"EVM Kernel can upgrade to itself"
   @@ fun {
@@ -2396,7 +2365,6 @@ let test_self_upgrade_kernel =
 
 let test_empty_block_on_upgrade =
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "empty"]
     ~title:"Sequencer produces an empty block in case of upgrade."
   @@ fun {
@@ -2474,7 +2442,6 @@ let test_upgrade_kernel_auto_sync =
   register_upgrade_all
     ~kernels:[Mainnet; Ghostnet]
     ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "auto"; "sync"]
     ~title:"Rollup-node kernel upgrade is applied to the sequencer state."
   @@ fun from
@@ -2588,7 +2555,6 @@ let test_legacy_deposits_dispatched_after_kernel_upgrade =
     ~kernels:[Mainnet; Ghostnet]
     ~upgrade_to:(fun _ -> Latest)
     ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "deposit"; "legacy"; "delayed"]
     ~title:
       "After kernel upgrade a legacy deposit from delayed inbox can be decoded \
@@ -2756,7 +2722,6 @@ let test_delayed_transfer_timeout =
 let test_forced_blueprint_takes_pred_timestamp =
   register_all
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
     ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
     ~delayed_inbox_timeout:1
     ~delayed_inbox_min_levels:1
@@ -2816,7 +2781,6 @@ let test_forced_blueprint_takes_pred_timestamp =
 let test_forced_blueprint_takes_l1_timestamp =
   register_all
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
     ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
     ~delayed_inbox_timeout:1
     ~delayed_inbox_min_levels:1
@@ -2955,7 +2919,6 @@ let test_force_kernel_upgrade_too_early =
     ~kernels:[Latest]
     ~upgrade_to:(fun _ -> Ghostnet)
     ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "force"; Tag.ci_disabled]
     ~title:"Force kernel upgrade fail too early"
   @@ fun _from
@@ -3101,7 +3064,6 @@ let test_external_transaction_to_delayed_inbox_fails =
      bypass the da fee check here. *)
   register_all
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~time_between_blocks:Nothing
     ~bootstrap_accounts:Eth_account.lots_of_address
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "external"]
     ~title:"Sending an external transaction to the delayed inbox fails"
@@ -3129,7 +3091,6 @@ let test_external_transaction_to_delayed_inbox_fails =
 let test_proxy_node_can_forward_to_evm_endpoint =
   register_all
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~time_between_blocks:Nothing
     ~bootstrap_accounts:Eth_account.lots_of_address
     ~tags:["proxy"; "evm_node_endpoint"]
     ~title:"Proxy node can forward transactions to another EVM node"
@@ -3276,7 +3237,6 @@ let test_delayed_inbox_flushing =
 
 let test_no_automatic_block_production =
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "block"]
     ~title:"No automatic block production"
   @@ fun {sequencer; _} _protocol ->
@@ -3314,7 +3274,6 @@ let test_non_increasing_timestamp =
   register_all
     ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "block"; "timestamp"]
     ~title:"Non increasing timestamp are forbidden"
   @@ fun {sequencer; _} _protocol ->
@@ -3344,7 +3303,6 @@ let test_timestamp_from_the_future =
     ~max_blueprint_lookahead_in_seconds:300L
     ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "block"; "timestamp"]
     ~title:"Timestamp from the future are refused"
     ~use_dal:ci_enabled_dal_registration
@@ -3404,7 +3362,6 @@ let test_timestamp_from_the_future =
 let test_sequencer_upgrade =
   register_all
     ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "sequencer_upgrade"; "auto"; "sync"; Tag.flaky]
     ~title:
       "Rollup-node sequencer upgrade is applied to the sequencer local state."
@@ -3563,7 +3520,6 @@ let test_sequencer_diverge =
   register_all
     ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
     ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "diverge"]
     ~title:"Runs two sequencers, one diverge and stop"
   @@ fun {sc_rollup_node; client; sequencer; observer; _} _protocol ->
@@ -3645,7 +3601,6 @@ let test_sequencer_diverge =
 let test_sequencer_can_catch_up_on_event =
   register_all
     ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "event"]
     ~title:"Evm node can catchup event from the rollup node"
   @@ fun {sc_rollup_node; client; sequencer; proxy; observer; _} _protocol ->
@@ -3697,7 +3652,6 @@ let test_sequencer_can_catch_up_on_event =
 let test_sequencer_dont_read_level_twice =
   register_all
     ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "event"; Tag.slow]
     ~title:"Evm node don't read the same level twice"
   @@ fun {
@@ -3762,7 +3716,6 @@ let test_outbox_size_limit_resilience ~slow =
   let slow_str = if slow then "slow" else "fast" in
   register_all
     ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
     ~tags:
       (["evm"; "withdraw"; "outbox"; "spam"] @ if slow then [Tag.slow] else [])
     ~title:(sf "Outbox size limit resilience (%s)" slow_str)
@@ -3933,7 +3886,6 @@ let test_outbox_size_limit_resilience ~slow =
 let test_stage_one_reboot =
   register_all
     ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
     ~maximum_allowed_ticks:9_000_000_000L
     ~tags:["evm"; "sequencer"; "reboot"; Tag.slow]
     ~title:
@@ -4008,7 +3960,6 @@ let test_stage_one_reboot =
 let test_blueprint_is_limited_in_size =
   register_all
     ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
     ~max_number_of_chunks:2
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~bootstrap_accounts:Eth_account.lots_of_address
@@ -4091,7 +4042,6 @@ let test_blueprint_limit_with_delayed_inbox =
   register_all
     ~bootstrap_accounts:Eth_account.lots_of_address
     ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
     ~max_number_of_chunks:2
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~tags:["evm"; "sequencer"; "blueprint"; "limit"; "delayed"]
@@ -4171,7 +4121,6 @@ let test_blueprint_limit_with_delayed_inbox =
 let test_reset =
   register_all
     ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "reset"]
     ~title:"try to reset sequencer and observer state using the command."
   @@ fun {
@@ -4266,7 +4215,6 @@ let test_reset =
 let test_preimages_endpoint =
   register_all
     ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "preimages_endpoint"]
     ~title:"Sequencer use remote server to get preimages"
     ~kernels:[Latest]
@@ -4350,7 +4298,6 @@ let test_preimages_endpoint =
 
 let test_store_smart_rollup_address =
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "store"]
     ~title:"Sequencer checks the smart rollup address"
   @@ fun {sequencer; client; node; _} _protocol ->
@@ -4439,7 +4386,6 @@ let test_trace_transaction =
       (* Re-enable on [Mainnet] when the next upgrade happens. *)
     ~tags:["evm"; "rpc"; "run"; "trace"]
     ~title:"Sequencer can run debug_traceTransaction"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* Start a RPC node, as we also want to test that the sequencer and its RPC
      node return the same thing. *)
@@ -4516,7 +4462,6 @@ let test_trace_transaction_on_invalid_transaction =
     ~kernels:Kernel.all
     ~tags:["evm"; "rpc"; "trace"; "fail"]
     ~title:"debug_traceTransaction fails on invalid transactions"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let* _ = produce_block sequencer in
   (* Check tracing without options works *)
@@ -4605,7 +4550,6 @@ let test_trace_transaction_call =
     ~tags:["evm"; "rpc"; "trace"; "call"]
     ~title:"Sequencer can run debug_traceTransaction and return a valid log"
     ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* Transfer funds to a random address. *)
   let endpoint = Evm_node.endpoint sequencer in
@@ -4700,7 +4644,6 @@ let test_trace_transaction_call_trace =
     ~tags:["evm"; "rpc"; "trace"; "call_trace"]
     ~title:"Sequencer can run debug_traceTransaction with calltracer"
     ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* Transfer funds to a random address. *)
   let endpoint = Evm_node.endpoint sequencer in
@@ -4805,7 +4748,6 @@ let test_trace_transaction_calltracer_all_types =
     ~title:
       "debug_traceTransaction with calltracer can produce all the call types"
     ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -4895,7 +4837,6 @@ let test_trace_transaction_call_tracer_with_logs =
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "with_logs"]
     ~title:"debug_traceTransaction with calltracer can produce a call with logs"
     ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -4955,7 +4896,6 @@ let test_trace_transaction_call_trace_certain_depth =
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "depth"]
     ~title:"debug_traceTransaction with calltracer to see diffuclt depth"
     ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -5032,7 +4972,6 @@ let test_trace_transaction_call_trace_revert =
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "revert"]
     ~title:"debug_traceTransaction with calltracer to see how revert is handled"
     ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -5129,7 +5068,6 @@ let test_trace_transaction_calltracer_multiple_txs =
     ~title:
       "debug_traceTransaction handles blocks containing several transactions"
     ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender_0 = Eth_account.bootstrap_accounts.(0) in
@@ -5203,7 +5141,6 @@ let test_trace_transaction_calltracer_on_simple_transfer =
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "simple_transfer"]
     ~title:"debug_traceTransaction can trace a simple transfer"
     ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -5234,7 +5171,6 @@ let test_trace_transaction_calltracer_precompiles =
     ~title:"debug_traceTransaction with calltracer can trace precompiles"
     ~da_fee:Wei.zero
     ~maximum_allowed_ticks:100_000_000_000_000L
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -5343,7 +5279,6 @@ let test_trace_transaction_calltracer_precompiles =
 let test_trace_transaction_calltracer_deposit =
   register_all
     ~kernels:[Latest]
-    ~time_between_blocks:Nothing
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "deposit"]
     ~title:"debug_traceTransaction with calltracer can trace deposits"
@@ -5645,7 +5580,6 @@ let test_proxy_finalized_view =
         (* This test focuses on a feature that purely relies on the node, it does not makes sense to register it for every protocols *);
       ]
     ~tags:["evm"; "finalized_view"]
-    ~time_between_blocks:Nothing
     ~title:
       "--finalized-view of the proxy node returns the latest final block of \
        the sequencer"
@@ -5697,7 +5631,6 @@ let test_proxy_finalized_view =
 
 let test_finalized_block_param =
   register_all
-    ~time_between_blocks:Nothing
     ~kernels:
       [
         Latest
@@ -5806,7 +5739,6 @@ let test_regression_block_hash_gen =
      This test checks regression for the fix *)
   let timestamp = "2020-01-01T00:00:05Z" in
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "l2_call"; "block_hash"; "timestamp"]
     ~title:"Random generation based on block hash and timestamp"
     ~genesis_timestamp:Client.(At (Time.of_notation_exn timestamp))
@@ -5863,7 +5795,6 @@ let test_rpc_mode_while_block_are_produced =
   register_all
     ~title:"rpc node can respond to rpcs without disturbing the sequencer."
     ~tags:["rpc_mode"; Tag.ci_disabled]
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* The goal of this test is to prove that a RPC node running alongside a
      read-write node like a sequencer works as expected. To that end, we
@@ -5931,7 +5862,6 @@ let test_batch_limit_size_rpc =
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~title:"Test batch size limit"
     ~tags:["rpc"; "batch_limit"]
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* We restart the sequencer to impose a batch limit on the sequencer. *)
   let* () = Evm_node.terminate sequencer in
@@ -6020,7 +5950,6 @@ let test_relay_restricted_rpcs =
   register_all
     ~bootstrap_accounts:Eth_account.lots_of_address
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~time_between_blocks:Nothing
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "relay"]
     ~title:"Relay restricted RPC only accept eth_sendRawTransaction"
@@ -6040,7 +5969,6 @@ let test_relay_restricted_rpcs =
 
 let test_tx_pool_replacing_transactions =
   register_all
-    ~time_between_blocks:Nothing
     ~kernels:[Latest] (* Not a kernel specific test. *)
     ~tags:["evm"; "tx_pool"]
     ~title:"Transactions can be replaced"
@@ -6090,7 +6018,6 @@ let test_tx_pool_replacing_transactions =
 
 let test_da_fees_after_execution =
   register_all
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "da_fees"; "foo"]
     ~da_fee:(Wei.of_string "4_000_000_000_000")
     ~title:"da fees test"
