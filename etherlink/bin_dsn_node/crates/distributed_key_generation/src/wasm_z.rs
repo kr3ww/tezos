@@ -441,4 +441,9 @@ impl crate::z::Z for Bignum {
         }
         *self = s;
     }
+
+    #[cfg(feature = "gmp")]
+    fn ceil_abslog_square(&self) -> Self {
+        todo!()
+    }
 }

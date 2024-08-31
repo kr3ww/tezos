@@ -343,4 +343,66 @@ impl crate::z::Z for rug::Integer {
     {
         todo!()
     }
+
+    #[cfg(feature = "gmp")]
+    fn ceil_abslog_square(&self) -> Self {
+        use rug::{ops::CompleteRound, Float};
+        // Determine the bit size of `n`
+        let nbits = self.significant_bits();
+
+        // Initialize precision for floating-point calculations
+        let precision = nbits + 10; // Add some extra bits for safety
+        let mut nf = Float::with_val(precision, self);
+        nf.abs_mut();
+
+        // Variables used in the computation
+        let mut acc = Float::with_val(precision, 0);
+        let mut z = Float::with_val(precision, 0);
+        let mut pow = Float::with_val(precision, 0);
+        let mut h = Float::with_val(precision, 1);
+        let mut t = Float::with_val(precision, 0);
+        let mut tmp = Float::with_val(precision, 0);
+
+        // Compute `m` such that log(|n|)^2 = 4^m * log(nf)^2 with 0 < nf < 2
+        let mut m = 0;
+        while nf.cmp_abs(&Float::with_val(precision, 2)).unwrap().is_ge() {
+            nf.sqrt_mut();
+            m += 1;
+        }
+
+        // Calculate z = 1 - nf, with -1 < z < 1
+        z = Float::with_val(precision, 1);
+        z -= &nf;
+
+        pow = z.clone().square();
+
+        for i in 1..1_000_000 {
+            // Max iterations: 1e6
+            tmp = Float::with_val(precision, i + 1);
+            tmp.recip_mut();
+
+            t = (&pow * &h).complete(precision);
+            t.shr_assign(1);
+            t *= &tmp;
+            acc += &t;
+
+            pow *= &z;
+            h += &tmp;
+
+            tmp = t / &acc;
+            tmp.abs_mut();
+            if tmp
+                .cmp_abs(&(Float::with_val(precision, 1) / Float::with_val(precision, 10)))
+                .unwrap()
+                .is_le()
+            {
+                // Convergence check
+                break;
+            }
+        }
+
+        acc.shr_assign(2 * m);
+        acc.ceil_mut();
+        acc.to_integer().unwrap()
+    }
 }

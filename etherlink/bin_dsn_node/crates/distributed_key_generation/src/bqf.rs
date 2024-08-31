@@ -171,6 +171,7 @@ where
         Self::new_with_discriminant(&a, &b, discriminant).reduce()
     }
 
+    #[cfg(feature = "gmp")]
     fn class_number_bound(discriminant: &Z) -> Z;
 
     fn prime_to(&self, l: &Z) -> Self;
@@ -339,12 +340,39 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
         bytes
     }
 
+    #[cfg(feature = "gmp")]
     fn class_number_bound(discriminant: &Z) -> Z {
-        // TODO write the correct calculation
+        use rug::{ops::DivFrom, Float, Integer};
 
-        //let delta = Z::from(0);
-        discriminant.abs().sqrt().sqrt().divide_exact(&Z::from(8))
-        //RZ::sample_range(_rng, &target.sub(&delta), &target.add(&delta))
+        use crate::z::Z;
+        let abs_d = discriminant.abs();
+        let sqrt_d = abs_d.sqrt();
+        let primebound = Integer::from_bytes_be(abs_d.ceil_abslog_square().to_bytes_be().0, true);
+        let precision = discriminant.bit_size() as u32;
+
+        let mut product = Float::with_val(precision, 1);
+        let mut l: Integer = Integer::from_i64(2);
+
+        let disc = discriminant.to_bytes_be();
+        let disc = Integer::from_bytes_be(disc.0, disc.1);
+        let mut tmp: Float;
+        while l.compare(&primebound).is_le() {
+            let kronecker = disc.kronecker(&l);
+            tmp = Float::with_val(precision, l.clone());
+            tmp.div_from(&Float::with_val(
+                precision,
+                l.clone() - Integer::from_i64(kronecker as i64),
+            ));
+            product *= tmp;
+            l = l.next_prime();
+        }
+
+        let sqrt_d = sqrt_d.to_bytes_be();
+        let sqrt_d = Float::with_val(precision, Integer::from_bytes_be(sqrt_d.0, sqrt_d.1));
+        let factor: Float = sqrt_d * Float::with_val(precision, 21);
+        let bound: Float = (factor * product / Float::with_val(precision, 88)).floor();
+        let (b, pos) = bound.to_integer().unwrap().to_bytes_be();
+        Z::from_bytes_be(b, pos)
     }
 
     fn prime_to(&self, l: &Z) -> Self {

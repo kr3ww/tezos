@@ -18,7 +18,9 @@ pub trait Z {
 
     fn default() -> Self;
 
-    fn from(n: u64) -> Self;
+    fn from(n: u64) -> Self
+    where
+        Self: Sized;
 
     fn from_string(s: &str, base: u64) -> Self;
 
@@ -133,6 +135,9 @@ pub trait Z {
     fn divide_pow2(&mut self, other: usize);
 
     fn divide_by_2(&mut self);
+
+    #[cfg(feature = "gmp")]
+    fn ceil_abslog_square(&self) -> Self;
 }
 
 #[cfg(feature = "random")]

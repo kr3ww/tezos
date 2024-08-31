@@ -8,11 +8,8 @@ use std::fmt::Debug;
 use rand_core::{CryptoRng, RngCore};
 use serde::Serialize;
 
-use crate::bqf::BinaryQuadraticForm;
 use crate::bqf::BQF;
 use crate::cl_hsmq::ClHSMq;
-use crate::wasm_z::Bignum;
-use crate::z::Z;
 
 // TODO assert threshold < n/2
 // TODO modify interface to compile valid dealings into a single transcript
