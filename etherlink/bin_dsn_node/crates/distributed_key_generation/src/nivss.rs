@@ -205,7 +205,7 @@ where
 }
 
 #[cfg(feature = "random")]
-pub fn generate_dealing<
+pub fn generate_dealing_resharing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     RZ: crate::z::RandomZ<Z = Z>,
@@ -215,8 +215,8 @@ pub fn generate_dealing<
 >(
     rng: &mut R,
     pp: &PublicParameters<Z>,
+    s: &S,
 ) -> Dealing<E, S, Z> {
-    let s = S::random(rng);
     let (shares, cmt) = share::<R, Z, E, S, P>(rng, pp.n, pp.threshold, &s);
     let pocs = crate::nizkp_secret_sharing::new::<Z, E, S>(
         pp.n as u32,
@@ -240,6 +240,22 @@ pub fn generate_dealing<
         correct_sharing_proof,
         cmt,
     }
+}
+
+#[cfg(feature = "random")]
+pub fn generate_dealing<
+    R: RngCore + CryptoRng,
+    Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+    RZ: crate::z::RandomZ<Z = Z>,
+    E: EllipticCurve<S, Scalar = S> + Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+    P: Polynomial<S, Scalar = S> + Debug,
+>(
+    rng: &mut R,
+    pp: &PublicParameters<Z>,
+) -> Dealing<E, S, Z> {
+    let s = S::random(rng);
+    generate_dealing_resharing::<R, Z, RZ, E, S, P>(rng, pp, &s)
 }
 
 pub fn verify_dealing<

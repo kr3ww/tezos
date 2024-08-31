@@ -23,8 +23,28 @@ use crate::elliptic_curve::EllipticCurve;
 use crate::nivss::{Config, Dealing, InitialConfig, PublicParameters};
 use crate::polynomial::Polynomial;
 
-// key pair+proof of possession
-//
+/// Client for a non-interactive distributed key generation.
+///
+/// Multiple parties collectively compute an asymmetric key pair
+/// whose private key can be recovered with a threshold of private
+/// key shares.
+///
+/// The process is non-interactive, meaning that there is no back-and-forth
+/// exchanges between participants: they share their dealing to the other
+/// participants, and once a threshold of dealings has been exchanged, and
+/// compiled in a transcript they agree on, each party can derive a common public
+/// key and a share of the associate private key.
+///
+/// In addition, a resharing protocol allows to refresh the private key
+/// shares set when new participants join, or to update the threshold,
+/// while keeping the existing public key. Another reason for resharing
+/// is proactive security: in case shares are leaked one wants to reset
+/// those keys to not compromise the security of the system.
+
+/// Public Key Infrastructure (PKI) setup for the DKG:
+
+/// Randomized key generation that returns an asymmetric key pair
+/// for a given participant identified by `cfg.index`.
 #[cfg(feature = "random")]
 pub fn generate_key_pair<
     R: RngCore + CryptoRng,
@@ -44,6 +64,9 @@ pub fn generate_key_pair<
     (public_key, secret_key, proof)
 }
 
+/// Returns true if and only if (with high probability) the public keys are accompanied
+/// with valid proofs of possession, guaranteeing that each issuer of a public key knows
+/// the corresponding secret key.
 pub fn verify_public_keys<Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq>(
     cfg: &InitialConfig<Z>,
     public_keys: &[BQF<Z>],
@@ -59,6 +82,8 @@ pub fn verify_public_keys<Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::P
     })
 }
 
+/// Randomized dealing algorithm that given a `pp.threshold` and a set of public keys
+/// `pp.public_keys` generates a dealing.
 #[cfg(feature = "random")]
 pub fn generate_dealing<
     R: RngCore + CryptoRng,
@@ -74,6 +99,33 @@ pub fn generate_dealing<
     crate::nivss::generate_dealing::<R, Z, RZ, E, S, P>(rng, pp)
 }
 
+/// Randomized dealing algorithm that given a `pp.threshold` and a set of public keys
+/// `pp.public_keys` generates a dealing for a participant by doing a secret sharing of its
+/// secret key share `dkg_result.secret_key_share`.
+/// This allows participants to a previous distributed key generation to generate
+/// a dealing for a new set of participants, so that they can in turn derive their
+/// own secret key share of the existing master public key.
+#[cfg(feature = "random")]
+pub fn generate_dealing_resharing<
+    R: RngCore + CryptoRng,
+    Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+    RZ: crate::z::RandomZ<Z = Z>,
+    E: EllipticCurve<S, Scalar = S> + Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+    P: Polynomial<S, Scalar = S> + Debug,
+>(
+    pp: &PublicParameters<Z>,
+    rng: &mut R,
+    dkg_result: &DKGPrivateResult<E, S>,
+) -> Dealing<E, S, Z> {
+    crate::nivss::generate_dealing_resharing::<R, Z, RZ, E, S, P>(
+        rng,
+        pp,
+        &dkg_result.secret_key_share,
+    )
+}
+
+/// Deterministic dealing verification.
 pub fn verify_dealing<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     E: EllipticCurve<S, Scalar = S> + Clone,
@@ -86,6 +138,18 @@ pub fn verify_dealing<
     crate::nivss::verify_dealing::<Z, E, S, P>(pp, dealing)
 }
 
+/// Key resharing assuming an existing DKG result and keeping the existing
+/// master public key
+
+pub struct DKGPublicResult<E> {
+    master_public_key: E,
+    public_key_shares: Vec<E>,
+    public_poly: Vec<E>,
+}
+
+/// Derives from all valid dealings the result of the distributed
+/// key generation stored into a single record, including the master public key
+/// and master public key shares.
 pub fn aggregate_verified_dealings_public<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     E: EllipticCurve<S, Scalar = S> + Clone,
@@ -94,7 +158,7 @@ pub fn aggregate_verified_dealings_public<
 >(
     cfg: &Config<Z>,
     dealings: &[(usize, Dealing<E, S, Z>)],
-) -> (E, Vec<E>, Vec<E>) {
+) -> DKGPublicResult<E> {
     let master_public_key = dealings.iter().fold(E::zero(), |mut acc, (_, d)| {
         acc.add_assign(&d.cmt[0]);
         acc
@@ -116,10 +180,26 @@ pub fn aggregate_verified_dealings_public<
         })
         .collect();
 
-    // TODO store in struct
-    (master_public_key, public_key_shares, public_poly)
+    DKGPublicResult {
+        master_public_key,
+        public_key_shares,
+        public_poly,
+    }
 }
 
+#[cfg(feature = "random")]
+pub struct DKGPrivateResult<E, S> {
+    master_public_key: E,
+    public_key_share: E,
+    secret_key_share: S,
+    public_key_shares: Vec<E>,
+    public_poly: Vec<E>,
+}
+
+/// Derives from all valid dealings the result of the distributed
+/// key generation stored into a single record, including the master public key,
+/// master public key shares, and share of the master secret key
+/// for the given participant identified by `cfg.index`.
 #[cfg(feature = "random")]
 pub fn aggregate_dealings<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
@@ -129,7 +209,7 @@ pub fn aggregate_dealings<
 >(
     cfg: &Config<Z>,
     dealings: &[(usize, Dealing<E, S, Z>)],
-) -> (E, E, S, Vec<E>, Vec<E>) {
+) -> DKGPrivateResult<E, S> {
     let res = dealings
         .to_owned()
         .clone()
@@ -153,17 +233,19 @@ pub fn aggregate_dealings<
     let mut public_key_share = E::generator();
     public_key_share.mul_assign(&secret_key_share);
 
-    let (master_public_key, public_key_shares, public_poly) =
-        aggregate_verified_dealings_public::<Z, E, S, P>(cfg, &verified_dealings);
+    let DKGPublicResult {
+        master_public_key,
+        public_key_shares,
+        public_poly,
+    } = aggregate_verified_dealings_public::<Z, E, S, P>(cfg, &verified_dealings);
 
-    // TODO store in struct
-    (
+    DKGPrivateResult {
         master_public_key,
         public_key_share,
         secret_key_share,
         public_key_shares,
         public_poly,
-    )
+    }
 }
 
 #[cfg(test)]
@@ -177,6 +259,7 @@ pub(crate) mod tests {
 
     use crate::bqf::{BinaryQuadraticForm, BQF};
     use crate::cl_hsmq::{ClHSMq, ClHSMqInstance, SecurityLevel};
+    use crate::nidkg::DKGPrivateResult;
     use crate::nivss::{Config, Dealing, PublicParameters};
     use crate::wasm_z::Bignum;
     use crate::z::Z;
@@ -307,13 +390,13 @@ pub(crate) mod tests {
 
         {
             // for i in 0..=threshold {
-            let (
+            let DKGPrivateResult {
                 master_public_key,
                 public_key_share,
                 secret_key_share,
                 public_key_shares,
-                _public_poly,
-            ) = crate::nidkg::aggregate_dealings::<
+                public_poly: _,
+            } = crate::nidkg::aggregate_dealings::<
                 Integer,
                 G1Projective,
                 blstrs::Scalar,
