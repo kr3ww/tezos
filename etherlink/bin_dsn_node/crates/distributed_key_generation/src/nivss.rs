@@ -162,28 +162,6 @@ pub fn verify_commitment<
 
 use crate::cl_hsmq::SecurityLevel;
 
-pub struct InitialConfig<Z>
-where
-    Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq,
-{
-    pub(crate) n: usize,
-    pub(crate) threshold: usize,
-    pub(crate) security_level: SecurityLevel,
-    pub(crate) q: Z,
-    pub(crate) encryption_scheme: ClHSMqInstance<Z, BQF<Z>>,
-    pub(crate) index: usize,
-}
-
-pub struct Config<Z>
-where
-    Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-{
-    pub(crate) public_parameters: PublicParameters<Z>,
-    pub(crate) index: usize,
-    pub(crate) public_key: BQF<Z>,
-    pub(crate) secret_key: Z,
-}
-
 #[derive(Clone)]
 pub struct PublicParameters<Z>
 where
@@ -191,7 +169,6 @@ where
 {
     pub(crate) n: usize,
     pub(crate) threshold: usize,
-    pub(crate) public_keys: Vec<BQF<Z>>,
     pub(crate) security_level: SecurityLevel,
     pub(crate) q: Z,
     pub(crate) discriminant: Z,
@@ -221,6 +198,7 @@ pub fn generate_dealing_resharing<
 >(
     rng: &mut R,
     pp: &PublicParameters<Z>,
+    public_keys: &[BQF<Z>],
     s: &S,
 ) -> Dealing<E, S, Z>
 where
@@ -241,7 +219,7 @@ where
         &pocs,
         &cmt,
         &shares,
-        &pp.public_keys,
+        &public_keys,
     );
     Dealing {
         common_encryption: common,
@@ -261,12 +239,13 @@ pub fn generate_dealing<
 >(
     rng: &mut R,
     pp: &PublicParameters<Z>,
+    public_keys: &[BQF<Z>],
 ) -> Dealing<E, S, Z>
 where
     Z: Randomizable,
 {
     let s = S::random(rng);
-    generate_dealing_resharing::<R, Z, E, S, P>(rng, pp, &s)
+    generate_dealing_resharing::<R, Z, E, S, P>(rng, pp, public_keys, &s)
 }
 
 pub fn verify_dealing<
@@ -276,6 +255,7 @@ pub fn verify_dealing<
     P: Polynomial<Scalar = S>,
 >(
     pp: &PublicParameters<Z>,
+    public_keys: &[BQF<Z>],
     dealing: &Dealing<E, S, Z>,
 ) -> bool {
     let pocs_cfg = crate::nizkp_secret_sharing::Config::new::<E, S>(
@@ -291,7 +271,7 @@ pub fn verify_dealing<
         &dealing.cmt,
         &dealing.common_encryption,
         &dealing.encryptions,
-        &pp.public_keys,
+        &public_keys,
         &dealing.correct_sharing_proof,
     )
 }
@@ -303,21 +283,24 @@ pub fn verify_dealing_output_secret_key_share<
     S: crate::scalar::Scalar + Clone + Debug,
     P: Polynomial<Scalar = S>,
 >(
-    cfg: &Config<Z>,
+    pp: &PublicParameters<Z>,
+    index: usize,
+    secret_key: &Z,
+    public_keys: &[BQF<Z>],
     dealing: &Dealing<E, S, Z>,
 ) -> Option<S> {
-    if !verify_dealing::<Z, E, S, P>(&cfg.public_parameters, dealing) {
+    if !verify_dealing::<Z, E, S, P>(&pp, public_keys, dealing) {
         return None;
     }
 
     let s = decrypt::<Z, E, S, P>(
-        &cfg.public_parameters.encryption_scheme,
-        &cfg.secret_key,
+        &pp.encryption_scheme,
+        &secret_key,
         &dealing.common_encryption,
-        &dealing.encryptions[cfg.index],
+        &dealing.encryptions[index],
     );
 
-    if !verify_commitment::<Z, E, S, P>(&dealing.cmt, cfg.index, &s) {
+    if !verify_commitment::<Z, E, S, P>(&dealing.cmt, index, &s) {
         return None;
     }
 

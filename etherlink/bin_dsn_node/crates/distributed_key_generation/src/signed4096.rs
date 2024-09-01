@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! 4096-bit signed big integer.
+
 use std::cmp::Ordering::Less;
 use std::cmp::{Ordering, PartialEq};
 use std::ops::{Add, Rem, Sub};

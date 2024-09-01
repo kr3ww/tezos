@@ -15,7 +15,7 @@ use serde::Serialize;
 use crate::bqf::{BinaryQuadraticForm, BQF};
 use crate::cl_hsmq::power_f;
 use crate::elliptic_curve::EllipticCurve;
-use crate::wasm_z::Bignum;
+use crate::signed4096::Bignum;
 use crate::z;
 use crate::z::Z;
 

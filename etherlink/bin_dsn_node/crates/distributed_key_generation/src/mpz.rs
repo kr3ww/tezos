@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! GMP backend.
+
 use core::cmp::Ordering;
 use std::cmp::Ordering::Less;
 use std::ops::{AddAssign, ShrAssign};
@@ -12,7 +14,7 @@ use rug::integer::{IntegerExt64, Order};
 use rug::ops::NegAssign;
 use rug::ops::{DivRoundingAssign, RemRoundingAssign};
 use rug::Complete;
-use rug::Integer;
+pub use rug::Integer;
 
 use crate::z::{EuclideanDivResult, Z};
 

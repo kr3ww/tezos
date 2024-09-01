@@ -2,6 +2,29 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! Client for a non-interactive distributed key generation.
+//!
+//! Multiple parties collectively compute an asymmetric key pair
+//! whose private key can be recovered with a threshold of private
+//! key shares.
+//!
+//! The process is non-interactive, meaning that there is no back-and-forth
+//! exchanges between participants: they share their dealing to the other
+//! participants, and once a threshold of dealings has been exchanged, and
+//! compiled in a transcript they agree on, each party can derive a common public
+//! key and a share of the associate private key.
+//!
+//! In addition, a resharing protocol allows to refresh the private key
+//! shares set when new participants join, or to update the threshold,
+//! while keeping the existing public key. Another reason for resharing
+//! is proactive security: in case shares are leaked one wants to reset
+//! those keys to not compromise the security of the system.
+//! 
+//! ## Usage
+//! 
+//! 
+
+
 mod bqf;
 mod cl_hsmq;
 
@@ -9,11 +32,539 @@ mod cl_hsmq;
 pub mod mpz;
 
 mod elliptic_curve;
-pub mod nidkg;
 mod nivss;
 mod nizk_dlog;
 mod nizkp_secret_sharing;
 mod polynomial;
 mod scalar;
-pub mod wasm_z;
+pub mod signed4096;
 mod z;
+use crate::cl_hsmq::ClHSMq;
+
+use std::fmt::Debug;
+
+use crate::bqf::BQF;
+use crate::elliptic_curve::EllipticCurve;
+
+#[doc(inline)]
+pub use crate::nivss::{Dealing, PublicParameters};
+
+use crate::polynomial::Polynomial;
+#[cfg(feature = "random")]
+use crate::z::Randomizable;
+#[cfg(feature = "random")]
+use rand_core::{CryptoRng, RngCore};
+use serde::Serialize;
+
+/// Public Key Infrastructure (PKI) setup for the DKG:
+
+/// Randomized key generation that returns an asymmetric key pair
+/// for a given participant identified by `index`.
+#[cfg(feature = "random")]
+pub fn generate_key_pair<
+    R: RngCore + CryptoRng,
+    Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq + Serialize,
+>(
+    cfg: &PublicParameters<Z>,
+    rng: &mut R,
+) -> (BQF<Z>, Z, crate::nizk_dlog::NizkDlogProof<Z>)
+where
+    Z: Randomizable,
+{
+    let (public_key, secret_key) = cfg.encryption_scheme.keygen::<R>(rng);
+    let proof = crate::nizk_dlog::nizk_dlog_prove::<Z, R>(
+        &cfg.encryption_scheme.generator_h(),
+        &public_key,
+        &secret_key,
+        &cfg.encryption_scheme.class_number_bound_h(),
+        rng,
+    );
+    (public_key, secret_key, proof)
+}
+
+/// Returns true if and only if (with high probability) the public keys are accompanied
+/// with valid proofs of possession, guaranteeing that each issuer of a public key knows
+/// the corresponding secret key.
+pub fn verify_public_keys<
+    Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq + Serialize,
+>(
+    cfg: &PublicParameters<Z>,
+    public_keys: &[BQF<Z>],
+    proofs_of_possession: &Vec<crate::nizk_dlog::NizkDlogProof<Z>>,
+) -> bool {
+    public_keys.iter().zip(proofs_of_possession).all(|(k, p)| {
+        crate::nizk_dlog::nizk_dlog_verify(
+            p,
+            &cfg.encryption_scheme.generator_h(),
+            k,
+            &cfg.encryption_scheme.class_number_bound_h(),
+        )
+    })
+}
+
+/// Randomized dealing algorithm that given a `pp.threshold` and a set of public keys
+/// `pp.public_keys` generates a dealing.
+#[cfg(feature = "random")]
+pub fn generate_dealing<
+    R: RngCore + CryptoRng,
+    Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+    E: EllipticCurve<S = S> + Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+    P: Polynomial<Scalar = S> + Debug,
+>(
+    pp: &PublicParameters<Z>,
+    public_keys: &[BQF<Z>],
+    rng: &mut R,
+) -> Dealing<E, S, Z>
+where
+    Z: Randomizable,
+{
+    crate::nivss::generate_dealing::<R, Z, E, S, P>(rng, pp, public_keys)
+}
+
+/// Randomized dealing algorithm that given a `pp.threshold` and a set of public keys
+/// `pp.public_keys` generates a dealing for a participant by doing a secret sharing of its
+/// secret key share `dkg_result.secret_key_share`.
+/// This allows participants to a previous distributed key generation to generate
+/// a dealing for a new set of participants, so that they can in turn derive their
+/// own secret key share of the existing master public key.
+#[cfg(feature = "random")]
+pub fn generate_dealing_resharing<
+    R: RngCore + CryptoRng,
+    Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+    E: EllipticCurve<S = S> + Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+    P: Polynomial<Scalar = S> + Debug,
+>(
+    pp: &PublicParameters<Z>,
+    public_keys: &[BQF<Z>],
+    rng: &mut R,
+    dkg_result: &DKGPrivateResult<E, S>,
+) -> Dealing<E, S, Z>
+where
+    Z: Randomizable,
+{
+    crate::nivss::generate_dealing_resharing::<R, Z, E, S, P>(
+        rng,
+        pp,
+        public_keys,
+        &dkg_result.secret_key_share,
+    )
+}
+
+/// Deterministic dealing verification.
+pub fn verify_dealing<
+    Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+    E: EllipticCurve<S = S> + Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+    P: Polynomial<Scalar = S>,
+>(
+    pp: &PublicParameters<Z>,
+    public_keys: &[BQF<Z>],
+    dealing: &Dealing<E, S, Z>,
+) -> bool {
+    crate::nivss::verify_dealing::<Z, E, S, P>(pp, public_keys, dealing)
+}
+
+pub struct DKGPublicResult<E> {
+    master_public_key: E,
+    public_key_shares: Vec<E>,
+    public_poly: Vec<E>,
+}
+
+/// Derives from all valid dealings the result of the distributed
+/// key generation, including the master public key
+/// and master public key shares.
+pub fn aggregate_verified_dealings_public<
+    Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+    E: EllipticCurve<S = S> + Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+    P: Polynomial<Scalar = S>,
+>(
+    pp: &PublicParameters<Z>,
+    dealings: &[(usize, Dealing<E, S, Z>)],
+) -> DKGPublicResult<E> {
+    let master_public_key = dealings.iter().fold(E::zero(), |mut acc, (_, d)| {
+        acc.add_assign(&d.cmt[0]);
+        acc
+    });
+
+    let mut public_poly = vec![E::zero(); pp.threshold + 1];
+    for (_, d) in dealings {
+        for (i, x) in d.cmt.iter().enumerate() {
+            public_poly[i].add_assign(x)
+        }
+    }
+
+    let public_key_shares: Vec<E> = (1..=pp.n)
+        .map(|j| {
+            let scalars: Vec<S> = (0..public_poly.len())
+                .map(|i| S::from(j.pow(i as u32) as u64))
+                .collect();
+            E::multiexp(&public_poly, &scalars)
+        })
+        .collect();
+
+    DKGPublicResult {
+        master_public_key,
+        public_key_shares,
+        public_poly,
+    }
+}
+
+#[cfg(feature = "random")]
+pub struct DKGPrivateResult<E, S> {
+    master_public_key: E,
+    public_key_share: E,
+    secret_key_share: S,
+    public_key_shares: Vec<E>,
+    public_poly: Vec<E>,
+}
+
+/// Derives from all valid dealings the result of the distributed
+/// key generation, including the master public key,
+/// master public key shares, and share of the master secret key
+/// for the given participant identified by `index`.
+#[cfg(feature = "random")]
+pub fn aggregate_dealings<
+    Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
+    E: EllipticCurve<S = S> + Clone,
+    S: crate::scalar::Scalar + Clone + Debug,
+    P: Polynomial<Scalar = S>,
+>(
+    pp: &PublicParameters<Z>,
+    index: usize,
+    secret_key: &Z,
+    public_keys: &[BQF<Z>],
+    dealings: &[(usize, Dealing<E, S, Z>)],
+) -> DKGPrivateResult<E, S> {
+    let res = dealings
+        .to_owned()
+        .clone()
+        .into_iter()
+        .filter_map(|(i, d)| {
+            crate::nivss::verify_dealing_output_secret_key_share::<Z, E, S, P>(
+                pp,
+                index,
+                secret_key,
+                public_keys,
+                &d,
+            )
+            .map(|s| (s, (i, d)))
+        })
+        .collect::<Vec<_>>();
+    let (res, verified_dealings): (Vec<S>, Vec<(usize, Dealing<E, S, Z>)>) =
+        res.into_iter().unzip();
+    let secret_key_share = res
+        .into_iter()
+        .reduce(|acc, x| {
+            let mut acc = acc.clone();
+            acc.add_assign(&x);
+            acc
+        })
+        .unwrap()
+        .clone();
+    let mut public_key_share = E::generator();
+    public_key_share.mul_assign(&secret_key_share);
+
+    let DKGPublicResult {
+        master_public_key,
+        public_key_shares,
+        public_poly,
+    } = aggregate_verified_dealings_public::<Z, E, S, P>(&pp, &verified_dealings);
+
+    DKGPrivateResult {
+        master_public_key,
+        public_key_share,
+        secret_key_share,
+        public_key_shares,
+        public_poly,
+    }
+}
+
+#[cfg(test)]
+#[cfg(feature = "random")]
+#[cfg(feature = "gmp")]
+pub(crate) mod tests {
+    use blstrs::{G1Projective, Scalar};
+    use rand_core::OsRng;
+    use rug::Integer;
+
+    use crate::bqf::{BinaryQuadraticForm, BQF};
+    use crate::cl_hsmq::{ClHSMq, ClHSMqInstance, SecurityLevel};
+    use crate::nivss::{Dealing, PublicParameters};
+    use crate::signed4096::Bignum;
+    use crate::z::Z;
+    use crate::DKGPrivateResult;
+
+    fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
+        let (p0, sgn) = p0.to_bytes_be();
+
+        Bignum::from_bytes_be(p0, sgn)
+    }
+
+    #[cfg(feature = "gmp")]
+    fn convert_bqf(p0: &BQF<Integer>) -> BQF<Bignum> {
+        BQF::new(
+            &int_to_bignum(&p0.a()),
+            &int_to_bignum(&p0.b()),
+            &int_to_bignum(&p0.c()),
+        )
+    }
+
+    #[cfg(feature = "gmp")]
+    fn convert_bqf2(p0: &BQF<Bignum>) -> BQF<Integer> {
+        let a = Bignum::to_bytes_be(&p0.a());
+        let b = Bignum::to_bytes_be(&p0.b());
+        let c = Bignum::to_bytes_be(&p0.c());
+        BQF::new(
+            &Integer::from_bytes_be(a.0, a.1),
+            &Integer::from_bytes_be(b.0, b.1),
+            &Integer::from_bytes_be(c.0, c.1),
+        )
+    }
+
+    #[test]
+    fn f() {
+        let number_of_participants: usize = 10;
+        let threshold: usize = 4; // < number_of_participants / 2
+        let security_level = crate::cl_hsmq::SecurityLevel::SecLvl112;
+        let q = rug::Integer::from_str_radix(
+            "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+            10,
+        )
+        .unwrap();
+
+        let encryption_scheme = ClHSMqInstance::new::<OsRng>(q.clone(), security_level, &mut OsRng);
+        let pp = crate::nivss::PublicParameters {
+            n: number_of_participants,
+            threshold,
+            security_level,
+            q: q.clone(),
+            encryption_scheme: encryption_scheme.clone(),
+            discriminant: encryption_scheme.discriminant.clone(),
+        };
+
+        let mut pks = vec![];
+        let mut sks = vec![];
+        let mut pops = vec![];
+
+        for i in 0..number_of_participants {
+            let (pk, sk, pop) = crate::generate_key_pair::<OsRng, Integer>(&pp, &mut OsRng);
+
+            pks.push(pk);
+            sks.push(sk);
+            pops.push(pop);
+        }
+
+        assert!(crate::verify_public_keys(
+            &pp,
+            &[pks[0].clone()],
+            &vec![pops[0].clone()],
+        ));
+
+        let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
+        //generating dealings for nodes
+        for _i in 0..=threshold {
+            let dealing: Dealing<G1Projective, Scalar, Integer> =
+                crate::generate_dealing::<
+                    _,
+                    _,
+                    blstrs::G1Projective,
+                    blstrs::Scalar,
+                    Vec<blstrs::Scalar>,
+                >(&pp, &pks, &mut OsRng);
+            dealings.push(dealing.clone());
+        }
+
+        for i in 0..=0 {
+            assert!(crate::verify_dealing::<
+                Integer,
+                G1Projective,
+                blstrs::Scalar,
+                Vec<blstrs::Scalar>,
+            >(&pp, &pks, &dealings[i]));
+        }
+
+        {
+            // for i in 0..=threshold {
+            let DKGPrivateResult {
+                master_public_key,
+                public_key_share,
+                secret_key_share,
+                public_key_shares,
+                public_poly: _,
+            } = crate::aggregate_dealings::<
+                Integer,
+                G1Projective,
+                blstrs::Scalar,
+                Vec<blstrs::Scalar>,
+            >(
+                &pp,
+                0,
+                &sks[0],
+                &pks,
+                &dealings
+                    .iter()
+                    .enumerate()
+                    .map(|(i, d)| (i + 1, d.clone()))
+                    .collect::<Vec<(usize, Dealing<G1Projective, Scalar, Integer>)>>(),
+            );
+
+            println!(
+                "mpk={:?},pks={:?},sks={:?},pkss={:?}",
+                master_public_key, public_key_share, secret_key_share, public_key_shares
+            );
+
+            // g^a0 g^a1 g^a2 g^a3 g^a4
+        }
+    }
+
+    #[test]
+    fn wasm() {
+        let number_of_participants: usize = 10;
+        let threshold: usize = 4; // < number_of_participants / 2
+        let security_level = crate::cl_hsmq::SecurityLevel::SecLvl112;
+        let q = rug::Integer::from_str_radix(
+            "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+            10,
+        )
+        .unwrap();
+
+        let encryption_scheme = ClHSMqInstance::new::<OsRng>(q.clone(), security_level, &mut OsRng);
+        let pp = crate::nivss::PublicParameters {
+            n: number_of_participants,
+            threshold,
+            security_level,
+            q: q.clone(),
+            encryption_scheme: encryption_scheme.clone(),
+            discriminant: encryption_scheme.discriminant.clone(),
+        };
+
+        let mut pks = vec![];
+        let mut sks = vec![];
+        let mut pops = vec![];
+
+        for i in 0..number_of_participants {
+            let (pk, sk, pop) = crate::generate_key_pair::<OsRng, Integer>(&pp, &mut OsRng);
+
+            pks.push(pk);
+            sks.push(sk);
+            pops.push(pop);
+        }
+
+        for i in 0..number_of_participants {
+            let bn = int_to_bignum(&sks[i]);
+            let res = bn.to_bytes_be();
+            let res = Integer::from_bytes_be(res.0, res.1);
+
+            assert_eq!(res, sks[i]);
+
+            let pk = convert_bqf(&pks[i]);
+            let res = convert_bqf2(&pk);
+            assert_eq!(res, pks[i]);
+        }
+
+        assert!(crate::verify_public_keys(
+            &pp,
+            &[pks[0].clone()],
+            &vec![pops[0].clone()],
+        ));
+
+        let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
+        //generating dealings for nodes
+        for _i in 0..=0 {
+            //=threshold {
+            let dealing: Dealing<G1Projective, Scalar, Integer> =
+                crate::generate_dealing::<
+                    _,
+                    _,
+                    blstrs::G1Projective,
+                    blstrs::Scalar,
+                    Vec<blstrs::Scalar>,
+                >(&pp, &pks, &mut OsRng);
+            dealings.push(dealing.clone());
+
+            let d = dealing.clone();
+            let d = Dealing {
+                common_encryption: convert_bqf(&d.common_encryption),
+                encryptions: d.encryptions.iter().map(convert_bqf).collect(),
+                correct_sharing_proof: crate::nizkp_secret_sharing::Proof {
+                    w: convert_bqf(&d.correct_sharing_proof.w),
+                    x: d.correct_sharing_proof.x,
+                    y: convert_bqf(&d.correct_sharing_proof.y),
+                    z_r: int_to_bignum(&d.correct_sharing_proof.z_r),
+                    z_s: d.correct_sharing_proof.z_s,
+                },
+                cmt: d.cmt.clone(),
+            };
+
+            let pks_: Vec<BQF<Bignum>> = pks.iter().map(|p| convert_bqf(p)).collect();
+            assert!(crate::verify_dealing::<
+                Bignum,
+                G1Projective,
+                blstrs::Scalar,
+                Vec<blstrs::Scalar>,
+            >(&convert_pp(&pp), &pks_, &d));
+        }
+
+        /*{
+            // for i in 0..=threshold {
+            let (master_public_key, public_key_shares, public_poly) =
+                crate::vss::NIDKG::aggregate_verified_dealings_public::<
+                    Bignum,
+                    G1Projective,
+                    blstrs::Scalar,
+                    Vec<blstrs::Scalar>,
+                >(
+                    &convert(&configs[0]),
+                    &dealings
+                        .iter()
+                        .enumerate()
+                        .map(|(i, d)| {
+                            (
+                                i + 1,
+                                Dealing {
+                                    common_encryption: convert_bqf(&d.common_encryption),
+                                    encryptions: d
+                                        .encryptions
+                                        .iter()
+                                        .map(|e| convert_bqf(&e))
+                                        .collect(),
+                                    correct_sharing_proof: ProofOfCorrectSharing::Proof {
+                                        w: convert_bqf(&d.correct_sharing_proof.w),
+                                        x: d.correct_sharing_proof.x.clone(),
+                                        y: convert_bqf(&d.correct_sharing_proof.y),
+                                        z_r: int_to_bignum(&d.correct_sharing_proof.z_r),
+                                        z_s: d.correct_sharing_proof.z_s.clone(),
+                                    },
+                                    cmt: d.cmt.clone(),
+                                },
+                            )
+                        })
+                        .collect(),
+                );
+
+            println!("mpk={:?},pks={:?}", master_public_key, public_key_shares);
+
+            // g^a0 g^a1 g^a2 g^a3 g^a4
+        }*/
+    }
+
+    fn convert_pp(p0: &PublicParameters<Integer>) -> PublicParameters<Bignum> {
+        PublicParameters {
+            n: p0.n,
+            threshold: p0.threshold,
+            security_level: SecurityLevel::SecLvl112,
+            q: int_to_bignum(&p0.q),
+            discriminant: int_to_bignum(&p0.discriminant),
+            encryption_scheme: ClHSMqInstance {
+                class_number_h_bound: int_to_bignum(&p0.encryption_scheme.class_number_h_bound),
+                generator_f: convert_bqf(&p0.encryption_scheme.generator_f),
+                generator_h: convert_bqf(&p0.encryption_scheme.generator_h),
+                discriminant: int_to_bignum(&p0.discriminant),
+                q: int_to_bignum(&p0.q),
+            },
+        }
+    }
+}
