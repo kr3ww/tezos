@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! 4096-bit signed big integer.
+//! 4096-bit signed big integer (crypto-bigint backend).
 
 use std::cmp::Ordering::Less;
 use std::cmp::{Ordering, PartialEq};

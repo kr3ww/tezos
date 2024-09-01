@@ -13,6 +13,8 @@ use crate::z;
 #[cfg(feature = "random")]
 use crate::z::Randomizable;
 
+use crate::elliptic_curve::EllipticCurve;
+
 #[derive(Clone, Copy)]
 pub enum SecurityLevel {
     SecLvl112,
@@ -44,13 +46,13 @@ pub trait ClHSMq<
 {
     // setup
     #[cfg(feature = "random")]
-    fn new<Rng: CryptoRng + rand_core::RngCore>(
-        q: Z,
+    fn new<Rng: CryptoRng + rand_core::RngCore, S>(
         security_level: SecurityLevel,
         rng: &mut Rng,
     ) -> Self
     where
-        Z: Randomizable;
+        Z: Randomizable,
+        S: crate::scalar::Scalar + Clone + Debug;
 
     // generates an asymmetric key pair (pk, sk)
     #[cfg(feature = "random")]
@@ -161,13 +163,13 @@ where
     BQF: BinaryQuadraticForm<Z> + Clone + std::fmt::Debug,
 {
     #[cfg(feature = "random")]
-    fn new<Rng: CryptoRng + rand_core::RngCore>(
-        q: Z,
+    fn new<Rng: CryptoRng + rand_core::RngCore, S>(
         security_level: SecurityLevel,
         rng: &mut Rng,
     ) -> Self
     where
         Z: Randomizable,
+        S: crate::scalar::Scalar + Clone + Debug,
     {
         // "We denote η(λ) the bitsize of a fundamental discriminant ∆K such that"
         // "the computation of the class number h(∆K) and computation of discrete logarithms"
@@ -176,7 +178,7 @@ where
         // for lambda = 128, eta(lambda)=1827 bits
         // mu: q is a mu-bits prime
         // with BLS12-381 mu=255=log2up(52435875175126190479447740508185965837690552500527637822603658699938581184513)
-
+        let q: Z = S::modulus_as_z();
         let q_bit_size = q.bit_size() as u32;
         let disc_bit_size = discriminant_bit_size(security_level);
         assert!(q_bit_size >= <SecurityLevel as Into<u32>>::into(security_level));
@@ -386,16 +388,12 @@ fn test_encrypt_decrypt_identity() {
     use crate::scalar::Scalar;
     use rand_core::OsRng;
     use rug::Integer;
-    let q = rug::Integer::from_str_radix(
-        "52435875175126190479447740508185965837690552500527637822603658699938581184513",
-        10,
-    )
-    .unwrap();
+
     let security_level = SecurityLevel::SecLvl112;
     let mut rng = &mut OsRng;
 
     println!("before new");
-    let instance = ClHSMqInstance::new::<&mut OsRng>(q.clone(), security_level, &mut rng);
+    let instance = ClHSMqInstance::new::<&mut OsRng, blstrs::Scalar>(security_level, &mut rng);
 
     println!("before keygen");
 

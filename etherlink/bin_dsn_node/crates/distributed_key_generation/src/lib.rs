@@ -12,7 +12,7 @@
 //! exchanges between participants: they share their dealing to the other
 //! participants, and once a threshold of dealings has been exchanged, and
 //! compiled in a transcript they agree on, each party can derive a common public
-//! key and a share of the associate private key.
+//! key and a share of the associated private key.
 //!
 //! In addition, a resharing protocol allows to refresh the private key
 //! shares set when new participants join, or to update the threshold,
@@ -22,7 +22,55 @@
 //!
 //! ## Usage
 //!
-//!
+//! ```rust
+//! let number_of_participants: usize = 10;
+//! let threshold: usize = 4; // < number_of_participants / 2
+//! let security_level = crate::cl_hsmq::SecurityLevel::SecLvl112;
+//! let pp = setup::<_, blstrs::Scalar, _>(
+//!     number_of_participants,
+//!     threshold,
+//!     security_level,
+//!     &mut OsRng,
+//! );
+
+//! let mut pks = vec![];
+//! let mut sks = vec![];
+//! let mut pops = vec![];
+
+//! for _ in 0..number_of_participants {
+//!     let (pk, sk, pop) = crate::generate_key_pair::<OsRng, Integer>(&pp, &mut OsRng);
+
+//!     pks.push(pk);
+//!     sks.push(sk);
+//!     pops.push(pop);
+//! }
+
+//! // verify keys
+//! assert!(crate::verify_public_key(&pp, &pks[0], &pops[0],));
+
+//! let mut dealings = Vec::new();
+
+//! //generating dealings for nodes
+//! for _ in 0..=threshold {
+//!     let dealing = crate::generate_dealing::<
+//!         _,
+//!         _,
+//!         blstrs::G1Projective,
+//!         blstrs::Scalar,
+//!         Vec<blstrs::Scalar>,
+//!     >(&pp, &pks, &mut OsRng);
+//!     dealings.push(dealing);
+//! }
+
+//! for i in 0..=0 {
+//!     assert!(crate::verify_dealing::<
+//!         Integer,
+//!         G1Projective,
+//!         blstrs::Scalar,
+//!         Vec<blstrs::Scalar>,
+//!     >(&pp, &pks, &dealings[i]));
+//! }
+//! ```
 
 mod bqf;
 mod cl_hsmq;
@@ -37,7 +85,7 @@ mod nizkp_secret_sharing;
 mod polynomial;
 mod scalar;
 pub mod signed4096;
-mod z;
+pub mod z;
 use crate::cl_hsmq::ClHSMq;
 
 use std::fmt::Debug;
@@ -51,8 +99,11 @@ pub use crate::nivss::{Dealing, PublicParameters};
 use crate::polynomial::Polynomial;
 #[cfg(feature = "random")]
 use crate::z::Randomizable;
+use cl_hsmq::SecurityLevel;
+use rand_core::CryptoRngCore;
 #[cfg(feature = "random")]
 use rand_core::{CryptoRng, RngCore};
+use scalar::Scalar;
 use serde::Serialize;
 
 /// Public Key Infrastructure (PKI) setup for the DKG:
@@ -279,6 +330,30 @@ pub fn aggregate_dealings<
     }
 }
 
+use crate::cl_hsmq::ClHSMqInstance;
+
+pub fn setup<
+    R: CryptoRng + CryptoRngCore,
+    S: Scalar + Clone + Debug,
+    Z: z::Z + Randomizable + Serialize + Debug + Clone + PartialEq,
+>(
+    number_of_participants: usize,
+    threshold: usize,
+    security_level: SecurityLevel,
+    rng: &mut R,
+) -> PublicParameters<Z> {
+    let encryption_scheme: ClHSMqInstance<Z, BQF<Z>> =
+        ClHSMqInstance::new::<R, S>(security_level, rng);
+    PublicParameters {
+        n: number_of_participants,
+        threshold,
+        security_level,
+        q: blstrs::Scalar::modulus_as_z(),
+        encryption_scheme: encryption_scheme.clone(),
+        discriminant: encryption_scheme.discriminant.clone(),
+    }
+}
+
 #[cfg(test)]
 #[cfg(feature = "random")]
 #[cfg(feature = "gmp")]
@@ -288,11 +363,11 @@ pub(crate) mod tests {
     use rug::Integer;
 
     use crate::bqf::{BinaryQuadraticForm, BQF};
-    use crate::cl_hsmq::{ClHSMq, ClHSMqInstance, SecurityLevel};
+    use crate::cl_hsmq::{ClHSMqInstance, SecurityLevel};
     use crate::nivss::{Dealing, PublicParameters};
     use crate::signed4096::Bignum;
     use crate::z::Z;
-    use crate::DKGPrivateResult;
+    use crate::{setup, DKGPrivateResult};
 
     fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
         let (p0, sgn) = p0.to_bytes_be();
@@ -326,27 +401,19 @@ pub(crate) mod tests {
         let number_of_participants: usize = 10;
         let threshold: usize = 4; // < number_of_participants / 2
         let security_level = crate::cl_hsmq::SecurityLevel::SecLvl112;
-        let q = rug::Integer::from_str_radix(
-            "52435875175126190479447740508185965837690552500527637822603658699938581184513",
-            10,
-        )
-        .unwrap();
 
-        let encryption_scheme = ClHSMqInstance::new::<OsRng>(q.clone(), security_level, &mut OsRng);
-        let pp = crate::nivss::PublicParameters {
-            n: number_of_participants,
+        let pp = setup::<_, blstrs::Scalar, _>(
+            number_of_participants,
             threshold,
             security_level,
-            q: q.clone(),
-            encryption_scheme: encryption_scheme.clone(),
-            discriminant: encryption_scheme.discriminant.clone(),
-        };
+            &mut OsRng,
+        );
 
         let mut pks = vec![];
         let mut sks = vec![];
         let mut pops = vec![];
 
-        for _i in 0..number_of_participants {
+        for _ in 0..number_of_participants {
             let (pk, sk, pop) = crate::generate_key_pair::<OsRng, Integer>(&pp, &mut OsRng);
 
             pks.push(pk);
@@ -354,20 +421,21 @@ pub(crate) mod tests {
             pops.push(pop);
         }
 
+        // verify keys
         assert!(crate::verify_public_key(&pp, &pks[0], &pops[0],));
 
-        let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
+        let mut dealings = Vec::new();
+
         //generating dealings for nodes
-        for _i in 0..=threshold {
-            let dealing: Dealing<G1Projective, Scalar, Integer> =
-                crate::generate_dealing::<
-                    _,
-                    _,
-                    blstrs::G1Projective,
-                    blstrs::Scalar,
-                    Vec<blstrs::Scalar>,
-                >(&pp, &pks, &mut OsRng);
-            dealings.push(dealing.clone());
+        for _ in 0..=threshold {
+            let dealing = crate::generate_dealing::<
+                _,
+                _,
+                blstrs::G1Projective,
+                blstrs::Scalar,
+                Vec<blstrs::Scalar>,
+            >(&pp, &pks, &mut OsRng);
+            dealings.push(dealing);
         }
 
         for i in 0..=0 {
@@ -404,12 +472,10 @@ pub(crate) mod tests {
                     .collect::<Vec<(usize, Dealing<G1Projective, Scalar, Integer>)>>(),
             );
 
-            println!(
+            /* println!(
                 "mpk={:?},pks={:?},sks={:?},pkss={:?}",
                 master_public_key, public_key_share, secret_key_share, public_key_shares
-            );
-
-            // g^a0 g^a1 g^a2 g^a3 g^a4
+            ); */
         }
     }
 
@@ -418,21 +484,13 @@ pub(crate) mod tests {
         let number_of_participants: usize = 10;
         let threshold: usize = 4; // < number_of_participants / 2
         let security_level = crate::cl_hsmq::SecurityLevel::SecLvl112;
-        let q = rug::Integer::from_str_radix(
-            "52435875175126190479447740508185965837690552500527637822603658699938581184513",
-            10,
-        )
-        .unwrap();
 
-        let encryption_scheme = ClHSMqInstance::new::<OsRng>(q.clone(), security_level, &mut OsRng);
-        let pp = crate::nivss::PublicParameters {
-            n: number_of_participants,
+        let pp = setup::<_, blstrs::Scalar, _>(
+            number_of_participants,
             threshold,
             security_level,
-            q: q.clone(),
-            encryption_scheme: encryption_scheme.clone(),
-            discriminant: encryption_scheme.discriminant.clone(),
-        };
+            &mut OsRng,
+        );
 
         let mut pks = vec![];
         let mut sks = vec![];

@@ -91,13 +91,9 @@ mod tests {
         let _number_of_participants: usize = 10;
         let _threshold: usize = 4; // < number_of_participants / 2
         let security_level = crate::cl_hsmq::SecurityLevel::SecLvl112;
-        let q = rug::Integer::from_str_radix(
-            "52435875175126190479447740508185965837690552500527637822603658699938581184513",
-            10,
-        )
-        .unwrap();
 
-        let encryption_scheme = ClHSMqInstance::new::<OsRng>(q.clone(), security_level, &mut OsRng);
+        let encryption_scheme =
+            ClHSMqInstance::new::<OsRng, blstrs::Scalar>(security_level, &mut OsRng);
 
         let (public_key, secret_key) = encryption_scheme.keygen::<OsRng>(&mut OsRng);
 

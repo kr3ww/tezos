@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+//! Signed big integer trait.
+
 use std::cmp::Ordering;
 
 #[cfg(feature = "random")]

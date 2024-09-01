@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-//! GMP backend.
+//! Arbitrary precision signed big integer (GMP backend).
 
 use core::cmp::Ordering;
 use std::cmp::Ordering::Less;
