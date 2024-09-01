@@ -177,7 +177,7 @@ where
         // G_hat isomorphic to F x H where F has order M
         let generator_h = compute_generator_h(&q, &discriminant_conductor_q);
         let mut c = Z::from(1).sub(&fundamental_discriminant);
-        c.divide_by_4();
+        c.divide_by_4_exact();
         let generator_f = BQF::new(&q.sqr(), &q, &c).reduce();
         let class_number_h_bound = BQF::class_number_bound(&fundamental_discriminant);
 
@@ -320,7 +320,7 @@ where
     b = c.mul(q); /* b = Lm*q */
     c = c.sqr();
     c = c.sub(disc);
-    c.divide_by_4(); /* c = (Lm^2-Delta_K)/4 */
+    c.divide_by_4_exact(); /* c = (Lm^2-Delta_K)/4 */
 
     BQF::new(&a, &b, &c).reduce()
 }

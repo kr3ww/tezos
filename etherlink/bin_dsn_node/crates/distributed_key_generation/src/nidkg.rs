@@ -80,9 +80,9 @@ pub fn generate_dealing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     RZ: crate::z::RandomZ<Z = Z>,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S> + Debug,
+    P: Polynomial<Scalar = S> + Debug,
 >(
     pp: &PublicParameters<Z>,
     rng: &mut R,
@@ -101,9 +101,9 @@ pub fn generate_dealing_resharing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     RZ: crate::z::RandomZ<Z = Z>,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S> + Debug,
+    P: Polynomial<Scalar = S> + Debug,
 >(
     pp: &PublicParameters<Z>,
     rng: &mut R,
@@ -119,9 +119,9 @@ pub fn generate_dealing_resharing<
 /// Deterministic dealing verification.
 pub fn verify_dealing<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S>,
+    P: Polynomial<Scalar = S>,
 >(
     pp: &PublicParameters<Z>,
     dealing: &Dealing<E, S, Z>,
@@ -140,9 +140,9 @@ pub struct DKGPublicResult<E> {
 /// and master public key shares.
 pub fn aggregate_verified_dealings_public<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S>,
+    P: Polynomial<Scalar = S>,
 >(
     cfg: &Config<Z>,
     dealings: &[(usize, Dealing<E, S, Z>)],
@@ -191,9 +191,9 @@ pub struct DKGPrivateResult<E, S> {
 #[cfg(feature = "random")]
 pub fn aggregate_dealings<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S>,
+    P: Polynomial<Scalar = S>,
 >(
     cfg: &Config<Z>,
     dealings: &[(usize, Dealing<E, S, Z>)],
@@ -298,7 +298,7 @@ pub(crate) mod tests {
             security_level,
             q: q.clone(),
             encryption_scheme: encryption_scheme.clone(),
-            index: 1,
+            index: 0,
         };
 
         let mut pks = vec![];
@@ -314,7 +314,7 @@ pub(crate) mod tests {
                 security_level,
                 q: q.clone(),
                 encryption_scheme: encryption_scheme.clone(),
-                index: i + 1,
+                index: i,
             };
 
             let (pk, sk, pop) = crate::nidkg::generate_key_pair::<OsRng, Integer, Integer>(
@@ -342,7 +342,7 @@ pub(crate) mod tests {
                 public_parameters: pp.clone(),
                 public_key: pks[i].clone(),
                 secret_key: sks[i].clone(),
-                index: i + 1,
+                index: i,
             };
             configs.push(config_i);
         }
@@ -426,7 +426,7 @@ pub(crate) mod tests {
             security_level,
             q: q.clone(),
             encryption_scheme: encryption_scheme.clone(),
-            index: 1,
+            index: 0,
         };
 
         let mut pks = vec![];
@@ -442,7 +442,7 @@ pub(crate) mod tests {
                 security_level,
                 q: q.clone(),
                 encryption_scheme: encryption_scheme.clone(),
-                index: i + 1,
+                index: i,
             };
 
             let (pk, sk, pop) = crate::nidkg::generate_key_pair::<OsRng, Integer, Integer>(
@@ -470,7 +470,7 @@ pub(crate) mod tests {
                 public_parameters: pp.clone(),
                 public_key: pks[i].clone(),
                 secret_key: sks[i].clone(),
-                index: i + 1,
+                index: i,
             };
             configs.push(config_i);
 

@@ -136,7 +136,7 @@ impl crate::z::Z for rug::Integer {
         rug::Integer::shr_assign(self, 1u32)
     }
 
-    fn divide_by_4(&mut self) {
+    fn divide_by_4_exact(&mut self) {
         self.div_exact_u_mut(4)
     }
 

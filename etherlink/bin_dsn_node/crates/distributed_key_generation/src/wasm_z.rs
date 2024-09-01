@@ -137,7 +137,11 @@ impl crate::z::Z for Bignum {
 
     fn add(&self, rhs: &Self) -> Self {
         let mut res = Self::zero();
-        match (self.positive, rhs.positive, self.strictly_less_than_abs(rhs)) {
+        match (
+            self.positive,
+            rhs.positive,
+            self.strictly_less_than_abs(rhs),
+        ) {
             (true, true, _) => {
                 res.uint = <U4096 as Add>::add(self.uint, rhs.uint);
                 res.positive = true;
@@ -196,7 +200,7 @@ impl crate::z::Z for Bignum {
         self.uint = self.uint.shr_vartime(1u32);
     }
 
-    fn divide_by_4(&mut self) {
+    fn divide_by_4_exact(&mut self) {
         self.uint = self.uint.shr_vartime(2u32);
     }
 

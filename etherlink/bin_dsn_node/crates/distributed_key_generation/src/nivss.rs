@@ -13,13 +13,14 @@ use crate::cl_hsmq::{ClHSMq, ClHSMqInstance};
 use crate::elliptic_curve::EllipticCurve;
 use crate::polynomial::Polynomial;
 
+/// Returns an  
 #[cfg(feature = "random")]
 pub fn share<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S> + Debug,
+    P: Polynomial<Scalar = S> + Debug,
 >(
     rng: &mut R,
     n: usize,
@@ -47,9 +48,9 @@ pub fn encrypt<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     RZ: crate::z::RandomZ<Z = Z>,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S>,
+    P: Polynomial<Scalar = S>,
 >(
     rng: &mut R,
     enc_scheme: &ClHSMqInstance<Z, BQF<Z>>,
@@ -87,9 +88,9 @@ pub fn encrypt<
 
 pub fn verify<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S>,
+    P: Polynomial<Scalar = S>,
 >(
     pocs_config: &crate::nizkp_secret_sharing::Config<Z>,
     cmt: &[E],
@@ -112,9 +113,9 @@ pub fn verify<
 #[cfg(feature = "random")]
 pub fn decrypt<
     Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone,
-    P: Polynomial<S, Scalar = S>,
+    P: Polynomial<Scalar = S>,
 >(
     enc_scheme: &ClHSMqInstance<Z, BQF<Z>>,
     sk: &Z,
@@ -129,9 +130,9 @@ pub fn decrypt<
 
 pub fn verify_commitment<
     Z: crate::z::Z + std::fmt::Debug + Clone,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone,
-    P: Polynomial<S, Scalar = S>,
+    P: Polynomial<Scalar = S>,
 >(
     cmt: &[E],
     share_index: usize,
@@ -145,7 +146,7 @@ pub fn verify_commitment<
         .cloned()
         .enumerate()
         .fold(E::zero(), |acc, (j, mut a_j)| {
-            a_j.mul_assign(&S::from(share_index.pow(j as u32) as u64));
+            a_j.mul_assign(&S::from((share_index+1).pow(j as u32) as u64));
             a_j.add_assign(&acc);
             a_j
         });
@@ -195,7 +196,7 @@ where
 pub struct Dealing<E, S, Z>
 where
     Z: crate::z::Z + std::fmt::Debug + Clone,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone,
 {
     pub(crate) common_encryption: BQF<Z>,
@@ -209,16 +210,16 @@ pub fn generate_dealing_resharing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     RZ: crate::z::RandomZ<Z = Z>,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S> + Debug,
+    P: Polynomial<Scalar = S> + Debug,
 >(
     rng: &mut R,
     pp: &PublicParameters<Z>,
     s: &S,
 ) -> Dealing<E, S, Z> {
     let (shares, cmt) = share::<R, Z, E, S, P>(rng, pp.n, pp.threshold, s);
-    let pocs = crate::nizkp_secret_sharing::new::<Z, E, S>(
+    let pocs = crate::nizkp_secret_sharing::Config::new::<E, S>(
         pp.n as u32,
         pp.threshold as u32,
         pp.q.clone(),
@@ -247,9 +248,9 @@ pub fn generate_dealing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     RZ: crate::z::RandomZ<Z = Z>,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S> + Debug,
+    P: Polynomial<Scalar = S> + Debug,
 >(
     rng: &mut R,
     pp: &PublicParameters<Z>,
@@ -260,14 +261,14 @@ pub fn generate_dealing<
 
 pub fn verify_dealing<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S>,
+    P: Polynomial<Scalar = S>,
 >(
     pp: &PublicParameters<Z>,
     dealing: &Dealing<E, S, Z>,
 ) -> bool {
-    let pocs_cfg = crate::nizkp_secret_sharing::new::<Z, E, S>(
+    let pocs_cfg = crate::nizkp_secret_sharing::Config::new::<E, S>(
         pp.n as u32,
         pp.threshold as u32,
         pp.q.clone(),
@@ -288,9 +289,9 @@ pub fn verify_dealing<
 #[cfg(feature = "random")]
 pub fn verify_dealing_output_secret_key_share<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S, Scalar = S> + Clone,
+    E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<S, Scalar = S>,
+    P: Polynomial<Scalar = S>,
 >(
     cfg: &Config<Z>,
     dealing: &Dealing<E, S, Z>,
@@ -305,6 +306,10 @@ pub fn verify_dealing_output_secret_key_share<
         &dealing.common_encryption,
         &dealing.encryptions[cfg.index],
     );
+
+    if !verify_commitment::<Z, E, S, P>(&dealing.cmt, cfg.index, &s) {
+        return None;
+    }
 
     Some(s)
 }

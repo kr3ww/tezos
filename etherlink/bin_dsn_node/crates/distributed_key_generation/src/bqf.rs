@@ -157,7 +157,7 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
 
     fn new_with_discriminant(a: &Z, b: &Z, discriminant: &Z) -> Self {
         let mut c = b.sqr().sub(discriminant).divide_exact(a);
-        c.divide_by_4();
+        c.divide_by_4_exact();
         BQF {
             a: Clone::clone(a),
             b: Clone::clone(b),
@@ -193,7 +193,7 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
             Z::from(0)
         };
         let mut c = Clone::clone(&b.sub(&disc));
-        c.divide_by_4();
+        c.divide_by_4_exact();
         BQF {
             a: Z::from(1),
             b,
