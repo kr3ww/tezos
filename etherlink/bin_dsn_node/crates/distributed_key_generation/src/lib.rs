@@ -19,11 +19,10 @@
 //! while keeping the existing public key. Another reason for resharing
 //! is proactive security: in case shares are leaked one wants to reset
 //! those keys to not compromise the security of the system.
-//! 
+//!
 //! ## Usage
-//! 
-//! 
-
+//!
+//!
 
 mod bqf;
 mod cl_hsmq;
@@ -65,18 +64,18 @@ pub fn generate_key_pair<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq + Serialize,
 >(
-    cfg: &PublicParameters<Z>,
+    pp: &PublicParameters<Z>,
     rng: &mut R,
 ) -> (BQF<Z>, Z, crate::nizk_dlog::NizkDlogProof<Z>)
 where
     Z: Randomizable,
 {
-    let (public_key, secret_key) = cfg.encryption_scheme.keygen::<R>(rng);
+    let (public_key, secret_key) = pp.encryption_scheme.keygen::<R>(rng);
     let proof = crate::nizk_dlog::nizk_dlog_prove::<Z, R>(
-        &cfg.encryption_scheme.generator_h(),
+        &pp.encryption_scheme.generator_h(),
         &public_key,
         &secret_key,
-        &cfg.encryption_scheme.class_number_bound_h(),
+        &pp.encryption_scheme.class_number_bound_h(),
         rng,
     );
     (public_key, secret_key, proof)
@@ -85,21 +84,19 @@ where
 /// Returns true if and only if (with high probability) the public keys are accompanied
 /// with valid proofs of possession, guaranteeing that each issuer of a public key knows
 /// the corresponding secret key.
-pub fn verify_public_keys<
+pub fn verify_public_key<
     Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq + Serialize,
 >(
-    cfg: &PublicParameters<Z>,
-    public_keys: &[BQF<Z>],
-    proofs_of_possession: &Vec<crate::nizk_dlog::NizkDlogProof<Z>>,
+    pp: &PublicParameters<Z>,
+    public_key: &BQF<Z>,
+    proof_of_possession: &crate::nizk_dlog::NizkDlogProof<Z>,
 ) -> bool {
-    public_keys.iter().zip(proofs_of_possession).all(|(k, p)| {
-        crate::nizk_dlog::nizk_dlog_verify(
-            p,
-            &cfg.encryption_scheme.generator_h(),
-            k,
-            &cfg.encryption_scheme.class_number_bound_h(),
-        )
-    })
+    crate::nizk_dlog::nizk_dlog_verify(
+        proof_of_possession,
+        &pp.encryption_scheme.generator_h(),
+        public_key,
+        &pp.encryption_scheme.class_number_bound_h(),
+    )
 }
 
 /// Randomized dealing algorithm that given a `pp.threshold` and a set of public keys
@@ -271,7 +268,7 @@ pub fn aggregate_dealings<
         master_public_key,
         public_key_shares,
         public_poly,
-    } = aggregate_verified_dealings_public::<Z, E, S, P>(&pp, &verified_dealings);
+    } = aggregate_verified_dealings_public::<Z, E, S, P>(pp, &verified_dealings);
 
     DKGPrivateResult {
         master_public_key,
@@ -349,7 +346,7 @@ pub(crate) mod tests {
         let mut sks = vec![];
         let mut pops = vec![];
 
-        for i in 0..number_of_participants {
+        for _i in 0..number_of_participants {
             let (pk, sk, pop) = crate::generate_key_pair::<OsRng, Integer>(&pp, &mut OsRng);
 
             pks.push(pk);
@@ -357,11 +354,7 @@ pub(crate) mod tests {
             pops.push(pop);
         }
 
-        assert!(crate::verify_public_keys(
-            &pp,
-            &[pks[0].clone()],
-            &vec![pops[0].clone()],
-        ));
+        assert!(crate::verify_public_key(&pp, &pks[0], &pops[0],));
 
         let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
         //generating dealings for nodes
@@ -445,7 +438,7 @@ pub(crate) mod tests {
         let mut sks = vec![];
         let mut pops = vec![];
 
-        for i in 0..number_of_participants {
+        for _i in 0..number_of_participants {
             let (pk, sk, pop) = crate::generate_key_pair::<OsRng, Integer>(&pp, &mut OsRng);
 
             pks.push(pk);
@@ -465,11 +458,7 @@ pub(crate) mod tests {
             assert_eq!(res, pks[i]);
         }
 
-        assert!(crate::verify_public_keys(
-            &pp,
-            &[pks[0].clone()],
-            &vec![pops[0].clone()],
-        ));
+        assert!(crate::verify_public_key(&pp, &pks[0], &pops[0],));
 
         let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
         //generating dealings for nodes
@@ -499,7 +488,7 @@ pub(crate) mod tests {
                 cmt: d.cmt.clone(),
             };
 
-            let pks_: Vec<BQF<Bignum>> = pks.iter().map(|p| convert_bqf(p)).collect();
+            let pks_: Vec<BQF<Bignum>> = pks.iter().map(convert_bqf).collect();
             assert!(crate::verify_dealing::<
                 Bignum,
                 G1Projective,

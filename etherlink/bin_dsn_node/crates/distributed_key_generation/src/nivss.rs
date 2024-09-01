@@ -219,7 +219,7 @@ where
         &pocs,
         &cmt,
         &shares,
-        &public_keys,
+        public_keys,
     );
     Dealing {
         common_encryption: common,
@@ -271,7 +271,7 @@ pub fn verify_dealing<
         &dealing.cmt,
         &dealing.common_encryption,
         &dealing.encryptions,
-        &public_keys,
+        public_keys,
         &dealing.correct_sharing_proof,
     )
 }
@@ -289,13 +289,13 @@ pub fn verify_dealing_output_secret_key_share<
     public_keys: &[BQF<Z>],
     dealing: &Dealing<E, S, Z>,
 ) -> Option<S> {
-    if !verify_dealing::<Z, E, S, P>(&pp, public_keys, dealing) {
+    if !verify_dealing::<Z, E, S, P>(pp, public_keys, dealing) {
         return None;
     }
 
     let s = decrypt::<Z, E, S, P>(
         &pp.encryption_scheme,
-        &secret_key,
+        secret_key,
         &dealing.common_encryption,
         &dealing.encryptions[index],
     );
