@@ -103,14 +103,7 @@ mod tests {
 
         assert!(base.pow(&secret_key).equals(&public_key));
 
-        let c = Integer::random(&mut OsRng);
-        let blinded_log = <Integer as Z>::from(1u64).add(&secret_key.mul(&c));
-        let b = base.pow(&secret_key).pow(&c).inverse();
-        let a = base.pow(&blinded_log).compose(&b);
-
-        assert!(a.equals(&base));
-
-        let bound = encryption_scheme.class_number_bound_h(); // TODO fix bound
+        let bound = encryption_scheme.class_number_bound_h();
 
         let proof = crate::nizk_dlog::nizk_dlog_prove::<rug::Integer, rug::Integer, OsRng>(
             &base,

@@ -132,7 +132,7 @@ pub(crate) fn prove<
 ) -> Proof<Z, E, S> {
     // Generate random values
     let alpha = S::random(rng);
-    let rho = RZ::sample_range(rng, &Z::zero(), &S::modulus_as_z()); // Adjusted range as per the TODO
+    let rho = RZ::sample_range(rng, &Z::zero(), &S::modulus_as_z());
     let w = config.generator_h.pow(&rho);
 
     // Calculate x

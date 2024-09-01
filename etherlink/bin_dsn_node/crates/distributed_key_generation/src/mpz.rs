@@ -20,8 +20,7 @@ use crate::z::{EuclideanDivResult, Z};
 impl crate::z::RandomZ for rug::Integer {
     type Z = rug::Integer;
     fn random<R: rand_core::CryptoRng + rand_core::RngCore>(rng: &mut R) -> Self::Z {
-        // TODO check that's ok to limit ourselves to 8096 bits here
-        let mut limbs = [0u64; 128];
+        let mut limbs = [0u64; 64];
         let mut dest = [0u8; 8 * 64];
         rng.fill_bytes(&mut dest);
         for (i, chunk) in dest.chunks_exact(8).enumerate() {
@@ -101,12 +100,11 @@ impl crate::z::Z for rug::Integer {
         self.cmp_abs(rhs) == Ordering::Equal
     }
 
-    fn less_than_abs(&self, rhs: &Self) -> bool {
+    fn strictly_less_than_abs(&self, rhs: &Self) -> bool {
         self.cmp_abs(rhs) == Ordering::Less
     }
 
-    // TODO strict inequality?
-    fn less_than(&self, rhs: &Self) -> bool {
+    fn strictly_less_than(&self, rhs: &Self) -> bool {
         self < rhs
     }
 
@@ -254,7 +252,6 @@ impl crate::z::Z for rug::Integer {
         Integer::cmp(self, other)
     }
 
-    // TODO this could be an abstract implementation
     fn sqrt_mod_prime(&self, prime: &Self) -> Option<Self> {
         // Shanks-Tonelli
         if self == &Integer::ZERO {

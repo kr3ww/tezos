@@ -39,50 +39,6 @@ where
 
     fn is_reduced(&self) -> bool;
 
-    // TODO: this is the most expensive operation
-    // due to the amount of reductions
-    /// https://www.ams.org/journals/mcom/2003-72-244/S0025-5718-03-01518-7/S0025-5718-03-01518-7.pdf
-    /// Quadratic form (u,v,w)=uX^2+vXY+wY^2
-    /// How to compose two forms (u1,v1,w1) and (u2,v2,w2) of same discriminant D < 0?
-    /// (so in the same class group)
-    ///
-    /// By computing the 2x4 matrix
-    /// M = [Ax Bx Cx Dx; Ay By Cy Dy]
-    /// with the following constraints:
-    /// - Ax = [gcd(u1,u2,(v1+v2)/2) =: G]
-    /// - Ay = 0
-    /// - By = u1/Ax
-    /// - Cy = u2/Ax
-    /// - Dy = [(v1+v2)/2 =: s] / Ax
-    /// - [m := -(v1-v2)/2] = Bx*Cy-By*Cx
-    /// - w1 = Cx*Dy-Cy*Dx
-    /// - w2 = Bx*Dy-By*Dx
-    ///
-    /// The composition of the two forms is then
-    /// (u3,v3,w3) = (By*Cy-Ay*Dy, (Ax*Dy+Ay*Dx)-(Bx*Cy+By*Cx), Bx*Cx-Ax*Dx)
-    ///
-    /// How to compute M concretely?
-    /// Using Atkins' refinement
-    ///
-    /// 1. Compute G, Bx and By
-    /// 2. Extended GCD on Bx and By: Bx*bx+By*by=gcd(Bx,By) until bx and by
-    /// both are at most ceil(|D|^1/4)
-    /// 3. this gives us the first two columns of M: [G; 0] and [bx; by]
-    /// 4. then the remaining coefficients are given by
-    /// If bx != 0:
-    /// - cx = (bx*u2-m*ax)/u1
-    /// - cy = (by*cx+m)/bx
-    /// - dx = (bx*s-w2*ax)/u1
-    /// - dy = (dx*ay+s)/ax
-    /// If bx = 0 then [w1 0 -s u2] is orthogonal to both rows of M:
-    /// that is the following equalities on the inner products
-    /// ax*w1-cx*s+dx*u2 = 0
-    /// ay*w1-cy*s+dy*u2 = 0
-    /// give us
-    /// dx = (cx*s-ax*w1)/u2
-    /// cy = (dy*u2+ay*w1)/s
-    /// "Gives a form very close to reduced"
-    /// TODO: it would be interesting to see how to make this constant-time
     fn compose(&self, other: &Self) -> Self
     where
         Self: Sized,
@@ -131,13 +87,6 @@ where
         Self::new(&a, &b, &c).reduce()
     }
 
-    // TODO: this is the most expensive function, try windowing methods
-    // TODO reduce is called more frequently than compose
-    // We can use double and add with Shamir's window trick (q-ary decomposition)
-    // See https://gite.lirmm.fr/crypto/bicycl/-/blob/master/src/bicycl/qfi.inl?ref_type=heads#L1162
-    // https://github.com/jtcoolen/GLV_arkworks/blob/main/src/lib.rs#L84
-    // https://github.com/jtcoolen/asymmetric_crypto/blob/master/elliptic_curves/ec_elgamal_codage_decodage.gp#L100
-    // TODO does not work with negative exponent
     fn pow(&self, exponent: &Z) -> Self
     where
         Self: Sized + Clone,
@@ -146,7 +95,7 @@ where
         let mut res = self.identity();
         let n = exponent.bit_size();
         for i in (0..n).rev() {
-            res = res.compose(&res); // TODO what about using double after checking that the disc is neg of prime?
+            res = res.compose(&res);
             if exponent.get_bit(i) {
                 res = res.compose(self);
             }
@@ -261,10 +210,6 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
         .reduce()
     }
 
-    // TODO check/test correctness and benchmark
-    // TODO inplace operations?
-    // TODO check for overflow
-    // seems to be a bottleneck
     fn normalize(&self) -> Self {
         let z::EuclideanDivResult {
             mut quotient,
@@ -535,13 +480,4 @@ impl<Z: z::Z + std::fmt::Debug + std::clone::Clone + std::cmp::PartialEq> Binary
 
         p.reduce()
     }
-    // TODO reverse-engineer their implementation
-    //https://gite.lirmm.fr/crypto/bicycl/-/blob/master/src/bicycl/qfi.inl?ref_type=heads#L621
-
-    // TODO special algo for exponentiations in F: https://eprint.iacr.org/2022/1466.pdf
 }
-
-// TODO instantiate with BQF<Bignum4096> for a discriminant of 1827 bits
-// security level of 128 bits
-// since |b|<=|a|<= sqrt(|D|/3) and |c|<=|D| the coefficients of the form fit in a 4096-bit big num
-// TODO check that the operations do not overflow!

@@ -49,7 +49,7 @@ pub fn generate_key_pair<
         &cfg.encryption_scheme.generator_h(),
         &public_key,
         &secret_key,
-        &cfg.encryption_scheme.class_number_bound_h(), // TODO fix bound and use box muller transform
+        &cfg.encryption_scheme.class_number_bound_h(),
         rng,
     );
     (public_key, secret_key, proof)
@@ -69,7 +69,7 @@ pub fn verify_public_keys<Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::P
             &cfg.encryption_scheme.generator_h(),
             k,
             &cfg.encryption_scheme.class_number_bound_h(),
-        ) // TODO fix bound
+        )
     })
 }
 
@@ -217,7 +217,7 @@ pub fn aggregate_dealings<
             acc
         })
         .unwrap()
-        .clone(); // TODO better error handling
+        .clone();
     let mut public_key_share = E::generator();
     public_key_share.mul_assign(&secret_key_share);
 

@@ -194,7 +194,6 @@ where
         }
     }
 
-    // TODO typed secret/public keys
     #[cfg(feature = "random")]
     fn keygen<Rng: CryptoRng + rand_core::RngCore, RZ: RandomZ<Z = Z>>(
         &self,
@@ -248,12 +247,10 @@ where
         self.dlog_solve_f(&dlog).take_mod(&self.q)
     }
 
-    // TODO add test with decryption
     fn add_cleartexts(&self, _public_key: BQF, _cleartext1: Z, _cleartext2: Z) -> Z {
         todo!()
     }
 
-    // TODO add test with decryption
     fn scale_cleartext(&self, _public_key: BQF, _cleartext: Z, _scaling_factor: Z) -> Z {
         todo!()
     }
@@ -354,7 +351,7 @@ fn compute_generator_h<
         l = l.next_prime();
     }
     BQF::prime_form(discriminant_conductor_q, &l)
-        .double() // TODO check primeform has discriminant that is a negative of a prime
+        .double()
         .pow(q)
 }
 
