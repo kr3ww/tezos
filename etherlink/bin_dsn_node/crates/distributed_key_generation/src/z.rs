@@ -138,6 +138,10 @@ pub trait Z {
 
     #[cfg(feature = "gmp")]
     fn ceil_abslog_square(&self) -> Self;
+
+    fn shl(&self, n: u32) -> Self;
+
+    fn incr(&self) -> Self;
 }
 
 #[cfg(feature = "random")]

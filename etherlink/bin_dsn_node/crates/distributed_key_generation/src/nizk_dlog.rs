@@ -2,8 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-
-
 use crate::bqf::{BinaryQuadraticForm, BQF};
 
 #[derive(Clone, Debug)]
@@ -12,7 +10,7 @@ pub struct NizkDlogProof<Z: crate::z::Z> {
     blinded_log: Z,
 }
 
-pub const LAMBDA_COMP_BITS: usize = 256; // computational security parameter
+pub const LAMBDA_COMP_BITS: usize = 255; // computational security parameter
 pub const LAMBDA_STAT_BITS: usize = 40; // statistical security parameter
 
 // Public coin (computed via Fiat-Shamir)
@@ -59,11 +57,14 @@ pub fn nizk_dlog_verify<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + P
     proof: &NizkDlogProof<Z>,
     base: &BQF<Z>,
     h: &BQF<Z>,
-    _bound: &Z,
+    bound: &Z,
 ) -> bool {
-    /*if proof.blinded_log.compare(bound) == Greater {
+    let bound = bound
+        .mul(&Z::from(1).shl(LAMBDA_COMP_BITS as u32))
+        .mul(&Z::from(1).shl((LAMBDA_STAT_BITS + 1usize) as u32));
+    if proof.blinded_log.compare(&bound) == std::cmp::Ordering::Greater {
         return false;
-    }`*/
+    }
     let b = h.pow(&proof.public_coin).inverse();
     let a = base.pow(&proof.blinded_log).compose(&b);
     let c = nizk_dlog_challenge(base, h, &a);
@@ -111,7 +112,13 @@ mod tests {
 
         let bound = encryption_scheme.class_number_bound_h(); // TODO fix bound
 
-        let proof = crate::nizk_dlog::nizk_dlog_prove(&base, &public_key, &secret_key, &bound);
+        let proof = crate::nizk_dlog::nizk_dlog_prove::<rug::Integer, rug::Integer, OsRng>(
+            &base,
+            &public_key,
+            &secret_key,
+            &bound,
+            &mut OsRng,
+        );
 
         let v = nizk_dlog_verify(&proof, &base, &public_key, &bound);
         assert!(v)

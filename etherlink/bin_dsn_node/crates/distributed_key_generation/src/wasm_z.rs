@@ -446,4 +446,16 @@ impl crate::z::Z for Bignum {
     fn ceil_abslog_square(&self) -> Self {
         todo!()
     }
+
+    fn shl(&self, n: u32) -> Self {
+        let mut s = self.clone();
+        s.uint <<= n;
+        s
+    }
+
+    fn incr(&self) -> Self {
+        let mut s = self.clone();
+        s.uint = s.uint + U4096::one();
+        s
+    }
 }

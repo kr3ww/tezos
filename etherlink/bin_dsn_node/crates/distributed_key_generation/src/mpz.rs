@@ -405,4 +405,12 @@ impl crate::z::Z for rug::Integer {
         acc.ceil_mut();
         acc.to_integer().unwrap()
     }
+
+    fn incr(&self) -> Self {
+        (self + Integer::ONE).complete()
+    }
+
+    fn shl(&self, n: u32) -> Self {
+        (self << n).complete()
+    }
 }

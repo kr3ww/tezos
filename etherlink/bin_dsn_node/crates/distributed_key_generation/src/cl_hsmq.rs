@@ -164,9 +164,9 @@ where
         // lambda: security level
         // for lambda = 128, eta(lambda)=1827 bits
         // mu: q is a mu-bits prime
-        // with BLS12-381 mu=254=log2(52435875175126190479447740508185965837690552500527637822603658699938581184513)
+        // with BLS12-381 mu=255=log2up(52435875175126190479447740508185965837690552500527637822603658699938581184513)
 
-        let q_bit_size = q.bit_size() as u32; // TODO add assert on bit size of q
+        let q_bit_size = q.bit_size() as u32;
         let disc_bit_size = discriminant_bit_size(security_level);
         assert!(q_bit_size >= <SecurityLevel as Into<u32>>::into(security_level));
         assert!(q_bit_size < disc_bit_size);
@@ -200,7 +200,7 @@ where
         &self,
         rng: &mut Rng,
     ) -> (BQF, Z) {
-        let secret_key = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound); // TODO fix bound and use box muller transform
+        let secret_key = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
         let public_key = self.generator_h.pow(&secret_key);
         (public_key, secret_key)
     }
@@ -212,7 +212,7 @@ where
         cleartext: &Z,
         rng: &mut Rng,
     ) -> (BQF, BQF) {
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound); // TODO fix bound and use box muller transform
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
         let c1 = self.generator_h.pow(&r);
         let f_m = power_f(&self.generator_f, &self.discriminant, &self.q, cleartext);
         let pk_r = public_key.pow(&r);
@@ -227,7 +227,7 @@ where
         cleartexts: &[Z],
         rng: &mut Rng,
     ) -> (BQF, Vec<BQF>, Z) {
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound); // TODO fix bound and use box muller transform
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
         let c1 = self.generator_h.pow(&r);
 
         let c2s = cleartexts
@@ -268,7 +268,7 @@ where
     ) -> (BQF, BQF) {
         let c1_prod = ciphertext1.0.compose(&ciphertext2.0);
         let c2_prod = ciphertext1.1.compose(&ciphertext2.1);
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound); // TODO fix bound and use box muller transform
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
         let c1 = c1_prod.compose(&self.generator_h.pow(&r));
         let c2 = c2_prod.compose(&public_key.pow(&r));
         (c1, c2)
@@ -284,7 +284,7 @@ where
     ) -> (BQF, BQF) {
         let c1_scaled = ciphertext.0.pow(&scaling_factor);
         let c2_scaled = ciphertext.1.pow(&scaling_factor);
-        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound); // TODO fix bound and use box muller transform
+        let r = RZ::sample_range(rng, &Z::from(0), &self.class_number_h_bound);
         let c1 = c1_scaled.compose(&self.generator_h.pow(&r));
         let c2 = c2_scaled.compose(&public_key.pow(&r));
         (c1, c2)
