@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+
+
 use crate::bqf::{BinaryQuadraticForm, BQF};
 
 #[derive(Clone, Debug)]
@@ -9,6 +11,9 @@ pub struct NizkDlogProof<Z: crate::z::Z> {
     public_coin: Z,
     blinded_log: Z,
 }
+
+pub const LAMBDA_COMP_BITS: usize = 256; // computational security parameter
+pub const LAMBDA_STAT_BITS: usize = 40; // statistical security parameter
 
 // Public coin (computed via Fiat-Shamir)
 fn nizk_dlog_challenge<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + PartialEq>(
@@ -26,13 +31,21 @@ fn nizk_dlog_challenge<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + Pa
 
 // Schnorr's sigma protocol for proof of discrete logarithm,
 // transformed into a non-interactive proof through Fiat-Shamir
-pub fn nizk_dlog_prove<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + PartialEq>(
+pub fn nizk_dlog_prove<
+    Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + PartialEq,
+    RZ: crate::z::RandomZ<Z = Z>,
+    Rng: rand_core::CryptoRng + rand_core::RngCore,
+>(
     base: &BQF<Z>,
     h: &BQF<Z>,
     log: &Z,
-    _bound: &Z,
+    bound: &Z,
+    rng: &mut Rng,
 ) -> NizkDlogProof<Z> {
-    let r = Z::from(1); //Z::sample_range(&mut OsRng, &Z::from(1), bound);
+    let r = RZ::sample_bits(
+        (bound.bit_size() as usize + LAMBDA_COMP_BITS + LAMBDA_STAT_BITS) as u32,
+        rng,
+    );
     let a = base.pow(&r);
     let c = nizk_dlog_challenge(base, h, &a);
     let s = r.add(&log.mul(&c));

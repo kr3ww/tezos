@@ -4,24 +4,14 @@
 
 use std::fmt::Debug;
 
-#[cfg(feature = "random")]
-use rand_core::{CryptoRng, RngCore};
-use serde::Serialize;
-
 use crate::bqf::BQF;
 use crate::cl_hsmq::ClHSMq;
-
-// TODO assert threshold < n/2
-// TODO modify interface to compile valid dealings into a single transcript
-// then provide the ability to derive the master public key and share of the corresponding
-// master secret key?
-// TODO key resharing with Shamir secret sharing of the existing shares,
-// this allows to keep the existing master public key
-// TODO implement section mitigating the biasing of master public key
-
 use crate::elliptic_curve::EllipticCurve;
 use crate::nivss::{Config, Dealing, InitialConfig, PublicParameters};
 use crate::polynomial::Polynomial;
+#[cfg(feature = "random")]
+use rand_core::{CryptoRng, RngCore};
+use serde::Serialize;
 
 /// Client for a non-interactive distributed key generation.
 ///
@@ -55,11 +45,12 @@ pub fn generate_key_pair<
     rng: &mut R,
 ) -> (BQF<Z>, Z, crate::nizk_dlog::NizkDlogProof<Z>) {
     let (public_key, secret_key) = cfg.encryption_scheme.keygen::<R, RZ>(rng);
-    let proof = crate::nizk_dlog::nizk_dlog_prove(
+    let proof = crate::nizk_dlog::nizk_dlog_prove::<Z, RZ, R>(
         &cfg.encryption_scheme.generator_h(),
         &public_key,
         &secret_key,
         &cfg.encryption_scheme.class_number_bound_h(), // TODO fix bound and use box muller transform
+        rng,
     );
     (public_key, secret_key, proof)
 }
@@ -137,9 +128,6 @@ pub fn verify_dealing<
 ) -> bool {
     crate::nivss::verify_dealing::<Z, E, S, P>(pp, dealing)
 }
-
-/// Key resharing assuming an existing DKG result and keeping the existing
-/// master public key
 
 pub struct DKGPublicResult<E> {
     master_public_key: E,

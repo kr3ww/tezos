@@ -217,7 +217,7 @@ pub fn generate_dealing_resharing<
     pp: &PublicParameters<Z>,
     s: &S,
 ) -> Dealing<E, S, Z> {
-    let (shares, cmt) = share::<R, Z, E, S, P>(rng, pp.n, pp.threshold, &s);
+    let (shares, cmt) = share::<R, Z, E, S, P>(rng, pp.n, pp.threshold, s);
     let pocs = crate::nizkp_secret_sharing::new::<Z, E, S>(
         pp.n as u32,
         pp.threshold as u32,
